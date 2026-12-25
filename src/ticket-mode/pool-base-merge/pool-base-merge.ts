@@ -16,8 +16,7 @@ import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { find, reviewRound, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
-import { isConflictRoundLeft as conflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
+import { conflictFields, conflictRoundFeedback, isConflictRoundLeft, isConflictRoundLeft as conflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
 import { onStepBelow } from "../queue/queue-stacked-step.ts";
 import { restoreStep } from "../queue/queue-round-restore.ts";
 import { logEvent, shortReason } from "../queue/run-log.ts";
@@ -27,6 +26,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { OpenPull, HeadedPull, Listing, ListingPlace, ConflictListing, BaseMergeSettle, KeptMergeInput, KeptListingInput, KeptRoundInput, StopBeforeAskInput, RefusalInput, RememberInput, DecideAfterListingInput, DecideRoundInput, ExecFailure, WasTriedInput, ReadOpenKeptInput } from "./pool-base-merge.types.ts";
 import type { BaseMerge } from "../pool-settle/pool-outcome.types.ts";
 import type { BaseMergeStep } from "../queue/run-log.types.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 export { restoreAfterRound } from "../queue/queue-round-restore.ts";
 
 
@@ -94,8 +94,8 @@ export async function watchKeptPulls(context: PoolContext): Promise<boolean> {
   return context.keptSweep.runAlone(false, async () => {
     let isQueued = false;
     const swept = await attemptAsync(async () => {
-      for (const { ticket } of context.store.get().entries) isQueued = (await sweepTicket(context, ticket.key)) || isQueued;
-      await sweepUnheldPulls(context);
+      for (const { ticket } of untilStop(context.store.get().entries)) isQueued = (await sweepTicket(context, ticket.key)) || isQueued;
+      if (!isBoardStopping()) await sweepUnheldPulls(context);
     });
     if (!swept.ok) log(`the pull requests kept for the queue's tickets could not all be looked at: ${messageOf(swept.error).split("\n", 1)[0]}`);
     return isQueued;
@@ -383,7 +383,7 @@ async function decideAfterListing({ context, entry, pull, place }: Readonly<Deci
 
 /**
  * A real conflict's decision, once its files are known (or known to be unlistable): a round when the run has one left, and the cap otherwise. A finished run's own pull request that the board starts no round for, since the run is a person's (a run handed
- * back is not woken for a conflict, {@link resumesOnConflict}), is `held`: its card says the conflict, and its Respond carries it.
+ * back is not woken for a conflict, {@link doesResumeOnConflict}), is `held`: its card says the conflict, and its Respond carries it.
  * @param given the run, the conflicting pull request at its head, and the listing of its conflict's files
  * @param given.ctx the pool's context
  * @param given.entry the run

@@ -2,13 +2,13 @@
  * Tests of the tickets another instance holds: marked taken in the list, refused when queued, and read again from the tracker before they are queued.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { claimantOf } from "../settings/settings.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { dismiss as dismissRun } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { ticket, queueFinished, board, trackerClaimedBy, inProgress } from "./board-fixture.ts";
+import assert from "node:assert/strict";
 
 /** Queues NBF-1 on board `served`: the answer's status, and its refusal's sentence, when it has one. */
 async function queueNbf1(served: ReturnType<typeof board>): Promise<[number, string | undefined]> {
@@ -81,7 +81,7 @@ test("A11-173: a stopped partial run on a plan with no remaining step is dismiss
   tracker.setClaimant("NBF-1", claimantOf(served.settings));
   const url = "https://github.com/a11ign/agent-org/pull/1816";
   await queueFinished(served, { kind: "ready-pr", prs: [{ repo: "agent-org", url }], partial: "the docs" });
-  served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((entry) => ({ ...entry, pullStates: { [url]: "merged" as const }, partial: "the docs", planSteps: 0 })) });
+  served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((entry) => ({ ...entry, pullStates: { [url]: "merged" as const }, partial: "the docs", planSteps: 0, declared: { kind: "partial" as const, remains: "the docs", urls: [url] } })) });
   assert.equal(runStatus(served.store.get().entries[0]), "needs-you", "the plan has no remaining step, so the run stops for a person");
   served.store.set(dismissRun(served.store.get(), "NBF-1"));
   assert.deepEqual(served.store.get().entries, [], "Dismiss takes it off the board");

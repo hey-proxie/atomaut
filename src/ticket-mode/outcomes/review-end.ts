@@ -1,6 +1,7 @@
 // @ts-check
 
-import { type Entry, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { outcomeRecordOf } from "./outcome-record.ts";
 import type { OutcomeReview, OutcomeRun } from "./index.types.ts";
 import { outcomeSubjectOf } from "./round-end.ts";
@@ -8,15 +9,14 @@ import { roundTokens } from "./round-tokens.ts";
 import type { ReviewEnd, ReviewRecording, SeenReview } from "./review-end.types.ts";
 
 /**
- * Whether `run` already holds the review `seen` names: the same pull request, head and posting time. PURE.
+ * Whether `run` already holds the review `seen` names: the same pull request and posting time. The head is not compared: GitHub can move a posted review's commit (HEY-407). PURE.
  * @param run the run whose reviews are searched
  * @param seen the review the board saw
  * @param seen.pr the pull request it is on
- * @param seen.head the head commit it was made on
  * @param seen.posted when GitHub says it was posted
  */
-export const hasReview = (run: OutcomeRun, { pr, head, posted }: SeenReview): boolean =>
-  (run.reviews ?? []).some((review) => review.pr === pr && review.head === head && review.posted === posted);
+export const hasReview = (run: OutcomeRun, { pr, posted }: SeenReview): boolean =>
+  (run.reviews ?? []).some((review) => review.pr === pr && review.posted === posted);
 
 /**
  * Where the reviewer's turns for the next review of `pr` begin: when the run's latest review of it was recorded, else when the run began. PURE.

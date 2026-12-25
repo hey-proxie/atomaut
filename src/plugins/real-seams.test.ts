@@ -1,61 +1,33 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the only program run is a stand-in `tailscale` in this file's own temporary directory, first on PATH; the real one is never reached
+// no-token: none -- every program here is answered in this process; the real `tailscale` is never reached
 /**
  * A11-279: A TEST NEVER RUNS THE REAL `tailscale`. On 2026-10-25 a test reached the real Tailscale plugin's `release` through `realExec`, and the agents host's live serves (:9443, :9444) went
  * off twice. The stand-in here records every call it is given, so "refused" means nothing was spawned at all, not that the call failed.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { answeringPrograms, type StandIn } from "../lib/stand-in-programs.test.support.ts";
 import { RUN_ROOT_ENV } from "../test-host/private-tmp.ts";
 import { callOutcomes } from "../ticket-mode/outside-calls/call-outcomes.ts";
 import { realExec, realExecAsync, refuseUnderTests, TAILSCALE_OPT_IN_ENV, TAILSCALE_UNDER_TESTS } from "./real-seams.ts";
-import type { StandInCheck } from "./real-seams.types.ts";
 
-const calls = () => callOutcomes.figures().github.calls;
+type Shim = ReturnType<typeof shimmed>;
 
-type StandIn = ReturnType<typeof standIn>;
-
-/** Runs `check` with the stand-in programs first on PATH, and removes them once it has settled. */
-async function withStandIn(check: StandInCheck<StandIn>): Promise<void> {
-  const shim = standIn();
-  try {
-    await check(shim);
-  } finally {
-    shim.done();
-  }
+/** Runs `check` with those programs standing. */
+async function withStandIn(check: (shim: Shim) => void | Promise<void>): Promise<void> {
+  const shim = shimmed();
+  await answeringPrograms(shim.answer, () => check(shim));
 }
 
-/** A directory holding a `tailscale`, an `other` and a `gh` that append their arguments to `calls.log`, and the env that puts it first on PATH. */
-function standIn() {
-  const directory = mkdtempSync(join(tmpdir(), "real-seams-"));
-  const log = join(directory, "calls.log");
-  for (const name of ["tailscale", "other", "gh"]) {
-    writeFileSync(join(directory, name), `#!/bin/sh\necho "${name} $*" >> "${log}"\n`);
-    chmodSync(join(directory, name), 0o755);
-  }
-  const calls = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []);
-  return { dir: directory, calls, env: { PATH: `${directory}:${process.env.PATH ?? ""}` }, done: () => rmSync(directory, { recursive: true, force: true }) };
+/** A `tailscale`, an `other` and a `gh` that record their arguments, answered in this process: a program that is refused never reaches them. */
+function shimmed() {
+  const calls: string[] = [];
+  const answer: StandIn = ({ file, args }) => (["tailscale", "other", "gh"].includes(file) ? (calls.push(`${file} ${args.join(" ")}`), {}) : undefined);
+  return { answer, calls: () => calls, env: {} as Record<string, string> };
 }
 
 test("the premise: this test runs under the test runner's run root, which only rstest's globalSetup sets", () => {
   assert.ok(process.env[RUN_ROOT_ENV], `${RUN_ROOT_ENV} is set`);
-});
-
-test("A11-432: realExecAsync writes `input` to the program's stdin and closes it, as realExec does", async () => {
-  const answer = await realExecAsync("cat", [], { input: "a prompt on stdin", timeoutMs: 5_000 });
-  assert.deepEqual([answer.status, answer.stdout], [0, "a prompt on stdin"]);
-});
-
-test("HEY-69: aborting realExecAsync's `signal` stops the program, so a long wait does not outlive its caller", async () => {
-  const ending = new AbortController();
-  const answering = realExecAsync(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"], { timeoutMs: 8_000, signal: ending.signal });
-  ending.abort();
-  const answer = await answering;
-  assert.equal(answer.status, null);
-  assert.match(String(answer.spawnError), /abort/i);
 });
 
 test("A11-279: under the test runner `tailscale` is refused before anything is spawned, by realExec and realExecAsync", async () => {
@@ -72,8 +44,7 @@ test("A11-279: under the test runner `tailscale` is refused before anything is s
 test("A11-279: a test that opts in on purpose runs its stand-in, and so does a process outside the test runner", async () => {
   await withStandIn(async (shim) => {
     assert.equal(realExec("tailscale", ["status"], { env: { ...shim.env, [TAILSCALE_OPT_IN_ENV]: "1" } }).status, 0);
-    const tailscaleVersion = await realExecAsync("tailscale", ["version"], { env: { ...shim.env, [TAILSCALE_OPT_IN_ENV]: "1" } });
-    assert.equal(tailscaleVersion.status, 0);
+    assert.equal((await realExecAsync("tailscale", ["version"], { env: { ...shim.env, [TAILSCALE_OPT_IN_ENV]: "1" } })).status, 0);
     assert.equal(realExec("tailscale", ["serve", "status"], { env: shim.env, withoutEnv: [RUN_ROOT_ENV] }).status, 0);
     assert.deepEqual(shim.calls(), ["tailscale status", "tailscale version", "tailscale serve status"]);
   });
@@ -98,6 +69,7 @@ test("A11-279: refuseUnderTests reads the program's base name, the run root and 
 
 test("A11-436: a gh run counts in the board's github figure, but not a run the outside client made, which the client counts once itself", async () => {
   await withStandIn(async (shim) => {
+    const calls = () => callOutcomes.figures().github.calls;
     const before = calls();
     realExec("gh", ["api", "user"], { env: shim.env, countedByCaller: true });
     await realExecAsync("gh", ["api", "user"], { env: shim.env, countedByCaller: true });

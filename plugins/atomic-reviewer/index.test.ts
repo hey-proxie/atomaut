@@ -29,7 +29,7 @@ const dependenciesOf = (over: Partial<PluginDependencies> = {}): PluginDependenc
 test("the registry finds the plugin as the bundled reviewer `atomic`, from the folder atomic-reviewer, by its manifest's agentOrg.name, with no setting and no tooling", () => {
   const found = pluginNamed(defaultCatalog(), "atomic");
   assert.ok(found !== undefined);
-  assert.deepEqual([found.concern, found.where, found.contract, found.entry], ["reviewer", "bundled", "2.6", "index.ts"]);
+  assert.deepEqual([found.concern, found.where, found.contract, found.entry], ["reviewer", "bundled", "2.7", "index.ts"]);
   assert.match(found.dir ?? "", /\/plugins\/atomic-reviewer$/);
   assert.equal(pluginNamed(defaultCatalog(), "atomic-reviewer"), undefined, "the folder's name is not the plugin's");
   assert.deepEqual(Object.keys(found.settings), ["fallbackEngine", "fallbackModel"], "`required` is the reviewer concern's, which core holds, and not the plugin's");
@@ -75,7 +75,7 @@ const refused = async (): Promise<string> => { throw new Error("the Codex step a
 
 /**
  * What an onboard step is given: no prompt answers, since the step asks nothing.
- * @param over the PluginDependencies fields one test sets; the rest come from `depsOf`.
+ * @param over the PluginDependencies fields one test sets; the rest come from `dependenciesOf`.
  */
 function stepDependencies(over: Partial<PluginDependencies> = {}): OnboardStepDependencies {
   return { ...dependenciesOf(over), interactive: true, answered: false, ask: refused, askSecret: refused, writeFile: () => undefined, platform: "linux", home: "/home/me", agentOrgHome: "/home/me/.agent-org", flags: {} };
@@ -96,4 +96,21 @@ test("onboard: Codex missing, or installed and logged out, answers ok false and 
 
 test("a bundled plugin declares no dependencies", () => {
   assert.equal(readFileSync(new URL("./package.json", import.meta.url), "utf8").includes('"dependencies"'), false);
+});
+
+test("HEY-410: a `which` that gave no answer does not say Codex or Claude Code is not on PATH", async () => {
+  const stopped = (file: string): ExecResult => (file === "which" ? { status: null, stdout: "", stderr: "", signal: "SIGTERM" } : { status: 0, stdout: "", stderr: "" });
+  const rows = await doctorChecks({ fallbackEngine: "claude" }, dependenciesOf({ exec: stopped }));
+  const row = (name: string) => rows.find((each) => each.name === name)!;
+  assert.deepEqual([row("codex").detail, row("codex").fix, row("codex").repair], ["`which codex` did not answer, so it is not known whether Codex is installed", "run `atomaut doctor` again", undefined]);
+  assert.equal(row("second review engine").detail, "`which claude` did not answer, so it is not known whether Claude Code is installed");
+  const answer = await onboardSteps[0].run({}, stepDependencies({ exec: stopped }));
+  assert.deepEqual(answer, { ok: false, detail: "`which codex` did not answer, so it is not known whether Codex is installed: run `atomaut onboard` again" });
+});
+
+test("HEY-410: `which codex` is asked once, so an answer that was cut is not turned into not on PATH by a later one", async () => {
+  let asked = 0;
+  const cutOnce = (file: string): ExecResult => (file === "which" && ++asked === 1 ? { status: null, stdout: "", stderr: "", signal: "SIGTERM" } : { status: 1, stdout: "", stderr: "" });
+  const row = (await doctorChecks({}, dependenciesOf({ exec: cutOnce }))).find((each) => each.name === "codex")!;
+  assert.deepEqual([asked, row.detail], [1, "`which codex` did not answer, so it is not known whether Codex is installed"]);
 });

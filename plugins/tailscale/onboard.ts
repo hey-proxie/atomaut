@@ -3,7 +3,7 @@ import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { Held, LoopbackPorts, RemovalRefusal } from "./onboard.types.ts";
 import { DEFAULT_TERMINAL_PORT, loopbackPort } from "./checks.ts";
 import { createExposure, tailnetPortsOf } from "./exposure.ts";
-import { operatorFix, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MS } from "./tailnet.ts";
+import { operatorFix, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MS, isMissing, refused } from "./tailnet.ts";
 import type { StepResult, PluginSettings, OnboardStep } from "../../src/plugins/manifest.types.ts";
 
 /** What onboard says when `tailscale` cannot start. */
@@ -14,11 +14,13 @@ const DEFAULT_UI_PORT = 4748;
 const user = (dependencies: Pick<PluginDependencies, "env">): string => dependencies.env.USER ?? dependencies.env.LOGNAME ?? "<user>";
 
 /**
- * Whether Tailscale's CLI starts.
+ * Whether Tailscale's CLI is there. One that was stopped or ran out of time is there.
  *
  * @param dependencies the exec that runs the Tailscale CLI
  */
-const isInstalled = (dependencies: Pick<PluginDependencies, "exec">): boolean => dependencies.exec("tailscale", statusArgv(), { timeoutMs: TAILSCALE_MS }).status !== null;
+const isInstalled = (dependencies: Pick<PluginDependencies, "exec">): boolean => !isMissing(askStatus(dependencies));
+
+const askStatus = (dependencies: Pick<PluginDependencies, "exec">) => dependencies.exec("tailscale", statusArgv(), { timeoutMs: TAILSCALE_MS });
 
 /**
  * The steps report without stopping onboard, since the services are started afterwards and serve their own entries (`atomaut start`), and `atomaut doctor` says what is still missing.
@@ -48,7 +50,9 @@ export const ONBOARD_STEPS: readonly OnboardStep[] = [
     async run(settings, dependencies): Promise<StepResult> {
       const ports = tailnetPortsOf(settings.tailnetPorts);
       const written: PluginSettings = settings.tailnetPorts === undefined && dependencies.answered ? { tailnetPorts: { ...TAILNET_PORT_DEFAULTS } } : {};
-      if (!isInstalled(dependencies)) return { ok: true, detail: "", settings: written };
+      const status = askStatus(dependencies);
+      if (isMissing(status)) return { ok: true, detail: "", settings: written };
+      if (status.status === null) return { ok: false, detail: refused(status, statusArgv(), user(dependencies)), settings: written, summary: "Tailscale did not answer" };
       const exposure = createExposure(settings, dependencies);
       const local = localPortsOf(settings);
       const taken = (["ui", "terminal"] as const).map((service) => exposure.claim(ports[service], local[service], service)).filter((why) => why !== null);

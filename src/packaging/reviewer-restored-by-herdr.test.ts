@@ -1,14 +1,15 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh`, `herdr` and `git` here is a stub on PATH or an injected seam; nothing imported reaches the real one
+// no-token: gh -- every `gh`, `herdr` and `git` here is answered in this process or an injected seam; nothing imported reaches the real one
 /**
  * Pins the teardown of a restored reviewer workspace: one whose label is an instance's and that is not in the registry is ended when its pull request's own repository closes or merges it, and left when open or unreadable.
- * Every clock and listing is injected; the process-level one is a stub on PATH.
+ * Every clock and listing is injected; the ones the tick would start are answered in this process.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, chmodSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { appendFileSync, rmSync, readFileSync, existsSync } from "node:fs";
+import { basename, join } from "node:path";
+import { answeringProgramsSync, type StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { endFinishedReviewers, restoredReviewers, tearDownReviewers } from "../wake/seat-reset.ts";
 import { reviewerPathsFrom } from "../wake/reviewer-tokens-and-checkouts.ts";
 import { promptOnScreen, readPromptPanes, panePromptOrdersNow, PROMPT_SCREENS } from "../wake.ts";
@@ -17,7 +18,6 @@ import { PANE_PROMPT_MINUTES, SIGNALS } from "../org-health/thresholds.ts";
 import { REPO } from "../project/project-identity.ts";
 
 const T0 = 1_791_000_000_000;
-const STUB_MODE = 0o755;
 const RESTORED = "reviewer-agent-org-36";
 
 type Live = Record<string, string>;
@@ -108,34 +108,36 @@ test("#3458 two workspaces under ONE label are BOTH closed, by id (#3482 reverse
 
 type Tick = { dir: string; ledger: string; said: string[] };
 
-function assertTickEntrySweepsTheRestoredReviewer(dir: string, savedPath: string | undefined): void {
-  const tick = runTickOverRestoredReviewer(dir, savedPath);
+function assertTickEntrySweepsTheRestoredReviewer(dir: string): void {
+  const tick = runTickOverRestoredReviewer(dir);
   assertOnlyRestoredReviewerClosed(tick);
   assertEndingRecorded(tick);
   assertNoPullRequestAskedWithoutRestored(tick);
 }
 
-function runTickOverRestoredReviewer(dir: string, savedPath: string | undefined): Tick {
+function runTickOverRestoredReviewer(dir: string): Tick {
   const ledger = join(dir, "wake-ledger");
   const live = { ceo: "working", orchestrator: "working", "reviewer-36": "unknown", "reviewer-2": "idle" };
-  stubs(dir, live);
-  process.env.PATH = `${dir}:${savedPath}`;
   const said: string[] = [];
-  tearDownReviewers(Object.entries(live).map(([label, status]) => ({ label, status })), ledger, (line) => said.push(line));
+  answeringProgramsSync(stubs(dir, live), () => tearDownReviewers(Object.entries(live).map(([label, status]) => ({ label, status })), ledger, (line) => said.push(line)));
   return { dir, ledger, said };
 }
 
 /**
- * A directory of stubs for `herdr` (a fixed listing, its calls logged), `gh` (every pull request is closed) and `git` (every call logged and succeeding).
- * @param dir the directory the stub programs are written into
- * @param listing the workspaces the stub `herdr` lists, each label mapped to its agent status
+ * `herdr` (a fixed listing), `gh` (every pull request is closed) and `git` (every call succeeds), answered here, each call logged in `dir`.
+ * @param dir the directory the calls are logged in
+ * @param listing the workspaces `herdr` lists, each label mapped to its agent status
  */
-function stubs(dir: string, listing: Live) {
+function stubs(dir: string, listing: Live): StandIn {
   const body = JSON.stringify({ result: { workspaces: Object.entries(listing).map(([label, agent_status], i) => ({ label, agent_status, workspace_id: `w${i}` })) } });
-  writeFileSync(join(dir, "herdr"), `#!/bin/sh\necho "$*" >> "${join(dir, "herdr-calls")}"\ncase "$*" in\n  *"workspace list") echo '${body}' ;;\n  *) echo '{}' ;;\nesac\n`);
-  writeFileSync(join(dir, "gh"), `#!/bin/sh\necho "$*" >> "${join(dir, "gh-calls")}"\necho closed\n`);
-  writeFileSync(join(dir, "git"), `#!/bin/sh\necho "$*" >> "${join(dir, "git-calls")}"\n`);
-  for (const name of ["herdr", "gh", "git"]) chmodSync(join(dir, name), STUB_MODE);
+  const answers: Record<string, (said: string) => string> = {
+    herdr: (said) => (said.endsWith("workspace list") ? body : "{}"), gh: () => "closed\n", git: () => "" };
+  return ({ file, args }) => {
+    const name = basename(file);
+    if (!(name in answers)) return undefined;
+    appendFileSync(join(dir, `${name}-calls`), `${args.join(" ")}\n`);
+    return { stdout: answers[name]!(args.join(" ")) };
+  };
 }
 
 function assertOnlyRestoredReviewerClosed({ dir, said }: Tick): void {
@@ -154,19 +156,12 @@ function assertEndingRecorded({ ledger }: Tick): void {
 
 function assertNoPullRequestAskedWithoutRestored({ dir, ledger, said }: Tick): void {
   rmSync(join(dir, "herdr-calls")); rmSync(join(dir, "gh-calls"));
-  tearDownReviewers([{ label: "ceo", status: "working" }, { label: "reviewer-2", status: "idle" }], ledger, (line) => said.push(line));
+  answeringProgramsSync(stubs(dir, {}), () => tearDownReviewers([{ label: "ceo", status: "working" }, { label: "reviewer-2", status: "idle" }], ledger, (line) => said.push(line)));
   assert.equal(existsSync(join(dir, "gh-calls")), false, "no pull request was asked about");
 }
 
 test("#3458 THE TICK'S ENTRY reaches the sweep with an EMPTY registry -- the incident's shape, and the early return that used to hide it", () => {
-  const dir = mkdtempSync(join(tmpdir(), "restored-reviewer-3458-"));
-  const savedPath = process.env.PATH;
-  try {
-    assertTickEntrySweepsTheRestoredReviewer(dir, savedPath);
-  } finally {
-    process.env.PATH = savedPath;
-    rmSync(dir, { recursive: true, force: true });
-  }
+  assertTickEntrySweepsTheRestoredReviewer(temporaryDirectory("restored-reviewer-3458-"));
 });
 
 const MINUTE = 60_000;
@@ -268,10 +263,5 @@ function assertAnsweredAndUnreadPanes({ dir, ledger, log }: Stall): void {
 }
 
 test("#3458 THE ORDER: the first sighting starts the clock and raises nothing; sixteen minutes later `ceo` is told once; a pane that answered drops out of the record", () => {
-  const dir = mkdtempSync(join(tmpdir(), "pane-prompt-3458-"));
-  try {
-    assertThePanePromptOrderOverTime(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  assertThePanePromptOrderOverTime(temporaryDirectory("pane-prompt-3458-"));
 });

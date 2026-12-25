@@ -116,3 +116,8 @@ test("served lists the entries the machine holds, as host:port, in the order Tai
   exposure.serve(8443, 8788);
   assert.deepEqual(exposure.served(), [`${NAME}:9443`, `${NAME}:8443`]);
 });
+
+test("HEY-410: readiness does not call a tailscale that a signal stopped missing", () => {
+  const stopped = createExposure({}, { exec: () => ({ status: null, stdout: "", stderr: "", signal: "SIGTERM" }), env: {} });
+  assert.equal(stopped.readiness(), "`tailscale status --json` was stopped by SIGTERM before it answered");
+});

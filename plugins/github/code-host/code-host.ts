@@ -17,13 +17,14 @@ import type { RowsRunners } from "../rows/index.types.ts";
 import { gateRunner, runGhTogether } from "../rows/gate/gate-runner.ts";
 import { answeringRunnerWith, asyncRunnerWith, runnerWith } from "../rows/runners.ts";
 import { createWrapper } from "../wrapper.ts";
-import { checkReadsOf, pullReadsOf, repositoryReadsOf, nameReadsOf, runReadsOf, workReadsOf } from "./code-host-reads.ts";
+import { checkReadsOf, pullReadsOf, repositoryReadsOf, nameReadsOf, runReadsOf, workReadsOf, mergedReadsOf } from "./code-host-reads.ts";
 import { hostSeamsOf } from "./code-host-seams.ts";
 import type { HostSeams } from "./code-host-seams.ts";
 import type { Clock } from "./code-host-seams.types.ts";
 import { checkWritesOf, pullWritesOf, reviewClaimsOf } from "./code-host-writes.ts";
 import type { ArmTarget, CodeHostSettle, PullAddress } from "./code-host.types.ts";
 import type { CodeHost, VerdictDoor } from "../../../src/plugins/contracts/code-host.types.ts";
+import { repositoryCloneArguments as repoCloneArgs, repositoryViewArguments as repoViewArgs } from "../repository/repository-arguments.ts";
 
 /** The verdict door and the program that installs it, shipped beside this file. */
 const VERDICT_DOOR: VerdictDoor = {
@@ -47,7 +48,7 @@ const notYet = (operation: string, ref: ChangeRef): never => {
 export function createCodeHost(rawDependencies: PluginDependencies, settle: CodeHostSettle = {}, now: Clock = Date.now): CodeHost {
   const seams = hostSeamsOf(rawDependencies, now);
   return {
-    ...pullReadsOf(seams), ...workReadsOf(seams), ...repositoryReadsOf(seams), ...nameReadsOf(seams, settle.listingDir), ...runReadsOf(seams), ...checkReadsOf(seams),
+    ...pullReadsOf(seams), ...workReadsOf(seams), ...mergedReadsOf(seams), ...repositoryReadsOf(seams), ...nameReadsOf(seams, settle.listingDir), ...runReadsOf(seams), ...checkReadsOf(seams),
     ...pullWritesOf(seams), ...checkWritesOf(seams), ...reviewClaimsOf(seams),
     ...changePortOf(seams, settle), ...listeningOf(seams, settle.listenSpawn), ...hostPartsOf(seams, settle.listingDir),
   };

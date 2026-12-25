@@ -12,6 +12,7 @@ import type { OrgReading } from "../worktree-ready/org-repos.types.ts";
 import { cloneKeyOf, ensureCloned, namedIn, readOrganisationAsync, unclonedOf } from "../worktree-ready/org-repos.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { SweptOrganisation } from "./pool-org-repos.types.ts";
+import { untilStop } from "../pool/board-stop.ts";
 
 /** How much of a worker's `where` the log quotes. */
 const LOGGED_WHERE_CHARS = 80;
@@ -156,7 +157,7 @@ async function cloneUncloned(context: PoolContext): Promise<number> {
     return 0;
   }
   let cloned = 0;
-  for (const repository of unclonedOf(organisation.repositories, context.settings.clones, context.codeHost)) if (await cloneSaying(context, repository)) cloned++;
+  for (const repository of untilStop(unclonedOf(organisation.repositories, context.settings.clones, context.codeHost))) if (await cloneSaying(context, repository)) cloned++;
   return cloned;
 }
 

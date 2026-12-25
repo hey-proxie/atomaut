@@ -170,11 +170,11 @@ async function withMacRunner(body: AsyncBody): Promise<void> {
   }
 }
 
-/** Registers the runner with `chairman-mac`, and returns the function that takes every runner away. */
+/** Registers the runner with `chairman-mac`, and returns the function that takes it away again. */
 function addMacRunner(): Release {
   CHECK_RUNNERS.push({ name: "mac-runner", has: ["chairman-mac"] });
   return () => {
-    CHECK_RUNNERS.length = 0;
+    CHECK_RUNNERS.pop();
   };
 }
 
@@ -189,6 +189,14 @@ test("A11-361: a parked check whose capability a runner now has is routed to it 
     const brief = join(board.directoryOf(board.writers()[0].id), "brief.md");
   assert.match(readFileSync(brief, "utf8"), /Routed to you:.*chairman-mac.*mac-runner/);
   });
+});
+
+test("HEY-412: a check parked on plant-failing-unit, its ticket filed and one try left, is given to a verifier run by the sweep, and no further ticket is filed", { skip: process.platform !== "linux" }, async () => {
+  const needs = { capability: "plant-failing-unit", why: "no permitted way to make a failure", request: "f7" };
+  const board = world([check("A11-314#1", { verifier: { run: null, tries: 1 }, needs })], { merged: mergedOther("A11-314") });
+  await board.sweep();
+  assert.deepEqual(board.writers().map(({ mode, checks }) => [mode, checks]), [["verify", ["A11-314#1"]]]);
+  assert.deepEqual(quickRequests(board), []);
 });
 
 test("A11-361: a routed check whose run cannot run it either is not queued again once its tries are spent", async () => {

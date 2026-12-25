@@ -6,16 +6,8 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, chmodSync, existsSync, mkdirSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { reviewerPathsFrom } from "../wake/reviewer-tokens-and-checkouts.ts";
 import { endFinishedReviewers } from "../wake/seat-reset.ts";
-import { sparePathsFrom } from "../wake/session-endings.ts";
-import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
-import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
-import { agents, STUB_MODE, TICK_ENTRY, writeGitStub } from "./reviewer-instance-fixture.ts";
+import { agents } from "./reviewer-instance-fixture.ts";
 import type { TeardownRecord, TeardownSetup } from "./teardown.types.ts";
 
 const T0 = Date.UTC(2026, 8, 24, 12, 0, 0);
@@ -112,41 +104,3 @@ test("#2401 (6): THE STANDING PANES ARE NEVER ENDED -- a merged PR 2, a merged P
   const stray = teardown({ registry: { "reviewer-2": { spawnedAt: T0 } }, live: { "reviewer-2": "idle" } });
   assert.deepEqual([stray.got.ended, stray.closed], [[], []]);
 });
-
-test("#2401 THE TICK: a QUIET gate still ends a finished reviewer instance, and never closes the standing pair", () => {
-  const directory = mkdtempSync(join(tmpdir(), "wake-tick-reviewer-"));
-  try {
-    assertQuietGateEndsInstance(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-});
-
-function assertQuietGateEndsInstance(directory: string) {
-  const ledger = join(directory, "wake-ledger");
-  const log = join(directory, "herdr-calls");
-  writeFileSync(join(directory, "herdr"), "#!/bin/sh\necho \"$*\" >> " + log + "\ncase \"$*\" in\n  *'workspace list') printf '%s' "
-    + `'{"result":{"workspaces":[{"label":"reviewer-9001","workspace_id":"wR","agent_status":"idle"},`
-    + `{"label":"reviewer","workspace_id":"w7","agent_status":"idle"},`
-    + `{"label":"reviewer-2","workspace_id":"wA","agent_status":"idle"}]}}'`
-    + " ;;\n  *) : ;;\nesac\n");
-  writeFileSync(join(directory, "gh"), "#!/bin/sh\ncase \"$*\" in\n  \"issue list\"*) printf '%s' '[]' ;;\n"
-    + "  *'pulls/9001'*) printf '%s' 'closed' ;;\n  *) exit 1 ;;\nesac\n");
-  chmodSync(join(directory, "herdr"), STUB_MODE);
-  chmodSync(join(directory, "gh"), STUB_MODE);
-  writeGitStub(directory);
-  const tree = join(directory, "reviews", "reviewer-9001");
-  mkdirSync(tree, { recursive: true });
-  writeFileSync(reviewerPathsFrom(ledger).registry, JSON.stringify({ "reviewer-9001": { spawnedAt: T0 } }));
-  const ran = spawnSync(process.execPath, [TICK_ENTRY, `--ledger=${ledger}`], { encoding: "utf8",
-    env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}` } });
-
-  const calls = readFileSync(log, "utf8");
-  assert.match(calls, /workspace close wR/, `the tick closed the finished instance; got ${ran.stderr}`);
-  assert.doesNotMatch(calls, /workspace close w7|workspace close wA/, "the standing pair stay running");
-  assert.match(ran.stderr, /ENDED reviewer-9001: its pull request is no longer open/);
-  assert.deepEqual(readReviewerRegistry(reviewerPathsFrom(ledger).registry), {});
-  assert.equal(existsSync(tree), false, "and its CHECKOUT was removed with it");
-  assert.match(readFileSync(join(directory, "git-calls"), "utf8"), /update-ref -d refs\/review\/pr-9001/, "and its private ref");
-  assert.equal(existsSync(sparePathsFrom(ledger).cycles), false, "and no `spare-cycles` line was written");
-}

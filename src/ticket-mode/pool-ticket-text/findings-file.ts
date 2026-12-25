@@ -36,7 +36,7 @@ export function saveFindings({ ctx: context, key, blocker, url, found }: Finding
 }
 
 /**
- * The findings file's text: the pull request's title and address, its body, and each section it added. PURE.
+ * The findings file's text: the pull request's title and address, its body, the markdown files that could not be read, and each section it added. The unread files come before the sections, so the cut cannot remove them. PURE.
  * @param blocker the blocker's key
  * @param url the pull request's address
  * @param found what the pull request found
@@ -53,8 +53,20 @@ ${url}
 
 ${found.body.trim() || "(no body)"}
 
-## The sections it added
+${unreadMarkdown(found.unread)}## The sections it added
 
-${sections || "(it added no markdown section)"}
+${sections || (found.unread === undefined ? "(it added no markdown section)" : "(no section could be read)")}
+`;
+}
+
+/** What the findings file says of `unread`, the markdown files the host gave no text of, or nothing when it gave every one. PURE. */
+function unreadMarkdown(unread: MergedFindings["unread"]): string {
+  if (unread === undefined) return "";
+  return `## Markdown files that could not be read
+
+GitHub left out the text of these files. They may hold findings: read them in the repository.
+
+${unread.map((file) => `- ${file}`).join("\n")}
+
 `;
 }

@@ -7,8 +7,8 @@ export type ModelTokens = Readonly<Record<string, Tokens>>;
 /** One model turn of a transcript: its API message id, when its last block was written, the model that answered it and its usage. */
 export type Turn = Readonly<{ id: string; at: number; model: string; tokens: Tokens }>;
 
-/** What reading a transcript gave: its turns, or why it could not be read. */
-export type TranscriptRead = Readonly<{ turns: readonly Turn[] }> | Readonly<{ unreadable: string }>;
+/** What reading a transcript gave: its turns, or why it could not be read. `noTurns` marks that there was none to read, rather than one that failed to be read. */
+export type TranscriptRead = Readonly<{ turns: readonly Turn[] }> | Readonly<{ unreadable: string; noTurns?: boolean }>;
 
 /** One row of a price table: dollars per million tokens for the models it matches, by `prefix` (a Claude id) or by exact `model` (any other vendor's). */
 export type PriceRow = Readonly<{ prefix?: string; model?: string; input: number; output: number; cacheRead: number; maxPrompt?: number }>;

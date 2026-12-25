@@ -16,7 +16,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isOlder, ticketTextRead } from "../queue/queue-held-text.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { markTicketChanged, recordBlockerDeclared, recordLearned, recordTicketChange, replan } from "../queue/queue-ticket-text.ts";
+import { markTicketChanged, recordBlockerDeclared, recordLearned, recordFindingsUnread, recordTicketChange, replan } from "../queue/queue-ticket-text.ts";
 import { declaredByBlockerPull } from "../queue/queue-declarations.ts";
 import { isPlanning, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
@@ -29,7 +29,7 @@ import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { MergedFindings } from "../../plugins/contracts/code-host.types.ts";
+import type { MergedDescription, MergedFindings } from "../../plugins/contracts/code-host.types.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
 import { releaseWait, doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
 import { followDecisionsOf, holdSessionDecisionsOf, isToldNoChange, doesFollowDecisions, doesHoldSessionDecisions } from "./pool-decisions-change.ts";
@@ -41,7 +41,9 @@ import { planFiles, titleOfDownload } from "./plan-file-reading.ts";
 import { saveFindings } from "./findings-file.ts";
 import type { Learned, PlannedAgainst, TicketChange } from "../queue/queue-ticket-text.types.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
-import type { Answer, DeclarationRequest, MergedBlockerPull, PassReader, PromptChange, UndeclaredPull } from "./pool-ticket-text.types.ts";
+import { passReadersOf } from "../pool-tracker/merged-description.ts";
+import type { PassReader, PassReaders } from "../pool-tracker/merged-description.types.ts";
+import type { DeclarationRequest, FindingRequest, FoundFinding, MergedBlockerPull, PromptChange, UndeclaredPull } from "./pool-ticket-text.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { changeFile, changeMessage } from "./pool-ticket-change-text.ts";
 import type { TextsRead } from "../start-order/follow-priority.types.ts";
@@ -66,63 +68,57 @@ export const unnamedFindings = (entry: Pick<Entry, "learned" | "plannedAgainst">
  * Give each queued run the findings of its blockers' merged pull requests (A11-167): for each merged pull request a run has not learned from, the code host is asked what it found, the answer is saved
  * under the run's folder, and the run records it. A pull request the host cannot read is asked again on the next refresh, and a host that does not read findings gives none. A review round or a talk
  * session continues work that is done, and learns nothing. Every queued run, a round or a session too, also has what each merged pull request declared of its blocker's ticket recorded (A11-206), from
- * the same read, which {@link recordDeclarations} says.
+ * its description, which {@link recordDeclarations} says.
  * @param context the pool's context
  */
 export async function learnFromBlockers(context: PoolContext): Promise<void> {
-  const read = passReaderOf(context);
+  const read = passReadersOf(context.codeHost);
   for (const entry of context.store.get().entries) {
     if (entry.phase !== "queued") continue;
     await learnFromRun(context, entry, read);
   }
 }
 
-async function learnFromRun(context: PoolContext, entry: Entry, read: PassReader | null): Promise<void> {
-  await recordDeclarations(context, entry, read);
-  if (read !== null && entry.review === undefined && entry.talk !== true) await learnFindings(context, entry, read);
+async function learnFromRun(context: PoolContext, entry: Entry, read: PassReaders): Promise<void> {
+  if (read.findings !== null && entry.review === undefined && entry.talk !== true) await learnFindings(context, entry, read.findings);
+  await recordDeclarations(context, entry, read.description);
 }
 
 /**
- * A reader of merged pull requests for one pass, or null when the code host reads none.
- * @param where the pool's context
- * @param where.codeHost the code host the pull requests are read from
- */
-function passReaderOf({ codeHost }: PoolContext): PassReader | null {
-  if (codeHost.readMergedFindings === undefined) return null;
-  const read = new Map<string, Answer<MergedFindings | null>>();
-  return (url) => {
-    if (!read.has(url)) read.set(url, answerOf(() => codeHost.readMergedFindings!(url)));
-    return read.get(url)!();
-  };
-}
-
-/** The answer of `ask`, asked once: what it returned, or what it threw, again on each call. */
-function answerOf<T>(ask: Answer<T>): Answer<T> {
-  const answer = (async () => { try { return { found: await ask() }; } catch (error: unknown) { return { refusal: error }; } })();
-  return async () => {
-    const settled = await answer;
-    if ("refusal" in settled) throw settled.refusal;
-    return settled.found;
-  };
-}
-
-/**
- * Record the findings of the merged pull requests of a queued work run's blockers that it has not learned from yet. A read or a save that fails is said, and asked again on the next refresh.
+ * Record the findings of the merged pull requests of a queued work run's blockers that it has not learned from yet.
  * @param context the pool's context
  * @param entry the queued run
  * @param read the reader of merged pull requests for this pass
  */
-async function learnFindings(context: PoolContext, entry: Entry, read: PassReader): Promise<void> {
-  for (const { url, blocker } of unlearned(entry)) {
-    const learning = await attemptAsync(async () => {
-      const found = await read(url);
-      if (found === null) return;
-      const learned: Learned = { key: blocker, number: found.number, title: found.title, file: saveFindings({ ctx: context, key: entry.ticket.key, blocker, url, found }) };
-      update(context, (queue) => recordLearned(queue, entry.ticket.key, { url, learned }));
-      log(`${entry.ticket.key}: learns from ${blocker} (#${found.number} merged)`);
-    });
-    if (!learning.ok) log(`${entry.ticket.key}: what ${blocker}'s pull request found could not be read: ${messageOf(learning.error)}`);
-  }
+async function learnFindings(context: PoolContext, entry: Entry, read: PassReader<MergedFindings>): Promise<void> {
+  for (const pull of unlearned(entry)) await learnFinding({ context, entry, pull, read });
+}
+
+/**
+ * Record what one merged pull request of a blocker found. A read or a save that fails is said, and one that gives nothing is not: either holds the run, and is asked again on the next refresh.
+ * @param where the run and the merged pull request
+ * @param where.context the pool's context
+ * @param where.entry the queued run
+ * @param where.pull the merged pull request the run has not learned from
+ * @param where.read the reader of merged pull requests for this pass
+ */
+async function learnFinding({ context, entry, pull, read }: FindingRequest): Promise<void> {
+  const { url, blocker } = pull;
+  const key = entry.ticket.key;
+  const learning = await attemptAsync(async () => {
+    const found = await read(url);
+    if (found !== null) keepFinding({ context, key, pull, found });
+    return found !== null;
+  });
+  if (!learning.ok) log(`${key}: what ${blocker}'s pull request found could not be read: ${messageOf(learning.error)}`);
+  if (!learning.ok || !learning.value) update(context, (queue) => recordFindingsUnread(queue, key, url));
+}
+
+/** Saves `found`, what the merged pull request at `url` of `blocker` found, for the run of the ticket `key`, and records on `context` that the run learned it. */
+function keepFinding({ context, key, pull: { url, blocker }, found }: FoundFinding): void {
+  const learned: Learned = { key: blocker, number: found.number, title: found.title, file: saveFindings({ ctx: context, key, blocker, url, found }) };
+  update(context, (queue) => recordLearned(queue, key, { url, learned }));
+  log(`${key}: learns from ${blocker} (#${found.number} merged)`);
 }
 
 /**
@@ -142,7 +138,7 @@ function unlearned(entry: Entry): MergedBlockerPull[] {
  * @param entry the queued run
  * @param read the reader of merged pull requests for this pass, or null when the code host reads none
  */
-async function recordDeclarations(context: PoolContext, entry: Entry, read: PassReader | null): Promise<void> {
+async function recordDeclarations(context: PoolContext, entry: Entry, read: PassReader<MergedDescription> | null): Promise<void> {
   const due = undeclared(entry);
   if (read === null) recordUnreadable(context, entry, due);
   else for (const pull of due) await recordDeclaration({ context, entry, pull, read });

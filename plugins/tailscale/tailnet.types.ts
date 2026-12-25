@@ -1,5 +1,5 @@
 /** What one `tailscale` call answered: its exit status, or null when it did not start, and its output. */
-export type TailscaleResult = Readonly<{ status: number | null; stdout: string; stderr: string }>;
+export type TailscaleResult = Readonly<{ status: number | null; stdout: string; stderr: string; signal?: string | null; spawnError?: string }>;
 
 /** Runs one `tailscale` call with its arguments and says what it answered. */
 export type TailscaleRun = (arguments_: string[]) => TailscaleResult;

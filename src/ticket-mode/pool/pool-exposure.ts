@@ -6,7 +6,10 @@ import { defaultServiceDependencies, reapplyServes, runWithin } from "../../inst
 import type { ServeCheck } from "../../install/service.ts";
 import { log } from "./pool-state.ts";
 import type { PoolContext } from "./pool-context.types.ts";
-import type { ExposureState, ServeCheckRead } from "./pool-exposure.types.ts";
+import type { ExposureState, NotedRun, ServeCheckRead, ServeCheckSeams } from "./pool-exposure.types.ts";
+import { setTimeout as sleep } from "node:timers/promises";
+import type { Run } from "../../install/service/index.types.ts";
+import { isBoardStopping } from "./board-stop.ts";
 
 /** The least time between two checks: the instance ticks every 30 s, and a request to the board wakes a tick sooner, so a check is not made for each. */
 export const EXPOSURE_EVERY_MS = 25_000;
@@ -17,9 +20,38 @@ const SERVE_CALL_MS = 5_000;
 /** How many checks apart the next is when the last one could not read or serve a port: a tailscaled that does not answer is not asked every time, since each call waits for it inside the tick. */
 const REFUSED_BACKOFF = 5;
 
+/** How long a check that a signal cut waits before it asks whether the board is stopping: the check's calls hold the event loop, so the board's own signal has not been taken yet. */
+const STOP_SIGNAL_MS = 500;
+
+/** A serve check over `seams` (`run`, `check`, `settle` and `isStopping`) that answers null when the board's stop cut one of its calls: what it found then says nothing about the serves. */
+export function serveCheckBy({ run, check, settle, isStopping }: ServeCheckSeams): ServeCheckRead {
+  return async () => {
+    const calls = notingSignals(run);
+    const checks = await check(calls.run);
+    if (!calls.wasCut()) return checks;
+    await settle();
+    return isStopping() ? null : checks;
+  };
+}
+
+/** `run`, noting whether a signal ended any call made through it. */
+function notingSignals(run: Run): NotedRun {
+  let cut = false;
+  const noting: Run = (file, arguments_) => {
+    const result = run(file, arguments_);
+    cut ||= Boolean(result.signal);
+    return result;
+  };
+  return { run: noting, wasCut: () => cut };
+}
 
 /** The machine's own check: the exposure the host file enables, asked about each registered service, with a time limit on every `tailscale` call. The instance passes it as `serveCheck`; no test does. */
-export const liveServeCheck = (): Promise<readonly ServeCheck[]> => reapplyServes({ ...defaultServiceDependencies(), run: (file, arguments_) => runWithin(file, arguments_, SERVE_CALL_MS) });
+export const liveServeCheck = serveCheckBy({
+  run: (file, arguments_) => runWithin(file, arguments_, SERVE_CALL_MS),
+  check: (run) => reapplyServes({ ...defaultServiceDependencies(), run }),
+  settle: () => sleep(STOP_SIGNAL_MS),
+  isStopping: isBoardStopping,
+});
 
 /**
  * Check the serves if none was checked in the last {@link EXPOSURE_EVERY_MS}, and keep the result. A check that throws is said, and tried again at the next. Null when no check is due (or the pool has none), so a pass

@@ -61,10 +61,11 @@ export type { EscalationDependencies, HaikuDefaultEvidence } from "./wake/haiku-
  * A seat the first delivery found ended is ended for the second, so a tick says `agent_not_found` once per label rather than once per order.
  * A live reviewer's token is refreshed before it expires, so the `gh` wrapper in its sandbox never has to mint with the key; an outside reviewer has no app, so it gets none, and a failed refresh keeps the token until it runs out.
  * What the provider is told about an order beside its cause is asked of every gate order, not of the candidates, so a red main whose order went out minutes ago still reads red.
+ * `stdin` reads the orders the gate printed.
  */
-async function main() {
+export async function main(stdin: () => string = () => readFileSync(0, "utf8")) {
   const paths = startTick(process.argv);
-  const input = readTickInput(paths);
+  const input = readTickInput(paths, stdin);
   const gate = performGateActions(paths, input);
   const queued = queuedWorkOf(input.handoffs, gate.agents, { roster: paths.roster, ledgerPath: paths.ledgerPath, queuePath: paths.queuePath, accountPause: gate.accountPause });
   const withStalls = withStallOrders(paths, gate, queued);
@@ -99,10 +100,10 @@ function refuseUnknownTickFlags(): void {
   });
 }
 
-function readTickInput({ ledgerPath, queuePath, hostLayout }: TickPaths) {
+function readTickInput({ ledgerPath, queuePath, hostLayout }: TickPaths, stdin: () => string) {
   const pruned = pruneGoneKeptClaims(keptClaimsPath(ledgerPath), { primary: hostLayout.primary });
   for (const line of pruned) process.stdout.write(`${line}\n`);
-  const gateOrders = parseOrders(readFileSync(0, "utf8"));
+  const gateOrders = parseOrders(stdin());
   const handoffs = readHandoffs(queuePath);
   const early = foldFyis(handoffs);
   const digestFile = digestPathFrom(ledgerPath);

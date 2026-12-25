@@ -18,6 +18,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Decision } from "./decide.types.ts";
 import type { StallRecord } from "./record.types.ts";
 import type { Head, Stalled } from "./sweep.types.ts";
+import { untilStop } from "../pool/board-stop.ts";
 
 /**
  * Look at every started reviewer of the pool once, recover the stalled ones, and report those that could not be recovered.
@@ -31,7 +32,7 @@ export async function recoverStalledReviewers(context: PoolContext): Promise<voi
   if (!records.ok) return reportUnreadable(context.settings.stateDir, messageOf(records.error));
   adoptRememberedReviewers(context);
   const keys = await keysToLookAt(context, reviewer);
-  for (const key of keys) await lookAtKey(context, reviewer, key);
+  for (const key of untilStop(keys)) await lookAtKey(context, reviewer, key);
   writeSignals(context);
 }
 

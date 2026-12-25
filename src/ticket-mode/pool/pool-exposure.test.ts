@@ -3,12 +3,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
-import { EXPOSURE_EVERY_MS } from "./pool-exposure.ts";
+import { EXPOSURE_EVERY_MS, serveCheckBy } from "./pool-exposure.ts";
+import { duringBoardStop } from "./board-stop.ts";
+import type { RunResult } from "../../install/service/index.types.ts";
 import type { ServeCheck } from "../../install/service.ts";
 import type { AsyncBody } from "./pool-exposure.types.ts";
 import type { Release } from "./index.types.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 16, 0, 0);
+
+/** Asserts that a pass of a running board whose one `tailscale` call answers `result` says so, with no level stated. */
+async function assertSaidAsAnError(result: RunResult): Promise<void> {
+  const made = poolFixture({ keys: [] });
+  const pool = made.restart({ serveCheck: serveCheckOver(result, { stopping: false }).check });
+  assert.deepEqual(await logged(() => pool.tick()), [`ticket:serve: the ui (port 9443) serve is not in place and the board could not put it back: ${result.stderr}`]);
+}
 
 /**
  * The lines the board's log gets while `body` runs.
@@ -119,4 +128,41 @@ test("A11-279: after a check that could not read or serve a port, the next is fi
   assert.equal(run.held.asked, 1, "not asked again before five intervals");
   await run.advance(1);
   assert.equal(run.held.asked, 2);
+});
+
+/** A serve check whose one `tailscale` call answers `result`, on a board that `stopping` says is stopping; `settled` counts the waits for the board's signal. */
+function serveCheckOver(result: RunResult, { stopping }: Readonly<{ stopping: boolean }>) {
+  const waits = { settled: 0 };
+  const check = serveCheckBy({
+    run: () => result,
+    check: async (run) => [{ service: "ui", state: "refused", port: 9443, why: run("tailscale", []).stderr }],
+    settle: async () => { waits.settled += 1; },
+    isStopping: () => stopping,
+  });
+  return { check, waits };
+}
+
+const CUT: RunResult = { status: null, stdout: "", stderr: "stopped", signal: "SIGTERM" };
+const ABSENT: RunResult = { status: null, stdout: "", stderr: "spawnSync tailscale ENOENT" };
+
+test("HEY-410: a serve check the board's stop cut off says nothing and keeps the last checks", async () => {
+  const cut = serveCheckOver(CUT, { stopping: true });
+  assert.equal(await cut.check(), null);
+  assert.equal(cut.waits.settled, 1, "it waits for the board's signal to be taken before it asks");
+  const made = poolFixture({ keys: [] });
+  const pool = made.restart({ serveCheck: cut.check });
+  assert.deepEqual(await logged(() => pool.tick()), []);
+});
+
+test("HEY-410: a serve check cut off while the board runs, and a missing tailscale, are still errors", async () => {
+  for (const result of [CUT, ABSENT]) await assertSaidAsAnError(result);
+  const absent = serveCheckOver(ABSENT, { stopping: true });
+  await absent.check();
+  assert.equal(absent.waits.settled, 0, "a call no signal ended costs no wait");
+});
+
+test("HEY-410: a pass of a stopping board asks for no serve check", async () => {
+  const run = checked([UI_BACK]);
+  await duringBoardStop(() => run.pool.tick());
+  assert.equal(run.held.asked, 0);
 });

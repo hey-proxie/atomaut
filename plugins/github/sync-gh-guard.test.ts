@@ -48,6 +48,7 @@ const ASYNCHRONOUS_READS: Readonly<Record<string, HostOperation>> = {
   readBranchCi: (host) => host.readBranchCi!("owner/repo", "main", new Map()),
   openDependencyPulls: (host) => host.openDependencyPulls!("owner/repo"),
   readMergedFindings: (host) => host.readMergedFindings!(PULL),
+  readMergedDescription: (host) => host.readMergedDescription!(PULL),
   readReviewClaims: (host) => host.readReviewClaims("owner/repo", "abc"),
   writeReviewClaim: (host) => host.writeReviewClaim({ repository: "owner/repo", head: "abc", description: "claimed", environment: {} }),
 };

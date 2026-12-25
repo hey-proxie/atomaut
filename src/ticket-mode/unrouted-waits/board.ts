@@ -7,6 +7,7 @@ import { unroutedWaitSweep } from "./sweep.ts";
 import type { WaitSweep } from "./sweep.types.ts";
 import { waitsPathOf } from "./state.ts";
 import type { BoardWaits } from "./board.types.ts";
+import { log } from "../pool/pool-state.ts";
 
 /**
  * The sweep over the board's own collaborators. Whether the board runs a fix is asked of git about the board's own version folder.
@@ -15,6 +16,6 @@ import type { BoardWaits } from "./board.types.ts";
 export function boardUnroutedWaits(board: BoardWaits): WaitSweep {
   return unroutedWaitSweep({
     store: board.store, source: board.source, fixRunning: (url, merge) => fixRunning(url, merge), statePath: waitsPathOf(board.queuePath), dependencyPath: join(dirname(board.queuePath), DEPENDENCY_TICKETS_FILE),
-    unanswered: () => unansweredRuns(board.store.get(), loadAnswers(sessionAnswersPath(board.stateDir))), now: board.now, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),
+    unanswered: () => unansweredRuns(board.store.get(), loadAnswers(sessionAnswersPath(board.stateDir))), now: board.now, log,
   });
 }

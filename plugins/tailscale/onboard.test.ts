@@ -144,3 +144,10 @@ test("release that cannot remove the second entry puts the first back, so a refu
   assert.match(result.detail, /cannot take the terminal entry on tailnet port 9444 off: .*; the entries already removed were put back/);
   assert.deepEqual(state.web, before);
 });
+
+test("HEY-410: onboard does not call a tailscale that a signal stopped missing, and the ports step says it was stopped", async () => {
+  const stopped = fakePluginDependencies({ exec: () => ({ status: null, stdout: "", stderr: "", signal: "SIGTERM" }) });
+  assert.deepEqual(await step("tailscale installed").run({}, stepDependencies(stopped)), { ok: true, detail: "" });
+  const ports = await step("tailnet ports").run({}, stepDependencies(stopped));
+  assert.deepEqual([ports.ok, ports.summary, ports.detail], [false, "Tailscale did not answer", "`tailscale status --json` was stopped by SIGTERM before it answered"]);
+});

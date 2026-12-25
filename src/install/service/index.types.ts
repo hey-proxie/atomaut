@@ -12,8 +12,8 @@ export type UpdateChannel = "release" | "main";
 /** Whether a registered service is running, stopped, or not registered with its service manager. */
 export type ServiceState = "not-registered" | "stopped" | "running";
 
-/** What a call to `launchctl` or `systemctl` returned. */
-export type RunResult = { status: number | null; stdout: string; stderr: string };
+/** What a call to `launchctl` or `systemctl` returned. `signal` is the signal that ended the program, when one did and it was not the time limit; a result that exited has none. */
+export type RunResult = { status: number | null; stdout: string; stderr: string; signal?: string | null };
 
 /** A call to `launchctl` or `systemctl`, made synchronously. */
 export type Run = (file: string, arguments_: string[]) => RunResult;

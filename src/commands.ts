@@ -86,6 +86,7 @@ export const COMMANDS = {
   "ticket:page-reports": "ticket-mode/page-reports-command.ts",
   "ticket:pair": "ticket-mode/pair-command.ts",
   "ticket:paperwork": "ticket-mode/paperwork-command.ts",
+  "ticket:plant-failure": "ticket-mode/plant-failure-command.ts",
   "ticket:pull-now": "ticket-mode/pull-now-command.ts",
   "ticket:queue-export": "ticket-mode/queue-store/export-command.ts",
   "ticket:remote-info": "ticket-mode/remote-info-command.ts",

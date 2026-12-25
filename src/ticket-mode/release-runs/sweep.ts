@@ -14,6 +14,7 @@ import { servedRepositories } from "../workflow-startups/sweep.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { FailedStanding, ReleaseReads, RepositoryRead, SignalAbout } from "./sweep.types.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 
 /** How often each repository's release runs are read. */
 export const READ_EVERY_MS = 10 * 60 * 1000;
@@ -72,7 +73,8 @@ async function readAll(context: PoolContext, reads: ReleaseReads): Promise<void>
   const before = loadSignals(stateDirectory).filter(({ kind }) => kind === KIND);
   const signals: BoardSignal[] = [];
   const repositories = await reads.repositories(context);
-  for (const repository of repositories) signals.push(...(await signalsOf({ codeHost: context.codeHost, say: reads.say, before }, repository)));
+  for (const repository of untilStop(repositories)) signals.push(...(await signalsOf({ codeHost: context.codeHost, say: reads.say, before }, repository)));
+  if (isBoardStopping()) return;
   setSignals(stateDirectory, "release-runs", signals);
   lastRead.set(context, at);
 }
@@ -82,7 +84,7 @@ async function signalsOf({ codeHost, say, before }: RepositoryRead, repository: 
   const target = `${repository}:${RELEASE_WORKFLOW}`;
   const standing = await standingOf(codeHost, repository);
   if (standing === null) {
-    say(`release runs: the release runs of ${repository} could not be read, or one is being re-run, so what was found of it stands until the next read`);
+    if (!isBoardStopping()) say(`release runs: the release runs of ${repository} could not be read, or one is being re-run, so what was found of it stands until the next read`);
     return before.filter((signal) => signal.target === target);
   }
   return standing.kind === "failed" ? [await signalOf(codeHost, { repository, target }, standing)] : [];

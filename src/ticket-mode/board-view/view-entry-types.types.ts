@@ -167,6 +167,8 @@ export type ViewEntry = Readonly<{
   talkFrom?: Omit<ViewEntry, "talkFrom">;
   /** What each merged pull request of this queued run's blockers declared of its blocker's ticket in its body, by the pull request's address, once the sweep read it (A11-206). */
   blockersDeclared?: Readonly<Record<string, BlockerPullDeclared>>;
+  /** The merged pull requests of its blockers whose findings the sweep could not learn (HEY-409). */
+  findingsUnread?: readonly string[];
   /** The heads the reviewer approved after reading a decision, which ended the Decisions round with no worker (HEY-325). */
   decisionsSettled?: Readonly<{ pulls: readonly Readonly<{ url: string; head: string }>[] }>;
   /** A person opened this run's saved session to talk to its agent: the run is Talking while that session is live or waiting for them (A11-171). */
@@ -175,6 +177,8 @@ export type ViewEntry = Readonly<{
   partial?: string;
   /** What the run's merged pull requests declared of the ticket in their bodies, recorded once they are read (A11-181): see {@link PullDeclared}. Unset until read. */
   declared?: PullDeclared;
+  /** Set on a finished run whose merged pull requests' bodies could not be read, or are overdue (HEY-408): the merge's time in milliseconds, and why in one line. The run reads Needs you. Written by `recordDeclarationUnread`, dropped once the bodies are read. */
+  declarationUnread?: Readonly<{ since: number; why: string }>;
   /** Set when the merged pull request's declaration overruled the outcome's `partial`: the card names both and the board followed the pull request (A11-181). */
   partialOverruled?: PartialOverruled;
   /** The plan steps of this ticket whose pull requests merged, in order, with the pull requests that finished each: the run is the next step (A11-168). */

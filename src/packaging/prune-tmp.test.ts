@@ -3,21 +3,25 @@
  * A project directory is shared by every session's scratchpad, so removing it would take live scratchpads with it, and it is never a family member.
  * An absent pull request authorises a removal, so a listing read short must never look empty.
  * Assertions name paths and reasons rather than totals, because the population moves between runs and a count taken at two times cannot be compared.
- * The process-held case spawns a real child holding a real fd, since a stub would prove nothing about what `/proc` reports.
+ * The cases a real process decides (a child holding a file open, the command started as a program) are in the end-to-end file.
  * Path matching is by substring on purpose, because an argv carries a path mid-string and over-refusing is the safer error.
  */
 import { afterEach, test } from "node:test";
-import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { ACTIVITY_WINDOW_MS, REVIEW_PREFIXES, SCRATCHPAD_ROOT, classifyEntry, familyOf, formatDryRunReport, formatAppliedReport, heldEntries, newestMtimeMs, openPullRequests, processStrings, removePath, selfSessions, sweepablePaths } from "../prune-tmp.ts";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { ACTIVITY_WINDOW_MS, REVIEW_PREFIXES, SCRATCHPAD_ROOT, classifyEntry, familyOf, formatDryRunReport, formatAppliedReport, heldEntries, newestMtimeMs, openPullRequests, processStrings, removePath, selfSessions, sweepablePaths, main } from "../prune-tmp.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTemporary, rootWithDeadScratchpad, scratchpad } from "./fixtures/prune-temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
+import { LIVE_SESSION, NOTHING_LIVE, leftover } from "./prune-tmp.test.support.ts";
+import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { asProgram, crashingAsNode, inProcess } from "../lib/in-process-command.test.support.ts";
+import { pruneTemporary as pruneTmp } from "./fixtures/prune-temporary-fixture.ts";
 import assert from "node:assert/strict";
 
 afterEach(() => forgetActivation());
@@ -37,22 +41,6 @@ function listingOf(open: number[]) {
 process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("removal-log-"), "worktree-removals");
 
 const CLI = fileURLToPath(new URL("../prune-tmp.ts", import.meta.url));
-
-/** The session that runs the sweep. No process names its uuid and nothing holds it open, so the own-scratchpad refusal is the only guard against a sweep deleting its own working directory. */
-const LIVE_SESSION = "5913388d-3a80-4a63-9453-b4c7583486f6";
-
-/** Authorities with nothing live in them -- each test names the one it is actually about. */
-const NOTHING_LIVE = {
-  openPrs: new Set<number>(), held: new Set<string>(), selfSessions: new Set<string>(),
-  now: Date.now(), mtime: () => Date.now() - 100 * HOUR_MS,
-};
-
-function leftover(root: string, name: string): string {
-  const path = join(root, name);
-  mkdirSync(path, { recursive: true });
-  writeFileSync(join(path, "output.log"), "review output\n");
-  return path;
-}
 
 test("familyOf reads the pull request number out of every spelling the host actually uses", () => {
   const cases: [string, number][] = [
@@ -125,33 +113,6 @@ test("REFUSED: a review clone for an OPEN pull request, naming the number", () =
   assert.equal(verdict.path, path);
   assert.equal(verdict.reason, "pull request #2049 is OPEN -- this is somebody's current review");
 });
-
-test("REFUSED: a path a REAL running process holds open, read through the REAL /proc", () => {
-  const root = makeRoot();
-  const held = scratchpad(root, DEAD_SESSION);
-  const other = scratchpad(root, "1284648c-2242-4e93-b448-b33d52294c79");
-  const file = join(held, "scratchpad", "notes.txt");
-  const child = spawn(process.execPath,
-    ["-e", `const fs=require("node:fs");fs.openSync(${JSON.stringify(file)},"r");setTimeout(()=>{},60000)`],
-    { stdio: "ignore" });
-  try {
-    waitFor(() => heldEntries([held], processStrings()) !== "unknown"
-      && (heldEntries([held], processStrings()) as Set<string>).has(held));
-    assertHeldRefusedBeside(held, other, root);
-  } finally {
-    child.kill("SIGKILL");
-  }
-});
-
-function assertHeldRefusedBeside(held: string, other: string, root: string): void {
-  const strings = processStrings();
-  const verdict = classifyEntry(held, root, { ...NOTHING_LIVE, held: heldEntries([held, other], strings) });
-  assert.equal(verdict.verdict, "refuse");
-  assert.equal(verdict.reason,
-    "a running process holds this open, names it in its argv, or is standing in it");
-  assert.equal(classifyEntry(other, root, { ...NOTHING_LIVE, held: heldEntries([held, other], strings) }).verdict,
-    "remove");
-}
 
 test("REFUSED: a path written inside the window, however dead its session looks", () => {
   const root = makeRoot();
@@ -343,59 +304,42 @@ test("formatReport prints the examined count and every refusal's reason, rather 
   assert.ok(!/removed 1 of/.test(printed), "a dry run must never print the word the applied run prints");
 });
 
+const CLI_URL = pathToFileURL(CLI);
+
 /**
- * A `gh` on PATH that answers a fixed open-pull-request listing, so the CLI test calls no real API.
- * @param root the disposable tmp root the fake binary is written under
- * @param json the listing the fake `gh` prints
+ * The command's entry run here with `args`, over a `gh` whose open-pull-request listing is `#2049`.
+ * @param args the command's own arguments
  */
-function fakeGh(root: string, json: string): string {
-  const bin = join(root, "bin");
-  mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "gh"), `#!/bin/sh\nprintf '%s' '${json}'\n`);
-  chmodSync(join(bin, "gh"), 0o755);
-  return bin;
+function cli(args: string[]) {
+  const listing: StandIn = ({ file }) => (file === "gh" ? { stdout: '[{"number":2049}]' } : undefined);
+  return answeringPrograms(listing, () => inProcess(asProgram(CLI_URL, args, crashingAsNode(main)), {}));
 }
 
-test("the CLI defaults to the listing, and only --apply removes -- the argv path, run as a process", () => {
+test("the CLI's entry defaults to the listing, and only its --apply removes", async () => {
   const root = makeRoot();
   const dead = scratchpad(root, DEAD_SESSION);
   const open = leftover(root, "rv-2049-y");
   for (const path of [dead, open]) age(path, 100);
-  const env = { ...process.env, PATH: `${fakeGh(root, '[{"number":2049}]')}:${process.env.PATH}` };
 
-  const listed = spawnSync(process.execPath, [CLI, `--tmp=${root}`], { encoding: "utf8", env });
+  const listed = await cli([`--tmp=${root}`]);
   assert.equal(listed.status, 0, listed.stderr);
   assert.match(listed.stdout, /WOULD REMOVE 1 of 2 classified path\(s\)/);
   assert.match(listed.stdout, new RegExp(`${open}\\s+\\[review\\] -- pull request #2049 is OPEN`));
   assert.ok(existsSync(dead), "the default run must not have removed anything");
 
-  const removed = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--apply"], { encoding: "utf8", env });
+  const removed = await cli([`--tmp=${root}`, "--apply"]);
   assert.equal(removed.status, 0, removed.stderr);
   assert.match(removed.stdout, /removed 1 of 2 classified path\(s\)/);
   assert.equal(existsSync(dead), false);
   assert.ok(existsSync(open), "--apply must still refuse the open pull request's leftover");
 });
 
-test("the CLI refuses a flag it does not read, and a --tmp that is not there", () => {
+test("the CLI refuses a flag it does not read, and a --tmp that is not there", async () => {
   const root = makeRoot();
-  const typo = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--dry-run"], { encoding: "utf8" });
+  const typo = await cli([`--tmp=${root}`, "--dry-run"]);
   assert.notEqual(typo.status, 0, "a flag this command ignores must not run the default and report success");
   assert.match(typo.stderr + typo.stdout, /--dry-run/);
-  const missing = spawnSync(process.execPath, [CLI, `--tmp=${join(root, "nope")}`], { encoding: "utf8" });
+  const missing = await cli([`--tmp=${join(root, "nope")}`]);
   assert.notEqual(missing.status, 0);
   assert.match(missing.stderr, /does not exist -- nothing was read or written/);
 });
-
-/**
- * Spins until `ready` holds or the deadline passes, since the child process needs a moment to open its fd.
- * @param ready the check that the child's fd is visible in `/proc`
- * @param timeoutMs how long to wait, in milliseconds
- */
-function waitFor(ready: () => boolean, timeoutMs = 10_000): void {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (ready()) return;
-    spawnSync(process.execPath, ["-e", "setTimeout(()=>{},50)"]);
-  }
-  assert.fail("the child process never appeared in /proc holding its fd");
-}

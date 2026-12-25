@@ -2,7 +2,7 @@
 export type Step = { name?: string; run?: string; env?: Record<string, string>; shell?: string };
 
 /** A job of a workflow file, as far as these tests read it. */
-export type Job = { if?: string; name?: string; needs?: string[] | string; permissions?: Record<string, string>; steps?: Step[]; "timeout-minutes"?: number };
+export type Job = { if?: string; uses?: string; name?: string; needs?: string[] | string; permissions?: Record<string, string>; steps?: Step[]; "timeout-minutes"?: number };
 
 /** A workflow file, as far as these tests read it. */
 export type Workflow = {

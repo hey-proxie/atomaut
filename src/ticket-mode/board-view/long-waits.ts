@@ -1,5 +1,6 @@
 // @ts-check
 /** It is sent to the browser as one script with its relative imports dropped, so it imports only what that script can run without. */
+import { awaitsDeclaration } from "./declaration-wait.ts";
 import { idleBlockerOf, idleWords } from "./idle-blocker.ts";
 import { overlapWait } from "./overlap-hold.ts";
 import { reservedBy } from "./overlap-reserve.ts";
@@ -96,6 +97,7 @@ function runMove(run: ViewEntry, status: RunStatus, entries: readonly ViewEntry[
  * @param entries the board's entries
  */
 function waitingMove(run: ViewEntry, entries: readonly ViewEntry[]): RunMove {
+  if (awaitsDeclaration(run)) return { moves: true, on: " for the board to read what its merged pull requests declared" };
   if (run.phase !== "finished" && run.loginHeld !== undefined) return { moves: false, on: " for the Claude login on this host" };
   const held = run.allowance;
   if (held !== undefined && run.phase !== "finished") return { moves: true, on: ` for its Claude allowance, until ${dayOf(held.until, held.since)}${clockOf(held.until)}` };

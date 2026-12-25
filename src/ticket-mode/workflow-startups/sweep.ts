@@ -19,6 +19,7 @@ import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 import type { DeclaredEvents, DeclaredIn, StuckWorkflow } from "./detect.types.ts";
 import type { StartupsRecord } from "./state.types.ts";
 import type { StartupReads, RepositoryRead, FileCheck, StuckReport } from "./sweep.types.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 
 /** How often the runs are read: one call per repository each time. The incident this answers went unseen for 20 hours. */
 export const READ_EVERY_MS = 10 * 60 * 1000;
@@ -68,7 +69,8 @@ async function readAll(context: PoolContext, reads: StartupReads): Promise<void>
   const before = loadStartups(stateDir);
   const after: Record<string, readonly StuckWorkflow[]> = {};
   const repositories = await reads.repositories(context);
-  for (const repository of repositories) after[repository] = await readRepository({ ctx: context, reads, before }, repository);
+  for (const repository of untilStop(repositories)) after[repository] = await readRepository({ ctx: context, reads, before }, repository);
+  if (isBoardStopping()) return;
   saveStartups(stateDir, after);
   setSignals(stateDir, "workflow-startups", signalsOf(after));
   lastRead.set(context, at);
@@ -85,7 +87,7 @@ async function readRepository(read: RepositoryRead, repository: string): Promise
   const previous = before[repository] ?? [];
   const runs = await recentRunsOrNull(ctx, repository);
   if (runs === null) {
-    reads.say(`workflow startups: the workflow runs of ${repository} could not be read, so what was found of it stands until the next read`);
+    if (!isBoardStopping()) reads.say(`workflow startups: the workflow runs of ${repository} could not be read, so what was found of it stands until the next read`);
     return previous;
   }
   const { kept, lines } = await withoutUndeclaredFiles({ codeHost: ctx.codeHost, repository, previous }, stillStuck(previous, runs));

@@ -3,6 +3,8 @@
  */
 import { CLONE_INSTALL_MS } from "../clone-install/sweep.ts";
 import type { BoardSweeps, EverySchedule, FeedbackPool, FeedbackSweep, LedgerSweepsGiven, StalledReviewersGiven, TurnRun, SweepRun, Settled } from "./feedback-sweeps.types.ts";
+import { isBoardStopping } from "../pool/board-stop.ts";
+import { log } from "../pool/pool-state.ts";
 
 /** How often the tracker is asked whether finished runs' tickets are done. A merge is not urgent news, and every read is a Linear request. */
 export const TRACKER_MS = 120_000;
@@ -82,7 +84,7 @@ function featureSweeps(board: BoardSweeps): FeedbackSweep[] {
 function runOnTurn(sweep: SweepRun, failure: string): TurnRun {
   let isRunning = false;
   return () => {
-    if (isRunning) return;
+    if (isRunning || isBoardStopping()) return;
     const done = sweepNow(sweep, failure);
     if (!(done instanceof Promise)) return;
     isRunning = true;
@@ -110,7 +112,7 @@ function sweepNow(sweep: SweepRun, failure: string): unknown {
 }
 
 function said(failure: string, error: unknown): void {
-  process.stderr.write(`ticket:serve: ${failure}: ${String((error as Error)?.message ?? error)}\n`);
+  log(`${failure}: ${String((error as Error)?.message ?? error)}`);
 }
 
 /** The sweep of the CI ledger and, after it, that of the history, which keeps what the ledger has not counted (HEY-274); none for a `board` that has no such sweep. PURE. */

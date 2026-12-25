@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
+import { shapeOf } from "../../monitoring/own-journal/rules.ts";
+import { lineWith, MADE_UP_SECRETS } from "../../monitoring/secrets.test.support.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { addFollowed, FOLLOWED_FILE, loadFollowed } from "../followed-pulls/store.ts";
 import { lookAtFollowed } from "../followed-pulls/look.ts";
@@ -183,6 +185,27 @@ test("a fresh reviewer held for a head whose reviewer ended with no verdict keep
   assert.equal(run.reviewer.started.length, 2);
 });
 
+test("HEY-413: the note of a held head is one journal line, judged info though a file it names says failure, and the worker's list keeps its line breaks", async () => {
+  const named = "src/ticket-mode/plant-failure-command.e2e.test.ts";
+  const miss = { kind: "region" as const, what: `${named} is outside the Region and no line says why`, add: `Outside-Region: ${named} — <reason>` };
+  const run = await board({ miss });
+  let asked: string[] = [];
+  const said = await stderrOf(async () => { asked = await run.look(); });
+  const lines = said.split("\n");
+  const note = lines.find((line) => line.includes("no reviewer started at")) ?? "";
+  assert.ok(note.includes(miss.what) && note.includes(miss.add), `the whole note is on one line: ${said}`);
+  assert.equal(shapeOf({ _SYSTEMD_USER_UNIT: "atomaut-instance.service" }, note).level, "info");
+  assert.ok(asked[0].includes(`paperwork:\n1. ${miss.what}\n`), asked[0]);
+});
+
+test("HEY-413: a line of the note that holds a secret is withheld, and the rest of the note is still logged", async () => {
+  const secret = MADE_UP_SECRETS["github-token"];
+  const run = await board({ miss: { kind: "region" as const, what: "src/a.ts is outside the Region and no line says why", add: lineWith("github-token", secret) } });
+  const said = await stderrOf(run.look);
+  assert.ok(!said.includes(secret), said);
+  assert.match(said, /no reviewer started at .*src\/a\.ts is outside the Region.*\[withheld: a line holding a secret\] level=info\n/);
+});
+
 test("facts that cannot be read hold nothing back, and the log says so", async () => {
   const run = await board();
   run.facts.broken = true;
@@ -191,8 +214,8 @@ test("facts that cannot be read hold nothing back, and the log says so", async (
   assert.match(said, /its paperwork could not be read \(gh is down\)/);
 });
 
-/** A board whose finished run NBF-1 holds pull request 1, or with `held` false a followed one no run holds; its paperwork is missing while the body lacks `Outside-Region:`, and unreadable while `broken`. */
-async function board({ held = true } = {}) {
+/** A board whose finished run NBF-1 holds pull request 1, or with `held` false a followed one no run holds; its paperwork is `miss` while the body lacks `Outside-Region:`, and unreadable while `broken`. */
+async function board({ held = true, miss = { kind: "region" as const, what: "src/a.ts is outside the Region and no line says why", add: LINE } } = {}) {
   await loadReviewerGate();
   const clock = { ms: START };
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
@@ -210,7 +233,7 @@ async function board({ held = true } = {}) {
     asked.push(address);
     if (facts.broken) return { unread: "gh is down" };
     const body = String((await host.readReviewState(address))!.view.body ?? "");
-    const misses = body.includes("Outside-Region:") ? [] : [{ kind: "region" as const, what: "src/a.ts is outside the Region and no line says why", add: LINE }];
+    const misses = body.includes("Outside-Region:") ? [] : [miss];
     return { head: pull.head, misses, unchecked: [] };
   };
   const live = { ctx: undefined as unknown as PoolContext };

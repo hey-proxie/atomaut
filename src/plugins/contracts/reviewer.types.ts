@@ -103,6 +103,12 @@ export type ReviewerPort = Readonly<{
    * @param ref the pull request and head of the reviewer that is interrupted
    */
   nudge?(ref: ReviewerRef): Promise<PromptAnswer>;
+  /**
+   * OPTIONAL. The label a reviewer of `pr` is started under, or null when it has no seat for the pull request (a repository it does not review). It starts no program and the reviewer need not exist, so the board can name the seat
+   * of one it has retired.
+   * @param pr the pull request whose seat is named
+   */
+  seatLabelOf?(pr: string): string | null;
 }>;
 
 /** Whose fault it is that a review cannot be done: the `acceptance`, which would fail in any clean checkout, or the `environment`, the checkout, sandbox or host that stops it. */

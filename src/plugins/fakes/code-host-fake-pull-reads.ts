@@ -26,8 +26,8 @@ const withoutCommentReview = ({ commentReviewAtHead: _named, ...rest }: Partial<
  * The reads of pull requests: `null` for one the fake was never given, as a host does that cannot read it. A repository the fake was given neither a pull request nor a `seedRepository` of is one it cannot ask about, so null, never "none are open". The trust boundary: only a pull request the dependency bot authored counts, whatever its title says. What `self` wrote, and what the accounts it is told to ignore wrote, is not feedback, as the contract says. A fake has no read to remember, so the peek records none, and the reviewer's start asks for the state it was just handed. Only the accounts the caller names count, and only what was posted after the time: the contract's own filter, so a test seeds every reply and the fake keeps the right ones.
  * @param state the pull requests, repositories and default branches a test seeded, the account the fake acts as, and where each read is recorded
  */
-export function readsOf(state: ReadsState): Pick<CodeHost, "readOwnLogin" | "readPullFeedback" | "readDefaultBranchRed" | "readReplies" | "readReviewState" | "peekReviewState" | "readPullState" | "readPullMerge" | "readMergedFindings" | "openPullUrlsOf" | "pullsNaming" | "openDependencyPulls" | "readChange" | "refreshPull"> {
-  return { ...loginAndDefaultBranchReadsOf(state), ...pullStateReadsOf(state), ...reviewAndReplyReadsOf(state), ...repliesReadOf(state), ...changeReadOf(state), ...pullFeedbackReadOf(state), ...pullMergeReadOf(state), ...mergedFindingsReadOf(state), ...openPullReadsOf(state), ...openDependencyPullsReadOf(state), ...pullsNamingReadOf(state) };
+export function readsOf(state: ReadsState): Pick<CodeHost, "readOwnLogin" | "readPullFeedback" | "readDefaultBranchRed" | "readReplies" | "readReviewState" | "peekReviewState" | "readPullState" | "readPullMerge" | "readMergedDescription" | "readMergedFindings" | "openPullUrlsOf" | "pullsNaming" | "openDependencyPulls" | "readChange" | "refreshPull"> {
+  return { ...loginAndDefaultBranchReadsOf(state), ...pullStateReadsOf(state), ...reviewAndReplyReadsOf(state), ...repliesReadOf(state), ...changeReadOf(state), ...pullFeedbackReadOf(state), ...pullMergeReadOf(state), ...mergedDescriptionReadOf(state), ...mergedFindingsReadOf(state), ...openPullReadsOf(state), ...openDependencyPullsReadOf(state), ...pullsNamingReadOf(state) };
 }
 
 function loginAndDefaultBranchReadsOf({ login, defaultBranches, calls }: ReadsState): Pick<CodeHost, "readOwnLogin" | "readDefaultBranchRed"> {
@@ -117,6 +117,18 @@ function pullMergeReadOf({ pulls, calls }: ReadsState): Pick<CodeHost, "readPull
       if (pull === undefined) return null;
       const { mergedAt = null, mergeCommit = null, closedAt = null } = pull.ended ?? {};
       return { state: pull.state, mergedAt: pull.state === "merged" ? mergedAt : null, mergeCommit: pull.state === "merged" ? mergeCommit : null, closedAt: pull.state === "open" ? null : closedAt };
+    },
+  };
+}
+
+function mergedDescriptionReadOf({ pulls, calls }: ReadsState): Pick<CodeHost, "readMergedDescription"> {
+  return {
+    async readMergedDescription(url) {
+      calls.push(`readMergedDescription ${url}`);
+      const pull = pulls.get(url);
+      if (pull?.state !== "merged") return null;
+      const { title = `Pull request ${pull.number}`, number = pull.number, body = "" } = pull.findings ?? {};
+      return { title, number, body };
     },
   };
 }

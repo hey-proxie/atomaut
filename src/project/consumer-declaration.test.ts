@@ -1,16 +1,13 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every read of a consumer's file is an injected function, or a fake `gh` first on PATH that answers from files; nothing here reaches GitHub
+// no-token: gh -- every read of a consumer's file is an injected function, or a `gh` answered in this process; nothing here reaches GitHub
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { chmodSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { parseConsumerDeclarations, valueAtKey, doesValueMatch } from "./consumer-declaration.ts";
-import type { ConsumerReading } from "./consumer-declaration.types.ts";
-import { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict } from "../closes-mismatch-check.ts";
+import { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, main, type ConsumerFileReader } from "../closes-mismatch-check.ts";
 import { extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { type ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
+import { answeringPrograms, type StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 const LABEL = "Consumer-declaration:";
@@ -31,9 +28,9 @@ const CLOSES_4904 = extractClosesDeclaration("Closes a11ign/a11ign#4904");
 const NONE: ClosesDeclaration = extractClosesDeclaration("Closes: none -- the consumer's switch row closes it");
 
 /** A reader over an in-memory consumer, recording every ask. `files` is keyed `owner/repo:path`; a missing key is a file that cannot be read. */
-function reader(files: Record<string, string>): ConsumerReading {
+function reader(files: Record<string, string>): { read: ConsumerFileReader, asked: string[] } {
   const asked: string[] = [];
-  return { asked, read: (repository, path) => { asked.push(`${repository}:${path}`); return files[`${repository}:${path}`] ?? null; } };
+  return { asked, read: (repo, path) => { asked.push(`${repo}:${path}`); return files[`${repo}:${path}`] ?? null; } };
 }
 const WITHOUT_KEY = JSON.stringify({ schema: 1, routing: { routes: ["haiku/high"] }, github: { identity: "a11ign-ai-workers" } });
 const WITH_KEY = JSON.stringify({ schema: 1, routing: { question: "choice" } });
@@ -91,7 +88,7 @@ test("the grammar: a malformed line is an error that names the line and its text
   }
 });
 
-test("valueAtKey and valueMatches: absent is not null, a path through a non-object is absent, spellings are JSON's", () => {
+test("valueAtKey and doesValueMatch: absent is not null, a path through a non-object is absent, spellings are JSON's", () => {
   const json = { a: { b: "x", n: 0.7, t: true, z: null, list: [1, 2] } };
   assert.deepEqual(valueAtKey(json, "a.b"), { found: true, value: "x" });
   assert.deepEqual(valueAtKey(json, "a.z"), { found: true, value: null });
@@ -186,47 +183,44 @@ test("the step: a source with no text is skipped and says why; it is never read 
   assert.equal(refused?.exit, 1);
 });
 
-const CHECK_CLI = fileURLToPath(new URL("../closes-mismatch-check.ts", import.meta.url));
+const CHECK_CLI = new URL("../closes-mismatch-check.ts", import.meta.url);
+
+/** A `gh` that answers the consumer's file, the one `file` asked for by its `args` (`consumerFile` is its text), and no `git` repository where the command stands. */
+const consumerGh = (consumerFile: string | null): StandIn => ({ file, args }) => {
+  if (file === "git") return { status: 128, stderr: "fatal: not a git repository\n" };
+  if (file !== "gh") return undefined;
+  if (!args.join(" ").includes("contents/")) return { status: 1, stderr: `unexpected gh call: ${args.join(" ")}\n` };
+  return consumerFile === null ? { status: 1 } : { stdout: consumerFile };
+};
 
 /**
- * The CLI as CI runs it, with a fake `gh` first on PATH. The body is the acceptance source, because the temporary directory is no git repository and has no `.acceptance/` file to read.
+ * The command's entry as CI runs it, run here. The body is the acceptance source, because the temporary directory is no git repository and has no `.acceptance/` file to read.
  * @param body the pull request body, which carries the declaration line
  * @param consumerFile the consumer's file text, answered as the `gh` read, or `null` for a file that cannot be read
  * @param author the pull request author's login
  */
-function runCli(body: string, consumerFile: string | null, author = "dependabot[bot]") {
-  const directory = temporaryDirectory("consumer-declaration-");
-  const fake = join(directory, "gh");
-  writeFileSync(join(directory, "consumer.json"), consumerFile ?? "");
-  writeFileSync(fake, `#!/bin/sh
-case "$*" in
-  *contents/*) [ "${consumerFile === null}" = true ] && exit 1; cat "${directory}/consumer.json" ;;
-  *) echo "unexpected gh call: $*" >&2; exit 1 ;;
-esac
-`);
-  chmodSync(fake, 0o755);
-  const result = spawnSync(process.execPath, [CHECK_CLI, "4999"], {
-    cwd: directory, encoding: "utf8", env: { ...process.env, PATH: `${directory}:${process.env.PATH}`, PR_BODY: body, PR_AUTHOR: author },
-  });
-  return { status: result.status, out: result.stdout };
+async function runCli(body: string, consumerFile: string | null, author = "dependabot[bot]") {
+  const entry = asProgram(CHECK_CLI, ["4999"], () => main());
+  const ran = await answeringPrograms(consumerGh(consumerFile), () => inProcess(entry, { PR_BODY: body, PR_AUTHOR: author }, temporaryDirectory("consumer-declaration-")));
+  return { status: ran.status, out: ran.stdout };
 }
 
-test("CLI: agent-org#782's shape exits 1 with the file, the key and both ways out, and asks for the one file", () => {
-  const { status, out } = runCli(`Closes a11ign/a11ign#4904\n\n${LINE}\n`, WITHOUT_KEY);
+test("CLI: agent-org#782's shape exits 1 with the file, the key and both ways out, and asks for the one file", async () => {
+  const { status, out } = await runCli(`Closes a11ign/a11ign#4904\n\n${LINE}\n`, WITHOUT_KEY);
   assert.equal(status, 1, out);
   assert.match(out, /^CLOSES MISMATCH: REFUSED -- this PR says a consumer's declaration must carry a value/);
   assert.match(out, /a11ign\/a11ign:\.agent-org\/project\.json has no `routing\.question` \(absent\)/);
   assert.match(out, /\(b\) land the consumer's declaration first/);
 });
 
-test("CLI: a file that cannot be read exits 1 naming that", () => {
-  const { status, out } = runCli(`Closes a11ign/a11ign#4904\n\n${LINE}\n`, null);
+test("CLI: a file that cannot be read exits 1 naming that", async () => {
+  const { status, out } = await runCli(`Closes a11ign/a11ign#4904\n\n${LINE}\n`, null);
   assert.equal(status, 1, out);
   assert.match(out, /could not READ a11ign\/a11ign:\.agent-org\/project\.json/);
 });
 
-test("CLI: an author whose body is no source has its comparison skipped and named, never read as declaring nothing", () => {
-  const { out } = runCli(`Closes a11ign/a11ign#4904\n\n${LINE}\n`, WITHOUT_KEY, "someone-else");
+test("CLI: an author whose body is no source has its comparison skipped and named, never read as declaring nothing", async () => {
+  const { out } = await runCli(`Closes a11ign/a11ign#4904\n\n${LINE}\n`, WITHOUT_KEY, "someone-else");
   assert.match(out, /skipped the consumer-declaration comparison -- ACCEPTANCE-SOURCE: none/);
   assert.doesNotMatch(out, /REFUSED -- this PR says a consumer's declaration/);
 });

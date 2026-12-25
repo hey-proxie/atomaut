@@ -1,19 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: lookupClosingIssues
 /**
- * Nothing here reaches GitHub: the CLI cases run the script against a fake `gh` that answers from files. A claimed row's own pull request cannot declare `Closes: none` to keep the row open, since one row is one deliverable.
+ * Nothing here reaches GitHub: the command cases run its entry here over a `gh` answered in this process; the one that reads two trackers from a host file of its own is in the end-to-end file. A claimed row's own pull request cannot declare `Closes: none` to keep the row open, since one row is one deliverable.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import {
   claimedBranchReport, claimedBranchStep, claimedBranchVerdict, closesVerdictOf, lookupClaimedRowsOfTrackers, lookupConsumerFile, lookupOpenClaimedRows, lookupPrHead,
-  trackerReposFor, type ClaimedRow, type PrHead,
+  main, trackerReposFor,
 } from "./closes-mismatch-check.ts";
-import type { CliVerdictOptions, ClosesFacts, HeadFixtureOptions, LinesVerdict, RowFixtureOptions, RunCheckWorld } from "./closes-mismatch-check.types.ts";
+import type { ClosesFacts } from "./closes-mismatch-check.types.ts";
+import type { ClaimedRow, PrHead } from "./closes-mismatch/claimed-branch-reads.types.ts";
 import { lookupClosingIssues, lookupRecentClosesPrs } from "./merge-guard/lookups.ts";
 import { CLAIM_LABEL } from "./claims/claim-labels.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
@@ -24,27 +21,16 @@ import { claimRecordComment } from "./row-claim.ts";
 import { REPO } from "./project/project-identity.ts";
 import type { ClosesDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";
 import { temporaryDirectory } from "./lib/tmp-fixture.ts";
+import { answeringPrograms, type StandIn } from "./lib/stand-in-programs.test.support.ts";
+import { asProgram, inProcess } from "./lib/in-process-command.test.support.ts";
+import { BRANCH, AT, comment, claim, row, OTHER, OTHER_BRANCH, OTHER_ROWS, ROWS, FIXTURE, FIXTURE_DECLARATION } from "./closes-mismatch-check.test.support.ts";
 
 const NONE: ClosesDeclaration = { kind: "none", reason: "the follow-up is another row" };
 const CLOSES: ClosesDeclaration = { kind: "closes", numbers: [4770] };
-const BRANCH = "agent/a-pull-request-that-4770";
-const AT = "2026-10-10T09:00:00Z";
 
-const comment = (body: string, createdAt = AT) => ({ body, createdAt, author: { login: "a11ign-ai-workers" } });
-/**
- * A claim record written by the real writer `claimRecordComment`, so a change to the record's format reaches this test rather than a hand-copied string.
- * @param branch the branch the claim names
- * @param session the worker's session the claim names
- */
-const claim = (branch: string, session = "worker-4770") => comment(claimRecordComment({ session, branch, worktree: "../wt" }));
 const release = () => comment(claimRecordComment({ session: "worker-4770", released: true }), "2026-10-10T10:00:00Z");
-const row = (number: number, comments: ReturnType<typeof comment>[], { unreadable = false, repo }: RowFixtureOptions = {}): ClaimedRow => ({ number, repo, comments, unreadable });
-const OTHER = homeProjectDeclaration().tracker.map((tracker) => tracker.repo).find((repository) => repository !== REPO) ?? "a11ign/agent-org";
-const OTHER_BRANCH = "agent/a-pull-request-that-agent-org-744";
-const OTHER_ROWS = [row(744, [claim(OTHER_BRANCH, "worker-agent-org-744")], { repo: OTHER })];
-const head = (branch: string, { fork = false }: HeadFixtureOptions = {}): PrHead => ({ branch, fork });
+const head = (branch: string, { fork = false }: { fork?: boolean } = {}): PrHead => ({ branch, fork });
 
-const ROWS = [row(4770, [comment("an ordinary comment"), claim(BRANCH)]), row(4800, [claim("agent/something-else-4800", "worker-4800")])];
 
 test("#4770: `Closes: none` on a claimed row's own branch is REFUSED, naming the row and the split instruction", () => {
   const report = claimedBranchReport(NONE, head(BRANCH), { rows: ROWS });
@@ -84,8 +70,8 @@ test("#4770: a RELEASED claim no longer holds its old branch (newest record wins
 test("#4770: the row named is the tracker's, in full form when the PR is in another repository", () => {
   const report = claimedBranchReport(NONE, head(BRANCH), { rows: ROWS, prRepo: "a11ign/agent-org" });
   const text = report.ok === false ? report.reasons.join("\n") : "";
-  assert.match(text, new RegExp(`open row ${REPO.replaceAll(/[./]/g, String.raw`\$&`)}#4770`));
-  assert.match(text, new RegExp(`declare \`Closes ${REPO.replaceAll(/[./]/g, String.raw`\$&`)}#4770\``));
+  assert.match(text, new RegExp(`open row ${REPO.replace(/[./]/g, "\\$&")}#4770`));
+  assert.match(text, new RegExp(`declare \`Closes ${REPO.replace(/[./]/g, "\\$&")}#4770\``));
 });
 
 test("#4770: a fork's branch is nobody's claim, even under a claimed name", () => {
@@ -155,17 +141,12 @@ test("#744: `trackerReposFor` is the tracker of the PR's own key first, then eve
   assert.deepEqual(trackerReposFor("o/elsewhere", declaration), ["o/main", "o/tool"]);
 });
 
-/**
- * The rows one tracker answers with in these tests: none for `o/down`, which is the one that fails.
- * @param repository the tracker whose rows are read
- */
-const trackerRowsRead = (repository: string) => (repository === "o/down" ? null : [row(1, [claim("agent/x-1")], { repo: repository })]);
-
 test("#744: `lookupClaimedRowsOfTrackers` keeps one tracker's rows when another's read failed, and names the failed one", () => {
-  const got = lookupClaimedRowsOfTrackers(["o/up", "o/down"], trackerRowsRead);
+  const read = (repo: string) => (repo === "o/down" ? null : [row(1, [claim("agent/x-1")], { repo })]);
+  const got = lookupClaimedRowsOfTrackers(["o/up", "o/down"], read);
   assert.deepEqual(got.unreadTrackers, ["o/down"]);
   assert.deepEqual(got.rows.map((r) => r.repo), ["o/up"]);
-  assert.deepEqual(lookupClaimedRowsOfTrackers([], trackerRowsRead), { rows: [], unreadTrackers: [] });
+  assert.deepEqual(lookupClaimedRowsOfTrackers([], read), { rows: [], unreadTrackers: [] });
 });
 
 test("#4770 step: asks GitHub only for a `none` declaration", () => {
@@ -255,28 +236,8 @@ test("agent-org#873/#839: `lookupConsumerFile` reads one file of the consumer's 
   assert.equal(lookupConsumerFile("o/consumer", "absent.json"), null, "could not read is null, never an empty file");
 });
 
-const FIXTURE = { repo: "acme/widgets", other: "acme/machinery" };
-/**
- * The CLI's tracker list is the home project's, read once at import, and CI's pinned project may declare one tracker only, so a case that needs a second tracker runs under this fixture declaration.
- */
-const FIXTURE_DECLARATION = {
-  schema: 1,
-  roles: { dir: "roles" },
-  tracker: [{ key: "", repo: FIXTURE.repo, board: { owner: "acme", number: 1 } }, { key: "machinery", repo: FIXTURE.other, board: { owner: "acme", number: 2 } }],
-  code: [{ key: "", repo: FIXTURE.repo }, { key: "machinery", repo: FIXTURE.other }],
-  units: { prefix: "acme-", boardReportWorkflow: "board.yml", own: [] },
-  vocabulary: {
-    labels: { backlog: "backlog", needsChairman: "needs:chairman", outOfRelease: "out-of-release", blocked: "blocked" },
-    prefixes: { lane: "lane:", session: "session:", answer: "answer:" },
-    milestones: { roadToVersionOne: "Road to one", outOfRelease: "Out of release" },
-    lanesFile: "lanes.json",
-    templateFields: { acceptance: "Acceptance", closes: "Closes", fleet: "Fleet" },
-    fleetQuestion: "Does it need the fleet?",
-    resources: [],
-  },
-};
 
-const linesOf = (verdict: LinesVerdict) => verdict.lines.join("\n");
+const linesOf = (verdict: { lines: string[] }) => verdict.lines.join("\n");
 
 test("#4770 comparison on the code host: `Closes: none` on a claimed row's own branch exits 1 and prints the refusal", () => {
   const verdict = comparedOn(claimedWorld(), { branch: BRANCH, body: "Closes: none -- the rest is a later step" });
@@ -316,15 +277,15 @@ const twoTrackerVerdict = (body: string) => cliVerdict(body, { prRepo: FIXTURE.r
  * @param options.prRepo the repository the pull request is in
  * @param options.declaration the project declaration whose trackers are read
  */
-function cliVerdict(body: string, { prRepo: prRepository = REPO, declaration = homeProjectDeclaration() }: CliVerdictOptions = {}) {
+function cliVerdict(body: string, { prRepo = REPO, declaration = homeProjectDeclaration() }: { prRepo?: string; declaration?: Parameters<typeof trackerReposFor>[1] } = {}) {
   const facts: ClosesFacts = {
-    resolved: () => lookupClosingIssues(4800, prRepository),
-    claimed: { head: lookupPrHead, rows: (repository) => lookupClaimedRowsOfTrackers(trackerReposFor(repository, declaration)) },
+    resolved: () => lookupClosingIssues(4800, prRepo),
+    claimed: { head: lookupPrHead, rows: (repo) => lookupClaimedRowsOfTrackers(trackerReposFor(repo, declaration)) },
     acceptance: () => ({ text: "", named: "the body" }),
     consumerFile: lookupConsumerFile,
     recent: () => lookupRecentClosesPrs(),
   };
-  return closesVerdictOf(body, 4800, { prRepo: prRepository, facts: facts });
+  return closesVerdictOf(body, 4800, { prRepo: prRepo, facts: facts });
 }
 const onTwoTrackers = (setup: ReturnType<typeof twoTrackerWorld>, branch: string, body: string) => comparedOn(setup, { branch, body, ask: twoTrackerVerdict });
 /**
@@ -339,12 +300,13 @@ function twoTrackerWorld() {
 
 /**
  * The fake code host the default reads ask: the tracker's repository is `REPO`, and each seeded claimed row carries the claim label and its comments in order.
+ * @param rows the claimed rows the host holds
  */
-function claimedWorld() {
+function claimedWorld(rows: ClaimedRow[] = ROWS) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = REPO;
-  for (const { number, comments } of ROWS) world.rows.set(number, fakeRow(world, number, { labels: [CLAIM_LABEL], comments: commentsOf(comments) }));
+  for (const { number, comments } of rows) world.rows.set(number, fakeRow(world, number, { labels: [CLAIM_LABEL], comments: commentsOf(comments) }));
   const pull = (number: number, headRefName: string, over: object = {}) => world.pulls.set(number, { number, body: "", headRefName, labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: AT, comments: [], ...over });
   substituteCodeHost(host);
   return { host, world, pull };
@@ -389,81 +351,47 @@ test("#744 comparison on the code host: an unreadable other tracker is skipped w
   assert.ok(linesOf(verdict).includes(`skipped the claimed-branch comparison -- could not read the open claimed rows of ${FIXTURE.other}`), linesOf(verdict));
 });
 
-const CHECK_CLI = fileURLToPath(new URL("./closes-mismatch-check.ts", import.meta.url));
+const CHECK_CLI = new URL("./closes-mismatch-check.ts", import.meta.url);
+
+/** A `gh` that answers only what the command must read about a pull request on `headRef` with the claimed `rows`, and no `git` repository. */
+const claimedGh = (headRef: string, rows: ClaimedRow[] | "fail"): StandIn => ({ file, args }) => {
+  if (file === "git") return { status: 128, stderr: "fatal: not a git repository\n" };
+  if (file !== "gh") return undefined;
+  const asked = args.join(" ");
+  if (asked.includes("pulls/")) return { stdout: JSON.stringify({ head: { ref: headRef, repo: { full_name: REPO } }, base: { repo: { full_name: REPO } } }) };
+  return asked.includes("issues(states") ? rowsSaid(rows) : { stdout: JSON.stringify({ data: { repository: { pullRequest: { closingIssuesReferences: { nodes: [] } } } } }) };
+};
+
+/** What `gh` says of one tracker's claimed rows: the `list`, or a failure when it cannot be read. */
+function rowsSaid(list: ClaimedRow[] | "fail") {
+  if (list === "fail") return { status: 1 };
+  const nodes = list.map((row) => ({ number: row.number, comments: { totalCount: row.comments.length, nodes: row.comments } }));
+  return { stdout: JSON.stringify({ data: { repository: { issues: { totalCount: list.length, nodes } } } }) };
+}
 
 /**
- * A child process cannot be handed the in-memory fake code host, so this writes a `gh` on PATH that answers only what the CLI must read.
- * @param world the pull request's head branch, and the claimed rows of each tracker
+ * The command's entry run here over that `gh`.
+ * @param world the pull request's head branch, and the claimed rows of the tracker
  * @param world.headRef the pull request's head branch
- * @param world.rows the claimed rows of the pull request's own tracker, or "fail" when the read fails
- * @param world.other the claimed rows of the second tracker, or "fail" when its read fails
+ * @param world.rows the claimed rows of the pull request's tracker, or "fail" when the read fails
+ * @param body the pull request's body
  */
-function runCheck(world: RunCheckWorld) {
-  const body = "Closes: none -- the rest is a later step";
-  const directory = temporaryDirectory("closes-claimed-branch-");
-  const fake = join(directory, "gh");
-  const isTwoTrackers = world.other !== undefined;
-  const repository = isTwoTrackers ? FIXTURE.repo : REPO;
-  const pull = { head: { ref: world.headRef, repo: { full_name: repository } }, base: { repo: { full_name: repository } } };
-  const issuesOf = (list: ClaimedRow[] | "fail" | undefined) => ({ data: { repository: { issues: { totalCount: list === undefined || list === "fail" ? 0 : list.length,
-    nodes: list === undefined || list === "fail" ? [] : list.map((r) => ({ number: r.number, comments: { totalCount: r.comments.length, nodes: r.comments } })) } } } });
-  const rows = issuesOf(world.rows);
-  const own = { data: { repository: { pullRequest: { closingIssuesReferences: { nodes: [] } } } } };
-  writeFileSync(join(directory, "pull.json"), JSON.stringify(pull));
-  writeFileSync(join(directory, "rows.json"), JSON.stringify(rows));
-  writeFileSync(join(directory, "other.json"), JSON.stringify(issuesOf(world.other)));
-  writeFileSync(join(directory, "own.json"), JSON.stringify(own));
-  writeFileSync(fake, `#!/bin/sh
-case "$*" in
-  *pulls/*) cat "${directory}/pull.json" ;;
-  *"issues(states"*"name=${FIXTURE.other.split("/", 2)[1]}"*) [ "${world.other === "fail"}" = true ] && exit 1; cat "${directory}/other.json" ;;
-  *"issues(states"*) [ "${world.rows === "fail"}" = true ] && exit 1; cat "${directory}/rows.json" ;;
-  *) cat "${directory}/own.json" ;;
-esac
-`);
-  chmodSync(fake, 0o755);
-  const result = spawnSync(process.execPath, [CHECK_CLI, "4800"], {
-    encoding: "utf8", env: { ...process.env, PATH: `${directory}:${process.env.PATH}`, PR_BODY: body, ...(isTwoTrackers ? { ATOMAUT_HOST: twoTrackerHost(directory) } : {}) },
-  });
-  return { status: result.status, out: result.stdout };
+async function runCheck({ headRef, rows }: { headRef: string; rows: ClaimedRow[] | "fail" }, body: string) {
+  const entry = asProgram(CHECK_CLI, ["4800"], () => main());
+  const ran = await answeringPrograms(claimedGh(headRef, rows), () => inProcess(entry, { PR_BODY: body }, temporaryDirectory("closes-claimed-branch-")));
+  return { status: ran.status, out: ran.stdout };
 }
 
-/**
- * A host file whose primary project declares two trackers, in a fresh directory.
- * @param directory the fresh directory the host file is written into
- * @returns the path of the host file
- */
-function twoTrackerHost(directory: string): string {
-  const checkout = join(directory, "checkout");
-  mkdirSync(join(checkout, ".agent-org"), { recursive: true });
-  mkdirSync(join(checkout, "roles"));
-  writeFileSync(join(checkout, "roles/sessions.json"), JSON.stringify({ live: [{ name: "ceo" }], retired: [] }));
-  writeFileSync(join(checkout, ".agent-org/project.json"), JSON.stringify(FIXTURE_DECLARATION));
-  const hostFile = join(directory, "host.json");
-  writeFileSync(hostFile, JSON.stringify({
-    schema: 1, home: "/home/agent", binDir: "/home/agent/.local/bin", primary: "proj",
-    projects: [{ id: "proj", checkout }], gh: { workers: "/home/agent/workers", leads: "/home/agent/leads", leadsHeader: [], leadsWorkspaces: [] },
-  }));
-  return hostFile;
-}
-
-test("#4770 CLI: `Closes: none` on the claimed branch exits 1 and prints the refusal", () => {
-  const { status, out } = runCheck({ headRef: BRANCH, rows: ROWS });
+test("#4770 CLI: `Closes: none` on the claimed branch exits 1 and prints the refusal", async () => {
+  const { status, out } = await runCheck({ headRef: BRANCH, rows: ROWS }, "Closes: none -- the rest is a later step");
   assert.equal(status, 1);
   assert.match(out, /^CLOSES MISMATCH: REFUSED -- a claimed row's own pull request cannot keep the row open:/);
   assert.match(out, /claimed branch of open row #4770/);
 });
 
-test("#4770 CLI: an unreadable claim record is skipped with its reason, and the other directions still run", () => {
-  const { status, out } = runCheck({ headRef: BRANCH, rows: "fail" });
+test("#4770 CLI: an unreadable claim record is skipped with its reason, and the other directions still run", async () => {
+  const { status, out } = await runCheck({ headRef: BRANCH, rows: "fail" }, "Closes: none -- the rest is a later step");
   assert.equal(status, 0);
   assert.match(out, /skipped the claimed-branch comparison -- could not read the open claimed rows/);
   assert.match(out, /declared and resolved agree/);
-});
-
-test("#744 CLI: `Closes: none` on a branch the OTHER tracker's claim record names exits 1, naming that row in full (the CLI reads every declared tracker of its project)", () => {
-  const { status, out } = runCheck({ headRef: OTHER_BRANCH, rows: ROWS, other: OTHER_ROWS });
-  assert.equal(status, 1);
-  assert.match(out, /^CLOSES MISMATCH: REFUSED -- a claimed row's own pull request cannot keep the row open:/);
-  assert.ok(out.includes(`claimed branch of open row ${FIXTURE.other}#744`), out);
 });

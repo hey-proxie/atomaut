@@ -11,6 +11,7 @@ import type { BoardDependencies, ReadRemote } from "./board.types.ts";
 import type { DependencySweep } from "./sweep.types.ts";
 import type { DependencySweepDependencies } from "./context.types.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
+import { log } from "../pool/pool-state.ts";
 
 /** The origin reader before the first sweep has read the clones: it finds none. */
 const noRemote: OriginReader = () => undefined;
@@ -43,7 +44,7 @@ function sweepDependenciesOf(board: BoardDependencies, readRemote: ReadRemote): 
     dependencyEpic: settings.dependencyEpic ?? null, toolRepository: settings.toolRepository ?? null,
     writer: () => (settings.writer === null ? null : { model: choice().writerModel ?? settings.writer.model, effort: choice().writerEffort ?? settings.writer.effort }),
     runChoice: () => ({ model: choice().model, effort: choice().effort }),
-    queueTickets: board.queueTickets, wake: board.wake, now: board.now, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),
+    queueTickets: board.queueTickets, wake: board.wake, now: board.now, log,
     requests: (tickets) => [...defectRequestsOf(watchdogPath(settings.stateDir), board.now()), ...(settings.fixRedMain === true ? [...fixRequests(board.store.get(), tickets), ...scheduledFixRequestsOf(scheduledRunsPath(settings.stateDir))] : []), ...(board.moreRequests?.(tickets) ?? [])],
   };
 }
@@ -59,7 +60,7 @@ export function defectRequestsOf(path: string, now: number): ReturnType<typeof d
 
 function noteUnreadableRecord(error: unknown): void {
   const why = String((error as Error)?.message ?? error).split("\n", 1)[0] ?? "it cannot be read";
-  if (!saidUnreadable.has(why)) process.stderr.write(`ticket:serve: the watchdog's record cannot be read (${why}), so no defect ticket is asked for from it until it can\n`);
+  if (!saidUnreadable.has(why)) log(`the watchdog's record cannot be read (${why}), so no defect ticket is asked for from it until it can`);
   saidUnreadable.add(why);
 }
 

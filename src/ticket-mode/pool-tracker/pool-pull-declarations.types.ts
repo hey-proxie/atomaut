@@ -1,8 +1,11 @@
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PassReader } from "../pool-ticket-text/pool-ticket-text.types.ts";
+import type { DescriptionRead } from "./merged-description.types.ts";
 
 /** The body of one merged pull request, with its address. */
 export type MergedBody = { url: string; body: string };
 
-/** The request to read the body of one merged pull request of a finished run: the run, the address, the reader of findings and the bodies read so far. */
-export type BodyRequest = { entry: Entry; url: string; readFindings: PassReader; read: MergedBody[] };
+/** How a body is read: the description of a merged pull request by its web address, and what is told of a read that was refused. */
+export type BodyReads = Readonly<{ readDescription: DescriptionRead; onRefusal: (why: string) => void }>;
+
+/** The request to read the body of one merged pull request of a finished run: the run, the address and how a body is read. */
+export type BodyRequest = { entry: Entry; url: string; reads: BodyReads };

@@ -20,6 +20,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
 import type { ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import type { RoundFeedback, KeepStackBaseInput, MergeIntoStackInput, MergeMovedInput, MergeOutcomeInput } from "./stacked-branch-merge.types.ts";
+import { untilStop } from "../pool/board-stop.ts";
 
 type MoveArguments = Parameters<typeof mergeMoved>[0];
 
@@ -34,7 +35,7 @@ type MoveArguments = Parameters<typeof mergeMoved>[0];
  */
 export async function rebaseStacked(context: PoolContext): Promise<void> {
   const { store } = context;
-  for (const entry of store.get().entries) {
+  for (const entry of untilStop(store.get().entries)) {
     if (entry.phase === "queued") continue;
     await checkOneStack(context, entry);
   }

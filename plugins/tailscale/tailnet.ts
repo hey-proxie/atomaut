@@ -220,6 +220,12 @@ export const notRunning = (self: Self) => `Tailscale is not Running on this mach
 export const noName = "Tailscale has no DNS name for this machine, so there is no name for the board to answer to: run `sudo tailscale up`, and turn MagicDNS on in the admin console";
 
 /**
+ * Whether there is no `tailscale` to run: the system found no such program. A call that a signal ended, that ran past its time limit or that was not permitted has no exit status either, and is not this.
+ * @param result the result of the tailscale call
+ */
+export const isMissing = (result: TailscaleResult): boolean => result.status === null && !result.signal && /\bENOENT\b/.test(result.spawnError ?? result.stderr);
+
+/**
  * Why a `tailscale` call failed, as a refusal the person can act on: the operator's fix when tailscale refuses the user (its "Access denied" or
  * operator wording), else its own first line unaltered, with the command that was run.
  * @param result the result of the tailscale call
@@ -227,9 +233,21 @@ export const noName = "Tailscale has no DNS name for this machine, so there is n
  * @param user the user the call ran as
  */
 export function refused(result: TailscaleResult, arguments_: string[], user: string): string {
-  if (result.status === null) return TAILSCALE_MISSING;
-  const text = (result.stderr || result.stdout).trim();
+  if (isMissing(result)) return TAILSCALE_MISSING;
   const command = `tailscale ${arguments_.join(" ")}`;
+  if (result.status === null) return unanswered(result, command);
+  const text = (result.stderr || result.stdout).trim();
   if (/access denied/i.test(text)) return `\`${command}\` was refused for ${user}, who is not the operator of this machine's Tailscale: run \`${operatorFix(user)}\`, then start the service again`;
   return `\`${command}\` failed: ${text.split("\n", 1)[0] || `exit ${result.status}`}`;
+}
+
+/**
+ * Why a `tailscale` call with no exit status gave no answer: a signal ended it, or what the runner says of it.
+ * @param result the result of the call
+ * @param command the command, as it is quoted to a person
+ */
+function unanswered(result: TailscaleResult, command: string): string {
+  const { signal, spawnError, stderr } = result;
+  if (signal && spawnError === undefined) return `\`${command}\` was stopped by ${signal} before it answered`;
+  return `\`${command}\` failed: ${(stderr || spawnError || "no answer").trim().split("\n")[0]}`;
 }

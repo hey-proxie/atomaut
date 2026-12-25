@@ -13,13 +13,8 @@ import { liveMemorySeams } from "../host-memory/reading.ts";
 import { Jobserver, unitOfProcess } from "../jobserver/service.ts";
 import { liveGuardReads } from "../stalled-commands/live.ts";
 import { StalledCommands } from "../stalled-commands/watch.ts";
-import type { BoardRead, LogLine, LookedOn, PressureGuard, PressureGuardGiven, PressureWatchGiven, StalledCommandsGiven } from "./pressure-guard.types.ts";
-
-/**
- * Writes a line of the guard's log, prefixed as the server's lines are.
- * @param line the line to write
- */
-const log: LogLine = (line) => void process.stderr.write(`ticket:serve: ${line}\n`);
+import type { BoardRead, LookedOn, PressureGuard, PressureGuardGiven, PressureWatchGiven, StalledCommandsGiven } from "./pressure-guard.types.ts";
+import { log } from "../pool/pool-state.ts";
 
 /**
  * The instance's jobserver and the pressure guard it hands each look to (HEY-143), for the state at `stateDir`. `board` gives the board once it is made, and `keys` what runs are named by.

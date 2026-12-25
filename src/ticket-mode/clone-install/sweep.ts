@@ -7,6 +7,7 @@
  *
  * BEFORE THE CLONES, the sweep runs `project-checkout/mover.ts`'s pass: a project's checkout whose declared `beforeTick` nothing runs is moved by the board (HEY-247), so the "a mover moves it" that stands the refresh aside is true.
  */
+import { untilStop } from "../pool/board-stop.ts";
 import { execFile } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { messageOf } from "../../lib/attempt.ts";
@@ -48,7 +49,7 @@ export function cloneInstallSweep({ clones, refresh = liveRefresh(), projectChec
   return async () => {
     const pending = projectCheckouts();
     sayOnce("(project checkouts)", await projectsLineOf(stop, pending));
-    for (const [repository, clone] of Object.entries(clones())) sayOnce(repository, await lineOf({ repo: repository, clone, refresh, stop }));
+    for (const [repository, clone] of untilStop(Object.entries(clones()))) sayOnce(repository, await lineOf({ repo: repository, clone, refresh, stop }));
   };
 }
 

@@ -20,7 +20,7 @@ import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
 import { recordClosedByBoard } from "../queue-store/queue.ts";
 import { followTicketTexts, learnFromBlockers } from "../pool-ticket-text/pool-ticket-text.ts";
 import { readPlanSteps } from "../pool-ticket-text/pool-plan-steps.ts";
-import { readPullDeclarations } from "./pool-pull-declarations.ts";
+import { readPullDeclarations, recordOverdueDeclarations } from "./pool-pull-declarations.ts";
 import { adoptNamedBlockers, adoptNamingPulls, releaseMergedBlockers } from "./pool-blocker-cleared.ts";
 import { recordClosedWork } from "./pool-closed-work.ts";
 import { isFollowNote } from "../pool-base-merge/pool-follow-below.ts";
@@ -40,19 +40,24 @@ import { sweepStackMerges } from "./stack-merge-notes.ts";
 import { beginTrackerPass } from "../tracker-changes/changed-tickets.ts";
 import type { StackFacts, BaseSweepRequest, CompleteFunction, CompletionWrite, DecidedNotes, DecisionRecording, NoteDecisionRequest, Notes, NotesRecording, RestackPass, RestackSayer, StateTypesFunction, SweepNotes } from "./pool-tracker.types.ts";
 import type { TrackerPass } from "../tracker-changes/changed-tickets.types.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 export { rebaseStacked } from "./stacked-branch-merge.ts";
 
 
 /**
  * Ask the tracker where each finished run's ticket and pull requests stand, so a run whose pull requests merged reads as completed, except a partial run whose ticket the tracker's integration completed, which is put back (A11-178) once the merged bodies are read, since a merged `Closes` or `Partial:` decides over the outcome's `partial`
  * (A11-181), and which tickets block each queued run, so a relation changed in the tracker and a blocker finished outside the queue both count. A refused read
- * changes nothing. A ticket's state and text are read again only when the tracker says it changed (HEY-288, {@link beginTrackerPass}).
+ * changes nothing. A ticket's state and text are read again only when the tracker says it changed (HEY-288, {@link beginTrackerPass}). First of all, a merged run whose declaration is overdue is recorded, so a read that hangs cannot keep it from a person (HEY-408).
  * @param context the pool's context
  */
 export async function refreshTracker(context: PoolContext): Promise<void> {
+  recordOverdueDeclarations(context);
   const pass = await readTrackerState(context);
+  if (isBoardStopping()) return;
   await advanceQueue(context);
+  if (isBoardStopping()) return;
   await settleAndHeads(context, pass);
+  if (isBoardStopping()) return;
   await syncChecks(context);
 }
 
@@ -105,10 +110,7 @@ async function settleAndHeads(context: PoolContext, pass: TrackerPass): Promise<
  * @param context the pool's context
  */
 async function syncChecks(context: PoolContext): Promise<void> {
-  await syncAfterMergeChecks(context);
-  await syncReliabilityWatches(context);
-  await syncBoardSignals(context);
-  await syncBoardFiling(context);
+  for (const step of untilStop([syncAfterMergeChecks, syncReliabilityWatches, syncBoardSignals, syncBoardFiling])) await step(context);
 }
 
 /**
@@ -191,7 +193,7 @@ const RETARGETING = new WeakMap<object, Promise<void>>();
 async function retargetEach(context: PoolContext): Promise<void> {
   const defaults = new Map<string, string>();
   const sayCannotRestack = cannotRestackSayer();
-  for (const listed of context.store.get().entries) await retargetEntry(context, listed, { defaults, sayCannotRestack });
+  for (const listed of untilStop(context.store.get().entries)) await retargetEntry(context, listed, { defaults, sayCannotRestack });
 }
 
 /**

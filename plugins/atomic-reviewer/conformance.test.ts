@@ -80,7 +80,7 @@ test("the atomic reviewer passes the reviewer contract suite, as create builds i
   const { reviewing, listed } = helpersOver();
   const { passed, skipped } = await runReviewerConformance(create({}, dependenciesOver(reviewing)), { ref: { pr: PR, head: HEAD } });
   assert.deepEqual(skipped, []);
-  assert.equal(passed.length, 12, "the nine checks of contract 1.x, the one that holds every call that spawns a program to a promise (contract 2.0), the one for progress and nudge (contract 2.4) and the one for blockedOf (contract 2.5)");
+  assert.equal(passed.length, 13, "the nine checks of contract 1.x, the one that holds every call that spawns a program to a promise (contract 2.0), the one for progress and nudge (contract 2.4), the one for blockedOf (contract 2.5) and the one for seatLabelOf (contract 2.7)");
   for (const check of ["the calls that spawn a program answer a promise", "load resolves and refusal says why it cannot start, or null", "start answers a label, or a refusal naming why", "retire answers retired, or a refusal, and lists the pull request no more"]) assert.ok(passed.includes(check), check);
   assert.equal(listed.size, 0, "the suite retired what it started");
 });

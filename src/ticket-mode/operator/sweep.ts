@@ -32,6 +32,7 @@ import type { Carried, ItemRef, Offered, OperatorItem, OperatorLedger, Routed, R
 import type { BotPullReader, Listed, LineMatcher, Memory, OperatorDependencies, OperatorOfDependencies, OperatorSweep, PullRecord, Start, Turn } from "./sweep.types.ts";
 import type { ClaudeBounds } from "../readiness/headless-claude.types.ts";
 import type { OperatorSettings } from "../settings/index.types.ts";
+import { log } from "../pool/pool-state.ts";
 
 /** The least time between the starts of two runs. */
 export const RUN_EVERY_MS = 30 * 60 * 1000;
@@ -51,7 +52,7 @@ export const askOperator = (exec: Parameters<typeof askHeadless>[0], stateDirect
 export function operatorOf(dependencies: OperatorOfDependencies): OperatorSweep {
   const { settings } = dependencies;
   return operatorSweep({ settings: () => settings.operator, stateDir: settings.stateDir, board: boardClientOf(settings.port, dependencies.key), ask: askOperator(realExecAsync, settings.stateDir),
-    now: dependencies.now ?? Date.now, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`) });
+    now: dependencies.now ?? Date.now, log });
 }
 
 /** The sweep over `dependencies`: one turn checks the clock, the day's count and the list, and runs a session when all hold. Never starts over itself. */

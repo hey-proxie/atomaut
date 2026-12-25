@@ -5,10 +5,12 @@
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { workStatus } from "../board-view/pull-status-and-notes.ts";
 import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
-import { find, replace, reviewRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
+import { find, replace, reviewRound } from "./queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent, shortReason } from "./run-log.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { WaitingInput, CapPlannerFeedback, CapDecisionAt, TicketWaitEndAt, OpenTicketWait } from "./queue-cap.types.ts";
+import { awaitsDeclaration } from "../board-view/declaration-wait.ts";
 
 /** The most times the board asks the planner about one run at its round cap and lets it start one more round (A11-343): past it the planner may only mark the run as waiting on a ticket, or escalate. */
 export const MAX_CAP_PLANS = 3;
@@ -104,10 +106,10 @@ export function ticketWaitEnded(queue: Queue, key: string, { why, now }: TicketW
 }
 
 /**
- * Whether `entry` is a finished run that reads Waiting on a ticket: a run its tracker or its pull requests settled does not, whatever it was marked, and neither does one that waits between passes of a repeating step (HEY-140). PURE.
+ * Whether `entry` is a finished run that reads Waiting on a ticket: a run its tracker or its pull requests settled does not, whatever it was marked, and neither does one that waits between passes of a repeating step (HEY-140) or for the read of its merged pull requests (HEY-408). PURE.
  * @param entry the run to test
  */
-const isWaiting = (entry: Entry): boolean => entry.phase === "finished" && workStatus(entry) === "waiting" && !isAwaitingNextPass(entry);
+const isWaiting = (entry: Entry): boolean => entry.phase === "finished" && workStatus(entry) === "waiting" && !isAwaitingNextPass(entry) && !awaitsDeclaration(entry);
 
 /**
  * The finished runs that wait on a ticket (a run the tracker or its pull requests settled waits on none), with the ticket they wait on and since when. PURE.

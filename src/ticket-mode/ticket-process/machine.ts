@@ -8,7 +8,7 @@ import { acquireLock, ListenerLockHeld } from "../../messaging/listener-lock.ts"
 import { assertServiceManagerAllowed } from "../../plugins/service-manager-under-tests.ts";
 import { unitOfProcess } from "../jobserver/service.ts";
 import { TICKET_UNIT } from "./record.ts";
-import type { UnitSeams, Lock, LockHeld, ProcessMachine } from "./machine.types.ts";
+import type { UnitSeams, UnitCleaner, Lock, LockHeld, ProcessMachine } from "./machine.types.ts";
 
 /** The longest a call of systemd's is waited for: a stop takes up to its unit's `TimeoutStopSec`, 10 seconds. */
 const SYSTEMD_MS = 30_000;
@@ -56,6 +56,15 @@ export function liveUnitSeams(): UnitSeams {
   return {
     liveUnits: async () => liveUnitsIn(await run("systemctl", ["--user", "show", "--property=Id,ActiveState", "atomaut-ticket-*.service"])),
     stop: async (unit) => void (await run("systemctl", ["--user", "stop", unit])),
+  };
+}
+
+/** This machine's systemd, for a command that clears a unit of its own. */
+export function liveUnitCleaner(): UnitCleaner {
+  return {
+    stop: liveUnitSeams().stop,
+    resetFailed: async (unit) => void (await run("systemctl", ["--user", "reset-failed", unit])),
+    activeState: async (unit) => (await run("systemctl", ["--user", "show", "--property=ActiveState", "--value", unit])).trim(),
   };
 }
 

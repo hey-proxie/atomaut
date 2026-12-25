@@ -9,6 +9,7 @@ import type { Declarations, Fallback, LintScope, Origin, Place, Reach, SelectedT
 import { listedPlaces } from "./repository-listings.ts";
 import { moduleSourcePlaces } from "./module-source-reads.ts";
 import type { FallbackRule, Followed, Readers, SelectionInput, TestReachInput, TreeReach, TreeReader } from "./select-tests.types.ts";
+export type { TestSelection } from "./index.types.ts";
 
 const MODULE_FILE = /\.(ts|tsx|mjs|js)$/;
 const LINTED_FILE = /\.(ts|tsx|astro)$/;
@@ -50,7 +51,7 @@ const TREE_CONTENT_FILE = /\.(ts|tsx|mjs|js|in|sh)$/;
  * The files the rstest config loads outside any test's imports (`globalSetup` and `setupFiles`). A test never imports them, so the graph does not reach them
  * from a test, and `check-changed-selection.test.ts` holds this list equal to the config's.
  */
-export const RUNNER_SETUP_FILES: readonly string[] = ["src/test-host/private-tmp.ts", "src/test-host/private-tmp-setup.ts", "src/test-host/offline-setup.ts", "src/test-host/test-host.ts", "src/test-host/test-host-setup.ts", "src/test-host/test-run-gh.ts", "src/test-host/test-spawn-limit.ts", "src/test-host/test-spawn-count-setup.ts", "src/test-host/tree-listing.ts", "src/test-host/tree-listing-setup.ts"];
+export const RUNNER_SETUP_FILES: readonly string[] = ["src/test-host/private-tmp.ts", "src/test-host/program-front-setup.ts", "src/test-host/private-tmp-setup.ts", "src/test-host/offline-setup.ts", "src/test-host/test-host.ts", "src/test-host/test-host-setup.ts", "src/test-host/test-run-gh.ts", "src/test-host/test-spawn-limit.ts", "src/test-host/test-spawn-count-setup.ts", "src/test-host/tree-listing.ts", "src/test-host/tree-listing-setup.ts"];
 
 const FALLBACK_RULES: ReadonlyArray<FallbackRule> = [
   { matches: (path) => path.startsWith("scripts/rstest/"), why: "the test runner's own files: every test runs through them" },
@@ -264,4 +265,3 @@ export function selectLintScope(changed: readonly string[], existing: ReadonlySe
 }
 
 /** The selection the tests of one change come to, kept here for the held test files that import it from this module. */
-export type { TestSelection } from "./index.types.ts";

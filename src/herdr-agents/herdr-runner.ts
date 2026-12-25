@@ -8,9 +8,13 @@ import { realExecAsync } from "../plugins/real-seams.ts";
 import { countProgram } from "../ticket-mode/outside-calls/outside-client.ts";
 import type { FailedProbe, HerdrAnswerOptions, ProgramFailureFields } from "./herdr-runner.types.ts";
 import type { ProgramExit } from "../ticket-mode/outside-calls/outside-client.types.ts";
+import { levelLine } from "../lib/level-line.ts";
 
 /** The answers an ENDED seat gives a probe: the seat or its pane is gone, which every caller reads as `unknown` / `false` / gone. */
 const GONE_CODES = ["agent_not_found", "pane_not_found"];
+
+/** herdr's refusal to read the screen of an agent that is working. */
+const BUSY_CODE = "agent_not_idle";
 
 export const defaultRun = (commandArguments: string[]) => herdrRun(commandArguments);
 
@@ -77,7 +81,7 @@ export async function herdrRunAsync(commandArguments: string[], timeout: number 
 
 /**
  * herdr's stdout when `answer` succeeded; else it throws {@link programFailure}'s error carrying the `exit` the one rule classes it by (`failureKindOf`: a herdr cut at its bound is transient, a refusal
- * is herdr answering), and, when `echo` is on, writes a refusal's stderr to this process's stderr unless it holds a {@link GONE_CODES} code. `agent start`'s busy-pane retry turns the echo off: each refusal
+ * is herdr answering), and, when `echo` is on, writes a refusal's stderr to this process's stderr unless it holds a {@link GONE_CODES} code. A read refused because the agent is busy is written as one line that states it is info. `agent start`'s busy-pane retry turns the echo off: each refusal
  * it waits through is expected.
  *
  * @param commandArguments the arguments the program was run with
@@ -89,9 +93,15 @@ export function herdrAnswer(commandArguments: readonly string[], answer: ExecRes
   if (answer.status === 0) return answer.stdout;
   const failure = Object.assign(programFailure("herdr", commandArguments, answer), { exit: { status: answer.status, stderr: answer.stderr } satisfies ProgramExit });
   const stderr = failure.stderr ?? "";
-  if (echo && stderr && GONE_CODES.every((code) => !stderr.includes(code))) process.stderr.write(stderr);
+  if (echo && stderr && GONE_CODES.every((code) => !stderr.includes(code))) process.stderr.write(refusalWords(commandArguments, stderr));
   throw failure;
 }
+
+/** The `stderr` of a refused call of `args` as it is written out: a busy agent's refused read states that it is info. PURE. */
+const refusalWords = (args: readonly string[], stderr: string): string => (isBusyRead(args, stderr) ? `${levelLine(stderr.trimEnd(), "info")}\n` : stderr);
+
+/** Whether the refusal in `stderr` is herdr declining, because its agent is busy, the read of a pane that `args` asked for. The caller is given the refusal and nothing was lost, unlike the same answer to a prompt or to keys. PURE. */
+const isBusyRead = (args: readonly string[], stderr: string): boolean => stderr.includes(BUSY_CODE) && args.some((arg, at) => (arg === "agent" || arg === "pane") && args[at + 1] === "read");
 
 /**
  * The error a program that did not succeed is rejected with, in the shape `execFileSync` throws it. A non-zero exit, or an end by a signal, is `Command failed: <argv>` and then the child's stderr, with `status`, `stdout`

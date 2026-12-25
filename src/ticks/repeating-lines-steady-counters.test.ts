@@ -1,19 +1,17 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- no gh and no journalctl here: the shipped allowlist is read from disk, the gate-rest line is the tick's own formatter, and the read memo line is written by a child process whose `gh` is a stub on PATH.
+// no-token: gh -- no gh and no journalctl here: the shipped allowlist is read from disk, the gate-rest line is the tick's own formatter, and the read memo line is from the gate's own writer over a `gh` answered in this process
 /**
  * The lines come from their writers' own code, so a change to either wording fails here rather than silently stopping the match.
  */
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
-import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { budgetOf } from "../gh/gh-conditional.ts";
 import { loadAllowlist, normaliseLine, parseTicks, repeatingLines } from "./repeating-lines.ts";
 import { tickReadingLines } from "../work-gate/tick/tick-decisions-and-flags.ts";
+import { answeringProgramsSync } from "../lib/stand-in-programs.test.support.ts";
+import { readMemoLineOf } from "../work-gate/reads.ts";
+import { defaultRun, holdReadMemo, readMemoReading, releaseReadMemo } from "../work-gate/reads/read-memo-and-exit.ts";
+import assert from "node:assert/strict";
 
 const TICKS = 40;
 const TICK_MINUTES = 2;
@@ -33,44 +31,20 @@ function ticksOf(line: string) {
 const shipped = () => loadAllowlist();
 const entryFor = (line: string) => shipped().find((a) => a.pattern.test(normaliseLine(line)));
 
-const WORK_GATE = fileURLToPath(new URL("../work-gate.ts", import.meta.url));
-/** The module that defines `defaultRun` and writes the `read memo:` line at exit. */
-const READS = fileURLToPath(new URL("../work-gate/reads/read-memo-and-exit.ts", import.meta.url));
-/** The reads module whose import holds the memo for the gate. */
-const READS_MODULE = fileURLToPath(new URL("../work-gate/reads.ts", import.meta.url));
-
 /** The gate's `gate-rest:` line, from the tick's own formatter, with the counts the digest measured. */
 const GATE_REST = tickReadingLines(budgetOf(), { asked: 21, notModified: 15 }).find((line) => line.startsWith("gate-rest: "));
 
-const READ_MEMO_CHILD = `const [entry, readsPath, exitPath] = process.argv.slice(1);
-      process.argv[1] = entry;
-      await import("file://" + readsPath);
-      const reads = await import("file://" + exitPath);
-      const LIST = ["pr", "list", "--state", "merged", "--limit", "100"];
-      reads.defaultRun(LIST);
-      reads.defaultRun(LIST);`;
-
-/**
- * The gate's `read memo:` line, as its process writes it at exit. The child imports the reads with `argv[1]` set to work-gate.ts, which is what makes
- * it the gate, asks one read twice through a stub `gh` on PATH, and the line is what it says on stderr.
- */
-function readMemoLine(): string | undefined {
-  const directory = mkdtempSync(join(tmpdir(), "steady-counters-"));
-  try {
-    return readMemoLineIn(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
-
-function readMemoLineIn(directory: string): string | undefined {
-  writeFileSync(join(directory, "gh"), "#!/bin/sh\necho answer\n");
-  chmodSync(join(directory, "gh"), 0o755);
-  const result = spawnSync(process.execPath, ["--input-type=module", "-e", READ_MEMO_CHILD, WORK_GATE, READS_MODULE, READS], {
-    encoding: "utf8", env: { ...process.env, PATH: `${directory}:${process.env.PATH}` },
+/** The gate's `read memo:` line, from its own writer, over the memo's own count of one read asked twice. */
+function readMemoLine(): string {
+  const LIST = ["pr", "list", "--state", "merged", "--limit", "100"];
+  return answeringProgramsSync(({ file }) => (file === "gh" ? { stdout: "answer\n" } : undefined), () => {
+    holdReadMemo();
+    defaultRun(LIST);
+    defaultRun(LIST);
+    const line = readMemoLineOf(readMemoReading());
+    releaseReadMemo();
+    return line;
   });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stderr.split("\n").find((line) => line.startsWith("read memo: "));
 }
 
 testEach("the shipped allowlist allows a counter line, with a reason that names its writer", [

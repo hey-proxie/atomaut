@@ -1,12 +1,12 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure functions, and a fake storage
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { type ViewEntry } from "./view-types-and-filters.ts";
+import type { ViewEntry } from "./view-types-and-filters.ts";
 import type { BehindOptions } from "./blocker-holds-and-stacking.types.ts";
 import { overrideNote, START_ANYWAY_TITLE, rebaseNote, repositoryLabel, repositoryOf, runActions, runStatus, waitsOn, waitNote, releasedNote, repositoryOfPull, stackedOn, stackNote } from "./pull-status-and-notes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { run } from "./view-entries-fixture.ts";
+import assert from "node:assert/strict";
 
 test("HEY-184: a blocker with an open pull request in the run's planned repository is waited for, not stacked on, until the run is recorded as stacked on it; any other blocker holds the run as well", () => {
   const draft = "https://github.com/acme/nbl-ui-netbox/pull/12";
@@ -304,7 +304,8 @@ test("A11-206: a blocker whose merged pull request declared Partial: holds, unti
 });
 
 test("A11-206: a blocker's own finished run that declared Partial: and merged holds without any pull request body read, and releases once it closes or its ticket is Done", () => {
-  const stalled = blockerRun({ phase: "finished", partial: "step 1 of 2: the control pull request", outcome: { kind: "ready-pr", prs: [{ url: FLEET_PULL }] }, pullStates: { [FLEET_PULL]: "merged" } });
+  const stalled = blockerRun({ phase: "finished", partial: "step 1 of 2: the control pull request", outcome: { kind: "ready-pr", prs: [{ url: FLEET_PULL }] }, pullStates: { [FLEET_PULL]: "merged" },
+    declared: { kind: "partial", remains: "step 1 of 2: the control pull request", urls: [FLEET_PULL] } });
   const unread = behind183({ fields: { blockersDeclared: undefined } });
   assert.equal(runStatus(stalled), "needs-you", "the board shows that run as Needs you");
   assert.deepEqual(heldWords(unread, stalled), ["blocked", "Waits for A11-183 (step 1 of 2 merged)"], "before the sweep read a body");

@@ -4,7 +4,6 @@
  * Trust and safety prompts are never restarted, and nothing is pressed in any of them.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
@@ -18,6 +17,8 @@ import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { replacedLine } from "../outside-calls/fallback-once.ts";
 import { MAX_SAFETY_DECLINES } from "./pool-decline.ts";
 import { ADD_DIR_TRUST, ASK_USER, BOX, DANGEROUS_RM, IMPORTS } from "../pane-screen/safety-prompt-fixture.ts";
+import { oneLine } from "../../lib/level-line.ts";
+import assert from "node:assert/strict";
 
 const KEY = "NBF-1";
 const ASKED = "Which database should the migration use?";
@@ -38,7 +39,7 @@ async function blockedOn(pane: string) {
 
 const keysSent = (calls: readonly string[][]): string[][] => calls.filter((arguments_) => arguments_.includes("send-keys"));
 const isClosed = (calls: readonly string[][]): boolean => calls.some((arguments_) => arguments_.includes("workspace") && arguments_.includes("close") && arguments_.includes("w1"));
-const isDialogLogged = (lines: readonly string[], text: string): boolean => lines.some((line) => line.includes(`${KEY}: its pane stopped on a dialog the board cannot classify: ${text}`));
+const isDialogLogged = (lines: readonly string[], text: string): boolean => lines.some((line) => line.includes(`${KEY}: its pane stopped on a dialog the board cannot classify: ${oneLine(text)}`));
 
 test("A11-496: a dialog the board cannot classify, seen on two passes, gets the run one fresh agent in a fresh pane, with the dialog's text logged and nothing pressed", async () => {
   const made = await blockedOn(ASK_USER);

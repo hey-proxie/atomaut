@@ -14,7 +14,7 @@ export type StartingOptions = { now: number; worker?: RunWorker };
 export type HoldOptions = { wait: string | undefined; note?: string };
 
 /** The Decisions records a run keeps beside its plan, which a planned run keeps when it has them (HEY-406). */
-export type BoardRecordsHolder = Readonly<{ boardRecords?: Entry["boardRecords"] }>;
+export type BoardRecordsHolder = Pick<Entry, "boardRecords" | "findingsUnread">;
 
 /** The workspace and terminal pane a running run was given. */
 export type RunningPlace = { workspace: string; pane: string };

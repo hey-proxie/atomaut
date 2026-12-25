@@ -9,6 +9,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { standInForFile, type StandIn } from "./lib/stand-in-programs.test.support.ts";
 import type { CiFailure } from "./ci/ci-failure-class.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "wake-same-head-refail-"));
@@ -20,6 +21,9 @@ const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
+/** `gh`, the program whose `file` is asked for, is refused: every fact these cases read is injected. */
+const ghRefused: StandIn = ({ file }) => (file === "gh" ? { status: 1, stderr: "gh: refused\n" } : undefined);
+after(standInForFile(ghRefused));
 const { undelivered } = await import("./wake/seat-reset.ts");
 const { withCiFailureClass } = await import("./wake/ci-class-and-spares.ts");
 const { classifyCiFailure } = await import("./ci/ci-failure-class.ts");

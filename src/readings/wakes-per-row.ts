@@ -11,7 +11,6 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { rows } from "../plugins/rows.ts";
-export {reviewerTarget} from "../ticket-mode/outcomes/session-subject.ts";
 import { MS_PER_DAY, renderReading, report, rowName } from "../wakes-per-row/reading-report.ts";
 import { readOneTranscript } from "../wakes-per-row/transcript-reading.ts";
 import { parseLedger, wakesBySession } from "../wakes-per-row/ledger-matching.ts";
@@ -19,14 +18,16 @@ import { emptyReadingsOf, placeWakes } from "../wakes-per-row/wake-placement.ts"
 import { refOf, rowRef, rowsClosedInTrackers } from "../wakes-per-row/closing-rows.ts";
 import type { PullRequest, RowRef, TrackerRef, Transcript, UnreadClaims, Instance } from "../wakes-per-row/index.types.ts";
 import type { ClaimEntry, ClaimsRead, ClaimReader, EndedCycle, GhJsonReader, InstancesRead, LiveInstance, MergedRowOfInput, MergedRowState, MeasureInput, ParsedCycle, PullMerge, ReadAndMeasureInput, ReadClaimOfInput, ReadTrackerClaimInput, RowWindow } from "./wakes-per-row.types.ts";
-
-export { DEFINITIONS, compareReadings, dailyMeans, mean, median, renderReading } from "../wakes-per-row/reading-report.ts";
-export { rowName } from "../wakes-per-row/reading-report.ts";
+import { reviewerTarget } from "../ticket-mode/outcomes/session-subject.ts";
+import type { LedgerEntry } from "../wakes-per-row/index.types.ts";
+export { reviewerTarget } from "../ticket-mode/outcomes/session-subject.ts";
+export { DEFINITIONS, compareReadings, dailyMeans, mean, median, renderReading, rowName } from "../wakes-per-row/reading-report.ts";
 export { isWake, parseTranscript } from "../wakes-per-row/transcript-reading.ts";
 export { matchLedger, parseLedger } from "../wakes-per-row/ledger-matching.ts";
 export type { Instance, LedgerEntry, MergedRow, PullRequest, RowReading, RowRef, SessionWake, TrackerRef, Transcript, UnreadClaims, Wake } from "../wakes-per-row/index.types.ts";
 export { rowsClosedBy, rowsClosedInTrackers } from "../wakes-per-row/closing-rows.ts";
 export { workerRowFor } from "../wakes-per-row/wake-placement.ts";
+
 
 /** `reviewerTarget` lives in a leaf of `ticket-mode/outcomes/` (ADR 0019 step 3), so ticket mode's Codex reader names a reviewer's session without this module; it stays importable from here. */
 
@@ -92,7 +93,7 @@ function laterMerge(known: MergedRowState, next: PullMerge) {
  * The repositories to read and the trackers rows live in come from the project's declaration: this tool names no project. What reads the host's
  * declarations is imported here, so that importing this file for its parsers reads none.
  */
-async function main() {
+export async function main() {
   const { window, repos: flagged, json } = parseArguments(process.argv.slice(2));
   const reading = await measureWindow(window, flagged);
   console.log(json ? JSON.stringify(reading, null, 2) : renderReading(reading));

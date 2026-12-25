@@ -11,6 +11,7 @@ import { appendOutcomeSaying } from "../outcomes/append-record.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
+import { levelLine } from "../../lib/level-line.ts";
 
 /** The reviews whose sessions are being read, by pool: a look that comes meanwhile does not read them again. */
 const recordingReviews = new WeakMap<PoolContext, Set<string>>();
@@ -67,12 +68,20 @@ export async function recordReview(context: PoolContext, seen: SeenReview): Prom
   const ended = entry === undefined ? null : reviewEndOf(entry, seen, { read, now: context.now() });
   if (entry === undefined || ended === null) return;
   update(context, (queue) => recordOutcomeRun(queue, entry.ticket.key, ended.outcomeRun));
-  if ("unreadable" in read) log(`${entry.ticket.key}: the reviewer's tokens for its review of ${seen.pr} could not be read: ${read.unreadable}`);
+  if ("unreadable" in read) logUnread(`${entry.ticket.key}: the reviewer's tokens for its review of ${seen.pr} could not be read: ${read.unreadable}`, read);
   appendOutcomeSaying(context.settings.stateDir, ended.record);
 }
 
 /**
- * The reviewer's sessions for the review `seen` of the run whose outcome record is `run`: its turns since the pull request's review before it, or why they cannot be read (no seat of the board holds the head).
+ * Logs `words`, why a review's tokens are unknown. With `noTurns` there was none to find (a person's review, another host's), which is no error, so the line states level info (HEY-407); sessions
+ * that cannot be read keep the line as it is.
+ */
+function logUnread(words: string, { noTurns }: { noTurns?: boolean }): void {
+  log(noTurns === true ? levelLine(words, "info") : words);
+}
+
+/**
+ * The reviewer's sessions for the review `seen` of the run whose outcome record is `run`: its turns since the pull request's review before it, or why they cannot be read (no seat is known for the pull request).
  * @param context the pool
  * @param run the outcome record of the run that holds the pull request
  * @param seen the review the board sees, at its head
@@ -80,21 +89,24 @@ export async function recordReview(context: PoolContext, seen: SeenReview): Prom
 async function readTurnsOf(context: PoolContext, run: NonNullable<Entry["outcomeRun"]>, seen: SeenReview): Promise<TranscriptRead> {
   if (isClaudeReview(context, seen)) return { unreadable: "the review ran on Claude Code, whose tokens are not counted" };
   const label = seatOfReview(context, seen);
-  if (label === undefined) return { unreadable: `the board holds no reviewer seat for ${seen.pr} at ${seen.head.slice(0, 8)}` };
+  if (label === undefined) return { unreadable: `the board holds no reviewer seat for ${seen.pr} at ${seen.head.slice(0, 8)}`, noTurns: true };
   return reviewerTurns({ dir: context.codexSessions, label, after: reviewTurnsAfter(run, seen.pr), now: context.now() });
 }
 
 /**
- * Whether the review `seen` says Claude Code wrote it, by the engine line in its body.
+ * Whether the review `seen` says Claude Code wrote it, by the engine line in its body. It is found by its posting time alone, as {@link hasReview} finds a recorded one: its commit can move (HEY-407).
  * @param context the pool
  * @param seen the review the board sees
  */
 function isClaudeReview(context: PoolContext, seen: SeenReview): boolean {
   const reviews = context.codeHost?.peekReviewState?.(seen.pr)?.reviews ?? [];
-  return reviews.some(({ at, commit, body }) => at === seen.posted && commit === seen.head && body?.includes("Reviewed by: Claude Code") === true);
+  return reviews.some(({ at, body }) => at === seen.posted && body?.includes("Reviewed by: Claude Code") === true);
 }
 
-/** The seat of the reviewer of the head `head` of `pr`: the one its start kept in `looks`, or the one `heads` says holds the head, for a reviewer the pool did not start. */
-function seatOfReview({ reviewerMemory: { heads, looks } }: PoolContext, { pr, head }: SeenReview): string | undefined {
-  return looks.get(`${pr}@${head}`)?.seat ?? [...heads].find(([, held]) => held === head)?.[0];
+/**
+ * The seat of the reviewer of the `pr` and `head` of a seen review: the one its start kept in `looks`; else the one the `reviewer` plugin names for the pull request, which outlives a retire and a
+ * restart (HEY-407); else, for a reviewer that names none, the one `heads` says holds the head.
+ */
+function seatOfReview({ reviewer, reviewerMemory: { heads, looks } }: PoolContext, { pr, head }: SeenReview): string | undefined {
+  return looks.get(`${pr}@${head}`)?.seat ?? reviewer?.seatLabelOf?.(pr) ?? [...heads].find(([, held]) => held === head)?.[0];
 }

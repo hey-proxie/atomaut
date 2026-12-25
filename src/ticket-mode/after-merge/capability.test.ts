@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
-import { capabilityOf, capabilityRequest, CHECK_RUNNERS, missingCapabilities, parkCheck, recordCapabilityRequest, routeParked, runnerWith } from "./capability.ts";
+import { capabilityOf, capabilityRequest, CHECK_RUNNERS, hostRunners, missingCapabilities, parkCheck, recordCapabilityRequest, routeParked, runnerWith } from "./capability.ts";
 
 const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
   id, key: id.split("#", 1)[0], url: null, line: `The line of ${id}.`, owner: null, runner: "agent", listedAt: Number(id.split("-", 2)[1].split("#", 1)[0]), state: "open", verifier: { run: "c1", tries: 1 }, ...over,
@@ -13,7 +13,6 @@ const MAC: readonly (typeof CHECK_RUNNERS)[number][] = [{ name: "mac-runner", ha
 
 test("A11-361: a capability is a short name in lower case words joined by hyphens", () => {
   assert.deepEqual(["Chairman Mac", "board_key", "x".repeat(41), "two things!", "", 5].map(capabilityOf), ["chairman-mac", "board-key", null, null, null, null]);
-  assert.deepEqual(CHECK_RUNNERS, [], "no runner other than this host's verifier exists yet");
   assert.equal(runnerWith("chairman-mac", MAC), "mac-runner");
   assert.equal(runnerWith("board-key", MAC), null);
 });
@@ -64,3 +63,16 @@ test("A11-361: a capability's ticket names what is missing and each check that w
   assert.ok(text.includes("- A11-314#1: The line of A11-314#1.") && text.includes("opens the app"));
   assert.doesNotMatch(text, /Follow-up to/);
 });
+
+test("HEY-412: a check parked on a planted failing unit is routed to this host's verifier, and files no further ticket", () => {
+  assert.deepEqual(hostRunners("linux").map(({ has }) => has), [["plant-failing-unit"]]);
+  assert.deepEqual(hostRunners("darwin"), [], "a host with no systemd cannot plant, so its capability stays missing and is filed");
+  const needs = { capability: "plant-failing-unit", why: "no permitted way to make a failure" };
+  for (const request of [{}, { request: "f7" }]) assertRouted(fileOf(check("HEY-364#1", { verifier: { run: null, tries: 1 }, needs: { ...needs, ...request } })));
+});
+
+function assertRouted(parked: ChecksFile): void {
+  const runners = hostRunners("linux");
+  assert.equal(routeParked(parked, runners).checks["HEY-364#1"].needs?.routedTo, "this host's verifier run");
+  assert.equal(missingCapabilities(parked, runners).size, 0);
+}

@@ -8,21 +8,17 @@
  * These fixtures are the ones the issue itself names, driving `closesMismatchReport` directly with an
  * INJECTED `resolved` array rather than a live `closingIssuesReferences` query -- the same "inject the
  * fact, never fetch it" shape every other `merge-guard/*-rule.test.ts` file already uses.
- * The fake gh on PATH answers the three CLI tests, so nothing here reaches GitHub.
+ * Every `gh` the CLI tests start is answered here, so nothing here reaches GitHub.
  * Reaching lookups.ts's gh through closes-mismatch-check.ts's import is not what is tested.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import {
-  closesMismatchReport, findClosingPhrase, isRepositoryWideResolutionFault, recentClosesSiblings, refusal,
-  mismatchVerdict, REPO_WIDE_WARNING,
-} from "../closes-mismatch-check.ts";
+import { closesMismatchReport, findClosingPhrase, isRepositoryWideResolutionFault, recentClosesSiblings, refusal, mismatchVerdict, REPO_WIDE_WARNING, main } from "../closes-mismatch-check.ts";
 import type { ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import assert from "node:assert/strict";
 
 const NONE: ClosesDeclaration = { kind: "none", reason: "docs-only change" };
 const CLOSES = (numbers: number[]): ClosesDeclaration => ({ kind: "closes", numbers });
@@ -236,7 +232,6 @@ test("#2822 DONE-WHEN 2 POSITIVE CONTROLS: every other mismatch keeps exit 1 and
 /**
  * The tool is resolved from this file, since it sits at packages/agent-org/ in the project and at the root of its own checkout.
  */
-const CHECK_CLI = fileURLToPath(new URL("../closes-mismatch-check.ts", import.meta.url));
 
 /**
  * The check runs in an empty scratch directory: it reads the pull request's added .acceptance/ files relative to its working directory, and from the tool's own directory a merge-commit HEAD names files that directory does not hold.
@@ -246,61 +241,56 @@ const CHECK_CLI = fileURLToPath(new URL("../closes-mismatch-check.ts", import.me
  * @param ghAnswers.open the open pull requests the siblings are read from, or `fail`
  * @param body the PR body the check reads
  */
-function runCheck(ghAnswers: { own: number[]; open: unknown[] | "fail" }, body = "Closes #2810") {
-  const dir = temporaryDirectory("closes-check-");
-  const fake = join(dir, "gh");
+async function runCheck(ghAnswers: { own: number[]; open: unknown[] | "fail" }, body = "Closes #2810") {
   const open = ghAnswers.open === "fail" ? null : { data: { repository: { pullRequests: { nodes: ghAnswers.open } } } };
   const own = { data: { repository: { pullRequest: { closingIssuesReferences: {
     nodes: ghAnswers.own.map((number) => ({ number, title: "t", labels: { nodes: [] } })) } } } } };
-  writeFileSync(join(dir, "own.json"), JSON.stringify(own));
-  writeFileSync(join(dir, "open.json"), JSON.stringify(open));
-  writeFileSync(fake, `#!/bin/sh
-case "$*" in
-  *pullRequests*) echo "$*" > "${dir}/sibling-query.txt"; [ "${ghAnswers.open === "fail"}" = true ] && exit 1; cat "${dir}/open.json" ;;
-  *) cat "${dir}/own.json" ;;
-esac
-`);
-  chmodSync(fake, 0o755);
-  const result = spawnSync(process.execPath, [CHECK_CLI, "2810"], {
-    cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, PR_BODY: body },
-  });
-  return { status: result.status, out: result.stdout,
-    siblingQuery: existsSync(join(dir, "sibling-query.txt")) ? readFileSync(join(dir, "sibling-query.txt"), "utf8") : null };
+  let siblingQuery: string | null = null;
+  const gh: StandIn = ({ file, args }) => {
+    if (file === "git") return { status: 128, stderr: "fatal: not a git repository\n" };
+    if (file !== "gh") return undefined;
+    if (!args.join(" ").includes("pullRequests")) return { stdout: JSON.stringify(own) };
+    siblingQuery = args.join(" ");
+    return ghAnswers.open === "fail" ? { status: 1 } : { stdout: JSON.stringify(open) };
+  };
+  const entry = new URL("../closes-mismatch-check.ts", import.meta.url);
+  const result = await answeringPrograms(gh, () => inProcess(asProgram(entry, ["2810"], () => main()), { PR_BODY: body }, temporaryDirectory("closes-check-")));
+  return { status: result.status, out: result.stdout, siblingQuery: siblingQuery as string | null };
 }
 
 const deadNode = (number: number) => ({ number, body: `Closes #${number}`, closingIssuesReferences: { nodes: [] } });
 
-test("#2822 CLI: the repo-wide condition prints the WARNING and exits 0", () => {
-  const { status, out } = runCheck({ own: [], open: [deadNode(2810), deadNode(2809), deadNode(2808), deadNode(2807)] });
+test("#2822 CLI: the repo-wide condition prints the WARNING and exits 0", async () => {
+  const { status, out } = await runCheck({ own: [], open: [deadNode(2810), deadNode(2809), deadNode(2808), deadNode(2807)] });
   assert.equal(status, 0);
   assert.match(out, /^CLOSES MISMATCH: WARNING/);
   assert.match(out, /repo-wide and not this body/);
   assert.doesNotMatch(out, /REFUSED/);
 });
 
-test("#2810 CLI: a lone mismatch (a sibling resolved) keeps today's words and exit 1", () => {
+test("#2810 CLI: a lone mismatch (a sibling resolved) keeps today's words and exit 1", async () => {
   const live = { number: 2808, body: "Closes #5", closingIssuesReferences: { nodes: [{ number: 5 }] } };
-  const { status, out } = runCheck({ own: [], open: [deadNode(2809), live, deadNode(2807), deadNode(2806)] });
+  const { status, out } = await runCheck({ own: [], open: [deadNode(2809), live, deadNode(2807), deadNode(2806)] });
   assert.equal(status, 1);
   assert.match(out, /will NOT close it/);
   assert.doesNotMatch(out, /repo-wide/);
 });
 
-test("#2810 CLI: a sibling lookup that could not ask is a lone mismatch, exit 1", () => {
-  const { status, out } = runCheck({ own: [], open: "fail" });
+test("#2810 CLI: a sibling lookup that could not ask is a lone mismatch, exit 1", async () => {
+  const { status, out } = await runCheck({ own: [], open: "fail" });
   assert.equal(status, 1);
   assert.match(out, /will NOT close it/);
 });
 
-test("#2822 CLI: an ACCIDENTAL closure is refused while the condition is repo-wide (siblings all dead)", () => {
-  const { status, out } = runCheck({ own: [55], open: [deadNode(2809), deadNode(2808), deadNode(2807)] });
+test("#2822 CLI: an ACCIDENTAL closure is refused while the condition is repo-wide (siblings all dead)", async () => {
+  const { status, out } = await runCheck({ own: [55], open: [deadNode(2809), deadNode(2808), deadNode(2807)] });
   assert.equal(status, 1);
   assert.match(out, /GitHub will close #55 anyway/);
   assert.doesNotMatch(out, /WARNING/);
 });
 
-test("#2822 CLI: a PARTIAL resolution is refused while the condition is repo-wide", () => {
-  const { status, out } = runCheck({ own: [2810], open: [deadNode(2809), deadNode(2808), deadNode(2807)] },
+test("#2822 CLI: a PARTIAL resolution is refused while the condition is repo-wide", async () => {
+  const { status, out } = await runCheck({ own: [2810], open: [deadNode(2809), deadNode(2808), deadNode(2807)] },
     "Closes #2810\nCloses #2811");
   assert.equal(status, 1);
   assert.match(out, /you declared #2811, but GitHub will NOT close it/);
@@ -330,18 +320,18 @@ test("#2830 DONE-WHEN 2 POSITIVE CONTROL: the same list with the MERGED sibling 
   assert.deepEqual(verdict.lines, refusal(STUCK_REPORT).lines);
 });
 
-test("#2830 CLI: the sibling query asks for OPEN and MERGED PRs, newest first by creation", () => {
+test("#2830 CLI: the sibling query asks for OPEN and MERGED PRs, newest first by creation", async () => {
   const merged = deadNode(2809);
   const stale = { number: 2805, body: "Closes #2790", closingIssuesReferences: { nodes: [{ number: 2790 }] } };
-  const { status, out, siblingQuery } = runCheck({ own: [], open: [deadNode(2812), deadNode(2811), merged, stale] });
+  const { status, out, siblingQuery } = await runCheck({ own: [], open: [deadNode(2812), deadNode(2811), merged, stale] });
   assert.match(siblingQuery ?? "", /pullRequests\(states:\[OPEN,MERGED\],first:\$count,orderBy:\{field:CREATED_AT,direction:DESC\}\)/);
   assert.equal(status, 0);
   assert.match(out, /^CLOSES MISMATCH: WARNING/);
 });
 
-test("#2830 CLI POSITIVE CONTROL: the merged sibling resolving a number is a lone mismatch, exit 1", () => {
+test("#2830 CLI POSITIVE CONTROL: the merged sibling resolving a number is a lone mismatch, exit 1", async () => {
   const mergedLive = { number: 2809, body: "Closes #2809", closingIssuesReferences: { nodes: [{ number: 2809 }] } };
-  const { status, out } = runCheck({ own: [], open: [deadNode(2812), deadNode(2811), mergedLive, deadNode(2805)] });
+  const { status, out } = await runCheck({ own: [], open: [deadNode(2812), deadNode(2811), mergedLive, deadNode(2805)] });
   assert.equal(status, 1);
   assert.match(out, /will NOT close it/);
   assert.doesNotMatch(out, /repo-wide/);

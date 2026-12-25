@@ -80,6 +80,10 @@ const ALWAYS: Readonly<Record<string, Run<Subject>>> = {
     const nudge = await reviewer.nudge?.(probe.ref);
     expect(nudge === undefined || "prompted" in nudge || "refusal" in nudge, "nudge() must answer { prompted } or { refusal }");
   },
+  "seatLabelOf, where there is one, is a label or null (contract 2.7)": ({ reviewer, probe }) => {
+    const label = reviewer.seatLabelOf?.(probe.ref.pr) ?? null;
+    expect(label === null || (isString(label) && label !== ""), "seatLabelOf() must be the seat's label, or null");
+  },
   "blockedOf, where there is one, is a block, why it is unusable, or null (contract 2.5)": ({ reviewer, probe }) => {
     const read = reviewer.blockedOf?.(probe.ref) ?? null;
     expect(read === null || ("unusable" in read ? isString(read.unusable) : isBlock(read)), "blockedOf() must answer { fault, command, reason, at }, { unusable } or null");

@@ -1,16 +1,17 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, git and the clock are all injected; nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { INSIDE } from "../../../src/review/review-trust.ts";
 import { cloneKeys } from "../../../src/derived-name.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { homeProjectDeclaration } from "../../../src/project/project-config.ts";
 import { HOST_CONFIG_ENV, hostConfigPath } from "../../../src/host/host-config.ts";
-import { clonedSeatOf } from "../port.ts";
+import { clonedSeatOf, portWhereGateLoads } from "../port.ts";
 import { refusalOf, claiming, ghFor, herdr, atomicReviewerPort, H1, verdictLine, verdictTree } from "./port-fixture.ts";
 import type { DoorCall, SeatKey, SpawnedOptions } from "./cloned-repository.types.ts";
+import type { ReviewerPort } from "../../../src/plugins/contracts/reviewer.types.ts";
+import assert from "node:assert/strict";
 
 /** A repository this host clones and the project does not declare, under the primary's owner: the atomic reviewer takes its pull requests. */
 const OWNER = REPO.split("/", 1)[0];
@@ -26,7 +27,7 @@ function clonedPort(listed: Map<string, string>, clones: Record<string, string> 
   const herd = herdr(listed);
   const checkouts: object[] = [];
   const spawned: SpawnedOptions[] = [];
-  const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(ghFor({ head: "h1" })), clones,
+  const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(ghFor({ head: "h1" })), clones, removeCheckout: async () => null,
     checkout: async (arguments_) => { checkouts.push(arguments_); return { path: "/work/pr-7", head: "h1" }; },
     spawn: async (order, _agents, options) => { spawned.push({ options, env: options.env, cwd: options.cwd }); return { label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }; } });
   return { port, herd, checkouts, spawned };
@@ -107,4 +108,27 @@ test("clonedSeatOf takes a clone only of the primary's owner, gives it the key `
   assert.equal(seat(`${OWNER}/not-cloned`), null, "a repository the host does not clone is no seat");
   assert.match((seat(`${OWNER}/.github`) as SeatKey).key, /^github-h[0-9a-f]{7}$/, "the declared `github` keeps its own key, so the clone named `.github` is told apart by a hash");
   assert.ok(refusalOf(seat(`${OWNER}/github`)).includes(`declares \`github\` as the key of ${OWNER}/.github`), "the clone named as a declared key would take that key's seat");
+});
+
+/**
+ * Starts and retires the reviewer of `pr`, and says the seat the port named before both is the one it started in, and is still named after.
+ * @param port the port asked
+ * @param pr the pull request
+ */
+async function namesTheSeatItStarts(port: ReviewerPort, pr: string): Promise<void> {
+  const named = port.seatLabelOf!(pr);
+  assert.deepEqual(await port.start({ pr, head: "h1" }), { label: named });
+  await port.retire(pr);
+  assert.equal(port.seatLabelOf!(pr), named);
+}
+
+test("HEY-407: the seat a pull request is named is the one its reviewer starts in, before and after the retire, and a pull request with none has no name", async () => {
+  await loadReviewerGate();
+  const declared = homeProjectDeclaration().code.find((code) => code.key !== "")!;
+  const made = clonedPort(new Map());
+  await namesTheSeatItStarts(made.port, `https://github.com/${REPO}/pull/7`);
+  await namesTheSeatItStarts(made.port, `https://github.com/${declared.repo}/pull/7`);
+  await namesTheSeatItStarts(made.port, PLUGIN_URL);
+  assert.equal(made.port.seatLabelOf!(`https://github.com/${OWNER}/not-cloned/pull/7`), null);
+  assert.equal(portWhereGateLoads(made.port, () => "the gate does not load").seatLabelOf!(PLUGIN_URL), null);
 });

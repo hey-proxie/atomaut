@@ -1,5 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host is the fake in memory, and the state is a temporary directory; nothing is spawned and no network is reached
+import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import { test } from "node:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
@@ -274,4 +275,22 @@ async function assertKeptUnread(path: string): Promise<void> {
 
 test("A11-605: a workflow path that is not a file of .github/workflows is kept and never read: Dependabot's own dynamic path, and a path that carries an @ref", async () => {
   for (const path of ["dynamic/dependabot/dependabot-updates", `${WORKFLOW}@refs/heads/main`]) await assertKeptUnread(path);
+});
+
+test("HEY-410: a workflow-runs read the board's stop cut off says nothing, keeps the record and asks of no further repository", async () => {
+  const board = boardOver([AGENT_ORG, TOOLCHAIN]);
+  board.host.workflowRuns.runs.set(AGENT_ORG, THREE_FAILED);
+  board.host.workflowRuns.runs.set(TOOLCHAIN, THREE_FAILED);
+  await board.sweep();
+  const listed = loadSignals(board.dir);
+  assert.equal(listed.length, 2);
+  board.clock.ms += READ_EVERY_MS;
+  const asked: string[] = [];
+  board.host.recentWorkflowRuns = async (repository) => {
+    asked.push(repository);
+    markBoardStopping();
+    return null;
+  };
+  await takingStopBack(board.sweep);
+  assert.deepEqual([board.said, asked, loadSignals(board.dir)], [[], [AGENT_ORG], listed]);
 });

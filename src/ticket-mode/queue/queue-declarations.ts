@@ -155,7 +155,7 @@ export function declaredByBlockerPull(body: string, key: string, { pullCount, ke
 export function recordDeclared(queue: Queue, key: string, { declared, closing }: RecordedDeclaration): Queue {
   return replace(queue, key, (entry) => {
     if (entry.phase !== "finished") return entry;
-    const rest = withoutKeys(entry, "partialOverruled");
+    const rest = withoutKeys(entry, "partialOverruled", "declarationUnread");
     const pull = declared.kind === "partial" ? `Partial: ${declared.remains}` : `${closing} ${key}`;
     return { ...followed(rest, declared, pull), declared };
   });

@@ -27,6 +27,7 @@ import { inPersonsHandsOf } from "../followed-pulls/following.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { GateAnswer, GateStop, PullTries, RerunTries } from "./index.types.ts";
 import type { WatchedRepositories, Sweep, PullReading, PullSnapshot, UrlPredicate } from "./sweep.types.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 /** The boards whose sweep is running now: a refresh that starts while the last one's sweep is still filing leaves it to finish, rather than hand a pull request off a second time beside it. */
 const running = new WeakMap<PoolContext, number>();
 
@@ -60,7 +61,8 @@ async function sweepAll(context: PoolContext, last: readonly BoardSignal[], repo
   const sweep: Sweep = { ctx: context, last, self: await context.codeHost.readOwnLogin(), kept: readKeptTries(stateDirectory), next: new Map(), handOffs: HandOffs.open(context) };
   const signals: BoardSignal[] = [];
   const repositories = await repositoriesOf(context);
-  for (const repository of repositories) signals.push(...(await repositorySignals(sweep, repository)));
+  for (const repository of untilStop(repositories)) signals.push(...(await repositorySignals(sweep, repository)));
+  if (isBoardStopping()) return;
   setSignals(stateDirectory, "ticketless-pulls", signals);
   if (sweep.kept !== null) saveRerunTries(stateDirectory, Object.fromEntries(sweep.next));
   sweep.handOffs?.close();
@@ -90,7 +92,7 @@ async function repositorySignals(sweep: Sweep, repository: string): Promise<Boar
     return sweep.last.filter(({ reason }) => reason.startsWith(repositoryLead(repository)));
   }
   const signals: BoardSignal[] = [];
-  for (const url of urls) signals.push(...signalOf(sweep, url, await readPull(sweep, url, repository)));
+  for (const url of untilStop(urls)) signals.push(...signalOf(sweep, url, await readPull(sweep, url, repository)));
   return signals;
 }
 

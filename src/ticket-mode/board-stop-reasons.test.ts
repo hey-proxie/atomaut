@@ -181,7 +181,7 @@ test("a run's reason that starts with a new line is not named twice in its log",
   assert.deepEqual(needsYou(finished), ["outward-facing —"]);
 });
 
-test("a merged partial run whose declaration is not read yet is a card off the list", () => {
-  const unread = entryOf(finished({ outcome: { kind: "ready-pr", prs: PRS, partial: "the docs" }, partial: "the docs", pullStates: { [URL]: "merged" } }));
-  assert.match(reasonOf(unread).line ?? "", /^Off the escalation list: reading what /);
+test("a merged partial run whose declaration could not be read is a card off the list", () => {
+  const unread = entryOf(finished({ outcome: { kind: "ready-pr", prs: PRS, partial: "the docs" }, partial: "the docs", pullStates: { [URL]: "merged" }, declarationUnread: { since: NOW, why: "gh refused" } }));
+  assert.match(reasonOf(unread).line ?? "", /^Off the escalation list: could not read what .*: gh refused$/);
 });

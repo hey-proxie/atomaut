@@ -59,7 +59,7 @@ export const LIVE_SETTLE_DEPS = Object.freeze({ moveStatus: moveProjectStatus, c
  * Each outcome is reported as its own: a run that resolved no references must not report success having done nothing, and a row already closed by hand is reported, not skipped.
  * The rate-limit readings bracket the whole dispatch, because a row's saving is a property of its total cost.
  */
-function main() {
+export function main() {
   refuseUnknownJobFlags();
   const { repo, number } = repositoryAndNumberOrExit();
   logRateLimit("before sweep (dispatch)");

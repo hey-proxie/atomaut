@@ -112,7 +112,7 @@ export const REPO_WIDE_WARNING = Object.freeze([
 /**
  * The PR body comes from an env var, never argv: a PR body is adversarial input, and GitHub Actions' `env:` mapping keeps it one opaque string, as in `acceptance-commands.ts`.
  */
-function main() {
+export function main() {
   refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/closes-mismatch-check.ts" });
   const prNumber = prNumberArgument();
   const body = process.env.PR_BODY ?? "";

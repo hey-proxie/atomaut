@@ -12,7 +12,7 @@ import { readPullRecord } from "../pulls/pull-record.ts";
 import { readApprovedUnqueued } from "../pulls/unqueued/unqueued.ts";
 import { readMergeFlowAsync } from "../merge-flow/merge-flow.ts";
 import { readQueuedHead, readQueueFailureAsync } from "../merge-flow/merge-queue.ts";
-import { readMergedFindings } from "../pulls/merged-findings.ts";
+import { mergedPullReads } from "../pulls/merged-findings.ts";
 import { runsInProgressAsync } from "../workflow-runs/rerun-runs.ts";
 import { readReplies } from "../reviews/replies.ts";
 import { pullsNamingAsync } from "../pulls/ticket-pulls.ts";
@@ -54,16 +54,28 @@ export function pullReadsOf({ deps, ghAsync, snapshots, reviews }: HostSeams) {
 }
 
 /**
+ * The reads of a merged pull request: its description, and what it found.
+ * @param seams what the operations are made over
+ * @param seams.restAsync the runner its REST reads are made through, conditional on what was read before
+ * @param seams.snapshots what was read of each repository's pull requests
+ */
+export function mergedReadsOf({ restAsync, snapshots }: HostSeams) {
+  const { readMergedDescription, readMergedFindings } = mergedPullReads(snapshots, restAsync);
+  return {
+    readMergedDescription,
+    readMergedFindings,
+  } satisfies Partial<CodeHost>;
+}
+
+/**
  * The reads of the work a pull request holds, and of which pull requests there are.
  * @param seams what the operations are made over
  * @param seams.deps the plugin's dependencies, counting their calls
  * @param seams.ghAsync the runner that does not hold the process still
- * @param seams.restAsync the same runner, its REST reads conditional on what was read before
  * @param seams.snapshots what was read of each repository's pull requests
  */
-export function workReadsOf({ deps, ghAsync, restAsync, snapshots }: HostSeams) {
+export function workReadsOf({ deps, ghAsync, snapshots }: HostSeams) {
   return {
-    readMergedFindings: (url) => readMergedFindings(url, snapshots, restAsync),
     readClosedWork: (url) => readClosedWorkAsync(url, ghAsync),
     readOpenWork: (url) => readOpenWorkAsync(url, ghAsync),
     openPullUrlsOf: (repository) => openPullUrlsOf(repository, snapshots),

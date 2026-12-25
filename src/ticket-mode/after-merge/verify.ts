@@ -110,6 +110,7 @@ function whatToDoOf(check: CheckRecord): string {
 ## What to do
 
 Do what the line says, with the tools this machine gives you, and look at the real thing: run the command, read the log, open the page, read the file. You only look: change nothing, open no pull request, post nothing, and file no ticket (the board files the follow-up of a failure).
+The one change you may make: for a line that asks for a planted failure of a unit, run \`atomaut ticket:plant-failure\` (it takes no argument). It makes a user unit fail once, waits up to a minute for \`atomaut errors\` to list it, and clears it. Exit 0: it was listed; judge the rest of the line. Exit 1: the check fails. Exit 3: it could not plant or read, so end \`cannot-run-here\` with \`needs: "plant-failing-unit"\`, never \`passed\` or \`failed\`. Errors of \`atomaut-planted-failure-\` units are the plant, not noise the line counts.
 Read the ticket (${check.key}) and its pull requests if the line refers to what they changed. A prediction is not evidence: say what you saw.
 
 To see what the board shows for a ticket's card, run \`atomaut ticket:card <KEY>\` (add \`--json\` for the fields). It is read-only: it prints the card's status and the line under it (what the run waits on, such as its review or a red check) and changes nothing, so it needs no board key. What only the running board knows is not in that line: a reviewer's live state on a pull request, an update under way, publishing switched off, CI cost. The key and the board's queue, answer and publish routes stay the person's: do not name them.

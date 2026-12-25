@@ -3,7 +3,7 @@
  * What this plugin serves for the board never opens a port to the internet, except a path a caller asks for with `funnel: true` (the event receiver's, contract 1.1). Imports core's types only (ADR 0001).
  */
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import { cachedTailnetName, noName, notRunning, parseServeStatus, parseStatus, pathState, portState, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MISSING, TAILSCALE_MS, tailnetHosts, tailnetOrigins, tailnetTerminal } from "./tailnet.ts";
+import { cachedTailnetName, noName, notRunning, parseServeStatus, parseStatus, pathState, portState, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MISSING, TAILSCALE_MS, tailnetHosts, tailnetOrigins, tailnetTerminal, isMissing } from "./tailnet.ts";
 import type { TailscaleResult } from "./tailnet.types.ts";
 import type { Cli, Names, PortReader, ReadsInput, SelfName, ServeConfigRead, StateOf } from "./exposure.types.ts";
 import type { Address, Exposure, PortState, ServedPorts, ServeOptions, ServeResult } from "../../src/plugins/contracts/exposure.types.ts";
@@ -49,7 +49,7 @@ function nameReader(cli: Cli): Names {
 
 function askName({ run, user }: Cli): SelfName {
   const status = run(statusArgv());
-  if (status.status === null) return { why: TAILSCALE_MISSING };
+  if (isMissing(status)) return { why: TAILSCALE_MISSING };
   const self = status.status === 0 ? parseStatus(status.stdout) : null;
   if (self === null) return { why: refused(status, statusArgv(), user) };
   if (!self.running) return { why: notRunning(self) };

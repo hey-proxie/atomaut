@@ -1,5 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- a state file in a temporary directory; nothing is spawned
+import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import { test } from "node:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -133,3 +134,10 @@ test("HEY-159: a pressure-cause signal from the pressure watch round-trips, and 
   setSignals(directory, "pressure-watch", []);
   assert.deepEqual(loadSignals(directory), []);
 }));
+
+test("HEY-410: the sweep starts no further source once the board is stopping", async () => {
+  const ran: string[] = [];
+  const source = (name: string): BoardSignalSourceRun => ({ name, sync: async () => { ran.push(name); markBoardStopping(); } });
+  await takingStopBack(() => syncBoardSignals({} as PoolContext, [source("first"), source("second")]));
+  assert.deepEqual(ran, ["first"]);
+});

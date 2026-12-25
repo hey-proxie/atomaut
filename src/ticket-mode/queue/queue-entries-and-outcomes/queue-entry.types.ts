@@ -72,6 +72,8 @@ export type Entry = Readonly<{
   learned?: Readonly<Record<string, Learned>>;
   /** What each merged pull request of this queued run's blockers declared of its blocker's ticket, by pull request address, once the sweep read its body (A11-206). A merged one not here is not read yet, and holds the run. */
   blockersDeclared?: Readonly<Record<string, BlockerPullDeclared>>;
+  /** The merged pull requests of this queued work run's blockers whose findings could not be learned at the last sweep (HEY-409). One here is not read yet, and holds the run. */
+  findingsUnread?: readonly string[];
   /** Set on a planning run that replaces a stale plan: the files of that plan, as the board copied them before it detached the plan (A11-167). Dropped once the new plan is attached. */
   previousPlan?: readonly string[];
   /** Set on a planning run queued again because the board refused the plan its last run wrote, which that run was parked on (A11-487): the board's words, which its brief carries. Dropped once a plan is attached. */
@@ -162,6 +164,8 @@ export type Entry = Readonly<{
    * over the outcome's `partial` (see {@link recordDeclared}). A run with a `partial` and no `declared` is not acted on at its merge: the board has not yet checked the words it would act on. Dropped when a run ends again.
    */
   declared?: PullDeclared;
+  /** Set on a finished run whose merged pull requests' bodies could not be read, or are overdue (HEY-408): the merge's time in milliseconds, and why in one line. The run reads Needs you. Written by `recordDeclarationUnread`, dropped once the bodies are read. */
+  declarationUnread?: Readonly<{ since: number; why: string }>;
   /** Set when the declaration overruled the outcome's `partial` (A11-181): the outcome's own words, and the declaration the board followed. The card names both. */
   partialOverruled?: PartialOverruled;
   /**

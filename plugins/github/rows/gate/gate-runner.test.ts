@@ -1,27 +1,23 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `exec` answers from a table, and the real-process cases put a stub `gh` first on PATH: the real one is never reached
+// no-token: none -- `exec` answers from a table; the real-process cases are in the end-to-end file
 /**
  * A11-160 (step 6): THE PROCESS THE WORK GATE'S EXECUTOR STARTS. The executor's policy (the memo, the budget, the line told when a call is cut) is core's and tested there; here is the process: `gh`, run to completion
  * or cut at a bound, aimed at a repository, with its stderr let through or captured, and several calls started at once. The first block runs it over an injected `exec`, the second over a stub `gh` that really sleeps.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { callerScript } from "../../../../src/gh-ledger/top-callers.ts";
-import type { ExecResult } from "../../../../src/plugins/manifest.types.ts";
-import type { ExecOptions } from "../../../../src/plugins/manifest.types.ts";
-import { realExec } from "../../../../src/plugins/real-seams.ts";
+import type { ExecOptions, ExecResult } from "../../../../src/plugins/manifest.ts";
 import { GhFailure } from "../../gh.ts";
 import { gateRunner, runGhTogether } from "./gate-runner.ts";
-import type { CalledExec, CodedError, CodedRefusal, RefusalDetail, StubbedBody, ThrowingCall, ThrownError } from "./gate-runner.types.ts";
+import { refusalOf } from "./gate-runner.test.support.ts";
 
+type Called = { file: string; args: readonly string[]; options: ExecOptions };
 
 function injected(answer: ExecResult) {
-  const called: CalledExec[] = [];
+  const called: Called[] = [];
   const told: string[] = [];
-  return { called, told, deps: { exec: (file: string, commandArguments: readonly string[], options: ExecOptions = {}): ExecResult => { called.push({ file, args: commandArguments, options }); return answer; }, log: (line: string) => { told.push(line); } } };
+  return { called, told, deps: { exec: (file: string, args: readonly string[], options: ExecOptions = {}): ExecResult => { called.push({ file, args, options }); return answer; }, log: (line: string) => told.push(line) } };
 }
 
 test("a call is `gh` with the bound, aimed by GH_REPO where the caller names a repository and by nothing where it names none", () => {
@@ -42,24 +38,8 @@ test("a failed call throws what `execFileSync` threw: the status, stderr and std
   assert.ok(error instanceof GhFailure);
   assert.deepEqual([error.status, error.stderr, error.stdout], [1, "gh: Not Found (HTTP 404)\n", "partial"]);
   assert.match(error.message, /^Command failed: gh api x\ngh: Not Found \(HTTP 404\)/);
-  assert.equal((error as CodedError).code, undefined, "a refusal that is not a timeout carries no timeout code");
+  assert.equal((error as { code?: string }).code, undefined, "a refusal that is not a timeout carries no timeout code");
 });
-
-const refusalOf = (run: ThrowingCall): RefusalDetail => {
-  const refused = thrownBy(run);
-  if (refused === undefined) throw new Error("the call was expected to be refused");
-  return refused.error as never;
-};
-
-/** What `run` throws, wrapped so a thrown `undefined` is told from a `run` that threw nothing (`undefined`). */
-function thrownBy(run: ThrowingCall): ThrownError | undefined {
-  try {
-    run();
-    return undefined;
-  } catch (error) {
-    return { error };
-  }
-}
 
 test("a call that hit the bound throws with code ETIMEDOUT, the refusal every reader turns into null for its own lane, and says the signal that stopped it and nothing on stderr", () => {
   const { deps } = injected({ status: null, stdout: "", stderr: "spawnSync gh ETIMEDOUT", spawnError: "spawnSync gh ETIMEDOUT", signal: "SIGKILL" });
@@ -110,69 +90,7 @@ test("a batch is ONE `node` with the worker's text, the calls as JSON and the bo
 test("#4148: the batch worker NAMES ITSELF to the ledger (the 852 calls that read /usr/bin/node): the first line of its text is where the wrapper's cut command line finds a script", () => {
   const { called, deps } = injected({ status: 0, stdout: "[]", stderr: "" });
   runGhTogether(deps, { calls: [], env: {}, callMs: 1, graceMs: 1, maxBuffer: 1 });
-  const cmdline = `/usr/bin/node -e ${String(called[0].args[1]).replaceAll(/\s+/g, " ")}`.slice(0, 160);
+  const cmdline = `/usr/bin/node -e ${String(called[0].args[1]).replace(/\s+/g, " ")}`.slice(0, 160);
   assert.equal(callerScript(cmdline), "work-gate.ts");
   assert.equal(callerScript("/usr/bin/node -e const { execFile } = require(\"node:child_process\"); const one"), "/usr/bin/node", "the control: without the name it IS the unnamed caller");
-});
-
-const BOUND_MS = 400;
-const SLACK_MS = 5_000;
-
-/**
- * Runs `body` with a stub `gh` first on PATH. `exec sleep` replaces the shell, so the kill reaches the sleeper and not an orphan holding the pipe.
- * @param script the shell script the stub `gh` runs
- * @param body what runs while the stub is first on PATH
- */
-function withStub<T>(script: string, body: StubbedBody<T>): T {
-  const directory = mkdtempSync(join(tmpdir(), "gate-runner-"));
-  const outerPath = process.env.PATH;
-  try {
-    return runWithStub(directory, script, body);
-  } finally {
-    process.env.PATH = outerPath;
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
-
-/** Writes the stub `gh` that runs `script` into `directory`, puts `directory` first on PATH, and runs `body`. */
-function runWithStub<T>(directory: string, script: string, body: StubbedBody<T>): T {
-  writeFileSync(join(directory, "gh"), `#!/bin/sh\n${script}\n`);
-  chmodSync(join(directory, "gh"), 0o755);
-  process.env.PATH = `${directory}:${process.env.PATH}`;
-  return body();
-}
-
-test("a `gh` that never returns ends at the bound with ETIMEDOUT, while one that answers inside it is returned and one that is refused keeps its status", () => {
-  withStub(`case "$1" in\n  hang) exec sleep 60 ;;\n  ok) echo answered ;;\n  *) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;\nesac`, () => {
-    const run = gateRunner({ exec: realExec, log: () => undefined }, { timeoutMs: BOUND_MS, capture: true });
-    const began = Date.now();
-    const refusal = (() => { try { run(["hang"]); } catch (error) { return error as CodedError; } })();
-    const tookMs = Date.now() - began;
-    assert.equal(refusal?.code, "ETIMEDOUT");
-    assert.ok(tookMs >= BOUND_MS && tookMs < BOUND_MS + SLACK_MS, `ended at the bound, not at the sleeper's minute: ${tookMs} ms`);
-    assert.equal(run(["ok"]), "answered\n");
-    const refused = (() => { try { run(["nope"]); } catch (error) { return error as CodedRefusal; } })();
-    assert.deepEqual([refused?.status, refused?.code], [1, undefined]);
-  });
-});
-
-test("a `gh` that IGNORES the polite request to stop is killed at the bound all the same (SIGKILL, not SIGTERM)", { timeout: 20_000 }, () => {
-  withStub(`exec ${process.execPath} -e "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"`, () => {
-    const began = Date.now();
-    const refusal = refusalOf(() => gateRunner({ exec: realExec, log: () => undefined }, { timeoutMs: BOUND_MS, capture: true })(["hang"]));
-    assert.equal(refusal.code, "ETIMEDOUT");
-    assert.equal(refusal.signal, "SIGKILL");
-    assert.ok(Date.now() - began < BOUND_MS + SLACK_MS, "ended at the bound, not when the stub chose to stop");
-  });
-});
-
-test("a batch whose first call stalls ends at about the bound and the second call's answer is intact; a cut call answers as a refused one", () => {
-  withStub(`if [ "$1" = stall ]; then echo "slow" >&2; exec sleep 30; fi\necho "$1"`, () => {
-    const began = Date.now();
-    const [cut, fine] = runGhTogether({ exec: realExec, log: () => undefined }, { calls: [{ args: ["stall"], repo: undefined }, { args: ["fine"], repo: undefined }], env: { ...process.env, GH_REPO: "" }, callMs: BOUND_MS, graceMs: 5_000, maxBuffer: 1024 * 1024 });
-    assert.ok(Date.now() - began < 10_000, "the batch waited for the bound, not for the sleeper");
-    assert.deepEqual(fine, { stdout: "fine\n" });
-    assert.ok("failed" in cut);
-    assert.deepEqual([cut.status, cut.code, cut.stderr], [null, "ETIMEDOUT", "slow\n"]);
-  });
 });

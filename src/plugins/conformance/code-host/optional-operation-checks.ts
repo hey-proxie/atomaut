@@ -71,6 +71,17 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
       expect(found.sections.every((section) => isString(section.file) && isString(section.heading) && isString(section.text)), "each section must be { file, heading, text }");
     },
   },
+  "readMergedDescription reads a merged pull request's title, number and body, and answers null for one it cannot read or that has not merged": {
+    applies: ({ host }) => typeof host.readMergedDescription === "function",
+    reason: "the code host has no readMergedDescription, which is optional (contract 5.8)",
+    run: async ({ host, probe }) => {
+      expect((await host.readMergedDescription!(probe.missing)) === null, "readMergedDescription must answer null for what it cannot read");
+      expect((await host.readMergedDescription!(probe.pull)) === null, "readMergedDescription must answer null for a pull request that has not merged");
+      if (probe.merged === undefined) return;
+      const found = (await host.readMergedDescription!(probe.merged));
+      expect(isObject(found) && isString(found.title) && Number.isInteger(found.number) && isString(found.body), `readMergedDescription(${probe.merged}) must read { title, number, body }`);
+    },
+  },
   "readPullMerge answers null for a pull request it cannot read, and how a pull request ended otherwise": {
     applies: ({ host }) => typeof host.readPullMerge === "function",
     reason: "the code host has no readPullMerge, which is optional (contract 4.12)",

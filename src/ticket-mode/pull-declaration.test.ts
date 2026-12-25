@@ -4,7 +4,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker, the code host and the clock are all injected; nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { poolFixture } from "./pool/pool-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -21,6 +20,7 @@ import { reasonOf } from "./board-view/run-reason.ts";
 import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
 import type { AsyncAction, Finished, Restore } from "./pull-declaration.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import assert from "node:assert/strict";
 
 const PR = "https://github.com/a11ign/announcement-emulator/pull/2";
 const LAB_PR = "https://github.com/a11ign/lab/pull/150";
@@ -99,7 +99,7 @@ function redirectStderr(written: string[]): Restore {
 }
 
 const run = ({ store }: World): Entry => store.get().entries[0];
-const reads = ({ codeHost }: World): number => codeHost.calls.filter((call) => call.startsWith("readMergedFindings")).length;
+const reads = ({ codeHost }: World): number => codeHost.calls.filter((call) => call.startsWith("readMergedDescription")).length;
 
 
 test("A11-181: Closes with an outcome partial that lists what was done (A11-155): the ticket stays Done, nothing is put back or queued, the run reads Completed, and the card names both", async () => {
@@ -211,8 +211,8 @@ test("A11-181: a merged pull request the code host cannot read, under an outcome
   const open = world();
   finishedOn(open, { partial: STEP_ONE });
   await open.pool.refreshTracker();
-  assert.equal(reasonOf(run(open)).line, "Off the escalation list: reading what a11ign/announcement-emulator #2 declared (Closes or Partial:) before acting on its merge", "and a run whose ticket is not Done says what it waits on, not a silent Needs you");
-  assert.deepEqual([run(open).phase, run(open).steps, runStatus(run(open))], ["finished", undefined, "needs-you"]);
+  assert.equal(reasonOf(run(open)).line, "reading what a11ign/announcement-emulator #2 declared (Closes or Partial:) before acting on its merge", "and a run whose ticket is not Done says what it waits on, not a silent Needs you");
+  assert.deepEqual([run(open).phase, run(open).steps, runStatus(run(open))], ["finished", undefined, "waiting"]);
   seed(open.codeHost, PR, `Refs NBF-1\n\nPartial: ${STEP_ONE}\n`);
   await open.pool.refreshTracker();
   assert.deepEqual([run(open).phase, run(open).steps?.map(({ step }) => step)], ["queued", [1]], "the next sweep reads the body and queues step 2");
@@ -224,7 +224,7 @@ test("A11-181: a merged pull request the code host cannot read, under an outcome
 test("A11-181: a code host that throws on the read is asked again on the next sweep, as one that answers null is", async () => {
   const made = world();
   let isRefusing = true;
-  const flaky = { ...made.codeHost, readMergedFindings: async (url: string) => { if (isRefusing) throw new Error("gh exploded"); return made.codeHost.readMergedFindings!(url); } };
+  const flaky = { ...made.codeHost, readMergedDescription: async (url: string) => { if (isRefusing) throw new Error("gh exploded"); return made.codeHost.readMergedDescription!(url); } };
   const pool = made.restart({ source: made.source, codeHost: flaky });
   seed(made.codeHost, PR, "Closes NBF-1\n");
   finishedOn(made, { partial: DONE_LIST, by: "integration" });
@@ -243,9 +243,27 @@ test("A11-181: a run whose outcome has no partial does not wait for a read that 
   assert.deepEqual([reads(made) >= 1, declarationsDue(made.store.get()).length], [true, 1], "and it is still due a read");
 });
 
+test("HEY-409: a pull request's declaration is read though the read of its diff is refused", async () => {
+  const made = world();
+  const isRefusing = { ...made.codeHost, readMergedFindings: async () => { throw new Error("gh: diff too large (HTTP 406)"); } };
+  seed(made.codeHost, PR, "Closes NBF-1\n");
+  finishedOn(made, {});
+  await made.restart({ source: made.source, codeHost: isRefusing }).refreshTracker();
+  assert.deepEqual([run(made).declared, run(made).declarationUnread], [{ kind: "closes", urls: [PR] }, undefined]);
+});
+
+test("HEY-409: a code host of contract 5.7, which reads no description on its own, still has its declarations read", async () => {
+  const made = world();
+  const older = { ...made.codeHost, readMergedDescription: undefined };
+  seed(made.codeHost, PR, "Closes NBF-1\n");
+  finishedOn(made, {});
+  await made.restart({ source: made.source, codeHost: older }).refreshTracker();
+  assert.deepEqual(run(made).declared, { kind: "closes", urls: [PR] });
+});
+
 test("A11-181: a code host that cannot read a merged pull request at all leaves the outcome in force: today's behaviour, with nothing waiting", async () => {
   const made = world();
-  const blind = { ...made.codeHost, readMergedFindings: undefined };
+  const blind = { ...made.codeHost, readMergedDescription: undefined, readMergedFindings: undefined };
   const pool = made.restart({ source: made.source, codeHost: blind });
   finishedOn(made, { partial: STEP_ONE, by: "integration" });
   await pool.refreshTracker();
@@ -326,5 +344,5 @@ test("A11-181: the card quotes the outcome's words as written, cut at a sensible
   const line = reasonOf(view({ partialOverruled: { outcome: long, pull: "Closes NBF-1", urls: [PR] } })).line ?? "";
   assert.ok(line.includes(`Partial: "${"word ".repeat(16).trim()} …"`), line);
   assert.equal(reasonOf(view({ partial: "step 1 of 3", declared: { kind: "partial", remains: "step 1 of 3", urls: [PR] }, steps: undefined })).line, null, "a declared run with a next step to queue says nothing");
-  assert.equal(reasonOf(view({ partial: "step 1 of 3" })).line, "Off the escalation list: reading what a11ign/announcement-emulator #2 declared (Closes or Partial:) before acting on its merge");
+  assert.equal(reasonOf(view({ partial: "step 1 of 3" })).line, "reading what a11ign/announcement-emulator #2 declared (Closes or Partial:) before acting on its merge");
 });

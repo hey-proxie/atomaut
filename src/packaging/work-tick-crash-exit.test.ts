@@ -7,60 +7,19 @@
  * On 2026-10-02 the work-tick unit ran 63 ticks that each died on `ENOENT: open '.../project.json'` at import time, and each was journalled
  * `Finished`: node exits `1` on any uncaught exception, and `1` is the contract's ATTENTION, which the unit declares a success
  * (`SuccessExitStatus=0 1 2`). The same collision lives in the gate child (`GATE.WORK` is `1`) and in the `ExecStartPre=-` update step.
- * Nothing here reaches the network or a real `gh`.
+ * Nothing here reaches the network or a real `gh`. What only real processes show is in the end-to-end file.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { SHIPPED_DIR, TOOL_UPDATE_EXEC, programCandidates, toolForm } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { renderTemplate, templateValues, parseHostConfig } from "../host/host-config.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { EXIT, GATE, afterGate } from "../work-tick.ts";
-
-const SRC = fileURLToPath(new URL("..", import.meta.url));
-const PRELOAD = join(SRC, "lib", "crash-exit.ts");
-
-/**
- * Run a temporary entry module under node, with or without the preload.
- * @param body the source of the entry module
- * @param options how the entry runs
- * @param options.preload true to load the crash-exit preload before the entry
- */
-function runEntry(body: string, { preload }: { preload: boolean }) {
-  const dir = mkdtempSync(join(tmpdir(), "crash-exit-"));
-  try {
-    const entry = writeEntryModule(dir, body);
-    return spawnSync(process.execPath, [...(preload ? [`--import=${PRELOAD}`] : []), entry], { encoding: "utf8" });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function writeEntryModule(dir: string, body: string) {
-  const entry = join(dir, "entry.mjs");
-  writeFileSync(entry, body);
-  return entry;
-}
-
-test("#3038 layer 1: an entry that throws at IMPORT exits with the crash code under the preload, and with 1 without it", () => {
-  const throwing = 'throw new Error("ENOENT: open /home/agent/.agent-org/project.json");\n';
-  const bare = runEntry(throwing, { preload: false });
-  assert.equal(bare.status, 1, "POSITIVE CONTROL: this is the collision -- node's own exit for a throw is the contract's ATTENTION");
-  const crashed = runEntry(throwing, { preload: true });
-  assert.equal(crashed.status, EXIT.CRASH);
-  assert.notEqual(EXIT.CRASH, EXIT.ATTENTION);
-  assert.match(crashed.stderr, /ENOENT: open .*project\.json/, "the preload replaces node's own report of the throw, so it must write one");
-});
-
-test("#3038 layer 1: the preload changes no exit that was not a crash, and catches an unhandled rejection too", () => {
-  assert.equal(runEntry("process.exit(1);\n", { preload: true }).status, 1, "a deliberate ATTENTION is still 1");
-  assert.equal(runEntry("process.exit(2);\n", { preload: true }).status, 2);
-  assert.equal(runEntry("", { preload: true }).status, 0, "a quiet entry is still 0");
-  assert.equal(runEntry("await Promise.reject(new Error('late'));\n", { preload: true }).status, EXIT.CRASH);
-});
+import { answeringProgramsSync, type StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { toolVersionLine } from "../lib/tool-version.ts";
+import { tickHere } from "../work-tick-cost/tick-in-process.test.support.ts";
 
 /** The shipped unit as it renders for a host with no `tool`, and as it renders in tool form. */
 function renderedUnits() {
@@ -110,84 +69,18 @@ test("#3038: a unit's script is still found behind node's own leading options, a
   assert.deepEqual(programCandidates("/usr/bin/node src/update-tool.ts", { repoRoot: "/r", scripts: {} }), ["/r/src/update-tool.ts"]);
 });
 
-/**
- * A tool checkout of one file's worth: the real `work-tick.ts` is COPIED, because it finds its children beside itself and a symlink would find the real ones, with every other entry of `src/` linked.
- * `work-gate.ts` and `wake.ts` are stubs, and `wake.ts` re-exports the real module and leaves a marker only when it RUNS as the child, not when the tick merely imports it.
- * The empty PATH and `GH_CONFIG_DIR` keep herdr and GitHub unreached, and `--ledger` keeps a real queued order out of a quiet tick.
- * Without the stub `package.json`, tsx reads a loose .ts as CommonJS, and a .mjs it reaches then fails on its top-level await.
- * @param options how the stubs behave
- * @param options.gate the source written as the work-gate stub
- * @param options.wake the statements the wake stub runs when it runs as the child
- */
-function tickWith({ gate, wake }: { gate: string; wake: string }) {
-  const dir = mkdtempSync(join(tmpdir(), "tick-crash-"));
-  try {
-    const marker = writeTickTree(dir, gate, wake);
-    return { ran: runTick(dir), wakeRan: existsSync(marker) };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function writeTickTree(dir: string, gate: string, wake: string) {
-  const src = join(dir, "src");
-  mkdirSync(src);
-  writeFileSync(join(src, "package.json"), '{"type":"module"}');
-  linkTickSources(src);
-  writeFileSync(join(src, "work-gate.ts"), gate);
-  const marker = join(dir, "wake-ran");
-  writeWakeStub(src, marker, wake);
-  mkdirSync(join(dir, "empty"));
-  return marker;
-}
-
-function linkTickSources(src: string) {
-  const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
-  for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
-  copyFileSync(join(SRC, "work-tick.ts"), join(src, "work-tick.ts"));
-}
-
-function writeWakeStub(src: string, marker: string, wake: string) {
-  writeFileSync(join(src, "wake.ts"),
-    `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
-    + `import { writeFileSync } from "node:fs";\nimport { fileURLToPath } from "node:url";\n`
-    + `if (process.argv[1] === fileURLToPath(import.meta.url)) {\n  writeFileSync(${JSON.stringify(marker)}, "ran");\n  ${wake}\n}\n`);
-}
-
-function runTick(dir: string) {
-  return spawnSync(process.execPath, [join(dir, "src", "work-tick.ts"), `--ledger=${join(dir, "ledger.jsonl")}`], {
-    encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "" },
-
-  });
-}
-
-const GATE_THROWS ='throw new Error("ENOENT: open /home/agent/.agent-org/project.json");\n';
-
-test("#3038 layer 2: a work-gate that crashes ends the tick with the crash code, names the gate, and does NOT take the GATE.WORK branch", () => {
-  const { ran, wakeRan } = tickWith({ gate: GATE_THROWS, wake: "process.exit(0);" });
-  assert.equal(ran.status, EXIT.CRASH, ran.stderr);
-  assert.match(ran.stderr, /work-gate CRASHED/);
-  assert.match(ran.stderr, /ENOENT: open .*project\.json/, "the gate's own stack reaches the journal");
-  assert.equal(wakeRan, false, "wake was NOT handed an empty stdin as though the gate had found work");
-});
-
 test("#3038 layer 2 (positive controls): a gate that found work reaches wake, and a tick whose orders had nowhere to go is still 1", () => {
-  const { ran, wakeRan } = tickWith({ gate: "process.exit(1);", wake: "process.exit(1);" });
-  assert.equal(wakeRan, true, "POSITIVE CONTROL: the WORK branch is still taken for a gate that really exited 1, so the test above can tell the two apart");
+  const ran = tickHere(temporaryDirectory("tick-crash-"), { gate: () => ({ status: GATE.WORK }), wake: () => ({ status: EXIT.ATTENTION }) });
+  assert.equal(ran.delivered.length, 1, "POSITIVE CONTROL: the WORK branch is still taken for a gate that really exited 1, so the crash case can tell the two apart");
   assert.equal(ran.status, EXIT.ATTENTION, "the ATTENTION contract is unchanged, and is still a success to the unit");
 });
 
 test("#3038 (positive control): a quiet tick still exits 0 and wakes nobody", () => {
-  const { ran, wakeRan } = tickWith({ gate: "process.exit(0);", wake: "process.exit(0);" });
+  const noTag: StandIn = ({ file }) => (file === "git" ? { status: 128, stderr: "fatal: no names found\n" } : undefined);
+  const ran = answeringProgramsSync(noTag, () => tickHere(temporaryDirectory("tick-crash-"), { gate: () => ({ status: GATE.QUIET }), hands: { versionLine: toolVersionLine } }));
   assert.equal(ran.status, EXIT.QUIET, ran.stderr);
-  assert.equal(wakeRan, false, ran.stderr);
-  assert.match(ran.stdout.split("\n")[0], /^atomaut (v\d+\.\d+\.\d+|\(at no release tag: \w+\)|\(version unreadable: .+\))$/, ran.stdout);
-});
-
-test("#3038: a wake that crashes ends the tick with the crash code and says it was wake", () => {
-  const { ran } = tickWith({ gate: "process.exit(1);", wake: 'throw new Error("wake blew up");' });
-  assert.equal(ran.status, EXIT.CRASH, ran.stderr);
-  assert.match(ran.stderr, /wake CRASHED/);
+  assert.deepEqual(ran.delivered, [], ran.stderr);
+  assert.match(ran.stdout.split("\n")[0]!, /^atomaut (v\d+\.\d+\.\d+|\(at no release tag: \w+\)|\(version unreadable: .+\))$/, ran.stdout);
 });
 
 test("#3038: `afterGate` reads the crash code before the WORK branch, and every other code as it did", () => {

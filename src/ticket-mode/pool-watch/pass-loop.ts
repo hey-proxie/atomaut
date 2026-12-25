@@ -21,6 +21,7 @@ import { sweepRunTemporary } from "../run-environment/run-isolation.ts";
 import { retryCrashed } from "../pool-resume/pool-crash-retry.ts";
 import { recoverCrashed } from "../pool-resume/pool-crash-recovery.ts";
 import { watch } from "./running-watch.ts";
+import { isBoardStopping } from "../pool/board-stop.ts";
 
 /** One pass: watch the live runs, then fill free slots. Passes never overlap; a call during a pass runs one more pass after it.
  * @param context the pool
@@ -54,11 +55,19 @@ async function passAndFill(context: PoolContext): Promise<void> {
 }
 
 /**
+ * A stopping board only watches: the rest of a pass starts outside calls.
  * What is wrong with the host is put on the board's banner after the serves, so a serve that came back clears its alert in this pass; the slow reads of the host run beside the pass, not in it.
  * @param context the pool
  */
 async function passOnce(context: PoolContext): Promise<void> {
   await watchAndHold(context);
+  if (!isBoardStopping()) await keepHost(context);
+}
+
+/** The rest of a pass, which looks after the runs' seats and the host.
+ * @param ctx the pool
+ */
+async function keepHost(context: PoolContext): Promise<void> {
   const reseating = reseatRuns(context);
   if (reseating !== null) await reseating;
   const checking = reconcileExposure(context);
@@ -73,7 +82,7 @@ async function passOnce(context: PoolContext): Promise<void> {
 /** {@link watch} the runs of `context`, then hold the pull requests of a run with a round due from the merge queue, before the fill starts the round (HEY-305). */
 async function watchAndHold(context: PoolContext): Promise<void> {
   await watch(context);
-  await sweepMergeHolds(context);
+  if (!isBoardStopping()) await sweepMergeHolds(context);
 }
 
 /**
@@ -88,7 +97,7 @@ async function fillPass(context: PoolContext): Promise<void> {
   ageCiHolds(context);
   retryCrashed(context);
   recoverCrashed(context);
-  refreshStartReads(context, () => tick(context));
+  if (!isBoardStopping()) refreshStartReads(context, () => tick(context));
   await fill(context);
   noteWaits(context);
 }

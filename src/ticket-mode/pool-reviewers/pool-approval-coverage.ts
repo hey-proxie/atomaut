@@ -44,6 +44,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RerunCandidate } from "./held-review-checks.types.ts";
 import type { Rerun, Memory, RefusalCheck, Reading, Looked, PullWithState, RefusalDetails, RerunRecord } from "./pool-approval-coverage.types.ts";
 import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 
 /** How many times the host may refuse the rerun of a head's refusal before the board stops asking, as `pool-cancelled-gate.ts` bounds its own. */
 export const MAX_RERUN_REFUSALS = 3;
@@ -382,8 +383,8 @@ export async function syncApprovalCoverage(context: PoolContext, repositoriesOf:
   }
   const signals: BoardSignal[] = [];
   const repositories = await repositoriesOf(context);
-  for (const repository of repositories) signals.push(...(await repositorySignals(context, last, repository)));
-  setSignals(stateDirectory, "approval-coverage", signals);
+  for (const repository of untilStop(repositories)) signals.push(...(await repositorySignals(context, last, repository)));
+  if (!isBoardStopping()) setSignals(stateDirectory, "approval-coverage", signals);
 }
 
 /**
@@ -394,7 +395,7 @@ async function repositorySignals(context: PoolContext, last: readonly BoardSigna
   const urls = await context.codeHost.openPullUrlsOf(repository);
   if (urls === null) return last.filter(({ reason }) => reason.startsWith(repositoryLead(repository)));
   const signals: BoardSignal[] = [];
-  for (const url of urls) signals.push(...signalOf(last, url, await readPull(context, url)));
+  for (const url of untilStop(urls)) signals.push(...signalOf(last, url, await readPull(context, url)));
   return signals;
 }
 

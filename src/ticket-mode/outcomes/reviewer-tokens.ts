@@ -33,7 +33,7 @@ export async function reviewerTurns({ dir, label, after, now }: ReviewerSessions
   const turns: Turn[] = [];
   const unreadable = await foldersReadOrReason({ dir, label, after, now, turns });
   if (unreadable !== null) return { unreadable };
-  return turns.length === 0 ? { unreadable: `no Codex turn of ${label} was found under ${dir} after ${new Date(after).toISOString()}` } : { turns };
+  return turns.length === 0 ? { unreadable: `no Codex turn of ${label} was found under ${dir} after ${new Date(after).toISOString()}`, noTurns: true } : { turns };
 }
 
 async function foldersReadOrReason({ dir, label, after, now, turns }: FoldersReadInput): Promise<string | null> {

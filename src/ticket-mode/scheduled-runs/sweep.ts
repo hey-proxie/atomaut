@@ -23,6 +23,7 @@ import type { BoardSignal } from "../board-signals/store.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { RedWorkflow, RepositoryRecord, ScheduledRunsRecord, WorkflowRecord } from "./state.types.ts";
 import type { FailedStanding, ItemRead, RepositoryRead, ScheduledReads } from "./sweep.types.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 
 /** How often each repository's scheduled runs are listed. */
 export const READ_EVERY_MS = 10 * 60 * 1000;
@@ -67,7 +68,7 @@ async function lookWhileRunning(context: PoolContext, reads: ScheduledReads): Pr
  */
 async function look(context: PoolContext, reads: ScheduledReads): Promise<void> {
   if (context.codeHost.recentWorkflowRuns !== undefined) await readDue(context, reads);
-  await lookAtWaiting(context);
+  if (!isBoardStopping()) await lookAtWaiting(context);
 }
 
 /**
@@ -82,9 +83,15 @@ async function readDue(context: PoolContext, reads: ScheduledReads): Promise<voi
   const at = now();
   const after = Object.fromEntries(await inTurn(await reads.repositories(context), async (repository) =>
     [repository, await recordOf({ ctx: context, codeHost: context.codeHost, say: reads.say, repository }, before[repository], at)] as const));
+  if (!isBoardStopping()) keepListed(context, before, after);
+}
+
+/** Write what the listings of `ctx`'s board found (`after`), over the record as it was `before`, when it says something new. */
+function keepListed(context: PoolContext, before: ScheduledRunsRecord, after: ScheduledRunsRecord): void {
+  const { settings: { stateDir } } = context;
   forgetUnserved(context, Object.keys(after));
   if (JSON.stringify(after) === JSON.stringify(before)) return;
-  saveScheduledRuns(path, after);
+  saveScheduledRuns(scheduledRunsPath(stateDir), after);
   setSignals(stateDir, "scheduled-runs", signalsOf(after));
 }
 
@@ -106,7 +113,7 @@ async function recordOf(read: RepositoryRead, known: RepositoryRecord | undefine
 /** What `read` answers for each of `items`, one at a time, so a board's reads do not all go out at once. */
 async function inTurn<Item, Answer>(items: readonly Item[], read: ItemRead<Item, Answer>): Promise<Answer[]> {
   const answers: Answer[] = [];
-  for (const item of items) answers.push(await read(item));
+  for (const item of untilStop(items)) answers.push(await read(item));
   return answers;
 }
 
@@ -119,7 +126,7 @@ async function inTurn<Item, Answer>(items: readonly Item[], read: ItemRead<Item,
 async function workflowsOf(read: RepositoryRead, known: Readonly<Record<string, WorkflowRecord>>, checked: Readonly<Record<string, WorkflowRecord>>): Promise<Readonly<Record<string, WorkflowRecord>>> {
   const listed = await attemptAsync(() => read.codeHost.recentWorkflowRuns!(read.repository, RUNS_READ, "schedule"));
   if (!listed.ok || listed.value === null) {
-    read.say(`scheduled runs: the scheduled runs of ${read.repository} could not be listed, so what was found of it stands until the next read`);
+    if (!isBoardStopping()) read.say(`scheduled runs: the scheduled runs of ${read.repository} could not be listed, so what was found of it stands until the next read`);
     return known;
   }
   const runs = listed.value;
