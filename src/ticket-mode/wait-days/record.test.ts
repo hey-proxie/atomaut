@@ -4,7 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
-import { dayOf, DAYS_KEPT, emptyWaitDays, heldWaits, isBreach, recordDay, waitLength, type WaitDays } from "./record.ts";
+import { dayOf, DAYS_KEPT, emptyWaitDays, heldWaits, isBreach, recordDay, waitLength } from "./record.ts";
+import type { WaitDays } from "./record.types.ts";
 import { at, holderAndWaiter, MERGED_PULL, OPEN_PULL, REPO } from "./wait-days-fixture.ts";
 
 const TWO_HOURS_FIVE = 125 * 60_000;
@@ -21,7 +22,8 @@ test("HEY-33: a wait on a holder whose merged pull request changes the file is r
 });
 
 test("HEY-33: a wait on an open pull request's files is recorded as not merged, and is no breach", () => {
-  const wait = waitOf(fold(holderAndWaiter({ merged: false, since: at("13:25") }), at("15:30")))!;
+  const folded = fold(holderAndWaiter({ merged: false, since: at("13:25") }), at("15:30"));
+  const wait = waitOf(folded)!;
   assert.deepEqual([wait.pull, wait.merged, waitLength(wait), isBreach(wait)], [MERGED_PULL, false, TWO_HOURS_FIVE, false]);
 });
 
@@ -56,7 +58,8 @@ test("HEY-33: a later, shorter wait on the same ticket does not replace the long
   const longer = fold(holderAndWaiter({ merged: false, since: at("12:00") }), at("18:00"), emptyWaitDays(at("12:00")));
   const next = fold(holderAndWaiter({ merged: false, since: at("19:00") }), at("19:05"), longer);
   assert.equal(waitOf(next)!.since, at("12:00"));
-  assert.equal(waitOf(fold(holderAndWaiter({ merged: true, since: at("19:00") }), at("23:00"), longer))!.since, at("19:00"), "a breach replaces a longer wait that is none");
+  const breached = fold(holderAndWaiter({ merged: true, since: at("19:00") }), at("23:00"), longer);
+  assert.equal(waitOf(breached)!.since, at("19:00"), "a breach replaces a longer wait that is none");
 });
 
 test("HEY-33: days older than the ones kept are dropped", () => {
@@ -71,13 +74,17 @@ test("HEY-33: a closed pull request holds nothing, so the wait names the open on
   const queue = replace(holderAndWaiter({ merged: false, since: at("13:25") }), "A11-232", (entry) => ({
     ...entry, pullStates: { [MERGED_PULL]: "closed" as const }, pullFiles: { [MERGED_PULL]: ["package.json"], [OPEN_PULL]: ["package.json"] },
   }));
-  assert.equal(waitOf(fold(queue, at("15:30")))!.pull, OPEN_PULL);
+  const folded = fold(queue, at("15:30"));
+  assert.equal(waitOf(folded)!.pull, OPEN_PULL);
 });
 
 test("HEY-33: a merged pull request is not what holds the run while the holder is at work, or another open one changes the file", () => {
   const merged = holderAndWaiter({ merged: true, since: at("13:25") });
   const atWork = replace(merged, "A11-232", (entry) => ({ ...entry, phase: "running" as const, paths: [`${REPO}:package.json`] }));
-  assert.equal(waitOf(fold(atWork, at("15:30")))!.merged, false);
+  const folded = fold(atWork, at("15:30"));
+  assert.equal(waitOf(folded)!.merged, false);
   const alsoOpen = replace(merged, "A11-232", (entry) => ({ ...entry, pullFiles: { [MERGED_PULL]: ["package.json"], [OPEN_PULL]: ["package.json"] } }));
-  assert.deepEqual([waitOf(fold(alsoOpen, at("15:30")))!.pull, waitOf(fold(alsoOpen, at("15:30")))!.merged], [OPEN_PULL, false]);
+  const withOpen = fold(alsoOpen, at("15:30"));
+  const pulled = waitOf(withOpen)!;
+  assert.deepEqual([pulled.pull, pulled.merged], [OPEN_PULL, false]);
 });

@@ -35,9 +35,9 @@ test("HEY-33: a pass records its day, and both days are still listed after a res
 });
 
 test("HEY-33: a pass does not make a state folder that is not there", async () => {
-  const stateDir = join(tmpDir("wait-days-none-"), "state");
-  noteWaitDay({ settings: { stateDir } } as PoolContext, emptyQueue(1), at("12:00"));
-  assert.equal(existsSync(stateDir), false);
+  const stateDirectory = join(tmpDir("wait-days-none-"), "state");
+  noteWaitDay({ settings: { stateDir: stateDirectory } } as PoolContext, emptyQueue(1), at("12:00"));
+  assert.equal(existsSync(stateDirectory), false);
 });
 
 test("HEY-33: a record that cannot be read is left as it is, and the pass goes on", async () => {

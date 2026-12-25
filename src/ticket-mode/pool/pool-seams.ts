@@ -34,7 +34,7 @@ import type { Reviewer } from "../../plugins/contracts/reviewer.ts";
 import type { RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { ScopeSeams } from "../run-scope/scope.ts";
 import type { ServeCheck } from "../../install/service.ts";
-import type { UnitsDownSeams } from "../units-down/sync.ts";
+import type { UnitsDownSeams } from "../units-down/own-host.types.ts";
 import type { WaitSeams } from "../wait-on/wait-read.ts";
 
 /** What {@link PoolDeps.queueWritten} answers (A11-420): how many tickets it queued, or the sentence its refusal gave. */

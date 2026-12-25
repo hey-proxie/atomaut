@@ -7,18 +7,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { currentVersionName, processAlive } from "../../install/tool-copy/tool-install.ts";
 import { versionsDir } from "../../install/tool-copy/tool-versions.ts";
-
-/** What the rule reads of the tool folder. A test passes its own; {@link toolFolderReads} reads the real one. */
-export type UpdateReads = Readonly<{
-  /** The process id `update.lock` names, or null when there is no lock. */
-  lockHolder: () => number | null;
-  /** Whether that process is running. */
-  alive: (pid: number) => boolean;
-  /** The names of the folders in `versions/` that are being built (they end `.partial`), without the ending. */
-  building: () => readonly string[];
-  /** The version `current` names, or null when there is no link. */
-  current: () => string | null;
-}>;
+import { byText } from "../../trace/triage-allocation.ts";
+import type { UpdateReads } from "./update-next.types.ts";
 
 const PARTIAL = ".partial";
 /** The staging folder of a UI build's download is `<folder>.ui.partial`, which is no version being built. */
@@ -42,10 +32,10 @@ const isBuild = (name: string): boolean => name.endsWith(PARTIAL) && !name.endsW
 export function nextVersion(running: string | null, reads: UpdateReads): string | null {
   const holder = reads.lockHolder();
   if (holder === null || !reads.alive(holder)) return null;
-  const building = reads.building().toSorted().at(-1);
+  const building = reads.building().toSorted(byText).at(-1);
   if (building !== undefined) return building;
   const current = reads.current();
-  return current !== null && current !== running ? current : null;
+  return current === null || current === running ? null : current;
 }
 
 /**
@@ -54,11 +44,11 @@ export function nextVersion(running: string | null, reads: UpdateReads): string 
  * @param tool the path of the tool folder
  */
 export function toolFolderReads(tool: string): UpdateReads {
-  const dir = versionsDir(tool);
+  const directory = versionsDir(tool);
   return {
     lockHolder: () => lockHolderIn(tool),
     alive: processAlive,
-    building: () => (existsSync(dir) ? readdirSync(dir).filter(isBuild).map((name) => name.slice(0, -PARTIAL.length)) : []),
+    building: () => (existsSync(directory) ? readdirSync(directory).filter(isBuild).map((name) => name.slice(0, -PARTIAL.length)) : []),
     current: () => currentVersionName(tool),
   };
 }
@@ -71,7 +61,7 @@ export function toolFolderReads(tool: string): UpdateReads {
 function lockHolderIn(tool: string): number | null {
   try {
     const holder = Number(readFileSync(join(tool, "update.lock"), "utf8").trim());
-    return Number.isInteger(holder) && holder > 0 ? holder : null;
+    return Number.isSafeInteger(holder) && holder > 0 ? holder : null;
   } catch {
     return null;
   }

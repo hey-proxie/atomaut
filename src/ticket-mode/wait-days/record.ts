@@ -3,29 +3,22 @@
  *
  * `Entry.waitSince` holds only the wait a queued run is in now, so once a wait ends nothing else says it happened. `file.ts` keeps this record in `wait-days.json`, and `atomaut doctor` reads the week from it.
  */
-import { LONG_WAIT_MS, waitTarget, type WaitTarget } from "../board-view/long-waits.ts";
+import { LONG_WAIT_MS, waitTarget } from "../board-view/long-waits.ts";
 import { claimOf, isLive, pathsOverlap, type Claim } from "../board-view/overlap-hold.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { byText } from "../../trace/triage-allocation.ts";
+import type { HeldPull, HoldingOptions, Known, RecordedWait, WaitDay, WaitDays, WaitIdentity } from "./record.types.ts";
+
+/** The record's types, which the doctor and the wait-days readers take from this module. */
+export type { Known, RecordedWait, WaitDay, WaitDays } from "./record.types.ts";
 
 const DAY_MS = 86_400_000;
 const MINUTE_MS = 60_000;
 
 /** How many days of the record are kept, as `RUNS_KEPT_DAYS` keeps the CI ledger's run ids. */
 export const DAYS_KEPT = 35;
-
-/**
- * One wait: the run `key` queued on the ticket `on`, from `since` (its `waitSince`) until `seen`, the last pass that saw it, to the minute. `pull` is the holder's pull request whose files hold the run, and `merged` whether
- * the board read that one as merged while the run still waited.
- */
-export type RecordedWait = Readonly<{ key: string; on: string; kind: WaitTarget["kind"]; since: number; seen: number; pull?: string; merged: boolean }>;
-
-/** The waits of one day, by `<key>><on>`. A day with a pass and no wait holds none, and is still a day the record covers. */
-export type WaitDay = Readonly<{ waits: Readonly<Record<string, RecordedWait>> }>;
-
-/** The record: the day it began to be kept, and each day the board ran a pass. */
-export type WaitDays = Readonly<{ since: string; days: Readonly<Record<string, WaitDay>> }>;
 
 /** The UTC day of the time `at`, as `2026-12-23`. PURE. */
 export const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10);
@@ -79,9 +72,6 @@ function dayEntry(before: RecordedWait | undefined, wait: RecordedWait): Recorde
 const isWorse = (wait: RecordedWait, other: RecordedWait): boolean =>
   (isBreach(wait) === isBreach(other) ? waitLength(wait) > waitLength(other) : isBreach(wait));
 
-/** What is known besides the queue: the `record` as kept so far, and the pull requests the code host has `confirmed` merged. */
-export type Known = Readonly<{ record?: WaitDays | null; confirmed?: ReadonlySet<string> }>;
-
 /**
  * Each queued run's wait as the `queue` holds it at `at`, seen then, to the minute, with what else is `known`. A wait whose start the board has not recorded is left out, as `longWaits` leaves it. PURE.
  */
@@ -99,8 +89,8 @@ export function heldWaits(queue: Queue, at: number, known: Known = {}): Recorded
 }
 
 /** The pull request the `record` named for the same wait (of `key` on `on`, begun `since`), on the latest day that did. A finished run's merged pull request loses its recorded files, so it can be named only from before. PURE. */
-function namedBefore(record: WaitDays | null | undefined, { key, on, since }: Readonly<{ key: string; on: string; since: number }>): string | undefined {
-  const latestFirst = Object.keys(record?.days ?? {}).sort().reverse();
+function namedBefore(record: WaitDays | null | undefined, { key, on, since }: WaitIdentity): string | undefined {
+  const latestFirst = Object.keys(record?.days ?? {}).toSorted(byText).toReversed();
   const same = latestFirst.map((day) => record?.days[day].waits[`${key}>${on}`]).find((wait) => wait?.since === since && wait.pull !== undefined);
   return same?.pull;
 }
@@ -109,16 +99,21 @@ function namedBefore(record: WaitDays | null | undefined, { key, on, since }: Re
  * The pull request of `holder` whose files hold the `waiting` run: one not merged before a merged one. It is read as merged only when none that changes a claimed file is left unmerged and the holder is not at work, since a run
  * at work holds the files it is changing whatever has merged. `confirmed` are those the host has said merged, and `before` the one this wait was named with when no recorded files name one now. PURE.
  */
-function holdingPull(waiting: Entry, holder: Entry, { confirmed, before }: Readonly<{ confirmed?: ReadonlySet<string>; before?: string }>): Readonly<{ url: string; merged: boolean }> | null {
+function holdingPull(waiting: Entry, holder: Entry, { confirmed, before }: HoldingOptions): HeldPull | null {
   const claim = claimOf(waiting);
   const isNotClosed = (url: string): boolean => holder.pullStates?.[url] !== "closed";
-  const sharing = pullsOf(holder).filter(({ url, repo }) => changesClaimed(claim, repo ?? parsePull(url)?.repo ?? "", holder.pullFiles?.[url] ?? [])).map(({ url }) => url);
-  const named = (sharing.length > 0 || before === undefined ? sharing : [before]).filter(isNotClosed);
+  const sharing = pullsOf(holder).filter(({ url, repo }) => isChangeClaimed(claim, repo ?? parsePull(url)?.repo ?? "", holder.pullFiles?.[url] ?? [])).map(({ url }) => url);
+  const named = (before === undefined || sharing.length > 0 ? sharing : [before]).filter(isNotClosed);
   const unmerged = named.find((url) => holder.pullStates?.[url] !== "merged" && !confirmed?.has(url));
   const url = unmerged ?? named[0];
   return url === undefined ? null : { url, merged: unmerged === undefined && !isLive(holder) };
 }
 
-/** Whether one of `files`, of a pull request in the repository `repo`, is one the `claim` names, or any is in a repository it claims whole. PURE. */
-const changesClaimed = (claim: Claim, repo: string, files: readonly string[]): boolean =>
-  files.some((file) => claim.repoWide === repo || claim.paths.some((path) => pathsOverlap(path, `${repo}:${file}`)));
+/**
+ * Whether one of `files`, of a pull request in the repository `repo`, is one the `claim` names, or any is in a repository it claims whole. PURE.
+ * @param claim the claim of the waiting run
+ * @param repository the repository of the pull request
+ * @param files the files the pull request changes
+ */
+const isChangeClaimed = (claim: Claim, repository: string, files: readonly string[]): boolean =>
+  files.some((file) => claim.repoWide === repository || claim.paths.some((path) => pathsOverlap(path, `${repository}:${file}`)));

@@ -7,7 +7,8 @@ import type { TicketSource } from "../../plugins/contracts/tracker.ts";
 import type { CiRunWait, FleetFreeWait, FleetJobWait, FleetLeaseWait, HeldLease, JobFacts, Progress, PullFacts, PullRequestWait, Reading, SessionWait, TicketWait, Wait } from "./wait-types.ts";
 import { isFleetJobId } from "./wait-parse.ts";
 import { waitKey } from "./wait-types.ts";
-import { type CiJudged, judgeArtifact, judgeJob, judgeWholeRun } from "./ci-run-judge.ts";
+import { judgeArtifact, judgeJob, judgeWholeRun } from "./ci-run-judge.ts";
+import type { CiJudged } from "./ci-run-judge.types.ts";
 
 const MS_PER_SECOND = 1000;
 

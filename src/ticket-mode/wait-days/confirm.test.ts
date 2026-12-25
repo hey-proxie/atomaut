@@ -6,24 +6,25 @@ import assert from "node:assert/strict";
 import { setImmediate as settled } from "node:timers/promises";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import { replace, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { loadWaitDays, noteWaitDay, waitDaysPath } from "./file.ts";
 import { isBreach, waitLength } from "./record.ts";
+import type { QueueAt } from "./confirm.types.ts";
 import { at, holderAndWaiter, MERGED_PULL, OPEN_PULL } from "./wait-days-fixture.ts";
 
 const held = () => holderAndWaiter({ merged: false, since: at("13:25") });
 
 /** A11-229 waiting since 13:25 on #18, which the board reads open: the passes at each of `clocks` over the queue `queueAt` it, the host answering `states` in turn. */
-async function passes(clocks: readonly string[], states: readonly (string | null)[], queueAt: (clock: string) => Queue = held) {
-  const stateDir = tmpDir("wait-days-confirm-");
+async function passes(clocks: readonly string[], states: readonly (string | null)[], queueAt: QueueAt = held) {
+  const stateDirectory = tmpDir("wait-days-confirm-");
   const asked: string[] = [];
   const answers = [...states];
-  const ctx = { settings: { stateDir }, codeHost: { readPullState: async (url: string) => { asked.push(url); return answers.shift() ?? null; } } } as unknown as PoolContext;
+  const context = { settings: { stateDir: stateDirectory }, codeHost: { readPullState: async (url: string) => { asked.push(url); return answers.shift() ?? null; } } } as unknown as PoolContext;
   for (const clock of clocks) {
-    noteWaitDay(ctx, queueAt(clock), at(clock));
+    noteWaitDay(context, queueAt(clock), at(clock));
     await settled();
   }
-  return { asked, wait: loadWaitDays(waitDaysPath(stateDir))!.days["2026-12-16"].waits["A11-229>A11-232"] };
+  return { asked, wait: loadWaitDays(waitDaysPath(stateDirectory))!.days["2026-12-16"].waits["A11-229>A11-232"] };
 }
 
 test("HEY-33: two reads of the host that say merged, ten minutes apart, mark a wait the board still holds as on merged files", async () => {
@@ -38,12 +39,15 @@ test("HEY-33: one read that says merged is an ordinary merge the board has yet t
 });
 
 test("HEY-33: a pull request the host says is open, or cannot read, is not merged", async () => {
-  assert.equal((await passes(["15:15", "15:25", "15:35"], ["OPEN", "OPEN", "OPEN"])).wait.merged, false);
-  assert.equal((await passes(["15:15", "15:25", "15:35"], ["MERGED", null, null])).wait.merged, false);
+  const open = await passes(["15:15", "15:25", "15:35"], ["OPEN", "OPEN", "OPEN"]);
+  assert.equal(open.wait.merged, false);
+  const unread = await passes(["15:15", "15:25", "15:35"], ["MERGED", null, null]);
+  assert.equal(unread.wait.merged, false);
 });
 
 test("HEY-33: the host is not asked about a wait far from two hours", async () => {
-  assert.deepEqual((await passes(["14:00", "15:00"], [])).asked, []);
+  const { asked } = await passes(["14:00", "15:00"], []);
+  assert.deepEqual(asked, []);
 });
 
 test("HEY-33: a holder's merged pull request that lost its recorded files is still the one asked about and marked", async () => {

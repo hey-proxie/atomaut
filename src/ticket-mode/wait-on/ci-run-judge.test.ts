@@ -25,27 +25,30 @@ test("HEY-264: a run with a failed job and every other queued past the limit is 
 
 test("HEY-264: a run is not stuck while anything could still move, or with nothing failed", () => {
   const recent = new Date(NOW - STUCK_AFTER_MS).toISOString();
-  for (const [why, jobs] of Object.entries({
+  const cases = Object.entries({
     "a job in progress": [FAILED, job("b", "queued"), job("c", "in_progress")],
     "a job waiting on an approval": [FAILED, job("b", "waiting")],
     "no failed job": [job("a", "completed", "success"), job("b", "completed", "skipped"), job("c", "queued")],
     "a job queued for exactly the limit": [FAILED, { ...job("b", "queued"), queuedAt: recent }],
     "a job queued for an unknown time": [FAILED, { ...job("b", "queued"), queuedAt: null }],
     "no job left to run": [FAILED],
-  })) assert.equal(statusOf(jobs), "pending", why);
+  });
+  for (const [why, jobs] of cases) assert.equal(statusOf(jobs), "pending", why);
   assert.equal(statusOf([FAILED, job("b", "queued")], { attempt: undefined }), "pending");
 });
 
 test("HEY-264: a stuck run already told of this attempt is pending", () => {
-  assert.equal(judgeWholeRun(WAIT, run([FAILED, job("b", "queued")]), { now: NOW, told: (key) => key === "owner/repo#9@2" }).status, "pending");
+  const queued = run([FAILED, job("b", "queued")]);
+  assert.equal(judgeWholeRun(WAIT, queued, { now: NOW, told: (key) => key === "owner/repo#9@2" }).status, "pending");
 });
 
+const judgedOf = (jobs: CiJob[]): string => judgeJob(run(jobs), jobs, "b").status;
+
 test("HEY-264: jobs of one name are over when all have completed, and failed when any failed", () => {
-  const judged = (jobs: CiJob[], over: Partial<CiRun> = {}) => judgeJob(run(jobs, over), jobs, "b").status;
-  assert.equal(judged([job("b", "completed", "failure"), job("b", "in_progress")]), "pending");
-  assert.equal(judged([job("b", "completed", "failure"), job("b", "completed", "success")]), "failed");
-  assert.equal(judged([job("b", "completed", "skipped"), job("b", "completed", "neutral")]), "finished");
-  assert.equal(judged([job("a", "in_progress")]), "pending", "not listed yet");
+  assert.equal(judgedOf([job("b", "completed", "failure"), job("b", "in_progress")]), "pending");
+  assert.equal(judgedOf([job("b", "completed", "failure"), job("b", "completed", "success")]), "failed");
+  assert.equal(judgedOf([job("b", "completed", "skipped"), job("b", "completed", "neutral")]), "finished");
+  assert.equal(judgedOf([job("a", "in_progress")]), "pending", "not listed yet");
 });
 
 test("HEY-264: a run that ends without the job names the jobs it has, ten and then a count", () => {
@@ -70,13 +73,14 @@ test("HEY-264: an artifact counts from the attempt's start, unless it has expire
   assert.match(lineOf([]), /concluded success without it: u$/);
 });
 
+const detailOf = (jobs: CiJob[]): string => {
+  const judged = judgeJob(run(jobs), jobs, "b");
+  return ciDetail({ run: run(jobs), ...judged });
+};
+
 test("HEY-264: the card says a pending job's own state", () => {
-  const detail = (jobs: CiJob[]) => {
-    const judged = judgeJob(run(jobs), jobs, "b");
-    return ciDetail({ run: run(jobs), ...judged });
-  };
-  assert.equal(detail([]), "not listed yet; run queued");
-  assert.equal(detail([job("b", "queued")]), "queued; run queued");
-  assert.equal(detail([job("b", "waiting")]), "waiting; run queued");
-  assert.equal(detail([job("b", "in_progress")]), "running; run queued");
+  assert.equal(detailOf([]), "not listed yet; run queued");
+  assert.equal(detailOf([job("b", "queued")]), "queued; run queued");
+  assert.equal(detailOf([job("b", "waiting")]), "waiting; run queued");
+  assert.equal(detailOf([job("b", "in_progress")]), "running; run queued");
 });
