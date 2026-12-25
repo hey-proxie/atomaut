@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { repairFlagsRefusal } from "../host-units/host-finding-repairs.ts";
 
 test("A11-500: `--fix` or `--dry-run` with `--json` or `--install`, and `--dry-run` alone, are each refused with a reason", () => {
-  for (const args of [["--json", "--fix"], ["--install", "--dry-run"], ["--dry-run"]]) {
-    assert.match(repairFlagsRefusal(args) ?? "", /cannot go with|is a mode of the repairs/, args.join(" "));
+  for (const commandArguments of [["--json", "--fix"], ["--install", "--dry-run"], ["--dry-run"]]) {
+    assert.match(repairFlagsRefusal(commandArguments) ?? "", /cannot go with|is a mode of the repairs/, commandArguments.join(" "));
   }
 });

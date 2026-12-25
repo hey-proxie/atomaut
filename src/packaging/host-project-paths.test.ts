@@ -15,7 +15,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testEach } from "../lib/test-each.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
-import type { ShippedDependencies, UnitsDeclaration } from "../host-units/shipped-unit-texts-and-declarations.ts";
+import type { ClassifiedEntry, HostCheckFixture, HostEdit, ParseAttempt, ProblemFinding, UnclassifiedFixture, UnitNamed } from "./host-project-paths.types.ts";
+import { compareCodeUnits } from "../work-gate/code-unit-order.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "host-project-paths-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -135,7 +136,7 @@ test("#2620: NO UNIT IS RENAMED -- the tool's units carry the names they had, an
 });
 
 /** The entries the tool's directory holds beyond the original eight: what files each one, and how many there are. */
-const CLASSIFIED_BEYOND_THE_EIGHT: { name: string; matches: (name: string) => boolean; count: number; message: string }[] = [
+const CLASSIFIED_BEYOND_THE_EIGHT: ClassifiedEntry[] = [
   { name: "shadow-window pair", matches: (name) => name.startsWith("shadow-window."), count: 2, message: "POSITIVE CONTROL: #2867's pair is two of them, so the 8 below is the original eight and the pair" },
   { name: "chairman-watch pair", matches: (name) => name.startsWith("chairman-watch."), count: 2, message: "POSITIVE CONTROL: #2901's optional pair is two more, so the 8 below is still the original eight" },
   { name: "chairman listener", matches: (name) => name === "chairman-listen.service.in", count: 1, message: "POSITIVE CONTROL: #2907's listener service is one more, with no timer, so the 8 below is still the original eight" },
@@ -157,16 +158,16 @@ const CLASSIFIED_BEYOND_THE_EIGHT: { name: string; matches: (name: string) => bo
 ];
 
 testEach("#2620: the tool's 35 entries are classified -- the original 8, the trace store's clock pair (a11ign/agent-org#498), the shadow window's two (#2867), the chairman watcher's two (#2901), the listener's one (#2907), the atomaut launcher (#3532) the weekly report's two (a11ign/a11ign#3627; its script, and the daily manager-spend reading's, are the GitHub plugin's since A11-160) the daily manager-spend reading's two (agent-org#912) the trace pages' two (a11ign/a11ign#3515) the trace pages' server (a11ign/agent-org#1159) the /tmp janitor's three (a11ign/a11ign#3849) the OTel receiver's one (a11ign/a11ign#4071) the kernel reboot's two (a11ign/a11ign#4053) the daily confidence reading's two (a11ign/a11ign#4885) the GitHub event receiver's one (agent-org#980) the compile cache janitor's two (HEY-320) and the `claude` seat wrapper (a11ign#4823) -- and the host-data entry is host.json's, not a file", CLASSIFIED_BEYOND_THE_EIGHT, (testCase) => {
-  const inTool = readdirSync(SHIPPED_DIR).sort();
+  const inTool = readdirSync(SHIPPED_DIR).toSorted(compareCodeUnits);
   assert.equal(inTool.filter(testCase.matches).length, testCase.count, testCase.message);
 });
 
 test("#2620: the tool's directory holds the original eight (six since the `gh` wrapper and the board dispatcher moved to plugins/github, A11-160) beside those classified above, and the host-data entry is host.json's, not a file", () => {
-  const inTool = readdirSync(SHIPPED_DIR).filter((name) => !TOOL_FOLDERS.includes(name)).sort();
+  const inTool = readdirSync(SHIPPED_DIR).filter((name) => !TOOL_FOLDERS.includes(name)).toSorted(compareCodeUnits);
   const hostData = Object.keys(HOST_DATA_ENTRIES);
   assert.equal(inTool.length - CLASSIFIED_BEYOND_THE_EIGHT.reduce((total, c) => total + inTool.filter(c.matches).length, 0), 6, "POSITIVE CONTROL: six entries stay in the tool's host directory, the other two, the `gh` wrapper and the board dispatcher, being the GitHub plugin's since A11-160");
   assert.equal(hostData.length, 1, "POSITIVE CONTROL: one is host data");
-  assert.deepEqual(inTool, [...TOOL_ENTRIES].sort(), "the tool's directory holds exactly what the tool records");
+  assert.deepEqual(inTool, [...TOOL_ENTRIES].toSorted(compareCodeUnits), "the tool's directory holds exactly what the tool records");
   for (const name of hostData) assert.ok(!existsSync(join(SHIPPED_DIR, name)), `${name} is host.json's now, not a file`);
   assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: null, units, host: plainHost }), [], "and nothing in it is classified nowhere");
 });
@@ -183,9 +184,7 @@ function classifiedFixture() {
   return { root, tool, project, deps: { shippedDir: tool, projectUnitsDir: project, units, host: plainHost } };
 }
 
-type FixtureDeps = ShippedDependencies & { units: UnitsDeclaration };
-
-function assertUnclassifiedEntriesRefused({ tool, project, deps }: { tool: string; project: string; deps: FixtureDeps }) {
+function assertUnclassifiedEntriesRefused({ tool, project, deps }: UnclassifiedFixture) {
   assert.deepEqual(unclassifiedEntries(deps), [], "MATCHED PAIR: exactly the classified entries read clean, so the refusal below is not a check that always fires");
   writeFileSync(join(tool, "stray.service"), "");
   assert.deepEqual(unclassifiedEntries(deps).map((f) => f.unit), ["stray.service"]);
@@ -206,12 +205,12 @@ test("#2620: an entry classified nowhere is REFUSED, in either directory, and th
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-function assertHostCheckCarriesRefusal({ root, tool, deps }: { root: string; tool: string; deps: FixtureDeps }) {
+function assertHostCheckCarriesRefusal({ root, tool, deps }: HostCheckFixture) {
   const asked = { ...deps, systemctl: (() => "LANG=C\n") as never, installedDir: join(root, "installed"), git: (() => "") as never, wrapper: githubWrapper() };
-  const unclassified = () => hostUnitDrift(asked).filter((f: { problem: string }) => f.problem === "UNCLASSIFIED ENTRY");
+  const unclassified = () => hostUnitDrift(asked).filter((f: ProblemFinding) => f.problem === "UNCLASSIFIED ENTRY");
   assert.deepEqual(unclassified(), []);
   writeFileSync(join(tool, "stray.service"), "");
-  assert.deepEqual(unclassified().map((f: { unit: string }) => f.unit), ["stray.service"]);
+  assert.deepEqual(unclassified().map((f: UnitNamed) => f.unit), ["stray.service"]);
 }
 
 test("#2620: `host:check` carries the refusal -- an unclassified entry is a FINDING, and the clean fixture has none", () => {
@@ -250,7 +249,7 @@ test("#2620: a fixture project's paths and prefix change the units, the wrapper 
 function assertHumanHomeFlagged(root: string) {
   writeFileSync(join(root, "acme-job.service"), "[Service]\nExecStart=/usr/bin/true\nEnvironment=GH_CONFIG_DIR=/srv/ci/.config/gh\n");
   const shipped = { shippedDir: root, projectUnitsDir: null };
-  const human = (deps: object) => identityDrift({ ...shipped, ...deps }).filter((f: { problem: string }) => f.problem === "DECLARES THE HUMAN ACCOUNT");
+  const human = (dependencies: object) => identityDrift({ ...shipped, ...dependencies }).filter((f: ProblemFinding) => f.problem === "DECLARES THE HUMAN ACCOUNT");
   assert.equal(human({ host: ACME_HOST, units: ACME_UNITS }).length, 1, "/srv/ci/.config/gh IS the person's on a host whose home is /srv/ci");
   assert.deepEqual(human({ host: plainHost, units: ACME_UNITS }), [], "CONTROL: on the recorded a11ign host (home /home/agent) the same line is somebody else's directory, so nothing is flagged");
 }
@@ -267,9 +266,12 @@ const VALID_HOST = JSON.parse(A11IGN_TEXT);
  * The field `parseHostConfig` refuses in the valid host as `changed` returns it, or null when it parses.
  * @param changed the edit to make to a copy of the valid host before parsing it
  */
-const refusalOf = (changed: (h: Record<string, unknown>) => Record<string, unknown>) => fieldRefusedBy(() => parseHostConfig(JSON.stringify(changed(structuredClone(VALID_HOST))), "fixture"));
+const refusalOf = (changed: HostEdit) => {
+  const edited = JSON.stringify(changed(structuredClone(VALID_HOST)));
+  return fieldRefusedBy(() => parseHostConfig(edited, "fixture"));
+};
 
-function fieldRefusedBy(parse: () => unknown) {
+function fieldRefusedBy(parse: ParseAttempt) {
   try {
     parse();
     return null;
