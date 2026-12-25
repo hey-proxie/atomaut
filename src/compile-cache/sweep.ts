@@ -4,7 +4,7 @@
  * @module
  */
 import { type Stats } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { takeByAge } from "./aged-folder.ts";
 import { cacheFolderOf, rootRefusal, statOrNull, type CacheFolder } from "./cache-root.ts";
 import { eachEntry, goesOn, newPass, type Entry, type Pass, type SweepOptions } from "./pass.ts";
@@ -76,8 +76,25 @@ function takeFolder(pass: Pass, folder: CacheFolder): void {
 /** In the `pass`, the used folder at `path`, with its `info`, goes whole when it is set aside; otherwise its old entries are taken. */
 function takeUsed(pass: Pass, path: string, info: Stats): void {
   const aside = setAside(pass, path, info);
-  if (aside === null) takeByAge(pass, path);
+  if (aside === null) ageWhileThere(pass, path, info.ino);
   else takeWhole(pass, aside, info.birthtimeMs);
+}
+
+/** Ages in the `pass` the folder at `path`, whose inode was `ino`. A listing can run beside the timer, which may set the folder aside meanwhile: what was read of it is then not the whole. */
+function ageWhileThere(pass: Pass, path: string, ino: number): void {
+  takeUnlessGone(pass, path);
+  if (statOrNull(path)?.ino === ino) return;
+  pass.tally.cutShort();
+  pass.tally.note(`${basename(path)} was renamed while it was read: the figures are at least`);
+}
+
+/** {@link takeByAge}, for a folder at `path` that may no longer be there to open in the `pass`. */
+function takeUnlessGone(pass: Pass, path: string): void {
+  try {
+    takeByAge(pass, path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
 }
 
 /** Whether no Node the `pass` knows of has the version of `folder` and nothing has written to it, at `written`, for a day. Never so when the search for Nodes cannot be trusted. */

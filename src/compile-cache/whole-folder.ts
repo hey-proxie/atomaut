@@ -41,7 +41,7 @@ export function takeWhole(pass: Pass, path: string, created: number): void {
 export const isInPile = (pass: Pass, created: number): boolean => created < pass.options.pileBefore;
 
 /** Whether this `pass` may remove the `folder`. */
-export function mayGo(pass: Pass, folder: Pick<Whole, "inPile">): boolean {
+function mayGo(pass: Pass, folder: Pick<Whole, "inPile">): boolean {
   return pass.options.mode === "pass" && (!folder.inPile || pass.options.mayClearPile());
 }
 

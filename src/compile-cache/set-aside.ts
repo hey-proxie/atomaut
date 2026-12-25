@@ -7,9 +7,9 @@
 import { type Stats } from "node:fs";
 import { basename } from "node:path";
 import { statOrNull } from "./cache-root.ts";
-import { type Pass } from "./pass.ts";
+import { type Pass, type SetAsideFolder } from "./pass.ts";
 import { megabytes } from "./report.ts";
-import { doomedPathOf, isInPile, mayGo, renameToDoomed } from "./whole-folder.ts";
+import { doomedPathOf, isInPile, renameToDoomed } from "./whole-folder.ts";
 
 /** A folder whose index, its own size, is greater than this many bytes is set aside. */
 export const INDEX_LIMIT_BYTES = 64 * 1e6;
@@ -23,9 +23,18 @@ export function setAside(pass: Pass, path: string, info: Stats): string | null {
     pass.tally.note(`${folder} has an index of ${size}, over the limit, and was not set aside: ${renamed.failure}`);
     return null;
   }
-  pass.options.recordSetAside({ folder, indexBytes });
+  record(pass, { folder, indexBytes });
   pass.tally.folder(`${folder}: set aside, its index was ${size}`);
   return renamed.target;
+}
+
+/** Keeps in the status what the `pass` has just set `aside`. A write that fails, as on a full disk, must not stop the removals that would free it. */
+function record(pass: Pass, aside: SetAsideFolder): void {
+  try {
+    pass.options.recordSetAside(aside);
+  } catch (error) {
+    pass.tally.note(`${aside.folder} was set aside, but the status could not say so: ${(error as Error).message}`);
+  }
 }
 
 /** Renames the folder at `path`, made at `created`, to its doomed name when the `pass` may. */
@@ -39,9 +48,8 @@ function renameIfAllowed(pass: Pass, path: string, created: number): ReturnType<
  * since, and a rename onto an empty one would succeed.
  */
 function whyKept(pass: Pass, path: string, created: number): string | null {
-  if (pass.options.mode !== "pass") return "a listing renames nothing";
   const doomed = doomedPathOf(path);
   if (statOrNull(doomed)?.isDirectory()) return `${basename(doomed)} is still there and is emptied first`;
-  if (mayGo(pass, { inPile: isInPile(pass, created) })) return null;
-  return "it was there before the first run and waits for: atomaut prune-compile-cache --allow-clearing";
+  if (isInPile(pass, created) && !pass.options.mayClearPile()) return "it was there before the first run and waits for: atomaut prune-compile-cache --allow-clearing";
+  return pass.options.mode === "pass" ? null : "a listing renames nothing";
 }

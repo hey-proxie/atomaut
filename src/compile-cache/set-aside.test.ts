@@ -5,10 +5,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, opendirSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, opendirSync, readdirSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { DOOMED_PREFIX } from "./cache-root.ts";
 import { runCommand } from "./command.ts";
+import { statusPath } from "./status.ts";
 import { aged, DAY, folder, host, noPile, NOW, status, timer, USED } from "./compile-cache.test.support.ts";
 
 const LIMIT = 64_000_000;
@@ -123,4 +124,57 @@ test("HEY-390: with no size given, the folder's own is what is compared with the
   const dir = folder(at.root, USED, { entries: { young: 1 } });
   timer(at);
   assert.deepEqual(readdirSync(dir), ["young"]);
+});
+
+test("HEY-390: a listing says what would keep a folder from being set aside, and not only that it renames nothing", () => {
+  const at = host({ indexBytes: indexOfUsed(LIMIT + 1) });
+  folder(at.root, USED, { entries: { a: 1 } });
+  const lines = runCommand([], at.deps);
+  assert.ok(lines.some((line) => line.endsWith("waits for: atomaut prune-compile-cache --allow-clearing")), lines.join("\n"));
+});
+
+test("HEY-390: a listing whose folder the timer sets aside before it is opened finishes, and calls its figures at least", () => {
+  assertCutShortByRename({ madeAgain: false });
+});
+
+test("HEY-390: a listing calls its figures at least when Node has already made the set-aside folder again", () => {
+  assertCutShortByRename({ madeAgain: true });
+});
+
+/** A listing during which the used folder is renamed as it is opened, and `madeAgain` under its old name or not. */
+function assertCutShortByRename({ madeAgain }: { madeAgain: boolean }): void {
+  const at = host({ openDir: (path) => opendirSync(renamedUnderfoot(path, madeAgain)) });
+  noPile(at);
+  folder(at.root, USED, { entries: { a: 1 } });
+  const lines = runCommand([], at.deps);
+  assert.equal(status(at).complete, false);
+  assert.ok(lines.includes(`  ${USED} was renamed while it was read: the figures are at least`), lines.join("\n"));
+}
+
+/** `path`, after renaming it as the timer would when it is the used folder. */
+function renamedUnderfoot(path: string, madeAgain: boolean): string {
+  if (basename(path) !== USED) return path;
+  renameSync(path, join(path, "..", DOOMED_USED));
+  if (madeAgain) mkdirSync(path);
+  return path;
+}
+
+test("HEY-390: a status that cannot be written at the rename does not stop the folder being emptied", () => {
+  const home = { blocker: "" };
+  const at = host({
+    indexBytes: (path) => {
+      if (basename(path) === USED) mkdirSync(home.blocker);
+      return indexOfUsed(LIMIT + 1)(path);
+    },
+    openDir: (path) => {
+      if (basename(path) === DOOMED_USED) rmdirSync(home.blocker);
+      return opendirSync(path);
+    },
+  });
+  home.blocker = `${statusPath({}, at.home)}.${process.pid}.tmp`;
+  noPile(at);
+  folder(at.root, USED, { entries: { a: 1 } });
+  const lines = timer(at);
+  assert.deepEqual(readdirSync(at.root), []);
+  assert.ok(lines.some((line) => line.includes("was set aside, but the status could not say so: EISDIR")), lines.join("\n"));
 });
