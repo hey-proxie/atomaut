@@ -58,7 +58,6 @@
     "src/install/host/ticket-only-host-readers.test.ts",
     "src/install/install-sh-command.test.ts",
     "src/install/migration/folder-move.test.ts",
-    "src/install/migration/migrate-host.test.ts",
     "src/install/onboard/onboard-demo.test.ts",
     "src/install/onboard/onboard-transcript.test.ts",
     "src/install/paths.test.ts",

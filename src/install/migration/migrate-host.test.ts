@@ -1,51 +1,13 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the planner is given each host file as text, and the one write is injected; the last test spawns `doctor` as its own process on a temporary host file, and reads nothing else
+// no-token: none -- the planner is given each host file as text, and the one write is injected; no program is started (`doctor` as its own process is in `migrate-host-doctor.e2e.test.ts`)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describeMoves, migrateHost, planHostFix, writeHostFix } from "./migrate-host.ts";
 import { parseHostConfig } from "../../host/host-config.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
+import { AGENTS_HOST, BASE, DESIGN, LINEAR, TICKET_ONLY_FILE, WORK_HOST } from "./host-shapes.test.support.ts";
 import { TicketSettingsRefusal } from "../../ticket-mode/settings/settings-refusal.ts";
-
-const LINEAR = "^mcp__linear__(get|list|search|extract)_";
-const SAVE = "^mcp__linear__save_comment$";
-const DESIGN = "^mcp__claude_ai_Figma__(get|read)_";
-
-/** The machine facts every host file names: the project, its checkout and the workers' and leads' gh accounts. */
-const BASE = {
-  schema: 1, home: "/home/agent", binDir: "/home/agent/.local/bin", primary: "app", projects: [{ id: "app", checkout: "/home/agent/projects/app" }],
-  clones: { "nbl-ui-netbox": "/home/agent/repos/nbl-ui-netbox" }, stateDir: "/home/agent/.local/state/agent-org", _what: "prose, which no reader reads",
-  gh: { workers: "/home/agent/workers", leads: "/home/agent/leads", leadsHeader: ["header"], leadsWorkspaces: [{ id: "w6", role: "ceo" }] },
-};
-
-/** The agents host, as `host.json` held it on 2026-10-20: a key file, tailscale, the atomic reviewer, a planner, GitHub Apps and the Linear reads. */
-const AGENTS_HOST = {
-  ...BASE,
-  github: { identity: { scheduler: { mode: "github-apps", appId: 1234, keyPath: "/home/agent/.config/app.pem", installationId: 5678, slug: "agent-org-bot" } } },
-  tickets: {
-    max: 3, port: 4747, uiPort: 4748, herdrSession: "tickets", linearKey: { path: "/home/agent/.config/linear.key" },
-    connectors: [LINEAR, SAVE], workingState: "In Progress", plan: "-plan-[^/]*\\.md$",
-    planner: { run: "Run the nbl-ui:create-ticket skill: unattended: plan {keys} into {dir}", state: "Planned" }, reviewer: "atomic",
-    terminal: "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal", serve: "tailscale", servePorts: { ui: 9443, terminal: 9444 },
-    _note: "prose inside tickets",
-  },
-  _note: "prose at the top",
-};
-
-/** The work host: the Keychain key, a Slack publisher with its connectors, the Linear reads beside a design tool, and no reviewer. */
-const WORK_HOST = {
-  ...BASE,
-  tickets: {
-    max: 2, linearKey: { keychain: "agent-org-linear" }, connectors: [LINEAR, DESIGN], workingState: "In Progress", designTools: true,
-    publish: { run: "Run the post-pr-to-slack skill on these pull requests: {prs}; then write {dir}/published.json", model: "haiku", effort: "low", connectors: ["^mcp__slack__send"] },
-  },
-};
 
 const text = (host: unknown) => JSON.stringify(host, null, 2);
 
@@ -152,59 +114,9 @@ test("a line the move removes and adds is named, so the dry run shows the change
   assert.ok(fix.lines.some((line) => line.startsWith("- ") && line.includes("linearKey")), "the old key's line is removed");
 });
 
-function assertFixLeavesNoAlias(doctor: string, name: string, file: object): void {
-  const host = join(tmpDir("doctor-copy-"), "host.json");
-  writeFileSync(host, JSON.stringify(file, null, 2));
-  const env = plainDoctorEnv(host);
-  const fix = spawnSync(process.execPath, [doctor, "--fix"], { env, encoding: "utf8", timeout: 120_000 });
-  assert.match(fix.stdout, /moved, and the old file is kept at/, `${name}: ${fix.stdout}${fix.stderr}`);
-  const plain = spawnSync(process.execPath, [doctor], { env, encoding: "utf8", timeout: 120_000 });
-  assert.doesNotMatch(plain.stderr, /REFUSED|ProjectDeclarationRefusal/, name);
-  assert.doesNotMatch(plain.stdout, /^FAIL {2}alias /m, `${name}: an alias row remains`);
-  assert.match(plain.stdout, /tracker \(linear\)/, `${name}: the tracker's provider row is there`);
-}
-
-/**
- * The environment a `doctor` child runs with: the host file it names, and no ticket run (`ATOMAUT_TICKET` unset), as a plain shell has it. Its PATH is the system's alone and its HOME and
- * browsers folder are the host file's, so doctor finds no `claude`, `herdr` or Chromium of this machine's and starts as many programs on every one. A `gh` of its own, which refuses every call, comes first:
- * that PATH leaves the test run's `gh` guard behind, and a machine with a `gh` in `/usr/bin` would run it, leaving its cache in this file's TMPDIR.
- * @param host the path of the host file the child reads
- */
-function plainDoctorEnv(host: string): Record<string, string | undefined> {
-  writeFileSync(join(dirname(host), "gh"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-  const env: Record<string, string | undefined> = { ...process.env, PATH: `${dirname(host)}:/usr/bin:/bin`, HOME: dirname(host), PLAYWRIGHT_BROWSERS_PATH: dirname(host), ATOMAUT_HOST: host };
-  delete env.ATOMAUT_TICKET;
-  return env;
-}
-
-/**
- * A ticket-only machine's host file, as the chairman's work Mac holds it: the clones and the tickets, and no `primary`.
- * The project declaration is loaded at import unless the host file has this ticket-only shape (tickets, no primary, no projects), and a doctor that loads it refuses the file.
- */
-const TICKET_ONLY_FILE = { clones: { "nbl-ui-netbox": "/home/agent/repos/nbl-ui-netbox" }, tickets: { linearKey: { keychain: "agent-org-linear" }, port: 4800 } };
-
 test("A11-144: a ticket-only host with no primary is migrated by the planner, which loads no project declaration", async () => {
   const fix = await moveOf(TICKET_ONLY_FILE);
   assert.deepEqual(fix.moves.map(({ old }) => old), ["tickets.linearKey", "tickets.port"]);
-});
-
-test("A11-144: doctor and doctor --fix run on a ticket-only host with no primary, in processes that do not load the project declaration", () => {
-  const host = join(tmpDir("doctor-ticket-only-"), "host.json");
-  writeFileSync(host, JSON.stringify(TICKET_ONLY_FILE, null, 2));
-  const env = plainDoctorEnv(host);
-  const doctor = fileURLToPath(new URL("../doctor.ts", import.meta.url));
-  const fix = spawnSync(process.execPath, [doctor, "--fix", "--dry-run"], { env, encoding: "utf8" });
-  assert.equal(fix.status, 0, fix.stderr);
-  assert.match(fix.stdout, /would move, and nothing is written/);
-  assert.doesNotMatch(fix.stderr, /REFUSED|ProjectDeclarationRefusal/);
-  const plain = spawnSync(process.execPath, [doctor], { env, encoding: "utf8", timeout: 120_000 });
-  assert.doesNotMatch(plain.stderr, /REFUSED|ProjectDeclarationRefusal/);
-  assert.match(plain.stdout, /host file: .*: 1 repositories/);
-});
-
-test("A11-144: doctor --fix, then doctor, on a copy of each host shape leaves no alias row, on this branch's own code", () => {
-  const doctor = fileURLToPath(new URL("../doctor.ts", import.meta.url));
-  for (const [name, file] of [["ticket-only", TICKET_ONLY_FILE], ["agents", AGENTS_HOST]] as const) assertFixLeavesNoAlias(doctor, name, file);
 });
 
 test("A11-447: doctor --fix on a GitHub Issues host that still holds tickets.linearKey has nothing to move, where it used to plan a move into a block that refuses it", async () => {
@@ -212,4 +124,10 @@ test("A11-447: doctor --fix on a GitHub Issues host that still holds tickets.lin
   const host = { ...base, tickets: { linearKey: { path: "/k/linear" }, providers: { tracker: { provider: "github-issues", repo: "acme/tracker", token: { path: "/k/github.token" } } } } };
   assert.deepEqual(migrateHost(host).moves, []);
   assert.equal((await planHostFix(text(host))).kind, "nothing");
+});
+
+test("a host file that declares projects and no primary is refused by name, though it has aliases to move", async () => {
+  const fix = await planHostFix(text(withoutKeys(AGENTS_HOST, "primary")));
+  assert.equal(fix.kind, "refused");
+  assert.match(fix.kind === "refused" ? fix.reason : "", /declares projects and no `primary`/);
 });
