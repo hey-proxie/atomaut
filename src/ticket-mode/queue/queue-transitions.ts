@@ -14,7 +14,7 @@ import type { Entry, Queue, WorkingNote } from "./queue-entries-and-outcomes.ts"
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { lastTerminalOf } from "./queue-transitions/run-endings.ts";
 import type { Background } from "./queue-entries-and-outcomes.types.ts";
-import type { BatchPlanOptions, HoldOptions, ObservedStatus, PlanDoneOptions, RespondOptions, RunningPlace, StartingOptions, WatchOptions, WatchTiming, WatchedNow, WorkingNoteOptions, WorkingNoteWait } from "./queue-transitions.types.ts";
+import type { BatchPlanOptions, BoardRecordsHolder, HoldOptions, ObservedStatus, PlanDoneOptions, RespondOptions, RunningPlace, StartingOptions, WatchOptions, WatchTiming, WatchedNow, WorkingNoteOptions, WorkingNoteWait } from "./queue-transitions.types.ts";
 export { checkRound, conflictRound, feedbackRound, keepCheckHeads, recordCheckHeads } from "./queue-transitions/feedback-rounds.ts";
 export { markPublishRunning, markPublishStarting, observePublish, publishDone, publishFailed, queuePublish } from "./queue-transitions/publish-runs.ts";
 export { finish, park } from "./queue-transitions/run-endings.ts";
@@ -345,7 +345,7 @@ export function planDone(queue: Queue, key: string, { unattended = true, now }: 
 }
 
 /** The record of the board's own Decisions entries (`boardRecords`, HEY-406), which a planned run keeps beside its plan's stamp when it has one. PURE. */
-const recordsOf = ({ boardRecords }: Readonly<{ boardRecords?: Entry["boardRecords"] }>): Pick<Entry, "boardRecords"> => (boardRecords ? { boardRecords } : {});
+const recordsOf = ({ boardRecords }: BoardRecordsHolder): Pick<Entry, "boardRecords"> => (boardRecords ? { boardRecords } : {});
 
 /**
  * A person answered a parked run's agent, which is working again: the run is live once more, and its old outcome and tracker state are dropped.

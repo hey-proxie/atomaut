@@ -115,13 +115,22 @@ function dueOf(left: readonly SliceScope[], board: Board, leftLast: ReadonlySet<
 export async function openPanes(context: PoolContext, seams: ScopeSeams): Promise<OpenPanes> {
   const listed = await context.herdrCall(["--session", context.settings.herdrSession, "pane", "list"], HERDR_CALL_MS);
   const shells: PaneShell[] = [];
-  for (const pane of paneIdsOf(listed)) shells.push(await paneShell(context, seams, pane).catch(closedPane));
+  for (const pane of paneIdsOf(listed)) {
+    try {
+      shells.push(await paneShell(context, seams, pane));
+    } catch (error) {
+      shells.push(closedPane(error));
+    }
+  }
   return { scopes: new Set(shells.flatMap(({ scope }) => (scope === null ? [] : [scope]))), unscopedUnits: new Set(shells.flatMap(({ units }) => units)) };
 }
 
-/** What a pane that closed after the listing shows, which is nothing. THROWS `err` when it says anything but that herdr has no such pane. PURE. */
-function closedPane(err: unknown): PaneShell {
-  if (!isPaneGone(err)) throw err;
+/**
+ * What a pane that closed after the listing shows, which is nothing. THROWS `error` when it says anything but that herdr has no such pane. PURE.
+ * @param error what reading the pane's shell said
+ */
+function closedPane(error: unknown): PaneShell {
+  if (!isPaneGone(error)) throw error;
   return { scope: null, units: [] };
 }
 

@@ -141,8 +141,9 @@ test("HEY-274: a sweep that finds nothing to cut saves nothing", () => {
   assert.deepEqual([saves, store.get() === queue], [1, true]);
 });
 
+const recordsAt = (now: number) => cutAt(ended({ boardRecords: ["Arm it."] }), now).entries[0]!.boardRecords;
+
 test("HEY-406: the record of the board's own entries goes with the texts it is compared with", () => {
-  const records = (now: number) => cutAt(ended({ boardRecords: ["Arm it."] }), now).entries[0]!.boardRecords;
   const old = ENDED + TEXTS_KEPT_MS;
-  assert.deepEqual([records(old - 1), records(old)], [["Arm it."], undefined]);
+  assert.deepEqual([recordsAt(old - 1), recordsAt(old)], [["Arm it."], undefined]);
 });

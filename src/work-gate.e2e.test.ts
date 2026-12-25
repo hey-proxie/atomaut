@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { temporaryDirectory, temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
 import { testEach } from "./lib/test-each.ts";
 import { oncePerInput } from "./lib/once-per-input.test.support.ts";
+import type { MissingReadCheck } from "./work-gate.e2e.types.ts";
 
 const WORKERS = "a11ign-ai-workers";
 
@@ -22,7 +23,7 @@ const NOW = "2026-10-10T20:00:00Z";
 const WRAPPER = (() => {
   const text = readFileSync(fileURLToPath(new URL("../plugins/github/wrapper/gh", import.meta.url)), "utf8");
   const rendered = join(temporaryDirectoryForFile("gh-etag-render-"), "gh");
-  writeFileSync(rendered, text.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
+  writeFileSync(rendered, text.replaceAll(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();
 
@@ -33,9 +34,9 @@ const WRAPPER = (() => {
  */
 const host = () => {
   const root = temporaryDirectory("gh-etag-4899-");
-  const cfg = join(root, "cfg");
-  mkdirSync(cfg);
-  writeFileSync(join(cfg, "hosts.yml"), `github.com:\n    user: ${WORKERS}\n    oauth_token: not-a-token\n`);
+  const config = join(root, "cfg");
+  mkdirSync(config);
+  writeFileSync(join(config, "hosts.yml"), `github.com:\n    user: ${WORKERS}\n    oauth_token: not-a-token\n`);
   const log = join(root, "calls.log");
   const version = join(root, "version");
   writeFileSync(version, "1");
@@ -45,27 +46,28 @@ const host = () => {
     `ver=$(cat "${version}")`,
     "inm=; prev=",
     'for a; do [ "$prev" = -H ] && case "$a" in "If-None-Match: "*) inm=${a#"If-None-Match: "} ;; esac; prev=$a; done',
-    'case " $* " in *" -i "*) ;; *) printf "plain-body-v%s\\n" "$ver"; exit 0 ;; esac',
-    'if [ -n "$STUB_FORCE_304" ] || [ "$inm" = "\\"v$ver\\"" ]; then',
-    '  printf "HTTP/2.0 304 Not Modified\\r\\nEtag: W/\\"v%s\\"\\r\\n\\r\\n" "$ver"; echo "gh: HTTP 304" >&2; exit 1',
+    String.raw`case " $* " in *" -i "*) ;; *) printf "plain-body-v%s\n" "$ver"; exit 0 ;; esac`,
+    String.raw`if [ -n "$STUB_FORCE_304" ] || [ "$inm" = "\"v$ver\"" ]; then`,
+    String.raw`  printf "HTTP/2.0 304 Not Modified\r\nEtag: W/\"v%s\"\r\n\r\n" "$ver"; echo "gh: HTTP 304" >&2; exit 1`,
     "fi",
-    'if [ -n "$STUB_404" ]; then printf "HTTP/2.0 404 Not Found\\r\\nContent-Type: application/json\\r\\n\\r\\n{\\"message\\":\\"Not Found\\"}\\n"; echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi',
-    'printf "HTTP/2.0 200 OK\\r\\nEtag: W/\\"v%s\\"\\r\\nContent-Type: application/json\\r\\n\\r\\nbody-v%s\\n" "$ver" "$ver"', ""].join("\n"), { mode: 0o755 });
-  const ledger = join(cfg, "gh-calls.tsv");
-  const rc = join(cfg, "read-cache");
-  const call = (extra: Record<string, string>, ...args: string[]) => {
-    const result = spawnSync("sh", [WRAPPER, ...args], { encoding: "utf8", input: "", cwd: root,
-      env: { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: cfg, A11Y_GH_LEDGER_NOW: NOW, ...extra } });
+    String.raw`if [ -n "$STUB_404" ]; then printf "HTTP/2.0 404 Not Found\r\nContent-Type: application/json\r\n\r\n{\"message\":\"Not Found\"}\n"; echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi`,
+    String.raw`printf "HTTP/2.0 200 OK\r\nEtag: W/\"v%s\"\r\nContent-Type: application/json\r\n\r\nbody-v%s\n" "$ver" "$ver"`, ""].join("\n"), { mode: 0o755 });
+  const ledger = join(config, "gh-calls.tsv");
+  const rc = join(config, "read-cache");
+  const call = (extra: Record<string, string>, ...arguments_: string[]) => {
+    const result = spawnSync("sh", [WRAPPER, ...arguments_], { encoding: "utf8", input: "", cwd: root,
+      env: { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: config, A11Y_GH_LEDGER_NOW: NOW, ...extra } });
     return { status: result.status, stdout: result.stdout, stderr: result.stderr };
   };
   const calls = () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []);
-  const resources = () => (existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter(Boolean).map((line) => line.split("\t")[2]) : []);
+  const resources = () => (existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter(Boolean).map((line) => line.split("\t", 3)[2]) : []);
   const agedEntry = (path: string) => {
     const [first, ...rest] = readFileSync(path, "utf8").split("\n");
-    writeFileSync(path, [`${Math.floor(Date.now() / 1000) - 600} ${first.split(" ")[1] ?? ""}`, ...rest].join("\n"));
+    writeFileSync(path, [`${Math.floor(Date.now() / 1000) - 600} ${first.split(" ", 2)[1] ?? ""}`, ...rest].join("\n"));
   };
   const age = () => {
-    for (const name of existsSync(join(rc, "e")) ? readdirSync(join(rc, "e")) : []) agedEntry(join(rc, "e", name));
+    const entries = existsSync(join(rc, "e")) ? readdirSync(join(rc, "e")) : [];
+    for (const name of entries) agedEntry(join(rc, "e", name));
   };
   const setVersion = (v: number) => writeFileSync(version, String(v));
   return { root, rc, call, calls, resources, age, setVersion };
@@ -141,8 +143,8 @@ test("(2d) a call whose printed bytes the wrapper could not cut a header block o
     ["api", PATH, "-i"],
     ["api", "rate_limit"],
   ];
-  for (const args of cases) fakeGh.call({}, ...args);
-  assert.deepEqual(fakeGh.calls(), cases.map((args) => args.join(" ").replace(/^api graphql /, "api graphql -i ")),
+  for (const arguments_ of cases) fakeGh.call({}, ...arguments_);
+  assert.deepEqual(fakeGh.calls(), cases.map((arguments_) => arguments_.join(" ").replace(/^api graphql /, "api graphql -i ")),
     "each reaches the stub as typed, with no `-i` and no condition; `api graphql` alone gets the `-i` its pool counter is read from");
 });
 
@@ -153,8 +155,6 @@ test("(2e) a 304 with nothing held to replay is NOT an answer: gh's own status a
   assert.match(lost.stderr, /HTTP 304/);
 });
 
-type MissingRead = ReturnType<ReturnType<typeof host>["call"]>;
-
 /** The one read of a resource that is not there, which four cases look at; what it stored is counted before its folder goes. */
 const missingRead = oncePerInput(() => {
   const fakeGh = host();
@@ -162,7 +162,7 @@ const missingRead = oncePerInput(() => {
   return { missing, stored: existsSync(join(fakeGh.rc, "c")) ? readdirSync(join(fakeGh.rc, "c")).length : 0 };
 });
 
-const MISSING_READ_CHECKS: { name: string; check: (missing: MissingRead, stored: number) => void }[] = [
+const MISSING_READ_CHECKS: MissingReadCheck[] = [
   { name: "exits 1", check: (missing) => assert.equal(missing.status, 1) },
   { name: "prints the body gh printed", check: (missing) => assert.equal(missing.stdout, '{"message":"Not Found"}\n') },
   { name: "prints the message gh printed", check: (missing) => assert.match(missing.stderr, /Not Found \(HTTP 404\)/) },

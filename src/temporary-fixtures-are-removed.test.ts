@@ -15,7 +15,7 @@ const SRC = dirname(fileURLToPath(import.meta.url));
 const TOOL_ROOT = dirname(SRC);
 
 /** The guard's own file: it holds `mkdtempSync` in fixture strings, and it is excluded in code so the decision sits where a reader meets it. */
-const SELF = "src/tmp-fixtures-are-removed.test.ts";
+const SELF = "src/temporary-fixtures-are-removed.test.ts";
 
 /** Non-test modules that make a fixture directory for a test, and so are held to the same rule. */
 const SUPPORT_FILES = [

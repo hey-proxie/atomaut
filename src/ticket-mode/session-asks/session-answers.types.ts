@@ -1,8 +1,8 @@
 import type { Json } from "../board-routes/local-http.types.ts";
 import type { Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 
-/** One answer: the run's ticket, the ask as it was listed, the `at` of the working note it was given for, what the session saw, and when the board recorded it. An answer belongs to one declaration: a later declaration of the same words waits for its own answer. */
-export type AnswerRecord = Readonly<{ key: string; ask: string; at: number; result: string; answeredAt: number }>;
+/** One answer: the run's ticket, the ask as it was listed, the `at` of the working note it was given for, what the session saw, when the board recorded it, and when the worker was told it (null untold, absent on an older board's record). */
+export type AnswerRecord = Readonly<{ key: string; ask: string; at: number; result: string; answeredAt: number; toldAt?: number | null }>;
 
 /** What the answers file holds. */
 export type AnswersFile = Readonly<{ answers: readonly AnswerRecord[] }>;
@@ -13,11 +13,14 @@ export type UnvalidatedAnswersFile = { answers?: unknown };
 /** Reads what the session answered to one ask, or null for none. */
 export type AskResultReader = (ask: string) => string | null;
 
-/** One ask as it was declared, with the `at` of the working note that declared it. */
-export type DeclaredAsk = Readonly<{ ask: string; at: number }>;
+/** One declaration of an ask: the ask, the `at` of the working note that declared it, and when the run first started. */
+export type Declaration = Readonly<{ ask: string; at: number; since: number }>;
 
-/** A run waiting on one ask of the session: the ticket it is named by, every ticket of the run (a batch has several), where it is, its pull requests, the ask, when the worker declared it, and the escalation id the wait names (A11-460), absent when it names none. */
-export type WaitingRun = Readonly<{ key: string; keys: readonly string[]; url: string; pullRequests: readonly string[]; ask: string; at: number; escalation?: string }>;
+/** A run waiting on one ask of the session: the ticket it is named by, every ticket of the run (a batch has several), where it is, its pull requests, the ask, when the worker declared it, when the run first started, and the escalation id the wait names (A11-460), absent when it names none. */
+export type WaitingRun = Readonly<{ key: string; keys: readonly string[]; url: string; pullRequests: readonly string[]; ask: string; at: number; since: number; escalation?: string }>;
+
+/** The tickets of a run and when it first started. */
+export type RunTickets = Readonly<{ keys: readonly string[]; since: number }>;
 
 /** What the answer route needs of the board: where its state is, its clock and its queue. */
 export type SessionAnswersBoard = Readonly<{ stateDir: string; now: () => number; queue: () => Queue }>;
@@ -28,8 +31,17 @@ export type SessionAnswerRequest = Readonly<{ method: string; path: string; body
 /** What recording one answer needs: the board, the run's ticket, the ask, its working note and the result. */
 export type RecordAnswerCall = Readonly<{ board: SessionAnswersBoard; key: string; ask: string; note: WorkingNote; result: string }>;
 
-/** The ask and the result that a request to the answer route names. */
+/** What a repeated answer to an ask already answered needs: the run's ticket, its working note and the result posted again. */
+export type RepeatedAnswerCall = Readonly<{ key: string; note: WorkingNote; result: string }>;
+
+/** The ask and the result the session gave for it, as a request names them. */
 export type AskAnswer = { ask: string; result: string };
+
+/** Where a run is, to the session that answered it: it waits now, it is at work, or its worker was already told this result. */
+export type RunAtAnswer = "waiting" | "at-work" | "told";
+
+/** The body of an answer's reply: where the run is. */
+export type AnswerReply = Readonly<{ run: RunAtAnswer }>;
 
 /** The body of a refused request: the sentence that says why. */
 export type ErrorBody = { error: string };

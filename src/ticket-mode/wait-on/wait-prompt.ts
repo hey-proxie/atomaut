@@ -1,19 +1,18 @@
+import type { AskAnswer } from "../session-asks/session-answers.types.ts";
 import type { Verdict } from "./wait-verdict.types.ts";
+import type { DeclaredWakeParts, WakeBound } from "./wait-prompt.types.ts";
 import type { Woke } from "./index.types.ts";
 import { lineOf } from "./wait-verdict.ts";
 import { oneLine, subjectOf } from "./wait-types.ts";
 
-/** An answer of the person's session the worker has not been told, which the wait's reading does not word (HEY-405). */
-export type UntoldAnswer = Readonly<{ ask: string; result: string }>;
-
 /** The sentence for each of `answers`, the ask in full: asks often share their first words. PURE. */
-const alsoAnswered = (answers: readonly UntoldAnswer[]): string =>
+const alsoAnswered = (answers: readonly AskAnswer[]): string =>
   answers.map(({ ask, result }) => ` The person's session also answered "${oneLine(ask)}": ${oneLine(result)}.`).join("");
 
 /** `verdict` with the line of each ask `answers` answers, read before the answer arrived, saying so instead of that it has none. PURE. */
-const withAnswered = (verdict: Verdict, answers: readonly UntoldAnswer[]): Verdict => ({ ...verdict, lines: verdict.lines.map((line) => answeredLine(line, answers)) });
+const withAnswered = (verdict: Verdict, answers: readonly AskAnswer[]): Verdict => ({ ...verdict, lines: verdict.lines.map((line) => answeredLine(line, answers)) });
 
-function answeredLine(line: string, answers: readonly UntoldAnswer[]): string {
+function answeredLine(line: string, answers: readonly AskAnswer[]): string {
   const stale = answers.map(({ ask }) => ({ kind: "session", ask }) as const).find((wait) => line === lineOf({ wait, status: "pending", result: null }));
   return stale === undefined ? line : `${subjectOf(stale)} was answered since the board last read it`;
 }
@@ -43,7 +42,7 @@ const undeclaredPrompt = (deadline: string): string => `your wait has passed its
  * @param said.deadline the wait's bound, in ms since the epoch
  * @param said.answers the answers to add
  */
-export function wakePrompt(woke: Woke, verdict: Verdict | null, { deadline, answers = [] }: Readonly<{ deadline: number; answers?: readonly UntoldAnswer[] }>): string {
+export function wakePrompt(woke: Woke, verdict: Verdict | null, { deadline, answers = [] }: WakeBound): string {
   const until = new Date(deadline).toISOString();
   return verdict === null ? `${undeclaredPrompt(until)}${alsoAnswered(answers)}` : declaredPrompt({ woke, verdict: withAnswered(verdict, answers), deadline: until, also: alsoAnswered(answers) });
 }
@@ -56,7 +55,7 @@ export function wakePrompt(woke: Woke, verdict: Verdict | null, { deadline, answ
  * @param said.deadline the wait's bound as an ISO time
  * @param said.also the sentences for other answers
  */
-function declaredPrompt({ woke, verdict, deadline, also }: Readonly<{ woke: Woke; verdict: Verdict; deadline: string; also: string }>): string {
+function declaredPrompt({ woke, verdict, deadline, also }: DeclaredWakeParts): string {
   const lines = verdict.lines.join("; ");
   if (verdict.outcome === "failed") return `Your wait failed: ${verdict.reason}. All of it: ${lines}.${also} ${woke.stuck === undefined ? ACT : STUCK_ACT}`;
   if (woke.why === "late") return `Your wait passed its deadline (${deadline}) with these still pending: ${lines}.${also} Check them, then carry on, or write a new working outcome with a new until if they are still worth waiting for.`;

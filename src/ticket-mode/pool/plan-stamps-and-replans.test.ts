@@ -17,7 +17,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { herdrName, ticketDirectory } from "./pool.ts";
-import { ticketDirectory as ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory as ticketDirectoryFor } from "../ticket-source/ticket-paths.ts";
 import { approve, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
@@ -149,7 +149,7 @@ test("HEY-406: a re-plan's brief leaves the board's own entry out of the lines t
   world.edit("NBF-2", `${FIT_AND_REPLAY}\n\n## Decisions (the chairman, 2026-12-25)\n\n* **Decision:** Arm it.\n`);
   await made.pool.refreshTracker();
   await freeTheSlot(made);
-  const brief = readFileSync(join(ticketDir(made.settings, "NBF-2"), "brief.md"), "utf8");
+  const brief = readFileSync(join(ticketDirectoryFor(made.settings, "NBF-2"), "brief.md"), "utf8");
   const [, differ] = /These lines differ:\n\n```diff\n([\s\S]*?)\n```/.exec(brief)!;
   assert.match(differ!, /\+ Done-when: it fits, and it replays\./);
   assert.doesNotMatch(differ!, /Arm it/);

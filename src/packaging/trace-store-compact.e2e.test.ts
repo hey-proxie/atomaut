@@ -25,7 +25,7 @@ function cli(directory: string, ...arguments_: string[]) {
 }
 
 /**
- * What `trace.ts` refuses to import without: a declared project, which the caller's own wins over (`tmp-fixtures-are-removed.test.ts` does the same).
+ * What `trace.ts` refuses to import without: a declared project, which the caller's own wins over (`temporary-fixtures-are-removed.test.ts` does the same).
  * @param directory the scratch directory the fixture project and host file are written into
  */
 function hostEnvironment(directory: string): NodeJS.ProcessEnv {

@@ -1,4 +1,4 @@
-import type { PullRequest } from "./queue-entries-and-outcomes.ts";
+import type { Entry, PullRequest } from "./queue-entries-and-outcomes.ts";
 import type { RunWorker } from "./queue-run-detail.types.ts";
 import type { Wait } from "../wait-on/index.types.ts";
 import type { Judged } from "../wait-on/wait-verdict.types.ts";
@@ -12,6 +12,9 @@ export type StartingOptions = { now: number; worker?: RunWorker };
 
 /** The wait a run is held for in its session, and the note it leaves. */
 export type HoldOptions = { wait: string | undefined; note?: string };
+
+/** The Decisions records a run keeps beside its plan, which a planned run keeps when it has them (HEY-406). */
+export type BoardRecordsHolder = Readonly<{ boardRecords?: Entry["boardRecords"] }>;
 
 /** The workspace and terminal pane a running run was given. */
 export type RunningPlace = { workspace: string; pane: string };
