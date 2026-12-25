@@ -1,4 +1,5 @@
 // @ts-check
+import type { Server } from "node:http";
 import type { Json } from "./board-routes/local-http.ts";
 import type { UpdateNote } from "./board-view/update-banner.ts";
 import type { PluginsApi } from "./plugin-settings/plugins-api.ts";
@@ -83,3 +84,9 @@ export type ProjectView = TrackerProject;
 
 /** What `/api/pick` answers: the words an empty Pick list says. */
 export type PickView = Readonly<{ empty: ReturnType<typeof pickEmptyText> }>;
+
+/** The port a test's listening server is on. */
+export type ListeningPort = { port: number };
+
+/** A server on a free port, and the port it listens on. */
+export type Serving = Readonly<{ port: number; server: Server }>;

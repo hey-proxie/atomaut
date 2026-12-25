@@ -81,7 +81,7 @@ test("a hold written while the first of two chained stacked rounds opens keeps t
 
 test("a hold written while a batch's tickets are read keeps the batched planning run queued", async () => {
   const made = poolFixture({ keys: ["NBF-1", "NBF-2"], planFirst: ["NBF-1", "NBF-2"], now: () => NOW,
-    tickets: { plan: "-plan-[^/]*\\.md$", planner: { run: "plan {keys} into {dir}", state: "Planned" } } });
+    tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "plan {keys} into {dir}", state: "Planned" } } });
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, batch: "b1" })) } as never);
   const hold = rebootHoldStore({ stateDir: () => made.settings.stateDir, bootId: () => BOOT });
   const source = made.deps({}).source;
