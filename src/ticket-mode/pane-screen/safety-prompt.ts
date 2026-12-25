@@ -8,6 +8,9 @@ const FIRST_LINE_CHARS = 120;
 /** The most characters of an unrecognised dialog's text the board logs (A11-496): enough for its question and choices, not a screen of the agent's output. */
 export const DIALOG_TEXT_CHARS = 1000;
 
+/** The choice of the resume menu the board picks. */
+export const RESUME_SUMMARY = "Resume from summary";
+const RESUME_FULL = "Resume full session as-is";
 const QUESTION = /^Do you want to\b/;
 /** The choice older Claude Code draws for No: `No, and tell Claude what to do differently (esc)`. */
 const NO_CHOICE_ESC = /^No\b.*\(esc\)$/i;
@@ -53,11 +56,12 @@ const NEW_DIRECTORY = /^(?:Adding a new directory|Moving to a new directory|Now 
 
 /**
  * What a pane's dialog is. An `unrecognised` one carries its `text` (A11-496): its own lines above the question, the question and the choices, cut to {@link DIALOG_TEXT_CHARS}, for the board's log. A `trust` prompt is never answered here:
- * trusting a directory is a person's call. An `unrecognised` prompt is not pressed either: the pool restarts the agent once (`pool-dialog-restart.ts`, A11-496), then leaves it for a person.
+ * trusting a directory is a person's call. A `resume-menu` is answered by the board (`pool-resume/resume-menu.ts`, HEY-398). An `unrecognised` prompt is not pressed either: the pool restarts the agent once (`pool-dialog-restart.ts`, A11-496), then leaves it for a person.
  */
 export type PanePrompt =
   | { kind: "safety"; command: string; warning: string; firstLine: string; agent?: string }
   | { kind: "trust"; dir: string | null; firstLine: string }
+  | { kind: "resume-menu"; firstLine: string }
   | { kind: "unrecognised"; firstLine: string; text: string };
 
 const squeeze = (lines: readonly string[], chars: number): string => lines.join(" ").replace(/\s+/g, " ").trim().slice(0, chars);
@@ -100,9 +104,13 @@ function dialogPrompt(pane: string): PanePrompt | null {
   const firstLine = paragraph[0].slice(0, FIRST_LINE_CHARS);
   const safety = safetyPromptOf(read, firstLine);
   if (safety !== null) return safety;
+  if (isResumeMenu(dialog.choices)) return { kind: "resume-menu", firstLine };
   const box = dialogBox(above);
   return trustPrompt([...box, ...paragraph]) ?? { kind: "unrecognised", firstLine, text: [...box, ...paragraph, ...dialog.choices].join("\n").slice(0, DIALOG_TEXT_CHARS) };
 }
+
+/** Claude Code's question before it resumes a large session (HEY-398), told by its two choices: its heading and its third choice are not relied on, only that its `choices` hold both. PURE. */
+const isResumeMenu = (choices: readonly string[]): boolean => [RESUME_SUMMARY, RESUME_FULL].every((start) => choices.some((choice) => choice.startsWith(start)));
 
 function safetyPromptOf(read: NonNullable<ReturnType<typeof readDialogLines>>, firstLine: string): PanePrompt | null {
   const { dialog, paragraph, above } = read;
