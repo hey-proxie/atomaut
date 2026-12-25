@@ -40,6 +40,7 @@ const ROUTES: Routes = {
   "GET /api/host": HOST,
   [`GET /api/run-changes?since=${SINCE}`]: CHANGES,
   [`GET /api/monitoring/errors?since=${SINCE}`]: ERRORS,
+  "GET /api/budget": { runs: 1, leases: [] },
 };
 
 const toolOf = (board: BoardClient) => checkInTools({ board, now: () => NOW })[0]!;
@@ -206,4 +207,28 @@ test("HEY-375: the check-in says how many reviews sent a pull request back for c
   assert.match(await counted({ code: 2, paperwork: 0, unnamed: 2, held: 0 }), /^Sent back: 2 for code, 0 for paperwork \(2 with no Send-back: line, counted as code\)\.$/m);
   assert.match(await counted({ code: 0, paperwork: 0, unnamed: 0, held: 0 }), /^Sent back: none\.$/m);
   assert.match(await counted(null), /^Sent back: could not be read$/m);
+});
+
+const STUCK = "13 jobs need 5 of the 6 cores that live runs and services hold; 8 can start now; this cannot start while the runs now live are live: ask for 8 or fewer, or use --elastic";
+const STUCK_ASK = { name: "replay", unit: "agent-org-run-A11_232", jobs: 13, since: NOW - 10 * MINUTE, waitedMs: 10 * MINUTE, reason: "waits for CPU", cannotStart: STUCK };
+const withAsks = (waiting: readonly unknown[]): Routes => ({ ...ROUTES, "GET /api/budget": { runs: 1, leases: [], waiting } });
+
+test("HEY-395: an ask that cannot start is listed with its words once it has waited 10 minutes", async () => {
+  assert.doesNotMatch(await textOf(withAsks([{ ...STUCK_ASK, waitedMs: 10 * MINUTE - 1 }])), /replay/);
+  const text = await textOf(withAsks([STUCK_ASK]));
+  assert.ok(text.includes(`Cannot start (2):\n- A11-232 replay: ${STUCK}\n- A11-232: `), text);
+  const detail = JSON.parse(await textOf(withAsks([STUCK_ASK]), { detail: true })) as { asks: unknown[] };
+  assert.deepEqual(detail.asks, [{ key: "A11-232", name: "replay", why: STUCK }]);
+});
+
+test("HEY-395: an ask that can still start is not listed, and one outside every run names its holder", async () => {
+  assert.doesNotMatch(await textOf(withAsks([{ ...STUCK_ASK, cannotStart: undefined }])), /replay/);
+  const text = await textOf(withAsks([{ ...STUCK_ASK, unit: null }]));
+  assert.ok(text.includes(`- a person's shell replay: ${STUCK}\n`), text);
+});
+
+test("HEY-395: a budget that cannot be read says so and the rest answers", async () => {
+  const text = await textOf({ ...ROUTES, "GET /api/budget": undefined });
+  assert.match(text, /^Waiting asks: not read \(no route GET \/api\/budget\)$/m);
+  assert.match(text, /Cannot start \(1\):\n- A11-232: /);
 });

@@ -1,5 +1,6 @@
 // @ts-check
 /** What `check_in` reads: every source at once, each given {@link PART_MS}, so one that hangs or fails costs only its own part. */
+import type { BudgetView } from "../../ticket-mode/board-routes/budget-route.ts";
 import type { ErrorsRead } from "../../ticket-mode/failure-alerts/errors.ts";
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.ts";
 import type { RunChangesRead } from "../../ticket-mode/board-routes/run-changes-route.ts";
@@ -17,7 +18,7 @@ export type Part<T> = Readonly<{ value: T | null; failure: string | null }>;
 /** Every source's answer. */
 export type CheckInReads = Readonly<{
   queue: Part<QueueRead>; asks: Part<AsksRead>; health: Part<HealthRead>; signals: Part<Awaited<ReturnType<typeof readBoardSignals>>>;
-  filings: Part<Awaited<ReturnType<typeof readFilings>>>; host: Part<HostRead>; changes: Part<RunChangesRead>; errors: Part<ErrorsRead>;
+  filings: Part<Awaited<ReturnType<typeof readFilings>>>; host: Part<HostRead>; changes: Part<RunChangesRead>; errors: Part<ErrorsRead>; budget: Part<BudgetView>;
 }>;
 
 const part = <T>(read: Promise<T>): Promise<Part<T>> => settled(within(read, PART_MS));
@@ -25,15 +26,17 @@ const part = <T>(read: Promise<T>): Promise<Part<T>> => settled(within(read, PAR
 /** The changes of `board` since `since`, in ms. */
 const readChanges = async (board: BoardClient, since: number): Promise<RunChangesRead> => (await board.read(`/api/run-changes?since=${since}`)) as RunChangesRead;
 
+const readBudget = async (board: BoardClient): Promise<BudgetView> => (await board.read("/api/budget")) as BudgetView;
+
 /**
  * Every source of `board`, read at once.
  * @param board the board that is read
  * @param since the start of the window, in ms
  */
 export async function readCheckIn(board: BoardClient, since: number): Promise<CheckInReads> {
-  const [queue, asks, health, signals, filings, host, changes, errors] = await Promise.all([
+  const [queue, asks, health, signals, filings, host, changes, errors, budget] = await Promise.all([
     part(readQueue(board)), part(readAsks(board)), part(readHealth(board)), part(readBoardSignals(board)),
-    part(readFilings(board)), part(readHost(board)), part(readChanges(board, since)), part(askErrors(board, { sinceMs: since })),
+    part(readFilings(board)), part(readHost(board)), part(readChanges(board, since)), part(askErrors(board, { sinceMs: since })), part(readBudget(board)),
   ]);
-  return { queue, asks, health, signals, filings, host, changes, errors };
+  return { queue, asks, health, signals, filings, host, changes, errors, budget };
 }

@@ -154,3 +154,14 @@ export const smallWords = ({ jobs, heldMinutes, couldHold }: Pick<SmallLease, "j
 
 /** Who holds a lease, for a person to read: its run's `unit`, else its `service`, else a shell. PURE. */
 export const holderWords = ({ unit, service }: Readonly<{ unit: string | null; service?: string }>): string => unit ?? service ?? "a person's shell";
+
+/** `lease` with the most it can use from now on set by `jobs`, when named: never over the `--jobs` it asked for. PURE. */
+export function withMost(lease: ElasticLease, jobs: number | undefined): ElasticLease {
+  return jobs === undefined ? lease : { ...lease, elastic: { ...lease.elastic, most: Math.min(jobs, lease.asked ?? jobs) } };
+}
+
+/** `lease` holding `jobs`, with their memory, and the most it has held. A lease that keeps its jobs keeps its memory. PURE. */
+export function resizedTo(lease: ElasticLease, jobs: number): ElasticLease {
+  if (jobs === lease.jobs) return lease;
+  return { ...lease, jobs, memoryBytes: Math.round(jobs * lease.elastic.perJobBytes), mostJobs: Math.max(lease.mostJobs ?? lease.jobs, jobs) };
+}
