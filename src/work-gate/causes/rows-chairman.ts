@@ -4,6 +4,8 @@ import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vo
 import { defaultRun } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
 import { CHAIRMAN_LOGINS, MAX_ROW_ORDERS_PER_TICK, labelledRows } from "../vocabulary.ts";
+import type { GhRun } from "../index.types.ts";
+import type { AnsweredRow, ChairmanAnsweredOrder } from "../rows-chairman.types.ts";
 
 /**
  * Rows waiting on the chairman, oldest first.
@@ -28,10 +30,10 @@ import { CHAIRMAN_LOGINS, MAX_ROW_ORDERS_PER_TICK, labelledRows } from "../vocab
  * @param run runs a `gh` call and returns its output
  * @returns `null` when refused -- never [], which would read as "nobody is waiting"
  */
-export function readChairmanBlocked(run: (args: string[]) => string = defaultRun): any[] | null {
+export function readChairmanBlocked(run: GhRun = defaultRun): any[] | null {
   try {
     const parsed = labelledRows({ label: CHAIRMAN_LABEL, state: "OPEN", select: "number title updatedAt", newest: 100, run });
-    return withChairmanEventTimes(parsed.sort((a, b) => String(a.updatedAt).localeCompare(String(b.updatedAt))), run);
+    return withChairmanEventTimes(parsed.toSorted((a, b) => String(a.updatedAt).localeCompare(String(b.updatedAt))), run);
   } catch {
     return null;
   }
@@ -47,7 +49,7 @@ export function readChairmanBlocked(run: (args: string[]) => string = defaultRun
  * @param rows the labelled rows, each with its number
  * @param run runs a `gh` call and returns its output
  */
-export function withChairmanEventTimes(rows: any[], run: (args: string[]) => string) {
+export function withChairmanEventTimes(rows: any[], run: GhRun) {
   return rows.map((row) => {
     try {
       const labelledAt = readChairmanLabelledAt(Number(row.number), run);
@@ -66,7 +68,7 @@ export function withChairmanEventTimes(rows: any[], run: (args: string[]) => str
  * @param number the row's number
  * @param run runs a `gh` call and returns its output
  */
-function readChairmanEventAt(number: number, run: (args: string[]) => string) {
+function readChairmanEventAt(number: number, run: GhRun) {
   const events = rows().commentActivityOf({ number, run }).filter((c) => CHAIRMAN_LOGINS.includes(c.author) || String(c.body).startsWith(CHAIRMAN_ANSWER_PROVENANCE));
   return newestTime(events.map((c) => String(c.at)));
 }
@@ -74,7 +76,11 @@ function readChairmanEventAt(number: number, run: (args: string[]) => string) {
 /** @param times ISO times @returns the newest, or `null` for none */
 function newestTime(times: string[]): string | null {
   const dated = times.filter((t) => Number.isFinite(Date.parse(t)));
-  return dated.length === 0 ? null : dated.reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a));
+  let newest: string | null = null;
+  for (const time of dated) {
+    if (newest === null || Date.parse(time) > Date.parse(newest)) newest = time;
+  }
+  return newest;
 }
 
 /**
@@ -84,7 +90,7 @@ function newestTime(times: string[]): string | null {
  * @param number the row's number
  * @param run runs a `gh` call and returns its output
  */
-function readChairmanLabelledAt(number: number, run: (args: string[]) => string) {
+function readChairmanLabelledAt(number: number, run: GhRun) {
   return newestTime(rows().labeledEventTimesOf({ number, label: CHAIRMAN_LABEL, run }));
 }
 
@@ -105,16 +111,14 @@ export function chairmanReadsRefused(rows: any[]): number[] {
  *
  * @param rows the labelled rows, each with its two times
  */
-export function chairmanAnsweredOrders(rows: any[]): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
+export function chairmanAnsweredOrders(rows: any[]): ChairmanAnsweredOrder[] {
   const answered = rows.filter((row) => Date.parse(row.chairmanEventAt) > Date.parse(row.labelledAt));
   return answered.slice(0, MAX_ROW_ORDERS_PER_TICK).map(answeredOrderOf);
 }
 
-type AnsweredRow = { repoKey: Parameters<typeof subjectRef>[0]; number: number; labelledAt: string | null; chairmanEventAt: string | null; };
-
 function answeredOrderOf(row: AnsweredRow) {
   const ref = subjectRef(row.repoKey, row.number);
-  const stamp = String(row.chairmanEventAt).replace(/[-:]/g, "");
+  const stamp = String(row.chairmanEventAt).replaceAll(/[-:]/g, "");
   return {
     session: "ceo",
     cause: "chairman-answered",
@@ -141,7 +145,7 @@ function answeredPrompt(row: AnsweredRow) {
  * @param now the time to measure to, in milliseconds
  */
 export function daysSince(iso: string, now: number = Date.now()) {
-  const at = Date.parse(String(iso));
+  const at = Date.parse(iso);
   if (!Number.isFinite(at)) return 0;
   return Math.max(0, Math.floor((now - at) / 86_400_000));
 }

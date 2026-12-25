@@ -4,6 +4,12 @@ import { reviewerInstance } from "../../review/review-attribution.ts";
 import { herdrRun } from "../reads.ts";
 import { MS_PER_MINUTE, REVIEWER_REGISTRY_FILE, REVIEWER_STATE_DIR } from "../vocabulary.ts";
 import { attempt } from "../../lib/attempt.ts";
+import { byCodeUnit } from "../code-unit-order.ts";
+import type { GhRun } from "../index.types.ts";
+import type {
+  FailureLinesInput, LedgerAppendInput, LedgerEntry, OfferedOrder, PaneReader, RefreshLedgerInput, RefreshLineInput, RefreshRecordInput, ReviewerAuthFailuresInput,
+  ReviewerAuthOrder, ReviewerAuthTickOptions, ReviewerFailure, ReviewerRegistry, TextFileReader,
+} from "../org-health-reviewer-auth.types.ts";
 
 /** Every change of the credential's `last_refresh`, one JSON line each -- the reading ruling 2 asked for. */
 export const REVIEWER_REFRESH_LEDGER_FILE = "reviewer-refreshes";
@@ -75,35 +81,32 @@ const REVIEWER_VERDICT_CAUSES = Object.freeze(["draft-awaiting-verdict", "verdic
  * @param options.run the herdr runner the pane reads go through
  * @param options.log where a line goes, stderr by default
  */
-export function reviewerAuthTick({ orders, dir = REVIEWER_STATE_DIR, authFile = CODEX_AUTH_FILE, now = Date.now(),
-  run = herdrRun, log = (line) => process.stderr.write(line) }: {
-        orders: { session: string; cause?: string; }[]; dir?: string; authFile?: string; now?: number;
-        run?: (args: string[]) => string; log?: (line: string) => void;
-    }) {
-  const instances = readReviewerRegistry(`${dir}/${REVIEWER_REGISTRY_FILE}`);
+export function reviewerAuthTick({ orders, dir: directory = REVIEWER_STATE_DIR, authFile = CODEX_AUTH_FILE, now = Date.now(),
+  run = herdrRun, log = (line) => process.stderr.write(line) }: ReviewerAuthTickOptions): ReviewerAuthOrder[] {
+  const instances = readReviewerRegistry(`${directory}/${REVIEWER_REGISTRY_FILE}`);
   const lastRefresh = readLastRefresh(authFile);
   const failures = reviewerAuthFailures({ instances, owing: sessionsOwingVerdict(orders), lastRefresh,
     paneText: Object.keys(instances).length > 0 ? herdrPaneReader(run) : () => null, now });
-  recordRefreshLedger({ dir, lastRefresh, live: Object.keys(instances), failures, now, log });
+  recordRefreshLedger({ dir: directory, lastRefresh, live: Object.keys(instances), failures, now, log });
   return reviewerAuthOrders(failures, lastRefresh);
 }
 
-function recordRefreshLedger({ dir, lastRefresh, live, failures, now, log }: {
-  dir: string; lastRefresh: number | null; live: string[]; failures: { session: string; signals: string[]; }[]; now: number; log: (line: string) => void;
-}): void {
+function recordRefreshLedger({ dir, lastRefresh, live, failures, now, log }: RefreshRecordInput): void {
   const ledgerPath = `${dir}/${REVIEWER_REFRESH_LEDGER_FILE}`;
   const lines = refreshLedgerLines({ ledger: readRefreshLedger(ledgerPath), lastRefresh, live, failures, now });
   appendLedgerLines({ ledgerPath, lines, log });
 }
 
-function appendLedgerLines({ ledgerPath, lines, log }: { ledgerPath: string; lines: object[]; log: (line: string) => void; }): void {
+function appendLedgerLines({ ledgerPath, lines, log }: LedgerAppendInput): void {
   const appended = attempt(() => {
-    if (lines.length > 0) {
-      mkdirSync(dirname(ledgerPath), { recursive: true });
-      appendFileSync(ledgerPath, lines.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
+    if (lines.length === 0) {
+      return;
     }
+
+    mkdirSync(dirname(ledgerPath), { recursive: true });
+    appendFileSync(ledgerPath, lines.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
   });
-  if (!appended.ok) log(`reviewer-auth: could not append ${ledgerPath} (${String((appended.error as any)?.message ?? appended.error).split("\n")[0]}) -- the order below is unaffected.\n`);
+  if (!appended.ok) log(`reviewer-auth: could not append ${ledgerPath} (${String((appended.error as any)?.message ?? appended.error).split("\n", 1)[0]}) -- the order below is unaffected.\n`);
 }
 
 /**
@@ -115,7 +118,7 @@ function appendLedgerLines({ ledgerPath, lines, log }: { ledgerPath: string; lin
  * stays testable): the seam is `run`, INJECTED, and it is reached only for an instance in the registry, so a tick
  * with no reviewer instance makes no call at all.
  */
-export function herdrPaneReader(run: (args: string[]) => string): (session: string) => string | null {
+export function herdrPaneReader(run: GhRun): PaneReader {
   return (session) => {
     try {
       return paneTextOf(run, session);
@@ -125,7 +128,7 @@ export function herdrPaneReader(run: (args: string[]) => string): (session: stri
   };
 }
 
-function paneTextOf(run: (args: string[]) => string, session: string): string | null {
+function paneTextOf(run: GhRun, session: string): string | null {
   const workspaces = JSON.parse(run(["--session", "org", "workspace", "list"]))?.result?.workspaces ?? [];
   const workspace = workspaces.find((w: any) => w.label === session)?.workspace_id;
   if (typeof workspace !== "string") return null;
@@ -134,7 +137,7 @@ function paneTextOf(run: (args: string[]) => string, session: string): string | 
   return typeof pane === "string" ? run(["--session", "org", "pane", "read", pane, "--lines", "60"]) : null;
 }
 
-function readRefreshLedger(path: string, read: (path: string, enc: "utf8") => string = readFileSync) {
+function readRefreshLedger(path: string, read: TextFileReader = readFileSync): LedgerEntry[] {
   try {
     return String(read(path, "utf8")).split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line));
   } catch {
@@ -158,19 +161,14 @@ function readRefreshLedger(path: string, read: (path: string, enc: "utf8") => st
  * @param options.failures the instances found failed this tick
  * @param options.now the tick's time in ms
  */
-export function refreshLedgerLines({ ledger, lastRefresh, live, failures, now }: {
-        ledger: { type: string; lastRefresh: string | null; session?: string; }[]; lastRefresh: number | null;
-        live: string[]; failures: { session: string; signals: string[]; }[]; now: number;
-    }): object[] {
+export function refreshLedgerLines({ ledger, lastRefresh, live, failures, now }: RefreshLedgerInput): object[] {
   if (lastRefresh === null) return [];
   const iso = new Date(lastRefresh).toISOString();
   const at = new Date(now).toISOString();
   return [...refreshLineOf({ ledger, iso, at, live }), ...failureLines({ ledger, failures, iso, at })];
 }
 
-function refreshLineOf({ ledger, iso, at, live }: {
-  ledger: Parameters<typeof refreshLedgerLines>[0]["ledger"]; iso: string; at: string; live: string[];
-}): object[] {
+function refreshLineOf({ ledger, iso, at, live }: RefreshLineInput): object[] {
   const known = ledger.some((entry) => entry.type === "refresh" && entry.lastRefresh === iso);
   if (known) return [];
   const hadOtherRefresh = ledger.some((entry) => entry.type === "refresh");
@@ -178,9 +176,7 @@ function refreshLineOf({ ledger, iso, at, live }: {
     firstRecorded: !hadOtherRefresh }];
 }
 
-function failureLines({ ledger, failures, iso, at }: {
-  ledger: Parameters<typeof refreshLedgerLines>[0]["ledger"]; failures: { session: string; signals: string[]; }[]; iso: string; at: string;
-}): object[] {
+function failureLines({ ledger, failures, iso, at }: FailureLinesInput): object[] {
   const lines: object[] = [];
   for (const failure of failures) {
     if (ledger.some((entry) => entry.type === "failure" && entry.lastRefresh === iso && entry.session === failure.session)) continue;
@@ -197,9 +193,9 @@ function failureLines({ ledger, failures, iso, at }: {
  * @param failures the failed instances, each with the signals that showed it
  * @param lastRefresh the credential's `last_refresh` in ms, or `null` when it could not be read
  */
-export function reviewerAuthOrders(failures: { session: string; signals: string[]; }[], lastRefresh: number | null): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
+export function reviewerAuthOrders(failures: ReviewerFailure[], lastRefresh: number | null): ReviewerAuthOrder[] {
   if (failures.length === 0) return [];
-  const key = `${failures.map((f) => f.session).sort().join(".")}/${lastRefresh === null ? "no-refresh" : new Date(lastRefresh).toISOString()}`;
+  const key = `${failures.map((f) => f.session).toSorted(byCodeUnit).join(".")}/${lastRefresh === null ? "no-refresh" : new Date(lastRefresh).toISOString()}`;
   return [{
     session: "ceo",
     cause: "reviewer-auth-failed",
@@ -210,7 +206,7 @@ export function reviewerAuthOrders(failures: { session: string; signals: string[
   }];
 }
 
-function reviewerAuthPrompt(failures: { session: string; signals: string[]; }[]): string {
+function reviewerAuthPrompt(failures: ReviewerFailure[]): string {
   return `${failures.length} reviewer instance(s) have FAILED TO AUTHENTICATE with codex:\n`
     + failures.map((f) => `  ${f.session}  (${f.signals.join(" + ")})`).join("\n") + "\n"
     + "`pane` is codex's own auth-failure text in the instance's pane; `refresh-silence` is the credential's "
@@ -243,17 +239,14 @@ function reviewerAuthPrompt(failures: { session: string; signals: string[]; }[])
  * @param options.now the tick's time in ms
  * @param options.silenceMs how long a refresh may go unanswered, `REVIEWER_SILENCE_MS` by default
  */
-export function reviewerAuthFailures({ instances, owing, lastRefresh, paneText, now, silenceMs = REVIEWER_SILENCE_MS }: {
-        instances: Record<string, { spawnedAt: number; }>; owing: Set<string>; lastRefresh: number | null;
-        paneText: (session: string) => string | null; now: number; silenceMs?: number;
-    }): { session: string; signals: string[]; }[] {
-  return Object.entries(instances).flatMap(([session, { spawnedAt }]) => {
+export function reviewerAuthFailures({ instances, owing, lastRefresh, paneText, now, silenceMs = REVIEWER_SILENCE_MS }: ReviewerAuthFailuresInput): ReviewerFailure[] {
+  return Object.entries(instances).map(([session, { spawnedAt }]) => {
     const signals = [];
     if (authFailureShownIn(paneText(session)) !== null) signals.push("pane");
-    const refreshedSinceStart = lastRefresh !== null && lastRefresh > spawnedAt;
-    if (refreshedSinceStart && owing.has(session) && now - lastRefresh > silenceMs) signals.push("refresh-silence");
-    return signals.length > 0 ? [{ session, signals }] : [];
-  });
+    const isRefreshedSinceStart = lastRefresh !== null && lastRefresh > spawnedAt;
+    if (isRefreshedSinceStart && owing.has(session) && now - lastRefresh > silenceMs) signals.push("refresh-silence");
+    return { session, signals };
+  }).filter((failure) => failure.signals.length > 0);
 }
 
 /**
@@ -262,6 +255,7 @@ export function reviewerAuthFailures({ instances, owing, lastRefresh, paneText, 
  *
  * @param text the pane's text, which may be missing
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a pane that cannot be read arrives as null, which must read as empty text, and a default parameter only covers undefined.
 export function authFailureShownIn(text: string | null | undefined): string | null {
   const shown = String(text ?? "");
   const { anchor, alsoShows } = CODEX_LOGGED_OUT_SCREEN;
@@ -275,7 +269,7 @@ export function authFailureShownIn(text: string | null | undefined): string | nu
  *
  * @param orders the orders this tick is offering
  */
-export function sessionsOwingVerdict(orders: { session: string; cause?: string; }[]): Set<string> {
+export function sessionsOwingVerdict(orders: OfferedOrder[]): Set<string> {
   return new Set(orders
     .filter((o) => REVIEWER_VERDICT_CAUSES.includes(String(o.cause)) && reviewerInstance(o.session) !== null)
     .map((o) => o.session));
@@ -288,7 +282,7 @@ export function sessionsOwingVerdict(orders: { session: string; cause?: string; 
  * @param path the registry file
  * @param read the file reader, `readFileSync` by default
  */
-export function readReviewerRegistry(path: string, read: (path: string, enc: "utf8") => string = readFileSync): Record<string, { spawnedAt: number; }> {
+export function readReviewerRegistry(path: string, read: TextFileReader = readFileSync): ReviewerRegistry {
   try {
     const parsed = JSON.parse(read(path, "utf8"));
     return parsed !== null && typeof parsed === "object" ? parsed : {};
@@ -304,11 +298,15 @@ export function readReviewerRegistry(path: string, read: (path: string, enc: "ut
  * @param path the credential file, `CODEX_AUTH_FILE` by default
  * @param read the file reader, `readFileSync` by default
  */
-export function readLastRefresh(path: string = CODEX_AUTH_FILE, read: (path: string, enc: "utf8") => string = readFileSync): number | null {
+export function readLastRefresh(path: string = CODEX_AUTH_FILE, read: TextFileReader = readFileSync): number | null {
   try {
-    const at = Date.parse(String(JSON.parse(read(path, "utf8"))?.last_refresh ?? ""));
+    const at = Date.parse(lastRefreshTextOf(read(path, "utf8")));
     return Number.isNaN(at) ? null : at;
   } catch {
     return null;
   }
+}
+
+function lastRefreshTextOf(credentialText: string): string {
+  return String(JSON.parse(credentialText)?.last_refresh ?? "");
 }

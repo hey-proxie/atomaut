@@ -1,18 +1,17 @@
 import { anyChecksRed, mergeCandidates } from "../pr-state.ts";
 import { defaultRun } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
+import type { GhRun, LineSink } from "../index.types.ts";
+import type { BaseTip, RequiredContexts } from "../pr-checks.types.ts";
 
 /**
  * Paid only on a red tick, so a healthy queue pays neither this nor the base-tip read: it makes no call at all when nothing is red.
  * @param prs the open pull requests
  * @param run runs `gh` with the given arguments and returns its output
  */
-export function baseTipWhenRed(prs: any[], run: (args: string[]) => string = defaultRun): { sha: string; date: string; } | null {
+export function baseTipWhenRed(prs: any[], run: GhRun = defaultRun): BaseTip | null {
   return anyChecksRed(prs) ? readBaseTip(run) : null;
 }
-
-/** What `readRequiredContexts` found: the contexts, or `null` and the report of why neither source gave any. */
-export type RequiredContexts = import("../../plugins/contracts/code-host-rows.ts").RequiredContexts;
 
 /**
  * The checks that can actually block a merge, or `null` when that could not be read. `main` requires one aggregator check, and every other job can be red without holding a pull request, so only the checks it needs count.
@@ -20,7 +19,7 @@ export type RequiredContexts = import("../../plugins/contracts/code-host-rows.ts
  * @param run runs `gh` with the given arguments and returns its output
  * @param log where a failed read is announced, on stderr by default, so failing open is not mistaken for never having worked
  */
-export function requiredCheckNames(run: (args: string[]) => string = defaultRun, log: (line: string) => void = (line) => process.stderr.write(line)): string[] | null {
+export function requiredCheckNames(run: GhRun = defaultRun, log: LineSink = (line) => process.stderr.write(line)): string[] | null {
   const read = readRequiredContexts(run);
   if (read.contexts === null) log(cannotReadRequiredChecks(read.diagnosis));
   return read.contexts;
@@ -30,15 +29,15 @@ export function requiredCheckNames(run: (args: string[]) => string = defaultRun,
  * THE ONE READER OF "WHICH CHECKS CAN BLOCK A MERGE ON `main`", shared by this gate's `requiredCheckNames` and `queue-table.ts`'s `requiredContexts`. It is the code host's: rulesets first, classic branch
  * protection only when they give nothing (`plugins/github/rows/pulls/gate-pull-reads.ts`). Neither -> `null`, which is still UNKNOWN and still fails open at every caller -- never `[]`, which would read as "nothing blocks".
  *
- * `repo` is `owner/name`, or gh's own `{owner}/{repo}` placeholder (the gate's default). Never throws: a refusal, or a code host that cannot be asked, becomes part of `diagnosis`.
+ * `repository` is `owner/name`, or gh's own `{owner}/{repo}` placeholder (the gate's default). Never throws: a refusal, or a code host that cannot be asked, becomes part of `diagnosis`.
  * @param run runs `gh` with the given arguments and returns its output
- * @param repo the repository as `owner/name`, or gh's `{owner}/{repo}` placeholder
+ * @param repository the repository as `owner/name`, or gh's `{owner}/{repo}` placeholder
  */
-export function readRequiredContexts(run: (args: string[]) => string, repo = "{owner}/{repo}"): RequiredContexts {
+export function readRequiredContexts(run: GhRun, repository = "{owner}/{repo}"): RequiredContexts {
   try {
-    return rows().readRequiredContexts({ run, repo });
+    return rows().readRequiredContexts({ run, repo: repository });
   } catch (error) {
-    return { contexts: null, diagnosis: `the code host could not be asked (${String((error as Error)?.message ?? error).split("\n")[0]}).` };
+    return { contexts: null, diagnosis: `the code host could not be asked (${String((error as Error)?.message ?? error).split("\n", 1)[0]}).` };
   }
 }
 
@@ -62,12 +61,12 @@ const HEX_SHA = /^[0-9a-f]{7,40}$/i;
  * @param run runs `gh` with the given arguments and returns its output
  * @param log where a refusal is announced, on stderr by default, because a read that fails silently is indistinguishable from one that never ran
  */
-export function readBaseTip(run: (args: string[]) => string = defaultRun, log: (line: string) => void = (line) => process.stderr.write(line)): { sha: string; date: string; } | null {
+export function readBaseTip(run: GhRun = defaultRun, log: LineSink = (line) => process.stderr.write(line)): BaseTip | null {
   const tip = mainTipOrNull(run, log);
-  return HEX_SHA.test(String(tip?.sha)) && Number.isFinite(Date.parse(String(tip?.date))) ? tip as { sha: string; date: string; } : null;
+  return HEX_SHA.test(String(tip?.sha)) && Number.isFinite(Date.parse(String(tip?.date))) ? tip as BaseTip : null;
 }
 
-function mainTipOrNull(run: (args: string[]) => string, log: (line: string) => void) {
+function mainTipOrNull(run: GhRun, log: LineSink) {
   try {
     return rows().mainTipOf({ run });
   } catch (error) {
@@ -76,8 +75,8 @@ function mainTipOrNull(run: (args: string[]) => string, log: (line: string) => v
   }
 }
 
-function announceRefusedTipRead(error: unknown, log: (line: string) => void): void {
-  const why = String((error as any)?.message ?? error).split("\n")[0].trim();
+function announceRefusedTipRead(error: unknown, log: LineSink): void {
+  const why = String((error as any)?.message ?? error).split("\n", 1)[0].trim();
   log(`CANNOT READ main's tip: the read of the repository's main commit was REFUSED (${why}). `
     + "pr-checks-failing prompts will call `has main moved` UNKNOWN; no order is withheld for it.\n");
 }
@@ -91,6 +90,7 @@ function announceRefusedTipRead(error: unknown, log: (line: string) => void): vo
  * @param required the checks that can block a merge, or `null` when they could not be read
  * @returns PR numbers, ascending
  */
+// eslint-disable-next-line unicorn/consistent-boolean-name -- the name is imported by tests in src/packaging, a folder another person is rewriting, so it cannot be renamed here yet.
 export function shouldBeMerging(prs: any[], required: string[] | null = null): number[] {
-  return mergeCandidates(prs, required).map((pr) => Number(pr.number)).sort((a, b) => a - b);
+  return mergeCandidates(prs, required).map((pr) => Number(pr.number)).toSorted((a, b) => a - b);
 }

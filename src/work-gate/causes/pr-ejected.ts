@@ -1,19 +1,23 @@
-
 import { READS_OUTSIDE, touchesDiff } from "../../ci/ci-failure-class.ts";
 import { UNQUEUED_MINUTES } from "../../org-health.ts";
-import { machineryFlagOn, type CanaryState } from "../../org-health/fleet-build-readings.ts";
-import { ejectionQueryArgs, queueEjectionOf } from "../../pulls/pr-armed-state.ts";
+import { machineryFlagOn } from "../../org-health/fleet-build-readings.ts";
+import { ejectionQueryArgs as ejectionQueryArguments, queueEjectionOf } from "../../pulls/pr-armed-state.ts";
 import { summarizeTestLog, testIdentity } from "../../queue/parent-recheck-summary.ts";
 import { TRACKER } from "../../ticket-port/github-adapter.ts";
 import { armedAlready, blockerVerdict } from "../../pulls/arm-pr.ts";
-import { defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";
+import { defaultRun, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
-import { type ArmingPort, MS_PER_MINUTE } from "../vocabulary.ts";
+import { MS_PER_MINUTE } from "../vocabulary.ts";
 import { attempt } from "../../lib/attempt.ts";
+import { byCodeUnit } from "../code-unit-order.ts";
+import type { GhRun } from "../index.types.ts";
+import type {
+  CandidateSorting, EjectionEvidence, EjectionFacts, EjectionsRead, GreenCheck, GreenOutsideInput, IdentifiedRun, JobFailure, JobLogEntry, KeepOrderOptions, MergeGroupRun,
+  NetworkNote, Ownership, OwnershipInput, RequeueContext, RequeueDecision, RequeueDecisionInput, RequeueMarked, RequeueOutcome, RequeueReason, RequeueRecord, RequeueStep,
+  StrandedNote, TimelinePullRequest, Allowed,
+} from "../pr-ejected.types.ts";
+export type { EjectionEvidence } from "../pr-ejected.types.ts";
 export { readReenqueueState } from "../../ticket-mode/seat-prompt/reenqueue-state.ts";
-
-/** What the gate knows of one ejection: when, which run, which subtests. */
-export type EjectionFacts = { removedAt: string | null; runId: number | null; failingTests: string[] | null; };
 
 /**
  * #3019: WHICH OF THE UNARMED CANDIDATES WERE ARMED AND THEN EJECTED, split out before `greenUnarmedOrders` sees them.
@@ -32,7 +36,7 @@ export type EjectionFacts = { removedAt: string | null; runId: number | null; fa
  * @param unarmed `readUnarmed`'s answer
  * @param run the runner for the queue's reads, `defaultRun` unless a test passes one
  */
-export function readEjections(unarmed: number[] | null, run: (args: string[]) => string = defaultRun): { unarmed: number[]; ejections: Map<number, EjectionFacts>; evidence: Map<number, EjectionEvidence>; } | null {
+export function readEjections(unarmed: number[] | null, run: GhRun = defaultRun): EjectionsRead | null {
   if (unarmed === null) return null;
   const ejections = new Map<number, EjectionFacts>();
   const evidence = new Map<number, EjectionEvidence>();
@@ -40,11 +44,6 @@ export function readEjections(unarmed: number[] | null, run: (args: string[]) =>
   for (const number of unarmed) classifyCandidate({ number, run, stillUnarmed, ejections, evidence });
   return { unarmed: stillUnarmed, ejections, evidence };
 }
-
-type CandidateSorting = {
-  number: number; run: (args: string[]) => string; stillUnarmed: number[];
-  ejections: Map<number, EjectionFacts>; evidence: Map<number, EjectionEvidence>;
-};
 
 function classifyCandidate({ number, run, stillUnarmed, ejections, evidence }: CandidateSorting): void {
   const ejection = readEjection(number, run);
@@ -63,7 +62,7 @@ function classifyCandidate({ number, run, stillUnarmed, ejections, evidence }: C
  * @param number the pull request's number
  * @param run the runner for the queue's reads
  */
-function readEjection(number: number, run: (args: string[]) => string) {
+function readEjection(number: number, run: GhRun) {
   try {
     return ejectionOf(number, run);
   } catch {
@@ -71,8 +70,9 @@ function readEjection(number: number, run: (args: string[]) => string) {
   }
 }
 
-function ejectionOf(number: number, run: (args: string[]) => string) {
-  const timeline = JSON.parse(run(ejectionQueryArgs({ number, repo: repoNow() })));
+function ejectionOf(number: number, run: GhRun) {
+  const query = ejectionQueryArguments({ number, repo: repositoryNow() });
+  const timeline = JSON.parse(run(query));
   const ejection = queueEjectionOf(timeline);
   return ejection === null ? null : { ...ejection, failedEntries: failedEntriesSincePush(timeline) };
 }
@@ -88,22 +88,22 @@ function ejectionOf(number: number, run: (args: string[]) => string) {
  * @param removedAt when the queue removed it, `null` when the timeline did not say
  * @param run the runner for the queue's reads
  */
-function readEjectionRun(number: number, removedAt: string | null, run: (args: string[]) => string) {
+function readEjectionRun(number: number, removedAt: string | null, run: GhRun) {
   const runs = readRunsOrNull(run);
   const failed = runs === null ? null : failedRunOrNull(number, removedAt, runs);
   const log = failed === null ? null : failedLogOrNull(failed.id, run);
   return { removedAt, runId: failed === null ? null : Number(failed.id), failingTests: log === null ? null : subtestsOrNull(log), runs, log };
 }
 
-function readRunsOrNull(run: (args: string[]) => string): (MergeGroupRun & { id: number; })[] | null {
+function readRunsOrNull(run: GhRun): IdentifiedRun[] | null {
   try {
-    return rows().mergeGroupRunsOf({ repo: repoNow(), withConclusion: true, run }) as (MergeGroupRun & { id: number; })[];
+    return rows().mergeGroupRunsOf({ repo: repositoryNow(), withConclusion: true, run }) as IdentifiedRun[];
   } catch {
     return null;
   }
 }
 
-function failedRunOrNull(number: number, removedAt: string | null, runs: readonly (MergeGroupRun & { id: number; })[]): (MergeGroupRun & { id: number; }) | null {
+function failedRunOrNull(number: number, removedAt: string | null, runs: readonly IdentifiedRun[]): IdentifiedRun | null {
   try {
     return newestFailedRunOf(runs, number, removedAt) ?? null;
   } catch {
@@ -111,16 +111,16 @@ function failedRunOrNull(number: number, removedAt: string | null, runs: readonl
   }
 }
 
-function newestFailedRunOf(runs: readonly (MergeGroupRun & { id: number; })[], number: number, removedAt: string | null): (MergeGroupRun & { id: number; }) | undefined {
+function newestFailedRunOf(runs: readonly IdentifiedRun[], number: number, removedAt: string | null): IdentifiedRun | undefined {
   return runs
     .filter((r) => String(r.head_branch).includes(`/pr-${number}-`) && r.conclusion === "failure"
       && (removedAt === null || String(r.created_at) <= removedAt))
-    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+    .toSorted((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
 }
 
-function failedLogOrNull(id: number, run: (args: string[]) => string): string | null {
+function failedLogOrNull(id: number, run: GhRun): string | null {
   try {
-    return rows().failedLogOfRun(repoNow(), id, run);
+    return rows().failedLogOfRun(repositoryNow(), id, run);
   } catch {
     return null;
   }
@@ -164,12 +164,12 @@ const INSTALL_STEP = /install/i;
 /** A registry that answered 5xx: npm prints `npm error code E502` and `npm error 503 Service Unavailable`, and pnpm `ERR_PNPM_FETCH_5xx` / `ERR_PNPM_TARBALL_DOWNLOAD`. `READS_OUTSIDE` is the network half. */
 const REGISTRY_5XX = /\bE5\d\d\b|\b5\d\d (?:Bad Gateway|Service Unavailable|Gateway Time-?out|Internal Server Error)\b|ERR_PNPM_FETCH_5\d\d/i;
 
-const QUEUE_EVENT_TYPES = ["AddedToMergeQueueEvent", "RemovedFromMergeQueueEvent"];
+const QUEUE_EVENT_TYPES = new Set(["AddedToMergeQueueEvent", "RemovedFromMergeQueueEvent"]);
 
 /** The merge queue's own branches, `gh-readonly-queue/<base>/pr-<n>-<sha>`: every merge group run is on one. */
 const MERGE_GROUP_BRANCH = /^gh-readonly-queue\//;
 
-const RUN_NOT_RED = ["success", "skipped", "neutral"];
+const RUN_NOT_RED = new Set(["success", "skipped", "neutral"]);
 
 /** The roll-up job is red whenever another job is, so it names no cause (`ci-failure-class.ts`'s `AGGREGATOR_CHECK`, which that file does not export). */
 const ROLL_UP_JOB = /(^|[\s/])gate$/i;
@@ -197,56 +197,18 @@ const STRANDED_MARKER = "ejected-unqueued:";
  * answers whether the NEWEST event is such a removal; this is how many there have been, which is what "once" is counted from.
  * @param pr the pull request as the tick read it, with its timeline
  */
-export function failedEntriesSincePush(pr: { timelineItems?: { nodes?: unknown } } | null): number {
+export function failedEntriesSincePush(pr: TimelinePullRequest | null): number {
   const nodes = pr?.timelineItems?.nodes;
   if (!Array.isArray(nodes)) return 0;
   let count = 0;
-  for (const node of [...nodes].reverse()) {
-    if (!QUEUE_EVENT_TYPES.includes(node?.__typename)) break;
+  for (const node of nodes.toReversed()) {
+    if (!QUEUE_EVENT_TYPES.has(node?.__typename)) break;
     if (node.__typename === "RemovedFromMergeQueueEvent" && node.reason === "failed_checks") count++;
   }
   return count;
 }
 
-export type MergeGroupRun = { head_branch: string; conclusion: string | null; created_at: string };
-
-/**
- * One failing job of the ejected run and the source file its log names (`null` when it names none). `network` is present only when the failed step is an install and a line of it is a network or registry
- * failure (agent-org#1647): that line, as the log prints it.
- */
-export type JobFailure = { job: string; file: string | null; network?: string };
-
-const stemOf = (path: string): string => (path.split("/").at(-1) ?? path).split(".")[0];
-
-/** `infrastructure` (agent-org#1647) carries `line`: the network or registry line that says so. */
-export type Ownership = { kind: "outside" | "own" | "unknown" | "infrastructure"; why: string; line?: string; };
-
-/** What `readEjections` read besides the facts the order carries: kept apart because the order's facts are compared whole by their tests. */
-export type EjectionEvidence = { failedEntries: number; log: string | null; runs: MergeGroupRun[] | null; };
-
-export type RequeueContext = {
-  prs: readonly any[]; scope: string; run: (args: string[]) => string; portFor: (scope: string) => ArmingPort; state: CanaryState; now: number; log: (line: string) => void;
-  evidence: ReadonlyMap<number, EjectionEvidence>;
-};
-
-/** An ejection that stays the owner's although its failure is a network error in an install step (agent-org#1647): `at` is the removal's epoch ms, `null` when the timeline did not say. */
-export type NetworkNotRequeued = { number: number; at: number | null; line: string; why: string };
-
-export type RequeueOutcome = { remaining: Map<number, EjectionFacts>; requeued: number[]; stranded: number[]; networkNotRequeued: NetworkNotRequeued[]; };
-
-/** What the gate says about one ejection: re-queue it, or keep today's order (`outside` when the failure was shown not to be the PR's own, which is what makes it stranded past the clock). `network` is the install line when it was one. */
-type RequeueDecision = { requeue: true; why: string; network?: string; flag: string } | { requeue: false; why: string; outside: boolean; network?: string };
-
-/** Which of the two re-queues are on. The first answers "main was red and is green"; the second "the install lost its connection". */
-type Allowed = { ejected: boolean; infra: boolean };
-
-type RequeueDecisionInput = { number: number; facts: EjectionFacts; ctx: RequeueContext; allowed: Allowed };
-
-type RequeueStep = { number: number; facts: EjectionFacts; decision: RequeueDecision; ctx: RequeueContext; outcome: RequeueOutcome };
-
-type RequeueRecord = { number: number; ctx: RequeueContext; why: string; flag: string };
-
-type NetworkNote = { number: number; facts: EjectionFacts; decision: { network?: string; why: string; }; outcome: RequeueOutcome; ctx: RequeueContext };
+const stemOf = (path: string): string => (path.split("/").at(-1) ?? path).split(".", 1)[0];
 
 /**
  * RE-QUEUE THE EJECTIONS THAT WERE NOT THE PULL REQUEST'S OWN, and hand back the rest for today's order. `remaining` is `ejections` less the re-queued ones; `stranded` is the not-own ones still out of
@@ -255,16 +217,16 @@ type NetworkNote = { number: number; facts: EjectionFacts; decision: { network?:
  * and the canary counts it. It is a reading of the log the tick holds, so it costs no call. With only `queue.reenqueueInfra` on, only that kind is acted on and the rest are left untouched and unsaid.
  * Never throws: every refused read is a "keep", and a kept ejection is the owner's order as it was.
  * @param ejections the queue's ejections, by pull request number
- * @param ctx the tick's context: pull requests, flags, log and evidence
+ * @param context the tick's context: pull requests, flags, log and evidence
  */
-export function requeueEjected(ejections: Map<number, EjectionFacts>, ctx: RequeueContext): RequeueOutcome {
+export function requeueEjected(ejections: Map<number, EjectionFacts>, context: RequeueContext): RequeueOutcome {
   const remaining = new Map(ejections);
   const outcome: RequeueOutcome = { remaining, requeued: [], stranded: [], networkNotRequeued: [] };
-  const allowed = { ejected: machineryFlagOn(ctx.state, REENQUEUE_EJECTED_FLAG), infra: machineryFlagOn(ctx.state, REENQUEUE_INFRA_FLAG) };
+  const allowed = { ejected: machineryFlagOn(context.state, REENQUEUE_EJECTED_FLAG), infra: machineryFlagOn(context.state, REENQUEUE_INFRA_FLAG) };
   for (const [number, facts] of ejections) {
-    const decision = decideRequeue({ number, facts, ctx, allowed });
-    if (isActedOn(decision, allowed)) settleRequeue({ number, facts, decision, ctx, outcome });
-    else noteNetwork({ number, facts, decision, outcome, ctx });
+    const decision = decideRequeue({ number, facts, context, allowed });
+    if (isActedOn(decision, allowed)) settleRequeue({ number, facts, decision, context, outcome });
+    else noteNetwork({ number, facts, decision, outcome, context });
   }
   return outcome;
 }
@@ -273,21 +235,21 @@ function isActedOn(decision: RequeueDecision, allowed: Allowed): boolean {
   return allowed.ejected || (allowed.infra && decision.network !== undefined);
 }
 
-function settleRequeue({ number, facts, decision, ctx, outcome }: RequeueStep): void {
-  const failed = decision.requeue ? armEjected(number, ctx, decision) : decision.why;
+function settleRequeue({ number, facts, decision, context, outcome }: RequeueStep): void {
+  const failed = decision.requeue ? armEjected(number, context, decision) : decision.why;
   if (failed === null) {
-    markRequeued({ number, why: decision.why, ctx, outcome });
+    markRequeued({ number, why: decision.why, context, outcome });
     return;
   }
-  ctx.log(`pr-ejected-requeued: #${number} stays the owner's -- ${failed}.\n`);
-  noteNetwork({ number, facts, decision: { ...decision, why: failed }, outcome, ctx });
-  if (decision.requeue || decision.outside) noteStranded(number, facts, { ctx, outcome, why: failed });
+  context.log(`pr-ejected-requeued: #${number} stays the owner's -- ${failed}.\n`);
+  noteNetwork({ number, facts, decision: { ...decision, why: failed }, outcome, context });
+  if (decision.requeue || decision.outside) noteStranded(number, facts, { context, outcome, why: failed });
 }
 
-function markRequeued({ number, why, ctx, outcome }: { number: number; why: string; ctx: RequeueContext; outcome: RequeueOutcome }): void {
+function markRequeued({ number, why, context, outcome }: RequeueMarked): void {
   outcome.remaining.delete(number);
   outcome.requeued.push(number);
-  ctx.log(`pr-ejected-requeued: re-armed #${number} -- ${why}.\n`);
+  context.log(`pr-ejected-requeued: re-armed #${number} -- ${why}.\n`);
 }
 
 /**
@@ -295,40 +257,40 @@ function markRequeued({ number, why, ctx, outcome }: { number: number; why: stri
  * It does not go through `arm-pr`, which refuses an ejected pull request by design, and a fifth port operation is `ceo`'s to rule (ADR 0046).
  * The call stays within `docs/gh-call-baseline.json`'s allowance and does not raise it.
  * @param number the pull request's number
- * @param ctx the tick's context
+ * @param context the tick's context
  * @param decision the gate's answer for the ejection
  * @param decision.why why the ejection is re-queued, in words
  * @param decision.flag the flag the re-queue is decided under
  */
-function armEjected(number: number, ctx: RequeueContext, { why, flag }: { why: string; flag: string; }): string | null {
-  const pr = ctx.prs.find((candidate) => Number(candidate?.number) === number);
-  const blocker = blockerVerdict({ repo: ctx.scope, prBody: pr?.body ?? null, run: (args) => ctx.run(args) });
+function armEjected(number: number, context: RequeueContext, { why, flag }: RequeueReason): string | null {
+  const pr = context.prs.find((candidate) => Number(candidate?.number) === number);
+  const blocker = blockerVerdict({ repo: context.scope, prBody: pr?.body ?? null, run: (commandArguments) => context.run(commandArguments) });
   if (blocker.kind !== "clear") return blocker.why;
-  const failure = armPullRequest(number, ctx);
+  const failure = armPullRequest(number, context);
   if (failure !== null) return failure;
-  recordRequeue({ number, ctx, why, flag });
+  recordRequeue({ number, context, why, flag });
   return null;
 }
 
-function armPullRequest(number: number, ctx: RequeueContext): string | null {
+function armPullRequest(number: number, context: RequeueContext): string | null {
   try {
-    rows().armPullAuto({ repo: ctx.scope, number, run: ctx.run });
-    return notArmedReason(number, ctx);
+    rows().armPullAuto({ repo: context.scope, number, run: context.run });
+    return notArmedReason(number, context);
   } catch (error) {
-    return String((error as Error).message ?? error).split("\n")[0].slice(0, 200);
+    return String((error as Error).message ?? error).split("\n", 1)[0].slice(0, 200);
   }
 }
 
-function notArmedReason(number: number, ctx: RequeueContext): string | null {
-  if (armedAlready({ number: String(number), repo: ctx.scope, run: (args) => ctx.run(args), error: () => {} }) === null) return "the merge was requested and the pull request does not read as armed";
+function notArmedReason(number: number, context: RequeueContext): string | null {
+  if (armedAlready({ number: String(number), repo: context.scope, run: (commandArguments) => context.run(commandArguments), error: () => {} }) === null) return "the merge was requested and the pull request does not read as armed";
   return null;
 }
 
-function recordRequeue({ number, ctx, why, flag }: RequeueRecord): void {
-  const posted = attempt(() => ctx.portFor(ctx.scope).postDecision({ tracker: TRACKER, scope: ctx.scope, id: number }, { role: "work-gate", runId: `tick-${ctx.now}`, kind: "pr-ejected-requeued", text:
+function recordRequeue({ number, context, why, flag }: RequeueRecord): void {
+  const posted = attempt(() => context.portFor(context.scope).postDecision({ tracker: TRACKER, scope: context.scope, id: number }, { role: "work-gate", runId: `tick-${context.now}`, kind: "pr-ejected-requeued", text:
       `**work-gate, pr-ejected-requeued:** the merge queue ejected this pull request for \`failed_checks\`, and the failure was not its own: ${why}. The gate armed it again (${flag === REENQUEUE_INFRA_FLAG ? "agent-org#1647" : "a11ign#5125"}, flag \`${flag}\`). `
       + "It is re-queued once per head: a second ejection on this head is the owner's." }));
-  if (!posted.ok) ctx.log(`pr-ejected-requeued: #${number} is armed; the record could not be posted (${String((posted.error as Error).message ?? posted.error).split("\n")[0].slice(0, 120)}).\n`);
+  if (!posted.ok) context.log(`pr-ejected-requeued: #${number} is armed; the record could not be posted (${String((posted.error as Error).message ?? posted.error).split("\n", 1)[0].slice(0, 120)}).\n`);
 }
 
 /**
@@ -337,13 +299,13 @@ function recordRequeue({ number, ctx, why, flag }: RequeueRecord): void {
  * @param options what the gate knows of the ejection
  * @param options.number the pull request's number
  * @param options.facts what the queue recorded about the ejection
- * @param options.ctx the tick's context
+ * @param options.context the tick's context
  * @param options.allowed which of the two re-queues are on
  */
-function decideRequeue({ number, facts, ctx, allowed }: RequeueDecisionInput): RequeueDecision {
-  const evidence = ctx.evidence.get(number);
+function decideRequeue({ number, facts, context, allowed }: RequeueDecisionInput): RequeueDecision {
+  const evidence = context.evidence.get(number);
   if (evidence === undefined || evidence.log === null) return keepOrder("the failed merge group run's log could not be read, so the failure cannot be placed");
-  const pr = ctx.prs.find((candidate) => Number(candidate?.number) === number);
+  const pr = context.prs.find((candidate) => Number(candidate?.number) === number);
   const owned = ownershipOfFailure({ failures: jobFailuresOf(evidence.log), changed: changedFilesOf(pr) });
   const network = owned.kind === "infrastructure" ? owned.line : undefined;
   if (evidence.failedEntries > REQUEUES_PER_HEAD) return keepOrder(`it has failed the queue ${evidence.failedEntries} times on this head, and the gate re-queues once`, { network });
@@ -352,13 +314,13 @@ function decideRequeue({ number, facts, ctx, allowed }: RequeueDecisionInput): R
   return greenOutsideRequeue({ facts, evidence, owned });
 }
 
-function greenOutsideRequeue({ facts, evidence, owned }: { facts: EjectionFacts; evidence: EjectionEvidence; owned: Ownership }): RequeueDecision {
+function greenOutsideRequeue({ facts, evidence, owned }: GreenOutsideInput): RequeueDecision {
   if (evidence.runs === null) return keepOrder(`${owned.why}; the merge group runs could not be listed`, { outside: true });
   const green = mergeGroupGreenSince(evidence.runs, facts.removedAt ?? "");
   return green.green ? { requeue: true, why: `${owned.why}; ${green.why}`, flag: REENQUEUE_EJECTED_FLAG } : keepOrder(`${owned.why}; ${green.why}`, { outside: true });
 }
 
-function keepOrder(why: string, { outside = false, network }: { outside?: boolean; network?: string; } = {}): RequeueDecision {
+function keepOrder(why: string, { outside = false, network }: KeepOrderOptions = {}): RequeueDecision {
   return { requeue: false, why, outside, ...(network === undefined ? {} : { network }) };
 }
 
@@ -368,14 +330,16 @@ function keepOrder(why: string, { outside = false, network }: { outside?: boolea
  * @param runs the merge group runs the tick read
  * @param since the ejection's time, as an ISO string, or empty when unknown
  */
-export function mergeGroupGreenSince(runs: readonly MergeGroupRun[], since: string): { green: boolean; why: string; } {
+export function mergeGroupGreenSince(runs: readonly MergeGroupRun[], since: string): GreenCheck {
   const groups = new Map<string, MergeGroupRun[]>();
-  for (const run of runs.filter((r) => MERGE_GROUP_BRANCH.test(String(r.head_branch)))) groups.set(run.head_branch, [...(groups.get(run.head_branch) ?? []), run]);
-  const newest = [...groups].map(([branch, members]) => ({ branch, members, at: members.map((m) => String(m.created_at)).sort().at(-1) as string })).sort((a, b) => b.at.localeCompare(a.at))[0];
+  const groupRuns = runs.filter((r) => MERGE_GROUP_BRANCH.test(String(r.head_branch)));
+  for (const run of groupRuns) groups.set(run.head_branch, [...(groups.get(run.head_branch) ?? []), run]);
+  const newest = [...groups].map(([branch, members]) => ({ branch, members, at: members.map((m) => String(m.created_at)).toSorted(byCodeUnit).at(-1) as string }))
+    .toSorted((a, b) => b.at.localeCompare(a.at))[0];
   if (newest === undefined) return { green: false, why: "no merge group run was listed" };
   if (newest.at <= since) return { green: false, why: `the newest merge group run (${newest.at}) is no later than the ejection (${since})` };
   if (newest.members.some((m) => m.conclusion === null)) return { green: false, why: `the newest merge group (${newest.branch}) is still running` };
-  const red = newest.members.filter((m) => !RUN_NOT_RED.includes(String(m.conclusion)));
+  const red = newest.members.filter((m) => !RUN_NOT_RED.has(String(m.conclusion)));
   return red.length === 0 ? { green: true, why: `the newest merge group (${newest.branch}, ${newest.at}) is green` } : { green: false, why: `the newest merge group (${newest.branch}) is red` };
 }
 
@@ -386,7 +350,7 @@ export function mergeGroupGreenSince(runs: readonly MergeGroupRun[], since: stri
  * @param log the failed run's `--log-failed` dump
  */
 export function jobFailuresOf(log: string): JobFailure[] {
-  const byJob = new Map<string, { step: string; line: string }[]>();
+  const byJob = new Map<string, JobLogEntry[]>();
   for (const raw of log.split("\n")) addJobLine(byJob, raw);
   return [...byJob].map(([job, entries]) => {
     const lines = entries.map((entry) => entry.line);
@@ -396,7 +360,7 @@ export function jobFailuresOf(log: string): JobFailure[] {
   });
 }
 
-function addJobLine(byJob: Map<string, { step: string; line: string }[]>, raw: string): void {
+function addJobLine(byJob: Map<string, JobLogEntry[]>, raw: string): void {
   const [job, step, ...rest] = raw.split("\t");
   if (rest.length === 0 || job.trim() === "" || ROLL_UP_JOB.test(job.trim())) return;
   byJob.set(job.trim(), [...(byJob.get(job.trim()) ?? []), { step, line: rest.join("\t").replace(LOG_TIMESTAMP, "") }]);
@@ -424,7 +388,7 @@ function sourceFileOn(line: string): string | undefined {
  * @param input.failures the failing jobs, as `jobFailuresOf` reads them
  * @param input.changed the files the pull request changes, `null` when the list is not whole
  */
-export function ownershipOfFailure({ failures, changed }: { failures: readonly JobFailure[]; changed: readonly string[] | null; }): Ownership {
+export function ownershipOfFailure({ failures, changed }: OwnershipInput): Ownership {
   if (failures.length === 0) return { kind: "unknown", why: "the log names no failing job but the roll-up" };
   if (changed === null) return { kind: "unknown", why: "the pull request's changed files could not be listed whole" };
   const unnamed = failures.find((failure) => failure.file === null);
@@ -454,13 +418,13 @@ function changedFilesOf(pr: any): string[] | null {
  * @param options.facts what the queue recorded about the ejection
  * @param options.decision the gate's answer for the ejection, with the install line when the failure was a network error in an install step
  * @param options.outcome the outcome being built
- * @param options.ctx the tick's context
+ * @param options.context the tick's context
  */
-function noteNetwork({ number, facts, decision, outcome, ctx }: NetworkNote): void {
+function noteNetwork({ number, facts, decision, outcome, context }: NetworkNote): void {
   if (decision.network === undefined) return;
   const at = Date.parse(facts.removedAt ?? "");
   outcome.networkNotRequeued.push({ number, at: Number.isFinite(at) ? at : null, line: decision.network, why: decision.why });
-  ctx.log(`ejected-network-not-requeued: #${number} stays the owner's although its install failed on the network (${decision.network}) -- ${decision.why}.\n`);
+  context.log(`ejected-network-not-requeued: #${number} stays the owner's although its install failed on the network (${decision.network}) -- ${decision.why}.\n`);
 }
 
 /**
@@ -468,19 +432,19 @@ function noteNetwork({ number, facts, decision, outcome, ctx }: NetworkNote): vo
  * @param number the pull request's number
  * @param facts what the queue recorded about the ejection
  * @param options what the tick holds for the record
- * @param options.ctx the tick's context
+ * @param options.context the tick's context
  * @param options.outcome the outcome being built
  * @param options.why why the gate did not re-queue it
  */
-function noteStranded(number: number, facts: EjectionFacts, { ctx, outcome, why }: { ctx: RequeueContext; outcome: RequeueOutcome; why: string; }): void {
+function noteStranded(number: number, facts: EjectionFacts, { context, outcome, why }: StrandedNote): void {
   const removed = Date.parse(facts.removedAt ?? "");
-  if (!Number.isFinite(removed) || ctx.now - removed < UNQUEUED_MINUTES * MS_PER_MINUTE) return;
+  if (!Number.isFinite(removed) || context.now - removed < UNQUEUED_MINUTES * MS_PER_MINUTE) return;
   outcome.stranded.push(number);
   const marker = `${STRANDED_MARKER} ${facts.removedAt}`;
-  const pr = ctx.prs.find((candidate) => Number(candidate?.number) === number);
+  const pr = context.prs.find((candidate) => Number(candidate?.number) === number);
   if ((pr?.comments ?? []).some((comment: any) => String(comment?.body ?? "").includes(marker))) return;
-  const posted = attempt(() => ctx.portFor(ctx.scope).postDecision({ tracker: TRACKER, scope: ctx.scope, id: number }, { role: "work-gate", runId: `tick-${ctx.now}`, kind: "pr-ejected-unqueued", text:
+  const posted = attempt(() => context.portFor(context.scope).postDecision({ tracker: TRACKER, scope: context.scope, id: number }, { role: "work-gate", runId: `tick-${context.now}`, kind: "pr-ejected-unqueued", text:
       `**work-gate, pr-ejected-unqueued:** the merge queue ejected this pull request for \`failed_checks\` at ${facts.removedAt}, the failure was not its own, and it is still out of the queue ${UNQUEUED_MINUTES} minutes `
       + `later. The gate did not re-queue it: ${why}. Re-arm it (\`gh pr merge ${number} --auto --merge\`) once the failure is cleared. Counted in \`approved-unqueued\`.\n\n<!-- ${marker} -->` }));
-  if (!posted.ok) ctx.log(`pr-ejected-requeued: could not record #${number}'s stranding (${String((posted.error as Error).message ?? posted.error).split("\n")[0].slice(0, 120)}); the next tick retries.\n`);
+  if (!posted.ok) context.log(`pr-ejected-requeued: could not record #${number}'s stranding (${String((posted.error as Error).message ?? posted.error).split("\n", 1)[0].slice(0, 120)}); the next tick retries.\n`);
 }

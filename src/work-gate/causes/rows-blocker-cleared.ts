@@ -6,6 +6,12 @@ import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vo
 import { defaultRun } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
 import { HOUR_MS, MAX_ROW_ORDERS_PER_TICK, NOT_PICKABLE, PARKED_LABEL, PROMOTION_ASK_WINDOW_MS, declaredBlockers, labelsOf } from "../vocabulary.ts";
+import type { GhRun } from "../index.types.ts";
+import type {
+  AskOrderInput, AskWindow, AskableClearingInput, ClearedDecision, Closings, ClearingDecisionInput, NewestClosing,
+  PromotionOrderInput, PromotionPromptInput, RecentlyClosedRows, RefusedReadInput, StaleClearingInput, StaleClearingResult, UnclaimedAskOptions, UnclaimedClearing, UnclaimedOrder,
+} from "../rows-blocker-cleared.types.ts";
+import type { ClaimMoves } from "../claim-stall-tick.ts";
 
 /**
  * Whether a CLAIMED row is waiting on something, for the two readers that screen one (`blockerClearedOrders` and
@@ -26,16 +32,6 @@ export function holderWaitingOn(row: any, today: string, nowMs: number) {
   return Boolean(fleetWaitingOn(row, today, nowMs)) || labels.includes(CHAIRMAN_LABEL) || labels.includes(PARKED_LABEL);
 }
 
-/**
- * THE THREE REASONS A `blocker-cleared` ORDER IS DROPPED (#3451), a CLOSED set: a fourth is a new decision, not a spelling, and `work-gate-stale-blocker-cleared.test.ts` fails on one.
- */
-export type BlockerClearedDropReason = "claimed-after-clearing" | "own-pull-request" | "moved-since-clearing";
-
-/**
- * `at` is the time that decided it: the claim's, the pull request's open or merge, or the holder's newest move
- */
-export type BlockerClearedDrop = { causeKey: string, reason: BlockerClearedDropReason, at: number };
-
 export const BLOCKER_CLEARED_DROP_REASONS = Object.freeze(["claimed-after-clearing", "own-pull-request", "moved-since-clearing"]);
 
 const isoOf = (ms: number): string => new Date(ms).toISOString();
@@ -50,10 +46,7 @@ const isoOf = (ms: number): string => new Date(ms).toISOString();
  * @param input.claimFacts the claim-stall tick's read of the row, or `null` when it was refused
  * @param input.nowMs the clock, in epoch milliseconds
  */
-export function staleClearing({ row, cleared, causeKey, closings, claimFacts, nowMs }: {
-        row: any; cleared: number[]; causeKey: string; closings: Closings | null; nowMs: number;
-        claimFacts?: import("../../work-gate/claim-stall-tick.ts").ClaimFactsOfTick | null;
-    }): { drop: BlockerClearedDrop | null; log: string[]; } {
+export function staleClearing({ row, cleared, causeKey, closings, claimFacts, nowMs }: StaleClearingInput): StaleClearingResult {
   if (claimFacts === undefined) return { drop: null, log: [] };
   const refused = refusedRead({ row, cleared, closings, claimFacts });
   if (refused !== null || closings === null || claimFacts === null) {
@@ -62,8 +55,8 @@ export function staleClearing({ row, cleared, causeKey, closings, claimFacts, no
   return decideClearingDrop({ row, cleared, causeKey, closings, claimFacts, nowMs });
 }
 
-function decideClearingDrop({ row, cleared, causeKey, closings, claimFacts, nowMs }: { row: Parameters<typeof staleClearing>[0]["row"]; cleared: number[]; causeKey: string; closings: Closings; claimFacts: import("../../work-gate/claim-stall-tick.ts").ClaimFactsOfTick; nowMs: number; }): { drop: BlockerClearedDrop | null; log: string[]; } {
-  const moves = (claimFacts.moves.get(Number(row.number)) as import("../../work-gate/claim-stall-tick.ts").ClaimMoves);
+function decideClearingDrop({ row, cleared, causeKey, closings, claimFacts, nowMs }: ClearingDecisionInput): StaleClearingResult {
+  const moves = (claimFacts.moves.get(Number(row.number)) as ClaimMoves);
   const { at: clearedAtMs, boundedBy } = newestClosing(cleared, closings);
   const closed = boundedBy === null ? `blockers closed ${isoOf(clearedAtMs)}`
     : `#${boundedBy.blocker} is absent from the closing list and closed no later than ${isoOf(boundedBy.at)}, the oldest listed updatedAt`;
@@ -82,7 +75,7 @@ function decideClearingDrop({ row, cleared, causeKey, closings, claimFacts, nowM
  * @param cleared the numbers of the row's declared blockers
  * @param closings when each listed blocker closed, with the listing's bound
  */
-function newestClosing(cleared: number[], closings: Closings): { at: number; boundedBy: { blocker: number; at: number; } | null; } {
+function newestClosing(cleared: number[], closings: Closings): NewestClosing {
   const listed = cleared.filter((n) => closings.has(n)).map((n) => (closings.get(n) as number));
   const absent = cleared.find((n) => !closings.has(n));
   const bound = closings.closedNoLaterThan;
@@ -101,7 +94,7 @@ function newestClosing(cleared: number[], closings: Closings): { at: number; bou
  * @param input.closings when each blocker closed, or `null` when the read was refused
  * @param input.claimFacts the claim-stall tick's read, or `null` when it read no claim
  */
-function refusedRead({ row, cleared, closings, claimFacts }: { row: any; cleared: number[]; closings: Closings | null; claimFacts: import("../../work-gate/claim-stall-tick.ts").ClaimFactsOfTick | null; }): string | null {
+function refusedRead({ row, cleared, closings, claimFacts }: RefusedReadInput): string | null {
   if (claimFacts === null) return "the claim-stall tick read no claim";
   if (closings === null) return "the closing times were not read";
   if (closings.size === 0) return "the closing list was empty, so no bound exists for any blocker";
@@ -121,7 +114,7 @@ function refusedRead({ row, cleared, closings, claimFacts }: { row: any; cleared
  * @param clearedAtMs when the last blocker closed, in epoch milliseconds
  * @param nowMs the clock, in epoch milliseconds
  */
-function whyNotNeeded(moves: import("../../work-gate/claim-stall-tick.ts").ClaimMoves, clearedAtMs: number, nowMs: number): { reason: BlockerClearedDropReason; at: number; } | null {
+function whyNotNeeded(moves: ClaimMoves, clearedAtMs: number, nowMs: number): ClearedDecision | null {
   if (moves.claimedAt >= clearedAtMs) return { reason: "claimed-after-clearing", at: moves.claimedAt };
   const opened = moves.openPrs.filter((pr) => holdersOf(labelsOf(pr)).length === 0).map((pr) => Date.parse(String(pr.createdAt)));
   const acts = [...opened.map((at) => (Number.isFinite(at) ? at : nowMs)), ...(moves.mergedAt === null ? [] : [moves.mergedAt])];
@@ -179,11 +172,6 @@ const RECENTLY_CLOSED_LIMIT = 100;
 const HEAD_SHA = /^[0-9a-f]{7,40}$/;
 
 /**
- * When each listed row closed. `closedNoLaterThan` is set only by `readRecentlyClosed` and only when its list is PROVEN ordered by `updatedAt`: every row ABSENT from the map then closed no later than it (#3706). A plain `Map` -- a test's, an old caller's -- carries none, and an absent blocker is then a read that was not made.
- */
-export type Closings = Map<number, number> & { closedNoLaterThan?: number };
-
-/**
  * When each row of the listing closed, or `null` when the read is refused.
  *
  * THE LISTING IS THE 100 MOST RECENTLY UPDATED CLOSED ROWS, NOT THE 100 MOST RECENTLY CLOSED. It reads the connection ordered by update time, newest first, and not `gh issue list`,
@@ -201,7 +189,7 @@ export type Closings = Map<number, number> & { closedNoLaterThan?: number };
  * exact stranding #2139 was written to end.
  * @param run the runner for the `gh` reads, `defaultRun` unless a test passes one
  */
-export function readRecentlyClosed(run: (args: string[]) => string = defaultRun): Closings | null {
+export function readRecentlyClosed(run: GhRun = defaultRun): Closings | null {
   try {
     return closingsOf(rows().recentlyClosedRowsOf({ limit: RECENTLY_CLOSED_LIMIT, run }));
   } catch {
@@ -209,15 +197,13 @@ export function readRecentlyClosed(run: (args: string[]) => string = defaultRun)
   }
 }
 
-type RecentlyClosedRows = ReturnType<ReturnType<typeof rows>["recentlyClosedRowsOf"]>;
-
 function closingsOf(parsed: RecentlyClosedRows): Closings | null {
   if (parsed === null) return null;
   const closings: Closings = new Map();
-  parsed.forEach((closedRow) => {
+  for (const closedRow of parsed) {
     const at = Date.parse(String(closedRow?.closedAt));
     if (Number.isFinite(at)) closings.set(Number(closedRow.number), at);
-  });
+  }
   const bound = oldestUpdatedWhenOrdered(parsed);
   if (bound !== undefined) closings.closedNoLaterThan = bound;
   return closings;
@@ -232,7 +218,7 @@ function closingsOf(parsed: RecentlyClosedRows): Closings | null {
 function oldestUpdatedWhenOrdered(listed: any[]): number | undefined {
   const updated = listed.map((r) => Date.parse(r?.updatedAt));
   const ordered = updated.length > 0 && updated.every((at, i) => Number.isFinite(at) && (i === 0 || updated[i - 1] >= at));
-  return ordered ? updated[updated.length - 1] : undefined;
+  return ordered ? updated.at(-1) : undefined;
 }
 
 /**
@@ -291,10 +277,8 @@ function oldestUpdatedWhenOrdered(listed: any[]): number | undefined {
  * @param options.now the clock, in epoch milliseconds
  * @param options.head the `origin/main` commit the gate read this tick, or `null`
  */
-export function unclaimedBlockerClearedOrders(rows: any[], today: string = todayIso(), { closings = null, now = Date.now(), head = null }: { closings?: Map<number, number> | null; now?: number; head?: string | null; } = {}): {
-    session: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-}[] {
+// eslint-disable-next-line unicorn/prefer-options-parameter -- the packaging tests call this with `today` in the second place, and that folder is being rewritten by another person, so the signature stays as it is.
+export function unclaimedBlockerClearedOrders(rows: any[], today: string = todayIso(), { closings = null, now = Date.now(), head = null }: UnclaimedAskOptions = {}): UnclaimedOrder[] {
   const orders: ReturnType<typeof promotionOrder>[] = [];
   for (const { row, cleared } of unclaimedClearings(rows, today, now)) {
     orders.push(...askOrderFor({ row, cleared, closings, now, head }));
@@ -303,7 +287,7 @@ export function unclaimedBlockerClearedOrders(rows: any[], today: string = today
   return orders;
 }
 
-function askOrderFor({ row, cleared, closings, now, head }: { row: ClearingRow; cleared: number[]; closings: Map<number, number> | null; now: number; head: string | null; }): ReturnType<typeof promotionOrder>[] {
+function askOrderFor({ row, cleared, closings, now, head }: AskOrderInput): ReturnType<typeof promotionOrder>[] {
   const window = clearingAskWindow(cleared, now, closings);
   return window ? [promotionOrder({ row, cleared, suffix: window.suffix, head })] : [];
 }
@@ -316,7 +300,7 @@ function askOrderFor({ row, cleared, closings, now, head }: { row: ClearingRow; 
  * @param nowMs the clock, in epoch milliseconds
  * @param closings when each blocker closed, or `null` when the read was refused or not asked
  */
-export function clearingAskWindow(cleared: number[], nowMs: number, closings: Map<number, number> | null): { suffix: string; } | null {
+export function clearingAskWindow(cleared: number[], nowMs: number, closings: Map<number, number> | null): AskWindow | null {
   return closings ? promotionAskWindow(nowMs - clearedAt(cleared, closings)) : { suffix: "" };
 }
 
@@ -327,7 +311,7 @@ export function clearingAskWindow(cleared: number[], nowMs: number, closings: Ma
  * @returns `suffix` is `""` for the first ask, else `@<hours>h`, and it is
  *          part of the causeKey so each window is a NEW question to `wake`'s ledger
  */
-export function promotionAskWindow(age: number): { suffix: string; } | null {
+export function promotionAskWindow(age: number): AskWindow | null {
   const at = Math.max(0, age);
   const tail = Math.floor(at / PROMOTION_ASK_PERIOD_MS) * PROMOTION_ASK_PERIOD_MS;
   const start = Math.max(tail, ...PROMOTION_ASK_OFFSETS_MS.filter((o) => o <= at));
@@ -359,19 +343,19 @@ function clearedAt(cleared: number[], closings: Map<number, number>) {
  * @param today today's date, as `YYYY-MM-DD`
  * @param nowMs the clock, in epoch milliseconds
  */
-export function unclaimedClearings(rows: any[], today: string = todayIso(), nowMs: number = Date.now()): { row: any; cleared: number[]; }[] {
+export function unclaimedClearings(rows: any[] = [], today: string = todayIso(), nowMs: number = Date.now()): UnclaimedClearing[] {
   const found = [];
-  for (const row of rows ?? []) {
+  for (const row of rows) {
     const cleared = declaredBlockers(row);
     if (cleared !== null && isAskableClearing({ row, today, nowMs })) found.push({ row, cleared });
   }
   return found;
 }
 
-function isAskableClearing({ row, today, nowMs }: { row: ClearingRow; today: string; nowMs: number; }): boolean {
+function isAskableClearing({ row, today, nowMs }: AskableClearingInput): boolean {
   const labels = labelsOf(row);
-  if (labels.includes(CLAIM_LABEL) || labels.includes(READY_LABEL)) return false;
-  if (labels.includes(CHAIRMAN_LABEL) || labels.includes(PARKED_LABEL)) return false;
+  const excludingLabels = [CLAIM_LABEL, READY_LABEL, CHAIRMAN_LABEL, PARKED_LABEL];
+  if (excludingLabels.some((label) => labels.includes(label))) return false;
   return !waitingOn(row, today, nowMs);
 }
 
@@ -395,7 +379,7 @@ function isAskableClearing({ row, today, nowMs }: { row: ClearingRow; today: str
  * @param [options.suffix] which re-ask this is -- `""` for the first, `@6h` for the one due six hours on
  * @param [options.head] the `origin/main` commit the gate read; a `Head: <sha>` line when it is a hex sha, no line otherwise (#1129)
  */
-function promotionOrder({ row, cleared, suffix = "", head = null }: { row: ClearingRow; cleared: number[]; suffix?: string; head?: string | null; }) {
+function promotionOrder({ row, cleared, suffix = "", head = null }: PromotionOrderInput) {
   const key = cleared.join(".");
   return {
     session: "product-manager",
@@ -407,7 +391,7 @@ function promotionOrder({ row, cleared, suffix = "", head = null }: { row: Clear
   };
 }
 
-function promotionPrompt({ row, cleared, head }: { row: ClearingRow; cleared: number[]; head: string | null; }): string {
+function promotionPrompt({ row, cleared, head }: PromotionPromptInput): string {
   return `${subjectMention(row)}${row.title ? ` (${row.title})` : ""} IS UNCLAIMED AND NO LONGER BLOCKED. `
     + `Every row it declared a dependency on is now closed: ${cleared.map((n) => `#${n}`).join(", ")}.\n`
     + UNCLAIMED_ASK_NOTHING_ELSE_SAYS

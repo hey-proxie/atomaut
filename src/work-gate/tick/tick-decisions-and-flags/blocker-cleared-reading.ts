@@ -4,7 +4,8 @@
 import { CLAIM_LABEL } from "../../../claims/claim-labels.ts";
 import { todayIso, ANSWER_PREFIX } from "../../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../../review/review-attribution.ts";
-import { type BlockerClearedDrop, clearingAskWindow, holderWaitingOn, staleClearing } from "../../causes/rows-blocker-cleared.ts";
+import { clearingAskWindow, holderWaitingOn, staleClearing } from "../../causes/rows-blocker-cleared.ts";
+import type { BlockerClearedDrop } from "../../rows-blocker-cleared.types.ts";
 import { rowsWithOpenPr } from "../../../work-gate.ts";
 import { MAX_ROW_ORDERS_PER_TICK, declaredBlockers, labelsOf, sessionOf } from "../../vocabulary.ts";
 
