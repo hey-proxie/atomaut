@@ -17,29 +17,40 @@ import { sharedFailuresNow } from "../work-gate/causes/org-health-github-inciden
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import type { FakeGhSeed, Job, PullRequestRef, SeededRow, WakeOrder } from "./work-gate-shared-failure.types.ts";
 
 afterEach(() => forgetActivation());
-
-/** A row as a test writes it: the fields that decide the hold, the rest are the world's defaults. */
-type SeededRow = { number: number; state: "OPEN" | "CLOSED"; createdAt: string; closedAt?: string; body: string; labels: string[] };
 
 const NOW = Date.parse("2026-10-11T17:00:00Z");
 const MINUTE = 60_000;
 const at = (msAgo: number): string => new Date(NOW - msAgo).toISOString();
 
+/** The byte-order mark that opens a runner log. */
+const BYTE_ORDER_MARK = "\u{FEFF}";
+/** The thin space that pnpm prints around its WARN label. */
+const THIN_SPACE = "\u{2009}";
+/** The escape character that opens an ANSI colour or style sequence. */
+const ESCAPE_CHARACTER = "\u{1B}";
+/** The heavy multiplication sign that pnpm prints before its problem count. */
+const HEAVY_MULTIPLICATION_X = "\u{2716}";
+/** The ballot X that a test runner prints beside a failing test. */
+const BALLOT_X = "\u{2717}";
+/** The em dash that a script's error text uses. */
+const EM_DASH = "\u{2014}";
+
 const CHECKS_FLEET_WATCH = [
-  "\ufeff2026-10-11T13:10:15.4768302Z Current runner version: '2.337.0'",
+  `${BYTE_ORDER_MARK}2026-10-11T13:10:15.4768302Z Current runner version: '2.337.0'`,
   "2026-10-11T13:10:15.4793734Z ##[group]Runner Image Provisioner",
-  "2026-10-11T13:10:30.5992054Z \u2009WARN\u2009 Failed to create bin at /home/runner/work/control/control/core/node_modules/.pnpm/@a11ign+judge@0.5.1_@a11ign+scorer@packages+scorer_@anthropic-ai+sdk@0.131.0/node_modules/@a11ign/judge/node_modules/.bin/a11ign-scorer-fetch-encoder. ENOENT: no such file or directory, open '/home/runner/work/control/control/core/node_modules/.pnpm/@a11ign+judge@0.5.1_@a11ign+scorer@packages+scorer_@anthropic-ai+sdk@0.131.0/node_modules/@a11ign/scorer/dist/fetch-encoder.mjs'",
-  "2026-10-11T13:10:30.6823504Z \u2009WARN\u2009 Failed to create bin at /home/runner/work/control/control/core/packages/cli/node_modules/.bin/a11ign-scorer-fetch-encoder. ENOENT: no such file or directory, open '/home/runner/work/control/control/core/packages/scorer/dist/fetch-encoder.mjs'",
-  "2026-10-11T13:10:52.1506209Z \u2716 930 problems (0 errors, 930 warnings)",
-  "2026-10-11T13:11:34.6805921Z  \u001b[1m\u001b[31m\u2717\u001b[39m\u001b[22m \u001b[90mpackages/control/src/\u001b[39m\u001b[36mfleet-watch.test.ts\u001b[39m \u001b[90m(72)\u001b[39m",
-  "2026-10-11T13:11:34.6808118Z   \u001b[31m\u2717\u001b[39m postUseOnce: a tick that lands WHILE the first is posting posts nothing (the day is reserved before the post, #53 review)\u001b[90m (39ms)\u001b[39m",
+  `2026-10-11T13:10:30.5992054Z ${THIN_SPACE}WARN${THIN_SPACE} Failed to create bin at /home/runner/work/control/control/core/node_modules/.pnpm/@a11ign+judge@0.5.1_@a11ign+scorer@packages+scorer_@anthropic-ai+sdk@0.131.0/node_modules/@a11ign/judge/node_modules/.bin/a11ign-scorer-fetch-encoder. ENOENT: no such file or directory, open '/home/runner/work/control/control/core/node_modules/.pnpm/@a11ign+judge@0.5.1_@a11ign+scorer@packages+scorer_@anthropic-ai+sdk@0.131.0/node_modules/@a11ign/scorer/dist/fetch-encoder.mjs'`,
+  `2026-10-11T13:10:30.6823504Z ${THIN_SPACE}WARN${THIN_SPACE} Failed to create bin at /home/runner/work/control/control/core/packages/cli/node_modules/.bin/a11ign-scorer-fetch-encoder. ENOENT: no such file or directory, open '/home/runner/work/control/control/core/packages/scorer/dist/fetch-encoder.mjs'`,
+  `2026-10-11T13:10:52.1506209Z ${HEAVY_MULTIPLICATION_X} 930 problems (0 errors, 930 warnings)`,
+  `2026-10-11T13:11:34.6805921Z  ${ESCAPE_CHARACTER}[1m${ESCAPE_CHARACTER}[31m${BALLOT_X}${ESCAPE_CHARACTER}[39m${ESCAPE_CHARACTER}[22m ${ESCAPE_CHARACTER}[90mpackages/control/src/${ESCAPE_CHARACTER}[39m${ESCAPE_CHARACTER}[36mfleet-watch.test.ts${ESCAPE_CHARACTER}[39m ${ESCAPE_CHARACTER}[90m(72)${ESCAPE_CHARACTER}[39m`,
+  `2026-10-11T13:11:34.6808118Z   ${ESCAPE_CHARACTER}[31m${BALLOT_X}${ESCAPE_CHARACTER}[39m postUseOnce: a tick that lands WHILE the first is posting posts nothing (the day is reserved before the post, #53 review)${ESCAPE_CHARACTER}[90m (39ms)${ESCAPE_CHARACTER}[39m`,
   "2026-10-11T13:13:30.8687351Z ",
-  "2026-10-11T13:13:30.8687830Z \u001b[1mSummary of all failing tests:\u001b[22m",
+  `2026-10-11T13:13:30.8687830Z ${ESCAPE_CHARACTER}[1mSummary of all failing tests:${ESCAPE_CHARACTER}[22m`,
   "2026-10-11T13:13:30.8688101Z ",
-  "2026-10-11T13:13:30.8690463Z \u001b[41m\u001b[37m\u001b[1m FAIL \u001b[22m\u001b[39m\u001b[49m \u001b[90mpackages/control/src/\u001b[39m\u001b[36mfleet-watch.test.ts\u001b[39m \u001b[2m>\u001b[22m postUseOnce: a tick that lands WHILE the first is posting posts nothing (the day is reserved before the post, #53 review)",
-  "2026-10-11T13:13:30.8692300Z \u001b[31m\u001b[1mAssertionError\u001b[22m\u001b[39m\u001b[31m: the racing tick found the day reserved",
+  `2026-10-11T13:13:30.8690463Z ${ESCAPE_CHARACTER}[41m${ESCAPE_CHARACTER}[37m${ESCAPE_CHARACTER}[1m FAIL ${ESCAPE_CHARACTER}[22m${ESCAPE_CHARACTER}[39m${ESCAPE_CHARACTER}[49m ${ESCAPE_CHARACTER}[90mpackages/control/src/${ESCAPE_CHARACTER}[39m${ESCAPE_CHARACTER}[36mfleet-watch.test.ts${ESCAPE_CHARACTER}[39m ${ESCAPE_CHARACTER}[2m>${ESCAPE_CHARACTER}[22m postUseOnce: a tick that lands WHILE the first is posting posts nothing (the day is reserved before the post, #53 review)`,
+  `2026-10-11T13:13:30.8692300Z ${ESCAPE_CHARACTER}[31m${ESCAPE_CHARACTER}[1mAssertionError${ESCAPE_CHARACTER}[22m${ESCAPE_CHARACTER}[39m${ESCAPE_CHARACTER}[31m: the racing tick found the day reserved`,
   "2026-10-11T13:13:30.8693049Z + actual - expected",
   "2026-10-11T13:13:30.8693316Z ",
   "2026-10-11T13:13:30.8693478Z + 'posted'",
@@ -49,20 +60,20 @@ const CHECKS_FLEET_WATCH = [
   "2026-10-11T13:13:31.0013304Z ##[error]Process completed with exit code 1.",
 ] as string[];
 const CHECKS_FLEET_CONVERGE = [
-  "\ufeff2026-10-11T13:59:02.1396018Z Current runner version: '2.337.0'",
+  `${BYTE_ORDER_MARK}2026-10-11T13:59:02.1396018Z Current runner version: '2.337.0'`,
   "2026-10-11T13:59:02.1415783Z ##[group]Runner Image Provisioner",
-  "2026-10-11T13:59:15.8842757Z \u2009WARN\u2009 Failed to create bin at /home/runner/work/control/control/core/node_modules/.pnpm/@a11ign+judge@0.5.1_@a11ign+scorer@packages+scorer_@anthropic-ai+sdk@0.131.0/node_modules/@a11ign/judge/node_modules/.bin/a11ign-scorer-fetch-encoder. ENOENT: no such file or directory, open '/home/runner/work/control/control/core/node_modules/.pnpm/@a11ign+judge@0.5.1_@a11ign+scorer@packages+scorer_@anthropic-ai+sdk@0.131.0/node_modules/@a11ign/scorer/dist/fetch-encoder.mjs'",
-  "2026-10-11T13:59:15.9387711Z \u2009WARN\u2009 Failed to create bin at /home/runner/work/control/control/core/packages/cli/node_modules/.bin/a11ign-scorer-fetch-encoder. ENOENT: no such file or directory, open '/home/runner/work/control/control/core/packages/scorer/dist/fetch-encoder.mjs'",
-  "2026-10-11T13:59:34.5068974Z \u2716 912 problems (0 errors, 912 warnings)",
-  "2026-10-11T14:00:33.7865291Z  \u001b[1m\u001b[31m\u2717\u001b[39m\u001b[22m \u001b[90mpackages/control/src/fleet-layer/\u001b[39m\u001b[36mentry-points.test.ts\u001b[39m \u001b[90m(7)\u001b[39m",
-  "2026-10-11T14:00:33.7867641Z   \u001b[31m\u2717\u001b[39m #1086 RATCHET: the plain-form population may shrink and may not grow\u001b[90m (335ms)\u001b[39m",
+  `2026-10-11T13:59:15.8842757Z ${THIN_SPACE}WARN${THIN_SPACE} Failed to create bin at /home/runner/work/control/control/core/node_modules/.pnpm/@a11ign+judge@0.5.1_@a11ign+scorer@packages+scorer_@anthropic-ai+sdk@0.131.0/node_modules/@a11ign/judge/node_modules/.bin/a11ign-scorer-fetch-encoder. ENOENT: no such file or directory, open '/home/runner/work/control/control/core/node_modules/.pnpm/@a11ign+judge@0.5.1_@a11ign+scorer@packages+scorer_@anthropic-ai+sdk@0.131.0/node_modules/@a11ign/scorer/dist/fetch-encoder.mjs'`,
+  `2026-10-11T13:59:15.9387711Z ${THIN_SPACE}WARN${THIN_SPACE} Failed to create bin at /home/runner/work/control/control/core/packages/cli/node_modules/.bin/a11ign-scorer-fetch-encoder. ENOENT: no such file or directory, open '/home/runner/work/control/control/core/packages/scorer/dist/fetch-encoder.mjs'`,
+  `2026-10-11T13:59:34.5068974Z ${HEAVY_MULTIPLICATION_X} 912 problems (0 errors, 912 warnings)`,
+  `2026-10-11T14:00:33.7865291Z  ${ESCAPE_CHARACTER}[1m${ESCAPE_CHARACTER}[31m${BALLOT_X}${ESCAPE_CHARACTER}[39m${ESCAPE_CHARACTER}[22m ${ESCAPE_CHARACTER}[90mpackages/control/src/fleet-layer/${ESCAPE_CHARACTER}[39m${ESCAPE_CHARACTER}[36mentry-points.test.ts${ESCAPE_CHARACTER}[39m ${ESCAPE_CHARACTER}[90m(7)${ESCAPE_CHARACTER}[39m`,
+  `2026-10-11T14:00:33.7867641Z   ${ESCAPE_CHARACTER}[31m${BALLOT_X}${ESCAPE_CHARACTER}[39m #1086 RATCHET: the plain-form population may shrink and may not grow${ESCAPE_CHARACTER}[90m (335ms)${ESCAPE_CHARACTER}[39m`,
   "2026-10-11T14:01:36.5293813Z ",
-  "2026-10-11T14:01:36.5294261Z \u001b[1mSummary of all failing tests:\u001b[22m",
+  `2026-10-11T14:01:36.5294261Z ${ESCAPE_CHARACTER}[1mSummary of all failing tests:${ESCAPE_CHARACTER}[22m`,
   "2026-10-11T14:01:36.5294853Z ",
-  "2026-10-11T14:01:36.5314447Z \u001b[41m\u001b[37m\u001b[1m FAIL \u001b[22m\u001b[39m\u001b[49m \u001b[90mpackages/control/src/fleet-layer/\u001b[39m\u001b[36mentry-points.test.ts\u001b[39m \u001b[2m>\u001b[22m #1086 RATCHET: the plain-form population may shrink and may not grow",
-  "2026-10-11T14:01:36.5324128Z \u001b[31m\u001b[1mAssertionError\u001b[22m\u001b[39m\u001b[31m: these declare an entry guard in the symlink-blind form and are not in the baseline:",
+  `2026-10-11T14:01:36.5314447Z ${ESCAPE_CHARACTER}[41m${ESCAPE_CHARACTER}[37m${ESCAPE_CHARACTER}[1m FAIL ${ESCAPE_CHARACTER}[22m${ESCAPE_CHARACTER}[39m${ESCAPE_CHARACTER}[49m ${ESCAPE_CHARACTER}[90mpackages/control/src/fleet-layer/${ESCAPE_CHARACTER}[39m${ESCAPE_CHARACTER}[36mentry-points.test.ts${ESCAPE_CHARACTER}[39m ${ESCAPE_CHARACTER}[2m>${ESCAPE_CHARACTER}[22m #1086 RATCHET: the plain-form population may shrink and may not grow`,
+  `2026-10-11T14:01:36.5324128Z ${ESCAPE_CHARACTER}[31m${ESCAPE_CHARACTER}[1mAssertionError${ESCAPE_CHARACTER}[22m${ESCAPE_CHARACTER}[39m${ESCAPE_CHARACTER}[31m: these declare an entry guard in the symlink-blind form and are not in the baseline:`,
   "2026-10-11T14:01:36.5324868Z   packages/control/src/fleet-converge.ts",
-  "2026-10-11T14:01:36.5326760Z Use import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : \"\").href \u2014 reaching a file through a symlink (npm's .bin, npx's tmpdir staging, or macOS's /tmp -> /private/tmp) otherwise skips main() and exits 0, with no error and no output.",
+  `2026-10-11T14:01:36.5326760Z Use import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : \"\").href ${EM_DASH} reaching a file through a symlink (npm's .bin, npx's tmpdir staging, or macOS's /tmp -> /private/tmp) otherwise skips main() and exits 0, with no error and no output.`,
   "2026-10-11T14:01:36.5328106Z + actual - expected",
   "2026-10-11T14:01:36.5328309Z ",
   "2026-10-11T14:01:36.5328415Z + [",
@@ -71,13 +82,13 @@ const CHECKS_FLEET_CONVERGE = [
   "2026-10-11T14:01:36.6243561Z ##[error]Process completed with exit code 1.",
 ] as string[];
 const GATE = [
-  "\ufeff2026-10-11T13:13:37.5241927Z Current runner version: '2.337.0'",
+  `${BYTE_ORDER_MARK}2026-10-11T13:13:37.5241927Z Current runner version: '2.337.0'`,
   "2026-10-11T13:13:37.5262319Z ##[group]Runner Image Provisioner",
-  "2026-10-11T13:13:37.6738267Z \u001b[36;1m  if [ \"$result\" != \"success\" ]; then\u001b[0m",
-  "2026-10-11T13:13:37.6739472Z \u001b[36;1m    echo \"::error::a job reported '$result', not success\"\u001b[0m",
-  "2026-10-11T13:13:37.6740658Z \u001b[36;1m    exit 1\u001b[0m",
-  "2026-10-11T13:13:37.6741386Z \u001b[36;1m  fi\u001b[0m",
-  "2026-10-11T13:13:37.6742065Z \u001b[36;1mdone\u001b[0m",
+  `2026-10-11T13:13:37.6738267Z ${ESCAPE_CHARACTER}[36;1m  if [ \"$result\" != \"success\" ]; then${ESCAPE_CHARACTER}[0m`,
+  `2026-10-11T13:13:37.6739472Z ${ESCAPE_CHARACTER}[36;1m    echo \"::error::a job reported '$result', not success\"${ESCAPE_CHARACTER}[0m`,
+  `2026-10-11T13:13:37.6740658Z ${ESCAPE_CHARACTER}[36;1m    exit 1${ESCAPE_CHARACTER}[0m`,
+  `2026-10-11T13:13:37.6741386Z ${ESCAPE_CHARACTER}[36;1m  fi${ESCAPE_CHARACTER}[0m`,
+  `2026-10-11T13:13:37.6742065Z ${ESCAPE_CHARACTER}[36;1mdone${ESCAPE_CHARACTER}[0m`,
   "2026-10-11T13:13:38.1357591Z shell: /usr/bin/bash -e {0}",
   "2026-10-11T13:13:38.1358369Z env:",
   "2026-10-11T13:13:38.1358837Z   CORE_REF: b6d3cbd7616dd68d52726a5c63201f453d0ead62",
@@ -87,29 +98,29 @@ const GATE = [
   "2026-10-11T13:13:38.1697278Z Cleaning up orphan processes",
 ] as string[];
 
-type Job = { failed: string; log: string };
 const checksJob = (failed: string, ...lines: string[]): Job => ({ failed, log: lines.join("\n") });
 const RSTEST = 'Run pnpm exec rstest run --config scripts/rstest/rstest.config.ts --include "packages/control/**/*.test.ts"';
 /** A roll-up job is no cause under any job name: it is recognised by the step it fails and the line its script prints. */
 const ROLL_UP = "Every job ran, and ran clean";
 
-const jobUrl = (repo: string, job: number) => `https://github.com/${repo}/actions/runs/${job + 1000}/job/${job}`;
-const failing = (repo: string, name: string, job: number) => ({ name, conclusion: "FAILURE", status: "COMPLETED", detailsUrl: jobUrl(repo, job), completedAt: at(30 * MINUTE) });
+const jobUrl = (job: number) => `https://github.com/a11ign/control/actions/runs/${job + 1000}/job/${job}`;
+const failing = (name: string, job: number) => ({ name, conclusion: "FAILURE", status: "COMPLETED", detailsUrl: jobUrl(job), completedAt: at(30 * MINUTE) });
 /**
  * An open PR as the gate's `prs` carry it: `repoKey` names a repository that is not the primary's.
- * @param repoKey the PR's repository key, such as `control`
  * @param number the pull request's number
  * @param checks the failing check runs on its roll-up
  */
-const pr = (repoKey: string, number: number, checks: ReturnType<typeof failing>[]) =>
-  ({ repoKey, number, repo: `a11ign/${repoKey}`, statusCheckRollup: checks });
-const order = (repoKey: string, number: number, session: string) =>
-  ({ cause: "pr-checks-failing", subject: `pr-${repoKey}#${number}`, session, discriminator: "red", prompt: "A CHECK IS RED." });
+const pr = (number: number, checks: ReturnType<typeof failing>[]) =>
+  ({ repoKey: "control", number, repo: "a11ign/control", statusCheckRollup: checks });
+const order = (number: number, session: string) =>
+  ({ cause: "pr-checks-failing", subject: `pr-control#${number}`, session, discriminator: "red", prompt: "A CHECK IS RED." });
 
 const tick = (orders: object[], prs: object[], gh: ReturnType<typeof fakeGh>) => {
-  gh.seedFiles(prs as { repo: string; number: number }[]);
-  return sharedFailuresNow(orders, prs, { run: gh.run, nowMs: NOW }) as { subject: string; prompt: string; session: string }[];
+  gh.seedFiles(prs as PullRequestRef[]);
+  return sharedFailuresNow(orders, prs, { run: gh.run, nowMs: NOW }) as WakeOrder[];
 };
+/** The `run` a caller is handed: the fake code host acts on its own state, so no run is ever made. */
+const run = (): string => { throw new Error("the fake code host acts on its own state: no run is made"); };
 /**
  * The fake code host in place, its world holding: the jobs by id (the first failed step and the log), the files each pull request changes (`changed`, a `README.md` for one a test names nothing for), and the
  * incident rows. `run` is the `run` the caller is handed, which the fake code host never calls. What the gate wrote is the world's: rows filed, labels created, rows on the board.
@@ -118,7 +129,7 @@ const tick = (orders: object[], prs: object[], gh: ReturnType<typeof fakeGh>) =>
  * @param given.changed the files each pull request changes, by pull request number
  * @param given.rows the incident rows already on the host
  */
-function fakeGh({ jobs = {}, changed = {}, rows = [] }: { jobs?: Record<number, Job>; changed?: Record<number, string[]>; rows?: SeededRow[] } = {}) {
+function fakeGh({ jobs = {}, changed = {}, rows = [] }: FakeGhSeed = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.now = () => NOW;
@@ -126,24 +137,23 @@ function fakeGh({ jobs = {}, changed = {}, rows = [] }: { jobs?: Record<number, 
   for (const row of rows) world.rows.set(row.number, fakeRow(world, row.number, { ...row, closedAt: row.closedAt ?? null }));
   for (const [id, job] of Object.entries(jobs)) world.tail.classes.jobs.set(id, { failedStep: job.failed, log: job.log });
   substituteCodeHost(host);
-  const run = (): string => { throw new Error("the fake code host acts on its own state: no run is made"); };
-  const seedFiles = (prs: { repo: string; number: number }[]) => {
+  const seedFiles = (prs: PullRequestRef[]) => {
     for (const { repo, number } of prs) if (!world.tail.classes.pullFiles.has(`${repo}#${number}`)) world.tail.classes.pullFiles.set(`${repo}#${number}`, changed[number] ?? ["README.md"]);
   };
   const seeded = rows.length;
-  const writes = (): string[] => [...[...world.rows.values()].slice(seeded).map((row) => `filed #${row.number}`), ...world.labelsCreated.map((label) => `label ${label}`),
-    ...[...world.rows.values()].filter((row) => row.onBoard).map((row) => `boarded #${row.number}`)];
+  const writes = (): string[] => [...world.rows.values().drop(seeded).map((row) => `filed #${row.number}`), ...world.labelsCreated.map((label) => `label ${label}`),
+    ...world.rows.values().filter((row) => row.onBoard).map((row) => `boarded #${row.number}`)];
   return { run, world, seedFiles, writes, seededRows: seeded };
 }
-const subjects = (orders: { subject: string }[]) => orders.map((o) => o.subject);
+const subjects = (orders: WakeOrder[]) => orders.map((o) => o.subject);
 const filed = (g: ReturnType<typeof fakeGh>) => g.writes().filter((w) => w.startsWith("filed ")).length;
 
 /** control#53 and control#58 exactly as the gate saw them: a `checks` job with its own failing test, and the `gate` roll-up. */
 const control = () => ({
   jobs: { 1: checksJob(RSTEST, ...CHECKS_FLEET_WATCH), 2: checksJob(RSTEST, ...CHECKS_FLEET_CONVERGE), 3: checksJob(ROLL_UP, ...GATE), 4: checksJob(ROLL_UP, ...GATE) },
-  prs: [pr("control", 53, [failing("a11ign/control", "checks", 1), failing("a11ign/control", "gate", 3)]),
-    pr("control", 58, [failing("a11ign/control", "checks", 2), failing("a11ign/control", "gate", 4)])],
-  orders: [order("control", 53, "worker-5016"), order("control", 58, "worker-5023")],
+  prs: [pr(53, [failing("checks", 1), failing("gate", 3)]),
+    pr(58, [failing("checks", 2), failing("gate", 4)])],
+  orders: [order(53, "worker-5016"), order(58, "worker-5023")],
 });
 
 test("#5098 THE REAL LOGS: control#53 and control#58 fail different tests of their own, so neither is held and no incident is filed", () => {
@@ -156,29 +166,31 @@ test("#5098 THE REAL LOGS: control#53 and control#58 fail different tests of the
 
 test("#5098 THE ROLL-UP: PRs whose only common line is the `gate` job's are not grouped, even when its log is the only one read", () => {
   const { jobs, orders } = control();
-  const prs = [pr("control", 53, [failing("a11ign/control", "gate", 3)]), pr("control", 58, [failing("a11ign/control", "gate", 4)])];
+  const prs = [pr(53, [failing("gate", 3)]), pr(58, [failing("gate", 4)])];
   const gh = fakeGh({ jobs });
   assert.deepEqual(subjects(tick(orders, prs, gh)), ["pr-control#53", "pr-control#58"]);
   assert.equal(filed(gh), 0);
-  const renamed = [pr("control", 53, [failing("a11ign/control", "ci-ok", 3)]), pr("control", 58, [failing("a11ign/control", "ci-ok", 4)])];
-  assert.deepEqual(subjects(tick(orders, renamed, fakeGh({ jobs }))), ["pr-control#53", "pr-control#58"]);
+  const renamed = [pr(53, [failing("ci-ok", 3)]), pr(58, [failing("ci-ok", 4)])];
+  const renamedGh = fakeGh({ jobs });
+  assert.deepEqual(subjects(tick(orders, renamed, renamedGh)), ["pr-control#53", "pr-control#58"]);
 });
 
 test("#5098 A WARNING IS NOT THE FAILURE: two PRs whose logs share only a package manager's `WARN` line are not grouped", () => {
-  const warn = "2026-10-11T13:10:30.5992054Z \u{2009}WARN\u{2009} Failed to create bin at /home/runner/work/control/control/core/node_modules/.bin/a11ign. ENOENT: no such file or directory";
+  const warn = `2026-10-11T13:10:30.5992054Z ${THIN_SPACE}WARN${THIN_SPACE} Failed to create bin at /home/runner/work/control/control/core/node_modules/.bin/a11ign. ENOENT: no such file or directory`;
   const exit = "2026-10-11T13:13:31.0013304Z ##[error]Process completed with exit code 1.";
   const jobs = { 1: checksJob(RSTEST, warn, exit), 2: checksJob(RSTEST, warn, exit) };
-  const prs = [pr("control", 53, [failing("a11ign/control", "checks", 1)]), pr("control", 58, [failing("a11ign/control", "checks", 2)])];
+  const prs = [pr(53, [failing("checks", 1)]), pr(58, [failing("checks", 2)])];
+  const { orders } = control();
   const gh = fakeGh({ jobs });
-  assert.deepEqual(subjects(tick(control().orders, prs, gh)), ["pr-control#53", "pr-control#58"]);
+  assert.deepEqual(subjects(tick(orders, prs, gh)), ["pr-control#53", "pr-control#58"]);
   assert.equal(filed(gh), 0);
 });
 
 /** A failure is the PR's own when the PR changes the source the failing test covers, as `shared.ts` for `shared.test.ts`. */
 const SAME_TEST = "2026-10-11T13:13:30.8690463Z  FAIL  packages/control/src/shared.test.ts > the registry answers";
 const SAME_FILES = { jobs: { 1: checksJob(RSTEST, SAME_TEST), 2: checksJob(RSTEST, SAME_TEST) } };
-const bothRed = [pr("control", 61, [failing("a11ign/control", "checks", 1)]), pr("control", 62, [failing("a11ign/control", "checks", 2)])];
-const bothOrders = [order("control", 61, "worker-61"), order("control", 62, "worker-62")];
+const bothRed = [pr(61, [failing("checks", 1)]), pr(62, [failing("checks", 2)])];
+const bothOrders = [order(61, "worker-61"), order(62, "worker-62")];
 
 test("#5098 OUTSIDE THE DIFF: two PRs failing the SAME test in a file neither changes ARE grouped, and a failure in a file a PR changes never is", () => {
   const outside = fakeGh({ ...SAME_FILES, changed: { 61: ["docs/a.md"], 62: ["docs/b.md"] } });
@@ -217,9 +229,9 @@ test("#5098 CLOSING THE INCIDENT RELEASES THE HOLDS AT ONCE, and the signature i
   const stale = fakeGh({ ...SETUP, rows: [{ number: 900, state: "CLOSED", createdAt: at(40 * 60 * MINUTE), closedAt: at(25 * 60 * MINUTE), body, labels: ["ci-shared-failure"] }] });
   assert.deepEqual(tick(bothOrders, bothRed, stale), []);
   assert.equal(filed(stale), 1);
-  const third = [...bothRed, pr("control", 63, [failing("a11ign/control", "checks", 3)])];
+  const third = [...bothRed, pr(63, [failing("checks", 3)])];
   const joined = fakeGh({ jobs: { ...SETUP.jobs, 3: SETUP.jobs[1] }, rows: [{ number: 900, state: "CLOSED", createdAt: at(40 * MINUTE), closedAt: at(1 * MINUTE), body, labels: ["ci-shared-failure"] }] });
-  assert.deepEqual(tick([...bothOrders, order("control", 63, "worker-63")], third, joined), []);
+  assert.deepEqual(tick([...bothOrders, order(63, "worker-63")], third, joined), []);
   assert.equal(filed(joined), 1);
 });
 
@@ -241,6 +253,6 @@ test("#5098 A HOLD WITH NO ROW BEHIND IT IS NOT A HOLD: when the incident row ca
   const gh = fakeGh(SETUP);
   gh.world.failures.set("fileSharedFailureRow", new Error("rate limited"));
   gh.seedFiles(bothRed);
-  const out = sharedFailuresNow(bothOrders, bothRed, { run: gh.run, nowMs: NOW }) as { subject: string }[];
+  const out = sharedFailuresNow(bothOrders, bothRed, { run: gh.run, nowMs: NOW }) as WakeOrder[];
   assert.deepEqual(subjects(out), ["pr-control#61", "pr-control#62"]);
 });
