@@ -21,7 +21,7 @@ const run: RowsRun = (args) => rows().runnerWith({})(args);
 /** Where the sweep says what it did and what it could not: the process's own stdout and stderr, and a test's lines. */
 export type SweepSay = { out: (line: string) => void; err: (line: string) => void };
 
-function main() {
+export function main() {
   refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/trunk/trunk-sweep.ts" });
 
   const repo = process.env.GITHUB_REPOSITORY;

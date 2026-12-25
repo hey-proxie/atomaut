@@ -7,20 +7,22 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { main } from "./route-accuracy.ts";
 
 /**
  * The CLI, run as a process by absolute path, because the suite runs from the project's root and not from this package.
  */
 const CLI = fileURLToPath(new URL("./route-accuracy.ts", import.meta.url));
 
-test("the CLI with no provider decisions says so, and a log it cannot read is not that", () => {
+test("the CLI with no provider decisions says so, and a log it cannot read is not that", async () => {
   const dir = tmpDirForFile("route-accuracy-");
   const empty = join(dir, "empty-decisions");
   writeFileSync(empty, "");
-  const ran = spawnSync(process.execPath, [CLI, `--log=${empty}`], { encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: "" } });
+  const ran = await inProcess(asProgram(pathToFileURL(CLI), [`--log=${empty}`], () => main()), { ATOMAUT_HOST: "" });
   assert.equal(ran.status, 0, ran.stderr);
   assert.equal(ran.stdout.trim(), "no provider decisions in the log");
   const unreadable = spawnSync(process.execPath, [CLI, `--log=${dir}`], { encoding: "utf8" });

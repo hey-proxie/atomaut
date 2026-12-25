@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+const { main } = await import("./worker-stop-hook.ts");
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "worker-stop-hook-project-"));
 test.after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -22,11 +23,11 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-test("the program itself, run as the hook is: stop_hook_active ends in exit 0 and says nothing, and a payload that is not JSON exits 0 and says why", () => {
+test("the program itself, run as the hook is: stop_hook_active ends in exit 0 and says nothing, and a payload that is not JSON exits 0 and says why", async () => {
   const program = fileURLToPath(new URL("./worker-stop-hook.ts", import.meta.url));
   const run = (input: string) => spawnSync(process.execPath, [program], { input, encoding: "utf8", env: { PATH: process.env.PATH ?? "", ATOMAUT_HOST: HOST_FILE } });
-  const continuing = run(JSON.stringify({ stop_hook_active: true }));
-  assert.deepEqual([continuing.status, continuing.stderr], [0, ""]);
+  const continuing = await main(JSON.stringify({ stop_hook_active: true }), [], { env: { PATH: process.env.PATH ?? "", ATOMAUT_HOST: HOST_FILE } });
+  assert.deepEqual([continuing.code, continuing.say], [0, []]);
   const garbled = run("not json");
   assert.equal(garbled.status, 0);
   assert.match(garbled.stderr, /ALLOWED/);

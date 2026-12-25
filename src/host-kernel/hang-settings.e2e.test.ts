@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
-import { HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, hangConfFindings } from "../host-kernel.ts";
+import { HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, hangConfFindings, main } from "../host-kernel.ts";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import { cleanHost } from "./fake-host.test.support.ts";
 
-function assertHangConfRefused(entry: string, other: string) {
-  const run = spawnSync(process.execPath, [entry, "--hang-conf", other], { encoding: "utf8", timeout: 60_000 });
+/** `--hang-conf` beside `other` ends 1, prints nothing and says to run it alone. */
+async function assertHangConfRefused(other: string) {
+  const entry = new URL("../host-kernel.ts", import.meta.url);
+  const run = await inProcess(asProgram(entry, ["--hang-conf", other], () => main()));
   assert.equal(run.status, 1, other);
   assert.equal(run.stdout, "", other);
   assert.match(run.stderr, /run it alone/, other);
@@ -34,10 +37,9 @@ describe("the hang settings file: its text, and the drift from it", () => {
     assert.equal(HANG_CONF.endsWith("\n"), true);
   });
 
-  test("`--hang-conf` beside another flag is refused, not silently preferred: --reboot and --read-back do not run, and nothing is printed", () => {
-    const entry = fileURLToPath(new URL("../host-kernel.ts", import.meta.url));
+  test("`--hang-conf` beside another flag is refused, not silently preferred: --reboot and --read-back do not run, and nothing is printed", async () => {
     for (const other of ["--reboot", "--read-back"]) {
-      assertHangConfRefused(entry, other);
+      await assertHangConfRefused(other);
     }
   });
 

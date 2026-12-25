@@ -84,7 +84,7 @@ const OTHER_COMMANDS = "(other commands)";
 
 type Query = { from: number; to: number; root: string; sessions: string; };
 
-function main() {
+export function main() {
   refuseUnknownFlags(["--from", "--to", "--root", "--sessions", "--by-command"], { entry: import.meta.url, command: "node src/trace/growth.ts" });
   const query = parseArgs(process.argv.slice(2));
   const { requests, transcripts } = readGrowth(query);

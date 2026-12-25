@@ -2,16 +2,17 @@
 // no-token: gh -- drives `deliver`, `escalateStuck` and the tick through an injected `run` and a PATH stub for `herdr`; PATH holds nothing else, so the tick's default GitHub reader cannot be reached (and its absence is what the escalation assertions read)
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COMPACT_THRESHOLD_TOKENS } from "../wake/fyi-delivery-and-limits.ts";
-import { limitResetAt, sessionAllowance, unavailableReason, LIMIT_UNREADABLE_HOLD_MS } from "../wake/exit-and-limits.ts";
+import { MAX_DELIVERIES, COMPACT_THRESHOLD_TOKENS } from "../wake/fyi-delivery-and-limits.ts";
+import { unavailableReason, limitResetAt, sessionAllowance, LIMIT_UNREADABLE_HOLD_MS } from "../wake/exit-and-limits.ts";
 import { deliver as settlingDeliver } from "../wake/fyi-queue.ts";
+import { deliveryCounts } from "../wake/seat-reset.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { deliverHandoffs as settlingDeliverHandoffs } from "../wake/session-endings.ts";
 import { escalateStuck } from "../wake/merge-queue-wait.ts";
 import { poolEngineerReason } from "../wake/ci-class-and-spares.ts";
-import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 
@@ -298,3 +299,64 @@ test("a stuck cause addressed to the POOL is not asked about", () => {
   assert.deepEqual(pooled, [1433], "the pool cause escalates as it always did");
   assert.deepEqual(world.rows.get(1433)!.labels, ["answer:ceo"], "and the row carries the label");
 });
+
+
+/**
+ * Six ticks of the outage: the same cause offered, its counts re-read from the ledger each time. A standing seat is
+ * `/clear`ed and then waits five real seconds for it to settle, so the deliveries that SUCCEED go to a per-row
+ * instance (`worker-2500`), which is not cleared; the refused ones are refused before any of that.
+ * @param call the fields of one outage
+ * @param call.dir the scratch directory that holds the ledger
+ * @param call.home the home directory the transcripts are read from
+ * @param call.now the clock, in epoch milliseconds
+ * @param call.seat the session label the order is offered to, "worker-capture" when none is given
+ */
+function outage(call: { dir: string; home: string; now: number; seat?: string }) {
+  const ledger = join(call.dir, "wake-ledger");
+  const herdr = herdrRun({});
+  const seen = { sent: [] as string[], refused: [] as string[], stuck: [] as string[] };
+  for (let tick = 0; tick < MAX_DELIVERIES + 1; tick++) {
+    addOutcome(seen, offerOnce({ seat: call.seat ?? "worker-capture", home: call.home, now: call.now, ledger, run: herdr.run }));
+  }
+  return { ...seen, herdr, ledger: existsSync(ledger) ? readFileSync(ledger, "utf8") : "" };
+}
+
+function offerOnce({ seat, home, now, ledger, run }: { seat: string; home: string; now: number; ledger: string; run: (args: string[]) => string }) {
+  const unavailable = (label: string) => unavailableReason(label, { run, home, now });
+  return deliver({ orders: [orderTo(seat, `${seat}/verdict-not-convinced/pr-2253/a308b8b6`)], agents: [{ label: seat, status: "idle" }], roster: [], deps: {
+    run, unavailable, counts: deliveryCounts(ledger),
+    record: (key) => appendFileSync(ledger, `${now}\t${key}\n`) } });
+}
+
+function addOutcome(seen: { sent: string[]; refused: string[]; stuck: string[] }, out: { sent: string[]; refused: string[]; stuck: string[] }) {
+  seen.sent.push(...out.sent);
+  seen.refused.push(...out.refused);
+  seen.stuck.push(...out.stuck);
+}
+
+test("SIX DELIVERIES to a HEALTHY session reach the cap -- the control the outage run is read against", () => scratch((dir) => {
+  const home = homeWith(dir, [say({ role: "assistant", text: "Row claimed.", at: WRITTEN })]);
+  const ran = outage({ dir, home, now: WRITTEN + HOUR, seat: "worker-2500" });
+  assert.equal(ran.sent.length, MAX_DELIVERIES, "six went");
+  assert.equal(ran.ledger.trim().split("\n").length, MAX_DELIVERIES, "six were counted");
+  assert.equal(ran.stuck.length, 1, "and the seventh tripped the breaker");
+}));
+
+test("SIX DELIVERIES to a LIMITED session write no ledger line, trip nothing and send nothing, and each says why", () => scratch((dir) => {
+  const home = homeWith(dir, [say({ role: "assistant", text: SHORT, at: WRITTEN })]);
+  const ran = outage({ dir, home, now: WRITTEN + HOUR });
+  assert.equal(ran.ledger, "", "zero ledger entries");
+  assert.deepEqual(ran.stuck, [], "so the breaker cannot trip");
+  assert.deepEqual(ran.sent, []);
+  assert.equal(ran.herdr.prompts().length, 0, "and no prompt reached the pane -- not even a /clear");
+  assert.equal(ran.herdr.calls.filter((c) => c.includes("/clear")).length, 0);
+  assert.equal(ran.refused.length, MAX_DELIVERIES + 1, "one honest line per attempt");
+  assert.match(ran.refused[0], /^worker-capture\/verdict-not-convinced\/pr-2253\/a308b8b6: "worker-capture" is out of usage allowance until 2026-09-24T07:00:00.000Z \("You've hit your weekly limit · resets 8am \(Europe\/London\)"\) -- nothing sent and nothing counted as a delivery$/);
+}));
+
+test("the limited session is offered work again once its allowance is back", () => scratch((dir) => {
+  const home = homeWith(dir, [say({ role: "assistant", text: SHORT, at: WRITTEN })]);
+  const ran = outage({ dir, home, now: RESETS + 60_000, seat: "worker-2500" });
+  assert.equal(ran.sent.length, MAX_DELIVERIES, "a stale message does not hold the seat");
+}));
+

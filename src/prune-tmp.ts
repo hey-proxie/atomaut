@@ -29,7 +29,7 @@ export { agedPaths, doomedPaths, fixturePaths, sweepablePaths } from "./prune-tm
  * A test fixture is made by this repository's own tests, so nobody's current work lives in one, and an aged entry is cold by the same reading.
  * The timer runs it every minute at `Nice=19` with idle I/O, and the same gentle code clears the existing pile over its first runs, not a one-off script.
  */
-async function main() {
+export async function main() {
   refuseUnknownFlags(["--apply", "--tmp", "--fixtures-only", "--timer"],
     { entry: import.meta.url, command: "node packages/agent-org/src/prune-tmp.ts" });
   const dryRun = !process.argv.includes("--apply");

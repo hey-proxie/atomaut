@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { GATE_VALIDATORS_DIR } from "../gh/gh-conditional.ts";
+import { inProcess } from "../lib/in-process-command.test.support.ts";
+import { main } from "./gate-snapshot-read.ts";
 
 const READER = fileURLToPath(new URL("./gate-snapshot-read.ts", import.meta.url));
 const REPO = "a11ign/agent-org";
@@ -22,19 +24,19 @@ const gateState = () => {
   return state;
 };
 
-test("(f) the command runs with no gh call: a gh on PATH that records a call is never reached", () => {
+test("(f) the command runs with no gh call: a gh on PATH that records a call is never reached", async () => {
   const state = gateState();
   const bin = tmpDir("gate-snapshot-read-bin-");
   const calls = join(bin, "calls");
   writeFileSync(join(bin, "gh"), `#!/bin/sh\necho called >> "${calls}"\nexit 9\n`);
   chmodSync(join(bin, "gh"), 0o755);
-  const run = (args: string[]) => spawnSync(process.execPath, [READER, ...args], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, cwd: state });
+  const run = (args: string[]) => inProcess(() => main(args, { root: state }), { PATH: `${bin}:${process.env.PATH}` }, state);
 
-  const prs = run(["prs", "--repo", REPO, "--state", state]);
+  const prs = await run(["prs", "--repo", REPO, "--state", state]);
   assert.equal(prs.status, 0, prs.stderr);
   assert.match(prs.stdout, /ago, 2 item\(s\)/);
   assert.match(prs.stdout, /#1520 Manager reads/);
-  assert.equal(run(["rows", "--repo", REPO, "--state", state]).status, 0);
+  assert.equal((await run(["rows", "--repo", REPO, "--state", state])).status, 0);
   assert.equal(existsSync(calls), false, "the reader made no gh call");
 });
 

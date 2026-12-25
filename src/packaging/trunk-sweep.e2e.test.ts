@@ -1,9 +1,11 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { EXIT } from "../trunk/trunk-sweep.ts";
 import { forgetActivation } from "../plugins/active.ts";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { main } from "../trunk/trunk-sweep.ts";
 
 afterEach(() => forgetActivation());
 
@@ -19,11 +21,10 @@ function failureOf(run: () => void): { threw: boolean; status?: number; stderr?:
   }
 }
 
-test("trunk-sweep.ts refuses an unknown flag rather than silently ignoring it", () => {
-  const failure = failureOf(() => execFileSync("node", [SCRIPT, "--bogus"], { encoding: "utf8", stdio: "pipe" }));
-  assert.equal(failure.status, 2);
-  assert.match(String(failure.stderr), /unknown flag --bogus/);
-  assert.ok(failure.threw);
+test("trunk-sweep.ts refuses an unknown flag rather than silently ignoring it", async () => {
+  const run = await inProcess(asProgram(pathToFileURL(SCRIPT), ["--bogus"], () => main()));
+  assert.equal(run.status, 2);
+  assert.match(run.stderr, /unknown flag --bogus/);
 });
 
 test("trunk-sweep.ts refuses to run without GITHUB_REPOSITORY -- CANNOT ASK, never a guessed repo", () => {

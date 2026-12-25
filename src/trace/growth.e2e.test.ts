@@ -6,6 +6,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { main } from "./growth.ts";
 
 /** The fixtures' clock. */
 const T0 = Date.parse("2026-10-05T00:00:00Z");
@@ -63,11 +65,11 @@ const SHELL = lines([
   ...step(COMMANDS.length + 2, { id: "tail1", read: COMMANDS.length * 10 + 10 }),
 ]);
 
-test("the command refuses a flag it does not know and names --by-command as one it does", () => {
+test("the command refuses a flag it does not know and names --by-command as one it does", async () => {
   const root = mkdtempSync(join(tmpdir(), "growth-cli-"));
   try {
     writeShellTranscript(join(root, "p"));
-    assertFlagsGuarded(root);
+    await assertFlagsGuarded(root);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -78,15 +80,17 @@ function writeShellTranscript(project: string) {
   writeFileSync(join(project, "s.jsonl"), SHELL);
 }
 
-function assertFlagsGuarded(root: string) {
-  const run = (...flags: string[]) => spawnSync(process.execPath, [new URL("./growth.ts", import.meta.url).pathname, `--from=${stamp(0)}`, `--to=${stamp(100)}`, `--root=${root}`, ...flags], { encoding: "utf8" });
-  const split = run("--by-command");
+async function assertFlagsGuarded(root: string) {
+  const entry = new URL("./growth.ts", import.meta.url);
+  const argsOf = (flags: string[]) => [`--from=${stamp(0)}`, `--to=${stamp(100)}`, `--root=${root}`, ...flags];
+  const run = (...flags: string[]) => inProcess(asProgram(entry, argsOf(flags), () => main()));
+  const split = await run("--by-command");
   assert.equal(split.status, 0, split.stderr);
   assert.match(split.stdout, /\| git status \| 2 \|/);
   assert.match(split.stdout, /: EQUAL\./);
-  const typo = run("--by-comand");
+  const typo = spawnSync(process.execPath, [entry.pathname, ...argsOf(["--by-comand"])], { encoding: "utf8" });
   assert.notEqual(typo.status, 0);
   assert.match(typo.stderr, /--by-comand/);
   assert.match(typo.stderr, /--by-command/);
-  assert.doesNotMatch(run().stdout, /Bash by command/);
+  assert.doesNotMatch((await run()).stdout, /Bash by command/);
 }

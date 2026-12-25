@@ -5,13 +5,14 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { loadLabels, renderPrompt } from "./triage-sample.ts";
+import { inProcess } from "../lib/in-process-command.test.support.ts";
+import { loadLabels, main, renderPrompt } from "./triage-sample.ts";
 
 const SCRIPT = fileURLToPath(new URL("./triage-sample.ts", import.meta.url));
 const run = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8" });
 
-test("run as a program it prints the prompt and exits 0, and refuses with its usage and exit 1", () => {
-  const prompt = run("--prompt");
+test("run as a program it prints the prompt and exits 0, and refuses with its usage and exit 1", async () => {
+  const prompt = await inProcess(() => main(["--prompt"]));
   assert.deepEqual([prompt.status, prompt.stdout], [0, renderPrompt(loadLabels())], prompt.stderr);
   const refused = run("--score");
   assert.deepEqual([refused.status, refused.stdout], [1, ""]);

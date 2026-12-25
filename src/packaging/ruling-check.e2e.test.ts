@@ -12,7 +12,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,25 +20,26 @@ import { fileURLToPath } from "node:url";
 import { readRulings, main as recordMain, RULINGS_FILE } from "../decisions/ruling-record.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { inProcess } from "../lib/in-process-command.test.support.ts";
 
 afterEach(() => forgetActivation());
 
 const RECORD_CLI = fileURLToPath(new URL("../decisions/ruling-record.ts", import.meta.url));
 const PR_CHECK = "no-open-pr-label hold:ceo";
 
-function scratch<T>(fn: (dir: string) => T): T {
+async function scratch<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), "ruling-check-"));
   try {
-    return fn(dir);
+    return await fn(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-test("#2997 THE CLI: `--on 2988 --check ...` records; no check is refused with exit 1 and nothing written", () => scratch((home) => {
+test("#2997 THE CLI: `--on 2988 --check ...` records; no check is refused with exit 1 and nothing written", () => scratch(async (home) => {
   const env = { PATH: process.env.PATH ?? "", HOME: home, ATOMAUT_HOST: hostFileWithoutStateDir() };
   const state = join(home, ".cache", "atomaut");
-  const refused = spawnSync(process.execPath, [RECORD_CLI, "--session=ceo", "--on", "2988"], { encoding: "utf8", env });
+  const refused = await inProcess(() => recordMain(["--session=ceo", "--on", "2988"], { stateDir: state }));
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /name the state/);
   assert.equal(existsSync(join(state, RULINGS_FILE)), false);

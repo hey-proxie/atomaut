@@ -11,12 +11,15 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { HOST, CLI, fresh, fixture } from "./janitor-fixture.ts";
+import { pathToFileURL } from "node:url";
+import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { main } from "../../prune-tmp.ts";
 
-test("#3849: the CLI over a fixture root, dry by default and removing under --apply", () => {
+test("#3849: the CLI over a fixture root, dry by default and removing under --apply", async () => {
   const root = fresh("cli");
   const dir = fixture(root, "watch-cli-cli1", { hoursOld: 6 });
   const env = { ...process.env, ATOMAUT_HOST: HOST };
-  const listed = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--fixtures-only"], { encoding: "utf8", env });
+  const listed = await inProcess(asProgram(pathToFileURL(CLI), [`--tmp=${root}`, "--fixtures-only"], () => main()), { ATOMAUT_HOST: HOST });
   assert.equal(listed.status, 0, listed.stderr);
   assert.match(listed.stdout, /WOULD REMOVE 1 of 1/);
   assert.ok(existsSync(dir));

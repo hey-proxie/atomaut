@@ -40,6 +40,16 @@ const herdr = (present: string[] | null) => (present === null
     + `'${JSON.stringify({ result: { workspaces: present.map((label) => ({ label, agent_status: "idle" })) } })}'`
     + " ;;\n  *) : ;;\nesac\n");
 
+let droppedRun: { dead: ReturnType<typeof real>; ran: ReturnType<typeof tick> } | undefined;
+
+/** The one tick over an ended session's order that the herdr lists no more: two tests read it. */
+function droppedTick() {
+  if (droppedRun !== undefined) return droppedRun;
+  const dead = real("worker-12", "an order about a PR that merged");
+  droppedRun = { dead, ran: tick(["worker-11"], [dead]) };
+  return droppedRun;
+}
+
 /**
  * One real tick over `queued`, with `spare-cycles` recording `worker-12`'s teardown beside the ledger.
  * The tick runs as a process, because an injected seam is what a deleted call goes around.
@@ -110,8 +120,7 @@ function order({ session, text, ageHours = 7.1, extra = {} }: { session: string;
 }
 
 test("THE TICK drops an order to an ENDED session and says so -- the entry point, not the functions it calls", () => {
-  const dead = real("worker-12", "an order about a PR that merged");
-  const ran = tick(["worker-11"], [dead]);
+  const { ran } = droppedTick();
   assert.ok(ran.after.length > ran.before.length, "THE POSITIVE CONTROL: the queue GREW by a record (non-empty case)");
   assert.deepEqual(ran.waiting, [], "the order no longer waits");
   assert.match(ran.stderr, /DROPPED handoff\/worker-12\/[0-9a-f]{8}: "worker-12" has ENDED/);
@@ -139,7 +148,7 @@ test("A HERDR THAT DOES NOT ANSWER CLASSIFIES NOTHING: no order is dropped on a 
   assert.equal(ran.waiting.length, 1);
   assert.doesNotMatch(ran.stderr, /DROPPED|RE-ADDRESSED/);
   assert.equal(ran.status, 2);
-  assert.deepEqual(tick(["worker-11"], [dead]).waiting, []);
+  assert.deepEqual(droppedTick().ran.waiting, []);
 });
 
 test("no teardown record, no drop: the ended-session signal is the record and nothing else", () => {

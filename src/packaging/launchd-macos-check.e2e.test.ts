@@ -12,14 +12,16 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { NOT_A_RUNNER } from "../../.github/scripts/launchd-macos-check.ts";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { main } from "../../.github/scripts/launchd-macos-check.ts";
 
 /** Runs `fn` with an empty scratch folder, and removes the folder after. */
-function withScratch<T>(fn: (scratch: string) => T): T {
+async function withScratch<T>(fn: (scratch: string) => T | Promise<T>): Promise<T> {
   const scratch = mkdtempSync(join(tmpdir(), "launchd-macos-entry-"));
   try {
-    return fn(scratch);
+    return await fn(scratch);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -40,9 +42,9 @@ test("HEY-21: the script itself, run by plain node with no launchctl to find, fa
   assert.deepEqual(madeUnder(scratch), [], "no host file, home or copy was made");
 }));
 
-test("HEY-21: the script refuses to run outside a GitHub Actions job, so it cannot replace a person's own instance service", () => withScratch((scratch) => {
+test("HEY-21: the script refuses to run outside a GitHub Actions job, so it cannot replace a person's own instance service", () => withScratch(async (scratch) => {
   const script = fileURLToPath(new URL("../../.github/scripts/launchd-macos-check.ts", import.meta.url));
-  const result = spawnSync(process.execPath, [script], { encoding: "utf8", env: { ...withoutLaunchctl(scratch), GITHUB_ACTIONS: "false" } });
+  const result = await inProcess(asProgram(pathToFileURL(script), [], () => main()), { ...withoutLaunchctl(scratch), GITHUB_ACTIONS: "false" });
   assert.equal(result.status, 1, result.stderr);
   assert.equal(result.stdout.trim(), NOT_A_RUNNER);
   assert.match(NOT_A_RUNNER, /no registration was run$/);
