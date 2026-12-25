@@ -6,13 +6,13 @@
  * This file imports nothing from the tool but the modules in `src/dora/` and `release-behind-main.ts`, so `org-retro.ts` can import it and the test can run it with injected readers and no network.
  */
 import { UNKNOWN, NEVER_PUBLISHED, LOOKBACK_DAYS, MS_PER_DAY, MINUTES_PER_DAY } from "../dora/reading-rules.ts";
-import type { Repository, Release, MergedPr, Readers, PromotionRecords, DeclaredClones } from "../dora/reading-shapes.ts";
+import type { Repository, Release, MergedPr, Readers, PromotionRecords, DeclaredClones } from "../dora/index.types.ts";
 import { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS, attempt, timedOutCalls, withReadLimits } from "../dora/read-budget.ts";
 import { githubReaders } from "../dora/github-readers.ts";
 import { cloneReader, declaredClones } from "../dora/clone-ancestry.ts";
 import { ancestryOf, fixingReleases } from "../dora/ancestry-history.ts";
-import { publishesStraightToLatest, channelBlocks } from "../dora/promotion-waits.ts";
-import { utcDate, fixesOf, oldestCommit, regressionInScope, timeToRestore, changeFailure, leadTime, deploymentFrequency } from "../dora/metric-measures.ts";
+import { isPublishingStraightToLatest, channelBlocks } from "../dora/promotion-waits.ts";
+import { utcDate, fixesOf, oldestCommit, isRegressionInScope, timeToRestore, changeFailure, leadTime, deploymentFrequency } from "../dora/metric-measures.ts";
 import { frequencyText, leadText, duration, promotionText, qualifiedText, failureText, restoreText } from "../dora/reading-text.ts";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -22,10 +22,10 @@ export { UNKNOWN, NEVER_PUBLISHED, LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, FAILU
 export { READ_TIMEOUT_MS, REPOSITORY_BUDGET_MS } from "../dora/read-budget.ts";
 export { isNameReservation, commitFromAttestations, npmReleasesFrom, tagReleasesFrom, promotionRecordsFrom, githubReaders } from "../dora/github-readers.ts";
 export { waitOf, promotionTimeFrom } from "../dora/promotion-waits.ts";
-export type { Repository, Release, MergedPr, Regression, Readers, ReleaseWindow, PromotionRecords, Range, DeclaredClones } from "../dora/reading-shapes.ts";
-export type { Context } from "../dora/ancestry-history.ts";
-export type { Wait } from "../dora/promotion-waits.ts";
-export type { CommitReaders } from "../dora/github-readers.ts";
+export type { Repository, Release, MergedPr, Regression, Readers, ReleaseWindow, PromotionRecords, Range, DeclaredClones } from "../dora/index.types.ts";
+export type { Context } from "../dora/ancestry-history.types.ts";
+export type { Wait } from "../dora/promotion-waits.types.ts";
+export type { CommitReaders } from "../dora/github-readers.types.ts";
 
 /** The chairman's targets (#3911): a merge is on `next` in under 30 minutes, and a version is on `latest` in under 24 hours. */
 const NEXT_TARGET_MINUTES = 30;
@@ -201,7 +201,7 @@ function readScope({ repository, readers, windowStart, clone, sources }: { repos
   const { releases, merged } = sources;
   const releasable = merged === null ? null : merged.filter((pr) => (releases.length === 0 || Date.parse(pr.mergedAt) >= windowStart) && isReleasable(pr, repository));
   const regressions = attempt(() => readers.regressions(repository, { since: new Date(windowStart).toISOString() }));
-  const inScope = regressions === null ? null : regressions.filter((regression) => regressionInScope(regression, windowStart));
+  const inScope = regressions === null ? null : regressions.filter((regression) => isRegressionInScope(regression, windowStart));
   const ancestry = ancestryOf({ repository, readers, releases, clone, base: oldestCommit({ releasable: releasable ?? [], regressions: inScope ?? [] }) });
   return { noReleaseYet: releases.length === 0, releases, releasable, inScope, ancestry, context: { releases, windowStart, contains: ancestry.contains, inHistory: ancestry.inHistory } };
 }
@@ -266,7 +266,7 @@ function unknownRepository(repository: Repository, reason: string) {
  */
 function channelBlocksOf({ repository, readers, windowStart, versions, now }: { repository: Repository; readers: Readers; windowStart: number; versions: (Release & { at: number; })[]; now: number; }) {
   const tags = readDistTags({ repository, readers, versions });
-  const decided = tags === null || publishesStraightToLatest(tags);
+  const decided = tags === null || isPublishingStraightToLatest(tags);
   return channelBlocks({ repository, versions, tags, now, records: decided ? null : readPromotions({ repository, readers, windowStart, versions }) });
 }
 

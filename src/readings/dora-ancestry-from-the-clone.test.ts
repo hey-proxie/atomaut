@@ -2,7 +2,8 @@
 // no-token: gh -- `dora.ts` reaches `gh` and the npm registry only through the readers this file injects, and the clone is held in memory (a11ign/a11ign#4690)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { linearHistory, memoryClone, type MemoryCloneState } from "../dora/clone-git-memory.ts";
+import { linearHistory, memoryClone } from "../dora/clone-git-memory.ts";
+import type { MemoryCloneState } from "../dora/clone-git-memory.types.ts";
 import { readRepository, renderDora } from "./dora.ts";
 
 type Any = any;

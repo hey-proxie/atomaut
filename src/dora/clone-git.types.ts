@@ -15,3 +15,12 @@ export type CloneGit = Readonly<{
   /** One `git fetch --tags origin`. */
   fetchTags: () => void;
 }>;
+
+/** The clone under test, the same clone before any tag reached it, one with no `origin`, and one that can answer nothing. */
+export type World = { shas: string[]; clone: CloneGit; untagged: CloneGit; alone: CloneGit; broken: CloneGit };
+
+/** One case of the contract, run against a `World`. */
+export type CaseCheck = (world: World) => void;
+
+/** Makes a fresh `World` for a case. */
+export type WorldMaker = () => World;

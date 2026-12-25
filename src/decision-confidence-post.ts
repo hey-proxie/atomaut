@@ -6,7 +6,8 @@ import { createMessenger } from "./messaging/core.ts";
 import type { MessagingOff, MessagingOn } from "./messaging/config.ts";
 import { createLedger } from "./messaging/ledger/ledger.ts";
 import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
-import { confidenceReading, DEFAULT_WINDOW_MS, type ConfidenceReading } from "./decisions/provider-confidence.ts";
+import { confidenceReading, DEFAULT_WINDOW_MS } from "./decisions/provider-confidence.ts";
+import type { ConfidenceReading } from "./decisions/provider-confidence.types.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
 

@@ -8,39 +8,39 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { confidenceReading, formatConfidenceReading, MAX_WINDOW_MS, parseWindow, type ConfidenceReading } from "./provider-confidence.ts";
+import { confidenceReading, formatConfidenceReading, MAX_WINDOW_MS, parseWindow } from "./provider-confidence.ts";
+import type { AnswerLine, ConfidenceReading, ReadingWindow } from "./provider-confidence.types.ts";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-10-10T08:00:00Z");
 const DAY = 24 * HOUR;
 
-type Answer = Record<string, unknown>;
 /**
  * An answer the provider gave at or over the floor.
  * @param value the answer the provider gave
  * @param confidence the provider's confidence in it
  */
-const given = (value: string | number, confidence: number): Answer => ({ value, confidence, fellBack: false });
+const given = (value: string | number, confidence: number): AnswerLine => ({ value, confidence, fellBack: false });
 /**
  * An answer the provider gave and the floor replaced: it keeps `asked` and the confidence, which is how it is told from a refusal.
  * @param confidence the provider's confidence, which is under the floor
  * @param floor the floor that held the answer back
  */
-const underFloor = (confidence: number, floor = 0.7): Answer =>
+const underFloor = (confidence: number, floor = 0.7): AnswerLine =>
   ({ value: "no", confidence, fellBack: true, asked: "yes", reason: `yes at ${confidence}, under the floor ${floor}` });
 /**
  * An answer the provider never gave: a 422, a timeout or a refusal. No confidence, no `asked`.
  * @param reason why the provider gave no answer
  */
-const refused = (reason = "the API answered HTTP 422"): Answer => ({ value: "no", fellBack: true, reason });
-const decision = (use: string, answers: Record<string, Answer>, { at = NOW - HOUR, id = "row-1" } = {}) =>
-  ({ use, id, fields: ["title"], questions: Object.keys(answers), answers, via: "jev", fellBack: false, at });
-const readingOf = (lines: readonly unknown[], options: { windowMs?: number; declaredFloor?: number } = {}): ConfidenceReading =>
+const refused = (reason = "the API answered HTTP 422"): AnswerLine => ({ value: "no", fellBack: true, reason });
+const decision = (use: string, answers: Record<string, AnswerLine>, { at = NOW - HOUR } = {}) =>
+  ({ use, id: "row-1", fields: ["title"], questions: Object.keys(answers), answers, via: "jev", fellBack: false, at });
+const readingOf = (lines: readonly unknown[], options: ReadingWindow = {}): ConfidenceReading =>
   confidenceReading(lines, { now: NOW, windowMs: options.windowMs ?? DAY, declaredFloor: options.declaredFloor });
-const rowFor = (reading: ConfidenceReading, use: string, question: string) => {
-  const row = reading.rows.find((r) => r.use === use && r.question === question);
-  assert.ok(row, `no row for ${use}/${question}: ${JSON.stringify(reading.rows.map((r) => [r.use, r.question]))}`);
+const rowFor = (reading: ConfidenceReading, question: string) => {
+  const row = reading.rows.find((r) => r.use === "model-routing" && r.question === question);
+  assert.ok(row, `no row for model-routing/${question}: ${JSON.stringify(reading.rows.map((r) => [r.use, r.question]))}`);
   return row;
 };
 
@@ -63,7 +63,7 @@ test("the under-floor share counts answers the floor held back and NOT a 422, a 
     decision("model-routing", { score: refused("the request timed out") }),
     decision("model-routing", { score: given(4, 0.95) }),
   ]);
-  const row = rowFor(reading, "model-routing", "score");
+  const row = rowFor(reading, "score");
   assert.equal(row.asked, 4);
   assert.equal(row.underFloor, 1, "only the answer carrying a confidence and an `asked` fell for the floor");
   assert.equal(row.otherFallback, 2, "the 422 and the timeout are counted apart");
@@ -71,23 +71,26 @@ test("the under-floor share counts answers the floor held back and NOT a 422, a 
 });
 
 test("a question that only ever 422s has no confidence and no under-floor share, so it is not read as confident", () => {
-  const row = rowFor(readingOf([decision("model-routing", { score: refused() }), decision("model-routing", { score: refused() })]), "model-routing", "score");
+  const reading = readingOf([decision("model-routing", { score: refused() }), decision("model-routing", { score: refused() })]);
+  const row = rowFor(reading, "score");
   assert.deepEqual([row.asked, row.underFloor, row.otherFallback, row.answered], [2, 0, 2, 0]);
   assert.equal(row.meanConfidence, undefined);
   assert.equal(row.medianConfidence, undefined);
 });
 
 test("mean and median run over every answer that carried a confidence, the held-back ones included", () => {
-  const odd = rowFor(readingOf([
+  const oddReading = readingOf([
     decision("model-routing", { score: given(3, 0.9) }),
     decision("model-routing", { score: underFloor(0.5) }),
     decision("model-routing", { score: given(3, 1) }),
     decision("model-routing", { score: refused() }),
-  ]), "model-routing", "score");
+  ]);
+  const odd = rowFor(oddReading, "score");
   assert.equal(odd.answered, 3);
   assert.ok(Math.abs((odd.meanConfidence ?? NaN) - 0.8) < 1e-9, `mean ${odd.meanConfidence}`);
   assert.equal(odd.medianConfidence, 0.9, "the middle of 0.5, 0.9 and 1, which is not the mean");
-  const even = rowFor(readingOf([decision("model-routing", { score: given(3, 0.4) }), decision("model-routing", { score: given(3, 0.6) })]), "model-routing", "score");
+  const evenReading = readingOf([decision("model-routing", { score: given(3, 0.4) }), decision("model-routing", { score: given(3, 0.6) })]);
+  const even = rowFor(evenReading, "score");
   assert.ok(Math.abs((even.medianConfidence ?? NaN) - 0.5) < 1e-9, "an even count takes the middle two's mean");
 });
 
@@ -99,7 +102,7 @@ test("the window keeps `[now - windowMs, now]` and leaves out older lines and li
     decision("model-routing", { score: given(3, 0.9) }, { at: NOW + 1 }),
   ];
   assert.equal(readingOf(lines).decisions, 2, "the one on the start and the one at `now`");
-  assert.equal(rowFor(readingOf(lines), "model-routing", "score").asked, 2);
+  assert.equal(rowFor(readingOf(lines), "score").asked, 2);
   assert.equal(readingOf(lines, { windowMs: 1 }).decisions, 1, "a narrower window drops the one a day old");
 });
 
@@ -138,16 +141,18 @@ test("the floor beside a row is the latest one a held-back answer named, else th
     decision("model-routing", { score: underFloor(0.6, 0.7) }, { at: NOW - HOUR }),
     decision("model-routing", { score: underFloor(0.4, 0.8) }, { at: NOW - 3 * HOUR }),
   ], { declaredFloor: 0.7 });
-  assert.deepEqual(rowFor(reading, "model-routing", "score").floor, { value: 0.7, from: "lines" }, "the newest line's, not the last one read");
-  assert.deepEqual(rowFor(reading, "model-routing", "subsystems").floor, { value: 0.7, from: "declared" });
-  assert.equal(rowFor(readingOf([decision("model-routing", { covered: given("no", 1) })]), "model-routing", "covered").floor, undefined);
+  assert.deepEqual(rowFor(reading, "score").floor, { value: 0.7, from: "lines" }, "the newest line's, not the last one read");
+  assert.deepEqual(rowFor(reading, "subsystems").floor, { value: 0.7, from: "declared" });
+  const covered = readingOf([decision("model-routing", { covered: given("no", 1) })]);
+  assert.equal(rowFor(covered, "covered").floor, undefined);
 });
 
 test("the table has one row per question with the floor in it, and a share that is a percentage", () => {
-  const text = formatConfidenceReading(readingOf([
+  const tableReading = readingOf([
     decision("model-routing", { score: underFloor(0.61), subsystems: given("no", 0.9) }),
     decision("model-routing", { score: given(3, 0.9), subsystems: refused() }),
-  ]));
+  ]);
+  const text = formatConfidenceReading(tableReading);
   const score = text.split("\n").find((line) => /^model-routing\s+score\s/.test(line));
   const subsystems = text.split("\n").find((line) => /^model-routing\s+subsystems\s/.test(line));
   assert.match(score ?? "", /^model-routing\s+score\s+2\s+1\s+50%\s+0\s+2\s+0\.76\s+0\.76\s+0\.7$/);
@@ -170,22 +175,22 @@ test("a window past what a Date can start is refused, and the widest one that ca
 });
 
 test("a window that is not a positive number is a programming error, not an empty reading", () => {
-  for (const windowMs of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, MAX_WINDOW_MS + 1e3]) assert.throws(() => readingOf([], { windowMs }), RangeError);
+  for (const windowMs of [0, -1, NaN, Infinity, MAX_WINDOW_MS + 1e3]) assert.throws(() => readingOf([], { windowMs }), RangeError);
 });
 
 test("the CLI prints the reading of a log file, takes `--since 24h` as the row spells it, and refuses a window it cannot read", () => {
-  const dir = tmpDirForFile("provider-confidence-");
-  const log = join(dir, "decisions");
+  const directory = tmpDirForFile("provider-confidence-");
+  const log = join(directory, "decisions");
   const recent = decision("model-routing", { score: underFloor(0.61) }, { at: Date.now() - HOUR });
   const old = decision("model-routing", { score: given(3, 0.99) }, { at: Date.now() - 3 * DAY });
   writeFileSync(log, `${[recent, old].map((entry) => JSON.stringify(entry)).join("\n")}\n`);
-  const run = (...args: string[]) => spawnSync(process.execPath, [join(import.meta.dirname, "provider-confidence.ts"), ...args], { encoding: "utf8", env: { ...process.env, HOME: dir } });
+  const run = (...arguments_: string[]) => spawnSync(process.execPath, [join(import.meta.dirname, "provider-confidence.ts"), ...arguments_], { encoding: "utf8", env: { ...process.env, HOME: directory } });
   const day = run("--since", "24h", `--log=${log}`);
   assert.equal(day.status, 0, day.stderr);
   assert.match(day.stdout, /model-routing\s+score\s+1\s+1\s+100%/);
   const week = run("--since=7d", `--log=${log}`);
   assert.match(week.stdout, /model-routing\s+score\s+2\s+1\s+50%/);
-  assert.equal(run(`--log=${join(dir, "absent")}`).stdout.includes("no provider decisions in the window"), true, "an absent log is the provider never asked");
+  assert.equal(run(`--log=${join(directory, "absent")}`).stdout.includes("no provider decisions in the window"), true, "an absent log is the provider never asked");
   const bad = run("--since", "yesterday", `--log=${log}`);
   assert.equal(bad.status, 2);
   assert.match(bad.stderr, /CANNOT ASK: --since takes a number and m, h or d/);

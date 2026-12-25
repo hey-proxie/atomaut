@@ -1,11 +1,12 @@
 /**
  * Ancestry read from a repository's declared clone, with at most one fetch of its tags per run, and the declaration of where each repository is cloned.
  */
-import type { Repository, Range, DeclaredClones } from "./reading-shapes.ts";
+import type { DeclaredClones, Range } from "./index.types.ts";
 import { attempt } from "./read-budget.ts";
-import type { CloneGit } from "./clone-git.ts";
+import type { CloneGit } from "./clone-git.types.ts";
 import { cloneGitCli } from "./clone-git-cli.ts";
 import { readFileSync } from "node:fs";
+import type { CloneReaderOptions, CloneSourceCount, CloneRangeRequest, CloneTally, CommitPair, MissingCommitQuery, NamedClones, ParentInCloneQuery } from "./clone-ancestry.types.ts";
 
 const SHORT_SHA = 8;
 
@@ -17,11 +18,11 @@ const SHORT_SHA = 8;
  * @param options.repository the repository
  * @param options.clones where each repository is cloned
  */
-export function cloneReader({ repository, clones }: { repository: Repository; clones: DeclaredClones; }) {
+export function cloneReader({ repository, clones }: CloneReaderOptions) {
   const name = repository.repo.split("/").pop() ?? repository.repo;
   const { git, tally, tags } = cloneStateOf({ name, clones });
   return {
-    range: ({ base, head }: { base: string; head: string; }): Range | null => rangeOrRecord({ git, name, tally, tags, base, head }),
+    range: ({ base, head }: CommitPair): Range | null => rangeOrRecord({ git, name, tally, tags, base, head }),
     tagCommit: (tag: string): string | null => (git === null ? null : attempt(() => tags.commitOf(tag))),
     parentOf: (commit: string) => parentInClone({ git, commit }),
     fellBack: tally.fellBackTo,
@@ -36,14 +37,11 @@ export function cloneReader({ repository, clones }: { repository: Repository; cl
  * @param options.name the repository's name
  * @param options.clones where each repository is cloned, and how a clone is opened
  */
-function cloneStateOf({ name, clones }: { name: string; clones: DeclaredClones; }) {
+function cloneStateOf({ name, clones }: NamedClones) {
   const path = clones.clones[name] ?? null;
   const git = path === null ? null : (clones.open ?? cloneGitCli)(path);
   return { git, tally: cloneTallyOf(path === null ? (clones.unreadable ?? `no clone is declared for ${name}`) : null), tags: new CloneTags(git as CloneGit) };
 }
-
-/** How each range of one repository was answered: by the clone, by GitHub, and why the clone did not answer. */
-type CloneTally = { noteWhy: (reason: string) => void; countClone: () => void; fellBackTo: <T>(read: () => T) => T; describe: () => string; };
 
 /**
  * A tally of one repository's ranges, kept in its own state.
@@ -69,11 +67,11 @@ function cloneTallyOf(why: string | null): CloneTally {
  * @param options.base the older commit
  * @param options.head the newer commit
  */
-function rangeOrRecord({ git, name, tally, tags, base, head }: { git: CloneGit | null; name: string; tally: CloneTally; tags: CloneTags; base: string; head: string; }): Range | null {
+function rangeOrRecord({ git, name, tally, tags, base, head }: CloneRangeRequest): Range | null {
   try {
     return rangeInClone({ git, name, tally, tags, base, head });
-  } catch (err: any) {
-    tally.noteWhy(`the clone of ${name} could not be read (${String(err?.message ?? err).split("\n")[0]})`);
+  } catch (error: any) {
+    tally.noteWhy(`the clone of ${name} could not be read (${String(error?.message ?? error).split("\n", 1)[0]})`);
     return null;
   }
 }
@@ -88,7 +86,7 @@ function rangeOrRecord({ git, name, tally, tags, base, head }: { git: CloneGit |
  * @param options.base the older commit
  * @param options.head the newer commit
  */
-function rangeInClone({ git, name, tally, tags, base, head }: { git: CloneGit | null; name: string; tally: CloneTally; tags: CloneTags; base: string; head: string; }): Range | null {
+function rangeInClone({ git, name, tally, tags, base, head }: CloneRangeRequest): Range | null {
   if (git === null) return null;
   const absent = missingCommit({ git, tags, commits: [base, head] });
   if (absent !== null) {
@@ -107,7 +105,7 @@ function rangeInClone({ git, name, tally, tags, base, head }: { git: CloneGit | 
  * @param options.tags the clone's tags
  * @param options.commits the commits that must be held
  */
-function missingCommit({ git, tags, commits }: { git: CloneGit; tags: CloneTags; commits: string[]; }): string | null {
+function missingCommit({ git, tags, commits }: MissingCommitQuery): string | null {
   const missing = () => commits.find((commit) => !git.holds(commit)) ?? null;
   if (missing() === null) return null;
   tags.fetchOnce();
@@ -120,7 +118,7 @@ function missingCommit({ git, tags, commits }: { git: CloneGit; tags: CloneTags;
  * @param options.git the clone, `null` when none is declared
  * @param options.commit the commit whose parent is asked for
  */
-function parentInClone({ git, commit }: { git: CloneGit | null; commit: string; }): string | null {
+function parentInClone({ git, commit }: ParentInCloneQuery): string | null {
   if (git === null || !git.holds(commit)) return null;
   const parents = git.parentsOf(commit);
   return parents.length === 1 ? parents[0] : null;
@@ -133,7 +131,7 @@ function parentInClone({ git, commit }: { git: CloneGit | null; commit: string; 
  * @param tally.github the ranges GitHub answered
  * @param tally.why why the clone did not answer every range, or `null`
  */
-function describeCloneSource(tally: { clone: number; github: number; why: string | null; }): string {
+function describeCloneSource(tally: CloneSourceCount): string {
   if (tally.github === 0 && tally.clone > 0) return "clone";
   if (tally.github === 0) return "none read";
   return `github compare (${tally.why ?? "the clone was not asked"}${tally.clone > 0 ? `; the clone answered ${tally.clone} range${tally.clone === 1 ? "" : "s"}` : ""})`;
@@ -146,9 +144,9 @@ function describeCloneSource(tally: { clone: number; github: number; why: string
  * @param bounds.base the older commit
  * @param bounds.head the newer commit
  */
-function cloneRange(git: CloneGit, { base, head }: { base: string; head: string }): Range {
+function cloneRange(git: CloneGit, { base, head }: CommitPair): Range {
   const ahead = git.isAncestor(base, head);
-  const status = ahead ? (base === head ? "identical" : "ahead") : git.isAncestor(head, base) ? "behind" : "diverged";
+  const status = ahead ? (base === head ? "identical" : "ahead") : (git.isAncestor(head, base) ? "behind" : "diverged");
   return { status, commits: git.commitsBetween(base, head) };
 }
 
@@ -156,7 +154,7 @@ function cloneRange(git: CloneGit, { base, head }: { base: string; head: string 
  * What one repository's clone has been asked this run about its tags: whether they were fetched, why that fetch failed (named with the answer that needed it),
  * and the tags it lists once listed.
  */
-class CloneTags {
+export class CloneTags {
   private fetched = false;
   private failure = "";
   private listed: Map<string, string> | null = null;
@@ -202,8 +200,8 @@ function tagFetchFailure(clone: CloneGit): string {
   try {
     clone.fetchTags();
     return "";
-  } catch (err: any) {
-    return ` and the fetch of its tags failed (${String(err?.message ?? err).split("\n")[0]})`;
+  } catch (error: any) {
+    return ` and the fetch of its tags failed (${String(error?.message ?? error).split("\n", 1)[0]})`;
   }
 }
 
@@ -211,10 +209,10 @@ function tagFetchFailure(clone: CloneGit): string {
  * The host's declaration of where each repository is cloned: the `clones` map of the file `$ATOMAUT_HOST` names. Read HERE and not through `host-config.ts`, because that module
  * resolves the home checkout when it is LOADED and throws where nothing is declared, which would make this leaf unimportable by a test or a shell with no host. A declaration
  * that is unset or cannot be read is NAMED and reads as no clone: the `compare` read it falls back to is the answer the tool always gave.
- * @param env the environment to read `ATOMAUT_HOST` from, the process's by default
+ * @param environment the environment to read `ATOMAUT_HOST` from, the process's by default
  */
-export function declaredClones(env: Record<string, string | undefined> = process.env): DeclaredClones {
-  const path = env.ATOMAUT_HOST;
+export function declaredClones(environment: Record<string, string | undefined> = process.env): DeclaredClones {
+  const path = environment.ATOMAUT_HOST;
   return path === undefined || path === "" ? { clones: {}, unreadable: "no host declaration is set (ATOMAUT_HOST)" } : readDeclaredClones(path);
 }
 
@@ -226,7 +224,7 @@ function readDeclaredClones(path: string): DeclaredClones {
   try {
     const clones = JSON.parse(readFileSync(path, "utf8")).clones;
     return { clones: clones !== null && typeof clones === "object" ? clones : {} };
-  } catch (err: any) {
-    return { clones: {}, unreadable: `the host declaration could not be read (${String(err?.message ?? err).split("\n")[0]})` };
+  } catch (error: any) {
+    return { clones: {}, unreadable: `the host declaration could not be read (${String(error?.message ?? error).split("\n", 1)[0]})` };
   }
 }

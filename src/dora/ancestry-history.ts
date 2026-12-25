@@ -1,12 +1,9 @@
 /**
  * Which release contains a commit: one ordered history of a repository's releases, and the bisection that places a commit when that history cannot.
  */
-import type { Repository, Release, Regression, Readers } from "./reading-shapes.ts";
+import type { Release } from "./index.types.ts";
 import { startable, attempt } from "./read-budget.ts";
-import { cloneReader } from "./clone-ancestry.ts";
-
-/** what every ancestry question shares */
-export type Context = Omit<Parameters<typeof firstContaining>[0], "commit" | "notBefore">;
+import type { AncestryAnswers, AncestryOptions, AskedBeforeOptions, CommitRange, ContainingAnswer, ContainsOptions, FirstContainingOptions, FirstFoundOptions, FixingOptions, FixingResult, FixRow, FixRowRequest, HistoryOptions, HistoryRead, IndexBounds, IndexProbe, InHistoryOptions, PlacementOptions, PlacerOptions, PlaceOf, RangeOf, RangeReaderOptions, RangeReadOptions } from "./ancestry-history.types.ts";
 
 /**
  * ANCESTRY, ASKED ONCE PER RELEASE AND NOT ONCE PER CHANGE (measured 2026-10-03: a call per merged pull request took 3m49s for one repository with 623 changes,
@@ -29,7 +26,7 @@ export type Context = Omit<Parameters<typeof firstContaining>[0], "commit" | "no
  * @returns `contains` is `null` when the range could not be read: never read as `false`. `inHistory` answers from the one ordered history alone, and is `undefined`
  *   where that history does not place the release or the commit: asking it never reads anything.
  */
-export function ancestryOf({ repository, readers, base, releases, clone }: { repository: Repository; readers: Readers; base: string | null; releases: Release[]; clone: ReturnType<typeof cloneReader>; }): { contains: ContainsAnswer; inHistory: InHistoryAnswer; source: () => string; } {
+export function ancestryOf({ repository, readers, base, releases, clone }: AncestryOptions): AncestryAnswers {
   const rangeOf = rangeReaderOf({ repository, readers, base, clone });
   const history = historyOf({ releases, base, rangeOf });
   const placeOf = placerOf({ repository, readers, clone, history });
@@ -46,7 +43,7 @@ export function ancestryOf({ repository, readers, base, releases, clone }: { rep
  * @param options.base the oldest commit anyone will ask about, or `null`
  * @param options.clone the repository's clone reader
  */
-function rangeReaderOf({ repository, readers, base, clone }: { repository: Repository; readers: Readers; base: string | null; clone: ReturnType<typeof cloneReader>; }): (release: Release) => CommitRange | null {
+function rangeReaderOf({ repository, readers, base, clone }: RangeReaderOptions): RangeOf {
   const ranges: Map<string, CommitRange | null> = new Map();
   return (release: Release) => {
     const head = release.commit;
@@ -55,15 +52,6 @@ function rangeReaderOf({ repository, readers, base, clone }: { repository: Repos
     return ranges.get(head) ?? null;
   };
 }
-
-/** A range between two commits: its status and the commits in it. */
-type CommitRange = { status: string; commits: Set<string>; };
-
-/** Whether a release contains a commit, `null` when the range could not be read. */
-type ContainsAnswer = (release: Release, commit: string) => boolean | null;
-
-/** Whether a release contains a commit as the ordered history places them, `undefined` when it does not place them. */
-type InHistoryAnswer = (release: Release, commit: string) => boolean | undefined;
 
 /**
  * One range read: from the clone when it holds both commits, else GitHub's compare, counted as a fallback.
@@ -74,7 +62,7 @@ type InHistoryAnswer = (release: Release, commit: string) => boolean | undefined
  * @param options.head the newer commit
  * @param options.clone the repository's clone reader
  */
-function readRange({ repository, readers, base, head, clone }: { repository: Repository; readers: Readers; base: string; head: string; clone: ReturnType<typeof cloneReader>; }): CommitRange | null {
+function readRange({ repository, readers, base, head, clone }: RangeReadOptions): CommitRange | null {
   const range = attempt(() => clone.range({ base, head }) ?? clone.fellBack(() => { startable("compare"); return readers.range(repository, { base, head }); }));
   return range === null ? null : { status: range.status, commits: new Set(range.commits) };
 }
@@ -86,7 +74,7 @@ function readRange({ repository, readers, base, head, clone }: { repository: Rep
  * @param options.base the oldest commit anyone will ask about, or `null`
  * @param options.rangeOf the range from `base` to a release
  */
-function historyOf({ releases, base, rangeOf }: { releases: Release[]; base: string | null; rangeOf: (release: Release) => CommitRange | null; }): () => Map<string, number> | null {
+function historyOf({ releases, base, rangeOf }: HistoryOptions): HistoryRead {
   let positions: Map<string, number> | null | undefined;
   return () => {
     if (positions !== undefined) return positions;
@@ -102,11 +90,11 @@ function historyOf({ releases, base, rangeOf }: { releases: Release[]; base: str
  * @param options.base the oldest commit anyone will ask about, or `null`
  * @param options.rangeOf the range from `base` to a release
  */
-function positionsOf({ releases, base, rangeOf }: { releases: Release[]; base: string | null; rangeOf: (release: Release) => CommitRange | null; }): Map<string, number> | null {
+function positionsOf({ releases, base, rangeOf }: HistoryOptions): Map<string, number> | null {
   const newest = releases.findLast((release) => release.commit !== null);
   const range = newest === undefined || base === null ? null : rangeOf(newest);
-  const descends = range !== null && (range.status === "ahead" || range.status === "identical");
-  return descends && base !== null ? new Map([[base, 0], ...[...range.commits].map((sha, index) => ([sha, index + 1] as [string, number]))]) : null;
+  const isDescending = range !== null && (range.status === "ahead" || range.status === "identical");
+  return isDescending && base !== null ? new Map([[base, 0], ...[...range.commits].map((sha, index) => ([sha, index + 1] as [string, number]))]) : null;
 }
 
 /**
@@ -117,7 +105,7 @@ function positionsOf({ releases, base, rangeOf }: { releases: Release[]; base: s
  * @param options.clone the repository's clone reader
  * @param options.history the ordered history, `null` when none places the releases
  */
-function placerOf({ repository, readers, clone, history }: { repository: Repository; readers: Readers; clone: ReturnType<typeof cloneReader>; history: () => Map<string, number> | null; }): (release: Release) => number | undefined {
+function placerOf({ repository, readers, clone, history }: PlacerOptions): PlaceOf {
   const placed: Map<string, number | undefined> = new Map();
   return (release: Release) => {
     const positions = history();
@@ -137,7 +125,7 @@ function placerOf({ repository, readers, clone, history }: { repository: Reposit
  * @param options.readers the readers
  * @param options.clone the repository's clone reader
  */
-function placementOf({ head, positions, repository, readers, clone }: { head: string; positions: Map<string, number>; repository: Repository; readers: Readers; clone: ReturnType<typeof cloneReader>; }): number | undefined {
+function placementOf({ head, positions, repository, readers, clone }: PlacementOptions): number | undefined {
   const parent = positions.has(head) ? null : attempt(() => clone.parentOf(head) ?? readers.parentOf?.(repository, head) ?? null);
   return positions.get(head) ?? (parent === null ? undefined : positions.get(parent));
 }
@@ -150,7 +138,7 @@ function placementOf({ head, positions, repository, readers, clone }: { head: st
  * @param options.placeOf where a release stands
  * @param options.history the ordered history
  */
-function inHistoryOf({ release, commit, placeOf, history }: { release: Release; commit: string; placeOf: (release: Release) => number | undefined; history: () => Map<string, number> | null; }): boolean | undefined {
+function inHistoryOf({ release, commit, placeOf, history }: InHistoryOptions): boolean | undefined {
   const at = placeOf(release);
   const wanted = history()?.get(commit);
   return at === undefined || wanted === undefined ? undefined : at >= wanted;
@@ -165,7 +153,7 @@ function inHistoryOf({ release, commit, placeOf, history }: { release: Release; 
  * @param options.rangeOf the range from `base` to a release
  * @param options.base the oldest commit anyone will ask about, or `null`
  */
-function containsOf({ release, commit, inHistory, rangeOf, base }: { release: Release; commit: string; inHistory: (release: Release, commit: string) => boolean | undefined; rangeOf: (release: Release) => CommitRange | null; base: string | null; }): boolean | null {
+function containsOf({ release, commit, inHistory, rangeOf, base }: ContainsOptions): boolean | null {
   const known = inHistory(release, commit);
   if (known !== undefined) return known;
   const range = rangeOf(release);
@@ -179,7 +167,7 @@ function containsOf({ release, commit, inHistory, rangeOf, base }: { release: Re
  * @param options.regressions the regression rows in scope
  * @param options.context what every ancestry question shares
  */
-export function fixingReleases({ regressions, context }: { regressions: Regression[]; context: Context; }): { rows: FixRow[] | null; reason: string | null; } {
+export function fixingReleases({ regressions, context }: FixingOptions): FixingResult {
   const rows: FixRow[] = [];
   for (const regression of regressions) {
     if (!addFixRow(rows, { regression, context })) return { rows: null, reason: `ancestry of the fix for regression #${regression.number} could not be read` };
@@ -187,14 +175,11 @@ export function fixingReleases({ regressions, context }: { regressions: Regressi
   return { rows, reason: null };
 }
 
-function addFixRow(rows: FixRow[], asked: { regression: Regression; context: Context; }): boolean {
+function addFixRow(rows: FixRow[], asked: FixRowRequest): boolean {
   const row = fixRowOf(asked);
   if (row !== null) rows.push(row);
   return row !== null;
 }
-
-/** A regression row and the release that closes it, `null` for none yet. */
-type FixRow = { regression: Regression; fix: (Release & { at: number; }) | null; };
 
 /**
  * The row of one regression: its fix placed among the releases, `null` when the placement could not be read.
@@ -202,7 +187,7 @@ type FixRow = { regression: Regression; fix: (Release & { at: number; }) | null;
  * @param options.regression the regression row in scope
  * @param options.context what every ancestry question shares
  */
-function fixRowOf({ regression, context }: { regression: Regression; context: Context; }): FixRow | null {
+function fixRowOf({ regression, context }: FixRowRequest): FixRow | null {
   if (regression.fixCommit === null) return { regression, fix: null };
   const notBefore = Date.parse(regression.fixMergedAt ?? regression.openedAt);
   const { release, unreadable } = firstContaining({ ...context, commit: regression.fixCommit, notBefore: Number.isNaN(notBefore) ? 0 : notBefore });
@@ -225,7 +210,7 @@ function fixRowOf({ regression, context }: { regression: Regression; context: Co
  * @param options.contains answers whether a release contains a commit
  * @param options.inHistory answers from the ordered history alone, `undefined` when it cannot place them
  */
-export function firstContaining({ commit, notBefore, releases, windowStart, contains, inHistory }: { commit: string | null; notBefore: number; releases: (Release & { at: number; })[]; windowStart: number; contains: ContainsAnswer; inHistory: InHistoryAnswer; }): { release: (Release & { at: number; }) | null; unreadable: boolean; } {
+export function firstContaining({ commit, notBefore, releases, windowStart, contains, inHistory }: FirstContainingOptions): ContainingAnswer {
   const unreadable = { release: null, unreadable: true };
   if (commit === null) return unreadable;
   const candidates = releases.filter((candidate) => candidate.at >= notBefore);
@@ -233,7 +218,7 @@ export function firstContaining({ commit, notBefore, releases, windowStart, cont
   const found = firstFound({ placed, commit, contains, inHistory });
   if (found === null) return unreadable;
   const release = placed[found === -1 ? placed.length : found] ?? null;
-  return askedBeforeUnreadable({ candidates, release, windowStart }) ? unreadable : { release, unreadable: false };
+  return isAskedBeforeUnreadable({ candidates, release, windowStart }) ? unreadable : { release, unreadable: false };
 }
 
 /**
@@ -244,7 +229,7 @@ export function firstContaining({ commit, notBefore, releases, windowStart, cont
  * @param options.contains answers whether a release contains a commit
  * @param options.inHistory answers from the ordered history alone
  */
-function firstFound({ placed, commit, contains, inHistory }: { placed: (Release & { at: number; })[]; commit: string; contains: ContainsAnswer; inHistory: InHistoryAnswer; }): number | null {
+function firstFound({ placed, commit, contains, inHistory }: FirstFoundOptions): number | null {
   const free = placed.every((candidate) => inHistory(candidate, commit) !== undefined);
   return free ? placed.findIndex((candidate) => inHistory(candidate, commit)) : firstIndexWhere(placed.length, (index) => contains(placed[index], commit));
 }
@@ -256,7 +241,7 @@ function firstFound({ placed, commit, contains, inHistory }: { placed: (Release 
  * @param options.release the release that answered, or `null` for none
  * @param options.windowStart the start of the window, in ms
  */
-function askedBeforeUnreadable({ candidates, release, windowStart }: { candidates: (Release & { at: number; })[]; release: (Release & { at: number; }) | null; windowStart: number; }): boolean {
+function isAskedBeforeUnreadable({ candidates, release, windowStart }: AskedBeforeOptions): boolean {
   const askedBefore = release === null ? candidates : candidates.slice(0, candidates.indexOf(release));
   return askedBefore.some((candidate) => candidate.commit === null && candidate.at >= windowStart);
 }
@@ -266,16 +251,13 @@ function askedBeforeUnreadable({ candidates, release, windowStart }: { candidate
  * `null` when `holds` could not be answered at an index it was asked about: the position is then unknown, and no neighbour's answer stands in for it.
  * @param length @param {(index: number) => boolean | null} holds @returns {number | null}
  */
-function firstIndexWhere(length: number, holds: (index: number) => boolean | null): number | null {
+function firstIndexWhere(length: number, holds: IndexProbe): number | null {
   let bounds: IndexBounds | null = { low: 0, high: length };
   while (bounds !== null && bounds.low < bounds.high) bounds = halvedBounds(bounds, holds);
   return bounds === null ? null : bounds.low;
 }
 
-/** The indexes the answer is still among: `low` up to and including `high`. */
-type IndexBounds = { low: number; high: number; };
-
-function halvedBounds({ low, high }: IndexBounds, holds: (index: number) => boolean | null): IndexBounds | null {
+function halvedBounds({ low, high }: IndexBounds, holds: IndexProbe): IndexBounds | null {
   const middle = Math.floor((low + high) / 2);
   const answer = holds(middle);
   if (answer === null) return null;
