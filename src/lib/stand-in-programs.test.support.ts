@@ -163,7 +163,13 @@ function execFileBy(answer: Answer): unknown {
 function failureOfAsync(command: string, said: Answered): Error | null {
   if (said.status === 0) return null;
   if (said.error?.code === "ENOENT") return Object.assign(said.error, { message: said.error.message.replace("spawnSync ", "spawn ") });
-  return said.error ?? Object.assign(new Error(`Command failed: ${command}\n${said.stderr}`), { code: said.status, signal: said.signal });
+  if (said.error?.code === "ETIMEDOUT") return cutOff(command, said);
+  return said.error ?? Object.assign(new Error(`Command failed: ${command}\n${said.stderr}`), { code: said.status, killed: false, signal: said.signal });
+}
+
+/** `execFile`'s error for `command` when its time limit ended the child `said` tells of: it has no code, and says it was killed. */
+function cutOff(command: string, said: Answered): Error {
+  return Object.assign(new Error(`Command failed: ${command}\n${said.stderr}`), { code: null, killed: true, signal: said.signal });
 }
 
 function promised(start: (file: string, ...rest: unknown[]) => unknown): unknown {

@@ -37,15 +37,15 @@ async function outcome(call: () => unknown): Promise<unknown> {
 
 /** The fields of a result or a thrown error that the product reads, taken from `got`. */
 function read(got: any) {
-  const { status, signal, code, stdout, stderr, message, error } = got ?? {};
-  return { status, signal, code, stdout: typed(stdout), stderr: typed(stderr), message, ...(error ? { error: { code: error.code, message: error.message } } : {}) };
+  const { status, signal, code, killed, stdout, stderr, message, error } = got ?? {};
+  return { status, signal, code, killed, stdout: typed(stdout), stderr: typed(stderr), message, ...(error ? { error: { code: error.code, message: error.message } } : {}) };
 }
 
 type Done = (error: unknown, stdout: unknown, stderr: unknown) => void;
 
 /** What `start` hands its callback, as one value. */
 const calledBack = (start: (done: Done) => void) => () => new Promise((resolve) => {
-  start((error, stdout, stderr) => resolve({ code: (error as any)?.code, message: (error as any)?.message, stdout, stderr }));
+  start((error, stdout, stderr) => resolve({ code: (error as any)?.code, killed: (error as any)?.killed, message: (error as any)?.message, stdout, stderr }));
 });
 
 test("spawnSync: a failing exit with and without an encoding, a program that is not there, and one that outlives its time limit", async () => {
@@ -62,9 +62,9 @@ test("execFileSync: what it returns, and what it throws for a failing exit, a mi
   await assertAlike(() => execFileSync("node", HANGS, { stdio: "pipe", timeout: LIMIT_MS }), TIMED_OUT);
 });
 
-test("execFile and its promisified form: a failing exit, a missing program, and what a success resolves to", async () => {
+test("execFile and its promisified form: a failing exit, a missing program, a time limit, and what a success resolves to", async () => {
   await assertAlike(calledBack((done) => execFile("node", FAILS, done)), FAILED);
   await assertAlike(calledBack((done) => execFile("no-such-program-here", [], done)), NOT_FOUND);
-  await assertAlike(() => promisify(execFile)("node", FAILS), FAILED);
+  await assertAlike(() => promisify(execFile)("node", HANGS, { timeout: LIMIT_MS }), TIMED_OUT);
   await assertAlike(() => promisify(execFile)("node", WORKS), WORKED);
 });

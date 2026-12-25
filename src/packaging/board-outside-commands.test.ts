@@ -89,6 +89,14 @@ test("#1574: the same command goes on when it should: the edition is not posted,
   assert.ok(goesOn(await runCommand("board/board-report.ts", ["--post", "--issue=20"], { flag: true, event: undefined, posted: true, edition: false })), "no event");
 });
 
+test("#1574: board:report's `main` reads the words it is handed, not the process's", async () => {
+  writeFileSync(join(project, ".agent-org", "decisions.json"), JSON.stringify({ "outside.board": true }));
+  const calls: string[] = [];
+  const handed = () => crashingAsNode(() => COMMANDS["board/board-report.ts"](["--post", "--issue=20"]))();
+  const done = await answeringPrograms(fakeGh(calls, { posted: true, edition: false }), () => inProcess(handed, { GH_TOKEN: "none", GITHUB_EVENT_NAME: "schedule" }, project));
+  assert.match(done.stdout, /already on issue 20; nothing posted/, done.stderr);
+});
+
 test("#1574: board:document --discussion on a scheduled run with the flag on and the edition published writes nothing; every other case goes on to look for the summary", async () => {
   const skipped = await runCommand("board/board-document.ts", ["--discussion"], { flag: true, event: "schedule", posted: false, edition: true });
   assert.equal(skipped.status, 0, skipped.err);
