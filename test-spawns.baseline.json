@@ -128,7 +128,6 @@
     "src/packaging/outside-arm.test.ts",
     "src/packaging/persistent-seat-running.test.ts",
     "src/packaging/pr-hold.test.ts",
-    "src/packaging/primary-checkout-guard.test.ts",
     "src/packaging/project-config.test.ts",
     "src/packaging/prune-tmp.test.ts",
     "src/packaging/prune-tmp/removal-budget.test.ts",
