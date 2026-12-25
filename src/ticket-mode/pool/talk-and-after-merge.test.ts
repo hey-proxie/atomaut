@@ -92,8 +92,7 @@ test("a parked talk session keeps the run it replaced, so ending again on a pull
 });
 
 test("Talk on a batch starts every ticket's session in the one pane even when a ticket of it waits on another", async () => {
-  const made = await batchToTalkTo();
-  const { pool, fakeHerdr, entry, relations } = made;
+  const { pool, fakeHerdr, entry, relations } = await batchToTalkTo();
   relations.set("NBF-4", ["NBF-3"]);
   fakeHerdr.calls.length = 0;
   pool.talk("NBF-3");

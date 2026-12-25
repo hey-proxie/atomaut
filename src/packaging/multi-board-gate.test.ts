@@ -336,7 +336,7 @@ test("DONE-WHEN 4: with one project the orders EQUAL the recorded fixture of tod
   assert.deepEqual(lanes.readyRows?.map((r: { number: number }) => r.number), [201], "POSITIVE CONTROL: the Ready lane holds the row");
   assert.deepEqual(lanes.openRows?.map((r: { number: number }) => r.number), [201]);
   for (const member of [...(lanes.prs ?? []), ...(lanes.readyRows ?? []), ...(lanes.openRows ?? [])]) assert.ok(!("repoKey" in member) && !("repo" in member), "no tag on any member");
-  assert.ok(gh.calls.length >= 1 && gh.calls.every((c) => c.repo === undefined), "and every call the executor made is AIMED at nothing: the checkout's own repository, as before");
+  assert.ok(gh.calls.length > 0 && gh.calls.every((c) => c.repo === undefined), "and every call the executor made is AIMED at nothing: the checkout's own repository, as before");
 });
 
 test("a row in the SECOND tracker reaches the ready queue and is offered -- under its own key, beside the primary's row of the same number", () => {

@@ -208,9 +208,9 @@ test("THROUGH ghBlastReads: the tree of a code repository is the code host's, an
 });
 
 test("blastRadiusVerdict is pure over the reading: at each threshold files, one over refuses", () => {
-  assert.equal(blastRadiusVerdict({ files: 20, filesComplete: true, overlaps: Array(5).fill("#1"), overlapsComplete: true }).refusal, null);
+  assert.equal(blastRadiusVerdict({ files: 20, filesComplete: true, overlaps: Array.from({ length: 5 }, () => "#1"), overlapsComplete: true }).refusal, null);
   assert.notEqual(blastRadiusVerdict({ files: 21, filesComplete: true, overlaps: [], overlapsComplete: true }).refusal, null);
-  assert.notEqual(blastRadiusVerdict({ files: 1, filesComplete: true, overlaps: Array(6).fill("#1"), overlapsComplete: true }).refusal, null);
+  assert.notEqual(blastRadiusVerdict({ files: 1, filesComplete: true, overlaps: Array.from({ length: 6 }, () => "#1"), overlapsComplete: true }).refusal, null);
 });
 
 const FILING_BODY = (extra = "") => `## Region\n\n\`\`\`\nagent-org:src/\n\`\`\`\n\n## Acceptance\n\n\`\`\`\nnpx tsx --test x\n\`\`\`\n\n## Open-check\n\n\`\`\`\ngh issue view 735 --json state\n\`\`\`\n${extra}`;

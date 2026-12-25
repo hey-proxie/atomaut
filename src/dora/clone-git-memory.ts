@@ -24,7 +24,7 @@ export function memoryClone(state: MemoryCloneState): CloneGit {
     holds: (commit) => answering(state).commits.has(commit),
     isAncestor: (older, newer) => reachable(state, newer).has(held(state, older)),
     commitsBetween: (base, head) => between(state, base, head),
-    parentsOf: (commit) => [...answering(state).commits.get(held(state, commit)) as string[]],
+    parentsOf: (commit) => [...(answering(state).commits.get(held(state, commit)) as string[])],
     tagCommits: () => new Map(answering(state).tags),
     fetchTags: () => fetchFromOrigin(state),
   };
@@ -51,7 +51,7 @@ function visit(state: MemoryCloneState, todo: string[], found: Set<string>): voi
   const commit = todo.pop() as string;
   if (found.has(commit)) return;
   found.add(commit);
-  todo.push(...state.commits.get(commit) ?? []);
+  todo.push(...(state.commits.get(commit) ?? []));
 }
 
 function between(state: MemoryCloneState, base: string, head: string): string[] {

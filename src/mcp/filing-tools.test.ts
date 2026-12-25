@@ -113,7 +113,7 @@ test("HEY-160: a merge into a ticket's key posts the key as it was named", async
 
 testEach("a merge with ids that are no list of 2 to 20, or with no into, sends the board nothing", [
   { name: "one id", args: { ids: [ID], into: ID }, text: "ids must be a list of 2 to 20 held filings' ids" },
-  { name: "21 ids", args: { ids: Array(21).fill(ID), into: ID }, text: "ids must be a list of 2 to 20 held filings' ids" },
+  { name: "21 ids", args: { ids: Array.from({ length: 21 }, () => ID), into: ID }, text: "ids must be a list of 2 to 20 held filings' ids" },
   { name: "ids that are not text", args: { ids: [ID, 7], into: ID }, text: "ids must be a list of 2 to 20 held filings' ids" },
   { name: "no into", args: { ids: [ID, "found:HEY-110:b"] }, text: "into must be a non-empty string" },
 ], async ({ args, text }) => {
@@ -143,7 +143,7 @@ test("HEY-265: a release and a dismissal of several ids post them as one call, a
 testEach("ids that are not 1 to 50 ids, or are given beside an id, send the board nothing", [
   { name: "both", args: { id: ID, ids: [SECOND] }, text: "name either id or ids, not both" },
   { name: "none", args: { ids: [] }, text: "ids must be a list of 1 to 50 held filings' ids" },
-  { name: "51", args: { ids: Array(51).fill(ID) }, text: "ids must be a list of 1 to 50 held filings' ids" },
+  { name: "51", args: { ids: Array.from({ length: 51 }, () => ID) }, text: "ids must be a list of 1 to 50 held filings' ids" },
   { name: "not text", args: { ids: [7] }, text: "ids must be a list of 1 to 50 held filings' ids" },
 ], async ({ args, text }) => {
   const answer = await call("filing_release", { ...args, confirm: true });

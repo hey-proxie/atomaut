@@ -136,7 +136,7 @@ test("(1) NEGATIVE CONTROL: a runner that THROWS on the runs read names nothing 
   assert.deepEqual(harness.calls.armed, [], "no re-arm");
   assert.ok(!classesOf(second.orders).includes("queue-entry-no-run"), "no order names it");
   assert.deepEqual(memoryOf(dir).requeued, {}, "nothing is recorded as re-queued");
-  assert.ok(harness.calls.runs.length >= 1, "POSITIVE CONTROL: the runs WERE asked for, so the throw is what stopped it");
+  assert.ok(harness.calls.runs.length > 0, "POSITIVE CONTROL: the runs WERE asked for, so the throw is what stopped it");
 });
 
 test("(2) the flag OFF reads and writes nothing: no call to gh, no file", () => {

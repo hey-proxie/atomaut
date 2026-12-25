@@ -79,7 +79,7 @@ test("a tracker that answers a guess for a key it has none of fails by name, and
   const fake = seeded();
   const guessing: TicketSource = { ...fake, read: async (key) => fake.ticketOf(key) ?? fakeTicket(key), download: async () => "not a list" as unknown as string[] };
   await assert.rejects(runTrackerConformance(guessing, probe), (error: unknown) => error instanceof ContractError && error.concern === "tracker"
-    && error.failures.map(({ check }) => check).join() === "read answers null for a key the tracker has none of,download returns the paths it fetched" && /tracker plugin failed its contract suite/.test(error.message));
+    && error.failures.map(({ check }) => check).join(',') === "read answers null for a key the tracker has none of,download returns the paths it fetched" && /tracker plugin failed its contract suite/.test(error.message));
 });
 
 test("a thing with no read is not a tracker, and nothing else is run", async () => {
@@ -162,7 +162,7 @@ test("HEY-312: texts gives the priority the ticket holds, and setPriority change
 test("HEY-312: a texts answer passes the contract suite without a priority or with read's, and fails it with another", async () => {
   const answering = (priority: number | undefined): TicketSource => {
     const tracker = seeded();
-    const texts = async (keys: readonly string[]) => new Map([...await tracker.texts!(keys)].map(([key, { description, updatedAt }]) => [key, { description, updatedAt, ...(priority === undefined ? {} : { priority }) }] as const));
+    const texts = async (keys: readonly string[]) => new Map([...(await tracker.texts!(keys))].map(([key, { description, updatedAt }]) => [key, { description, updatedAt, ...(priority === undefined ? {} : { priority }) }] as const));
     return { ...tracker, texts };
   };
   await runTrackerConformance(answering(undefined), probe);

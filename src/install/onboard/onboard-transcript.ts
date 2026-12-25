@@ -70,7 +70,7 @@ const ANSWERS: readonly (readonly [string, readonly string[]])[] = [
   ["Found 2 repositories in ~/repos", [DOWN, SPACE, ENTER]],
   ["Add repositories not cloned here?", ["y"]],
   ["Organisations to add repositories from", [ENTER]],
-  ["Repositories to add (type to filter)", ["p", "l", "u", "g", SPACE, ...Array<string>(4).fill(BACKSPACE), "t", "o", "o", "l", SPACE, ENTER]],
+  ["Repositories to add (type to filter)", ["p", "l", "u", "g", SPACE, ...Array.from({ length: 4 }, () => BACKSPACE), "t", "o", "o", "l", SPACE, ENTER]],
   ["Clone into", [ENTER]],
   ["Clone 2 repositories into ~/repos?", [ENTER]],
   ["Let the board clone every other repository of a11ign", [ENTER]],

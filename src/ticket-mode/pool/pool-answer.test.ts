@@ -156,7 +156,7 @@ test("A11-250: an answer with an unclosed code fence is closed, so the entries a
   const made = answerFixture();
   await made.endsOn(ASKED);
   await made.pool.answer("NBF-1", { answer: "Use this:\n```\nkeep()", who: "the chairman" });
-  assert.equal(made.held.description.split("\n").filter((line) => line.trim().startsWith("```")).length % 2, 0, "every fence the entry opens it closes");
+  assert.equal(made.held.description.split("\n").filter((line) => line.trimStart().startsWith("```")).length % 2, 0, "every fence the entry opens it closes");
   assert.ok(decisionsOf(made.held.description)?.includes("keep()"));
 });
 

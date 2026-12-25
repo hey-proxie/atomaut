@@ -63,7 +63,7 @@ test("A11-506: the route's refusal is answered unchanged, and the pull request i
 test("A11-506: arm sends the ask with confirm and who, and stops reading once the pull request is in the merge queue", async () => {
   const answer = await arm(CONFIRMED, [at({}), at({ armed: true, queued: true })]);
   assert.deepEqual(answer.calls[0], { method: "POST", path: "/api/pulls/arm", body: { pull: "lab#7", key: "A11-1", who: "the chairman", confirm: true } });
-  assert.deepEqual(answer.calls.slice(1).map(({ path }) => path), Array(2).fill(RECORD_PATH.slice(4)), "two reads: the second found it queued");
+  assert.deepEqual(answer.calls.slice(1).map(({ path }) => path), Array.from({ length: 2 }, () => RECORD_PATH.slice(4)), "two reads: the second found it queued");
   assert.deepEqual(answer.waits, [POLL_EVERY_MS, POLL_EVERY_MS], "a wait of 10 s before each read");
   assert.deepEqual({ text: answer.text, isError: answer.isError }, { text: `${URL} at 2222222, approved at its head: in the merge queue. ${ASKED}`, isError: undefined });
 });
@@ -75,7 +75,7 @@ testEach("A11-506: arm says where the pull request stood after the bounded wait"
 ], async ({ reads, polls, said }) => {
   const answer = await arm(CONFIRMED, reads);
   assert.equal(answer.calls.length, 1 + polls, "the ask, then at most 9 reads");
-  assert.deepEqual(answer.waits, Array(polls).fill(POLL_EVERY_MS));
+  assert.deepEqual(answer.waits, Array.from({ length: polls }, () => POLL_EVERY_MS));
   assert.equal(answer.text, `${URL} at 2222222, approved at its head: ${said}. ${ASKED}`);
 });
 

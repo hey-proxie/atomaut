@@ -227,7 +227,7 @@ test("HEY-82: a re-review the door refuses as needs-a-decision raises the card, 
   await settled();
   assertAsksPerson(entry(), url);
   assert.equal(entry().standoff, undefined);
-  assert.ok(host.pullAt(url)!.replies.length >= 1);
+  assert.ok(host.pullAt(url)!.replies.length > 0);
   assert.ok(host.calls.some((call) => call.startsWith("commentOnPull")), `the refused verdict is on the pull request: ${host.calls.join(", ")}`);
   const scan = reviewer.verdictFileOf.bind(reviewer);
   let scans = 0;

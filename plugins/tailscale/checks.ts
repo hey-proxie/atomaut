@@ -84,8 +84,8 @@ async function servedTailnetChecks(input: TailnetInput): Promise<PluginCheck[]> 
   if (entries === null) return serveUnreadableChecks(tailnet.name);
   return [
     ok("tailscale", `Running as ${tailnet.name}`),
-    ...await servedChecks({ served: { service: "ui", port: ports.ui, local: local.ui }, tailnet, entries, deps }),
-    ...await servedChecks({ served: { service: "terminal", port: ports.terminal, local: local.terminal }, tailnet, entries, deps }),
+    ...(await servedChecks({ served: { service: "ui", port: ports.ui, local: local.ui }, tailnet, entries, deps })),
+    ...(await servedChecks({ served: { service: "terminal", port: ports.terminal, local: local.terminal }, tailnet, entries, deps })),
   ];
 }
 

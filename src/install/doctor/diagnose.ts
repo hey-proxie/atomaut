@@ -38,9 +38,9 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
   const services = await readServices(deps);
   const providers = await readProviders(services, deps);
   return [
-    ...await hostRows(services, deps),
-    ...await cloneRows(services, deps),
-    ...await sessionRows(services, providers, deps),
+    ...(await hostRows(services, deps)),
+    ...(await cloneRows(services, deps)),
+    ...(await sessionRows(services, providers, deps)),
     ...boardRows(services, deps),
     ...uiRows(services, providers, deps),
     ...upkeepRows(services, deps),
@@ -77,7 +77,7 @@ async function hostRows({ host, settings, launcher }: Services, deps: DoctorDeps
     launcherCheck(launcher),
     withRepair(judgeShellCommand(deps.shellCommand(), shellContext(deps.env, deps.home, hostText(deps))), toolRepair(deps, ["command:check", "--fix"])),
     host,
-    ...await uncommittedSettingsChecks(hostText(deps), deps.git ?? realGit),
+    ...(await uncommittedSettingsChecks(hostText(deps), deps.git ?? realGit)),
     ...aliasChecks(settings, deps),
     ...standingFolderChecks(deps),
   ];
@@ -87,7 +87,7 @@ async function cloneRows({ settings, noProject }: Services, deps: DoctorDeps): P
   return [
     ...(noProject ? [] : await repositoryCloneChecks(settings, deps)),
     ...organisationCloneCheck(settings, deps),
-    ...await originChecks(settings, deps),
+    ...(await originChecks(settings, deps)),
     ...(noProject ? [] : await cloneKeyChecks(settings, deps)),
   ];
 }
@@ -99,8 +99,8 @@ async function sessionRows({ settings, noProject, herdr }: Services, { plugins }
     ...claudeRows(deps),
     writerCheck(settings, plugins, deps),
     ...pluginChecks(settings, plugins),
-    ...await preflightChecks(settings, deps),
-    ...await eventTunnelRows({ read: deps.eventTunnel, noProject }),
+    ...(await preflightChecks(settings, deps)),
+    ...(await eventTunnelRows({ read: deps.eventTunnel, noProject })),
   ];
 }
 

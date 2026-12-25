@@ -267,7 +267,7 @@ async function rowsOfListed(listed: readonly HostRepository[], context: Readonly
   const folder = await askCloneFolder({ deps, surroundings });
   const places = wanted.map((repository) => ({ repository, ...placeFor(repository, folder, { surroundings, deps }) }));
   rows.push(...places.flatMap(({ existing }) => (existing === null ? [] : [existing])));
-  return [...rows, ...await cloneOffered(places.filter(({ existing }) => existing === null), { folder, deps, surroundings })];
+  return [...rows, ...(await cloneOffered(places.filter(({ existing }) => existing === null), { folder, deps, surroundings }))];
 }
 
 function splitHeldRepositories(listed: readonly HostRepository[], held: Held, heldRepos: ReturnType<typeof heldRepositories>): { rows: Row[]; wanted: HostRepository[] } {

@@ -48,9 +48,9 @@ test("#3566: a command the GATE starts is counted by command, with its wall -- t
   const [line] = lines;
   assert.equal(line.spawns.node.n, 3, "the gate (started by the tick) plus the two it started");
   assert.ok(line.spawns.node.wallMs >= 300, `two 150 ms children are at least 300 ms of wall: ${JSON.stringify(line.spawns)}`);
-  assert.ok(line.slowest.length >= 1 && line.slowest.length <= 5);
+  assert.ok(line.slowest.length > 0 && line.slowest.length <= 5);
   assert.ok(line.slowest[0].ms >= line.slowest[line.slowest.length - 1].ms, "slowest first");
-  assert.ok(line.hottest.length >= 1 && line.hottest.length <= 5 && line.hottest[0].cpuMs >= line.hottest[line.hottest.length - 1].cpuMs, "hottest first");
+  assert.ok(line.hottest.length > 0 && line.hottest.length <= 5 && line.hottest[0].cpuMs >= line.hottest[line.hottest.length - 1].cpuMs, "hottest first");
 });
 
 test("#3566 slice 7 CONTROL: a quiet tick's line carries `phaseCalls`, and every phase in it is a phase the line also timed", () => {

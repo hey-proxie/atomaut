@@ -114,7 +114,7 @@ function installIntegration(name: HerdrIntegration, deps: Session): Readonly<{ d
  */
 export async function setUpTerminal(deps: Session): Promise<boolean> {
   try {
-    deps.say.done("Worker terminal installed", ...await installTerminal(deps));
+    deps.say.done("Worker terminal installed", ...(await installTerminal(deps)));
     return true;
   } catch (err) {
     deps.say.failed("Worker terminal not set up", `${(err as Error).message}. The board shows no terminal link until it is; fix that, then run \`atomaut onboard\` again.`);

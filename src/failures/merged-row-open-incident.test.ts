@@ -271,7 +271,7 @@ test("readMergedRowOpen: the merged read looks back past the report's 24 hours, 
   const { calls } = codeHost();
   readMergedRowOpen({ now: NOW, declaration: DECLARATION });
   const asked = calls.filter((call) => call.op === "readRowsSince").map((call) => call.request.ask);
-  assert.deepEqual(asked.map((ask) => [ask.kind, ask.states.join(), ask.repo]).sort(), [["pullRequests", "MERGED", CODE], ["pullRequests", "MERGED", "o/other"]].sort());
+  assert.deepEqual(asked.map((ask) => [ask.kind, ask.states.join(','), ask.repo]).sort(), [["pullRequests", "MERGED", CODE], ["pullRequests", "MERGED", "o/other"]].sort());
   assert.ok(asked.every((ask) => Date.parse(ask.since) === NOW - 7 * 24 * 60 * MIN), "each from seven days before the pass");
 });
 

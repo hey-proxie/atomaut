@@ -162,7 +162,7 @@ function bytesAndCausesOf(measured: RowReading[], totalWakes: number) {
   return {
     bytesPerWake: totalWakes === 0 ? null : totalBytes / totalWakes,
     daily: dailyMeans(measured),
-    byCause: tally(measured.flatMap((reading) => Object.entries(reading.causes).flatMap(([cause, count]) => Array(count).fill(cause)))),
+    byCause: tally(measured.flatMap((reading) => Object.entries(reading.causes).flatMap(([cause, count]) => Array.from({ length: count }, () => cause)))),
   };
 }
 

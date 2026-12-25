@@ -98,6 +98,6 @@ function proposalOf(raw: unknown, runs: ReadonlySet<string>, ids: ReadonlySet<st
   const known = typeof id === "string" && ids.has(id) ? id : undefined;
   const valid = Array.isArray(cited) ? [...new Set(cited.filter((run): run is string => typeof run === "string" && runs.has(run)))] : [];
   const line = typeof text === "string" ? text.replace(/\s+/g, " ").trim().slice(0, LESSON_TEXT_MAX) : "";
-  if (known !== undefined) return valid.length >= 1 ? { id: known, text: line, runs: valid } : null;
+  if (known !== undefined) return valid.length > 0 ? { id: known, text: line, runs: valid } : null;
   return valid.length >= RECURRING_MIN && line !== "" ? { text: line, runs: valid } : null;
 }
