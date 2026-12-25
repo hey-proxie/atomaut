@@ -178,7 +178,6 @@
     "src/packaging/trace-store-compact.test.ts",
     "src/packaging/trace-store-readers.test.ts",
     "src/packaging/trace-weekly-post.test.ts",
-    "src/packaging/trunk-revert-guard.test.ts",
     "src/packaging/trunk-sweep.test.ts",
     "src/packaging/update-primary-build-skip.test.ts",
     "src/packaging/update-primary.test.ts",

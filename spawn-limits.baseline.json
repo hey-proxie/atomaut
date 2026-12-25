@@ -47,7 +47,6 @@
     "src/packaging/suite-slots.test.ts": 179,
     "src/packaging/tick-heartbeat-is-written.test.ts": 67,
     "src/packaging/tick-survives-a-renamed-program.test.ts": 159,
-    "src/packaging/trunk-revert-guard.test.ts": 55,
     "src/packaging/update-primary.test.ts": 90,
     "src/packaging/wake-drain/drain-claim.test.ts": 89,
     "src/packaging/wake-escalation-answered.test.ts": 62,
