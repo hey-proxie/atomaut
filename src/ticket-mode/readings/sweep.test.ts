@@ -23,6 +23,44 @@ const WEEK_MS = 7 * 86_400_000;
 const SECRETS = "~/.config/agent-org";
 const DECLARED = { messaging: { provider: "telegram", tokenFile: `${SECRETS}/telegram-token`, chairmanFile: `${SECRETS}/chairman.json`, announcementsFile: `${SECRETS}/announcements.json` } };
 
+/** With `order` published before one read, the CI-health and the nightly reading are both told and recorded. */
+async function assertBothRead(order: readonly Reading[]): Promise<void> {
+  const board = boardOverHistory();
+  order.forEach(board.publish);
+  await board.read();
+  assert.deepEqual(board.told().sort(), ["CI health, week of 2026-11-23", "Nightly ruleset read, day of 2026-11-23"]);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(readingsStatePath(board.stateDir), "utf8"))).sort(), ["ci-health", "nightly-ruleset-read"]);
+  assert.equal(board.asked.length, 0, "the newest artifact alone is not asked for");
+}
+
+/** With `answer` as the read of the recent artifacts, a read tells nothing, logs nothing and does not ask for the newest alone. */
+async function assertSilent(answer: CodeHost["readArtifactFiles"]): Promise<void> {
+  const board = boardOver();
+  Object.assign(board.ctx.codeHost, { readArtifactFiles: answer });
+  await board.read();
+  assert.deepEqual([board.said, board.provider.sent.length, board.asked.length], [[], 0, 0]);
+}
+
+/** Read `board` at each of `hours` hours. */
+async function readHourly(board: Pick<ReturnType<typeof boardOver>, "clock" | "read">, hours: number): Promise<void> {
+  const { clock, read } = board;
+  for (let hour = 0; hour < hours; hour++) {
+    await read();
+    clock.ms += READ_EVERY_MS;
+  }
+}
+
+/** A board over a code host that reads every recent artifact: `publish` puts one more up, newer than those before it, as a project's workflows do between two reads. */
+function boardOverHistory() {
+  const board = boardOver();
+  const held: { text: string; createdAt: string }[] = [];
+  Object.assign(board.ctx.codeHost, { readArtifactFiles: async () => [...held] });
+  const publish = (reading: Reading | string): void => {
+    held.unshift({ text: typeof reading === "string" ? reading : JSON.stringify(reading), createdAt: new Date(board.clock.ms + held.length * 1000).toISOString() });
+  };
+  return { ...board, publish };
+}
+
 /**
  * A board serving `repositories`, over a code host whose `board-reading` artifacts are `artifacts` (the text each repository's newest holds, or null for none) and which cannot read them when `hostHasRead` is false, a project
  * checkout that declares messaging as `declaration`, and the fake provider with a channel. `publish` is a project putting this week's reading up; `read` is a refresh at the clock's time, and `weeks` moves the clock on.
@@ -314,4 +352,59 @@ test("A11-548: a host that declares no project has no checkout, and its readings
   await syncReadings(board.ctx, noProject);
   assert.equal(board.signals().length, 1);
   assert.equal(board.provider.sent.length, 0);
+});
+
+const nightly = (period: string): Reading => readingOf(period, [PASS_RATE], { name: "nightly-ruleset-read", title: "Nightly ruleset read", cadenceDays: 1 });
+
+test("HEY-388: a nightly reading and a CI-health reading, both published before one read, are both recorded and announced, whichever came first", async () => {
+  await assertBothRead([nightly("2026-11-23"), readingOf("2026-11-23")]);
+  await assertBothRead([readingOf("2026-11-23"), nightly("2026-11-23")]);
+});
+
+test("HEY-388: two missed nights in a row, the second behind a CI-health reading, are one target-missed item", async () => {
+  const board = boardOverHistory();
+  board.publish(nightly("2026-11-22"));
+  await board.read();
+  board.clock.ms += READ_EVERY_MS;
+  board.publish(nightly("2026-11-23"));
+  board.publish(readingOf("2026-11-23", []));
+  await board.read();
+  assert.deepEqual(board.signals().map((signal) => signal.since), [Date.parse("2026-11-23")]);
+});
+
+test("HEY-388: of two artifacts with the same name and period the newer is kept, and the period is announced once", async () => {
+  const board = boardOverHistory();
+  board.publish(readingOf("2026-11-23", [{ ...PASS_RATE, value: "10%" }]));
+  board.publish(readingOf("2026-11-23", [QUEUE_FAILURES]));
+  await board.read();
+  assert.equal(board.told().length, 1);
+  assert.deepEqual(JSON.parse(readFileSync(readingsStatePath(board.stateDir), "utf8"))["ci-health"].map((each: { misses: { id: string }[] }) => each.misses.map((miss) => miss.id)), [[QUEUE_FAILURES.id]]);
+});
+
+test("HEY-388: one artifact that is not a reading is said once over several reads, with the time it was made, and the valid ones are read", async () => {
+  const board = boardOverHistory();
+  board.publish(readingOf("2026-11-23"));
+  board.publish("{ not json");
+  board.publish(nightly("2026-11-23"));
+  await readHourly(board, 3);
+  assert.equal(board.said.length, 1);
+  assert.match(board.said[0], /a11ign\/a11ign's board-reading artifact of 2026-11-24T09:00:01\.000Z is not a valid reading/);
+  assert.equal(board.told().length, 2);
+});
+
+test("HEY-388: a reading that a newer one has replaced, and whose send failed, is sent at the next read", async () => {
+  const board = boardOverHistory();
+  board.publish(readingOf("2026-11-16"));
+  board.publish(readingOf("2026-11-23"));
+  board.provider.failNext(new Error("telegram is down"));
+  await board.read();
+  assert.deepEqual(board.told(), ["CI health, week of 2026-11-23"]);
+  board.clock.ms += READ_EVERY_MS;
+  await board.read();
+  assert.deepEqual(board.told(), ["CI health, week of 2026-11-23", "CI health, week of 2026-11-16"]);
+});
+
+test("HEY-388: a code host that could not be asked for the recent artifacts, or refuses, tells nothing and logs nothing", async () => {
+  await assertSilent(async () => null);
+  await assertSilent(async () => { throw new Error("HTTP 502"); });
 });

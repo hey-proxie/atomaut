@@ -4,7 +4,7 @@ import { readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCodeHost } from "../code-host/code-host.ts";
-import { artifactDownloadArgs, artifactListArgs, defaultBranchArgs, MAX_FILE_BYTES, readArtifactFile, realArtifactFiles, type ArtifactFiles } from "./artifacts.ts";
+import { artifactDownloadArgs, artifactListArgs, ARTIFACTS_READ, createArtifactFilesReader, defaultBranchArgs, MAX_FILE_BYTES, readArtifactFile, realArtifactFiles, type ArtifactFiles } from "./artifacts.ts";
 import type { AsyncGh } from "../gh.ts";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 
@@ -153,4 +153,84 @@ test("A11-548: the GitHub code host answers readArtifactFile through its gh, and
   assert.equal(calls.length, 3);
   const failing = createCodeHost(fakePluginDeps({ execAsync: async () => ({ status: 1, stdout: "", stderr: "HTTP 404" }) }));
   assert.equal(await failing.readArtifactFile?.(REPOSITORY, "board-reading", "reading.json"), null);
+});
+
+/** A `gh` and files for a reader of every recent artifact: the listing is `held.artifacts`, which starts as `artifacts`, the download of a run in `held.refused` fails, the file of a run in `held.empty` is absent, and `downloads` records the runs downloaded. */
+function history(...artifacts: Record<string, unknown>[]) {
+  const held = { artifacts, refused: new Set<string>(), empty: new Set<string>() };
+  const downloads: string[] = [];
+  const calls: string[][] = [];
+  const gh: AsyncGh = async (args) => {
+    calls.push(args);
+    if (args.includes("--jq")) return "main\n";
+    if (args[0] === "api") return listing(...held.artifacts);
+    downloads.push(args[2]);
+    if (held.refused.has(args[2])) throw new Error("HTTP 502");
+    return "";
+  };
+  const files: ArtifactFiles = { ...memoryFiles(), readFile: async () => (held.empty.has(downloads.at(-1)!) ? null : `run ${downloads.at(-1)}`) };
+  const read = createArtifactFilesReader(gh, files);
+  return { held, downloads, calls, texts: async () => (await read(ASK))?.map((each) => each.text) };
+}
+
+/** The artifact of run `runId`, made on the day `runId` of December 2026. */
+const onDay = (runId: number): Record<string, unknown> => artifact(runId, new Date(Date.UTC(2026, 11, runId)).toISOString());
+
+test("HEY-388: every recent artifact is answered, newest first and at most 20, from one listing of 100", async () => {
+  const world = history(...Array.from({ length: 25 }, (_, at) => onDay(at + 1)));
+  assert.deepEqual(await world.texts(), Array.from({ length: ARTIFACTS_READ }, (_, at) => `run ${25 - at}`));
+  assert.equal(ARTIFACTS_READ, 20);
+  assert.deepEqual(world.calls[0], ["api", "repos/a11ign/a11ign/actions/artifacts?name=board-reading&per_page=100"]);
+});
+
+test("HEY-388: expired artifacts and those of another branch or a fork are left out, and do not use up the 20", async () => {
+  const untrusted = Array.from({ length: 30 }, (_, at) => [onBranch(900 + at, "admin/a-pull-request"), fromFork(800 + at), artifact(700 + at, "2026-12-30T08:00:00Z", EXPIRED)]).flat();
+  const world = history(...untrusted, onDay(2), onDay(1));
+  assert.deepEqual(await world.texts(), ["run 2", "run 1"]);
+});
+
+test("HEY-388: two artifacts of one run are downloaded once, as the newer", async () => {
+  const world = history(artifact(5, "2026-12-05T08:00:00Z"), artifact(5, "2026-12-06T08:00:00Z", { id: 51 }));
+  assert.deepEqual(await world.texts(), ["run 5"]);
+  assert.deepEqual(world.downloads, ["5"]);
+});
+
+test("HEY-388: a second read downloads only what is new, and answers what it read before", async () => {
+  const world = history(onDay(1));
+  await world.texts();
+  world.held.artifacts.unshift(onDay(2));
+  assert.deepEqual(await world.texts(), ["run 2", "run 1"]);
+  assert.deepEqual(world.downloads, ["1", "2"]);
+});
+
+test("HEY-388: a refused download does not lose the others and is tried again, and an artifact without the file is not", async () => {
+  const world = history(onDay(3), onDay(2), onDay(1));
+  world.held.refused.add("2");
+  world.held.empty.add("1");
+  assert.deepEqual(await world.texts(), ["run 3"]);
+  world.held.refused.clear();
+  assert.deepEqual(await world.texts(), ["run 3", "run 2"]);
+  assert.deepEqual(world.downloads, ["3", "2", "1", "2"]);
+});
+
+test("HEY-388: a refused or unreadable listing and a default branch that cannot be read are null, and no artifact is an empty list", async () => {
+  for (const list of [new Error("HTTP 404"), "not json", "{}"]) assert.equal(await createArtifactFilesReader(recordingGh(list).gh, memoryFiles())(ASK), null);
+  assert.equal(await createArtifactFilesReader(recordingGh(listing(onDay(1)), "ok", "").gh, memoryFiles())(ASK), null);
+  assert.deepEqual(await createArtifactFilesReader(recordingGh(listing()).gh, memoryFiles())(ASK), []);
+  assert.equal(await createArtifactFilesReader(recordingGh(listing()).gh, memoryFiles())({ ...ASK, fileName: "../x" }), null);
+});
+
+test("HEY-388: the GitHub code host answers readArtifactFiles through its gh, and downloads each artifact once", async () => {
+  let downloads = 0;
+  const host = createCodeHost(fakePluginDeps({
+    execAsync: async (_program, args) => {
+      if (args.includes("--jq")) return { status: 0, stdout: "main\n", stderr: "" };
+      if (args[0] === "api") return { status: 0, stdout: listing(artifact(7, "2026-12-07T08:00:00Z")), stderr: "" };
+      downloads += 1;
+      await writeFile(join(args[args.indexOf("-D") + 1], "reading.json"), "{\"schema\":1}");
+      return { status: 0, stdout: "", stderr: "" };
+    },
+  }));
+  for (let at = 0; at < 2; at++) assert.deepEqual(await host.readArtifactFiles?.(REPOSITORY, "board-reading", "reading.json"), [{ text: "{\"schema\":1}", createdAt: "2026-12-07T08:00:00Z" }]);
+  assert.equal(downloads, 1);
 });

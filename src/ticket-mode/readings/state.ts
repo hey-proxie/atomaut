@@ -4,8 +4,8 @@
  * periods ONE CADENCE APART is a repeated miss, which `needs_attention` lists as a `target-missed` item. Written whole, beside the old file, then renamed over it.
  *
  * TWO IN A ROW IS JUDGED HERE, from the periods the board has seen, not by the project that made the readings: the rule is generic ("a reading lists its misses") and the targets stay the project's data. A period the board did not see
- * (it was down for a whole week, or the project published none) breaks the run, and the next miss starts counting again. A reading of the same period seen again (the three Monday slots of one week) replaces what was kept of it, and
- * one of an earlier period than the newest kept is left out.
+ * (it was down for a whole week, or the project published none) breaks the run, and the next miss starts counting again. A reading of the same period seen again (the three Monday slots of one week) replaces what was kept of it. The
+ * record holds the two latest periods seen, in whatever order they arrive (HEY-388: an artifact whose first download was refused is read after a later one), so only a period older than both is left out.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -52,15 +52,13 @@ export function saveReadings(stateDir: string, record: ReadingsRecord): void {
 }
 
 /**
- * `record` with `reading` seen: kept as the newest period, its twin of the same period replaced, and only the last {@link PERIODS_KEPT} periods held. A reading of an earlier period than the newest kept changes nothing. PURE.
+ * `record` with `reading` seen: kept in its place by period, its twin of the same period replaced, and only the latest {@link PERIODS_KEPT} periods held. A reading of a period older than all those a full record holds changes nothing. PURE.
  */
 export function recordReading(record: ReadingsRecord, reading: Reading): ReadingsRecord {
   const seen: SeenReading = { period: reading.period, cadenceDays: reading.cadenceDays, misses: reading.misses };
-  const kept = record[reading.name] ?? [];
-  const newest = kept.at(-1);
-  if (newest !== undefined && reading.period < newest.period) return record;
-  const earlier = kept.filter((each) => each.period < reading.period);
-  return { ...record, [reading.name]: [...earlier, seen].slice(-PERIODS_KEPT) };
+  const others = (record[reading.name] ?? []).filter((each) => each.period !== reading.period);
+  const latest = [...others, seen].sort((first, second) => first.period.localeCompare(second.period)).slice(-PERIODS_KEPT);
+  return latest.includes(seen) ? { ...record, [reading.name]: latest } : record;
 }
 
 /**

@@ -1,12 +1,12 @@
 // @ts-check
 /**
- * The readings source of the board's signals (A11-548). Every {@link READ_EVERY_MS}, at a tracker refresh, it reads each reading there is: the `board-reading` artifact of every repository the board serves (code host contract 4.8,
- * `readArtifactFile`), and every `*.json` in `<stateDir>/readings/`, which `atomaut reading:put` writes for a reading a project builds on the host. Each valid reading is told to the chairman once (`announce.ts`), kept as the
+ * The readings source of the board's signals (A11-548). Every {@link READ_EVERY_MS}, at a tracker refresh, it reads each reading there is: every recent `board-reading` artifact of each repository the board serves (code host contract 5.3,
+ * `readArtifactFiles`, HEY-388; the newest one alone with `readArtifactFile` of 4.8), and every `*.json` in `<stateDir>/readings/`, which `atomaut reading:put` writes for a reading a project builds on the host. Each valid reading is told to the chairman once (`announce.ts`), kept as the
  * latest period of its name (`state.ts`), and a target missed in two periods running is written as one `target-missed` signal (`../board-signals/store.ts`), which `needs_attention` lists. The source replaces its whole list at each
  * read, so a target met in the next period clears its signal.
  *
  * A WEEK WITH NO READING IS NOT A FAILURE THE BOARD CAN ATTRIBUTE: no artifact, or a code host that cannot be asked, sends nothing and logs nothing (the project's own red run is the signal). A reading that is not valid is ONE LOG
- * LINE naming where it came from and why, and is left out: a half-read table is worse than none.
+ * LINE naming where it came from and why, said once while the board runs since the same artifact is read at each read until it expires, and is left out: a half-read table is worse than none.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -38,6 +38,8 @@ export type QueuedFile = Readonly<{ source: string; text: string | null }>;
 const lastRead = new WeakMap<PoolContext, number>();
 /** The ledger keys each board has told already, in memory: an hour's read tells only what is not in it, so the provider is built and the ledger read only when a reading is new. A restarted board asks once, and the ledger dedupes. */
 const told = new WeakMap<PoolContext, Set<string>>();
+/** The lines each board has said about a reading that is not valid, in memory: the same artifact is read at each read until it expires, and is said once. */
+const leftOut = new WeakMap<PoolContext, Set<string>>();
 /** The boards whose read is under way: a refresh that starts meanwhile leaves it to finish. */
 const running = new WeakSet<PoolContext>();
 
@@ -92,8 +94,19 @@ function recordOrNone(stateDir: string, say: (line: string) => void): ReadingsRe
 /** The valid readings of `ctx`'s board that `reads` finds, oldest period first, one for each name and period: those queued on the host, then each served repository's artifact. A reading that is not valid is said and left out. */
 async function readingsOf(ctx: PoolContext, reads: ReadingReads): Promise<Reading[]> {
   const sources = [...reads.queued(ctx.settings.stateDir), ...await artifactsOf(ctx, reads)];
-  const found = sources.flatMap((source) => readingFrom(source, { say: reads.say, now: ctx.now() }));
+  const found = sources.flatMap((source) => readingFrom(source, { say: sayingOnce(ctx, reads.say), now: ctx.now() }));
   return oneForEach(found).sort((first, second) => first.period.localeCompare(second.period) || first.name.localeCompare(second.name));
+}
+
+/** `say`, but each line only the first time the board of `ctx` says it. */
+function sayingOnce(ctx: PoolContext, say: (line: string) => void): (line: string) => void {
+  const said = leftOut.get(ctx) ?? new Set<string>();
+  leftOut.set(ctx, said);
+  return (line) => {
+    if (said.has(line)) return;
+    said.add(line);
+    say(line);
+  };
 }
 
 /** The reading in `source`, as a list of one, or none when its `text` is null or is not valid, which is said through `say`; `now` is the clock the period is held to. */
@@ -116,18 +129,23 @@ function oneForEach(readings: readonly Reading[]): Reading[] {
   return [...first.values()];
 }
 
-/** Each repository's `board-reading` artifact that `reads` lists as served, one after another; none when the code host of `ctx` cannot read artifacts. */
+/** The `board-reading` artifacts of each repository that `reads` lists as served, one repository after another, each repository's newest first; none when the code host of `ctx` cannot read artifacts. */
 async function artifactsOf(ctx: PoolContext, reads: ReadingReads): Promise<QueuedFile[]> {
-  if (ctx.codeHost.readArtifactFile === undefined) return [];
+  if (ctx.codeHost.readArtifactFiles === undefined && ctx.codeHost.readArtifactFile === undefined) return [];
   const found: QueuedFile[] = [];
-  for (const repository of await reads.repositories(ctx)) found.push(await artifactOf(ctx, repository));
+  for (const repository of await reads.repositories(ctx)) found.push(...await artifactsIn(ctx, repository));
   return found;
 }
 
-/** The `board-reading` artifact of `repository`, as a source named for a log line; its text is null when there is none or the code host of `ctx` could not be asked. */
-async function artifactOf(ctx: PoolContext, repository: string): Promise<QueuedFile> {
-  const file = await ctx.codeHost.readArtifactFile!(repository, READING_ARTIFACT, READING_FILE).catch(() => null);
-  return { source: `${repository}'s ${READING_ARTIFACT} artifact`, text: file?.text ?? null };
+/** The `board-reading` artifacts of `repository`, each as a source named for a log line: every recent one, or the newest alone for a code host of `ctx` that reads no more; none when there is none or the host could not be asked. */
+async function artifactsIn(ctx: PoolContext, repository: string): Promise<QueuedFile[]> {
+  const named = `${repository}'s ${READING_ARTIFACT} artifact`;
+  if (ctx.codeHost.readArtifactFiles === undefined) {
+    const file = await ctx.codeHost.readArtifactFile!(repository, READING_ARTIFACT, READING_FILE).catch(() => null);
+    return file === null ? [] : [{ source: named, text: file.text }];
+  }
+  const files = await ctx.codeHost.readArtifactFiles(repository, READING_ARTIFACT, READING_FILE).catch(() => null);
+  return (files ?? []).map(({ text, createdAt }) => ({ source: `${named} of ${createdAt}`, text }));
 }
 
 /** The `*.json` files in `<stateDir>/readings/` of the board's `stateDir`, by name; none when the directory is not there. A file that cannot be read has a null text, and is left out without a line, as an artifact that is not there is. */

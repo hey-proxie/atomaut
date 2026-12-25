@@ -21,7 +21,7 @@ import { openDependencyPulls } from "../pulls/dependency-pulls.ts";
 import { stackMergeFactsOfAsync } from "../stack/stack-merge.ts";
 import { gitPatchId, PATCH_ID_TIMEOUT_MS, readEqualPatchApproval } from "../merge-flow/equal-patch-approval.ts";
 import { readUsualDurations } from "../workflow-runs/usual-durations.ts";
-import { readArtifactFile } from "../workflow-runs/artifacts.ts";
+import { createArtifactFilesReader, readArtifactFile } from "../workflow-runs/artifacts.ts";
 import { recentWorkflowRuns } from "../workflow-runs/workflow-runs.ts";
 import { readWorkflowStanding } from "../workflow-runs/workflow-standing.ts";
 import { createStackSettleReader } from "../stack/stack-settles.ts";
@@ -94,6 +94,7 @@ export function repositoryReadsOf({ deps, ghAsync }: HostSeams) {
  * @param seams.restAsync the same runner, its REST reads conditional on what was read before
  */
 export function runReadsOf({ ghAsync, restAsync }: HostSeams) {
+  const readRecentArtifacts = createArtifactFilesReader(ghAsync);
   return {
     readCiRun: (repository, runId) => readCiRunAsync(repository, runId, ghAsync),
     readRunArtifacts: (repository, runId, name) => readRunArtifactsAsync({ repository, runId, name }, ghAsync),
@@ -101,6 +102,7 @@ export function runReadsOf({ ghAsync, restAsync }: HostSeams) {
     recentWorkflowRuns: (repository, limit, event) => recentWorkflowRuns({ repository, limit, event }, restAsync),
     readWorkflowStanding: (repository, workflow) => readWorkflowStanding(repository, workflow, restAsync),
     readArtifactFile: (repository, artifactName, fileName) => readArtifactFile({ repository, artifactName, fileName }, ghAsync),
+    readArtifactFiles: (repository, artifactName, fileName) => readRecentArtifacts({ repository, artifactName, fileName }),
   } satisfies Partial<CodeHost>;
 }
 
