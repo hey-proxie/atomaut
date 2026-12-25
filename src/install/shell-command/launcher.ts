@@ -26,7 +26,7 @@ export const shimTextFor = (tool: string): string => launcherText({ agentOrgHome
  * The shim's text for an install at `agentOrgHome`: it runs `current`, and exports the host file when `host.json` is there and none is set.
  * For `ticket:*` and `state:path` it exports none: `programEnv` (`src/bin.ts`) resolves their host file, and an export here would read there as the caller's own choice (HEY-383).
  * The shim runs `current`, so an update that moves `current` changes what it runs and the shim is never rewritten.
- * `install.sh` writes the same bytes from a heredoc, and `launcher.test.ts` compares the two, so they cannot drift.
+ * `install.sh` writes the same bytes from a heredoc, and `launcher.e2e.test.ts` compares the two, so they cannot drift.
  * @param options the install's paths
  * @param options.agentOrgHome the agent-org home folder the shim points at
  * @param options.current the path of the current tool version the shim runs

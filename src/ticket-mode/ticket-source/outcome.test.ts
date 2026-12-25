@@ -46,6 +46,13 @@ test("A11-118: a draft-pr with `pr` as a string is the near miss too, and the pu
   assert.deepEqual(checked.ok && checked.outcome, { kind: "draft-pr", prs: [{ repo: "netboxlabs/nbl-ui", url: "https://github.com/netboxlabs/nbl-ui/pull/7/files" }] });
 });
 
+test("HEY-404: a needs-human may say it does not concern the pull request; only false is kept, and a value that is not a boolean is refused by name", () => {
+  const written = (holdsMerge: unknown) => checkOutcome(JSON.stringify({ kind: "needs-human", reason: "r", escalation: "outward", holdsMerge }));
+  assert.deepEqual(written(false), { ok: true, exact: true, outcome: { kind: "needs-human", reason: "r", escalation: "outward", holdsMerge: false } });
+  assert.deepEqual(written(true), { ok: true, exact: true, outcome: { kind: "needs-human", reason: "r", escalation: "outward" } });
+  assert.equal(refusal(JSON.stringify({ kind: "needs-human", reason: "r", holdsMerge: "no" })), "needs-human holdsMerge needs true or false, you wrote a string");
+});
+
 test("A11-118: a `pr` that is not a GitHub pull request address has no repository, so it is refused, naming prs and the address", () => {
   assert.equal(refusal(JSON.stringify({ kind: "ready-pr", pr: "https://example.com/pull/1" })), "ready-pr needs prs: [{repo, url}], you wrote pr, which is not a GitHub pull request address");
 });

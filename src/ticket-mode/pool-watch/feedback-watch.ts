@@ -25,6 +25,8 @@ import { takeTurn } from "../change-hints/watch-turns.ts";
 import { answerChecks, type CheckAnswer } from "../pool-checks/pool-checks.ts";
 import { answerQueue, type QueueAnswer } from "../pool-merge-queue/pool-merge-queue.ts";
 import { watchPersonHolds } from "../merge-holds/person.ts";
+import { withoutHeldJobs } from "../merge-holds/ask.ts";
+import { recordedHolds } from "../merge-holds/store.ts";
 import { foreignRedsOf, type ForeignReds } from "../pool-checks/pool-foreign-checks.ts";
 import { noteUnreadPulls, syncUnreadPulls } from "../pool/waiting/pool-unread-pulls.ts";
 import { type EndedPull, flagRecorded, clearOverStaleBlocks, noteEnded } from "./feedback-flags.ts";
@@ -294,7 +296,7 @@ async function readFeedback(ctx: PoolContext, finished: readonly Entry[], self: 
   const pulls = finished.flatMap((entry) => openPulls(entry).map(({ url }) => ({ entry, url })));
   const answers = await readEach(pulls, async ({ url }) => {
     const read = await readFeedbackOf(ctx, url, self);
-    return read === null ? null : await withoutUnacquired(ctx, url, read);
+    return read === null ? null : await withoutUnacquired(ctx, url, withoutHeldJobs(recordedHolds(ctx.settings.stateDir)?.[url], read));
   });
   return finished.flatMap((entry) => {
     const current = finishedNow(ctx, entry);

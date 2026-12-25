@@ -3,8 +3,8 @@ import { callerScript } from "../gh-ledger/top-callers.ts";
 import { parseLine } from "../gh-ledger/parse-ledger.ts";
 import { fingerprint, HEAD_BYTES, planRead } from "./ingest-state.ts";
 import type { FileState, IngestState } from "./ingest-state.ts";
-import { appendToStore } from "./store.ts";
-import type { openStore, TraceEvent } from "./store.ts";
+import type { TraceEvent, TraceIndex } from "./store.ts";
+import { keyableCalls, turnFollowing } from "./store/index-queries.ts";
 
 const MS_PER_SECOND = 1000;
 /** A second's lines are read together or not at all: a line is written when its call finishes, and identical lines of one second are told apart by their order, which a read that ended between them would break. */
@@ -22,37 +22,28 @@ export type GhCallsReport = { read: number; unchanged: number; absent: string[];
   added: number; rekeyed: number; };
 
 /**
- * Ingest the ledgers, and key. The new calls are appended to the open store as ONE batch together with the calls already in it that are still unkeyed and could be: one that names a session (its next turn
- * may have been ingested since: a message is held back for five minutes). A call keyed once is not asked again. The state returned is to be saved AFTER the append. A ledger that cannot be
+ * Ingest the ledgers, and key. The new calls go to the store as ONE batch together with the stored calls that wait and can be keyed now: a turn of their session has been ingested since (a message is held
+ * back for five minutes). A call keyed once is not asked again. Only those lines are read and written, so every run does it. The state returned is to be saved AFTER the write. A ledger that cannot be
  * read is listed, never skipped quietly; one that is absent (an account that never called) is listed apart. The ledgers are written by the gh wrapper in each account's config directory and are only read here.
- *
- * Re-keying rewrites the whole store (`rewriteStore`), too slow for every five-minute run, so it runs only when `rekey` is set. With `rekey` false the stored unkeyed calls are left as they are: a call is keyed
- * late, never lost, since the next run with `rekey` set finds the unkeyed ones again.
  * @param options what to ingest, and where
  * @param options.ledgers the ledger files to read
- * @param options.store the open store the calls are appended to
+ * @param options.index the store's index
  * @param options.state the saved ingest state, per ledger file
  * @param options.now the current time, in milliseconds
- * @param options.rekey whether stored unkeyed calls are re-keyed now, `true` by default
  */
-export function ingestGhCalls({ ledgers, store, state, now, rekey = true }: { ledgers: string[]; store: ReturnType<typeof openStore>; state: IngestState; now: number; rekey?: boolean; }): { report: GhCallsReport; state: IngestState; } {
+export function ingestGhCalls({ ledgers, index, state, now }: { ledgers: string[]; index: TraceIndex; state: IngestState; now: number; }): { report: GhCallsReport; state: IngestState; } {
   const files = { ...state.files };
   const report: GhCallsReport = { read: 0, unchanged: 0, absent: [], failed: [], calls: 0, skippedLines: 0, heldBack: 0, bytes: 0, reread: [], added: 0, rekeyed: 0 };
-  const batch: Map<string, TraceEvent> = rekey ? unkeyedBatchOf(store) : new Map();
+  const batch: Map<string, TraceEvent> = new Map(keyableCalls(index).map((call) => [call.id, call]));
   const run: IngestRun = { state, now, batch, report, files };
   for (const file of ledgers) ingestOne(file, run);
-  const fresh = rekey ? [...batch.values()] : [...batch.values()].filter((call) => !store.at.has(call.id));
-  const { added, superseded } = appendToStore(store, keyed(fresh, store.events));
+  const calls = index.locked((view) => keyedBy([...batch.values()], (session, at) => turnFollowing(view, session, at)));
+  const { added, superseded } = index.upsert(calls);
   return { report: { ...report, added, rekeyed: superseded }, state: { ...state, files } };
 }
 
 /** What one read of the ledgers needs: the saved state, the time, and the batch, report and files it adds to. */
 type IngestRun = { state: IngestState; now: number; batch: Map<string, TraceEvent>; report: GhCallsReport; files: IngestState["files"]; };
-
-function unkeyedBatchOf(store: ReturnType<typeof openStore>): Map<string, TraceEvent> {
-  const batch: Map<string, TraceEvent> = new Map(store.events.filter((event) => event.kind === "gh_call" && event.keyedBy === null && (event.sessionId || event.unkeyed !== "script")).map((event) => [event.id, event]));
-  return batch;
-}
 
 function ingestOne(file: string, run: IngestRun): void {
   if (!existsSync(file)) {
@@ -176,10 +167,15 @@ function callOf(entry: NonNullable<ReturnType<typeof parseLine>>, line: string, 
  */
 export function keyed(calls: TraceEvent[], events: TraceEvent[]): TraceEvent[] {
   const turns = turnsByTranscript(events);
+  return keyedBy(calls, (session, at) => turnAfter(turns.get(session) ?? [], at));
+}
+
+/** {@link keyed} for `calls`, with the turn that follows each looked up by `following`: among the events read, or in the store's index. */
+function keyedBy(calls: TraceEvent[], following: (session: string, at: number) => TraceEvent | undefined): TraceEvent[] {
   return calls.map((call) => {
     const bare = { ...call };
     for (const field of PLACEMENT) delete bare[field as keyof TraceEvent];
-    const turn = call.sessionId ? turnAfter(turns.get(call.sessionId) ?? [], call.at) : undefined;
+    const turn = call.sessionId ? following(call.sessionId, call.at) : undefined;
     if (!turn) return { ...bare, session: "gh-ledger", row: null, pr: null, repo: null, keyedBy: null, unkeyed: call.sessionId ? "no-turn" : "script" };
     return { ...bare, session: turn.session, row: turn.row, pr: turn.pr, repo: turn.repo, ...(turn.rows ? { rows: turn.rows } : {}), ...(turn.prs ? { prs: turn.prs } : {}), keyedBy: "session" as const };
   });

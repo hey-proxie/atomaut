@@ -12,6 +12,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { readEach } from "../pool-settle/pool-reads.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { askHoldLine } from "./ask.ts";
 import { isForSomeone, reviewHoldLine, type Hold, type Holds } from "./decide.ts";
 import { readPersonHold, type PersonHoldRead } from "./person-read.ts";
 import { amendHolds, mergeHoldsPath, readHolds, recordedHolds } from "./store.ts";
@@ -62,18 +63,20 @@ export function askRefusal(stateDir: string, url: string): string | null {
   return hold === undefined ? null : wordsOf(hold);
 }
 
-/** The card's line for a hold, `byHand` before `person` before `review`, or null when the hold is a round's alone. PURE. */
-function lineOf({ byHand, person, review }: Hold): string | null {
+/** The card's line for a hold of the ticket `key`, `byHand` before `person` before `review` before `ask`, or null when the hold is a round's alone. PURE. */
+function lineOf({ byHand, person, review, ask, key }: Hold): string | null {
   if (byHand !== undefined) return `Held by ${byHand.who ?? "a person"} (taken out of the merge queue with disarm at ${byHand.at.slice(11, 16)} UTC): the board leaves it until it is armed again with arm`;
   if (person !== undefined) return personHoldLine(person);
-  return review === undefined ? null : reviewHoldLine(review);
+  if (review !== undefined) return reviewHoldLine(review);
+  return ask === undefined ? null : askHoldLine(key, ask);
 }
 
-/** A hold in words, `byHand` before `person` before `review`, for a log line or a refusal, or null when the hold is a round's alone. PURE. */
-export function wordsOf({ byHand, person, review }: Hold): string | null {
+/** A hold of the ticket `key` in words, `byHand` before `person` before `review` before `ask`, for a log line or a refusal, or null when the hold is a round's alone. PURE. */
+export function wordsOf({ byHand, person, review, ask, key }: Hold): string | null {
   if (byHand !== undefined) return `held by ${byHand.who ?? "a person"} (taken out of the merge queue with disarm at ${byHand.at})`;
   if (person !== undefined) return personHoldWords(person);
-  return review === undefined ? null : reviewHoldLine(review);
+  if (review !== undefined) return reviewHoldLine(review);
+  return ask === undefined ? null : askHoldLine(key, ask);
 }
 
 /**

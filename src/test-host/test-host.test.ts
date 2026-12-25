@@ -119,7 +119,7 @@ test("HEY-177: an empty PLAYWRIGHT_BROWSERS_PATH stops the chain, so an npm spel
 
 test("A11-587: a ticket run's variables and, HEY-133, the ones `gh` is routed by are taken out of the run's environment, by the laid host and by a preload that finds one laid", async () => {
   const agentRun = {
-    ATOMAUT_TICKET: "A11-1", GH_CONFIG_DIR: "/workers/gh", ATOMAUT_TICKET_HOST: "/live/host.json", HERDR_WORKSPACE_ID: "w1", ATOMAUT_GH_ROLE: "workers",
+    ATOMAUT_TICKET: "A11-1", GH_CONFIG_DIR: "/workers/gh", ATOMAUT_TICKET_HOST: "/live/host.json", HERDR_WORKSPACE_ID: "w1", ATOMAUT_GH_ROLE: "workers", ATOMAUT_INSTANCE: "work",
   };
   const laying: NodeJS.ProcessEnv = { ...agentRun };
   assert.deepEqual(Object.keys(agentRun).filter((name) => laying[name] === undefined), [], "the control: each is set before the call");

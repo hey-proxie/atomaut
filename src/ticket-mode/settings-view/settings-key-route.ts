@@ -175,7 +175,7 @@ function answerOf(shown: ChangeShown, ticket: string, exists: (path: string) => 
  */
 async function recordThenSave(request: Readonly<{ deps: SettingsKeyDeps; body: Body; change: Readonly<{ key: string; value: unknown }>; base: string; answer: Omit<KeySet, "written"> }>): Promise<Answer> {
   const { deps, body, change, base, answer } = request;
-  const decision = { text: decisionText({ key: answer.key, old: answer.old, now: answer.new, reason: body.reason as string | undefined }), ...(typeof body.who === "string" ? { who: body.who } : {}) };
+  const decision = { text: decisionText({ key: answer.key, old: answer.old, now: answer.new, reason: body.reason as string | undefined }), ...(typeof body.who === "string" ? { who: body.who } : {}), recordOnly: true as const };
   const [status, written] = await recordDecision(deps.decision, answer.ticket, decision);
   if (status !== 200) return refuse(status, `${(written as { error: string }).error}; host.json was not changed`);
   const { heading } = written as { heading: string };

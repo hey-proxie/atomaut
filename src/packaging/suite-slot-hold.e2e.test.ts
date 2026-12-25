@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { allSlotsHeld, slotReport } from "../suite-slots/suite-slot-hold.ts";
 import { HOLDER_NAME, RUNS_LOG } from "../suite-slots/suite-slot-record.ts";
 import { NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots/suite-slots.ts";
-import { isLockFree, lockFreedWithin } from "./slot-lock.test.support.ts";
+import { isLockFree, lockFreedWithin, locksAreListed } from "./slot-lock.test.support.ts";
 import { whileStopped } from "./suite-slot-hold-stopped.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
@@ -129,12 +129,6 @@ const slotLock = (dir: string, index: number): string => join(dir, `slot-${index
 
 const gone = (pid: number): boolean => /^$|\) Z /.test(procText(pid, "stat"));
 
-/** Whether `/proc/locks` shows a lock taken as a slot is: a sandbox with a pid namespace of its own is shown none. */
-const locksAreListed = (): boolean => {
-  const script = 'exec 9>>"$0"; flock -n 9; grep -q ":$(stat -c %i "$0") " /proc/locks';
-  return spawnSync("sh", ["-c", script, join(fresh("probe"), "lock")]).status === 0;
-};
-
 const records = (dir: string): string[][] => readFileSync(join(dir, RUNS_LOG), "utf8").trim().split("\n").map((line) => line.split("\t"));
 
 /** A host whose two slots are held by two runs, and what was read while it filled. */
@@ -201,7 +195,7 @@ describe("what a run that cannot take a slot is told", () => {
   test("all slots are held only when both are, and a run inside one would not wait", async () => {
     const host = await fullHost();
     assert.equal(host.oneOfTwo, false, "CONTROL: one of two");
-    assert.equal(allSlotsHeld(env(host.dir)), locksAreListed());
+    assert.equal(allSlotsHeld(env(host.dir)), locksAreListed(fresh("probe")));
     assert.equal(allSlotsHeld(env(host.dir, { [SLOT_ENV]: "0" })), false);
   });
 });
@@ -271,7 +265,7 @@ describe("every acquire is recorded, and `report` reads it", () => {
     const [held, under, ...more] = recorded;
     assert.deepEqual(more, []);
     assert.deepEqual([held[1], held[2], held[3], held[5]], ["0", String(firstPid), "1", "ticket HEY-TEST · stub"]);
-    const both = locksAreListed() ? "2" : "1";
+    const both = locksAreListed(fresh("probe")) ? "2" : "1";
     assert.deepEqual([under[1], under[3], under[5]], ["1", both, "ticket HEY-TEST · under"]);
     assert.match(report, new RegExp(`slotted runs: 2\\nmost slots held at one moment: ${both}\\n`));
   });

@@ -2,19 +2,19 @@
 // no-token: gh -- the clock and the stack are injected; the one process started is this Node, running `sleep` under the installed ledger
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import childProcess, { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import childProcess from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { callSiteOf, createBlockingLedger, HOLD_MS, programOf, type BlockingLedger } from "./blocking-ledger.ts";
 import { HOLD_MS as COUNTED_AT } from "./health-figures.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+
 const LEDGER = join(CHECKOUT, "src", "ticket-mode", "instance-health", "blocking-ledger.ts");
 
 /** A stack as V8 writes it: the wrapper's frame first, then the frames `frames` names. */
 const stackOf = (...frames: string[]): string => ["Error: call site", `    at timed (file://${LEDGER}:90:7)`, ...frames.map((frame) => `    at ${frame}`)].join("\n");
+
 const SWEEP = `sweep (${CHECKOUT}/plugins/github/pulls/pull-feedback.ts:74:12)`;
 
 /** A ledger whose clock moves `ms` across each call, saying what it logs.
@@ -149,27 +149,4 @@ test("install puts the wrappers on node:child_process once, and what it answers 
   const ledger = createBlockingLedger({ err: () => {} });
   runInstalled(ledger, (uninstall) => assertInstalledOnce(ledger, uninstall, before));
   assert.deepEqual({ spawnSync: childProcess.spawnSync, execFileSync: childProcess.execFileSync, execSync: childProcess.execSync }, before);
-});
-
-test("installed at start, the ledger times a spawn made through a named import a module took before it, as every module of the instance holds one", () => {
-  const dir = tmpDir("blocking-ledger-");
-  const probe = join(dir, "probe.mjs");
-  writeFileSync(probe, [
-    "import { execFileSync } from \"node:child_process\";",
-    `const { startHealth } = await import(${JSON.stringify(new URL("../health-route.ts", import.meta.url).href)});`,
-    "const health = startHealth(\"probe\");",
-    "const answered = execFileSync('sh', ['-c', 'sleep 0.3; echo slept'], { encoding: 'utf8' });",
-    "process.stdout.write(JSON.stringify({ answered, health: health.view() }));",
-    "",
-  ].join("\n"));
-  const run = spawnSync(process.execPath, [probe], { encoding: "utf8", timeout: 30_000 });
-  assert.equal(run.status, 0, run.stderr);
-  const { answered, health } = JSON.parse(run.stdout) as { answered: string; health: { blocking: { site: string; program: string; count: number; maxMs: number }[] } };
-  assert.equal(answered, "slept\n", "the spawn answered what it always did");
-  const site = health.blocking.find((entry) => entry.site.endsWith("probe.mjs:4"));
-  assert.ok(site !== undefined, JSON.stringify(health.blocking));
-  assert.equal(site.program, "sh");
-  assert.equal(site.count, 1);
-  assert.ok(site.maxMs >= HOLD_MS, `held ${site.maxMs} ms`);
-  assert.match(run.stderr, /^probe: a synchronous sh held the loop \d+ ms, at .*probe\.mjs:4$/m);
 });

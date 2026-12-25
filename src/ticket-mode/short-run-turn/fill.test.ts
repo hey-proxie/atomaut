@@ -34,11 +34,14 @@ function ask(made: Fixture, { queuedAt, ...run }: Partial<WriterRun> & Readonly<
 
 const changeEntry = (queue: Queue, key: string, over: Partial<Entry>): Queue => ({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === key ? { ...entry, ...over } : entry)) });
 
+/** A preflight that passes without running its command. */
+const passing = async () => ({ status: 0, timedOut: false, output: "" });
+
 /** A board of `max` slots, each taken by a ticket run, with one ticket run more that is ready, under the settings `tickets` beside its own. `free` ends the first `count` running ones. */
 async function fullBoard(max = 1, tickets: Record<string, unknown> = {}) {
   const keys = Array.from({ length: max + 1 }, (_, index) => `NBF-${index + 1}`);
   const made = poolFixture({ keys, max, now: () => NOW, tickets: { ...WRITER, ...PUBLISH, ...tickets } });
-  const pool = made.restart({ publisher });
+  const pool = made.restart({ publisher, preflight: passing });
   await pool.tick();
   assert.equal(made.entry(keys[max]).phase, "queued", "the board is full");
   const free = (count = 1): void => keys.slice(0, count).forEach((key) => made.store.set(changeEntry(made.store.get(), key, { phase: "finished", workspace: undefined, pane: undefined })));

@@ -36,7 +36,7 @@ export type McpRouteDeps = Readonly<{
   monitoringLogs?: string | null;
   /** The board's state directory, where `disarm` keeps its holds (HEY-368) and `arm` ends them; absent on a board that serves none. */
   stateDir?: string;
-} & Pick<TrackerWriteDeps, "noteRefused" | "noteFiled" | "movedRepo" | "fileElsewhere" | "say" | "unlinked" | "commented" | "recentlyArchived"> & Pick<PullRouteDeps, "review"> & Pick<RunChangesDeps, "queue"> & Pick<FollowRouteDeps, "following">>;
+} & Pick<TrackerWriteDeps, "noteRefused" | "noteFiled" | "movedRepo" | "fileElsewhere" | "say" | "unlinked" | "commented" | "recentlyArchived"> & Pick<PullRouteDeps, "review" | "recorded"> & Pick<RunChangesDeps, "queue"> & Pick<FollowRouteDeps, "following">>;
 
 type Body = Readonly<Record<string, unknown>>;
 type McpRequest = Readonly<{ method: string; path: string; body: Body; query: URLSearchParams }>;

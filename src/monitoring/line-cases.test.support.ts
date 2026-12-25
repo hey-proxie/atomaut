@@ -53,6 +53,7 @@ const LAST_QUIET: readonly [string, string][] = [
   ["snapd.service", NO_SNAP_UPDATES],
   ["tailscaled.service", HUNG_UP],
   ["tailscaled.service", "http: TLS handshake error from [fd7a:115c:a1e0::af01:ada1]:61181: EOF"],
+  ["tailscaled.service", "http: proxy error: write tcp 127.0.0.1:54840->127.0.0.1:8787: use of closed network connection"],
   [VECTOR, "2026-12-24T21:38:59.642680Z  INFO vector::topology::running: Running healthchecks, none failed."],
   [WORKER_SCOPE, PWSH_WARNING],
   [WORKER_SCOPE, PWSH_ERROR],
@@ -81,6 +82,8 @@ const LAST_LOUD: readonly [string, string][] = [
   ["b.service", NO_SNAP_UPDATES],
   ["tailscaled.service", "http: TLS handshake error from [fd7a:115c:a1e0::af01:ada1]:61181: remote error: tls: bad certificate"],
   ["tailscaled.service", "http: TLS handshake error from 192.0.2.7:61181: EOF"],
+  ["tailscaled.service", "http: proxy error: dial tcp 127.0.0.1:8787: connect: connection refused"],
+  ["b.service", "http: proxy error: write tcp 127.0.0.1:54840->127.0.0.1:8787: use of closed network connection"],
   ["b.service", HUNG_UP],
   ["b.service", VECTOR_RETRY],
   ["b.service", PWSH_ERROR],
@@ -106,11 +109,13 @@ const QUIET: readonly [string, string][] = [
   [INSTANCE, "ticket:serve: the reviewer: run scope not made (its pane closed first); there is nothing to put in a scope level=info"],
   ["kernel", sandboxDenied("unprivileged_userns", "chrome")],
   ["kernel", sandboxDenied("unprivileged_userns", "chrome-headless")],
+  ["kernel", sandboxDenied("unpriv_bwrap", "bwrap")],
 ];
 
 /** What the same programs still say as errors. */
 const LOUD: readonly [string, string][] = [
   ["kernel", sandboxDenied("unprivileged_userns", "unshare")],
+  ["kernel", sandboxDenied("unpriv_bwrap", "python3")],
   ["kernel", sandboxDenied("snap.thing", "chrome")],
   [DOCKER, docker("error")],
   [NETWORKD, 'Interface "eth0" not found.'],

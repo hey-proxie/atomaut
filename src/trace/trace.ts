@@ -5,7 +5,7 @@ import { levelLine } from "../lib/level-line.ts";
 import { DEFERRAL_LOG_FILE } from "../queue/deferral-log.ts";
 import { type IngestState, loadState, saveState, stateFileFor } from "./ingest-state.ts";
 import { type LedgerEntry, type PullRequest, measure, parseLedger, readInstances, readTranscripts, rowsClosedBy } from "../readings/wakes-per-row.ts";
-import { type TraceEvent, appendToStore, compactStore, costBy, duplicateIds, eventsForRow, openStore, openStoreLight, outcomeSplit, readStore, repriceEvents } from "./store.ts";
+import { type TraceEvent, type TraceIndex, appendThroughIndex, compactStore, costBy, duplicateIds, eventsForRow, openStore, openTraceIndex, outcomeSplit, readStore, repriceEvents } from "./store.ts";
 import { type TraceJob, recordPeak, traceMemoryFile } from "./memory-share.ts";
 import { aggregate, claimsOf, renderAggregate, weekStart } from "./aggregate.ts";
 import { buildMap } from "./map.ts";
@@ -43,8 +43,8 @@ export { SETTLE_AFTER_MS, servedWakeEvents, settleWakeOutcomes } from "./wake-ou
 
 const BYTES_PER_KB = 1024;
 
-/** How often a run re-keys the stored `gh` calls, and so rewrites the store, and checks it for duplicate ids (A11-514): hourly, not on every five-minute run. */
-export const REKEY_EVERY_MS = MS_PER_HOUR;
+/** How often the clock's run settles wake outcomes (A11-514): hourly, not on every five-minute run. */
+export const SETTLE_EVERY_MS = MS_PER_HOUR;
 
 /** A stop of the run (the budget, the floor, a GitHub error that outlasted its tries) is a report: its message, exit 1, no stack. */
 export async function mainOrReportStop() {
@@ -163,7 +163,7 @@ function ingestRowReport({ since, storePath, rowRepo }: { since: number; storePa
  */
 function readRowGithub({ rows, prs, rowRepo, gh, store }: { rows: number[]; prs: number[]; rowRepo: string; gh: ReturnType<typeof countingGh>; store: ReturnType<typeof openStore>; }) {
   const seen = readGithubEvents({ rows, prs, repo: rowRepo, gh });
-  return { calls: gh.calls, read: seen.length, added: appendToStore(store, seen).added };
+  return { calls: gh.calls, read: seen.length, added: appendThroughIndex(store, seen).added };
 }
 
 function mainDuplicates() {
@@ -227,9 +227,9 @@ function askPull(number: number, rowRepo: string, gh: (args: string[]) => any) {
 }
 
 /**
- * One run's ingest half: open the store (the one read of it), load the state, ingest the transcripts and then the `gh` call ledgers (whose calls are keyed to the turns just read), and save the
- * state once the events are in. The state is saved even when a file failed, because the files that did not fail were read.
- * `readEvents` is a parameter so a test can count the reads of the store.
+ * One run's ingest half: load the state, ingest the transcripts, then the `gh` call ledgers (whose calls are keyed to the turns just written) and the deferral logs, and save the state once the events are
+ * in. The state is saved even when a file failed, because the files that did not fail were read. The ingest goes through the store's index and holds none of its events: `store` is read the first time a
+ * report asks for it, and never by a run that prints none. `readEvents` is a parameter so a test can count those reads.
  * @param run the roots, ledgers, window and store path of one run
  * @param run.root the transcripts' root directory
  * @param run.codexRoot the Codex sessions' root directory, or null for none
@@ -242,44 +242,55 @@ function askPull(number: number, rowRepo: string, gh: (args: string[]) => any) {
  * @param run.promptLogs the prompt:session log files
  * @param run.servedLogs the served-by-run files
  * @param run.now the time of the run
- * @param run.light whether this is a light run
+ * @param run.light whether this is the clock's run, which settles wake outcomes only hourly
  * @param readEvents how the store is read, so a test can count the reads
  */
 export function ingestTranscripts({ root, codexRoot = null, since, ledger, rowRepo, storePath, ghLedgers = [], deferralLogs = [], promptLogs = [], servedLogs = [], now = Date.now(), light = false }: { root: string; codexRoot?: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; storePath: string; ghLedgers?: string[]; deferralLogs?: string[]; promptLogs?: string[]; servedLogs?: string[]; now?: number; light?: boolean; }, readEvents: (path: string) => TraceEvent[] = readStore) {
-  return ingestRun({ root, codexRoot, since, ledger, rowRepo, storePath, ghLedgers, deferralLogs, promptLogs, servedLogs, now, light, readEvents });
+  const { report, duplicates } = ingestThroughIndex({ root, codexRoot, since, ledger, rowRepo, storePath, ghLedgers, deferralLogs, promptLogs, servedLogs, now, light });
+  let held: ReturnType<typeof openStore> | undefined;
+  return { report, duplicates, get store() { return (held ??= openStore(storePath, readEvents)); } };
 }
 
-type IngestBound = Readonly<{ root: string; codexRoot: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; storePath: string; ghLedgers: string[]; deferralLogs: string[]; promptLogs: string[]; servedLogs: string[]; now: number; light: boolean; readEvents: (path: string) => TraceEvent[]; }>;
+/** The run of `asked` with the store's index open over it, and the duplicates the index holds after it. */
+function ingestThroughIndex(asked: Omit<IngestBound, "index">) {
+  const index = openTraceIndex(asked.storePath);
+  try {
+    return { report: ingestRun({ ...asked, index }), duplicates: index.duplicates() };
+  } finally {
+    index.close();
+  }
+}
+
+type IngestBound = Readonly<{ root: string; codexRoot: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; storePath: string; ghLedgers: string[]; deferralLogs: string[]; promptLogs: string[]; servedLogs: string[]; now: number; light: boolean; index: TraceIndex; }>;
 
 /**
- * A light run (the clock's `--ingest`) between two re-keying runs reads the `gh_call` lines for their ids only; every other caller, and the hourly run, reads the whole store.
- * @param bound the roots, ledgers, window and store path of the run
+ * A run of the clock (`--ingest`) settles wake outcomes when an hour has passed since the last did; every other caller always does.
+ * @param bound the roots, ledgers, window and store of the run
  */
 function ingestRun(bound: IngestBound) {
   const statePath = stateFileFor(bound.storePath);
   const { state, coldStart } = loadState({ statePath, storePath: bound.storePath, now: bound.now, since: bound.since });
-  const rekey = bound.now - (state.lastRekeyAt ?? 0) >= REKEY_EVERY_MS;
-  const lightRun = bound.light && !rekey;
-  const store = lightRun ? openStoreLight(bound.storePath) : openStore(bound.storePath, bound.readEvents);
-  const { state: afterTranscripts, ...report } = ingest({ root: bound.root, codexRoot: bound.codexRoot, since: bound.since, ledger: bound.ledger, rowRepo: bound.rowRepo, store, state, coldStart, now: bound.now });
-  const { calls, deferrals, outcomes } = ledgerReports({ bound, store, rekey, afterTranscripts, lightRun });
+  const hourly = bound.now - (state.lastRekeyAt ?? 0) >= SETTLE_EVERY_MS;
+  const lightRun = bound.light && !hourly;
+  const { state: afterTranscripts, ...report } = ingest({ root: bound.root, codexRoot: bound.codexRoot, since: bound.since, ledger: bound.ledger, rowRepo: bound.rowRepo, index: bound.index, state, coldStart, now: bound.now });
+  const { calls, deferrals, outcomes } = ledgerReports({ bound, hourly, afterTranscripts, lightRun });
   saveState(statePath, { ...(deferrals?.state ?? calls?.state ?? afterTranscripts), storeBytes: existsSync(bound.storePath) ? statSync(bound.storePath).size : 0 });
-  return { store, report: { ...report, rekeyed: rekey, light: lightRun, ...(calls ? { ghCalls: calls.report } : {}), ...(deferrals ? { deferrals: deferrals.report } : {}), ...(outcomes ? { outcomes } : {}) } };
+  const rebuilt = bound.index.rebuilt();
+  return { ...report, hourly, light: lightRun, ...(rebuilt ? { indexRebuilt: rebuilt } : {}), ...(calls ? { ghCalls: calls.report } : {}), ...(deferrals ? { deferrals: deferrals.report } : {}), ...(outcomes ? { outcomes } : {}) };
 }
 
 /**
- * Outcomes are settled after the ledgers, because a wake's outcome is read from the calls just keyed. They are settled before the state is saved, so the one rewrite of the store is stamped with it.
- * @param ledgers the run's bound, its store, the re-keying flag, the state after the transcripts, and the light flag
+ * Outcomes are settled after the ledgers, because a wake's outcome is read from the calls just keyed.
+ * @param ledgers the run's bound, whether the hour has passed, the state after the transcripts, and the light flag
  * @param ledgers.bound the bound of the run
- * @param ledgers.store the open store
- * @param ledgers.rekey whether the calls were re-keyed
+ * @param ledgers.hourly whether an hour has passed since outcomes were last settled
  * @param ledgers.afterTranscripts the state after the transcripts were read
  * @param ledgers.lightRun whether this is a light run
  */
-function ledgerReports({ bound, store, rekey, afterTranscripts, lightRun }: { bound: IngestBound; store: ReturnType<typeof openStore>; rekey: boolean; afterTranscripts: IngestState; lightRun: boolean; }) {
-  const calls = bound.ghLedgers.length > 0 ? ingestGhCalls({ ledgers: bound.ghLedgers, store, state: rekey ? { ...afterTranscripts, lastRekeyAt: bound.now } : afterTranscripts, now: bound.now, rekey }) : null;
-  const deferrals = bound.deferralLogs.length > 0 ? ingestDeferrals({ logs: bound.deferralLogs, rowRepo: bound.rowRepo, store, state: calls?.state ?? afterTranscripts, now: bound.now }) : null;
-  const outcomes = bound.ghLedgers.length > 0 || bound.servedLogs.length > 0 ? settleWakeOutcomes({ store, ghLedgers: bound.ghLedgers, promptLogs: bound.promptLogs, servedLogs: bound.servedLogs, now: bound.now, light: lightRun }) : null;
+function ledgerReports({ bound, hourly, afterTranscripts, lightRun }: { bound: IngestBound; hourly: boolean; afterTranscripts: IngestState; lightRun: boolean; }) {
+  const calls = bound.ghLedgers.length > 0 ? ingestGhCalls({ ledgers: bound.ghLedgers, index: bound.index, state: hourly ? { ...afterTranscripts, lastRekeyAt: bound.now } : afterTranscripts, now: bound.now }) : null;
+  const deferrals = bound.deferralLogs.length > 0 ? ingestDeferrals({ logs: bound.deferralLogs, rowRepo: bound.rowRepo, index: bound.index, state: calls?.state ?? afterTranscripts, now: bound.now }) : null;
+  const outcomes = bound.ghLedgers.length > 0 || bound.servedLogs.length > 0 ? settleWakeOutcomes({ index: bound.index, ghLedgers: bound.ghLedgers, promptLogs: bound.promptLogs, servedLogs: bound.servedLogs, now: bound.now, light: lightRun }) : null;
   return { calls, deferrals, outcomes };
 }
 
@@ -400,17 +411,15 @@ function writeSwimlane({ title, found }: { title: string; found: TraceEvent[]; }
 /**
  * `--ingest`: the store's clock (agent-org#498). Ingest and save the state, print the one-line report, render nothing and call no GitHub: the reading commands decide what is shown, and the
  * publisher's pull-request and row listings are not what keeps the store fresh.
- * A duplicate id is a store that over-counts under any reader that sums its lines, so above zero the run fails, as an unreadable file does.
- * The scan reads the whole store, so it runs on the hourly re-keying run; the other runs only append new ids.
+ * A duplicate id is a store that over-counts under any reader that sums its lines, so above zero the run fails, as an unreadable file does. The index records them as it reads new lines, so every run says.
  */
 async function mainIngest() {
   const { since, store: storePath } = parseIngestArgs(process.argv.slice(2));
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
-  const { report } = ingestHome({ since, storePath, rowRepo: homeProjectDeclaration().tracker[0].repo, light: true });
+  const { report, duplicates } = ingestHome({ since, storePath, rowRepo: homeProjectDeclaration().tracker[0].repo, light: true });
   for (const line of ingestSummary(report)) console.log(line);
-  const duplicates = report.rekeyed ? duplicateIds(storePath) : null;
-  console.log(duplicates ? duplicatesLine(duplicates) : "duplicate ids: not checked (checked on the hourly re-keying run)");
-  if (ingestFailures(report).length > 0 || (duplicates?.ids.size ?? 0) > 0) process.exitCode = 1;
+  console.log(duplicatesLine(duplicates));
+  if (ingestFailures(report).length > 0 || duplicates.ids.size > 0) process.exitCode = 1;
 }
 
 /**
@@ -432,7 +441,7 @@ function ingestSummary(ingested: IngestReport): string[] {
   const counted = `ingest: ${ingested.read} transcripts read, ${ingested.unchanged} unchanged, ${added} events added, ${failures.length} failed`
     + `${ingested.heldBack > 0 ? `, ${ingested.heldBack} messages held back (written in the last 5 minutes)` : ""}`;
   return [levelLine(counted, failures.length === 0 ? "info" : "error"),
-  ...failures.map((failure) => `  failed: ${failure}`), ...(ingested.coldStart ? [`  COLD START: ${ingested.coldStart}`] : [])];
+  ...failures.map((failure) => `  failed: ${failure}`), ...(ingested.coldStart ? [`  COLD START: ${ingested.coldStart}`] : []), ...(ingested.indexRebuilt ? [`  index built from the store: ${ingested.indexRebuilt}`] : [])];
 }
 
 /**

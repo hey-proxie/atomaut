@@ -247,3 +247,13 @@ test("HEY-273: steps the run recorded at its start count, and so does the open p
   const stepBase = { step: 1, repo: "a11ign/agent-org", url: PULL, branch: "b", head: "h" } as unknown as Entry["stepBase"];
   await assertStaysOpen(trackerOf("A-1").source, runOf("A-1", FINISHED, { stepBase }), { left: /open pull requests: .*pull\/1/ });
 });
+
+test("HEY-406: an entry the board wrote for the record is no change of the ticket, so a finished run still closes it", async () => {
+  const description = "Fix it.\n";
+  const recorded = `${description}\n## Decisions (the chairman, 2026-12-22)\n\n* **Decision:** Set it.\n`;
+  const { tracker, source, completed } = trackerOf();
+  tracker.seed(fakeTicket("A-1", { description: recorded }));
+  const board = boardOver(source, [runOf("A-1", FINISHED, { briefedAgainst: ticketReadOf({ description }, NOW), boardRecords: ["Set it."] })]);
+  await board.sweep();
+  assert.equal(completed.length, 1);
+});

@@ -287,11 +287,13 @@ test("(7) the store is read ONCE per run, not once per file", () => {
   const transcripts = world();
   for (const name of ["a", "b", "c", "d", "e"]) transcripts.write(name, [wake("2026-10-04T10:00:00.000Z", `worker-900${name.codePointAt(0)! - 96}`), block("2026-10-04T10:00:04.000Z", `msg_${name}`)]);
   let reads = 0;
-  const { report } = ingestTranscripts({ root: transcripts.root, since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: transcripts.storePath, now: NOW }, (path) => {
+  const run = ingestTranscripts({ root: transcripts.root, since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: transcripts.storePath, now: NOW }, (path) => {
     reads += 1;
     return readStore(path);
   });
-  assert.equal(report.read, 5, "positive control: five files were ingested");
+  assert.equal(run.report.read, 5, "positive control: five files were ingested");
+  assert.equal(reads, 0, "the ingest itself reads none of it (HEY-403)");
+  assert.equal(run.store.events.length + run.store.events.length, 20, "five wakes and five turns");
   assert.equal(reads, 1);
 });
 

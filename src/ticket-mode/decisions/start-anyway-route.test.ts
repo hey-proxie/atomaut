@@ -1,6 +1,8 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the tracker is a fake in memory and the queue a value; nothing is spawned and no network is reached
 /** module: HEY-297 -- a Start anyway that says why records the reason in the ticket's Decisions, then starts the run */
+import { boardRecordsOf } from "./board-records.ts";
+import { decisionWritingRoute } from "./decision-writing-route.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
@@ -81,4 +83,21 @@ testEach("HEY-297: a who that is no name writes and starts nothing", [{ name: "n
   const { post, held, started } = routed();
   assert.equal((await post("idle", "HEY-2", who))[0], 400);
   assert.deepEqual([await held(), started], ["Body.\n", []]);
+});
+
+test("HEY-406: the recorded reason is the board's own entry", async () => {
+  const recorded: [string, string][] = [];
+  const tracker = createFakeTracker([ticket("HEY-2")]);
+  const queue = { now: heldQueue() };
+  await startAnywayRoute({ source: tracker, now: () => NOW, queue: () => queue.now, start: async () => {}, recorded: (key, text) => { recorded.push([key, text]); } }, "HEY-2", { reason: "idle" });
+  assert.deepEqual(recorded, [["HEY-2", "Start anyway: idle (it overlapped HEY-1 on src/a.ts)"]]);
+});
+
+test("HEY-406: a Start anyway asked of the board goes on the run's record, and a decision asked of it does not", async () => {
+  const held = { queue: heldQueue() };
+  const store = { get: () => held.queue, set: (queue: Queue) => { held.queue = queue; } };
+  const board = { source: createFakeTracker([ticket("HEY-2")]), now: () => NOW, store, start: async () => {}, wake: () => {}, view: () => ({}) };
+  await decisionWritingRoute(board, { verb: "start-anyway", key: "HEY-2", body: { reason: "idle" } });
+  await decisionWritingRoute(board, { verb: "decision", key: "HEY-2", body: { text: "Keep it.", recordOnly: true } });
+  assert.deepEqual(boardRecordsOf(held.queue, "HEY-2"), ["Start anyway: idle (it overlapped HEY-1 on src/a.ts)"]);
 });

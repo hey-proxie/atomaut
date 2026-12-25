@@ -1,0 +1,13 @@
+/** What `helper.test.ts` and `helper.e2e.test.ts` both use. */
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpDirForFile } from "../../src/lib/tmp-fixture.ts";
+
+export const helper = new URL("./helper/", import.meta.url).pathname;
+
+export const read = (name: string) => readFileSync(join(helper, name), "utf8");
+
+export const scratch = tmpDirForFile("voice-helper-build-");
+
+export const PATH_OF_PLAIN_TOOLS = "/usr/bin:/bin";

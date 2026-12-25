@@ -44,7 +44,7 @@ export type ClosedPull = Readonly<{ url: string; at: string | null }>;
 const PULL_KEYS = ["prs", "reason", "partial", STEP_KEY, ...BOARD_KEYS];
 
 /** The fields a reason-bearing outcome's contract names: its reason, and the edit a kind may carry. */
-const REASON_KEYS = ["reason", "edit", "escalation", STEP_KEY, ...BOARD_KEYS];
+const REASON_KEYS = ["reason", "edit", "escalation", "holdsMerge", STEP_KEY, ...BOARD_KEYS];
 
 /** The fields a `checked` outcome's contract names: those of a reason-bearing one, and whether the ticket is finished (HEY-273). */
 const CHECKED_KEYS = [...REASON_KEYS, "finished", "left", "who"];
@@ -289,7 +289,9 @@ function finishedFields(value: Record<string, unknown>): Readonly<{ finished: bo
 function needsHumanOutcome(kind: "needs-human", value: Record<string, unknown>, edit: ProposedEdit | undefined): Checked {
   const escalation = escalationField(value);
   if (typeof escalation === "string") return refuse(escalation);
-  return withReason(kind, value, (reason) => ({ kind, reason, ...editField(edit), ...escalation }));
+  const { holdsMerge } = value;
+  if (holdsMerge !== undefined && typeof holdsMerge !== "boolean") return refuse(`${kind} holdsMerge needs true or false, you wrote ${wrote(holdsMerge)}`);
+  return withReason(kind, value, (reason) => ({ kind, reason, ...editField(edit), ...escalation, ...(holdsMerge === false ? { holdsMerge } : {}) }));
 }
 
 /**

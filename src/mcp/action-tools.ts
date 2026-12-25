@@ -11,6 +11,7 @@ import type { BoardClient } from "./board-client.ts";
 import { entryOf, type QueueRead, readAsks, readConfig, readEntry, readQueue } from "./board-reads.ts";
 import { oneLine } from "./cap.ts";
 import { answerOrRefusal, type Tool, type ToolAnswer } from "./protocol.ts";
+import type { RunAtAnswer } from "../ticket-mode/session-asks/session-answers.ts";
 
 /** What the action tools need: the board. */
 export type ActionDeps = Readonly<{ board: BoardClient }>;
@@ -395,9 +396,16 @@ async function answerSessionAsk(deps: ActionDeps, args: Args): Promise<ToolAnswe
   const named = optionalText(args, "ask");
   const chosen = named === undefined ? await onlyListedAsk(deps.board, key) : { ask: named };
   if ("text" in chosen) return chosen;
-  const { ask } = (await deps.board.send(`/api/session-asks/${encodeURIComponent(key)}/answer`, { ask: chosen.ask, result })) as Readonly<{ ask: string }>;
-  return { text: `answered ${key}'s session ask "${oneLine(ask, 120)}": the board wakes the run with the result` };
+  const { ask, run } = (await deps.board.send(`/api/session-asks/${encodeURIComponent(key)}/answer`, { ask: chosen.ask, result })) as Readonly<{ ask: string; run?: RunAtAnswer }>;
+  return { text: `answered ${key}'s session ask "${oneLine(ask, 120)}": ${run === undefined ? "the board wakes the run with the result" : RUN_AT_ANSWER[run]}` };
 }
+
+/** What the answer's reply says of the run, by the board's `run`. A board older than HEY-405 sends none. */
+const RUN_AT_ANSWER: Readonly<Record<RunAtAnswer, string>> = {
+  waiting: "the run is waiting now, and the board wakes it with the result",
+  "at-work": "the run is at work now, so the board tells it the result with its next wake after it stops",
+  told: "the run was already told this result",
+};
 
 /** The one session ask the board lists for `key`, or the refusal when `board` lists none or several. */
 async function onlyListedAsk(board: BoardClient, key: string): Promise<Readonly<{ ask: string }> | ToolAnswer> {

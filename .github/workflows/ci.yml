@@ -54,6 +54,9 @@ concurrency:
 #
 # A GIT DOWNLOAD THAT STOPS MOVING IS GIVEN UP AFTER 60 SECONDS, in every workflow that checks out. On 2026-12-25 `suite (4)` of #2818 hung in the checkout's `git fetch` from 11:56:35Z until the job's 15 minutes
 # were up, no test ran, and the pull request went red. Git waits for ever unless told otherwise; with these two it ends a transfer under 1000 bytes a second for 60 seconds, and actions/checkout tries it again.
+#
+# EVERY CHECKOUT HERE HAS ONE MINUTE, AND A SECOND TRY. The two settings do not end a connection that goes silent before its TLS handshake is done, and the next one was such a silence: `suite (4)` of #2827's merge-queue
+# run received no byte from 14:25:18Z on 2026-12-25 until its 15 minutes were up, and the queue waited behind it. A step's own limit ends whatever it hangs on. A checkout takes a few seconds; the second try has no limit but the job's.
 env:
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
   GIT_HTTP_LOW_SPEED_TIME: 60
@@ -64,7 +67,7 @@ jobs:
   # (run 38391781529, 2026-10-13), and most of that is tests that spawn processes, which no worker cap speeds up on a runner they share. rstest splits the files
   # by count, and that run's per-file times put each quarter at 95 to 115 s. `gate` needs `suite`, whose result is `success` only when every shard's is, and
   # `fail-fast` is off, so one red shard does not cancel the others before they report. A step that reads the whole tree rather than running tests runs on shard 1 only.
-  # The matrix is the one place the count is written: every step reads it as `strategy.job-total`, and a script reads it by `env:`, so `ci-suite-shards.test.ts` can run it.
+  # The matrix is the one place the count is written: every step reads it as `strategy.job-total`, and a script reads it by `env:`, so `ci-suite-shards.e2e.test.ts` can run it.
   suite:
     strategy:
       fail-fast: false
@@ -76,6 +79,14 @@ jobs:
       # The WHOLE history: `lib/pin-ratchet.mjs` reads the base with git from this checkout (a11ign/a11ign#3245). A `merge_group` run needs `HEAD^1`, which a depth-1
       # checkout cuts, and a pull request needs `origin/main` to take the merge-base with.
       - uses: actions/checkout@v7
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+      - name: Check out again when the first try stalled or failed
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: actions/setup-node@v7
@@ -207,6 +218,12 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+      - name: Check out again when the first try stalled or failed
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24.21.0
@@ -241,6 +258,14 @@ jobs:
       PNPM_VERSION: 10.34.5
     steps:
       - uses: actions/checkout@v7
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+      - name: Check out again when the first try stalled or failed
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - uses: actions/setup-node@v7
@@ -281,6 +306,12 @@ jobs:
       ASTRO_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@v7
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+      - name: Check out again when the first try stalled or failed
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24.21.0
@@ -367,9 +398,18 @@ jobs:
       CHANGESETS_VERSION: 3.2.0
     steps:
       - uses: actions/checkout@v7
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           # The WHOLE history, not two commits: `touched` needs only HEAD and its first parent, but the version step clones this checkout and `changeset version` deepens a shallow clone and hangs (see the job's header).
           # No credential is kept: nothing here pushes.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out again when the first try stalled or failed
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v7
+        with:
           fetch-depth: 0
           persist-credentials: false
       - name: Does the change touch what the release installs from?
@@ -437,6 +477,15 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check out again when the first try stalled or failed
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
           persist-credentials: false
@@ -487,7 +536,16 @@ jobs:
         if: github.event_name != 'pull_request'
         run: echo "no pull request body to read here, so the pull request's own run decided its test titles"
       - uses: actions/checkout@v7
+        id: checkout
         if: github.event_name == 'pull_request'
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out again when the first try stalled or failed
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false

@@ -238,7 +238,7 @@ async function settleReviewDone(ctx: PoolContext, entry: Entry, outcome: Extract
  */
 export function handBackOfEdit(outcome: Extract<Outcome, { kind: "checked" | "done" | "needs-human" }>): typeof handedBackForWrite {
   if (outcome.kind !== "needs-human") return handedBackForWrite;
-  return (reason) => ({ kind: "needs-human", reason, ...(outcome.escalation === undefined ? {} : { escalation: outcome.escalation }) });
+  return (reason) => ({ kind: "needs-human", reason, ...(outcome.escalation === undefined ? {} : { escalation: outcome.escalation }), ...(outcome.holdsMerge === undefined ? {} : { holdsMerge: outcome.holdsMerge }) });
 }
 
 /**

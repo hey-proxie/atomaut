@@ -14,6 +14,7 @@
  * It ends by itself when the pull request is merged or closed, and when a run of the board takes it. A read that failed changes nothing: the last look stands.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { levelLine } from "../../lib/level-line.ts";
 import { setSignals, loadSignals, type BoardSignal, type BoardSignalKind } from "../board-signals/store.ts";
 import { OTHER_RED } from "../body-checks/body-rerun.ts";
 import { readBodyRed } from "../body-checks/read.ts";
@@ -230,10 +231,10 @@ function heldBodyOf(ctx: PoolContext, url: string, head: string): Readonly<{ bod
   return body === undefined ? {} : { body };
 }
 
-/** Ask for the review as `review` does on `ctx`, with its `restart` for a re-review, and say what came of it for `head` of the pull request at `url` in the board's log. THROWS {@link HandReviewRefusal} as it does. */
+/** Ask for the review as `review` does on `ctx`, with its `restart` for a re-review, and say what came of it for `head` of the pull request at `url` in the board's log: no error, also when the host has no room yet and the start waits. THROWS {@link HandReviewRefusal} as it does. */
 async function askSaying(ctx: PoolContext, url: string, { head, restart }: Readonly<{ head: string; restart: boolean }>): Promise<void> {
   const { said } = await reviewByHand(ctx, url, { restart });
-  log(`followed: ${pullLabel(url)} at ${head.slice(0, 8)}: ${said}`);
+  log(levelLine(`followed: ${pullLabel(url)} at ${head.slice(0, 8)}: ${said}`, "info"));
 }
 
 /** Since when the problem of `now` has stood: the time the last `look` recorded when it had the same words at the same head, else undefined. PURE. */

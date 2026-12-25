@@ -56,6 +56,8 @@ export type WriterRun = Readonly<{
   ticket?: string;
   /** The description of that ticket when the Grill started: the answers are written only while it still holds this text. */
   startedFrom?: string;
+  /** The Decisions entries the board wrote into that ticket for the record alone since the Grill started (HEY-406): they are no change of its text. */
+  boardRecords?: readonly string[];
   /** The version folder its hooks name, recorded when it starts (A11-169). */
   toolRoot?: string;
   toolVersion?: string;

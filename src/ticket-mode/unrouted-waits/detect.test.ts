@@ -57,7 +57,7 @@ test("A11-488: a \"verdict not posted\" run whose pull requests have all merged 
 });
 
 test("A11-461: a run working with a wait on the person's session is a wait from the time its worker declared it", () => {
-  const run = { key: "A11-11", keys: ["A11-11"], url: "https://linear.app/x/A11-11", pullRequests: [], ask: "run pnpm test on the host and read the result", at: NOW - 40 * MIN };
+  const run = { key: "A11-11", keys: ["A11-11"], url: "https://linear.app/x/A11-11", pullRequests: [], ask: "run pnpm test on the host and read the result", at: NOW - 40 * MIN, since: 0 };
   const cases = unroutedWaits(queueOf(), [run]);
   assert.deepEqual(cases, [{ kind: "session-wait", id: "session-wait:A11-11", ticket: "A11-11", what: "A11-11 waits on the person's session", why: run.ask, since: NOW - 40 * MIN }]);
 });
