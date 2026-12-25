@@ -1,7 +1,7 @@
 // @ts-check
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { WaitCycle } from "../../board-view/wait-cycles.ts";
+import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
 import { parseCycleDecision } from "../../round-limits/cycle-decision.ts";
 import { CYCLE_DECISION_FILE } from "../../round-limits/cycle-files.ts";
 import { type PoolContext } from "../pool-context.ts";

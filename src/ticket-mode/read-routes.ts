@@ -10,7 +10,7 @@
  * this imports. The view types keep their names, and `server.ts` exports them again, because the UI's client names them there.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { UpdateNote } from "./board-view/update-banner.ts";
+import type { UpdateNote } from "./board-view/update-banner.types.ts";
 import { publisherStateOf, reviewerStateOf } from "./reviewer-port/concern-states.ts";
 import { API_BODY_BYTES, isSameSecret, readJson, refusal, sendJson, sendJsonFor } from "./board-routes/local-http.ts";
 import type { Json } from "./board-routes/local-http.types.ts";

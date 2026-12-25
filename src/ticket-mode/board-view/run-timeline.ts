@@ -5,9 +5,8 @@
  */
 import type { RunEvent } from "../queue/run-log.ts";
 import { pullsOf, type ViewEntry } from "./view-types-and-filters.ts";
+import type { TimelineEvent } from "./run-timeline.types.ts";
 
-/** An event of a run's timeline: one the board recorded, or, marked `rebuilt`, one its entry's times rebuild. */
-export type TimelineEvent = RunEvent & Readonly<{ rebuilt?: true }>;
 
 /**
  * The timeline of `entry`: its `logged` events when it has any, and otherwise those its own fields rebuild, oldest first. Queued at `queuedAt`; started at `startedAt`; finished at `finishedAt`, with the kind of
@@ -24,7 +23,7 @@ export function runTimeline(entry: ViewEntry, logged: readonly RunEvent[]): read
     ...mergedEvent(entry),
     ...publishedEvent(entry),
   ].map((event) => ({ ...event, rebuilt: true as const }));
-  return rebuilt.sort((a, b) => a.at - b.at);
+  return rebuilt.toSorted((a, b) => a.at - b.at);
 }
 
 /**

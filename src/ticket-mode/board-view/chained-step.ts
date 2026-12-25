@@ -3,7 +3,7 @@ import { currentStepOf } from "./plan-steps.ts";
 import { parsePull } from "./pull-url.ts";
 import { isStackedOnOpenStep } from "./step-stack.ts";
 import { openPulls, type ViewBlocker, type ViewEntry } from "./view-types-and-filters.ts";
-import { stackBlockersOf, waitEndsIn } from "./waits-on.ts";
+import { stackBlockersOf, doesWaitEndIn } from "./waits-on.ts";
 
 /**
  * What the card says of a queued run held back by its blocker `blocker` that has a pull request or a pushed branch to build on, over the runs `entries` (A11-557), or null when the depth of the stack is not what holds it. A TICKET CHAINED ON A BLOCKER BETWEEN PLAN
@@ -64,7 +64,7 @@ export const isStackedOnBlocker = (entry: ViewEntry, entries: readonly ViewEntry
   stackBlockersOf(entry, entries).some((blocker) => hasOpenPull(blocker) && isBaseOnQueue(blocker.key, entry, entries));
 
 /** Whether the blocker `blocker` has a pull request that is still open and a branch to build on. */
-const hasOpenPull = (blocker: ViewBlocker): boolean => blocker.branch !== undefined && !waitEndsIn(blocker.state) && Object.values(blocker.pulls ?? {}).includes("open");
+const hasOpenPull = (blocker: ViewBlocker): boolean => blocker.branch !== undefined && !doesWaitEndIn(blocker.state) && Object.values(blocker.pulls ?? {}).includes("open");
 
 /** Whether the base `key` of the run `entry` can still hold it: it is a listed blocker, or the run it overlaps, which is still on `entries`. */
 const isBaseOnQueue = (key: string, entry: ViewEntry, entries: readonly ViewEntry[]): boolean => key !== entry.overlapStack?.key || entries.some((other) => other.ticket.key === key);

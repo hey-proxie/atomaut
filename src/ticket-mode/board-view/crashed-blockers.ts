@@ -5,7 +5,7 @@
 import { recentRestarts, restartFreeAt } from "../outside-calls/crash-retry.ts";
 import { retryTime } from "../queue/start-reads.ts";
 import type { ViewBlocker, ViewEntry } from "./view-types-and-filters.ts";
-import { isStoppedFor, neverFinishes } from "./waits-on.ts";
+import { isStoppedFor, doesNeverFinish } from "./waits-on.ts";
 
 /**
  * A parked run: a finished one that kept its herdr workspace, so a person can still answer its agent there. It holds no slot.
@@ -26,7 +26,7 @@ const isAtWork = (run: Omit<ViewEntry, "talkFrom">): boolean => run.phase !== "f
  * @param entries every run on the board
  */
 export const isCrashedBlocker = (entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): boolean =>
-  !isStoppedFor(entry, blocker) && !neverFinishes(blocker.state) && crashedRunOf(blocker.key, entries) !== null;
+  !isStoppedFor(entry, blocker) && !doesNeverFinish(blocker.state) && crashedRunOf(blocker.key, entries) !== null;
 
 /**
  * The finished, crashed run of ticket `key`, or null when it has none or a run of the ticket is at work ({@link liveRunOf} takes precedence: its card keeps its own wording). PURE.

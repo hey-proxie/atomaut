@@ -10,7 +10,8 @@ import { readoptNote } from "../board-view/readopt-note.ts";
 import { cutListNote } from "../board-view/overlap-hold.ts";
 import { learnsLine } from "../board-view/ticket-change.ts";
 import { conflictNote } from "../board-view/pull-conflict.ts";
-import { openPulls, type RunStatus } from "../board-view/view-types-and-filters.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
+import type { RunStatus } from "../board-view/view-types-and-filters.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf, type RunEvent } from "../queue/run-log.ts";
 

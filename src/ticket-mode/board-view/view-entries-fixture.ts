@@ -3,14 +3,16 @@
 /**
  * The board-view tests' shared builders: the ticket list, the run and blocker entries, and the pull request reads they hold.
  */
-import { type ViewEntry, type ViewTicket, type PullHead } from "./view-types-and-filters.ts";
+import { type ViewEntry, type PullHead } from "./view-types-and-filters.ts";
+import type { ViewTicket } from "./view-types-and-filters.types.ts";
 import type { PullDeclared } from "./pull-declared.types.ts";
 import type { PullRead } from "./pull-review-state.types.ts";
+import type { TicketFixture } from "./view-entries-fixture.types.ts";
 
 /** A pull request head the watch read as ready to merge: approved at it, no required check red or running (A11-179). */
 export const GREEN_HEAD: PullHead = { head: "1a2b3c4d5e6f", approved: true, review: "approved", red: [], pending: [] };
 
-export const viewTicket = (key: string, { status, statusOrder, priority, project, title = key }: Readonly<{ status: string; statusOrder: number; priority: number; project: string | null; title?: string }>): ViewTicket =>
+export const viewTicket = (key: string, { status, statusOrder, priority, project, title = key }: TicketFixture): ViewTicket =>
   ({ key, title, status, statusOrder, priority, project });
 
 export const TICKETS = [
@@ -30,7 +32,7 @@ export const blocker = (key: string, state: string, status = state) => ({ key, s
 export const shipped = (fields: Partial<ViewEntry> = {}): ViewEntry =>
   ({ ticket: { key: "NBF-1" }, phase: "finished", outcome: { kind: "reviewed", prs: [{ url: "https://github.com/x/a/pull/1" }] }, pullHeads: { "https://github.com/x/a/pull/1": GREEN_HEAD }, ...fields });
 
-export const pulled = (url: string, repo = "agent-org") => ({ url, repo });
+export const pulled = (url: string, repository = "agent-org") => ({ url, repo: repository });
 
 export const holderOf = (key: string, patch: Partial<ViewEntry>): ViewEntry => ({ ticket: { key }, phase: "running", ...patch } as ViewEntry);
 

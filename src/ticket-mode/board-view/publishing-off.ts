@@ -1,6 +1,6 @@
 // @ts-check
 /** Pure. */
-import { publishable } from "./pull-status-and-notes.ts";
+import { isPublishable } from "./pull-status-and-notes.ts";
 import type { Publishing } from "./publishing-off.types.ts";
 import { PUBLISHING_OFF_LINE } from "./pull-review-state.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
@@ -13,5 +13,5 @@ import type { ViewEntry } from "./view-types-and-filters.ts";
  * @param publisher the publisher state from `/api/config`
  */
 export function publishingOffLine(entry: ViewEntry, publishing: Publishing, publisher: string | undefined): string | null {
-  return publisher === "off" && publishable(entry, publishing.publish, publishing.publishWhen) ? PUBLISHING_OFF_LINE : null;
+  return publisher === "off" && isPublishable(entry, publishing.publish, publishing.publishWhen) ? PUBLISHING_OFF_LINE : null;
 }

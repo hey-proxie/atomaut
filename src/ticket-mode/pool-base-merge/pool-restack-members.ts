@@ -1,6 +1,6 @@
 // @ts-check
 /** What of a finished run's stacks the sweep looks at (A11-248): the branches a pull request may be stacked on, and the open pull requests the restack takes, of the stack the run records and of one found with no record (HEY-44). */
-import { mergesBase } from "../board-view/pull-status-and-notes.ts";
+import { doesMergeBase } from "../board-view/pull-status-and-notes.ts";
 import { openPulls, type StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 import { stackBlockersOf } from "../board-view/waits-on.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
@@ -14,7 +14,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
  * leaves alone ({@link mergesBase}): the restack pushes the default branch into a pull request too.
  */
 export function restackMembers(ctx: PoolContext, entry: Entry, { bases, found }: { bases: Readonly<Record<string, string>>; found: readonly FoundMember[] }): readonly StackMember[] {
-  if (!mergesBase(entry)) return [];
+  if (!doesMergeBase(entry)) return [];
   const unrecorded = found.filter(({ url }) => bases[url] === undefined);
   return entry.stackBase === undefined ? unrecorded : [...recordedMembers(ctx, entry, { stack: entry.stackBase, bases }), ...unrecorded];
 }

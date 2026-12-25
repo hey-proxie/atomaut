@@ -25,7 +25,7 @@ import { LOCAL_REVIEW_FILE } from "../pull-opening/local-review-record.ts";
 import { unclonedNames } from "./pool-org-repos.ts";
 import { isPlanning, runChoice, runPlace, update } from "../pool/pool-state.ts";
 import { heldClaims } from "../board-view/overlap-hold.ts";
-import { repoOf, stackedOn } from "../board-view/pull-status-and-notes.ts";
+import { repositoryOf, stackedOn } from "../board-view/pull-status-and-notes.ts";
 import { STACK_BASE_FILE } from "../stacked-pulls/stack-rebase.ts";
 import { pluginProblems } from "../plugin-settings/plugins.ts";
 import { hostFactsOf } from "../plugin-settings/plugin-contract.ts";
@@ -164,7 +164,7 @@ async function plannerRound({ ctx, entry, run, planner }: Readonly<{ ctx: PoolCo
   const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange ? { change: entry.ticketChange } : {}), ...(entry.planRefused === undefined ? {} : { refused: entry.planRefused }), findings: findings.length > 0 };
   const claims = heldClaims(ctx.store.get().entries, [entry]);
   writeFileSync(join(dir, BRIEF_FILE), planBriefText({ ticket, ticketDir: dir, planDir, attachments, parent, clones: ctx.settings.clones, uncloned: await unclonedNames(ctx), run: planner.run,
-    notes, connectors, read, comments: await readTicketComments(ctx.source, ticket.key), blockers: entry.blockers, findings, closed, claims, ...(replan ? { replan } : {}), replaced, lessons: lessonsFor(ctx, [repoOf(entry)]) }));
+    notes, connectors, read, comments: await readTicketComments(ctx.source, ticket.key), blockers: entry.blockers, findings, closed, claims, ...(replan ? { replan } : {}), replaced, lessons: lessonsFor(ctx, [repositoryOf(entry)]) }));
   writeClaimsGiven(dir, claims);
   const urls = findings.map(({ url }) => url);
   writeFindingsGiven(dir, [{ key: ticket.key, planDir, urls }]);
@@ -184,10 +184,10 @@ async function workerRound(ctx: PoolContext, entry: Entry, run: GatheredRun): Pr
   const prOpenCommand = `${hook.node} ${hook.bin} pr:open`;
   const localReviewCommand = settings.localReview === true ? { localReviewCommand: `${hook.node} ${hook.bin} ticket:review-local` } : {};
   writeFileSync(join(dir, BRIEF_FILE), briefText({ ticket, folder, ticketDir: dir, attachments, parent, blockers: entry.blockers,
-    stackedOn: stackedOn(entry, store.get().entries), ...(entry.overlapStack === undefined ? {} : { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.continues === undefined ? {} : { continues: entry.continues }), ...(entry.stepBase === undefined ? {} : { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repoOf(entry), unpushable: unpushableClones(store.get()),
+    stackedOn: stackedOn(entry, store.get().entries), ...(entry.overlapStack === undefined ? {} : { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.continues === undefined ? {} : { continues: entry.continues }), ...(entry.stepBase === undefined ? {} : { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repositoryOf(entry), unpushable: unpushableClones(store.get()),
     notes, connectors, planned: entry.planned === true, drafts: settings.drafts, designTools: settings.designTools, capture: settings.capture, prReview: settings.prReview, keywords: source.keywords ?? DEFAULT_KEYWORDS,
     read, comments: await readTicketComments(source, ticket.key), findings, closed, numberedSteps: startedSteps(store.get().entries, entry), opened: await openedPullsOf(ctx, entry), held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, lost: lostBeforeThisStart(entry), replaced, ...localReviewCommand,
-    lessons: lessonsFor(ctx, [repoOf(entry), ...entry.repos]) }));
+    lessons: lessonsFor(ctx, [repositoryOf(entry), ...entry.repos]) }));
 }
 
 /**
@@ -433,7 +433,7 @@ async function writeBatchBrief({ ctx, members, tickets, dir, planner }: Readonly
   const planDir = emptyPlanDir(dir);
   const claims = heldClaims(store.get().entries, members);
   writeFileSync(join(dir, BRIEF_FILE), batchPlanBriefText({ tickets, runDir: dir, planDir, clones: settings.clones, uncloned: await unclonedNames(ctx), run: planner.run,
-    notes: notesFile(settings.brief, "tickets.brief"), connectors: settings.connectors, claims, lessons: lessonsFor(ctx, members.map(repoOf)) }));
+    notes: notesFile(settings.brief, "tickets.brief"), connectors: settings.connectors, claims, lessons: lessonsFor(ctx, members.map(repositoryOf)) }));
   writeClaimsGiven(dir, claims);
   writeFindingsGiven(dir, tickets.map(({ ticket, findings = [] }) => ({ key: ticket.key, planDir: join(planDir, ticket.key), urls: findings.map(({ url }) => url) })));
   for (const { ticket, read, findings } of tickets) {

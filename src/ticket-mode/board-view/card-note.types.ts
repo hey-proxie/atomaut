@@ -1,6 +1,6 @@
 import type { ViewPublish } from "./pull-status-and-notes.ts";
 import type { PublishWhen } from "./publish-when.ts";
-import type { UpdateView } from "./update-banner.ts";
+import type { UpdateView } from "./update-banner.types.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
 /** What a card's lines need of the board besides the run: the queue, what the running board adds to it, the machine's publisher state and the time. */

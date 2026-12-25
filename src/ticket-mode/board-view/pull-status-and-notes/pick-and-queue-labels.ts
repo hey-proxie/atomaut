@@ -1,7 +1,8 @@
 /** The choices and words of the Pick and Queue controls: a batch's model and effort, the Queue and Workers labels, and the unplanned count. */
-import { hasPlan, type ViewTicket } from "../view-types-and-filters.ts";
+import { hasPlan } from "../view-types-and-filters.ts";
+import type { ViewTicket } from "../view-types-and-filters.types.ts";
+import type { Choice } from "./pick-and-queue-labels.types.ts";
 
-type Choice = Readonly<{ model: string; effort: string }>;
 
 /**
  * The model and effort the tickets queued next run with: the default, with the parts chosen for this batch in its place.
@@ -46,7 +47,7 @@ export function queueLabel(count: number, planning = 0): string {
   if (count === 0) return "Select tickets to queue";
   const queue = `Queue ${count} ticket${count === 1 ? "" : "s"}`;
   if (planning === 0) return queue;
-  const which = planning < count ? String(planning) : count === 1 ? "it" : "all";
+  const which = planning < count ? String(planning) : (count === 1 ? "it" : "all");
   return `${queue}, planning ${which} first`;
 }
 

@@ -4,7 +4,7 @@
  * The work brief's sections on what a run is stacked on or waits for: the blockers, the stack of branches it builds on, the plan steps already merged, and the tickets whose work merged before it.
  */
 
-import { neverFinishes } from "../board-view/waits-on.ts";
+import { doesNeverFinish } from "../board-view/waits-on.ts";
 import type { OverlapStackRecord } from "../board-view/overlap-stack.types.ts";
 import { passOfRun } from "../board-view/plan-steps.ts";
 import type { MergedStep, StepBase } from "../board-view/plan-steps.types.ts";
@@ -13,7 +13,7 @@ import type { StackBase } from "../board-view/pull-status-and-notes.ts";
 import { stackedStepText } from "../brief-text/stacked-step-text.ts";
 import type { Continues } from "../queue/queue-entries-and-outcomes.ts";
 import type { Blocker } from "../ticket-source/source.ts";
-import type { Finding } from "../brief-text/brief-ticket-text.ts";
+import type { Finding } from "../brief-text/brief-ticket-text.types.ts";
 import { repeatingPassText } from "../brief-text/repeating-pass-text.ts";
 import { stepPartText } from "../brief-text/step-part-text.ts";
 
@@ -148,8 +148,8 @@ function overlapText(overlap: OverlapStackRecord | undefined): string {
  */
 export function blockersText(blockers: readonly Blocker[], findings: readonly Finding[] = []): string {
   if (blockers.length === 0) return "";
-  const waited = blockers.filter(({ state }) => !neverFinishes(state));
-  const gone = blockers.filter(({ state }) => neverFinishes(state));
+  const waited = blockers.filter(({ state }) => !doesNeverFinish(state));
+  const gone = blockers.filter(({ state }) => doesNeverFinish(state));
   return `
 ## Tickets that blocked this one
 ${waitedBlockersText(waited)}${goneBlockersText(gone)}${findings.length === 0 ? "" : `\nWhat their merged pull requests found is saved in these files. Read each: it may change how this ticket is worked.\n\n${findings.map(({ key, number, file }) => `- \`${file}\` (${key}, #${number})`).join("\n")}\n`}`;

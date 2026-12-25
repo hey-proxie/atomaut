@@ -2,7 +2,7 @@
 /**
  * The overlap hold decides from the queue alone, since a live read never gates a start, so everything it reads is recorded beside each pass.
  */
-import { repoOf } from "../board-view/waits-on.ts";
+import { repositoryOf } from "../board-view/waits-on.ts";
 import { overlapHits } from "../board-view/overlap-hold.ts";
 import { blockingHits } from "../board-view/overlap-stack.ts";
 import { READ_RETRY_MS } from "../queue/start-reads.ts";
@@ -116,7 +116,7 @@ export function takeBranchesToRead(ctx: PoolContext): Entry[] {
  * @param entry the run asked about
  */
 function isBranchToRead(ctx: PoolContext, entry: Entry): boolean {
-  const repo = repoOf(entry);
+  const repo = repositoryOf(entry);
   const atWork = (entry.phase === "starting" || entry.phase === "running") && entry.plan === undefined;
   return atWork && entry.pushed === undefined && repo !== null && ctx.settings.clones[repo] !== undefined;
 }
@@ -134,7 +134,7 @@ export async function readPushedHeads(ctx: PoolContext, runs: readonly Entry[]):
 }
 
 async function readPushedHead(ctx: PoolContext, run: Entry) {
-  const repo = repoOf(run) ?? "";
+  const repo = repositoryOf(run) ?? "";
   try {
     const head = await withinTime(ctx.readMs, `the remote's read of ${run.ticket.branch}`, remoteHead(ctx.git, ctx.settings.clones[repo], run.ticket.branch));
     return head === null ? null : ([run.ticket.key, { repo, head }] as const);
@@ -164,8 +164,8 @@ export function takeWorktreesToRead(ctx: PoolContext): Entry[] {
   const { entries } = ctx.store.get();
   const asked = worktreesAskedAt.get(ctx.store);
   if (asked !== undefined && ctx.now() - asked < READ_RETRY_MS) return [];
-  const queuedIn = new Set(entries.filter((entry) => entry.phase === "queued").map((entry) => repoOf(entry)));
-  const runs = entries.filter((entry) => isWorktreeToRead(ctx, entry) && queuedIn.has(repoOf(entry)));
+  const queuedIn = new Set(entries.filter((entry) => entry.phase === "queued").map((entry) => repositoryOf(entry)));
+  const runs = entries.filter((entry) => isWorktreeToRead(ctx, entry) && queuedIn.has(repositoryOf(entry)));
   if (runs.length > 0) worktreesAskedAt.set(ctx.store, ctx.now());
   return runs;
 }
@@ -176,7 +176,7 @@ export function takeWorktreesToRead(ctx: PoolContext): Entry[] {
  * @param entry the run asked about
  */
 function isWorktreeToRead(ctx: PoolContext, entry: Entry): boolean {
-  const repo = repoOf(entry);
+  const repo = repositoryOf(entry);
   const atWork = (entry.phase === "starting" || entry.phase === "running") && !isPlanning(ctx, entry) && entry.talk !== true;
   return atWork && repo !== null && ctx.settings.clones[repo] !== undefined && pullsOf(entry).length === 0 && worktreesIn(runPlace(ctx, entry).folder).includes(repo);
 }
@@ -194,7 +194,7 @@ export async function readCommittedFiles(ctx: PoolContext, runs: readonly Entry[
 }
 
 async function readCommittedFilesOf(ctx: PoolContext, run: Entry): Promise<readonly [string, string[] | null]> {
-  const repo = repoOf(run) ?? "";
+  const repo = repositoryOf(run) ?? "";
   try {
     return [run.ticket.key, await readWorktreeFiles(ctx, run, repo)] as const;
   } catch (err) {

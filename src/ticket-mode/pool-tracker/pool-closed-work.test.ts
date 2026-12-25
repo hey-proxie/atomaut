@@ -11,7 +11,8 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import { CLOSED_PULLS_DIR, COMMENT_FILES, closedWorkComment, closedWorkMarkdown, recordName, type ClosedWorkRecord } from "../brief-text/closed-work.ts";
+import { CLOSED_PULLS_DIR, COMMENT_FILES, closedWorkComment, closedWorkMarkdown, recordName } from "../brief-text/closed-work.ts";
+import type { ClosedWorkRecord } from "../brief-text/closed-work.types.ts";
 
 const REPOSITORY = "a11ign/announcement-emulator";
 const PULL = `https://github.com/${REPOSITORY}/pull/14`;

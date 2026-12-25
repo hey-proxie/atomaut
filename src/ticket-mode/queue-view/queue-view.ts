@@ -4,7 +4,7 @@ import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcome
 import { isTicketWriter } from "../queue/writer-modes.ts";
 import type { CiView } from "../board-view/ci-note.types.ts";
 import { ENDED_TICKETS } from "../board-view/overlap-hold.ts";
-import { waitEndsIn } from "../board-view/waits-on.ts";
+import { doesWaitEndIn } from "../board-view/waits-on.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import type { ReadBoard } from "../read-routes.ts";
 import { ciViewOf } from "../ci-spend/view.ts";
@@ -183,7 +183,7 @@ function listedFieldsOf(entry: Entry): Entry {
 function unreadFields(entry: Entry): readonly (keyof Entry)[] {
   const filesUnread: readonly (keyof Entry)[] = claimsNothing(entry) ? ["paths", "pullFiles"] : [];
   const learnedUnread: readonly (keyof Entry)[] = entry.phase === "queued" ? [] : ["learned"];
-  const declaredUnread: readonly (keyof Entry)[] = (entry.blockers ?? []).every(({ state }) => waitEndsIn(state)) ? ["blockersDeclared"] : [];
+  const declaredUnread: readonly (keyof Entry)[] = (entry.blockers ?? []).every(({ state }) => doesWaitEndIn(state)) ? ["blockersDeclared"] : [];
   return [...filesUnread, ...learnedUnread, ...declaredUnread];
 }
 

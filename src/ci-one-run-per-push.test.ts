@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { tmpDir } from "./lib/tmp-fixture.ts";
 import { skipUnlessProgram } from "./lib/needs-program.ts";
-import { type BodyCheck, BODY_CHECKS_PATH, parseBodyChecks } from "./ticket-mode/body-checks/list.ts";
+import { BODY_CHECKS_PATH, parseBodyChecks } from "./ticket-mode/body-checks/list.ts";
+import type { BodyCheck } from "./ticket-mode/body-checks/list.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the step's --jq filters with it");
 

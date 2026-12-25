@@ -24,7 +24,7 @@ import { approvedRoundsAhead, inStartOrder, isApprovedRound } from "../start-ord
 import { afterPriority, hasPriority, isSelfQueuedFinding } from "../self-queued/after-priority.ts";
 import { heldRepoOf } from "../repo-holds/holds.ts";
 import { isCyclePlanner } from "../queue/queue-cycle.ts";
-import { stepPaused } from "../queue/queue-stacked-step.ts";
+import { isStepPaused } from "../queue/queue-stacked-step.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import type { ToolPin } from "../queue/queue-pins.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
@@ -143,7 +143,7 @@ function recordStackOf(offer: Offer, entry: Entry, holders: Entry[]): void {
 /** Whether the queued run `entry` of `queue` has a priority and waits at `now` for nothing but the board's own reads of its blockers and plan, none of which has failed. PURE. */
 const awaitsOnlyReads = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
   now !== undefined && entry.phase === "queued" && hasPriority(entry) && startReadHold(entry, now) !== null && entry.blockersFailure === undefined && entry.pathsFailure === undefined
-  && entry.fitWait === undefined && !heldByWhatIsKnown(entry, queue) && !stepPaused(entry) && !boardHoldsStarts(queue, now) && isClearOfOverlap(entry, queue);
+  && entry.fitWait === undefined && !heldByWhatIsKnown(entry, queue) && !isStepPaused(entry) && !boardHoldsStarts(queue, now) && isClearOfOverlap(entry, queue);
 
 /** Whether no other run's paths hold the queued `entry` of `queue`, as far as is known: a run whose paths are unread claims its whole repository, so none is asked. PURE. */
 const isClearOfOverlap = (entry: Entry, queue: Queue): boolean => {
@@ -159,7 +159,7 @@ export const keptSlots = (queue: Queue, now: number): number => (queue.paused ? 
  * claims its whole repository. Without a clock no read is waited for, so none is kept. PURE.
  */
 const keepsSlot = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
-  now !== undefined && awaitsReadsAfterPlanning(entry, logOf(queue, entry.ticket.key)) && !heldByWhatIsKnown(entry, queue) && !stepPaused(entry) && !boardHoldsStarts(queue, now)
+  now !== undefined && awaitsReadsAfterPlanning(entry, logOf(queue, entry.ticket.key)) && !heldByWhatIsKnown(entry, queue) && !isStepPaused(entry) && !boardHoldsStarts(queue, now)
   && isClearOfOverlap(entry, queue);
 
 /** Whether the run of `entry` does not fit the host. A batch is one run: once `fits` refuses a member, the run is kept in `unfit` and none of it starts. */
@@ -202,7 +202,7 @@ const boardHoldsStarts = (queue: Queue, now: number | undefined): boolean => all
  * @param now the pool's clock, when it gives one
  */
 const startable = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
-  entry.phase === "queued" && (entry.talk === true || !stepPaused(entry)) && !isHeldBack(entry, queue, now) && (entry.talk === true || !boardHoldsStarts(queue, now));
+  entry.phase === "queued" && (entry.talk === true || !isStepPaused(entry)) && !isHeldBack(entry, queue, now) && (entry.talk === true || !boardHoldsStarts(queue, now));
 
 /**
  * The entry as it is once a start is recorded: starting, so it holds what a live run holds.

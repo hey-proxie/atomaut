@@ -2,7 +2,8 @@
  * The rules (today's, from `ui.html`'s Pick tab) are imported from `board-view.ts`, `assignee-filter.ts` and `label-filters.ts`, never restated here.
  */
 import { inScope, scopeChips, scopeEmptyText, scopeToRead, scopeWord, YOU, type Held, type ScopeChip } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
-import { PRIORITY_NAMES, selectable, type TicketNode, flatten, groupByStatus, parentKeys, planCounts, priorityCounts, visibleTickets, type PlanChoice } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import { PRIORITY_NAMES, isSelectable, flatten, groupByStatus, parentKeys, planCounts, priorityCounts, visibleTickets } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { TicketNode, PlanChoice } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import { batchChoice, isDefaultBatch, unplannedCount } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { clearedRow, labelRows, withLabels, type LabelRow } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
 import type { ConfigView, QueueView, TicketView } from "../api/types.ts";
@@ -77,7 +78,7 @@ export function sectionsOf(all: readonly TicketView[], kept: readonly TicketView
  * @param section one section of the list
  * @param queue the queue the page holds, or null before it is read
  */
-export const pickableIn = (section: Section, queue: QueueView | null): TicketView[] => flatten(section.nodes).filter((ticket) => selectable(ticket, queue?.entries ?? []));
+export const pickableIn = (section: Section, queue: QueueView | null): TicketView[] => flatten(section.nodes).filter((ticket) => isSelectable(ticket, queue?.entries ?? []));
 
 /**
  * The key of every parent in the sections, at any depth. PURE.

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type ViewEntry } from "./view-types-and-filters.ts";
 import type { BehindOptions } from "./blocker-holds-and-stacking.types.ts";
-import { overrideNote, START_ANYWAY_TITLE, rebaseNote, repoLabel as repositoryLabel, repoOf as repositoryOf, runActions, runStatus, waitsOn, waitNote, releasedNote, repoOfPull as repositoryOfPull, stackedOn, stackNote } from "./pull-status-and-notes.ts";
+import { overrideNote, START_ANYWAY_TITLE, rebaseNote, repositoryLabel, repositoryOf, runActions, runStatus, waitsOn, waitNote, releasedNote, repositoryOfPull, stackedOn, stackNote } from "./pull-status-and-notes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { run } from "./view-entries-fixture.ts";
 

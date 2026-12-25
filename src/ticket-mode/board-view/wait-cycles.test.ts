@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { cycleNote, cycleSentence, waitCycles } from "./wait-cycles.ts";
 import { overlapWait } from "./overlap-hold.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
+import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
 
 const FILES = ["lab:middleware/runtime/main.py", "lab:middleware/src/"];
 const entry = (key: string, over: Record<string, unknown> = {}) => ({ ticket: { key }, phase: "queued", ...over }) as unknown as ViewEntry;
@@ -16,7 +17,7 @@ test("A11-272: the A11-231/A11-229 shape is one cycle: a run waits on a ticket t
   const [cycle, ...rest] = waitCycles(entries);
   assert.equal(rest.length, 0);
   assert.deepEqual([cycle.id, cycle.keys, cycle.loop], ["A11-229,A11-231", ["A11-229", "A11-231"], ["A11-229", "A11-231", "A11-229"]]);
-  assert.deepEqual(cycle.edges.map(({ from, to, kind }) => `${from} ${kind} ${to}`).sort(), ["A11-229 files A11-231", "A11-231 waits-on A11-229"]);
+  assert.deepEqual(cycle.edges.map(({ from, to, kind }) => `${from} ${kind} ${to}`).toSorted(compareCodeUnits), ["A11-229 files A11-231", "A11-231 waits-on A11-229"]);
   assert.equal(cycleSentence(cycle), "Wait cycle A11-229 → A11-231 → A11-229: A11-229 is held behind A11-231's files; A11-231's worker waits on A11-229.");
 });
 
@@ -113,7 +114,8 @@ test("A11-298: and the board breaks it: the round waits on A11-229 through A11-2
 });
 
 test("A11-298: a round on an open pull request is not blocked by its ticket's blockers, so the same board without the worker's own wait is no cycle", () => {
-  assert.deepEqual(waitCycles(stuckBoard({ blockers: [blocker("A11-231")] })), []);
+  const board = stuckBoard({ blockers: [blocker("A11-231")] });
+  assert.deepEqual(waitCycles(board), []);
 });
 
 test("A11-298: a round whose pull request merged holds nothing, so it is in no cycle", () => {

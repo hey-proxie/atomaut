@@ -4,14 +4,12 @@
  * nothing is left to do. PURE.
  */
 
+import type { BodyCheck, BodyChecks } from "./list.types.ts";
+
 /** Where a repository lists its body checks. */
 export const BODY_CHECKS_PATH = ".github/body-checks.json";
 
-/** One check the description decides: its `job`, the start of the `step`'s name when only that step of the job reads the description, and `add`, the words that say what to put in the description. */
-export type BodyCheck = Readonly<{ job: string; step?: string; add: string }>;
 
-/** The list: the body checks, and the jobs that only `follows` them, which fail when they do and are no cause of their own. */
-export type BodyChecks = Readonly<{ checks: readonly BodyCheck[]; follows: readonly string[] }>;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isName = (value: unknown): value is string => typeof value === "string" && value !== "";

@@ -1,7 +1,7 @@
 /** The restack and the follow of a finished run's stack: the member below that merged is found, its open member is brought up to date, and what each pull request needs said (A11-248, HEY-89). */
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { conflictRoundLeft, type ConflictAt, type ConflictOn } from "../queue/queue-conflict-rounds.ts";
-import { mergesBase, resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
+import { doesMergeBase, doesResumeOnConflict } from "../board-view/pull-status-and-notes.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { StackMergeFacts } from "../../plugins/contracts/code-host.ts";
 import { isEmptyMemberNote, isRestackedNote, isRestackNote, restackedAfter, restackStep, type ConflictRound, type RestackBelow, type RestackDone } from "../stacked-pulls/stack-restack.ts";
@@ -97,7 +97,7 @@ export async function sweepFollows(ctx: PoolContext, entry: Entry, { urls, membe
  * @param ctx the pool's context
  * @param key the run's ticket key
  */
-const writableNow = (ctx: PoolContext, key: string): boolean => ctx.store.get().entries.some((each) => each.ticket.key === key && mergeable(each) && mergesBase(each)) && !ctx.rebasing.has(key);
+const writableNow = (ctx: PoolContext, key: string): boolean => ctx.store.get().entries.some((each) => each.ticket.key === key && mergeable(each) && doesMergeBase(each)) && !ctx.rebasing.has(key);
 
 /**
  * Whether the code host can update a branch and read a stack, which the restack needs. PURE: the sweep's `sayCannotRestack` says once that a host cannot.
@@ -152,7 +152,7 @@ async function openedMember(ctx: PoolContext, entry: Entry, need: { member: Stac
  * @param on the conflicts found, by pull request
  */
 function conflictRoundOf(entry: Entry, on: ConflictOn): ConflictRound {
-  if (resumesOnConflict(entry)) return conflictRoundLeft(entry, on) ? "round" : "capped";
+  if (doesResumeOnConflict(entry)) return conflictRoundLeft(entry, on) ? "round" : "capped";
   return "none";
 }
 

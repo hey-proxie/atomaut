@@ -3,7 +3,8 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CLOSED_PULLS_DIR, isClosedWorkRecord, type ClosedWorkRecord } from "./closed-work.ts";
+import { CLOSED_PULLS_DIR, isClosedWorkRecord } from "./closed-work.ts";
+import type { ClosedWorkRecord } from "./closed-work.types.ts";
 
 /** The heading of the section a plan and a pull request body carry. */
 export const ACCOUNT_HEADING = "## Work from closed pull requests";

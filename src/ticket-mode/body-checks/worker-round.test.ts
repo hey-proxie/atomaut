@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { repoPathKey } from "../../plugins/fakes/code-host-repo-path.ts";
+import { repoPathKey as repositoryPathKey } from "../../plugins/fakes/code-host-repo-path.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { answerChecks } from "../pool-checks/pool-checks.ts";
@@ -29,9 +29,9 @@ function world() {
   const host = createFakeCodeHost();
   seedBodyRun(host, REPOSITORY, [failedJob("test-titles", "2026-12-24T20:34:00Z"), failedJob("gate", ENDED)]);
   const clock = { at: NOW };
-  const ctx = { codeHost: host, now: () => clock.at, flakes: { record: () => undefined, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: "board" }, store: { get: () => ({ entries: [] }) } } as unknown as PoolContext;
+  const context = { codeHost: host, now: () => clock.at, flakes: { record: () => undefined, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: "board" }, store: { get: () => ({ entries: [] }) } } as unknown as PoolContext;
   const entry = { ticket: { key: "A11-1", description: "" }, paths: [], phase: "finished", startedAt: NOW - 60_000, outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: URL_1 }] }, pullStates: { [URL_1]: "open" } } as unknown as Entry;
-  const answer = (editedAt: number | null, over: Partial<Entry> = {}) => answerChecks(ctx, { ...entry, ...over }, { open: [{ url: URL_1, read: red(editedAt) }] });
+  const answer = (editedAt: number | null, over: Partial<Entry> = {}) => answerChecks(context, { ...entry, ...over }, { open: [{ url: URL_1, read: red(editedAt) }] });
   const logReads = () => host.calls.filter((call) => call.startsWith("readCheckLog")).length;
   return { host, clock, answer, logReads };
 }
@@ -67,7 +67,7 @@ test("HEY-369: the list is read once in the time it is kept, a repository that h
   await answer(EDITED);
   assert.equal(reads(), 1);
   clock.at += LIST_KEPT_MS;
-  host.repoPaths.answers.set(repoPathKey(REPOSITORY, BODY_CHECKS_PATH), null);
+  host.repoPaths.answers.set(repositoryPathKey(REPOSITORY, BODY_CHECKS_PATH), null);
   await answer(EDITED);
   await answer(EDITED);
   assert.equal(reads(), 3, "a read the host could not answer is asked again");

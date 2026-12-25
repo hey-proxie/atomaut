@@ -9,7 +9,7 @@ import { crashedRunOf } from "../board-view/crashed-blockers.ts";
 import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
 import { isParked, waitsOn } from "../board-view/pull-status-and-notes.ts";
 import { CONCLUDED, openPulls, pullsOf, RESULT_KINDS } from "../board-view/view-types-and-filters.ts";
-import { waitEndsIn } from "../board-view/waits-on.ts";
+import { doesWaitEndIn } from "../board-view/waits-on.ts";
 import { DO_NOT_QUEUE, isOpenBlocker } from "../idle-fill/detect.ts";
 import { find, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { queueToContinue } from "../queue/queue-next-step.ts";
@@ -130,7 +130,7 @@ function onBoardVerdict(board: Board, entry: Entry, edge: Edge): Verdict {
  */
 function finishedVerdict(board: Board, entry: Entry, edge: Edge): Verdict {
   const { key } = entry.ticket;
-  if (waitEndsIn(entry.trackerState ?? "") || openPulls(entry).length > 0 || isAwaitingNextPass(entry)) return ALIVE;
+  if (doesWaitEndIn(entry.trackerState ?? "") || openPulls(entry).length > 0 || isAwaitingNextPass(entry)) return ALIVE;
   if (entry.waitingOnTicket !== undefined) return { kind: "follow", next: [{ key: entry.waitingOnTicket.key, blocks: false }] };
   if (crashedRunOf(key, board.queue.entries) !== null) return ALIVE;
   return { kind: "dead", why: `${endOf(entry)}, and the tracker says ${edge.status || entry.ticket.status}`, start: startOfFinished(entry) };
@@ -171,7 +171,7 @@ function offBoardVerdict(board: Board, edge: Edge): Verdict {
   if (edge.state === "unknown" || facts === undefined) return UNKNOWN;
   const { ticket } = facts;
   if (ticket === null) return { kind: "dead", why: "the tracker has no ticket by that key", start: null, missing: true };
-  if (waitEndsIn(ticket.statusType ?? "") || Object.values(facts.pulls).includes("open") || facts.heldBy !== null) return ALIVE;
+  if (doesWaitEndIn(ticket.statusType ?? "") || Object.values(facts.pulls).includes("open") || facts.heldBy !== null) return ALIVE;
   const next = waitsOfOffBoard(board, ticket, facts.blockers);
   if (next.length > 0) return { kind: "follow", next };
   const parked = isParkedByAPerson(board, ticket) ? "; a person parked it" : "";

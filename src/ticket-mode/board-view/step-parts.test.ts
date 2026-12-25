@@ -76,22 +76,22 @@ test("HEY-353: the card of a further part says how many parts merged and that th
 });
 
 const read = (url: string, body: string) => ({ url, declaration: declarationOf(body, "HEY-1", DEFAULT_KEYWORDS), partOf: partOfStepOf(body) });
-const partBody = (words: string, of: number) => `Refs HEY-1\n\nPartial: ${words}\nPart-of: step ${of} of 4\n`;
+const partBody = (words: string) => `Refs HEY-1\n\nPartial: ${words}\nPart-of: step 1 of 4\n`;
 
 test("HEY-353: a part counts as partial among several pull requests, and its words never read as completing the ticket", () => {
   const completes = "step 0 of 4; the ticket completes when both have merged";
-  const bodies = [read(PART_URL, partBody(completes, 1)), read(LATER, partBody("step 0 of 4", 1))];
+  const bodies = [read(PART_URL, partBody(completes)), read(LATER, partBody("step 0 of 4"))];
   assert.deepEqual(declare(bodies, 2, new Set([PART_URL, LATER])), { kind: "partial", remains: completes, partOf: step(1), urls: [PART_URL, LATER] });
 });
 
 test("HEY-353: a sibling that names a step and is no part wins over a part, in either order, and `Closes` over both", () => {
-  const part = read(PART_URL, partBody("step 0 of 4", 1));
+  const part = read(PART_URL, partBody("step 0 of 4"));
   const finisher = read(LATER, "Refs HEY-1\n\nPartial: step 1 of 4\n");
   for (const bodies of [[part, finisher], [finisher, part]]) assert.deepEqual(declare(bodies, 2), { kind: "partial", remains: "step 1 of 4", urls: bodies.map(({ url }) => url) });
   assert.equal(declare([part, read(LATER, "Closes HEY-1\n")], 2).kind, "closes");
 });
 
 test("HEY-353: a blocker's merged part does not release the ticket waiting on it", () => {
-  assert.deepEqual(declaredByBlockerPull(partBody("step 0 of 4", 1), "HEY-1", { pullCount: 2, keywords: DEFAULT_KEYWORDS }), { kind: "partial", remains: "step 0 of 4" });
+  assert.deepEqual(declaredByBlockerPull(partBody("step 0 of 4"), "HEY-1", { pullCount: 2, keywords: DEFAULT_KEYWORDS }), { kind: "partial", remains: "step 0 of 4" });
   assert.deepEqual(declaredByBlockerPull("Refs HEY-1\n\nPartial: step 0 of 4\n", "HEY-1", { pullCount: 2, keywords: DEFAULT_KEYWORDS }), { kind: "none" });
 });

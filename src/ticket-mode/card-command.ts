@@ -17,7 +17,8 @@ import { hostSettingsOf } from "./worktree-command.ts";
 import { cardNoteLines, NOTE_JOIN } from "./board-view/card-note.ts";
 import { shownStatus } from "./board-view/pull-status-and-notes.ts";
 import { listEntry } from "./queue-view/queue-view.ts";
-import { RUN_STATUSES, type RunStatus } from "./board-view/view-types-and-filters.ts";
+import { RUN_STATUSES } from "./board-view/view-types-and-filters.ts";
+import type { RunStatus } from "./board-view/view-types-and-filters.types.ts";
 
 /** What a ticket's card says of its run: the status, its words, and the line under it, or null when the card has none. */
 export type Card = Readonly<{ key: string; status: RunStatus; label: string; line: string | null }>;

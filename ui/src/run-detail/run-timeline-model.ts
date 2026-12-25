@@ -2,7 +2,8 @@
 import { baseMergeWords } from "../../../src/ticket-mode/board-view/base-merge-words.ts";
 import { cancelledRerunWords } from "../../../src/ticket-mode/board-view/cancelled-rerun-words.ts";
 import { pullLabel } from "../../../src/ticket-mode/board-view/pull-label.ts";
-import { runTimeline, type TimelineEvent } from "../../../src/ticket-mode/board-view/run-timeline.ts";
+import { runTimeline } from "../../../src/ticket-mode/board-view/run-timeline.ts";
+import type { TimelineEvent } from "../../../src/ticket-mode/board-view/run-timeline.types.ts";
 import { WAIT_ITEM_SEPARATOR, type Wait } from "../../../src/ticket-mode/wait-on/wait-types.ts";
 import type { AnsweredBy, BaseMergeStep, RequeueWhy, RoundCause, RunEvent, TicketProcessStep, TrackerWriteStep } from "../../../src/ticket-mode/queue/run-log.ts";
 import { length, NOTE_JOIN, since, type RunEntry } from "../runs/runs-model.ts";

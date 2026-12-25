@@ -11,7 +11,7 @@ import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
  * already starts brings the later run up to date.
  */
 export function isSmallReviewOverlap(hits: readonly OverlapHit[]): boolean {
-  if (!hits.every(({ holder, shared }) => shared.length > 0 && isInReview(holder))) return false;
+  if (hits.some(({ holder, shared }) => !(shared.length > 0 && isInReview(holder)))) return false;
   const files = new Set(hits.flatMap(({ shared }) => shared));
   const [only] = files;
   return files.size === 1 && !only.endsWith("/");

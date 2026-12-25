@@ -6,18 +6,11 @@ import { overlapHolders } from "./overlap-hold.ts";
 import { waitsOn } from "./pull-status-and-notes.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 import { declaredWaits } from "./waits-on.ts";
+import type { TarjanState, WaitCycle, WaitEdge, WaitEdgeKind, EdgeAdder } from "./wait-cycles.types.ts";
+import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
 
-/** Why one ticket cannot go on until another does. */
-export type WaitEdgeKind = "blocked-by" | "files" | "waits-on";
 
-/** `from` cannot go on until `to` does, for the reason `kind` says. */
-export type WaitEdge = Readonly<{ from: string; to: string; kind: WaitEdgeKind }>;
 
-/**
- * Tickets that wait on each other: their keys sorted (`keys`), one loop through them that starts at the smallest key (`loop`, such as `A11-229 → A11-231 → A11-229`), every edge between them (`edges`), and an `id`, the
- * keys joined by commas. The id leaves the kinds out, so a cycle the board breaks in part is still the same cycle.
- */
-export type WaitCycle = Readonly<{ id: string; keys: readonly string[]; loop: readonly string[]; edges: readonly WaitEdge[] }>;
 
 /**
  * Where a ticket comes in a loop, so the edges of a cycle are worded in the order of its loop; a ticket the loop does not pass comes last.
@@ -66,17 +59,17 @@ export function waitCycles(entries: readonly ViewEntry[]): readonly WaitCycle[] 
   const known = cyclesOf.get(entries);
   if (known !== undefined) return known;
   const edges = edgesOf(entries);
-  const cycles = componentsOf(edges).map((members) => cycleOf(members, edges)).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const cycles = componentsOf(edges).map((members) => cycleOf(members, edges)).toSorted((a, b) => compareCodeUnits(a.id, b.id));
   cyclesOf.set(entries, cycles);
   return cycles;
 }
 
 function cycleOf(members: readonly string[], edges: readonly WaitEdge[]): WaitCycle {
-  const keys = [...members].sort();
+  const keys = [...members].toSorted(compareCodeUnits);
   const inside = new Set(keys);
   const between = edges.filter(({ from, to }) => inside.has(from) && inside.has(to));
   const loop = loopThrough(keys[0], between);
-  return { id: keys.join(","), keys, loop, edges: between.sort((a, b) => along(loop, a.from) - along(loop, b.from) || (a.from + a.to + a.kind < b.from + b.to + b.kind ? -1 : 1)) };
+  return { id: keys.join(","), keys, loop, edges: between.toSorted((a, b) => along(loop, a.from) - along(loop, b.from) || compareCodeUnits(a.from + a.to + a.kind, b.from + b.to + b.kind)) };
 }
 
 /**
@@ -92,24 +85,16 @@ function edgesOf(entries: readonly ViewEntry[]): WaitEdge[] {
   };
   for (const entry of entries) addWaitsOf(entry, entries, add);
   for (const [from, keys] of declaredWaits(entries)) for (const key of keys) add(from, key, "waits-on");
-  return [...found.values()];
+  return found.values().toArray();
 }
 
-function addWaitsOf(entry: ViewEntry, entries: readonly ViewEntry[], add: (from: string, to: string, kind: WaitEdgeKind) => void): void {
-  const from = entry.ticket.key;
+function addWaitsOf(entry: ViewEntry, entries: readonly ViewEntry[], add: EdgeAdder): void {
   if (entry.phase !== "queued") return;
+  const from = entry.ticket.key;
   for (const { key } of waitsOn(entry, entries)) add(from, key, "blocked-by");
   for (const key of overlapHolders(entry, entries)) add(from, key, "files");
 }
 
-type TarjanState = {
-  next: ReadonlyMap<string, readonly string[]>;
-  index: Map<string, number>;
-  low: Map<string, number>;
-  open: string[];
-  onOpen: Set<string>;
-  found: string[][];
-};
 
 /**
  * The strongly connected components of the graph that hold two tickets or more, by Tarjan's walk.
@@ -135,7 +120,8 @@ function visit(node: string, state: TarjanState): void {
 }
 
 function followEdges(node: string, state: TarjanState): void {
-  for (const to of state.next.get(node) ?? []) {
+  const next = state.next.get(node) ?? [];
+  for (const to of next) {
     if (!state.index.has(to)) {
       visit(to, state);
       state.low.set(node, Math.min(state.low.get(node) ?? 0, state.low.get(to) ?? 0));
@@ -165,9 +151,22 @@ function loopThrough(start: string, edges: readonly WaitEdge[]): string[] {
   const queue = [start];
   for (let node = queue.shift(); node !== undefined; node = queue.shift()) {
     if (edges.some(({ from, to }) => from === node && to === start)) return [...pathTo(node, came), start];
-    edges.forEach(({ from, to }) => { if (from === node && !came.has(to)) { came.set(to, node); queue.push(to); } });
+    for (const to of newlyReached(node, edges, came)) {
+      came.set(to, node);
+      queue.push(to);
+    }
   }
   return [start, start];
+}
+
+/**
+ * The keys an edge out of `node` reaches that no search has reached yet, each once, in the order the edges give them.
+ * @param node the key the edges leave
+ * @param edges the edges the loop may follow
+ * @param came the key each reached key was reached from
+ */
+function newlyReached(node: string, edges: readonly WaitEdge[], came: ReadonlyMap<string, string>): string[] {
+  return [...new Set(edges.filter(({ from }) => from === node).map(({ to }) => to))].filter((to) => !came.has(to));
 }
 
 /**
@@ -180,3 +179,4 @@ function pathTo(node: string, came: ReadonlyMap<string, string>): string[] {
   for (let from = came.get(node); from !== undefined; from = came.get(from)) path.unshift(from);
   return path;
 }
+

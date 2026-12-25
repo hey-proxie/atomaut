@@ -11,7 +11,8 @@ import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { writerFailed } from "../queue-store/queue.ts";
 import { endPublish, endWriter, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
-import { clockOf, type UpdateNote } from "../board-view/update-banner.ts";
+import { clockOf } from "../board-view/update-banner.ts";
+import type { UpdateNote } from "../board-view/update-banner.types.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 

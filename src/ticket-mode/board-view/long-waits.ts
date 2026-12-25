@@ -8,7 +8,8 @@ import { untilOf } from "./wait-deadline.ts";
 import { clockOf } from "./update-banner.ts";
 import { dayOf } from "./run-reason.ts";
 import type { DeclaredWait, HolderMove, LongWait, RunMove, WaitTarget } from "./long-waits.types.ts";
-import { openPulls, RUN_STATUSES, type RunStatus, type ViewEntry } from "./view-types-and-filters.ts";
+import { openPulls, RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
+import type { RunStatus } from "./view-types-and-filters.types.ts";
 
 /** How long a queued run may wait on the same ticket before the board and `doctor` list the wait: two hours. */
 export const LONG_WAIT_MS = 2 * 60 * 60_000;

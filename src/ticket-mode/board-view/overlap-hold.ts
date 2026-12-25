@@ -13,7 +13,7 @@ import { isNeverHeld } from "./never-holds.ts";
 import { otherTicketFolder } from "./other-ticket-folder.ts";
 import { isWaitingOnPerson } from "./person-wait.ts";
 import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
-import { repoOf as repositoryOf, sequencedBlockers, waitersOn } from "./waits-on.ts";
+import { repositoryOf, sequencedBlockers, waitersOn } from "./waits-on.ts";
 import type { Claim, HitQuery, HolderTest, MeetingQuery, Overlap, OverlapHit, OverlapWait, Overlapping, Pair } from "./overlap-hold.types.ts";
 
 /**

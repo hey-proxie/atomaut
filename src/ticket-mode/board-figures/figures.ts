@@ -6,7 +6,7 @@
 import { loginHolds } from "../claude-account/claude-login.ts";
 import type { Sample } from "../failure-alerts/remote-write.ts";
 import { isCiHeld } from "../ci-spend/hold.ts";
-import { stepPaused } from "../board-view/step-stack.ts";
+import { isStepPaused } from "../board-view/step-stack.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { isCyclePlanner } from "../queue/queue-cycle.ts";
 import { type Entry, isLive, type Queue, writerLive } from "../queue/queue-entries-and-outcomes.ts";
@@ -90,7 +90,7 @@ function turnReason(entry: Entry, pass: NextPass): HoldReason {
 }
 
 /** Whether another ticket holds the queued `entry` of `queue`: a blocker, shared files or a paused step below it. PURE. */
-const isBlocked = (entry: Entry, queue: Queue): boolean => !isCyclePlanner(entry) && (isHeldByWait(entry, queue) || (entry.talk !== true && stepPaused(entry)));
+const isBlocked = (entry: Entry, queue: Queue): boolean => !isCyclePlanner(entry) && (isHeldByWait(entry, queue) || (entry.talk !== true && isStepPaused(entry)));
 
 /** Whether something of the board's or the run's own, in `reads`, holds the queued `entry`, which is no other ticket and no figure of the host. PURE. */
 function isHeldOtherwise(entry: Entry, reads: FigureReads): boolean {

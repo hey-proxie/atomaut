@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import type { ConfigView, QueueView } from "../api/types.ts";
 import { EmptyState } from "../lifecycle/EmptyState.tsx";
 import { Lifecycle, type LifecycleView } from "../lifecycle/Lifecycle.tsx";

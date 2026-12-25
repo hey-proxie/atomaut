@@ -1,12 +1,12 @@
 // @ts-check
 import type { MergedStep, StepBase } from "../board-view/plan-steps.types.ts";
-import { stepPaused } from "../board-view/step-stack.ts";
+import { isStepPaused } from "../board-view/step-stack.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { find, replace, reviewRound, SETTLED, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { roundsLeft } from "./queue-round-cap.ts";
 import { logEvent, shortReason } from "./run-log.ts";
 
-export { stepPaused };
+export { isStepPaused };
 
 /** A finished run's next step, stacked on the run's open pull request: the run, the step it finished (with `open`), and the base the next step is built on. */
 export type StackedStep = Readonly<{ entry: Entry; step: MergedStep; base: StepBase }>;
@@ -39,7 +39,7 @@ function stepEnded(entry: Entry, base: StepBase, ended: "merged" | "closed"): En
 const withSteps = (entry: Entry, steps: readonly MergedStep[] | undefined): Entry => (steps === undefined ? entry : { ...entry, steps });
 
 /**
- * Record what the sweep read of the review of the pull request the run `key` is stacked on (A11-557): `head`, the commit it has changes requested at, or null when it has none there. The run is paused while one is recorded ({@link stepPaused}). A head read again keeps what
+ * Record what the sweep read of the review of the pull request the run `key` is stacked on (A11-557): `head`, the commit it has changes requested at, or null when it has none there. The run is paused while one is recorded ({@link isStepPaused}). A head read again keeps what
  * the board did about it (`answered`), so one head is answered once; a new head is a new review. A run with no step base, or one whose base ended, is left as it is. Returns `queue` with the change, and the same `queue` when nothing changed. PURE.
  */
 export function recordStepReview(queue: Queue, key: string, head: string | null): Queue {
@@ -69,7 +69,7 @@ function unansweredBelow(entry: Entry): Readonly<{ base: StepBase; head: string 
   const { stepBase: base } = entry;
   const review = base?.changesRequested;
   if (base === undefined || review === undefined || review.answered === true) return null;
-  return stepPaused(entry) && isQueuedUnstarted(entry, base) && roundsLeft(entry) ? { base, head: review.head } : null;
+  return isStepPaused(entry) && isQueuedUnstarted(entry, base) && roundsLeft(entry) ? { base, head: review.head } : null;
 }
 
 /** Whether the run `entry`, stacked on `base`, is a step that is queued and not started: no round, talk session or held round, no worker, and its ticket not finished by the tracker. */

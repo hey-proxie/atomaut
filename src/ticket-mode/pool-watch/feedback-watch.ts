@@ -4,9 +4,10 @@
 import { log, messageOf } from "../pool/pool-state.ts";
 import { mergeBaseInto } from "../pool-base-merge/pool-base-merge.ts";
 import { feedbackSince } from "../pool-settle/pool-outcome.ts";
-import { isWatched, mergesBase, resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
+import { isWatched, doesMergeBase, doesResumeOnConflict } from "../board-view/pull-status-and-notes.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { blockRoundLine, type StaleBlock } from "../board-view/stale-block.ts";
+import { blockRoundLine } from "../board-view/stale-block.ts";
+import type { StaleBlock } from "../board-view/stale-block.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { hintedReviewerWord, reviewerWordOn, type ReviewerWord } from "../pool-reviewers/pool-reviewers.ts";
@@ -182,7 +183,7 @@ type FeedbackRead = Readonly<{ entry: Entry; readable: readonly { url: string; r
  * @param read the run as the pass recorded its reads
  */
 async function pastChecks(pass: ReadRunPass, read: FeedbackRead): Promise<CheckedRun | undefined> {
-  if (!resumesOnConflict(read.entry)) return await mergeBaseForUnwatched(pass, read);
+  if (!doesResumeOnConflict(read.entry)) return await mergeBaseForUnwatched(pass, read);
   const open = pass.scope === null ? read.open : read.open.map((pull) => ({ ...pull, hinted: true }));
   const checks = await answerChecks(pass.ctx, read.entry, { open, foreign: pass.foreign });
   const afterChecks = finishedNow(pass.ctx, read.entry);
@@ -199,7 +200,7 @@ async function pastChecks(pass: ReadRunPass, read: FeedbackRead): Promise<Checke
  * @param read the run as the pass recorded its reads
  */
 async function mergeBaseForUnwatched(pass: ReadRunPass, read: FeedbackRead): Promise<undefined> {
-  if (mergesBase(read.entry)) await mergeBaseOf(pass, read.entry, read.open);
+  if (doesMergeBase(read.entry)) await mergeBaseOf(pass, read.entry, read.open);
   return undefined;
 }
 

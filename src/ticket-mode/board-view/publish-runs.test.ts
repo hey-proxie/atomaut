@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type ViewEntry } from "./view-types-and-filters.ts";
-import { runActions, runStatus, runsShown, shownStatus, statusCounts, isBeingPublished, isWatched, publishable, publishLabel, publishNote, publishTerminalLink, resumesOnConflict, type ViewPublish } from "./pull-status-and-notes.ts";
+import { runActions, runStatus, runsShown, shownStatus, statusCounts, isBeingPublished, isWatched, isPublishable, publishLabel, publishNote, publishTerminalLink, doesResumeOnConflict, type ViewPublish } from "./pull-status-and-notes.ts";
 import { shipped } from "./view-entries-fixture.ts";
 
 test("a reviewed run is Published once a publish run posted it, and still Completed once its pull requests merge", () => {
@@ -18,12 +18,12 @@ test("a reviewed run is Published once a publish run posted it, and still Comple
 });
 
 test("only a run Ready to merge can be ticked for Publish: not one published, parked, awaiting review, or held by the publish run under way", () => {
-  assert.equal(publishable(shipped()), true);
-  assert.equal(publishable(shipped({ published: { link: null } })), false, "no double posting");
-  assert.equal(publishable(shipped({ outcome: { kind: "draft-pr", prs: [] } })), false, "nothing reaches Slack before a person approved it");
-  assert.equal(publishable(shipped({ workspace: "w1" })), false, "parked");
-  assert.equal(publishable(shipped(), { keys: ["NBF-1"], phase: "running" }), false);
-  assert.equal(publishable(shipped(), { keys: ["NBF-1"], phase: "finished", failure: "x" }), true, "a failed publish leaves it Ready to merge");
+  assert.equal(isPublishable(shipped()), true);
+  assert.equal(isPublishable(shipped({ published: { link: null } })), false, "no double posting");
+  assert.equal(isPublishable(shipped({ outcome: { kind: "draft-pr", prs: [] } })), false, "nothing reaches Slack before a person approved it");
+  assert.equal(isPublishable(shipped({ workspace: "w1" })), false, "parked");
+  assert.equal(isPublishable(shipped(), { keys: ["NBF-1"], phase: "running" }), false);
+  assert.equal(isPublishable(shipped(), { keys: ["NBF-1"], phase: "finished", failure: "x" }), true, "a failed publish leaves it Ready to merge");
   assert.equal(publishLabel(2), "Publish selected (2)");
 });
 
@@ -97,20 +97,20 @@ test("A11-89: a run whose pull request conflicts is resumed when it is watched o
   const open = { url: "https://github.com/x/a/pull/1" };
   const parked = (outcome: Record<string, unknown>, fields: Partial<ViewEntry> = {}) => shipped({ outcome, review: [open], workspace: "w1", ...fields } as Partial<ViewEntry>);
   for (const outcome of [{ kind: "needs-human" }, { kind: "wrong-repo", where: "netbox" }, { kind: "no-outcome" }, { kind: "crashed" }]) {
-    assert.equal(resumesOnConflict(parked(outcome)), true, `a parked ${outcome.kind} run`);
+    assert.equal(doesResumeOnConflict(parked(outcome)), true, `a parked ${outcome.kind} run`);
   }
-  assert.equal(resumesOnConflict(parked({ kind: "needs-human", reason: "x" }, { workspace: undefined })), true, "a run that ended with its workspace closed");
-  assert.equal(resumesOnConflict(shipped()), true, "a watched run");
-  assert.equal(resumesOnConflict(parked({ kind: "stopped" })), false, "stopped is a person's act");
-  assert.equal(resumesOnConflict(parked({ kind: "checked", reason: "nothing to do" })), false, "concluded");
-  assert.equal(resumesOnConflict(parked({ kind: "planned" })), false, "a plan is concluded");
-  assert.equal(resumesOnConflict(parked({ kind: "draft-pr", prs: [open] })), false, "a draft awaits a person's Approve");
-  assert.equal(resumesOnConflict(parked({ kind: "needs-human", reason: "x" }, { trackerState: "completed" })), false, "the tracker completed the ticket");
-  assert.equal(resumesOnConflict(parked({ kind: "needs-human", reason: "x" }, { trackerState: "canceled" })), false, "the tracker canceled the ticket");
-  assert.equal(resumesOnConflict(parked({ kind: "needs-human", reason: "x" }, { pullStates: { [open.url]: "merged" } })), false, "its pull request merged");
-  assert.equal(resumesOnConflict(parked({ kind: "needs-human", reason: "x" }, { pullStates: { [open.url]: "closed" } })), false, "its pull request closed");
-  assert.equal(resumesOnConflict(parked({ kind: "needs-human", reason: "x" }, { review: [] })), false, "no pull request is open");
-  assert.equal(resumesOnConflict({ ticket: { key: "NBF-1" }, phase: "running", review: [open] } as ViewEntry), false, "a live run is not finished");
+  assert.equal(doesResumeOnConflict(parked({ kind: "needs-human", reason: "x" }, { workspace: undefined })), true, "a run that ended with its workspace closed");
+  assert.equal(doesResumeOnConflict(shipped()), true, "a watched run");
+  assert.equal(doesResumeOnConflict(parked({ kind: "stopped" })), false, "stopped is a person's act");
+  assert.equal(doesResumeOnConflict(parked({ kind: "checked", reason: "nothing to do" })), false, "concluded");
+  assert.equal(doesResumeOnConflict(parked({ kind: "planned" })), false, "a plan is concluded");
+  assert.equal(doesResumeOnConflict(parked({ kind: "draft-pr", prs: [open] })), false, "a draft awaits a person's Approve");
+  assert.equal(doesResumeOnConflict(parked({ kind: "needs-human", reason: "x" }, { trackerState: "completed" })), false, "the tracker completed the ticket");
+  assert.equal(doesResumeOnConflict(parked({ kind: "needs-human", reason: "x" }, { trackerState: "canceled" })), false, "the tracker canceled the ticket");
+  assert.equal(doesResumeOnConflict(parked({ kind: "needs-human", reason: "x" }, { pullStates: { [open.url]: "merged" } })), false, "its pull request merged");
+  assert.equal(doesResumeOnConflict(parked({ kind: "needs-human", reason: "x" }, { pullStates: { [open.url]: "closed" } })), false, "its pull request closed");
+  assert.equal(doesResumeOnConflict(parked({ kind: "needs-human", reason: "x" }, { review: [] })), false, "no pull request is open");
+  assert.equal(doesResumeOnConflict({ ticket: { key: "NBF-1" }, phase: "running", review: [open] } as ViewEntry), false, "a live run is not finished");
 });
 
 test("the Board says a publish run is under way, or why it failed, and nothing once it published", () => {

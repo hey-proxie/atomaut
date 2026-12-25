@@ -1,7 +1,8 @@
 // @ts-check
 /** Split from `pull-status-and-notes.ts`, whose public API is at the 50 members a module may export. The page loads this folder as one script, so a name is exported once, here. */
 import { canonicalPull } from "./pull-url.ts";
-import { pullsOf, type RunStatus, type ViewEntry } from "./view-types-and-filters.ts";
+import { pullsOf, type ViewEntry } from "./view-types-and-filters.ts";
+import type { RunStatus } from "./view-types-and-filters.types.ts";
 
 /**
  * Whether the tracker finished a ticket whose work is not finished (A11-178): the run is finished, the tracker reads Completed, and no person is known to have completed it, while the run's last merged

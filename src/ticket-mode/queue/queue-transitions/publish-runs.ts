@@ -3,7 +3,7 @@
  * failure leaves the runs as they were.
  */
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
-import { isPublishing, publishable } from "../../board-view/pull-status-and-notes.ts";
+import { isPublishing, isPublishable } from "../../board-view/pull-status-and-notes.ts";
 import { DEFAULT_PUBLISH_WHEN, type PublishWhen } from "../../board-view/publish-when.ts";
 import { logEvent } from "../run-log.ts";
 import { find, type Entry, type PublishRun, type Queue } from "../queue-entries-and-outcomes.ts";
@@ -35,7 +35,7 @@ export function queuePublish(queue: Queue, keys: readonly string[], given: Reado
 
 function publishableRun(queue: Queue, key: string, when: PublishWhen): Entry {
   const entry = find(queue, key);
-  if (entry === undefined || !publishable(entry, queue.publish, when)) {
+  if (entry === undefined || !isPublishable(entry, queue.publish, when)) {
     throw new Error(`${key} ${NOT_PUBLISHABLE[when]}, so it cannot be published`);
   }
   return entry;

@@ -3,7 +3,7 @@ import type { HostRepository } from "../../plugins/contracts/code-host.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";
-import { repoOf } from "../board-view/pull-status-and-notes.ts";
+import { repositoryOf } from "../board-view/pull-status-and-notes.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { hostFilePath } from "../settings/settings.ts";
 import { isPlanning, log, messageOf } from "../pool/pool-state.ts";
@@ -47,7 +47,7 @@ export async function wrongRepoTarget(ctx: PoolContext, entry: Entry, where: str
   const named = await organisationRepoNamed(ctx, where);
   if (named === null) return null;
   const held = cloneKeyOf(named, ctx.settings.clones, ctx.codeHost);
-  if (held !== null && held === repoOf(entry)) return null;
+  if (held !== null && held === repositoryOf(entry)) return null;
   if (movesOf(ctx, entry) >= REROUTE_LIMIT) {
     log(`${entry.ticket.key} ended wrong-repo naming ${named.fullName}, but the board has moved it ${REROUTE_LIMIT} times already, so it is a person's`);
     return null;

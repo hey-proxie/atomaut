@@ -12,7 +12,7 @@ import { planFiles } from "../pool-ticket-text/pool-ticket-text.ts";
 import { logOf } from "../queue/run-log.ts";
 import { type CycleRound } from "../queue/queue-cycle.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { waitEndsIn } from "../board-view/waits-on.ts";
+import { doesWaitEndIn } from "../board-view/waits-on.ts";
 import { type TicketRead } from "../ticket-source/ticket-read.ts";
 import { type Ticket } from "../ticket-source/source.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
@@ -68,7 +68,7 @@ export async function writeCapPlanBrief(ctx: PoolContext, entry: Entry, files: R
   await planDownloadedAgain(ctx, ticket, "round-cap");
   const pathsDir = join(dir, "paths");
   const rounds = logOf(ctx.store.get(), ticket.key).flatMap((event) => (event.kind === "round" ? [`${event.cause}${event.reason === null ? "" : `: ${event.reason}`}`] : []));
-  const blockers = (entry.blockers ?? []).filter(({ state }) => !waitEndsIn(state)).map(({ key, state }) => `${key} (${state})`);
+  const blockers = (entry.blockers ?? []).filter(({ state }) => !doesWaitEndIn(state)).map(({ key, state }) => `${key} (${state})`);
   writeFileSync(join(dir, BRIEF_FILE), capPlanBriefText({ ticket, folder, ticketDir: dir, planDir: emptyPlanDir(dir), pathsDir, planNames: planNamesIn(ctx, pathsDir), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.capRound?.latest ?? entry.feedback ?? ""), facts: { rounds, blockers, asked: entry.capPlans ?? 1 }, notes, connectors, read, takesPlans: attachesPlans(ctx) }));
 }
 

@@ -3,7 +3,7 @@ import type { Wait } from "../wait-on/wait-types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { requeueStopped } from "./queue-pins.ts";
-import { ticketWaitEnded, unlistedStops } from "../board-view/waits-on.ts";
+import { hasTicketWaitEnded, unlistedStops } from "../board-view/waits-on.ts";
 import { POLL_EVERY_MS } from "../wait-on/wait-watch.ts";
 
 /** What ended a wait on a ticket (HEY-248): a person removed the relation (`unlink`), or added a decision to the ticket after the wait was declared (`decision`). */
@@ -108,7 +108,7 @@ export const resumesStoppedSession = (entry: Entry): boolean => entry.stoppedFor
 export function unlistedKeysDue(entry: Entry, now: number): string[] {
   const stopped = entry.stoppedForBlocker;
   if (stopped === undefined || !blockersRead(entry) || readLately(stopped, now)) return [];
-  return unlistedStops(entry).filter((key) => !ticketWaitEnded(stopped.states?.[key] ?? "unknown"));
+  return unlistedStops(entry).filter((key) => !hasTicketWaitEnded(stopped.states?.[key] ?? "unknown"));
 }
 
 /**

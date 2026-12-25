@@ -6,7 +6,8 @@ import { test } from "node:test";
 import { laneOf } from "../../mcp/attention/lanes.ts";
 import { BODY_RERUN_START_MS } from "../body-checks/body-rerun.ts";
 import { failedJob, LIST_TEXT, redFeedback, seedBodyRun } from "../body-checks/fixture.ts";
-import { type BodyCheck, parseBodyChecks } from "../body-checks/list.ts";
+import { parseBodyChecks } from "../body-checks/list.ts";
+import type { BodyCheck } from "../body-checks/list.types.ts";
 import { followBoard } from "./fixture.ts";
 
 const FAILED = "2026-12-24T20:34:03Z";

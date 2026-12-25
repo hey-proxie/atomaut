@@ -5,7 +5,7 @@ import { sweepUnheldPulls } from "./pool-base-merge-unheld.ts";
 import { baseMergeLines, type BaseMerge } from "../pool-settle/pool-outcome.ts";
 import { baseMergeWords } from "../board-view/base-merge-words.ts";
 import { isRestackProblemNote } from "../stacked-pulls/stack-restack.ts";
-import { isParked, resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
+import { isParked, doesResumeOnConflict } from "../board-view/pull-status-and-notes.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { CONCLUDED, openPulls, type CheckHead } from "../board-view/view-types-and-filters.ts";
 import { unwatchedPullsOf } from "../pull-reading/kept-pulls.ts";
@@ -402,7 +402,7 @@ function decideRound({ ctx, entry, pull, listing }: Readonly<{ ctx: PoolContext;
  * @param baseSha the commit its base was at, or null when not read
  */
 function conflictStep(entry: Entry, url: string, baseSha: string | null): "held" | "round" | "capped" {
-  if (ownsPull(entry, url) && !resumesOnConflict(entry)) return "held";
+  if (ownsPull(entry, url) && !doesResumeOnConflict(entry)) return "held";
   return conflictRoundLeft(entry, { [url]: { base: baseSha } }) ? "round" : "capped";
 }
 
@@ -477,7 +477,7 @@ async function unlistedConflict(ctx: PoolContext, place: ListingPlace, err: unkn
 function triedAt({ known, head, entry, url, now }: Readonly<{ known: BaseMerge | undefined; head: string; entry: Entry; url: string; now: number }>): boolean {
   if (known === undefined || known.head !== head) return false;
   if (known.step === "waiting" || known.step === "refused") return false;
-  if (known.step === "held") return !resumesOnConflict(entry);
+  if (known.step === "held") return !doesResumeOnConflict(entry);
   return known.step === "capped" ? !conflictRoundLeft(entry, { [url]: { base: known.baseSha ?? null } }) && now - (known.at ?? now) < MERGE_GRACE_MS : true;
 }
 

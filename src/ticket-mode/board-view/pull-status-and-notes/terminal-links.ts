@@ -1,6 +1,6 @@
 /** The web address of a run's live terminal, and of the publish run's terminal for the runs it is posting. */
 import type { ViewEntry } from "../view-types-and-filters.ts";
-import type { ViewPublish } from "./publish-state.ts";
+import type { ViewPublish } from "./publish-state.types.ts";
 import { shownStatus } from "./shown-status.ts";
 
 /**
@@ -22,5 +22,5 @@ export const publishTerminalLink = (template: string | null, entry: ViewEntry, p
 export function terminalLink(template: string | null, entry: ViewEntry): string | null {
   if (template === null || entry.workspace === undefined || entry.pane === undefined) return null;
   const values: Readonly<Record<string, string>> = { workspace: entry.workspace, pane: entry.pane, key: entry.ticket.key };
-  return template.replace(/\{(workspace|pane|key)\}/g, (_, name: string) => encodeURIComponent(values[name]));
+  return template.replaceAll(/\{(workspace|pane|key)\}/g, (_, name: string) => encodeURIComponent(values[name]));
 }

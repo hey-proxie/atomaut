@@ -17,7 +17,7 @@ import { nextStarts } from "../queue-store/queue.ts";
 import { keptPullRound, restoreAfterRound } from "../pool-base-merge/pool-base-merge.ts";
 import { MAX_FEEDBACK_ROUNDS } from "./queue-round-cap.ts";
 import { nextStepRuns, queueNextStep } from "./queue-next-step.ts";
-import { answerStepReview, recordStepEnded, recordStepReview, stackedStepRuns, stepPaused } from "./queue-stacked-step.ts";
+import { answerStepReview, recordStepEnded, recordStepReview, stackedStepRuns, isStepPaused } from "./queue-stacked-step.ts";
 import { logOf } from "./run-log.ts";
 
 const REPO = "agent-org";
@@ -290,13 +290,13 @@ test("A11-557: a step stacked on a pull request that has changes requested does 
 
 test("A11-557: a pause holds only a run whose base is open, and a round of a run that has started waits with it; a running worker is not stopped", () => {
   const entry = stepTwoQueued();
-  assert.equal(stepPaused(entry), true);
-  assert.equal(stepPaused({ ...entry, stepBase: { ...entry.stepBase!, ended: "merged" } }), false, "a base that merged holds nothing");
-  assert.equal(stepPaused({ ...entry, stepBase: undefined }), false, "a run stacked on nothing is not held");
+  assert.equal(isStepPaused(entry), true);
+  assert.equal(isStepPaused({ ...entry, stepBase: { ...entry.stepBase!, ended: "merged" } }), false, "a base that merged holds nothing");
+  assert.equal(isStepPaused({ ...entry, stepBase: undefined }), false, "a run stacked on nothing is not held");
   const round = { ...entry, review: [{ repo: REPO, url: STEP_TWO_PR }], stepBase: { ...entry.stepBase!, started: true as const } } as Entry;
   assert.deepEqual(nextStarts(queueOf(round), { load: 0, cores: 4 }), [], "the next round of a step that has started waits");
   const running = { ...entry, phase: "running" } as Entry;
-  assert.equal(stepPaused(running), true);
+  assert.equal(isStepPaused(running), true);
   assert.equal(reasonOf(running as never).line, "Stacked on step 1 (#811); step 1 of 2 is open; step 2 running", "a running worker is told nothing, and is not stopped");
   const finished = { ...entry, phase: "finished", partial: undefined, outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: STEP_TWO_PR }] }, pullStates: { [STEP_TWO_PR]: "open" } } as unknown as Entry;
   assert.equal(reasonOf(finished as never).line, PAUSED_LINE, "a finished step's card says its next round waits");
@@ -304,7 +304,7 @@ test("A11-557: a pause holds only a run whose base is open, and a round of a run
   assert.equal(reasonOf({ ...finished, trackerState: "completed" } as never).line === PAUSED_LINE, false, "a ticket the tracker finished is paused by nothing");
   const merged = recordStepEnded(queueOf(running), "NBF-1", "merged");
   assert.equal(only(merged).stepBase?.changesRequested !== undefined, true, "the base ended, so the pause is lifted, while the review stays as it was read");
-  assert.equal(stepPaused(only(merged)), false);
+  assert.equal(isStepPaused(only(merged)), false);
 });
 
 test("A11-557: the review read of the pull request below is recorded by head: a head read again keeps what the board did, a new head is a new review, and no review clears it", () => {

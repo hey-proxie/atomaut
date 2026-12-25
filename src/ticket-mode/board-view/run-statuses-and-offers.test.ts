@@ -6,6 +6,9 @@ import { RUN_STATUSES, type ViewEntry } from "./view-types-and-filters.ts";
 import { queueLabel, batchChoice, batchNote, batchOverride, isDefaultBatch, workersLabel, runActions, runStatus, runsShown, statusCounts, waitsOn } from "./pull-status-and-notes.ts";
 import { GREEN_HEAD, run, blocker } from "./view-entries-fixture.ts";
 
+const phaseRun = (phase: string, fields: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "NBF-1" }, phase, ...fields });
+
+
 test("a live run is queued, in progress, or needs you while it waits on a person", () => {
   assert.equal(runStatus(run({ phase: "queued" })), "queued");
   assert.equal(runStatus(run({ phase: "starting" })), "working");
@@ -53,12 +56,12 @@ test("every status is counted, a status with no runs at zero, and the filters li
 test("a queued run is blocked until each ticket that blocks it is done in the tracker, or completed as a run on the queue", () => {
   const merged = "https://github.com/x/y/pull/1";
   const waiting = run({ ticket: { key: "APP-1" }, phase: "queued", blockers: [blocker("LIB-1", "started", "In Review"), blocker("LIB-2", "completed", "Done")] });
-  const lib1 = run({ ticket: { key: "LIB-1" }, outcome: { kind: "draft-pr", prs: [{ url: merged }] }, pullStates: { [merged]: "open" } });
-  assert.deepEqual(waitsOn(waiting, [waiting, lib1]), [blocker("LIB-1", "started", "In Review")], "LIB-2 is done in the tracker; LIB-1's pull request is open");
-  assert.equal(runStatus(waiting, [waiting, lib1]), "blocked");
-  const lib1Merged = { ...lib1, pullStates: { [merged]: "merged" } };
-  assert.deepEqual(waitsOn(waiting, [waiting, lib1Merged]), [], "its run on the queue merged, though the tracker still has it in review");
-  assert.equal(runStatus(waiting, [waiting, lib1Merged]), "queued");
+  const library1 = run({ ticket: { key: "LIB-1" }, outcome: { kind: "draft-pr", prs: [{ url: merged }] }, pullStates: { [merged]: "open" } });
+  assert.deepEqual(waitsOn(waiting, [waiting, library1]), [blocker("LIB-1", "started", "In Review")], "LIB-2 is done in the tracker; LIB-1's pull request is open");
+  assert.equal(runStatus(waiting, [waiting, library1]), "blocked");
+  const library1Merged = { ...library1, pullStates: { [merged]: "merged" } };
+  assert.deepEqual(waitsOn(waiting, [waiting, library1Merged]), [], "its run on the queue merged, though the tracker still has it in review");
+  assert.equal(runStatus(waiting, [waiting, library1Merged]), "queued");
   assert.deepEqual(waitsOn(waiting, [waiting]), [blocker("LIB-1", "started", "In Review")], "off the queue, only the tracker's word lets it go");
   assert.equal(runStatus(run({ phase: "queued" })), "queued", "a run with no blockers, or none read yet, is queued");
 });
@@ -67,12 +70,12 @@ test("A11-497: a canceled or duplicate blocker holds nothing, and the run is cou
   const waiting = run({ ticket: { key: "APP-1" }, phase: "queued", blockers: [blocker("LIB-1", "canceled", "Canceled"), blocker("LIB-2", "duplicate", "Duplicate")] });
   assert.deepEqual(waitsOn(waiting, [waiting]), [], "the work it waited on will never finish, so nothing is worth waiting for");
   const merged = "https://github.com/x/y/pull/2";
-  const lib = run({ ticket: { key: "LIB-3" }, outcome: { kind: "draft-pr", prs: [{ url: merged }] }, pullStates: { [merged]: "merged" } });
+  const library = run({ ticket: { key: "LIB-3" }, outcome: { kind: "draft-pr", prs: [{ url: merged }] }, pullStates: { [merged]: "merged" } });
   const released = run({ ticket: { key: "APP-2" }, phase: "queued", blockers: [blocker("LIB-3", "started", "In Review")] });
   const held = run({ ticket: { key: "APP-3" }, phase: "queued", blockers: [blocker("LIB-1", "canceled", "Canceled"), blocker("LIB-4", "started", "In Progress")] });
-  const counts = statusCounts([waiting, released, lib, held]);
+  const counts = statusCounts([waiting, released, library, held]);
   assert.deepEqual([counts.get("blocked"), counts.get("queued")], [1, 2], "APP-1's blockers will never finish and APP-2's merged, so both count as queued; APP-3 still waits on LIB-4");
-  assert.deepEqual(runsShown([waiting, held], "blocked").map((e) => e.ticket.key), ["APP-3"]);
+  assert.deepEqual(runsShown([waiting, held], "blocked").map((entry) => entry.ticket.key), ["APP-3"]);
 });
 
 test("runs are listed most recently active first, and a filter keeps only its status", () => {
@@ -81,8 +84,8 @@ test("runs are listed most recently active first, and a filter keeps only its st
     run({ ticket: { key: "DONE" }, outcome: { kind: "draft-pr" }, queuedAt: 2, startedAt: 3, finishedAt: 9 }),
     run({ ticket: { key: "LIVE" }, phase: "running", queuedAt: 4, startedAt: 5 }),
   ];
-  assert.deepEqual(runsShown(entries, null).map((e) => e.ticket.key), ["DONE", "LIVE", "OLD"]);
-  assert.deepEqual(runsShown(entries, "queued").map((e) => e.ticket.key), ["OLD"]);
+  assert.deepEqual(runsShown(entries, null).map((entry) => entry.ticket.key), ["DONE", "LIVE", "OLD"]);
+  assert.deepEqual(runsShown(entries, "queued").map((entry) => entry.ticket.key), ["OLD"]);
 });
 
 test("a batch runs on the default with the parts chosen for it in place, and keeps only the parts that differ from the default", () => {
@@ -114,20 +117,19 @@ test("the Queue button says what it will do", () => {
 });
 
 test("a run offers what its state allows: Remove queued, Stop live, Close parked, Retry once closed, Approve for open pull requests, Dismiss once finished", () => {
-  const run = (phase: string, fields: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "NBF-1" }, phase, ...fields });
   const handedBack = { outcome: { kind: "needs-human" } };
-  assert.deepEqual(runActions(run("queued")), ["remove"]);
-  assert.deepEqual(runActions(run("starting")), ["stop"]);
-  assert.deepEqual(runActions(run("running", { workspace: "w1", pane: "w1:p1" })), ["stop"]);
-  assert.deepEqual(runActions(run("finished", { ...handedBack, workspace: "w1", pane: "w1:p1" })), ["close", "dismiss"], "its workspace is still open, so no retry yet");
-  assert.deepEqual(runActions(run("finished", handedBack)), ["retry", "talk", "dismiss"]);
+  assert.deepEqual(runActions(phaseRun("queued")), ["remove"]);
+  assert.deepEqual(runActions(phaseRun("starting")), ["stop"]);
+  assert.deepEqual(runActions(phaseRun("running", { workspace: "w1", pane: "w1:p1" })), ["stop"]);
+  assert.deepEqual(runActions(phaseRun("finished", { ...handedBack, workspace: "w1", pane: "w1:p1" })), ["close", "dismiss"], "its workspace is still open, so no retry yet");
+  assert.deepEqual(runActions(phaseRun("finished", handedBack)), ["retry", "talk", "dismiss"]);
   const open = "https://github.com/x/y/pull/1";
   const draft = { outcome: { kind: "draft-pr", prs: [{ url: open }] }, pullStates: { [open]: "open" } };
-  assert.deepEqual(runActions(run("finished", draft)), ["approve", "talk", "dismiss"], "a draft pull request is the result: it is approved, not retried");
-  assert.deepEqual(runActions(run("finished", { ...draft, outcome: { kind: "reviewed", prs: [{ url: open }] } })), ["respond", "talk", "dismiss"], "a reviewed one answers its feedback: its pull requests are ready already");
-  assert.deepEqual(runActions(run("finished", { ...draft, pullStates: { [open]: "merged" } })), ["dismiss"], "merged pull requests are done");
-  assert.deepEqual(runActions(run("finished", { ...draft, trackerState: "canceled" })), ["dismiss"], "a canceled ticket is done");
-  assert.deepEqual(runActions(run("finished", { outcome: { kind: "crashed" }, trackerState: "completed" })), ["dismiss"], "a completed ticket is done");
+  assert.deepEqual(runActions(phaseRun("finished", draft)), ["approve", "talk", "dismiss"], "a draft pull request is the result: it is approved, not retried");
+  assert.deepEqual(runActions(phaseRun("finished", { ...draft, outcome: { kind: "reviewed", prs: [{ url: open }] } })), ["respond", "talk", "dismiss"], "a reviewed one answers its feedback: its pull requests are ready already");
+  assert.deepEqual(runActions(phaseRun("finished", { ...draft, pullStates: { [open]: "merged" } })), ["dismiss"], "merged pull requests are done");
+  assert.deepEqual(runActions(phaseRun("finished", { ...draft, trackerState: "canceled" })), ["dismiss"], "a canceled ticket is done");
+  assert.deepEqual(runActions(phaseRun("finished", { outcome: { kind: "crashed" }, trackerState: "completed" })), ["dismiss"], "a completed ticket is done");
 });
 
 test("a review run shows as Reviewing while it works, and its reviewed pull requests as Ready to merge until they merge", () => {
