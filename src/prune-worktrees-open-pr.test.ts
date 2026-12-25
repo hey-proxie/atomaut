@@ -17,13 +17,15 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { testEach } from "./lib/test-each.ts";
-import { memoryRepository, type MemoryRepository } from "./prune-worktrees/worktree-git-memory.ts";
+import { memoryRepository } from "./prune-worktrees/worktree-git-memory.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakePull } from "./plugins/fakes/code-host-pulls.ts";
 import { watchedRows } from "./plugins/fakes/watched-rows.test.support.ts";
+import type { HoldOpenPrOption, OpenPull, OpenPullsReader, PendingWork, Primary, PullListRead, StderrCapture, StderrRestore, WriteHolder } from "./prune-worktrees-open-pr.types.ts";
 
-const BASE = realpathSync(mkdtempSync(join(tmpdir(), "prune-open-pr-")));
+const scratch = mkdtempSync(join(tmpdir(), "prune-open-pr-"));
+const BASE = realpathSync(scratch);
 after(() => { rmSync(BASE, { recursive: true, force: true }); });
 afterEach(() => forgetActivation());
 
@@ -63,17 +65,15 @@ const { REMOVAL_LOG_ENV } = await import("./worktree/worktree-removal.ts");
 process.env[REMOVAL_LOG_ENV] = join(BASE, "worktree-removals");
 
 const NOBODY_CLAIMS = () => ({ refused: false as const });
-type OpenPull = { number: number, headRefName: string, labels?: string[] };
 
 /** Idle past the release age, standing in for time passing: a tree this new reads as active otherwise. */
 const IDLE_PAST_AGE = () => Date.now() + CLOSED_ROW_RELEASE_AGE_MS + 60_000;
 
-type Primary = MemoryRepository;
 
 /** A primary with `origin/main` at its one commit; its `.gitignore` is the real one's, so a stamp does not make a tree read dirty. */
 const buildPrimary = () => memoryRepository();
 
-/** The prune of `primary` with `deps`, asked of its stand-in. */
+/** The prune of `primary` with `dependencies`, asked of its stand-in. */
 const pruneWorktrees = (primary: Primary, dependencies: NonNullable<Parameters<typeof prune.pruneWorktrees>[1]>) => prune.pruneWorktrees(primary.root, { git: primary.git, ...dependencies });
 
 /**
@@ -92,7 +92,7 @@ function deliveredStampedTree(primary: Primary, name: string, session: string) {
 }
 
 /** A clean pushed tree called `name`, a code host whose open pull requests are `pulls` of its branch, and the prune run over the tree with `holdOpenPr` as given (omitted is the shipped default). */
-function pruneOfPushedTree(name: string, pulls: (branch: string) => OpenPull[], { holdOpenPr }: { holdOpenPr?: boolean } = {}) {
+function pruneOfPushedTree(name: string, pulls: OpenPullsReader, { holdOpenPr }: HoldOpenPrOption = {}) {
   const primary = buildPrimary();
   const { path, branch } = pushedTree(primary, name);
   const { listed } = openPullsOf(pulls(branch));
@@ -121,7 +121,7 @@ function openPullsOf(pulls: OpenPull[], unread: string | null = null) {
   const world = host.rowsWorld;
   for (const { number, headRefName, labels = [] } of pulls) fakePull(world, number, { headRefName, labels });
   world.unreadOpenPulls = unread;
-  const asked: { repo: string, limit: number }[] = [];
+  const asked: PullListRead[] = [];
   const { rows } = host;
   const read = rows!.readOpenPullHeads;
   const watched = watchedRows({ ...host, rows: { ...rows!, readOpenPullHeads: (repository, run, limit) => { asked.push({ repo: repository, limit }); return read(repository, run, limit); } } });
@@ -223,10 +223,10 @@ test("listOpenPulls answers a listing the code host could not read as unreadable
 });
 
 test(`${OPEN_PR_HOLD_FLAG}: ON only when the canary state says so; absent or unreadable state is OFF`, async () => {
-  const dir = join(BASE, "state-on");
-  mkdirSync(dir);
-  writeFileSync(join(dir, "machinery-canary.json"), JSON.stringify({ flags: { [OPEN_PR_HOLD_FLAG]: { on: true } }, samples: [], memo: {} }));
-  assert.equal(await openPrHoldOn(dir), true);
+  const directory = join(BASE, "state-on");
+  mkdirSync(directory);
+  writeFileSync(join(directory, "machinery-canary.json"), JSON.stringify({ flags: { [OPEN_PR_HOLD_FLAG]: { on: true } }, samples: [], memo: {} }));
+  assert.equal(await openPrHoldOn(directory), true);
 
   const absent = join(BASE, "state-absent");
   mkdirSync(absent);
@@ -237,14 +237,14 @@ test(`${OPEN_PR_HOLD_FLAG}: ON only when the canary state says so; absent or unr
   writeFileSync(join(bad, "machinery-canary.json"), "{ not json");
   const { result, stderr } = await withStderrCaptured(() => openPrHoldOn(bad));
   assert.equal(result, false);
-  assert.match(stderr, new RegExp(`${OPEN_PR_HOLD_FLAG}: machinery-canary\\.json is unreadable`));
+  assert.match(stderr, new RegExp(String.raw`${OPEN_PR_HOLD_FLAG}: machinery-canary\.json is unreadable`));
 });
 
 /**
  * Runs `run` with what it writes to stderr kept rather than printed, and gives back its result with that text.
  * @param run the work whose stderr is kept
  */
-async function withStderrCaptured<T>(run: () => Promise<T>): Promise<{ result: T; stderr: string }> {
+async function withStderrCaptured<T>(run: PendingWork<T>): Promise<StderrCapture<T>> {
   const lines: string[] = [];
   const restore = captureStderrInto(lines);
   try {
@@ -254,11 +254,11 @@ async function withStderrCaptured<T>(run: () => Promise<T>): Promise<{ result: T
   }
 }
 
-function captureStderrInto(lines: string[]): () => void {
+function captureStderrInto(lines: string[]): StderrRestore {
   const write = process.stderr.write.bind(process.stderr);
-  (process.stderr as { write: unknown }).write = (chunk: string) => { lines.push(chunk); return true; };
+  (process.stderr as WriteHolder).write = (chunk: string) => { lines.push(chunk); return true; };
   return () => {
-    (process.stderr as { write: unknown }).write = write;
+    (process.stderr as WriteHolder).write = write;
   };
 }
 
@@ -276,22 +276,22 @@ test("the flag read agrees with org-health's parseCanaryState + machineryFlagOn 
 });
 
 async function assertFlagReadAgrees(textIndex: number, text: string | null, canaryFile: string): Promise<void> {
-  const dir = join(BASE, `parity-${textIndex}`);
-  mkdirSync(dir);
-  writeCanary(dir, canaryFile, text);
-  const reference = await referenceOf(text);
-  assert.equal(await openPrHoldOn(dir), reference, `shape ${textIndex}: ${JSON.stringify(text)}`);
+  const directory = join(BASE, `parity-${textIndex}`);
+  mkdirSync(directory);
+  writeCanary(directory, canaryFile, text);
+  const reference = await isReferenceHeld(text);
+  assert.equal(await openPrHoldOn(directory), reference, `shape ${textIndex}: ${JSON.stringify(text)}`);
 }
 
-function writeCanary(dir: string, canaryFile: string, text: string | null): void {
-  if (text !== null) writeFileSync(join(dir, canaryFile), text);
+function writeCanary(directory: string, canaryFile: string, text: string | null): void {
+  if (text !== null) writeFileSync(join(directory, canaryFile), text);
 }
 
 /**
  * The flag as org-health reads it from the same text. Org-health throws on a shape it does not read, and the open-PR read is off on any unreadable state.
  * @param text the canary state file's text, or `null` when the file is absent
  */
-async function referenceOf(text: string | null): Promise<boolean> {
+async function isReferenceHeld(text: string | null): Promise<boolean> {
   const { machineryFlagOn, parseCanaryState } = await import("./org-health/fleet-build-readings.ts");
   try {
     return machineryFlagOn(parseCanaryState(text), OPEN_PR_HOLD_FLAG);

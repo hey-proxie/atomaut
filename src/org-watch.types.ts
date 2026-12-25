@@ -56,3 +56,6 @@ export type FigureFields = { value: string | null; examined: number; window: str
 
 /** The red hours over the page, as a value and the note that says how it was read. */
 export type RedHoursFigure = { value: string; note: string; };
+
+/** The reading of `main` that the watch report is built from. */
+export type WatchReading = { colour: MainColourReading };

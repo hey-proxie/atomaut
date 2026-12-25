@@ -28,4 +28,4 @@ export type Order = { subject: string; session: string; prompt: string };
 export type Subjected = { subject: string };
 
 /** A read that names the repository it is about. */
-export type RepoRead = { repo: string };
+export type RepositoryRead = { repo: string };

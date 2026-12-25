@@ -27,7 +27,7 @@ export type LabelEdit = { repo: string; labels: string[] };
 export type ItemAdd = { number: number; owner: string };
 
 /** A repository a call may name, when it names one. */
-export type RepoScope = { repo?: string };
+export type RepositoryScope = { repo?: string };
 
 /** A repository, named. */
-export type RepoOnly = { repo: string };
+export type RepositoryOnly = { repo: string };

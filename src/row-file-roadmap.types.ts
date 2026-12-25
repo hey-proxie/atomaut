@@ -12,3 +12,6 @@ export type FakeBoardOptions = { epicValue?: string | null; epicUnreadable?: boo
 
 /** A row of the board as the test reads it: the Roadmap value it holds. */
 export type ValueRow = { value: string | null };
+
+/** A piece of work that gives back a value when it is run. */
+export type CapturedWork<T> = () => T;

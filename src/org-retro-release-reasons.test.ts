@@ -7,11 +7,12 @@ import { moduleSource } from "./lib/source-text-reads.ts";
 
 const SOURCE = moduleSource("claims/claim-stall.ts");
 const UNION = /export type ReleaseRequest = \{[^}]*?why: ((?:"[a-z-]+"(?: \| )?)+),/.exec(SOURCE);
-const REASONS = UNION === null ? [] : [...UNION[1].matchAll(/"([a-z-]+)"/g)].map((m) => m[1]);
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
+const REASONS = UNION === null ? [] : UNION[1].matchAll(/"([a-z-]+)"/g).map((m) => m[1]).toArray();
 const VOIDING = ["stalled", "gone"];
 
 test("the parsed union is the six reasons the row names (positive control)", () => {
-  assert.deepEqual([...REASONS].sort(), ["blocked", "closed", "gone", "merged", "stalled", "wait"]);
+  assert.deepEqual([...REASONS].toSorted(byCodeUnit), ["blocked", "closed", "gone", "merged", "stalled", "wait"]);
 });
 
 test("every reason in the union is classified, and nothing is classified that is not in it", () => {
@@ -22,9 +23,9 @@ test("every reason in the union is classified, and nothing is classified that is
 test("a journal with one RELEASED line per reason yields exactly the stall reasons as voidings", () => {
   const lines = REASONS.map((why, i) => ({ at: i, message: `RELEASED #${i + 1} (worker-${i + 1}, ${why})` }));
   const stats = releaseStats(lines);
-  assert.deepEqual(Object.keys(stats.byReason).sort(), [...VOIDING].sort());
+  assert.deepEqual(Object.keys(stats.byReason).toSorted(byCodeUnit), [...VOIDING].toSorted(byCodeUnit));
   assert.equal(stats.voided, VOIDING.length);
-  assert.deepEqual(Object.keys(stats.otherReleases).sort(), ["blocked", "closed", "wait"]);
+  assert.deepEqual(Object.keys(stats.otherReleases).toSorted(byCodeUnit), ["blocked", "closed", "wait"]);
 });
 
 test("a stalled line counts 1, and a declared wait, a block or a closed row counts none", () => {

@@ -26,7 +26,7 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow as worldRow, type FakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
-import type { BoardSnapshot, Captured, FakeGitHubOptions, FakeRowOptions, ItemAdd, LabelEdit, RedirectedStreams, RepoOnly, RepoScope } from "./row-file-board.types.ts";
+import type { BoardSnapshot, Captured, FakeGitHubOptions, FakeRowOptions, ItemAdd, LabelEdit, RedirectedStreams, RepositoryOnly, RepositoryScope } from "./row-file-board.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -264,6 +264,9 @@ function fileRow({ argv, declaration, github = fakeGitHub(), extra = {} }: { arg
   return { code, out, err, ...github };
 }
 
+const boardKey = (owner: string, number: string | number) => `${owner}/${number}`;
+const repositoryOfUrl = (url: string) => /github\.com\/([^/]+\/[^/]+)\//.exec(url)?.[1] ?? "";
+
 /**
  * The fake code host seen as a small state machine, so each assertion reads what the filing WROTE: adding the issue to a board puts it on the board that names it, setting a Status sets that board's Status, label creates and
  * edits are recorded per repository, and the row `spawnGh` files is the row in the world of the repository it names. What the filing asks of the code host is recorded in `gh` by the operations it makes; `createIssue`
@@ -275,9 +278,6 @@ function fileRow({ argv, declaration, github = fakeGitHub(), extra = {} }: { arg
  * @param options.itemAddLandsOn.owner the owner of that board
  * @param options.itemAddLandsOn.number the number of that board
  */
-const boardKey = (owner: string, number: string | number) => `${owner}/${number}`;
-const repositoryOfUrl = (url: string) => /github\.com\/([^/]+\/[^/]+)\//.exec(url)?.[1] ?? "";
-
 function fakeGitHub(options: FakeGitHubOptions = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
@@ -335,13 +335,13 @@ function fakeGitHub(options: FakeGitHubOptions = {}) {
     world.filing.rowMilestones.set(`${repository}#900`, argv[argv.indexOf("--milestone") + 1] ?? "");
     return `https://github.com/${repository}/issues/900`;
   }, loadLanesConfig: () => ({ lanes: [] }), ...extra,
-    fetchLabels: (_number: number, labelsOf: RepoScope = {}) => ({ number: 900, title: "t", state: "OPEN" as const, labels: labelsIn(labelsOf.repo ?? HOME_TRACKER.repo) }),
-    ensureLabels: (labels: string[], ensuring: RepoScope = {}) => {
+    fetchLabels: (_number: number, labelsOf: RepositoryScope = {}) => ({ number: 900, title: "t", state: "OPEN" as const, labels: labelsIn(labelsOf.repo ?? HOME_TRACKER.repo) }),
+    ensureLabels: (labels: string[], ensuring: RepositoryScope = {}) => {
       const repository = ensuring.repo ?? HOME_TRACKER.repo;
       if (repository === HOME_TRACKER.repo) { for (const label of labels) gh.ensured.push(`${repository}:${label}`); return; }
       ensureLabelsOn(labels, { run, repo: repository });
     },
-    milestones: ({ repo }: RepoOnly) => { gh.milestoneReads.push(`repos/${repo}/milestones`); return ["CI reset"]; } });
+    milestones: ({ repo }: RepositoryOnly) => { gh.milestoneReads.push(`repos/${repo}/milestones`); return ["CI reset"]; } });
   return { gh, deps: dependencies, labelsIn };
 }
 const filing = (body: string, ...more: string[]) => ["--title", "a row", "--body", body, "--session=worker-4078", ...more];

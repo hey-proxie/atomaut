@@ -42,8 +42,6 @@ test("#3849: a fixture younger than an hour is REFUSED, with the reason", () => 
   assert.match(verdict.reason, /less than 1\.0h ago, so a test may still be using it/);
 });
 
-type Run = ReturnType<typeof run>;
-
 testEach("a fixture a running process holds is REFUSED, and its neighbour is judged on its own", [
   {
     name: "#3849: a fixture a running process names is REFUSED however old it is, and its neighbour goes",
@@ -51,7 +49,7 @@ testEach("a fixture a running process holds is REFUSED, and its neighbour is jud
     heldName: "host-units-held1",
     otherName: "host-units-free1",
     otherHours: 30,
-    check: (held: string, other: string, report: Run) => {
+    check: (held: string, other: string, report: ReturnType<typeof run>) => {
       assert.ok(existsSync(held), "a held fixture must still be there");
       assert.equal(existsSync(other), false, "the same age, not held, must be gone: the refusal is the HELD check and not the age");
       assert.match(report.refused.find((entry) => entry.path === held)!.reason, /a running process holds this/);
@@ -63,7 +61,7 @@ testEach("a fixture a running process holds is REFUSED, and its neighbour is jud
     heldName: "installed-layout-held1",
     otherName: "patch-target-young1",
     otherHours: 0.25,
-    check: (held: string, young: string, report: Run) => {
+    check: (held: string, young: string, report: ReturnType<typeof run>) => {
       assert.ok(existsSync(young), "a young fixture stays");
       assert.ok(existsSync(held), "a held fixture stays");
       assert.match(report.refused.find((entry) => entry.path === young)!.reason, /less than 1\.0h ago/);
@@ -124,12 +122,12 @@ test("#3849: a symlink INSIDE a fixture is unlinked and never followed", () => {
   const root = fresh("link");
   const outside = fresh("outside");
   writeFileSync(join(outside, "keep"), "do not delete");
-  const dir = fixture(root, "ingest-state-link1", { hoursOld: 9 });
-  symlinkSync(outside, join(dir, "node_modules"));
+  const directory = fixture(root, "ingest-state-link1", { hoursOld: 9 });
+  symlinkSync(outside, join(directory, "node_modules"));
   const longAgo = new Date(NOW - 9 * HOUR_MS);
-  for (const path of [dir, outside, join(outside, "keep")]) utimesSync(path, longAgo, longAgo);
+  for (const path of [directory, outside, join(outside, "keep")]) utimesSync(path, longAgo, longAgo);
   run(root);
-  assert.equal(existsSync(dir), false);
+  assert.equal(existsSync(directory), false);
   assert.equal(readFileSync(join(outside, "keep"), "utf8"), "do not delete", "the tree behind the link is the primary checkout's, in the real case");
 });
 
@@ -157,14 +155,22 @@ test("#3849: a run over an empty /tmp removes nothing and says so", () => {
   assert.doesNotMatch(formatAppliedReport(run(root)), /nothing to remove/);
 });
 
+/**
+ * The first line of a text.
+ * @param text the text whose first line is read
+ */
+const first = (text: string) => text.split("\n", 1)[0];
+
+/** The text an applied run of the janitor over `root` prints. */
+const appliedText = (root: string) => formatAppliedReport(run(root));
+
 test("#3868: every report begins with ONE `tmp-entries: <N>` line, the count of the root's own entries, in a dry run, an applied run and an empty one", () => {
   const root = fresh("count");
   for (let i = 0; i < 7; i += 1) fixture(root, i < 3 ? `trace-weekly-${i}` : `unclassified-${i}`);
-  const first = (text: string) => text.split("\n", 1)[0];
   const dry = run(root, { dryRun: true });
   assert.equal(first(formatDryRunReport(dry)), "tmp-entries: 7");
   assert.equal(readdirSync(root).length, 7, "the dry run removed nothing");
-  assert.equal(first(formatAppliedReport(run(root))), "tmp-entries: 7", "an applied run reads the root as it began");
+  assert.equal(first(appliedText(root)), "tmp-entries: 7", "an applied run reads the root as it began");
   assert.equal(readdirSync(root).length, 4, "and removes the 3 it classified");
   const next = formatAppliedReport(run(root));
   assert.equal(first(next), "tmp-entries: 4", "the next run reads what the last one left");
@@ -173,8 +179,9 @@ test("#3868: every report begins with ONE `tmp-entries: <N>` line, the count of 
 });
 
 test("#3868: a run over an empty directory reads `tmp-entries: 0`, and one that cannot be read says `unknown` rather than 0", () => {
-  assert.match(formatAppliedReport(run(fresh("zero"))), /^tmp-entries: 0\n/);
-  assert.match(formatAppliedReport(run(join(BASE, "no-such-root"))), /^tmp-entries: unknown\n/);
+  assert.match(appliedText(fresh("zero")), /^tmp-entries: 0\n/);
+  const missing = join(BASE, "no-such-root");
+  assert.match(appliedText(missing), /^tmp-entries: unknown\n/);
 });
 
 test("#3868: the CLI prints the count on its first line", () => {

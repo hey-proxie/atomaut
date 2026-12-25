@@ -1,6 +1,7 @@
 import type { claimRefusal, recordRemoval, rowsClosed } from "./worktree/worktree-removal.ts";
 import type { TicketHold } from "./ticket-mode/worktree-ready/worktree-hold.ts";
-import type { OpenPulls, PruneReport } from "./prune-worktrees/prune-types.ts";
+import type { PruneReport, Recovery, ReportedWorktree } from "./prune-worktrees/prune-types.ts";
+import type { OpenPulls } from "./prune-worktrees/prune-types.ts";
 import type { WorktreeGit } from "./prune-worktrees/worktree-git.ts";
 
 /** The run's seams: git, the removal, the clock and the policies that decide what a dirty tree, an open PR or a ticket may hold. */
@@ -18,3 +19,9 @@ export type PruneStart = { primaryPath: string | null; report: PruneReport; };
 export type PruneAndReportOptions = {
   dryRun: boolean; git?: WorktreeGit; write?: (text: string) => void; pause?: (ms: number) => void;
 };
+
+/** What a tree's recovery and its bucketing decide: the recovery a dirty tree needs, and whether the tree ends here. */
+export type RecoveryOrBucket = { recovery: Recovery | null; stop: boolean; };
+
+/** A tree the run is about to remove: the tree as the report names it, the paths to clear first, and its recovery. */
+export type RemovalRequest = { reported: ReportedWorktree; ignorable: string[]; recovery: Recovery | null; };

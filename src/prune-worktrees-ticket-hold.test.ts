@@ -13,19 +13,16 @@ import { join } from "node:path";
 import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 import { ACTIVITY_WINDOW_MS, formatAppliedReport, pruneWorktrees, ticketHoldFrom } from "./prune-worktrees.ts";
 import { memoryRepository } from "./prune-worktrees/worktree-git-memory.ts";
-import { isLive, SETTLED, type Entry } from "./ticket-mode/queue/queue-entries-and-outcomes.ts";
+import { isLive, SETTLED } from "./ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { ticketWorktreeHold } from "./ticket-mode/worktree-ready/worktree-hold.ts";
 import { REMOVAL_LOG_ENV } from "./worktree/worktree-removal.ts";
+import type { PruneOptions, QueueEntry, Shape } from "./prune-worktrees-ticket-hold.types.ts";
 
 const BASE = realpathSync(tmpDirForFile("prune-ticket-hold-"));
 process.env[REMOVAL_LOG_ENV] = join(BASE, "worktree-removals");
 
 const NOBODY_CLAIMS = () => ({ refused: false as const });
 const IDLE = () => Date.now() + ACTIVITY_WINDOW_MS + 60_000;
-
-/** A tree merged and clean, and one whose committed work is not on main, which only the #4620 by-ref rule removes. */
-type Shape = "merged" | "ahead";
-type QueueEntry = { key: string, phase: Entry["phase"], trackerState?: string };
 
 const UNSETTLED: QueueEntry = { key: "HEY-1", phase: "finished", trackerState: "started" };
 const COMPLETED: QueueEntry = { key: "HEY-1", phase: "finished", trackerState: "completed" };
@@ -54,7 +51,7 @@ test("ticket settings that cannot be read turn the hold off, and say so in one l
 });
 
 /** The unsettled ticket's tree of `shape` is held and left on disk by the prune that `options` describe. */
-function assertHeld(shape: Shape, options: { dryRun: boolean }) {
+function assertHeld(shape: Shape, options: PruneOptions) {
   const made = ticketTree(shape);
   const report = pruneWithQueue(made, [UNSETTLED], options);
   assert.deepEqual(report.removed, []);
@@ -73,16 +70,20 @@ function assertRemoved(shape: Shape, entries: QueueEntry[]) {
 }
 
 /** The prune of `made`'s primary, with the hold built from a queue of `entries`, over trees idle past the activity window; `options` say whether it is a dry run. */
-function pruneWithQueue(made: ReturnType<typeof ticketTree>, entries: QueueEntry[], options: { dryRun: boolean }) {
+function pruneWithQueue(made: ReturnType<typeof ticketTree>, entries: QueueEntry[], options: PruneOptions) {
   const queuePath = writeQueue(made.scratch, entries);
   const ticketHold = ticketWorktreeHold({ worktreeRoot: made.root, queuePath, settled: SETTLED, isLive });
   return pruneWorktrees(made.primary, { git: made.git, now: IDLE(), claim: NOBODY_CLAIMS, removeByRef: true, ticketHold, ...options });
 }
 
-/** A queue file of `entries` in `dir`, and its path. */
-function writeQueue(dir: string, entries: QueueEntry[]) {
-  mkdirSync(dir, { recursive: true });
-  const path = join(dir, "queue.json");
+/**
+ * A queue file of `entries` in `directory`, and its path.
+ * @param directory the directory the queue file is written into
+ * @param entries the queue entries to write
+ */
+function writeQueue(directory: string, entries: QueueEntry[]) {
+  mkdirSync(directory, { recursive: true });
+  const path = join(directory, "queue.json");
   writeFileSync(path, JSON.stringify({ entries: entries.map(({ key, ...rest }) => ({ ticket: { key }, ...rest })) }));
   return path;
 }

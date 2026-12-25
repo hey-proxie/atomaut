@@ -10,7 +10,7 @@ import { isInRepository, type WorktreeEntry } from "./lib/worktree-git.ts";
 import { unverifiedRecords } from "./lib/worktree-records.ts";
 import { rowsClosed } from "./worktree/worktree-removal.ts";
 import { MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS } from "./prune-worktrees/prune-limits.ts";
-import type { OpenPulls, PruneContext, PruneReport, Recovery, ReportedWorktree } from "./prune-worktrees/prune-types.ts";
+import type { PruneContext, PruneReport, ReportedWorktree } from "./prune-worktrees/prune-types.ts";
 import { assessWorktree, classify } from "./prune-worktrees/worktree-verdicts.ts";
 import { folderIsGone, takeGoneRegistrations } from "./prune-worktrees/gone-registrations.ts";
 import { recoveryFor, recoveryNote } from "./prune-worktrees/dirty-recovery.ts";
@@ -22,7 +22,7 @@ import { claimThenRemove } from "./prune-worktrees/removal-and-log.ts";
 import { ticketHoldFrom, openPrHoldOn } from "./prune-worktrees/run-settings.ts";
 import { formatStranded, strandedWork } from "./prune-worktrees/stranded-report.ts";
 import { formatAppliedReport, formatDryRunReport } from "./prune-worktrees/report-text.ts";
-import type { PruneAndReportOptions, PruneDependencies, PruneStart } from "./prune-worktrees.types.ts";
+import type { PruneAndReportOptions, PruneDependencies, PruneStart, RecoveryOrBucket, RemovalRequest } from "./prune-worktrees.types.ts";
 
 /**
  * A synchronous sleep: the whole tool is synchronous, and the pause is the point of the run's shape.
@@ -163,8 +163,7 @@ function pruneEntry(entry: WorktreeEntry, context: PruneContext) {
   const reported: ReportedWorktree = { path: entry.path, branch: entry.branch };
   const assessment = assessWorktree(entry, { git: context.git, now: context.now, ignoreAuthority: context.primaryPath });
   const { recovery, stop } = recoveryOrBucket(assessment, entry, context);
-  if (stop) return;
-  if (isHeldByChecks(entry, reported, context) || isRefusedByRecords(entry, reported, context)) return;
+  if (stop || isHeldByChecks(entry, reported, context) || isRefusedByRecords(entry, reported, context)) return;
   const ignorable = recovery === null ? assessment.ignorable : recovery.ignorable;
   removeEntry({ reported, ignorable, recovery }, context);
 }
@@ -185,7 +184,7 @@ function pruneEntry(entry: WorktreeEntry, context: PruneContext) {
  * @param context the run's context
  * @returns the recovery when the tree is recoverable, and whether the tree is bucketed and ends here
  */
-function recoveryOrBucket(assessment: ReturnType<typeof assessWorktree>, entry: WorktreeEntry, context: PruneContext): { recovery: Recovery | null; stop: boolean; } {
+function recoveryOrBucket(assessment: ReturnType<typeof assessWorktree>, entry: WorktreeEntry, context: PruneContext): RecoveryOrBucket {
   const verdict = classify(assessment);
   const reported: ReportedWorktree = { path: entry.path, branch: entry.branch };
   if (verdict === "dirty" && context.removeByRef) return recoveryOfDirty(reported, entry, context);
@@ -204,7 +203,7 @@ function recoveryOrBucket(assessment: ReturnType<typeof assessWorktree>, entry: 
  * @param context the run's context
  * @returns the recovery when the tree is recoverable, and the stop that ends a tree it is not
  */
-function recoveryOfDirty(reported: ReportedWorktree, entry: WorktreeEntry, context: PruneContext): { recovery: Recovery | null; stop: boolean; } {
+function recoveryOfDirty(reported: ReportedWorktree, entry: WorktreeEntry, context: PruneContext): RecoveryOrBucket {
   const found = recoveryFor(entry, { git: context.git, now: context.now, ignoreAuthority: context.primaryPath });
   if (found.into === "recoverable") return { recovery: found.recovery, stop: false };
   if (found.into === "dirty") context.report.dirty.push({ ...reported, reason: found.reason }); else context.report[found.into].push(reported);
@@ -271,7 +270,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.arg
   await main();
 }
 
-function removeEntry({ reported, ignorable, recovery }: { reported: ReportedWorktree; ignorable: string[]; recovery: Recovery | null; }, context: PruneContext): void {
+function removeEntry({ reported, ignorable, recovery }: RemovalRequest, context: PruneContext): void {
   if (!context.dryRun && context.report.removed.length > 0) context.pause();
   const outcome = claimThenRemove(reported, ignorable, { claim: context.claim, dryRun: context.dryRun, git: context.git, remove: context.remove, record: context.record, recovery, now: context.now });
   if (outcome.into === "held") context.report.held.push({ ...reported, reason: outcome.reason });

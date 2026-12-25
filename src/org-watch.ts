@@ -10,7 +10,7 @@ import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { mainColour, redWindows, RUNS_PAGE_SIZE } from "./org-watch/main-colour-reading.ts";
-import type { BoardDeadlineClock, CheckOutcomeFields, EngineerLoad, Figure, FigureFields, MainColourReading, MetricRow, NamedCheck, PassRate, PassRateRun, QueueFailing, QueuePr, QueueReport, RedHoursFigure, Utilisation, WatchArguments } from "./org-watch.types.ts";
+import type { BoardDeadlineClock, CheckOutcomeFields, EngineerLoad, Figure, FigureFields, MainColourReading, MetricRow, NamedCheck, PassRate, PassRateRun, QueueFailing, QueuePr, QueueReport, RedHoursFigure, Utilisation, WatchArguments, WatchReading } from "./org-watch.types.ts";
 
 export { firstFailingAssertion, mainColour, redWindows, RUNS_PAGE_SIZE, runsHaveStopped } from "./org-watch/main-colour-reading.ts";
 
@@ -229,7 +229,7 @@ function printWatchReport(colour: MainColourReading): void {
  * @param given the reading of main
  * @param given.colour main's colour, as `mainColour` read it
  */
-export function watchReport({ colour }: { colour: MainColourReading; }): string[] {
+export function watchReport({ colour }: WatchReading): string[] {
   if (!colour.readable) return [cannotAskLine(colour.why)];
   return colour.red ? [redLine(colour)] : [];
 }

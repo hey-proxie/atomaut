@@ -28,7 +28,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pnpmDrift } from "./host/host-pnpm.ts";
 import { blankComments } from "./lib/blank-comments.ts";
+import type { ExemptEntry } from "./remedies-say-pnpm.types.ts";
 
+/**
+ * Orders two strings by their code units, the order the plain `.sort()` gives.
+ * @param a the first string
+ * @param b the second string
+ */
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
 const TOOL_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** The row's own open-check expression: what counts as a line that names an npm command. */
@@ -38,12 +45,12 @@ const NPM_COMMAND = /\bnpm (run|ci|install|test|exec)|\bnpx\b/;
  * A remedy or order is refused when it tells its reader to run an npm command. PURE, so the fixtures below can ask it.
  * @param text the remedy or order text to check
  */
-const sendsToNpm = (text: string): boolean => text.split("\n").some((line) => NPM_COMMAND.test(line));
+const isSendingToNpm = (text: string): boolean => text.split("\n").some((line) => NPM_COMMAND.test(line));
 
 const COPY_HEADER = /^(?:\/\/| \*) COPIED FROM `/m;
 
 /** Where npm is the point, by file: how many lines, and why. The count is pinned, and so is every name. */
-const EXEMPT: Record<string, { lines: number; why: string }> = {
+const EXEMPT: Record<string, ExemptEntry> = {
   "src/acceptance-commands/suite-and-checkout-commands/script-entries-and-command-table.ts": { lines: 1, why: "recognisers: `npx atomaut <command>` is the consumer's spelling of the bin, and an acceptance still says `npx`/`npm`" },
   "src/ticket-mode/hook.ts": { lines: 2, why: "recogniser (A11-467): `npx atomaut mcp` is one way a run could start the person's MCP server, so the refusal of it names `npx` as a wrapper, in its pattern and in the comment above it" },
   "src/pulls/pr-open.ts": { lines: 1, why: "recogniser: a `Mutation:` line written `npm run mutate` in an older PR body still runs" },
@@ -78,28 +85,29 @@ const NOT_THE_TOOLS = "src/packaging";
 
 /**
  * Every non-test file under `src/` and `host/`, repo-relative. (The `gh` wrapper's template is the GitHub plugin's since A11-160: it is pinned by digest in `host-project-paths.test.ts`, which is what the `host/` exemption was for.)
- * @param dir the directory to walk, relative to the tool root, or empty for the whole tool
+ * @param directory the directory to walk, relative to the tool root, or empty for the whole tool
  */
-function toolFiles(dir = ""): string[] {
-  return readdirSync(join(TOOL_ROOT, dir || "."), { withFileTypes: true }).flatMap((entry) => {
-    const path = dir === "" ? entry.name : `${dir}/${entry.name}`;
-    const isNotTool = (dir === "" && !["src", "host"].includes(entry.name)) || path === NOT_THE_TOOLS;
+function toolFiles(directory = ""): string[] {
+  return readdirSync(join(TOOL_ROOT, directory || "."), { withFileTypes: true }).flatMap((entry) => {
+    const path = directory === "" ? entry.name : `${directory}/${entry.name}`;
+    const isNotTool = (directory === "" && !["src", "host"].includes(entry.name)) || path === NOT_THE_TOOLS;
     if (entry.isDirectory()) return isNotTool ? [] : toolFiles(path);
-    return dir === "" || TEST_FILE.test(entry.name) ? [] : [path];
+    return directory === "" || TEST_FILE.test(entry.name) ? [] : [path];
   });
 }
 
 const read = (path: string) => readFileSync(join(TOOL_ROOT, path), "utf8");
 const linesNamingNpm = (text: string) => text.split("\n").filter((line) => NPM_COMMAND.test(line)).length;
 
+const order = (remedy: string) => ({ session: "orchestrator", cause: "fixture", prompt: `Do the thing, then run \`${remedy}\` and read it.` });
+
 test("a fixture order whose remedy says `npm run work:gate` is REFUSED, and the pnpm spelling passes", () => {
-  const order = (remedy: string) => ({ session: "orchestrator", cause: "fixture", prompt: `Do the thing, then run \`${remedy}\` and read it.` });
-  assert.equal(sendsToNpm(order("npm run work:gate").prompt), true, "the refusal: this is the defect the row is about");
-  assert.equal(sendsToNpm(order("npx tsx --test x.test.ts").prompt), true, "`npx` is refused the same way");
-  assert.equal(sendsToNpm(order("npm install --no-save tsx").prompt), true, "and so is `npm install`");
-  assert.equal(sendsToNpm(order("pnpm run work:gate").prompt), false, "the pnpm spelling passes");
-  assert.equal(sendsToNpm(order("pnpm exec tsx --test x.test.ts").prompt), false, "and so does `pnpm exec`, the spelling of `npx`");
-  assert.equal(sendsToNpm("the next `pnpm run work:tick` delivers it"), false, "a sentence that merely contains `pnpm run` is not mistaken for npm");
+  assert.equal(isSendingToNpm(order("npm run work:gate").prompt), true, "the refusal: this is the defect the row is about");
+  assert.equal(isSendingToNpm(order("npx tsx --test x.test.ts").prompt), true, "`npx` is refused the same way");
+  assert.equal(isSendingToNpm(order("npm install --no-save tsx").prompt), true, "and so is `npm install`");
+  assert.equal(isSendingToNpm(order("pnpm run work:gate").prompt), false, "the pnpm spelling passes");
+  assert.equal(isSendingToNpm(order("pnpm exec tsx --test x.test.ts").prompt), false, "and so does `pnpm exec`, the spelling of `npx`");
+  assert.equal(isSendingToNpm("the next `pnpm run work:tick` delivers it"), false, "a sentence that merely contains `pnpm run` is not mistaken for npm");
 });
 
 test("the real source tree names no npm command outside the pinned exemptions, and the exemptions are exactly as pinned", () => {
@@ -112,14 +120,14 @@ test("the real source tree names no npm command outside the pinned exemptions, a
     .filter(({ lines }) => lines > 0)
     .map(({ path, lines }) => `${path}: ${lines}`);
   const pinned = Object.entries(EXEMPT).map(([path, { lines }]) => `${path}: ${lines}`);
-  assert.deepEqual(offenders.sort(), pinned.sort(),
+  assert.deepEqual(offenders.toSorted(byCodeUnit), pinned.toSorted(byCodeUnit),
     "every file naming an npm command is pinned with its exact count: a new one is a remedy that says npm, a lower one is a record already rewritten");
   for (const [path, { why }] of Object.entries(EXEMPT)) assert.ok(why.length > 20, `${path} says why npm stays`);
 });
 
 test("at least 50 printed remedies are found in the real tree, so a tree whose strings were lost is not an empty pass", () => {
   const remedies = toolFiles().filter((path) => /\.(mjs|ts)$/.test(path))
-    .flatMap((path) => [...blankComments(read(path)).matchAll(/\bpnpm run [\w:-]+/g)].map((match) => `${path}: ${match[0]}`));
+    .flatMap((path) => blankComments(read(path)).matchAll(/\bpnpm run [\w:-]+/g).map((match) => `${path}: ${match[0]}`).toArray());
   assert.ok(remedies.length >= 50, `${remedies.length} printed \`pnpm run <script>\` commands found in code (comments stripped); the tree prints well over 50`);
   assert.ok(remedies.some((remedy) => /work-gate\/host-drift-orders\.ts: pnpm run host:install/.test(remedy)), "and the sample includes the remedy the gate prints");
 });
@@ -131,7 +139,7 @@ function assertNotOnPathNamesIt(fx: ReturnType<typeof fixtureHost>): void {
   assert.equal(finding.problem, "NOT ON THE PATH");
   assert.match(finding.detail, /pnpm@10\.34\.5/, "it names what to install");
   assert.match(finding.detail, /does not fix this/, "and says the remedy every other finding ends at installs units, not programs");
-  assert.equal(sendsToNpm(finding.detail), false, "and no npm spelling anywhere in what it prints");
+  assert.equal(isSendingToNpm(finding.detail), false, "and no npm spelling anywhere in what it prints");
 }
 
 /**
@@ -143,7 +151,7 @@ function fixtureHost(declared: string | null, printed: string | null) {
   const root = mkdtempSync(join(tmpdir(), "remedies-say-pnpm-"));
   const bin = join(root, "bin");
   const project = join(root, "project");
-  for (const dir of [bin, project]) mkdirSync(dir, { recursive: true });
+  for (const directory of [bin, project]) mkdirSync(directory, { recursive: true });
   writeFileSync(join(project, "package.json"), JSON.stringify(declared === null ? {} : { packageManager: `pnpm@${declared}` }));
   if (printed !== null) {
     writeFileSync(join(bin, "pnpm"), `#!/bin/sh\necho ${printed}\n`);

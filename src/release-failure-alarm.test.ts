@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { workGateSource } from "./lib/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import type { FailedJob, FakeRowsWorld, Item, NullOperation, Order, ReadError, RepoRead, Run, RunFields, Subjected } from "./release-failure-alarm.types.ts";
+import type { FailedJob, FakeRowsWorld, Item, NullOperation, Order, ReadError, RepositoryRead, Run, RunFields, Subjected } from "./release-failure-alarm.types.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "./plugins/fakes/watched-rows.test.support.ts";
 
@@ -40,7 +40,7 @@ const AGENT_ORG = "a11ign/agent-org";
 const NOW = Date.parse("2026-10-11T09:30:00Z");
 const SHA = "1a1fe388b6fd11128ed5b16c7b342239265ef4417";
 const ESCAPE = "\u{1B}";
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
 
 const run = ({ repo, id, conclusion, at, status = "completed", event = "push" }: RunFields): Run =>
   ({ id, event, status, conclusion, sha: SHA, createdAt: at, updatedAt: at.replace(/:(\d\d)Z$/, ":59Z"), url: `https://github.com/${repo}/actions/runs/${id}` });
@@ -235,9 +235,7 @@ test("the signal is `release-run-failed` still, and a caller that gives only `re
  * The fake code host in place, watched, holding each repository's runs, the jobs of the runs it is given and its `.changeset/`. Anything not given is a refused read. The fake does not model a job's log, so `jobLogOf` is seeded here.
  *
  * @param given the fixtures the world holds
- * @param given.runs each repository's release runs, newest first
  * @param given.jobs the jobs of each run, keyed by repository and run number
- * @param given.changesets the `.changeset/` file names of each repository
  * @param given.log the job log the code host answers for any job, or the error it throws
  */
 function world({ jobs = { [`${AGENT_ORG}#5005`]: [{ id: 880001, name: "release", conclusion: "failure", failedSteps: JOB[0].steps }] } as Record<string, FailedJob[]>,
@@ -310,7 +308,7 @@ function tracker({ open = [] as Item[], closed = [] as Item[], unreadable = [] a
   watched.calls.length = 0;
   return { code, asked: () => watched.calls.map((c) => c.op),
     writes: () => watched.calls.filter((c) => c.op === "createIncident" || c.op === "closeIncident").map((c) => `${c.op} ${c.request}`),
-    filed: () => code.rows.values().toArray().filter((row) => !seeded.has(row.number)),
+    filed: () => code.rows.values().filter((row) => !seeded.has(row.number)).toArray(),
     closedNow: () => open.filter(({ number }) => code.rows.get(number)?.state === "CLOSED").map(({ number }) => number) };
 }
 const TRACKER = PROJECT_REPO;
@@ -393,7 +391,7 @@ test("orgHealthNow reads each repository ONCE, raises the incidents from the sam
   const first = tick({ readReleaseFailures: () => [read(AGENT_ORG, ATOMAUT_ONE_FAILURE, LINE)], raiseReleaseIncidents: (reads: unknown[]) => { seen.push(reads); } });
   assert.deepEqual(ofSignal(first), [], "one failure: the incident only");
   assert.equal(seen.length, 1);
-  assert.equal((seen[0][0] as RepoRead).repo, AGENT_ORG);
+  assert.equal((seen[0][0] as RepositoryRead).repo, AGENT_ORG);
 
   const second = ofSignal(tick({ readReleaseFailures: () => [read(AGENT_ORG, ATOMAUT_STREAK.slice(2), LINE)] }));
   assert.equal(second.length, 1);

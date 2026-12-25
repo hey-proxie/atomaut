@@ -16,7 +16,7 @@ import { connectionOf, readsRowsByLabel } from "./packaging/rows-by-label-fixtur
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import type { CapturedRun, FakeBoardOptions, OutputRedirect, Restore, ValueRow } from "./row-file-roadmap.types.ts";
+import type { CapturedRun, CapturedWork, FakeBoardOptions, OutputRedirect, Restore, ValueRow } from "./row-file-roadmap.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -36,7 +36,7 @@ function file(argv: string[], board = fakeBoard()) {
   return { code: captured.value, ...board, log: { spawned: board.spawned, stdout: captured.stdout, stderr: captured.stderr } };
 }
 
-function withCapturedOutput<T>(run: () => T): CapturedRun<T> {
+function withCapturedOutput<T>(run: CapturedWork<T>): CapturedRun<T> {
   const captured = { stdout: "", stderr: "" };
   const restore = redirectOutput({ stdout: (chunk) => { captured.stdout += chunk; }, stderr: (chunk) => { captured.stderr += chunk; } });
   try {
