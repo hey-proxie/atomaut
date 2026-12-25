@@ -118,13 +118,13 @@ test("the constants are the numbers the row fixes", () => {
   assert.equal(SWEEP_PR_OPEN_MINUTES, 15);
 });
 
-test("a sweep sweepStateAt 59 minutes of CI is OPEN, and 61 is OVERRUN; the box is spent only STRICTLY past 60", () => {
+test("a sweep at 59 minutes of CI is OPEN, and 61 is OVERRUN; the box is spent only STRICTLY past 60", () => {
   assert.equal(sweepStateAt(59), "open");
-  assert.equal(sweepStateAt(60), "open", "sweepStateAt exactly 60 the holder still has the box");
+  assert.equal(sweepStateAt(60), "open", "at exactly 60 the holder still has the box");
   assert.equal(sweepStateAt(61), "overrun");
 });
 
-test("a sweep with no pull request unclaimedStateAt 15 minutes is STALLED, and unclaimedStateAt 14 it is still open", () => {
+test("a sweep with no pull request at 15 minutes is STALLED, and at 14 it is still open", () => {
   assert.equal(unclaimedStateAt(14), "open");
   assert.equal(unclaimedStateAt(15), "stalled");
   assert.equal(sweepWindowState({ claimedAt: NOW - 15 * MIN, prOpenedAt: NOW - 1 * MIN, now: NOW }), "open", "control: the same claim with a pull request is not stalled");
@@ -135,10 +135,10 @@ test("a sweep that never opens a pull request is still released: its box runs fr
   assert.equal(unopenedStateAt(76), "overrun");
 });
 
-test("minutes minutesLeftAt count down to the release and never read 0 while the window still holds", () => {
+test("minutes left count down to the release and never read 0 while the window still holds", () => {
   assert.equal(minutesLeftAt(0), 60);
   assert.equal(minutesLeftAt(59), 1);
-  assert.equal(minutesLeftAt(59.5), 1, "30 seconds minutesLeftAt rounds UP to a minute");
+  assert.equal(minutesLeftAt(59.5), 1, "30 seconds left rounds UP to a minute");
   assert.equal(minutesLeftAt(61), 0);
 });
 
@@ -202,7 +202,7 @@ test("(1) a sweep at 59 minutes of CI still refuses", () => {
 test("(1) `check` predicts the claim: the same refusal through `reportB4`, and it writes nothing", () => {
   const { written } = claimWorld({ sweeps: [sweepRow], comments: [claimRecord(90)], prs: [sweepPr(30)] });
   assert.match(reportB4Text(readWindows), /B4 REFUSES THIS CLAIM: overlaps the Region of #4389, a declared SWEEP/);
-  assert.deepEqual(written.all, [], "check is readWindows-only");
+  assert.deepEqual(written.all, [], "check is read-only");
   assert.match(reportB4Text(() => null), /B4 REFUSES THIS CLAIM: .*INCONCLUSIVE/, "an unread sweep list is said, never silence");
   assert.match(reportB4Text(() => []), /no row already claimed holds any file/, "control: the same check with no sweep claimed is clear");
   assert.match(reportB4Text(), /no row already claimed holds any file/, "and a check that injects `claimed` reads no sweep of its own, so it never reaches the code host");
@@ -230,7 +230,7 @@ test("(2) a sweep that OVERRAN is RELEASED: the claim is no longer refused, the 
   assert.equal(ledger().split("\n").filter((line) => line.startsWith(`${SWEEP_WINDOW_RELEASED_KIND}\t`)).length, 1, "still one line");
 });
 
-test("(2) the pure rule agrees: the same sweepRow refuses at 59 minutes and releases at 61", () => {
+test("(2) the pure rule agrees: the same sweep refuses at 59 minutes and releases at 61", () => {
   assert.match(freezeReasonAt(59) ?? "", /1 minute left/);
   assert.equal(freezeReasonAt(61), null);
 });
