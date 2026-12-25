@@ -5,13 +5,10 @@
  * A bare `#560` in the pull request's own repository names the same row, on the same branch.
  */
 import { afterEach, test } from "node:test";
-import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { answeringPrograms, type Said, type StandIn } from "./lib/stand-in-programs.test.support.ts";
+import { asProgram, inProcess } from "./lib/in-process-command.test.support.ts";
 import assert from "node:assert/strict";
-import { applyClosurePlan, closesNoneOwnRow, closingComment, fileVerifyRowsFor, planClosesNone, type ClosureBasis } from "./close-rows-for-merged-pr.ts";
+import { applyClosurePlan, closesNoneOwnRow, closingComment, fileVerifyRowsFor, planClosesNone, main, type ClosureBasis } from "./close-rows-for-merged-pr.ts";
 import { closeOnePr } from "./close-rows-sweep.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
@@ -291,53 +288,38 @@ test("11. A11-539: `planClosesNone` reads a reason whose number is a PULL REQUES
 });
 
 /**
- * A `gh` that answers the dispatch path's reads for merged PR 5751 of a11ign/a11ign (its `Closes: none` reason names #5749, the branch ends in 5749) and logs every call: `issue(number: 5749)` is GitHub's
- * "Could not resolve to an Issue", and `issueOrPullRequest(number: 5749)` answers `typename`. A call it was not written for ends the run, so a read the path should not make shows as a refusal.
+ * A `gh` that answers the dispatch path's reads for merged PR 5751 of a11ign/a11ign (its `Closes: none` reason names #5749, the branch ends in 5749): `issue(number: 5749)` is GitHub's
+ * "Could not resolve to an Issue", and `issueOrPullRequest(number: 5749)` answers `typename`. A call it was not written for is refused, so a read the path should not make shows as a refusal.
  * @param typename the `__typename` that `issueOrPullRequest` answers with
+ * @param args the call's arguments
  */
-const FAKE_GH = (typename: string) => `#!/usr/bin/env node
-const { appendFileSync } = require("node:fs");
-const args = process.argv.slice(2);
-const query = (args.find((a) => a.startsWith("query=")) ?? "").slice(6);
-appendFileSync(process.env.FAKE_GH_LOG, args.join(" ") + "\\n");
-const answer = (body) => { console.log(JSON.stringify(body)); process.exit(0); };
-if (query.includes("rateLimit")) answer({});
-if (query.includes("pullRequest(number:")) answer({ merged: true, baseRefName: "main", mergedAt: "${MERGED}", headRefName: "agent/bump-5749", body: "Closes: none -- the bump in #5749 is not a row\\n", mergeCommit: { oid: "abc1234" }, closingIssuesReferences: { nodes: [] } });
-if (query.includes("issueOrPullRequest(number:")) answer({ __typename: "${typename}" });
-console.error(query.includes("issue(number:") ? "gh: Could not resolve to an Issue with the number of 5749." : "fake gh: unexpected call " + args.join(" "));
-process.exit(1);
-`;
-
-/**
- * The dispatch run against a `gh` whose `issueOrPullRequest` read answers `typename`, in a directory it removes after.
- * @param typename the `__typename` the fake `gh` answers with
- */
-function dispatchRun(typename: string) {
-  const dir = mkdtempSync(join(tmpdir(), "closes-none-gh-"));
-  try {
-    return runDispatchIn(dir, typename);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+function dispatchAnswer(typename: string, args: string[]): Said {
+  const query = (args.find((a) => a.startsWith("query=")) ?? "").slice(6);
+  const answer = (body: object): Said => ({ stdout: `${JSON.stringify(body)}\n` });
+  if (query.includes("rateLimit")) return answer({});
+  if (query.includes("pullRequest(number:")) return answer({ merged: true, baseRefName: "main", mergedAt: MERGED, headRefName: "agent/bump-5749", body: "Closes: none -- the bump in #5749 is not a row\n", mergeCommit: { oid: "abc1234" }, closingIssuesReferences: { nodes: [] } });
+  if (query.includes("issueOrPullRequest(number:")) return answer({ __typename: typename });
+  return { status: 1, stderr: query.includes("issue(number:") ? "gh: Could not resolve to an Issue with the number of 5749." : `fake gh: unexpected call ${args.join(" ")}` };
 }
 
 /**
- * Writes the fake `gh` of `typename` into `dir`, runs the real dispatch script (`main()`) with it first on the PATH, and answers its exit, its stdout, and the calls it made.
- * @param dir the directory the fake `gh` is written into
- * @param typename the `__typename` the fake `gh` answers with
+ * The real dispatch `main()` against a `gh` whose `issueOrPullRequest` read answers `typename`: its exit, its stdout, and the calls it made.
+ * @param typename the `__typename` the `gh` answers with
  */
-function runDispatchIn(dir: string, typename: string) {
-  writeFileSync(join(dir, "gh"), FAKE_GH(typename));
-  chmodSync(join(dir, "gh"), 0o755);
-  const log = join(dir, "calls.log");
-  writeFileSync(log, "");
-  const script = fileURLToPath(new URL("./close-rows-for-merged-pr.ts", import.meta.url));
-  const ran = spawnSync(process.execPath, [script, "5751"], { encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, FAKE_GH_LOG: log, GITHUB_REPOSITORY: "a11ign/a11ign" } });
-  return { status: ran.status, out: ran.stdout, calls: readFileSync(log, "utf8").split("\n").filter(Boolean) };
+async function dispatchRun(typename: string) {
+  const calls: string[] = [];
+  const gh: StandIn = ({ file, args }) => {
+    if (file !== "gh") return undefined;
+    calls.push(args.join(" "));
+    return dispatchAnswer(typename, args);
+  };
+  const script = new URL("./close-rows-for-merged-pr.ts", import.meta.url);
+  const ran = await answeringPrograms(gh, () => inProcess(asProgram(script, ["5751"], () => main()), { GITHUB_REPOSITORY: "a11ign/a11ign" }));
+  return { status: ran.status, out: ran.stdout, calls };
 }
 
-test("12. A11-539, the dispatch path's `main()`: a `Closes: none` reason naming a PULL REQUEST prints the skip line, exits 0 and reads nothing else of that number (no orphan-row report)", () => {
-  const { status, out, calls } = dispatchRun("PullRequest");
+test("12. A11-539, the dispatch path's `main()`: a `Closes: none` reason naming a PULL REQUEST prints the skip line, exits 0 and reads nothing else of that number (no orphan-row report)", async () => {
+  const { status, out, calls } = await dispatchRun("PullRequest");
   assert.equal(status, 0, out);
   assert.match(out, /^CLOSE-ROWS: #5749 is a pull request, not a row -- skipped$/m);
   assert.doesNotMatch(out, /declared NO closing references/, "the run ends at the skip: it does not fall into the nothing-declared block");
@@ -345,8 +327,8 @@ test("12. A11-539, the dispatch path's `main()`: a `Closes: none` reason naming 
   assert.equal(calls.filter((call) => call.includes("issueOrPullRequest(number:5749)")).length, 1, "one read tells the pull request");
 });
 
-test("13. CONTROL of 12, the same run where the number is neither (the read answers an Issue): it is still a row that could not be read, and the run does not skip it", () => {
-  const { out } = dispatchRun("Issue");
+test("13. CONTROL of 12, the same run where the number is neither (the read answers an Issue): it is still a row that could not be read, and the run does not skip it", async () => {
+  const { out } = await dispatchRun("Issue");
   assert.match(out, /#5749 COULD NOT BE READ -- declared, not closed\./);
   assert.doesNotMatch(out, /is a pull request, not a row/);
 });
