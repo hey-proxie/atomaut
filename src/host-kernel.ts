@@ -20,7 +20,7 @@ import { failureOf, holdStarts, liveRebootHost, notPutBack, putBack, putBackWord
 import { readBack } from "./install/update/reboot-read-back.ts";
 import { kernelReading, type KernelReading } from "./host-kernel/kernel-release-reading.ts";
 import { recordStore, type RebootRecord, type RecordStore } from "./host-kernel/reboot-record.ts";
-import { followStreak, rebootExitCode, type Streak, type StreakSeams } from "./host-kernel/deferral-streak.ts";
+import { followStreak, rebootExitCode, type RebootOutcome, type Streak, type StreakSeams } from "./host-kernel/deferral-streak.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { rows } from "./plugins/rows.ts";
 import { asRoot, codeOf, describe, hangConfFindings, HANG_CONF, pathOf, realHostReads, standing, type Finding, type HostReads } from "./host/hang-settings.ts";
@@ -203,7 +203,7 @@ function bootTimeOf(bootedAt: () => number): { at: number } | { unread: string }
 function realBootedAt(): number { return Date.now() - Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]) * 1000; }
 
 export type RebootDeps = DrainDeps & { uname: () => string, bootEntries: () => string[], store: RecordStore, host: () => RebootHost, row?: number };
-export type RebootResult = StillStopped & { outcome: "not-needed" | "not-read" | "refused-loop" | "timer-not-stopped" | "starts-not-held" | "deferred" | "reboot-failed" | "rebooted", reading?: KernelReading, finding?: Finding, held?: string[], error?: string };
+export type RebootResult = StillStopped & { outcome: RebootOutcome, reading?: KernelReading, finding?: Finding, held?: string[], error?: string };
 
 /**
  * IS THE READ-BACK OWED: a record exists, none has been posted, and the host booted after it was written (`bootedAt` from /proc/uptime).

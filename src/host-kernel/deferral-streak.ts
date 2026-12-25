@@ -5,7 +5,6 @@
 import { readFileSync, rmSync } from "node:fs";
 import { writeAtomic } from "../install/write-atomic.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
-import type { RebootResult } from "../host-kernel.ts";
 
 /** One try a night puts the second about 24 h after the first and the third about 48 h, so this falls between them. It is time and not a count, so tries by hand do not add up. */
 export const OVERDUE_AFTER_MS = 36 * 60 * 60_000;
@@ -16,14 +15,15 @@ export type StreakSeams = Readonly<{ path: string; now: () => number; bootId: ()
 export type Streak = Readonly<{ overdueSince?: number; fault?: string; unrecorded?: true }>;
 
 type Kept = Readonly<{ since: number; bootId: string | null }>;
-type Outcome = RebootResult["outcome"];
+/** How a try at the drained reboot ended. */
+export type RebootOutcome = "not-needed" | "not-read" | "refused-loop" | "timer-not-stopped" | "starts-not-held" | "deferred" | "reboot-failed" | "rebooted";
 
 /**
  * A deferral is counted, and a reboot no longer needed ends the run; any other outcome leaves it, since the reboot is still owed. It never throws: the drain has already run.
  * @param outcome how the try ended
  * @param seams the file, the clock and the boot
  */
-export function followStreak(outcome: Outcome, seams: StreakSeams): Streak {
+export function followStreak(outcome: RebootOutcome, seams: StreakSeams): Streak {
   if (outcome === "not-needed") return endStreak(seams.path);
   return outcome === "deferred" ? countDeferral(seams) : {};
 }
@@ -33,7 +33,7 @@ export function followStreak(outcome: Outcome, seams: StreakSeams): Streak {
  * @param outcome how the try ended
  * @param streak what {@link followStreak} learnt
  */
-export function rebootExitCode(outcome: Outcome, streak: Streak): 0 | 1 {
+export function rebootExitCode(outcome: RebootOutcome, streak: Streak): 0 | 1 {
   if (outcome === "deferred") return streak.overdueSince !== undefined || streak.unrecorded ? 1 : 0;
   return outcome === "not-needed" || outcome === "rebooted" ? 0 : 1;
 }
