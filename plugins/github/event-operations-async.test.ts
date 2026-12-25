@@ -13,7 +13,7 @@ import { GhFailure } from "./gh.ts";
 import type { AsyncOperation, FailedSay, FailingReport, FileList, JobCounts, JobNames, RepositoryNames, SettledOnly, SettledRefusal, StatusOnly, SyncOperation } from "./event-operations-async.types.ts";
 import type { AsyncGh, Gh } from "./index.types.ts";
 import { readOrganisationFlows, readOrganisationFlowsAsync, readRepositoryFlows, readRepositoryFlowsAsync } from "./merge-flow/merge-flow.ts";
-import { holdPullRequest, holdPullRequestAsync, readQueueFailure, readQueueFailureAsync, releasePullRequest, releasePullRequestAsync } from "./merge-flow/merge-queue.ts";
+import { isPullRequestHeld, isPullRequestHeldAsync, readQueueFailure, readQueueFailureAsync, isPullRequestReleased, isPullRequestReleasedAsync } from "./merge-flow/merge-queue.ts";
 import { pullsNaming, pullsNamingAsync } from "./pulls/ticket-pulls.ts";
 import { rerunRuns, rerunRunsAsync } from "./workflow-runs/rerun-runs.ts";
 import { updateBranch, updateBranchAsync } from "./merge-flow/update-branch.ts";
@@ -126,28 +126,28 @@ function holdScript(overrides: Partial<Record<"label" | "put" | "delete", Say>> 
 }
 
 test("A11-395: holdPullRequestAsync makes the label, puts it on and reads the labels back, as holdPullRequest does", async () => {
-  const held = await assertSameOver(holdScript(), { sync: (gh) => holdPullRequest(PULL, gh), asynchronous: (gh) => holdPullRequestAsync(PULL, gh), atLeast: 5 });
+  const held = await assertSameOver(holdScript(), { sync: (gh) => isPullRequestHeld(PULL, gh), asynchronous: (gh) => isPullRequestHeldAsync(PULL, gh), atLeast: 5 });
   assert.equal(held.value, true);
-  const missing = await assertSameOver(holdScript({}, ["other"]), { sync: (gh) => holdPullRequest(PULL, gh), asynchronous: (gh) => holdPullRequestAsync(PULL, gh), atLeast: 5 });
+  const missing = await assertSameOver(holdScript({}, ["other"]), { sync: (gh) => isPullRequestHeld(PULL, gh), asynchronous: (gh) => isPullRequestHeldAsync(PULL, gh), atLeast: 5 });
   assert.equal(missing.value, false, "labels that do not include the hold read as not held");
 });
 
 test("A11-395: holdPullRequestAsync throws GitHub's first line for a refusal, and for an address that is no pull request, as holdPullRequest does", async () => {
-  const refused = await assertSameOver(holdScript({ label: REFUSED }), { sync: (gh) => holdPullRequest(PULL, gh), asynchronous: (gh) => holdPullRequestAsync(PULL, gh) });
+  const refused = await assertSameOver(holdScript({ label: REFUSED }), { sync: (gh) => isPullRequestHeld(PULL, gh), asynchronous: (gh) => isPullRequestHeldAsync(PULL, gh) });
   assert.equal(refused.threw, "HTTP 403: Resource not accessible by integration");
   assert.deepEqual(refused.calls.length, 1, "the label is not put on after the label could not be made");
-  const address = await assertSameOver(holdScript(), { sync: (gh) => holdPullRequest("https://example.com/x", gh), asynchronous: (gh) => holdPullRequestAsync("https://example.com/x", gh), atLeast: 0 });
+  const address = await assertSameOver(holdScript(), { sync: (gh) => isPullRequestHeld("https://example.com/x", gh), asynchronous: (gh) => isPullRequestHeldAsync("https://example.com/x", gh), atLeast: 0 });
   assert.match(address.threw ?? "", /is not a GitHub pull request address/);
 });
 
 test("A11-395: releasePullRequestAsync takes the label off, finds it already gone as a label that is off, and throws any other refusal, as releasePullRequest does", async () => {
-  const lifted = await assertSameOver(holdScript({}, []), { sync: (gh) => releasePullRequest(PULL, gh), asynchronous: (gh) => releasePullRequestAsync(PULL, gh), atLeast: 2 });
+  const lifted = await assertSameOver(holdScript({}, []), { sync: (gh) => isPullRequestReleased(PULL, gh), asynchronous: (gh) => isPullRequestReleasedAsync(PULL, gh), atLeast: 2 });
   assert.equal(lifted.value, true);
-  const gone = await assertSameOver(holdScript({ delete: NOT_FOUND }, []), { sync: (gh) => releasePullRequest(PULL, gh), asynchronous: (gh) => releasePullRequestAsync(PULL, gh), atLeast: 2 });
+  const gone = await assertSameOver(holdScript({ delete: NOT_FOUND }, []), { sync: (gh) => isPullRequestReleased(PULL, gh), asynchronous: (gh) => isPullRequestReleasedAsync(PULL, gh), atLeast: 2 });
   assert.equal(gone.value, true, "a label GitHub says is not there is a label that is off");
-  const stays = await assertSameOver(holdScript({}, ["hold:board"]), { sync: (gh) => releasePullRequest(PULL, gh), asynchronous: (gh) => releasePullRequestAsync(PULL, gh), atLeast: 2 });
+  const stays = await assertSameOver(holdScript({}, ["hold:board"]), { sync: (gh) => isPullRequestReleased(PULL, gh), asynchronous: (gh) => isPullRequestReleasedAsync(PULL, gh), atLeast: 2 });
   assert.equal(stays.value, false, "labels that still hold it read as not lifted");
-  const refused = await assertSameOver(holdScript({ delete: REFUSED }), { sync: (gh) => releasePullRequest(PULL, gh), asynchronous: (gh) => releasePullRequestAsync(PULL, gh) });
+  const refused = await assertSameOver(holdScript({ delete: REFUSED }), { sync: (gh) => isPullRequestReleased(PULL, gh), asynchronous: (gh) => isPullRequestReleasedAsync(PULL, gh) });
   assert.equal(refused.threw, "HTTP 403: Resource not accessible by integration");
 });
 

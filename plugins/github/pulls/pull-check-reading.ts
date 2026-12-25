@@ -5,6 +5,7 @@
 import { jobOfDetails } from "../checks/check-runs.ts";
 import type { FailingCheck, RunningCheck } from "../../../src/plugins/contracts/code-host.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
+import type { Check, RedCheck, SettledChecks } from "./pull-check-reading.types.ts";
 
 /** The conclusions of a check run that are neither a pass nor red (`red-pr.ts`'s `RED_CONCLUSIONS`): GitHub holds a merge on them, and the board does not read them as green. */
 const NOT_PASSED_CONCLUSIONS: ReadonlySet<string> = new Set(["CANCELLED", "STALE"]);
@@ -15,9 +16,7 @@ const UNCONCLUDED_STATUSES: ReadonlySet<string> = new Set(["PENDING", "EXPECTED"
 /** The states of a commit status that mean it failed, read as a check run's conclusion so `red-pr.ts` can decide on it. */
 const FAILED_STATUSES: ReadonlySet<string> = new Set(["FAILURE", "ERROR"]);
 
-export type Check = { __typename?: string; name?: string; context?: string; status?: string; conclusion?: string | null; state?: string; startedAt?: string | null;
-  completedAt?: string | null; createdAt?: string; detailsUrl?: string | null; isRequired?: boolean };
-
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null start time must read as the empty text, which a default parameter does not take
 export const time = (value: string | null | undefined): number | null => {
   const at = Date.parse(value ?? "");
   return Number.isNaN(at) ? null : at;
@@ -43,15 +42,15 @@ const PASSED_CONCLUSIONS: ReadonlySet<string> = new Set(["SUCCESS", "NEUTRAL", "
  * @param policy the core policy that says which of two runs is newer
  * @param red the names of the checks that are red
  */
-export function settledChecks(contexts: readonly Check[], policy: CodeHostPolicy, red: ReadonlySet<string>): { passing: string[]; pending: string[] } {
+export function settledChecks(contexts: readonly Check[], policy: CodeHostPolicy, red: ReadonlySet<string>): SettledChecks {
   const newest = new Map<string, Check>();
   for (const run of asCheckRuns(contexts)) {
     const seen = newest.get(run.name ?? "");
     if (seen === undefined || policy.isAtLeastAsNew(run, seen)) newest.set(run.name ?? "", run);
   }
-  const passed = (run: Check): boolean => run.state !== undefined ? run.state === "SUCCESS" : PASSED_CONCLUSIONS.has(run.conclusion ?? "");
-  const notRed = [...newest.values()].filter((run) => !red.has(run.name ?? ""));
-  return { passing: notRed.filter(passed).map(({ name }) => name ?? ""), pending: notRed.filter((run) => !passed(run)).map(({ name }) => name ?? "") };
+  const isPassed = (run: Check): boolean => run.state === undefined ? PASSED_CONCLUSIONS.has(run.conclusion ?? "") : run.state === "SUCCESS";
+  const notRed = newest.values().filter((run) => !red.has(run.name ?? "")).toArray();
+  return { passing: notRed.filter(isPassed).map(({ name = "" }) => name), pending: notRed.filter((run) => !isPassed(run)).map(({ name = "" }) => name) };
 }
 
 /**
@@ -59,7 +58,7 @@ export function settledChecks(contexts: readonly Check[], policy: CodeHostPolicy
  * one, and GitHub keeps the pull request BLOCKED on the cancelled one: all the runs of a name are read, not the newest alone. A required run that failed, is still running or has no conclusion, and a required commit status that has not passed, mean the pull request waits on something else, and the answer is empty.
  * @param contexts the checks and commit statuses of a head commit
  */
-export function cancelledRequired(contexts: readonly Check[]): { name: string; detailsUrl: string | null }[] {
+export function cancelledRequired(contexts: readonly Check[]): FailingCheck[] {
   const unpassed = contexts.filter((check) => check.isRequired === true && !(check.__typename === "StatusContext" ? check.state === "SUCCESS" : PASSED_CONCLUSIONS.has(check.conclusion ?? "")));
   const onlyCancelled = unpassed.every((check) => check.__typename !== "StatusContext" && check.conclusion === "CANCELLED");
   return onlyCancelled ? unpassed.map((check) => ({ name: nameOf(check), detailsUrl: typeof check.detailsUrl === "string" ? check.detailsUrl : null })) : [];
@@ -75,7 +74,7 @@ export function cancelledRequired(contexts: readonly Check[]): { name: string; d
  * @param policy the core policy that decides which checks are red
  * @param flowRequires the checks the repository's flow requires where GitHub names none
  */
-export function failingChecks(contexts: readonly Check[], policy: CodeHostPolicy, flowRequires: readonly string[] = []): { name: string; at: number | null; detailsUrl: string | null; counted: boolean }[] {
+export function failingChecks(contexts: readonly Check[], policy: CodeHostPolicy, flowRequires: readonly string[] = []): RedCheck[] {
   const required = requiredNames(contexts, flowRequires);
   const asRuns = asCheckRuns(contexts);
   return policy.redChecksOf({ rollup: asRuns, labels: [] }).map(({ name, failedAt }) =>
@@ -89,7 +88,11 @@ export function failingChecks(contexts: readonly Check[], policy: CodeHostPolicy
  * @param policy the core policy that says which of two runs is newer
  */
 function detailsUrlOf(runs: readonly Check[], name: string, policy: CodeHostPolicy): string | null {
-  const newest = runs.filter((run) => run.name === name).reduce<Check | null>((latest, run) => (latest === null || policy.isAtLeastAsNew(run, latest) ? run : latest), null);
+  const named = runs.filter((candidate) => candidate.name === name);
+  let newest: Check | null = null;
+  for (const run of named) {
+    if (newest === null || policy.isAtLeastAsNew(run, newest)) newest = run;
+  }
   return typeof newest?.detailsUrl === "string" ? newest.detailsUrl : null;
 }
 
@@ -116,8 +119,8 @@ function requiredNames(contexts: readonly Check[], flowRequires: readonly string
  */
 export function pendingRequired(contexts: readonly Check[], policy: CodeHostPolicy, flowRequires: readonly string[]): string[] {
   const required = requiredNames(contexts, flowRequires);
-  const unpassed = (run: Check): boolean => (run.state !== undefined ? UNCONCLUDED_STATUSES.has(run.state) : run.conclusion === null || run.conclusion === undefined || NOT_PASSED_CONCLUSIONS.has(run.conclusion));
-  return newestRuns(contexts, policy).filter((run) => (required === null || required.has(run.name ?? "")) && unpassed(run)).map(({ name }) => name ?? "");
+  const isUnpassed = (run: Check): boolean => (run.state === undefined ? run.conclusion === null || run.conclusion === undefined || NOT_PASSED_CONCLUSIONS.has(run.conclusion) : UNCONCLUDED_STATUSES.has(run.state));
+  return newestRuns(contexts, policy).filter((run) => (required === null || required.has(run.name ?? "")) && isUnpassed(run)).map(({ name = "" }) => name);
 }
 
 /**
@@ -127,13 +130,23 @@ export function pendingRequired(contexts: readonly Check[], policy: CodeHostPoli
 export function runningChecks(contexts: readonly Check[], required: ReadonlySet<string>): RunningCheck[] {
   const holding = contexts.filter((check) => required.has(nameOf(check)));
   const seen = new Set(holding.map(nameOf));
-  const watchesAll = required.size === 0 || !required.isSubsetOf(seen);
+  const isWatchingAll = required.size === 0 || !required.isSubsetOf(seen);
   const runs = new Set(holding.map(runOf).filter((run) => run !== null));
-  const isWatched = (check: Check): boolean => watchesAll || seen.has(nameOf(check)) || runs.has(runOf(check) ?? "");
-  return contexts.filter((check) => check.status === "IN_PROGRESS" && isWatched(check)).flatMap((check) => {
+  const isWatched = (check: Check): boolean => isWatchingAll || seen.has(nameOf(check)) || runs.has(runOf(check) ?? "");
+  return startedChecks(contexts.filter((check) => check.status === "IN_PROGRESS" && isWatched(check)));
+}
+
+/**
+ * The checks that have a start time, as running checks: a check that has none yet is not listed.
+ * @param checks the checks in progress that hold the pull request
+ */
+function startedChecks(checks: readonly Check[]): RunningCheck[] {
+  const running: RunningCheck[] = [];
+  for (const check of checks) {
     const startedAt = time(check.startedAt);
-    return startedAt === null ? [] : [{ name: nameOf(check), startedAt, detailsUrl: check.detailsUrl ?? null }];
-  });
+    if (startedAt !== null) running.push({ name: nameOf(check), startedAt, detailsUrl: check.detailsUrl ?? null });
+  }
+  return running;
 }
 
 /** The workflow run the details address of `check` names, as one text to compare, or null for an address that names none. PURE. */
@@ -155,5 +168,5 @@ function newestRuns(contexts: readonly Check[], policy: CodeHostPolicy): Check[]
     const seen = newest.get(run.name ?? "");
     if (seen === undefined || policy.isAtLeastAsNew(run, seen)) newest.set(run.name ?? "", run);
   }
-  return [...newest.values()];
+  return newest.values().toArray();
 }

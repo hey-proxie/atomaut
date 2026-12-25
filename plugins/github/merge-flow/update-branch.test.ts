@@ -13,11 +13,11 @@ const HEAD = "1a2b3c4d".padEnd(40, "0");
  * @param stderr the message gh printed on stderr
  * @param stdout the body GitHub answered, empty when it answered none
  */
-const refusing = (stderr: string, stdout = "") => (args: string[]) => { throw new GhFailure(args, { status: 1, stdout, stderr }); };
+const refusing = (stderr: string, stdout = "") => (arguments_: string[]) => { throw new GhFailure(arguments_, { status: 1, stdout, stderr }); };
 
 test("A11-215: the update is one PUT to the pull request's update-branch, carrying the head it was read at, and 202 is updated", () => {
   const calls: string[][] = [];
-  const answer = updateBranch(URL, HEAD, (args) => { calls.push(args); return '{"message":"Updating pull request branch.","url":"https://github.com/a11ign/agent-org/pull/1851"}'; });
+  const answer = updateBranch(URL, HEAD, (arguments_) => { calls.push(arguments_); return '{"message":"Updating pull request branch.","url":"https://github.com/a11ign/agent-org/pull/1851"}'; });
   assert.deepEqual(answer, { kind: "updated" });
   assert.deepEqual(calls, [["api", "-X", "PUT", "repos/a11ign/agent-org/pulls/1851/update-branch", "-f", `expected_head_sha=${HEAD}`]]);
 });
@@ -37,7 +37,7 @@ test("A11-215: any other answer is a refusal in GitHub's first line, a head that
 
 test("A11-215: an address that is no pull request is refused and nothing is asked", () => {
   const calls: string[][] = [];
-  const answer = updateBranch("https://github.com/a11ign/agent-org/issues/9", HEAD, (args) => { calls.push(args); return ""; });
+  const answer = updateBranch("https://github.com/a11ign/agent-org/issues/9", HEAD, (arguments_) => { calls.push(arguments_); return ""; });
   assert.equal(answer.kind, "refused");
   assert.deepEqual(calls, []);
 });

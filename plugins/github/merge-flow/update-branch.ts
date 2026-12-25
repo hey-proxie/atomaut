@@ -1,5 +1,5 @@
 import type { UpdateBranchResult } from "../../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh, Gh } from "../index.types.ts";
+import type { AsyncGh, FailedCall, Gh, PullAddressParts } from "../index.types.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
 
 /** What GitHub's 422 says when the branch and its base conflict. */
@@ -9,12 +9,12 @@ const UP_TO_DATE = /no new commits on the base branch|already up.to.date/i;
 
 /**
  * What `gh` printed when it failed: its stderr and stdout, which hold GitHub's message and, for `gh api`, the body it answered.
- * @param err what the failed `gh` call threw
+ * @param error what the failed `gh` call threw
  */
-const printedBy = (err: unknown): string => {
-  const { stderr, stdout } = err as { stderr?: unknown; stdout?: unknown };
+const printedBy = (error: unknown): string => {
+  const { stderr, stdout } = error as FailedCall;
   const printed = [stderr, stdout].filter((text): text is string => typeof text === "string" && text.trim() !== "").join("\n");
-  return printed === "" ? String((err as Error)?.message ?? err) : printed;
+  return printed === "" ? String((error as Error)?.message ?? error) : printed;
 };
 
 /**
@@ -32,7 +32,7 @@ const firstLine = (text: string): string => text.split("\n").map((line) => line.
  * @param pull.number the pull request's number
  * @param expectedHead the head the board read, which the branch must still have
  */
-const updateArgs = (pull: { owner: string; repo: string; number: number }, expectedHead: string): string[] =>
+const updateArguments = (pull: PullAddressParts, expectedHead: string): string[] =>
   ["api", "-X", "PUT", `repos/${pull.owner}/${pull.repo}/pulls/${pull.number}/update-branch`, "-f", `expected_head_sha=${expectedHead}`];
 
 /**
@@ -55,18 +55,21 @@ export function updateBranch(url: string, expectedHead: string, gh: Gh): UpdateB
 }
 
 /** Asks `gh` to update the branch of `pull` whose head is `expectedHead`, and answers what came of it. */
-function askForUpdate(pull: Parameters<typeof updateArgs>[0], expectedHead: string, gh: Gh): UpdateBranchResult {
+function askForUpdate(pull: Parameters<typeof updateArguments>[0], expectedHead: string, gh: Gh): UpdateBranchResult {
   try {
-    gh(updateArgs(pull, expectedHead));
+    gh(updateArguments(pull, expectedHead));
     return { kind: "updated" };
-  } catch (err) {
-    return refusalOf(err);
+  } catch (error) {
+    return refusalOf(error);
   }
 }
 
-/** What the board does with a refusal `err` of the update: GitHub's 422 told a conflict from a branch that has nothing to take, and anything else is a refusal in its first line. */
-function refusalOf(err: unknown): UpdateBranchResult {
-  const printed = printedBy(err);
+/**
+ * What the board does with a refusal of the update: GitHub's 422 told a conflict from a branch that has nothing to take, and anything else is a refusal in its first line.
+ * @param error what the update threw
+ */
+function refusalOf(error: unknown): UpdateBranchResult {
+  const printed = printedBy(error);
   if (CONFLICT.test(printed)) return { kind: "conflict" };
   if (UP_TO_DATE.test(printed)) return { kind: "up-to-date" };
   return { kind: "refused", reason: firstLine(printed) };
@@ -85,11 +88,11 @@ export async function updateBranchAsync(url: string, expectedHead: string, gh: A
 }
 
 /** {@link askForUpdate} of `pull` and `expectedHead` without holding the process still, asked of `gh`. */
-async function askForUpdateAsync(pull: Parameters<typeof updateArgs>[0], expectedHead: string, gh: AsyncGh): Promise<UpdateBranchResult> {
+async function askForUpdateAsync(pull: Parameters<typeof updateArguments>[0], expectedHead: string, gh: AsyncGh): Promise<UpdateBranchResult> {
   try {
-    await gh(updateArgs(pull, expectedHead));
+    await gh(updateArguments(pull, expectedHead));
     return { kind: "updated" };
-  } catch (err) {
-    return refusalOf(err);
+  } catch (error) {
+    return refusalOf(error);
   }
 }

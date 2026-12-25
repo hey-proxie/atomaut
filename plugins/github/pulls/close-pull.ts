@@ -1,9 +1,20 @@
-import type { AsyncGh, Gh } from "../index.types.ts";
+import type { AsyncGh, FailedCall, Gh, PullAddressParts } from "../index.types.ts";
 import { pullOf } from "./pull-feedback.ts";
+import type { CommentPost } from "./close-pull.types.ts";
 
-/** The `gh` arguments that close pull request `number` of `repo`, and that post `comment` on it. */
-const closeArgs = (repo: string, number: number): string[] => ["api", "-X", "PATCH", `repos/${repo}/pulls/${number}`, "-f", "state=closed"];
-const commentArgs = (repo: string, number: number, comment: string): string[] => ["api", "-X", "POST", `repos/${repo}/issues/${number}/comments`, "-f", `body=${comment}`];
+/**
+ * The `gh` arguments that close pull request `number` of `repository`.
+ * @param repository the repository, as owner/name
+ * @param number the number of the pull request
+ */
+const closeArguments = (repository: string, number: number): string[] => ["api", "-X", "PATCH", `repos/${repository}/pulls/${number}`, "-f", "state=closed"];
+/**
+ * The `gh` arguments that post `comment` on pull request `number` of `repository`.
+ * @param repository the repository, as owner/name
+ * @param number the number of the pull request
+ * @param comment the text to post
+ */
+const commentArguments = (repository: string, number: number, comment: string): string[] => ["api", "-X", "POST", `repos/${repository}/issues/${number}/comments`, "-f", `body=${comment}`];
 
 /**
  * Closes the pull request at `url`, then posts `comment` on it. THROWS, in GitHub's own first line, for an address that is no pull request and for a close GitHub refuses, so a caller never reads a refusal as a close.
@@ -14,22 +25,27 @@ const commentArgs = (repo: string, number: number, comment: string): string[] =>
  */
 export function closePull(url: string, comment: string, gh: Gh): void {
   const pull = pullAt(url);
-  const repo = `${pull.owner}/${pull.repo}`;
-  closeOrThrow(repo, pull.number, gh);
-  postComment(repo, pull.number, { comment, gh });
+  const repository = `${pull.owner}/${pull.repo}`;
+  closeOrThrow(repository, pull.number, gh);
+  postComment(repository, pull.number, { comment, gh });
 }
 
-/** Closes pull request `number` of `repo` through `gh`. THROWS, in GitHub's own first line, for a close GitHub refuses. */
-function closeOrThrow(repo: string, number: number, gh: Gh): void {
+/**
+ * Closes pull request `number` of `repository` through `gh`. THROWS, in GitHub's own first line, for a close GitHub refuses.
+ * @param repository the repository, as owner/name
+ * @param number the number of the pull request
+ * @param gh the `gh` runner the call goes through
+ */
+function closeOrThrow(repository: string, number: number, gh: Gh): void {
   try {
-    gh(closeArgs(repo, number));
-  } catch (err) {
-    throw new Error(firstLine(err));
+    gh(closeArguments(repository, number));
+  } catch (error) {
+    throw new Error(firstLine(error));
   }
 }
 
 /** The pull request at `url`. THROWS for an address that is no pull request. */
-function pullAt(url: string): { owner: string; repo: string; number: number } {
+function pullAt(url: string): PullAddressParts {
   const pull = pullOf(url);
   if (pull === null) throw new Error(`${url} is not a GitHub pull request address`);
   return pull;
@@ -37,11 +53,11 @@ function pullAt(url: string): { owner: string; repo: string; number: number } {
 
 /**
  * The first line `gh` printed that says something, with the command `execFileSync`-style messages begin with left out.
- * @param err the error a failed `gh` call threw
+ * @param error the error a failed `gh` call threw
  */
-function firstLine(err: unknown): string {
-  const { stderr } = err as { stderr?: unknown };
-  const text = typeof stderr === "string" && stderr.trim() !== "" ? stderr : String((err as Error)?.message ?? err);
+function firstLine(error: unknown): string {
+  const { stderr } = error as FailedCall;
+  const text = typeof stderr === "string" && stderr.trim() !== "" ? stderr : String((error as Error)?.message ?? error);
   return text.split("\n").map((line) => line.trim()).find((line) => line !== "" && !line.startsWith("Command failed:")) ?? "GitHub refused to close the pull request";
 }
 
@@ -53,17 +69,22 @@ function firstLine(err: unknown): string {
  */
 export async function closePullAsync(url: string, comment: string, gh: AsyncGh): Promise<void> {
   const pull = pullAt(url);
-  const repo = `${pull.owner}/${pull.repo}`;
-  await closeOrThrowAsync(repo, pull.number, gh);
-  await postCommentAsync(commentArgs(repo, pull.number, comment), gh);
+  const repository = `${pull.owner}/${pull.repo}`;
+  await closeOrThrowAsync(repository, pull.number, gh);
+  await postCommentAsync(commentArguments(repository, pull.number, comment), gh);
 }
 
-/** {@link closeOrThrow} for pull request `number` of `repo` through `gh`, without holding the process still. */
-async function closeOrThrowAsync(repo: string, number: number, gh: AsyncGh): Promise<void> {
+/**
+ * {@link closeOrThrow} for pull request `number` of `repository` through `gh`, without holding the process still.
+ * @param repository the repository, as owner/name
+ * @param number the number of the pull request
+ * @param gh the async `gh` runner the call goes through
+ */
+async function closeOrThrowAsync(repository: string, number: number, gh: AsyncGh): Promise<void> {
   try {
-    await gh(closeArgs(repo, number));
-  } catch (err) {
-    throw new Error(firstLine(err));
+    await gh(closeArguments(repository, number));
+  } catch (error) {
+    throw new Error(firstLine(error));
   }
 }
 
@@ -76,9 +97,9 @@ async function closeOrThrowAsync(repo: string, number: number, gh: AsyncGh): Pro
 export function commentOnPull(url: string, comment: string, gh: Gh): void {
   const pull = pullAt(url);
   try {
-    gh(commentArgs(`${pull.owner}/${pull.repo}`, pull.number, comment));
-  } catch (err) {
-    throw new Error(firstLine(err));
+    gh(commentArguments(`${pull.owner}/${pull.repo}`, pull.number, comment));
+  } catch (error) {
+    throw new Error(firstLine(error));
   }
 }
 
@@ -91,33 +112,37 @@ export function commentOnPull(url: string, comment: string, gh: Gh): void {
 export async function commentOnPullAsync(url: string, comment: string, gh: AsyncGh): Promise<void> {
   const pull = pullAt(url);
   try {
-    await gh(commentArgs(`${pull.owner}/${pull.repo}`, pull.number, comment));
-  } catch (err) {
-    throw new Error(firstLine(err));
+    await gh(commentArguments(`${pull.owner}/${pull.repo}`, pull.number, comment));
+  } catch (error) {
+    throw new Error(firstLine(error));
   }
 }
 
 /**
  * Posts `comment` on the pull request that was just closed. A refusal is left unsaid: the pull request is closed, which is what was asked.
- * @param repo the repository as `owner/name`
+ * @param repository the repository as `owner/name`
  * @param number the number of the pull request that was just closed
  * @param options the text to post and the runner the call goes through, each named below
  * @param options.comment the text to post
  * @param options.gh the `gh` runner the call goes through
  */
-function postComment(repo: string, number: number, { comment, gh }: { comment: string; gh: Gh }): void {
+function postComment(repository: string, number: number, { comment, gh }: CommentPost): void {
   try {
-    gh(commentArgs(repo, number, comment));
-  } catch (err) {
-    void err;
+    gh(commentArguments(repository, number, comment));
+  } catch (error) {
+    void error;
   }
 }
 
-/** {@link postComment} without holding the process still: runs `gh` with the `args` that post the comment, and a refusal leaves the pull request closed without its comment. */
-async function postCommentAsync(args: string[], gh: AsyncGh): Promise<void> {
+/**
+ * {@link postComment} without holding the process still: runs `gh` with the arguments that post the comment, and a refusal leaves the pull request closed without its comment.
+ * @param postArguments the arguments that post the comment
+ * @param gh the async `gh` runner the call goes through
+ */
+async function postCommentAsync(postArguments: string[], gh: AsyncGh): Promise<void> {
   try {
-    await gh(args);
-  } catch (err) {
-    void err;
+    await gh(postArguments);
+  } catch (error) {
+    void error;
   }
 }

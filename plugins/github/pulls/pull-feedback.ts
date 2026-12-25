@@ -5,7 +5,8 @@ import { isWrittenByNamed } from "../account-match.ts";
 import type { Authored } from "../account-match.types.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { flowGateOf, MAX_FILE_PAGES, requiredNamesOf, rollupOf, type PullSnapshots, type RepoFlow } from "./pull-snapshot.ts";
-import { cancelledChecks, cancelledRequired, failingChecks, pendingRequired, runningChecks, time, type Check } from "./pull-check-reading.ts";
+import { cancelledChecks, cancelledRequired, failingChecks, pendingRequired, runningChecks, time } from "./pull-check-reading.ts";
+import type { Check } from "./pull-check-reading.types.ts";
 
 export type { Check, FailingCheck, PullFeedback };
 

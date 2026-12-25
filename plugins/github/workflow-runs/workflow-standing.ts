@@ -8,7 +8,7 @@
 import type { WorkflowStanding } from "../../../src/plugins/contracts/code-host.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
-import { FAILED, failedJobsIn, jobsArgs } from "../merge-flow/merge-queue.ts";
+import { FAILED, failedJobsIn, jobsArguments } from "../merge-flow/merge-queue.ts";
 
 /** The most runs GitHub answers in one page, which is all that is read. */
 const PER_PAGE = 100;
@@ -39,7 +39,7 @@ async function standingOn(on: WorkflowOnBranch, gh: AsyncGh): Promise<WorkflowSt
   if (text === null) return { kind: "none" };
   const listed: unknown = JSON.parse(text).workflow_runs;
   if (!Array.isArray(listed) || !listed.every(isRun)) return null;
-  return standingOf(listed, async (run) => failedJobsIn(on.repository, run, await gh(jobsArgs(on.repository, run.id))));
+  return standingOf(listed, async (run) => failedJobsIn(on.repository, run, await gh(jobsArguments(on.repository, run.id))));
 }
 
 /** One page of the runs of `workflow` of `repository` on `branch`, as `gh` printed it, or null for GitHub's 404: the repository has no such workflow. THROWS any other failure of `gh`. */

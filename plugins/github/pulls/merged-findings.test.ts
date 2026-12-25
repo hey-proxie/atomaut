@@ -61,7 +61,7 @@ test("addedSections takes a heading added inside a fence the diff only shows as 
 /** Snapshots that hold `view` as the pull request, and a `run` that answers the diff read with `diff` and records each call. */
 function answering(view: Record<string, unknown>, diff: string) {
   const calls: string[][] = [];
-  return { calls, snapshots: snapshotsHolding({ number: 3, ...view }, {}, "a11ign/announcement-emulator"), run: async (args: string[]) => { calls.push(args); return diff; } };
+  return { calls, snapshots: snapshotsHolding({ number: 3, ...view }, {}, "a11ign/announcement-emulator"), run: async (arguments_: string[]) => { calls.push(arguments_); return diff; } };
 }
 
 test("readMergedFindings returns the pull request's title, number, body and the sections its diff added", async () => {
@@ -85,5 +85,6 @@ test("readMergedFindings is null, never 'it found nothing', for a pull request t
 
 test("a merged pull request with no body is read with an empty one", async () => {
   const { snapshots, run } = answering({ number: 3, title: "t", body: null, state: "MERGED" }, "");
-  assert.equal((await readMergedFindings(URL, snapshots, run))?.body, "");
+  const findings = await readMergedFindings(URL, snapshots, run);
+  assert.equal(findings?.body, "");
 });
