@@ -91,9 +91,12 @@ export function herdrAnswer(args: readonly string[], answer: ExecResult, { echo 
   if (answer.status === 0) return answer.stdout;
   const failure = Object.assign(programFailure("herdr", args, answer), { exit: { status: answer.status, stderr: answer.stderr } satisfies ProgramExit });
   const stderr = failure.stderr ?? "";
-  if (echo && stderr && !GONE_CODES.some((code) => stderr.includes(code))) process.stderr.write(isBusyRead(args, stderr) ? `${levelLine(stderr.trimEnd(), "info")}\n` : stderr);
+  if (echo && stderr && !GONE_CODES.some((code) => stderr.includes(code))) process.stderr.write(refusalWords(args, stderr));
   throw failure;
 }
+
+/** The `stderr` of a refused call of `args` as it is written out: a busy agent's refused read states that it is info. PURE. */
+const refusalWords = (args: readonly string[], stderr: string): string => (isBusyRead(args, stderr) ? `${levelLine(stderr.trimEnd(), "info")}\n` : stderr);
 
 /** Whether the refusal in `stderr` is herdr declining, because its agent is busy, the read of a pane that `args` asked for. The caller is given the refusal and nothing was lost, unlike the same answer to a prompt or to keys. PURE. */
 const isBusyRead = (args: readonly string[], stderr: string): boolean => stderr.includes(BUSY_CODE) && args.some((arg, at) => (arg === "agent" || arg === "pane") && args[at + 1] === "read");

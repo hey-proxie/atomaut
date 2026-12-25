@@ -5,4 +5,4 @@ Acceptance:
 node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/pool/pool-state-log.test.ts src/herdr-agents/herdr-runner.test.ts src/ticket-mode/paperwork/gate.test.ts src/ticket-mode/pool-resume/pool-dialog-restart.test.ts src/ticket-mode/pool/pool-reviewer-dialog.test.ts src/mcp/log-tools.test.ts
 ```
 
-Mutation: take `oneLine` out of `log` in `pool-state.ts`, and the tests of `pool-state-log.test.ts` fail.
+Mutation: make `journalEntry` (`journal-entry.ts`) return the message as it is, and the tests of `pool-state-log.test.ts` fail.

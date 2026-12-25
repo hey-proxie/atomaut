@@ -6,15 +6,16 @@
 import { oneLine } from "../../lib/level-line.ts";
 import { secretPatterns } from "../../monitoring/journal.ts";
 import { compiledPatterns } from "../../monitoring/scan.ts";
+import { STATED_LEVEL } from "./board-stop.ts";
 
-const SECRETS = compiledPatterns(secretPatterns()).map(([, pattern]) => pattern);
-const EVERY_SECRET = SECRETS.map((pattern) => new RegExp(pattern.source, `${pattern.flags}g`));
+const SECRET_PATTERNS = compiledPatterns(secretPatterns()).map(([, pattern]) => pattern);
+const GLOBAL_SECRET_PATTERNS = SECRET_PATTERNS.map((pattern) => new RegExp(pattern.source, `${pattern.flags}g`));
 
-/** `line`, or what stands for it when it holds a secret. PURE. */
-const withoutSecretLine = (line: string): string => (SECRETS.some((secret) => secret.test(line)) ? "[withheld: a line holding a secret]" : line);
+/** `line`, or what stands for it when it holds a secret, which keeps the level the line states. PURE. */
+const withoutSecretLine = (line: string): string => (SECRET_PATTERNS.some((secret) => secret.test(line)) ? `[withheld: a line holding a secret]${STATED_LEVEL.exec(line)?.[0] ?? ""}` : line);
 
 /** `words` with each secret replaced, for one that only the joined line shows, such as a `token:` whose value was on the next line. PURE. */
-const withoutSecrets = (words: string): string => EVERY_SECRET.reduce((rest, secret) => rest.replace(secret, "[withheld: a secret]"), words);
+const withoutSecrets = (words: string): string => GLOBAL_SECRET_PATTERNS.reduce((rest, secret) => rest.replace(secret, "[withheld: a secret]"), words);
 
 /**
  * `message` as one line, with its end trimmed so that a level it states stays last. A message of several lines has its secrets withheld; a message of one line is left as it is, for the monitoring to drop. PURE.
