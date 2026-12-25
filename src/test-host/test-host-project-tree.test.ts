@@ -83,6 +83,20 @@ test("a laid host's project is the clone of the named checkout, and its home nam
   assert.equal(existsSync(scratch), false);
 });
 
+test("the clone is shared, detached at the checkout's commit and left with no remote, and the fixture's commit signs nothing and maintains nothing", () => {
+  const { checkout, git } = checkoutWith({});
+  const calls: string[] = [];
+  const env: NodeJS.ProcessEnv = { [PROJECT_TREE_ENV]: checkout };
+  layTestHost(env, (cwd, args) => {
+    calls.push(args.join(" "));
+    return git(cwd, args);
+  })();
+  for (const call of [`clone --quiet --shared --no-checkout ${checkout} ${env[PROJECT_TREE_ENV]}`, `checkout --quiet --detach ${HEAD}`, "remote remove origin", "config maintenance.auto false", "config gc.auto 0"]) {
+    assert.ok(calls.includes(call), `${call}\n${calls.join("\n")}`);
+  }
+  assert.ok(calls.some((call) => call.includes("-c commit.gpgsign=false -c core.hooksPath=/dev/null commit ")), calls.join("\n"));
+});
+
 const into = () => join(tmpDir("named-tree-clone-"), "project-tree");
 const refusalOf = (path: string) => `${PROJECT_TREE_ENV} names ${path}, which is not a git checkout: unset it to run against the fixture project`;
 const oneCommit = (links: Record<string, string> = {}): Checkout => ({ head: HEAD, files: { "committed.txt": "first" }, links });
