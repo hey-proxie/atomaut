@@ -12,7 +12,7 @@ import { loadSignals } from "../board-signals/store.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { reviewerPostsAs } from "../pool/standoff/pool-standoff-fixture.ts";
-import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory, realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import { stallsPath } from "./record.ts";
 
 const HEAD = "h1";
@@ -28,7 +28,7 @@ async function board({ start = "started" }: Readonly<{ start?: "started" | "none
   await reviewerPostsAs(REVIEWER_LOGIN);
   const clock = { now: START };
   const fixture = poolFixture({ keys: ["NBF-1"], now: () => clock.now, tickets: { reviewer: "atomic", drafts: false } });
-  const repo = reviewedRepositoriesOf(fixture.settings.clones, await warmOrigins(fixture.settings.clones)).find((each) => each.endsWith("/nbl-ui-netbox"))!;
+  const repo = reviewedRepositoriesOf(fixture.settings.clones, await warmOrigins(fixture.settings.clones, realOriginRun)).find((each) => each.endsWith("/nbl-ui-netbox"))!;
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull(repo, 11, { head: HEAD, settled: true, trust: "inside" });
   const reviewer = createFakeReviewer();

@@ -1,17 +1,14 @@
 /**
- * The shared fixtures of the pool-base-merge tests: the fake host and the real repository a conflict is built in, the queue of a ticket queued or handed to a person,
+ * The shared fixtures of the pool-base-merge tests: the fake host and the clone a conflict is listed in, which is the git stand-in's data, the queue of a ticket queued or handed to a person,
  * and the worlds the watch runs over. Every test of this folder reads them from here.
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
-import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { gitStandIn, type Repository } from "../pool/git-stand-in.test.support.ts";
 import { createFakeCodeHost, fakePullUrl, type FakePull } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { finishedWith, nextStepQueued } from "../pull-reading/kept-pulls-fixture.ts";
-import { defaultGit, type Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/worktree.ts";
 import { find, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { KEY, NOW } from "../pool-base-merge/pool-base-merge-unheld-fixture.ts";
@@ -23,23 +20,6 @@ export const URL = fakePullUrl(REPOSITORY, 7);
 export const CONFLICT_1 = "Conflict 1 on #7:";
 
 export const MERGE_WITH = "Merge it with: git fetch origin main && git merge origin/main, resolve the files above, run the tests and push.";
-
-/**
- * Real git with every `GIT_*` scrubbed, synchronous for the test's own setup.
- *
- * @param cwd the directory git runs in
- * @param args the git arguments
- */
-export const git = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-
-export const IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
-
-const commit = ({ cwd, file, text, message }: { cwd: string; file: string; text: string; message: string }) => {
-  writeFileSync(join(cwd, file), text);
-  git(cwd, ["add", file]);
-  git(cwd, [...IDENTITY, "commit", "-q", "-m", message]);
-  return git(cwd, ["rev-parse", "HEAD"]);
-};
 
 /**
  * The ticket queued for its next plan step, step 1's pull request #7 open and in no entry: what happened to a11ign/agent-org#1921. Paused, so no run starts.
@@ -110,18 +90,18 @@ export async function until(check: () => boolean, what: string): Promise<void> {
 }
 
 /**
- * The pool over a world with pull request #7 (`pull` is what the host says of it), the queue `queue`, and the real repository when `listable`; sweeps wait for the kept pull requests' sweep.
- * `listing` is the git the pool lists herdr's panes with (the real git by default, since the repository is real), and `listingMs` how long a listing takes, when either is given.
+ * The pool over a world with pull request #7 (`pull` is what the host says of it), the queue `queue`, and the conflicting clone when `listable`; sweeps wait for the kept pull requests' sweep.
+ * `listing` is the git the pool runs (the stand-in over the conflicting clone by default), and `listingMs` how long a listing takes, when either is given.
  */
 export function world({ queue = nextStepQueue(), pull = { conflicting: true }, listable = true, git: listing, listingMs }: { queue?: Queue | ((head: string, base: string) => Queue); pull?: FakePull["feedback"]; listable?: boolean; git?: Git; listingMs?: number } = {}) {
-  const repository = conflictingRepository();
+  const clone = tmpDir("base-merge-");
   const host = createFakeCodeHost("worker-bot");
-  host.seedPull(REPOSITORY, 7, { head: repository.head, feedback: pull });
+  host.seedPull(REPOSITORY, 7, { head: HEAD, feedback: pull });
   const clock = { at: NOW };
-  const fixture = poolFixture({ keys: [KEY], now: () => clock.at, ...(listable ? { clones: { "agent-org": repository.clone } } : {}) });
-  fixture.store.set(typeof queue === "function" ? queue(repository.head, repository.base) : queue);
-  const pool = fixture.restart({ codeHost: host, git: listing ?? defaultGit, ...(listingMs === undefined ? {} : { listingMs }) });
-  return { host, fixture, pool, ...watchesOf(host, fixture, pool), clock, head: repository.head, base: repository.base };
+  const fixture = poolFixture({ keys: [KEY], now: () => clock.at, ...(listable ? { clones: { "agent-org": clone } } : {}) });
+  fixture.store.set(typeof queue === "function" ? queue(HEAD, MAIN) : queue);
+  const pool = fixture.restart({ codeHost: host, git: listing ?? gitStandIn(() => CONFLICTING), ...(listingMs === undefined ? {} : { listingMs }) });
+  return { host, fixture, pool, ...watchesOf(host, fixture, pool), clock, head: HEAD, base: MAIN };
 }
 
 /**
@@ -145,42 +125,10 @@ function watchesOf(host: ReturnType<typeof createFakeCodeHost>, fixture: ReturnT
   return { sweep, entry, events, asked };
 }
 
-/**
- * A bare origin whose `main` moved to `a.txt: theirs` after a pull request (#7, at `refs/pull/7/head`, as the host keeps it) branched from it and changed the same line to `ours`, and a clone of it: merging `main` into the pull request conflicts in `a.txt`.
- * Returns the clone, the pull request's head and the commit `main` is at in the clone. Built once per file, and a copy for each call.
- */
-export const conflictingRepository: () => Readonly<{ clone: string; head: string; base: string }> = copiedRepository("base-merge-", conflictingRepositoryIn);
-
-function conflictingRepositoryIn(root: string) {
-  const origin = join(root, "origin.git");
-  const seed = join(root, "seed");
-  const head = seedBranches(root, origin, seed);
-  commit({ cwd: seed, file: "a.txt", text: "theirs\n", message: "main moved" });
-  git(seed, ["push", "-q", "origin", "main"]);
-  const clone = join(root, "clone");
-  git(root, ["clone", "-q", origin, clone]);
-  return { clone, head, base: git(clone, ["rev-parse", "origin/main"]) };
-}
-
-/**
- * The origin with `main` at its base commit and pull request #7 pushed to `refs/pull/7/head`, and the seed checked out on `main` again; returns the pull request's head.
- *
- * @param root the directory the repositories are made in
- * @param origin the bare origin's path
- * @param seed the seed clone's path
- */
-function seedBranches(root: string, origin: string, seed: string): string {
-  git(root, ["init", "-q", "--bare", "-b", "main", origin]);
-  git(root, ["init", "-q", "-b", "main", seed]);
-  commit({ cwd: seed, file: "a.txt", text: "base\n", message: "base" });
-  git(seed, ["remote", "add", "origin", origin]);
-  git(seed, ["push", "-q", "origin", "main"]);
-  git(seed, ["checkout", "-q", "-b", "feature"]);
-  const head = commit({ cwd: seed, file: "a.txt", text: "ours\n", message: "the pull request's change" });
-  git(seed, ["push", "-q", "origin", `${head}:refs/pull/7/head`]);
-  git(seed, ["checkout", "-q", "main"]);
-  return head;
-}
+const HEAD = "a".repeat(40);
+const MAIN = "b".repeat(40);
+/** A clone whose `main` moved after pull request #7 branched from it and changed the same line of `a.txt`: merging `main` into the pull request's head conflicts there. */
+const CONFLICTING: Repository = { head: MAIN, branch: "main", refs: { "origin/main": MAIN, "origin/HEAD": MAIN, [HEAD]: HEAD }, conflicts: ["a.txt"] };
 
 /** The world of a run handed to a person, watched once. */
 export async function handedAndWatched() {

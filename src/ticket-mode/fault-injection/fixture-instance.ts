@@ -4,6 +4,7 @@
 /**
  * Nothing reaches a real tracker, a real code host, a real account, the machine's services or its herdr.
  */
+import { FleetClientAbsent } from "../fleet-boxes/read.ts";
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -73,7 +74,7 @@ type QueueHold = { current: Queue };
 type Clock = { now: number };
 
 /**
- * The fixture instance: its board, its fakes, its faults, its clock and its scripted workers. The pool's git is refused, but `reviewer-port.ts`'s `warmOrigins` runs git itself and not through `deps.git`, so one read-only `git remote get-url origin` runs in the throwaway clone and answers that the folder is no repository. The clock's pass reads the board as a person would see it after that pass, so the reads it began and the sweeps due run within it.
+ * The fixture instance: its board, its fakes, its faults, its clock and its scripted workers. The pool's git is refused, the throwaway clone answers that it is no repository when asked for its `origin`, and there is no fleet client. The clock's pass reads the board as a person would see it after that pass, so the reads it began and the sweeps due run within it.
  * @param options the keys the workers serve, how many runs may go at once, and the tracker, if not the default fake
  * @param options.keys the ticket keys the scripted workers serve
  * @param options.max how many runs may go at once, which is the number of keys by default
@@ -164,6 +165,7 @@ function poolDepsOf({ files, clock, switches, fakes }: {
     load: () => ({ load: 1, cores: 8 }), transcriptsRoot: join(files.dir, "transcripts"), pluginRecord: join(files.dir, "no-plugin-record.json"), wait: async () => {},
     herdrService: { registered: () => true, start: () => { fakes.serviceStarts.push(clock.time.now); } },
     git: async (_cwd, args) => { throw new Error(`the fixture runs no git (git ${args.join(" ")})`); },
+    originRun: async () => ({ status: 128, stdout: "" }), fleetStatus: async () => { throw new FleetClientAbsent("the fixture has no fleet client"); },
     restartReads: fakes.herdr.restartReads, calls: clock.calls, paneEnv: (pane) => fakes.herdr.envs.get(pane) ?? null, drain: memoryDrain(), startUpdate: () => {},
   };
 }

@@ -17,7 +17,7 @@ import { reviewNewHeads } from "../pool-reviewers/pool-reviewers.ts";
 import { reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { reviewerRestartsOf } from "../reviewer-after-restart/restart-reviewers.ts";
 import { loadReviewerGate, REVIEWER_LOGIN, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
-import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
+import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";
@@ -33,7 +33,7 @@ async function board(over: Partial<Parameters<typeof newPoolContext>[1]> = {}) {
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const ctx = newPoolContext(fixture.store, { settings: fixture.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: host,
-    git: gitStandIn(), hook: { node: "n", bin: "b" }, restartReads, reviewer, herdr: fixture.herdr.run, now: () => 100_000 , ...over});
+    ...programStandIns(), hook: { node: "n", bin: "b" }, restartReads, reviewer, herdr: fixture.herdr.run, now: () => 100_000 , ...over});
   ctx.reviewerStarted.add(`${url}@${HEAD}`);
   const pass = (): Promise<string> => loggedBy(async () => {
     await resumeAfterRestart(ctx, new Map());

@@ -1,11 +1,10 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, the tracker, the code host and the clock are injected; the one real process is a stub `fleet` script that prints `lease list --json`
+// no-token: none -- herdr, the tracker, the code host and the clock are injected; the real exec seam is in `fleet-exec-seam.e2e.test.ts`
 /** module: HEY-248 -- a run that waits on a fleet lease, or a free fleet, is read once a minute, prompted once when the lease ends, and never queued behind a ticket */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
@@ -13,7 +12,6 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { workingNote } from "../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
-import { fleetLeasesVia } from "../wait-on/wait-read.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
@@ -23,8 +21,6 @@ const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 const lease = (over: Record<string, unknown> = {}) => ({ id: "l-1", holder: "fleet-jobs:fj-9", kind: "capture", boxes: ["a11y-worker-1", "a11y-worker-2"], label: "A11-794", takenAt: "2026-12-21T15:00:00Z", ...over });
 const listing = (...leases: object[]): string => JSON.stringify({ at: "2026-12-21T16:00:00Z", leases, queue: [] });
-
-const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 50));
 
 test("HEY-248: a lease wait ends when the lease does: one prompt after the second listing, before until, and the run is never queued behind a ticket", async () => {
   let held = true;
@@ -104,22 +100,6 @@ test("HEY-248: a client that fails, or prints no leases list, leaves the wait pe
   await assertStaysPending(() => "not json at all", NOT_JSON);
   await assertStaysPending(() => JSON.stringify({ at: "x", queue: [] }), NOT_JSON);
   await assertStaysPending(() => JSON.stringify({ leases: [{ holder: "h", kind: "capture" }] }), NOT_JSON);
-});
-
-test("HEY-248: the real exec seam: a stub `fleet` runs `lease list --json` through the command prefix, and a failing one is unreadable", async () => {
-  const bin = tmpDir("fleet-lease-stub-");
-  const script = join(bin, "fleet");
-  writeFileSync(script, `#!/bin/sh\n[ "$1 $2 $3 $4" = "--prefix lease list --json" ] || { echo "unexpected: $*" >&2; exit 2; }\n[ -f "${bin}/broken" ] && { echo "control plane unreachable" >&2; exit 1; }\ncat "${bin}/leases.json"\n`);
-  chmodSync(script, 0o755);
-  writeFileSync(join(bin, "leases.json"), `pnpm banner\n${listing(lease())}`);
-  const read = fleetLeasesVia({ command: [script, "--prefix"], timeoutMs: 2000 });
-  assert.match(await read(), /"leases"/);
-  writeFileSync(join(bin, "broken"), "");
-  await assert.rejects(read(), /fleet lease list failed: control plane unreachable/);
-  rmSync(join(bin, "broken"));
-  const run = await waitingRun([{ fleetLease: "A11-794" }], () => read());
-  for (let attempt = 0; attempt < 60 && !/boxes held/.test(run.note()?.text ?? ""); attempt += 1) await pause().then(run.pass);
-  assert.equal(run.note()?.text, `Waiting on the fleet lease of A11-794 (2 boxes held by A11-794)${run.due()}`, "a banner before the JSON is tolerated");
 });
 
 /**

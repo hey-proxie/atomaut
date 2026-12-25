@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins, realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { finish } from "../queue/queue-transitions.ts";
@@ -34,7 +34,7 @@ async function hostWithOpenPull(made: Fixture): Promise<Host> {
 async function hostOf(made: Fixture): Promise<{ host: Host; repo: string }> {
   await loadReviewerGate();
   const host = createFakeCodeHost("worker-bot");
-  const remote = await warmOrigins(made.settings.clones);
+  const remote = await warmOrigins(made.settings.clones, realOriginRun);
   const [repo] = reviewedRepositoriesOf(made.settings.clones, remote);
   for (const repository of reviewedRepositoriesOf(made.settings.clones, remote)) host.seedRepository(repository);
   return { host, repo };

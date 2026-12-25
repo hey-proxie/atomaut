@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { OpenedPull } from "../../pull-reading/opened-record.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { watchableOpened } from "./pool-opened-repos.ts";
+import { programStandIns } from "../program-stand-ins.test.support.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 
 /**
@@ -21,7 +22,7 @@ async function loggedBy(body: () => Promise<void>): Promise<string> {
 }
 
 test("A11-550: an address whose repository cannot be mapped to a clone (the reviewer's gate does not load) is kept, and the log says once that it was not checked", async () => {
-  const ctx = { recordSaid: new Set<string>(), settings: { clones: { "agent-org": "/repos/agent-org" } } } as unknown as PoolContext;
+  const ctx = { deps: programStandIns(), recordSaid: new Set<string>(), settings: { clones: { "agent-org": "/repos/agent-org" } } } as unknown as PoolContext;
   const entry = { ticket: { key: "NBF-1" }, repos: ["agent-org"] } as unknown as Entry;
   const kept: (readonly OpenedPull[])[] = [];
   const logged = await loggedBy(async () => {

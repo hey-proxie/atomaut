@@ -20,7 +20,7 @@ import { withoutKeys } from "../lib/without-keys.ts";
 import type { TicketSource } from "./ticket-source/source.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { gitStandIn } from "./pool/git-stand-in.test.support.ts";
+import { programStandIns } from "./pool/program-stand-ins.test.support.ts";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const SERVER = realpathSync(join(HERE, "server.ts"));
@@ -419,7 +419,7 @@ test("on a ticket-only host, a new-ticket request runs the writer, which files i
   const source: TicketSource = createFakeTracker([fakeTicket("NBF-101", { title: "feat: show requests", url: "https://linear.app/x/NBF-101", branch: "nbf-101", status: "Backlog", team: "NBF" })]);
   const status = new Map<string, string>();
   const board = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: "k".repeat(48), queuePath: join(root, "state", "tickets", "queue.json"), choicePath: join(root, "state", "tickets", "choice.json"),
-    poolDeps: { git: gitStandIn(), herdr: herdrWith(status), wait: async () => {}, now: () => 100, load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"),
+    poolDeps: { ...programStandIns(), herdr: herdrWith(status), wait: async () => {}, now: () => 100, load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"),
       pluginRecord: join(root, "no-plugin-record.json"), hostFile: hostPath } });
   const [, asked] = await board.api("POST", "/api/writer", { body: { request: "Show the requests a person made" } }) as [number, any];
   const id = asked.runs[0].id as string;

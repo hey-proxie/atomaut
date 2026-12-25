@@ -87,7 +87,7 @@ function readTransfersBeside(ctx: PoolContext, wake: () => Promise<void>): void 
   if (ctx.startReads.reading.has(TRANSFERS_READING) || clonesDueForTransferCheck(ctx).length === 0) return;
   const before = JSON.stringify(ctx.store.get().repoHolds ?? {});
   const wakeIfChanged = (): Promise<void> => (JSON.stringify(ctx.store.get().repoHolds ?? {}) === before ? Promise.resolve() : wake());
-  readBeside(ctx, { held: [TRANSFERS_READING], read: async () => checkTransfers(ctx, await warmOrigins(ctx.settings.clones, ctx.now)), wake: wakeIfChanged });
+  readBeside(ctx, { held: [TRANSFERS_READING], read: async () => checkTransfers(ctx, await warmOrigins(ctx.settings.clones, ctx.deps.originRun, ctx.now)), wake: wakeIfChanged });
 }
 
 /**

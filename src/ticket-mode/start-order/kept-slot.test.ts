@@ -17,7 +17,7 @@ import { markRunning, markStarting, pauseQueue, planDone, resumeQueue } from "..
 import { parseTicketSettings } from "../settings/settings.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { startPlaces } from "./start-place.ts";
-import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
+import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 
 const START = Date.UTC(2026, 11, 22, 15, 3);
 const [URGENT, HIGH] = [1, 2];
@@ -36,7 +36,7 @@ async function planning(priority = URGENT) {
   const held = { queue: changed(plannedFirst(priority), OTHER, { phase: "finished" }) };
   const status = new Map<string, string>();
   const clock = { now: START };
-  const pool = createPool({ get: () => held.queue, set: (next) => { held.queue = next; } }, { settings, source, git: gitStandIn(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: fakeHerdr(status).run, hostFile: "/work/.agent-org/host.json", now: () => clock.now,
+  const pool = createPool({ get: () => held.queue, set: (next) => { held.queue = next; } }, { settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: fakeHerdr(status).run, hostFile: "/work/.agent-org/host.json", now: () => clock.now,
     load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), restartReads: { bootId: () => "boot-1", herdrStart: () => "1" } });
   await pool.tick();
   held.queue = changed(held.queue, OTHER, { phase: "queued" });

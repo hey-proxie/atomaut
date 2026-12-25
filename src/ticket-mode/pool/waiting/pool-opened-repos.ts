@@ -73,7 +73,7 @@ export function splitOpened(pulls: readonly OpenedPull[], ticketClones: readonly
 /** The mapper of the clones in `ctx`'s settings: each clone's repository is read from its declaration or its `origin`. THROWS when the reviewer's gate does not load. */
 async function hostMapper(ctx: PoolContext): Promise<CloneMapper> {
   const { clones } = ctx.settings;
-  const remote = await warmOrigins(clones);
+  const remote = await warmOrigins(clones, ctx.deps.originRun);
   return (repository) => cloneKeyForRepository(clones, repository, remote);
 }
 
