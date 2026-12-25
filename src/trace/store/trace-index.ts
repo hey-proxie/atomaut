@@ -184,7 +184,7 @@ function recordCorrection(index: IndexDb, { id, offset, length }: Intent): void 
 
 /**
  * Appends to the store at `path` what it does not hold of `events`, and corrects what it holds differently. The intent to correct is committed BEFORE the append, so a run killed between the append and the
- * commit is finished by the next catch-up; hence a first `locked` transaction that only records intents, which `persist` makes durable, and a second that appends.
+ * commit is finished by the next catch-up; hence `writer` first runs a transaction that only records intents, which it makes durable, and then one that appends.
  */
 function upsertInto(writer: Writer, path: string, events: TraceEvent[]): Upserted {
   const batch = new Map(events.map((event) => [event.id, event]));
