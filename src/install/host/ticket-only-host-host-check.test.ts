@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { ticketOnlyHostLine } from "../../host-units/ticket-only-host-line.ts";
+import type { HostCheckReport, NewDirectory } from "./ticket-only-host-host-check.types.ts";
 
 const HOST_UNITS = fileURLToPath(new URL("../../host-units.ts", import.meta.url));
 const WHY = "this is a ticket-only host";
@@ -24,52 +25,61 @@ const ROW_MODE_NO_PRIMARY = { schema: 1, home: "/home/agent", projects: [{ id: "
 const scratch = mkdtempSync(join(tmpdir(), "ticket-only-host-check-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-let written = 0;
-const freshDir = (): string => {
-  const dir = join(scratch, `d-${written++}`);
-  mkdirSync(dir);
-  return dir;
-};
+/** A factory of new empty folders under `root`, each with a name no earlier one of them had. */
+function freshDirectories(root: string): NewDirectory {
+  let written = 0;
+  return () => {
+    const directory = join(root, `d-${written++}`);
+    mkdirSync(directory);
+    return directory;
+  };
+}
+
+const freshDirectory = freshDirectories(scratch);
 
 /**
  * One run of `args` on a ticket-only host: it exits 0, its stdout starts with `line`, and nothing is written under HOME. A `stderrMustNotMatch` is a pattern its stderr must not hold.
- * @param args the arguments of the run
+ * @param arguments_ the arguments of the run
  * @param line what its stdout starts with
  * @param stderrMustNotMatch a pattern its stderr must not hold
  */
-function assertSaysAndTouchesNothing(args: string[], line: string, stderrMustNotMatch?: RegExp): void {
-  const run = hostCheck(TICKET_ONLY, args);
-  assert.equal(run.status, 0, `${args.join(" ")}: ${run.stderr}`);
+function assertSaysAndTouchesNothing(arguments_: string[], line: string, stderrMustNotMatch?: RegExp): void {
+  const run = hostCheck(TICKET_ONLY, arguments_);
+  assert.equal(run.status, 0, `${arguments_.join(" ")}: ${run.stderr}`);
   assert.ok(run.stdout.startsWith(line), run.stdout);
   if (stderrMustNotMatch) assert.doesNotMatch(run.stderr, stderrMustNotMatch);
-  assert.ok(isEmpty(run.home), `${args.join(" ")} wrote under HOME: ${readdirSync(run.home, { recursive: true }).join(", ")}`);
+  assert.ok(isEmpty(run.home), `${arguments_.join(" ")} wrote under HOME: ${readdirSync(run.home, { recursive: true }).join(", ")}`);
 }
 
-/** `host-units.ts` with `args` on `host`, in a new empty `HOME`, which the result names. */
-function hostCheck(host: object, args: string[]) {
-  const hostPath = join(freshDir(), "host.json");
+/**
+ * `host-units.ts` with `arguments_` on `host`, in a new empty `HOME`, which the result names.
+ * @param host the host file's content
+ * @param arguments_ the arguments of the run
+ */
+function hostCheck(host: object, arguments_: string[]) {
+  const hostPath = join(freshDirectory(), "host.json");
   writeFileSync(hostPath, JSON.stringify(host));
-  const home = freshDir();
-  const run = spawnSync(process.execPath, [HOST_UNITS, ...args], {
+  const home = freshDirectory();
+  const run = spawnSync(process.execPath, [HOST_UNITS, ...arguments_], {
     encoding: "utf8", env: { ...withoutKeys(process.env, "ATOMAUT_TICKET"), ATOMAUT_HOST: hostPath, HOME: home }, stdio: ["ignore", "pipe", "pipe"], timeout: 60_000,
   });
   return { status: run.status, stdout: run.stdout, stderr: run.stderr, home };
 }
 
-const isEmpty = (dir: string): boolean => readdirSync(dir, { recursive: true }).length === 0;
+const isEmpty = (directory: string): boolean => readdirSync(directory, { recursive: true }).length === 0;
 
 test("HEY-150: host:check, --fix and --fix --dry-run on a ticket-only host say nothing was checked, exit 0, and never read the declaration", () => {
-  for (const args of [[], ["--fix"], ["--fix", "--dry-run"]]) assertSaysAndTouchesNothing(args, `host check: nothing checked, ${WHY}`, /HostConfigRefusal|projects|REFUSED/);
+  for (const arguments_ of [[], ["--fix"], ["--fix", "--dry-run"]]) assertSaysAndTouchesNothing(arguments_, `host check: nothing checked, ${WHY}`, /HostConfigRefusal|projects|REFUSED/);
 });
 
 test("HEY-150: the interactive install on a ticket-only host installs nothing and writes nothing under HOME", () => {
-  for (const args of [["--install"], ["--install", "--allow-no-apps"], ["--install", "--unattended"]]) assertSaysAndTouchesNothing(args, `host install: nothing installed, ${WHY}`);
+  for (const arguments_ of [["--install"], ["--install", "--allow-no-apps"], ["--install", "--unattended"]]) assertSaysAndTouchesNothing(arguments_, `host install: nothing installed, ${WHY}`);
 });
 
 test("HEY-150: --json on a ticket-only host is a report that was not asked, with the reason, no findings and no notes", () => {
   const run = hostCheck(TICKET_ONLY, ["--json"]);
   assert.equal(run.status, 0, run.stderr);
-  const report = JSON.parse(run.stdout) as { asked: boolean; why: string; findings: unknown[]; notes: unknown[] };
+  const report = JSON.parse(run.stdout) as HostCheckReport;
   assert.equal(report.asked, false);
   assert.ok(report.why.startsWith(WHY), report.why);
   assert.deepEqual([report.findings, report.notes], [[], []]);
@@ -77,14 +87,17 @@ test("HEY-150: --json on a ticket-only host is a report that was not asked, with
 });
 
 test("HEY-150: --json wins over --install and --unattended on a ticket-only host, as on any host: a report, exit 0", () => {
-  for (const args of [["--json", "--install"], ["--json", "--unattended"]]) assertJsonReportNotAsked(args);
+  for (const arguments_ of [["--json", "--install"], ["--json", "--unattended"]]) assertJsonReportNotAsked(arguments_);
 });
 
-/** A run of `args` on a ticket-only host exits 0 and prints a report whose `asked` is false. */
-function assertJsonReportNotAsked(args: string[]): void {
-  const run = hostCheck(TICKET_ONLY, args);
-  assert.equal(run.status, 0, `${args.join(" ")}: ${run.stderr}`);
-  assert.equal((JSON.parse(run.stdout) as { asked: boolean }).asked, false);
+/**
+ * A run of `arguments_` on a ticket-only host exits 0 and prints a report whose `asked` is false.
+ * @param arguments_ the arguments of the run
+ */
+function assertJsonReportNotAsked(arguments_: string[]): void {
+  const run = hostCheck(TICKET_ONLY, arguments_);
+  assert.equal(run.status, 0, `${arguments_.join(" ")}: ${run.stderr}`);
+  assert.equal((JSON.parse(run.stdout) as Pick<HostCheckReport, "asked">).asked, false);
 }
 
 test("HEY-150: --unattended without --install is refused on a ticket-only host too", () => {
@@ -105,5 +118,5 @@ test("HEY-150: ticketOnlyHostLine picks the line of the mode: the install's, --j
   assert.equal(ticketOnlyHostLine(["--install", "--unattended"], WHY), `host install: nothing installed, ${WHY}\n`);
   assert.deepEqual(JSON.parse(ticketOnlyHostLine(["--json"], WHY)), { asked: false, why: WHY, findings: [], notes: [] });
   assert.deepEqual(JSON.parse(ticketOnlyHostLine(["--json", "--install"], WHY)), { asked: false, why: WHY, findings: [], notes: [] });
-  for (const args of [[], ["--fix"], ["--fix", "--dry-run"]]) assert.equal(ticketOnlyHostLine(args, WHY), `host check: nothing checked, ${WHY}\n`);
+  for (const arguments_ of [[], ["--fix"], ["--fix", "--dry-run"]]) assert.equal(ticketOnlyHostLine(arguments_, WHY), `host check: nothing checked, ${WHY}\n`);
 });

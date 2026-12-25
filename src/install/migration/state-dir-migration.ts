@@ -23,7 +23,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
-import { moveFolder, type MovableFolder, type Warn } from "./folder-move.ts";
+import { moveFolder } from "./folder-move.ts";
+import type { MovableFolder } from "./index.types.ts";
+import type { StateFolderSeams, StateMigrationSeams } from "./state-directory-migration.types.ts";
 import { standingFacts, standingFactsPath } from "./standing-facts.ts";
 
 /** The entries older versions of the lab's playbook have left under the old cache directory after the move. */
@@ -37,7 +39,7 @@ const WRITTEN_BY_THE_PLAYBOOK: readonly string[] = ["lab-jobs"];
  * @param seams.warn where warnings go
  * @returns one line per directory that moved or was set aside; none otherwise
  */
-export function migrateStateDirs({ home, hostPath, warn }: { home: string, hostPath: string, warn: Warn }): string[] {
+export function migrateStateDirectories({ home, hostPath, warn }: StateMigrationSeams): string[] {
   const standing = standingFacts(standingFactsPath(home));
   return stateFolders({ home, hostPath }).flatMap((folder) => moveFolder(folder, warn, standing));
 }
@@ -48,35 +50,41 @@ export function migrateStateDirs({ home, hostPath, warn }: { home: string, hostP
  * @param seams.home the machine's home the state directories sit under
  * @param seams.hostPath the host file whose `stateDir` the gate reads
  */
-export function stateFolders({ home, hostPath }: { home: string, hostPath: string }): MovableFolder[] {
-  if (declaresStateDir(hostPath)) return [];
+export function stateFolders({ home, hostPath }: StateFolderSeams): MovableFolder[] {
+  if (hasStateDirectory(hostPath)) return [];
   const what = "state directory";
   return [
-    { old: join(home, ".cache/a11ign"), next: join(home, ".cache/atomaut"), what, isLeftover: () => false, isWrittenOutside: (dir) => holdsOnly(dir, WRITTEN_BY_THE_PLAYBOOK) },
-    { old: join(home, ".local/state/agent-org"), next: join(home, ".local/state/atomaut"), what, isLeftover: holdsOnlyRunLeftovers, isWrittenOutside: () => false },
+    { old: join(home, ".cache/a11ign"), next: join(home, ".cache/atomaut"), what, isLeftover: () => false, isWrittenOutside: (directory) => hasOnly(directory, WRITTEN_BY_THE_PLAYBOOK) },
+    { old: join(home, ".local/state/agent-org"), next: join(home, ".local/state/atomaut"), what, isLeftover: hasOnlyRunLeftovers, isWrittenOutside: () => false },
   ];
 }
 
-/** Whether the old ticket directory `dir` holds nothing but files live runs recreated: `tickets/worktrees`, with no git worktree in it. */
-const holdsOnlyRunLeftovers = (dir: string): boolean =>
-  holdsOnly(dir, ["tickets"]) && (holdsOnly(dir, []) || holdsOnly(join(dir, "tickets"), ["worktrees"])) && !holdsGit(dir);
+/**
+ * Whether the old ticket directory holds nothing but files live runs recreated: `tickets/worktrees`, with no git worktree in it.
+ * @param directory the old ticket directory to list
+ */
+const hasOnlyRunLeftovers = (directory: string): boolean =>
+  hasOnly(directory, ["tickets"]) && (hasOnly(directory, []) || hasOnly(join(directory, "tickets"), ["worktrees"])) && !hasGit(directory);
 
-/** Whether a `.git` is anywhere under `dir`. A directory that cannot be listed may hold one. */
-function holdsGit(dir: string): boolean {
-  const listed = attempt(() => readdirSync(dir, { withFileTypes: true }));
+/**
+ * Whether a `.git` is anywhere under `directory`. A directory that cannot be listed may hold one.
+ * @param directory the directory to search
+ */
+function hasGit(directory: string): boolean {
+  const listed = attempt(() => readdirSync(directory, { withFileTypes: true }));
   if (!listed.ok || listed.value.some(({ name }) => name === ".git")) return true;
-  return listed.value.some((entry) => entry.isDirectory() && holdsGit(join(dir, entry.name)));
+  return listed.value.some((entry) => entry.isDirectory() && hasGit(join(directory, entry.name)));
 }
 
 /**
- * Whether every entry of `dir` is one of `names`; an empty directory is. One that cannot be listed may hold anything, so it is not.
- * @param dir the directory to list
+ * Whether every entry of `directory` is one of `names`; an empty directory is. One that cannot be listed may hold anything, so it is not.
+ * @param directory the directory to list
  * @param names the entries it may hold
  * @returns whether it holds nothing else
  */
-function holdsOnly(dir: string, names: readonly string[]): boolean {
+function hasOnly(directory: string, names: readonly string[]): boolean {
   try {
-    return readdirSync(dir).every((entry) => names.includes(entry));
+    return readdirSync(directory).every((entry) => names.includes(entry));
   } catch {
     return false;
   }
@@ -87,7 +95,7 @@ function holdsOnly(dir: string, names: readonly string[]): boolean {
  * @param hostPath the host file to read
  * @returns whether it declares a `stateDir`
  */
-function declaresStateDir(hostPath: string): boolean {
+function hasStateDirectory(hostPath: string): boolean {
   try {
     const parsed: unknown = JSON.parse(readFileSync(hostPath, "utf8"));
     return parsed !== null && typeof parsed === "object" && Object.hasOwn(parsed, "stateDir");

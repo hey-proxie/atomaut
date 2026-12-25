@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type OnboardDeps } from "../onboard.ts";
+import { type OnboardDeps as OnboardDependencies } from "../onboard.ts";
 import { type Check } from "../doctor/rows/check-row.ts";
 import { diagnose } from "../doctor/diagnose.ts";
-import { type DoctorDeps } from "../doctor/doctor-deps.ts";
+import { type DoctorDeps as DoctorDependencies } from "../doctor/doctor-deps.ts";
 import { type ShellReading } from "../shell-command/shell-command.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import { editHostFile, type RepairSeams } from "../doctor/doctor-repair.ts";
@@ -13,14 +13,11 @@ import { newTeam, stubLinear } from "../../../plugins/linear/stub.ts";
 import { type ExecResult } from "../../plugins/manifest.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { PromptCancelled, type Prompts } from "../prompts.ts";
-import { KEY, PEM, pluginWorld, BROWSERS_READY, linearKnowsTheKey, hostOf, deps, NO_PROMPTS, STACK_LISTED } from "./onboard-world-fixture.ts";
+import type { DiagnoseRun, GraphqlOf, GreenPart, HomeOf, NewTrackerTeamOptions, ProjectMachineParts, RealDoctorParts } from "./onboard-doctor-fixture.types.ts";
+import { KEY, PEM, pluginWorld, BROWSERS_READY, linearKnowsTheKey, hostOf, deps as dependencies, NO_PROMPTS, STACK_LISTED } from "./onboard-world-fixture.ts";
 
 export const TRACKER_ROWS = ["tracker states", "ticket label", "dependency epic"];
 
-type MachineReading = Partial<DoctorDeps & { seams: Partial<RepairSeams> }>;
-type MachineOf = (home: string, doctor: DoctorDeps) => MachineReading;
-type NewTrackerTeamOptions = { confirm?: boolean | "cancel"; over?: Partial<OnboardDeps>; team?: ReturnType<typeof newTeam>; refuse?: string; machine?: MachineOf };
-type GreenPart<K extends keyof DoctorDeps> = Pick<DoctorDeps, K>;
 
 /**
  * A fake home for HEY-8's offers: the doctor is the real one, the Linear plugin's rows and repairs are the real ones, and Linear is a stub workspace whose one team is `team`. `confirm` answers each offer, `over`
@@ -33,7 +30,7 @@ export function newTrackerTeam({ confirm, over = {}, team = newTeam("ZZ"), refus
   let home = "";
   const rows: Check[][] = [];
   const answers: string[] = [];
-  const base = deps({ platform: "linux", diagnose: realDoctorOf({ home: () => home, world, rows, machine }), prompts: offeringPrompts(offered, confirm), fetch: linearKnowsTheKey, ...over }, answers, pluginWorld(() => home).runOver);
+  const base = dependencies({ platform: "linux", diagnose: realDoctorOf({ home: () => home, world, rows, machine }), prompts: offeringPrompts(offered, confirm), fetch: linearKnowsTheKey, ...over }, answers, pluginWorld(() => home).runOver);
   home = base.home;
   seedTrackerHome(home, base.stored, answers);
   const startedOn: unknown[] = [];
@@ -49,8 +46,9 @@ function seedTrackerHome(home: string, stored: Map<string, string>, answers: str
   writeFileSync(join(home, ".atomaut", "host.json"), JSON.stringify({ tickets: { pick: { team: "ZZ" }, providers: { tracker: { provider: "linear", workingState: "In Progress", plannedState: "Planned" } } } }));
 }
 
-function realDoctorOf({ home, world, rows, machine }: { home: () => string; world: { fetch: typeof fetch }; rows: Check[][]; machine: MachineOf }): () => Promise<Check[]> {
-  const keyOrFile = (path: string): string => (path.endsWith("linear.key") ? KEY : readFileSync(path, "utf8"));
+const keyOrFile = (path: string): string => (path.endsWith("linear.key") ? KEY : readFileSync(path, "utf8"));
+
+function realDoctorOf({ home, world, rows, machine }: RealDoctorParts): DiagnoseRun {
   return async () => {
     const seams = { editHostFile: (edits) => editHostFile(join(home(), ".atomaut", "host.json"), edits, new Date()) } as Pick<RepairSeams, "editHostFile"> as RepairSeams;
     const doctor = greenWithKeyRead(home());
@@ -70,19 +68,19 @@ function offeringPrompts(offered: string[], confirm: boolean | "cancel" | undefi
 }
 
 function trackerReadingsOf(rows: Check[][]) {
-  return rows.at(-1)!.filter(({ name }) => TRACKER_ROWS.includes(name)).map(({ name, ok: passed, warning }) => [name, passed, warning ?? false]);
+  return rows.at(-1)!.filter(({ name }) => TRACKER_ROWS.includes(name)).map(({ name, ok: passed, warning = false }) => [name, passed, warning]);
 }
 
-function recordingStarts(onboardDeps: OnboardDeps, home: () => string, startedOn: unknown[]): OnboardDeps {
-  return { ...onboardDeps, startServices: (names) => {
+function recordingStarts(onboardDependencies: OnboardDependencies, home: HomeOf, startedOn: unknown[]): OnboardDependencies {
+  return { ...onboardDependencies, startServices: (names) => {
     if (names.includes("instance")) startedOn.push(hostOf(home()).tickets.dependencyEpic ?? null);
-    return onboardDeps.startServices(names);
+    return onboardDependencies.startServices(names);
   } };
 }
 
-function greenWithKeyRead(home: string): DoctorDeps {
+function greenWithKeyRead(home: string): DoctorDependencies {
   const doctor = greenDoctor(home);
-  return { ...doctor, exec: (file, args) => (file === "security" ? { status: 0, stdout: KEY, stderr: "" } : doctor.exec(file, args)) };
+  return { ...doctor, exec: (file, arguments_) => (file === "security" ? { status: 0, stdout: KEY, stderr: "" } : doctor.exec(file, arguments_)) };
 }
 
 /**
@@ -90,7 +88,7 @@ function greenWithKeyRead(home: string): DoctorDeps {
  * label Ticket mode, so nothing reaches the network. The code host's checks ask `gh`, which lists the stacking extension and finds no clone with a GitHub remote. The code host plugin's identity rows mint a token for the reviewer's App on a ticket-only host too: the minter answers one.
  * @param home the fake home the doctor reads
  */
-export function greenDoctor(home: string): DoctorDeps {
+export function greenDoctor(home: string): DoctorDependencies {
   return { ...greenEnvironment(home), ...greenServices(), ...greenInstalls(), ...greenBoard(), ...greenPlugins(home) };
 }
 
@@ -101,12 +99,12 @@ function greenEnvironment(home: string): GreenPart<"env" | "home" | "nodeVersion
   };
 }
 
-function greenProgram(file: string, args: readonly string[]): ExecResult {
+function greenProgram(file: string, arguments_: readonly string[]): ExecResult {
   if (file === "claude") return { status: 0, stdout: "linear: https://mcp.linear.app/mcp (HTTP) - Connected\n", stderr: "" };
-  if (file === "gh") return { status: 0, stdout: args[0] === "extension" ? STACK_LISTED : "[]", stderr: "" };
-  if (file === "which" && args[0] === "codex") return { status: 0, stdout: "/usr/local/bin/codex\n", stderr: "" };
+  if (file === "gh") return { status: 0, stdout: arguments_[0] === "extension" ? STACK_LISTED : "[]", stderr: "" };
+  if (file === "which" && arguments_[0] === "codex") return { status: 0, stdout: "/usr/local/bin/codex\n", stderr: "" };
   if (file === "codex") return { status: 0, stdout: "", stderr: "" };
-  if (file === "node" && args[0]?.endsWith("plugins/github/app-token.ts")) return { status: 0, stdout: "ghs_minted\n", stderr: "" };
+  if (file === "node" && arguments_[0]?.endsWith("plugins/github/app-token.ts")) return { status: 0, stdout: "ghs_minted\n", stderr: "" };
   return { status: null, stdout: "", stderr: "cannot start" };
 }
 
@@ -167,7 +165,7 @@ export function seedNewMachine(home: string): void {
 export function projectWithoutABoard() {
   const boards: string[] = [];
   let projectPath = "";
-  const machine = (home: string, doctor: DoctorDeps) => {
+  const machine = (home: string, doctor: DoctorDependencies) => {
     projectPath = join(home, "project.json");
     declareProjectFile(projectPath);
     return projectMachine({ home, doctor, projectPath: () => projectPath, graphql: (query) => boardGraphql(boards, query) });
@@ -181,8 +179,6 @@ function declareProjectFile(path: string): void {
   }
 }
 
-type ProjectMachineParts = { home: string; doctor: DoctorDeps; projectPath: () => string; graphql: (query: string) => unknown };
-
 function projectMachine({ home, doctor, projectPath, graphql }: ProjectMachineParts) {
   return {
     hostPlace: async () => ({ kind: "skipped" as const }),
@@ -192,13 +188,13 @@ function projectMachine({ home, doctor, projectPath, graphql }: ProjectMachinePa
   };
 }
 
-function projectExec(doctor: DoctorDeps, graphql: (query: string) => unknown): DoctorDeps["exec"] {
-  return ((file, args, options) => {
-    const query = args.find((arg) => arg.startsWith("query="));
+function projectExec(doctor: DoctorDependencies, graphql: GraphqlOf): DoctorDependencies["exec"] {
+  return ((file, arguments_, options) => {
+    const query = arguments_.find((argument) => argument.startsWith("query="));
     if (file === "gh" && query !== undefined) return { status: 0, stdout: JSON.stringify({ data: graphql(query) }), stderr: "" };
-    if (file === "node" && args[1] === "installed") return { status: 0, stdout: JSON.stringify({ appSlug: "example-reviewer", missing: [] }), stderr: "" };
-    return doctor.exec(file, args, options);
-  }) as DoctorDeps["exec"];
+    if (file === "node" && arguments_[1] === "installed") return { status: 0, stdout: JSON.stringify({ appSlug: "example-reviewer", missing: [] }), stderr: "" };
+    return doctor.exec(file, arguments_, options);
+  }) as DoctorDependencies["exec"];
 }
 
 function boardGraphql(boards: string[], query: string): unknown {

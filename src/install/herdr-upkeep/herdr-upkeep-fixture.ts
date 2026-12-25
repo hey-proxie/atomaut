@@ -4,7 +4,7 @@
  * @module
  */
 import type { RunResult } from "../service.ts";
-import type { StandingFacts } from "../migration/standing-facts.ts";
+import type { StandingFacts } from "../migration/standing-facts.types.ts";
 import type { HerdrIntegration, HerdrStatus, HerdrStatusFile, HerdrUpkeepDeps as HerdrUpkeepDependencies } from "../herdr-upkeep.ts";
 import type { InstallRecord, PluginIdentity, PluginWithSource, Start, State, StatusTextOptions, WebUiSource } from "./herdr-upkeep-fixture.types.ts";
 import { herdrUpkeep } from "../herdr-upkeep.ts";

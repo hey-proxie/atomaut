@@ -2,13 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { onboard, type OnboardDeps } from "../onboard.ts";
+import { onboard, type OnboardDeps as OnboardDependencies } from "../onboard.ts";
 import { createTailscale, freshState } from "../../../plugins/tailscale/stub.ts";
-import { STACK_LISTED, trimmed, options, hostOf, stackDeps, deps, seedExposure } from "./onboard-world-fixture.ts";
+import { STACK_LISTED, trimmed, options, hostOf, stackDeps as stackDependencies, deps as dependencies, seedExposure } from "./onboard-world-fixture.ts";
 
 test("A11-160: onboard runs the code host plugin's step, which installs the stacking extension for the workers' account when it is missing, and says so", async () => {
-  const { deps: onboardDeps, repo, printed, calls, workers } = stackDeps({ status: 0, stdout: "", stderr: "" });
-  await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", start: false, verbose: true }), onboardDeps);
+  const { deps: onboardDependencies, repo, printed, calls, workers } = stackDependencies({ status: 0, stdout: "", stderr: "" });
+  await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", start: false, verbose: true }), onboardDependencies);
   assert.ok(calls.some(({ command }) => command === "extension install github/gh-stack"), "the extension is installed");
   assert.ok(calls.every(({ env }) => JSON.stringify(env) === JSON.stringify({ GH_CONFIG_DIR: join(workers, "gh") })), "every call runs as the workers' account");
   assert.ok(printed.includes("  ✓ GitHub stacked pull requests ready"));
@@ -16,11 +16,11 @@ test("A11-160: onboard runs the code host plugin's step, which installs the stac
 });
 
 test("A11-160: onboard does not install the stacking extension again where it is listed", async () => {
-  const base = deps();
+  const base = dependencies();
   const commands: string[] = [];
-  const exec: OnboardDeps["exec"] = (file, args, options) => {
-    if (file !== "gh") return base.deps.exec(file, args, options);
-    commands.push(args.join(" "));
+  const exec: OnboardDependencies["exec"] = (file, arguments_, options) => {
+    if (file !== "gh") return base.deps.exec(file, arguments_, options);
+    commands.push(arguments_.join(" "));
     return { status: 0, stdout: STACK_LISTED, stderr: "" };
   };
   await onboard(options({ repos: [`netbox=${base.repo}`], keychain: "agent-org-linear", start: false, verbose: true }), { ...base.deps, exec });
@@ -29,41 +29,41 @@ test("A11-160: onboard does not install the stacking extension again where it is
 });
 
 test("A11-160: a stacking extension that fails to install is said with its reason and the command to run, and onboard still completes", async () => {
-  const { deps: onboardDeps, repo, printed, workers } = stackDeps({ status: 1, stdout: "", stderr: "could not reach github.com\nmore" });
-  const hostFile = await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", start: false }), onboardDeps);
+  const { deps: onboardDependencies, repo, printed, workers } = stackDependencies({ status: 1, stdout: "", stderr: "could not reach github.com\nmore" });
+  const hostFile = await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", start: false }), onboardDependencies);
   assert.ok(printed.includes("  ✗ GitHub stacked pull requests are not set up"));
   assert.ok(trimmed(printed).includes(`could not install the github/gh-stack extension: could not reach github.com. Run \`GH_CONFIG_DIR=${join(workers, "gh")} gh extension install github/gh-stack\` by hand, then \`atomaut doctor\`.`));
   assert.ok(existsSync(hostFile), "the host file is written all the same");
 });
 
 test("A11-145: a host that sets codeHost.stack to false is not asked for the stacking extension", async () => {
-  const base = deps();
+  const base = dependencies();
   const asked: string[] = [];
-  const exec: OnboardDeps["exec"] = (file, args, options) => {
-    if (file === "gh") asked.push(args.join(" "));
-    return base.deps.exec(file, args, options);
+  const exec: OnboardDependencies["exec"] = (file, arguments_, options) => {
+    if (file === "gh") asked.push(arguments_.join(" "));
+    return base.deps.exec(file, arguments_, options);
   };
   mkdirSync(join(base.home, ".atomaut"), { recursive: true });
   writeFileSync(join(base.home, ".atomaut", "host.json"), JSON.stringify({ tickets: { providers: { codeHost: { provider: "github", stack: false } } } }));
   await onboard(options({ repos: [base.repo], keychain: "agent-org-linear", start: false }), { ...base.deps, exec });
   assert.deepEqual(asked, [], "gh is not asked at all");
-  assert.ok(!base.printed.some((line) => line.includes("gh-stack")));
+  assert.ok(base.printed.every((line) => !line.includes("gh-stack")));
 });
 
 test("A11-158: a disabled tailscale exposure and a disabled atomic reviewer ask for neither Tailscale nor Codex", async () => {
-  const base = deps({ which: (name) => (name === "herdr" ? "/usr/local/bin/herdr" : null) });
+  const base = dependencies({ which: (name) => (name === "herdr" ? "/usr/local/bin/herdr" : null) });
   mkdirSync(join(base.home, ".atomaut"), { recursive: true });
   writeFileSync(join(base.home, ".atomaut", "host.json"), JSON.stringify({ tickets: { providers: {
     exposure: { provider: "tailscale", enabled: false }, reviewer: { provider: "atomic", enabled: false } } } }));
   await onboard(options({ repos: [base.repo], keychain: "agent-org-linear", start: false }), base.deps);
-  assert.ok(!base.printed.some((line) => line.includes("tailscale is not on PATH")), "a disabled exposure serves nothing on the tailnet");
-  assert.ok(!base.printed.some((line) => /codex/i.test(line) && !line.includes("doctor") && !line.includes("herdr") && !line.includes("switched off")), "a disabled reviewer needs no Codex");
+  assert.ok(base.printed.every((line) => !line.includes("tailscale is not on PATH")), "a disabled exposure serves nothing on the tailnet");
+  assert.ok(base.printed.every((line) => !(/codex/i.test(line) && !line.includes("doctor") && !line.includes("herdr") && !line.includes("switched off"))), "a disabled reviewer needs no Codex");
   assert.ok(base.printed.includes("Board served on the tailnet: switched off; onboard leaves it off"), "and each is said to be switched off, in setup words");
   assert.ok(base.printed.includes("Codex reviewer ready: switched off; onboard leaves it off"));
 });
 
 test("A11-162: onboarding a tailscale exposure with no Tailscale installed says so in the words it always did, and leaves the block's ports alone", async () => {
-  const base = deps({}, [], (file) => (file === "tailscale" ? { status: null, stdout: "", stderr: "ENOENT" } : undefined));
+  const base = dependencies({}, [], (file) => (file === "tailscale" ? { status: null, stdout: "", stderr: "ENOENT" } : undefined));
   seedExposure(base.home, { provider: "tailscale" });
   await onboard(options({ repos: [base.repo], keychain: "agent-org-linear", start: false }), base.deps);
   assert.ok(base.printed.includes("  ✗ Tailscale is not installed"));
@@ -77,16 +77,16 @@ test("A11-162: a Tailscale that will not let this user change its serve config s
   const state = freshState({ operator: false });
   state.web["agents.tail1234.ts.net:9443"] = { Handlers: { "/": { Proxy: "http://127.0.0.1:9999" } } };
   const stub = createTailscale(state);
-  const base = deps({ env: { USER: "agent" } }, [], (file, args) => (file === "tailscale" ? (args[0] === "serve" && args[1] === "status" ? { status: 1, stdout: "", stderr: "Access denied: serve config denied" } : stub(file, args)) : undefined));
+  const base = dependencies({ env: { USER: "agent" } }, [], (file, arguments_) => (file === "tailscale" ? (arguments_[0] === "serve" && arguments_[1] === "status" ? { status: 1, stdout: "", stderr: "Access denied: serve config denied" } : stub(file, arguments_)) : undefined));
   seedExposure(base.home, { provider: "tailscale", tailnetPorts: { ui: 9443, terminal: 9444 } });
   await onboard(options({ repos: [base.repo], keychain: "agent-org-linear", start: false }), base.deps);
   assert.ok(base.printed.some((line) => /agent is not the operator of this machine's Tailscale.*run `sudo tailscale set --operator=agent`/.test(line)), base.printed.join("\n"));
 });
 
 test("A11-162: onboarding the local exposure asks Tailscale nothing, and writes no tailnet port into the exposure block", async () => {
-  const base = deps({}, [], (file) => { if (file === "tailscale") throw new Error("the local exposure must not run tailscale"); return undefined; });
+  const base = dependencies({}, [], (file) => { if (file === "tailscale") throw new Error("the local exposure must not run tailscale"); return undefined; });
   seedExposure(base.home, { provider: "local" });
   await onboard(options({ repos: [base.repo], keychain: "agent-org-linear", start: false }), base.deps);
   assert.deepEqual(hostOf(base.home).tickets.providers.exposure, { provider: "local", enabled: true, terminal: "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal" });
-  assert.ok(!base.printed.some((line) => /tailscale/i.test(line) && !line.includes("doctor")));
+  assert.ok(base.printed.every((line) => !(/tailscale/i.test(line) && !line.includes("doctor"))));
 });

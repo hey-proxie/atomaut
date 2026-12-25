@@ -8,6 +8,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { onboard } from "../onboard.ts";
 import type { Prompts } from "../prompts.ts";
 import { hostOf, laptop, options, pressEnter, profileOf, seedProfile } from "./onboard-world-fixture.ts";
+import type { AskedQuestion, MachineChoices, ProfileAnswer } from "./clone-organisation-offer.types.ts";
 
 const OTHERS = ["a11ign/agent-org", "a11ign/documents", "a11ign/lab", "a11ign/plugin"];
 
@@ -36,11 +37,11 @@ async function assertNotAsked(listed: readonly string[] | null): Promise<void> {
 }
 
 /** A laptop with two checkouts, whose organisation holds `listed`, answering the question about the rest with `answer`; `asked` keeps each yes or no put to the person. */
-function machine({ listed = OTHERS, answer = false }: Readonly<{ listed?: readonly string[] | null; answer?: boolean }> = {}) {
+function machine({ listed = OTHERS, answer = false }: MachineChoices = {}) {
   const host = createFakeCodeHost("octo");
   host.seedOwners(null);
   if (listed !== null) host.seedRepositories("a11ign", [...listed]);
-  const asked: { message: string; initial?: boolean }[] = [];
+  const asked: AskedQuestion[] = [];
   const prompts: Prompts = { ...pressEnter(), confirm: async ({ message, initial }) => { if (message.startsWith("Let the board")) asked.push({ message, initial }); return message.startsWith("Let the board") && answer; } };
   return { ...laptop({ codeHost: () => host, prompts }), asked };
 }
@@ -57,12 +58,12 @@ test("without a terminal nothing is asked and the answer is no", async () => {
 });
 
 /** Onboards, with no terminal, from a profile that answers as `expected` says, and asserts that the host file holds what `expected` says is written. */
-async function assertProfileAnswer(expected: Readonly<{ answer: boolean; written: true | undefined }>): Promise<void> {
+async function assertProfileAnswer(expected: ProfileAnswer): Promise<void> {
   const { answer, written } = expected;
   const made = machine({ answer: true });
-  const repo = { name: "agent-org", path: join(made.home, "repos", "agent-org") };
-  seedProfile(made.home, repo.path);
-  writeFileSync(join(made.home, ".atomaut", "profiles", "example-laptop.json"), JSON.stringify({ ...profileOf(repo), cloneOrganisation: answer }));
+  const repository = { name: "agent-org", path: join(made.home, "repos", "agent-org") };
+  seedProfile(made.home, repository.path);
+  writeFileSync(join(made.home, ".atomaut", "profiles", "example-laptop.json"), JSON.stringify({ ...profileOf(repository), cloneOrganisation: answer }));
   await onboard(options({ profile: "example-laptop", start: false }), { ...made.deps, interactive: false });
   assert.deepEqual([made.asked, chosen(made.home)], [[], written]);
 }

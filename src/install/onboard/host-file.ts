@@ -17,17 +17,17 @@ export const ticketsOf = (host: Record<string, unknown>): Record<string, unknown
  * The host file's clones, for the picker to pre-tick and keep. A host file that is absent holds none; one that exists and cannot be read, is not JSON or is not an object is REFUSED by name, as `currentHost`
  * refuses it, before the person is asked anything: an unreadable file is not an empty one.
  * @param hostFile the host file's path
- * @param deps the session's dependencies
+ * @param dependencies the session's dependencies
  */
-export function heldClones(hostFile: string, deps: Session): Record<string, string> {
-  if (!deps.exists(hostFile)) return {};
-  const clones = parseHostText(hostFile, textOrRefuse(hostFile, deps)).clones;
+export function heldClones(hostFile: string, dependencies: Session): Record<string, string> {
+  if (!dependencies.exists(hostFile)) return {};
+  const clones = parseHostText(hostFile, textOrRefuse(hostFile, dependencies)).clones;
   return Object.fromEntries(Object.entries(isObject(clones) ? clones : {}).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
 }
 
-function textOrRefuse(hostFile: string, deps: Session): string {
+function textOrRefuse(hostFile: string, dependencies: Session): string {
   try {
-    return deps.readFile(hostFile);
+    return dependencies.readFile(hostFile);
   } catch (error) {
     throw new OnboardRefusal(`${hostFile} cannot be read (${(error as Error).message}), so onboard will not write over it. Fix its permissions, then run onboard again.`);
   }
@@ -56,28 +56,28 @@ function jsonOrRefuse(path: string, text: string): unknown {
  * The host file as an object, moved to the one shape first: an old key is moved into its provider block with a backup beside the file, exactly as
  * `doctor --fix` moves it. A file that would read differently after the move is refused, and nothing is written.
  * @param path the host file's path
- * @param deps the session's dependencies
+ * @param dependencies the session's dependencies
  */
-export async function currentHost(path: string, deps: Session): Promise<Record<string, unknown>> {
-  const text = readHostText(path, deps);
+export async function currentHost(path: string, dependencies: Session): Promise<Record<string, unknown>> {
+  const text = readHostText(path, dependencies);
   if (text === null) return {};
   const parsed = parseHostText(path, text);
-  const fix = await planHostFix(text, deps.catalog());
+  const fix = await planHostFix(text, dependencies.catalog());
   if (fix.kind === "refused") throw new OnboardRefusal(`${path}: ${fix.reason}`);
   if (fix.kind === "nothing") return parsed;
-  const backup = writeHostFix(path, text, { after: fix.text, mode: 0o600, now: deps.now(), write: (file, body) => deps.writeFile(file, String(body)) });
-  deps.say.done(`Old settings in ${inHome(path, deps.home)} moved into its provider blocks (the old file is kept at ${inHome(backup, deps.home)})`, ...describeMoves(fix.moves));
+  const backup = writeHostFix(path, text, { after: fix.text, mode: 0o600, now: dependencies.now(), write: (file, body) => dependencies.writeFile(file, String(body)) });
+  dependencies.say.done(`Old settings in ${inHome(path, dependencies.home)} moved into its provider blocks (the old file is kept at ${inHome(backup, dependencies.home)})`, ...describeMoves(fix.moves));
   return JSON.parse(fix.text) as Record<string, unknown>;
 }
 
 /**
  * The host file's text, or null when it does not exist.
  * @param path the host file's path
- * @param deps the session's dependencies
+ * @param dependencies the session's dependencies
  */
-export function readHostText(path: string, deps: Session): string | null {
+export function readHostText(path: string, dependencies: Session): string | null {
   try {
-    return deps.readFile(path);
+    return dependencies.readFile(path);
   } catch {
     return null;
   }

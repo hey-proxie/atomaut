@@ -1,7 +1,7 @@
 /**
  * The types of the upkeep seams: what a run of herdr's upkeep is given, and the record of the lines a run says. Nothing that runs.
  */
-import type { StandingFacts } from "../migration/standing-facts.ts";
+import type { StandingFacts } from "../migration/standing-facts.types.ts";
 import type { HerdrNewest, HerdrRun, PluginActionRun } from "../herdr/herdr-program.types.ts";
 import type { HerdrStatus, HerdrStatusFile } from "../herdr/herdr-status.types.ts";
 import type { HerdrIntegration } from "../herdr-upkeep.ts";

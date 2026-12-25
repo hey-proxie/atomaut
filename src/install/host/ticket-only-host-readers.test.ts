@@ -21,15 +21,16 @@ import { withoutKeys } from "../../lib/without-keys.ts";
 import { projectRepositoryOrRefuse, projectRootOrRefuse, settingsRootOf, TicketOnlyHostRefusal } from "../../lib/settings-root.ts";
 import { decisionSwitchesPath } from "../../decisions/decision-provider.ts";
 import { readProjectDeclaration } from "../../project/project-config.ts";
-import { homeRolesDir } from "../../project/project-roles.ts";
+import { homeRolesDir as homeRolesDirectory } from "../../project/project-roles.ts";
 import { readTestsFirstFlag } from "../../merge-guard/safety-verdict.ts";
 import { readSpecLintFlag } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { readMessagingConfig } from "../../messaging/config.ts";
-import { trackerRepo } from "../../messaging/ledger/state.ts";
+import { trackerRepo as trackerRepository } from "../../messaging/ledger/state.ts";
 import { readPrimaryDrift, updatePrimary } from "../../update-primary.ts";
 import { blankRepositoryIn } from "../../plugins/blank-repository.ts";
 import { realExec, realExecAsync } from "../../plugins/real-seams.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
+import type { NamedDirectory, PathChoice, RecordingGh, Run } from "./ticket-only-host-readers.types.ts";
 import { gateRunner, runGhTogether } from "../../../plugins/github/rows/gate/gate-runner.ts";
 
 const OUTSIDE_TRUNK = fileURLToPath(new URL("../../outside/outside-trunk.ts", import.meta.url));
@@ -40,37 +41,42 @@ const PROJECT_ROLES = fileURLToPath(new URL("../../project/project-roles.ts", im
 const scratch = mkdtempSync(join(tmpdir(), "ticket-only-host-readers-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-let written = 0;
-const freshDir = (name: string): string => {
-  const dir = join(scratch, `${name}-${written++}`);
-  mkdirSync(dir, { recursive: true });
-  return dir;
-};
+/** A factory of new folders under `root`, each named after `name` and a number no earlier one had. */
+function freshDirectories(root: string): NamedDirectory {
+  let written = 0;
+  return (name) => {
+    const directory = join(root, `${name}-${written++}`);
+    mkdirSync(directory, { recursive: true });
+    return directory;
+  };
+}
+
+const freshDirectory = freshDirectories(scratch);
 
 const hostFile = (): string => {
-  const path = join(freshDir("host"), "host.json");
+  const path = join(freshDirectory("host"), "host.json");
   writeFileSync(path, JSON.stringify({ clones: {}, tickets: { port: 4899 } }));
   return path;
 };
 
 /** A directory holding a `gh` that writes its arguments to `gh.log` and fails: a `gh` that started leaves a line. */
-function recordingGh(): { bin: string; log: string } {
-  const bin = freshDir("bin");
+function recordingGh(): RecordingGh {
+  const bin = freshDirectory("bin");
   const log = join(bin, "gh.log");
   writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$*" >> "${log}"\nexit 1\n`);
   chmodSync(join(bin, "gh"), 0o755);
   return { bin, log };
 }
 
-function runOnTicketOnlyHost(args: string[], { path = process.env.PATH }: { path?: string } = {}) {
-  const env = { ...withoutKeys(process.env, "ATOMAUT_TICKET", "GH_REPO"), ATOMAUT_HOST: hostFile(), HOME: freshDir("home"), PATH: path };
-  const result = spawnSync(process.execPath, args, { encoding: "utf8", env, cwd: projectDirectory(), stdio: ["ignore", "pipe", "pipe"], timeout: 120_000 });
+function runOnTicketOnlyHost(arguments_: string[], { path = process.env.PATH }: PathChoice = {}) {
+  const environment = { ...withoutKeys(process.env, "ATOMAUT_TICKET", "GH_REPO"), ATOMAUT_HOST: hostFile(), HOME: freshDirectory("home"), PATH: path };
+  const result = spawnSync(process.execPath, arguments_, { encoding: "utf8", env: environment, cwd: projectDirectory(), stdio: ["ignore", "pipe", "pipe"], timeout: 120_000 });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
 /** A working directory that is a project of its own: its switches turn `outside.trunk` on, and its declaration names a tracker. What a blank root would be read against. */
 function projectDirectory(): string {
-  const cwd = freshDir("cwd");
+  const cwd = freshDirectory("cwd");
   mkdirSync(join(cwd, ".agent-org"));
   writeFileSync(join(cwd, ".agent-org", "decisions.json"), JSON.stringify({ "outside.trunk": true }));
   writeFileSync(join(cwd, ".agent-org", "project.json"), JSON.stringify({ schema: 1, tracker: [{ key: "", repo: "cwd-owner/cwd-repo" }], roles: { dir: ".agent-org/roles" } }));
@@ -79,7 +85,7 @@ function projectDirectory(): string {
 
 const REFUSAL = /REFUSED: .* needs a project, and this is a ticket-only host: its host file has a `tickets` block and names no `primary` and no projects/;
 
-function assertRefused(run: () => unknown, what: string | RegExp): void {
+function assertRefused(run: Run<unknown>, what: string | RegExp): void {
   assert.throws(run, (error: unknown) => error instanceof TicketOnlyHostRefusal && (typeof what === "string" ? error.what.includes(what) : what.test(error.message)));
 }
 
@@ -136,7 +142,7 @@ test("HEY-149: settingsRootOf, decisionSwitchesPath, readProjectDeclaration and 
   assertRefused(() => settingsRootOf("", { env: {}, read: () => { throw new Error("read"); } }), "settings");
   assertRefused(() => decisionSwitchesPath(""), "decision switches");
   assertRefused(() => readProjectDeclaration(""), "project declaration");
-  assertRefused(() => homeRolesDir(""), "role briefs");
+  assertRefused(() => homeRolesDirectory(""), "role briefs");
   assertRefused(() => readTestsFirstFlag(""), "tests-first flag");
   assertRefused(() => readSpecLintFlag(""), "spec-lint flag");
   assert.equal(settingsRootOf("/srv/p", { env: {} }), "/srv/p");
@@ -144,11 +150,11 @@ test("HEY-149: settingsRootOf, decisionSwitchesPath, readProjectDeclaration and 
   assert.equal(readTestsFirstFlag("/srv/none"), false);
   assert.equal(readSpecLintFlag("/srv/none"), false);
   assert.throws(() => readProjectDeclaration("/srv/none"), /the declaration cannot be read/);
-  assert.throws(() => homeRolesDir("/srv/none"), /the declaration cannot be read/);
+  assert.throws(() => homeRolesDirectory("/srv/none"), /the declaration cannot be read/);
 });
 
 /** Runs `run` with the working directory changed to a directory that is a project of its own, then puts it back. */
-function inProjectDirectory<T>(run: () => T): T {
+function inProjectDirectory<T>(run: Run<T>): T {
   const before = process.cwd();
   try {
     process.chdir(projectDirectory());
@@ -160,25 +166,25 @@ function inProjectDirectory<T>(run: () => T): T {
 
 test("HEY-149: readMessagingConfig and trackerRepo refuse a blank root and read no file, though the working directory holds a project", () => {
   const reads: string[] = [];
-  const read = ((path: string) => { reads.push(String(path)); return "{}"; }) as unknown as typeof readFileSync;
+  const read = ((path: string) => { reads.push(path); return "{}"; }) as unknown as typeof readFileSync;
   inProjectDirectory(() => {
     assertRefused(() => readMessagingConfig("", { read, env: {} }), "settings");
-    assertRefused(() => trackerRepo(""), "settings");
+    assertRefused(() => trackerRepository(""), "settings");
   });
   assert.deepEqual(reads, []);
 });
 
 test("HEY-149: updatePrimary refuses a blank root before git, and readPrimaryDrift answers null and runs no git", () => {
   const asked: string[][] = [];
-  const run = (args: string[]): string => { asked.push(args); return ""; };
+  const run = (arguments_: string[]): string => { asked.push(arguments_); return ""; };
   assertRefused(() => updatePrimary("", { run: run }), "primary:update");
   assert.equal(readPrimaryDrift("", run), null);
   assert.deepEqual(asked, []);
 });
 
 test("HEY-149: blankRepositoryIn answers a reason for each way a gh call is aimed at a blank repository, and null for a named one", () => {
-  for (const args of [["issue", "list", "--repo", ""], ["pr", "list", "-R", ""], ["label", "create", "x", "--repo="], ["label", "create", "x", "-R="], ["api", "repos//pulls"]]) {
-    assert.equal(typeof blankRepositoryIn(args), "string", args.join(" "));
+  for (const arguments_ of [["issue", "list", "--repo", ""], ["pr", "list", "-R", ""], ["label", "create", "x", "--repo="], ["label", "create", "x", "-R="], ["api", "repos//pulls"]]) {
+    assert.equal(typeof blankRepositoryIn(arguments_), "string", arguments_.join(" "));
   }
   assert.equal(typeof blankRepositoryIn(["issue", "list"], { GH_REPO: "" }), "string");
   assert.equal(blankRepositoryIn(["issue", "list", "--repo", "o/r"]), null);
@@ -190,13 +196,13 @@ test("HEY-149: blankRepositoryIn answers a reason for each way a gh call is aime
 /**
  * Runs `run` with `PATH` and `GH_REPO` set in this process's environment, then puts both back.
  * @param path the value of `PATH`
- * @param ambientRepo the value of `GH_REPO`, or `undefined` for none
+ * @param ambientRepository the value of `GH_REPO`, or `undefined` for none
  * @param run what to run
  */
-function withGhEnvironment<T>(path: string, ambientRepo: string | undefined, run: () => T): T {
+function withGhEnvironment<T>(path: string, ambientRepository: string | undefined, run: Run<T>): T {
   const saved = { path: process.env.PATH, repo: process.env.GH_REPO };
   try {
-    setVariable("PATH", path), setVariable("GH_REPO", ambientRepo);
+    setVariable("PATH", path), setVariable("GH_REPO", ambientRepository);
     return run();
   } finally {
     setVariable("PATH", saved.path), setVariable("GH_REPO", saved.repo);
@@ -209,14 +215,14 @@ function setVariable(name: string, value: string | undefined): void {
 }
 
 test("HEY-149: realExec throws the refusal for a blank repository before gh starts, with no gh on PATH", () => {
-  withGhEnvironment(freshDir("empty-path"), undefined, () => {
-    assert.throws(() => realExec("gh", ["issue", "list", "--repo", ""]), (error: unknown) => error instanceof Error && /REFUSED: .*names an empty repository/.test(error.message) && !/ENOENT/.test(error.message));
+  withGhEnvironment(freshDirectory("empty-path"), undefined, () => {
+    assert.throws(() => realExec("gh", ["issue", "list", "--repo", ""]), (error: unknown) => Error.isError(error) && /REFUSED: .*names an empty repository/.test(error.message) && !/ENOENT/.test(error.message));
     assert.throws(() => realExec("gh", ["issue", "list"], { env: { GH_REPO: "" } }), /GH_REPO is set to an empty repository/);
   });
 });
 
 test("HEY-149: realExecAsync rejects with the refusal for a blank repository before gh starts", async () => {
-  const rejection = withGhEnvironment(freshDir("empty-path"), undefined, () => assert.rejects(realExecAsync("gh", ["api", "repos//pulls"]), /REFUSED: .*empty repository/));
+  const rejection = withGhEnvironment(freshDirectory("empty-path"), undefined, () => assert.rejects(realExecAsync("gh", ["api", "repos//pulls"]), /REFUSED: .*empty repository/));
   await rejection;
 });
 
@@ -232,11 +238,11 @@ test("HEY-149: realExec runs a gh that names a repository, and an ambient blank 
 
 test("HEY-149: gateRunner and runGhTogether throw for a blank repository before deps.exec is called", () => {
   let calls = 0;
-  const deps = { exec: (): ExecResult => { calls += 1; return { status: 0, stdout: "[]", stderr: "", signal: null }; }, log: () => {} };
-  assert.throws(() => gateRunner(deps, { timeoutMs: 1000, capture: false })(["pr", "list"], ""), /REFUSED: GH_REPO is set to an empty repository/);
-  assert.throws(() => runGhTogether(deps, { calls: [{ args: ["pr", "list"], repo: "o/r" }, { args: ["issue", "list"], repo: "" }], env: {}, callMs: 1000, graceMs: 1000, maxBuffer: 1024 }), /REFUSED/);
+  const dependencies = { exec: (): ExecResult => { calls += 1; return { status: 0, stdout: "[]", stderr: "", signal: null }; }, log: () => {} };
+  assert.throws(() => gateRunner(dependencies, { timeoutMs: 1000, capture: false })(["pr", "list"], ""), /REFUSED: GH_REPO is set to an empty repository/);
+  assert.throws(() => runGhTogether(dependencies, { calls: [{ args: ["pr", "list"], repo: "o/r" }, { args: ["issue", "list"], repo: "" }], env: {}, callMs: 1000, graceMs: 1000, maxBuffer: 1024 }), /REFUSED/);
   assert.equal(calls, 0);
-  assert.equal(gateRunner(deps, { timeoutMs: 1000, capture: false })(["pr", "list"], "o/r"), "[]");
-  assert.equal(gateRunner(deps, { timeoutMs: 1000, capture: false })(["pr", "list"]), "[]");
+  assert.equal(gateRunner(dependencies, { timeoutMs: 1000, capture: false })(["pr", "list"], "o/r"), "[]");
+  assert.equal(gateRunner(dependencies, { timeoutMs: 1000, capture: false })(["pr", "list"]), "[]");
   assert.equal(calls, 2);
 });

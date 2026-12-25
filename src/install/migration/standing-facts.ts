@@ -7,9 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
 import { isRecord } from "../../lib/is-record.ts";
-
-/** Says `line` on `say` unless `key` has been said since it began to hold; a null `line` says the fact holds no longer. */
-export type StandingFacts = (key: string, line: string | null, say: (line: string) => void) => void;
+import type { StandingFacts } from "./standing-facts.types.ts";
 
 /** The record of the tool home under `home`. */
 export const standingFactsPath = (home: string): string => join(home, ".atomaut", "standing-facts.json");

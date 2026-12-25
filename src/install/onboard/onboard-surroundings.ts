@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { CodeHostRepositories, HostRepository } from "../../plugins/contracts/code-host.ts";
-import type { OnboardOutput } from "./onboard-output.ts";
+import type { OnboardOutput } from "./onboard-output.types.ts";
 
 /** What finding the checkouts near a folder reads: the disk, and the code host's name for a remote. */
 export type CheckoutReads = Readonly<{

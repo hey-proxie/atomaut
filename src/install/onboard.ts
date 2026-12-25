@@ -16,7 +16,8 @@ import { defaultServiceDeps, type UpdateChannel, updateChannelPath } from "./ser
 import { hostFilePath, hostPointerPath } from "./paths.ts";
 import type { Check } from "./doctor/rows/check-row.ts";
 import { report } from "./doctor/report.ts";
-import { onboardOutput, type OnboardOutput } from "./onboard/onboard-output.ts";
+import { onboardOutput } from "./onboard/onboard-output.ts";
+import type { OnboardOutput } from "./onboard/onboard-output.types.ts";
 import { shimTextFor, writeLauncher } from "./shell-command/launcher.ts";
 import { checkCommand, fixDepsFor } from "./shell-command-cli.ts";
 import { COMMAND_CHECK_NAME, shellContext, type ShellContext } from "./shell-command/shell-command.ts";
@@ -26,8 +27,8 @@ import type { HouseNotes } from "./host/house-notes.types.ts";
 import { askProfile, parseProfile, profilePathOf, type Profile, type ProfileRepo, ProfileRefusal, profileText, providerBlocksOf } from "./onboard/onboard-profile.ts";
 import type { ConventionsStep } from "./programs/plugin-install.ts";
 import { OnboardRefusal, type OnboardDeps, type OnboardOptions, type Session } from "./onboard/run-inputs.ts";
-import { ensureHerdr, refuseWithoutHerdr, setUpHerdrIntegrations, setUpTerminal } from "./onboard/herdr-setup.ts";
-import { machineDeps } from "./onboard/machine-deps.ts";
+import { ensureHerdr, refuseWithoutHerdr, setUpHerdrIntegrations, isTerminalSetUp } from "./onboard/herdr-setup.ts";
+import { machineDependencies } from "./onboard/machine-dependencies.ts";
 import { onboardServices, sayServices, type ServiceOutcome } from "./onboard/service-starts.ts";
 import { conventionSettings, conventionsSetup } from "./onboard/conventions-setup.ts";
 import { consentOf, offerRepairs } from "./onboard/repair-offers.ts";
@@ -43,7 +44,7 @@ export { OnboardRefusal } from "./onboard/run-inputs.ts";
 export type { ServiceOutcome } from "./onboard/service-starts.ts";
 export { onboardServices, startEach, startServices } from "./onboard/service-starts.ts";
 export { herdrStep } from "./onboard/herdr-setup.ts";
-export { whichOn } from "./onboard/machine-deps.ts";
+export { whichOn } from "./onboard/machine-dependencies.ts";
 
 /** The command line's flags. */
 const FLAGS = {
@@ -55,7 +56,7 @@ const FLAGS = {
 async function onboardFromCommandLine(): Promise<void> {
   const options = commandOptions(process.argv.slice(2));
   const services = defaultServiceDeps();
-  await onboard(options, machineDeps(homedir(), services));
+  await onboard(options, machineDependencies(homedir(), services));
 }
 
 function commandOptions(args: string[]): OnboardOptions {
@@ -92,7 +93,7 @@ async function settingsOf({ options, profile, host, clones }: Readonly<{ options
   const existing = resolveProviders(host, deps.catalog()).blocks;
   const planned = profile === null ? null : providerBlocksOf(profile);
   const stepped = await runPluginSteps({ options, host, tickets, planned, answered: profile !== null, clones, existing }, deps);
-  const terminal = options.terminal && await setUpTerminal(deps);
+  const terminal = options.terminal && await isTerminalSetUp(deps);
   setUpHerdrIntegrations(deps);
   const capture = setUpChromium(deps);
   const { plugin, contract } = conventionsSetup(profile, deps);

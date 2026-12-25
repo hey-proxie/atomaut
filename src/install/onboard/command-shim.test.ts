@@ -2,20 +2,23 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { onboard, type OnboardDeps } from "../onboard.ts";
+import { onboard, type OnboardDeps as OnboardDependencies } from "../onboard.ts";
 import { shimTextFor } from "../shell-command/launcher.ts";
-import { judgeShellCommand, readShellCommand, realShellDeps, shellContext } from "../shell-command/shell-command.ts";
+import { judgeShellCommand, readShellCommand, realShellDeps as realShellDependencies, shellContext } from "../shell-command/shell-command.ts";
 import { type CopyComparison } from "../tool-copy/tool-copy.ts";
 import { type Prompts } from "../prompts.ts";
-import { KEY, options, deps, NO_PROMPTS } from "./onboard-world-fixture.ts";
+import { KEY, options, deps as dependencies, NO_PROMPTS } from "./onboard-world-fixture.ts";
+import type { CommandWorldOptions } from "./command-shim.types.ts";
 
 /**
  * An installed tool at v0.304.1 in the fake home, and a shell that answers `type atomaut` from what the home holds: the alias in `.zshrc` while it is live, else the file in `~/.local/bin`.
- * @param host the host file to write, when it holds any key
- * @param over replaces the fake onboard's deps, field by field
+ * @param worldOptions the world's settings
+ * @param worldOptions.host the host file to write, when it holds any key
+ * @param worldOptions.over replaces the fake onboard's deps, field by field
  */
-function commandWorld(host: Record<string, unknown> = {}, over: Partial<OnboardDeps> = {}) {
-  const base = deps({ platform: "linux", ...over });
+function commandWorld(worldOptions: CommandWorldOptions = {}) {
+  const { host = {}, over = {} } = worldOptions;
+  const base = dependencies({ platform: "linux", ...over });
   const tool = join(base.home, ".atomaut", "tool");
   mkdirSync(join(tool, "versions", "v0.304.1", "src"), { recursive: true });
   writeFileSync(join(tool, "versions", "v0.304.1", "src", "bin.ts"), "");
@@ -29,11 +32,11 @@ function commandWorld(host: Record<string, unknown> = {}, over: Partial<OnboardD
     if (alias !== null) return `atomaut is an alias for ${alias[1]}\n`;
     return existsSync(shim) ? `atomaut is ${shim}\n` : "atomaut not found\n";
   };
-  const shell = { ...realShellDeps({ SHELL: "/bin/zsh" }, base.home, tool), type, compare: (root: string): CopyComparison => (root === join(tool, "current") ? { kind: "installed" } : { kind: "older", copy: "v0.276.0", installed: "v0.304.1" }) };
+  const shell = { ...realShellDependencies({ SHELL: "/bin/zsh" }, base.home, tool), type, compare: (root: string): CopyComparison => (root === join(tool, "current") ? { kind: "installed" } : { kind: "older", copy: "v0.276.0", installed: "v0.304.1" }) };
   const context = shellContext({}, base.home, null);
   const doctorRow = async () => [judgeShellCommand(readShellCommand(shell), context)];
   base.stored.set("keychain:agent-org-linear", KEY);
-  const run = (over: Partial<OnboardDeps>) => onboard(options({ repos: [`netbox=${base.repo}`], keychain: "agent-org-linear", start: false }), { ...base.deps, shell, ...over });
+  const run = (over: Partial<OnboardDependencies>) => onboard(options({ repos: [`netbox=${base.repo}`], keychain: "agent-org-linear", start: false }), { ...base.deps, shell, ...over });
   return { ...base, tool, shim, zshrc, shell, doctorRow, run };
 }
 
@@ -64,7 +67,7 @@ test("A11-285: unattended, onboard replaces an alias to an old checkout without 
 test("A11-285: at a terminal onboard asks first; a no leaves the alias, and onboard ends not fully set up", async () => {
   const asked: string[] = [];
   const prompts: Prompts = { ...NO_PROMPTS, confirm: async ({ message }) => { asked.push(message); return false; } };
-  const world = commandWorld({}, { interactive: true, prompts });
+  const world = commandWorld({ over: { interactive: true, prompts } });
   writeFileSync(world.zshrc, ALIAS);
   await world.run({ diagnose: world.doctorRow });
   assert.deepEqual(asked, ["Replace it with the installed command? A backup is kept."]);
@@ -85,10 +88,10 @@ test("A11-285: an alias onboard cannot fix ends it not fully set up, with one âœ
 });
 
 test("A11-285: on an org host, whose launcher host:install owns, onboard writes none; and with no installed tool it writes none either", async () => {
-  const org = commandWorld({ primary: "p", projects: [] });
+  const org = commandWorld({ host: { primary: "p", projects: [] } });
   await org.run({ diagnose: async () => [] });
   assert.equal(existsSync(org.shim), false, "an org host's launcher is host:install's");
-  const bare = deps({ platform: "linux" });
+  const bare = dependencies({ platform: "linux" });
   bare.stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ repos: [`netbox=${bare.repo}`], keychain: "agent-org-linear", start: false }), { ...bare.deps, diagnose: async () => [] });
   assert.equal(existsSync(join(bare.home, ".local", "bin", "agent-org")), false, "no current link, so a shim would run nothing");

@@ -17,7 +17,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, sep } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
-import { hasMoved, moveFolder, standsMoved, type MovableFolder, type Warn } from "../migration/folder-move.ts";
+import { hasMoved, moveFolder, isMovedAndPresent } from "../migration/folder-move.ts";
+import type { MovableFolder, Warn } from "../migration/index.types.ts";
 import { standingFacts, standingFactsPath } from "../migration/standing-facts.ts";
 import { shimTextFor, writeLauncher } from "../shell-command/launcher.ts";
 import { writeAtomic } from "../write-atomic.ts";
@@ -116,7 +117,7 @@ export function migrateToolHome(seams: { home: string, binDir: string, warn: War
   const { home, binDir, warn } = seams;
   const folder = toolHomeFolder(home);
   const moved = moveFolder(folder, warn, standingFacts(standingFactsPath(home)));
-  if (!standsMoved(folder)) return moved;
+  if (!isMovedAndPresent(folder)) return moved;
   const { old: oldDir, next: newDir } = folder;
   return [...moved, ...repointHostFile(oldDir, newDir, warn), ...reshapeShim({ oldDir, newDir, binDir, warn })];
 }

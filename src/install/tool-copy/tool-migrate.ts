@@ -2,11 +2,12 @@
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { migrateRenamedUnits, hasOldUnit, oldUnitNames, prepareUnit, reloadRewrittenLaunchd, resetFailed, SERVICE_NAMES, ServiceRefusal, unitFor, UPDATER, type ServiceDeps, type ServiceName, type Unit } from "../service.ts";
-import { finishMove, isWaitingToMove, linkBackToOld, standsMoved, type MovableFolder, type Warn } from "../migration/folder-move.ts";
+import { finishMove, isWaitingToMove, linkBackToOld, isMovedAndPresent } from "../migration/folder-move.ts";
+import type { MovableFolder, Warn } from "../migration/index.types.ts";
 import { hostFileRefusal, rewriteHostFilePaths } from "../host/host-file-paths.ts";
 import { readQueue } from "../instance-queue.ts";
 import { removeOldLauncher } from "../shell-command/old-launcher.ts";
-import { migrateStateDirs, stateFolders } from "../migration/state-dir-migration.ts";
+import { migrateStateDirectories, stateFolders } from "../migration/state-dir-migration.ts";
 import { envAfterHomeMove, hostFileBeforeHomeMove, migrateToolHome, pathAfterHomeMove, toolHomeFolder, toolHomePaths } from "./tool-home-migration.ts";
 import { agentOrgHome, type Env } from "../paths.ts";
 import { unitEnvironment } from "../service/unit-environment.ts";
@@ -100,8 +101,8 @@ function moveFolders({ home, hostPath, binDir }: Install, warn: Warn): string[] 
   const folders = [...stateFolders({ home, hostPath }), toolHomeFolder(home)];
   const refusal = hostFileRefusal(hostPath);
   if (refusal !== null && folders.some(isWaitingToMove)) return holdFolders(folders, refusal, warn);
-  const moved = [...migrateStateDirs({ home, hostPath, warn }), ...migrateToolHome({ home, binDir, warn })];
-  return [...moved, ...rewriteHostFilePaths({ hostPath: pathAfterHomeMove(hostPath, home), folders: folders.filter(standsMoved), home }, warn)];
+  const moved = [...migrateStateDirectories({ home, hostPath, warn }), ...migrateToolHome({ home, binDir, warn })];
+  return [...moved, ...rewriteHostFilePaths({ hostPath: pathAfterHomeMove(hostPath, home), folders: folders.filter(isMovedAndPresent), home }, warn)];
 }
 
 /** Leave `folders` where they are, for the `refusal` said on `warn`, and make each reachable at its new path. @returns no line, since nothing moved */

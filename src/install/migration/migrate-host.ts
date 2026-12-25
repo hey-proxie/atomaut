@@ -5,8 +5,8 @@ import { defaultCatalog, isTrackerConnector } from "../../plugins/registry.ts";
 import { writeAtomic } from "../write-atomic.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
-
-type Host = Record<string, unknown>;
+import type { Host, HostFix, KeyHolder, MigratedHost, MoveContext, WriteFixOptions } from "./migrate-host.types.ts";
+import { codeUnitOrder } from "../../lib/code-unit-order.ts";
 
 const isObject = (value: unknown): value is Host => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -14,22 +14,16 @@ const isObject = (value: unknown): value is Host => typeof value === "object" &&
  * Each block's name in the file, and the place a value of a block's alias goes: `tickets.providers.<block>`.
  * @param place the new place of an alias, `tickets.providers.<block>.<setting>`
  */
-const blockOf = (place: string): ProviderBlock => place.split(".")[2] as ProviderBlock;
+const blockOf = (place: string): ProviderBlock => place.split(".", 3)[2] as ProviderBlock;
 
 /**
  * The tracker plugins' patterns of `tickets.connectors`, and the rest, which stay: a tracker's patterns are the ones its manifest's tooling names a server for.
  * @param catalog the plugin catalog that says which connectors are trackers
  */
-const isTrackerPattern = (catalog: Catalog) => (pattern: unknown): boolean => isTrackerConnector(catalog, pattern);
+const trackerPatternOf = (catalog: Catalog) => (pattern: unknown): boolean => isTrackerConnector(catalog, pattern);
 
 /** Why `doctor --fix` writes nothing for a host file that declares projects and no `primary`: no reader can name its project, and the strict reader, which loads the project declaration, would refuse it at import. */
 const MIXED_HOST_REFUSAL = "the host file declares projects and no `primary`, so no reader can name its project: add `primary`, or remove `projects` for a ticket-only host; nothing is written";
-
-/** What `doctor --fix` does with a host file, decided before anything is written. */
-export type HostFix =
-  | Readonly<{ kind: "nothing"; reason: string }>
-  | Readonly<{ kind: "refused"; reason: string }>
-  | Readonly<{ kind: "move"; text: string; moves: readonly AliasRead[]; lines: readonly string[] }>;
 
 /**
  * The move for a host file's text, or why there is none. A host that declares projects and no `primary` is `refused` by name, whether or not an alias needs moving. Any other host with no alias to move is `nothing`, so a second run changes nothing. A move that
@@ -72,9 +66,9 @@ async function differences(before: string, after: string, catalog: Catalog): Pro
 function settingsOf(text: string, catalog: Catalog): string {
   try {
     const flat = withoutKeys(parseTicketSettings(JSON.parse(text), { home: undefined, machine: undefined, catalog }), "providers");
-    return canonicalJson({ ...flat, connectors: [...flat.connectors].sort() });
-  } catch (err) {
-    return `refused: ${(err as Error).message}`;
+    return canonicalJson({ ...flat, connectors: [...flat.connectors].toSorted(codeUnitOrder) });
+  } catch (error) {
+    return `refused: ${(error as Error).message}`;
   }
 }
 
@@ -83,7 +77,7 @@ function settingsOf(text: string, catalog: Catalog): string {
  * @param value any JSON value; each object's keys are written sorted
  */
 function canonicalJson(value: unknown): string {
-  return JSON.stringify(value, (_key, item: unknown) => (isObject(item) ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, item[key]])) : item));
+  return JSON.stringify(value, (_key, item: unknown) => (isObject(item) ? Object.fromEntries(Object.keys(item).toSorted(codeUnitOrder).map((key) => [key, item[key]])) : item));
 }
 
 /**
@@ -96,8 +90,8 @@ async function hostConfigOf(text: string): Promise<string> {
   const { parseHostConfig } = await import("../../host/host-config.ts");
   try {
     return canonicalJson(parseHostConfig(text));
-  } catch (err) {
-    return `refused: ${(err as Error).message}`;
+  } catch (error) {
+    return `refused: ${(error as Error).message}`;
   }
 }
 
@@ -107,14 +101,12 @@ async function hostConfigOf(text: string): Promise<string> {
  * @param host the host file, as read
  * @param catalog the plugin catalog; the default one unless one is given
  */
-export function migrateHost(host: Host, catalog: Catalog = defaultCatalog()): Readonly<{ host: Host; moves: readonly AliasRead[] }> {
+export function migrateHost(host: Host, catalog: Catalog = defaultCatalog()): MigratedHost {
   const draft = new HostDraft(host);
   const resolved = resolveProviders(host, catalog);
   for (const alias of resolved.aliases) moveAlias(draft, alias, { blocks: resolved.blocks, catalog });
   return Object.freeze({ host: draft.host, moves: resolved.aliases });
 }
-
-type MoveContext = Readonly<{ blocks: ReturnType<typeof resolveProviders>["blocks"]; catalog: Catalog }>;
 
 function moveAlias(draft: HostDraft, alias: AliasRead, { blocks, catalog }: MoveContext): void {
   if (alias.old === "tickets.connectors") {
@@ -122,7 +114,7 @@ function moveAlias(draft: HostDraft, alias: AliasRead, { blocks, catalog }: Move
     return;
   }
   const value = draft.takeOld(alias.old);
-  if (alias.stale || value === undefined) return;
+  if (value === undefined || alias.stale) return;
   draft.putNew(alias.new, value, blocks[blockOf(alias.new)].provider);
 }
 
@@ -148,8 +140,8 @@ class HostDraft {
   moveConnectors(alias: AliasRead, provider: string, catalog: Catalog): void {
     const tickets = this.#host.tickets as Host;
     const list = Array.isArray(tickets.connectors) ? tickets.connectors : [];
-    const linear = list.filter(isTrackerPattern(catalog));
-    const rest = list.filter((pattern) => !isTrackerPattern(catalog)(pattern));
+    const linear = list.filter(trackerPatternOf(catalog));
+    const rest = list.filter((pattern) => !trackerPatternOf(catalog)(pattern));
     if (rest.length > 0) tickets.connectors = rest;
     else delete tickets.connectors;
     if (!alias.stale && linear.length > 0) this.putNew(alias.new, linear, provider);
@@ -177,7 +169,7 @@ class HostDraft {
   }
 
   /** The object that holds the `old` key, and the key's name in it. */
-  #holderOf(old: string): { holder: Host; key: string } {
+  #holderOf(old: string): KeyHolder {
     if (old === "gh") return { holder: this.#host, key: "gh" };
     const tickets = this.#host.tickets as Host;
     if (old === "tickets.planner.state") return { holder: tickets.planner as Host, key: "state" };
@@ -245,8 +237,8 @@ export function describeMoves(moves: readonly AliasRead[]): string[] {
  * @param options.now the time the backup's name is stamped with
  * @param options.write writes a file with its mode; `writeAtomic` by default
  */
-export function writeHostFix(path: string, before: string, { after, mode, now, write = writeAtomic }: { after: string; mode: number; now: Date; write?: typeof writeAtomic }): string {
-  const stamp = now.toISOString().replace(/[:.]/g, "-");
+export function writeHostFix(path: string, before: string, { after, mode, now, write = writeAtomic }: WriteFixOptions): string {
+  const stamp = now.toISOString().replaceAll(/[:.]/g, "-");
   const backup = `${path}.before-providers-${stamp}`;
   write(backup, before, 0o600);
   write(path, after, mode);

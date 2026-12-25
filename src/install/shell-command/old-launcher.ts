@@ -6,7 +6,7 @@
 import { existsSync, lstatSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { Warn } from "../migration/folder-move.ts";
+import type { Warn } from "../migration/index.types.ts";
 
 const OLD_NAME = "agent-org";
 const NEW_NAME = "atomaut";

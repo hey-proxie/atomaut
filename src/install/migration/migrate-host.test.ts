@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { describeMoves, migrateHost, planHostFix, writeHostFix } from "./migrate-host.ts";
 import { parseHostConfig } from "../../host/host-config.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import { codeUnitOrder } from "../../lib/code-unit-order.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
 import { AGENTS_HOST, BASE, DESIGN, LINEAR, TICKET_ONLY_FILE, WORK_HOST } from "./host-shapes.test.support.ts";
 import { TicketSettingsRefusal } from "../../ticket-mode/settings/settings-refusal.ts";
@@ -17,7 +18,7 @@ const text = (host: unknown) => JSON.stringify(host, null, 2);
  */
 function flatSettingsOf(host: unknown) {
   const settings = withoutKeys(parseTicketSettings(host), "providers");
-  return { ...settings, connectors: [...settings.connectors].sort() };
+  return { ...settings, connectors: [...settings.connectors].toSorted(codeUnitOrder) };
 }
 
 /**
@@ -45,12 +46,15 @@ for (const [name, host] of [["the agents host", AGENTS_HOST], ["the work host", 
   });
 
   test(`${name}: a second run finds nothing to move, so running it again changes nothing`, async () => {
-    assert.equal((await planHostFix((await moveOf(host)).text)).kind, "nothing");
+    const { text: movedText } = await moveOf(host);
+    const plan = await planHostFix(movedText);
+    assert.equal(plan.kind, "nothing");
   });
 }
 
 test("the work host's Linear reads move to the tracker, and the design tool stays in tickets.connectors", async () => {
-  const migrated = JSON.parse((await moveOf(WORK_HOST)).text);
+  const { text: workText } = await moveOf(WORK_HOST);
+  const migrated = JSON.parse(workText);
   assert.deepEqual(migrated.tickets.providers.tracker.connectors, [LINEAR]);
   assert.deepEqual(migrated.tickets.connectors, [DESIGN], "the design tool is not the tracker's");
   assert.equal(migrated.tickets.providers.publish.provider, "slack", "a publish block names slack");
@@ -74,7 +78,7 @@ test("a host file the ticket settings refuse is not migrated: two refusals would
 
 test("a host file whose blocks and aliases disagree is refused by name, and nothing is migrated", async () => {
   const host = { ...AGENTS_HOST, tickets: { ...AGENTS_HOST.tickets, providers: { tracker: { provider: "linear", key: { path: "/other" } } } } };
-  await assert.rejects(planHostFix(text(host)), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.linearKey");
+  await assert.rejects(planHostFix(text(host)), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.linearKey");
 });
 
 /** The machine facts without the top-level `gh`, which is an alias once it is read through the code host's block. */
@@ -123,7 +127,8 @@ test("A11-447: doctor --fix on a GitHub Issues host that still holds tickets.lin
   const base = withoutKeys(BASE, "gh");
   const host = { ...base, tickets: { linearKey: { path: "/k/linear" }, providers: { tracker: { provider: "github-issues", repo: "acme/tracker", token: { path: "/k/github.token" } } } } };
   assert.deepEqual(migrateHost(host).moves, []);
-  assert.equal((await planHostFix(text(host))).kind, "nothing");
+  const plan = await planHostFix(text(host));
+  assert.equal(plan.kind, "nothing");
 });
 
 test("a host file that declares projects and no primary is refused by name, though it has aliases to move", async () => {

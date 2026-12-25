@@ -9,7 +9,8 @@
 import { accessSync, constants, lstatSync, readFileSync } from "node:fs";
 import { dirname, relative } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { FolderPaths, Warn } from "../migration/folder-move.ts";
+import type { FolderPaths } from "../migration/folder-move.types.ts";
+import type { Warn } from "../migration/index.types.ts";
 import type { HostFileMove, PathRename } from "./host-file-paths.types.ts";
 import { replaceKeepingCopy } from "../write-atomic.ts";
 
