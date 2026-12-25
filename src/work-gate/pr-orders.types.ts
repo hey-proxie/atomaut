@@ -1,5 +1,5 @@
 import type { DeclaredIdentities, ReviewTrust } from "../review/review-trust.ts";
-import type { OwnerlessAsk } from "./ownerless-asks.ts";
+import type { OwnerlessAsk } from "./ownerless-asks.types.ts";
 
 /** The seams of `withholdOutsideFollowUps`: the declared identities, the asks by subject, and the subjects whose verdict still wakes its reader. */
 export type WithholdSeams = { declared: DeclaredIdentities; asks?: Map<string, OwnerlessAsk>; wakes?: ReadonlySet<string>; };
