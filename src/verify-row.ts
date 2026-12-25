@@ -3,7 +3,8 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 import { BACKLOG_LABEL, LANE_PREFIX, OUT_OF_RELEASE_LABEL } from "./project/project-vocabulary.ts";
-import { doneWhenItems, liveCheckItems, unfinishableItems, type LiveCheckItem, type UnfinishableItem } from "./specs/unsplit-done-when.ts";
+import { doneWhenItems, liveCheckItems, unfinishableItems } from "./specs/unsplit-done-when.ts";
+import type { LiveCheckItem, UnfinishableItem } from "./specs/unsplit-done-when.types.ts";
 
 /** An item a verify row takes: a `future-time` item or a `live-check` one. */
 export type ReadingItem = LiveCheckItem | (UnfinishableItem & { kind: "future-time"; });

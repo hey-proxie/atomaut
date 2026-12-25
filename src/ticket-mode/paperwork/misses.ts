@@ -8,7 +8,7 @@ import { acceptanceFileForBranch, resolveAcceptanceSource } from "../../specs/ac
 import type { TreeRoot } from "../../region-paths/tree-root.types.ts";
 import { declaredRegionFiles, extractRegionSection, splitRegionEntry, unreadRegionItems } from "../../specs/region-paths.ts";
 import type { UnreadRegionItem } from "../../specs/region-paths.types.ts";
-import type { Title } from "../../test-titles/read-titles.ts";
+import type { Title } from "../../test-titles/read-titles.types.ts";
 import { goneTitles, verdictOf } from "../../test-titles/test-titles.ts";
 import { type AfterMergeRun, hasAfterMergeSection, unfilledAfterMergeItems, unquotedAfterMergeLines } from "../after-merge/body-part.ts";
 import { partialLineOf } from "../board-view/plan-steps.ts";

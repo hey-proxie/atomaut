@@ -3,10 +3,10 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { startedAs } from "../src/suite-slots/suite-slots.ts";
+import { isStartedAs } from "../src/suite-slots/suite-slots.ts";
 
 /** Whether the module at `metaUrl` is the script node was started on. */
-export const isEntryScript = startedAs;
+export const isEntryScript = isStartedAs;
 
 /** What `npm run lint` lints: the scope `eslint.config.ts` covers, `plugins/` and `ui/` included (`ci-lint-job.test.ts` and `ci-ui-job.test.ts` hold it). */
 export const LINT_TARGETS = ["src", "scripts", "plugins", "ui", "package.json"] as const;

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { healthOf, queueOf } from "../../mcp/board-cases.test.support.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { Holder, Waiting } from "../../suite-slots/suite-slot-record.ts";
+import type { Holder, Waiting } from "../../suite-slots/suite-slot-record.types.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

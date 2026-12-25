@@ -3,11 +3,10 @@
  * library: the signals that end a slot run (HEY-244), as the process that runs it is sent them. `src/suite-slots/suite-slots.ts` imports it.
  */
 
+import type { OnSignal, StopHanding } from "./suite-slot-interrupts.types.ts";
+
 /** The signals that end a run: an interrupt, a termination and a hangup. */
 export const SIGNALS = (["SIGINT", "SIGTERM", "SIGHUP"] as const);
-
-/** What is done with a signal that arrives while a command runs. */
-export type OnSignal = (signal: NodeJS.Signals) => void;
 
 /**
  * The signals this process is sent while it runs a command in a slot: the first is remembered, so that a wait for a slot ends and no command starts, and is handed to the handler of a command that runs. It
@@ -31,7 +30,7 @@ export class Interrupts {
   }
 
   /** Hand each signal to `next` until the answer is called. */
-  during(next: OnSignal): () => void {
+  during(next: OnSignal): StopHanding {
     this.handler = next;
     return () => {
       if (this.handler === next) this.handler = null;

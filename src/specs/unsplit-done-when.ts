@@ -5,13 +5,7 @@
 import { parseWaits, namedDoneWhens } from "../holds/wait-condition.ts";
 import { notBeforeDate } from "../holds/waiting-condition.ts";
 import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
-
-export type UnfinishableClass = "future-time" | "seat-act" | "row-outcome" | "post-merge-act";
-export type UnfinishableItem = { text: string; kind: UnfinishableClass; evidence: string; rows: number[]; };
-/** A Done-when item that names a reading of the live system after the merge; `evidence` is the phrase that said so, `rows` is always empty (the shape of {@link UnfinishableItem}). */
-export type LiveCheckItem = { text: string; kind: "live-check"; evidence: string; rows: number[]; };
-/** What the row already carries as data. `blockedBy` and `labels` are the filing's own arguments, which the body cannot hold. */
-export type RowDeclarations = { blockedBy?: readonly number[]; labels?: readonly string[]; };
+import type { AlreadyDataInput, FilingOptions, LiveCheckItem, LiveCheckOptions, UnfinishableItem } from "./unsplit-done-when.types.ts";
 
 const DONE_WHEN_HEADING = /^[ \t]*#{1,6}[ \t]*done[- ]when\b/i;
 const ANY_HEADING = /^[ \t]*#{1,6}[ \t]/;
@@ -19,78 +13,78 @@ const ITEM_START = /^ {0,3}(?:\d+[.)]|[-*+])[ \t]+/;
 const FENCE = /^[ \t]*(```|~~~)/;
 const ISO_INSTANT = /(?<!\w)(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2}(?::\d{2})?Z?)?(?!\w)/g;
 const DEADLINE_BEFORE_DATE = /\b(?:before|by|within|no later than)\s+$/i;
-const ROW_REFERENCE = "(?:(?:the\\s+)?(?:row|pr|pull request|issue)\\s+)?(?:[\\w.-]+/[\\w.-]+)?#(\\d+)";
-const COUNT = "(?:a|an|one|two|three|four|five|six|seven|\\d+)";
+const ROW_REFERENCE = String.raw`(?:(?:the\s+)?(?:row|pr|pull request|issue)\s+)?(?:[\w.-]+/[\w.-]+)?#(\d+)`;
+const COUNT = String.raw`(?:a|an|one|two|three|four|five|six|seven|\d+)`;
 const UNIT = "(?:minute|hour|day|week|month)s?";
 
 const RELATIVE_TIME: readonly RegExp[] = [
   /\bon day \d+\b/i,
   /\b(?:tomorrow|overnight)\b/i,
   /\bnext (?:week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i,
-  new RegExp(`\\b(?:in|after|within)\\s+${COUNT}\\s+${UNIT}\\b`, "i"),
-  new RegExp(`\\b${COUNT}\\s+${UNIT}\\s+(?:later|after|from now)\\b`, "i"),
+  new RegExp(String.raw`\b(?:in|after|within)\s+${COUNT}\s+${UNIT}\b`, "i"),
+  new RegExp(String.raw`\b${COUNT}\s+${UNIT}\s+(?:later|after|from now)\b`, "i"),
 ];
 
-const SEAT = "(?:the\\s+)?(?:product-manager|ceo|orchestrator|chairman)";
-const MODAL = "(?:(?:also|then|must|will|has|have|can|may|should|first|explicitly)\\s+)*";
+const SEAT = String.raw`(?:the\s+)?(?:product-manager|ceo|orchestrator|chairman)`;
+const MODAL = String.raw`(?:(?:also|then|must|will|has|have|can|may|should|first|explicitly)\s+)*`;
 const ACT = "(?:approves?|approved|signs? off|signed off|rules?|ruled|confirms?|confirmed|accepts?|accepted|replies|replied|answers?|answered|posts?|posted|reads?|read|"
   + "reviews?|reviewed|decides?|decided|lifts?|lifted|releases?|released|reports?|reported|declares?|declared|greenlights?|says?|said|agrees?|agreed|verif(?:y|ies|ied)|"
   + "checks?|checked|disposes?|disposed|runs?|ran|merges?|merged|publishes?|published)";
 const SEAT_NOUN = "(?:approval|ruling|sign-off|confirmation|answer|reply|verdict|decision|reading|go-ahead)";
 
 const SEAT_ACT: readonly RegExp[] = [
-  new RegExp(`\\b${SEAT}\\s+${MODAL}${ACT}\\b`, "i"),
-  new RegExp(`\\b${ACT}\\s+by\\s+${SEAT}\\b`, "i"),
-  new RegExp(`\\b${SEAT}(?:'s|\\u2019s)\\s+${SEAT_NOUN}\\b`, "i"),
-  new RegExp(`\\b${SEAT_NOUN}\\s+(?:from|of|by)\\s+${SEAT}\\b`, "i"),
+  new RegExp(String.raw`\b${SEAT}\s+${MODAL}${ACT}\b`, "i"),
+  new RegExp(String.raw`\b${ACT}\s+by\s+${SEAT}\b`, "i"),
+  new RegExp(String.raw`\b${SEAT}(?:'s|\u2019s)\s+${SEAT_NOUN}\b`, "i"),
+  new RegExp(String.raw`\b${SEAT_NOUN}\s+(?:from|of|by)\s+${SEAT}\b`, "i"),
 ];
 
 const ROW_OUTCOME_VERB = "(?:merges|merged|closes|closed|lands|landed|ships|shipped|finishes|finished|completes|completed|publishes|published|is done|is merged|is closed|is published|"
   + "has merged|has closed|has landed|is finished|is complete)";
 const ROW_OUTCOME: readonly RegExp[] = [
-  new RegExp(`\\b(?:once|after|when|until|following)\\s+${ROW_REFERENCE}\\s+${ROW_OUTCOME_VERB}\\b`, "i"),
-  new RegExp(`\\b(?:waits?|waiting|blocked|depends?|dependent)\\s+(?:for|on|by|upon)\\s+${ROW_REFERENCE}\\b`, "i"),
-  new RegExp(`(?<![\\w/])${ROW_REFERENCE}(?:'s|\\u2019s)\\s+(?:merge|close|landing|outcome|reading|verdict|completion)\\b`, "i"),
+  new RegExp(String.raw`\b(?:once|after|when|until|following)\s+${ROW_REFERENCE}\s+${ROW_OUTCOME_VERB}\b`, "i"),
+  new RegExp(String.raw`\b(?:waits?|waiting|blocked|depends?|dependent)\s+(?:for|on|by|upon)\s+${ROW_REFERENCE}\b`, "i"),
+  new RegExp(String.raw`(?<![\w/])${ROW_REFERENCE}(?:'s|\u2019s)\s+(?:merge|close|landing|outcome|reading|verdict|completion)\b`, "i"),
 ];
 
-const WITHIN = "(?:[^.]|\\.(?=\\d))*?";
-const ROW_QUOTED_ON = "(?:on|in|to)\\s+(?:the\\s+)?(?:row\\s+|issue\\s+)?(?:[\\w.-]+/[\\w.-]+)?#(\\d+)";
+const WITHIN = String.raw`(?:[^.]|\.(?=\d))*?`;
+const ROW_QUOTED_ON = String.raw`(?:on|in|to)\s+(?:the\s+)?(?:row\s+|issue\s+)?(?:[\w.-]+/[\w.-]+)?#(\d+)`;
 /**
  * Each pattern is narrow on purpose: a false positive files a row nobody can finish, and a false negative is caught by the reopen rule, which closes a build that has no live quote.
  * A bare `live` or `quoted` is not enough, and `live reading` alone is not a pattern, because a build row that describes its verify row would file one for the sentence.
  */
 const LIVE_CHECK: readonly RegExp[] = [
-  new RegExp(`\\bquot(?:e|es|ed|ing)\\b${WITHIN}\\b${ROW_QUOTED_ON}`, "i"),
-  new RegExp(`\\b(?:switch|flag|toggle|setting|gate)\\b${WITHIN}\\b(?:reads?|reported|shows?|showing|reading)\\s+(?:as\\s+)?(?:on|live|enabled)\\b`, "i"),
+  new RegExp(String.raw`\bquot(?:e|es|ed|ing)\b${WITHIN}\b${ROW_QUOTED_ON}`, "i"),
+  new RegExp(String.raw`\b(?:switch|flag|toggle|setting|gate)\b${WITHIN}\b(?:reads?|reported|shows?|showing|reading)\s+(?:as\s+)?(?:on|live|enabled)\b`, "i"),
   /\b(?:is|are|goes|went|is now|are now)\s+live\b/i,
   /\b(?:after|following|post)[- ](?:the\s+|this\s+)?(?:merge|deploy|deployment|release|rollout)\b/i,
   /\bpublished\s+(?:version|release|package|build)\b/i,
-  new RegExp(`\\b(?:version|release|package)\\b${WITHIN}\\b(?:is|are|was)\\s+(?:published|released|live)\\b`, "i"),
+  new RegExp(String.raw`\b(?:version|release|package)\b${WITHIN}\b(?:is|are|was)\s+(?:published|released|live)\b`, "i"),
   /\bin production\b/i,
 ];
 /** What an item QUOTES or names in code is a reference to a reading, not the ask: `a test whose Done-when reads "quoted on #4627"` is not itself a live check. */
-const QUOTED_SPAN = /"[^"]*"|\u201c[^\u201d]*\u201d|`[^`]*`/g;
+const QUOTED_SPAN = /"[^"]*"|\u{201C}[^\u{201D}]*\u{201D}|`[^`]*`/gu;
 
 const RAN = "(?:run|runs|ran|re-?runs?|execut(?:e|es|ed)|appl(?:y|ies|ied)|invok(?:e|es|ed))";
 const TOLD = "(?:told|tell|tells|notif(?:y|ies|ied)|inform(?:s|ed)?|messag(?:e|es|ed)|ping(?:s|ed)?|comment(?:s|ed)?|post(?:s|ed)?|report(?:s|ed)?|say|says|said|writ(?:e|es|ten)|wrote|noted?)";
 const LIVE_SYSTEM = "(?:host|box|machine|server|store|system|tracker|fleet|database)";
-const LIVE_PLACE = `(?:on|against|in)\\s+(?:the\\s+(?:agents?|production|live|real)\\s+${LIVE_SYSTEM}|the\\s+host|production)`;
-const SINCE_RELEASE = "(?:after|once|when|following)\\s+(?:the\\s+)?(?:release|(?:it\\s+is\\s+|it's\\s+|is\\s+)?(?:installed|released|deployed|published))";
-const IN_FORCE = "(?:is|are|has been|have been)\\s+(?:now\\s+)?(?:in force|in effect|live|installed|released|deployed|shipped|landed)";
+const LIVE_PLACE = String.raw`(?:on|against|in)\s+(?:the\s+(?:agents?|production|live|real)\s+${LIVE_SYSTEM}|the\s+host|production)`;
+const SINCE_RELEASE = String.raw`(?:after|once|when|following)\s+(?:the\s+)?(?:release|(?:it\s+is\s+|it's\s+|is\s+)?(?:installed|released|deployed|published))`;
+const IN_FORCE = String.raw`(?:is|are|has been|have been)\s+(?:now\s+)?(?:in force|in effect|live|installed|released|deployed|shipped|landed)`;
 const POST_MERGE_VERB = `(?:${RAN}|${TOLD})`;
 /**
  * A post-merge act is an act verb and a place or moment that exists only once the change is merged, in one sentence. It is refused where a reading is not: a reading is something the system says, and an act is something somebody does to the live system or tells another row.
  * The anchors stay narrow, because a false positive refuses a row someone can finish: `merged` alone is no anchor, a bare `run` is no act, and a bare mention of the merge commit is left out, since a test's description of code names one.
  */
 const POST_MERGE_ACT: readonly RegExp[] = [
-  new RegExp(`\\b${RAN}\\b${WITHIN}\\b${LIVE_PLACE}\\b`, "i"),
-  new RegExp(`\\b${LIVE_PLACE}\\b${WITHIN}\\b${RAN}\\b`, "i"),
+  new RegExp(String.raw`\b${RAN}\b${WITHIN}\b${LIVE_PLACE}\b`, "i"),
+  new RegExp(String.raw`\b${LIVE_PLACE}\b${WITHIN}\b${RAN}\b`, "i"),
   /\blive\s+(?:run|apply)\b/i,
-  new RegExp(`\\b${TOLD}\\b${WITHIN}\\bthat\\b${WITHIN}\\b${IN_FORCE}\\b`, "i"),
+  new RegExp(String.raw`\b${TOLD}\b${WITHIN}\bthat\b${WITHIN}\b${IN_FORCE}\b`, "i"),
   /\bwith\s+the\s+merge\s+commit\b/i,
-  new RegExp(`\\b${TOLD}\\b${WITHIN}\\b(?:naming|citing|quoting|giving)\\s+the\\s+merge\\s+commit\\b`, "i"),
-  new RegExp(`\\b${POST_MERGE_VERB}\\b${WITHIN}\\b${SINCE_RELEASE}\\b`, "i"),
-  new RegExp(`\\b${SINCE_RELEASE}\\b${WITHIN}\\b${POST_MERGE_VERB}\\b`, "i"),
+  new RegExp(String.raw`\b${TOLD}\b${WITHIN}\b(?:naming|citing|quoting|giving)\s+the\s+merge\s+commit\b`, "i"),
+  new RegExp(String.raw`\b${POST_MERGE_VERB}\b${WITHIN}\b${SINCE_RELEASE}\b`, "i"),
+  new RegExp(String.raw`\b${SINCE_RELEASE}\b${WITHIN}\b${POST_MERGE_VERB}\b`, "i"),
 ];
 
 /** An item that SAYS the act is another row's (`they are their own VERIFY row`, `is NOT this row's item`) describes a split already made and asks nothing of this row (measured: #476). Only that wording disowns an act: `on its row` or `to another row` names where the act is done, so it is not disowned. */
@@ -107,12 +101,13 @@ const VERIFIES_LINE = /^[ \t]*Verifies:[ \t]*(?:[\w.-]+\/[\w.-]+)?#\d+\b/m;
  * @param options.now the time the reading is taken, to tell a later date from an earlier one
  * @param options.self the number of the build row, whose own quotes are not live readings
  */
-export function liveCheckItems(body: string, { now = new Date(), self }: { now?: Date; self?: number; } = {}): LiveCheckItem[] {
-  return doneWhenItems(body).flatMap((text) => {
-    if (classify(text, now) !== null) return [];
-    const evidence = liveCheckEvidence(text, self);
-    return evidence === null ? [] : [{ text, kind: "live-check" as const, evidence, rows: [] }];
-  });
+export function liveCheckItems(body: string, { now = new Date(), self }: LiveCheckOptions = {}): LiveCheckItem[] {
+  const items: LiveCheckItem[] = [];
+  for (const text of doneWhenItems(body)) {
+    const evidence = classify(text, now) === null ? liveCheckEvidence(text, self) : null;
+    if (evidence !== null) items.push({ text, kind: "live-check", evidence, rows: [] });
+  }
+  return items;
 }
 
 /**
@@ -121,7 +116,7 @@ export function liveCheckItems(body: string, { now = new Date(), self }: { now?:
  * @param self the number of the build row, or undefined
  */
 function liveCheckEvidence(item: string, self: number | undefined): string | null {
-  const bare = item.replace(QUOTED_SPAN, " ");
+  const bare = item.replaceAll(QUOTED_SPAN, " ");
   for (const pattern of LIVE_CHECK) {
     const evidence = liveCheckPhrase(pattern, bare, self);
     if (evidence !== null) return evidence;
@@ -190,10 +185,14 @@ export function doneWhenItems(body: string | null | undefined): string[] {
 }
 
 function paragraphsOf(lines: string[]): string[][] {
-  const paragraphs: string[][] = [[]];
+  const paragraphs: string[][] = [];
+  let paragraph: string[] = [];
+  paragraphs.push(paragraph);
   for (const line of lines) {
-    if (line.trim() === "") paragraphs.push([]);
-    else paragraphs[paragraphs.length - 1].push(line);
+    if (line.trim() === "") {
+      paragraph = [];
+      paragraphs.push(paragraph);
+    } else paragraph.push(line);
   }
   return paragraphs;
 }
@@ -209,21 +208,23 @@ function paragraphItems(paragraph: string[]): string[] {
 
 function doneWhenSectionLines(body: string | null | undefined): string[] {
   const lines: string[] = [];
-  let inSection = false;
+  let isInSection = false;
   for (const line of unfencedLines(body)) {
-    if (DONE_WHEN_HEADING.test(line)) inSection = true;
-    else if (ANY_HEADING.test(line)) inSection = false;
-    else if (inSection) lines.push(line);
+    if (DONE_WHEN_HEADING.test(line)) isInSection = true;
+    else if (ANY_HEADING.test(line)) isInSection = false;
+    else if (isInSection) lines.push(line);
   }
   return lines;
 }
 
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a row with no body, which a default parameter does not take
 function unfencedLines(body: string | null | undefined): string[] {
   const lines: string[] = [];
-  let fenced = false;
-  for (const line of String(body ?? "").split(/\r\n|\r|\n/)) {
-    if (FENCE.test(line)) fenced = !fenced;
-    else if (!fenced) lines.push(line);
+  let isFenced = false;
+  const text = body || "";
+  for (const line of text.split(/\r\n|\r|\n/)) {
+    if (FENCE.test(line)) isFenced = !isFenced;
+    else if (!isFenced) lines.push(line);
   }
   return lines;
 }
@@ -236,7 +237,7 @@ function unfencedLines(body: string | null | undefined): string[] {
  * @param options.now the filing clock
  * @param options.declared the blocked-by edges and labels the filing was given
  */
-export function unsplitDoneWhenRefusal(body: string, options: { now?: Date; declared?: RowDeclarations; } = {}): string | null {
+export function unsplitDoneWhenRefusal(body: string, options: FilingOptions = {}): string | null {
   const items = unfinishableItems(body, options);
   if (items.length === 0) return null;
   const lines = items.map((item, i) => `  ${i + 1}. [${item.kind}: \`${item.evidence}\`] "${item.text}"\n`
@@ -276,12 +277,19 @@ function notBeforeLine(evidence: string): string {
  * @param options.now the filing clock
  * @param options.declared the blocked-by edges and labels the filing was given
  */
-export function unfinishableItems(body: string, { now = new Date(), declared = {} }: { now?: Date; declared?: RowDeclarations; } = {}): UnfinishableItem[] {
-  return doneWhenItems(body).flatMap((text) => {
-    const act = postMergeActEvidence(text);
-    const found = classify(text, now) ?? (act === null ? null : { kind: "post-merge-act" as const, evidence: act, rows: [] });
-    return found && !alreadyData(found, { body, declared }) ? [{ text, ...found }] : [];
-  });
+export function unfinishableItems(body: string, { now = new Date(), declared = {} }: FilingOptions = {}): UnfinishableItem[] {
+  const items: UnfinishableItem[] = [];
+  for (const text of doneWhenItems(body)) {
+    const item = unfinishableItem(text, body, { now, declared });
+    if (item) items.push(item);
+  }
+  return items;
+}
+
+function unfinishableItem(text: string, body: string, options: Required<FilingOptions>): UnfinishableItem | null {
+  const act = postMergeActEvidence(text);
+  const found = classify(text, options.now) ?? (act === null ? null : { kind: "post-merge-act" as const, evidence: act, rows: [] });
+  return found && !isAlreadyData(found, { body, declared: options.declared }) ? { text, ...found } : null;
 }
 
 /**
@@ -289,7 +297,7 @@ export function unfinishableItems(body: string, { now = new Date(), declared = {
  * @param item the Done-when item
  */
 function postMergeActEvidence(item: string): string | null {
-  const bare = item.replace(QUOTED_SPAN, " ");
+  const bare = item.replaceAll(QUOTED_SPAN, " ");
   return DISOWNED.test(bare) ? null : firstMatch(POST_MERGE_ACT, bare)?.[0] ?? null;
 }
 
@@ -301,7 +309,7 @@ function postMergeActEvidence(item: string): string | null {
  * @param options.body the row's body
  * @param options.declared the blocked-by edges and labels the filing was given
  */
-function alreadyData(found: Omit<UnfinishableItem, "text">, { body, declared }: { body: string; declared: RowDeclarations; }): boolean {
+function isAlreadyData(found: Omit<UnfinishableItem, "text">, { body, declared }: AlreadyDataInput): boolean {
   const readable = parseWaits(body).filter((wait) => wait.state !== "unreadable");
   if (found.kind === "future-time") return notBeforeDate(body) !== null || readable.length > 0;
   if (found.kind === "seat-act") {
@@ -310,6 +318,6 @@ function alreadyData(found: Omit<UnfinishableItem, "text">, { body, declared }: 
   }
   if (found.kind === "post-merge-act") return (declared.blockedBy ?? []).length > 0 || namedDoneWhens(body).length > 0 || readable.length > 0 || VERIFIES_LINE.test(body);
   const edges = new Set([...(declared.blockedBy ?? []), ...namedDoneWhens(body).map((named) => named.row)]);
-  const waited = readable.flatMap((wait) => [...wait.text.matchAll(/#(\d+)/g)].map((m) => Number(m[1])));
-  return found.rows.every((row) => edges.has(row) || waited.includes(row));
+  const waited = new Set(readable.flatMap((wait) => wait.text.matchAll(/#(\d+)/g).map((m) => Number(m[1])).toArray()));
+  return found.rows.every((row) => edges.has(row) || waited.has(row));
 }

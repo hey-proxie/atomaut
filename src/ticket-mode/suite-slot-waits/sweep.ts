@@ -7,7 +7,8 @@
  * The waiters are read from the `waiting-<pid>` records the waiting runs keep in the slot directory (`suite-slot-record.ts`); the holders from the locked slots and what the holder recorded in its lock file. A slot counts as held only
  * while the kernel's lock is held, so a record of a holder that has gone is no holder. The `long-wait` item of a declared `until` (`mcp/attention/long-wait.ts`) stays as it is.
  */
-import { holdersIn, waitersIn, type Holder, type Waiting } from "../../suite-slots/suite-slot-record.ts";
+import { holdersIn, waitersIn } from "../../suite-slots/suite-slot-record.ts";
+import type { Holder, Waiting } from "../../suite-slots/suite-slot-record.types.ts";
 import { SLOT_COUNT, slotDirectory } from "../../suite-slots/suite-slots.ts";
 import { waitsOnPerson } from "../board-view/person-wait.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";

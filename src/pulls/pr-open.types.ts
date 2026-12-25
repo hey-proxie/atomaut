@@ -28,7 +28,7 @@ export type MainSeams = {
           rowLabels?: (number: number, repository: string) => string[]; labelExists?: (name: string, repository?: string) => boolean;
           claimedRows?: (prRepository: string) => ClaimedRow[] | ClaimedRows | null;
           code?: readonly { key: string; repo: string; }[]; login?: () => string; lanes?: { lanes: import("../ownership/lane-ownership.ts").Lane[]; } | null;
-          verifyStamp?: (body: string) => import("../specs/verify-stamp.ts").VerifyReading; write?: (path: string, text: string) => void;
+          verifyStamp?: (body: string) => import("../specs/verify-stamp.types.ts").VerifyReading; write?: (path: string, text: string) => void;
           readFile?: (path: string) => string; branchHead?: (repository: string, branch: string) => string | null;
           openPulls?: (repository: string) => OpenPull[] | null;
           ticket?: TicketContext;
