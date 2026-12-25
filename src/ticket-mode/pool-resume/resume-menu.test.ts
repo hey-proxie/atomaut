@@ -7,11 +7,13 @@ import { join } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
 import { herdrName } from "../pool/pool.ts";
 import { logOf } from "../queue/run-log.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
 import { RESUME_PROMPT } from "./pool-resume.ts";
+import { answerResumeMenu } from "./resume-menu.ts";
 import { createdWith, liveRuns, MIN, PANES, T0 } from "./pool-resume-fixture.ts";
 
 const KEY = "NBF-1";
@@ -131,6 +133,14 @@ test("HEY-398: a pane that cannot be read keeps the run in the lane", async () =
   const workspaces = createdWith(run.herdr.calls).length;
   await run.advance(30_000);
   assert.deepEqual([run.entry(KEY).waiting, createdWith(run.herdr.calls).length], [true, workspaces]);
+});
+
+test("HEY-398: a second look that finds the menu while the board is pressing it does not put the run in the lane", async () => {
+  const run = await liveRuns([KEY]);
+  run.herdr.screens.set(PANES[KEY], MENU);
+  const ctx = newPoolContext(run.store, run.deps({}));
+  const both = await Promise.all([answerResumeMenu(ctx, run.entry(KEY)), answerResumeMenu(ctx, run.entry(KEY))]);
+  assert.deepEqual([both, keysSent(run)], [["pressed", "pressed"], [["enter"]]]);
 });
 
 test("HEY-398: the lane empties once the menu is answered in the terminal", async () => {

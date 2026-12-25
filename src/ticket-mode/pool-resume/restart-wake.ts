@@ -23,7 +23,8 @@ export const wakeOf = (entry: Entry, owed: OwedRun | undefined): Ended | undefin
 /** Whether the run of `entry` waits on a command of its own terminal, noted before the restart `owed` was read for, which therefore ended with it. PURE. */
 function waitEnded(entry: Entry, owed: OwedRun): boolean {
   const note = entry.working;
-  if (note === undefined || note.waits !== undefined || note.at >= owed.at || goneBefore(note, owed.at)) return false;
+  if (note === undefined || note.waits !== undefined) return false;
+  if (note.at >= owed.at || goneBefore(note, owed.at)) return false;
   return note.waitingOn !== undefined || note.waiting === true;
 }
 

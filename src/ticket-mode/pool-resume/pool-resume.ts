@@ -11,7 +11,7 @@
  * A run whose workspace is gone is not here: `reconcile` (pool-readopt.ts) queues it again, first, with a line in its brief.
  *
  * WHAT A BOOT OR A HERDR RESTART OWES OUTLIVES THE INSTANCE (HEY-357). `restarts.json` lists the runs still to be resumed ({@link owedAfter}) until each is dealt with, and a later pass, a new instance's included,
- * judges each by the restart that owes it, not by its own start. After a boot a run's own background shells are gone, so only a declared wait on something outside the host keeps it waiting.
+ * judges each by the restart that owes it, not by its own start. After a boot or a herdr restart a run's own background shells are gone, so only a declared wait on something outside the host keeps it waiting, and a run whose shell ended so is told (HEY-398, restart-wake.ts).
  * The look at the reviewers such a restart took is owed the same way, until it ends (HEY-382).
  *
  * A PANE THAT LOST THE RUN'S ENVIRONMENT IS STARTED AGAIN BEFORE IT IS PROMPTED (A11-279). herdr restores a pane's directory and session, not the `--env` the board gave `workspace create`, and a prompt cannot give a running Claude its
@@ -57,8 +57,6 @@ export { reseatMoved } from "./moved-workspaces.ts";
 
 /** What the pane of an interrupted Claude Code session shows: `Interrupted · What should Claude do instead?`. */
 const INTERRUPTED = "Interrupted";
-
-
 
 /**
  * Record the board's resume of a run on every ticket of it, as `note`, and its idle clock as it was. PURE.

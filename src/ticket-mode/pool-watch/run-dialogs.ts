@@ -28,12 +28,17 @@ export async function answerRunDialogs(ctx: PoolContext, run: RunWatch, seen: st
   const { read, shown } = await dialogPane(ctx, run, { seen, sitting });
   if (shown?.kind === "resume-menu" && run.entry.talk !== true) return onMenu(ctx, run, { read, prompt: shown });
   if (read?.read === "shown") noResumeMenu(ctx, run.name);
-  else if (!sitting && read !== null && run.entry.waiting === true) return null;
-  const prompt = sitting ? shown : null;
+  if (!sitting && unreadInLane(run, read)) return null;
+  return leftForPerson(ctx, run, sitting ? { read, prompt: shown } : { read: null, prompt: null });
+}
+
+/** The dialog in `dialogs` of `run` in the pool `ctx` that is no start dialog and no resume menu: a safety prompt is declined, and what a person is to see is answered, or null when the watch ends here. */
+async function leftForPerson(ctx: PoolContext, run: RunWatch, dialogs: RunDialogs): Promise<RunDialogs | null> {
+  const { prompt } = dialogs;
   if (prompt !== null && await declineOnce(ctx, run, prompt)) { dialogGone(ctx, run.entry); return null; }
   const onDialog = run.quick ? heldForPass : restartOnDialog;
   if (!stillRunning(ctx, run.entry.ticket.key) || onDialog(ctx, run.entry, prompt)) return null;
-  return { read: sitting ? read : null, prompt };
+  return dialogs;
 }
 
 /** The pane of `run` in the pool `ctx` as `how` it was seen, read when it may sit on a dialog or is watched for the resume menu: the read, and the dialog in it. */
@@ -42,6 +47,9 @@ async function dialogPane(ctx: PoolContext, run: RunWatch, how: Readonly<{ seen:
   const read = how.sitting || watched ? await readPane(ctx, runPlace(ctx, run.entry)) : null;
   return { read, shown: read?.read === "shown" ? read.prompt : null };
 }
+
+/** Whether the pane of `run`, which waits for a person, could not be `read`: nothing says its menu is gone, so the pass leaves it as it is. */
+const unreadInLane = (run: RunWatch, read: PaneRead | null): boolean => read?.read === "failed" && run.entry.waiting === true;
 
 /** A `run` of the pool `ctx` whose pane shows the resume menu, as `dialogs` read it: answered, so the watch ends here for this pass, or left for a person with what was read. */
 async function onMenu(ctx: PoolContext, run: RunWatch, dialogs: RunDialogs): Promise<RunDialogs | null> {

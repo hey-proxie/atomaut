@@ -109,7 +109,7 @@ export function runStall(entry: Entry, reads: StallReads): RunReading {
 
 /**
  * The last event of `entry` at the time `reads` names, or null when it cannot be said because a pull request of it could not be read. It is the newest of: the last entry of the run's log (`logOf`); when it was queued, started, last
- * wrote a `working` note and was last sent the board's resume prompt; for a running run its pane (busy now, unless the pool has marked it idle at `idleSince`, which is when it last worked); and the last event of each of its open pull
+ * wrote a `working` note and was last sent the board's resume prompt; for a running run its pane ({@link paneStamp}); and the last event of each of its open pull
  * requests. PURE.
  * @param entry the run
  * @param reads the queue, the pull requests' last events and the time now
@@ -170,7 +170,7 @@ const timeOf = (value: unknown): number | null => {
 const newest = (events: readonly LastEvent[]): LastEvent | null => events.reduce<LastEvent | null>((last, event) => (last === null || event.at > last.at ? event : last), null);
 
 /**
- * Whether the board itself will act on a run before it is stalled: a run with a declared wait whose `until` is still ahead, which the board wakes at `until`, or a queued run that waits its turn: held by a ticket or by files
+ * Whether the board itself will act on a run before it is stalled: a run on a wait still ahead ({@link isOnWait}), which the board wakes when it ends, or a queued run that waits its turn: held by a ticket or by files
  * (`isHeldByWait`), one that waits to fit the host (HEY-143), one whose repository the board holds (HEY-188: the `repo-held` item is its cause), or while the board holds them all on purpose (`isHeldOnPurpose`). What holds a queued run is a target of its own (a run on the queue gets its own stall, a crashed one its crashed item, a ticket off the board is not
  * the board's to time), so the waiting run is never listed beside it, whatever its holder is doing. PURE.
  * @param entry the run
