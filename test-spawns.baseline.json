@@ -116,7 +116,7 @@
     "src/packaging/shadow-window-arm.test.ts",
     "src/packaging/standalone-candidate.test.ts",
     "src/packaging/standalone-roots.test.ts",
-    "src/packaging/state-dir-spelled.test.ts",
+    "src/packaging/state-directory-spelled.test.ts",
     "src/packaging/suite-slot-refused.test.ts",
     "src/packaging/suite-slot-waiting.test.ts",
     "src/packaging/survey-helper.test.ts",
