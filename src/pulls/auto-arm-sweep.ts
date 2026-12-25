@@ -46,7 +46,7 @@ export const MERGED_MEANWHILE_WAIT_MS = 2_000;
 export const CONFIRM_ARMED_READS = 4;
 export const CONFIRM_ARMED_WAIT_MS = 2_000;
 
-/** The variable `waitBetweenReads` honours; only the tests that spawn the sweep set it. */
+/** The variable `waitBetweenReads` honours; only the tests that run the whole sweep set it. */
 export const SWEEP_WAIT_ENV = "ATOMAUT_SWEEP_WAIT_MS";
 
 /**
@@ -254,44 +254,51 @@ function readOutsideArmListsOrThrow({ repo, prs, run }: { repo: string; prs: Out
  */
 function main() {
   refuseUnknownFlags(["--outside-switches="], { entry: import.meta.url, command: "node packages/agent-org/src/pulls/auto-arm-sweep.ts" });
-
-  const repo = repoOrExit();
-  const switchesPath = flagValue(process.argv, "outside-switches");
-  const outside = switchesPath !== undefined;
-  exitIfOutsideSwitchOff(repo, switchesPath);
-
-  const candidates = candidatesOrExit(repo);
-  exitIfNothingToArm(candidates);
-  console.log(`SWEEP: ${candidates.length} unarmed: ${candidates.join(" ")}`);
-  exitAfterSweep(sweepEachCandidate({ repo, outside, candidates }));
+  process.exit(runSweep());
 }
 
-function repoOrExit(): string {
+/**
+ * One whole sweep of the repository `GITHUB_REPOSITORY` names, and the exit status it ends with (see {@link EXIT}). It does not end the process, so a test can call it.
+ * @param argv the program's arguments, `--outside-switches=` among them
+ */
+export function runSweep(argv: string[] = process.argv): number {
   const repo = process.env.GITHUB_REPOSITORY;
-  if (repo) return repo;
-  console.error("CANNOT ASK: GITHUB_REPOSITORY is unset, so there is no repo to sweep.");
-  process.exit(EXIT.CANNOT_ASK);
+  if (!repo) return cannotAsk("CANNOT ASK: GITHUB_REPOSITORY is unset, so there is no repo to sweep.");
+  const switchesPath = flagValue(argv, "outside-switches");
+  if (isOutsideSwitchOff(repo, switchesPath)) return EXIT.DRAINED;
+  const candidates = readCandidates(repo);
+  if (candidates === null) return EXIT.CANNOT_ASK;
+  return sweepCandidates({ repo, outside: switchesPath !== undefined, candidates });
 }
 
-function exitIfOutsideSwitchOff(repo: string, switchesPath: string | undefined): void {
-  if (switchesPath === undefined || outsideArmOn(switchesPath)) return;
+function cannotAsk(line: string): number {
+  console.error(line);
+  return EXIT.CANNOT_ASK;
+}
+
+function isOutsideSwitchOff(repo: string, switchesPath: string | undefined): boolean {
+  if (switchesPath === undefined || outsideArmOn(switchesPath)) return false;
   console.log(`SWEEP: outside.arm is off for ${repo} (${switchesPath}), so the outside home does nothing. The project's own sweep is unaffected.`);
-  process.exit(EXIT.DRAINED);
+  return true;
 }
 
-function candidatesOrExit(repo: string): string[] {
+/** The unarmed pull requests of `repo`, or `null` when they could not be listed, which is said. */
+function readCandidates(repo: string): string[] | null {
   try {
     return unarmedCandidates(readOpenPullRequests(repo));
   } catch (cause) {
     console.error(`CANNOT ASK: listing open PRs failed -- ${cause instanceof Error ? cause.message : cause}`);
-    process.exit(EXIT.CANNOT_ASK);
+    return null;
   }
 }
 
-function exitIfNothingToArm(candidates: string[]): void {
-  if (candidates.length > 0) return;
-  console.log("SWEEP: every open non-draft PR against main is already armed.");
-  process.exit(EXIT.DRAINED);
+function sweepCandidates({ repo, outside, candidates }: { repo: string; outside: boolean; candidates: string[]; }): number {
+  if (candidates.length === 0) {
+    console.log("SWEEP: every open non-draft PR against main is already armed.");
+    return EXIT.DRAINED;
+  }
+  console.log(`SWEEP: ${candidates.length} unarmed: ${candidates.join(" ")}`);
+  return exitStatusAfter(sweepEachCandidate({ repo, outside, candidates }));
 }
 
 function sweepEachCandidate({ repo, outside, candidates }: { repo: string; outside: boolean; candidates: string[]; }): string[] {
@@ -302,12 +309,10 @@ function sweepEachCandidate({ repo, outside, candidates }: { repo: string; outsi
   return failed;
 }
 
-function exitAfterSweep(failed: string[]): void {
-  if (failed.length > 0) {
-    console.error(`SWEEP: could not arm ${failed.length}: ${failed.join(" ")}`);
-    process.exit(EXIT.COULD_NOT_ARM);
-  }
-  process.exit(EXIT.DRAINED);
+function exitStatusAfter(failed: string[]): number {
+  if (failed.length === 0) return EXIT.DRAINED;
+  console.error(`SWEEP: could not arm ${failed.length}: ${failed.join(" ")}`);
+  return EXIT.COULD_NOT_ARM;
 }
 
 /**
@@ -390,7 +395,7 @@ export function confirmArmed(number: string, repo: string, { read = readArmed, s
 }
 
 /**
- * The wait a test may shorten, and nothing else may. The three process-form tests spawn the whole sweep against a fake `gh` that never changes its answer, so no injected `sleep` reaches them, and each read would otherwise exhaust its retries in real time; they set this variable to `0` in the spawned sweep's environment. Production leaves it unset, and no unit file, workflow or script sets it (`sweep-wait-override.test.ts` reads them), so an unset or unreadable value is the real wait. A value that is not a whole number of milliseconds is ignored rather than guessed at, because a typo must not turn the race window into zero.
+ * The wait a test may shorten, and nothing else may. The tests of the whole sweep run it against a fake `gh` that never changes its answer, so no injected `sleep` reaches them, and each read would otherwise exhaust its retries in real time; they set this variable to `0` for the sweep they run. Production leaves it unset, and no shipped unit, workflow or script sets it (`sweep-wait-override.test.ts` reads them), so an unset or unreadable value is the real wait. A value that is not a whole number of milliseconds is ignored rather than guessed at, because a typo must not turn the race window into zero.
  * @param realMs the real wait, in milliseconds, used unless the variable is a whole number
  * @param env the environment the variable is read from
  */
