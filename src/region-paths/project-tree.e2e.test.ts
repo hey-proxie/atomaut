@@ -46,6 +46,19 @@ const CASES = [
     want: { files: [] as string[], source: null as string | null, dirs: ["docs", "src"] } },
 ];
 
+test("real git answers the two listings as the cases say", () => {
+  for (const one of CASES) assertCase(realRepository(one.tree.committed ? "committed" : "unborn", one.tree), one, one.tree.committed ? "HEAD" : null);
+});
+
+/**
+ * Stands the case's tree in and holds it to the same answer.
+ * @param one the case
+ */
+function assertInMemory(one: (typeof CASES)[number]): void {
+  standInProjectTree(one.tree);
+  assertCase(join(SCRATCH, `memory-${one.tree.committed}`), one, one.tree.committed ? "HEAD" : null);
+}
+
 /**
  * Holds one case to what the readers say at `checkout`; only the real repository has a ref to name, so the source is judged apart.
  * @param checkout the repository asked about
@@ -58,19 +71,6 @@ function assertCase(checkout: string, { name, want }: (typeof CASES)[number], so
   const got = answers(checkout);
   assert.deepEqual({ ...got, source: null }, want, name);
   assert.equal(got.source, source, name);
-}
-
-test("real git answers the two listings as the cases say", () => {
-  for (const one of CASES) assertCase(realRepository(one.tree.committed ? "committed" : "unborn", one.tree), one, one.tree.committed ? "HEAD" : null);
-});
-
-/**
- * Stands the case's tree in and holds it to the same answer.
- * @param one the case
- */
-function assertInMemory(one: (typeof CASES)[number]): void {
-  standInProjectTree(one.tree);
-  assertCase(join(SCRATCH, `memory-${one.tree.committed}`), one, one.tree.committed ? "HEAD" : null);
 }
 
 test("the in-memory tree answers the same cases", () => {
