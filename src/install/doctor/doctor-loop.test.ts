@@ -65,6 +65,28 @@ test("HEY-42: a forced re-check, timed apart, is still counted with the route it
   assert.equal(found?.at, NOW - 30 * MINUTE);
 });
 
+/** A minute that ended `ago` minutes ago, with one search: `own` ms of it the board's and `waited` ms a wait on Linear. */
+const search = (ago: number, own: number, waited: number): LoopMinute => minute(ago, { reads: { "/api/search": [own + waited] }, own: { "/api/search": [own] }, trackerWaits: { "/api/search": [waited] } });
+
+test("HEY-402: the page reads row judges the board's own time, and gives the wait on Linear apart", () => {
+  assert.deepEqual(row("page reads", search(1, 10, 4225)),
+    { name: "page reads", ok: true, fix: null, detail: "slowest /api/search p99 10 ms, 1 read in the last hour; Linear was slow: /api/search waited p99 4225 ms" });
+});
+
+test("HEY-402: a wait under 1000 ms is said plainly, and 1000 ms is slow", () => {
+  assert.match(row("page reads", search(1, 10, 999.9))?.detail ?? "", /; waited on Linear apart from that: \/api\/search p99 999\.9 ms$/);
+  assert.match(row("page reads", search(1, 10, 1000))?.detail ?? "", /; Linear was slow: \/api\/search waited p99 1000 ms$/);
+});
+
+test("HEY-402: a minute written before the split is judged by its whole durations", () => {
+  assert.equal(row("page reads", minute(1, { reads: { "/api/search": [4235] } }))?.ok, false);
+});
+
+test("HEY-402: a failing row's time is the minute whose own time was slow, not one that only waited", () => {
+  const found = row("page reads", search(30, 300, 0), search(1, 10, 4225));
+  assert.deepEqual([found?.ok, found?.at], [false, NOW - 30 * MINUTE]);
+});
+
 test("only the last hour counts", () => {
   const found = rowsOf(minute(60, { p99Ms: 500, reads: { "/api/config": [900] } }), minute(59, { p99Ms: 8, reads: { "/api/config": [3] } }));
   assert.deepEqual(found.map(({ name, ok }) => [name, ok]), [["event loop", true], ["page reads", true]]);

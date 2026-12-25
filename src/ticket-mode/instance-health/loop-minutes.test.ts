@@ -12,6 +12,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { captureHost } from "../ui-server/capture.ts";
 import { createLoopRecorder, loopMinutesPath, parseMinutes, READS_A_ROUTE, TRIM_ABOVE_LINES, TRIM_TO_LINES, type LoopRecorder } from "./loop-minutes.ts";
 import { serveRequests, type BoardPort } from "../request-thread.ts";
+import { outsideClient } from "../outside-calls/outside-client.ts";
 import { claimantOf, parseTicketSettings } from "../settings/settings.ts";
 import { REQUEST_THREAD, type RequestThreadData, type ToRequests } from "../thread-messages.ts";
 
@@ -50,8 +51,8 @@ test("a minute holds its own reads, to 0.1 ms, and the runs live as it ends", as
   await recorder.minute({ at: START, p99Ms: 3.2 });
   live = 0;
   await recorder.minute({ at: START + MINUTE, p99Ms: 0 });
-  assert.deepEqual(read(path), [{ at: START, p99Ms: 3.2, live: 2, reads: { "/api/config": [12.3] }, boardHourP99Ms: null, forwarded: {} },
-    { at: START + MINUTE, p99Ms: 0, live: 0, reads: {}, boardHourP99Ms: null, forwarded: {} }]);
+  assert.deepEqual(read(path), [{ at: START, p99Ms: 3.2, live: 2, reads: { "/api/config": [12.3] }, own: { "/api/config": [12.3] }, trackerWaits: {}, boardHourP99Ms: null, forwarded: {} },
+    { at: START + MINUTE, p99Ms: 0, live: 0, reads: {}, own: {}, trackerWaits: {}, boardHourP99Ms: null, forwarded: {} }]);
 });
 
 test("HEY-42: a minute holds the board's hour figure and the forwarded reads, apart from the reads the doctor judges", async () => {
@@ -59,7 +60,7 @@ test("HEY-42: a minute holds the board's hour figure and the forwarded reads, ap
   const recorder = createLoopRecorder({ path, live: () => 1, boardHourP99Ms: () => 62 });
   recorder.forwarded("/api/lessons", 500);
   await recorder.minute({ at: START, p99Ms: 1 });
-  assert.deepEqual(read(path), [{ at: START, p99Ms: 1, live: 1, reads: {}, boardHourP99Ms: 62, forwarded: { "/api/lessons": [500] } }]);
+  assert.deepEqual(read(path), [{ at: START, p99Ms: 1, live: 1, reads: {}, own: {}, trackerWaits: {}, boardHourP99Ms: 62, forwarded: { "/api/lessons": [500] } }]);
   assert.equal(loopRows(readFileSync(path, "utf8"), START, path)[1].name, "live-run hour", "the doctor sees no page read");
 });
 
@@ -68,6 +69,42 @@ test("HEY-42: a line written before the two fields still reads, and one whose fi
   const lines = [old, { ...old, boardHourP99Ms: "62" }, { ...old, forwarded: { "/api/lessons": 5 } }].map((line) => JSON.stringify(line)).join("\n");
   assert.deepEqual(parseMinutes(lines), [old]);
 });
+
+test("HEY-402: a minute holds each read's own time and each wait on the tracker above zero, by path", async () => {
+  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const recorder = createLoopRecorder({ path, live: () => 1 });
+  recorder.read("/api/search", 4235, 10);
+  recorder.read("/api/config", 4);
+  await recorder.minute({ at: START, p99Ms: 1 });
+  const [{ reads, own, trackerWaits }] = read(path);
+  assert.deepEqual([reads, own, trackerWaits], [{ "/api/search": [4235], "/api/config": [4] }, { "/api/search": [10], "/api/config": [4] }, { "/api/search": [4225] }]);
+});
+
+test("HEY-402: a line written before the split still reads, and one whose own time or waits are not durations by path does not", () => {
+  const old = { at: START, p99Ms: 1, live: 1, reads: {} };
+  const lines = [old, { ...old, own: { "/api/config": 5 } }, { ...old, trackerWaits: "slow" }].map((line) => JSON.stringify(line)).join("\n");
+  assert.deepEqual(parseMinutes(lines), [old]);
+});
+
+test("HEY-402: the request thread records a read's wait on Linear apart from the board's own time", async () => {
+  const slowLinear = { read: async () => outsideClient.call("linear", () => sleep(300)) as never };
+  const thread = await startedThread(null, slowLinear);
+  try {
+    await assertRecordsTheWaitApart(thread);
+  } finally {
+    thread.stop();
+  }
+});
+
+/** Reads the plugins on `port`, ends the minute with `endMinute` and asserts the file at `path` holds that read's wait on Linear apart from the board's time. */
+async function assertRecordsTheWaitApart({ port, path, endMinute }: Awaited<ReturnType<typeof startedThread>>): Promise<void> {
+  await statusOf(port, "/api/plugins");
+  endMinute();
+  await written(path);
+  const [{ reads, own, trackerWaits }] = read(path);
+  const [ms, ownMs, waitedMs] = [reads, own, trackerWaits].map((each) => each?.["/api/plugins"]?.[0] ?? 0);
+  assert.ok(waitedMs > 100 && ownMs < ms, `took ${ms} ms, own ${ownMs} ms, waited ${waitedMs} ms`);
+}
 
 test(`a minute keeps at most ${READS_A_ROUTE} durations of a route, the longest`, async () => {
   const path = loopMinutesPath(tmpDir("loop-minutes-"));
@@ -180,6 +217,7 @@ async function assertRecordsItsOwnReads({ port, path, endMinute }: Awaited<Retur
   assert.deepEqual(Object.entries(minute.forwarded ?? {}).map(([route, durations]) => [route, durations.length]), [["/api/session-asks", 1]], "HEY-42: a forwarded read is kept apart, and a write is not a read");
   assert.equal(minute.boardHourP99Ms, null, "the board thread has sent no figures");
   assert.ok(minute.reads["/api/config"].every((ms) => ms >= 0 && ms < 10_000));
+  assert.equal(minute.own?.["/api/config"].length, minute.reads["/api/config"].length, "HEY-402: an own time for each read");
   assert.ok(minute.p99Ms >= 0 && minute.at >= startedAt - MINUTE);
 }
 
@@ -193,15 +231,15 @@ async function written(path: string): Promise<void> {
 }
 
 /**
- * A started request thread on a free port whose board thread sent `figures`, its minutes ended by hand. Its Plugins section is a stand-in's: the plugins'
+ * A started request thread on a free port whose board thread sent `figures`, whose Plugins section is `plugins`, its minutes ended by hand. Its Plugins section is a stand-in's: the plugins'
  * own checks run programs, and more of them the longer the server lives.
  */
-async function startedThread(figures: unknown = null) {
+async function startedThread(figures: unknown = null, plugins = { read: async () => ({}) as never }) {
   const port = await freePort();
   const data = requestData(port, figures);
   const board = standInBoard();
   const minutes: (() => void)[] = [];
-  const server = await serveRequests(data, board.port, { every: (run) => { minutes.push(run); return () => undefined; }, plugins: { read: async () => ({}) as never } });
+  const server = await serveRequests(data, board.port, { every: (run) => { minutes.push(run); return () => undefined; }, plugins });
   await board.listening;
   const stop = () => {
     server.closeAllConnections();

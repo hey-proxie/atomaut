@@ -3,6 +3,7 @@
  */
 import type { Assignee, People, TicketSource } from "../ticket-source/source.ts";
 import type { TicketSettings } from "../settings/settings.ts";
+import { joinedReading } from "../outside-calls/tracker-wait.ts";
 
 /** How long a reading of who holds the open tickets stands. */
 const PEOPLE_FRESH_MS = 300_000;
@@ -36,6 +37,7 @@ function whoAmIReads(source: TicketSource): Pick<TrackerReads, "whoAmI"> {
 
 /**
  * Who holds the open tickets, read from `source`'s `people` once in a while: it takes about 12 s on a workspace of 7,000 tickets. Asked again after PEOPLE_FRESH_MS, and never twice at once.
+ * A caller that joins a reading under way waits on the tracker too, though the call was made for the first (HEY-402).
  */
 function peopleReadsOf(source: TicketSource): Pick<TrackerReads, "whoHolds"> {
   let people: { at: number; value: People } | null = null;
@@ -43,7 +45,8 @@ function peopleReadsOf(source: TicketSource): Pick<TrackerReads, "whoHolds"> {
   return {
     async whoHolds() {
       if (people !== null && Date.now() - people.at < PEOPLE_FRESH_MS) return people.value;
-      peopleReading ??= source.people!().then((value) => { people = { at: Date.now(), value }; return value; }).finally(() => { peopleReading = null; });
+      if (peopleReading !== null) return joinedReading(peopleReading);
+      peopleReading = source.people!().then((value) => { people = { at: Date.now(), value }; return value; }).finally(() => { peopleReading = null; });
       return peopleReading;
     },
   };

@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import { watchCall, type WatchedCall } from "../accepted-writes/scope.ts";
 import { boardWrites, type PersonWrites } from "./person-writes.ts";
 import { callOutcomes, type CallLedger, type CallService } from "./call-outcomes.ts";
+import { trackerCall } from "./tracker-wait.ts";
 
 /**
  * What a failure is, as far as trying again goes. `network`: the service was not reached or did not answer (a reset, a refused connection, a DNS failure, `fetch failed`, an undici socket error, a timeout).
@@ -268,10 +269,12 @@ type AttemptState<T> = Readonly<{
 
 async function callService<T>(env: CallEnv, request: Readonly<{ service: OutsideService; attempt: (signal: AbortSignal) => Promise<T>; options: CallOptions<T> }>): Promise<T> {
   const watch = watchCall(request.service);
+  const answered = request.service === "linear" ? trackerCall() : undefined;
   try {
     return await attemptedUntilSettled({ env, watch, service: request.service }, request.attempt, request.options);
   } finally {
     watch.ended();
+    answered?.();
   }
 }
 
