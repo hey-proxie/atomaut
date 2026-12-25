@@ -1,7 +1,7 @@
 // @ts-check
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { heldDecisionsOf } from "./held-decisions.ts";
 import { isCapPlanner } from "./queue-cap.ts";
 import { withDecisionsRound } from "./queue-decisions-place.ts";

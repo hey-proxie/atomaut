@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_KEYWORDS } from "./ticket-source/source.ts";
-import { declarationOf, pullsNamedIn, saysCompletesOnMerge } from "./ticket-source/ticket-references.ts";
+import { declarationOf, pullsNamedIn, doesSayCompletesOnMerge } from "./ticket-source/ticket-references.ts";
 import { declarationsDue, declare, mergedPullSet, recordDeclared, runPullUrls } from "./queue/queue-declarations.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 
@@ -90,8 +90,8 @@ test("A11-394: `saysCompletesOnMerge` reads a clause of the line that says the t
   const says = ["the ticket completes when both have merged", "The ticket is done once all of them are merged", "**The ticket completes when all of them have merged**; the rest is the After-merge line",
     "one of two. The ticket closes when a11ign/lab#150 has merged", `the ticket is complete once ${LAB} has merged`, `${LAB}, the ticket is complete once ${CONTROL} has merged`];
   const not = ["the ticket completes when step 3 has merged", "the ticket completes later", "the docs remain", "none of it has merged", "the ticket completes when the docs are written", "", "this has merged, and the ticket remains open"];
-  assert.deepEqual(says.map(saysCompletesOnMerge), says.map(() => true));
-  assert.deepEqual(not.map(saysCompletesOnMerge), not.map(() => false));
+  assert.deepEqual(says.map(doesSayCompletesOnMerge), says.map(() => true));
+  assert.deepEqual(not.map(doesSayCompletesOnMerge), not.map(() => false));
 });
 
 test("A11-394: `pullsNamedIn` finds a web address, an `<owner>/<repo>#<n>` and a bare `#<n>`", () => {

@@ -10,7 +10,7 @@ import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
 import { finishCrashed, retryClosedRun } from "../pool-resume/pool-crash-retry.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { herdrName } from "../pool/pool.ts";
-import { writerDir } from "../ticket-source/ticket-paths.ts";
+import { writerDirectory } from "../ticket-source/ticket-paths.ts";
 import { publishDir } from "../pool/pool-paths.ts";
 import { emptyQueue, queueWriter, writerOf, writerToStart } from "../queue-store/queue.ts";
 import { find, replace, type PublishRun, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
@@ -144,7 +144,7 @@ test("A11-494: a quick writer run that ends needs-human with no tickets is queue
   const retryName = herdrName("writer-w1-retry");
   made.status.set(retryName, "working");
   await made.pool.tick();
-  writeFileSync(join(writerDir(made.settings, "w1-retry"), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "Still unclear", created: [] }));
+  writeFileSync(join(writerDirectory(made.settings, "w1-retry"), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "Still unclear", created: [] }));
   made.status.set(retryName, "idle");
   await made.pool.tick();
   await settle();
@@ -259,7 +259,7 @@ function writing(request: Partial<WriterRun> = {}, tickets: Record<string, unkno
   const id = request.id ?? REQUEST.id;
   made.store.set(queueWriter(made.store.get(), { ...REQUEST, ...request }, 0));
   const writers = () => made.store.get().writers ?? [];
-  return { ...made, clock, id, name: herdrName(`writer-${id}`), dir: writerDir(made.settings, id), run: (which = id) => writerOf(made.store.get(), which), writers };
+  return { ...made, clock, id, name: herdrName(`writer-${id}`), dir: writerDirectory(made.settings, id), run: (which = id) => writerOf(made.store.get(), which), writers };
 }
 
 const at = (hour: number, minute: number): number => new Date(2026, 9, 21, hour, minute).getTime();

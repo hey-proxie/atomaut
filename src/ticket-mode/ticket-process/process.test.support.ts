@@ -1,8 +1,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a machine held in memory; no unit of this host is read, started or stopped
 /** What the tests of the ticket processes share (HEY-261): a machine in memory, and records written as the command writes them */
-import type { ProcessMachine } from "./machine.ts";
-import { processDir, type ProcessSpec, type ProcessState, ticketFilesDir, writeSpec, writeState } from "./record.ts";
+import type { ProcessMachine } from "./machine.types.ts";
+import { processDirectory, ticketFilesDirectory, writeSpec, writeState } from "./record.ts";
+import type { ProcessSpec, ProcessState } from "./record.types.ts";
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
@@ -16,16 +17,16 @@ export const specWith = (over: Partial<ProcessSpec> = {}): ProcessSpec =>
 /** A state of a process that runs, with what a test changes in `over`. */
 export const stateWith = (over: Partial<ProcessState> = {}): ProcessState => ({ status: "running", begun: START, at: START, failures: 0, detail: "", ...over });
 
-/** Write the record of the process `spec` in `state` for the ticket `key` under `stateDir`, and answer its folder. */
-export function recorded(stateDir: string, key: string, { spec = specWith(), state = stateWith() }: Readonly<{ spec?: ProcessSpec; state?: ProcessState }> = {}): string {
-  const dir = processDir(ticketFilesDir(stateDir, key), spec.name);
-  writeSpec(dir, spec);
-  writeState(dir, state);
-  return dir;
+/** Write the record of the process `spec` in `state` for the ticket `key` under `stateDirectory`, and answer its folder. */
+export function recorded(stateDirectory: string, key: string, { spec = specWith(), state = stateWith() }: Readonly<{ spec?: ProcessSpec; state?: ProcessState }> = {}): string {
+  const directory = processDirectory(ticketFilesDirectory(stateDirectory, key), spec.name);
+  writeSpec(directory, spec);
+  writeState(directory, state);
+  return directory;
 }
 
 /** What a test's `systemd-run` does once the unit of the process in `dir` lives. */
-type OnLaunch = (dir: string) => void;
+type OnLaunch = (directory: string) => void;
 
 /** A machine in memory whose units, ports and clock a test sets, with what it changes in `over`. `launched` holds what `systemd-run` was given, and `stopped` each unit that was stopped. A launch makes its unit live and then does `onLaunch`. */
 export function fakeMachine(over: Partial<ProcessMachine> = {}, onLaunch: OnLaunch = () => {}) {

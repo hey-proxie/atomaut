@@ -1,7 +1,8 @@
 // @ts-check
 /** How a ticket process is said in words (HEY-261): in `atomaut process list`, in a brief and to a run. PURE, but for the clock it is given. */
 import { redact } from "../../messaging/ledger/ledger.ts";
-import { isLiveStatus, type ProcessRecord } from "./record.ts";
+import { isLiveStatus } from "./record.ts";
+import type { ProcessRecord } from "./record.types.ts";
 
 const MINUTE_MS = 60_000;
 const MINUTES_PER_HOUR = 60;
@@ -14,11 +15,12 @@ export const printable = (line: string): string => line.replaceAll(/\p{Cc}/gu, "
 
 /** What of `secrets` may stand in one line: each of their own lines, the longest first, so that one inside another does not leave the rest of that other. */
 const secretLines = (secrets: readonly string[]): string[] =>
-  secrets.flatMap((secret) => secret.split(/[\r\n]+/)).filter((each) => each.length >= SECRET_MIN).sort((a, b) => b.length - a.length);
+  secrets.flatMap((secret) => secret.split(/[\r\n]+/)).filter((each) => each.length >= SECRET_MIN).toSorted((a, b) => b.length - a.length);
 
 /** What is recorded of an exit of 0 whose command last wrote `line` to stderr (HEY-387). `secrets`, the values of the variables `--env` named, and every token-shaped string are taken out, because the detail is copied to the run's Timeline and into briefs. */
 export function cleanExitDetail(line: string, secrets: readonly string[] = []): string {
-  const unnamed = secretLines(secrets).reduce((text, secret) => text.replaceAll(secret, "<redacted>"), line);
+  let unnamed = line;
+  for (const secret of secretLines(secrets)) unnamed = unnamed.replaceAll(secret, "<redacted>");
   const said = printable(redact(unnamed));
   return said === "" ? "exit 0" : `exit 0, last line on stderr: "${said}"`;
 }

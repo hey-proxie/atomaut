@@ -1,7 +1,7 @@
 // @ts-check
 import type { PullRequest } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { PLANNER_TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { readLine } from "../brief-text/brief-ticket-text.ts";

@@ -6,7 +6,7 @@ import { briefsWorker, heldDecisionsOf, type HeldDecision } from "./held-decisio
 import { type ApprovedPull, logEvent, logHas, logOf, type RoundCause, type RunEvent } from "./run-log.ts";
 import { ticketTextRead } from "./queue-held-text.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { finish, recordPullStates } from "./queue-transitions.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 

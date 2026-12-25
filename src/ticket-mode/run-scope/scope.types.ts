@@ -1,4 +1,4 @@
-import type { UnitSeams } from "../ticket-process/machine.ts";
+import type { UnitSeams } from "../ticket-process/machine.types.ts";
 
 /** What scoping a run reads and does on the machine. `live.ts` gives the machine's own; a test gives fakes. */
 export type ScopeSeams = Readonly<{

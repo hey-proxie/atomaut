@@ -3,6 +3,7 @@ import { parseUntil, parseWaits } from "../wait-on/wait-parse.ts";
 import { longAskRefusal } from "../wait-on/long-ask.ts";
 import { declaredRemains } from "./declared-remains.ts";
 import type { ProposedEdit, PullRequest, WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
+import type { Checked, CheckedOutcome, EditField, EscalationField, FinishedFields, OutcomeOfReason, ParsedFile, PartialField, ProposedText } from "./outcome.types.ts";
 
 /** The file a worker writes last, and the one thing the pool and the stop hook read to know a run has ended. `worker-files.ts` re-exports it, so its importers are unchanged. */
 export const OUTCOME_FILE = "outcome.json";
@@ -13,18 +14,6 @@ export const OUTCOME_KINDS = ["ready-pr", "draft-pr", "done", "checked", "wrong-
 /** One kind a worker's outcome file may name. */
 export type OutcomeKind = (typeof OUTCOME_KINDS)[number];
 
-/** What a file may hold once it is read: an outcome the pool records, or the publish and new-ticket runs' kinds, which their own readers use. */
-export type CheckedOutcome = WrittenOutcome | Readonly<{ kind: "published" }> | Readonly<{ kind: "drafted" }>;
-
-/**
- * The result of checking a file. `ok` and `exact` is what the contract asks. `ok` without `exact` is the near miss, which the pool accepts and the
- * Stop hook refuses: it carries the `problem` the hook names. `!ok` carries the problem the same way. PURE.
- */
-export type Checked =
-  | Readonly<{ ok: true; exact: true; outcome: CheckedOutcome }>
-  | Readonly<{ ok: true; exact: false; outcome: CheckedOutcome; problem: string }>
-  | Readonly<{ ok: false; problem: string }>;
-
 /** The field every kind may carry beside its own: the plan step the worker is on (A11-219). */
 const STEP_KEY = "currentStep";
 
@@ -33,12 +22,6 @@ const STEP_KEY = "currentStep";
  * The worker never writes them, the kind is never changed by them, and every kind may carry them, so a file the board rewrote reads as exact.
  */
 export const BOARD_KEYS = ["merged", "closed"] as const;
-
-/** A pull request of a run that merged, as the board records it in the run's outcome file: where, the full SHA of the commit that merged it, and when (ISO), each null when the code host did not say. */
-export type MergedPull = Readonly<{ url: string; commit: string | null; at: string | null }>;
-
-/** A pull request of a run that closed unmerged, as the board records it in the run's outcome file: where, and when (ISO) when the code host said. */
-export type ClosedPull = Readonly<{ url: string; at: string | null }>;
 
 /** The fields a pull request outcome's contract names, and the one a near miss may carry instead of `prs`. */
 const PULL_KEYS = ["prs", "reason", "partial", STEP_KEY, ...BOARD_KEYS];
@@ -98,13 +81,14 @@ export const outcomeExamples = (kinds: readonly OutcomeKind[]): string => kinds.
  * @param mtime when the outcome file was written, in ms
  * @param mark the time the run was marked stale, or undefined
  */
+// eslint-disable-next-line unicorn/prefer-number-coercion -- parseFloat reads the number a mark starts with, and Number would call a mark with text after its number not a number, so every file would then be stale
 export const isStale = (mtime: number, mark: string | undefined): boolean => mark !== undefined && !(mtime > Number.parseFloat(mark));
 
 /**
  * Whether a value is text with something in it: the shape every named string field must have.
  * @param value the value to test
  */
-const nonEmpty = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+const isNonEmpty = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
 /**
  * Whether a value is a JSON object, not a list, a string or null.
@@ -122,7 +106,7 @@ const isKind = (value: unknown): value is OutcomeKind => (OUTCOME_KINDS as reado
  * Whether a value is a plan step's number: a whole number of 1 or more.
  * @param value the value to test
  */
-const isStepNumber = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1;
+const isStepNumber = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 
 /**
  * The plan step a worker's outcome file says it is on (A11-219), or null when the file is no JSON object, writes none, or writes one that is not a whole number of 1 or more: the board
@@ -154,25 +138,25 @@ const accept = (outcome: CheckedOutcome): Checked => ({ ok: true, exact: true, o
  * Whether a title is one line of 1 to {@link TITLE_CHARS} characters, as the board writes it (A11-91). PURE.
  * @param title the title the worker proposed
  */
-const fitsTitle = (title: unknown): title is string => typeof title === "string" && title.trim() !== "" && title.length <= TITLE_CHARS && !title.includes("\n");
+const isFittingTitle = (title: unknown): title is string => typeof title === "string" && title.trim() !== "" && title.length <= TITLE_CHARS && !title.includes("\n");
 
 /**
  * Whether a description is text of up to {@link DESCRIPTION_CHARS} characters (A11-91). PURE.
  * @param description the description the worker proposed
  */
-const fitsDescription = (description: unknown): description is string => typeof description === "string" && description.length <= DESCRIPTION_CHARS;
+const isFittingDescription = (description: unknown): description is string => typeof description === "string" && description.length <= DESCRIPTION_CHARS;
 
 /**
  * The outcome field that carries a proposed edit, or nothing when the worker proposed none (A11-91). PURE.
  * @param edit the edit the worker proposed, or undefined
  */
-const editField = (edit: ProposedEdit | undefined): Readonly<{ edit?: ProposedEdit }> => (edit === undefined ? {} : { edit });
+const editField = (edit: ProposedEdit | undefined): EditField => (edit === undefined ? {} : { edit });
 
 /**
  * A pull request outcome's `partial` declaration, what remains of the ticket, when the worker wrote one (A11-92). PURE.
  * @param value the fields the file wrote
  */
-const partialOf = (value: Readonly<Record<string, unknown>>): { partial?: string } => {
+const partialOf = (value: Readonly<Record<string, unknown>>): PartialField => {
   const remains = typeof value.partial === "string" ? declaredRemains(value.partial) : null;
   return remains === null ? {} : { partial: remains };
 };
@@ -209,7 +193,7 @@ export function rereadOutcome(text: string): Checked {
  * The parsed file `text`, or the refusal of a text that is not JSON. PURE.
  * @param text the outcome file's text
  */
-function parsedFileOf(text: string): { value: unknown } | { refusal: Checked } {
+function parsedFileOf(text: string): ParsedFile {
   try {
     return { value: JSON.parse(text) };
   } catch (error) {
@@ -247,7 +231,7 @@ function kindOfOutcome(kind: OutcomeKind, value: Record<string, unknown>, edit: 
     case "checked": return checkedOutcome(value, edit);
     case "needs-human": return needsHumanOutcome(kind, value, edit);
     case "working": return workingOutcome(value);
-    case "wrong-repo": return nonEmpty(value.where) ? accept({ kind, where: value.where }) : refuse(`wrong-repo needs where: a string, ${wroteInstead(value, "where", ["where", STEP_KEY, ...BOARD_KEYS])}`);
+    case "wrong-repo": return isNonEmpty(value.where) ? accept({ kind, where: value.where }) : refuse(`wrong-repo needs where: a string, ${wroteInstead(value, "where", ["where", STEP_KEY, ...BOARD_KEYS])}`);
     case "reviewed": return accept({ kind, prs: [] });
     case "planned": case "published": case "drafted": return accept({ kind });
   }
@@ -271,13 +255,13 @@ function checkedOutcome(value: Record<string, unknown>, edit: ProposedEdit | und
  * Whether a `checked` file's `value` says its ticket is finished, and what is left and who acts when it is not; or the field it is missing. PURE.
  * @param value the fields the file wrote
  */
-function finishedFields(value: Record<string, unknown>): Readonly<{ finished: boolean; left?: string; who?: string }> | string {
+function finishedFields(value: Record<string, unknown>): FinishedFields | string {
   const { finished, left, who } = value;
   const missing = (key: string, shape: string): string => `checked needs ${key}: ${shape}, ${wroteInstead(value, key, CHECKED_KEYS)}`;
   if (typeof finished !== "boolean") return missing("finished", "true or false");
   if (finished) return { finished };
-  if (!nonEmpty(left)) return missing("left", "a string saying what is left to do");
-  return nonEmpty(who) ? { finished, left: left.trim(), who: who.trim() } : missing("who", "a string saying who acts on it");
+  if (!isNonEmpty(left)) return missing("left", "a string saying what is left to do");
+  return isNonEmpty(who) ? { finished, left: left.trim(), who: who.trim() } : missing("who", "a string saying who acts on it");
 }
 
 /**
@@ -300,7 +284,7 @@ function needsHumanOutcome(kind: "needs-human", value: Record<string, unknown>, 
  * @param known the fields the contract names
  */
 function wroteInstead(object: Record<string, unknown>, key: string, known: readonly string[]): string {
-  if (key in object) return `you wrote ${wrote(object[key])}`;
+  if (Object.hasOwn(object, key)) return `you wrote ${wrote(object[key])}`;
   const extra = Object.keys(object).filter((name) => name !== "kind" && !known.includes(name));
   return extra.length > 0 ? `you wrote ${extra.join(", ")}` : `you wrote no ${key}`;
 }
@@ -326,13 +310,13 @@ function wrote(value: unknown): string {
 function doneOutcome(object: Record<string, unknown>, edit: ProposedEdit | undefined): Checked {
   const known = ["reason", "evidence", "edit", STEP_KEY, ...BOARD_KEYS];
   const { reason, evidence } = object;
-  if (!nonEmpty(reason)) return refuse(`done needs reason: a string, ${wroteInstead(object, "reason", known)}`);
+  if (!isNonEmpty(reason)) return refuse(`done needs reason: a string, ${wroteInstead(object, "reason", known)}`);
   if (!Array.isArray(evidence)) return refuse(`done needs evidence: a list of lines, one per Done-when item, ${wroteInstead(object, "evidence", known)}`);
   if (evidence.length === 0) return refuse("done needs evidence: a list of lines, one per Done-when item, you wrote an empty list");
   const lines: unknown[] = evidence;
-  const blank = lines.findIndex((line) => !nonEmpty(line));
+  const blank = lines.findIndex((line) => !isNonEmpty(line));
   if (blank !== -1) return refuse(`done evidence[${blank}] needs a non-empty line, you wrote ${wrote(lines[blank])}`);
-  return accept({ kind: "done", reason: reason.trim(), evidence: lines.filter(nonEmpty).map((line) => line.trim()), ...editField(edit) });
+  return accept({ kind: "done", reason: reason.trim(), evidence: lines.filter(isNonEmpty).map((line) => line.trim()), ...editField(edit) });
 }
 
 /**
@@ -342,10 +326,10 @@ function doneOutcome(object: Record<string, unknown>, edit: ProposedEdit | undef
  */
 function workingOutcome(object: Record<string, unknown>): Checked {
   const { reason, waitingOn, until } = object;
-  if (!nonEmpty(reason)) return refuse(`working needs reason: a string, ${wroteInstead(object, "reason", WORKING_KEYS)}`);
+  if (!isNonEmpty(reason)) return refuse(`working needs reason: a string, ${wroteInstead(object, "reason", WORKING_KEYS)}`);
   const waits = Array.isArray(waitingOn) ? parseWaits(waitingOn) : undefined;
   if (typeof waits === "string") return refuse(`working ${waits}`);
-  if (waitingOn !== undefined && waits === undefined && !nonEmpty(waitingOn)) return refuse(`working waitingOn needs a string naming the background job or a list of the events to wait on, you wrote ${wrote(waitingOn)}`);
+  if (waitingOn !== undefined && waits === undefined && !isNonEmpty(waitingOn)) return refuse(`working waitingOn needs a string naming the background job or a list of the events to wait on, you wrote ${wrote(waitingOn)}`);
   const deadline = until === undefined ? undefined : parseUntil(until);
   if (typeof deadline === "string") return refuse(`working ${deadline}`);
   const named = waits === undefined && typeof waitingOn === "string" ? { waitingOn: waitingOn.trim() } : {};
@@ -357,10 +341,10 @@ function workingOutcome(object: Record<string, unknown>): Checked {
  * one, because the board also writes `needs-human` for its own failures. A value that is not a string is refused here. PURE.
  * @param object the fields the file wrote
  */
-function escalationField(object: Record<string, unknown>): Readonly<{ escalation?: string }> | string {
+function escalationField(object: Record<string, unknown>): EscalationField | string {
   const { escalation } = object;
   if (escalation === undefined) return {};
-  return nonEmpty(escalation) ? { escalation: escalation.trim() } : `needs-human escalation needs the id of an item of the escalation list, a string, you wrote ${wrote(escalation)}`;
+  return isNonEmpty(escalation) ? { escalation: escalation.trim() } : `needs-human escalation needs the id of an item of the escalation list, a string, you wrote ${wrote(escalation)}`;
 }
 
 /**
@@ -369,9 +353,9 @@ function escalationField(object: Record<string, unknown>): Readonly<{ escalation
  * @param object the fields the file wrote
  * @param outcome builds the outcome from the reason
  */
-function withReason(kind: OutcomeKind, object: Record<string, unknown>, outcome: (reason: string) => CheckedOutcome): Checked {
+function withReason(kind: OutcomeKind, object: Record<string, unknown>, outcome: OutcomeOfReason): Checked {
   const { reason } = object;
-  return nonEmpty(reason) ? accept(outcome(reason)) : refuse(`${kind} needs reason: a string, ${wroteInstead(object, "reason", REASON_KEYS)}`);
+  return isNonEmpty(reason) ? accept(outcome(reason)) : refuse(`${kind} needs reason: a string, ${wroteInstead(object, "reason", REASON_KEYS)}`);
 }
 
 /**
@@ -427,8 +411,8 @@ function pullsOfList(kind: "ready-pr" | "draft-pr", object: Record<string, unkno
 function pullInto(pulls: PullRequest[], at: string, item: unknown): string | undefined {
   if (!isObject(item)) return `${at} needs {repo, url}, you wrote ${wrote(item)}`;
   const { repo, url } = item;
-  if (!nonEmpty(repo)) return `${at} needs repo: a string, ${wroteInstead(item, "repo", ["repo", "url"])}`;
-  if (!nonEmpty(url)) return `${at} needs url: a string, ${wroteInstead(item, "url", ["repo", "url"])}`;
+  if (!isNonEmpty(repo)) return `${at} needs repo: a string, ${wroteInstead(item, "repo", ["repo", "url"])}`;
+  if (!isNonEmpty(url)) return `${at} needs url: a string, ${wroteInstead(item, "url", ["repo", "url"])}`;
   pulls.push({ repo, url });
   return undefined;
 }
@@ -452,14 +436,14 @@ export function readEdit(edit: unknown): ProposedEdit | string {
  * @param title the title the edit wrote, or undefined
  * @param description the description the edit wrote, or undefined
  */
-function proposedTextOf(title: unknown, description: unknown): { title?: string; description?: string } | string {
-  const proposed: { title?: string; description?: string } = {};
+function proposedTextOf(title: unknown, description: unknown): ProposedText | string {
+  const proposed: ProposedText = {};
   if (title !== undefined) {
-    if (!fitsTitle(title)) return `proposes a title that is not one line of 1 to ${TITLE_CHARS} characters`;
+    if (!isFittingTitle(title)) return `proposes a title that is not one line of 1 to ${TITLE_CHARS} characters`;
     proposed.title = title;
   }
   if (description !== undefined) {
-    if (!fitsDescription(description)) return `proposes a description of more than ${DESCRIPTION_CHARS.toLocaleString("en-US")} characters`;
+    if (!isFittingDescription(description)) return `proposes a description of more than ${DESCRIPTION_CHARS.toLocaleString("en-US")} characters`;
     proposed.description = description;
   }
   return proposed;

@@ -14,7 +14,8 @@ import { logOf } from "../queue/run-log.ts";
 import { fakeHost } from "../run-scope/scope-fixture.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { fakeMachine, HOUR, MINUTE, recorded, specWith, START, stateWith } from "./process.test.support.ts";
-import { type ProcessState, ticketFilesDir } from "./record.ts";
+import { ticketFilesDirectory } from "./record.ts";
+import type { ProcessState } from "./record.types.ts";
 
 const KEY = "NBF-1";
 const UNIT = "atomaut-ticket-NBF_1-web.service";
@@ -26,7 +27,7 @@ async function boardWith({ herdrFails = false }: Readonly<{ herdrFails?: boolean
   const made = poolFixture({ now: () => machine.clock.now });
   await made.pool.tick();
   made.status.set(herdrName(KEY), "working");
-  const dir = recorded(made.settings.stateDir, KEY);
+  const directory = recorded(made.settings.stateDir, KEY);
   machine.live.add(UNIT);
   const herdr = herdrFails ? { herdr: () => { throw new Error("herdr is not answering"); } } : {};
   const board = () => made.restart({ runScopes: { ...fakeHost({}).seams, processes: machine.machine }, ...herdr });
@@ -38,7 +39,7 @@ async function boardWith({ herdrFails = false }: Readonly<{ herdrFails?: boolean
   const say = (state: Partial<ProcessState>): void => void recorded(made.settings.stateDir, KEY, { state: stateWith(state) });
   const steps = () => logOf(made.store.get(), KEY).flatMap((event) => (event.kind === "ticket-process" ? [[event.step, event.detail]] : []));
   const prompts = () => made.herdr.calls.filter((commandArguments) => commandArguments.includes("prompt")).map((commandArguments) => commandArguments.join(" ")).filter((text) => text.includes("process web"));
-  return { ...made, machine, dir, board, change, say, steps, prompts, pass: async (on = pool) => { await logged(() => on.keepRunsCapped()); } };
+  return { ...made, machine, dir: directory, board, change, say, steps, prompts, pass: async (on = pool) => { await logged(() => on.keepRunsCapped()); } };
 }
 
 const finished = (over: Partial<Entry>): Partial<Entry> => ({ phase: "finished", workspace: undefined, ...over });
@@ -150,7 +151,7 @@ test("HEY-261: a process just recorded, whose unit is not up yet, is not called 
 
 test("HEY-261: a unit with no record is stopped when its ticket is this board's, and left alone and said once when it is not", async () => {
   const made = await boardWith();
-  mkdirSync(ticketFilesDir(made.settings.stateDir, "NBF-7"), { recursive: true });
+  mkdirSync(ticketFilesDirectory(made.settings.stateDir, "NBF-7"), { recursive: true });
   made.machine.live.add("atomaut-ticket-NBF_7-old.service").add("atomaut-ticket-ELSE_9-web.service");
   const pool = made.board();
   const lines = await logged(async () => { await pool.keepRunsCapped(); await pool.keepRunsCapped(); });
@@ -159,10 +160,10 @@ test("HEY-261: a unit with no record is stopped when its ticket is this board's,
 });
 
 testEach("HEY-261: a ticket whose processes cannot be read is said once and its unit is left, while the other tickets are looked after", [
-  { name: "its folder", spoil: (dir: string) => { renameSync(dirname(dir), `${dirname(dir)}-aside`); writeFileSync(dirname(dir), ""); } },
-  { name: "a spec that is cut short", spoil: (dir: string) => writeFileSync(join(dir, "spec.json"), '{ "name": "we') },
-  { name: "a state that is none", spoil: (dir: string) => writeFileSync(join(dir, "state.json"), "{}") },
-  { name: "a state that is a folder", spoil: (dir: string) => { rmSync(join(dir, "state.json")); mkdirSync(join(dir, "state.json")); } },
+  { name: "its folder", spoil: (folder: string) => { renameSync(dirname(folder), `${dirname(folder)}-aside`); writeFileSync(dirname(folder), ""); } },
+  { name: "a spec that is cut short", spoil: (folder: string) => writeFileSync(join(folder, "spec.json"), '{ "name": "we') },
+  { name: "a state that is none", spoil: (folder: string) => writeFileSync(join(folder, "state.json"), "{}") },
+  { name: "a state that is a folder", spoil: (folder: string) => { rmSync(join(folder, "state.json")); mkdirSync(join(folder, "state.json")); } },
 ], async ({ spoil }) => {
   const made = await boardWith();
   recorded(made.settings.stateDir, "NBF-7");
@@ -178,7 +179,7 @@ testEach("HEY-261: a ticket whose processes cannot be read is said once and its 
 test("HEY-261: when the tickets' folder cannot be read, the pass says so and stops nothing, and goes on once it can", async () => {
   const made = await boardWith();
   made.change(null);
-  const tickets = dirname(ticketFilesDir(made.settings.stateDir, KEY));
+  const tickets = dirname(ticketFilesDirectory(made.settings.stateDir, KEY));
   const pool = made.board();
   renameSync(tickets, `${tickets}-aside`);
   writeFileSync(tickets, "");
@@ -196,7 +197,7 @@ test("HEY-261: the brief of a ticket whose processes cannot be read says so, and
   const made = poolFixture({ now: () => START });
   writeFileSync(join(recorded(made.settings.stateDir, KEY), "state.json"), "");
   await made.pool.tick();
-  const brief = readFileSync(join(ticketFilesDir(made.settings.stateDir, KEY), BRIEF_FILE), "utf8");
+  const brief = readFileSync(join(ticketFilesDirectory(made.settings.stateDir, KEY), BRIEF_FILE), "utf8");
   assert.match(brief, /\n## This ticket's processes\n[\s\S]*could not be read: .*state\.json cannot be read: /);
   assert.equal(made.store.get().entries[0]?.phase, "running");
 });
@@ -216,7 +217,7 @@ test("HEY-261: the brief of a ticket with a process lists it for the next sessio
   const made = poolFixture({ keys: ["NBF-1", "NBF-2"], now: () => START + HOUR });
   recorded(made.settings.stateDir, "NBF-1", { spec: specWith(), state: stateWith({ failures: 1 }) });
   await made.pool.tick();
-  const brief = (key: string): string => readFileSync(join(ticketFilesDir(made.settings.stateDir, key), BRIEF_FILE), "utf8");
+  const brief = (key: string): string => readFileSync(join(ticketFilesDirectory(made.settings.stateDir, key), BRIEF_FILE), "utf8");
   assert.match(brief("NBF-1"), /\n## This ticket's processes\n[\s\S]*\n- web: running, port 8080, 5h 0m left, 1 failed try\n/);
   assert.doesNotMatch(brief("NBF-2"), /This ticket's processes/);
 });

@@ -3,7 +3,7 @@
 /** HEY-387: the environment the supervisor gives a ticket process's command */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { commandEnvironment } from "./command-env.ts";
+import { commandEnvironment } from "./command-environment.ts";
 import { specWith } from "./process.test.support.ts";
 
 const UNIT = { PATH: "/bin", HOME: "/home/me", LANG: "C", XDG_RUNTIME_DIR: "/run/user/7", DBUS_SESSION_BUS_ADDRESS: "disabled:", INVOCATION_ID: "abc" };

@@ -2,7 +2,7 @@
 import type { PlanStep } from "../board-view/plan-steps.ts";
 import type { PullState } from "../ticket-source/source.ts";
 import { declaredRemains } from "../queue/queue-entries-and-outcomes.ts";
-import { saysCompletesOnMerge, saysNothingRemains } from "../ticket-source/ticket-references.ts";
+import { doesSayCompletesOnMerge, doesSayNothingRemain } from "../ticket-source/ticket-references.ts";
 import type { ReviewClosing } from "../../plugins/contracts/reviewer.ts";
 
 /** One other pull request of the run that holds the one reviewed: its url and its state. */
@@ -34,4 +34,4 @@ export function closingWordOf({ key, step, partial, siblings }: Readonly<{ key: 
  * Three lines do not say that, and are read as the board reads them after the merge: a template's placeholder, which declares nothing, one that says the ticket completes once pull requests have merged, and one that says nothing remains. PURE.
  * @param words the `Partial:` line's words, null for a body with no such line
  */
-export const leavesTicketOpen = (words: string | null): boolean => words !== null && declaredRemains(words) !== null && !saysCompletesOnMerge(words) && !saysNothingRemains(words);
+export const leavesTicketOpen = (words: string | null): boolean => words !== null && declaredRemains(words) !== null && !doesSayCompletesOnMerge(words) && !doesSayNothingRemain(words);

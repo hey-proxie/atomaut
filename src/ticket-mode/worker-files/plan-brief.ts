@@ -5,7 +5,7 @@
  */
 
 import type { DenyRule } from "../settings/index.types.ts";
-import { repositoryOfProject } from "../ticket-picking/project-repo.ts";
+import { repositoryOfProject } from "../ticket-picking/project-repository.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { claimsText, type HeldClaim } from "../plan-claims/path-claims.ts";
 import { closedWorkText, type KeptClosedWork } from "../brief-text/closed-work-account.ts";
@@ -20,8 +20,8 @@ import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
 import { lessonsText } from "../retro/lessons-brief.ts";
 import type { RepositoryLessons } from "../retro/lessons-brief.types.ts";
 import { findingsText, readLine, replanText, type Finding, type Replan } from "../brief-text/brief-ticket-text.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
-import type { CommentsRead } from "../ticket-source/ticket-comments.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
+import type { CommentsRead } from "../ticket-source/ticket-comments.types.ts";
 import { ORDER_FILE, QUESTION_FILE } from "./run-file-names.ts";
 import { PARENT_ONLY_PLAN, PATHS_RULE, PLANNER_DECISIONS } from "./planner-brief-rules.ts";
 import { filesText, parentText, replacedText, reposText, ticketCommentsText, type ParentTicket } from "./brief-sections.ts";

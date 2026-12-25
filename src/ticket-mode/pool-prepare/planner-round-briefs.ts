@@ -13,7 +13,7 @@ import { logOf } from "../queue/run-log.ts";
 import { type CycleRound } from "../queue/queue-cycle.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { waitEndsIn } from "../board-view/waits-on.ts";
-import { type TicketRead } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { type Ticket } from "../ticket-source/source.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { BRIEF_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";

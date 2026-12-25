@@ -6,25 +6,12 @@
 import { existsSync, statSync } from "node:fs";
 import { latestOutcomes, type OutcomeRecord, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
 import { firstPassOf } from "../outcomes/rollup.ts";
-import { repositoryOfProject } from "./project-repo.ts";
+import { repositoryOfProject } from "./project-repository.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-
-/** What the footer shows: the model and effort, the first-pass rate as a whole percent, the sample size, the kind it was read from, and the reason in words. */
-export type Suggestion = Readonly<{ model: string; effort: string; firstPass: number; n: number; label: string; repo: string; reason: string }>;
-
-/** What `/api/suggestion` answers: the suggestion for the tickets it names, or null when there is none. */
-export type SuggestionView = Readonly<{ suggestion: Suggestion | null }>;
-
-/** What a ticket is matched to past runs by: its repository, or null when it names none on this machine, and its labels. */
-export type TicketKind = Readonly<{ repo: string | null; labels: readonly string[] }>;
+import type { Suggestion, SuggestionInput, SuggestionView, SuggestOptions, SharedKind, TicketKind, Group, OutcomeLogCacheSlot } from "./suggest-model.types.ts";
 
 /** The repository named on the description's own `**Repository:** <repo>` line, which the board's ticket writers end a description with. */
 const REPOSITORY_LINE = /^\*\*Repository:\*\*\s*`?([\w.-]+)`?\s*$/m;
-
-/** The repository and labels a batch's tickets all share. */
-type SharedKind = Readonly<{ repo: string; labels: readonly string[] }>;
-
-type Group = { model: string; effort: string; label: string; passed: number; n: number };
 
 /**
  * The better of two groups: the higher first-pass rate, then the larger sample. PURE.
@@ -36,8 +23,6 @@ const better = (first: Group, second: Group): Group => {
   if (byRate !== 0) return byRate > 0 ? first : second;
   return second.n > first.n ? second : first;
 };
-
-type SuggestOptions = Readonly<{ minSample: number }>;
 
 /**
  * The suggestion for a batch of tickets of `kinds`, from the outcome log's `records` (every line, or each run's latest), or null: when the tickets share no repository and label, or no model
@@ -55,7 +40,7 @@ export function suggestionOf(records: readonly OutcomeRecord[], kinds: readonly 
 /** The repository and labels every one of `kinds` shares, or null when they are not all in one known repository. PURE. */
 function sharedKind(kinds: readonly TicketKind[]): SharedKind | null {
   const [first, ...rest] = kinds;
-  if (first === undefined || first.repo === null || rest.some(({ repo }) => repo !== first.repo)) return null;
+  if (first === undefined || first.repo === null || rest.some((kind) => kind.repo !== first.repo)) return null;
   return { repo: first.repo, labels: first.labels.filter((label) => rest.every(({ labels }) => labels.includes(label))) };
 }
 
@@ -63,28 +48,44 @@ function sharedKind(kinds: readonly TicketKind[]): SharedKind | null {
 function suggestionFor(records: readonly OutcomeRecord[], shared: SharedKind, { minSample }: SuggestOptions): Suggestion | null {
   const runs = latestOutcomes(records);
   const candidates = shared.labels.flatMap((label) => groupsOf(runs, shared.repo, label)).filter(({ n }) => n >= minSample);
-  if (candidates.length === 0) return null;
-  const best = candidates.reduce(better);
+  const [firstCandidate, ...otherCandidates] = candidates;
+  if (firstCandidate === undefined) return null;
+  return suggestionOfGroup(bestOf(firstCandidate, otherCandidates), shared.repo);
+}
+
+/** The best of `first` and each of `rest`, in turn. PURE. */
+function bestOf(first: Group, rest: readonly Group[]): Group {
+  let best = first;
+  for (const group of rest) best = better(best, group);
+  return best;
+}
+
+/**
+ * The suggestion a best group makes for tickets in `repo`. PURE.
+ * @param best the group the suggestion is read from
+ * @param repository the repository the tickets are in
+ */
+function suggestionOfGroup(best: Group, repository: string): Suggestion {
   const firstPass = Math.round((100 * best.passed) / best.n);
   return {
-    model: best.model, effort: best.effort, firstPass, n: best.n, label: best.label, repo: shared.repo,
-    reason: `${firstPass}% first-pass, n=${best.n}, on ${best.label} tickets in ${shared.repo}`,
+    model: best.model, effort: best.effort, firstPass, n: best.n, label: best.label, repo: repository,
+    reason: `${firstPass}% first-pass, n=${best.n}, on ${best.label} tickets in ${repository}`,
   };
 }
 
 /**
- * The reviewed runs of `label` in `repo`, by model and effort. A run the reviewer reviewed nothing of is left out, as the Outcomes view leaves it out of its rate, so the footer's rate and the view's agree on the same runs. PURE.
+ * The reviewed runs of `label` in `repository`, by model and effort. A run the reviewer reviewed nothing of is left out, as the Outcomes view leaves it out of its rate, so the footer's rate and the view's agree on the same runs. PURE.
  * @param records the outcome log's records
- * @param repo the repository the runs are in
+ * @param repository the repository the runs are in
  * @param label the ticket label the runs carry
  */
-function groupsOf(records: readonly OutcomeRecord[], repo: string, label: string): Group[] {
+function groupsOf(records: readonly OutcomeRecord[], repository: string, label: string): Group[] {
   const groups = new Map<string, Group>();
   for (const record of records) {
-    if (!record.repos.includes(repo) || !record.labels.includes(label)) continue;
+    if (!record.repos.includes(repository) || !record.labels.includes(label)) continue;
     countRun(groups, record, label);
   }
-  return [...groups.values()];
+  return groups.values().toArray();
 }
 
 /**
@@ -103,10 +104,8 @@ function countRun(groups: Map<string, Group>, record: OutcomeRecord, label: stri
   groups.set(at, group);
 }
 
-/** The outcome log as last parsed, and the file's size and change time then. */
-let parsed: Readonly<{ path: string; size: number; mtimeMs: number; records: readonly OutcomeRecord[] }> | null = null;
-
-type SuggestionInput = Readonly<{ stateDir: string; tickets: readonly Ticket[]; clones: readonly string[] } & SuggestOptions>;
+/** The outcome log as last parsed, held in an object so the cache is shared state on purpose. */
+const outcomeLogCache: OutcomeLogCacheSlot = { last: null };
 
 /**
  * What `/api/suggestion` answers for `tickets`, read from the outcome log in `stateDir`. Throws, naming the line, when the log cannot be read: an unreadable log is an error, not "no suggestion". Tickets with no kind in common are not matched to any run, so the log is not read for them.
@@ -129,9 +128,10 @@ export function suggestionView({ stateDir, tickets, clones, minSample }: Suggest
 function outcomesAt(path: string): readonly OutcomeRecord[] {
   if (!existsSync(path)) return [];
   const { size, mtimeMs } = statSync(path);
-  if (parsed?.path === path && parsed.size === size && parsed.mtimeMs === mtimeMs) return parsed.records;
+  const cached = outcomeLogCache.last;
+  if (cached?.path === path && cached.size === size && cached.mtimeMs === mtimeMs) return cached.records;
   const records = readOutcomes(path);
-  parsed = { path, size, mtimeMs, records };
+  outcomeLogCache.last = { path, size, mtimeMs, records };
   return records;
 }
 

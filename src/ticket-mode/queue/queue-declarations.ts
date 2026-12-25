@@ -4,7 +4,8 @@ import { earlierPullsOf, mergedUrlsOf, partOfStepOf, repeatingStepOf, stepNamed,
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../board-view/pull-declared.ts";
 import { replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
-import { declarationOf, pullsNamedIn, saysCompletesOnMerge, saysNothingRemains, type Declaration } from "../ticket-source/ticket-references.ts";
+import { declarationOf, doesSayCompletesOnMerge, doesSayNothingRemain, pullsNamedIn } from "../ticket-source/ticket-references.ts";
+import type { Declaration } from "../ticket-source/ticket-references.types.ts";
 import type { Keywords } from "../ticket-source/source.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
@@ -118,14 +119,14 @@ export function declare(read: readonly ReadDeclaration[], pullCount: number, mer
 }
 
 /**
- * Whether a `Partial:` line only describes the run's own pull requests, every one of which has merged: its words say the ticket completes when pull requests have merged ({@link saysCompletesOnMerge}), they
+ * Whether a `Partial:` line only describes the run's own pull requests, every one of which has merged: its words say the ticket completes when pull requests have merged ({@link doesSayCompletesOnMerge}), they
  * name no step that is not the last (`step 2 of 2` is the run's own), and every pull request they name is in `merged`. A line that names a step before the last, a pull request not recorded merged (another ticket's,
  * say), or work to do (`step 2 of 2: the docs`, which asks a person) is a remainder. PURE.
  * @param words the `Partial:` line's words
  * @param merged the addresses the tracker records merged
  */
 function finishesRun(words: string, merged: ReadonlySet<string>): boolean {
-  if (merged.size === 0 || !saysCompletesOnMerge(words) || namesLaterStep(words)) return false;
+  if (merged.size === 0 || !doesSayCompletesOnMerge(words) || namesLaterStep(words)) return false;
   return pullsNamedIn(words).every((url) => merged.has(url));
 }
 
@@ -168,7 +169,7 @@ export function recordDeclared(queue: Queue, key: string, { declared, closing }:
  * Whether an outcome's `partial` words agree with a body that closes the ticket: nothing remains, or the ticket completes when the run's pull requests merge and no earlier step is named.
  * @param outcome the outcome's `partial` words
  */
-const agreesWithClose = (outcome: string): boolean => saysNothingRemains(outcome) || (saysCompletesOnMerge(outcome) && !namesLaterStep(outcome));
+const agreesWithClose = (outcome: string): boolean => doesSayNothingRemain(outcome) || (doesSayCompletesOnMerge(outcome) && !namesLaterStep(outcome));
 
 /**
  * `entry` with its `partial` as the declaration says. A disagreement is a `Closes` against an outcome that has a `partial` naming work to do (not one that says nothing remains), or a `Partial:` against an outcome with none or one that names another step;

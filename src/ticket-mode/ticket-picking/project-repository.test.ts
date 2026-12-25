@@ -2,7 +2,7 @@
 // no-token: gh -- pure functions over a project's summary text
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { repositoryOfProject } from "./project-repo.ts";
+import { repositoryOfProject } from "./project-repository.ts";
 
 const CLONES = ["agent-org", "control", "screenreader-worker"];
 

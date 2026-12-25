@@ -1,6 +1,7 @@
 // @ts-check
 import { quoted } from "../brief-text/brief-common.ts";
 import type { TicketComment, TicketSource } from "./source.ts";
+import type { BoundedComments, CommentsAudience, CommentsRead, CommentsTextOptions, ShownTextInput, UnreadTextInput } from "./ticket-comments.types.ts";
 
 /** The most comments a brief carries; a thread with more keeps its newest. */
 export const MAX_COMMENTS = 30;
@@ -8,12 +9,6 @@ export const MAX_COMMENTS = 30;
 export const MAX_COMMENT_CHARS = 6_000;
 /** The most characters of comments a brief carries in all; past it the oldest are left out, as past {@link MAX_COMMENTS}. */
 export const MAX_COMMENTS_CHARS = 60_000;
-
-/** What the board read of a ticket's comments: the comments and whether the tracker gave every one, or why it read none. */
-export type CommentsRead = Readonly<{ kind: "read"; comments: readonly TicketComment[]; complete: boolean } | { kind: "unread"; why: string }>;
-
-/** Who the comments section is for: a planner, whose plan names the comments it acted on, or a worker, whose pull request body does. */
-export type CommentsAudience = "plan" | "pull request";
 
 /**
  * The words each comment the board posts on a ticket is told by, one for each producer. A producer that rewords its comment fails ticket-comments.test.ts until its pattern here follows.
@@ -76,18 +71,18 @@ const firstStep = (audience: CommentsAudience): string => (audience === "plan" ?
  * @param options.audience who the section is for, a planner or a pull request author
  * @param options.heading the section's heading line, `## The ticket's comments` by default
  */
-export function commentsText(comments: CommentsRead, { url, audience, heading = "## The ticket's comments" }: Readonly<{ url: string; audience: CommentsAudience; heading?: string }>): string {
+export function commentsText(comments: CommentsRead, { url, audience, heading = "## The ticket's comments" }: CommentsTextOptions): string {
   if (comments.kind === "unread") return unreadText({ why: comments.why, url, audience, heading });
   const { shown, dropped } = bounded(comments.comments);
   if (shown.length === 0) return "";
   return shownText({ shown, dropped, complete: comments.complete, url, audience, heading });
 }
 
-function unreadText({ why, url, audience, heading }: Readonly<{ why: string; url: string; audience: CommentsAudience; heading: string }>): string {
+function unreadText({ why, url, audience, heading }: UnreadTextInput): string {
   return `\n${heading}\n\nThe board could not read this ticket's comments (${why}). A comment can correct or supersede the description, so read them at ${url} before you ${firstStep(audience)}. ${accountRule(audience)}\n`;
 }
 
-function shownText({ shown, dropped, complete, url, audience, heading }: Readonly<{ shown: readonly TicketComment[]; dropped: readonly TicketComment[]; complete: boolean; url: string; audience: CommentsAudience; heading: string }>): string {
+function shownText({ shown, dropped, complete, url, audience, heading }: ShownTextInput): string {
   const partial = complete ? "" : `\n\nThe tracker holds more comments than the board read, and the ones it did not read may be the newest: read the rest at ${url} before you ${firstStep(audience)}.`;
   return `
 ${heading}
@@ -131,12 +126,12 @@ function commentText({ author, createdAt, body }: TicketComment, url: string): s
  * The cut falls on the oldest end, since the newest comments are the likeliest to correct what came before.
  * @param comments the comments the tracker gave, in any order
  */
-function bounded(comments: readonly TicketComment[]): { shown: TicketComment[]; dropped: TicketComment[] } {
-  const people = comments.filter(({ body }) => !isBoardComment(body)).sort((a, b) => timeOf(a) - timeOf(b));
+function bounded(comments: readonly TicketComment[]): BoundedComments {
+  const people = comments.filter(({ body }) => !isBoardComment(body)).toSorted((a, b) => timeOf(a) - timeOf(b));
   const shown: TicketComment[] = [];
   let chars = 0;
-  for (const comment of [...people].reverse()) {
-    if (full(shown.length, chars, sizeOf(comment))) break;
+  for (const comment of people.toReversed()) {
+    if (isFull(shown.length, chars, sizeOf(comment))) break;
     chars = prependComment(shown, comment, chars);
   }
   return { shown, dropped: people.slice(0, people.length - shown.length) };
@@ -158,6 +153,6 @@ function sizeOf(comment: TicketComment): number {
  * @param size the characters the next comment would add
  * @returns whether the list is full
  */
-function full(shown: number, chars: number, size: number): boolean {
+function isFull(shown: number, chars: number, size: number): boolean {
   return shown > 0 && (shown === MAX_COMMENTS || chars + size > MAX_COMMENTS_CHARS);
 }

@@ -16,7 +16,7 @@ import { replanOnce } from "./pool-replan-once.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { type Refused, sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
 import { type Move } from "../pool-ticket-text/after-merge-move.ts";
-import { type TicketRead } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { roundEndsAt } from "./round-records.ts";
 import { end } from "./run-end.ts";
 import { attachTaken, attachMoved } from "./plan-writes.ts";

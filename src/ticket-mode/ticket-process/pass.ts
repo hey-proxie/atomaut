@@ -15,10 +15,11 @@ import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { type Entry, find, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, type TicketProcessStep } from "../queue/run-log.ts";
-import type { UnitSeams } from "./machine.ts";
 import { lastLines } from "./output-log.ts";
-import { type AllRecords, allRecords, isLiveStatus, type ProcessRecord, type ProcessStatus, processUnit, TICKET_UNIT, ticketKeysIn, unitKeyOf, writeNote } from "./record.ts";
+import { allRecords, isLiveStatus, processUnit, TICKET_UNIT, ticketKeysIn, unitKeyOf, writeNote } from "./record.ts";
+import type { AllRecords, ProcessRecord, ProcessStatus } from "./record.types.ts";
 import { listed, portsText, printable } from "./words.ts";
+import type { Memory, Pass } from "./pass.types.ts";
 
 /** How long a process that says it lives may have no unit: the time from its record to its unit. */
 const LAUNCH_GRACE_MS = 60_000;
@@ -34,15 +35,12 @@ const TOLD: Readonly<Partial<Record<TicketProcessStep, string>>> = {
   lost: "is gone: its unit ended without a word, as after a reboot of the host",
 };
 
-/** What a board remembers between passes: the tickets that read as ended on the last one, and what it has said once. */
-type Memory = Readonly<{ ended: Set<string>; said: Set<string> }>;
-
 const memoryOf = new WeakMap<PoolContext, Memory>();
 
-/** One pass: the board, the machine, the units that live, and what the board remembers. */
-type Pass = Readonly<{ ctx: PoolContext; seams: UnitSeams; live: ReadonlySet<string>; memory: Memory }>;
-
-/** Look after the ticket processes of the board `ctx`. A pool given no `processes` seam does nothing. It never throws: a pass that cannot read says so once. */
+/**
+ * Look after the ticket processes of the board `ctx`. A pool given no `processes` seam does nothing. It never throws: a pass that cannot read says so once.
+ * @param context the board the pass reads
+ */
 export async function keepTicketProcesses(context: PoolContext): Promise<void> {
   const seams = context.deps.runScopes?.processes;
   if (seams === undefined) return;
@@ -85,7 +83,10 @@ export function newSteps(record: ProcessRecord, live: ReadonlySet<string>, now: 
 /** The step a process in `status` ended with, or null while it lives. PURE. */
 const endOf = (status: ProcessStatus): TicketProcessStep | null => (status === "starting" || status === "running" || status === "retrying" ? null : status);
 
-/** Write `step` of `record` in its ticket's run log on the board `ctx` and in the board's log, and then note that it is written. It is logged by key, so a ticket that has left the queue keeps its line. */
+/**
+ * Write `step` of `record` in its ticket's run log on the board `ctx` and in the board's log, and then note that it is written. It is logged by key, so a ticket that has left the queue keeps its line.
+ * @param context the board the record belongs to
+ */
 function logStep(context: PoolContext, record: ProcessRecord, step: TicketProcessStep): void {
   const { key, dir, spec, state } = record;
   const detail = step === "started" ? listed(portsText(spec.ports), `limit ${spec.limit}`) : endDetail(record, step);
@@ -97,7 +98,10 @@ function logStep(context: PoolContext, record: ProcessRecord, step: TicketProces
 /** Why a process in `state` ended with `step`: what the state says, which a process that is lost or was stopped for its ticket has not written. PURE. */
 const endDetail = ({ state }: ProcessRecord, step: TicketProcessStep): string => (step === "lost" || step === "ticket-ended" ? "" : state.detail);
 
-/** Tell the run of `record`'s ticket on the board `ctx`, when it is running, that the process ended with `step`. A run that is parked or gone is not typed to, and a prompt herdr refuses is logged and not sent again. */
+/**
+ * Tell the run of `record`'s ticket on the board `ctx`, when it is running, that the process ended with `step`. A run that is parked or gone is not typed to, and a prompt herdr refuses is logged and not sent again.
+ * @param context the board the run is on
+ */
 async function tellRun(context: PoolContext, record: ProcessRecord, step: TicketProcessStep): Promise<void> {
   const said = TOLD[step];
   if (said === undefined || find(context.store.get(), record.key)?.phase !== "running") return;

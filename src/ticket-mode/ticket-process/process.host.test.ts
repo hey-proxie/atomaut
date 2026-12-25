@@ -22,7 +22,7 @@ import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { unitArguments } from "./command.ts";
 import { liveMachine } from "./machine.ts";
 import { specWith, stateWith } from "./process.test.support.ts";
-import { processDir, processUnit, readState, ticketFilesDir, writeSpec, writeState } from "./record.ts";
+import { processDirectory, processUnit, readState, ticketFilesDirectory, writeSpec, writeState } from "./record.ts";
 
 const KEY = `HEYTEST-${process.pid}`;
 const RUN_UNIT = `agent-org-run-HEYTEST_${process.pid}`;
@@ -37,7 +37,7 @@ const SERVER = `const { createServer } = require("node:http"); createServer((_, 
 /** The files the tests share: the ticket's folder, the host file that names the state directory, and the server. */
 function layOut(): void {
   mkdirSync(ticketDir, { recursive: true });
-  writeFileSync(join(root, "host.json"), JSON.stringify({ stateDir }));
+  writeFileSync(join(root, "host.json"), JSON.stringify({ stateDirectory }));
   writeFileSync(join(root, "server.cjs"), SERVER);
 }
 
@@ -62,8 +62,8 @@ function restoreSessionBus(): void {
   Object.assign(process.env, withSessionBus(process.env));
 }
 const root = skip === false ? tmpDirForFile("ticket-process-host-") : "";
-const stateDir = join(root, "state");
-const ticketDir = ticketFilesDir(stateDir, KEY);
+const stateDirectory = join(root, "state");
+const ticketDir = ticketFilesDirectory(stateDirectory, KEY);
 const machine = liveMachine();
 if (skip === false) layOut();
 
@@ -80,7 +80,10 @@ const ownUnits = async (): Promise<string[]> => (await machine.liveUnits()).filt
 /** The name of a scope of the made-up run, as the board names one. */
 const scopeName = (): string => `${RUN_UNIT}-${Date.now()}.scope`;
 
-/** `atomaut process` with `args`, from inside a scope of the ticket's run, as a session of it types it; its exit code and all it said. */
+/**
+ * `atomaut process` with `args`, from inside a scope of the ticket's run, as a session of it types it; its exit code and all it said.
+ * @param commandArguments the arguments after the verb
+ */
 const inRun = (...commandArguments: string[]): Promise<Readonly<{ code: number; said: string }>> => new Promise((done) => {
   execFile("systemd-run", ["--user", "--scope", "--quiet", `--unit=${scopeName()}`, "--", process.execPath, COMMAND, ...commandArguments], { env: environment, cwd: root }, (error, stdout, stderr) => {
     done({ code: error === null ? 0 : Number(error.code), said: stdout + stderr });
@@ -89,10 +92,10 @@ const inRun = (...commandArguments: string[]): Promise<Readonly<{ code: number; 
 
 /** Start `script` in a shell as the process `name`, and answer its output and how it was recorded once it has ended. */
 async function outputOf(name: string, script: string): Promise<Readonly<{ said: string; log: string; detail: string | undefined; status: string | undefined }>> {
-  const dir = processDir(ticketDir, name);
+  const directory = processDirectory(ticketDir, name);
   const { said } = await inRun("start", `--name=${name}`, "--limit=5m", "--", "sh", "-c", script);
-  const state = await until("the command ends", () => (["ended", "failed"].includes(readState(dir)?.status ?? "") ? readState(dir) : null));
-  return { said, log: readFileSync(join(dir, "output.log"), "utf8"), detail: state.detail, status: state.status };
+  const state = await until("the command ends", () => (["ended", "failed"].includes(readState(directory)?.status ?? "") ? readState(directory) : null));
+  return { said, log: readFileSync(join(directory, "output.log"), "utf8"), detail: state.detail, status: state.status };
 }
 
 /** Wait until `look` gives something, and answer it. THROWS, naming `what` was waited for, when it does not. */
@@ -157,19 +160,19 @@ test("HEY-261: of two starts of one name at once, one is refused, and the other 
 });
 
 test("HEY-261: at its limit a process ends with everything it started, a grandchild in a session of its own included", { skip }, async () => {
-  const dir = processDir(ticketDir, "short");
+  const directory = processDirectory(ticketDir, "short");
   const now = Date.now();
   const spec = specWith({ name: "short", command: ["sh", "-c", "setsid sleep 600 & echo $! ; echo started; wait"], dir: root, ports: [], startedAt: now, deadline: now + 3_000 });
-  writeSpec(dir, spec);
-  writeState(dir, stateWith({ status: "starting", begun: now, at: now }));
-  await machine.launch(unitArguments(processUnit(KEY, "short"), { dir, spec }, { now, env: process.env }));
+  writeSpec(directory, spec);
+  writeState(directory, stateWith({ status: "starting", begun: now, at: now }));
+  await machine.launch(unitArguments(processUnit(KEY, "short"), { dir: directory, spec }, { now, env: process.env }));
   const grandchild = await until("the command prints its child's pid", () => {
-    const printed = attempt(() => /^(\d+)$/m.exec(readFileSync(join(dir, "output.log"), "utf8")));
+    const printed = attempt(() => /^(\d+)$/m.exec(readFileSync(join(directory, "output.log"), "utf8")));
     return printed.ok && printed.value !== null ? Number(printed.value[1]) : null;
   });
   assert.equal(lives(grandchild), true);
   await until("the unit ends", async () => ((await ownUnits()).length === 0 ? true : null));
-  assert.deepEqual([readState(dir)?.status, lives(grandchild)], ["limit", false]);
+  assert.deepEqual([readState(directory)?.status, lives(grandchild)], ["limit", false]);
 });
 
 test("HEY-261: a command that fails at once is started 4 times and then left, and the start says why", { skip }, async () => {
@@ -182,7 +185,7 @@ test("HEY-261: a command that fails at once is started 4 times and then left, an
 });
 
 test("HEY-261: another ticket's name in the variable is refused from this run's scope", { skip }, async () => {
-  mkdirSync(ticketFilesDir(stateDir, "OTHER-1"), { recursive: true });
+  mkdirSync(ticketFilesDirectory(stateDirectory, "OTHER-1"), { recursive: true });
   const asked = await new Promise<string>((done) => {
     execFile("systemd-run", ["--user", "--scope", "--quiet", `--unit=${scopeName()}`, "--", process.execPath, COMMAND, "list"], { env: { ...environment, ATOMAUT_TICKET: "OTHER-1" } }, (_error, stdout, stderr) => done(stdout + stderr));
   });

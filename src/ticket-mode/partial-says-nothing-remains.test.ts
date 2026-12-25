@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_KEYWORDS } from "./ticket-source/source.ts";
-import { declarationOf, namedTicketClosesReport, saysNothingRemains, ticketClosesReport } from "./ticket-source/ticket-references.ts";
+import { declarationOf, namedTicketClosesReport, doesSayNothingRemain, ticketClosesReport } from "./ticket-source/ticket-references.ts";
 import { declare, declaredByBlockerPull } from "./queue/queue-declarations.ts";
 
 const PR = "https://github.com/a11ign/agent-org/pull/1877";
@@ -51,8 +51,8 @@ test("A11-239: a real remainder is still accepted, as is a placeholder's reading
 });
 
 test("A11-239: `saysNothingRemains` matches the whole leading clause only", () => {
-  assert.deepEqual([...NOTHING_REMAINS, ...REAL_REMAINDERS].map((line) => saysNothingRemains(wordsOf(line))), [...NOTHING_REMAINS.map(() => true), ...REAL_REMAINDERS.map(() => false)]);
-  assert.deepEqual(["", "<what remains>", "NONE OF IT", "none of"].map(saysNothingRemains), [false, false, false, false]);
+  assert.deepEqual([...NOTHING_REMAINS, ...REAL_REMAINDERS].map((line) => doesSayNothingRemain(wordsOf(line))), [...NOTHING_REMAINS.map(() => true), ...REAL_REMAINDERS.map(() => false)]);
+  assert.deepEqual(["", "<what remains>", "NONE OF IT", "none of"].map(doesSayNothingRemain), [false, false, false, false]);
 });
 
 test("A11-239: the board reads each wording as `Closes`, with or without a closing line, and each real remainder as the partial it is", () => {

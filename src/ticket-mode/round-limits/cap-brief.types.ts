@@ -1,6 +1,6 @@
 import type { PullRequest } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 
 /** What the planner reads of the run's rounds and its open blockers, as the board holds them. */
 export type CapFacts = Readonly<{ rounds: readonly string[]; blockers: readonly string[]; asked: number }>;

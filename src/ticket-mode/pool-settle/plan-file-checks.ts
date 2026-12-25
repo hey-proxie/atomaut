@@ -9,7 +9,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { findingsMiss, findingsRefusal, retriedUrls } from "../plan-claims/blocker-findings-check.ts";
 import { accountRefusal, type KeptClosedWork } from "../brief-text/closed-work-account.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, type HeldClaim, parseClaimsGiven, planClaimPaths } from "../plan-claims/path-claims.ts";
-import { type TicketRead } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { type Move, plannedMoves } from "../pool-ticket-text/after-merge-move.ts";
 import { afterMergeChecksRefusal } from "../after-merge/plan-section.ts";
 import { type FormatRefusal, formatRefusalOf } from "../pool-ticket-text/pool-plan-send-back.ts";

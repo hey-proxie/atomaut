@@ -2,10 +2,8 @@
 /** The command of a ticket process as its supervisor sees it (HEY-261), from the events of the child that runs it. */
 import type { ChildProcess } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
-import type { Child, Exit } from "./supervisor.ts";
-
-/** What watching a command needs besides the command: how long its last output is waited for, how everything it started is ended, and what is said of an exit of 0. */
-export type Watch = Readonly<{ drainMs: number; endOthers: () => Promise<void>; cleanDetail: () => string }>;
+import type { Child, Exit } from "./supervisor.types.ts";
+import type { CleanDetail, Drain, Watch } from "./watched-child.types.ts";
 
 /**
  * `child` as the supervisor sees it: `drainMs` is how long its last output is waited for, `endOthers` ends everything it started, and `cleanDetail` says what is recorded of an exit of 0. Its end is over once everything it started
@@ -25,7 +23,7 @@ export function watched(child: ChildProcess, { drainMs, endOthers, cleanDetail }
  * The `exitWithin` of a command whose `exit` is under way. AN EXIT IS SEEN AS SOON AS IT HAPPENS, and only then does an exit of 0 wait to `drain` its last output, which `cleanDetail` then says: a command that has exited is never
  * taken for one that still runs, at its limit or at a health check.
  */
-const seenExit = (exit: Promise<Exit>, drain: () => Promise<unknown>, cleanDetail: () => string): Child["exitWithin"] => async (ms) => {
+const seenExit = (exit: Promise<Exit>, drain: Drain, cleanDetail: CleanDetail): Child["exitWithin"] => async (ms) => {
   const exited = await within(exit, ms);
   if (!exited?.isClean) return exited;
   await drain();
@@ -41,8 +39,21 @@ const exitOf = (child: ChildProcess): Promise<Exit> => new Promise((done) => {
 /** What `event` comes to, or null when it has not after `ms`. */
 async function within<T>(event: Promise<T>, ms: number): Promise<T | null> {
   const timer = new AbortController();
-  const late = wait(ms, null, { signal: timer.signal }).catch(() => null);
-  const first = await Promise.race([event, late]);
+  const first = await Promise.race([event, lateNull(ms, timer.signal)]);
   timer.abort();
   return first;
+}
+
+/**
+ * Waits `ms` for the signal's timer, and answers null: when it fires, or when it is aborted first.
+ * @param ms how long the timer runs
+ * @param signal the signal that gives up the timer
+ */
+async function lateNull(ms: number, signal: AbortSignal): Promise<null> {
+  try {
+    await wait(ms, null, { signal });
+    return null;
+  } catch {
+    return null;
+  }
 }

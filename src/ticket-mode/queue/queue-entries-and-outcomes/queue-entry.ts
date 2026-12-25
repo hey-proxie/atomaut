@@ -10,7 +10,7 @@ import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../../
 import type { Blocker, PullState, StateMove, Ticket } from "../../ticket-source/source.ts";
 import type { PluginCopy, StoppedForUpdate } from "../queue-pins.ts";
 import type { StoppedForBlocker } from "../queue-blocker-wait.ts";
-import type { TicketRead } from "../../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../../ticket-source/ticket-read.types.ts";
 import type { Learned, PlannedAgainst, TicketChange } from "../queue-ticket-text.ts";
 import type { CrashRetry } from "../../outside-calls/crash-retry.ts";
 import type { Standoff } from "../standoff-types.ts";
