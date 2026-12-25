@@ -49,7 +49,7 @@ let ghCalls = 0;
 
 /**
  * The code host's own runner, counted: every call the table's reads make goes through it, so the count is the table's cost. Its stderr is kept to the failure's message, because a refused read here is a `?`, never a journal line.
- * @param args the arguments for the `gh` call
+ * @param commandArguments the arguments for the `gh` call
  */
 const gh: RowsRun = (commandArguments) => {
   ghCalls += 1;
@@ -65,13 +65,13 @@ const git = (commandArguments: string[]) => {
 
 /**
  * Throws on failure, unlike the local `git` above: a completeness statement that swallowed its own read would report "OK, 0 of 0 checked" having asked nothing.
- * @param args the arguments for `git`
+ * @param commandArguments the arguments for `git`
  */
 const defaultRunGit: (commandArguments: string[]) => string = (commandArguments): string => execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() });
 
 /**
  * The live `run` that `collect()` hands `apiBudget`. It is not counted in `ghCalls`, so a meter does not report its own observation as consumption.
- * @param args the arguments for the `gh` call
+ * @param commandArguments the arguments for the `gh` call
  */
 export const ghHeaders: RowsRun = (commandArguments) => rows().runnerWith({ echo: false })(commandArguments);
 

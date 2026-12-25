@@ -49,7 +49,7 @@ export function behindByCount(base: string, headSha: string, runGit: (commandArg
 /**
  * The code host's own runner: `gh` as this process's account, with its stderr let through and its answer trimmed.
  *
- * @param args the arguments to `gh`
+ * @param commandArguments the arguments to `gh`
  */
 const gh: RowsRun = (commandArguments) => rows().runnerWith({})(commandArguments).trim();
 
