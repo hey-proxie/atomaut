@@ -12,15 +12,17 @@ import { join } from "node:path";
 import { deliver } from "../wake/fyi-queue.ts";
 import { linkReviewDependencies } from "../wake/reviewer-tokens-and-checkouts.ts";
 import { testEach } from "../lib/test-each.ts";
+import { compareCodeUnits } from "../org-health/code-unit-order.ts";
 import { agents, ROSTER, reviewOrder, world } from "./reviewer-instance-fixture.ts";
+import type { UnpreparedTreeCheck } from "./dependency-links.types.ts";
 
 const realFs = { existsSync, readFileSync, mkdirSync, readdirSync, lstatSync, readlinkSync, symlinkSync, rmSync: removeSync };
 
 /** The live shape (#3201): directories that are NOT their names, an unscoped package, a `README.md` beside them, and the primary's own `a11ign` link. */
 function renamedWorld() {
-  const layout = depsWorld();
-  for (const [dir, name] of [["nvda-worker", "@a11ign/screenreader-worker"], ["worker-fleet", "@a11ign/screenreader-fleet"],
-    ["pdf", "@a11ign/documents"], ["cli", "a11ign"]]) writePackage(layout.tree, dir, name);
+  const layout = dependenciesWorld();
+  for (const [directory, name] of [["nvda-worker", "@a11ign/screenreader-worker"], ["worker-fleet", "@a11ign/screenreader-fleet"],
+    ["pdf", "@a11ign/documents"], ["cli", "a11ign"]]) writePackage(layout.tree, directory, name);
   writeFileSync(join(layout.tree, "packages", "README.md"), "# packages");
   mkdirSync(join(layout.primary, "packages", "cli"), { recursive: true });
   symlinkSync("../packages/cli", join(layout.primary, "node_modules", "a11ign"));
@@ -29,51 +31,43 @@ function renamedWorld() {
 /**
  * A package directory of `tree` whose manifest declares `name` (#3201: the link is made by the NAME, so a fixture without one links nothing).
  * @param tree the review tree the package goes into
- * @param dir the directory name under `packages/`
+ * @param directory the directory name under `packages/`
  * @param name the name the manifest declares
  */
-function writePackage(tree: string, dir: string, name: string) {
-  mkdirSync(join(tree, "packages", dir), { recursive: true });
-  writeFileSync(join(tree, "packages", dir, "package.json"), JSON.stringify({ name }));
+function writePackage(tree: string, directory: string, name: string) {
+  mkdirSync(join(tree, "packages", directory), { recursive: true });
+  writeFileSync(join(tree, "packages", directory, "package.json"), JSON.stringify({ name }));
 }
 /**
  * A tick checkout with dependencies and a review tree with two packages, on a real disk, so a link is a real link.
  * The reviewer's sandbox cannot write `~/.npm`, so an `npx` in a tree with no `node_modules` fails with `rofs`, and with the tree's dependencies linked in the same `npx` runs.
  * pnpm links a workspace package into the root scope by a relative link into `packages/`, which is what tells it from the registry's.
  */
-function depsWorld() {
-  const dir = mkdtempSync(join(tmpdir(), "wake-rv-deps-"));
-  const primary = join(dir, "primary");
-  const tree = join(dir, "reviews", "reviewer-7");
+function dependenciesWorld() {
+  const directory = mkdtempSync(join(tmpdir(), "wake-rv-deps-"));
+  const primary = join(directory, "primary");
+  const tree = join(directory, "reviews", "reviewer-7");
   for (const d of ["node_modules/left-pad", "node_modules/@a11ign", "packages/a", "node_modules/.bin", "node_modules/.cache/rstest", ".venv"]) {
     mkdirSync(join(primary, d), { recursive: true });
   }
   symlinkSync("../../packages/a", join(primary, "node_modules", "@a11ign", "a"));
   writeFileSync(join(primary, "node_modules", ".package-lock.json"), "{}");
   for (const p of ["a", "b"]) writePackage(tree, p, `@a11ign/${p}`);
-  return { dir, primary, tree, modules: join(tree, "node_modules") };
+  return { directory, primary, tree, modules: join(tree, "node_modules") };
 }
-type DepsLayout = ReturnType<typeof depsWorld>;
+type DependenciesLayout = ReturnType<typeof dependenciesWorld>;
 test("#2498 (1a): the dependency step runs AFTER the tree exists and BEFORE the pane opens, and again on a re-point", () => {
   const scene = world();
   deliver([reviewOrder(2398)], { agents: agents({}), roster: ROSTER }, scene.deps);
-  const at = (needle: string) => scene.events.findIndex((e) => e.includes(needle));
+  const at = (needle: string) => scene.events.findIndex((event) => event.includes(needle));
   assert.ok(at("worktree add") < at("link /reviews-root/reviewer-2398"), "the tree first: there is nothing to link into before it");
   assert.ok(at("link /reviews-root/reviewer-2398") < at("workspace create"), "and the pane opens on a tree whose Acceptance can run");
   scene.co.push(2398);
   deliver([{ ...reviewOrder(2398), causeKey: "reviewer-2398/draft-awaiting-verdict/pr-2398/eeee5555" }], { agents: agents({ "reviewer-2398": "idle" }), roster: ROSTER }, scene.deps);
-  assert.equal(scene.events.filter((e) => e.startsWith("link ")).length, 2, "every head-changing push re-links: the PR may add a package");
+  assert.equal(scene.events.filter((event) => event.startsWith("link ")).length, 2, "every head-changing push re-links: the PR may add a package");
 });
 
-type UnpreparedTree = {
-  scene: ReturnType<typeof world>;
-  out: ReturnType<typeof deliver>;
-  idle: ReturnType<typeof world>;
-  again: ReturnType<typeof deliver>;
-  control: ReturnType<typeof world>;
-};
-
-const UNPREPARED_TREE_CHECKS: { name: string; check: (s: UnpreparedTree) => void }[] = [
+const UNPREPARED_TREE_CHECKS: UnpreparedTreeCheck[] = [
   { name: "sends nothing", check: ({ out }) => assert.deepEqual(out.sent, []) },
   {
     name: "refuses with the reason",
@@ -104,20 +98,20 @@ testEach("#2498 (1b): a tree whose dependencies could NOT be prepared REFUSES th
 
 test("#2498 (1c): `linkReviewDependencies` builds the HYBRID `node_modules` -- third-party and `.bin` to the tick's checkout, "
   + "`@a11ign/*` to THIS tree, and never `.cache`", () => {
-  const layout = depsWorld();
+  const layout = dependenciesWorld();
   try {
     assertHybridModulesLinked(layout);
   } finally {
-    removeSync(layout.dir, { recursive: true, force: true });
+    removeSync(layout.directory, { recursive: true, force: true });
   }
 });
 
-function assertHybridModulesLinked(layout: DepsLayout) {
+function assertHybridModulesLinked(layout: DependenciesLayout) {
   assert.equal(linkReviewDependencies({ path: layout.tree, repoRoot: layout.primary }), null);
-  assert.deepEqual(readdirSync(layout.modules).sort(), [".bin", "@a11ign", "left-pad"],
+  assert.deepEqual(readdirSync(layout.modules).toSorted(compareCodeUnits), [".bin", "@a11ign", "left-pad"],
     "exactly these: `.cache` is where the instance's npm cache lives, and a link there would send its writes to the primary");
-  for (const e of ["left-pad", ".bin"]) assert.equal(readlinkSync(join(layout.modules, e)), join(layout.primary, "node_modules", e));
-  assert.deepEqual(readdirSync(join(layout.modules, "@a11ign")).sort(), ["a", "b"], "one per package of THIS tree");
+  for (const entry of ["left-pad", ".bin"]) assert.equal(readlinkSync(join(layout.modules, entry)), join(layout.primary, "node_modules", entry));
+  assert.deepEqual(readdirSync(join(layout.modules, "@a11ign")).toSorted(compareCodeUnits), ["a", "b"], "one per package of THIS tree");
   assert.equal(readlinkSync(join(layout.modules, "@a11ign", "a")), join(layout.tree, "packages", "a"),
     "to the review tree's source, which `assert-glob-not-empty --run` requires (#2378), and not the primary's `@a11ign/a`");
   assert.equal(readlinkSync(join(layout.tree, ".venv")), join(layout.primary, ".venv"), "and the Python leg's environment");
@@ -126,15 +120,15 @@ function assertHybridModulesLinked(layout: DepsLayout) {
 }
 
 test("#2498 (1d): it is IDEMPOTENT, follows a PR that adds or removes a package, and replaces a wrong entry", () => {
-  const layout = depsWorld();
+  const layout = dependenciesWorld();
   try {
     assertRelinkIsIdempotent(layout);
   } finally {
-    removeSync(layout.dir, { recursive: true, force: true });
+    removeSync(layout.directory, { recursive: true, force: true });
   }
 });
 
-function assertRelinkIsIdempotent(layout: DepsLayout) {
+function assertRelinkIsIdempotent(layout: DependenciesLayout) {
   linkReviewDependencies({ path: layout.tree, repoRoot: layout.primary });
   const writes: string[] = [];
   assert.equal(linkReviewDependencies({ path: layout.tree, repoRoot: layout.primary, fs: countingFs(writes) as never }), null);
@@ -143,7 +137,7 @@ function assertRelinkIsIdempotent(layout: DepsLayout) {
   removeSync(join(layout.tree, "packages", "b"), { recursive: true });
   writePackage(layout.tree, "c", "@a11ign/c");
   linkReviewDependencies({ path: layout.tree, repoRoot: layout.primary });
-  assert.deepEqual(readdirSync(join(layout.modules, "@a11ign")).sort(), ["a", "c"], "b's link is gone, c's is there");
+  assert.deepEqual(readdirSync(join(layout.modules, "@a11ign")).toSorted(compareCodeUnits), ["a", "c"], "b's link is gone, c's is there");
 
   removeSync(join(layout.modules, "left-pad"));
   mkdirSync(join(layout.modules, "left-pad"));
@@ -171,13 +165,13 @@ test("#3201 (1): each package is linked under the name its `package.json` DECLAR
   try {
     assertEachPackageLinkedByItsName(layout);
   } finally {
-    removeSync(layout.dir, { recursive: true, force: true });
+    removeSync(layout.directory, { recursive: true, force: true });
   }
 });
 
-function assertEachPackageLinkedByItsName(layout: DepsLayout) {
+function assertEachPackageLinkedByItsName(layout: DependenciesLayout) {
   assert.equal(linkReviewDependencies({ path: layout.tree, repoRoot: layout.primary }), null);
-  assert.deepEqual(readdirSync(join(layout.modules, SCOPE)).sort(), ["a", "b", ...RENAMED].sort(), "by name, and the directory names are not among them");
+  assert.deepEqual(readdirSync(join(layout.modules, SCOPE)).toSorted(compareCodeUnits), ["a", "b", ...RENAMED].toSorted(compareCodeUnits), "by name, and the directory names are not among them");
   assert.equal(readlinkSync(join(layout.modules, SCOPE, "screenreader-worker")), join(layout.tree, "packages", "nvda-worker"));
   assert.equal(readlinkSync(join(layout.modules, SCOPE, "screenreader-fleet")), join(layout.tree, "packages", "worker-fleet"));
   assert.equal(readlinkSync(join(layout.modules, SCOPE, "documents")), join(layout.tree, "packages", "pdf"));
@@ -191,11 +185,11 @@ test("#3201 (2): an entry with no readable manifest is SKIPPED -- no link, no re
   try {
     assertUnreadableEntriesSkipped(layout);
   } finally {
-    removeSync(layout.dir, { recursive: true, force: true });
+    removeSync(layout.directory, { recursive: true, force: true });
   }
 });
 
-function assertUnreadableEntriesSkipped(layout: DepsLayout) {
+function assertUnreadableEntriesSkipped(layout: DependenciesLayout) {
   mkdirSync(join(layout.tree, "packages", "no-manifest"));
   mkdirSync(join(layout.tree, "packages", "broken-json"));
   writeFileSync(join(layout.tree, "packages", "broken-json", "package.json"), "{ not json");
@@ -203,9 +197,9 @@ function assertUnreadableEntriesSkipped(layout: DepsLayout) {
   writePackage(layout.tree, "numeric", 42 as never);
   writePackage(layout.tree, "traversal", "../escape");
   assert.equal(linkReviewDependencies({ path: layout.tree, repoRoot: layout.primary }), null, "a tree that is otherwise right is still given its dependencies");
-  assert.deepEqual(readdirSync(join(layout.modules, SCOPE)).sort(), ["a", "b", ...RENAMED].sort(), "none of them, and not `README.md`");
-  assert.deepEqual(readdirSync(layout.modules).sort(), [".bin", SCOPE, "a11ign", "left-pad"], "nor anything beside the scope");
-  assert.equal(existsSync(join(layout.tree, "escape")) || existsSync(join(layout.dir, "reviews", "escape")), false);
+  assert.deepEqual(readdirSync(join(layout.modules, SCOPE)).toSorted(compareCodeUnits), ["a", "b", ...RENAMED].toSorted(compareCodeUnits), "none of them, and not `README.md`");
+  assert.deepEqual(readdirSync(layout.modules).toSorted(compareCodeUnits), [".bin", SCOPE, "a11ign", "left-pad"], "nor anything beside the scope");
+  assert.equal(existsSync(join(layout.tree, "escape")) || existsSync(join(layout.directory, "reviews", "escape")), false);
   assert.equal(existsSync(join(layout.modules, SCOPE, "screenreader-worker")), true, "CONTROL: the entries around the skipped ones were linked");
 }
 
@@ -214,11 +208,11 @@ test("#3201 (3): the unscoped link is THIS tree's, never the primary's -- even o
   try {
     assertUnscopedLinkBelongsToTree(layout);
   } finally {
-    removeSync(layout.dir, { recursive: true, force: true });
+    removeSync(layout.directory, { recursive: true, force: true });
   }
 });
 
-function assertUnscopedLinkBelongsToTree(layout: DepsLayout) {
+function assertUnscopedLinkBelongsToTree(layout: DependenciesLayout) {
   assert.equal(lstatSync(join(layout.primary, "node_modules", "a11ign")).isSymbolicLink(), true, "CONTROL: the primary holds an `a11ign` the first loop would relink");
   mkdirSync(layout.modules, { recursive: true });
   symlinkSync(join(layout.primary, "node_modules", "a11ign"), join(layout.modules, "a11ign"));
@@ -232,11 +226,11 @@ test("#3201 (4): a link whose package is gone or was renamed is REMOVED, `node_m
   try {
     assertStaleLinksRemoved(layout);
   } finally {
-    removeSync(layout.dir, { recursive: true, force: true });
+    removeSync(layout.directory, { recursive: true, force: true });
   }
 });
 
-function assertStaleLinksRemoved(layout: DepsLayout) {
+function assertStaleLinksRemoved(layout: DependenciesLayout) {
   mkdirSync(join(layout.modules, SCOPE), { recursive: true });
   symlinkSync(join(layout.tree, "packages", "nvda-worker"), join(layout.modules, SCOPE, "nvda-worker"));
   linkReviewDependencies({ path: layout.tree, repoRoot: layout.primary });
@@ -249,38 +243,39 @@ function assertStaleLinksRemoved(layout: DepsLayout) {
   writeFileSync(join(layout.tree, "packages", "pdf", "package.json"), JSON.stringify({ name: "@a11ign/pdf-renamed" }));
   removeSync(join(layout.tree, "packages", "cli"), { recursive: true });
   linkReviewDependencies({ path: layout.tree, repoRoot: layout.primary });
-  assert.deepEqual(readdirSync(join(layout.modules, SCOPE)).sort(), ["a", "b", "pdf-renamed", "screenreader-fleet", "screenreader-worker"],
+  assert.deepEqual(readdirSync(join(layout.modules, SCOPE)).toSorted(compareCodeUnits), ["a", "b", "pdf-renamed", "screenreader-fleet", "screenreader-worker"],
     "the old name `documents` is gone and the new one is there");
   assert.equal(lstatSync(join(layout.modules, "a11ign"), { throwIfNoEntry: false }), undefined, "the package is gone, so is its link, and the primary's is not put in its place");
   assert.equal(readdirSync(layout.modules).includes("left-pad"), true, "CONTROL: third-party links are not mistaken for stale ones");
 }
 
 test("#3201 (5c): a tree whose directories ARE their names links as it always did", () => {
-  const layout = depsWorld();
+  const layout = dependenciesWorld();
   try {
     assertDirectoryNamesLinkAsBefore(layout);
   } finally {
-    removeSync(layout.dir, { recursive: true, force: true });
+    removeSync(layout.directory, { recursive: true, force: true });
   }
 });
 
-function assertDirectoryNamesLinkAsBefore(layout: DepsLayout) {
+function assertDirectoryNamesLinkAsBefore(layout: DependenciesLayout) {
   assert.equal(linkReviewDependencies({ path: layout.tree, repoRoot: layout.primary }), null);
-  assert.deepEqual(readdirSync(join(layout.modules, SCOPE)).sort(), ["a", "b"]);
+  assert.deepEqual(readdirSync(join(layout.modules, SCOPE)).toSorted(compareCodeUnits), ["a", "b"]);
   assert.equal(readlinkSync(join(layout.modules, SCOPE, "a")), join(layout.tree, "packages", "a"));
 }
 
 test("#2498 (1e): it answers WHY, never throws -- no dependencies in the tick's checkout, no `packages/`, or a write that fails", () => {
-  const layout = depsWorld();
+  const layout = dependenciesWorld();
   try {
     assertLinkAnswersWhy(layout);
   } finally {
-    removeSync(layout.dir, { recursive: true, force: true });
+    removeSync(layout.directory, { recursive: true, force: true });
   }
 });
 
-function assertLinkAnswersWhy(layout: DepsLayout) {
-  assert.match(String(linkReviewDependencies({ path: layout.tree, repoRoot: join(layout.dir, "nowhere") })),
+function assertLinkAnswersWhy(layout: DependenciesLayout) {
+  const nowhere = join(layout.directory, "nowhere");
+  assert.match(String(linkReviewDependencies({ path: layout.tree, repoRoot: nowhere })),
     /nowhere\/node_modules does not exist: the tick's own checkout has no dependencies to link/);
   removeSync(join(layout.tree, "packages"), { recursive: true });
   assert.match(String(linkReviewDependencies({ path: layout.tree, repoRoot: layout.primary })), /could not link dependencies into .*node_modules: ENOENT/);

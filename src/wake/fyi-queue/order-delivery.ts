@@ -1,65 +1,19 @@
 /**
  * Delivering a tick's orders in turn: each order is routed past the caps and continuations, served by a run or placed on a seat, recorded and said.
  */
-import type { ServedRecord } from "../../readings/serve-by-run.types.ts";
-import type { AccountLimit } from "../../accounts/account-limit.ts";
-import type { OrchestratorOneShot } from "../../sessions/orchestrator-one-shot.ts";
-import type { CeoOneShot } from "../../sessions/ceo-one-shot.ts";
 import { armOf, tripsArmOf } from "../../worker-profile.ts";
-import type { ReviewTrust } from "../../review/review-trust.ts";
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { isAbsentReviewerSeat } from "../../seat/seat-retire-reset.ts";
-import { CONTEXT_ACTION, CONTINUATION_ESCALATE_TO, MAX_DELIVERIES, continuationOf, endedSeatLine, engineerStarts, escalatedContinuation, postOutsideVerdictsOf, recordCapped, targetFor, whyUnavailable, type LaunchFacts, type OrderClock } from "../fyi-delivery-and-limits.ts";
-import type { ClaimOrders, HostLoad } from "../fyi-delivery-and-limits.types.ts";
-import { startBudgetOf, type ClaimRefused, type ClaimedRow, type SpawnClaimer, type ToolchainGate } from "../pull-request-spawn-orders.ts";
+import { CONTEXT_ACTION, CONTINUATION_ESCALATE_TO, MAX_DELIVERIES, continuationOf, endedSeatLine, engineerStarts, escalatedContinuation, postOutsideVerdictsOf, recordCapped, targetFor, whyUnavailable } from "../fyi-delivery-and-limits.ts";
+import { startBudgetOf } from "../pull-request-spawn-orders.ts";
 import type { ReviewerDependencies } from "../reviewer-tokens-and-checkouts.types.ts";
+import type { CommandRunner } from "../index.types.ts";
+import type { ClaimOrders } from "../fyi-delivery-and-limits.types.ts";
 import { defaultRun } from "../exit-and-limits.ts";
 import { AGENT_ABSENT, NO_CLEAR_NOTE, wakeIdOf } from "../../ticket-mode/seat-prompt/seat-delivery.ts";
 import { contextBefore, promptTarget } from "./prompt-delivery.ts";
 
-/** `deliver`'s options: the seams a caller may replace, on top of the reviewer's own (`Partial<ReviewerDependencies>`). */
-type DeliverDeps = {
-  run?: (args: string[]) => string; record?: (key: string, delivery?: { recipient?: string; noClear?: boolean; at?: number; }) => void;
-  /** agent-org#1392: writes the RESET that ends a capped cause's run when its absent seat is started again (see `isAbsentReviewerSeat`). */
-  endRun?: (causeKey: string, at: number) => void;
-  /** agent-org#1307: the account's pause for this tick; while it holds, no Claude seat is started, claimed for or prompted, and no `claude -p` run is served. */
-  accountPause?: AccountLimit | null;
-  serve?: (order: { causeKey: string; }) => ServedRecord | null;
-  counts?: Map<string, number>; ineligibleReason?: (label: string) => string | null;
-  env?: Record<string, string>; registerSpawn?: (role: string) => void; drained?: readonly string[];
-  claimable?: (order: { causeKey: string; startFresh?: boolean; }) => string | null; claimer?: SpawnClaimer; claimRefused?: ClaimRefused; oneShot?: OrchestratorOneShot; ceoOneShot?: CeoOneShot;
-  memory?: () => string | null; hostLoad?: () => HostLoad; launch?: LaunchFacts; unavailable?: (label: string) => string | null;
-  /** HEY-103: the herdr session a STANDING seat is cleared and prompted in, `org` by default. A process this call starts is started, and polled, in `org`. */
-  session?: string;
-  sleep?: (ms: number) => void; contextRoot?: string; clock?: OrderClock;
-  relane?: { deferredSince: Map<string, number>; now: number; }; goneSeats?: ReadonlyMap<string, string>; now?: () => number;
-  claimOrders?: ClaimOrders; toolchain?: ToolchainGate;
-  /** agent-org#1348: keeps each live reviewer's token past its margin, every tick; returns the reason each refresh failed, labelled. */
-  reviewerRefresh?: (live: { label: string; status: string; }[]) => string[];
-} & Partial<ReviewerDependencies>;
-
-/** One order a tick delivers: the session and cause it names, the prompt typed to the seat, and what a resume, an outage or a fresh start carries with it. */
-type GateOrder = { session: string; causeKey: string; prompt: string; cause?: string; title?: string; replaces?: { branch: string; }[]; resume?: boolean; outageNow?: boolean; startFresh?: boolean; briefRole?: string; trust?: ReviewTrust; };
-
-/** A placed target: the label it takes, the profile a started process runs under, the row it claimed, and the workspace, reviewer or order it carries. */
-type RoutedTarget = { label: string; profile?: { kind: string; model: string; effort: string; }; claimed?: ClaimedRow; workspace?: string; reviewer?: true; order?: { prompt: string; }; };
-
-/** What a standing seat's context reads before its prompt: the action taken, the note it carries, and whether the order is typed without a clear. */
-type ClearedContext = { action: string; note: string | null; noClear: boolean; };
-
-/** One order as the gate's caps and the tick's continuations leave it: the order to route, its numbered continuation, and whether its absent seat restarts it. */
-type RoutedOrder = { order: GateOrder; continuation: { claim: string; number: number; escalated: boolean; } | null; restart: boolean; };
-
-/** Everything one tick's deliveries share: the buckets each outcome is said in, the seats and the spawned count as the tick moves them, and the seams the delivery is typed through. */
-type DeliveryState = {
-  sent: string[]; refused: string[]; settled: string[]; stuck: string[]; outaged: string[];
-  gone: Map<string, string>; live: { label: string; status: string; }[]; spawned: number;
-  roster: string[]; agents: { label: string; status: string; }[]; spawnRun: (args: string[]) => string; starts: ReturnType<typeof startBudgetOf>;
-  run: (args: string[]) => string; now: () => number;
-} & DeliverDeps;
-
-/** The pieces one order's delivery needs: the order and the gate order it came from, the target, the continuation, the restart, the cleared context, and the tick. */
-type DeliveryTail = { order: GateOrder; gateOrder: GateOrder; target: RoutedTarget; continuation: { claim: string; number: number; escalated: boolean; } | null; restart: boolean; cleared: ClearedContext; state: DeliveryState; };
+import type { ArmNote, ClearedContext, ContinuationNote, Continuation, DeliverDependencies, DeliverResult, DeliverySeats, DeliveryState, DeliveryTail, GateOrder, GoneSeatInput, LandedNote, LiveSeat, RefusedSeat, RoutedOrder, RoutedTarget } from "./order-delivery.types.ts";
 
 /**
  * Deliver each order, and say what happened to every one of them.
@@ -143,7 +97,7 @@ type DeliveryTail = { order: GateOrder; gateOrder: GateOrder; target: RoutedTarg
  * @param seams.endRun writes the reset that ends a capped cause's run
  * @param seams.session the herdr session a standing seat is cleared and prompted in
  */
-export function deliver(orders: readonly GateOrder[], { agents, roster }: { agents: { label: string; status: string; }[]; roster: string[]; }, seams: DeliverDeps = {}): { sent: string[]; refused: string[]; stuck: string[]; outaged: string[]; settled: string[]; goneSeats: Map<string, string>; tokenFailures: string[]; } {
+export function deliver(orders: readonly GateOrder[], { agents, roster }: DeliverySeats, seams: DeliverDependencies = {}): DeliverResult {
   const tokenFailures = seams.reviewerRefresh?.(agents) ?? [];
   const state = deliveryStateOf(seams, agents, roster);
   state.settled.push(...outsideVerdictLines(state.registry, state.run));
@@ -154,7 +108,7 @@ export function deliver(orders: readonly GateOrder[], { agents, roster }: { agen
   return { sent: state.sent, refused: state.refused, stuck: state.stuck, outaged: state.outaged, settled: state.settled, goneSeats: state.gone, tokenFailures };
 }
 
-function deliveryStateOf(seams: DeliverDeps, agents: { label: string; status: string; }[], roster: string[]): DeliveryState {
+function deliveryStateOf(seams: DeliverDependencies, agents: LiveSeat[], roster: string[]): DeliveryState {
   const gone = new Map(seams.goneSeats);
   const run = seams.run === undefined ? defaultRun : seams.run;
   const now = seams.now === undefined ? Date.now : seams.now;
@@ -174,7 +128,7 @@ function deliverOneOrder(gateOrder: GateOrder, state: DeliveryState): RoutedTarg
   const routed = routedOrderOf(gateOrder, state);
   if (routed === null) return null;
   const { order, continuation, restart } = routed;
-  if (serveByRunOrSay(order, state)) return null;
+  if (isServedByRunOrSay(order, state)) return null;
   const target = placedTargetOrSay(order, state);
   if (target === null) return null;
   const cleared = contextForDelivery(order, target, state);
@@ -195,7 +149,7 @@ function routedOrderOf(gateOrder: GateOrder, state: DeliveryState): RoutedOrder 
   const order = continuation?.escalated ? escalatedContinuation(gateOrder, continuation) : gateOrder;
   const already = state.counts?.get(order.causeKey) ?? 0;
   const restart = already >= MAX_DELIVERIES && isAbsentReviewerSeat(order.session, { registry: state.registry?.() ?? {}, agents: state.agents });
-  if (already >= MAX_DELIVERIES && !restart) {
+  if (!restart && already >= MAX_DELIVERIES) {
     recordCapped({ stuck: state.stuck, outaged: state.outaged }, order, already);
     return null;
   }
@@ -208,7 +162,7 @@ function routedOrderOf(gateOrder: GateOrder, state: DeliveryState): RoutedOrder 
  * @param state the tick's buckets, seats and seams
  * @returns whether the order was served by a run and ends here
  */
-function serveByRunOrSay(order: GateOrder, state: DeliveryState): boolean {
+function isServedByRunOrSay(order: GateOrder, state: DeliveryState): boolean {
   const served = state.accountPause ? null : (state.serve?.(order) ?? null);
   if (served === null) return false;
   state.record?.(order.causeKey, { at: state.now() });
@@ -258,7 +212,7 @@ function contextForDelivery(order: GateOrder, target: RoutedTarget, state: Deliv
   return { action: before.action, note: before.note, noClear: before.action !== CONTEXT_ACTION.CLEARED };
 }
 
-function refuseSeat({ order, label, refusal, state }: { order: GateOrder; label: string; refusal: string; state: DeliveryState; }): void {
+function refuseSeat({ order, label, refusal, state }: RefusedSeat): void {
   state.refused.push(`${order.causeKey}: ${refusal}`);
   noteGoneSeat({ live: state.live, gone: state.gone, label, refusal });
 }
@@ -287,7 +241,7 @@ function landOrder(tail: DeliveryTail, at: number): void {
   markWorking(state.live, target.label);
   if (!target.profile) state.clock?.recordOrder(target.label);
   if (restart) state.endRun?.(order.causeKey, at);
-  if (state.record) state.record(order.causeKey, { recipient: target.label !== gateOrder.session ? target.label : undefined, noClear: cleared.noClear, at });
+  if (state.record) state.record(order.causeKey, { recipient: target.label === gateOrder.session ? undefined : target.label, noClear: cleared.noClear, at });
   noteClaimOrders(state.claimOrders, { gateOrder, target, continuation, at });
   state.sent.push(sentLineOf(tail));
 }
@@ -311,33 +265,23 @@ function sentLineOf(tail: DeliveryTail): string {
  * @param claimOrders the claim-orders record, when one is kept
  * @param landed the delivery that landed
  * @param landed.gateOrder the order as the gate held it
- * @param landed.gateOrder.session the seat the order was addressed to
- * @param landed.gateOrder.cause what the order is about
- * @param landed.gateOrder.causeKey the order's cause key
  * @param landed.target the seat the order landed on
- * @param landed.target.label the seat's label
- * @param landed.target.profile the profile of a process this delivery STARTED
- * @param landed.target.profile.model the model the process started on
- * @param landed.target.claimed the row the process claimed
  * @param landed.continuation the numbered repeat order, or null
  * @param landed.at the ledger line's own timestamp
  */
-function noteClaimOrders(claimOrders: ClaimOrders | undefined, { gateOrder, target, continuation, at }: {
-        gateOrder: { session: string; cause?: string; causeKey: string; }; target: { label: string; profile?: { model?: string; }; claimed?: ClaimedRow; };
-        continuation: { claim: string; number: number; } | null; at: number;
-    }) {
+function noteClaimOrders(claimOrders: ClaimOrders | undefined, { gateOrder, target, continuation, at }: LandedNote) {
   if (claimOrders === undefined) return;
   if (continuation !== null) noteContinuation({ claimOrders, gateOrder, label: target.label, continuation, at });
   if (target.profile !== undefined && target.claimed !== undefined) noteArm({ claimOrders, label: target.label, claimed: target.claimed, model: target.profile.model, at });
 }
 
-function noteContinuation({ claimOrders, gateOrder, label, continuation, at }: { claimOrders: ClaimOrders; gateOrder: { session: string; cause?: string; causeKey: string; }; label: string; continuation: { claim: string; number: number; }; at: number; }): void {
+function noteContinuation({ claimOrders, gateOrder, label, continuation, at }: ContinuationNote): void {
   claimOrders.counts.set(continuation.claim, continuation.number);
   claimOrders.append({ kind: "continuation", at, claim: continuation.claim, cause: gateOrder.cause, continuation: continuation.number,
     session: gateOrder.session, to: label, causeKey: gateOrder.causeKey });
 }
 
-function noteArm({ claimOrders, label, claimed, model, at }: { claimOrders: ClaimOrders; label: string; claimed: ClaimedRow; model?: string; at: number; }): void {
+function noteArm({ claimOrders, label, claimed, model, at }: ArmNote): void {
   claimOrders.append({ kind: "arm", at, session: label, row: claimed.row, ...(claimed.key ? { key: claimed.key } : {}), arm: armOf(claimed.row),
     tripsArm: tripsArmOf(claimed.row), model });
 }
@@ -348,7 +292,7 @@ function noteArm({ claimOrders, label, claimed, model, at }: { claimOrders: Clai
  * @param continuation.number the number of the repeat order
  * @param continuation.escalated whether the repeat order is sent on to the escalation seat
  */
-function continuationNote(continuation: { number: number; escalated: boolean; } | null) {
+function continuationNote(continuation: Pick<Continuation, "number" | "escalated"> | null) {
   if (continuation === null) return "";
   return ` [continuation ${continuation.number}${continuation.escalated ? ` -> ${CONTINUATION_ESCALATE_TO}` : ""}]`;
 }
@@ -359,11 +303,11 @@ function continuationNote(continuation: { number: number; escalated: boolean; } 
  * @param registry reads the reviewers this tick has started
  * @param run runs a herdr command and returns what it printed
  */
-function outsideVerdictLines(registry: ReviewerDependencies["registry"], run: (args: string[]) => string): string[] {
+function outsideVerdictLines(registry: ReviewerDependencies["registry"], run: CommandRunner): string[] {
   try {
     return postOutsideVerdictsOf(registry?.() ?? {}, run);
-  } catch (err) {
-    return [`outside verdicts not read this tick: ${firstLine(err)}`];
+  } catch (error) {
+    return [`outside verdicts not read this tick: ${firstLine(error)}`];
   }
 }
 
@@ -372,7 +316,7 @@ function outsideVerdictLines(registry: ReviewerDependencies["registry"], run: (a
  * @param live the live seats, changed in place
  * @param label the roster label of the seat that was woken
  */
-function markWorking(live: { label: string; status: string; }[], label: string) {
+function markWorking(live: LiveSeat[], label: string) {
   const entry = live.find((a) => a.label === label);
   if (entry) entry.status = "working";
   else live.push({ label, status: "working" });
@@ -388,7 +332,7 @@ function markWorking(live: { label: string; status: string; }[], label: string) 
  * @param given.label the roster label of the seat that ended
  * @param given.refusal herdr's words for the refusal
  */
-function noteGoneSeat({ live, gone, label, refusal }: { live: { label: string; status: string; }[]; gone: Map<string, string>; label: string; refusal: string; }) {
+function noteGoneSeat({ live, gone, label, refusal }: GoneSeatInput) {
   if (!AGENT_ABSENT.test(refusal)) return;
   gone.set(label, firstLine(refusal));
   const at = live.findIndex((a) => a.label === label);

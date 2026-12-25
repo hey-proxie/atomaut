@@ -18,10 +18,10 @@ import { isReviewerOrder } from "../ticket-mode/reviewer-gate/reviewer-invocatio
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 import { readKeptClaims, writeKeptClaims } from "./ci-class-and-spares/claim-releases.ts";
 export { tearDownSpares, heldRowsReadOncePerTick, heldRowsOfSpare, endFinishedSpares, workspaceIdOf, spareWorktrees } from "./ci-class-and-spares/spare-teardown.ts";
-export type { TeardownDeps } from "./ci-class-and-spares/spare-teardown.ts";
+export type { TeardownDependencies } from "./ci-class-and-spares/spare-teardown.types.ts";
 export { RESTART_ACT_HORIZON_MS, recoverNow, recoverInterruptedWork, recoverableWork, sessionMoved, assistantTimestamps, readDeliveredHandoffs, thrashEscalationPrompt, resumePrompt } from "./ci-class-and-spares/interrupted-work-recovery.ts";
 export { readKeptClaims, writeKeptClaims, performReleases, performClaimReleases, keptClaimsPath, performRelease } from "./ci-class-and-spares/claim-releases.ts";
-export type { ReleaseDeps, ReleaseRequest } from "./ci-class-and-spares/claim-releases.ts";
+export type { ReleaseDependencies, ReleaseRequest } from "./ci-class-and-spares/claim-releases.types.ts";
 
 
 /**

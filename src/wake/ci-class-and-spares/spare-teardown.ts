@@ -23,15 +23,12 @@ import { sparePathsFrom } from "../session-endings.ts";
 import { rows } from "../../plugins/rows.ts";
 import { defaultRun, defaultGit } from "../../reviewer/reviewer-gate-sync.ts";
 import { workspaceIdsOf } from "../../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
-
-/**
- * The facts `endFinishedSpares` reads through, every one injected so the tick's teardown is tested without a host. `heldRows` and `rowState` answer `null` when GitHub could not be asked -- never `[]`, never a state.
- * `rowState` takes the role too, because a keyed spare's row numbers are its own tracker's, so the number alone asks the wrong repository.
- * `unreadBecause` says why the last `heldRows(role)` answered `null`, so the line that leaves the instance running names the cause and not only the session.
- */
-export type TeardownDeps = { spares: string[], registry: Record<string, SpareInstance>, now: number, run: (args: string[]) => string, heldRows: (role: string) => number[] | null,
-  rowState: (row: number, role: string) => string | null, worktrees: (role: string, rows: number[]) => SpareWorktree[], record: (cycle: SpareCycle) => void, warn: (line: string) => void,
-  unreadBecause?: (role: string) => string | null, };
+import type { CommandRunner, LiveAgent } from "../index.types.ts";
+import type {
+  CloseInstanceInput, CloseWorkspaceInput, DecisionInput, EndedRole, EndedSpares, EndRunningInput, EndSpareInput, HeldRowReadersInput,
+  HeldRowsCheckInput, HeldRowsOfSpareOptions, LineSink, ReadHeldRowsInput, RecordedInstanceInput, RecordingRunInput, RowsOutcome, RunTeardownInput,
+  SettleAbsentRoleInput, SpareWorktreesInput, TeardownAgent, TeardownDependencies, TeardownDependenciesInput, TeardownWritersInput, UnansweredCauseInput,
+} from "./spare-teardown.types.ts";
 
 /**
  * The tick's teardown step with its real dependencies, called by `work-tick` on every tick. It reports and
@@ -43,25 +40,25 @@ export type TeardownDeps = { spares: string[], registry: Record<string, SpareIns
  * @param ledgerPath the delivery ledger; the teardown's state lives beside it
  * @param [say] where a line about the teardown is said, stderr by default
  */
-export function tearDownSpares(agents: { label: string; status: string; paneless?: boolean; }[], ledgerPath: string, say: (line: string) => void = (line) => process.stderr.write(line)) {
+export function tearDownSpares(agents: TeardownAgent[], ledgerPath: string, say: LineSink = (line) => process.stderr.write(line)) {
   try {
     runTeardown({ agents, ledgerPath, say });
-  } catch (err) {
-    say(`teardown FAILED (${firstLine(err)}): no spare was ended this tick, and none was recorded.\n`);
+  } catch (error) {
+    say(`teardown FAILED (${firstLine(error)}): no spare was ended this tick, and none was recorded.\n`);
   }
 }
 
-function runTeardown({ agents, ledgerPath, say }: { agents: { label: string; status: string; paneless?: boolean; }[]; ledgerPath: string; say: (line: string) => void; }): void {
+function runTeardown({ agents, ledgerPath, say }: RunTeardownInput): void {
   const paths = sparePathsFrom(ledgerPath);
   mkdirSync(dirname(ledgerPath), { recursive: true });
   const unread = new Map<string, string>();
   const held = heldRowsReadOncePerTick();
-  const { ended, registry } = endFinishedSpares(agents, teardownDepsOf({ agents, paths, say, unread, held }));
+  const { ended, registry } = endFinishedSpares(agents, teardownDependenciesOf({ agents, paths, say, unread, held }));
   writeFileSync(paths.registry, `${JSON.stringify(registry)}\n`);
   for (const c of ended) say(`ENDED ${c.role} (#${c.row ?? "none"}, ${c.clean ? "clean" : "NOT clean"}): ${c.why}\n`);
 }
 
-function teardownDepsOf({ agents, paths, say, unread, held }: { agents: { label: string; status: string; paneless?: boolean; }[]; paths: ReturnType<typeof sparePathsFrom>; say: (line: string) => void; unread: Map<string, string>; held: ReturnType<typeof heldRowsReadOncePerTick>; }): TeardownDeps {
+function teardownDependenciesOf({ agents, paths, say, unread, held }: TeardownDependenciesInput): TeardownDependencies {
   return {
     spares: spareInstances(agents),
     registry: readSpareRegistry(paths.registry),
@@ -74,14 +71,14 @@ function teardownDepsOf({ agents, paths, say, unread, held }: { agents: { label:
   };
 }
 
-function heldRowReadersOf({ unread, held }: { unread: Map<string, string>; held: ReturnType<typeof heldRowsReadOncePerTick>; }): Pick<TeardownDeps, "heldRows" | "unreadBecause"> {
+function heldRowReadersOf({ unread, held }: HeldRowReadersInput): Pick<TeardownDependencies, "heldRows" | "unreadBecause"> {
   return {
     heldRows: (role) => heldRowsOfSpare(role, unread, { read: held }),
     unreadBecause: (role) => unread.get(role) ?? null,
   };
 }
 
-function teardownWritersOf({ paths, say }: { paths: ReturnType<typeof sparePathsFrom>; say: (line: string) => void; }): Pick<TeardownDeps, "record" | "warn"> {
+function teardownWritersOf({ paths, say }: TeardownWritersInput): Pick<TeardownDependencies, "record" | "warn"> {
   return {
     record: (cycle) => appendSpareCycle(paths.cycles, cycle),
     warn: (line) => say(`${line}\n`),
@@ -89,19 +86,19 @@ function teardownWritersOf({ paths, say }: { paths: ReturnType<typeof sparePaths
 }
 
 function rowStateOfSpare(row: number, role: string): string | null {
-  const repo = trackerOfSpare(role);
-  return repo === null ? null : rowStateOf(row, repo);
+  const repository = trackerOfSpare(role);
+  return repository === null ? null : rowStateOf(row, repository);
 }
 
 function worktreesOfSpare(role: string, rows: number[]): SpareWorktree[] {
-  return spareWorktrees({ role, rows, repoRoot: repoRootOfSpare(role) });
+  return spareWorktrees({ role, rows, repoRoot: repositoryRootOfSpare(role) });
 }
 
 /**
  * The repository root `role`'s worktrees are listed in: the tick's checkout, or the declared clone of its tracker's repository. THROWS when there is none, so no worktree reads as clean for want of a clone.
  * @param role the spare whose worktrees are listed
  */
-function repoRootOfSpare(role: string): string {
+function repositoryRootOfSpare(role: string): string {
   const key = familyMember(role)?.key ?? "";
   if (key === "") return HOME_CHECKOUT;
   const found = keyedClone(key);
@@ -128,8 +125,6 @@ export function heldRowsReadOncePerTick(): typeof lookupOtherHeldIssues {
   };
 }
 
-type RowsOutcome = { rows: ReturnType<typeof readClaimedRows>; } | { failed: unknown; };
-
 function rowsOutcomeOnce(lists: Map<string, RowsOutcome>, { repo, run }: Parameters<typeof readClaimedRows>[0]): RowsOutcome {
   const key = repo ?? "";
   const remembered = lists.get(key);
@@ -142,8 +137,8 @@ function rowsOutcomeOnce(lists: Map<string, RowsOutcome>, { repo, run }: Paramet
 function readRowsOutcome({ run, repo }: Parameters<typeof readClaimedRows>[0]): RowsOutcome {
   try {
     return { rows: readClaimedRows({ run, repo }) };
-  } catch (failed) {
-    return { failed };
+  } catch (error) {
+    return { failed: error };
   }
 }
 
@@ -162,44 +157,44 @@ function trackerOfSpare(role: string): string | null | undefined {
  * A `null` is given its cause in `causes`, since `lookupOtherHeldIssues` swallows the error by design and the line that leaves the instance running must name the cause and the tracker.
  * @param role the spare whose held rows are read
  * @param causes written to, keyed by role: the failed read's own stderr line, or why no read was attempted
- * @param [deps] `read` is the reader and `gh` the runner it is handed: seams, so the tracker a keyed role is asked in is tested without GitHub
- * @param [deps.read] the reader of the role's held rows, `lookupOtherHeldIssues` unless given
- * @param [deps.gh] the runner the read is handed, `defaultGh` unless given
+ * @param [options] `read` is the reader and `gh` the runner it is handed: seams, so the tracker a keyed role is asked in is tested without GitHub
+ * @param [options.read] the reader of the role's held rows, `lookupOtherHeldIssues` unless given
+ * @param [options.gh] the runner the read is handed, `defaultGh` unless given
  */
 export function heldRowsOfSpare(role: string, causes: Map<string, string>,
-  { read = lookupOtherHeldIssues, gh = defaultGh }: { read?: typeof lookupOtherHeldIssues; gh?: (args: string[]) => string; } = {}): number[] | null {
+  { read = lookupOtherHeldIssues, gh = defaultGh }: HeldRowsOfSpareOptions = {}): number[] | null {
   causes.delete(role);
-  const repo = trackerOfSpare(role);
-  if (repo === null) {
+  const repository = trackerOfSpare(role);
+  if (repository === null) {
     causes.set(role, "its tracker key is not one the project declares");
     return null;
   }
-  const run = recordingRun({ gh, role, repo, causes });
-  const rows = readHeldRowsOf({ role, repo, causes, read, run });
-  return unansweredCause({ role, repo, causes, rows });
+  const run = recordingRun({ gh, role, repo: repository, causes });
+  const rows = readHeldRowsOf({ role, repo: repository, causes, read, run });
+  return unansweredCause({ role, repo: repository, causes, rows });
 }
 
-function unansweredCause({ role, repo, causes, rows }: { role: string; repo: string | undefined; causes: Map<string, string>; rows: number[] | null; }): number[] | null {
-  if (rows === null && !causes.has(role)) causes.set(role, `${repo ?? "the first tracker"}: the answer was not a list of rows`);
+function unansweredCause({ role, repo: repository = "the first tracker", causes, rows }: UnansweredCauseInput): number[] | null {
+  if (rows === null && !causes.has(role)) causes.set(role, `${repository}: the answer was not a list of rows`);
   return rows;
 }
 
-function recordingRun({ gh, role, repo, causes }: { gh: (args: string[]) => string; role: string; repo: string | undefined; causes: Map<string, string>; }): (args: string[]) => string {
-  return (args) => {
+function recordingRun({ gh, role, repo: repository = "the first tracker", causes }: RecordingRunInput): CommandRunner {
+  return (arguments_) => {
     try {
-      return gh(args);
-    } catch (err) {
-      causes.set(role, `${repo ?? "the first tracker"}: ${herdrReason(err)}`);
-      throw err;
+      return gh(arguments_);
+    } catch (error) {
+      causes.set(role, `${repository}: ${herdrReason(error)}`);
+      throw error;
     }
   };
 }
 
-function readHeldRowsOf({ role, repo, causes, read, run }: { role: string; repo: string | undefined; causes: Map<string, string>; read: typeof lookupOtherHeldIssues; run: (args: string[]) => string; }): number[] | null {
+function readHeldRowsOf({ role, repo: repository, causes, read, run }: ReadHeldRowsInput): number[] | null {
   try {
-    return read(role, 0, repo === undefined ? { run } : { repo, run });
-  } catch (err) {
-    causes.set(role, `${repo ?? "the first tracker"}: ${herdrReason(err)}`);
+    return read(role, 0, repository === undefined ? { run } : { repo: repository, run });
+  } catch (error) {
+    causes.set(role, `${repository ?? "the first tracker"}: ${herdrReason(error)}`);
     return null;
   }
 }
@@ -215,59 +210,59 @@ function readHeldRowsOf({ role, repo, causes, read, run }: { role: string; repo:
  * A partial read looks the same as absence, so a spare missing from `agents` records nothing.
  * Rows are read only for a paneless seat, so a readable seat costs no GitHub read here.
  * @param agents the workspace's agents, by label and status
- * @param deps the teardown's facts, every one injected
+ * @param dependencies the teardown's facts, every one injected
  */
-export function endFinishedSpares(agents: { label: string; status: string; paneless?: boolean; }[], deps: TeardownDeps): { ended: SpareCycle[]; registry: Record<string, SpareInstance>; } {
-  const registry = { ...deps.registry };
-  const endedNow = endRunningSpares({ agents, deps, registry });
+export function endFinishedSpares(agents: TeardownAgent[], dependencies: TeardownDependencies): EndedSpares {
+  const registry = { ...dependencies.registry };
+  const endedNow = endRunningSpares({ agents, dependencies, registry });
   for (const { role } of endedNow) delete registry[role];
-  const settled = settleGoneInstances(agents, registry, deps);
+  const settled = settleGoneInstances(agents, registry, dependencies);
   for (const { role } of settled) delete registry[role];
   return { ended: [...endedNow, ...settled].map(({ cycle }) => cycle), registry };
 }
 
-function endRunningSpares({ agents, deps, registry }: { agents: { label: string; status: string; paneless?: boolean; }[]; deps: TeardownDeps; registry: Record<string, SpareInstance>; }): { role: string; cycle: SpareCycle; }[] {
-  const endedNow: { role: string; cycle: SpareCycle; }[] = [];
-  for (const role of deps.spares) {
-    const cycle = endSpareIfFinished({ role, agents, registry, deps });
+function endRunningSpares({ agents, dependencies, registry }: EndRunningInput): EndedRole[] {
+  const endedNow: EndedRole[] = [];
+  for (const role of dependencies.spares) {
+    const cycle = endSpareIfFinished({ role, agents, registry, dependencies });
     if (cycle !== null) endedNow.push({ role, cycle });
   }
   return endedNow;
 }
 
-function endSpareIfFinished({ role, agents, registry, deps }: { role: string; agents: { label: string; status: string; paneless?: boolean; }[]; registry: Record<string, SpareInstance>; deps: TeardownDeps; }): SpareCycle | null {
+function endSpareIfFinished({ role, agents, registry, dependencies }: EndSpareInput): SpareCycle | null {
   const agent = agents.find((a) => a.label === role);
   if (agent === undefined) return null;
-  const held = heldRowsOrWarn({ role, deps });
+  const held = heldRowsOrWarn({ role, dependencies });
   if (held === null) return null;
-  const instance = recordedInstance({ role, held, registry, now: deps.now });
-  const decision = decisionOf({ role, agent, instance, held, deps });
+  const instance = recordedInstance({ role, held, registry, now: dependencies.now });
+  const decision = decisionOf({ role, agent, instance, held, dependencies });
   if (!decision.end) return null;
-  return closeInstance({ role, instance, failed: decision.failed, deps });
+  return closeInstance({ role, instance, failed: decision.failed, dependencies });
 }
 
-function heldRowsOrWarn({ role, deps }: { role: string; deps: TeardownDeps; }): number[] | null {
-  const held = deps.heldRows(role);
-  if (held === null) warnUnreadRows({ role, deps });
+function heldRowsOrWarn({ role, dependencies }: HeldRowsCheckInput): number[] | null {
+  const held = dependencies.heldRows(role);
+  if (held === null) warnUnreadRows({ role, dependencies });
   return held;
 }
 
-function warnUnreadRows({ role, deps }: { role: string; deps: TeardownDeps; }): void {
-  const because = deps.unreadBecause?.(role);
-  deps.warn(`teardown: could not read the rows "${role}" holds -- leaving it running${because ? ` (${because})` : ""}.`);
+function warnUnreadRows({ role, dependencies }: HeldRowsCheckInput): void {
+  const because = dependencies.unreadBecause?.(role);
+  dependencies.warn(`teardown: could not read the rows "${role}" holds -- leaving it running${because ? ` (${because})` : ""}.`);
 }
 
-function recordedInstance({ role, held, registry, now }: { role: string; held: number[]; registry: Record<string, SpareInstance>; now: number; }): SpareInstance {
+function recordedInstance({ role, held, registry, now }: RecordedInstanceInput): SpareInstance {
   const before = registry[role] ?? { spawnedAt: now, rows: [] };
   const instance = { spawnedAt: before.spawnedAt, rows: [...new Set([...before.rows, ...held])] };
   Object.assign(registry, { [role]: instance });
   return instance;
 }
 
-function decisionOf({ role, agent, instance, held, deps }: { role: string; agent: { status: string; paneless?: boolean; }; instance: SpareInstance; held: number[]; deps: TeardownDeps; }): ReturnType<typeof spareDecision> {
-  const paneless = agent.paneless === true;
-  const rowsClosed = paneless && instance.rows.every((row) => deps.rowState(row, role) === "CLOSED");
-  return spareDecision({ status: agent.status, paneless, rowsClosed, instance, held, now: deps.now });
+function decisionOf({ role, agent, instance, held, dependencies }: DecisionInput): ReturnType<typeof spareDecision> {
+  const isPaneless = agent.paneless === true;
+  const rowsClosed = isPaneless && instance.rows.every((row) => dependencies.rowState(row, role) === "CLOSED");
+  return spareDecision({ status: agent.status, paneless: isPaneless, rowsClosed, instance, held, now: dependencies.now });
 }
 
 /**
@@ -278,38 +273,38 @@ function decisionOf({ role, agent, instance, held, deps }: { role: string; agent
  * @param given.role the spare's role name
  * @param given.instance the spare's registry record
  * @param given.failed why the spare's work failed, or `undefined` when it did not
- * @param given.deps the teardown's facts, every one injected
+ * @param given.dependencies the teardown's facts, every one injected
  */
-function closeInstance({ role, instance, failed, deps }: { role: string; instance: SpareInstance; failed: string | undefined; deps: TeardownDeps; }): SpareCycle | null {
-  const id = workspaceIdOf(deps.run, role);
+function closeInstance({ role, instance, failed, dependencies }: CloseInstanceInput): SpareCycle | null {
+  const id = workspaceIdOf(dependencies.run, role);
   if (id === null) {
-    deps.warn(`teardown: "${role}" is finished but its workspace id is not exactly one -- left running.`);
+    dependencies.warn(`teardown: "${role}" is finished but its workspace id is not exactly one -- left running.`);
     return null;
   }
-  const verdict = failed === undefined ? readVerdict(role, instance, deps) : { clean: false, why: failed };
-  if (!closeWorkspace({ role, id, deps })) return null;
-  const cycle = { role, row: lastRowOf(instance), at: deps.now, rows: instance.rows, ...verdict };
-  deps.record(cycle);
+  const verdict = failed === undefined ? readVerdict(role, instance, dependencies) : { clean: false, why: failed };
+  if (!didCloseWorkspace({ role, id, dependencies })) return null;
+  const cycle = { role, row: lastRowOf(instance), at: dependencies.now, rows: instance.rows, ...verdict };
+  dependencies.record(cycle);
   return cycle;
 }
 
 function lastRowOf(instance: SpareInstance): number | null {
-  return instance.rows.length > 0 ? instance.rows[instance.rows.length - 1] : null;
+  return instance.rows.length > 0 ? (instance.rows.at(-1) ?? null) : null;
 }
 
-function closeWorkspace({ role, id, deps }: { role: string; id: string; deps: TeardownDeps; }): boolean {
+function didCloseWorkspace({ role, id, dependencies }: CloseWorkspaceInput): boolean {
   try {
-    deps.run(["--session", "org", "workspace", "close", id]);
+    dependencies.run(["--session", "org", "workspace", "close", id]);
     return true;
-  } catch (err) {
-    deps.warn(`teardown: "${role}" (${id}) could not be closed (${firstLine(err)}) -- retried next tick.`);
+  } catch (error) {
+    dependencies.warn(`teardown: "${role}" (${id}) could not be closed (${firstLine(error)}) -- retried next tick.`);
     return false;
   }
 }
 
-function readVerdict(role: string, instance: SpareInstance, deps: TeardownDeps): { clean: boolean; why: string; } {
-  const rows = instance.rows.map((number) => ({ number, state: deps.rowState(number, role) ?? "UNREADABLE" }));
-  return cycleVerdict({ role, rows, held: [], worktrees: deps.worktrees(role, instance.rows) });
+function readVerdict(role: string, instance: SpareInstance, dependencies: TeardownDependencies): ReturnType<typeof cycleVerdict> {
+  const rows = instance.rows.map((number) => ({ number, state: dependencies.rowState(number, role) ?? "UNREADABLE" }));
+  return cycleVerdict({ role, rows, held: [], worktrees: dependencies.worktrees(role, instance.rows) });
 }
 
 /**
@@ -318,7 +313,7 @@ function readVerdict(role: string, instance: SpareInstance, deps: TeardownDeps):
  * @param run the command runner that lists the workspaces
  * @param label the label the workspace carries
  */
-export function workspaceIdOf(run: (args: string[]) => string, label: string): string | null {
+export function workspaceIdOf(run: CommandRunner, label: string): string | null {
   const ids = workspaceIdsOf(run, label);
   return ids.length === 1 ? ids[0] : null;
 }
@@ -335,23 +330,22 @@ export function workspaceIdOf(run: (args: string[]) => string, label: string): s
  * it cannot prove a workspace is really gone, but a spare whose every row is closed has no work left to lose.
  * @param agents the workspace's agents, by label and status
  * @param registry the registry entries to settle; it is not changed
- * @param deps the teardown's facts, every one injected
+ * @param dependencies the teardown's facts, every one injected
  */
-function settleGoneInstances(agents: { label: string; status: string; }[], registry: Readonly<Record<string, SpareInstance>>, deps: TeardownDeps): { role: string; cycle: SpareCycle; }[] {
+function settleGoneInstances(agents: LiveAgent[], registry: Readonly<Record<string, SpareInstance>>, dependencies: TeardownDependencies): EndedRole[] {
   if (!listingIsComplete(agents)) return [];
-  const settled: { role: string; cycle: SpareCycle; }[] = [];
+  const settled: EndedRole[] = [];
   for (const [role, instance] of Object.entries(registry)) {
-    const one = settleAbsentRole({ role, instance, agents, deps });
+    const one = settleAbsentRole({ role, instance, agents, dependencies });
     if (one !== null) settled.push(one);
   }
   return settled;
 }
 
-function settleAbsentRole({ role, instance, agents, deps }: { role: string; instance: SpareInstance; agents: { label: string; status: string; }[]; deps: TeardownDeps; }): { role: string; cycle: SpareCycle; } | null {
-  if (agents.some((a) => a.label === role)) return null;
-  if (instance.rows.length === 0 || !instance.rows.every((row) => deps.rowState(row, role) === "CLOSED")) return null;
-  const cycle = absentInstanceCycle(role, instance, deps.now);
-  deps.record(cycle);
+function settleAbsentRole({ role, instance, agents, dependencies }: SettleAbsentRoleInput): EndedRole | null {
+  if (agents.some((a) => a.label === role) || instance.rows.length === 0 || instance.rows.some((row) => dependencies.rowState(row, role) !== "CLOSED")) return null;
+  const cycle = absentInstanceCycle(role, instance, dependencies.now);
+  dependencies.record(cycle);
   return { role, cycle };
 }
 
@@ -365,7 +359,7 @@ function settleAbsentRole({ role, instance, agents, deps }: { role: string; inst
  * @param given.repoRoot the checkout the worktrees are listed in
  * @param given.run the git runner, `defaultGit` unless given
  */
-export function spareWorktrees({ role, rows, repoRoot, run = defaultGit }: { role: string; rows: number[]; repoRoot: string; run?: (cmd: string, args: string[], opts?: object) => string; }): SpareWorktree[] {
+export function spareWorktrees({ role, rows, repoRoot, run = defaultGit }: SpareWorktreesInput): SpareWorktree[] {
   const named = (path: string, branch: string | null) => rows.some(
     (row) => path.endsWith(`/wt-${row}`) || (branch !== null && branch.endsWith(`-${row}`)));
   return parseWorktreeList(run("git", ["worktree", "list", "--porcelain"], { cwd: repoRoot }))
@@ -375,9 +369,9 @@ export function spareWorktrees({ role, rows, repoRoot, run = defaultGit }: { rol
       merge: tree.branch === null ? detachedMergeStatus(tree.path, { run }) : mergeStatus(repoRoot, tree.branch, { run }) }));
 }
 
-function rowStateOf(row: number, repo?: string): string | null {
+function rowStateOf(row: number, repository?: string): string | null {
   try {
-    return rows().rowStateOf({ number: row, repo, run: defaultGh });
+    return rows().rowStateOf({ number: row, repo: repository, run: defaultGh });
   } catch {
     return null;
   }

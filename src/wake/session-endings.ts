@@ -1,14 +1,21 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
 import { REPO } from "../project/project-identity.ts";
 import { rows } from "../plugins/rows.ts";
 import { roleBriefPath } from "../project/project-roles.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { reviewerPathsFrom, type CheckoutDeps } from "./reviewer-tokens-and-checkouts.ts";
+import { reviewerPathsFrom } from "./reviewer-tokens-and-checkouts.ts";
 import { authorOf, deliver, isAbsent, readReviewerEndings, waitedFor } from "./fyi-queue.ts";
-import { readSpareRegistry, type OrderClock } from "./fyi-delivery-and-limits.ts";
+import { readSpareRegistry } from "./fyi-delivery-and-limits.ts";
 import type { SpareCycle } from "./fyi-delivery-and-limits.types.ts";
+import type { CommandRunner } from "./index.types.ts";
+import type {
+  AgentLabel, AuthorRef, DeliverDependencies, DeliverySeats, EndedDependencies, EndedSessionsInput, FirstLiveHolderInput, HandoffDelivery,
+  HolderAtRefInput, HolderFacts, HolderLookup, IssueRead, OrderOutcomeInput, OrderTarget, QueuedOrder, RecordResolutionInput, ResolvedHandoffs,
+  RoutedTo, Settlement, StartedEntry, UnnamedRefs,
+} from "./session-endings.types.ts";
+import { compareCodeUnits } from "../org-health/code-unit-order.ts";
 import { dropHandoffs, queueHandoff } from "./seat-reset.ts";
 import { defaultGh, defaultRun } from "./exit-and-limits.ts";
 import { HANDOFF_BATCH_BYTES, handoffBatches } from "../ticket-mode/seat-prompt/handoff-batch.ts";
@@ -52,10 +59,7 @@ export function endedSessionsAt(ledgerPath: string, read: typeof readFileSync = 
  *
  * @returns label -> when its latest ending was recorded (ms)
  */
-export function endedSessions({ cycles, endings, registries }: {
-        cycles: { role: string; at: number; }[]; endings: { session: string; at: string; }[];
-        registries: Record<string, { spawnedAt: number; }>[];
-    }): Map<string, number> {
+export function endedSessions({ cycles, endings, registries }: EndedSessionsInput): Map<string, number> {
   const ended: Map<string, number> = new Map();
   for (const cycle of cycles) noteEnded(ended, cycle.role, Number(cycle.at));
   for (const ending of endings) noteEnded(ended, ending.session, Date.parse(ending.at));
@@ -68,16 +72,14 @@ function noteEnded(ended: Map<string, number>, label: unknown, at: number): void
   if (at > (ended.get(label) ?? -Infinity)) ended.set(label, at);
 }
 
-function forgetRestartedLabels(ended: Map<string, number>, registry: Record<string, { spawnedAt: number; }>): void {
-  Object.entries(registry).forEach(([label, started]) => {
+function forgetRestartedLabels(ended: Map<string, number>, registry: Record<string, StartedEntry>): void {
+  for (const [label, started] of Object.entries(registry)) {
     if (started.spawnedAt >= (ended.get(label) ?? Infinity)) ended.delete(label);
-  });
+  }
 }
 
 /** How many of an order's references are looked up: the order names its subject early, and every lookup is an API call. */
 const MAX_REFS_LOOKED_UP = 3;
-
-export type EndedDeps = {agents: readonly {label: string}[], ended: ReadonlyMap<string, number>, holder: (ref: number) => {open: boolean, sessions: string[]} | null, queuePath: string, write?: typeof writeFileSync, now?: number};
 
 /**
  * RESOLVE EVERY ORDER WHOSE TARGET HAS ENDED, on the first tick that sees the target gone (#2459 done-when 1c), by
@@ -92,32 +94,32 @@ export type EndedDeps = {agents: readonly {label: string}[], ended: ReadonlyMap<
  *
  *
  * @param handoffs the queued orders, each with its id, session and prompt
- * @param deps what the tick reads: the seats, the ended labels, the holder lookup and the queue path
+ * @param dependencies what the tick reads: the seats, the ended labels, the holder lookup and the queue path
  * @returns the ids no longer waiting, and what to say about each order touched
  */
-export function resolveEndedHandoffs(handoffs: readonly { id: string; session: string; prompt: string; queuedAt?: number; decision?: boolean; fyi?: boolean; }[], deps: EndedDeps): { settled: string[]; lines: string[]; } {
-  const holder = cachedHolder(deps.holder);
+export function resolveEndedHandoffs(handoffs: readonly QueuedOrder[], dependencies: EndedDependencies): ResolvedHandoffs {
+  const holder = cachedHolder(dependencies.holder);
   const settled: string[] = [];
   const lines: string[] = [];
-  for (const order of handoffs) recordResolution({ order, line: resolveHandoff(order, holder, deps), settled, lines });
+  for (const order of handoffs) recordResolution({ order, line: resolveHandoff(order, holder, dependencies), settled, lines });
   return { settled, lines };
 }
 
-function cachedHolder(lookup: (ref: number) => { open: boolean; sessions: string[]; } | null): (ref: number) => { open: boolean; sessions: string[]; } | null {
-  const asked: Map<number, { open: boolean; sessions: string[]; } | null> = new Map();
+function cachedHolder(lookup: HolderLookup): HolderLookup {
+  const asked: Map<number, HolderFacts | null> = new Map();
   return (ref: number) => {
     if (!asked.has(ref)) asked.set(ref, lookup(ref));
     return asked.get(ref) ?? null;
   };
 }
 
-function resolveHandoff(order: Parameters<typeof settle>[0], holder: (ref: number) => { open: boolean; sessions: string[]; } | null, deps: EndedDeps): ReturnType<typeof settle> | null {
-  const state = targetState(order.session, deps.agents, deps.ended);
-  return state === "ended" ? settle(order, readdress(order, deps.agents, holder), deps)
-    : state === "absent" ? settleOrphan(order, holder, deps) : null;
+function resolveHandoff(order: Parameters<typeof settle>[0], holder: HolderLookup, dependencies: EndedDependencies): ReturnType<typeof settle> | null {
+  const state = targetState(order.session, dependencies.agents, dependencies.ended);
+  return state === "ended" ? settle(order, readdress(order, dependencies.agents, holder), dependencies)
+    : (state === "absent" ? settleOrphan(order, holder, dependencies) : null);
 }
 
-function recordResolution({ order, line, settled, lines }: { order: { id: string; }; line: ReturnType<typeof settle> | null; settled: string[]; lines: string[]; }): void {
+function recordResolution({ order, line, settled, lines }: RecordResolutionInput): void {
   if (line === null) return;
   lines.push(line.said);
   if (line.done) settled.push(order.id);
@@ -141,14 +143,13 @@ function recordResolution({ order, line, settled, lines }: { order: { id: string
  * @param agents the seats, each with its label
  * @param holder looks up a reference's open state and live sessions, or `null` when GitHub would not say
  */
-function readdress(order: { session: string; prompt: string; }, agents: readonly { label: string; }[], holder: (ref: number) => { open: boolean; sessions: string[]; } | null): { to: string; ref: number; } | { author: string; ref: number; } | { none: true; looked: number[]; } |
-{ unknown: string; } {
+function readdress(order: Pick<QueuedOrder, "session" | "prompt">, agents: readonly AgentLabel[], holder: HolderLookup): OrderTarget {
   const refs = namedRefs(order.prompt).slice(0, MAX_REFS_LOOKED_UP);
   return firstLiveHolder({ order, author: authorOf(order.prompt), agents, holder, refs });
 }
 
-function firstLiveHolder({ order, author, agents, holder, refs }: { order: { session: string; }; author: string | null; agents: readonly { label: string; }[]; holder: (ref: number) => { open: boolean; sessions: string[]; } | null; refs: number[]; }): ReturnType<typeof readdress> {
-  const seen: { author: string; ref: number; }[] = [];
+function firstLiveHolder({ order, author, agents, holder, refs }: FirstLiveHolderInput): ReturnType<typeof readdress> {
+  const seen: AuthorRef[] = [];
   for (const ref of refs) {
     const decided = holderAtRef({ order, author, agents, holder, ref, seen });
     if (decided !== undefined) return decided;
@@ -156,7 +157,7 @@ function firstLiveHolder({ order, author, agents, holder, refs }: { order: { ses
   return seen.length > 0 ? seen[0] : { none: true, looked: refs };
 }
 
-function holderAtRef({ order, author, agents, holder, ref, seen }: { order: { session: string; }; author: string | null; agents: readonly { label: string; }[]; holder: (ref: number) => { open: boolean; sessions: string[]; } | null; ref: number; seen: { author: string; ref: number; }[]; }): ReturnType<typeof readdress> | undefined {
+function holderAtRef({ order, author, agents, holder, ref, seen }: HolderAtRefInput): ReturnType<typeof readdress> | undefined {
   const facts = holder(ref);
   if (facts === null) return { unknown: `could not read who holds #${ref}` };
   const live = facts.open ? facts.sessions.filter((s) => s !== order.session && !isAbsent(s, agents)) : [];
@@ -178,7 +179,7 @@ function holderAtRef({ order, author, agents, holder, ref, seen }: { order: { se
  * @param agents the seats, each with its label
  * @param ended the ended labels, by the time each ended
  */
-export function targetState(session: string, agents: readonly { label: string; }[], ended: ReadonlyMap<string, number>): "live" | "ended" | "absent" {
+export function targetState(session: string, agents: readonly AgentLabel[], ended: ReadonlyMap<string, number>): "live" | "ended" | "absent" {
   if (!isAbsent(session, agents)) return "live";
   return ended.has(session) ? "ended" : "absent";
 }
@@ -197,17 +198,17 @@ export function targetState(session: string, agents: readonly { label: string; }
  * @param order.prompt the order's text
  * @param order.queuedAt the instant the order was queued, in epoch milliseconds
  * @param holder looks up a row's open state and live sessions, or `null` when GitHub would not say
- * @param deps the queue path and the clock
+ * @param dependencies the queue path and the clock
  * @returns `null` when the order is none of this function's business
  */
-function settleOrphan(order: { id: string; session: string; prompt: string; queuedAt?: number; }, holder: (ref: number) => { open: boolean; sessions: string[]; } | null, deps: EndedDeps): { done: boolean; said: string; } | null {
+function settleOrphan(order: QueuedOrder, holder: HolderLookup, dependencies: EndedDependencies): Settlement | null {
   const row = engineerRow(order.session);
   if (row === null) return null;
   const facts = holder(row);
   if (facts === null || facts.open) return null;
-  const now = deps.now ?? Date.now();
+  const now = dependencies.now ?? Date.now();
   const author = authorOf(order.prompt);
-  recordDrop(deps.queuePath, order, { reason: `target has no workspace and its row #${row} is closed`, write: deps.write, now });
+  recordDrop(dependencies.queuePath, order, { reason: `target has no workspace and its row #${row} is closed`, write: dependencies.write, now });
   return { done: true, said: `DROPPED ${order.id}: "${order.session}" has no workspace and its row #${row} is closed, so order `
     + `${order.id}${author === null ? "" : ` from "${author}"`} (waited ${waitedFor(now - Number(order.queuedAt ?? now))}) has no `
     + "addressee and never will. It is retired with a record (`dropped`, carrying its text), not as a delivery.\n" };
@@ -224,46 +225,46 @@ function settleOrphan(order: { id: string; session: string; prompt: string; queu
  * @param order.decision whether the order is a decision
  * @param order.fyi whether the order is an FYI
  * @param outcome what the tick found for the order's target
- * @param deps the queue path, the clock and the write seam
+ * @param dependencies the queue path, the clock and the write seam
  */
-export function settle(order: { id: string; session: string; prompt: string; queuedAt?: number; decision?: boolean; fyi?: boolean; }, outcome: ReturnType<typeof readdress>, deps: EndedDeps): { done: boolean; said: string; } {
-  const now = deps.now ?? Date.now();
-  const gone = goneText(order, deps.ended, now);
+export function settle(order: QueuedOrder, outcome: ReturnType<typeof readdress>, dependencies: EndedDependencies): Settlement {
+  const now = dependencies.now ?? Date.now();
+  const gone = goneText(order, dependencies.ended, now);
   if ("unknown" in outcome) {
     return { done: false, said: `ENDED SESSION, ORDER KEPT ${order.id}: ${gone}; ${outcome.unknown}, so it is `
       + "neither re-addressed nor dropped and is asked again next tick.\n" };
   }
-  if ("to" in outcome) return reroutedOrder({ order, outcome, gone, deps, now });
-  if ("author" in outcome) return droppedForAuthor({ order, outcome, gone, deps, now });
-  return droppedUnnamed({ order, outcome, gone, deps, now });
+  if ("to" in outcome) return reroutedOrder({ order, outcome, gone, dependencies, now });
+  if ("author" in outcome) return droppedForAuthor({ order, outcome, gone, dependencies, now });
+  return droppedUnnamed({ order, outcome, gone, dependencies, now });
 }
 
-function goneText(order: { id: string; session: string; prompt: string; queuedAt?: number; }, ended: ReadonlyMap<string, number>, now: number): string {
+function goneText(order: QueuedOrder, ended: ReadonlyMap<string, number>, now: number): string {
   const author = authorOf(order.prompt);
   return `"${order.session}" has ENDED (torn down ${new Date(ended.get(order.session) ?? 0).toISOString()}), `
     + `so order ${order.id}${author === null ? "" : ` from "${author}"`} (waited ${waitedFor(now - Number(order.queuedAt ?? now))}) has no addressee`;
 }
 
-function reroutedOrder({ order, outcome, gone, deps, now }: { order: Parameters<typeof settle>[0]; outcome: { to: string; ref: number; }; gone: string; deps: EndedDeps; now: number; }): ReturnType<typeof settle> {
-  const entry = queueHandoff(deps.queuePath, { session: outcome.to, decision: order.decision === true, fyi: order.fyi === true,
+function reroutedOrder({ order, outcome, gone, dependencies, now }: OrderOutcomeInput<RoutedTo>): ReturnType<typeof settle> {
+  const entry = queueHandoff(dependencies.queuePath, { session: outcome.to, decision: order.decision === true, fyi: order.fyi === true,
     prompt: `${order.prompt}\n\n(Re-addressed by the tick: this was written for "${order.session}", which has ended. `
-      + `You hold #${outcome.ref}, which it names.)`, now: Number(order.queuedAt ?? now), write: deps.write });
-  recordDrop(deps.queuePath, order, { reason: `target ended; re-addressed to the holder of #${outcome.ref}`,
-    reroutedTo: outcome.to, write: deps.write, now });
+      + `You hold #${outcome.ref}, which it names.)`, now: Number(order.queuedAt ?? now), write: dependencies.write });
+  recordDrop(dependencies.queuePath, order, { reason: `target ended; re-addressed to the holder of #${outcome.ref}`,
+    reroutedTo: outcome.to, write: dependencies.write, now });
   return { done: true, said: `RE-ADDRESSED ${order.id}: ${gone}. #${outcome.ref} is held by live "${outcome.to}", `
     + `so it now waits there as ${entry.id}.\n` };
 }
 
-function droppedForAuthor({ order, outcome, gone, deps, now }: { order: Parameters<typeof settle>[0]; outcome: { author: string; ref: number; }; gone: string; deps: EndedDeps; now: number; }): ReturnType<typeof settle> {
-  recordDrop(deps.queuePath, order, { reason: `target ended; the only live holder of #${outcome.ref} is its own author "${outcome.author}"`, write: deps.write, now });
+function droppedForAuthor({ order, outcome, gone, dependencies, now }: OrderOutcomeInput<AuthorRef>): ReturnType<typeof settle> {
+  recordDrop(dependencies.queuePath, order, { reason: `target ended; the only live holder of #${outcome.ref} is its own author "${outcome.author}"`, write: dependencies.write, now });
   return { done: true, said: `DROPPED ${order.id}: ${gone}, and the only live holder of #${outcome.ref} is "${outcome.author}", `
     + "who wrote it. An author is not told what it wrote; it is retired with a record (`dropped`, carrying its text).\n" };
 }
 
-function droppedUnnamed({ order, outcome, gone, deps, now }: { order: Parameters<typeof settle>[0]; outcome: { looked: number[]; }; gone: string; deps: EndedDeps; now: number; }): ReturnType<typeof settle> {
+function droppedUnnamed({ order, outcome, gone, dependencies, now }: OrderOutcomeInput<UnnamedRefs>): ReturnType<typeof settle> {
   const named = outcome.looked.length === 0 ? "names no row or pull request"
     : `names ${outcome.looked.map((n) => `#${n}`).join(", ")}, none open and held by a live session`;
-  recordDrop(deps.queuePath, order, { reason: `target ended; the order ${named}`, write: deps.write, now });
+  recordDrop(dependencies.queuePath, order, { reason: `target ended; the order ${named}`, write: dependencies.write, now });
   return { done: true, said: `DROPPED ${order.id}: ${gone}, and it ${named}. It is retired with a record `
     + "(`dropped`, carrying its text), not as a delivery.\n" };
 }
@@ -275,7 +276,7 @@ function droppedUnnamed({ order, outcome, gone, deps, now }: { order: Parameters
  * @param ref the row or pull request number
  * @param run runs a `gh` command and returns its output
  */
-export function holderOf(ref: number, run: (args: string[]) => string = defaultGh): { open: boolean; sessions: string[]; } | null {
+export function holderOf(ref: number, run: CommandRunner = defaultGh): HolderFacts | null {
   try {
     return holderOfIssue(rows().issueStateAndLabelsOf({ repo: REPO, number: ref, run }));
   } catch {
@@ -283,10 +284,10 @@ export function holderOf(ref: number, run: (args: string[]) => string = defaultG
   }
 }
 
-function holderOfIssue(read: { open: boolean; labels: string[]; } | null): { open: boolean; sessions: string[]; } {
+function holderOfIssue(read: IssueRead | null): HolderFacts {
   if (read === null) return { open: false, sessions: [] };
   const sessions = read.labels.filter((label) => label.startsWith(SESSION_PREFIX))
-    .map((label) => label.slice(SESSION_PREFIX.length)).sort();
+    .map((label) => label.slice(SESSION_PREFIX.length)).toSorted(compareCodeUnits);
   return { open: read.open, sessions };
 }
 
@@ -301,13 +302,6 @@ function holderOfIssue(read: { open: boolean; labels: string[]; } | null): { ope
  * refusal, which `deliver` reports and leaves queued, i.e. a stall with an error message on it.
  */
 export const PROMPT_ARG_MAX = 131_072;
-
-type DeliverDeps = {
-          run?: (args: string[]) => string; queuePath?: string; drop?: typeof dropHandoffs;
-          now?: number; budget?: number; unavailable?: (label: string) => string | null;
-          sleep?: (ms: number) => void; contextRoot?: string; checkout?: CheckoutDeps; clock?: OrderClock;
-          goneSeats?: ReadonlyMap<string, string>; session?: string;
-      };
 
 /**
  * Deliver what is queued, drop what landed, and say which sessions are now busy.
@@ -328,32 +322,32 @@ type DeliverDeps = {
  * @param seats who may be handed one
  * @param seats.agents the seats, each with its label and live status
  * @param seats.roster the org's roster of seats
- * @param [deps] `goneSeats` is `deliver`'s (#3568), passed straight through; `clock` is
+ * @param [options] `goneSeats` is `deliver`'s (#3568), passed straight through; `clock` is
  *   `deliver`'s last-order record (#3440), passed straight through; `sleep` is `deliver`'s clear settle,
  *   passed straight through (#2546); `contextRoot` is `deliver`'s compact-check transcript root, the same way (#2688);
  *   `checkout` is the seam a live reviewer's re-point reads, the same way (#3031: a handoff now reaches one);
  *   `session` is the herdr session the seat is cleared and prompted in, `deliver`'s, `org` by default (HEY-103)
- * @param deps.run how herdr commands run, `deliver`'s seam, defaulted to the real run
- * @param deps.queuePath the handoff queue's path, from which the delivered IDs are dropped
- * @param deps.drop how the delivered IDs leave the queue, defaulted to `dropHandoffs`
- * @param deps.now the instant the batches are made at, in epoch milliseconds
- * @param deps.budget how many bytes a batch may carry
- * @param deps.unavailable the seam that says why a seat's label is unavailable, `deliver`'s
- * @param deps.sleep `deliver`'s clear settle, passed straight through (#2546)
- * @param deps.contextRoot `deliver`'s compact-check transcript root, the same way (#2688)
- * @param deps.checkout the seam a live reviewer's re-point reads, the same way (#3031: a handoff now reaches one)
- * @param deps.clock `deliver`'s last-order record (#3440), passed straight through
- * @param deps.goneSeats `deliver`'s gone seats (#3568), passed straight through
- * @param deps.session the herdr session the seat is cleared and prompted in, `deliver`'s, `org` by default (HEY-103)
+ * @param options.run how herdr commands run, `deliver`'s seam, defaulted to the real run
+ * @param options.queuePath the handoff queue's path, from which the delivered IDs are dropped
+ * @param options.drop how the delivered IDs leave the queue, defaulted to `dropHandoffs`
+ * @param options.now the instant the batches are made at, in epoch milliseconds
+ * @param options.budget how many bytes a batch may carry
+ * @param options.unavailable the seam that says why a seat's label is unavailable, `deliver`'s
+ * @param options.sleep `deliver`'s clear settle, passed straight through (#2546)
+ * @param options.contextRoot `deliver`'s compact-check transcript root, the same way (#2688)
+ * @param options.checkout the seam a live reviewer's re-point reads, the same way (#3031: a handoff now reaches one)
+ * @param options.clock `deliver`'s last-order record (#3440), passed straight through
+ * @param options.goneSeats `deliver`'s gone seats (#3568), passed straight through
+ * @param options.session the herdr session the seat is cleared and prompted in, `deliver`'s, `org` by default (HEY-103)
  * @returns `ids` is every
  *   order a delivery CARRIED, which is what the caller subtracts before calling anything still stale; `settled` and `goneSeats` are `deliver`'s (#3568)
  */
-export function deliverHandoffs(handoffs: { id: string; session: string; prompt: string; queuedAt?: number; decision?: boolean; }[], { agents, roster }: { agents: { label: string; status: string; }[]; roster: string[]; },
+export function deliverHandoffs(handoffs: QueuedOrder[], { agents, roster }: DeliverySeats,
   { run = defaultRun, queuePath, drop = dropHandoffs, now = Date.now(),
-    budget = HANDOFF_BATCH_BYTES, unavailable, sleep, contextRoot, checkout, clock, goneSeats, session }: DeliverDeps = {}): { sent: string[]; refused: string[]; settled: string[]; goneSeats: Map<string, string>; ids: string[]; busied: Set<string>; } {
+    budget = HANDOFF_BATCH_BYTES, unavailable, sleep, contextRoot, checkout, clock, goneSeats, session }: DeliverDependencies = {}): HandoffDelivery {
   const batches = handoffBatches(handoffs, { now, budget, roster });
   const landed: string[] = [];
-  const { sent, refused, settled, goneSeats: gone } = deliver(batches, { agents, roster }, { run, record: (key) => landed.push(key), unavailable, sleep, contextRoot, checkout, clock, goneSeats, session });
+  const { sent, refused, settled, goneSeats: gone } = deliver(batches, { agents, roster }, { run, record: (key) => { landed.push(key); }, unavailable, sleep, contextRoot, checkout, clock, goneSeats, session });
   const delivered = deliveredBatches(batches, landed);
   const ids = delivered.flatMap((b) => b.ids);
   if (queuePath) drop(queuePath, ids);
@@ -396,7 +390,7 @@ const LOADED_SEAT = String.raw`[\w.-]+=(?:working|has held #\d+(?:, #\d+)*: one 
  * order for a merged PR whose author has ended waited as a fault from its first tick, 30 ticks running, on a pool that was merely full. ONLY AN ABSENT AUTHOR AND ONLY
  * THE `engineers` POOL: a first half that says the author is `working` is {@link BUSY_SEAT_REFUSAL}'s, and a fallback to any other seat is not a pool that frees itself.
  */
-const GONE_AUTHOR_PREFIX = String.raw`(?:no workspace labelled "[^"]+"; and the fallback "engineers": )?`;
+const GONE_AUTHOR_PREFIX = '(?:no workspace labelled "[^"]+"; and the fallback "engineers": )?';
 
 /**
  * `<causeKey>: [<GONE_AUTHOR_PREFIX>]no engineer is idle ... (<every seat LOADED>)`, which is `route`'s refusal for an engineer order when the roster is simply full, with
