@@ -26,8 +26,20 @@ const queuesRun = (event: RunEvent): boolean => event.kind === "queued" || (even
 /** Whether `event` ends a held decision with nothing left to list: it was taken back, or a worker's round answers it. */
 const answers = (event: RunEvent): boolean => (event.kind === "decision-held" && event.step === "cleared") || briefsWorker(event);
 
+/** The causes of a `round` event whose round is a planner's. */
+const PLANNERS_ROUNDS: ReadonlySet<RoundCause> = new Set(["standoff-planner", "cap-planner"]);
+
 /** The held decisions of the ticket whose run log is `log`. */
-export const heldDecisionsOf = (log: readonly RunEvent[]): HeldDecisions => log.reduce(walked, { open: null, passed: [] });
+export const heldDecisionsOf = (log: readonly RunEvent[]): HeldDecisions => withoutPlannerRequeues(log).reduce(walked, { open: null, passed: [] });
+
+/** `log` without each `requeued` event that queued a planner's round again (HEY-380): no worker is given the ticket's text by one. */
+function withoutPlannerRequeues(log: readonly RunEvent[]): readonly RunEvent[] {
+  let isPlanning = false;
+  return log.filter((event) => {
+    if (event.kind === "round") isPlanning = PLANNERS_ROUNDS.has(event.cause);
+    return !(isPlanning && event.kind === "requeued");
+  });
+}
 
 /** `held` with `event` read into its open decision. */
 function walked(held: HeldDecisions, event: RunEvent): HeldDecisions {

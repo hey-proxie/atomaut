@@ -73,12 +73,12 @@ export function decisionsRound(queue: Queue, key: string, { added, now }: { adde
  * @param options.now the board's clock, in milliseconds
  */
 export function holdSessionDecision(queue: Queue, key: string, { added, now }: Readonly<{ added: readonly string[]; now: number }>): Queue {
-  const open = openSessionOn(find(queue, key));
-  return holdDecision(queue, key, { added, why: open ?? "its run was at work", now, ...(open === null ? { atWork: true as const } : {}) });
+  const reason = sessionHoldReason(find(queue, key));
+  return holdDecision(queue, key, { added, why: reason ?? "its run was at work", now, ...(reason === null ? { atWork: true as const } : {}) });
 }
 
 /** Why a session that is told of no change holds one, or null when the run `entry` is a worker's at work. PURE. */
-function openSessionOn(entry: Entry | undefined): string | null {
+function sessionHoldReason(entry: Entry | undefined): string | null {
   if (entry?.talk === true) return "a talk session was open on its run";
   return entry !== undefined && isPlannersRound(entry) ? "a planner's round was open on its run" : null;
 }

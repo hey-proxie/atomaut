@@ -21,7 +21,7 @@ export const followsDecisions = (entry: Entry): boolean =>
   (entry.phase === "finished" || awaitsDecisionsPlace(entry)) && entry.talk !== true && entry.briefedAgainst !== undefined && openPulls(entry).length > 0 && !SETTLED.has(entry.trackerState ?? "");
 
 /**
- * Whether the run's open session is told of no change of the Decisions: a talk session, or a planner's round, queued or under way, whose agent changes no code (HEY-195, HEY-380). PURE.
+ * Whether no change of the Decisions is ever told to the run as it is now: it is a talk session, or a planner's round, queued or under way, whose agent changes no code (HEY-195, HEY-380). PURE.
  * @param entry the run
  */
 export const isToldNoChange = (entry: Entry): boolean => entry.talk === true || (entry.phase !== "finished" && isPlannersRound(entry));

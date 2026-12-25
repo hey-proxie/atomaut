@@ -14,8 +14,12 @@ import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { settled } from "../pool/standoff/pool-standoff-fixture.ts";
 
+import { capPlannerRound } from "../queue/queue-cap.ts";
+import { requeueForUpdate } from "../queue/queue-pins.ts";
+import { settleRoundPulls } from "../queue/queue-round-pulls.ts";
+import { standoffRound } from "../queue/queue-standoff.ts";
 import { finish, markRunning, recordPullStates, respond } from "../queue/queue-transitions.ts";
-import { retry, type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { retry, type Entry, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
@@ -349,6 +353,25 @@ async function assertTakenBack(over: Partial<Entry>): Promise<void> {
   end();
   merge();
   assert.deepEqual(listed(), [], JSON.stringify(over));
+}
+
+test("HEY-380: a planner's round the board stops and queues again keeps the held decision, which a merge then lists", async () => {
+  await assertListedAfterRequeue((queue) => capPlannerRound(queue, queue.entries[0], { feedback: "still red", now: clock.ms }));
+  await assertListedAfterRequeue((queue) => standoffRound({ ...queue, entries: [{ ...queue.entries[0], standoff: STANDOFF }] }, "NBF-1", { stage: "planner", feedback: "not convinced", now: clock.ms }));
+});
+
+const STANDOFF: Entry["standoff"] = { url: "https://github.com/a11ign/nbl-ui-netbox/pull/1", head: HEAD, review: "blocked", reasons: "blocked", reply: "no", decisions: null, stage: "open" };
+
+/** The planner's round `route` queues is started, holds the new Decisions, is stopped for an update and queued again, and its pull request then merges. */
+async function assertListedAfterRequeue(route: (queue: Queue) => Queue): Promise<void> {
+  const { fixture, pool, entry, url } = finishedRun();
+  fixture.store.set(markRunning(route(fixture.store.get()), "NBF-1", { workspace: "w1", pane: "w1:p1" }));
+  await pool.refreshTracker();
+  assert.ok(entry().decisionsPending, "POSITIVE CONTROL: it was held");
+  fixture.store.set(requeueForUpdate(fixture.store.get(), "NBF-1", { target: "9.9.9", now: clock.ms }));
+  assert.equal(entry().phase, "queued", "POSITIVE CONTROL: the round was queued again");
+  fixture.store.set(settleRoundPulls(fixture.store.get(), "NBF-1", { states: { [url]: "merged" }, now: clock.ms }));
+  assert.equal(droppedRoundSignals(fixture.store.get().runLog ?? {}, clock.ms, fixture.store.get().entries).length, 1);
 }
 
 test("HEY-348: a talk session is not told of a change, and a decision taken back during one leaves nothing", async () => {
