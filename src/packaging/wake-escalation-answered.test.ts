@@ -162,7 +162,7 @@ test("#2462 a `gh` refusal is NOT recorded, so the next tick tries again (the al
 test("#2462 a ledger that cannot record the escalation says so, and the label still went", () => {
   const log: string[] = [];
   const ran: string[][] = [];
-  const labelled = escalateStuck([`${KEY}: delivered 6 times`], (commandArguments) => { ran.push(commandArguments); return ""; }, { log: (line) => { log.push(line); }, record: () => { throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); } });
+  const labelled = escalateStuck([`${KEY}: delivered 6 times`], { run: (commandArguments) => { ran.push(commandArguments); return ""; }, log: (line) => { log.push(line); }, record: () => { throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); } });
   assert.deepEqual(labelled, [2451]);
   assert.match(log.join(""), /COULD NOT RECORD the escalation of #2451, so the next tick labels it again: ENOSPC/);
   assert.ok(ran.length === 1, "the label was applied once");

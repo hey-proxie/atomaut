@@ -243,9 +243,9 @@ const viewed = (calls: string[][]) => calls.filter((call) => call[1] === "view")
 
 test("(d) readPrs with the flag on sends the stored ETag, and a 304 reads nothing from GraphQL", () => withStore((directory) => {
   const world = github(worldOf(25));
-  const first = readPrs(world.run, via(world, directory, T0));
+  const first = readPrs({ run: world.run, conditional: via(world, directory, T0) });
   const callsAfterFirst = world.calls.length;
-  const again = readPrs(world.run, via(world, directory, T0 + 1));
+  const again = readPrs({ run: world.run, conditional: via(world, directory, T0 + 1) });
 
   assert.equal(world.asked[0].etag, null, "a cold store sends no validator");
   assert.ok(typeof world.asked[1].etag === "string" && world.asked[1].etag.startsWith("W/"), "the second read must carry the ETag the first reply gave");
@@ -256,11 +256,11 @@ test("(d) readPrs with the flag on sends the stored ETag, and a 304 reads nothin
 
 test("(d) an unchanged pull request is not re-read: only the ones whose updatedAt or head moved are viewed", () => withStore((directory) => {
   const world = github(worldOf(25));
-  readPrs(world.run, via(world, directory, T0));
+  readPrs({ run: world.run, conditional: via(world, directory, T0) });
   world.calls.length = 0;
   world.prs[3].updated = "2026-10-12T05:09:00Z";
   world.prs[8].sha = "sha9-moved";
-  const next = readPrs(world.run, via(world, directory, T0 + 1)) as any[];
+  const next = readPrs({ run: world.run, conditional: via(world, directory, T0 + 1) }) as any[];
 
   assert.deepEqual(viewed(world.calls), [4, 9], "exactly the two that changed, and no list");
   assert.equal(world.calls.filter((call) => call[1] === "list").length, 0);
@@ -272,20 +272,20 @@ test("(d) an unchanged pull request is not re-read: only the ones whose updatedA
 test("(d) positive control: a pull request with a check still running, or a kept detail past its age, is asked again though nothing moved", () => withStore((directory) => {
   const world = github(worldOf(25));
   world.prs[1].running = true;
-  readPrs(world.run, via(world, directory, T0));
+  readPrs({ run: world.run, conditional: via(world, directory, T0) });
   world.calls.length = 0;
-  readPrs(world.run, via(world, directory, T0 + 1));
+  readPrs({ run: world.run, conditional: via(world, directory, T0 + 1) });
   assert.deepEqual(viewed(world.calls), [2], "only the one whose check is running: its rollup moves no updated_at");
 
   world.prs[1].running = false;
   world.calls.length = 0;
-  readPrs(world.run, via(world, directory, T0 + KEPT_READ_MAX_AGE_MS));
+  readPrs({ run: world.run, conditional: via(world, directory, T0 + KEPT_READ_MAX_AGE_MS) });
   assert.ok(world.calls.some((call) => call[1] === "list"), "past the age every kept detail is stale, which is more than a view's worth: the list is read whole");
 }));
 
 test("(e) flag off reads as today: one pr list, no REST ask, and nothing kept", () => withStore((directory) => {
   const world = github(worldOf(5));
-  const prs = readPrs(world.run, null);
+  const prs = readPrs({ run: world.run, conditional: null });
 
   assert.equal(world.asked.length, 0);
   assert.deepEqual(world.calls.map((call) => call.slice(0, 2).join(" ")), ["pr list"]);
@@ -314,27 +314,27 @@ function redirectStderr(said: string[]): Restore {
 
 test("(e) a REST read that fails is said and read as today; a refused list is null, never empty", () => withStore((directory) => {
   const world = github(worldOf(5));
-  const { result: read, said } = capturingStderr(() => readPrs(world.run, { ...via(world, directory, T0), ask: () => { throw new Error("gh api: HTTP 502"); } }));
+  const { result: read, said } = capturingStderr(() => readPrs({ run: world.run, conditional: { ...via(world, directory, T0), ask: () => { throw new Error("gh api: HTTP 502"); } } }));
   assert.equal(read?.length, 5, "the read as it always was");
   assert.match(said, /conditional read of a11ign\/example's pull requests failed \(gh api: HTTP 502\)/);
-  const refusing = readPrs(() => { throw new Error("gate-budget: refused"); }, via(world, directory, T0));
+  const refusing = readPrs({ run: () => { throw new Error("gate-budget: refused"); }, conditional: via(world, directory, T0) });
   assert.equal(refusing, null);
 }));
 
 test("(e) the first-wave rehearsal answers [] to every call, and that is never kept as the list", () => withStore((directory) => {
   const world = github(worldOf(25));
-  const rehearsal = readPrs(() => "[]", via(world, directory, T0));
+  const rehearsal = readPrs({ run: () => "[]", conditional: via(world, directory, T0) });
   assert.deepEqual(rehearsal, []);
 
-  const real = readPrs(world.run, via(world, directory, T0 + 1));
+  const real = readPrs({ run: world.run, conditional: via(world, directory, T0 + 1) });
   assert.equal(real?.length, 25, "the store was not poisoned by the rehearsal");
 }));
 
 test("(e) a rehearsal's [] over a store that holds details never erases them, though most of the pull requests moved", () => withStore((directory) => {
   const world = github(worldOf(25));
-  readPrs(world.run, via(world, directory, T0));
+  readPrs({ run: world.run, conditional: via(world, directory, T0) });
   for (const at of [0, 1, 2, 3, 4, 5, 6, 7]) world.prs[at].updated = `2026-10-12T06:0${at}:00Z`;
-  const rehearsal = readPrs(() => "[]", via(world, directory, T0 + 1));
+  const rehearsal = readPrs({ run: () => "[]", conditional: via(world, directory, T0 + 1) });
   assert.deepEqual(rehearsal, []);
 
   const kept = JSON.parse(readFileSync(join(directory, "kept-reads.json"), "utf8"));
@@ -365,19 +365,19 @@ test("(d) THE PRODUCTION PATH: a run that stands for gh is read conditionally th
   const gh = standingFor(defaultRun, (arguments_: string[]) => world.run(arguments_));
   const wave = aWave(world.run);
 
-  const first = withGateOn(world, directory, () => readWithFirstWaveTogether((read) => readPrs(read), { run: gh, batch: wave.batch as never }));
+  const first = withGateOn(world, directory, () => readWithFirstWaveTogether((read) => readPrs({ run: read }), { run: gh, batch: wave.batch as never }));
   assert.equal((first as any[]).length, 25);
   assert.ok(world.asked.length > 0, "the REST list was asked through the wrappers");
   assert.ok(existsSync(join(directory, "kept-reads.json")), "and what it read was kept");
 
   world.calls.length = 0;
-  const again = withGateOn(world, directory, () => readWithFirstWaveTogether((read) => readPrs(read), { run: gh, batch: wave.batch as never }));
+  const again = withGateOn(world, directory, () => readWithFirstWaveTogether((read) => readPrs({ run: read }), { run: gh, batch: wave.batch as never }));
   assert.deepEqual(again, first);
   assert.equal(world.calls.length, 0, "an unchanged tick makes no GraphQL call, rehearsal included");
 
   const elsewhere = github(worldOf(25));
   const plain = (arguments_: string[]) => elsewhere.run(arguments_);
-  withGateOn(elsewhere, directory, () => readWithFirstWaveTogether((read) => readPrs(read), { run: plain, batch: aWave(elsewhere.run).batch as never }));
+  withGateOn(elsewhere, directory, () => readWithFirstWaveTogether((read) => readPrs({ run: read }), { run: plain, batch: aWave(elsewhere.run).batch as never }));
   assert.equal(elsewhere.asked.length, 0, "a test's run is never given a REST read it did not make");
 }));
 
@@ -385,12 +385,12 @@ test("(d) THE PRODUCTION PATH: a changed pull request is named in the rehearsal 
   const world = github(worldOf(25));
   const gh = standingFor(defaultRun, (arguments_: string[]) => world.run(arguments_));
   const wave = aWave(world.run);
-  withGateOn(world, directory, () => readWithFirstWaveTogether((read) => readPrs(read), { run: gh, batch: wave.batch as never }));
+  withGateOn(world, directory, () => readWithFirstWaveTogether((read) => readPrs({ run: read }), { run: gh, batch: wave.batch as never }));
   world.calls.length = 0;
   world.prs[3].updated = "2026-10-12T05:09:00Z";
   world.prs[8].sha = "sha9-moved";
 
-  const { result, said } = capturingStderr(() => withGateOn(world, directory, () => readWithFirstWaveTogether((read) => readPrs(read), { run: gh, batch: wave.batch as never })));
+  const { result, said } = capturingStderr(() => withGateOn(world, directory, () => readWithFirstWaveTogether((read) => readPrs({ run: read }), { run: gh, batch: wave.batch as never })));
   const next = result as any[];
   assert.deepEqual(viewed(world.calls).toSorted((a, b) => a - b), [4, 9], "exactly the two that moved");
   assert.equal(world.calls.filter((call) => call[1] === "list").length, 0, "the rehearsal's stand-in answers did not turn into a whole list");
@@ -429,27 +429,27 @@ test("(d) THE PRODUCTION PATH: a keyed scope's lanes are read conditionally thro
 
 test("(d) readOpenRows: an unchanged listing is answered from the kept rows with no issue list; a moved row asks again", () => withStore((directory) => {
   const world = github([], [[10, "2026-10-12T04:00:00Z"], [11, "2026-10-12T04:01:00Z"], [12, "2026-10-12T04:02:00Z", true]]);
-  const first = readOpenRows(world.run, via(world, directory, T0));
-  const again = readOpenRows(world.run, via(world, directory, T0 + 1));
+  const first = readOpenRows({ run: world.run, conditional: via(world, directory, T0) });
+  const again = readOpenRows({ run: world.run, conditional: via(world, directory, T0 + 1) });
 
   assert.equal(world.calls.length, 1, "the second read is a 304 and asks GraphQL nothing");
   assert.deepEqual(again, first);
   assert.deepEqual((first as any[]).map((row) => row.number), [10, 11], "the pull request the issues list also carries is not a row");
 
   world.issues[0][1] = "2026-10-12T04:30:00Z";
-  readOpenRows(world.run, via(world, directory, T0 + 2));
+  readOpenRows({ run: world.run, conditional: via(world, directory, T0 + 2) });
   assert.equal(world.calls.length, 2, "a row that moved is asked again");
-  readOpenRows(world.run, via(world, directory, T0 + KEPT_READ_MAX_AGE_MS + 2));
+  readOpenRows({ run: world.run, conditional: via(world, directory, T0 + KEPT_READ_MAX_AGE_MS + 2) });
   assert.equal(world.calls.length, 3, "and so is a list kept past its age");
 }));
 
 test("(e) readOpenRows: flag off is one issue list and no REST ask; a rehearsal's [] is not kept", () => withStore((directory) => {
   const world = github([], [[10, "2026-10-12T04:00:00Z"]]);
-  assert.equal(readOpenRows(world.run, null)?.length, 1);
+  assert.equal(readOpenRows({ run: world.run, conditional: null })?.length, 1);
   assert.equal(world.asked.length, 0);
 
-  assert.deepEqual(readOpenRows(() => "[]", via(world, directory, T0)), []);
-  assert.equal(readOpenRows(world.run, via(world, directory, T0 + 1))?.length, 1, "the rehearsal's [] did not stand in for the rows");
+  assert.deepEqual(readOpenRows({ run: () => "[]", conditional: via(world, directory, T0) }), []);
+  assert.equal(readOpenRows({ run: world.run, conditional: via(world, directory, T0 + 1) })?.length, 1, "the rehearsal's [] did not stand in for the rows");
 }));
 
 test("(f) a cause over its share is cut back first: refused past the line, while a cause under its share goes on to the cap", () => {

@@ -167,7 +167,7 @@ const RENDERED: Record<string, Order[]> = {
   "blocked-unexaminable": blockedReferentOrders([{ number: 1, title: "row 1", labels: [{ name: "backlog" }, { name: "blocked" }] }], [], TODAY),
   "answer-owed": answerOrders([{ number: 914, labels: [{ name: "backlog" }, { name: "answer:product-manager" }] }]),
   "blocker-cleared": blockerClearedOrders([heldRow(3390, "worker-3390", closed(3384))], { today: TODAY }),
-  "unclaimed-blocker-cleared": unclaimedBlockerClearedOrders([backlogRow(1998, { ...closed(1993), labels: [{ name: "backlog" }, { name: "blocked" }] })], TODAY),
+  "unclaimed-blocker-cleared": unclaimedBlockerClearedOrders([backlogRow(1998, { ...closed(1993), labels: [{ name: "backlog" }, { name: "blocked" }] })], { today: TODAY }),
   "claimed-row-amended": claimedRowAmendedOrders([heldRow(2099, "worker-capture")], CLAIMED_COMMENTS),
   "epic-finished": finishedEpicOrders([{ number: 1317, title: "epic", labels: [{ name: "backlog" }, { name: "epic" }], subIssuesSummary: { total: 10, completed: 10 } }]),
   "row-branch-unshipped": rowBranchOrders([{ number: 2000, title: "row", labels: [{ name: "ready" }] }], { rowBranches: [BRANCH] }),

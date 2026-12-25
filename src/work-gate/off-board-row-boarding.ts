@@ -36,7 +36,7 @@ const PORT_STATE_LABELS: readonly string[] = [READY_LABEL, BACKLOG_LABEL, CLAIM_
  *
  * @param row the open row
  */
-const declaresRelease = (row: any): boolean => Boolean(row?.milestone) || labelsOf(row).includes(OUT_OF_RELEASE_LABEL);
+const hasReleaseDeclaration = (row: any): boolean => Boolean(row?.milestone) || labelsOf(row).includes(OUT_OF_RELEASE_LABEL);
 
 /**
  * agent-org#490 (Phase 1 of a11ign/a11ign#4505): A ROW OFF PROJECT 1 WHOSE LABEL NAMES A STATUS IS BOARDED BY THE GATE, AND A MANAGER IS WOKEN ONLY FOR THE REST.
@@ -111,8 +111,8 @@ function boardedOrLeft({ fact, row, named, portFor, scope, log, now }: BoardedRo
     return [fact];
   }
   const recorded = recordBoarding({ row, ref, status: named.status, portFor, scope, now });
-  log(`row-off-board: boarded #${fact.number} at ${named.status}${recorded}${declaresRelease(row) ? " -- no order" : " -- no release declared, the order asks for it"}.\n`);
-  return declaresRelease(row) ? [] : [{ ...fact, boardedAs: named.status }];
+  log(`row-off-board: boarded #${fact.number} at ${named.status}${recorded}${hasReleaseDeclaration(row) ? " -- no order" : " -- no release declared, the order asks for it"}.\n`);
+  return hasReleaseDeclaration(row) ? [] : [{ ...fact, boardedAs: named.status }];
 }
 
 function sayRefusedBoarding({ fact, named, err, log }: RefusedBoardingSeams): void {
@@ -155,7 +155,7 @@ function recordBoarding({ row, ref, status, portFor, scope, now }: RecordBoardin
   try {
     portFor(scope).postDecision(ref, { role: "work-gate", runId: `tick-${now}`, kind: "row-off-board", text:
       `**work-gate, row-off-board:** this row had no item on Project ${PROJECT_NUMBER}. It was added at **${status}**, the Status its state label says (agent-org#490). `
-      + "The gate declares no release: " + (declaresRelease(row) ? "this row already declares one." : "this row declares none, and `product-manager` is asked for it.") });
+      + "The gate declares no release: " + (hasReleaseDeclaration(row) ? "this row already declares one." : "this row declares none, and `product-manager` is asked for it.") });
     return "";
   } catch (error) {
     return `, COULD NOT RECORD IT ON THE ROW (${String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, 120)})`;

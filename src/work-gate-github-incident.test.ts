@@ -35,7 +35,7 @@ const seen: SeenPulls = { prs: [] };
 const ordersOf = (...prs: object[]) => { seen.prs = prs; return decide({ prs, readyRows: [], nowMs: NOW }) as GateOrder[]; };
 
 const INCIDENT = githubIncidentOf({ status: 200, body: summary() });
-const CLEAR = githubIncidentOf({ status: 200, body: summary("operational", { incidents: [] }) });
+const CLEAR = githubIncidentOf({ status: 200, body: summary({ actions: "operational", extra: { incidents: [] } }) });
 
 /** What GitHub holds for a job id or a run id; anything else is a refusal, which no order may be held on. */
 const NEVER_STARTED = { conclusion: "cancelled", runner_name: "", steps: 0 };
@@ -166,7 +166,7 @@ function assertUnreadingHoldsNothing(envelope: unknown, orders: GateOrder[]) {
 
 test("DONE-WHEN 3: a fetch that timed out, returned non-JSON, an HTTP error or a status the gate does not know is UNKNOWN: no signal, nothing held", () => {
   const unreadings = [{ error: "TimeoutError" }, { status: 200, body: "<html>bad gateway</html>" }, { status: 503, body: summary() },
-    { status: 200, body: summary("on_fire") }, { status: 200, body: JSON.stringify({ components: [] }) }, { status: 200, body: "null" }, null, undefined];
+    { status: 200, body: summary({ actions: "on_fire" }) }, { status: 200, body: JSON.stringify({ components: [] }) }, { status: 200, body: "null" }, null, undefined];
   const orders = ordersOf(cancelledRed());
   for (const envelope of unreadings) assertUnreadingHoldsNothing(envelope, orders);
   assert.equal((INCIDENT as StatusReading).state, "incident", "control: the same parser does read an incident");

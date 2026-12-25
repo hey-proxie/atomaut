@@ -71,10 +71,10 @@ test("#2823: a fifth PR changes the key (a new set is a new condition), and a mi
 
 test("#2823: readPrs asks for `closingIssuesReferences` and `createdAt`, the two fields the Closes cause reads", () => {
   const calls: string[][] = [];
-  readPrs((commandArguments: string[]) => {
+  readPrs({ run: (commandArguments: string[]) => {
     calls.push(commandArguments);
     return "[]";
-  });
+  } });
   const fields = new Set(String(calls[0][calls[0].indexOf("--json") + 1]).split(","));
   assert.ok(fields.has("closingIssuesReferences") && fields.has("createdAt"));
 });
@@ -152,7 +152,7 @@ test("#2781 done-when 2: every other order is headed with the stale sha and the 
 test("#2781 the tick READS the primary and WIRES it: main() reads it once, feeds decide, and banners the decided orders", () => {
   const source = workGateSource();
   assert.match(source, /primaryDrift = readPrimaryDriftNow\(\)/);
-  assert.match(source, /const decideArgs = \{ primaryDrift,/);
-  assert.match(source, /withStalePrimaryNotice\(decideAndTap\(decideArgs\), primaryDrift\)/, "the SAME reading banners the orders");
-  assert.match(source, /const orders = decide\(args\);/, "and `decideAndTap` still calls `decide` with the object it was given");
+  assert.match(source, /const decideArguments = \{ primaryDrift,/);
+  assert.match(source, /withStalePrimaryNotice\(decideAndTap\(decideArguments\), primaryDrift\)/, "the SAME reading banners the orders");
+  assert.match(source, /const orders = decide\(decideArguments\);/, "and `decideAndTap` still calls `decide` with the object it was given");
 });

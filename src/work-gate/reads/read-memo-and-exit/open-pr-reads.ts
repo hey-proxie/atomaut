@@ -20,15 +20,15 @@ import type { PrViewReader, NarrowedOpenPrsInput, ReadPrsOptions, ReadWholeNoted
  * exits non-zero with empty stdout, so a reader that returns `[]` for it reports "nothing is queued" and
  * the org acts on it. Every caller below must keep the two apart. A refused SECOND read is `null` too: the first page alone is a list that may
  * be cut, which is the one answer a caller cannot tell from a whole one.
- * @param run how `gh` is run, `defaultRun` by default
- * @param conditional the conditional reader, on for the gate's own `gh` when the flag is on
- * @param options the scopes, the memory file and the clock the read uses, one field each below
+ * @param options how `gh` is run, the conditional reader, the scopes, the memory file and the clock the read uses, one field each below
+ * @param options.run how `gh` is run, `defaultRun` by default
+ * @param options.conditional the conditional reader, on for the gate's own `gh` when the flag is on
  * @param options.home whether the read is of the checkout's own repository
  * @param options.tickScopesPath the file the tick's scopes are read from
  * @param options.memoryPath the open list's memory file, the state directory's own when omitted
  * @param options.nowMs the clock in milliseconds, `Date.now()` by default
  */
-export function readPrs(run: GhRun = defaultRun, conditional: ConditionalReads | null = isGhRun(run) ? conditionalFor(undefined) : null, { home = isAmbientRun(run), tickScopesPath = process.env[TICK_SCOPES_ENV], memoryPath, nowMs = Date.now() }: ReadPrsOptions = {}): any[] | null {
+export function readPrs({ run = defaultRun, conditional = isGhRun(run) ? conditionalFor(undefined) : null, home = isAmbientRun(run), tickScopesPath = process.env[TICK_SCOPES_ENV], memoryPath, nowMs = Date.now() }: ReadPrsOptions = {}): any[] | null {
   const scopes = home && tickScopesPath !== undefined ? readTickScopes(tickScopesPath) : null;
   return readPrsWithScopes({ run, conditional, scopes, memoryPath, nowMs });
 }

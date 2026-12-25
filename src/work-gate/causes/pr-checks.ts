@@ -90,6 +90,6 @@ function announceRefusedTipRead(error: unknown, log: LineSink): void {
  * @param required the checks that can block a merge, or `null` when they could not be read
  * @returns PR numbers, ascending
  */
-export function shouldBeMerging(prs: any[], required: string[] | null = null): number[] {
+export function greenUnheldPrNumbers(prs: any[], required: string[] | null = null): number[] {
   return mergeCandidates(prs, required).map((pr) => Number(pr.number)).toSorted((a, b) => a - b);
 }

@@ -86,7 +86,7 @@ import type { DecideInput, DecidedOrders, DrainWithheldInput, GreenUnarmedInput,
  *        `baseTip` is `readBaseTip()` -- `main`'s tip commit, read only on a red tick (#2117). It carries no
  *        `= null` default for `rowBranches`'s reason, and OMITTED AND `null` MEAN THE SAME THING: the
  *        `pr-checks-failing` prompt says whether `main` moved is UNKNOWN. IT CHANGES ONLY THOSE WORDS.
- *        `unarmed` is `readUnarmed(shouldBeMerging(prs, required))` -- the green, unheld pull requests
+ *        `unarmed` is `readUnarmed(greenUnheldPrNumbers(prs, required))` -- the green, unheld pull requests
  *        the API says nothing has armed, or (agent-org#488) `UnarmedFacts` from `settleUnarmedPrs`: the ones the gate did not arm, with the count it held. It DEFAULTS TO `null`, which is "not asked or refused"
  *        and emits no order: a caller that cannot make that read must never produce a false all-clear, and
  *        must never produce a false alarm either.
@@ -287,7 +287,7 @@ function rowOfferOrders({ offerable, offerHierarchy, engineerStarts, projectDecl
  * @returns the orders
  */
 function unclaimedClearedOrdersOf({ openRows, closings, primaryDrift }: UnclaimedClearedInput): ReturnType<typeof decide> {
-  return unclaimedBlockerClearedOrders(openRows, undefined, { closings, head: primaryDrift?.originSha ?? null });
+  return unclaimedBlockerClearedOrders(openRows, { closings, head: primaryDrift?.originSha ?? null });
 }
 
 /**

@@ -162,11 +162,11 @@ export function readLanes(scope: Scope, run: GhRunInRepository = defaultRun) {
   const trackerRepository = aimOf(scope, scope.tracker);
   const lane = (part: ScopeRepository | null, read: LaneRead) => laneOf({ scope, part, run, read });
   return {
-    prs: lane(scope.code, (aim) => readPrs(aim, conditionalOf(run, codeRepository))),
+    prs: lane(scope.code, (aim) => readPrs({ run: aim, conditional: conditionalOf(run, codeRepository) })),
     readyRows: lane(scope.tracker, (aim) => readReadyRows(aim)),
     promotableRows: lane(scope.tracker, (aim) => readPromotableRows(aim)),
     chairmanBlocked: lane(scope.tracker, (aim) => readChairmanBlocked(aim)),
-    openRows: lane(scope.tracker, (aim) => readOpenRows(aim, conditionalOf(run, trackerRepository))), codeRepo: codeRepository, trackerRepo: trackerRepository,
+    openRows: lane(scope.tracker, (aim) => readOpenRows({ run: aim, conditional: conditionalOf(run, trackerRepository) })), codeRepo: codeRepository, trackerRepo: trackerRepository,
   };
 }
 

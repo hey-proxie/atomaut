@@ -1,7 +1,7 @@
 import type { escalateStuck } from "../wake/merge-queue-wait.ts";
 
 /** The memory the tick hands `escalateStuck`, as the fixture may replace any of it. */
-export type Memory = NonNullable<Parameters<typeof escalateStuck>[2]>;
+export type Memory = NonNullable<Parameters<typeof escalateStuck>[1]>;
 
 /** A label event on the fake row: the event's name, the account that did it, and when. */
 export type Event = [string, string, string];

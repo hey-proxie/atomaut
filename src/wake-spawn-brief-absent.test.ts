@@ -174,7 +174,7 @@ test("MUTATION: a wake.ts that drops the check, or runs it after the claim, is n
   const dropped = source.replace(/  const unbriefed = whyNoBrief\(isFile\);\n  if \(unbriefed !== null\) return \{ refusal: `no spawn: \$\{unbriefed\}` \};\n/, "");
   assert.ok(dropped !== source, "the mutation applied");
   assert.deepEqual(spawnProblems(dropped), ["spawnWorker no longer refuses a spawn whose engineer brief is absent"]);
-  const late = source.replace(/(  const unbriefed = whyNoBrief\(isFile\);\n  if \(unbriefed !== null\) return \{ refusal: `no spawn: \$\{unbriefed\}` \};\n)(  const claimed = claimer\?\.claim\(order, role\.role, env\);\n)/, "$2$1");
+  const late = source.replace(/(  const unbriefed = whyNoBrief\(isFile\);\n  if \(unbriefed !== null\) return \{ refusal: `no spawn: \$\{unbriefed\}` \};\n)(  const claimed = claimer\?\.claim\(order, role\.role, environment\);\n)/, "$2$1");
   assert.ok(late !== source, "the mutation applied");
   assert.deepEqual(spawnProblems(late), ["the brief check is no longer before the claim"]);
 });

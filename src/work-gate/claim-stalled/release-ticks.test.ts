@@ -159,9 +159,9 @@ test("#2470 (8) POSITIVE CONTROLS: the same row with UNPUSHED work, with a DIRTY
 });
 
 test("#2470 (8) a row whose edge has CLEARED is not a candidate, and a holder BUSY elsewhere is still released from THIS row", () => {
-  const closed = row(2407, ["in-progress", "session:worker-7"], { blockedBy: { nodes: [{ number: 2258, state: "CLOSED" }] } });
+  const closed = row(2407, { labels: ["in-progress", "session:worker-7"], extra: { blockedBy: { nodes: [{ number: 2258, state: "CLOSED" }] } } });
   assert.deepEqual(tickWith({}, [claim(20)], { rows: [closed] }).orders, [], "a closed edge is no edge, and the row is 20 minutes old");
-  const busy = tickWith({}, [claim(20)], { blockedBy: [2258], rows: [row(2407), row(2600, ["in-progress", "session:worker-7"])] });
+  const busy = tickWith({}, [claim(20)], { blockedBy: [2258], rows: [row(2407), row(2600, { labels: ["in-progress", "session:worker-7"] })] });
   assert.equal(busy.orders.filter((o) => o.release?.row === 2407).length, 1, "the signal is the row, as everywhere in this row");
 });
 

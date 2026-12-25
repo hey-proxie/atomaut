@@ -4,7 +4,7 @@
 import { REPO_CHECKOUT, webhookMode } from "../reads.ts";
 import { MAX_ROW_ORDERS_PER_TICK, scopesOf, labelsOf, sessionOf } from "../vocabulary.ts";
 import { defaultRun, repositoryNow } from "../reads/read-memo-and-exit.ts";
-import { shouldBeMerging } from "../causes/pr-checks.ts";
+import { greenUnheldPrNumbers } from "../causes/pr-checks.ts";
 import { dispatchedLabJobsOrSay } from "../tick/tick-decisions-and-flags.ts";
 import { redPrFacts } from "../tick.ts";
 import { partitionUnclaimed } from "../causes/rows-claims.ts";
@@ -299,7 +299,7 @@ const factOrNothing = <K extends string, T>(key: K, read: T | undefined): Partia
 function workThatCouldLand({ prs, required, readyRows, prFiles, rowBranches, openRows }: any, { holdStands: isHoldStanding, stale }: WorkLandOptions): WorkThatCouldLand {
   const staleReadyRows = stale.filter((s) => s.item.kind === "row" && s.item.labels.includes(READY_LABEL)).length;
   return {
-    greenPrs: isHoldStanding ? greenCountWithLapsedHoldsLifted(prs, required, isHoldStanding) : shouldBeMerging(prs, required).length,
+    greenPrs: isHoldStanding ? greenCountWithLapsedHoldsLifted(prs, required, isHoldStanding) : greenUnheldPrNumbers(prs, required).length,
     claimableRows: partitionUnclaimed(readyRows, prFiles, { rowBranches, openRows }).offerable.length + staleReadyRows,
   };
 }
@@ -311,5 +311,5 @@ function workThatCouldLand({ prs, required, readyRows, prFiles, rowBranches, ope
  * @param isHoldStanding whether a hold still excuses a pull request
  */
 function greenCountWithLapsedHoldsLifted(prs: any[], required: string[] | null, isHoldStanding: HoldStandsCheck) {
-  return shouldBeMerging(prs.map((pr) => (holdersOf(labelsOf(pr)).length > 0 && !isHoldStanding(pr) ? withoutHold(pr) : pr)), required).length;
+  return greenUnheldPrNumbers(prs.map((pr) => (holdersOf(labelsOf(pr)).length > 0 && !isHoldStanding(pr) ? withoutHold(pr) : pr)), required).length;
 }

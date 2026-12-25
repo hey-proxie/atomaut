@@ -9,8 +9,7 @@ import { MAX_DELIVERIES } from "../fyi-delivery-and-limits.ts";
 import { ESCALATION_LABEL, stuckSubjectOf, outageOf } from "./stuck-cause-keys.ts";
 import { stuckRowWording, primaryBoard, fileRepositoryRow, closeAnsweredRow, reaskFiledRow } from "./filed-stuck-rows.ts";
 import { askOnce, wasAskedAgain } from "./row-label-reask.ts";
-import type { CommandRunner } from "../index.types.ts";
-import type { AlreadyEscalatedLine, ClearedReask, CouldNotEscalate, EscalationMemory, EscalationSeams, EscalationTarget, OutageLine, PlacedRow, RecordedEscalation, StuckEscalation, UnplacedLine } from "./stuck-escalation.types.ts";
+import type { AlreadyEscalatedLine, ClearedReask, CouldNotEscalate, EscalationOptions, EscalationSeams, EscalationTarget, OutageLine, PlacedRow, RecordedEscalation, StuckEscalation, UnplacedLine } from "./stuck-escalation.types.ts";
 
 /**
  * Label every stuck cause's row `answer:ceo`, ONCE PER RUN, and say which could not be.
@@ -45,8 +44,8 @@ import type { AlreadyEscalatedLine, ClearedReask, CouldNotEscalate, EscalationMe
  * A FILED row has no number here: its answer closes it ({@link closeAnsweredRow}, #622) and the closed row is what {@link reaskFiledRow} reads (#656).
  *
  * @param stuck the stuck causes' lines, one per stuck cause.
- * @param run the seam `gh` calls run through, `guardedGh` by default.
  * @param given the seams and the memory the escalations use.
+ * @param given.run the seam `gh` calls run through, `guardedGh` by default.
  * @param given.log the seam each line is said through, stderr by default.
  * @param given.escalated the cause keys already escalated.
  * @param given.record writes a cause key down as escalated.
@@ -55,8 +54,8 @@ import type { AlreadyEscalatedLine, ClearedReask, CouldNotEscalate, EscalationMe
  * @param given.ask the asker that posts the question, or `null` to opt out.
  * @param given.boardOf the board a filed row is put on, or `null`.
  */
-export function escalateStuck(stuck: string[] = [], run: CommandRunner = guardedGh,
-  { log = (line: string) => process.stderr.write(line), escalated = new Set(), record = () => {}, unavailable = () => null, repoOf: repositoryOf = codeRepositoryOf, ask = null, boardOf = primaryBoard }: EscalationMemory = {}) {
+export function escalateStuck(stuck: string[],
+  { run = guardedGh, log = (line: string) => process.stderr.write(line), escalated = new Set(), record = () => {}, unavailable = () => null, repoOf: repositoryOf = codeRepositoryOf, ask = null, boardOf = primaryBoard }: EscalationOptions = {}) {
   const labelled = [];
   for (const line of stuck) labelled.push(...escalateOneLine(line, { run, log, escalated, record, unavailable, repoOf: repositoryOf, ask, boardOf }));
   return labelled;

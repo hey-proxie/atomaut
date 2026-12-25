@@ -17,7 +17,7 @@ import type { HungCheck } from "./pr-check-readings.types.ts";
  * when the pull request names one.
  *
  * THE FIX FOR THIS BLIND SPOT IS NOT AN EXCLUSION. Removing a `DIRTY` pull request from
- * `shouldBeMerging` and reporting it nowhere is strictly worse than the state the row found, where
+ * `greenUnheldPrNumbers` and reporting it nowhere is strictly worse than the state the row found, where
  * `pr-green-unarmed` at least reached somebody, wrongly. A conflict is CODE WORK -- a rebase, with
  * judgment about which side of each hunk wins -- so it belongs to the session on the PR's `session:`
  * label, exactly as `failingChecksOrder` and `notConvincedOrder` route theirs. With no label it falls back

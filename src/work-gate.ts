@@ -213,10 +213,10 @@ function decideTick(lanes: GateLanes) {
   const required = endGateSpan("required", requiredWhenNeeded(lanes.openPrs));
   const baseTip = endGateSpan("baseTip", baseTipWhenRed(lanes.openPrs)), armingSplit = endGateSpan("arming", readArmingOf(lanes.openPrs, required));
   const settled: DecideLanes = { ...lanes, offBoard, primaryDrift, required, baseTip, armingSplit };
-  const decideArgs = { primaryDrift, primaryPaced: !settled.primaryRead, prs: withPrReads(settled),
+  const decideArguments = { primaryDrift, primaryPaced: !settled.primaryRead, prs: withPrReads(settled),
     ...decideRowArguments(settled), ...decideClaimArguments(settled), ...decideHostArguments(settled) };
-  const decided = endGateSpan("decide", withStalePrimaryNotice(decideAndTap(decideArgs), primaryDrift));
-  return { pools, offBoard, primaryDrift, required, baseTip, armingSplit, decideArgs, decided };
+  const decided = endGateSpan("decide", withStalePrimaryNotice(decideAndTap(decideArguments), primaryDrift));
+  return { pools, offBoard, primaryDrift, required, baseTip, armingSplit, decideArgs: decideArguments, decided };
 }
 
 function withPrReads({ openPrs, allOpen, required, armingSplit }: Pick<DecideLanes, "openPrs" | "allOpen" | "required" | "armingSplit">) {
@@ -274,12 +274,12 @@ function performTickOrders(lanes: GateLanes & ReturnType<typeof decideTick> & { 
  * #2849: `decide`, with the call RECORDED for the shadow-window runner (#2846): the arguments it was given and its RAW return, before
  * `withStalePrimaryNotice`. A helper rather than three lines in `main`, which is at its physical-line limit. DORMANT unless
  * `<stateDir>/shadow-window-open` exists, and a failed write is a stderr line, never a different tick (`shadow-reads.ts`).
- * @param args the arguments `decide` is given, recorded for the shadow runner
+ * @param decideArguments the arguments `decide` is given, recorded for the shadow runner
  */
-function decideAndTap(args: Parameters<typeof decide>[0]): ReturnType<typeof decide> {
-  const orders = decide(args);
-  tapShadowReads({ args, orders, stateDir: REVIEWER_STATE_DIR });
-  reportClearingDrops(args);
+function decideAndTap(decideArguments: Parameters<typeof decide>[0]): ReturnType<typeof decide> {
+  const orders = decide(decideArguments);
+  tapShadowReads({ args: decideArguments, orders, stateDir: REVIEWER_STATE_DIR });
+  reportClearingDrops(decideArguments);
   return orders;
 }
 

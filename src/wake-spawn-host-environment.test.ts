@@ -149,7 +149,7 @@ function spawnProblems(source: string): string[] {
   if (!/\[HOST_CONFIG_ENV\]: hostConfigPath\(\)/.test(body)) problems.push("spawnEnvironment no longer lays ATOMAUT_HOST from hostConfigPath()");
   if (!body.includes("...override") || body.indexOf("...override") < body.indexOf("hostConfigPath()")) problems.push("an override no longer wins over the host");
   const worker = source.slice(source.indexOf("function spawnWorker("));
-  const refused = worker.indexOf("whyNoHost(env");
+  const refused = worker.indexOf("whyNoHost(environment");
   if (refused === -1 || refused > worker.indexOf("claimer?.claim(")) problems.push("spawnWorker no longer refuses an unreadable host before the claim");
   return problems;
 }
@@ -164,7 +164,7 @@ test("MUTATION: a wake.ts that drops the key, lets the host win over an override
     "{ GH_CONFIG_DIR: WORKERS_GH_CONFIG_DIR, ...override, [HOST_CONFIG_ENV]: hostConfigPath() }");
   assert.notEqual(flipped, source, "the override-flipping fixture really differs");
   assert.deepEqual(spawnProblems(flipped), ["an override no longer wins over the host"]);
-  const late = source.replace("const unhosted = whyNoHost(env, isFile);", "const unhosted = null as string | null;");
+  const late = source.replace("const unhosted = whyNoHost(environment, isFile);", "const unhosted = null as string | null;");
   assert.notEqual(late, source, "the refusal-dropping fixture really differs");
   assert.deepEqual(spawnProblems(late), ["spawnWorker no longer refuses an unreadable host before the claim"]);
 });

@@ -67,7 +67,7 @@ function countingBatch(server: GhRun) {
  * @param server answers one call's arguments with its stdout
  */
 const reference = (server: GhRun) => ({
-  promotableRows: readPromotableRows(server), chairmanBlocked: readChairmanBlocked(server), openRowsRead: readOpenRows(server),
+  promotableRows: readPromotableRows(server), chairmanBlocked: readChairmanBlocked(server), openRowsRead: readOpenRows({ run: server }),
 });
 
 /**
@@ -85,7 +85,7 @@ const byLabel = (select: string, read: GhRun) => {
  */
 const lanes = (read: GhRunInRepository) => ["o/a", "o/b"].map((repository) => {
   const aim = (commandArguments: string[]) => read(commandArguments, repository);
-  return { readyRows: readReadyRows(aim), promotableRows: readPromotableRows(aim), chairmanBlocked: readChairmanBlocked(aim), openRows: readOpenRows(aim) };
+  return { readyRows: readReadyRows(aim), promotableRows: readPromotableRows(aim), chairmanBlocked: readChairmanBlocked(aim), openRows: readOpenRows({ run: aim }) };
 });
 
 /**
@@ -123,7 +123,7 @@ test("(1b) a FULL open list may have been cut, so nothing is made from it: the l
   const direct: string[][] = [];
   const answeringAlone = (commandArguments: string[]) => { direct.push(commandArguments); return server(commandArguments); };
   const { asked, batch } = countingBatch(server);
-  const folded = readWithFirstWaveTogether((read) => ({ promotableRows: readPromotableRows(read), chairmanBlocked: readChairmanBlocked(read), openRowsRead: readOpenRows(read) }), { run: answeringAlone, batch });
+  const folded = readWithFirstWaveTogether((read) => ({ promotableRows: readPromotableRows(read), chairmanBlocked: readChairmanBlocked(read), openRowsRead: readOpenRows({ run: read }) }), { run: answeringAlone, batch });
   assert.deepEqual(folded, unfolded);
   assert.ok((folded.promotableRows ?? []).some((r: any) => r.number === 2000), "the backlog row beyond the 500 is in the lane");
   assert.equal(readsRowsByLabel(asked[0]), null, "the batch sent the whole list first");

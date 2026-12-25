@@ -50,7 +50,7 @@ function tick(setup: Parameters<typeof world>[0]) {
   const result = promoteReadyWhenUnblocked({ clearings, notStartable: NOT_STARTABLE, now: NOW }, io);
   const log: string[] = [];
   reportReadyWhenUnblocked(result, (line) => { log.push(line); });
-  const asked = unclaimedBlockerClearedOrders(setup.rows, TODAY, { now: NOW }).map((o) => o.subject);
+  const asked = unclaimedBlockerClearedOrders(setup.rows, { today: TODAY, now: NOW }).map((o) => o.subject);
   return { result, calls, log, asked };
 }
 
@@ -111,7 +111,7 @@ test("NO DECLARATION: today's order, unchanged, and not one call is made", () =>
   assert.deepEqual(calls, []);
   assert.deepEqual(log, []);
   assert.deepEqual(asked, ["row-10"], "the cause that asks product-manager still fires for a row that never declared it");
-  assert.deepEqual(unclaimedBlockerClearedOrders(rows, TODAY, { now: NOW }), unclaimedBlockerClearedOrders([tickRow(10, { body: undeclared })], TODAY, { now: NOW }));
+  assert.deepEqual(unclaimedBlockerClearedOrders(rows, { today: TODAY, now: NOW }), unclaimedBlockerClearedOrders([tickRow(10, { body: undeclared })], { today: TODAY, now: NOW }));
 });
 
 test("ANY OTHER VALUE IS NOT A DECLARATION: `no`, prose about it, and a line inside a word", () => {

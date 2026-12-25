@@ -10,7 +10,7 @@ import { conflictedPrs, conflictStateOf, reviewStateOf, REVIEW_STATE } from "../
 import { readPrs } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
 import { performActions } from "../../work-gate/orders.ts";
-import { shouldBeMerging as shouldBeMergingPrs } from "../../work-gate/causes/pr-checks.ts";
+import { greenUnheldPrNumbers as greenUnheldNumbers } from "../../work-gate/causes/pr-checks.ts";
 import { mergeConflictOrders, reviewBlockedOrders } from "../../work-gate/pr-orders/pr-gate-readings.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { seedWorld, noGh, GREEN, HEAD, draft, ready, decide } from "./gate-builders-fixture.ts";
@@ -298,10 +298,10 @@ function conflicted(n: number, labels: string[] = ["session:worker-tooling"]) {
 
 test("#2209 `mergeStateStatus` and `mergeable` ride on readPrs's existing call -- the fixture and the org agree", () => {
   const calls: string[][] = [];
-  readPrs((commandArguments: string[]) => {
+  readPrs({ run: (commandArguments: string[]) => {
     calls.push(commandArguments);
     return "[]";
-  });
+  } });
   assert.equal(calls.length, 1, "one call, or the fields stopped being free");
   const fields = new Set(String(calls[0][calls[0].indexOf("--json") + 1]).split(","));
   assert.ok(fields.has("mergeStateStatus"), "the conflict predicate reads this");
@@ -311,7 +311,7 @@ test("#2209 `mergeStateStatus` and `mergeable` ride on readPrs's existing call -
 
 test("#2209 a CONFLICTING pull request is not one that should be merging; a merely blocked one still is", () => {
   const blocked = { ...ready(2, "REVIEW_REQUIRED"), mergeStateStatus: "BLOCKED", mergeable: "MERGEABLE" };
-  assert.deepEqual(shouldBeMergingPrs([conflicted(1), blocked], ["gate"]), [2],
+  assert.deepEqual(greenUnheldNumbers([conflicted(1), blocked], ["gate"]), [2],
     "the conflicting one leaves; the control -- MERGEABLE, blocked on something else -- must stay");
 });
 
@@ -359,13 +359,13 @@ test("#2209 an UNREAD merge state is not read as mergeable, and not read as a co
   assert.equal(conflictStateOf({ mergeStateStatus: "CLEAN" }), "NOT_CONFLICTING");
   assert.equal(conflictStateOf({ mergeable: "CONFLICTING" }), "CONFLICTING", "either field is enough");
   assert.equal(conflictStateOf({ mergeStateStatus: "DIRTY" }), "CONFLICTING");
-  assert.deepEqual(shouldBeMergingPrs([absent, unknown], ["gate"]), [4, 6]);
+  assert.deepEqual(greenUnheldNumbers([absent, unknown], ["gate"]), [4, 6]);
   assert.deepEqual(conflictedPrs([absent, unknown], ["gate"]), []);
 });
 
 test("#2209 pr-green-unarmed keeps saying what it said for the state it was built for", () => {
   const mergeable = { ...ready(8, "APPROVED"), mergeStateStatus: "CLEAN", mergeable: "MERGEABLE" };
-  assert.deepEqual(shouldBeMergingPrs([mergeable], ["gate"]), [8]);
+  assert.deepEqual(greenUnheldNumbers([mergeable], ["gate"]), [8]);
   const orders = decide({ prs: [mergeable], readyRows: [], required: ["gate"], unarmed: [8] });
   assert.deepEqual(orders.map((o) => o.cause), ["pr-green-unarmed"]);
 });

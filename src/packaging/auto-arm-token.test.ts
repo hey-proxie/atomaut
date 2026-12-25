@@ -19,7 +19,7 @@ import type { WorkflowFile, WorkflowGrants } from "./auto-arm-token.types.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
-import { shouldBeMerging } from "../work-gate/causes/pr-checks.ts";
+import { greenUnheldPrNumbers } from "../work-gate/causes/pr-checks.ts";
 import { readUnarmed } from "../work-gate/reads.ts";
 import { greenUnarmedOrders } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { CAUSES } from "../failures/cause-declaration.ts";
@@ -265,10 +265,10 @@ test("#1969: the gate's candidate filter is green, unheld and non-draft -- answe
     { number: 1902, isDraft: false, labels: [], statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE" }] },
     { number: 1903, isDraft: false, labels: [], statusCheckRollup: [{ name: "gate", status: "IN_PROGRESS" }] },
   ];
-  assert.deepEqual(shouldBeMerging(prs, REQUIRED), [1949, 1958],
+  assert.deepEqual(greenUnheldPrNumbers(prs, REQUIRED), [1949, 1958],
     "a held PR is refused by the SAME predicate arm-pr and the sweep use (#645), a draft cannot be "
     + "armed at all, a red one is pr-checks-failing's, and a running one is not an answer yet");
-  assert.deepEqual(shouldBeMerging([], REQUIRED), [],
+  assert.deepEqual(greenUnheldPrNumbers([], REQUIRED), [],
     "POSITIVE CONTROL for the emptiness above: no candidates means no queue read is made at all");
 });
 
@@ -278,9 +278,9 @@ test("#1969: a red NON-required check does not hide a stranded PR -- the outage 
     { name: "gate", status: "COMPLETED", conclusion: "SUCCESS" },
     { name: "sweep", status: "COMPLETED", conclusion: "FAILURE" },
   ] }];
-  assert.deepEqual(shouldBeMerging(prs, REQUIRED), [1958],
+  assert.deepEqual(greenUnheldPrNumbers(prs, REQUIRED), [1958],
     "`gate` is the one required context on main, so this PR merges the moment something arms it");
-  assert.deepEqual(shouldBeMerging(prs, null), [],
+  assert.deepEqual(greenUnheldPrNumbers(prs, null), [],
     "and with the required set UNREADABLE it counts every check, which is the existing fail-open rule "
     + "rather than a new one -- stated so the difference is deliberate");
 });

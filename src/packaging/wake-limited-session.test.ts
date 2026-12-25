@@ -237,13 +237,13 @@ test("escalateStuck does not label a row whose session is out of allowance, and 
   const log: string[] = [];
   const recorded: string[] = [];
   const memory = (unavailable: Unavailable) => ({ unavailable, record: (k: string) => { recorded.push(k); } });
-  const labelled = escalateStuck(stuck, run, { log: (label) => { log.push(label); }, ...memory((label) => (label === "worker-capture" ? `"${label}" is out of usage allowance until 07:00` : null)) });
+  const labelled = escalateStuck(stuck, { run, log: (label) => { log.push(label); }, ...memory((label) => (label === "worker-capture" ? `"${label}" is out of usage allowance until 07:00` : null)) });
   assert.deepEqual(labelled, []);
   assert.deepEqual(world.rows.get(2253)!.labels, [], "no `answer:ceo` on the row");
   assert.equal(recorded.length, 0, "and no memory of having escalated, so it can escalate once the session is back");
   assert.match(log.join(""), /^NOT ESCALATED #2253 \(worker-capture\/verdict-not-convinced\/pr-2253\/a308b8b6\) -- "worker-capture" is out of usage allowance until 07:00; a session that cannot answer is not a stuck row\n$/);
 
-  const healthy = escalateStuck(stuck, run, { log: () => {}, ...memory(() => null) });
+  const healthy = escalateStuck(stuck, { run, log: () => {}, ...memory(() => null) });
   assert.deepEqual(healthy, [2253], "POSITIVE CONTROL: a healthy session's stuck cause is still escalated");
   assert.deepEqual(world.rows.get(2253)!.labels, ["answer:ceo"]);
   assert.deepEqual(recorded, [CAUSE]);
@@ -252,11 +252,11 @@ test("escalateStuck does not label a row whose session is out of allowance, and 
 test("a stuck cause addressed to the POOL is not asked about", () => {
   const asked: string[] = [];
   const { world, run } = hostHolding(1433);
-  const labelled = escalateStuck(["engineers/ready-row-unclaimed/1433: x"], run, { log: () => {}, unavailable: (label) => { asked.push(label); return "never"; } });
+  const labelled = escalateStuck(["engineers/ready-row-unclaimed/1433: x"], { run, log: () => {}, unavailable: (label) => { asked.push(label); return "never"; } });
   assert.equal(asked.length, 0, "`engineers` is not a session");
   assert.deepEqual(labelled, [], "and a row-less cause is skipped as before (the key names no row)");
   assert.deepEqual(world.rows.get(1433)!.labels, [], "nothing was labelled");
-  const pooled = escalateStuck(["engineers/ready-row-unclaimed/row-1433: x"], run, { log: () => {}, unavailable: (label) => { asked.push(label); return "never"; } });
+  const pooled = escalateStuck(["engineers/ready-row-unclaimed/row-1433: x"], { run, log: () => {}, unavailable: (label) => { asked.push(label); return "never"; } });
   assert.equal(asked.length, 0, "even when it names a row");
   assert.deepEqual(pooled, [1433], "the pool cause escalates as it always did");
   assert.deepEqual(world.rows.get(1433)!.labels, ["answer:ceo"], "and the row carries the label");

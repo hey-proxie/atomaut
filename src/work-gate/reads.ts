@@ -12,8 +12,8 @@ import { herdrRun as herdrProbe } from "../agents/herdr-agents.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration } from "../project/project-config.ts";
 import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
 import { recordDueInstants } from "./due-index-write.ts";
-import { NOT_STARTABLE, PARKED_LABEL, ROW_BLOCKED_BY, ROW_LABELS, type Scope, type ScopeRepository, labelledRows, labelsOf, scopesOf, sessionOf, tagged } from "./vocabulary.ts";
-import { OPEN_ROWS_LIMIT, conditionalFor, conditionalOpenRows, defaultRun, defaultSpawn, holdReadMemo, isAmbientRun, isGateProcess, isGhRun, readMemo, readMemoReading, readOpenRowsAsListed, readPrs, readWithFirstWaveTogether, releaseReadMemo, repositoryNow, runBatch, type ConditionalReads } from "./reads/read-memo-and-exit.ts";
+import { NOT_STARTABLE, PARKED_LABEL, ROW_BLOCKED_BY, ROW_LABELS, type ScopeRepository, labelledRows, labelsOf, scopesOf, sessionOf, tagged } from "./vocabulary.ts";
+import { OPEN_ROWS_LIMIT, conditionalFor, conditionalOpenRows, defaultRun, defaultSpawn, holdReadMemo, isAmbientRun, isGateProcess, isGhRun, readMemo, readMemoReading, readOpenRowsAsListed, readPrs, readWithFirstWaveTogether, releaseReadMemo, repositoryNow, runBatch } from "./reads/read-memo-and-exit.ts";
 export { eventGateOf, eventUnreadForTick, otherScopesForTick, otherScopesToRead, primaryDue, primaryLanes, rememberOtherScopesRead, unreadScopes, webhookMode } from "./event-gate.ts";
 export type { EventGate, GateFacts } from "./event-gate.types.ts";
 
@@ -240,15 +240,15 @@ export function claimedCommentsForClock(openRows: any[], claimedComments: any[] 
  * cause that could not see the row it was written for would be the same defect one level up.
  *
  *
- * @param run how commands run, defaulted to the real run
- * @param conditional the conditional reader, defaulted for a real `gh` run
  * @param options the read's scopes and the due index it records to, one field each below
+ * @param options.run how commands run, defaulted to the real run
+ * @param options.conditional the conditional reader, defaulted for a real `gh` run
  * @param options.home whether this is the ambient run's read, defaulted from `run`
  * @param options.webhook whether this host declares webhook events, defaulted from `home`
  * @param options.dueIndexPath the due-index file, defaulted under the state directory
  * @returns `null` when refused, never `[]`
  */
-export function readOpenRows(run: RunCommand = defaultRun, conditional: ConditionalReads | null = isGhRun(run) ? conditionalFor(undefined) : null, { home = isAmbientRun(run), webhook = home && webhookMode(), dueIndexPath }: ReadOpenRowsOptions = {}): any[] | null {
+export function readOpenRows({ run = defaultRun, conditional = isGhRun(run) ? conditionalFor(undefined) : null, home = isAmbientRun(run), webhook = home && webhookMode(), dueIndexPath }: ReadOpenRowsOptions = {}): any[] | null {
   const rows = conditional === null ? readOpenRowsAsListed(run) : conditionalOpenRows({ run, conditional });
   const isWebhookRows = webhook && rows !== null && rows.length > 0 && rows.length < OPEN_ROWS_LIMIT;
   if (isWebhookRows) {
@@ -363,18 +363,18 @@ function readNewestComments(numbers: number[], run: RunCommand, repository: stri
  *
  * (#3566, slice 2) Its merged lists, one per repository, go out together (`readWithFirstWaveTogether`).
  *
- * @param scopes the repositories to read; the home project's own when omitted
  * @param options how commands run, the open lists this tick already read, and the batched runner
+ * @param options.scopes the repositories to read; the home project's own when omitted
  * @param options.run how commands run, defaulted to the real run
  * @param options.known the open lists this tick already read, by scope
  * @param options.batch the batched runner, given only for the real run
  */
-export function readElsewherePrs(scopes: readonly Scope[] = scopesOf([homeProjectDeclaration()]), { run = defaultRun, known = [], batch = run === defaultRun ? runBatch : undefined }: ElsewherePrsOptions = {}): LanePrs | undefined {
+export function readElsewherePrs({ scopes = scopesOf([homeProjectDeclaration()]), run = defaultRun, known = [], batch = run === defaultRun ? runBatch : undefined }: ElsewherePrsOptions = {}): LanePrs | undefined {
   const lanes: LanePrs[] = readWithFirstWaveTogether((through) => scopes.filter((scope) => scope.key !== "" && scope.code !== null).map((scope) => {
     const repository = (scope.code as ScopeRepository).repo;
     const aimed = (commandArguments: string[]) => through(commandArguments, repository);
     const already = known.find((entry) => entry.scope.key === scope.key);
-    return { open: already === undefined ? tagged(readPrs(aimed), scope.key, repository) : already.read.prs, merged: tagged(readMergedPrs(aimed), scope.key, repository) };
+    return { open: already === undefined ? tagged(readPrs({ run: aimed }), scope.key, repository) : already.read.prs, merged: tagged(readMergedPrs(aimed), scope.key, repository) };
   }), { run, batch });
   if (lanes.length === 0) return undefined;
   return { open: lanes.some((lane) => lane.open === null) ? null : lanes.flatMap((lane) => lane.open ?? []),

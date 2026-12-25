@@ -129,7 +129,7 @@ function escalate(stuck: string[], { memory = {}, row = rowOf(), now = T0, failP
     row.comments.push({ id: 7000 + row.comments.length, login: "a11ign-ai-workers", at: new Date(now).toISOString(), body, marked: false });
     held.comments.push({ id: 7000 + held.comments.length, body, createdAt: new Date(now).toISOString(), author: "a11ign-ai-workers" });
   }, stateOf: () => "idle", now: () => now };
-  const labelled = escalateStuck(stuck, noRun, { log: (line: string) => { log.push(line); }, ask, record: (k: string) => { recorded.push(k); }, ...memory });
+  const labelled = escalateStuck(stuck, { run: noRun, log: (line: string) => { log.push(line); }, ask, record: (k: string) => { recorded.push(k); }, ...memory });
   const edits = held.labels.includes(ESCALATION) ? [ESCALATION] : [];
   if (edits.length > 0) {
     order.push("label");

@@ -6,7 +6,7 @@ import { githubTicketAdapter, TRACKER } from "../../../ticket-port/github-adapte
 import type { UnarmedFacts } from "../../pr-orders/pr-gate-readings.ts";
 import { settleOutsideArm, settleOutsideRefusals } from "../../pr-orders/pr-gate-readings.ts";
 import { armedAlready, EXIT as ARM_EXIT, runArmPr } from "../../../pulls/arm-pr.ts";
-import { shouldBeMerging } from "../../causes/pr-checks.ts";
+import { greenUnheldPrNumbers } from "../../causes/pr-checks.ts";
 import { readEjections, readReenqueueState, requeueEjected } from "../../causes/pr-ejected.ts";
 import { defaultRun, repositoryNow } from "../../reads/read-memo-and-exit.ts";
 import { readArming } from "../../reads.ts";
@@ -75,7 +75,7 @@ export function readArmingOf(openPrs: any[], required: string[] | null, { scope 
 
 /**
  * The candidates, the arming read and the ejection split of one tick, or `null` when either read was
- * refused. The candidates are what `shouldBeMerging` says could merge, the read is `readArming`'s answer
+ * refused. The candidates are what `greenUnheldPrNumbers` says could merge, the read is `readArming`'s answer
  * for them, and the split is `readEjections`'s answer for the unarmed ones.
  *
  * @param openPrs the scope's open pull requests
@@ -84,7 +84,7 @@ export function readArmingOf(openPrs: any[], required: string[] | null, { scope 
  * @returns the three readings, or `null` for a refused read
  */
 function armedReadingOf(openPrs: any[], required: string[] | null, run: ArmingRun): ArmedReading | null {
-  const candidates = shouldBeMerging(openPrs, required);
+  const candidates = greenUnheldPrNumbers(openPrs, required);
   const reading = readArming(candidates, run);
   const split = readEjections(reading === null ? null : reading.unarmed, run);
   if (reading === null || split === null) return null;

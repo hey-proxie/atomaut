@@ -2,8 +2,8 @@ import type { Scope } from "../../../events/event-queue.ts";
 import type { GhRun } from "../../index.types.ts";
 import type { ConditionalReads } from "./conditional-reads.types.ts";
 
-/** The options of `readPrs`: whether the read is of the checkout's own repository, and the scopes, memory file and clock it uses. */
-export type ReadPrsOptions = { home?: boolean; tickScopesPath?: string; memoryPath?: string; nowMs?: number; };
+/** The options of `readPrs`: how `gh` is run, the conditional reader, whether the read is of the checkout's own repository, and the scopes, memory file and clock it uses. */
+export type ReadPrsOptions = { run?: GhRun; conditional?: ConditionalReads | null; home?: boolean; tickScopesPath?: string; memoryPath?: string; nowMs?: number; };
 
 /** What `readPrs` hands the scopes-aware read: how `gh` is run, the conditional reader, the tick's scopes, the memory file's path and the clock. */
 export type ScopesReadPr = Readonly<{ run: GhRun; conditional: ConditionalReads | null; scopes: Scope[] | null; memoryPath: string | undefined; nowMs: number; }>;

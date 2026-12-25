@@ -84,7 +84,7 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 
 
 import { REPO as TRACKER_REPO } from "../../project/project-identity.ts";
-import type { Agent, Comment, CommentWriter, ExecCall, ExecOptions, Facts, GitAnswer, HostMember, LabelEdit, LabelEditRequest, Order, ReleaseDependencies, ReleaseHostOptions, ReleaseRequest, ReleaseSeen, SaidOptions, SpawnExecCall, SpawnHostOptions, World } from "./claim-stalled-fixture.types.ts";import { INTERRUPTED_TEXT } from "../../claim-stall/stall-causes-and-claim-readings.ts";
+import type { Agent, Comment, CommentWriter, ExecCall, ExecOptions, Facts, GitAnswer, HostMember, LabelEdit, LabelEditRequest, Order, ReleaseDependencies, ReleaseHostOptions, ReleaseRequest, ReleaseSeen, SaidOptions, SpawnExecCall, SpawnHostOptions, World, FixtureRowOptions } from "./claim-stalled-fixture.types.ts";import { INTERRUPTED_TEXT } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 
 
 
@@ -129,7 +129,14 @@ export const claim = (minutesAgo: number, { session = "worker-7", author = "a11i
 export const said = ({ minutesAgo, author = "a11ign-ai-workers", body = "built the first half", ref = NOW }: SaidOptions): Comment => ({
   body, createdAt: iso(ref - minutesAgo * MIN), author: { login: author } });
 
-export const row = (number: number, labels: string[] = ["in-progress", "session:worker-7"], extra: object = {}) => ({
+/**
+ * A row as the code host holds it.
+ * @param number the row's number
+ * @param options the row's labels, and the fields it adds
+ * @param options.labels the labels the row carries
+ * @param options.extra fields spread over the row last
+ */
+export const row = (number: number, { labels = ["in-progress", "session:worker-7"], extra = {} }: FixtureRowOptions = {}) => ({
   number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: "", blockedBy: { nodes: [] }, ...extra });
 
 

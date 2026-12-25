@@ -7,7 +7,7 @@ import { forgetActivation } from "../../plugins/active.ts";
 import { reviewableHead } from "../../work-gate/causes/pr-reviews.ts";
 import { anyChecksRed } from "../../work-gate/pr-state.ts";
 import { GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
-import { requiredCheckNames, readBaseTip, baseTipWhenRed, shouldBeMerging as shouldBeMergingPrs } from "../../work-gate/causes/pr-checks.ts";
+import { requiredCheckNames, readBaseTip, baseTipWhenRed, greenUnheldPrNumbers as greenUnheldNumbers } from "../../work-gate/causes/pr-checks.ts";
 import { redOnlyBySupersededRun } from "../../work-gate/pr-orders/pr-gate-readings.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { deliver } from "../../wake/fyi-queue.ts";
@@ -162,7 +162,7 @@ test("#2709: a hold's own manufactured red does not block the review question", 
     + "`if (!head) return null`");
   assert.equal(order?.session, "reviewer-2649");
 
-  assert.deepEqual(shouldBeMergingPrs([holdOwnPr()], null), [],
+  assert.deepEqual(greenUnheldNumbers([holdOwnPr()], null), [],
     "a hold must keep stopping the merge -- mergeCandidates/greenUnheldPrs are unaffected by this fix");
 });
 

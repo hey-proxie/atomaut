@@ -45,13 +45,13 @@ const ROWS = [1234, 1837, 2372, 2376];
  * @param stuck the stuck keys the tick reports, each naming its row
  * @param memory the keys already escalated, and whether ceo cannot answer
  */
-function escalate(stuck: string[], memory: Parameters<typeof escalateStuck>[2] = {}) {
+function escalate(stuck: string[], memory: Parameters<typeof escalateStuck>[1] = {}) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   for (const number of ROWS) world.rows.set(number, fakeRow(world, number));
   substituteCodeHost(host);
   const log: string[] = [];
-  const labelled = escalateStuck(stuck, noRun, { log: (line: string) => { log.push(line); }, ...memory });
+  const labelled = escalateStuck(stuck, { run: noRun, log: (line: string) => { log.push(line); }, ...memory });
   const calls = world.rows.values().toArray().flatMap((row) => row.labels.map((label) => [row.number, label] as const));
   return { calls, log: log.join(""), labelled };
 }

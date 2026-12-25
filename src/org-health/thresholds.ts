@@ -192,7 +192,7 @@ export const clear = (signal: string): Reading => ({ signal, status: "clear", de
 /**
  * SIGNAL 1: NOTHING HAS LANDED FOR `NO_MERGE_HOURS` WHILE SOMETHING COULD.
  *
- * "Something could" is a green, unheld PR (the gate's own `shouldBeMerging`) or a Ready row an engineer is being offered. An idle
+ * "Something could" is a green, unheld PR (the gate's own `greenUnheldPrNumbers`) or a Ready row an engineer is being offered. An idle
  * org with an empty queue is finished, not stalled, so the gap alone is never a trip. THE GAP IS TESTED FIRST: a merge inside N
  * hours is clear whatever the work reading says, so a refused work read cannot turn a healthy tick into an unknown.
  *

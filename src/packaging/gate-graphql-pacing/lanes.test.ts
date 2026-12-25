@@ -175,10 +175,10 @@ const stderrOf = (run: StderrRead) => {
 };
 
 test("agent-org#1401: a refused open-rows read says gh's reason on stderr and still returns null; a read that works says nothing", () => {
-  const refused = stderrOf(() => readOpenRows(() => { throw new Error("HTTP 502: Bad Gateway\nmore"); }, null, { home: false, webhook: false }) as unknown as string);
+  const refused = stderrOf(() => readOpenRows({ run: () => { throw new Error("HTTP 502: Bad Gateway\nmore"); }, conditional: null, home: false, webhook: false }) as unknown as string);
   assert.equal(refused.value, null);
   assert.equal(refused.said, "NOTE: the open rows could not be read (HTTP 502: Bad Gateway); read as refused\n");
-  const answered = stderrOf(() => readOpenRows(() => "[]", null, { home: false, webhook: false }) as unknown as string);
+  const answered = stderrOf(() => readOpenRows({ run: () => "[]", conditional: null, home: false, webhook: false }) as unknown as string);
   assert.deepEqual(answered.value, []);
   assert.equal(answered.said, "");
 });
