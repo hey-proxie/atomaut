@@ -4,7 +4,8 @@
 import { HEAD_BYTES, fingerprint, planRead } from "./ingest-state.ts";
 import type { Carry, FileState } from "./ingest-state.types.ts";
 import { type Dirent, closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from "node:fs";
-import { type TraceEvent, type TraceIndex, eventsOfDeferrals, eventsOfTranscript, withCompactionUsage } from "./store.ts";
+import { type TraceEvent, eventsOfDeferrals, eventsOfTranscript, withCompactionUsage } from "./store.ts";
+import type { TraceIndex } from "./store/trace-index.types.ts";
 import { compactionEvidence } from "./store/index-queries.ts";
 import { eventsOfCodexSession } from "./codex-turns.ts";
 import { join } from "node:path";

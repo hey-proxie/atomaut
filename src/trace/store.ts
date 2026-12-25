@@ -31,7 +31,6 @@ export type { Duplicates } from "./store/store-reading.types.ts";
 export type { RewriteStage } from "./store/store-writes.types.ts";
 export type { OutcomeRow } from "./store/wake-outcomes.types.ts";
 export { openTraceIndex } from "./store/trace-index.ts";
-export type { TraceIndex } from "./store/trace-index.ts";
 
 export const DEFINITIONS = [
   "EVENT: one record in the store, `kind` turn | wake | compaction | gh_call | deferral, or one of GitHub's (`GITHUB_KINDS`). A record is never edited; running the ingest twice adds nothing, because every record has a stable `id`.",

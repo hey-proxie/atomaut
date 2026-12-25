@@ -4,9 +4,8 @@
 import { levelLine } from "../lib/level-line.ts";
 import { DEFERRAL_LOG_FILE } from "../queue/deferral-log.ts";
 import { loadState, saveState, stateFileFor } from "./ingest-state.ts";
-import type { IngestState } from "./ingest-state.types.ts";
-import { type LedgerEntry, type PullRequest, measure, parseLedger, readInstances, readTranscripts, rowsClosedBy } from "../readings/wakes-per-row.ts";
-import { type TraceEvent, type TraceIndex, appendThroughIndex, compactStore, costBy, duplicateIds, eventsForRow, openStore, openTraceIndex, outcomeSplit, readStore, repriceEvents } from "./store.ts";
+import { measure, parseLedger, readInstances, readTranscripts, rowsClosedBy } from "../readings/wakes-per-row.ts";
+import { appendThroughIndex, compactStore, costBy, duplicateIds, eventsForRow, openStore, openTraceIndex, outcomeSplit, readStore, repriceEvents } from "./store.ts";
 import { recordPeak, traceMemoryFile } from "./memory-share.ts";
 import type { TraceJob } from "./memory-share.types.ts";
 import { aggregate, claimsOf, renderAggregate, weekStart } from "./aggregate.ts";
@@ -31,8 +30,9 @@ import { budgetLine, ghApi, githubSummary, isSpent } from "./github-budget.ts";
 import { LIST_MAX_PAGES, pagedList } from "./github-merged-reads.ts";
 import { ingest, ingestDeferrals } from "./store-ingest.ts";
 import type { IngestReport } from "./store-ingest.types.ts";
+import type { GhApiReader, GhFailure, HomeIngestRead, HomeMergePathsRead, IngestBound, IngestTranscriptsRun, LedgerReadRun, PullsClosingRead, ReportSourcesRead, RowGithubRead, RowIngestRead, RowSubjects, StoreEventsReader, SubjectEvents, SwimlaneFile, SwimlanesWrite, TraceCommand, WeeklyReadRun, WindowIngestRead } from "./trace.types.ts";
 import { parseArguments } from "./trace-arguments.ts";
-import { HTML_FLAG, isAggregate, isCompactStore, isCost, isDuplicates, isFreshness, isIngest, isMap, isWakeCache, isWakeOutcomes, parseAggregateArguments as parseAggregateArgs, parseCompactStoreArguments as parseCompactStoreArgs, parseCostArguments as parseCostArgs, parseDuplicatesArguments as parseDuplicatesArgs, parseIngestArguments as parseIngestArgs, parseMapArguments as parseMapArgs, parseWakeCacheArguments as parseWakeCacheArgs, parseWakeOutcomesArguments as parseWakeOutcomesArgs } from "./trace-arguments.ts";
+import { HTML_FLAG, isAggregate, isCompactStore, isCost, isDuplicates, isFreshness, isIngest, isMap, isWakeCache, isWakeOutcomes, parseAggregateArguments, parseCompactStoreArguments, parseCostArguments, parseDuplicatesArguments, parseIngestArguments, parseMapArguments, parseWakeCacheArguments, parseWakeOutcomesArguments } from "./trace-arguments.ts";
 import { NOT_HELD, ingestLines, render, subjectsOf, waterfallsOf } from "./trace-row-report.ts";
 import { costReport, duplicatesLine, duplicatesReport, renderOutcomeSplit, tickHealthFooter } from "./trace-tables.ts";
 import { MS_PER_DAY, MS_PER_HOUR, WEEK_DAYS } from "./trace-time.ts";
@@ -90,7 +90,7 @@ async function main() {
  * The command a run with these arguments is, as the function that runs it, or null for the report of one row.
  * @param argv the arguments of the command
  */
-function commandOf(argv: string[]): (() => unknown) | null {
+function commandOf(argv: string[]): TraceCommand | null {
   return storeCommandOf(argv) ?? reportCommandOf(argv);
 }
 
@@ -98,11 +98,11 @@ function commandOf(argv: string[]): (() => unknown) | null {
  * The command that keeps the store or reads its freshness, or null when the arguments name none.
  * @param argv the arguments of the command
  */
-function storeCommandOf(argv: string[]): (() => unknown) | null {
+function storeCommandOf(argv: string[]): TraceCommand | null {
   if (isDuplicates(argv)) return mainDuplicates;
   if (isCost(argv)) return mainCost;
   if (isManagerSpend(argv)) return () => mainManagerSpend(argv);
-  if (isCompactStore(argv)) return () => void compactStore(parseCompactStoreArgs(argv)).forEach((line) => console.log(line));
+  if (isCompactStore(argv)) return () => { const lines = compactStore(parseCompactStoreArguments(argv)); for (const line of lines) console.log(line); };
   if (isIngest(argv)) return mainIngest;
   if (isFreshness(argv)) return mainFreshness;
   return null;
@@ -112,7 +112,7 @@ function storeCommandOf(argv: string[]): (() => unknown) | null {
  * The command that reports on the store over a window, or null when the arguments name none.
  * @param argv the arguments of the command
  */
-function reportCommandOf(argv: string[]): (() => unknown) | null {
+function reportCommandOf(argv: string[]): TraceCommand | null {
   if (isAggregate(argv)) return mainAggregate;
   if (isWakeCache(argv)) return mainWakeCache;
   if (isWakeOutcomes(argv)) return mainWakeOutcomes;
@@ -126,11 +126,11 @@ function reportCommandOf(argv: string[]): (() => unknown) | null {
  */
 async function mainRow(argv: string[]) {
   const { number, since, store: storePath, json, html, out } = parseArguments(argv);
-  const rowRepo = await homeRowRepo();
-  const { store, report: ingested } = ingestRowReport({ since, storePath, rowRepo });
+  const rowRepository = await homeRowRepository();
+  const { store, report: ingested } = ingestRowReport({ since, storePath, rowRepo: rowRepository });
   const gh = countingGh(ghApi);
-  const { rows, prs } = resolveSubject(number, rowRepo, gh);
-  const github = readRowGithub({ rows, prs, rowRepo, gh, store });
+  const { rows, prs } = resolveSubject(number, rowRepository, gh);
+  const github = readRowGithub({ rows, prs, rowRepo: rowRepository, gh, store });
   const events = eventsForRow(store.events, { rows, prs });
   const now = Date.now();
   if (html) return writeSwimlanes({ out: out as string, subjects: subjectsOf({ rows, prs, number, events }), now, github });
@@ -140,7 +140,7 @@ async function mainRow(argv: string[]) {
 /**
  * The repository the rows of the home project are in, as owner/name.
  */
-async function homeRowRepo(): Promise<string> {
+async function homeRowRepository(): Promise<string> {
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
   return homeProjectDeclaration().tracker[0].repo;
 }
@@ -152,9 +152,10 @@ async function homeRowRepo(): Promise<string> {
  * @param ingest.storePath the path of the store
  * @param ingest.rowRepo the repository of the rows, as owner/name
  */
-function ingestRowReport({ since, storePath, rowRepo }: { since: number; storePath: string; rowRepo: string; }) {
+function ingestRowReport({ since, storePath, rowRepo }: RowIngestRead) {
   const cache = stateEntryPath("");
-  return ingestTranscripts({ root: join(homedir(), ".claude", "projects"), codexRoot: join(homedir(), ".codex", "sessions"), since, ledger: parseLedger(readFileSync(join(cache, "wake-ledger"), "utf8")), rowRepo, storePath, ghLedgers: ghLedgerFiles(), deferralLogs: [join(cache, DEFERRAL_LOG_FILE)], promptLogs: promptLogFiles(cache) });
+  const ledger = parseLedger(readFileSync(join(cache, "wake-ledger"), "utf8"));
+  return ingestTranscripts({ root: join(homedir(), ".claude", "projects"), codexRoot: join(homedir(), ".codex", "sessions"), since, ledger, rowRepo, storePath, ghLedgers: ghLedgerFiles(), deferralLogs: [join(cache, DEFERRAL_LOG_FILE)], promptLogs: promptLogFiles(cache) });
 }
 
 /**
@@ -166,22 +167,23 @@ function ingestRowReport({ since, storePath, rowRepo }: { since: number; storePa
  * @param reading.gh the counting reader of gh api answers
  * @param reading.store the open store
  */
-function readRowGithub({ rows, prs, rowRepo, gh, store }: { rows: number[]; prs: number[]; rowRepo: string; gh: ReturnType<typeof countingGh>; store: ReturnType<typeof openStore>; }) {
+function readRowGithub({ rows, prs, rowRepo, gh, store }: RowGithubRead) {
   const seen = readGithubEvents({ rows, prs, repo: rowRepo, gh });
   return { calls: gh.calls, read: seen.length, added: appendThroughIndex(store, seen).added };
 }
 
 function mainDuplicates() {
-  const { store } = parseDuplicatesArgs(process.argv.slice(2));
+  const { store } = parseDuplicatesArguments(process.argv.slice(2));
   const found = duplicateIds(store);
   for (const line of duplicatesReport(found, store)) console.log(line);
   if (found.ids.size > 0) process.exitCode = 1;
 }
 
 function mainCost() {
-  const { by, since, store } = parseCostArgs(process.argv.slice(2));
+  const { by, since, store } = parseCostArguments(process.argv.slice(2));
   const events = repriceEvents(readStore(store));
-  for (const line of costReport(costBy(events, by, since), { by, since, store, events: events.length })) console.log(line);
+  const lines = costReport(costBy(events, by, since), { by, since, store, events: events.length });
+  for (const line of lines) console.log(line);
 }
 
 /**
@@ -189,14 +191,15 @@ function mainCost() {
  * that closes one of those rows. A call that fails THROWS: an empty answer from a failed call would print a trace that silently lacks the standing leads' turns.
  * `gh` is `gh api <args>` parsed; a parameter so a test can hand it a fixture.
  * @param number the row or pull request number
- * @param rowRepo the repository of the rows, as owner/name
+ * @param rowRepository the repository of the rows, as owner/name
  * @param gh the reader of gh api answers
  */
-export function resolveSubject(number: number, rowRepo: string, gh: (args: string[]) => any = ghApi): { rows: number[]; prs: number[]; } {
-  const pull = askPull(number, rowRepo, gh);
-  const rows = pull ? rowsClosedBy(pull.body ?? "", rowRepo) : [number];
+export function resolveSubject(number: number, rowRepository: string, gh: GhApiReader = ghApi): RowSubjects {
+  const pull = askPull(number, rowRepository, gh);
+  const rows = pull ? rowsClosedBy(pull.body ?? "", rowRepository) : [number];
   const prs = new Set(pull ? [number] : []);
-  for (const row of rows) for (const found of pullsClosing({ row, rowRepo, gh })) prs.add(found);
+  const closing = rows.flatMap((row) => pullsClosing({ row, rowRepo: rowRepository, gh }));
+  for (const found of closing) prs.add(found);
   return { rows, prs: [...prs] };
 }
 
@@ -209,7 +212,7 @@ export function resolveSubject(number: number, rowRepo: string, gh: (args: strin
  * @param asked.rowRepo the repository of the row, as owner/name
  * @param asked.gh the reader of gh api answers
  */
-function pullsClosing({ row, rowRepo, gh }: { row: number; rowRepo: string; gh: (args: string[]) => any; }): number[] {
+function pullsClosing({ row, rowRepo, gh }: PullsClosingRead): number[] {
   const { items, reached } = pagedList({ gh, path: `repos/${rowRepo}/issues/${row}/timeline` });
   if (!reached) throw new Error(`gh api repos/${rowRepo}/issues/${row}/timeline: more than ${LIST_MAX_PAGES} pages; refusing to name the pull requests of a row on part of its timeline`);
   const sources = items.filter((event) => event.event === "cross-referenced" && event.source?.issue?.pull_request && String(event.source.issue.repository_url).endsWith(`/repos/${rowRepo}`)).map((event) => event.source.issue);
@@ -219,14 +222,14 @@ function pullsClosing({ row, rowRepo, gh }: { row: number; rowRepo: string; gh: 
 /**
  * The pull request numbered `number`, or `null` on a 404 (it is a row); any other failure throws.
  * @param number the number asked about
- * @param rowRepo the repository of the rows, as owner/name
+ * @param rowRepository the repository of the rows, as owner/name
  * @param gh the reader of gh api answers
  */
-function askPull(number: number, rowRepo: string, gh: (args: string[]) => any) {
+function askPull(number: number, rowRepository: string, gh: GhApiReader) {
   try {
-    return gh([`repos/${rowRepo}/pulls/${number}`]);
-  } catch (cause) {
-    if (!/404|Not Found/.test(String((cause as { stderr?: string }).stderr ?? cause))) throw cause;
+    return gh([`repos/${rowRepository}/pulls/${number}`]);
+  } catch (error) {
+    if (!/404|Not Found/.test(String((error as GhFailure).stderr ?? error))) throw error;
     return null;
   }
 }
@@ -250,7 +253,7 @@ function askPull(number: number, rowRepo: string, gh: (args: string[]) => any) {
  * @param run.light whether this is the clock's run, which settles wake outcomes only hourly
  * @param readEvents how the store is read, so a test can count the reads
  */
-export function ingestTranscripts({ root, codexRoot = null, since, ledger, rowRepo, storePath, ghLedgers = [], deferralLogs = [], promptLogs = [], servedLogs = [], now = Date.now(), light = false }: { root: string; codexRoot?: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; storePath: string; ghLedgers?: string[]; deferralLogs?: string[]; promptLogs?: string[]; servedLogs?: string[]; now?: number; light?: boolean; }, readEvents: (path: string) => TraceEvent[] = readStore) {
+export function ingestTranscripts({ root, codexRoot = null, since, ledger, rowRepo, storePath, ghLedgers = [], deferralLogs = [], promptLogs = [], servedLogs = [], now = Date.now(), light = false }: IngestTranscriptsRun, readEvents: StoreEventsReader = readStore) {
   const { report, duplicates } = ingestThroughIndex({ root, codexRoot, since, ledger, rowRepo, storePath, ghLedgers, deferralLogs, promptLogs, servedLogs, now, light });
   let held: ReturnType<typeof openStore> | undefined;
   return { report, duplicates, get store() { return (held ??= openStore(storePath, readEvents)); } };
@@ -259,14 +262,10 @@ export function ingestTranscripts({ root, codexRoot = null, since, ledger, rowRe
 /** The run of `asked` with the store's index open over it, and the duplicates the index holds after it. */
 function ingestThroughIndex(asked: Omit<IngestBound, "index">) {
   const index = openTraceIndex(asked.storePath);
-  try {
-    return { report: ingestRun({ ...asked, index }), duplicates: index.duplicates() };
-  } finally {
-    index.close();
-  }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the using declaration closes the index when the run ends, and nothing reads it
+  using _closed = { [Symbol.dispose]: () => index.close() };
+  return { report: ingestRun({ ...asked, index }), duplicates: index.duplicates() };
 }
-
-type IngestBound = Readonly<{ root: string; codexRoot: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; storePath: string; ghLedgers: string[]; deferralLogs: string[]; promptLogs: string[]; servedLogs: string[]; now: number; light: boolean; index: TraceIndex; }>;
 
 /**
  * A run of the clock (`--ingest`) settles wake outcomes when an hour has passed since the last did; every other caller always does.
@@ -275,13 +274,13 @@ type IngestBound = Readonly<{ root: string; codexRoot: string | null; since: num
 function ingestRun(bound: IngestBound) {
   const statePath = stateFileFor(bound.storePath);
   const { state, coldStart } = loadState({ statePath, storePath: bound.storePath, now: bound.now, since: bound.since });
-  const hourly = bound.now - (state.lastRekeyAt ?? 0) >= SETTLE_EVERY_MS;
-  const lightRun = bound.light && !hourly;
+  const isHourly = bound.now - (state.lastRekeyAt ?? 0) >= SETTLE_EVERY_MS;
+  const lightRun = bound.light && !isHourly;
   const { state: afterTranscripts, ...report } = ingest({ root: bound.root, codexRoot: bound.codexRoot, since: bound.since, ledger: bound.ledger, rowRepo: bound.rowRepo, index: bound.index, state, coldStart, now: bound.now });
-  const { calls, deferrals, outcomes } = ledgerReports({ bound, hourly, afterTranscripts, lightRun });
+  const { calls, deferrals, outcomes } = ledgerReports({ bound, hourly: isHourly, afterTranscripts, lightRun });
   saveState(statePath, { ...(deferrals?.state ?? calls?.state ?? afterTranscripts), storeBytes: existsSync(bound.storePath) ? statSync(bound.storePath).size : 0 });
   const rebuilt = bound.index.rebuilt();
-  return { ...report, hourly, light: lightRun, ...(rebuilt ? { indexRebuilt: rebuilt } : {}), ...(calls ? { ghCalls: calls.report } : {}), ...(deferrals ? { deferrals: deferrals.report } : {}), ...(outcomes ? { outcomes } : {}) };
+  return { ...report, hourly: isHourly, light: lightRun, ...(rebuilt ? { indexRebuilt: rebuilt } : {}), ...(calls ? { ghCalls: calls.report } : {}), ...(deferrals ? { deferrals: deferrals.report } : {}), ...(outcomes ? { outcomes } : {}) };
 }
 
 /**
@@ -292,7 +291,7 @@ function ingestRun(bound: IngestBound) {
  * @param ledgers.afterTranscripts the state after the transcripts were read
  * @param ledgers.lightRun whether this is a light run
  */
-function ledgerReports({ bound, hourly, afterTranscripts, lightRun }: { bound: IngestBound; hourly: boolean; afterTranscripts: IngestState; lightRun: boolean; }) {
+function ledgerReports({ bound, hourly, afterTranscripts, lightRun }: LedgerReadRun) {
   const calls = bound.ghLedgers.length > 0 ? ingestGhCalls({ ledgers: bound.ghLedgers, index: bound.index, state: hourly ? { ...afterTranscripts, lastRekeyAt: bound.now } : afterTranscripts, now: bound.now }) : null;
   const deferrals = bound.deferralLogs.length > 0 ? ingestDeferrals({ logs: bound.deferralLogs, rowRepo: bound.rowRepo, index: bound.index, state: calls?.state ?? afterTranscripts, now: bound.now }) : null;
   const outcomes = bound.ghLedgers.length > 0 || bound.servedLogs.length > 0 ? settleWakeOutcomes({ index: bound.index, ghLedgers: bound.ghLedgers, promptLogs: bound.promptLogs, servedLogs: bound.servedLogs, now: bound.now, light: lightRun }) : null;
@@ -303,7 +302,7 @@ function ledgerReports({ bound, hourly, afterTranscripts, lightRun }: { bound: I
  * Under `--json 1` the log lines go to stderr, so stdout is the JSON and nothing before it. A skipped spare-cycles line is named, never silently dropped: the aggregate still prints, and says what it did not read.
  */
 async function mainAggregate() {
-  const { since, store: storePath, json, budget } = parseAggregateArgs(process.argv.slice(2));
+  const { since, store: storePath, json, budget } = parseAggregateArguments(process.argv.slice(2));
   const { rowRepo, cache, now, ledger, store, ingested, pulls, openRows, unreadRows, github, moves, trackerOf } = await readSources({ since, storePath, budget, log: json ? console.error : console.log });
   const starts = Array.from({ length: Math.floor((weekStart(now) - since) / (WEEK_DAYS * MS_PER_DAY)) + 1 }, (_, week) => since + week * WEEK_DAYS * MS_PER_DAY);
   const { readings, unreadable, skippedInstances } = wakesPerRowByWeek({ starts, pulls, rowRepo, claims: claimsOf(store.events), ledger, cache });
@@ -311,7 +310,7 @@ async function mainAggregate() {
   const { paths: pullPaths, note } = await readMergePathsOfHome({ rowRepo, since });
   const result = aggregate({ events: store.events, pulls, rowRepo, now, since, held, readings, unreadable: [...new Set([...ingested.failed, ...unreadable])], unreadRows, openRows, moves, pullPaths, trackerOf });
   const skipped = skippedInstances > 0 ? [`spare-cycles: ${skippedInstances} unparseable line${skippedInstances === 1 ? "" : "s"} skipped, not read as instances (agent-org#1122)`] : [];
-  if (json) skipped.forEach((line) => console.error(line));
+  if (json) for (const line of skipped) console.error(line);
   console.log(json ? JSON.stringify(result, null, 2) : renderAggregate(result, { ingestFooter: ["", ...ingestLines(ingested), githubSummary({ github, budget, unread: unreadRows.length }), ...(note ? [note] : []), ...skipped, ...tickHealthFooter(cache, now), NOT_HELD] }));
 }
 
@@ -321,7 +320,7 @@ async function mainAggregate() {
  * @param reading.rowRepo the repository of the rows, as owner/name
  * @param reading.since the earliest merge time
  */
-async function readMergePathsOfHome({ rowRepo, since }: { rowRepo: string; since: number; }) {
+async function readMergePathsOfHome({ rowRepo, since }: HomeMergePathsRead) {
   const { HOME_CHECKOUT } = await import("../project/project-config.ts");
   return readMergePaths({ checkout: HOME_CHECKOUT, rowRepo, since });
 }
@@ -336,7 +335,7 @@ async function readMergePathsOfHome({ rowRepo, since }: { rowRepo: string; since
  * @param weeks.ledger the entries of the wake ledger
  * @param weeks.cache the directory of the wake ledger and the instances
  */
-function wakesPerRowByWeek({ starts, pulls, rowRepo, claims, ledger, cache }: { starts: number[]; pulls: PullRequest[]; rowRepo: string; claims: Map<number, number>; ledger: LedgerEntry[]; cache: string; }) {
+function wakesPerRowByWeek({ starts, pulls, rowRepo, claims, ledger, cache }: WeeklyReadRun) {
   const transcripts = readTranscripts(join(homedir(), ".claude", "projects"), starts[0]);
   const { instances, skipped } = readInstances(cache);
   const claimedAt = new Map([...claims].map(([row, at]) => [row, at as number | null]));
@@ -354,16 +353,16 @@ function wakesPerRowByWeek({ starts, pulls, rowRepo, claims, ledger, cache }: { 
  * @param sources.budget the most gh api calls the run may make
  * @param sources.log where the budget line goes
  */
-async function readSources({ since, storePath, budget, log }: { since: number; storePath: string; budget: number; log: (line: string) => void; }) {
+async function readSources({ since, storePath, budget, log }: ReportSourcesRead) {
   log(budgetLine({ budget }));
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const declaration = homeProjectDeclaration();
-  const rowRepo = declaration.tracker[0].repo;
+  const rowRepository = declaration.tracker[0].repo;
   const cache = stateEntryPath("");
   const now = Date.now();
-  const { ledger, store, ingested } = ingestedOf({ since, storePath, rowRepo, cache, now });
-  const github = readGithubOf({ declaration, rowRepo, since, now, budget, storePath, store });
-  return { rowRepo, cache, now, ledger, store, ingested, pulls: github.pulls, openRows: github.openRows, unreadRows: github.unreadRows, github: github.summary, moves: github.moves, trackerOf: github.trackerOf };
+  const { ledger, store, ingested } = ingestedOf({ since, storePath, rowRepo: rowRepository, cache, now });
+  const github = readGithubOf({ declaration, rowRepo: rowRepository, since, now, budget, storePath, store });
+  return { rowRepo: rowRepository, cache, now, ledger, store, ingested, pulls: github.pulls, openRows: github.openRows, unreadRows: github.unreadRows, github: github.summary, moves: github.moves, trackerOf: github.trackerOf };
 }
 
 /**
@@ -375,14 +374,14 @@ async function readSources({ since, storePath, budget, log }: { since: number; s
  * @param ingest.cache the directory of the wake ledger
  * @param ingest.now the time of the run
  */
-function ingestedOf({ since, storePath, rowRepo, cache, now }: { since: number; storePath: string; rowRepo: string; cache: string; now: number; }) {
+function ingestedOf({ since, storePath, rowRepo, cache, now }: WindowIngestRead) {
   const ledger = parseLedger(readFileSync(join(cache, "wake-ledger"), "utf8"));
   const { store, report: ingested } = ingestTranscripts({ root: join(homedir(), ".claude", "projects"), codexRoot: join(homedir(), ".codex", "sessions"), since, ledger, rowRepo, storePath, ghLedgers: ghLedgerFiles(), deferralLogs: [join(cache, DEFERRAL_LOG_FILE)], promptLogs: promptLogFiles(cache), now });
   return { ledger, store, ingested };
 }
 
 async function mainMap() {
-  const { since, store: storePath, out, budget, filter } = parseMapArgs(process.argv.slice(2));
+  const { since, store: storePath, out, budget, filter } = parseMapArguments(process.argv.slice(2));
   const { rowRepo, now, store, pulls, unreadRows, github } = await readSources({ since, storePath, budget, log: console.log });
   writeFileSync(out, buildMap({ events: repriceEvents(store.events), pulls, rowRepo, window: { from: since, to: now }, filter, generatedAt: now }));
   console.log(`wrote ${out}: the merged rows since ${new Date(since).toISOString()}; ${githubSummary({ github, budget, unread: unreadRows.length })}`);
@@ -395,20 +394,17 @@ async function mainMap() {
  * @param swimlanes.out the path to write, with its extension
  * @param swimlanes.subjects the rows or pull request and their events
  * @param swimlanes.now the time of the reading
- * @param swimlanes.github the GitHub calls and events
- * @param swimlanes.github.calls the REST calls made
- * @param swimlanes.github.read the events read
- * @param swimlanes.github.added the events new to the store
+ * @param swimlanes.github the GitHub calls made, the events read, and the events new to the store
  */
-export function writeSwimlanes({ out, subjects, now, github }: { out: string; subjects: { title: string; found: TraceEvent[]; }[]; now: number; github: { calls: number; read: number; added: number; }; }) {
-  const several = subjects.length > 1;
+export function writeSwimlanes({ out, subjects, now, github }: SwimlanesWrite) {
+  const isSeveral = subjects.length > 1;
   for (const subject of subjects) {
-    const path = several ? out.replace(/(\.html?)?$/, `-${subject.title.replace(/\W+/g, "-")}$1`) : out;
+    const path = isSeveral ? out.replace(/(\.html?)?$/, (extension) => `-${subject.title.replaceAll(/\W+/g, "-")}${extension}`) : out;
     writeSwimlane(subject, { path, now, github });
   }
 }
 
-function writeSwimlane({ title, found }: { title: string; found: TraceEvent[]; }, { path, now, github }: { path: string; now: number; github: { calls: number; added: number; }; }) {
+function writeSwimlane({ title, found }: SubjectEvents, { path, now, github }: SwimlaneFile) {
   writeFileSync(path, swimlane({ events: found, now, title }));
   console.log(`wrote ${path}: the swimlane of ${title}, ${found.length} events; GitHub: ${github.calls} REST calls (gh api), ${github.added} events new to the store`);
 }
@@ -419,7 +415,7 @@ function writeSwimlane({ title, found }: { title: string; found: TraceEvent[]; }
  * A duplicate id is a store that over-counts under any reader that sums its lines, so above zero the run fails, as an unreadable file does. The index records them as it reads new lines, so every run says.
  */
 async function mainIngest() {
-  const { since, store: storePath } = parseIngestArgs(process.argv.slice(2));
+  const { since, store: storePath } = parseIngestArguments(process.argv.slice(2));
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const { report, duplicates } = ingestHome({ since, storePath, rowRepo: homeProjectDeclaration().tracker[0].repo, light: true });
   for (const line of ingestSummary(report)) console.log(line);
@@ -452,26 +448,25 @@ function ingestSummary(ingested: IngestReport): string[] {
 /**
  * THE INGEST OF A HOST'S HOME as `--ingest` runs it: the transcripts of Claude Code and Codex, the wake ledger, the `gh` call ledgers and the deferral log, with the same roots and ledgers
  * `trace -- <row>` and `--aggregate` name, so the store a clock-driven `--ingest` fills is the store a reading command would have filled. It reaches no GitHub.
- * @param ingest the home and the window of one ingest
- * @param ingest.home the home directory
+ * @param ingest the window and store of one ingest
  * @param ingest.since the earliest modification time read
  * @param ingest.storePath the path of the store
  * @param ingest.rowRepo the repository of the rows, as owner/name
- * @param ingest.ledger the entries of the wake ledger, read from the cache when absent
- * @param ingest.now the time of the run
  * @param ingest.light whether this is a light run
  */
-function ingestHome({ home = homedir(), since, storePath, rowRepo, ledger, now = Date.now(), light = false }: { home?: string; since: number; storePath: string; rowRepo: string; ledger?: LedgerEntry[]; now?: number; light?: boolean; }) {
+function ingestHome({ since, storePath, rowRepo, light = false }: HomeIngestRead) {
+  const home = homedir();
   const cache = stateEntryPath("", { home });
+  const ledger = parseLedger(readFileSync(join(cache, "wake-ledger"), "utf8"));
   return ingestTranscripts({
-    root: join(home, ".claude", "projects"), codexRoot: join(home, ".codex", "sessions"), since, ledger: ledger ?? parseLedger(readFileSync(join(cache, "wake-ledger"), "utf8")), rowRepo, storePath,
-    ghLedgers: ghLedgerFiles(home), deferralLogs: [join(cache, DEFERRAL_LOG_FILE)], promptLogs: promptLogFiles(cache), servedLogs: [join(cache, "served-by-run")], now, light,
+    root: join(home, ".claude", "projects"), codexRoot: join(home, ".codex", "sessions"), since, ledger, rowRepo, storePath,
+    ghLedgers: ghLedgerFiles(home), deferralLogs: [join(cache, DEFERRAL_LOG_FILE)], promptLogs: promptLogFiles(cache), servedLogs: [join(cache, "served-by-run")], now: Date.now(), light,
   });
 }
 
 /** `--freshness`: the store's newest turn against the clock, read from its tail; exit 1 when it is stale, so a unit or a person can act on the code. */
 function mainFreshness() {
-  const { store: storePath } = parseIngestArgs(process.argv.slice(2));
+  const { store: storePath } = parseIngestArguments(process.argv.slice(2));
   const now = Date.now();
   const reading = storeFreshness({ storePath, now, roots: transcriptRoots(homedir()) });
   console.log(freshnessLine(reading));
@@ -479,19 +474,19 @@ function mainFreshness() {
 }
 
 async function mainWakeCache() {
-  const { since, until, store: storePath, json } = parseWakeCacheArgs(process.argv.slice(2));
+  const { since, until, store: storePath, json } = parseWakeCacheArguments(process.argv.slice(2));
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
-  const rowRepo = homeProjectDeclaration().tracker[0].repo;
+  const rowRepository = homeProjectDeclaration().tracker[0].repo;
   const now = Date.now();
   const ledger = parseLedger(readFileSync(stateEntryPath("wake-ledger"), "utf8"));
-  const { store, report: ingested } = ingestTranscripts({ root: join(homedir(), ".claude", "projects"), codexRoot: join(homedir(), ".codex", "sessions"), since, ledger, rowRepo, storePath, now });
+  const { store, report: ingested } = ingestTranscripts({ root: join(homedir(), ".claude", "projects"), codexRoot: join(homedir(), ".codex", "sessions"), since, ledger, rowRepo: rowRepository, storePath, now });
   const report = wakeCache({ events: repriceEvents(store.events), window: { from: since, to: until } });
   console.log(json ? JSON.stringify(report, null, 2) : renderWakeCache(report, { footer: ["", ...ingestLines(ingested)] }));
 }
 
 /** `--wake-outcomes`: ingest (which settles the outcomes of the wakes whose windows have closed), then print the split of the window's wakes. */
 async function mainWakeOutcomes() {
-  const { since, until, store: storePath, json } = parseWakeOutcomesArgs(process.argv.slice(2));
+  const { since, until, store: storePath, json } = parseWakeOutcomesArguments(process.argv.slice(2));
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const { store, report: ingested } = ingestHome({ since, storePath, rowRepo: homeProjectDeclaration().tracker[0].repo });
   const split = outcomeSplit({ events: store.events, window: { from: since, to: until } });

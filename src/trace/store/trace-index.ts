@@ -10,35 +10,11 @@ import type { IndexDatabase, Location, StoreFile } from "./index.types.ts";
 import { indexPathOf, INDEX_VERSION, inWriteTransaction, loadingWhole, openIndexDatabase, resetTables, SECONDARY_INDEXES, versionOf } from "./index-database.ts";
 import { NEWLINE_BYTE } from "./store-reading.ts";
 import type { Duplicates } from "./store-reading.types.ts";
+import type { Change, DuplicateCount, IndexView, Intent, StoreFileWork, StoreWork, TraceIndex, Upserted, ViewWork, Writer } from "./trace-index.types.ts";
 
 const TAIL_BYTES = 65_536;
-const RELEASE = String(JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")).version);
-
-/** What a batch did: the new ids, the stored copies it corrected, and the copies the store already held. */
-export type Upserted = { added: number; superseded: number; skipped: number; };
-
-/** The index and the store, inside one write transaction, with the index caught up to the file. */
-export type IndexView = IndexDatabase & {
-  /** the event whose line is at `location` */
-  read: (location: Location) => TraceEvent;
-};
-
-/** The line a correction replaces: whose, and where it is. */
-type Intent = Location & { id: string; };
-
-/** A line to append, and, for a correction, the line it replaces. */
-type Change = { line: string; corrects: Intent | null; };
-
-export type TraceIndex = {
-  path: string;
-  /** why the index was built again from the store while it has been open, or null */
-  rebuilt: () => string | null;
-  locked: <T>(work: (view: IndexView) => T) => T;
-  has: (id: string) => boolean;
-  upsert: (events: TraceEvent[]) => Upserted;
-  duplicates: () => Pick<Duplicates, "ids" | "extra">;
-  close: () => void;
-};
+const PACKAGE_JSON = new URL("../../../package.json", import.meta.url);
+const RELEASE = String(JSON.parse(readFileSync(PACKAGE_JSON, "utf8")).version);
 
 /**
  * Opens the store at `path` through its index, building the index when there is none that matches the file.
@@ -60,9 +36,6 @@ function indexBeside(path: string): IndexDatabase {
   return openIndexDatabase(path);
 }
 
-/** How an upsert writes: under the write transaction, and `persist` makes what was committed survive a power cut. */
-type Writer = { locked: TraceIndex["locked"]; persist: () => void; };
-
 function askedThrough(writer: Writer, path: string): Pick<TraceIndex, "has" | "upsert" | "duplicates"> {
   const { locked } = writer;
   return {
@@ -75,7 +48,7 @@ function askedThrough(writer: Writer, path: string): Pick<TraceIndex, "has" | "u
 /** The write transaction of the `index` of the store at `path`, and why it has had to build the index again, if it has. */
 function lockedOver(index: IndexDatabase, path: string): Pick<TraceIndex, "locked" | "rebuilt"> {
   let rebuilt: string | null = null;
-  const locked = <T>(work: (view: IndexView) => T): T => inWriteTransaction(index.db, () => withStoreFile(path, (store) => {
+  const locked = <T>(work: ViewWork<T>): T => inWriteTransaction(index.db, () => withStoreFile(path, (store) => {
     rebuilt = bringUpToDate(index, store) ?? rebuilt;
     return work({ ...index, read: (location) => JSON.parse(lineAt(store, location).toString("utf8")) as TraceEvent });
   }));
@@ -88,11 +61,11 @@ function lockedOver(index: IndexDatabase, path: string): Pick<TraceIndex, "locke
  * @param work what rewrites the store
  * @returns what `work` returned
  */
-export function withStoreLock<T>(path: string, work: () => T): T {
+export function withStoreLock<T>(path: string, work: StoreWork<T>): T {
   return existsSync(indexPathOf(path)) ? lockedByIndex(openIndexDatabase(path), work) : work();
 }
 
-function lockedByIndex<T>(index: IndexDatabase, work: () => T): T {
+function lockedByIndex<T>(index: IndexDatabase, work: StoreWork<T>): T {
   try {
     return inWriteTransaction(index.db, work);
   } finally {
@@ -100,7 +73,7 @@ function lockedByIndex<T>(index: IndexDatabase, work: () => T): T {
   }
 }
 
-function withStoreFile<T>(path: string, work: (store: StoreFile) => T): T {
+function withStoreFile<T>(path: string, work: StoreFileWork<T>): T {
   const store = openedStore(path);
   try {
     return work(store);
@@ -156,7 +129,7 @@ function whyAnotherFile(index: IndexDatabase, store: StoreFile): string | null {
 function isAnchored(index: IndexDatabase, store: StoreFile): boolean {
   const anchor = metaOf(index, "anchor");
   if (anchor === undefined) return true;
-  const { id, ...location } = JSON.parse(String(anchor)) as Location & { id: string };
+  const { id, ...location } = JSON.parse(String(anchor)) as Intent;
   return holdsLineOf(store, id, location);
 }
 
@@ -197,15 +170,17 @@ function upsertInto(writer: Writer, path: string, events: TraceEvent[]): Upserte
 
 /** Transactions of an upsert of `batch` into the store at `path` until one appends: each one before it left intents, which `writer` makes durable. */
 function writtenInTurns(writer: Writer, path: string, batch: Map<string, TraceEvent>): Omit<Upserted, "skipped"> {
-  const done = writer.locked((view) => writeBatch(view, path, batch));
-  if (done !== null) return done;
-  writer.persist();
-  return writtenInTurns(writer, path, batch);
+  let done = writer.locked((view) => writeBatch(view, path, batch));
+  while (done === null) {
+    writer.persist();
+    done = writer.locked((view) => writeBatch(view, path, batch));
+  }
+  return done;
 }
 
 /** One transaction of an upsert of `batch` through `view`, into the store at `path`: null when it recorded intents, which must be committed before anything is appended. */
 function writeBatch(view: IndexView, path: string, batch: Map<string, TraceEvent>): Omit<Upserted, "skipped"> | null {
-  const changes = [...batch.values()].flatMap((event) => changeOf(view, event));
+  const changes = batch.values().toArray().flatMap((event) => changeOf(view, event));
   const corrections = changes.flatMap(({ corrects }) => (corrects ? [corrects] : []));
   if (recordUnrecorded(view, corrections)) return null;
   append(view, path, changes);
@@ -222,7 +197,7 @@ function changeOf(view: IndexView, event: TraceEvent): Change[] {
 
 /** Records, through `view`, each of the `corrections` whose intent the index does not hold, and says whether there was one. */
 function recordUnrecorded(view: IndexView, corrections: Intent[]): boolean {
-  const unrecorded = corrections.filter(({ id, offset }) => (view.statement("SELECT offset FROM corrections WHERE id = ?").get(id) as { offset: number } | undefined)?.offset !== offset);
+  const unrecorded = corrections.filter(({ id, offset }) => (view.statement("SELECT offset FROM corrections WHERE id = ?").get(id) as Pick<Location, "offset"> | undefined)?.offset !== offset);
   for (const intent of unrecorded) recordCorrection(view, intent);
   return unrecorded.length > 0;
 }
@@ -263,8 +238,8 @@ function lastLineStart(store: StoreFile, size: number): number {
 function isWholeJson(line: Buffer): boolean {
   try {
     return typeof JSON.parse(line.toString("utf8")) === "object";
-  } catch (cause) {
-    return notJson(cause);
+  } catch (error) {
+    return notJson(error);
   }
 }
 
@@ -275,6 +250,6 @@ function notJson(cause: unknown): false {
 
 /** What `duplicateIds` says of the file, from what catch-up recorded, read through `view`. */
 function duplicatesOf(view: IndexView): Pick<Duplicates, "ids" | "extra"> {
-  const found = view.statement("SELECT id, COUNT(*) AS extra FROM duplicates GROUP BY id").all() as { id: string; extra: number }[];
+  const found = view.statement("SELECT id, COUNT(*) AS extra FROM duplicates GROUP BY id").all() as DuplicateCount[];
   return { ids: new Map(found.map(({ id, extra }) => [id, extra + 1])), extra: found.reduce((sum, { extra }) => sum + extra, 0) };
 }

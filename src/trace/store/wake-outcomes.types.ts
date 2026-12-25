@@ -24,6 +24,9 @@ export type Evidence = { turnsOfWake: Map<string, TraceEvent[]>; callsOf: Map<st
 /** One wake with the wake of its session that follows it, and the turns of its own. */
 export type OutcomeOfWakeInput = { wake: TraceEvent; next: TraceEvent | undefined; turns: TraceEvent[]; };
 
+/** The times a wake's span is cut from: its order, its last turn, and the session's next order, if there is one. */
+export type WakeWindowInput = { wakeAt: number; lastTurnAt: number; nextAt: number | undefined; };
+
 /** What `outcomeSplit` reads: the store's events, and the window of time whose wakes are split. */
 export type OutcomeSplitInput = { events: TraceEvent[]; window: OutcomeWindow; };
 

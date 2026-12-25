@@ -1,9 +1,9 @@
 /**
  * How the wake events of the store get their outcome and run id: the prompt:session sends, the lines of the served-by-run files, and the gh call ledgers.
  */
-import { type TraceEvent, type TraceIndex, hourOf, hoursNotShort, OUTCOME_QUIET_MS, sendsOfLogs, subjectOf, subjectsOf as subjectsOfKey, wakeOutcomes } from "./store.ts";
+import { type TraceEvent, hourOf, hoursNotShort, OUTCOME_QUIET_MS, sendsOfLogs, subjectOf, subjectsOf as subjectsOfKey, wakeOutcomes } from "./store.ts";
 import { askedEvidence, callEntries, keepAsked, storedCallsPerHour, waitingWakeIds, wakeEntries } from "./store/index-queries.ts";
-import type { IndexView } from "./store/trace-index.ts";
+import type { IndexView, TraceIndex } from "./store/trace-index.types.ts";
 import { wakeWindow } from "./store/wake-outcomes.ts";
 import { attempt } from "../lib/attempt.ts";
 import { existsSync, readFileSync } from "node:fs";

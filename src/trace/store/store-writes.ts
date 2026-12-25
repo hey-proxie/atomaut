@@ -7,7 +7,8 @@ import { restampStoreBytes } from "../ingest-state.ts";
 import type { TraceEvent } from "./event-types.ts";
 import { eachLine, NEWLINE_BYTE, openStore, STORE_READ_CHUNK } from "./store-reading.ts";
 import type { OpenedStore } from "./store-reading.types.ts";
-import { openTraceIndex, type TraceIndex, type Upserted, withStoreLock } from "./trace-index.ts";
+import { openTraceIndex, withStoreLock } from "./trace-index.ts";
+import type { TraceIndex, Upserted } from "./trace-index.types.ts";
 import type { AppendCounts, CompactStoreInput, Copies, EventIndex, KeepCopiesInput, Pass, RewriteOptions, RewriteSettings, StoreCount, SwapHandle, SwapInInput, WriteLateInput, WriteTemporaryInput } from "./store-writes.types.ts";
 
 const TAIL_POLLS = 100;

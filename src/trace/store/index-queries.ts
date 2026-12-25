@@ -4,7 +4,7 @@
 import type { TraceEvent } from "./event-types.ts";
 import type { Location } from "./index.types.ts";
 import type { AskedRow, CallsPerHourRow, IdRow, IndexEntry, OwnedLocation, TimeSpan, WakeEntries } from "./index-queries.types.ts";
-import type { IndexView, TraceIndex } from "./trace-index.ts";
+import type { IndexView, TraceIndex } from "./trace-index.types.ts";
 
 const MS_PER_SECOND = 1000;
 
