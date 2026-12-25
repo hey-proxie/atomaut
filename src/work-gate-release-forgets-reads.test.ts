@@ -13,26 +13,26 @@ import { standInForFile, type StandIn } from "./lib/stand-in-programs.test.suppo
 import { defaultRun, holdReadMemo, releaseReadMemo } from "./work-gate/reads/read-memo-and-exit.ts";
 import { releaseHoldViaModule } from "./work-gate/org-health.ts";
 
-let calls: string[] = [];
-let unreadableLabels = false;
-let answering = () => {};
+const calls: string[] = [];
+const labelReads = { isUnreadable: false };
+const answering = { restore: () => {} };
 
 /** The release's child process makes its own calls; here it is the `node` the parent asks for, the `file` that is not `gh`, which fails where the labels cannot be read. A `gh` call is logged with its `args` and the repository its `env` names. */
 const programs: StandIn = ({ file, args, env }) => {
-  if (file !== "gh") return { status: unreadableLabels ? 1 : 0 };
+  if (file !== "gh") return { status: labelReads.isUnreadable ? 1 : 0 };
   calls.push(`${env.GH_REPO ?? ""}|${args.join(" ")}`);
   return { stdout: args.includes("labels") ? '{"labels":[]}\n' : `answer-${calls.length}\n` };
 };
 
 beforeEach(() => {
-  calls = [];
-  unreadableLabels = false;
-  answering = standInForFile(programs);
+  calls.length = 0;
+  labelReads.isUnreadable = false;
+  answering.restore = standInForFile(programs);
 });
 
 afterEach(() => {
   releaseReadMemo();
-  answering();
+  answering.restore();
 });
 
 const PR = 4242;
@@ -54,7 +54,7 @@ test("a read after a hold is released in a child process is asked of GitHub agai
 test("a release that exits non-zero still forgets the memo, since it may have written the label before it failed", () => {
   holdReadMemo();
   defaultRun(READ);
-  unreadableLabels = true;
+  labelReads.isUnreadable = true;
 
   assert.equal(releaseHoldViaModule(PR, "ceo"), false, "the child cannot read the labels, so the release fails");
   defaultRun(READ);

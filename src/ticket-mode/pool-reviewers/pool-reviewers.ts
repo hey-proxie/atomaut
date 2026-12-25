@@ -413,7 +413,6 @@ export function pullReviewsOf(context: PoolContext): Record<string, string> {
 export async function releaseReviewers(context: PoolContext): Promise<void> {
   const { closing, reviewer, reviewerRereviewed, reviewerStarted } = context;
   if (reviewer === undefined) return;
-  // eslint-disable-next-line unicorn/no-useless-iterator-to-array -- closing an entry can run a verdict that changes the map, so the loop walks a copy
   for (const [key, ref] of untilStop(closing.entries().toArray())) await closeAwaitingVerdict({ closing, reviewer, key, ref });
   const pulls = new Set([...reviewerStarted, ...reviewerRereviewed, ...context.reviewerMemory.carried.keys()].map((key) => key.slice(0, key.lastIndexOf("@"))));
   for (const url of [...reviewHeldPulls(context.settings.stateDir), ...(await reviewer.listedPulls())]) pulls.add(url);

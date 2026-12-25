@@ -9,23 +9,21 @@
 import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import { promisify } from "node:util";
-
-type Start = (...args: unknown[]) => unknown;
-
-/** The replacements of the functions that start a program, by name. */
-export type Answering = Readonly<Record<string, unknown>>;
+import type { AnsweringNow, Answering, Restore, Start, State } from "./program-front.types.ts";
 
 /** On `globalThis`, since a setup file and a test file are bundled apart and each gets its own copy of this module. */
 const STATE = Symbol.for("atomaut.program-front");
-type State = { answering?: Answering; standing?: boolean };
 
-const state = (): State => ((globalThis as unknown as { [STATE]?: State })[STATE] ??= {});
+const state = (): State => {
+  const held = globalThis as Record<symbol, State | undefined>;
+  return (held[STATE] ??= {});
+};
 
 /**
  * Makes `answering` answer every start from now on; returns what puts the one before it back.
  * @param answering the replacement of each function
  */
-export function answerProgramStarts(answering: Answering): () => void {
+export function answerProgramStarts(answering: Answering): Restore {
   const held = state();
   const before = held.answering;
   held.answering = answering;
@@ -43,13 +41,13 @@ export function standInFront(): void {
 
 function fronting(name: string, original: Start): Start {
   const answeringNow = (): Start => (state().answering?.[name] as Start | undefined) ?? original;
-  const front: Start = (...args) => answeringNow()(...args);
+  const front: Start = (...commandArguments) => answeringNow()(...commandArguments);
   return Object.assign(front, promisedBy(original, answeringNow));
 }
 
 /** `promisify` of the front of `original` answers as the function `answeringNow` gives does. */
-function promisedBy(original: object, answeringNow: () => object): object {
-  if (!(promisify.custom in original)) return {};
+function promisedBy(original: object, answeringNow: AnsweringNow): object {
+  if (!Reflect.has(original, promisify.custom)) return {};
   const custom = promisify.custom as symbol;
-  return { [custom]: (...args: unknown[]) => (answeringNow() as Record<symbol, Start>)[custom]!(...args) };
+  return { [custom]: (...commandArguments: unknown[]) => (answeringNow() as Record<symbol, Start>)[custom]!(...commandArguments) };
 }

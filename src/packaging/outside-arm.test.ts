@@ -10,10 +10,9 @@
  *   4. THE WORKFLOW READS THE FLAG BEFORE IT MINTS, and the schedule reaches no job that already ran on another event.
  * The literal `GH_TOKEN` in an assertion message is what charges this file to the token check, so keep it there and never use a token here.
  */
-import { after, afterEach, test } from "node:test";
+import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
@@ -25,16 +24,17 @@ import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts"
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import type { LeftWithReasonCase, MessageSink, PassedLanes, RanCommand, CommandEntry, StepMatch, WorkflowFile } from "./outside-arm.types.ts";
 import { settleOutsideArm } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { loadLanes, ownsReviewOnlyLane, type Lane } from "../ownership/lane-ownership.ts";
 
 const REPO = "a11ign/a11ign";
-const dir = mkdtempSync(join(tmpdir(), "outside-arm-"));
-after(() => rmSync(dir, { recursive: true, force: true }));
+const directory = temporaryDirectoryForFile("outside-arm-");
 afterEach(() => forgetActivation());
 const declared = (name: string, text: string | null): string => {
-  const path = join(dir, name);
+  const path = join(directory, name);
   if (text !== null) writeFileSync(path, text);
   return path;
 };
@@ -54,12 +54,12 @@ test("the flag is `outside.arm`, and only the literal `true` in an object of boo
 test("a declaration that cannot be used is off and says so once, naming the file and not its text", () => {
   const lines: string[] = [];
   const path = declared("loud.json", '{ "outside.arm": "SECRET-TEXT" }');
-  assert.equal(outsideArmOn(path, { diagnostic: (line) => lines.push(line), state: {} as never }), false);
+  assert.equal(outsideArmOn(path, { diagnostic: (line) => { lines.push(line); }, state: {} as never }), false);
   assert.equal(lines.length, 1);
   assert.ok(lines[0].includes(path) && !lines[0].includes("SECRET-TEXT"));
 });
 
-function assertLeftWithReason({ what, pr, armed, why }: { what: string; pr: OutsideArmPr; armed: boolean | null; why: RegExp }): void {
+function assertLeftWithReason({ what, pr, armed, why }: LeftWithReasonCase): void {
   const verdict = outsideArmVerdict(pr, armed);
   assert.equal(verdict.act, "leave", what);
   assert.match(verdict.why, why, what);
@@ -86,12 +86,12 @@ test("the verdict leaves alone what the project's jobs refuse, and arms the one 
 function assertReadBackAfterExit(code: number, line: string): void {
   const exitScene = world([OPEN]);
   const lines: string[] = [];
-  const arm = (number: number, say: (message: string) => void): number => { exitScene.rowsWorld.calls.push(`arm ${number}`); exitScene.markArmed(number); say(`arm-pr: armed #${number} -- open`); say(line); return code; };
-  const result = outsideArmPass({ repo: REPO, switchesPath: on, arm, log: (message) => lines.push(message) });
+  const arm = (number: number, say: MessageSink): number => { exitScene.rowsWorld.calls.push(`arm ${number}`); exitScene.markArmed(number); say(`arm-pr: armed #${number} -- open`); say(line); return code; };
+  const result = outsideArmPass({ repo: REPO, switchesPath: on, arm, log: (message) => { lines.push(message); } });
   assert.deepEqual(result.armed, [7], `exit ${code}: GitHub says armed`);
   assert.deepEqual(result.failed, [], `exit ${code}: not reported as a failure to arm`);
   const out = lines.join("\n");
-  assert.match(out, new RegExp(`OUTSIDE-ARM: #7 armed -- read back: .*BUT arm-pr exited ${code} \\(${line}\\)`), `exit ${code}: the exit is named beside the read-back`);
+  assert.match(out, new RegExp(String.raw`OUTSIDE-ARM: #7 armed -- read back: .*BUT arm-pr exited ${code} \(${line}\)`), `exit ${code}: the exit is named beside the read-back`);
   assert.doesNotMatch(out, /COULD NOT ARM/, `exit ${code}`);
 }
 
@@ -114,7 +114,7 @@ function world(prs: OutsideArmPr[], armed: number[] = []) {
   return { rowsWorld, writes, pull: (number: number) => rowsWorld.pulls.get(number)!, markArmed };
 }
 type World = ReturnType<typeof world>;
-const armOf = (w: World, code = 0) => (number: number): number => { w.rowsWorld.calls.push(`arm ${number}`); if (code === 0) w.markArmed(number); return code; };
+const armOf = (w: World) => (number: number): number => { w.rowsWorld.calls.push(`arm ${number}`); w.markArmed(number); return 0; };
 const on = declared("pass-on.json", '{ "outside.arm": true }');
 const off = declared("pass-off.json", '{ "outside.arm": false }');
 const readsRefused = (w: World) => { for (const name of ["readOutsideArmListed", "readOpenPullNodes", "armedNodeOf"]) w.rowsWorld.failures.set(name, new Error(`the code host was asked: ${name}`)); };
@@ -164,12 +164,12 @@ test("a read that fails is COULD NOT ASK and arms nothing; an arm that fails is 
   const lines: string[] = [];
   const scene = world([OPEN, { ...OPEN, number: 8 }]);
   scene.rowsWorld.failures.set("readOutsideArmListed", new Error("API rate limit exceeded"));
-  const broken = outsideArmPass({ repo: REPO, switchesPath: on, arm: armOf(scene), log: (line) => lines.push(line) });
+  const broken = outsideArmPass({ repo: REPO, switchesPath: on, arm: armOf(scene), log: (line) => { lines.push(line); } });
   assert.equal(broken.cannotAsk, true);
   assert.deepEqual(scene.writes(), []);
   assert.match(lines.join("\n"), /COULD NOT ASK -- API rate limit exceeded/);
   scene.rowsWorld.failures.clear();
-  const refusing = outsideArmPass({ repo: REPO, switchesPath: on, arm: (n) => (n === 7 ? 1 : armOf(scene)(n)), log: (line) => lines.push(line) });
+  const refusing = outsideArmPass({ repo: REPO, switchesPath: on, arm: (n) => (n === 7 ? 1 : armOf(scene)(n)), log: (line) => { lines.push(line); } });
   assert.deepEqual(refusing.failed, [7]);
   assert.deepEqual(refusing.armed, [8]);
   assert.equal(refusing.cannotAsk, false);
@@ -179,13 +179,13 @@ test("agent-org#1626: an `arm-pr` that writes the arm and then exits nonzero is 
   for (const [code, line] of [[1, "arm-pr: retired session label"], [3, "arm-pr: labelling failed AFTER the arm step. #7 IS ARMED"], [4, "arm-pr: the jump is not confirmed"]] as const) assertReadBackAfterExit(code, line);
   const scene = world([OPEN]);
   const lines: string[] = [];
-  const refused = outsideArmPass({ repo: REPO, switchesPath: on, arm: (n, say) => { say(`arm-pr: NOT arming #${n} -- authored into a review-only lane`); return 1; }, log: (line) => lines.push(line) });
+  const refused = outsideArmPass({ repo: REPO, switchesPath: on, arm: (n, say) => { say(`arm-pr: NOT arming #${n} -- authored into a review-only lane`); return 1; }, log: (line) => { lines.push(line); } });
   assert.deepEqual(refused.armed, []);
   assert.deepEqual(refused.failed, [7]);
   assert.match(lines.join("\n"), /COULD NOT ARM -- arm-pr exited 1 \(arm-pr: NOT arming #7 .*\); read back: NOT ARMED/);
   const unread: string[] = [];
   scene.rowsWorld.failures.set("armedNodeOf", new Error("boom"));
-  const blind = outsideArmPass({ repo: REPO, switchesPath: on, arm: () => 3, log: (line) => unread.push(line) });
+  const blind = outsideArmPass({ repo: REPO, switchesPath: on, arm: () => 3, log: (line) => { unread.push(line); } });
   assert.deepEqual(blind.armed, []);
   assert.deepEqual(blind.failed, [7]);
   assert.match(unread.join("\n"), /COULD NOT ARM -- arm-pr exited 3, and the read-back could not say whether it took: boom/);
@@ -196,10 +196,10 @@ test("the gate's half takes the tick's list as it is (label objects, no `state`)
   const tickList = [{ number: 7, isDraft: false, baseRefName: "main", isCrossRepository: false, reviewDecision: "", labels: [{ name: "agent" }], body: "ignored" }];
   const lines: string[] = [];
   readsRefused(scene);
-  const offResult = settleOutsideArm(tickList, { scope: REPO, run: () => { throw new Error("off asks nothing"); }, log: (line) => lines.push(line), switchesPath: off });
+  const offResult = settleOutsideArm(tickList, { scope: REPO, run: () => { throw new Error("off asks nothing"); }, log: (line) => { lines.push(line); }, switchesPath: off });
   assert.deepEqual(offResult, { armed: [], readied: [], left: [], failed: [], cannotAsk: false }, "off reads nothing: a read of the code host would have been COULD NOT ASK");
   scene.rowsWorld.failures.delete("readOpenPullNodes");
-  const result = settleOutsideArm(tickList, { scope: REPO, run: () => { throw new Error("no gh expected"); }, log: (line) => lines.push(line), switchesPath: on });
+  const result = settleOutsideArm(tickList, { scope: REPO, run: () => { throw new Error("no gh expected"); }, log: (line) => { lines.push(line); }, switchesPath: on });
   assert.deepEqual(result.left, [{ number: 7, why: "already armed" }]);
   assert.deepEqual(scene.writes(), [], "the tick's list was the list: `readOutsideArmListed` was refused above and not reached, and nothing was written");
 });
@@ -208,7 +208,7 @@ test("the gate's half takes the tick's list as it is (label objects, no `state`)
 const noGh: StandIn = ({ file }) => (file === "gh" ? { error: "ENOENT" } : undefined);
 
 /** `ran`, the run of `script`, ended well and said the switch is off. */
-function assertOffSaysSo(ran: { status: number; stdout: string; stderr: string }, script: string): void {
+function assertOffSaysSo(ran: RanCommand, script: string): void {
   assert.equal(ran.status, 0, `${script}: ${ran.stderr}`);
   assert.match(ran.stdout, /outside\.arm is off/, script);
 }
@@ -219,7 +219,7 @@ function assertOffSaysSo(ran: { status: number; stdout: string; stderr: string }
  * @param main the command's entry
  * @param switches the declaration it is handed
  */
-const ranIn = (script: string, main: () => unknown, switches: string) =>
+const ranIn = (script: string, main: CommandEntry, switches: string) =>
   answeringPrograms(noGh, () => inProcess(asProgram(new URL(`../${script}`, import.meta.url), [`--outside-switches=${switches}`], main), { GITHUB_REPOSITORY: REPO }, HOME_CHECKOUT));
 
 test("the sweep and the stalled report, given an OFF declaration, say so and run nothing (no `gh` is on the PATH, so any read would fail the run)", async () => {
@@ -231,21 +231,21 @@ test("the sweep and the stalled report, given an OFF declaration, say so and run
   assert.doesNotMatch(ranOn.stdout, /outside\.arm is off/);
 });
 
-type Job = { if?: string; permissions?: Record<string, string>; steps: Array<{ name?: string; id?: string; if?: string; uses?: string; run?: string; with?: Record<string, string>; env?: Record<string, string>; }> };
-const doc = parseYaml(readFileSync(fileURLToPath(new URL("../../.github/workflows/auto-arm.yml", import.meta.url)), "utf8")) as { on: Record<string, unknown>; jobs: Record<string, Job> };
+const workflowPath = fileURLToPath(new URL("../../.github/workflows/auto-arm.yml", import.meta.url));
+const document = parseYaml(readFileSync(workflowPath, "utf8")) as WorkflowFile;
 
 test("the workflow: the schedule reaches only the two outside jobs, and every job that ran on another event still does not run on it", () => {
-  assert.ok("schedule" in doc.on);
+  assert.ok("schedule" in document.on);
   for (const name of ["relay", "arm-approved"]) {
-    assert.doesNotMatch(doc.jobs[name].if ?? "", /schedule/, `${name} must not read the schedule`);
-    assert.match(doc.jobs[name].if ?? "", /github\.event_name == '(pull_request|pull_request_review|workflow_dispatch)'/, `${name} keeps its own event`);
+    assert.doesNotMatch(document.jobs[name].if ?? "", /schedule/, `${name} must not read the schedule`);
+    assert.match(document.jobs[name].if ?? "", /github\.event_name == '(pull_request|pull_request_review|workflow_dispatch)'/, `${name} keeps its own event`);
   }
-  for (const name of ["outside-sweep", "outside-stalled"]) assert.match(doc.jobs[name].if ?? "", /^github\.event_name == 'schedule' && github\.repository == 'hey-proxie\/atomaut'$/, name);
+  for (const name of ["outside-sweep", "outside-stalled"]) assert.match(document.jobs[name].if ?? "", /^github\.event_name == 'schedule' && github\.repository == 'hey-proxie\/atomaut'$/, name);
 });
 
 test("the workflow reads the flag BEFORE it mints, mints only when it is on, scopes the mint to a11ign and has no fallback to `github.token` for the arming step", () => {
-  const sweep = doc.jobs["outside-sweep"].steps;
-  const index = (pick: (s: Job["steps"][number]) => boolean) => sweep.findIndex(pick);
+  const sweep = document.jobs["outside-sweep"].steps;
+  const index = (isMatch: StepMatch) => sweep.findIndex(isMatch);
   const flag = index((s) => s.id === "flag"), mint = index((s) => s.id === "octo-sts"), arm = index((s) => (s.run ?? "").includes("pulls/auto-arm-sweep.ts"));
   assert.ok(flag >= 0 && flag < mint && mint < arm, "flag, then mint, then arm");
   assert.match(sweep[flag].run ?? "", /arm-pr\.ts --outside-arm-state=\.agent-org\/decisions\.json/);
@@ -255,8 +255,8 @@ test("the workflow reads the flag BEFORE it mints, mints only when it is on, sco
   assert.equal(sweep[arm].if, "steps.flag.outputs.on == 'true'");
   assert.equal(sweep[arm].env?.GH_TOKEN, "${{ steps.octo-sts.outputs.token }}", "the arming step holds the minted token and nothing else");
   assert.equal(sweep[arm].env?.GITHUB_REPOSITORY, "a11ign/a11ign");
-  assert.equal(doc.jobs["outside-sweep"].permissions?.["id-token"], "write");
-  const stalled = doc.jobs["outside-stalled"];
+  assert.equal(document.jobs["outside-sweep"].permissions?.["id-token"], "write");
+  const stalled = document.jobs["outside-stalled"];
   assert.equal(stalled.permissions?.["id-token"], "write");
   const stalledMint = stalled.steps.findIndex((s) => s.id === "octo-sts"), stalledRun = stalled.steps.findIndex((s) => (s.run ?? "").includes("queue/queue-stalled.ts"));
   assert.ok(stalled.steps.findIndex((s) => s.id === "flag") < stalledMint && stalledMint < stalledRun, "flag, then mint, then report");
@@ -264,19 +264,20 @@ test("the workflow reads the flag BEFORE it mints, mints only when it is on, sco
   assert.equal(stalled.steps[stalledMint].with?.identity, "outside-arm");
   assert.equal(stalled.steps[stalledRun].env?.GH_TOKEN, "${{ steps.octo-sts.outputs.token }}", "the report holds the minted token, never `github.token`");
   assert.ok(stalled.steps.some((s) => s.id === "flag") && stalled.steps.filter((s) => (s.run ?? "").includes("queue/queue-stalled.ts")).every((s) => s.if === "steps.flag.outputs.on == 'true'"));
-  assert.ok(doc.jobs["arm-approved"].steps.some((s) => s.id === "octo-sts") && !doc.jobs["arm-approved"].steps.some((s) => s.id === "flag"));
+  assert.ok(document.jobs["arm-approved"].steps.some((s) => s.id === "octo-sts") && document.jobs["arm-approved"].steps.every((s) => s.id !== "flag"));
 });
+
+const unexpectedGh = (arguments_: string[]): string => { throw new Error(`unexpected gh ${arguments_.join(" ")}`); };
 
 test("agent-org#1627: `arm-pr` under the pass judges authorship from the lanes the caller passed, not from the home checkout's file", () => {
   const LEADS = "a11ign-ai-leads";
   const PIPELINE: Lane = { lane: "the pipeline", owner: "ceo", branchPrefixes: ["ceo/"], paths: [".github/workflows/"], why: "trunk health", reviewOnly: true };
-  const drive = (lanes?: { lanes: Lane[]; } | null) => {
+  const drive = (lanes?: PassedLanes | null) => {
     const scene = world([OPEN]);
     scene.pull(7).author = LEADS;
     scene.rowsWorld.tail.readouts.pulls.set(`${REPO}#7`, { title: "", body: "", additions: 0, deletions: 0, files: [".github/workflows/ci.yml"] });
-    const run = (args: string[]): string => { throw new Error(`unexpected gh ${args.join(" ")}`); };
     const lines: string[] = [];
-    const result = outsideArmPass({ repo: REPO, switchesPath: on, run, log: (line) => lines.push(line), ...(lanes === undefined ? {} : { lanes }) });
+    const result = outsideArmPass({ repo: REPO, switchesPath: on, run: unexpectedGh, log: (line) => { lines.push(line); }, ...(lanes === undefined ? {} : { lanes }) });
     return { result, lines: lines.join("\n"), filesRead: scene.rowsWorld.calls.some((call) => call.startsWith("pullFilenamesOf")) };
   };
   const home = loadLanes();

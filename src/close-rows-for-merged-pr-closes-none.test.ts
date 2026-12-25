@@ -15,6 +15,7 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { planLeftoverVerifyRow, verifyMarker } from "./verify-row.ts";
 import type { BuildRow, VerifyEffects, VerifyPlan } from "./verify-row.types.ts";
+import type { LogSink, MergedPrFixture, RestoreLog, RowState, SilencedRun } from "./close-rows-for-merged-pr-closes-none.types.ts";
 
 const REPO = "a11ign/agent-org";
 const MERGED = "2026-10-10T19:30:00Z";
@@ -32,7 +33,6 @@ const ROW_560_BODY = "## What it is\n\n**The hand-fix ledger counts every Depend
   + "## Done-when\n\n1. The Acceptance passes and the pull request is merged.\n2. `a11ign#4623` is told on its row that the fix is in force, with the merge commit.\n\n## Tier\n\nSonnet.\n";
 const ROW_560 = { number: 560, title: "The hand-fix ledger counts Dependabot pull requests as hand fixes", body: ROW_560_BODY, labels: ["in-progress", "lane:any", "out-of-release", "priority"] as string[] };
 
-type RowState = { number: number; state: "OPEN" | "CLOSED"; title: string; body: string; labels: string[] };
 const row = (over: Partial<RowState> = {}): RowState => ({ ...ROW_560, state: "OPEN", ...over });
 
 afterEach(() => forgetActivation());
@@ -50,7 +50,7 @@ const closedIn = (world: ReturnType<typeof fakeWorld>): number[] => world.calls.
  * @param given the options for this world
  * @param given.unreadable the rows whose declared read is refused
  */
-function fakeWorld(pr: { body: string; headRefName: string; resolved?: number[] }, rows: RowState[], { unreadable = [] as number[] } = {}) {
+function fakeWorld(pr: MergedPrFixture, rows: RowState[], { unreadable = [] as number[] } = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = REPO;
@@ -78,7 +78,7 @@ function store() {
   const calls: string[] = [];
   const effects: VerifyEffects = {
     findExisting: (build) => filed.get(build.number) ?? null,
-    create: (plan) => { const n = 9000 + plans.length + 1; plans.push(plan); filed.set(Number(/#(\d+)/.exec(plan.body.match(/Verifies: #(\d+)/)?.[0] ?? "")?.[1] ?? plan.blockedBy), n); calls.push(`create ${plan.title}`); return n; },
+    create: (plan) => { const n = 9000 + plans.length + 1; plans.push(plan); const verified = plan.body.match(/Verifies: #(\d+)/)?.[0] ?? ""; const numberIn = /#(\d+)/.exec(verified)?.[1] ?? plan.blockedBy; filed.set(Number(numberIn), n); calls.push(`create ${plan.title}`); return n; },
     blockBy: (child, on) => { calls.push(`blockBy ${child} ${on}`); },
     addSubIssue: (child, parent) => { calls.push(`sub ${child} ${parent}`); },
     board: (child) => { calls.push(`board ${child}`); return null; },
@@ -92,9 +92,9 @@ function store() {
  * @param fields.pr the merged pull request, as `fakeWorld` takes it
  * @param fields.rows the rows the world holds
  * @param fields.effects the verify effects the sweep files through
- * @param fields.opts the options `fakeWorld` takes, such as the unreadable rows
+ * @param fields.options the options `fakeWorld` takes, such as the unreadable rows
  */
-const sweepPr = ({ pr, rows, effects, opts = {} }: { pr: Parameters<typeof fakeWorld>[0]; rows: RowState[]; effects: VerifyEffects; opts?: Parameters<typeof fakeWorld>[2]; }) => sweepIn(fakeWorld(pr, rows, opts), effects);
+const sweepPr = ({ pr, rows, effects, options = {} }: { pr: MergedPrFixture; rows: RowState[]; effects: VerifyEffects; options?: Parameters<typeof fakeWorld>[2]; }) => sweepIn(fakeWorld(pr, rows, options), effects);
 
 /**
  * One sweep of PR 716 over `world`, with the strip and the settle as fixtures; what it printed comes back with the result, and the rows THIS sweep asked the world to close.
@@ -117,7 +117,7 @@ function sweepIn(world: ReturnType<typeof fakeWorld>, effects: VerifyEffects) {
  * Sends console.log to `sink` until the returned function is called.
  * @param sink what each logged line is handed to
  */
-function redirectLog(sink: (...parts: unknown[]) => void): () => void {
+function redirectLog(sink: LogSink): RestoreLog {
   const log = console.log;
   console.log = sink;
   return () => { console.log = log; };
@@ -127,7 +127,7 @@ function redirectLog(sink: (...parts: unknown[]) => void): () => void {
  * Runs `run` with console.log discarded, and returns what it returns.
  * @param run the work whose log lines are discarded
  */
-function silencedLog<T>(run: () => T): T {
+function silencedLog<T>(run: SilencedRun<T>): T {
   const restoreLog = redirectLog(() => {});
   try {
     return run();
@@ -153,8 +153,8 @@ test("1. POSITIVE (the sweep): the #716 body closes row 560 and files ONE verify
   assert.equal(plans[0].notBefore, null, "no item names a time, so there is no Not-before");
   assert.doesNotMatch(plans[0].body, /Not-before/);
   assert.deepEqual(calls, ["create Verify The hand-fix ledger counts Dependabot pull requests as hand fixes", "sub 9001 500", "board 9001"], "no blocked-by edge, under its epic, boarded");
-  assert.ok(said.some((line) => /^SWEEP: #716 GitHub resolved NO closing reference, but its `Closes: none` reason names #560/.test(line)), "the sweep says why it closed a row GitHub did not");
-  assert.ok(said.some((line) => /^SWEEP: VERIFY-ROW: #560 verify row #9001 FILED \(no Not-before\)/.test(line)), "and names the verify row it filed");
+  assert.ok(said.some((line) => line.startsWith("SWEEP: #716 GitHub resolved NO closing reference, but its `Closes: none` reason names #560")), "the sweep says why it closed a row GitHub did not");
+  assert.ok(said.some((line) => line.startsWith("SWEEP: VERIFY-ROW: #560 verify row #9001 FILED (no Not-before)")), "and names the verify row it filed");
 });
 
 test("2. CONTROL of 1, the same PR with the `Closes: none` line removed closes nothing (the row and the claim are the same)", () => {
@@ -194,7 +194,7 @@ test("5. NEGATIVE: a row nobody holds (open, no claim) is left alone and said so
   assert.equal(unheld.plans.length, 0);
   assert.ok(unheldSweep.said.some((line) => /open and not claimed -- nobody holds it, so it is left/.test(line)));
   const unread = store();
-  const unreadSweep = sweepPr({ pr: PR, rows: [row()], effects: unread.effects, opts: { unreadable: [560] } });
+  const unreadSweep = sweepPr({ pr: PR, rows: [row()], effects: unread.effects, options: { unreadable: [560] } });
   assert.deepEqual(unreadSweep.closed, []);
   assert.deepEqual(unreadSweep.result.failed, [560], "named, so the sweep exits non-zero");
   assert.equal(unread.plans.length, 0);
@@ -230,7 +230,7 @@ test("8. POSITIVE (the dispatch path): `planClosesNone` plans the close, `applyC
   const basis: ClosureBasis = "closes-none";
   const { applied, lost, plans } = silencedLog(() => {
     const applied = applyClosurePlan(plan.plan, { prNumber: "716", sha: "6d2e9c1", repo: REPO, basis }, {
-      closeOne: (n, ctx) => { sentences.push(closingComment(n, ctx)); return true; }, strip: () => {}, settle: () => ({ settled: true, refused: [] }) });
+      closeOne: (n, context) => { sentences.push(closingComment(n, context)); return true; }, strip: () => {}, settle: () => ({ settled: true, refused: [] }) });
     const { effects, plans } = store();
     const build: BuildRow = { number: 560, title: ROW_560.title, body: ROW_560_BODY, labels: ROW_560.labels, milestone: "Out of release", parent: 500 };
     const lost = fileVerifyRowsFor([560], { prNumber: "716", mergedAt: MERGED, leftover: plan.leftover }, { read: () => build, effects, say: () => {} });
@@ -273,7 +273,7 @@ test("10. `closesNoneOwnRow`: the line, the reason and the branch together, neve
 test("11. A11-539: `planClosesNone` reads a reason whose number is a PULL REQUEST as `pull-request`, asked only once the row read found none; neither an issue nor a pull request stays unreadable", () => {
   const pr = { prMergedAt: MERGED, prBody: "Closes: none -- the bump in #560 is not a row\n", headRefName: BRANCH, prRepo: REPO, rowsRepo: REPO };
   const asked: number[] = [];
-  const asksOf = (n: number): number => asked.push(n);
+  const asksOf = (n: number): number => { asked.push(n); return asked.length; };
   const isPull = (n: number) => asksOf(n) > 0;
   const isNotPull = (n: number) => asksOf(n) < 0;
   const found = planClosesNone(pr, () => ({ number: 560, state: "OPEN", labels: ["in-progress"], reopenedAt: null }), isPull);
@@ -308,15 +308,15 @@ async function dispatchRun(typename: string) {
  * A `gh` that answers the dispatch path's reads for merged PR 5751 of a11ign/a11ign (its `Closes: none` reason names #5749, the branch ends in 5749): `issue(number: 5749)` is GitHub's
  * "Could not resolve to an Issue", and `issueOrPullRequest(number: 5749)` answers `typename`. A call it was not written for is refused, so a read the path should not make shows as a refusal.
  * @param typename the `__typename` that `issueOrPullRequest` answers with
- * @param args the call's arguments
+ * @param arguments_ the call's arguments
  */
-function dispatchAnswer(typename: string, args: string[]): Said {
-  const query = (args.find((a) => a.startsWith("query=")) ?? "").slice(6);
+function dispatchAnswer(typename: string, arguments_: string[]): Said {
+  const query = (arguments_.find((a) => a.startsWith("query=")) ?? "").slice(6);
   const answer = (body: object): Said => ({ stdout: `${JSON.stringify(body)}\n` });
   if (query.includes("rateLimit")) return answer({});
   if (query.includes("pullRequest(number:")) return answer({ merged: true, baseRefName: "main", mergedAt: MERGED, headRefName: "agent/bump-5749", body: "Closes: none -- the bump in #5749 is not a row\n", mergeCommit: { oid: "abc1234" }, closingIssuesReferences: { nodes: [] } });
   if (query.includes("issueOrPullRequest(number:")) return answer({ __typename: typename });
-  return { status: 1, stderr: query.includes("issue(number:") ? "gh: Could not resolve to an Issue with the number of 5749." : `fake gh: unexpected call ${args.join(" ")}` };
+  return { status: 1, stderr: query.includes("issue(number:") ? "gh: Could not resolve to an Issue with the number of 5749." : `fake gh: unexpected call ${arguments_.join(" ")}` };
 }
 
 test("12. A11-539, the dispatch path's `main()`: a `Closes: none` reason naming a PULL REQUEST prints the skip line, exits 0 and reads nothing else of that number (no orphan-row report)", async () => {

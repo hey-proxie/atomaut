@@ -4,5 +4,3 @@ export type RefusalPlan = { first: boolean; head: string | null };
 export type StdoutAnswer = { stdout: string };
 /** What a fresh process was asked and what it said on its stderr. */
 export type ImportedRun = { asked: number; said: string };
-/** The state the runner of the read memo tests keeps: the calls it was asked, and which it refuses. */
-export type SharedState = { asked: string[]; refusing: RefusalPlan };

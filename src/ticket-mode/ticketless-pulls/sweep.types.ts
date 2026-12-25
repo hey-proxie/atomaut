@@ -20,7 +20,7 @@ export /** What one pull request came to: its signal (null when it is not blocke
 type PullReading = Readonly<{ signal: BoardSignal | null }> | "unknown";
 
 /** A board stub for the sweep tests: its context and its state directory. */
-export type TestBoard = { ctx: PoolContext; stateDir: string };
+export type TestBoard = { context: PoolContext; stateDir: string };
 
 /** A run that finishes later, with nothing to answer. */
 export type AsyncRun = () => Promise<void>;

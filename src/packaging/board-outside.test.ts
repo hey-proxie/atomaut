@@ -26,6 +26,8 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { FlagReading, PublishedEdition, Step, TrackerComment, Workflow } from "./board-outside.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -33,7 +35,7 @@ afterEach(() => forgetActivation());
  * The fake code host serving the project's tracker, holding row #20 (the board report's issue) with the comments given, and the calls made to its rows.
  * @param comments the comments the issue holds, each with its body and creation time
  */
-function tracker(comments: { body: string; createdAt: string }[] = []) {
+function tracker(comments: TrackerComment[] = []) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
   host.rowsWorld.rows.set(20, fakeRow(host.rowsWorld, 20, { title: "The board report", labels: ["meta"], comments: comments.map((comment, id) => ({ id: id + 1, ...comment })) }));
@@ -46,12 +48,12 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const DAY = "2026-10-16";
 const scratch = () => temporaryDirectory("board-outside-");
 
-function flagWith(contents: string | null): { on: boolean; said: string[] } {
-  const dir = scratch();
-  const path = join(dir, "decisions.json");
+function flagWith(contents: string | null): FlagReading {
+  const directory = scratch();
+  const path = join(directory, "decisions.json");
   if (contents !== null) writeFileSync(path, contents);
   const said: string[] = [];
-  const on = outsideBoardOn({ path, diagnostic: (line) => said.push(line) });
+  const on = outsideBoardOn({ path, diagnostic: (line) => { said.push(line); } });
   return { on, said };
 }
 
@@ -92,10 +94,10 @@ test("#1574: the report is posted when a comment of today's title is on the issu
 });
 
 /** The fake code host holding the project's Discussions: a board-editions category and `editions` in it. */
-function discussions(editions: { title: string; url: string }[]) {
+function discussions(editions: PublishedEdition[]) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
-  host.rowsWorld.reports.board.discussions.set(REPO, { repositoryId: "R", categories: [{ id: "C", slug: "board-editions" }], editions: editions.map((e, i) => ({ id: `D${i}`, body: "", ...e })) });
+  host.rowsWorld.reports.board.discussions.set(REPO, { repositoryId: "R", categories: [{ id: "C", slug: "board-editions" }], editions: editions.map((edition, index) => ({ id: `D${index}`, body: "", ...edition })) });
   substituteCodeHost(host);
   return host;
 }
@@ -121,8 +123,6 @@ test("#1574: the summary check posts once however many actors run it, in either 
   assert.match(freshTracker.bodies()[1], /no summary for 2026-10-17/);
 });
 
-type Step = { id?: string; name?: string; if?: string; uses?: string; env?: Record<string, string>; run?: string; with?: Record<string, string> };
-type Workflow = { on: { schedule: { cron: string }[]; workflow_dispatch: unknown }; permissions: Record<string, string>; jobs: { act: { permissions: Record<string, string>; steps: Step[] } } };
 const WORKFLOW_PATH = ".github/workflows/board-outside.yml";
 const workflowText = readFileSync(`${ROOT}${WORKFLOW_PATH}`, "utf8");
 const workflow = parseYaml(workflowText) as Workflow;
@@ -138,7 +138,7 @@ test("#1574: the workflow mints only after the flag is read on, never falls back
   const index = (s: Step) => steps.indexOf(s);
   const flag = step("Is outside.board on");
   const mint = step("Mint the project token");
-  assert.equal(mint.uses?.split("@")[0], "octo-sts/action");
+  assert.equal(mint.uses?.split("@", 1)[0], "octo-sts/action");
   assert.equal(mint.with?.identity, "outside-board");
   assert.match(String(mint.with?.scope), /PROJECT_REPOSITORY/, "scoped to the project, which is a11ign/a11ign");
   assert.match(workflowText, /PROJECT_REPOSITORY: a11ign\/a11ign/);
@@ -166,12 +166,13 @@ test("#1574: the tool is the newest STABLE release tag, refuses when there is no
   assert.equal(project.with?.["fetch-depth"], 0, "the merge count reads the whole history");
   const toolCheckout = steps.find((s) => s.with?.path === "tool")!;
   assert.equal(toolCheckout.with?.["fetch-depth"], 0, "the tags");
-  for (const s of steps.filter((s) => (s.run ?? "").includes("atomaut board"))) assert.equal((s as { "working-directory"?: string })["working-directory"], "project", `${s.name}: the tool serves the project it is run in`);
+  const boardRuns = steps.filter((s) => (s.run ?? "").includes("atomaut board"));
+  for (const s of boardRuns) assert.equal(s["working-directory"], "project", `${s.name}: the tool serves the project it is run in`);
 });
 
 test("#1574: the schedule is the pair of crons for each of the three runs, and a dispatch republishes or does nothing", () => {
-  const crons = workflow.on.schedule.map((s) => s.cron).sort();
-  assert.deepEqual(crons, ["17 6 * * *", "17 7 * * *", "47 6 * * *", "47 7 * * *", "8 7 * * *", "8 8 * * *"].sort());
+  const crons = workflow.on.schedule.map((s) => s.cron).toSorted(compareCodeUnits);
+  assert.deepEqual(crons, ["17 6 * * *", "17 7 * * *", "47 6 * * *", "47 7 * * *", "8 7 * * *", "8 8 * * *"].toSorted(compareCodeUnits));
   const mode = String(step("Which run is this in London").run);
   assert.match(mode, /08:\*\) MODE=report/);
   assert.match(mode, /07:1\*\) MODE=reminder/);

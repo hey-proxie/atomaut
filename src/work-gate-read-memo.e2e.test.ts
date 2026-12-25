@@ -8,13 +8,14 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectory } from "./lib/tmp-fixture.ts";
+import type { ImportedRun } from "./work-gate-read-memo.types.ts";
 
 /**
  * Imports the reads in a fresh process whose `argv[1]` is `entry`, asks the same read twice, and reports what the stub `gh` was asked and what the process said.
  * Importing `reads.ts` is what holds the memo in that process.
  * @param entry the script path the process is made to believe it was started as
  */
-function importedAs(entry: string): { asked: number; said: string } {
+function importedAs(entry: string): ImportedRun {
   const code = `const [entry, readsPath, exitPath] = process.argv.slice(1);
     process.argv[1] = entry;
     await import("file://" + readsPath);
@@ -31,14 +32,14 @@ function importedAs(entry: string): { asked: number; said: string } {
 
 /** A `gh` that logs each call, in a directory of its own: the environment that puts it first on PATH, and what it was asked. */
 function countingGh() {
-  const dir = temporaryDirectory("read-memo-");
-  const log = join(dir, "calls.log");
+  const directory = temporaryDirectory("read-memo-");
+  const log = join(directory, "calls.log");
   writeFileSync(log, "");
-  writeFileSync(join(dir, "gh"), `#!/bin/sh\necho "$*" >> '${log}'\necho answer\n`);
-  chmodSync(join(dir, "gh"), 0o755);
-  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}` };
-  delete env.GH_REPO;
-  return { env, calls: () => readFileSync(log, "utf8").split("\n").filter((line) => line !== "") };
+  writeFileSync(join(directory, "gh"), `#!/bin/sh\necho "$*" >> '${log}'\necho answer\n`);
+  chmodSync(join(directory, "gh"), 0o755);
+  const environment: NodeJS.ProcessEnv = { ...process.env, PATH: `${directory}:${process.env.PATH}` };
+  delete environment.GH_REPO;
+  return { env: environment, calls: () => readFileSync(log, "utf8").split("\n").filter((line) => line !== "") };
 }
 
 test("the gate's process holds the memo from import and says what it answered as it ends", () => {

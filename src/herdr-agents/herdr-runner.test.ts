@@ -7,10 +7,14 @@ import { herdrAnswer } from "./herdr-runner.ts";
 
 const refusal = (code: string): string => `{"error":{"code":"${code}","message":"refused"},"id":"cli:agent:read"}\n`;
 
-/** What `herdrAnswer` writes to standard error when `args` is refused with `code`, one entry a journal line. It throws whatever it writes. */
-async function journalOf(args: string[], code: string): Promise<string[]> {
+/**
+ * What `herdrAnswer` writes to standard error when `arguments_` is refused with `code`, one entry a journal line. It throws whatever it writes.
+ * @param arguments_ the arguments of the call that herdr refuses
+ * @param code the code herdr refuses it with
+ */
+async function journalOf(arguments_: string[], code: string): Promise<string[]> {
   const said = await boardLogOf(async () => {
-    assert.throws(() => herdrAnswer(args, { status: 1, stdout: "", stderr: refusal(code) }), new RegExp(code));
+    assert.throws(() => herdrAnswer(arguments_, { status: 1, stdout: "", stderr: refusal(code) }), new RegExp(code));
   });
   return said.join("").split("\n").filter(Boolean);
 }

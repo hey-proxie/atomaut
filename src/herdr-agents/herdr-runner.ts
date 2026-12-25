@@ -97,11 +97,19 @@ export function herdrAnswer(commandArguments: readonly string[], answer: ExecRes
   throw failure;
 }
 
-/** The `stderr` of a refused call of `args` as it is written out: a busy agent's refused read states that it is info. PURE. */
-const refusalWords = (args: readonly string[], stderr: string): string => (isBusyRead(args, stderr) ? `${levelLine(stderr.trimEnd(), "info")}\n` : stderr);
+/**
+ * The `stderr` of a refused call as it is written out: a busy agent's refused read states that it is info. PURE.
+ * @param arguments_ the arguments the call was made with
+ * @param stderr the refusal herdr wrote
+ */
+const refusalWords = (arguments_: readonly string[], stderr: string): string => (isBusyRead(arguments_, stderr) ? `${levelLine(stderr.trimEnd(), "info")}\n` : stderr);
 
-/** Whether the refusal in `stderr` is herdr declining, because its agent is busy, the read of a pane that `args` asked for. The caller is given the refusal and nothing was lost, unlike the same answer to a prompt or to keys. PURE. */
-const isBusyRead = (args: readonly string[], stderr: string): boolean => stderr.includes(BUSY_CODE) && args.some((arg, at) => (arg === "agent" || arg === "pane") && args[at + 1] === "read");
+/**
+ * Whether the refusal in `stderr` is herdr declining, because its agent is busy, the read of a pane that `arguments_` asked for. The caller is given the refusal and nothing was lost, unlike the same answer to a prompt or to keys. PURE.
+ * @param arguments_ the arguments the call was made with
+ * @param stderr the refusal herdr wrote
+ */
+const isBusyRead = (arguments_: readonly string[], stderr: string): boolean => stderr.includes(BUSY_CODE) && arguments_.some((argument, at) => (argument === "agent" || argument === "pane") && arguments_[at + 1] === "read");
 
 /**
  * The error a program that did not succeed is rejected with, in the shape `execFileSync` throws it. A non-zero exit, or an end by a signal, is `Command failed: <argv>` and then the child's stderr, with `status`, `stdout`

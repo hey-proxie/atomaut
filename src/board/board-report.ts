@@ -51,20 +51,20 @@ const POSTED_LOOKBACK_MS = 48 * HOURS_MS;
 export function main(argv: string[] = process.argv.slice(2)) {
   refuseUnknownFlags(["--post", "--issue", "--since", "--allow-dirty-read-set"],
     { entry: import.meta.url, command: "pnpm run board:report" });
-  const post = argv.includes("--post");
+  const isPost = argv.includes("--post");
   if (isReportAlreadyPosted(argv)) return;
 
   const since = flag(argv, "--since") ?? new Date(Date.now() - 24 * HOURS_MS).toISOString();
   const body = render(facts(since, `commits and closures since ${since}`));
 
-  if (post) postEdition(argv, body);
+  if (isPost) postEdition(argv, body);
   else process.stdout.write(body + "\n");
 }
 
 function isReportAlreadyPosted(argv: string[]): boolean {
-  const post = argv.includes("--post");
+  const isPost = argv.includes("--post");
   const issueToPost = flag(argv, "--issue");
-  const isEditionAlreadyPosted = post && issueToPost && scheduledRunFindsWorkDone({ on: outsideBoardOn() }) && editionPosted({ day: editionDay(), issue: issueToPost });
+  const isEditionAlreadyPosted = isPost && issueToPost && scheduledRunFindsWorkDone({ on: outsideBoardOn() }) && editionPosted({ day: editionDay(), issue: issueToPost });
   if (isEditionAlreadyPosted) process.stdout.write(`outside.board: the ${editionDay()} edition is already on issue ${issueToPost}; nothing posted\n`);
   return Boolean(isEditionAlreadyPosted);
 }
