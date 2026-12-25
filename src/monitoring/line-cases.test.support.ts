@@ -106,11 +106,13 @@ const QUIET: readonly [string, string][] = [
   [INSTANCE, "ticket:serve: the reviewer: run scope not made (its pane closed first); there is nothing to put in a scope level=info"],
   ["kernel", sandboxDenied("unprivileged_userns", "chrome")],
   ["kernel", sandboxDenied("unprivileged_userns", "chrome-headless")],
+  ["kernel", sandboxDenied("unpriv_bwrap", "bwrap")],
 ];
 
 /** What the same programs still say as errors. */
 const LOUD: readonly [string, string][] = [
   ["kernel", sandboxDenied("unprivileged_userns", "unshare")],
+  ["kernel", sandboxDenied("unpriv_bwrap", "python3")],
   ["kernel", sandboxDenied("snap.thing", "chrome")],
   [DOCKER, docker("error")],
   [NETWORKD, 'Interface "eth0" not found.'],
