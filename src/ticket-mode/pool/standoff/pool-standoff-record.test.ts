@@ -5,9 +5,10 @@ import assert from "node:assert/strict";
 import { verdictAtHead, verdictBearers } from "../../../review/review-verdict.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun } from "./pool-standoff-fixture.ts";
-import { heldBy, rereviewRecorded } from "./pool-standoff.ts";
+import { heldBy, isRereviewRecorded } from "./pool-standoff.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
+import type { CommentlessHost, VerdictFileReader } from "./pool-standoff-record.types.ts";
 
 const REASONS = "The 200 KB limit is still exceeded: `dist/app.js` is 340 KB.";
 
@@ -58,7 +59,7 @@ test("A11-290: an approval the door refused is recorded too, with no stand-off, 
   const { fixture, host, startRereview, refuseRereview, entry } = await standoffRun();
   await startRereview("Fixed: the limit is now 400 KB, by the planner's amendment.");
   await refuseRereview(refusedFile("convinced", "The amended limit is met."));
-  const [event] = logOf(fixture.store.get(), "NBF-1").filter((each) => each.kind === "rereview");
+  const event = logOf(fixture.store.get(), "NBF-1").find((each) => each.kind === "rereview")!;
   assert.ok(event.kind === "rereview" && event.verdict === "convinced");
   assert.match(host.comments.posted[0].comment, /^rereview: convinced, but the verdict door refused it at `h1`/);
   assert.equal(entry().standoff, undefined, "an approval is no stand-off");
@@ -66,7 +67,7 @@ test("A11-290: an approval the door refused is recorded too, with no stand-off, 
 
 test("A11-290: the stand-off opens on the run with the review it answered, the reply and the re-review; a host that cannot comment still gets the log", async () => {
   const { fixture, host, startRereview, refuseRereview, entry } = await standoffRun();
-  delete (host as { commentOnPull?: unknown }).commentOnPull;
+  delete (host as CommentlessHost).commentOnPull;
   await startRereview("Disputes a decision: the plan says 200 KB.");
   await refuseRereview();
   assert.deepEqual({ ...entry().standoff }, {
@@ -108,7 +109,7 @@ test("A11-290: the scan of the reviewer's checkout is made once for a re-review 
   await startRereview("Not a defect in this diff.");
   await refuseRereview();
   let looked = 0;
-  const spied = reviewer as { verdictFileOf: (ref: { pr: string; head: string }) => string | null };
+  const spied = reviewer as VerdictFileReader;
   const original = spied.verdictFileOf.bind(reviewer);
   spied.verdictFileOf = (ref) => { looked += 1; return original(ref); };
   for (let sweep = 0; sweep < 3; sweep += 1) await pool.reviewNewHeads();
@@ -156,16 +157,16 @@ test("HEY-152: heldBy finds the run that recorded a pull request under the repos
 
 test("HEY-152: a re-review recorded in the run's log under the old name is recorded for the new address too, with the move and not without it", () => {
   const re = { url: NEW_NAME, head: HEAD, since: 4 * MINUTE };
-  assert.equal(rereviewRecorded(transferredPool({ "a11ign/agent-org": "hey-proxie/atomaut" }), re), true);
-  assert.equal(rereviewRecorded(transferredPool(), re), false);
+  assert.equal(isRereviewRecorded(transferredPool({ "a11ign/agent-org": "hey-proxie/atomaut" }), re), true);
+  assert.equal(isRereviewRecorded(transferredPool(), re), false);
 });
 
 test("HEY-152: when two runs hold one pull request under both names, heldBy answers the one that holds it under the address asked for, as it did before the move", () => {
-  const ctx = transferredPool({ "a11ign/agent-org": "hey-proxie/atomaut" });
-  const queue = ctx.store.get();
+  const context = transferredPool({ "a11ign/agent-org": "hey-proxie/atomaut" });
+  const queue = context.store.get();
   const newer = { ticket: { key: "HEY-200" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "hey-proxie/atomaut", url: NEW_NAME }] } } as unknown as Entry;
   const both = { get: () => ({ ...queue, entries: [...queue.entries, newer] }) } as unknown as PoolContext["store"];
-  const pool = { ...ctx, store: both } as PoolContext;
+  const pool = { ...context, store: both } as PoolContext;
   assert.equal(heldBy(pool, NEW_NAME)?.ticket.key, "HEY-200");
   assert.equal(heldBy(pool, OLD_NAME)?.ticket.key, "HEY-152");
 });

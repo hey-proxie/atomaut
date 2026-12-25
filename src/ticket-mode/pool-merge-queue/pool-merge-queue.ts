@@ -254,7 +254,7 @@ async function perform(ctx: PoolContext, entry: Entry, { url, step }:{ url: stri
     case "rerun-jobs": return { on: "rerun-jobs", seen: step.seen, runs: step.runs, refused: await ctx.codeHost.rerunFailedChecks(step.addresses), now: ctx.now() };
     case "record-flakes": return flakesWritten(ctx, entry, { url, step });
     case "ask-arm-bot": return { on: "armed", record: step.record, because: step.because, refused: await armBotRefusal(ctx, url), now: ctx.now() };
-    case "hold": return { on: "held", record: step.record, count: step.count, then: step.then, why: await holdRefusal(ctx, url) };
+    case "hold": return { on: "held", record: step.record, count: step.count, followUp: step.followUp, why: await holdRefusal(ctx, url) };
   }
 }
 
@@ -265,7 +265,7 @@ async function readJobsEvent(ctx: PoolContext, url: string, step: Extract<QueueS
 
 function flakesWritten(ctx: PoolContext, entry: Entry, { url, step }: { url: string; step: Extract<QueueStep, { do: "record-flakes" }> }): QueueEvent {
   recordFlakes(ctx, entry, { url, step });
-  return { on: "flakes-written", then: step.then };
+  return { on: "flakes-written", followUp: step.followUp };
 }
 
 /**

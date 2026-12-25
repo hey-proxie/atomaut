@@ -11,35 +11,28 @@ import type { OpenedPull } from "../../pull-reading/opened-record.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-
-/** The pull requests of a record split by whether the board watches them, and why not for the others. */
-export type OpenedSplit = Readonly<{ kept: readonly OpenedPull[]; refused: readonly Readonly<{ pull: OpenedPull; why: string }>[] }>;
-
-type Clones = PoolContext["settings"]["clones"];
-
-/** The clone key of a repository (`owner/name`) on this host, or undefined when it is none. */
-export type CloneMapper = (repository: string) => string | undefined;
+import type { CloneMapper, OpenedClones, OpenedSplit, RefusedOpenedPull } from "./pool-opened-repos.types.ts";
 
 /**
  * The pull requests of `pulls` the board watches as `entry`'s own, and the log saying, once for each run and address, which it does not. Every read checks again: an address in a repository whose worktree the pool has not seen yet is refused now and kept
- * once `entry.repos` holds it. When the repository of a clone cannot be mapped (the reviewer's gate does not load), nothing is refused: an unknown is not a refusal, and the log says the address was not checked. `ctx` is the pool's.
+ * once `entry.repos` holds it. When the repository of a clone cannot be mapped (the reviewer's gate does not load), nothing is refused: an unknown is not a refusal, and the log says the address was not checked. `context` is the pool's.
  */
-export async function watchableOpened(ctx: PoolContext, entry: Entry, pulls: readonly OpenedPull[]): Promise<readonly OpenedPull[]> {
+export async function watchableOpened(context: PoolContext, entry: Entry, pulls: readonly OpenedPull[]): Promise<readonly OpenedPull[]> {
   if (pulls.length === 0) return pulls;
-  const split = await splitOrUnchecked(ctx, entry, pulls);
+  const split = await splitOrUnchecked(context, entry, pulls);
   if (split === null) return pulls;
   for (const { pull, why } of split.refused) {
-    sayOnce(ctx, `${entry.ticket.key}: refused ${pull.url}`, `${entry.batch ?? entry.ticket.key}: ${pull.url} is in the record of pull requests the run opened, but ${why}, so the board does not watch it`);
+    sayOnce(context, `${entry.ticket.key}: refused ${pull.url}`, `${entry.batch ?? entry.ticket.key}: ${pull.url} is in the record of pull requests the run opened, but ${why}, so the board does not watch it`);
   }
   return split.kept;
 }
 
-/** {@link splitOpened} of `pulls` over `entry`'s repositories, or null (said once in `ctx`'s log) when the host's clones cannot be mapped to repositories. */
-async function splitOrUnchecked(ctx: PoolContext, entry: Entry, pulls: readonly OpenedPull[]): Promise<OpenedSplit | null> {
+/** {@link splitOpened} of `pulls` over `entry`'s repositories, or null (said once in `context`'s log) when the host's clones cannot be mapped to repositories. */
+async function splitOrUnchecked(context: PoolContext, entry: Entry, pulls: readonly OpenedPull[]): Promise<OpenedSplit | null> {
   try {
-    return splitOpened(pulls, sameCheckouts(ctx.settings.clones, repositoriesOfTicket(entry)), await hostMapper(ctx));
-  } catch (err) {
-    sayOnce(ctx, `${entry.ticket.key}: unchecked`, `${entry.batch ?? entry.ticket.key}: the repositories of the pull requests it opened could not be mapped to this machine's clones (${messageOf(err).split("\n")[0]}), so they were not checked and are watched`);
+    return splitOpened(pulls, sameCheckouts(context.settings.clones, repositoriesOfTicket(entry)), await hostMapper(context));
+  } catch (error) {
+    sayOnce(context, `${entry.ticket.key}: unchecked`, `${entry.batch ?? entry.ticket.key}: the repositories of the pull requests it opened could not be mapped to this machine's clones (${messageOf(error).split("\n", 1)[0]}), so they were not checked and are watched`);
     return null;
   }
 }
@@ -49,7 +42,7 @@ export const repositoriesOfTicket = ({ repos, plannedRepo, projectRepo }: Pick<E
   [...new Set([...repos, ...(plannedRepo === null || plannedRepo === undefined ? [] : [plannedRepo]), ...(projectRepo === null || projectRepo === undefined ? [] : [projectRepo])])];
 
 /** `keys` and every other key of `clones` that names the same checkout: a host may list one folder under two keys (`.github` and `github`), and a pull request is in the ticket's repository whichever of them the board maps its address to. PURE. */
-export function sameCheckouts(clones: Clones, keys: readonly string[]): readonly string[] {
+export function sameCheckouts(clones: OpenedClones, keys: readonly string[]): readonly string[] {
   const paths = new Set(keys.flatMap((key) => (clones[key] === undefined ? [] : [clones[key]])));
   return [...new Set([...keys, ...Object.keys(clones).filter((key) => paths.has(clones[key]))])];
 }
@@ -60,7 +53,7 @@ export function sameCheckouts(clones: Clones, keys: readonly string[]): readonly
  */
 export function splitOpened(pulls: readonly OpenedPull[], ticketClones: readonly string[], cloneOf: CloneMapper): OpenedSplit {
   const kept: OpenedPull[] = [];
-  const refused: { pull: OpenedPull; why: string }[] = [];
+  const refused: RefusedOpenedPull[] = [];
   for (const pull of pulls) {
     const clone = cloneOf(pull.repo);
     if (clone === undefined) refused.push({ pull, why: `${pull.repo} is not a repository this machine has a clone of` });
@@ -70,16 +63,16 @@ export function splitOpened(pulls: readonly OpenedPull[], ticketClones: readonly
   return { kept, refused };
 }
 
-/** The mapper of the clones in `ctx`'s settings: each clone's repository is read from its declaration or its `origin`. THROWS when the reviewer's gate does not load. */
-async function hostMapper(ctx: PoolContext): Promise<CloneMapper> {
-  const { clones } = ctx.settings;
-  const remote = await warmOrigins(clones, ctx.deps.originRun);
+/** The mapper of the clones in `context`'s settings: each clone's repository is read from its declaration or its `origin`. THROWS when the reviewer's gate does not load. */
+async function hostMapper(context: PoolContext): Promise<CloneMapper> {
+  const { clones } = context.settings;
+  const remote = await warmOrigins(clones, context.deps.originRun);
   return (repository) => cloneKeyForRepository(clones, repository, remote);
 }
 
-/** Say `line` in the log once for each `said`, which `ctx` remembers. */
-function sayOnce(ctx: PoolContext, said: string, line: string): void {
-  if (ctx.recordSaid.has(said)) return;
-  ctx.recordSaid.add(said);
+/** Say `line` in the log once for each `said`, which `context` remembers. */
+function sayOnce(context: PoolContext, said: string, line: string): void {
+  if (context.recordSaid.has(said)) return;
+  context.recordSaid.add(said);
   log(line);
 }

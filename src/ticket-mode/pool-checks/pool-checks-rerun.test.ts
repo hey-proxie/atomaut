@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { answerChecks, type ReadCheck } from "./pool-checks.ts";
-import { callsUnrelated, failedTestOf, saysUnrelated } from "../pr-state-machine/failure-words.ts";
+import { isCallingUnrelated, failedTestOf, hasSaidUnrelated } from "../pr-state-machine/failure-words.ts";
 import { type Flake, flakesView } from "../pull-reading/flakes.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
@@ -209,7 +209,7 @@ test("A11-300: a red head the worker pushed to is a new head: its red check is r
 test("A11-300: the words that say a failure is not the change's, and the words that do not", () => {
   const says = ["The failure is unrelated to this pull request.", "SandboxNotRemovedError is the runner's.", "Not caused by my change.", "This test is flaky.", "It is not related to my diff, so I changed nothing.", "The infrastructure failed.", "A pre-existing failure on main.", "It already fails on main."];
   const not = ["This is not a flake: it fails every time.", "It is not unrelated, my change broke it.", "Fixed the failing assertion.", "I pushed a fix for the sandbox.", "All checks pass locally.", "The test was related to my change, so I updated it."];
-  assert.deepEqual([says.filter((text) => !saysUnrelated(text)), not.filter(saysUnrelated)], [[], []]);
+  assert.deepEqual([says.filter((text) => !hasSaidUnrelated(text)), not.filter(hasSaidUnrelated)], [[], []]);
 });
 
 test("A11-300: the test a failing check names is the first failing test of its log, else the first test file, else the check itself", () => {
@@ -297,9 +297,9 @@ test("A11-343: a check a rerun found red again stays uncounted at the next head,
 });
 
 test("A11-343: a Decision exempts a check by its whole name, not by a piece of another name or of a word", () => {
-  assert.equal(callsUnrelated("- `build` is red on main and unrelated to this change.", "ui"), false, "ui is no piece of build");
-  assert.equal(callsUnrelated("- `e2e-ui` is unrelated to this change.", "e2e"), false, "e2e is no piece of e2e-ui");
-  assert.equal(callsUnrelated("- `suite (2)` is unrelated to this change.", "suite (2)"), true, "a name with brackets is matched as written");
-  assert.equal(callsUnrelated("- `capture` is red because this pull request does not fix it.", "capture"), true);
-  assert.equal(callsUnrelated("- `capture` must pass before merge.", "capture"), false, "naming a check is not calling it unrelated");
+  assert.equal(isCallingUnrelated("- `build` is red on main and unrelated to this change.", "ui"), false, "ui is no piece of build");
+  assert.equal(isCallingUnrelated("- `e2e-ui` is unrelated to this change.", "e2e"), false, "e2e is no piece of e2e-ui");
+  assert.equal(isCallingUnrelated("- `suite (2)` is unrelated to this change.", "suite (2)"), true, "a name with brackets is matched as written");
+  assert.equal(isCallingUnrelated("- `capture` is red because this pull request does not fix it.", "capture"), true);
+  assert.equal(isCallingUnrelated("- `capture` must pass before merge.", "capture"), false, "naming a check is not calling it unrelated");
 });

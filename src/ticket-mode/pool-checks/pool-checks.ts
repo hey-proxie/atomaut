@@ -2,7 +2,7 @@
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { readBodyRed } from "../body-checks/read.ts";
 import type { Flake } from "../pull-reading/flakes.ts";
-import { callsUnrelated, saysUnrelated } from "../pr-state-machine/failure-words.ts";
+import { isCallingUnrelated, hasSaidUnrelated } from "../pr-state-machine/failure-words.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type CheckHead } from "../board-view/view-types-and-filters.ts";
@@ -242,7 +242,7 @@ function finish({ entry, url, outside, step, previous }: { entry: Entry; url: st
 function isUncounted(entry: Entry, name: string, record: CheckHead | undefined): boolean {
   if (record?.redAgain?.includes(name) === true) return true;
   const decisions = decisionsOf(entry.ticket.description);
-  return decisions !== null && decisions.split("\n").some((line) => callsUnrelated(line, name));
+  return decisions !== null && decisions.split("\n").some((line) => isCallingUnrelated(line, name));
 }
 
 /**
@@ -322,7 +322,7 @@ async function repliesSayUnrelated(ctx: PoolContext, entry: Entry, { url, read }
   const replies = await ctx.codeHost.readReplies(url, { since: entry.startedAt, authors: await replyingAccounts(self) });
   if (replies === null) return false;
   ctx.repliesRead.add(asked);
-  return replies.some(({ text }) => saysUnrelated(text));
+  return replies.some(({ text }) => hasSaidUnrelated(text));
 }
 
 /**

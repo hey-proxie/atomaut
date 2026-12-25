@@ -15,7 +15,7 @@ import { recordBlockAsked } from "../queue/queue-pull-heads.ts";
 import { markBlocks } from "../queue/run-log.ts";
 import { blocksToAnswer, type StaleBlock } from "../board-view/stale-block.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { startStandoffRound } from "../pool/standoff/pool-standoff.ts";
+import { didStartStandoffRound } from "../pool/standoff/pool-standoff.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { type CheckAnswer } from "../pool-checks/pool-checks.ts";
 import { type RoundOptions } from "../queue/queue-cap.ts";
@@ -149,7 +149,7 @@ function conflictOnlyOf(context: PoolContext, readable: readonly UrlRead[], feed
  */
 export function doesRouteStandoff(context: PoolContext, key: string): boolean {
   const current = context.store.get().entries.find((each) => each.ticket.key === key);
-  return current !== undefined && current.phase === "finished" && startStandoffRound(context, current);
+  return current !== undefined && current.phase === "finished" && didStartStandoffRound(context, current);
 }
 
 /** Whether this pass starts a round of the run's worker for something other than a conflict: new review feedback on a watched run, or any of `lines` (red checks, the merge queue's removals, a reviewer's request). PURE.

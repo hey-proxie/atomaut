@@ -17,7 +17,7 @@ import { reviewVerdict as readVerdict } from "../../review/review-verdict.ts";
 import type { Review } from "../../plugins/contracts/code-host.ts";
 import type { ReviewBrief, ReviewerRef } from "../../plugins/contracts/reviewer.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import { heldBy, refusedSince, rereviewRecorded } from "../pool/standoff/pool-standoff.ts";
+import { heldBy, wasRefusedSince, isRereviewRecorded } from "../pool/standoff/pool-standoff.ts";
 import { decisionVerdict, type Look, mayBeAnswered, reviewPostedSince, reviewVerdict, type ReviewerPort, type ReviewState } from "../reviewer-port/reviewer-port.ts";
 
 /** A re-review that has posted no verdict: when it started, what its brief was told had answered the review, and how its verdict is told from the one it answers. */
@@ -58,7 +58,7 @@ const mayOwe = ({ ctx, state }: PullAtHead, key: string): boolean =>
   ctx.reviewerRereviewed.has(key) && !ctx.fit.owed.has(key) && mayBeAnswered(reviewVerdict(state.reviews, state.head));
 
 /** Whether the re-review `began` has its verdict where it belongs: a review posted since it started, among those of `state`, or the record in the pool `ctx` of its refused one. */
-const isSettled = ({ ctx, state }: PullAtHead, began: Began): boolean => reviewPostedSince(state.reviews, began.head, began.since) || rereviewRecorded(ctx, began);
+const isSettled = ({ ctx, state }: PullAtHead, began: Began): boolean => reviewPostedSince(state.reviews, began.head, began.since) || isRereviewRecorded(ctx, began);
 
 /** Whether the re-review `began` is no longer the one to ask: the pool `ctx` found its verdict to be another's to post, or the stand-off has the head. */
 const isTakenOver = ({ ctx }: PullAtHead, began: Began): boolean => ctx.refusedHeads.has(handedKey(began)) || isStandingOff(ctx, began);
@@ -83,7 +83,7 @@ function owedBy(on: PullAtHead, began: Began, look: Look): UnpostedRereview {
 
 /** Whether the verdict of the re-review `began`, in `file` if it wrote one, is another's to post: asked of the `reviewer`'s checkout and the pull request's `state`. One that is, is remembered in the pool `ctx`, so the checkout is read for it once. */
 function isHandedOver({ ctx, reviewer, state }: PullAtHead, began: Began, file: string | null): boolean {
-  const over = refusedSince(reviewer, { pr: began.url, head: began.head }, began.since) || repeatsStandingQuestion(file, state);
+  const over = wasRefusedSince(reviewer, { pr: began.url, head: began.head }, began.since) || repeatsStandingQuestion(file, state);
   if (over) ctx.refusedHeads.add(handedKey(began));
   return over;
 }

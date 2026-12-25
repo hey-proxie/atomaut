@@ -7,7 +7,7 @@
 import type { PullFeedback, PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import { timeOf } from "../../lib/time-of.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { approvedAtHead, isByQueue, isFailedChecks } from "../pr-state-machine/merge-queue-removals.ts";
+import { isApprovedAtHead, isByQueue, isFailedChecks } from "../pr-state-machine/merge-queue-removals.ts";
 import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";
 import type { FollowedRead } from "./problem.ts";
 
@@ -89,7 +89,7 @@ export function requeueOwed(record: QueueWatch, look: QueueLook): Readonly<{ aft
 /** Why the board would not ask for the pull request to be queued, or null when it may: by the reviews and checks (`state`, `feedback`) and whether the arm bot can be asked (`canAsk`). */
 function blockedBy({ read: { state, feedback }, canAsk }: QueueLook): string | null {
   if (!canAsk) return "the code host cannot ask the arm bot";
-  if (!approvedAtHead(feedback)) return "it is not approved at this head";
+  if (!isApprovedAtHead(feedback)) return "it is not approved at this head";
   if (!state.settled || feedback.failing.length > 0) return "its own checks are not green";
   return feedback.conflicting ? "it conflicts with its base" : null;
 }

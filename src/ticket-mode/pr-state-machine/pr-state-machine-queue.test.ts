@@ -165,7 +165,7 @@ class QueueWorld {
         this.#groupRun = "running";
         return { on: "rerun-jobs", seen: step.seen, runs: step.runs, refused: null, now: this.#now };
       }
-      case "record-flakes": return { on: "flakes-written", then: step.then };
+      case "record-flakes": return { on: "flakes-written", followUp: step.followUp };
       case "ask-arm-bot": {
         if (this.#refuses()) return { on: "armed", record: step.record, because: step.because, refused: "HTTP 500", now: this.#now };
         count(this.#asks, this.#head);
@@ -173,9 +173,9 @@ class QueueWorld {
         return { on: "armed", record: step.record, because: step.because, refused: null, now: this.#now };
       }
       case "hold": {
-        if (this.#refuses()) return { on: "held", record: step.record, count: step.count, then: step.then, why: "HTTP 502" };
+        if (this.#refuses()) return { on: "held", record: step.record, count: step.count, followUp: step.followUp, why: "HTTP 502" };
         this.#label = true;
-        return { on: "held", record: step.record, count: step.count, then: step.then, why: null };
+        return { on: "held", record: step.record, count: step.count, followUp: step.followUp, why: null };
       }
     }
   }

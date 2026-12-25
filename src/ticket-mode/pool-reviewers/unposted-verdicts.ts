@@ -8,7 +8,7 @@ import { log } from "../pool/pool-state.ts";
 import { mayRereviewDecision } from "../queue/queue-rereview.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";
-import { heldBy, refusedNotConvincedSince } from "../pool/standoff/pool-standoff.ts";
+import { heldBy, wasRefusedNotConvincedSince } from "../pool/standoff/pool-standoff.ts";
 import { fileWrittenSince, type UnpostedRereview, unpostedRereviewOf } from "./pool-rereview-unposted.ts";
 import { reviewVerdict as verdictOfText } from "../../review/review-verdict.ts";
 import { type ReviewBlock, type ReviewBrief, type ReviewerRef } from "../../plugins/contracts/reviewer.ts";
@@ -69,7 +69,7 @@ export async function isRefusedOverEarlier({ ctx: context, reviewer, url, state 
   if (look === undefined || earlierBlock(state.reviews, state.head) === null) return false;
   if (look.refusedOver !== undefined) return true;
   const ref = { pr: url, head: state.head };
-  return await reviewer.settled(ref) !== "working" && refusedNotConvincedSince(reviewer, ref, look.at);
+  return await reviewer.settled(ref) !== "working" && wasRefusedNotConvincedSince(reviewer, ref, look.at);
 }
 
 /** Whether the head `key` of `url`, in the pool `context`, waits on a person's answer to a verdict the door would not post (HEY-82): posting it again, or starting another reviewer, would only ask the same until the ticket's Decisions change or the session answers the ask (HEY-146). */
