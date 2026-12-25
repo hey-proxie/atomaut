@@ -6,8 +6,10 @@
  * under any server name (`tool-names.ts`).
  */
 import { type FollowedLine, followedWords } from "../ticket-mode/followed-pulls/words.ts";
-import { actionTool, type ActionDeps } from "./action-tools.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalFlag, optionalText } from "./args.ts";
+import { actionTool } from "./action-tools.ts";
+import type { ActionDependencies } from "./action-tools.types.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalFlag, optionalText } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
 import { CONCISE_BYTES, fitLines, oneLine } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
 import { PULL_SCHEMA, REVIEW_CALL_MS } from "./pull-tools.ts";
@@ -19,7 +21,7 @@ const WRITES_HOST = { readOnlyHint: false, destructiveHint: false, openWorldHint
  * The follow_pr tool.
  * @param deps the board it follows through
  */
-export function followTools(deps: ActionDeps): Tool[] {
+export function followTools(deps: ActionDependencies): Tool[] {
   return [
     actionTool({ name: "follow_pr", title: "Follow a pull request through review", annotations: WRITES_HOST,
       inputSchema: objectSchema({ pull: { ...PULL_SCHEMA, description: `${PULL_SCHEMA.description}; left out, the answer lists what is followed` },
@@ -36,7 +38,7 @@ export function followTools(deps: ActionDeps): Tool[] {
  * @param deps the board
  * @param args the call's arguments
  */
-async function followPull(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
+async function followPull(deps: ActionDependencies, args: Args): Promise<ToolAnswer> {
   const pull = optionalText(args, "pull")?.trim();
   const stop = optionalFlag(args, "stop") === true;
   if (pull === undefined && !stop) return listFollowed(deps);
@@ -51,7 +53,7 @@ async function followPull(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
  * The followed pull requests, one line each.
  * @param deps the board
  */
-async function listFollowed(deps: ActionDeps): Promise<ToolAnswer> {
+async function listFollowed(deps: ActionDependencies): Promise<ToolAnswer> {
   const { pulls } = (await deps.board.read("/api/pulls/followed")) as { pulls: readonly FollowedLine[] };
   if (pulls.length === 0) return { text: "no pull request is followed" };
   return { text: fitLines(`${pulls.length} followed:`, pulls.map((pull) => oneLine(followedWords(pull))), { limit: CONCISE_BYTES }) };

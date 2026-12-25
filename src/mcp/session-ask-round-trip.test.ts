@@ -24,7 +24,7 @@ function session() {
   const client = fakeBoard({
     "GET /api/session-asks": () => sessionAsksRoute(board, { method: "GET", path: "/api/session-asks", query: new URLSearchParams() })!,
     [`POST /api/session-asks/${KEY}/answer`]: (body) => sessionAnswerRoute(board, { method: "POST", path: `/api/session-asks/${KEY}/answer`, body })!,
-    "GET /api/queue": queueOf([]), "GET /api/health": healthOf(), "GET /api/board-signals": { at: NOW, signals: [] }, "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
+    "GET /api/queue": queueOf([]), "GET /api/health": healthOf({}), "GET /api/board-signals": { at: NOW, signals: [] }, "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
   });
   const tools = [...readTools({ board: client, now: () => NOW }), ...actionTools({ board: client })];
   const call = async (name: string, args: Record<string, unknown>) => tools.find((tool) => tool.name === name)!.call(args);

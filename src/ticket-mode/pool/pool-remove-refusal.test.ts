@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
-import type { QueueRead } from "../../mcp/board-reads.ts";
+import type { QueueRead } from "../../mcp/board-reads.types.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { herdrName } from "./pool.ts";
 import { answerFixture } from "./pool-answer-fixture.ts";

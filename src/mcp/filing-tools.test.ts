@@ -6,7 +6,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
-import { fakeBoard, type Routes } from "./fake-board.test.support.ts";
+import { fakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
 import { filingTools } from "./filing-tools.ts";
 
 const NOW = Date.UTC(2026, 11, 17, 9);

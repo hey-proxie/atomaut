@@ -8,15 +8,18 @@
  */
 import { foundByWords, moreLikeIt, whyWords } from "../ticket-mode/board-filing/held-words.ts";
 import type { FilingActionView, FilingGroupView, FilingState } from "../ticket-mode/board-filing/route.ts";
-import { actionTool, type ActionDeps, CHANGES } from "./action-tools.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, objectSchema, optionalText, textArg, wantsDetail } from "./args.ts";
-import { agoWords, CONCISE_BYTES, detailText, fitLines, oneLine, type TrimmableList } from "./cap.ts";
+import { actionTool, CHANGES } from "./action-tools.ts";
+import type { ActionDependencies } from "./action-tools.types.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, objectSchema, optionalText, textArgument, isDetailWanted } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
+import { agoWords, CONCISE_BYTES, detailText, fitLines, oneLine } from "./cap.ts";
+import type { TrimmableList } from "./cap.types.ts";
 import { readFilings } from "./board-reads.ts";
 import { readTool } from "./read-tools.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
 
 /** What the tools need: the board, and the clock for how long ago a mark was made. */
-export type FilingDeps = ActionDeps & Readonly<{ now?: () => number }>;
+export type FilingDeps = ActionDependencies & Readonly<{ now?: () => number }>;
 
 const ID_SCHEMA = { type: "string", description: "a held filing's id as `filings` lists it (found:<run>:<64 hex>), or a prefix of it of at least 12 characters that names only one" } as const;
 const DISMISS_ID_SCHEMA = { type: "string", description: `${ID_SCHEMA.description}; or the id of a detector item as its \`needs_attention\` act shows it (<kind>:<target>), or such a prefix of it` } as const;
@@ -84,7 +87,7 @@ function mergeTool(deps: FilingDeps): Tool {
 async function filings(deps: FilingDeps, now: number, args: Args): Promise<ToolAnswer> {
   const state = stateArg(args);
   const view = await readFilings(deps.board, state);
-  if (wantsDetail(args)) return { text: detailText(view, [GROUPS], "filings without detail: true") };
+  if (isDetailWanted(args)) return { text: detailText(view, [GROUPS], "filings without detail: true") };
   const head = view.groups.length === 0 ? `No ${state === "all" ? "" : `${state} `}filings.` : `${view.groups.length} ${state === "all" ? "" : `${state} `}filing group${view.groups.length === 1 ? "" : "s"}:`;
   return { text: fitLines(head, view.groups.map((group) => groupLine(group, now)), { limit: CONCISE_BYTES }) };
 }
@@ -131,7 +134,7 @@ async function release(deps: FilingDeps, args: Args): Promise<ToolAnswer> {
  */
 async function dismiss(deps: FilingDeps, args: Args): Promise<ToolAnswer> {
   const named = namedArg(args);
-  const reason = textArg(args, "reason");
+  const reason = textArgument(args, "reason");
   const unconfirmed = confirmRefusal(args, `dismissing ${namedWords(named)}`);
   if (unconfirmed !== null) return unconfirmed;
   return { text: ((await deps.board.send("/api/filings/dismiss", { ...named, reason })) as FilingActionView).sentence };
@@ -146,7 +149,7 @@ type Named = Readonly<{ id: string }> | Readonly<{ ids: readonly string[] }>;
  */
 function namedArg(args: Args): Named {
   const { id, ids } = args;
-  if (ids === undefined) return { id: textArg(args, "id") };
+  if (ids === undefined) return { id: textArgument(args, "id") };
   if (id !== undefined) throw new Error("name either id or ids, not both");
   if (!isIdList(ids)) throw new Error("ids must be a list of 1 to 50 held filings' ids");
   return ids.length === 1 ? { id: ids[0] } : { ids };
@@ -173,7 +176,7 @@ const namedWords = (named: Named): string => ("id" in named ? `the held filing $
  */
 async function merge(deps: FilingDeps, args: Args): Promise<ToolAnswer> {
   const ids = idsArg(args);
-  const into = textArg(args, "into");
+  const into = textArgument(args, "into");
   return { text: ((await deps.board.send("/api/filings/merge", { ids, into })) as FilingActionView).sentence };
 }
 

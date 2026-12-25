@@ -13,8 +13,9 @@
  */
 import { REPO_FILE_MAX_BYTES, type RepoPathEntry, type RepoPathRead } from "../plugins/contracts/code-host-repo-path.ts";
 import { actionTool } from "./action-tools.ts";
-import { type Args, DETAIL_SCHEMA, objectSchema, optionalText, textArg, wantsDetail } from "./args.ts";
-import type { BoardClient } from "./board-client.ts";
+import { DETAIL_SCHEMA, objectSchema, optionalText, textArgument, isDetailWanted } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
+import type { BoardClient } from "./board-client.types.ts";
 import { CONCISE_BYTES, DETAIL_BYTES, detailText, fitLines } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
 
@@ -63,9 +64,9 @@ export function repoFileTools(deps: RepoFileToolDeps): Tool[] {
 async function readRepoFile(deps: RepoFileToolDeps, args: Args): Promise<ToolAnswer> {
   const range = rangeOf(optionalText(args, "lines"));
   const ref = optionalText(args, "ref")?.trim() ?? "";
-  const query = new URLSearchParams({ repo: textArg(args, "repo").trim(), path: pathArg(args), ...(ref === "" ? {} : { ref }) });
+  const query = new URLSearchParams({ repo: textArgument(args, "repo").trim(), path: pathArg(args), ...(ref === "" ? {} : { ref }) });
   const read = (await deps.board.read(`/api/repo-file?${query.toString()}`)) as RepoPathRead;
-  return answerOf(read, { range, detail: wantsDetail(args) });
+  return answerOf(read, { range, detail: isDetailWanted(args) });
 }
 
 /** The `path` of `args`, trimmed, "" for the root. THROWS when it is not a string. */

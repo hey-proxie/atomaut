@@ -7,7 +7,7 @@ import { testEach } from "../lib/test-each.ts";
 import type { HostRead } from "../ticket-mode/board-routes/host-route.ts";
 import type { ShortRunTurn } from "../ticket-mode/short-run-turn/turn.ts";
 import { healthOf, MINUTE, NOW, queueOf } from "./board-cases.test.support.ts";
-import type { QueueRead } from "./board-reads.ts";
+import type { QueueRead } from "./board-reads.types.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import { readTools } from "./read-tools.ts";
 

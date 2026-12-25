@@ -10,7 +10,8 @@ import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { boardClientOf, CALL_MS } from "./board-client.ts";
 import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
-import { type Call, fakeBoard, type Routes, serveFakeBoard } from "./fake-board.test.support.ts";
+import { fakeBoard, serveFakeBoard } from "./fake-board.test.support.ts";
+import type { Call, Routes } from "./fake-board.test.support.types.ts";
 import { pullTools, REVIEW_CALL_MS } from "./pull-tools.ts";
 import { boardTools } from "./server.ts";
 

@@ -6,7 +6,8 @@ import { testEach } from "../lib/test-each.ts";
 import type { ServiceState } from "../install/service.ts";
 import { liveRunsOf } from "../ticket-mode/queue/live-runs.ts";
 import type { Entry, PublishRun, Queue, WriterRun } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
-import { fakeBoard, type Routes } from "./fake-board.test.support.ts";
+import { fakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
 import { HEALTH_EVERY_MS, HEALTH_WAIT_MS, restartTools, type ServiceControl } from "./restart-tool.ts";
 
 const entry = (key: string, phase: string, batch?: string): Entry => ({ ticket: { key }, phase, ...(batch === undefined ? {} : { batch }) } as unknown as Entry);

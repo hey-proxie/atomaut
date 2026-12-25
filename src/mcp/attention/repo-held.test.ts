@@ -35,7 +35,7 @@ test("a transfer hold is also listed, with the way to repoint the clone; a hold 
 
 test("no holds, no items; attentionItems lists the item among the rest", () => {
   assert.deepEqual(repoHeldItems(queueOf([])), []);
-  const listed = attentionItems({ asks: [], queue: queueOf([queued("HEY-186", "atomaut")], { repoHolds: PUSH_HOLD }), health: healthOf() }, NOW);
+  const listed = attentionItems({ asks: [], queue: queueOf([queued("HEY-186", "atomaut")], { repoHolds: PUSH_HOLD }), health: healthOf({}) }, NOW);
   assert.deepEqual(listed.filter((item) => item.kind === "repo-held").map((item) => [item.key, item.lane]), [[null, "needs-you"]]);
 });
 

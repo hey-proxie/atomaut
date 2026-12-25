@@ -7,8 +7,10 @@
  */
 import { MAX_PANE_KEYS, MAX_PANE_TEXT, PANE_KEYS } from "../ticket-mode/pane-screen/pane-input-limits.ts";
 import type { PaneTyped } from "../ticket-mode/pane-screen/pool-pane-input.ts";
-import { actionTool, type ActionDeps, DESTROYS } from "./action-tools.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, objectSchema } from "./args.ts";
+import { actionTool, DESTROYS } from "./action-tools.ts";
+import type { ActionDependencies } from "./action-tools.types.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
 import { newestLines } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
 
@@ -20,7 +22,7 @@ const INPUTS = ["text", "keys", "choice"] as const;
  *
  * @param deps the board it types through
  */
-export function paneInputTools(deps: ActionDeps): Tool[] {
+export function paneInputTools(deps: ActionDependencies): Tool[] {
   return [
     actionTool({ name: "pane_input", title: "Type into a pane", annotations: DESTROYS, inputSchema: objectSchema({ key: KEY_SCHEMA,
       text: { type: "string", maxLength: MAX_PANE_TEXT, description: "one line, typed into the agent's prompt and submitted, such as continue or an instruction" },
@@ -39,8 +41,8 @@ export function paneInputTools(deps: ActionDeps): Tool[] {
  * @param deps the board
  * @param args the call's arguments
  */
-async function paneInput(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
-  const key = keyArg(args);
+async function paneInput(deps: ActionDependencies, args: Args): Promise<ToolAnswer> {
+  const key = keyArgument(args);
   const given = INPUTS.filter((name) => args[name] !== undefined);
   if (given.length !== 1) return { text: `refused: give exactly one of ${INPUTS.join(", ")}`, isError: true };
   const unconfirmed = confirmRefusal(args, `typing into ${key}'s pane`);

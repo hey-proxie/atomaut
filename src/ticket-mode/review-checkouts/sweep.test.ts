@@ -60,7 +60,7 @@ test("HEY-262: a checkout that keeps failing is tried again on each sweep, is on
   assert.deepEqual([item.kind, item.key, item.target, item.since], ["unread-pull", null, url, 0]);
   assert.match(item.reason, /^a11ign\/nbl-ui-netbox #1 is not reviewed: its head could not be checked out for 15 min: no review checkout for PR #1 at .+ \(fatal: couldn't find remote ref refs\/pull\/1\/head; and from its branch `gone`: fatal: couldn't find remote ref refs\/heads\/gone\)$/);
   assert.match(item.act, /^no board action: /);
-  const listed = attentionItems({ asks: [], queue: queueOf([]), health: healthOf(), signals: signalsOf(ctx) }, clock.ms);
+  const listed = attentionItems({ asks: [], queue: queueOf([]), health: healthOf({}), signals: signalsOf(ctx) }, clock.ms);
   assert.deepEqual(listed.map(({ kind, lane }) => [kind, lane]), [["unread-pull", "watching"]]);
   assert.equal((await sweptAt(CHECKOUT_REFUSED_MS + MINUTE)).length, 1);
   branch = "feat/review-me";

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
 import { CONCISE_BYTES } from "./cap.ts";
-import { fakeBoard, type Routes } from "./fake-board.test.support.ts";
+import { fakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
 import { paneInputTools } from "./pane-input-tool.ts";
 
 const TYPED = { key: "HEY-2", pane: "w1:p1", sent: "text \"continue\"", screen: "● Carrying on.\n\n> \n" };

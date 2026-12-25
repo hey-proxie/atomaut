@@ -6,8 +6,9 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.ts";
 import { A11_232, A11_256_ASK, healthOf, MINUTE, NOW, queueOf, REAL_CASES } from "../board-cases.test.support.ts";
-import type { BoardClient } from "../board-client.ts";
-import { fakeBoard, type Routes } from "../fake-board.test.support.ts";
+import type { BoardClient } from "../board-client.types.ts";
+import { fakeBoard } from "../fake-board.test.support.ts";
+import type { Routes } from "../fake-board.test.support.types.ts";
 import { checkInTools, PART_MS } from "./check-in-tool.ts";
 
 const GB = 1024 ** 3;
@@ -33,7 +34,7 @@ const ERRORS = { since: SINCE, failedUnits: [], errors: Array.from({ length: 7 }
 
 const ROUTES: Routes = {
   "GET /api/queue": queueOf(REAL_CASES),
-  "GET /api/health": healthOf(),
+  "GET /api/health": healthOf({}),
   "GET /api/session-asks": { at: NOW, asks: [A11_256_ASK] },
   "GET /api/board-signals": { at: NOW, signals: [] },
   "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },

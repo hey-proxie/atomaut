@@ -8,7 +8,8 @@ import { readBoardLog } from "../ticket-mode/board-log/board-log.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { boardClientOf } from "./board-client.ts";
 import { CONCISE_BYTES } from "./cap.ts";
-import { fakeBoard, type Routes, serveFakeBoard } from "./fake-board.test.support.ts";
+import { fakeBoard, serveFakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
 import { logTools } from "./log-tools.ts";
 import { boardTools } from "./server.ts";
 

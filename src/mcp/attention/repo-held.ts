@@ -7,7 +7,7 @@
  */
 import { heldName, holdWords } from "../../ticket-mode/repo-holds/holds.ts";
 import type { AttentionItem } from "../needs-attention.ts";
-import type { QueueRead } from "../board-reads.ts";
+import type { QueueRead } from "../board-reads.types.ts";
 
 /**
  * What a person does about a hold: a `push` hold clears by itself when its ticket is Done or its pull request merges, a `transfer` hold when the origin is right, an `access` hold when the code host says the board can push. PURE.

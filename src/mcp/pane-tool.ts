@@ -2,11 +2,14 @@
 import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import { DEFAULT_PANE_LINES, MAX_PANE_LINES } from "../ticket-mode/pane-screen/pane-lines.ts";
 import type { PaneRead } from "../ticket-mode/pane-screen/pane-route.ts";
-import { type Args, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalPositive, wantsDetail } from "./args.ts";
-import { entryOf, type QueueRead, readPane, readQueue } from "./board-reads.ts";
-import { CONCISE_BYTES, detailText, fitLines, type TrimmableList } from "./cap.ts";
+import { DETAIL_SCHEMA, KEY_SCHEMA, keyArgument, objectSchema, optionalPositive, isDetailWanted } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
+import { entryOf, readPane, readQueue } from "./board-reads.ts";
+import type { QueueRead } from "./board-reads.types.ts";
+import { CONCISE_BYTES, detailText, fitLines } from "./cap.ts";
+import type { TrimmableList } from "./cap.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
-import { type ReadDeps, readTool } from "./read-tools.ts";
+import { type ReadDependencies, readTool } from "./read-tools.ts";
 
 /** The most characters of one pane line the concise answer shows. */
 const LINE_CHARS = 240;
@@ -22,7 +25,7 @@ const placeWords = (read: PaneRead): string =>
  * The pane tool, over `deps`. It types nothing, and a run never reaches it: the hook refuses this server's tools and the route to a run.
  * @param deps the board and the queue the tool reads
  */
-export function paneTools(deps: ReadDeps): Tool[] {
+export function paneTools(deps: ReadDependencies): Tool[] {
   return [
     readTool(deps, { name: "pane", title: "Pane", inputSchema: objectSchema({ key: KEY_SCHEMA,
       lines: { type: "integer", minimum: 1, maximum: MAX_PANE_LINES, description: `how many of the pane's last lines to read; ${DEFAULT_PANE_LINES} when not given` },
@@ -38,12 +41,12 @@ export function paneTools(deps: ReadDeps): Tool[] {
  * @param deps the board and the queue to read
  * @param args the tool arguments: key, lines and detail
  */
-async function pane(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
-  const key = keyArg(args);
+async function pane(deps: ReadDependencies, args: Args): Promise<ToolAnswer> {
+  const key = keyArgument(args);
   const lines = linesArg(args);
   const [read, queue] = await Promise.all([readPane(deps.board, key, lines), readQueue(deps.board)]);
   const status = statusOf(read, queue);
-  if (!wantsDetail(args)) return { text: concisePane(read, status) };
+  if (!isDetailWanted(args)) return { text: concisePane(read, status) };
   const { text, ...rest } = read;
   const textLines: TrimmableList = { path: ["textLines"], drop: "front", get: () => `pane with key: "${key}" and fewer lines` };
   return { text: detailText({ ...rest, status, textLines: text === null ? null : paneLines(text) }, [textLines], `pane with key: "${key}" without detail: true`) };

@@ -1,8 +1,9 @@
 // @ts-check
 import type { PageAddress } from "../ticket-mode/board-routes/page-address-route.ts";
-import { type Args, DETAIL_SCHEMA, objectSchema, wantsDetail } from "./args.ts";
+import { DETAIL_SCHEMA, objectSchema, isDetailWanted } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
 import { actionTool, CHANGES } from "./action-tools.ts";
-import type { BoardClient } from "./board-client.ts";
+import type { BoardClient } from "./board-client.types.ts";
 import { detailText } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
 
@@ -37,7 +38,7 @@ async function pairCode(deps: PairDeps, args: Args): Promise<ToolAnswer> {
   const address = (await deps.board.read("/api/page-address")) as PageAddress;
   if (address.page === null) return { text: `no code was made: ${address.why ?? "the board cannot name its page"}`, isError: true };
   const minted = (await deps.page.send("/api/pair-code", {})) as PairCode;
-  if (!wantsDetail(args)) return { text: concisePairCode(minted, address.page, address.reach) };
+  if (!isDetailWanted(args)) return { text: concisePairCode(minted, address.page, address.reach) };
   const expiresAt = new Date(deps.now() + minted.minutes * MINUTE_MS).toISOString();
   return { text: detailText({ code: minted.code, minutes: minted.minutes, page: address.page, reach: address.reach, expiresAt }) };
 }

@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
 import { A11_232, NOW, PR_2017_RUN, queueOf } from "./board-cases.test.support.ts";
-import { fakeBoard, type Routes } from "./fake-board.test.support.ts";
+import { fakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
 import { readTools } from "./read-tools.ts";
 
 const URL = "https://github.com/a11ign/lab/pull/12";

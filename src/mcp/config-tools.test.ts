@@ -12,7 +12,8 @@ import type { TicketSource } from "../ticket-mode/ticket-source/source.ts";
 import { decisionsOf } from "../ticket-mode/decisions/ticket-decisions.ts";
 import { CONCISE_BYTES } from "./cap.ts";
 import { BOARD_START, configTools } from "./config-tools.ts";
-import { fakeBoard, type Routes } from "./fake-board.test.support.ts";
+import { fakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
 
 const LABEL = "tickets.providers.tracker.ticketLabel";
 const row = (over: Partial<KeyRow> & Pick<KeyRow, "key">): KeyRow =>
@@ -20,13 +21,13 @@ const row = (over: Partial<KeyRow> & Pick<KeyRow, "key">): KeyRow =>
 
 /**
  * `config` over a board whose keys route answers `read` for any path, and the calls it was sent.
- * @param args the arguments given to `config`
+ * @param toolArguments the arguments given to `config`
  * @param read the keys route's answer
  */
-async function readWith(args: Record<string, unknown>, read: KeysRead) {
-  const board = fakeBoard({ [`GET /api/settings/keys${args.path === undefined ? "" : `?path=${encodeURIComponent(String(args.path))}`}`]: read as unknown as Routes[string] });
+async function readWith(toolArguments: Record<string, unknown>, read: KeysRead) {
+  const board = fakeBoard({ [`GET /api/settings/keys${toolArguments.path === undefined ? "" : `?path=${encodeURIComponent(String(toolArguments.path))}`}`]: read as unknown as Routes[string] });
   const [tool] = configTools({ board });
-  return { ...(await tool.call(args)), calls: board.calls };
+  return { ...(await tool.call(toolArguments)), calls: board.calls };
 }
 
 test("answers the masked row: a key path reads as set and masked, as the route answered it, one line per row", async () => {
@@ -52,18 +53,19 @@ test("a path that names nothing says so, with the keys that start alike; detail 
   const { text } = await readWith({ path: "tickets.nope" }, { path: "tickets.nope", near: ["tickets.drafts", "tickets.max"], rows: [] });
   assert.equal(text, "no setting at tickets.nope; keys that start alike: tickets.drafts, tickets.max");
   const read: KeysRead = { path: LABEL, near: [], rows: [row({ key: LABEL })] };
-  assert.deepEqual(JSON.parse((await readWith({ path: LABEL, detail: true }, read)).text), read);
+  const answer = await readWith({ path: LABEL, detail: true }, read);
+  assert.deepEqual(JSON.parse(answer.text), read);
 });
 
 /** `config` over the board's own set route, served as it is over a host file in a folder and the fake tracker holding A11-504. */
 function overSetRoute() {
-  const dir = tmpDir("config-tools-");
-  const hostPath = join(dir, "host.json");
-  writeFileSync(hostPath, `${JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir: join(dir, "state"), tickets: { port: 4747, uiPort: 4748, providers: { tracker: { provider: "linear" } } } }, null, 2)}\n`, { mode: 0o600 });
+  const directory = tmpDir("config-tools-");
+  const hostPath = join(directory, "host.json");
+  writeFileSync(hostPath, `${JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir: join(directory, "state"), tickets: { port: 4747, uiPort: 4748, providers: { tracker: { provider: "linear" } } } }, null, 2)}\n`, { mode: 0o600 });
   chmodSync(hostPath, 0o600);
   const tracker = createFakeTracker([fakeTicket("A11-504", { team: "A11" })]);
-  const deps = { hostPath, exists: existsSync, decision: { source: tracker as TicketSource, now: () => new Date(2026, 11, 5).getTime() }, view: async () => { throw new Error("not read"); } };
-  const board = fakeBoard({ "POST /api/settings/set": async (body) => (await settingsKeyRoute(deps, { method: "POST", path: "/api/settings/set", body, query: new URLSearchParams() }))! });
+  const dependencies = { hostPath, exists: existsSync, decision: { source: tracker as TicketSource, now: () => new Date(2026, 11, 5).getTime() }, view: async () => { throw new Error("not read"); } };
+  const board = fakeBoard({ "POST /api/settings/set": async (body) => (await settingsKeyRoute(dependencies, { method: "POST", path: "/api/settings/set", body, query: new URLSearchParams() }))! });
   const [tool] = configTools({ board });
   return { hostPath, tracker, tool, board };
 }

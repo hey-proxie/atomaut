@@ -5,8 +5,10 @@
  * THE BOARD'S ROUTE DOES THE MOVE (`ticket-mode/repo-holds/move-route.ts`): it files the ticket on the owning board, then comments on it here, records the move in its Decisions, cancels it and takes its run, when it has one, off the board. A refusal is the
  * board's own sentence, unchanged. It is the person's: one of the tools the ticket hook refuses to every run under any server name (`tool-names.ts`).
  */
-import { actionTool, type ActionDeps } from "./action-tools.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, objectSchema, optionalText } from "./args.ts";
+import { actionTool } from "./action-tools.ts";
+import type { ActionDependencies } from "./action-tools.types.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
 
 /** A move cancels a ticket and may remove a run here, and files one on another board, which is outside this one. */
@@ -23,7 +25,7 @@ type Moved = Readonly<{ key: string; filed: Readonly<{ key: string; url: string;
  *
  * @param deps the board it moves through
  */
-export function moveTools(deps: ActionDeps): Tool[] {
+export function moveTools(deps: ActionDependencies): Tool[] {
   return [
     actionTool({ name: "move_ticket", title: "Move a ticket to the board that owns its repository", annotations: MOVES,
       inputSchema: objectSchema({ key: KEY_SCHEMA, repo: { type: "string", description: "the repository the ticket belongs to, as owner/name; when left out, where its run's repository moved, else the one listed repository its title or description names" }, state: { type: "string", description: "the state the ticket is left in here; Canceled when left out" },
@@ -40,8 +42,8 @@ export function moveTools(deps: ActionDeps): Tool[] {
  * @param deps the board
  * @param args the call's arguments
  */
-async function moveTicket(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
-  const key = keyArg(args);
+async function moveTicket(deps: ActionDependencies, args: Args): Promise<ToolAnswer> {
+  const key = keyArgument(args);
   const state = optionalText(args, "state");
   const who = optionalText(args, "who");
   const repo = optionalText(args, "repo");

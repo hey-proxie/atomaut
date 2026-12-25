@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { FillLog } from "../../ticket-mode/instance-health/fill-log.ts";
 import { noStartForMs } from "../../ticket-mode/instance-health/no-start.ts";
 import { HOUR, MINUTE, NOW, healthOf, queueOf } from "../board-cases.test.support.ts";
-import type { HealthRead } from "../board-reads.ts";
+import type { HealthRead } from "../board-reads.types.ts";
 import { attentionItems } from "../needs-attention.ts";
 
 type Runs = Parameters<typeof healthOf>[0];

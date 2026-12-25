@@ -2,8 +2,9 @@
 /** module: `atomaut mcp`'s `start_anyway` (HEY-297): the card's Start anyway, with the person's reason recorded in the ticket's Decisions */
 import type { StartedAnyway } from "../ticket-mode/decisions/start-anyway-route.ts";
 import { actionTool, CHANGES, phaseAfter } from "./action-tools.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, objectSchema, optionalText, textArg, WHO_SCHEMA } from "./args.ts";
-import type { BoardClient } from "./board-client.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText, textArgument, WHO_SCHEMA } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
+import type { BoardClient } from "./board-client.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
 
 /** The tool, over `deps`. */
@@ -16,7 +17,7 @@ export function startAnywayTools(deps: Readonly<{ board: BoardClient }>): Tool[]
 
 /** `start_anyway(key, reason, who?, confirm)`: the `board` records the reason and starts the run, and answers which run it was started past; `args` are the call's. */
 async function startAnyway(board: BoardClient, args: Args): Promise<ToolAnswer> {
-  const key = keyArg(args);
+  const key = keyArgument(args);
   const unconfirmed = confirmRefusal(args, `starting ${key} beside the run that holds its files`);
   if (unconfirmed !== null) return unconfirmed;
   const answer = (await board.send(`/api/queue/${encodeURIComponent(key)}/start-anyway`, startBody(args))) as { startedAnyway: StartedAnyway };
@@ -28,5 +29,5 @@ async function startAnyway(board: BoardClient, args: Args): Promise<ToolAnswer> 
 /** What the call of `args` sends: the reason, and the name the entry is headed with when the call gives one. THROWS when either is not text. */
 function startBody(args: Args): Readonly<{ reason: string; who?: string }> {
   const who = optionalText(args, "who");
-  return { reason: textArg(args, "reason"), ...(who === undefined ? {} : { who }) };
+  return { reason: textArgument(args, "reason"), ...(who === undefined ? {} : { who }) };
 }

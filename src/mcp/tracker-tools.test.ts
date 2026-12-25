@@ -7,7 +7,8 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { boardClientOf } from "./board-client.ts";
-import { type Call, fakeBoard, type Routes, serveFakeBoard } from "./fake-board.test.support.ts";
+import { fakeBoard, serveFakeBoard } from "./fake-board.test.support.ts";
+import type { Call, Routes } from "./fake-board.test.support.types.ts";
 import { boardTools } from "./server.ts";
 import { trackerTools } from "./tracker-tools.ts";
 

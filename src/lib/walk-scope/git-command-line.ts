@@ -2,6 +2,7 @@
  * How a git command line is read for the walk it may do: which options bound nothing away, and which pathspecs bound what a subcommand reads.
  */
 import { resolve } from "node:path";
+import type { GitOption, LeadingGitOptions } from "./git-command-line.types.ts";
 
 /**
  * Options whose value is the NEXT argument, so the value is skipped. Unskipped, `git -c core.quotepath=off ls-files scripts` reads its subcommand as `core.quotepath=off`, which is unknown and so the whole repository: that fails closed, but it fails a declaration that was right.
@@ -51,8 +52,8 @@ export function gitPathspecs(subcommand: string, rest: string[]): string[] | nul
   const operands = operandsBefore(known, before);
   if (operands === null) return null;
   const after = dashes === -1 ? [] : rest.slice(dashes + 1);
-  const pathspecs = subcommand === "ls-files" ? [...operands, ...after] : dashes === -1 ? null : after;
-  return pathspecs && !pathspecs.some((spec) => spec.startsWith(":")) ? pathspecs : null;
+  const pathspecs = subcommand === "ls-files" ? [...operands, ...after] : (dashes === -1 ? null : after);
+  return pathspecs && pathspecs.every((spec) => !spec.startsWith(":")) ? pathspecs : null;
 }
 
 /**
@@ -77,22 +78,33 @@ function operandsBefore(known: typeof BOUNDED_OPTIONS["grep"], before: string[])
  */
 export function gitInvocation(argv: string[], base: string) {
   const { options, end } = leadingGitOptions(argv);
-  const where = options.filter(({ flag }) => flag === "-C").reduce((from, { value }) => resolve(from, value), base);
+  let where = base;
+  for (const option of options) {
+    if (option.flag === "-C") where = resolve(where, option.value);
+  }
   const redirects = options.filter(({ flag }) => flag === "--git-dir" || flag === "--work-tree").map(({ value }) => value);
   return { where, redirects, subcommand: argv[end], rest: argv.slice(end + 1) };
 }
 
-/** One of git's own options, its value, and how many words of the command line the two took. */
-type GitOption = { flag: string; value: string; width: number };
-
-function leadingGitOptions(argv: string[]): { options: GitOption[]; end: number } {
+function leadingGitOptions(argv: string[]): LeadingGitOptions {
   const options: GitOption[] = [];
   let end = 0;
   while (end < argv.length && argv[end].startsWith("-")) {
-    options.push(gitOptionAt(argv, end));
-    end += options[options.length - 1].width;
+    end = takeOption(options, argv, end);
   }
   return { options, end };
+}
+
+/**
+ * Adds the git option at `at` to `options`, and gives the index after it.
+ * @param options the options taken so far
+ * @param argv the command line
+ * @param at the index of the option
+ */
+function takeOption(options: GitOption[], argv: string[], at: number): number {
+  const option = gitOptionAt(argv, at);
+  options.push(option);
+  return at + option.width;
 }
 
 function gitOptionAt(argv: string[], at: number): GitOption {

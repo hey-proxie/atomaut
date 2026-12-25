@@ -1,11 +1,13 @@
 // @ts-check
 import { isLogKind, LOG_KINDS, type LogKind } from "../ticket-mode/board-log/board-log-kinds.ts";
 import type { BoardLogLine, BoardLogRead } from "../ticket-mode/board-log/board-log.ts";
-import { type Args, DETAIL_SCHEMA, objectSchema, optionalText, timeArg, timeSchema, wantsDetail } from "./args.ts";
+import { DETAIL_SCHEMA, objectSchema, optionalText, timeArgument, timeSchema, isDetailWanted } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
 import { readBoardLog } from "./board-reads.ts";
-import { CONCISE_BYTES, detailText, fitLines, oneLine, type TrimmableList } from "./cap.ts";
+import { CONCISE_BYTES, detailText, fitLines, oneLine } from "./cap.ts";
+import type { TrimmableList } from "./cap.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
-import { type ReadDeps, readTool } from "./read-tools.ts";
+import { type ReadDependencies, readTool } from "./read-tools.ts";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -35,7 +37,7 @@ const LOG_LINES: TrimmableList = { path: ["lines"], drop: "front", get: () => "b
  * The log tool, over `deps`. It reads the board's own journal, so this server reads nothing of the host. It is read only, and a run never reaches it: the hook refuses this server's tools and the route.
  * @param deps the board and clock the tool reads with
  */
-export function logTools(deps: ReadDeps): Tool[] {
+export function logTools(deps: ReadDependencies): Tool[] {
   return [
     readTool(deps, { name: "board_log", title: "Board log", inputSchema: objectSchema({ since: timeSchema("only lines after this; 1h when not given, and at most 7 days back"),
       kind: { type: "string", enum: [...LOG_KINDS], description: "only lines of this kind: fill (why the board starts nothing), watchdog, reviewer, start (a run started), error or operator (what the operator run routed, did and refused, A11-555, and what a person typed into a run's pane, HEY-5); every line when not given" },
@@ -50,12 +52,12 @@ export function logTools(deps: ReadDeps): Tool[] {
  * @param deps the board and clock the read uses
  * @param args the arguments the caller sent
  */
-async function boardLog(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
+async function boardLog(deps: ReadDependencies, args: Args): Promise<ToolAnswer> {
   const now = deps.now();
-  const since = timeArg(args, "since", now) ?? now - HOUR_MS;
+  const since = timeArgument(args, "since", now) ?? now - HOUR_MS;
   const kind = kindArg(args);
   const read = await readBoardLog(deps.board, since, kind);
-  if (wantsDetail(args)) return { text: detailText({ since: new Date(since).toISOString(), kind: kind ?? null, ...read }, [LOG_LINES], "board_log without detail: true") };
+  if (isDetailWanted(args)) return { text: detailText({ since: new Date(since).toISOString(), kind: kind ?? null, ...read }, [LOG_LINES], "board_log without detail: true") };
   return { text: conciseLog(read, kind, { since, now }) };
 }
 

@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { A11_231, healthOf, HOUR, MINUTE, NOW, queueOf } from "../../mcp/board-cases.test.support.ts";
-import { type Routes, fakeBoard } from "../../mcp/fake-board.test.support.ts";
+import { fakeBoard } from "../../mcp/fake-board.test.support.ts";
+import type { Routes } from "../../mcp/fake-board.test.support.types.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { DEFAULT_OPERATOR, type OperatorSettings } from "../settings/settings.ts";
@@ -302,7 +303,7 @@ test("every line the operator writes starts with operator: and is of the operato
 test("the run is recorded before the model is asked, so a board that stops meanwhile still counts the run", async () => {
   const stateDir = boardDir();
   const seen: string[] = [];
-  const board = fakeBoard({ "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/queue": queueOf([CRASHED]), "GET /api/health": healthOf(), "GET /api/board-signals": { signals: [] } });
+  const board = fakeBoard({ "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/queue": queueOf([CRASHED]), "GET /api/health": healthOf({}), "GET /api/board-signals": { signals: [] } });
   await operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir, board, now: () => NOW, log: () => {},
     ask: async () => { seen.push(runsOf(stateDir)[0].state); return { status: 0, stdout: "", stderr: "" }; } })();
   assert.deepEqual(seen, ["asking"]);
@@ -317,7 +318,7 @@ test("a ledger that cannot be read stops the operator rather than being read as 
 test("with no board.db a turn starts no session and creates no file", async () => {
   const stateDir = mkdtempSync(join(tmpdir(), "operator-"));
   dirs.push(stateDir);
-  const board = fakeBoard({ "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/queue": queueOf([CRASHED]), "GET /api/health": healthOf(), "GET /api/board-signals": { signals: [] } });
+  const board = fakeBoard({ "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/queue": queueOf([CRASHED]), "GET /api/health": healthOf({}), "GET /api/board-signals": { signals: [] } });
   const asked: string[] = [];
   await operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir, board, now: () => NOW, log: () => {}, ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: "", stderr: "" }; } })();
   assert.deepEqual([asked, board.calls, readdirSync(stateDir), existsSync(ledgerPath(stateDir))], [[], [], [], false]);
@@ -325,7 +326,7 @@ test("with no board.db a turn starts no session and creates no file", async () =
 
 test("the sweep does not start over itself while a session is under way", async () => {
   const stateDir = boardDir();
-  const board = fakeBoard({ "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/queue": queueOf([CRASHED]), "GET /api/health": healthOf(), "GET /api/board-signals": { signals: [] } });
+  const board = fakeBoard({ "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/queue": queueOf([CRASHED]), "GET /api/health": healthOf({}), "GET /api/board-signals": { signals: [] } });
   let asks = 0;
   let release: () => void = () => {};
   const held = new Promise<void>((done) => { release = done; });
@@ -343,7 +344,7 @@ function setup({ entries = [], asks = [], answer = { actions: [] }, raw, cfg = {
   const stateDir = boardDir();
   for (const each of ledger?.runs ?? []) recordRun({ stateDir, log: () => {} }, each);
   const routes: Routes = {
-    "GET /api/session-asks": { at: now, asks }, "GET /api/queue": queueOf(entries), "GET /api/health": healthOf(), "GET /api/board-signals": { signals: [] },
+    "GET /api/session-asks": { at: now, asks }, "GET /api/queue": queueOf(entries), "GET /api/health": healthOf({}), "GET /api/board-signals": { signals: [] },
     "GET /api/config": { choice: { model: "sonnet", effort: "medium" } },
     "POST /api/queue/A11-1/respond": queueOf(entries), "POST /api/queue/A11-2/retry": queueOf(entries), "POST /api/queue/A11-3/retry": queueOf(entries),
     "POST /api/pulls/rerun": { url: RED_URL, head: "bb", checks: ["suite (3)"] },

@@ -6,7 +6,8 @@ import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import type { PageAddress } from "../ticket-mode/board-routes/page-address-route.ts";
 import { boardClientOf, PAGE_SERVICE } from "./board-client.ts";
 import { CONCISE_BYTES } from "./cap.ts";
-import { fakeBoard, type Routes, serveFakeBoard } from "./fake-board.test.support.ts";
+import { fakeBoard, serveFakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
 import { pairTools } from "./pair-tool.ts";
 import { boardTools } from "./server.ts";
 

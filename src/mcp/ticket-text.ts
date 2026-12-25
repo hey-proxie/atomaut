@@ -10,9 +10,10 @@
  */
 import type { TextComments, TicketTextRead } from "../ticket-mode/board-routes/tracker-read-route.ts";
 import { type Line, linesOf, sectionEnd } from "../ticket-mode/decisions/ticket-decisions.ts";
-import type { BoardClient } from "./board-client.ts";
-import type { EntryRead } from "./board-reads.ts";
-import { agoWords, capText, CONCISE_BYTES, detailText, oneLine, type TrimmableList } from "./cap.ts";
+import type { BoardClient } from "./board-client.types.ts";
+import type { EntryRead } from "./board-reads.types.ts";
+import { agoWords, capText, CONCISE_BYTES, detailText, oneLine } from "./cap.ts";
+import type { TrimmableList } from "./cap.types.ts";
 
 /** A description split into its Decisions sections, in the order it holds them (newest last), and the rest of it. */
 export type DescriptionParts = Readonly<{ decisions: readonly string[]; rest: string }>;

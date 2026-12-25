@@ -68,7 +68,7 @@ function childEnv(host: string, ticket?: string): NodeJS.ProcessEnv {
 
 test("atomaut mcp starts, lists its tools, and answers board_status and needs_attention from the board, sending the key", async () => {
   const routes = { "GET /api/queue": queueOf(REAL_CASES), "GET /api/config": { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0" },
-    "GET /api/health": healthOf(), "GET /api/session-asks": { at: NOW, asks: [A11_256_ASK] }, "GET /api/board-signals": { at: NOW, signals: [] },
+    "GET /api/health": healthOf({}), "GET /api/session-asks": { at: NOW, asks: [A11_256_ASK] }, "GET /api/board-signals": { at: NOW, signals: [] },
     "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] } };
   const stateDir = tmpDir("mcp-key-");
   const key = boardKey(boardKeyPath(stateDir));

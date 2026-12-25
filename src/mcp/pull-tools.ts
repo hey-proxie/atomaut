@@ -4,10 +4,12 @@ import type { PullRecord, PullRecordCheck, PullRecordReview } from "../plugins/c
 import { missList } from "../ticket-mode/paperwork/list.ts";
 import type { RecordHold } from "../ticket-mode/pull-routes/pull-route.ts";
 import { actionTool } from "./action-tools.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalText, textArg, wantsDetail } from "./args.ts";
-import type { BoardClient } from "./board-client.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalText, textArgument, isDetailWanted } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
+import type { BoardClient } from "./board-client.types.ts";
 import { isPending, isRed } from "./check-state.ts";
-import { clockOf, CONCISE_BYTES, detailText, fitLines, oneLine, type TrimmableList } from "./cap.ts";
+import { clockOf, CONCISE_BYTES, detailText, fitLines, oneLine } from "./cap.ts";
+import type { TrimmableList } from "./cap.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
 
 /** What the pull request tools need: the board. */
@@ -86,8 +88,8 @@ function closePullTool(deps: PullToolDeps): Tool {
  * @param args the call's arguments
  */
 async function closePull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
-  const pull = textArg(args, "pull").trim();
-  const key = keyArg(args);
+  const pull = textArgument(args, "pull").trim();
+  const key = keyArgument(args);
   const successor = optionalText(args, "successor");
   const who = optionalText(args, "who");
   const unconfirmed = confirmRefusal(args, `closing ${oneLine(pull, 80)}`);
@@ -104,7 +106,7 @@ async function closePull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
  * @param args the call's arguments
  */
 async function startReview(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
-  const pull = textArg(args, "pull").trim();
+  const pull = textArgument(args, "pull").trim();
   const restart = optionalFlag(args, "restart") === true;
   const unconfirmed = confirmRefusal(args, `${restart ? "restarting the reviewer of" : "starting a review of"} ${oneLine(pull, 80)}`);
   if (unconfirmed !== null) return unconfirmed;
@@ -118,10 +120,10 @@ async function startReview(deps: PullToolDeps, args: Args): Promise<ToolAnswer> 
  * @param args the call's arguments
  */
 async function readPull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
-  const pull = textArg(args, "pull").trim();
+  const pull = textArgument(args, "pull").trim();
   const failures = optionalFlag(args, "failures") === true;
-  const record = await readRecord(deps.board, pull, failures ? (wantsDetail(args) ? "all" : "1") : null);
-  if (wantsDetail(args)) return { text: detailText(record, RECORD_LISTS, "pr without detail: true") };
+  const record = await readRecord(deps.board, pull, failures ? (isDetailWanted(args) ? "all" : "1") : null);
+  if (isDetailWanted(args)) return { text: detailText(record, RECORD_LISTS, "pr without detail: true") };
   return { text: failures ? [conciseRecord(record), ...failureLines(record)].join("\n") : conciseRecord(record) };
 }
 

@@ -3,10 +3,12 @@
  * `atomaut mcp`'s `check_in`: what a person's session reads at each check-in, in one call: the lanes, what changed, the runs under way, the queued runs that cannot start, the host and the errors.
  * @module
  */
-import { type Args, DETAIL_SCHEMA, objectSchema, timeArg, wantsDetail } from "../args.ts";
-import { detailText, type TrimmableList } from "../cap.ts";
+import { DETAIL_SCHEMA, objectSchema, timeArgument, isDetailWanted } from "../tool-arguments.ts";
+import type { Args } from "../tool-arguments.types.ts";
+import { detailText } from "../cap.ts";
+import type { TrimmableList } from "../cap.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.ts";
-import { type ReadDeps, readTool } from "../read-tools.ts";
+import { type ReadDependencies, readTool } from "../read-tools.ts";
 import { type CheckInReads, PART_MS, readCheckIn } from "./check-in-reads.ts";
 import { type CheckIn, checkInOf } from "./check-in-record.ts";
 import { checkInText } from "./check-in-text.ts";
@@ -29,7 +31,7 @@ const LISTS: readonly TrimmableList[] = [
  * The check-in tool, over `deps`.
  * @param deps the board and clock the tool reads with
  */
-export function checkInTools(deps: ReadDeps): Tool[] {
+export function checkInTools(deps: ReadDependencies): Tool[] {
   return [readTool(deps, { name: "check_in", title: "Check in", inputSchema: objectSchema({ since: SINCE_SCHEMA, detail: DETAIL_SCHEMA }),
     description: "The first call of a check-in on the board: one read in place of needs_attention, board_status, board_log, errors and budget. How many items need a person, are watched, are unhealthy or are held filings, each item that needs a person in full; "
       + "what changed since `since` (runs started and finished, pull requests merged, runs handed to a person); the reviews that sent a pull request back since then, by kind (code or paperwork), and the heads held back for missing paperwork before a review; each pull request held for paperwork now, with how much is missing and since when; the runs under way and what each waits for; the queued runs that cannot start, and why, with each command's ask for cores that has waited 10 minutes and cannot start while the runs now live are live; the host's load, pressure, free memory and version; and the errors that repeat. "
@@ -41,12 +43,12 @@ export function checkInTools(deps: ReadDeps): Tool[] {
  * @param deps the board and clock the read uses
  * @param args the arguments the caller sent
  */
-async function checkIn(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
+async function checkIn(deps: ReadDependencies, args: Args): Promise<ToolAnswer> {
   const since = sinceArg(args, deps.now());
   const reads = await readCheckIn(deps.board, since);
   const now = deps.now();
   const record = checkInOf(reads, since, now);
-  return { text: wantsDetail(args) ? detailText(detailRecord(record, reads), LISTS, "needs_attention, board_status, board_log and errors") : checkInText({ record, reads, now }) };
+  return { text: isDetailWanted(args) ? detailText(detailRecord(record, reads), LISTS, "needs_attention, board_status, board_log and errors") : checkInText({ record, reads, now }) };
 }
 
 /**
@@ -59,7 +61,7 @@ function sinceArg(args: Args, now: number): number {
   const minutes = typeof since === "number" || /^\s*-?\d+\s*$/.test(String(since)) ? Number(since) : null;
   if (minutes !== null) return minutesBack(minutes, now);
   if (typeof since !== "string") throw new Error(SINCE_REFUSAL);
-  return timeArg(args, "since", now) ?? minutesBack(DEFAULT_MINUTES, now);
+  return timeArgument(args, "since", now) ?? minutesBack(DEFAULT_MINUTES, now);
 }
 
 /** `minutes` before `now`. THROWS when `minutes` is not above zero. PURE. */

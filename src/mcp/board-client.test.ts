@@ -8,32 +8,28 @@ import { BoardPending } from "./board-pending.ts";
 import { ANSWER_WITHIN_MS, boardClientOf, BoardRefusal, BoardUnreachable, CALL_MS, PAGE_SERVICE } from "./board-client.ts";
 import { capText, fitLines } from "./cap.ts";
 import { serveFakeBoard } from "./fake-board.test.support.ts";
+import type { AbortableInit, SlowServer } from "./board-client.types.ts";
 import { answerOrRefusal } from "./protocol.ts";
 
 const KEY = "a".repeat(48);
 
+/** A fake fetch answer for a write that gives its `body` with `status`. */
+const answered = (status: number, body: object) => boardClientOf(1, KEY, { request: (async () => Response.json(body, { status })) as unknown as typeof fetch });
+
 test("the client sends the key and a JSON body, and answers the route's JSON", async () => {
-  const board = await serveFakeBoard({ "GET /api/queue": { entries: [] }, "POST /api/paused": (body) => [200, { paused: body.paused }] }, KEY);
-  try {
-    await assertKeyedCallsAnswered(board);
-  } finally {
-    await board.close();
-  }
+  await using board = await serveFakeBoard({ "GET /api/queue": { entries: [] }, "POST /api/paused": (body) => [200, { paused: body.paused }] }, KEY);
+  await assertKeyedCallsAnswered(board);
 });
 
 test("a refusal carries the board's own sentence and status; a wrong key is the board's refusal too", async () => {
-  const board = await serveFakeBoard({ "POST /api/queue/A11-1/retry": () => [409, { error: "A11-1 cannot be retried: it is running" }] }, KEY);
-  try {
-    await assert.rejects(boardClientOf(board.port, KEY).send("/api/queue/A11-1/retry", {}), (error: unknown) =>
-      error instanceof BoardRefusal && error.status === 409 && error.message === "A11-1 cannot be retried: it is running");
-    await assert.rejects(boardClientOf(board.port, "b".repeat(48)).read("/api/queue"), /^Error: this server answers only to its key$/);
-  } finally {
-    await board.close();
-  }
+  await using board = await serveFakeBoard({ "POST /api/queue/A11-1/retry": () => [409, { error: "A11-1 cannot be retried: it is running" }] }, KEY);
+  await assert.rejects(boardClientOf(board.port, KEY).send("/api/queue/A11-1/retry", {}), (error: unknown) =>
+    error instanceof BoardRefusal && error.status === 409 && error.message === "A11-1 cannot be retried: it is running");
+  await assert.rejects(boardClientOf(board.port, "b".repeat(48)).read("/api/queue"), /^Error: this server answers only to its key$/);
 });
 
 test("HEY-5: a write is given up after the time it names, as a read is", async () => {
-  const silent = ((_url: string, init: Readonly<{ signal: AbortSignal }>) => new Promise<never>((_done, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)))) as unknown as typeof fetch;
+  const silent = ((_url: string, init: AbortableInit) => new Promise<never>((_done, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)))) as unknown as typeof fetch;
   const alive = setTimeout(() => {}, CALL_MS);
   const asked = performance.now();
   try {
@@ -74,6 +70,12 @@ async function assertKeyedCallsAnswered(board: Awaited<ReturnType<typeof serveFa
   assert.deepEqual(board.calls.map(({ method, path, body }) => ({ method, path, body })), [{ method: "GET", path: "/api/queue", body: {} }, { method: "POST", path: "/api/paused", body: { paused: true } }]);
 }
 
+/** The answer of a write that the board answers with `status` and `body`, through the tool's sentence. */
+const tool = (status: number, body: object) => answerOrRefusal(async () => {
+  await answered(status, body).send("/api/queue", {});
+  return { text: "queued HEY-1" };
+});
+
 /** A port nothing listens on. */
 async function closedPort(): Promise<number> {
   const { port, server } = await slowServer([]);
@@ -81,24 +83,31 @@ async function closedPort(): Promise<number> {
   return port;
 }
 
-/** A server on a free port that answers the paths `answered` names, and nothing to any other. */
-async function slowServer(answered: readonly string[]): Promise<Readonly<{ port: number; server: Server }>> {
+/** A server on a free port that answers the paths `answers` names, and nothing to any other. */
+async function slowServer(answers: readonly string[]): Promise<SlowServer> {
   const server = createServer((request, response) => {
-    if (answered.includes(String(request.url))) response.end("{}");
+    if (answers.includes(String(request.url))) response.end("{}");
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   return { port: (server.address() as AddressInfo).port, server };
 }
 
 /** The sentence `call` fails with. */
-const failureOf = (call: Promise<unknown>): Promise<string> => call.then(() => "answered", (error: Error) => error.message);
-
 /** What a `running` board and a `silent` port, each given 50 ms, are said to be. */
 async function assertSlowAndSilentTold(running: number, silent: number): Promise<void> {
   assert.match(await failureOf(boardClientOf(silent, KEY).send("/api/queue", {}, { timeoutMs: 50 })), /is not answering \(.+\): is atomaut ticket:serve running\?$/);
   assert.equal(await failureOf(boardClientOf(running, KEY).send("/api/queue", {}, { timeoutMs: 50 })),
     "the board is running but did not finish this in 0.05 s. It may still finish it: read the ticket before you send it again.");
   assert.equal(await failureOf(boardClientOf(running, KEY).read("/api/queue", { timeoutMs: 50 })), "the board is running but did not finish this in 0.05 s. Try again.");
+}
+
+async function failureOf(call: Promise<unknown>): Promise<string> {
+  try {
+    await call;
+    return "answered";
+  } catch (error) {
+    return (error as Error).message;
+  }
 }
 
 /** Close `server` and the calls it never answered. */
@@ -137,11 +146,7 @@ test("HEY-272: a write asks to be answered in time, and a 202 is the board's sen
 test("HEY-272: a finished repeat says when the write was accepted and finished, after the tool's sentence or the refusal", async () => {
   const at = new Date(2026, 11, 22, 14, 10).getTime();
   const accepted = { at, finishedAt: at + 120_000 };
-  const answered = (status: number, body: object) => boardClientOf(1, KEY, { request: (async () => Response.json(body, { status })) as unknown as typeof fetch });
-  const tool = (status: number, body: object) => answerOrRefusal(async () => {
-    await answered(status, body).send("/api/queue", {});
-    return { text: "queued HEY-1" };
-  });
-  assert.equal((await tool(200, { accepted })).text, "queued HEY-1 (accepted at 14:10, finished at 14:12)");
+  const queued = await tool(200, { accepted });
+  assert.equal(queued.text, "queued HEY-1 (accepted at 14:10, finished at 14:12)");
   assert.deepEqual(await tool(502, { error: "no such state", accepted }), { text: "no such state (accepted at 14:10, finished at 14:12)", isError: true });
 });

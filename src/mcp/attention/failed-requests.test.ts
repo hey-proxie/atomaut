@@ -21,7 +21,7 @@ const RETRY = run("w1-retry", { retryOf: { id: "w1", failure: "CreateIssue was r
 const listed = (...writers: WriterRun[]) => failedRequestItems({ writers });
 
 test("HEY-285: a request that failed, and whose retry failed, is one needs-you item with its failure and its text", () => {
-  const items = attentionItems({ asks: [], queue: queueOf([], { writers: [run("w1"), RETRY] }), health: healthOf() }, NOW).filter((item) => item.kind === "request-failed");
+  const items = attentionItems({ asks: [], queue: queueOf([], { writers: [run("w1"), RETRY] }), health: healthOf({}) }, NOW).filter((item) => item.kind === "request-failed");
   assert.equal(items.length, 1);
   const [{ key, lane, target, since, reason, act }] = items;
   assert.deepEqual([key, lane, target, since], [null, "needs-you", "w1-retry", NOW - 500]);

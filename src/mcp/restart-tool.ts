@@ -1,9 +1,12 @@
 // @ts-check
 import { defaultServiceDeps, restartService, type ServiceName, type ServiceState, serviceState } from "../install/service.ts";
 import { actionTool } from "./action-tools.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, objectSchema } from "./args.ts";
-import { type BoardClient, failureText } from "./board-client.ts";
-import { type QueueRead, readHealth, readQueue } from "./board-reads.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, objectSchema } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
+import { failureText } from "./board-client.ts";
+import type { BoardClient } from "./board-client.types.ts";
+import { readHealth, readQueue } from "./board-reads.ts";
+import type { QueueRead } from "./board-reads.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
 
 /** The board's services as this tool restarts them: `instance` and `ui`. */

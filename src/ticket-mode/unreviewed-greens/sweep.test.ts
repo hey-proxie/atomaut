@@ -59,7 +59,7 @@ testEach("HEY-329: a green head and a cut list are each listed after 30 minutes 
   assert.deepEqual(await sweptAt(GREEN_AT + UNREVIEWED_MS - MINUTE), []);
   const signals = await sweptAt(GREEN_AT + UNREVIEWED_MS);
   assert.deepEqual(signals, [{ kind: "unread-pull", key: "NBF-1", target: url, since: GREEN_AT, reason: `a11ign/nbl-ui-netbox #1 has had no reviewer at aaaaaaaa for 30 min: ${why}`, act: `call review(pull: "${url}", confirm: true), which reads the checks afresh${act}` }]);
-  const listed = attentionItems({ asks: [], queue: queueOf([]), health: healthOf(), signals }, GREEN_AT + UNREVIEWED_MS);
+  const listed = attentionItems({ asks: [], queue: queueOf([]), health: healthOf({}), signals }, GREEN_AT + UNREVIEWED_MS);
   assert.deepEqual(listed.map(({ kind, lane }) => [kind, lane]), [["unread-pull", "watching"]]);
 });
 

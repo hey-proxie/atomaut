@@ -14,7 +14,7 @@
  * guards, so the operator opens no second path into either.
  */
 import { actionTools } from "../../mcp/action-tools.ts";
-import type { BoardClient } from "../../mcp/board-client.ts";
+import type { BoardClient } from "../../mcp/board-client.types.ts";
 import type { Tool, ToolAnswer } from "../../mcp/protocol.ts";
 import { pullRerunTools } from "../../mcp/pull-rerun-tools.ts";
 import { trackerTools } from "../../mcp/tracker-tools.ts";

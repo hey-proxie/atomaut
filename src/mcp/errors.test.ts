@@ -8,13 +8,17 @@ import { createServer } from "node:http";
 import { CODE_KIND, errorsText, readErrors } from "../ticket-mode/failure-alerts/errors.ts";
 import { errorsRoute } from "../ticket-mode/board-routes/errors-route.ts";
 import { journalReader, type OwnJournal } from "../monitoring/own-journal/reader.ts";
-import { BoardRefusal, type BoardClient } from "./board-client.ts";
+import { BoardRefusal } from "./board-client.ts";
+import type { BoardClient } from "./board-client.types.ts";
+import type { ClosableServer, ErrorSentence, ErrorsJson, JournalOptions, ListeningAddress } from "./errors.types.ts";
 import { errorsAnswer, failureText } from "./errors-command.ts";
 import { errorTools } from "./errors-tool.ts";
 
 const NOW = Date.parse("2026-12-23T03:00:00Z");
-const servers: { close: () => void }[] = [];
-after(() => servers.forEach((server) => server.close()));
+const servers: ClosableServer[] = [];
+after(() => { for (const server of servers) server.close(); });
+
+const read = (path: string) => readFileSync(new URL(`../../host/monitoring/grafana/${path}`, import.meta.url), "utf8");
 
 const NO_MEMORY = "cannot execute query [event:in(failed, restart)]: not enough memory: the running queries may use up to 48MB together";
 
@@ -34,7 +38,7 @@ async function store({ refusals = 0, refusal = NO_MEMORY } = {}) {
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   servers.push(server);
-  return { queries, url: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+  return { queries, url: `http://127.0.0.1:${(server.address() as ListeningAddress).port}` };
 }
 
 /** The board as the command reaches it: its route, over `monitoringLogs`, or over `journal` where that is null. */
@@ -42,7 +46,7 @@ const boardOver = (monitoringLogs: string | null, journal?: OwnJournal): BoardCl
   read: async (path) => {
     const url = new URL(path, "http://board");
     const [status, body] = (await errorsRoute({ now: () => NOW, monitoringLogs, journal }, { method: "GET", path: url.pathname, query: url.searchParams })) ?? [0, {}];
-    if (status !== 200) throw new BoardRefusal(status, (body as { error: string }).error);
+    if (status !== 200) throw new BoardRefusal(status, (body as ErrorSentence).error);
     return body;
   },
   send: async () => assert.fail("a read only"),
@@ -59,14 +63,15 @@ test("the command lists failed units and repeated errors with counts, filtered t
 
 test("--json answers the record, and the tool answers the same list", async () => {
   const logs = await store();
-  const read = JSON.parse(await errorsAnswer(["--json"], boardOver(logs.url), NOW)) as { errors: { total: number }[] };
-  assert.equal(read.errors[0]?.total, 7);
+  const listed = JSON.parse(await errorsAnswer(["--json"], boardOver(logs.url), NOW)) as ErrorsJson;
+  assert.equal(listed.errors[0]?.total, 7);
   const [tool] = errorTools({ board: boardOver(logs.url), now: () => NOW });
-  assert.match((await tool!.call({})).text, /atomaut-terminal\.service: failed 40/);
+  const answer = await tool!.call({});
+  assert.match(answer.text, /atomaut-terminal\.service: failed 40/);
 });
 
 /** A stand-in for the journal of the host `agents`, which keeps what it was asked, and whose read throws `fails` when given. */
-function journal({ fails }: { fails?: Error } = {}) {
+function journal({ fails }: JournalOptions = {}) {
   const asked: unknown[] = [];
   const own: OwnJournal = {
     host: "agents",
@@ -82,8 +87,15 @@ function journal({ fails }: { fails?: Error } = {}) {
 }
 
 /** What stderr says when the command with `argv` is refused by `board`. */
-const refusedWith = (argv: readonly string[], board: BoardClient) =>
-  errorsAnswer(argv, board, NOW).then(() => assert.fail("answered"), (error: unknown) => failureText(error));
+async function refusedWith(argv: readonly string[], board: BoardClient): Promise<string> {
+  return failureText(await failureOf(errorsAnswer(argv, board, NOW)));
+}
+
+/** The error `call` fails with; the test fails when `call` answers. */
+async function failureOf(call: Promise<unknown>): Promise<unknown> {
+  const [outcome] = await Promise.allSettled([call]);
+  return outcome?.status === "rejected" ? outcome.reason : assert.fail("answered");
+}
 
 test("a board with no store lists its own host's journal, and says so in the first line", async () => {
   const { asked, own } = journal();
@@ -92,7 +104,8 @@ test("a board with no store lists its own host's journal, and says so in the fir
   assert.match(text, /agents atomaut-terminal\.service: failed 4, restarted 3/);
   assert.match(text, /7× agents atomaut-instance\.service: HEY-1 crashed/);
   const [tool] = errorTools({ board: boardOver(null, own), now: () => NOW });
-  assert.match((await tool!.call({})).text, /from agents's own journal only[\s\S]*atomaut-terminal\.service: failed 4/);
+  const answer = await tool!.call({});
+  assert.match(answer.text, /from agents's own journal only[\s\S]*atomaut-terminal\.service: failed 4/);
   assert.equal(asked.length, 2);
 });
 
@@ -146,26 +159,25 @@ test("a query the store has no memory for is asked again, and the list is printe
 });
 
 test("a lasting refusal is one short line without the query, after four tries", async () => {
-  const logs = await store({ refusals: Number.POSITIVE_INFINITY });
-  const refused = await errorsAnswer([], boardOver(logs.url), NOW).then(() => assert.fail("answered"), (error: unknown) => error);
+  const logs = await store({ refusals: Infinity });
+  const refused = await failureOf(errorsAnswer([], boardOver(logs.url), NOW));
   assert.equal(failureText(refused), "atomaut errors: the monitoring store could not be read: it is short of memory and refused the query 4 times. Run this again in a minute, or ask for a shorter time (since).\n");
   assert.equal(logs.queries.length, 4);
 });
 
 test("a read whose time runs out between tries still says the store is short of memory", async () => {
-  const logs = await store({ refusals: Number.POSITIVE_INFINITY });
+  const logs = await store({ refusals: Infinity });
   await assert.rejects(readErrors(logs.url, { sinceMs: NOW }, 100), /short of memory and refused the query once\. Run this again/);
 });
 
 test("another 400 is not asked again, and an argument's refusal still says the usage", async () => {
-  const logs = await store({ refusals: Number.POSITIVE_INFINITY, refusal: "cannot parse query" });
+  const logs = await store({ refusals: Infinity, refusal: "cannot parse query" });
   await assert.rejects(errorsAnswer([], boardOver(logs.url), NOW), /answered 400: cannot parse query/);
   assert.equal(logs.queries.length, 1);
   assert.match(failureText(new BoardRefusal(400, "unit must be a unit's name")), /usage: atomaut errors/);
 });
 
 test("the three alert rules over error lines and the dashboard count a coded line as this list does", () => {
-  const read = (path: string) => readFileSync(new URL(`../../host/monitoring/grafana/${path}`, import.meta.url), "utf8");
   assert.equal(read("provisioning/alerting/rules.yaml").split(CODE_KIND).length - 1, 3);
   assert.ok(read("dashboards/hosts-and-failures.json").includes(JSON.stringify(CODE_KIND).slice(1, -1)));
 });

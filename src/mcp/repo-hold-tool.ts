@@ -6,8 +6,10 @@
  * this tool is the person's way to clear either by hand, as the card has no button for it. The board's route refuses a hold that would only be set again, a transfer while the clone's origin still names the moved repository, in its own
  * words, and the tool answers that refusal unchanged. It is the person's: one of the tools the ticket hook refuses to every run under any server name (`tool-names.ts`).
  */
-import { actionTool, type ActionDeps, CHANGES } from "./action-tools.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, objectSchema, textArg } from "./args.ts";
+import { actionTool, CHANGES } from "./action-tools.ts";
+import type { ActionDependencies } from "./action-tools.types.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, textArgument } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
 
 /** A clone key as the host file names it: the repository's name (`.github` is one), never a path. */
@@ -21,7 +23,7 @@ const REPO_SCHEMA = { type: "string", description: "the held repository's clone 
  *
  * @param deps the board it releases through
  */
-export function repoHoldTools(deps: ActionDeps): Tool[] {
+export function repoHoldTools(deps: ActionDependencies): Tool[] {
   return [
     actionTool({ name: "release_repo", title: "Release a held repository", annotations: CHANGES, inputSchema: objectSchema({ repo: REPO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["repo", "confirm"]),
       description: "Clear the board's hold on a repository, so its queued runs may start again. The board holds a repository when a run's push to it was refused twice, or when its clone's origin names a repository GitHub has moved; a queued run of a held "
@@ -36,8 +38,8 @@ export function repoHoldTools(deps: ActionDeps): Tool[] {
  * @param deps the board
  * @param args the call's arguments
  */
-async function releaseRepo(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
-  const repo = textArg(args, "repo");
+async function releaseRepo(deps: ActionDependencies, args: Args): Promise<ToolAnswer> {
+  const repo = textArgument(args, "repo");
   if (!CLONE_KEY.test(repo)) throw new Error("repo must be a clone key, such as agent-org");
   const unconfirmed = confirmRefusal(args, `releasing ${repo}`);
   if (unconfirmed !== null) return unconfirmed;

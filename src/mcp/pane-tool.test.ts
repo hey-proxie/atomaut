@@ -10,7 +10,8 @@ import type { PaneTail } from "../ticket-mode/pane-screen/pool-pane-read.ts";
 import { queueOf } from "./board-cases.test.support.ts";
 import { boardClientOf } from "./board-client.ts";
 import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
-import { fakeBoard, type Routes, serveFakeBoard } from "./fake-board.test.support.ts";
+import { fakeBoard, serveFakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
 import { paneTools } from "./pane-tool.ts";
 import { boardTools } from "./server.ts";
 

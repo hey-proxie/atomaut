@@ -4,8 +4,9 @@ import type { BudgetView } from "../../ticket-mode/board-routes/budget-route.ts"
 import type { ErrorsRead } from "../../ticket-mode/failure-alerts/errors.ts";
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.ts";
 import type { RunChangesRead } from "../../ticket-mode/board-routes/run-changes-route.ts";
-import type { BoardClient } from "../board-client.ts";
-import { type AsksRead, type HealthRead, type QueueRead, readAsks, readBoardSignals, readFilings, readHealth, readHost, readQueue } from "../board-reads.ts";
+import type { BoardClient } from "../board-client.types.ts";
+import { readAsks, readBoardSignals, readFilings, readHealth, readHost, readQueue } from "../board-reads.ts";
+import type { AsksRead, HealthRead, QueueRead } from "../board-reads.types.ts";
 import { askErrors } from "../errors-tool.ts";
 import { settled, within } from "../read-tools.ts";
 

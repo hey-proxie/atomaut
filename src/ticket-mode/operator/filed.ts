@@ -12,7 +12,7 @@
  */
 import { type FilingLedger, loadLedger, WINDOW_MS, WRITER_REQUEST_PREFIX } from "../board-filing/ledger.ts";
 import { readSearch } from "../../mcp/board-reads.ts";
-import type { BoardClient } from "../../mcp/board-client.ts";
+import type { BoardClient } from "../../mcp/board-client.types.ts";
 import { firstLine } from "../decisions/decision-route.ts";
 import type { OperatorItem } from "./items.ts";
 

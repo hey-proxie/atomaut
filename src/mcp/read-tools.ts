@@ -9,10 +9,14 @@
 import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
-import { type Args, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalPositive, optionalText, textArg, timeArg, timeSchema, wantsDetail } from "./args.ts";
-import { type BoardClient, failureText } from "./board-client.ts";
-import { entryOf, type EntryRead, type FoundTicket, type QueueRead, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, requestText, readSearch, runOrNone } from "./board-reads.ts";
-import { agoWords, CONCISE_BYTES, detailText, FINISHED_PAGE, fitLines, oneLine, type TrimmableList } from "./cap.ts";
+import { DETAIL_SCHEMA, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalPositive, optionalText, textArgument, timeArgument, timeSchema, isDetailWanted } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
+import { failureText } from "./board-client.ts";
+import type { BoardClient } from "./board-client.types.ts";
+import { entryOf, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, requestText, readSearch, runOrNone } from "./board-reads.ts";
+import type { EntryRead, FoundTicket, QueueRead } from "./board-reads.types.ts";
+import { agoWords, CONCISE_BYTES, detailText, FINISHED_PAGE, fitLines, oneLine } from "./cap.ts";
+import type { TrimmableList } from "./cap.types.ts";
 import { attentionItems, type LanedItem } from "./needs-attention.ts";
 import { ATTENTION_LANES, type AttentionLane, countsOf } from "./attention/lanes.ts";
 import { answerOrRefusal, type Tool, type ToolAnswer } from "./protocol.ts";
@@ -22,7 +26,7 @@ import { runLines } from "./read-tools/run-lines.ts";
 import { statusText } from "./read-tools/status-text.ts";
 
 /** What the read tools need: the board, and the clock their "ago" and "since" are read against. */
-export type ReadDeps = Readonly<{ board: BoardClient; now: () => number }>;
+export type ReadDependencies = Readonly<{ board: BoardClient; now: () => number }>;
 
 export const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const;
 const LOG_TAIL = 10;
@@ -90,11 +94,11 @@ const FOUND_TICKETS: TrimmableList = { path: [], drop: "back", get: () => "searc
 const ANY_STATE = "any";
 
 /** The read tools, over `deps`. */
-export function readTools(deps: ReadDeps): Tool[] {
+export function readTools(deps: ReadDependencies): Tool[] {
   return [boardStatusTool(deps), needsAttentionTool(deps), ticketTool(deps), searchTicketsTool(deps), runLogTool(deps)];
 }
 
-function boardStatusTool(deps: ReadDeps): Tool {
+function boardStatusTool(deps: ReadDependencies): Tool {
   return readTool(deps, { name: "board_status", title: "Board status", inputSchema: objectSchema({ detail: DETAIL_SCHEMA,
       finished: { type: "boolean", description: `with detail: true, also list finished runs, ${FINISHED_PAGE} a page, newest finished first; the detail leaves them out otherwise and counts them under finishedRuns` },
       page: { type: "integer", minimum: 1, description: "with finished: true, which page of finished runs; 1 when not given" },
@@ -103,12 +107,12 @@ function boardStatusTool(deps: ReadDeps): Tool {
         + "and the host: its load against its cores, each atomaut service's state, the deployed version against the newest release, and when auto-update last ran." }, boardStatus);
 }
 
-function needsAttentionTool(deps: ReadDeps): Tool {
+function needsAttentionTool(deps: ReadDependencies): Tool {
   return readTool(deps, { name: "needs_attention", title: "Needs attention", inputSchema: objectSchema({ detail: DETAIL_SCHEMA }),
       description: "Everything on the board to act on, most urgent first: session asks, Needs-you cards, crashed runs and the tickets they hold, approved pull requests stuck out of the merge queue (green and unqueued, armed and BLOCKED, or not armed, for more than 20 minutes), a board that starts nothing it could, a new-ticket, check, publish or deciding run that has waited more than 20 minutes, a board that holds every queued run on purpose for longer than the watchdog's no-start window, a queue held behind a run waiting on a person, a repository the board holds, with the queued runs it holds, a tracker near or at its issue limit, a workflow whose runs never start, an open pull request no ticket holds that a review or a red check has blocked for more than 20 minutes, a pull request approved at an older commit whose head no reviewer has started on, for more than 20 minutes, any run or open pull request with no new event for longer than its stall timeout (3 h by default), a running run, idle in a wait it declared, whose wait ends more than 60 minutes from now, a ticket the board or a worker would file that a guard rail holds, and open pull requests that conflict or are red. Each item names the tool that acts on it." }, needsAttention);
 }
 
-function ticketTool(deps: ReadDeps): Tool {
+function ticketTool(deps: ReadDependencies): Tool {
   return readTool(deps, { name: "ticket", title: "Ticket", inputSchema: objectSchema({ key: KEY_SCHEMA, keys: KEYS_SCHEMA,
       text: { type: "boolean", description: "also the ticket's own text, read from the tracker through the board: its Decisions sections, the rest of its description cut to fit, and its newest 3 comments" },
       detail: DETAIL_SCHEMA }),
@@ -117,7 +121,7 @@ function ticketTool(deps: ReadDeps): Tool {
         + "description and every comment as JSON. Give key or keys, not both: keys answers one line a ticket (title, phase, status, outcome, pull requests, or the tracker's state)." }, ticket);
 }
 
-function searchTicketsTool(deps: ReadDeps): Tool {
+function searchTicketsTool(deps: ReadDependencies): Tool {
   return readTool(deps, { name: "search_tickets", title: "Search tickets", inputSchema: objectSchema({ query: { type: "string", description: "words to search the tracker's tickets for" },
       state: { type: "string", description: "\"any\" to include closed tickets (completed, canceled, duplicate) in every state; another value, such as \"Done\", includes closed tickets and keeps those whose state contains it; left out, open tickets only" },
       project: { type: "string", description: "keep tickets whose project contains this" },
@@ -126,7 +130,7 @@ function searchTicketsTool(deps: ReadDeps): Tool {
         + "With detail: true the answer is the list of tickets, or `{ items, omitted }` when it is trimmed to fit." }, searchTickets);
 }
 
-function runLogTool(deps: ReadDeps): Tool {
+function runLogTool(deps: ReadDependencies): Tool {
   return readTool(deps, { name: "run_log", title: "Run log", inputSchema: objectSchema({ key: KEY_SCHEMA, since: timeSchema("only events after this"), until: timeSchema("only events at or before this"), detail: DETAIL_SCHEMA }, ["key"]),
       description: "A run's log on the board, newest last, after `since` and up to `until` when they are given. With detail: true the answer is the list of events, or `{ items, omitted }` when it is trimmed to fit, oldest dropped first." }, runLog);
 }
@@ -137,7 +141,7 @@ function runLogTool(deps: ReadDeps): Tool {
  * @param spec the tool's name, title, input schema and description
  * @param run the read the tool answers with
  */
-export function readTool(deps: ReadDeps, spec: Omit<Tool, "call" | "annotations">, run: (deps: ReadDeps, args: Args) => Promise<ToolAnswer>): Tool {
+export function readTool(deps: ReadDependencies, spec: Omit<Tool, "call" | "annotations">, run: (deps: ReadDependencies, args: Args) => Promise<ToolAnswer>): Tool {
   return { ...spec, annotations: READ_ONLY, call: (args) => answerOrRefusal(() => run(deps, args)) };
 }
 
@@ -146,13 +150,13 @@ export function readTool(deps: ReadDeps, spec: Omit<Tool, "call" | "annotations"
  * @param deps the board and the clock
  * @param args the tool's arguments
  */
-async function runLog(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
-  const key = keyArg(args);
-  const since = timeArg(args, "since", deps.now());
-  const until = timeArg(args, "until", deps.now());
+async function runLog(deps: ReadDependencies, args: Args): Promise<ToolAnswer> {
+  const key = keyArgument(args);
+  const since = timeArgument(args, "since", deps.now());
+  const until = timeArgument(args, "until", deps.now());
   const read = await readEntry(deps.board, key);
   const events = read.runLog.filter(({ at }) => (since === undefined || at > since) && (until === undefined || at <= until));
-  if (wantsDetail(args)) return { text: detailText(events, [runLogList(key, [])], "run_log with a later since or an earlier until") };
+  if (isDetailWanted(args)) return { text: detailText(events, [runLogList(key, [])], "run_log with a later since or an earlier until") };
   const head = `${key}: ${events.length} event${events.length === 1 ? "" : "s"}${windowWords(since, until)}, newest last:`;
   return { text: fitLines(head, events.map(eventLine), { limit: CONCISE_BYTES, fromEnd: true }) };
 }
@@ -204,13 +208,13 @@ function windowWords(since: number | undefined, until: number | undefined): stri
  * @param deps the board and the clock
  * @param args the tool's arguments
  */
-async function searchTickets(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
-  const query = textArg(args, "query");
+async function searchTickets(deps: ReadDependencies, args: Args): Promise<ToolAnswer> {
+  const query = textArgument(args, "query");
   const state = optionalText(args, "state");
   const filters = { state: state?.trim().toLowerCase() === ANY_STATE ? undefined : state, project: optionalText(args, "project"), assignee: optionalText(args, "assignee") };
   const [found, queue] = await Promise.all([state === undefined ? readSearch(deps.board, query) : openThenClosed(deps.board, query), settled(readQueue(deps.board))]);
   const shown = found.filter((each) => matchesFilters(each, filters));
-  if (wantsDetail(args)) return { text: detailText(shown, [FOUND_TICKETS], "search_tickets with a narrower query") };
+  if (isDetailWanted(args)) return { text: detailText(shown, [FOUND_TICKETS], "search_tickets with a narrower query") };
   const head = `${shown.length} ticket${shown.length === 1 ? "" : "s"} match "${oneLine(query, 60)}"${shown.length < found.length ? ` (${found.length - shown.length} more filtered out)` : ""}:`;
   return { text: fitLines(head, shown.map((each) => `- ${each.key} [${each.status}] ${oneLine(each.title, 90)} (${each.taken ? `taken: ${each.taken}` : onBoardWords(queue.value, each.key)})`)) };
 }
@@ -254,7 +258,7 @@ function matchesFilters(found: FoundTicket, filters: Readonly<{ state?: string; 
  * @param board the board to search through
  * @param query the words to search for
  */
-async function openThenClosed(board: ReadDeps["board"], query: string): Promise<readonly FoundTicket[]> {
+async function openThenClosed(board: ReadDependencies["board"], query: string): Promise<readonly FoundTicket[]> {
   const [open, closed] = await Promise.all([readSearch(board, query), readSearch(board, query, { closed: true })]);
   const seen = new Set(open.map(({ key }) => key));
   return [...open, ...closed.filter(({ key }) => !seen.has(key))];
@@ -264,14 +268,14 @@ async function openThenClosed(board: ReadDeps["board"], query: string): Promise<
  * `ticket(key, text?, detail?)` of `args`, read from the board of `deps`: one run as the board holds it, unchanged when there is one and no `text`. With `text: true`, or for a ticket with no run on the board, the
  * ticket's own text is read from the board's tracker route too (A11-507).
  */
-async function ticket(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
+async function ticket(deps: ReadDependencies, args: Args): Promise<ToolAnswer> {
   if (asksForMany(args)) return manyTickets(deps.board, args);
-  const key = keyArg(args);
+  const key = keyArgument(args);
   const withText = optionalFlag(args, "text") === true;
   const run = await runOrNone(deps.board, key);
-  if (run !== null && !withText) return { text: wantsDetail(args) ? detailText(run, [runLogList(key, ["runLog"])], `ticket without detail, or run_log with key: "${key}"`) : ticketText(run, deps.now()) };
+  if (run !== null && !withText) return { text: isDetailWanted(args) ? detailText(run, [runLogList(key, ["runLog"])], `ticket without detail, or run_log with key: "${key}"`) : ticketText(run, deps.now()) };
   const read = await readTicketText(deps.board, key);
-  if (wantsDetail(args)) return { text: detailTicketText(run, read, runLogList(key, ["run", "runLog"])) };
+  if (isDetailWanted(args)) return { text: detailTicketText(run, read, runLogList(key, ["run", "runLog"])) };
   if (!withText) return { text: noRunLines(read).join("\n") };
   const head = run === null ? noRunLines(read) : runLines(run, deps.now());
   return { text: conciseTicketText({ head, read, now: deps.now() }) };
@@ -289,12 +293,12 @@ function ticketText(read: EntryRead, now: number): string {
  * @param deps the board and the clock
  * @param args the tool's arguments
  */
-async function needsAttention(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
+async function needsAttention(deps: ReadDependencies, args: Args): Promise<ToolAnswer> {
   const [asks, queue, health, signals, filings] = await Promise.all([readAsks(deps.board), readQueue(deps.board), settled(readHealth(deps.board)), settled(readBoardSignals(deps.board)), settled(readFilings(deps.board))]);
   const now = deps.now();
   const items = attentionItems({ asks: asks.asks, queue, health: health.value, signals: signals.value?.signals ?? null, filings: filings.value }, now);
   const counts = countsOf(items);
-  if (wantsDetail(args)) return { text: detailText({ counts, items, healthFailure: health.failure, signalsFailure: signals.failure, filingsFailure: filings.failure }, [ATTENTION_ITEMS], "needs_attention without detail") };
+  if (isDetailWanted(args)) return { text: detailText({ counts, items, healthFailure: health.failure, signalsFailure: signals.failure, filingsFailure: filings.failure }, [ATTENTION_ITEMS], "needs_attention without detail") };
   const countsLine = `needs you: ${counts["needs-you"]} · findings waiting: ${counts["findings-waiting"]} · watching: ${counts.watching} · health: ${counts.health}${unreadWords(health.failure, signals.failure, filings.failure)}`;
   return { text: fitLines(countsLine, [...(items.length === 0 ? ["Nothing needs attention."] : []), ...laneLines(items, now)]) };
 }
@@ -330,13 +334,13 @@ export function unreadWords(healthFailure: string | null, signalsFailure: string
  * @param deps the board and the clock
  * @param args the tool's arguments
  */
-async function boardStatus(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
+async function boardStatus(deps: ReadDependencies, args: Args): Promise<ToolAnswer> {
   const ask = finishedAsk(args);
   const [queue, config, health, host, signals] = await Promise.all([settled(readQueue(deps.board)), settled(readConfig(deps.board)), settled(readHealth(deps.board)), settled(within(readHost(deps.board), HOST_READ_MS)), settled(readBoardSignals(deps.board))]);
   if (queue.value === null) return { text: `Board: not answering: ${queue.failure}` };
   const request = optionalText(args, "request");
   if (request !== undefined) return { text: requestText(queue.value, request) };
-  if (wantsDetail(args)) {
+  if (isDetailWanted(args)) {
     return { text: detailText({ ...queueDetail(queue.value, ask), config: config.value, health: health.value, host: host.value }, [BOARD_RUNS], "board_status without detail, or ticket with a run's key") };
   }
   return { text: statusText({ queue: queue.value, config: config.value, health: health.value, healthFailure: health.failure, host: host.value, hostFailure: host.failure, signals: signals.value?.signals ?? null }, deps.now()) };
@@ -360,7 +364,7 @@ export function within<T>(read: Promise<T>, ms: number): Promise<T> {
 function finishedAsk(args: Args): FinishedAsk {
   const finished = optionalFlag(args, "finished") === true;
   const page = optionalPositive(args, "page");
-  const detailConflict = !wantsDetail(args) && (finished || page !== undefined);
+  const detailConflict = !isDetailWanted(args) && (finished || page !== undefined);
   if (detailConflict) throw new Error(`${finished ? "finished" : "page"} needs detail: true: the short answer lists no finished runs`);
   if (page !== undefined && !finished) throw new Error("page needs finished: true: it pages the finished runs");
   return { finished, page: page ?? 1 };

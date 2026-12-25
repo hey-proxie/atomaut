@@ -3,7 +3,7 @@
 import { runStatus, waitNote } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { placeWords } from "../ticket-mode/start-order/place-words.ts";
-import type { HealthRead, QueueRead } from "./board-reads.ts";
+import type { HealthRead, QueueRead } from "./board-reads.types.ts";
 
 /** What a queued run's line says while the board holds every queued run on purpose: the reason itself is printed once, on the Holding line (A11-473). */
 export const HELD_BY_BOARD = "held by the board (see Holding)";

@@ -11,7 +11,8 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { repoPathKey } from "../plugins/fakes/code-host-repo-path.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
-import { type Call, fakeBoard } from "./fake-board.test.support.ts";
+import { fakeBoard } from "./fake-board.test.support.ts";
+import type { Call } from "./fake-board.test.support.types.ts";
 import { rangeOf, repoFileTools } from "./repo-file-tool.ts";
 
 const SHA = "abcdef1".padEnd(40, "0");

@@ -9,8 +9,9 @@
  * A RUN NEVER REACHES THEM: the server refuses to start under `ATOMAUT_TICKET`, and the hook refuses this server's tools (`tool-names.ts`) and the `/api/pulls/` routes.
  */
 import { actionTool } from "./action-tools.ts";
-import { type Args, objectSchema, textArg } from "./args.ts";
-import type { BoardClient } from "./board-client.ts";
+import { objectSchema, textArgument } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
+import type { BoardClient } from "./board-client.types.ts";
 import { oneLine } from "./cap.ts";
 import { PULL_SCHEMA } from "./pull-tools.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
@@ -36,14 +37,14 @@ export function pullRerunTools(deps: PullRerunToolDeps): Tool[] {
 
 /** `rerun_checks(pull)`: the failed required checks of the pull request in `args` rerun through the board in `deps`. */
 async function rerunChecks(deps: PullRerunToolDeps, args: Args): Promise<ToolAnswer> {
-  const pull = textArg(args, "pull").trim();
+  const pull = textArgument(args, "pull").trim();
   const rerun = (await deps.board.send("/api/pulls/rerun", { pull })) as Rerun;
   return { text: `reran ${rerun.checks.length === 1 ? "the failed check" : "the failed checks"} ${oneLine(rerun.checks.join(", "), 200)} of ${rerun.url} at ${rerun.head.slice(0, 7)}` };
 }
 
 /** `ask_rebase(pull)`: the comment that asks the bot to rebase the pull request in `args`, posted through the board in `deps`. */
 async function askRebase(deps: PullRerunToolDeps, args: Args): Promise<ToolAnswer> {
-  const pull = textArg(args, "pull").trim();
+  const pull = textArgument(args, "pull").trim();
   const asked = (await deps.board.send("/api/pulls/rebase", { pull })) as Rebase;
   return { text: `asked ${asked.bot} to rebase ${asked.url}: commented "${asked.comment}"` };
 }

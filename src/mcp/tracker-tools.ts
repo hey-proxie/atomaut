@@ -2,8 +2,9 @@
 import { LINK_KINDS, PRIORITIES } from "../ticket-mode/ticket-source/source.ts";
 import { LINK_WORDS } from "../ticket-mode/board-routes/tracker-write-route.ts";
 import { actionTool } from "./action-tools.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, objectSchema, optionalText, textArg, WHO_SCHEMA } from "./args.ts";
-import type { BoardClient } from "./board-client.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText, textArgument, WHO_SCHEMA } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
+import type { BoardClient } from "./board-client.types.ts";
 import { oneLine } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
 
@@ -98,10 +99,10 @@ function unlinkTool(deps: TrackerToolDeps): Tool {
 
 /** `unlink(key, other, kind, reason, who?, confirm)` of `args`, sent to the board of `deps`: the decision recorded, then the relation removed, or the answer that there was none. */
 async function unlink(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
-  const key = keyArg(args);
-  const other = keyArg(args, "other");
+  const key = keyArgument(args);
+  const other = keyArgument(args, "other");
   const kind = choiceArg({ args, name: "kind", names: LINK_KINDS });
-  const reason = textArg(args, "reason");
+  const reason = textArgument(args, "reason");
   const said = `${key} ${LINK_WORDS[kind]} ${other}`;
   const unconfirmed = confirmRefusal(args, `removing the relation ${said}`);
   if (unconfirmed !== null) return unconfirmed;
@@ -115,10 +116,10 @@ async function unlink(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
  * @param args the tool arguments: key, other, kind, reason, who and confirm
  */
 async function link(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
-  const key = keyArg(args);
-  const other = keyArg(args, "other");
+  const key = keyArgument(args);
+  const other = keyArgument(args, "other");
   const kind = choiceArg({ args, name: "kind", names: LINK_KINDS });
-  const reason = textArg(args, "reason");
+  const reason = textArgument(args, "reason");
   const said = `${key} ${LINK_WORDS[kind]} ${other}`;
   const unconfirmed = confirmRefusal(args, `recording that ${said}`);
   if (unconfirmed !== null) return unconfirmed;
@@ -148,9 +149,9 @@ function choiceArg<T extends string>(spec: Readonly<{ args: Args; name: string; 
  * @param args the tool arguments: key, state, reason, who and confirm
  */
 async function setState(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
-  const key = keyArg(args);
-  const state = textArg(args, "state");
-  const reason = textArg(args, "reason");
+  const key = keyArgument(args);
+  const state = textArgument(args, "state");
+  const reason = textArgument(args, "reason");
   const unconfirmed = confirmRefusal(args, `moving ${key} to ${oneLine(state, 40)}`);
   if (unconfirmed !== null) return unconfirmed;
   const moved = (await deps.board.send(pathOf(key, "state"), withWho(args, { state, reason, confirm: true }), { accepts: true })) as Moved;
@@ -163,8 +164,8 @@ async function setState(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> 
  * @param args the tool arguments: key, body and confirm
  */
 async function commentOn(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
-  const key = keyArg(args);
-  const body = textArg(args, "body");
+  const key = keyArgument(args);
+  const body = textArgument(args, "body");
   const unconfirmed = confirmRefusal(args, `commenting on ${key}`);
   if (unconfirmed !== null) return unconfirmed;
   await deps.board.send(pathOf(key, "comment"), { body, confirm: true }, { accepts: true });
@@ -177,10 +178,10 @@ async function commentOn(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer>
  * @param args the tool arguments: title, description, priority, parent, repo, who and confirm
  */
 async function fileTicket(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
-  const title = textArg(args, "title");
-  const description = textArg(args, "description");
+  const title = textArgument(args, "title");
+  const description = textArgument(args, "description");
   const priority = choiceArg({ args, name: "priority", names: PRIORITIES, fallback: "none" });
-  const parent = args.parent === undefined ? undefined : keyArg(args, "parent");
+  const parent = args.parent === undefined ? undefined : keyArgument(args, "parent");
   const repo = optionalText(args, "repo");
   const unconfirmed = confirmRefusal(args, `filing "${oneLine(title, 80)}"`);
   return unconfirmed ?? sendTicket(deps, withWho(args, { title, description, priority, ...(parent === undefined ? {} : { parent }), ...(repo === undefined ? {} : { repo }), confirm: true }));

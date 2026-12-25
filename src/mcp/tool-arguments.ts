@@ -1,13 +1,9 @@
 // @ts-check
 import type { ToolAnswer } from "./protocol.ts";
+import type { Args, OptionalCheck } from "./tool-arguments.types.ts";
 
 /** A ticket's key as the board's routes take it: letters, digits, `_` and `-`, such as `A11-467`. */
 const TICKET_KEY = /^[A-Za-z0-9_-]+$/;
-
-/**
- * A client may send anything, whatever the schema says, so each tool reads its arguments through the checks in this file. A check that fails throws a sentence naming the argument, and the transport answers a throw as the tool's refusal.
- */
-export type Args = Readonly<Record<string, unknown>>;
 
 /** The schema of an object tool input with `properties`, of which `required` must be given. */
 export const objectSchema = (properties: Readonly<Record<string, unknown>>, required: readonly string[] = []) =>
@@ -22,11 +18,11 @@ export const WHO_SCHEMA = { type: "string", description: "the name the Decisions
 export const CONFIRM_SCHEMA = { type: "boolean", description: "must be true: this changes work that is under way, so it is never done on a default" } as const;
 
 /**
- * `args[name]` as a ticket key. THROWS when it is missing or not a key.
- * @param args the tool call's arguments
+ * `toolArguments[name]` as a ticket key. THROWS when it is missing or not a key.
+ * @param toolArguments the tool call's arguments
  * @param name the argument's name, key by default
  */
-export const keyArg = (args: Args, name = "key"): string => checkedKey(args[name], name);
+export const keyArgument = (toolArguments: Args, name = "key"): string => checkedKey(toolArguments[name], name);
 
 /** `value` as a ticket key, named `name` in the refusal. THROWS when it is not a key. */
 function checkedKey(value: unknown, name: string): string {
@@ -35,12 +31,12 @@ function checkedKey(value: unknown, name: string): string {
 }
 
 /**
- * `args[name]` as a non-empty string. THROWS when it is missing or empty.
- * @param args the tool call's arguments
+ * `toolArguments[name]` as a non-empty string. THROWS when it is missing or empty.
+ * @param toolArguments the tool call's arguments
  * @param name the argument's name
  */
-export function textArg(args: Args, name: string): string {
-  const value = args[name];
+export function textArgument(toolArguments: Args, name: string): string {
+  const value = toolArguments[name];
   if (typeof value !== "string" || value.trim() === "") throw new Error(`${name} must be a non-empty string`);
   return value;
 }
@@ -49,61 +45,61 @@ const isString = (value: unknown): value is string => typeof value === "string";
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
 /**
- * `args[name]` as a string, or undefined when it is not given. THROWS when it is given and is not a string.
- * @param args the tool call's arguments
+ * `toolArguments[name]` as a string, or undefined when it is not given. THROWS when it is given and is not a string.
+ * @param toolArguments the tool call's arguments
  * @param name the argument's name
  */
-export const optionalText = (args: Args, name: string): string | undefined => optionalOf(args, name, { check: isString, what: "a string" });
+export const optionalText = (toolArguments: Args, name: string): string | undefined => optionalOf(toolArguments, name, { check: isString, what: "a string" });
 
 /**
- * `args[name]` when it is given and is a `what` (by `check`), undefined when it is not given. THROWS when it is given and is not one.
- * @param args the tool call's arguments
+ * `toolArguments[name]` when it is given and is a `what` (by `check`), undefined when it is not given. THROWS when it is given and is not one.
+ * @param toolArguments the tool call's arguments
  * @param name the argument's name
  */
-function optionalOf<T>(args: Args, name: string, { check, what }: { check: (value: unknown) => value is T; what: string }): T | undefined {
-  const value = args[name];
+function optionalOf<T>(toolArguments: Args, name: string, { check, what }: OptionalCheck<T>): T | undefined {
+  const value = toolArguments[name];
   if (value === undefined) return undefined;
   if (!check(value)) throw new Error(`${name} must be ${what}`);
   return value;
 }
 
 /**
- * `args[name]` as true or false, or undefined when it is not given. THROWS when it is given and is neither.
- * @param args the tool call's arguments
+ * `toolArguments[name]` as true or false, or undefined when it is not given. THROWS when it is given and is neither.
+ * @param toolArguments the tool call's arguments
  * @param name the argument's name
  */
-export const optionalFlag = (args: Args, name: string): boolean | undefined => optionalOf(args, name, { check: isBoolean, what: "true or false" });
+export const optionalFlag = (toolArguments: Args, name: string): boolean | undefined => optionalOf(toolArguments, name, { check: isBoolean, what: "true or false" });
 
 /**
- * `args[name]` as a whole number of at least 1, or undefined when it is not given. THROWS when it is given and is not one.
- * @param args the tool call's arguments
+ * `toolArguments[name]` as a whole number of at least 1, or undefined when it is not given. THROWS when it is given and is not one.
+ * @param toolArguments the tool call's arguments
  * @param name the argument's name
  */
-export const optionalPositive = (args: Args, name: string): number | undefined =>
-  optionalOf(args, name, { check: (value): value is number => Number.isInteger(value) && (value as number) >= 1, what: "a whole number of at least 1" });
+export const optionalPositive = (toolArguments: Args, name: string): number | undefined =>
+  optionalOf(toolArguments, name, { check: (value): value is number => Number.isSafeInteger(value) && (value as number) >= 1, what: "a whole number of at least 1" });
 
 /**
  * The refusal of an action that needs `confirm: true` and was not given it, or null when it was: one sentence for every tool that needs it. PURE.
- * @param args the tool call's arguments
+ * @param toolArguments the tool call's arguments
  * @param what the action that needs confirm
  */
-export function confirmRefusal(args: Args, what: string): ToolAnswer | null {
-  return optionalFlag(args, "confirm") === true ? null : { text: `refused: ${what} needs confirm: true, so it is never done by a default or a guess`, isError: true };
+export function confirmRefusal(toolArguments: Args, what: string): ToolAnswer | null {
+  return optionalFlag(toolArguments, "confirm") === true ? null : { text: `refused: ${what} needs confirm: true, so it is never done by a default or a guess`, isError: true };
 }
 
 /**
  * Whether the call asked for the full record.
- * @param args the tool call's arguments
+ * @param toolArguments the tool call's arguments
  */
-export const wantsDetail = (args: Args): boolean => optionalFlag(args, "detail") === true;
+export const isDetailWanted = (toolArguments: Args): boolean => optionalFlag(toolArguments, "detail") === true;
 
 /**
- * `args[name]` as a list of ticket keys, at least one. THROWS when it is not.
- * @param args the tool call's arguments
+ * `toolArguments[name]` as a list of ticket keys, at least one. THROWS when it is not.
+ * @param toolArguments the tool call's arguments
  * @param name the argument's name
  */
-export function keysArg(args: Args, name = "keys"): string[] {
-  const value = args[name];
+export function keysArgument(toolArguments: Args, name = "keys"): string[] {
+  const value = toolArguments[name];
   if (!Array.isArray(value) || value.length === 0) throw new Error(`${name} must be a list of one or more ticket keys`);
   return value.map((key: unknown, index) => checkedKey(key, `${name}[${index}]`));
 }
@@ -115,12 +111,12 @@ export function keysArg(args: Args, name = "keys"): string[] {
 export const timeSchema = (what: string) => ({ type: "string", description: `${what}: an ISO time, or a duration back from now such as 30m, 2h or 1d` }) as const;
 
 /**
- * A time `args[name]` names: an ISO time, or a duration back from `now` such as `30m`, `2h` or `1d`; undefined when it is not given. THROWS a sentence for anything else. PURE.
- * @param args the tool call's arguments
+ * A time `toolArguments[name]` names: an ISO time, or a duration back from `now` such as `30m`, `2h` or `1d`; undefined when it is not given. THROWS a sentence for anything else. PURE.
+ * @param toolArguments the tool call's arguments
  * @param name the argument's name
  */
-export function timeArg(args: Args, name: string, now: number): number | undefined {
-  const value = optionalText(args, name);
+export function timeArgument(toolArguments: Args, name: string, now: number): number | undefined {
+  const value = optionalText(toolArguments, name);
   if (value === undefined) return undefined;
   const span = /^(\d+)\s*(m|min|h|d)$/.exec(value.trim());
   if (span !== null) {
@@ -128,6 +124,6 @@ export function timeArg(args: Args, name: string, now: number): number | undefin
     return now - Number(span[1]) * unit;
   }
   const at = Date.parse(value);
-  if (Number.isNaN(at)) throw new Error(`${name} must be an ISO time, such as 2026-12-04T18:00:00Z, or a duration back from now, such as 30m, 2h or 1d`);
+  if (Number.isNaN(at)) throw new TypeError(`${name} must be an ISO time, such as 2026-12-04T18:00:00Z, or a duration back from now, such as 30m, 2h or 1d`);
   return at;
 }

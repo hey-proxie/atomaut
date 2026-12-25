@@ -9,9 +9,10 @@
  * A RUN NEVER CALLS IT: it is this server's, so the ticket hook refuses it under any server name (`tool-names.ts`). A run writes `writer-request.json` in its ticket's folder, and the board hands the request over.
  */
 import { WRITER_REQUEST_CHARS } from "../ticket-mode/run-filing/writer-limits.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArg } from "./args.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArgument } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
 import { actionTool } from "./action-tools.ts";
-import type { BoardClient } from "./board-client.ts";
+import type { BoardClient } from "./board-client.types.ts";
 import { oneLine } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
 
@@ -43,7 +44,7 @@ export function writerTools(deps: WriterToolDeps): Tool[] {
 async function writeTickets(deps: WriterToolDeps, args: Args): Promise<ToolAnswer> {
   const failed = optionalText(args, "retry_of");
   if (failed !== undefined) return askAgain(deps, args, failed);
-  const request = textArg(args, "request");
+  const request = textArgument(args, "request");
   const mode = onlyArg(args, "mode", "quick");
   const placement = onlyArg(args, "placement", "auto");
   const unconfirmed = confirmRefusal(args, `asking the ticket writer for tickets for "${oneLine(request, 60)}"`);

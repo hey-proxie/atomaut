@@ -15,7 +15,7 @@ import { REAL_HELD } from "../ticket-mode/board-filing/held-titles.test.support.
 import type { FilingGroupView, FilingsView } from "../ticket-mode/board-filing/route.ts";
 import { ATTENTION_LANES } from "./attention/lanes.ts";
 
-const quiet = healthOf();
+const quiet = healthOf({});
 
 test("A11-256: a session ask the run has waited 14 hours on is listed first, with the tool that answers it", () => {
   const items = attentionItems({ asks: [A11_256_ASK], queue: queueOf([A11_256]), health: quiet }, NOW);

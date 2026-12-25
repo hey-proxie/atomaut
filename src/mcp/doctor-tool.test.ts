@@ -3,10 +3,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DoctorLine } from "../ticket-mode/after-merge/observe.ts";
-import type { BoardClient, CallOptions } from "./board-client.ts";
+import type { BoardClient } from "./board-client.types.ts";
 import { CALL_MS } from "./board-client.ts";
 import { DOCTOR_READ_MS, doctorTools } from "./doctor-tool.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
+import { fieldOf } from "./field-of.test.support.ts";
+import type { ReadCall } from "./doctor-tool.test.types.ts";
 
 const LINES: readonly DoctorLine[] = [
   { name: "instance", ok: true, detail: "running", fix: null },
@@ -17,15 +19,15 @@ const LINES: readonly DoctorLine[] = [
 
 /**
  * `doctor` over a board whose doctor answers `lines`, and the reads it was sent with their options.
- * @param args the tool's arguments, such as { detail: true }
+ * @param toolArguments the tool's arguments, such as { detail: true }
  * @param lines the doctor's rows that the fake board answers with
  */
-async function call(args: Record<string, unknown>, lines: readonly DoctorLine[] = LINES) {
+async function call(toolArguments: Record<string, unknown>, lines: readonly DoctorLine[] = LINES) {
   const board = fakeBoard({ "GET /api/doctor": { lines } });
-  const reads: { path: string; options?: CallOptions }[] = [];
+  const reads: ReadCall[] = [];
   const recording: BoardClient = { read: (path, options) => { reads.push({ path, options }); return board.read(path); }, send: board.send };
   const [tool] = doctorTools({ board: recording });
-  return { ...(await tool.call(args)), reads };
+  return { ...(await tool.call(toolArguments)), reads };
 }
 
 test("the concise answer is the count, then each FAIL row and each WARN row with its fix; passing rows are left out", async () => {
@@ -36,20 +38,21 @@ test("the concise answer is the count, then each FAIL row and each WARN row with
 
 test("warnings with no failure are answered, and never as all checks passing", async () => {
   const warned: DoctorLine = { name: "test programs", ok: true, detail: "rstest is missing", warning: true, fix: "pnpm install" };
-  assert.equal((await call({}, [LINES[0], warned])).text, ["2 checks: 0 FAIL, 1 WARN", "WARN test programs: rstest is missing (fix: pnpm install)"].join("\n"));
+  assert.equal(await fieldOf(call({}, [LINES[0], warned]), "text"), ["2 checks: 0 FAIL, 1 WARN", "WARN test programs: rstest is missing (fix: pnpm install)"].join("\n"));
 });
 
 test("a row that is not ok and only a warning is WARN", async () => {
   const warned: DoctorLine = { name: "update lag", ok: false, detail: "2 releases behind", warning: true, fix: null };
-  assert.equal((await call({}, [warned])).text, ["1 checks: 0 FAIL, 1 WARN", "WARN update lag: 2 releases behind"].join("\n"));
+  assert.equal(await fieldOf(call({}, [warned]), "text"), ["1 checks: 0 FAIL, 1 WARN", "WARN update lag: 2 releases behind"].join("\n"));
 });
 
 test("every check passing is one line", async () => {
-  assert.equal((await call({}, [LINES[0], LINES[3]])).text, "all 2 checks pass");
+  assert.equal(await fieldOf(call({}, [LINES[0], LINES[3]]), "text"), "all 2 checks pass");
 });
 
 test("detail: true answers every row as JSON", async () => {
-  assert.deepEqual(JSON.parse((await call({ detail: true })).text), LINES);
+  const answer = await call({ detail: true });
+  assert.deepEqual(JSON.parse(answer.text), LINES);
 });
 
 test("the read waits for the doctor's own limit, longer than any other call", async () => {

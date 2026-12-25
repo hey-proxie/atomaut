@@ -6,10 +6,14 @@ import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import { pullsOf, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { TicketTextRead } from "../ticket-mode/board-routes/tracker-read-route.ts";
-import { type Args, keysArg, optionalFlag, wantsDetail } from "./args.ts";
-import { type BoardClient, failureText } from "./board-client.ts";
-import { type EntryRead, runOrNone } from "./board-reads.ts";
-import { detailText, oneLine, type TrimmableList } from "./cap.ts";
+import { keysArgument, optionalFlag, isDetailWanted } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
+import { failureText } from "./board-client.ts";
+import type { BoardClient } from "./board-client.types.ts";
+import { runOrNone } from "./board-reads.ts";
+import type { EntryRead } from "./board-reads.types.ts";
+import { detailText, oneLine } from "./cap.ts";
+import type { TrimmableList } from "./cap.types.ts";
 import type { ToolAnswer } from "./protocol.ts";
 import { readTicketText } from "./ticket-text.ts";
 
@@ -37,14 +41,14 @@ export const asksForMany = (args: Args): boolean => args.keys !== undefined || a
 export async function manyTickets(board: BoardClient, args: Args): Promise<ToolAnswer> {
   const keys = checkedKeys(args);
   const reads = await Promise.all(keys.map((key) => readKey(board, key)));
-  if (wantsDetail(args)) return { text: detailText(reads, [EACH_TICKET], "ticket with fewer keys") };
+  if (isDetailWanted(args)) return { text: detailText(reads, [EACH_TICKET], "ticket with fewer keys") };
   return { text: reads.map(keyLine).join("\n") };
 }
 
 /** The keys of `args`. THROWS the refusal of `key` with `keys`, of neither, of too many and of `text`. */
 function checkedKeys(args: Args): string[] {
   if ((args.key === undefined) === (args.keys === undefined)) throw new Error(`give key, for one ticket, or keys, for up to ${KEYS_MAX}, and not both`);
-  const keys = keysArg(args);
+  const keys = keysArgument(args);
   if (keys.length > KEYS_MAX) throw new Error(`keys takes at most ${KEYS_MAX} keys, not ${keys.length}`);
   if (optionalFlag(args, "text") === true) throw new Error("text is for one ticket: give key, not keys");
   return keys;

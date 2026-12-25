@@ -6,7 +6,10 @@ import { testEach } from "../lib/test-each.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { actionTools } from "./action-tools.ts";
 import { A11_231, A11_232, A11_256, A11_256_ASK, NOW, PR_2017_RUN, queueOf } from "./board-cases.test.support.ts";
-import { type Call, fakeBoard, type Routes } from "./fake-board.test.support.ts";
+import { fakeBoard } from "./fake-board.test.support.ts";
+import type { Call, Routes } from "./fake-board.test.support.types.ts";
+import { fieldOf } from "./field-of.test.support.ts";
+import type { ActRun } from "./action-tools.test.types.ts";
 
 const CONFIG = { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0" };
 const QUEUED_AGAIN = queueOf([{ ...A11_231, phase: "queued", outcome: undefined }, A11_232]);
@@ -44,16 +47,16 @@ const ROUTES: Routes = {
 };
 
 /**
- * The tool `name` over a fake board, called with `args`: its answer and the calls it sent.
+ * The tool `name` over a fake board, called with `toolArguments`: its answer and the calls it sent.
  * @param name the tool's name
- * @param args the arguments the tool is called with
+ * @param toolArguments the arguments the tool is called with
  * @param routes the board's routes, the default set unless a test names its own
  */
-async function act(name: string, args: Record<string, unknown>, routes: Routes = ROUTES): Promise<Readonly<{ text: string; isError?: boolean; calls: Call[] }>> {
+async function act(name: string, toolArguments: Record<string, unknown>, routes: Routes = ROUTES): Promise<ActRun> {
   const board = fakeBoard(routes);
   const tool = actionTools({ board }).find((each) => each.name === name);
   assert.ok(tool, name);
-  return { ...(await tool.call(args)), calls: board.calls };
+  return { ...(await tool.call(toolArguments)), calls: board.calls };
 }
 
 const posts = (calls: readonly Call[]) => calls.filter(({ method }) => method === "POST");
@@ -66,13 +69,13 @@ test("answer_session_ask posts the one ask the board lists for the key, with the
 });
 
 testEach("answer_session_ask refuses what does not match an ask, in the board's words or its own", [
-  { name: "an ask the run is not waiting on: the board's 409, passed through", args: { key: "A11-256", result: "ok", ask: "something else" },
+  { name: "an ask the run is not waiting on: the board's 409, passed through", toolArguments: { key: "A11-256", result: "ok", ask: "something else" },
     text: "A11-256 is not waiting on that ask: send the ask field of its item in needs_attention (detail: true), as GET /api/session-asks lists it", posted: 1 },
-  { name: "a key with no listed ask", args: { key: "A11-999", result: "ok" }, text: "refused: the board lists no session ask for A11-999: needs_attention lists the open ones", posted: 0 },
-  { name: "a key with several asks and none named", args: { key: "A11-300", result: "ok" }, text: "refused: A11-300 has 2 session asks, so name the one you answer as ask: \"first\" or \"second\"", posted: 0 },
-  { name: "no result", args: { key: "A11-256" }, text: "result must be a non-empty string", posted: 0 },
-], async ({ args, text, posted }) => {
-  const answer = await act("answer_session_ask", args);
+  { name: "a key with no listed ask", toolArguments: { key: "A11-999", result: "ok" }, text: "refused: the board lists no session ask for A11-999: needs_attention lists the open ones", posted: 0 },
+  { name: "a key with several asks and none named", toolArguments: { key: "A11-300", result: "ok" }, text: "refused: A11-300 has 2 session asks, so name the one you answer as ask: \"first\" or \"second\"", posted: 0 },
+  { name: "no result", toolArguments: { key: "A11-256" }, text: "result must be a non-empty string", posted: 0 },
+], async ({ toolArguments, text, posted }) => {
+  const answer = await act("answer_session_ask", toolArguments);
   assert.deepEqual({ text: answer.text, isError: answer.isError }, { text, isError: true });
   assert.equal(posts(answer.calls).length, posted);
 });
@@ -91,8 +94,8 @@ test("queue takes a named model and effort over the saved choice, and reads no c
 });
 
 test("queue refuses an empty list of keys, and a key that is not one", async () => {
-  assert.equal((await act("queue", { keys: [] })).text, "keys must be a list of one or more ticket keys");
-  assert.equal((await act("queue", { keys: ["A11 800"] })).text, "keys[0] must be a ticket's key, such as A11-467");
+  assert.equal(await fieldOf(act("queue", { keys: [] }), "text"), "keys must be a list of one or more ticket keys");
+  assert.equal(await fieldOf(act("queue", { keys: ["A11 800"] }), "text"), "keys[0] must be a ticket's key, such as A11-467");
 });
 
 testEach("retry, respond and approve call the card's route and say the run's phase after it", [
@@ -111,12 +114,12 @@ test("a refusal from the board is the board's own sentence, as a tool error", as
 });
 
 testEach("stop, remove and pause refuse without confirm: true, and send nothing", [
-  { name: "stop", args: { key: "A11-256" }, text: "refused: stopping A11-256 needs confirm: true, so it is never done by a default or a guess" },
-  { name: "remove", args: { key: "A11-700", confirm: false }, text: "refused: removing A11-700 needs confirm: true, so it is never done by a default or a guess" },
-  { name: "dismiss", args: { key: "A11-700" }, text: "refused: dismissing A11-700 needs confirm: true, so it is never done by a default or a guess" },
-  { name: "pause", args: {}, text: "refused: pausing the board needs confirm: true, so it is never done by a default or a guess" },
-], async ({ name, args, text }) => {
-  const answer = await act(name, args);
+  { name: "stop", toolArguments: { key: "A11-256" }, text: "refused: stopping A11-256 needs confirm: true, so it is never done by a default or a guess" },
+  { name: "remove", toolArguments: { key: "A11-700", confirm: false }, text: "refused: removing A11-700 needs confirm: true, so it is never done by a default or a guess" },
+  { name: "dismiss", toolArguments: { key: "A11-700" }, text: "refused: dismissing A11-700 needs confirm: true, so it is never done by a default or a guess" },
+  { name: "pause", toolArguments: {}, text: "refused: pausing the board needs confirm: true, so it is never done by a default or a guess" },
+], async ({ name, toolArguments, text }) => {
+  const answer = await act(name, toolArguments);
   assert.deepEqual({ text: answer.text, isError: answer.isError }, { text, isError: true });
   assert.deepEqual(answer.calls, []);
 });
@@ -208,12 +211,12 @@ test("HEY-207: add_decision answers an error when the board says the write did n
 });
 
 testEach("add_decision refuses in the board's words or its own", [
-  { name: "the board's refusal, passed through", args: { key: "A11-1", text: "x".repeat(4_001) }, text: "the decision is over 4000 characters", posted: 1 },
-  { name: "no text", args: { key: "A11-1" }, text: "text must be a non-empty string", posted: 0 },
-  { name: "a who that is not a string", args: { key: "A11-1", text: "Yes.", who: 3 }, text: "who must be a string", posted: 0 },
-  { name: "a key that is not one", args: { key: "A11 1", text: "Yes." }, text: "key must be a ticket's key, such as A11-467", posted: 0 },
-], async ({ args, text, posted }) => {
-  const answer = await act("add_decision", args);
+  { name: "the board's refusal, passed through", toolArguments: { key: "A11-1", text: "x".repeat(4_001) }, text: "the decision is over 4000 characters", posted: 1 },
+  { name: "no text", toolArguments: { key: "A11-1" }, text: "text must be a non-empty string", posted: 0 },
+  { name: "a who that is not a string", toolArguments: { key: "A11-1", text: "Yes.", who: 3 }, text: "who must be a string", posted: 0 },
+  { name: "a key that is not one", toolArguments: { key: "A11 1", text: "Yes." }, text: "key must be a ticket's key, such as A11-467", posted: 0 },
+], async ({ toolArguments, text, posted }) => {
+  const answer = await act("add_decision", toolArguments);
   assert.deepEqual({ text: answer.text, isError: answer.isError }, { text, isError: true });
   assert.equal(posts(answer.calls).length, posted);
 });
@@ -264,8 +267,10 @@ test("HEY-106: queue answers a finished run with no step left as finished, not q
 test("HEY-106: 'already queued' is said only of a run that is queued: an unchanged run that is running says so", async () => {
   const running: ViewEntry = { ...FINISHED_589, phase: "running", outcome: undefined, finishedAt: undefined };
   const answer = [{ key: "A11-589", outcome: "unchanged", model: "sonnet", effort: "high" }];
-  assert.match((await act("queue", { keys: ["A11-589"] }, queueAnsweringFor(running, answer))).text, /^A11-589 is already running on sonnet at high effort; nothing changed/);
-  assert.match((await act("queue", { keys: ["A11-589"] }, queueAnsweringFor({ ...running, phase: "queued" }, answer))).text, /^A11-589 is already queued on sonnet at high effort; nothing changed/);
+  const first = await act("queue", { keys: ["A11-589"] }, queueAnsweringFor(running, answer));
+  assert.match(first.text, /^A11-589 is already running on sonnet at high effort; nothing changed/);
+  const second = await act("queue", { keys: ["A11-589"] }, queueAnsweringFor({ ...running, phase: "queued" }, answer));
+  assert.match(second.text, /^A11-589 is already queued on sonnet at high effort; nothing changed/);
 });
 
 test("A11-543: queue names no model when the board's answer holds no choices", async () => {
