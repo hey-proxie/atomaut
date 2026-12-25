@@ -311,6 +311,8 @@ const CLI_URL = pathToFileURL(CLI);
  * @param args the command's own arguments
  */
 function cli(args: string[]) {
+  const { run, host } = listingOf([2049]);
+  host.rows!.runnerWith = () => run;
   const listing: StandIn = ({ file }) => (file === "gh" ? { stdout: '[{"number":2049}]' } : undefined);
   return answeringPrograms(listing, () => inProcess(asProgram(CLI_URL, args, crashingAsNode(main)), {}));
 }
