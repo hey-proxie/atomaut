@@ -22,8 +22,10 @@ import { familyMember, undeclaredFamilyKey } from "../pulls/arm-pr.ts";
 import { defaultRun, holdTickBudget, isGateProcess, readWithFirstWaveTogether, repoNow, restReadsOfTick, runBatch } from "./reads/read-memo-and-exit.ts";
 import { readClaimedRowComments, readElsewherePrs, readOpenRows, readPromotableRows } from "./reads.ts";
 import { readChairmanBlocked } from "./causes/rows-chairman.ts";
-import { type KeyedClosedClaimedRow, readClosedClaimedRows } from "./causes/rows-claims-closed.ts";
-import { type OfferHierarchy, emergencyHierarchyNow, readChairmanPriority, readEmergencyPriorityOption } from "./causes/rows-offer.ts";
+import { readClosedClaimedRows } from "./causes/rows-claims-closed.ts";
+import type { KeyedClosedClaimedRow } from "./rows-claims-closed.types.ts";
+import { emergencyHierarchyNow, readChairmanPriority, readEmergencyPriorityOption } from "./causes/rows-offer.ts";
+import type { OfferHierarchy } from "./rows-offer.types.ts";
 import { readOtherScopes } from "../work-gate.ts";
 import { REVIEWER_STATE_DIR, labelsOf } from "./vocabulary.ts";
 import { blockerClearedReading, cutBackFirst, decide, tickReadingLines } from "./tick/tick-decisions-and-flags.ts";
@@ -83,7 +85,7 @@ export function withClosedClaims(stalls: ReturnType<typeof claimStallsWithFacts>
  */
 export function claimStallsWithFacts(rows: Parameters<typeof claimStallsNow>[0], claimedComments: Parameters<typeof claimStallsNow>[1],
   { prs, otherScopes, seams = {}, waitFacts = null }: ClaimStallsWithFactsInput): ClaimStallsWithFactsResult {
-  let claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined;
+  let claimFacts: import("./claim-stall-tick/claim-row-readings.types.ts").ClaimFactsOfTick | null | undefined;
   const { run, openRowsPaced = false, ...stubs } = seams;
   const claimStalls = claimStallsNow(rows, claimedComments, { prs, onFacts: (facts) => { claimFacts = facts; }, openRowsPaced,
     elsewhere: () => readElsewherePrs(undefined, { known: otherScopes }), trackers: () => otherTrackerClaims(otherScopes, run), waitFacts, ...stubs });
@@ -98,7 +100,7 @@ export function claimStallsWithFacts(rows: Parameters<typeof claimStallsNow>[0],
  * @param otherScopes the other repositories' lanes, already read this tick (#3566)
  * @param [run] the `gh` seam, handed the repository to aim at as its second argument (a test stubs it)
  */
-export function otherTrackerClaims(otherScopes: ReturnType<typeof readOtherScopes>, run: GhRunInRepository = defaultRun): import("./claim-stall-tick.ts").TrackerClaims[] {
+export function otherTrackerClaims(otherScopes: ReturnType<typeof readOtherScopes>, run: GhRunInRepository = defaultRun): import("./claim-stall-tick/tracker-scopes.types.ts").TrackerClaims[] {
   return otherScopes.flatMap(({ scope, read }) => {
     if (scope.tracker === null) return [];
     const { repo } = scope.tracker;

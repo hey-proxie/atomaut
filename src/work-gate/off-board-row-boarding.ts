@@ -11,7 +11,8 @@ import { githubTicketAdapter, TRACKER } from "../ticket-port/github-adapter.ts";
 import { rows } from "../plugins/rows.ts";
 import { defaultRun, repoNow } from "./reads/read-memo-and-exit.ts";
 import { EPIC_LABEL } from "./causes/rows-epics.ts";
-import { type BoardFacts, rowsOffBoard } from "./causes/rows-off-board.ts";
+import { rowsOffBoard } from "./causes/rows-off-board.ts";
+import type { BoardFacts } from "./rows-off-board.types.ts";
 import { labelsOf } from "./vocabulary.ts";
 
 /** agent-org#490: where the switch for `settleOffBoardRows` is read; `off` restores the order as it was. */

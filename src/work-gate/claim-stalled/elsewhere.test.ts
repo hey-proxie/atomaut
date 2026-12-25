@@ -26,7 +26,8 @@ import { forgetActivation } from "../../plugins/active.ts";
 
 
 
-import { BRANCH, type Facts, GONE_LISTING, NOW, OPEN_PR, REPO, STALL, ago, claim, host, iso, releaseHost, tickWith, withOpenPr } from "./claim-stalled-fixture.ts";
+import { BRANCH, GONE_LISTING, NOW, OPEN_PR, REPO, STALL, ago, claim, host, iso, releaseHost, tickWith, withOpenPr } from "./claim-stalled-fixture.ts";
+import type { Facts } from "./claim-stalled-fixture.types.ts";
 
 
 
@@ -82,9 +83,8 @@ test("#3075 (10) a PR MERGED in the other repository releases like a home one, a
 
 /**
  * A key is the repository's, and `#38` alone is read as the HOME repository's: `agent-org#38` has `#38` inside it, so the bare form is "not preceded by a key".
- * @param n the pull request's number
- */
-const BARE = (n: number) => new RegExp(`(^|[^\\w-])#${n}\\b`);
+*/
+const BARE = () => new RegExp(String.raw`(^|[^\w-])#38\b`);
 const MERGED_ELSEWHERE = [{ number: 38, headRefName: BRANCH, mergedAt: iso(ago(30)), repoKey: "agent-org", repo: "a11ign/agent-org" }];
 const goneWith = (ownPrs: object[]) => {
   const facts = { ...withOpenPr(), openPrs: ownPrs.length, ownPrs } as Facts;
@@ -95,7 +95,7 @@ const goneWith = (ownPrs: object[]) => {
 test("#3076 a MERGED release for a pull request in another repository reads `agent-org#38` in the order's prompt, and the number stays a number", () => {
   const { orders } = tickWith({ commit: 40, push: 40 }, [claim(600)], { merged: [], elsewhere: { open: [], merged: MERGED_ELSEWHERE } });
   assert.match(orders[0].prompt, /agent-org#38 merged and the row stayed open/);
-  assert.doesNotMatch(orders[0].prompt, BARE(38), "no bare `#38`, which is a pull request of the HOME repository");
+  assert.doesNotMatch(orders[0].prompt, BARE(), "no bare `#38`, which is a pull request of the HOME repository");
   assert.equal(orders[0].release!.mergedPr, 38);
 });
 
@@ -111,7 +111,7 @@ test("#3076 a GONE release with open pull requests names each by its key, a home
   const elsewhere = { number: 38, headRefName: BRANCH, repoKey: "agent-org", repo: "a11ign/agent-org" };
   const only = goneWith([elsewhere]);
   assert.match(only.prompt, /agent-org#38 is still open/);
-  assert.doesNotMatch(only.prompt, BARE(38));
+  assert.doesNotMatch(only.prompt, BARE());
   assert.deepEqual(only.release!.openPrs, [38]);
   const both = goneWith([OPEN_PR, elsewhere]);
   assert.match(both.prompt, /#9, agent-org#38 is still open/, "the home number keeps its bare spelling beside the qualified one");
@@ -125,22 +125,23 @@ test("#3076 the release COMMENT wake.ts writes carries the key for a merged and 
   const merged = releaseHost();
   performRelease({ ...STALL, why: "merged", mergedPr: 38, mergedPrRepoKey: "agent-org", answer: "product-manager" }, merged.deps);
   assert.match(merged.comment(), /agent-org#38 MERGED and this row stayed open/);
-  assert.doesNotMatch(merged.comment(), BARE(38));
+  assert.doesNotMatch(merged.comment(), BARE());
   const home = releaseHost();
   performRelease({ ...STALL, why: "merged", mergedPr: 2497, answer: "product-manager" }, home.deps);
   assert.match(home.comment(), /and #2497 MERGED and this row stayed open/);
   const open = releaseHost({ labels: ["in-progress", "session:worker-7"], wasNotReady: true });
   performRelease({ ...STALL, why: "gone", idleMinutes: null, nudgedAt: null, openPrs: [9, 38], openPrRepoKeys: [undefined, "agent-org"], answer: "product-manager" }, open.deps);
   assert.match(open.comment(), /#9, agent-org#38 is OPEN/);
-  assert.doesNotMatch(open.comment(), BARE(38));
+  assert.doesNotMatch(open.comment(), BARE());
 });
 
 test("#3075 the gate reads the other repositories ONCE, by the scope enumeration's own readers, tagged with the key, and `null` when one was refused", () => {
   const scopes = [{ key: "", code: { repo: "a11ign/a11ign" }, tracker: { repo: "a11ign/a11ign" } }, { key: "agent-org", code: { repo: "a11ign/agent-org" }, tracker: null }];
   const asked: (string | undefined)[] = [];
-  const run = (args: string[], repo?: string) => {
-    asked.push(repo);
-    return args.includes("merged") ? JSON.stringify([{ number: 7, headRefName: "agent/x-1", mergedAt: iso(NOW) }]) : JSON.stringify([{ number: 38, headRefName: BRANCH }]);
+  const run = (arguments_: string[], repository?: string) => {
+    asked.push(repository);
+    // eslint-disable-next-line unicorn/prefer-minimal-ternary -- the two replies differ in shape (a merged pull request carries its merge time), so the ternary chooses the whole reply
+    return JSON.stringify(arguments_.includes("merged") ? [{ number: 7, headRefName: "agent/x-1", mergedAt: iso(NOW) }] : [{ number: 38, headRefName: BRANCH }]);
   };
   const read = readElsewherePrs(scopes, { run: run as never })!;
   assert.deepEqual(asked, ["a11ign/agent-org", "a11ign/agent-org"], "only the OTHER repository is asked, once per list");

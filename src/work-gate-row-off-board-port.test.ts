@@ -9,7 +9,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ROW_OFF_BOARD_SWITCH_ENV, settleOffBoardRows } from "./work-gate/tick.ts";
-import { rowOffBoardOrders, type BoardFacts } from "./work-gate/causes/rows-off-board.ts";
+import { rowOffBoardOrders } from "./work-gate/causes/rows-off-board.ts";
+import type { BoardFacts } from "./work-gate/rows-off-board.types.ts";
 import type { Decision, ItemRef, StateChange, TicketPort } from "./ticket-port/port.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 

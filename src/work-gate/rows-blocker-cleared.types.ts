@@ -1,5 +1,5 @@
 import type { rows } from "../plugins/rows.ts";
-import type { ClaimFactsOfTick } from "./claim-stall-tick.ts";
+import type { ClaimFactsOfTick } from "./claim-stall-tick/claim-row-readings.types.ts";
 
 /** THE THREE REASONS A `blocker-cleared` ORDER IS DROPPED (#3451): the claim came after the clearing, the holder's own pull request, or a move since the clearing. */
 export type BlockerClearedDropReason = "claimed-after-clearing" | "own-pull-request" | "moved-since-clearing";

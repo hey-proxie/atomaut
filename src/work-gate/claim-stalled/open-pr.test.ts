@@ -50,7 +50,9 @@ import { forgetActivation } from "../../plugins/active.ts";
 
 
 
-import { BRANCH, CEO_ORCH, type Facts, MIN, NOW, N_MIN, OPEN_PR, type World, ago, claim, firstTickOf, iso, nudgeDelivered, tickWith, withOpenPr } from "./claim-stalled-fixture.ts";
+import { BRANCH, CEO_ORCH, MIN, NOW, N_MIN, OPEN_PR, ago, claim, firstTickOf, iso, nudgeDelivered, tickWith, withOpenPr } from "./claim-stalled-fixture.ts";
+import type { Facts, World } from "./claim-stalled-fixture.types.ts";
+import type { HolderEntry, IdleFlag, NudgeCount, NudgedEntry } from "./open-pr.types.ts";
 
 
 
@@ -94,17 +96,20 @@ test("#4017 CONTROLS (age rule withdrawn by agent-org#805): an open pull request
   const nudged = (facts: Facts) => claimReading(facts, IDLE_FOR_N);
   const stood = nudged(holderWith(unreviewedPr(STALL_INTERVAL_MS)));
   assert.equal(stood.kind, "pr-owned", "agent-org#805: AT the interval the open pull request is still the holder's, and is still never a nudge (was: #2968's 171 minutes read as idle)");
-  assert.equal(nudged(holderWith(unreviewedPr(STALL_INTERVAL_MS - 1))).kind, "pr-owned", "one millisecond short of it: pr-owned, as before");
-  assert.equal(nudged(holderWith(unreviewedPr(undefined))).kind, "pr-owned", "agent-org#805: an age the list did not carry no longer matters either: the pull request is open");
-  assert.equal(nudged(holderWith(unreviewedPr(undefined, { createdAt: "not a date" }))).kind, "pr-owned", "agent-org#805: nor one that does not parse");
+  const justShort = nudged(holderWith(unreviewedPr(STALL_INTERVAL_MS - 1)));
+  assert.equal(justShort.kind, "pr-owned", "one millisecond short of it: pr-owned, as before");
+  const noAge = nudged(holderWith(unreviewedPr(undefined)));
+  assert.equal(noAge.kind, "pr-owned", "agent-org#805: an age the list did not carry no longer matters either: the pull request is open");
+  const notADate = nudged(holderWith(unreviewedPr(undefined, { createdAt: "not a date" })));
+  assert.equal(notADate.kind, "pr-owned", "agent-org#805: nor one that does not parse");
   const none = nudged(holderWith(null));
-  assert.deepEqual([none.kind, (none as { idle?: boolean }).idle], ["nudge", true], "CONTROL: NO open pull request and no wait is nudged, as before");
+  assert.deepEqual([none.kind, (none as IdleFlag).idle], ["nudge", true], "CONTROL: NO open pull request and no wait is nudged, as before");
   const oldAndNew = nudged({ ...holderWith(unreviewedPr(STALL_INTERVAL_MS + MIN)), openPrs: 2,
     ownPrs: [unreviewedPr(STALL_INTERVAL_MS + MIN), unreviewedPr(10 * MIN, { number: 10 })] } as Facts);
   assert.equal(oldAndNew.kind, "pr-owned", "a holder that opened a second pull request ten minutes ago has just MOVED");
 });
 
-function unreadableStateDir() {
+function unreadableStateDirectory() {
   const unreadable = mkdtempSync(join(tmpdir(), "claim-stalled-unreadable-"));
   writeFileSync(join(unreadable, WORKER_STATE_DIR), "a file where the directory should be");
   return unreadable;
@@ -122,7 +127,7 @@ function assertUnreadableStateSendsNothing(unreadable: string) {
 }
 
 test("#4017 the tick: an open pull request of an idle holder sends nothing while the state directory cannot be read, young or aged past the interval; with NO pull request the idle nudge IS sent", () => {
-  const unreadable = unreadableStateDir();
+  const unreadable = unreadableStateDirectory();
   try {
     assertUnreadableStateSendsNothing(unreadable);
   } finally {
@@ -142,12 +147,13 @@ function assertDeclaredPrsAreNotNudged(waiting: string, other: string) {
   assert.match(noPr.orders[0].prompt, /NOTHING ON IT HAS MOVED/);
 }
 
+const declared = (declaration: Omit<Declaration, "session" | "at">) => {
+  const directory = mkdtempSync(join(tmpdir(), "claim-stalled-declared-"));
+  writeDeclaration(`${directory}/${WORKER_STATE_DIR}`, { session: "worker-7", at: ago(30), ...declaration });
+  return directory;
+};
+
 test("#460 the tick (declarations no longer decide an open pull request, agent-org#805): an idle holder with an open pull request is never nudged, declared or not; with no pull request, nothing declared is nudged", () => {
-  const declared = (declaration: Omit<Declaration, "session" | "at">) => {
-    const dir = mkdtempSync(join(tmpdir(), "claim-stalled-declared-"));
-    writeDeclaration(`${dir}/${WORKER_STATE_DIR}`, { session: "worker-7", at: ago(30), ...declaration });
-    return dir;
-  };
   const waiting = declared({ state: "waiting-review", pr: { number: 9 } });
   const other = declared({ state: "waiting-review", pr: { number: 10 } });
   try {
@@ -167,24 +173,26 @@ const RED_ROLLUP = [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE", 
 const GREEN_ROLLUP = [{ ...RED_ROLLUP[0], conclusion: "SUCCESS" }];
 const prWith = (rollup: object[]) => ({ ...OPEN_PR, createdAt: iso(ago(300)), statusCheckRollup: rollup, labels: [{ name: "session:worker-7" }] });
 
-function redDeclaredStateDir() {
-  const dir = mkdtempSync(join(tmpdir(), "claim-stalled-red-"));
-  writeDeclaration(`${dir}/${WORKER_STATE_DIR}`, { session: "worker-7", at: ago(30), state: "waiting-review", pr: { number: 9 } });
-  return dir;
+function redDeclaredStateDirectory() {
+  const directory = mkdtempSync(join(tmpdir(), "claim-stalled-red-"));
+  writeDeclaration(`${directory}/${WORKER_STATE_DIR}`, { session: "worker-7", at: ago(30), state: "waiting-review", pr: { number: 9 } });
+  return directory;
 }
 
-function assertRedRollupNudgesThenReleases(dir: string) {
+const NO_COMMIT: World = { commit: null };
+
+function assertRedRollupNudgesThenReleases(directory: string) {
   const comments = [claim(600)];
   const idleSince = ago(11);
-  const green = tickWith({ commit: null }, comments, { agents: IDLE_HOLDER, memory: { 2407: { session: "worker-7", idleSince } }, prs: [prWith(GREEN_ROLLUP)], stateDir: dir });
+  const green = tickWith({ commit: null }, comments, { agents: IDLE_HOLDER, memory: { 2407: { session: "worker-7", idleSince } }, prs: [prWith(GREEN_ROLLUP)], stateDir: directory });
   assert.deepEqual(green.orders, [], "NEGATIVE CONTROL: the declared holder with green checks is excused");
 
   const memory = new StallMemory({ 2407: { session: "worker-7", idleSince } });
   const prs = [prWith(RED_ROLLUP)];
   let ledger = "";
-  const at = (minutes: number, world: World = { commit: null }) => tickWith(world, comments, { agents: IDLE_HOLDER, memory, prs, stateDir: dir, ledger, now: NOW + minutes * MIN });
+  const at = (minutes: number, world: World = NO_COMMIT) => tickWith(world, comments, { agents: IDLE_HOLDER, memory, prs, stateDir: directory, ledger, now: NOW + minutes * MIN });
   const delivered = (nudgedAtMinutes: number) => { ledger += nudgeDelivered(NOW + nudgedAtMinutes * MIN, NOW + (nudgedAtMinutes + 1) * MIN); };
-  const entry = () => memory.read()["2407"] as { nudgedAt?: number; nudges?: number; idleSince?: number };
+  const entry = () => memory.read()["2407"] as HolderEntry;
 
   const one = at(0);
   assert.equal(one.orders.length, 1, "POSITIVE CONTROL: the same holder, red, is nudged on the first tick past M");
@@ -226,11 +234,11 @@ function assertRedRollupNudgesThenReleases(dir: string) {
 }
 
 test("#743 the tick: red + `waiting-review` is nudged naming the check and green + `waiting-review` is not; three nudges move nothing, and the third is followed by the release", () => {
-  const dir = redDeclaredStateDir();
+  const directory = redDeclaredStateDirectory();
   try {
-    assertRedRollupNudgesThenReleases(dir);
+    assertRedRollupNudgesThenReleases(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -238,10 +246,10 @@ test("#743 the tick: a holder with NO pull request is released exactly as before
   const { memory, comments, first } = firstTickOf(claim);
   assert.equal(first.orders.length, 1);
   assert.doesNotMatch(first.orders[0].prompt, /NUDGE \d OF 3/);
-  const nudgedAt = (memory["2407"] as { nudgedAt: number }).nudgedAt;
+  const nudgedAt = (memory["2407"] as NudgedEntry).nudgedAt;
   const delivered = nudgeDelivered(nudgedAt, NOW + 5 * MIN);
   const later = NOW + 5 * MIN + STALL_INTERVAL_MS;
   const second = tickWith({ commit: null }, comments, { memory: { ...memory }, now: later, ledger: delivered });
   assert.equal(second.orders[0].release!.why, "stalled");
-  assert.equal((memory["2407"] as { nudges?: number }).nudges, undefined, "no count is kept for a holder the counted path does not apply to");
+  assert.equal((memory["2407"] as NudgeCount).nudges, undefined, "no count is kept for a holder the counted path does not apply to");
 });

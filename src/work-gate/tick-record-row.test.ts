@@ -7,7 +7,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rowOffBoardOrders, type BoardFacts } from "./causes/rows-off-board.ts";
+import { rowOffBoardOrders } from "./causes/rows-off-board.ts";
+import type { BoardFacts } from "./rows-off-board.types.ts";
 import { settleOffBoardRows } from "./tick.ts";
 import type { TicketPort } from "../ticket-port/port.ts";
 import type { RecordedChange } from "./tick-record-row.types.ts";

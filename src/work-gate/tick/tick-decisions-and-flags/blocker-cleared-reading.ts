@@ -91,7 +91,7 @@ export function blockerClearedReading(rows: any[], { today = todayIso(), nowMs =
   return reading;
 }
 
-type BlockerClearedSeams = { openPrs?: any[]; closings?: Map<number, number> | null; claimFacts?: import("../../claim-stall-tick.ts").ClaimFactsOfTick | null; };
+type BlockerClearedSeams = { openPrs?: any[]; closings?: Map<number, number> | null; claimFacts?: import("../../claim-stall-tick/claim-row-readings.types.ts").ClaimFactsOfTick | null; };
 
 type BlockerClearedOptions = BlockerClearedSeams & { today?: string; nowMs?: number; };
 
@@ -118,7 +118,7 @@ type ClearedSeams = {
   today: string;
   nowMs: number;
   closings: Map<number, number> | null;
-  claimFacts?: import("../../claim-stall-tick.ts").ClaimFactsOfTick | null;
+  claimFacts?: import("../../claim-stall-tick/claim-row-readings.types.ts").ClaimFactsOfTick | null;
 };
 
 /** What ONE row gives `blockerClearedReading`: the lines to print, the drop when the clearing is stale, the order when it is not. */

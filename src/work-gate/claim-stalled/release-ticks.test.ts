@@ -27,7 +27,8 @@ import { forgetActivation } from "../../plugins/active.ts";
 
 
 
-import { BRANCH, type Facts, MIN, NOW, N_MIN, ago, claim, iso, nudgeDelivered, row, said, tickWith } from "./claim-stalled-fixture.ts";
+import { BRANCH, MIN, NOW, N_MIN, ago, claim, iso, nudgeDelivered, row, said, tickWith } from "./claim-stalled-fixture.ts";
+import type { Facts } from "./claim-stalled-fixture.types.ts";
 
 
 

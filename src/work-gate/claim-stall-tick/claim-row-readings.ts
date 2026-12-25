@@ -5,14 +5,13 @@
 import { labelsOf } from "../vocabulary.ts";
 import { openBlockers } from "../causes/rows-amended.ts";
 import { withChecksPending } from "../reads/read-memo-and-exit.ts";
-import { claimFactsFrom, readClaim, Unreadable } from "../../claim-stall/stall-causes-and-claim-readings.ts";
+import { claimFactsFrom, readClaim, Unreadable, type ClaimFacts } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { nudgeDeliveredAt, nudgeKey } from "../../claims/claim-stall.ts";
 import { subjectMention } from "../../review/review-attribution.ts";
-import { type VerifiedCloseOrder } from "../../claims/idle-claimant.ts";
+import type { ClaimFactsHome, ClaimFactsOfTick, ClaimMoves, ClaimReadings, HeldClaimRecord, HeldRowsScan, OneClaimInput, OneClaimReading, ReadClaimsOptions, RememberedInput } from "./claim-row-readings.types.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { answersOwedBy } from "../../holds/waiting-condition.ts";
-import { type WaitFacts } from "../../holds/wait-condition.ts";
-import { readDeclarations, lastDeliveredTo, declarationReading } from "../../agents/worker-state.ts";
+import { lastDeliveredTo, declarationReading } from "../../agents/worker-state.ts";
 import { declaredWaitOf, declaredWait } from "../claim-stall-tick/declared-waits.ts";
 import { verifiedCloseOrderOf, verifiedCloseOf } from "../claim-stall-tick/verified-close-orders.ts";
 import { scopedCauseKey } from "../claim-stall-tick/tracker-scopes.ts";
@@ -22,25 +21,10 @@ import { scopedCauseKey } from "../claim-stall-tick/tracker-scopes.ts";
  * of the claim and of the holder's newest comment, commit and push, the pull requests that are the claim's own (`ownsPr`, in every tracked repository) and the
  * merge of one since the claim. Data and not `ClaimFacts`, whose `file` and `work` are thunks that a Map in `decide`'s arguments could not carry through the shadow tap
  */
-export type ClaimMoves = { claimedAt: number, comment: number | null, commit: number | null, push: number | null,
-  openPrs: { createdAt?: string, labels?: ({ name?: string } | string)[], number?: number, repoKey?: string, reviewDecision?: string | null,
-  checksPending?: boolean }[], mergedAt: number | null };
 /**
  * Every claimed row's moves, and for the rows whose facts could not be
  * built the reason (`skipped`): a row in neither is one this tick did not evaluate at all
  */
-export type ClaimFactsOfTick = { moves: Map<number, ClaimMoves>, skipped: Map<number, string> };
-type ReadClaimsOptions = {
-  held: any[]; byRow: Map<number, any[]>; openPrs: any[]; mergedPrs: any[] | null;
-  elsewhere?: import("../../claim-stall/stall-causes-and-claim-readings.ts").ElsewherePrs; io: import("../../claim-stall/stall-causes-and-claim-readings.ts").HostReads; repo: string; now: number; restart: number | null;
-  agents: { label: string; status: string; }[] | null;
-  before: import("../../claim-stall/stall-causes-and-claim-readings.ts").StallState; log: (line: string) => void; ledger: () => string; declarations: ReturnType<typeof readDeclarations>;
-  key: string; trackerRepo: string; heldBy: Map<string, number>;
-  waitFacts: WaitFacts | null;
-  watching: ReadonlySet<string> | null;
-};
-type ClaimReadings = { readings: { facts: import("../../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; reading: import("../../claim-stall/stall-causes-and-claim-readings.ts").Reading; }[]; skipped: Map<number, string>; closes: import("../../claims/claim-stall.ts").StallOrder[]; };
-type HeldRowsScan = ReadClaimsOptions & { where: string; mention: (row: number) => string; sink: ClaimReadings };
 /**
  * The readings of one tracker's held rows: each row's facts and its reading from the memory, the rows whose facts could not be built with the reason, and the verified closes.
  * @param options what one tracker's held rows are read with
@@ -101,7 +85,7 @@ function skipHeldRow(row: any, reason: string, scan: HeldRowsScan): void {
   scan.log(`claim-stall: ${scan.where}${reason} -- not evaluated.\n`);
   scan.sink.skipped.set(Number(row.number), reason);
 }
-function recordHeldRow({ built, row, session }: { built: import("../../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; row: any; session: string }, scan: HeldRowsScan): void {
+function recordHeldRow({ built, row, session }: HeldClaimRecord, scan: HeldRowsScan): void {
   const one = readOneClaim({ built, row, session, declarations: scan.declarations, ledger: scan.ledger, before: scan.before, trackerRepo: scan.trackerRepo,
     now: scan.now, agents: scan.agents, byRow: scan.byRow, where: scan.where, mention: scan.mention, restart: scan.restart, key: scan.key, log: scan.log });
   scan.sink.readings.push({ facts: one.facts, reading: one.reading });
@@ -112,9 +96,7 @@ function recordHeldRow({ built, row, session }: { built: import("../../claim-sta
  * are not the expected ones, and the verified close of the row when it has one. A clock that could not be dated from the label keeps the record's time, and the tick says so in a log line, which is not a reading.
  * A holder with work and a blocker is the expected hold, so it is not said every tick. A claim that names no branch is idle at its prompt by design, so it has no declaration to read.
  */
-export function readOneClaim(one: { built: import("../../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; row: any; session: string; declarations: ReturnType<typeof readDeclarations>; ledger: () => string;
-  before: import("../../claim-stall/stall-causes-and-claim-readings.ts").StallState; trackerRepo: string; now: number; agents: { label: string; status: string; }[] | null; byRow: Map<number, any[]>; where: string; mention: (row: number) => string; restart: number | null; key: string; log: (line: string) => void; }):
-  { facts: import("../../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; reading: import("../../claim-stall/stall-causes-and-claim-readings.ts").Reading; closed: VerifiedCloseOrder | null } {
+export function readOneClaim(one: OneClaimInput): OneClaimReading {
   if (one.built.clockHeld !== undefined) one.log(`claim-stall: ${one.where}${one.mention(one.built.row)} (${one.session}) clock kept at the claim record: ${one.built.clockHeld}.\n`);
   const facts = one.declarations === null || one.built.nothing === true ? one.built : { ...one.built, declared: declarationReading(one.declarations.byClaimant.get(one.session), {
     row: one.built.row, claimedAt: one.built.claimedAt, turnStartedAt: lastDeliveredTo(one.ledger(), one.session), ownPrs: one.built.ownPrs ?? [], mergedPr: one.built.mergedPr, answersOwed: answersOwedBy(one.row).filter((owed) => owed !== one.session), repo: one.trackerRepo }) };
@@ -135,17 +117,18 @@ export function readOneClaim(one: { built: import("../../claim-stall/stall-cause
  * @param options.ledger the wake ledger's text
  * @param options.key the row's tracker key
  */
-export function rememberedFor({ entry, session, row, ledger, key }: { entry: import("../../claim-stall/stall-causes-and-claim-readings.ts").StallState[string] | undefined; session: string; row: number; ledger: () => string; key: string; }) {
+export function rememberedFor({ entry, session, row, ledger, key }: RememberedInput) {
   const remembered = entry?.session === session ? entry : undefined;
-  const nudge = remembered?.nudgedAt !== undefined ? { nudgedAt: remembered.nudgedAt, idle: remembered.idle === true,
+  const nudge = remembered?.nudgedAt === undefined ? null : { nudgedAt: remembered.nudgedAt, idle: remembered.idle === true,
     deliveredAt: nudgeDeliveredAt(ledger(), scopedCauseKey(key, nudgeKey(session, row, remembered.nudgedAt))),
-    ...(remembered.nudges === undefined ? {} : { count: remembered.nudges }) } : null;
+    ...(remembered.nudges === undefined ? {} : { count: remembered.nudges }) };
   return { nudge, goneSince: remembered?.goneSince ?? null, idleSince: remembered?.idleSince ?? null };
 }
 /**
  * The claimed rows' comments by row number; `null` (unread) is an empty map here, and the caller has already said it was not read.
  * @param claimedComments the claimed rows with their comments, or `null` when unread
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a real input here (the comments were not read), and a default parameter covers only undefined
 export function commentsByRow(claimedComments: any[] | null): Map<number, any[]> {
   return new Map((claimedComments ?? []).map((r) => [Number(r?.number), r?.comments ?? []]));
 }
@@ -157,22 +140,22 @@ export function commentsByRow(claimedComments: any[] | null): Map<number, any[]>
  * @param home.readings the list of object with `facts`
  * @param home.skipped A row whose git would not answer is left out of `moves` and named in `skipped`, as it was when the build itself read git: its reading is `holding` (agent-org#1083), and a missing move is "not read", never "no commit".
  */
-export function movesOfTick(home: { readings: { facts: import("../../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; }[]; skipped: Map<number, string>; }): ClaimFactsOfTick {
+export function movesOfTick(home: ClaimFactsHome): ClaimFactsOfTick {
   const moves = new Map<number, ClaimMoves>();
   const skipped = new Map(home.skipped);
-  home.readings.forEach(({ facts }) => {
+  for (const { facts } of home.readings) {
     const found = movesOrSkip(facts);
     if (typeof found === "string") skipped.set(facts.row, found);
     else moves.set(facts.row, found);
-  });
+  }
   return { moves, skipped };
 }
-function movesOrSkip(facts: import("../../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts): ClaimMoves | string {
+function movesOrSkip(facts: ClaimFacts): ClaimMoves | string {
   try {
     return movesOf(facts);
-  } catch (err) {
-    if (!(err instanceof Unreadable)) throw err;
-    return `#${facts.row}: ${err.message}`;
+  } catch (error) {
+    if (!(error instanceof Unreadable)) throw error;
+    return `#${facts.row}: ${error.message}`;
   }
 }
 
@@ -180,7 +163,7 @@ function movesOrSkip(facts: import("../../claim-stall/stall-causes-and-claim-rea
  * The fields `idleClaimantReading` reads a holder's wait from (a review, a check, an approval, a hold) are already on `ownPrs`, so this makes no new read.
  * @param facts the claim's facts
  */
-export function movesOf(facts: import("../../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts): ClaimMoves {
+export function movesOf(facts: ClaimFacts): ClaimMoves {
   return { claimedAt: facts.claimedAt, comment: facts.comment, commit: facts.commit(), push: facts.push(),
     openPrs: (facts.ownPrs ?? []).map((pr: any) => ({ createdAt: pr.createdAt, labels: pr.labels, number: pr.number, repoKey: pr.repoKey,
       reviewDecision: pr.reviewDecision, checksPending: pr.checksPending })),

@@ -10,7 +10,7 @@ import { claimStallsWithFacts, otherTrackerClaims } from "./work-gate/tick.ts";
 import { readClaimedRowComments } from "./work-gate/reads.ts";
 import { readOtherScopes } from "./work-gate.ts";
 import { type Scope } from "./work-gate/vocabulary.ts";
-import type { TrackerClaims } from "./work-gate/claim-stall-tick.ts";
+import type { TrackerClaims } from "./work-gate/claim-stall-tick/tracker-scopes.types.ts";
 import { claimRecordComment } from "./row-claim.ts";
 import { STALL_INTERVAL_MS } from "./claim-stall/stall-causes-and-claim-readings.ts";
 import { STOPPED_CLAIMANT_MINUTES } from "./claims/idle-claimant.ts";

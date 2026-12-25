@@ -3,6 +3,8 @@
  * and the order says so. A holder that is busy, waiting, or whose listing could not be read is not ordered.
  */
 import { Unreadable, withRedChecks } from "../../claim-stall/stall-causes-and-claim-readings.ts";
+import type { StallOrder } from "../../claims/claim-stall.ts";
+import type { VerifiedCloseFields, VerifiedCloseInput } from "./verified-close-orders.types.ts";
 import { claimRecordOf } from "../../claims/claim-record.ts";
 import { idleClaimantReading, verifiedCloseOrder, type VerifiedCloseOrder } from "../../claims/idle-claimant.ts";
 
@@ -15,7 +17,7 @@ import { idleClaimantReading, verifiedCloseOrder, type VerifiedCloseOrder } from
  * @param options.subject the row's subject, as the prompt names it
  * @param options.now the tick's time, in milliseconds
  */
-export function verifiedCloseOrderOf(close: VerifiedCloseOrder, { session, subject, now }: { session: string; subject: string; now: number; }): import("../../claims/claim-stall.ts").StallOrder {
+export function verifiedCloseOrderOf(close: VerifiedCloseOrder, { session, subject, now }: VerifiedCloseFields): StallOrder {
   const minutes = Math.floor((now - close.verifiedAt) / 60_000);
   return { session: close.to, cause: "verified-close", subject, discriminator: close.note, causeKey: `verified-close:${close.row}`,
     prompt: `${subject} IS CLAIMED BY ${session}, WHICH WROTE "VERIFIED" (OR ITS DONE-WHEN ITEMS AS MET) ON IT ${minutes} MINUTES AGO AT ${close.note}, AND HAS BEEN IDLE SINCE. `
@@ -36,8 +38,7 @@ export function verifiedCloseOrderOf(close: VerifiedCloseOrder, { session, subje
  * @param options.agents herdr's workspace listing, `null` when it could not be read
  * @param options.now the tick's time, in milliseconds
  */
-export function verifiedCloseOf({ row, labels, session, facts, comments, agents, now }: { row: number; labels: string[]; session: string; facts: import("../../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts;
-  comments: any[]; agents: { label: string; status: string; }[] | null; now: number; }): VerifiedCloseOrder | null {
+export function verifiedCloseOf({ row, labels, session, facts, comments, agents, now }: VerifiedCloseInput): VerifiedCloseOrder | null {
   const lastMove = lastMoveOf(facts);
   if (lastMove === null) return null;
   const idle = idleClaimantReading({ session, prs: withRedChecks(facts.ownPrs), built: facts.nothing !== true, waitKinds: facts.waitKind ? [facts.waitKind] : [] },
@@ -49,8 +50,8 @@ export function verifiedCloseOf({ row, labels, session, facts, comments, agents,
 function lastMoveOf(facts: import("../../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts): number | null {
   try {
     return Math.max(facts.claimedAt, facts.comment ?? 0, facts.commit() ?? 0, facts.push() ?? 0);
-  } catch (err) {
-    if (err instanceof Unreadable) return null;
-    throw err;
+  } catch (error) {
+    if (error instanceof Unreadable) return null;
+    throw error;
   }
 }

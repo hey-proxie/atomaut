@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { claimStallTick } from "./work-gate/claim-stall-tick.ts";
-import type { TrackerClaims } from "./work-gate/claim-stall-tick.ts";
+import type { TrackerClaims } from "./work-gate/claim-stall-tick/tracker-scopes.types.ts";
 import { claimRecordComment } from "./row-claim.ts";
 import { CLAIMED_WORKER_STALLED } from "./claims/claim-stall.ts";
 import { STALL_INTERVAL_MS } from "./claim-stall/stall-causes-and-claim-readings.ts";

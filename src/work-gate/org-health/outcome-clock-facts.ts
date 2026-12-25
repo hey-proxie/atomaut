@@ -179,7 +179,7 @@ export function stalledPrFacts(prs: any[], required: string[] | null, { now }: {
  * @param input.readHolderAgents reads the herdr listing
  */
 export function holdersForClock({ openRowsRead, claimFacts, now, readHolderAgents }: {
-        openRowsRead: any[] | null; claimFacts: import("../claim-stall-tick.ts").ClaimFactsOfTick | null | undefined; now: number;
+        openRowsRead: any[] | null; claimFacts: import("../claim-stall-tick/claim-row-readings.types.ts").ClaimFactsOfTick | null | undefined; now: number;
         readHolderAgents: typeof readAgents;
     }): Holders | undefined {
   if (claimFacts === undefined) return undefined;

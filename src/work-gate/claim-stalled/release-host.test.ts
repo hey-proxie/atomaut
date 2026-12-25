@@ -38,7 +38,8 @@ import { forgetActivation } from "../../plugins/active.ts";
 
 
 
-import { BRANCH, KEPT, NOOP_RECORD_GONE, NOW, NO_STATUS, RECORD, SPAWN_ORDER, STALL, WT, type World, releaseBoard, releaseHost, spawnHost } from "./claim-stalled-fixture.ts";
+import { BRANCH, KEPT, NOOP_RECORD_GONE, NOW, NO_STATUS, RECORD, SPAWN_ORDER, STALL, WT, releaseBoard, releaseHost, spawnHost } from "./claim-stalled-fixture.ts";
+import type { World } from "./claim-stalled-fixture.types.ts";
 
 
 

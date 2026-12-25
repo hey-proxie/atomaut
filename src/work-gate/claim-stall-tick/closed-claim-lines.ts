@@ -4,6 +4,8 @@
  */
 import { REPO_CHECKOUT } from "../reads.ts";
 import { familyNumber } from "../../pulls/arm-pr.ts";
+import type { StallOrder } from "../../claims/claim-stall.ts";
+import type { ClosedClaimsInput, ClosedClaimsOptions, ClosedLines } from "./closed-claim-lines.types.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { closedClaimOrders, writeJsonObject } from "../../claims/claim-stall.ts";
 
@@ -22,14 +24,13 @@ import { closedClaimOrders, writeJsonObject } from "../../claims/claim-stall.ts"
  * @param options.read reads the lines memory
  * @param options.write writes the lines memory
  */
-export function closedClaimsNow(closed: { rows: import("../../claims/claim-stall.ts").ClosedClaimedRow[] | null; agents: { label: string; status: string; }[] | null; } | null, { repo = REPO_CHECKOUT, isInstance = (session) => familyNumber(session) !== null,
-  log = (line) => process.stderr.write(line), trackerRepo, stateDir, read = (path) => readJsonObject(path), write = (path, lines) => writeJsonObject(path, lines) }: { repo?: string; isInstance?: (session: string) => boolean; log?: (line: string) => void; trackerRepo?: string;
-  stateDir?: string; read?: (path: string) => ClosedLines; write?: (path: string, lines: ClosedLines) => void; } = {}): import("../../claims/claim-stall.ts").StallOrder[] {
+export function closedClaimsNow(closed: ClosedClaimsInput | null, { repo: repository = REPO_CHECKOUT, isInstance = (session) => familyNumber(session) !== null,
+  log = (line) => process.stderr.write(line), trackerRepo, stateDir, read = (path) => readJsonObject(path), write = (path, lines) => writeJsonObject(path, lines) }: ClosedClaimsOptions = {}): StallOrder[] {
   if (closed === null) return [];
-  if (stateDir === undefined || closed.rows === null) return closedClaimOrders({ ...closed, repo, isInstance, log, trackerRepo }).orders;
+  if (stateDir === undefined || closed.rows === null) return closedClaimOrders({ ...closed, repo: repository, isInstance, log, trackerRepo }).orders;
   const path = `${stateDir}/${CLOSED_CLAIM_LINES_FILE}`;
   const before = read(path);
-  const { orders, stands } = closedClaimOrders({ ...closed, repo, isInstance, log, trackerRepo, said: before });
+  const { orders, stands } = closedClaimOrders({ ...closed, repo: repository, isInstance, log, trackerRepo, said: before });
   const after = linesAfter(before, stands, trackerRepo);
   if (JSON.stringify(after) !== JSON.stringify(before)) write(path, after);
   return orders;
@@ -37,11 +38,9 @@ export function closedClaimsNow(closed: { rows: import("../../claims/claim-stall
 
 /** #1463: the own-pull-request lines the last tick said, one stand per row (`closedClaimsNow`). */
 export const CLOSED_CLAIM_LINES_FILE = "closed-claim-lines.json";
-/** #1463: `tracker#row` -> the stand (`session#pull request`) its line was said for. */
-type ClosedLines = Record<string, string>;
 
-function linesAfter(before: ClosedLines, stands: ClosedLines, trackerRepo: string | undefined): ClosedLines {
-  const prefix = `${trackerRepo ?? ""}#`;
+function linesAfter(before: ClosedLines, stands: ClosedLines, trackerRepository = ""): ClosedLines {
+  const prefix = `${trackerRepository}#`;
   const kept = Object.fromEntries(Object.entries(before).filter(([key]) => !key.startsWith(prefix)));
   return { ...kept, ...stands };
 }
