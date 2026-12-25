@@ -169,7 +169,6 @@
     "src/packaging/pr-template-acceptance.test.ts": 1,
     "src/packaging/project-config.test.ts": 8,
     "src/packaging/project-vocabulary.test.ts": 8,
-    "src/packaging/prune-tmp.test.ts": 7,
     "src/packaging/prune-tmp/timer-and-rules.test.ts": 4,
     "src/packaging/queue-stalled.test.ts": 10,
     "src/packaging/queue-table/host-contention.test.ts": 3,

@@ -89,7 +89,6 @@
     "src/packaging/outcome-clock.test.ts",
     "src/packaging/persistent-seat-running.test.ts",
     "src/packaging/project-config.test.ts",
-    "src/packaging/prune-tmp.test.ts",
     "src/packaging/prune-tmp/timer-and-rules.test.ts",
     "src/packaging/queue-stalled.test.ts",
     "src/packaging/review-attribution.test.ts",
