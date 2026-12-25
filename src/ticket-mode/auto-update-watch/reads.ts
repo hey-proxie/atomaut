@@ -8,10 +8,11 @@ import { dirname, join } from "node:path";
 import { areUpdatesMarkedOff, defaultServiceDeps, disabledProbe, hasOldUnit, oldUnitEnv, oldUnitNames, type RunResult, type ScheduleNames, type ServiceDeps, serviceStateAsync, unitFor, UPDATER, UPDATER_NAMES } from "../../install/service.ts";
 import { isUpdateRunning } from "../../install/tool-copy/tool-install.ts";
 import { toolDirectory } from "../../install/tool-copy/tool-versions.ts";
-import { readUpdateStatus, type StatusFile, updateStatusPath } from "../../install/update/update-safety.ts";
+import { readUpdateStatus, updateStatusPath } from "../../install/update/update-safety.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { stateCall } from "../board-routes/host-route.ts";
+import type { StatusFile } from "../../install/update/update-safety.types.ts";
 
 /**
  * How the auto-update stands: it runs (under its old name too, or an update is at work on an unfinished rename), a person turned it off, a rename was cut short and left nothing that runs, it is not registered, it is registered

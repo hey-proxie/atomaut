@@ -14,6 +14,8 @@ import { fileURLToPath } from "node:url";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { launcherText } from "../shell-command/launcher.ts";
 import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
+import { byText } from "../../lib/by-text.ts";
+import type { Put, Ran, Units } from "./update-cut-short-fixture.types.ts";
 
 const PROGRAM = fileURLToPath(new URL("../update-units.ts", import.meta.url));
 const OWN_UNIT = "agent-org-auto-update.service";
@@ -40,8 +42,6 @@ if [ -e "$here/cut-after" ] && [ "$(wc -l < "$here/calls")" -ge "$(cat "$here/cu
 exit 0
 `;
 
-/** How a run of the migration ended. */
-export type Ran = Readonly<{ code: number | null; signal: string | null; stdout: string; stderr: string }>;
 
 export type OldHost = ReturnType<typeof hostWithUnits>;
 
@@ -61,8 +61,6 @@ export function oldNamedHost(): OldHost {
   });
 }
 
-/** The unit files a host has on disk: those that run, and those that do not. */
-type Units = Readonly<{ active: readonly string[]; stopped: readonly string[] }>;
 
 /** A host with its folders under their old names and these `units` on disk: what a test does to it, and what it reads of it. */
 function hostWithUnits(units: Units) {
@@ -75,8 +73,6 @@ function hostWithUnits(units: Units) {
   return { home, at, put, ...actionsOn(home, put), ...readingsOf(home) };
 }
 
-/** Writes `text` to `path`, relative to the home, making its folder. */
-type Put = (path: string, text: string, mode?: number) => void;
 
 const putIn = (home: string): Put => (path, text, mode = 0o644) => {
   mkdirSync(dirname(join(home, path)), { recursive: true });
@@ -86,10 +82,10 @@ const putIn = (home: string): Put => (path, text, mode = 0o644) => {
 /** What a test does to the host at `home`, writing through `put`: run the migration, cut it short after a call, and put a run on its queue. */
 function actionsOn(home: string, put: Put) {
   const old = join(home, ".agent-org");
-  const env = { HOME: home, PATH: `${join(home, "stand-in")}:/usr/bin:/bin`, ATOMAUT_HOME: old, ATOMAUT_HOST: join(old, "host.json"), [RUN_ROOT_ENV]: process.env[RUN_ROOT_ENV] };
+  const environment = { HOME: home, PATH: `${join(home, "stand-in")}:/usr/bin:/bin`, ATOMAUT_HOME: old, ATOMAUT_HOST: join(old, "host.json"), [RUN_ROOT_ENV]: process.env[RUN_ROOT_ENV] };
   return {
-    migrate: (over: NodeJS.ProcessEnv = {}) => migrateAsUpdateDoes(join(old, "tool", "versions", LEFT_AT), { ...env, ...over }),
-    cutAfter: (calls: number | null) => put("stand-in/cut-after", String(calls ?? Number.MAX_SAFE_INTEGER)),
+    migrate: (over: NodeJS.ProcessEnv = {}) => migrateAsUpdateDoes(join(old, "tool", "versions", LEFT_AT), { ...environment, ...over }),
+    cutAfter: (calls: number | null) => put("stand-in/cut-after", String(calls === null ? Number.MAX_SAFE_INTEGER : calls)),
     queueWith: (entry: Record<string, unknown>) => put(QUEUE, JSON.stringify({ entries: [{ ticket: { key: "HEY-1" }, repos: [], queuedAt: 0, ...entry }] })),
   };
 }
@@ -100,8 +96,8 @@ function readingsOf(home: string) {
   return {
     read,
     calls: () => read("stand-in/calls").trimEnd().split("\n"),
-    unitFiles: () => readdirSync(join(home, ".config", "systemd", "user")).filter((name) => /\.(service|timer)$/.test(name)).toSorted(),
-    activeUnits: () => readdirSync(join(home, "stand-in", "active")).toSorted(),
+    unitFiles: () => readdirSync(join(home, ".config", "systemd", "user")).filter((name) => /\.(service|timer)$/.test(name)).toSorted(byText),
+    activeUnits: () => readdirSync(join(home, "stand-in", "active")).toSorted(byText),
     hostFile: () => JSON.parse(read(".atomaut/host.json")) as Record<string, unknown>,
     isLink: (path: string) => lstatSync(join(home, path)).isSymbolicLink(),
   };
@@ -146,9 +142,13 @@ function layServiceManager(put: Put, units: Units, bin: string): void {
   for (const unit of active) put(`stand-in/active/${unit}`, "");
 }
 
-/** Run the program an update from `from` runs, in `env`, and say how it ended. */
-const migrateAsUpdateDoes = (from: string, env: NodeJS.ProcessEnv): Promise<Ran> => new Promise((resolve) => {
-  const child = execFile(process.execPath, ["--no-warnings", PROGRAM, "--from", from], { env, encoding: "utf8" }, (_failed, stdout, stderr) => {
+/**
+ * Run the program an update from `from` runs, in `environment`, and say how it ended.
+ * @param from the tool version the program is run from
+ * @param environment the environment the program runs in
+ */
+const migrateAsUpdateDoes = (from: string, environment: NodeJS.ProcessEnv): Promise<Ran> => new Promise((resolve) => {
+  const child = execFile(process.execPath, ["--no-warnings", PROGRAM, "--from", from], { env: environment, encoding: "utf8" }, (_failed, stdout, stderr) => {
     resolve({ code: child.exitCode, signal: child.signalCode, stdout, stderr });
   });
 });

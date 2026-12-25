@@ -5,23 +5,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
-import { firstLine, parseArgs, USAGE } from "./command-line.ts";
+import { firstLine, parseArguments, USAGE } from "./command-line.ts";
 import { parseKey, type KeySetting } from "./key.ts";
 import { parseSet, type EvalEntry } from "./set.ts";
-import { runPath, type Revision } from "./store.ts";
+import { runPath } from "./store.ts";
+import type { Asked, AskSetup, NamedSet, StoreOptions } from "./asked-run.types.ts";
 
 /** Where a set named without a path is read: `evals/sets/<name>.json` of this checkout. */
 export const SETS_DIR = fileURLToPath(new URL("../../evals/sets/", import.meta.url));
 
-/** Where results are stored, the commit the eval runs from and the token cap a run stops at (`tickets.evalTokenCap`). */
-export type StoreOptions = Readonly<{ resultsDir: string; revision: Revision; tokenCap: number }>;
-
-/** What a command line is checked with: the directory of the checked-in sets, the key's schema, and the store. */
-type AskSetup = { setsDir?: string; schema: readonly SchemaEntry[]; store: StoreOptions };
-/** What a command line names once its set is read: its options, the set's name, the set and the key. */
-type NamedSet = { options: ReadonlyMap<string, string>; name: string; set: readonly EvalEntry[]; key: KeySetting | null };
-/** What a run asks for, checked: the set's name, the key, the tickets it works, and its `--only` names. */
-type Asked = { options: ReadonlyMap<string, string>; name: string; key: KeySetting | null; only: string[] | undefined; chosen: readonly EvalEntry[] };
 
 /**
  * What a run asks for, checked in turn: the set, the key, and the tickets `--only` chooses; or the refusal that says why not.
@@ -39,7 +31,7 @@ export function askedRun(argv: readonly string[], setup: AskSetup): Asked | stri
  * @param setup the directory of the checked-in sets and the key's schema
  */
 function askedSet(argv: readonly string[], setup: AskSetup): NamedSet | string {
-  const parsed = parseArgs(argv);
+  const parsed = parseArguments(argv);
   if (typeof parsed === "string") return `REFUSED ${parsed}\n${USAGE}`;
   const { options, words } = parsed;
   if (words.length > 0) return `REFUSED unknown argument: ${words[0]}\n${USAGE}`;
@@ -78,11 +70,11 @@ function chosenOf(set: readonly EvalEntry[], only: string[] | undefined): readon
 /**
  * The set `name` names, or why it cannot be read.
  * @param name the set's name, or a path to it
- * @param setsDir the directory the checked-in sets are in, or `undefined` for this checkout's
+ * @param setsDirectory the directory the checked-in sets are in, or `undefined` for this checkout's
  */
-function readSet(name: string, setsDir: string | undefined): readonly EvalEntry[] | string {
+function readSet(name: string, setsDirectory: string | undefined): readonly EvalEntry[] | string {
   try {
-    return parseSet(readFileSync(setFile(name, setsDir), "utf8"));
+    return parseSet(readFileSync(setFile(name, setsDirectory), "utf8"));
   } catch (error) {
     return `REFUSED: the set ${name} cannot be read: ${firstLine(error)}`;
   }
@@ -91,9 +83,9 @@ function readSet(name: string, setsDir: string | undefined): readonly EvalEntry[
 /**
  * The file a `--set` names: a path as given when it has a `/` or ends in `.json`, else the checked-in set of that name. PURE.
  * @param name the set's name, or a path to it
- * @param dir the directory the checked-in sets are in
+ * @param directory the directory the checked-in sets are in
  */
-export const setFile = (name: string, dir: string = SETS_DIR): string => (name.includes("/") || name.endsWith(".json") ? name : join(dir, `${name}.json`));
+export const setFile = (name: string, directory: string = SETS_DIR): string => (name.includes("/") || name.endsWith(".json") ? name : join(directory, `${name}.json`));
 
 /**
  * The key `--key` names, null when it names none, or why it is refused. PURE.

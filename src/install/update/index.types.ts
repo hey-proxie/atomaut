@@ -6,11 +6,11 @@ import type { HerdrUpkeep } from "../herdr-upkeep.ts";
 import type { Move } from "../host/host-check-history.ts";
 import type { RepairableRow } from "../doctor/doctor-repair.ts";
 import type { Build, Git } from "../tool-copy/tool-install.types.ts";
-import type { UiAttached } from "./ui-asset.ts";
+import type { UiAttached } from "./ui-asset.types.ts";
 import type { ServiceName, ServiceState } from "../service.ts";
-import type { UpdateStatus } from "./update-safety.ts";
-import type { Drain, DrainRecord } from "./update-drain.ts";
 import type { StepResult } from "../../plugins/manifest.ts";
+import type { UpdateStatus } from "./update-safety.types.ts";
+import type { Drain, DrainRecord } from "./update-drain.types.ts";
 
 export type Channel = "release" | "main";
 
@@ -84,3 +84,9 @@ export type UpdateDependencies = Readonly<{
 
 /** Runs `work` holding the update's lock, and THROWS without running it when another update holds it. The repairs run after it is released, since a repair may take the lock itself (the UI build's fetch). */
 export type UpdateLock = (work: () => void) => void;
+
+/** What a program that failed leaves on its error: its standard error, when it wrote one. */
+export type ProgramFailure = { stderr?: unknown };
+
+/** The run a unit is started in: the folder it runs from. */
+export type RunDirectory = { cwd: string };

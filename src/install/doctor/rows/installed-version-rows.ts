@@ -4,8 +4,9 @@ import type { DoctorDeps } from "../doctor-deps.ts";
 import { type Check, ok, failed, withRepair } from "./check-row.ts";
 import type { RunVersion, PluginCopy } from "../../../ticket-mode/queue/queue-pins.ts";
 import { updateRepair } from "../atomaut-repairs.ts";
-import { isOldCheck, lastCheckOf, HOUR_MS, type UpdateStatus, checkedWords } from "../../update/update-safety.ts";
+import { isOldCheck, lastCheckOf, HOUR_MS, checkedWords } from "../../update/update-safety.ts";
 import { isReleaseTag, compareReleaseTags } from "../../../lib/release-tag.ts";
+import type { UpdateStatus } from "../../update/update-safety.types.ts";
 
 /**
  * The versions of atomaut the live and parked runs started on, beside the instance's (A11-169): one row each, or one line when they all agree. Nothing when no run holds a workspace.

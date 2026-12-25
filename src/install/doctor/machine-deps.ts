@@ -30,7 +30,7 @@ import { longWaits } from "../../ticket-mode/board-view/long-waits.ts";
 import { readWaitDays } from "./doctor-wait-days.ts";
 import { readSpans } from "./doctor-spans.ts";
 import { findBuild, buildCandidates, UI_BUILD_DIR } from "../../ticket-mode/ui-server/ui-build.ts";
-import { declaresUiBuild } from "../update/ui-asset.ts";
+import { doesDeclareUiBuild } from "../update/ui-asset.ts";
 import { pluginCopiesOf } from "../../ticket-mode/pool-prepare/pool-pin.ts";
 import { pluginProblems } from "../../ticket-mode/plugin-settings/plugins.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
@@ -100,7 +100,7 @@ function terminalReadings(): Pick<DoctorDeps, "herdrIntegrations" | "herdrVersio
 function installReadings(): Pick<DoctorDeps, "updateStatus" | "drain" | "uiBuild" | "instanceVersion" | "releaseTags"> {
   return {
     updateStatus: () => readUpdateStatus(updateStatusPath(process.env, homedir())), drain: () => readDrain(drainPath(process.env, homedir())),
-    uiBuild: () => ({ found: findBuild(buildCandidates()), declared: declaresUiBuild(TOOL_ROOT), looked: join(TOOL_ROOT, UI_BUILD_DIR), version: versionNameOf(TOOL_ROOT) }),
+    uiBuild: () => ({ found: findBuild(buildCandidates()), declared: doesDeclareUiBuild(TOOL_ROOT), looked: join(TOOL_ROOT, UI_BUILD_DIR), version: versionNameOf(TOOL_ROOT) }),
     instanceVersion: () => runningToolVersion(), releaseTags: localReleaseTags,
   };
 }

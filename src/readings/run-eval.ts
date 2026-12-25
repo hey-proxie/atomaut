@@ -33,13 +33,15 @@ import { loadRun, setNameOf, storeRun } from "../run-eval/store.ts";
 import { evalBrief, evalSettings, resultOf, tokensOfResult, workerArgs as workerArguments, type Place } from "../run-eval/worker.ts";
 import { latestOutcomes, readOutcomes } from "../ticket-mode/outcomes/outcome-record.ts";
 import { BRIEF_FILE } from "../ticket-mode/worker-files/worker-files.ts";
-import { firstLine, refuse, twoRuns, type TwoRuns } from "../run-eval/command-line.ts";
+import { firstLine, refuse, twoRuns } from "../run-eval/command-line.ts";
 import { report, type Scores, type TicketResult } from "../run-eval/score-table.ts";
 import { askedRun } from "../run-eval/asked-run.ts";
 import type { BarJudgement, BarPlace, BarSetup, CheckIn, CompareSetup, ComparePlace, Defaults, ErroredRun, EvalPlace, MainSetup, OutputWriter, PlaceFailure, PromptFields, ReviewIn, ReviewOutcome, RunEvalDependencies, RunOptions, SetResult, SetWork, Step, Worked, WorkerRun } from "./run-eval.types.ts";
+import type { TwoRuns } from "../run-eval/command-line.types.ts";
 
-export { parseArgs, USAGE } from "../run-eval/command-line.ts";
-export { SETS_DIR, setFile, type StoreOptions } from "../run-eval/asked-run.ts";
+export { parseArguments as parseArgs, USAGE } from "../run-eval/command-line.ts";
+export { SETS_DIR, setFile } from "../run-eval/asked-run.ts";
+export type { StoreOptions } from "../run-eval/asked-run.types.ts";
 export { report, stoppedLine, type Scores, type TicketResult } from "../run-eval/score-table.ts";
 
 /**

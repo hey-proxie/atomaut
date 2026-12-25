@@ -2,11 +2,12 @@
 import type { ServiceRow, HostRead, PressureRead } from "../ticket-mode/board-routes/host-route.ts";
 import { gigabytes, megabytes } from "../compile-cache/report.ts";
 import type { CompileCacheRead, CompileCacheStatus } from "../compile-cache/status.ts";
-import { checkedWords, isOldCheck, lastCheckOf, type StatusFile, type UpdateStatus } from "../install/update/update-safety.ts";
+import { checkedWords, isOldCheck, lastCheckOf } from "../install/update/update-safety.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
 import { shareWords } from "../ticket-mode/board-load/words.ts";
 import { amountWords, gbWords } from "../ticket-mode/host-memory/words.ts";
 import { agoWords } from "./cap.ts";
+import type { StatusFile, UpdateStatus } from "../install/update/update-safety.types.ts";
 
 /** When the lines are said. */
 type Said = Readonly<{ now: number }>;

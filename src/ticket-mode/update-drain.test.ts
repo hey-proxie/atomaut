@@ -16,7 +16,7 @@ import { reasonOf, updateLines } from "./board-view/run-reason.ts";
 import { emptyQueue, loadQueue, saveQueue } from "./queue-store/queue.ts";
 import { markStarting } from "./queue/queue-transitions.ts";
 import { recordToolPin, requeueForUpdate } from "./queue/queue-pins.ts";
-import type { DrainRecord } from "../install/update/update-drain.ts";
+import type { DrainRecord } from "../install/update/update-drain.types.ts";
 
 /**
  * 2026-10-21 at `hour:minute` in the viewer's zone, as the banner words a time of day.

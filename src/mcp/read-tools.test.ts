@@ -14,8 +14,8 @@ import { fakeBoard, type Routes } from "./fake-board.test.support.ts";
 import { HOST_READ_MS, readTools } from "./read-tools.ts";
 import type { BoardLoadView } from "../ticket-mode/board-load/board-load.ts";
 import type { HostRead } from "../ticket-mode/board-routes/host-route.ts";
-import type { UpdateStatus } from "../install/update/update-safety.ts";
 import type { BoardClient } from "./board-client.ts";
+import type { UpdateStatus } from "../install/update/update-safety.types.ts";
 
 const CONFIG = { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0", max: 2 };
 /** The host on 2026-12-04 (A11-478): loaded past its 16 cores, every service running, a release behind, auto-update 7 minutes ago. */

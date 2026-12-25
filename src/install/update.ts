@@ -11,9 +11,8 @@ import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../l
 import { TOOL_SERVICES, type ServiceName } from "./service.ts";
 import { hostFilePath, readOrNull } from "./paths.ts";
 import { hostSettings } from "./instance-queue.ts";
-import { declaresUiBuildIn } from "./update/ui-asset.ts";
+import { doesDeclareUiBuildIn } from "./update/ui-asset.ts";
 import { HOUR_MS } from "./update/update-safety.ts";
-import type { DrainRecord } from "./update/update-drain.ts";
 import { breakingLines } from "./update/breaking-release.ts";
 import type { BreakingLine } from "./update/breaking-release.types.ts";
 import { toolDirectory, toolVersionAt } from "./tool-copy/tool-versions.ts";
@@ -23,8 +22,9 @@ import { fetchHerdrNewest, runHerdr } from "./herdr-upkeep.ts";
 import { attempt } from "../lib/attempt.ts";
 import { UpdateRefusal } from "./update/dependencies.ts";
 import type { Channel, UpdateDependencies, UpdateLock } from "./update/index.types.ts";
-import { defaultUpdateDeps } from "./update/wiring.ts";
+import { defaultUpdateDependencies } from "./update/wiring.ts";
 import { keepHostCheck, keepRepaired, runUpkeep } from "./update/upkeep.ts";
+import type { DrainRecord } from "./update/update-drain.types.ts";
 
 export { UpdateRefusal, type Channel, type UpdateDependencies as UpdateDeps, type UpdateLock };
 export { conventionsWiring, herdrPluginWiring, herdrWiring, pinnedVersion, runsSliceWiring, versionsInUse, watchdogWiring } from "./update/wiring.ts";
@@ -37,7 +37,7 @@ async function updateFromArgv(args: string[]): Promise<number> {
   const asked = updateOptions(args);
   const upkeep = await pluginUpkeep(hostSettings(), process.env, { hostText: readOrNull(hostFilePath(process.env)) });
   const newestHerdr = await fetchHerdrNewest(runHerdr);
-  return await runUpdate(asked, defaultUpdateDeps(upkeep, newestHerdr), (work) => withUpdateLock(toolDirectory(process.env, homedir()), work));
+  return await runUpdate(asked, defaultUpdateDependencies(upkeep, newestHerdr), (work) => withUpdateLock(toolDirectory(process.env, homedir()), work));
 }
 
 /**
@@ -272,7 +272,7 @@ function newestReleased(deps: UpdateDependencies, newestFirst: readonly string[]
  */
 function awaitsUiBuild(deps: UpdateDependencies, tag: string): boolean {
   const manifest = attempt(() => deps.git(["show", `refs/tags/${tag}:package.json`]));
-  return manifest.ok && declaresUiBuildIn(manifest.value) && deps.released(tag) === "not-yet";
+  return manifest.ok && doesDeclareUiBuildIn(manifest.value) && deps.released(tag) === "not-yet";
 }
 
 /**

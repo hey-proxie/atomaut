@@ -5,23 +5,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { attempt } from "../lib/attempt.ts";
+import type { CodexLine, CountedReview, ReviewAsk, ReviewRun } from "./codex-reviewer.types.ts";
 
 const TWENTY_MINUTES = 1_200_000;
 const BIG_BUFFER = 256 * 1024 * 1024;
 const runAsync = promisify(execFile);
-
-/** What the reviewer is asked: its prompt, the tree it reads, and its model and effort. */
-export type ReviewAsk = Readonly<{ cwd: string; prompt: string; model: string; effort: string }>;
-
-/** The reviewer's last message, and the tokens it spent, or null when its output did not say. */
-export type CountedReview = Readonly<{ text: string; tokens: number | null }>;
 
 /**
  * Ask the reviewer, working in `cwd`, and return its last message. Throws when `codex` fails or runs past twenty minutes. There is one copy, so the two evals' verdicts come from the same reviewer, started the same way.
  * @param ask the reviewer's prompt, tree, model and effort
  */
 export async function codexReview(ask: ReviewAsk): Promise<string> {
-  return (await runCodex(ask, [])).text;
+  const { text } = await runCodex(ask, []);
+  return text;
 }
 
 /**
@@ -34,8 +30,9 @@ export async function codexReview(ask: ReviewAsk): Promise<string> {
  * @param given.effort the reasoning effort to run it at
  * @param options the flags placed before the prompt
  */
-async function runCodex({ cwd, prompt, model, effort }: ReviewAsk, options: readonly string[]): Promise<{ text: string; stdout: string }> {
-  const last = join(mkdtempSync(join(tmpdir(), "review-eval-reply-")), "last-message.md");
+async function runCodex({ cwd, prompt, model, effort }: ReviewAsk, options: readonly string[]): Promise<ReviewRun> {
+  const directory = mkdtempSync(join(tmpdir(), "review-eval-reply-"));
+  const last = join(directory, "last-message.md");
   const running = runAsync("codex", ["exec", "--model", model, "-c", `model_reasoning_effort="${effort}"`, "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", ...options,
     "--cd", cwd, "--output-last-message", last, prompt], { timeout: TWENTY_MINUTES, maxBuffer: BIG_BUFFER });
   running.child.stdin?.end();
@@ -59,7 +56,12 @@ export async function codexReviewCounted(ask: ReviewAsk): Promise<CountedReview>
 export function codexTokensOf(stdout: string): number | null {
   const turns = stdout.split("\n").map(turnTokensOf).filter((turn) => turn !== undefined);
   if (turns.length === 0) return null;
-  return turns.reduce<number | null>((total, turn) => (total === null || turn === null ? null : total + turn), 0);
+  let total = 0;
+  for (const turn of turns) {
+    if (turn === null) return null;
+    total += turn;
+  }
+  return total;
 }
 
 /**
@@ -67,7 +69,7 @@ export function codexTokensOf(stdout: string): number | null {
  * @param line one line of the output
  */
 function turnTokensOf(line: string): number | null | undefined {
-  const parsed = attempt((): { type?: unknown; usage?: { input_tokens?: unknown; output_tokens?: unknown } | null } | null => JSON.parse(line));
+  const parsed = attempt((): CodexLine | null => JSON.parse(line));
   if (!parsed.ok || parsed.value?.type !== "turn.completed") return undefined;
   const { input_tokens: input, output_tokens: output } = parsed.value.usage ?? {};
   return typeof input === "number" && typeof output === "number" ? input + output : null;

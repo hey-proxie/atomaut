@@ -1,13 +1,13 @@
-import type { UiSource } from "../update/ui-asset.ts";
+import type { UiSource } from "../update/ui-asset.types.ts";
 
 /** A program run as `execFileSync` runs it; a test passes one that records what it was asked to run. */
-export type Exec = (file: string, arguments_: string[], options: object) => unknown;
+export type Exec = (file: string, commandArguments: string[], options: object) => unknown;
 
 /** git in the bare mirror. */
-export type Git = (arguments_: string[]) => string;
+export type Git = (commandArguments: string[]) => string;
 
 /** The pnpm command an install runs: its program and the arguments it is given. */
-export type Pnpm = (arguments_: string[]) => { command: string; args: string[] };
+export type Pnpm = (commandArguments: string[]) => { command: string; args: string[] };
 
 /** What building a version folder did, and a line to say about its UI build when there is one (A11-191). A `failed` build leaves nothing behind but the reason. */
 export type Build = Readonly<{ state: "built" | "present"; folder: string; said?: string }> | Readonly<{ state: "failed"; folder: string; reason: string }>;

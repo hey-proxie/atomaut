@@ -6,8 +6,8 @@ import type { ParentTicket } from "../ticket-mode/worker-files/worker-files.ts";
 import type { EvalEntry } from "../run-eval/set.ts";
 import type { HostBrief, Place } from "../run-eval/worker.ts";
 import type { Stopped } from "../run-eval/store.ts";
-import type { StoreOptions } from "../run-eval/asked-run.ts";
 import type { TicketResult } from "../run-eval/score-table.ts";
+import type { StoreOptions } from "../run-eval/asked-run.types.ts";
 
 /** What the eval reads and runs. Every one is read-only toward the tracker and the code host. */
 export type RunEvalDependencies = Readonly<{

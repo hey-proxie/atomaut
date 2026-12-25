@@ -8,6 +8,7 @@ import { pinnedVersion, update, UpdateRefusal } from "../update.ts";
 import { breakingLines } from "./breaking-release.ts";
 import { currentVersionName } from "../tool-copy/tool-install.ts";
 import { readDrain, writeDrain } from "./update-drain.ts";
+import type { InstalledOptions } from "./update-drain.types.ts";
 import { HOUR, NOW, updateFixture } from "./update-fixture.ts";
 
 const CHANGELOG = [
@@ -28,8 +29,9 @@ test("a Breaking line anywhere in the range after the installed release makes th
   assert.deepEqual(breakingLines(CHANGELOG, null, "v0.3.0"), []);
 });
 
+const entry = (line: string) => `## 0.4.0\n\n### Major Changes\n\n${line}\n`;
+
 test("only a summary whose first line starts Breaking: counts, with or without the commit hash, and a bump level does not", () => {
-  const entry = (line: string) => `## 0.4.0\n\n### Major Changes\n\n${line}\n`;
   assert.equal(breakingLines(entry("- abcdef1: Breaking: x"), "v0.3.0", "v0.4.0").length, 1);
   assert.equal(breakingLines(entry("- Breaking: x"), "v0.3.0", "v0.4.0").length, 1, "an entry written by hand has no hash");
   assert.equal(breakingLines(entry("- abcdef1: This is not Breaking: at the start"), "v0.3.0", "v0.4.0").length, 0);
@@ -38,7 +40,7 @@ test("only a summary whose first line starts Breaking: counts, with or without t
 });
 
 /** An install at v0.1.0 in version folders with `live` runs live, and the releases after it cut: the second is breaking when `breaking`. */
-function installed(live: number, { breaking = false }: { breaking?: boolean } = {}) {
+function installed(live: number, { breaking = false }: InstalledOptions = {}) {
   const rig = updateFixture({ states: { instance: "running", ui: "running" }, live: 0 });
   rig.release("0.1.0");
   update({ version: undefined, channel: "release" }, rig.deps());
@@ -161,7 +163,7 @@ test("the live runs are counted after the build, not before it: a run that start
 test("a changelog that cannot be read is not known not to be breaking: with runs live the release waits", () => {
   const rig = installed(2);
   const git = rig.deps().git;
-  const blind = rig.deps({ git: (args) => { if (args[0] === "show" && args[1]?.endsWith(":CHANGELOG.md")) throw new Error("fatal: path 'CHANGELOG.md' does not exist"); return git(args); } });
+  const blind = rig.deps({ git: (commandArguments) => { if (commandArguments[0] === "show" && commandArguments[1]?.endsWith(":CHANGELOG.md")) throw new Error("fatal: path 'CHANGELOG.md' does not exist"); return git(commandArguments); } });
   assert.equal(update({ version: undefined, channel: "release" }, blind), false);
   assert.equal(readDrain(rig.drainFile).kind, "draining");
   assert.match(rig.said.join("\n"), /its changelog could not be read/);
@@ -172,6 +174,6 @@ test("a host file toolVersion that is neither latest nor a release tag is refuse
   const host = (toolVersion: unknown) => { writeFileSync(rig.hostPath, JSON.stringify({ clones: {}, toolVersion })); return { ...rig.env, ATOMAUT_HOST: rig.hostPath }; };
   assert.equal(pinnedVersion(host("v0.2.0")), "v0.2.0");
   assert.equal(pinnedVersion(host("latest")), undefined);
-  assert.throws(() => pinnedVersion(host("main")), (err: Error) => err instanceof UpdateRefusal && /toolVersion is "main", which is neither "latest" nor a release tag/.test(err.message));
+  assert.throws(() => pinnedVersion(host("main")), (error: Error) => error instanceof UpdateRefusal && /toolVersion is "main", which is neither "latest" nor a release tag/.test(error.message));
   mkdirSync(rig.tool, { recursive: true });
 });

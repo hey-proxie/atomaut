@@ -10,21 +10,19 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
-import type { ReleaseWorld } from "./release-world.ts";
+import type { ProgramFailure } from "./index.types.ts";
+import type { ReleaseWorld, Scene, WorldMaker } from "./release-world.types.ts";
 import { realWorld } from "./release-world-real.ts";
 import { memoryWorld } from "./release-world-memory.ts";
 
-/** One world's folders: the remote, a bare mirror of it and a checkout of it. */
-type Scene = Readonly<{ world: ReleaseWorld; root: string; work: string; mirror: string; tool: string; git: (args: string[]) => string }>;
-
-const WORLDS: readonly (readonly [string, () => ReleaseWorld])[] = [["the programs", realWorld], ["the stand-in", memoryWorld]];
+const WORLDS: readonly (readonly [string, WorldMaker])[] = [["the programs", realWorld], ["the stand-in", memoryWorld]];
 
 /**
  * Every case of the contract.
  * @param label the world's name in the titles
  * @param make makes the world
  */
-function contract(label: string, make: () => ReleaseWorld): void {
+function contract(label: string, make: WorldMaker): void {
   const scene = sceneOf(make());
   mirrorCases(label, scene);
   checkoutCases(label, scene);
@@ -42,7 +40,7 @@ function sceneOf(world: ReleaseWorld): Scene {
   world.exec("git", ["clone", "--bare", "--quiet", "--", work, mirror], { env: sandboxGitEnv() });
   world.clone(work, join(root, "tool"));
   release(world, work, "2.0.0");
-  const git = (args: string[]): string => String(world.exec("git", ["-C", mirror, ...args], { encoding: "utf8", env: sandboxGitEnv(), stdio: "pipe" }));
+  const git = (commandArguments: string[]): string => String(world.exec("git", ["-C", mirror, ...commandArguments], { encoding: "utf8", env: sandboxGitEnv(), stdio: "pipe" }));
   return { world, root, work, mirror, tool: join(root, "tool"), git };
 }
 
@@ -136,15 +134,15 @@ function downloadCases(label: string, scene: Scene): void {
   test(`${label}: curl prints 200 and writes an asset, prints 404 for none, and throws for no server`, async () => {
     const { world, root } = scene;
     const server = await world.serve(join(root, "releases"));
-    const dist = join(root, "dist");
-    mkdirSync(dist);
-    writeFileSync(join(dist, "index.html"), "<title>v1</title>\n");
-    world.publish(server.root, "v1.0.0", dist);
+    const distribution = join(root, "dist");
+    mkdirSync(distribution);
+    writeFileSync(join(distribution, "index.html"), "<title>v1</title>\n");
+    world.publish(server.root, "v1.0.0", distribution);
     const get = (url: string, to: string) => String(world.exec("curl", ["-sSL", "--retry", "3", "-o", to, "-w", "%{http_code}", url], { encoding: "utf8", stdio: "pipe" }));
     const tarball = join(root, "got.tar.gz");
     assert.equal(get(`${server.url}/v1.0.0/atomaut-ui-v1.0.0.tar.gz`, tarball), "200");
     assert.equal(get(`${server.url}/v9.0.0/none`, "/dev/null"), "404");
-    assert.throws(() => get("http://127.0.0.1:1/none", "/dev/null"), (err: { stderr?: unknown }) => /[Cc]onnect/.test(String(err.stderr)));
+    assert.throws(() => get("http://127.0.0.1:1/none", "/dev/null"), (error: ProgramFailure) => /[Cc]onnect/.test(String(error.stderr)));
     assert.deepEqual(server.requests(), ["/v1.0.0/atomaut-ui-v1.0.0.tar.gz", "/v9.0.0/none"]);
   });
   test(`${label}: tar -xzf unpacks a published asset, and refuses a file that is no tarball`, () => {

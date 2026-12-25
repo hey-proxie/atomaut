@@ -1,9 +1,8 @@
 // @ts-check
 import { type StoredRun } from "./store.ts";
 import { COLUMNS, layOut } from "./table.ts";
-import { type TicketResult } from "../readings/run-eval.ts";
-
-type Scores = TicketResult["scores"];
+import type { TicketResult } from "../readings/run-eval.ts";
+import type { KnownCell, NumberCell, Pair, Scores, ScorePredicate } from "./compare.types.ts";
 
 /**
  * A signed change, `+0.11` or `-2`, with `digits` decimals. PURE.
@@ -12,10 +11,7 @@ type Scores = TicketResult["scores"];
  */
 const signed = (change: number, digits: number): string => `${change >= 0 ? "+" : ""}${change.toFixed(digits)}`;
 
-const testsWord = (tests: boolean | null): string => (tests === null ? "?" : tests ? "pass" : "fail");
-
-/** A ticket both runs have: its scores in A and in B. */
-type Pair = Readonly<{ ticket: string; a: Scores; b: Scores }>;
+const testsWord = (tests: boolean | null): string => (tests === null ? "?" : (tests ? "pass" : "fail"));
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 const mean = (values: readonly number[]): number | null => (values.length === 0 ? null : sum(values) / values.length);
@@ -56,16 +52,26 @@ function runLine(label: string, run: StoredRun): string {
 }
 
 /**
+ * Whether a ticket's tests pass.
+ * @param scores the ticket's scores
+ */
+const isPassed = (scores: Scores): boolean => scores.tests === true;
+
+/**
+ * Whether a ticket's verdict is convinced.
+ * @param scores the ticket's scores
+ */
+const isConvinced = (scores: Scores): boolean => scores.verdict === "convinced";
+
+/**
  * The totals row over the shared tickets: passes and convinced verdicts of all, similarity and tokens over the tickets known on both sides, files outside and wall time. PURE.
  * Only the tickets both runs have are totalled, so a run the token cap stopped early is not scored as worse for the tickets it never started.
  * @param pairs the tickets both runs have
  */
 function totalCells(pairs: readonly Pair[]): string[] {
-  const count = (side: "a" | "b", counted: (scores: Scores) => boolean) => pairs.filter((pair) => counted(pair[side])).length;
-  const passed = (scores: Scores) => scores.tests === true;
-  const convinced = (scores: Scores) => scores.verdict === "convinced";
+  const count = (side: "a" | "b", isCounted: ScorePredicate) => pairs.filter((pair) => isCounted(pair[side])).length;
   const seconds = (side: "a" | "b") => Math.round(sum(pairs.map((pair) => pair[side].wallMs)) / 1000);
-  return ["total", `${numberCell({ before: count("a", passed), after: count("b", passed) })} of ${pairs.length}`, `${numberCell({ before: count("a", convinced), after: count("b", convinced) })} convinced`,
+  return ["total", `${numberCell({ before: count("a", isPassed), after: count("b", isPassed) })} of ${pairs.length}`, `${numberCell({ before: count("a", isConvinced), after: count("b", isConvinced) })} convinced`,
     knownCell({ pairs, score: ({ similarity }) => similarity, total: mean, digits: 2 }), numberCell({ before: sum(pairs.map(({ a }) => a.outside.length)), after: sum(pairs.map(({ b }) => b.outside.length)) }),
     knownCell({ pairs, score: ({ tokens }) => tokens, total: sum }), numberCell({ before: seconds("a"), after: seconds("b"), unit: "s" })];
 }
@@ -78,7 +84,7 @@ function totalCells(pairs: readonly Pair[]): string[] {
  * @param cell.digits how many decimals it shows
  * @param cell.unit the unit written after each number
  */
-function numberCell(cell: { before: number | null; after: number | null; digits?: number; unit?: string }): string {
+function numberCell(cell: NumberCell): string {
   const { before, after, digits = 0, unit = "" } = cell;
   const shown = (value: number | null) => (value === null ? "?" : `${value.toFixed(digits)}${unit}`);
   const change = before === null || after === null ? "" : ` (${signed(after - before, digits)}${unit})`;
@@ -94,12 +100,7 @@ function numberCell(cell: { before: number | null; after: number | null; digits?
  * @param options.total adds the known values up, or means them
  * @param options.digits how many decimals it shows
  */
-function knownCell(options: {
-  pairs: readonly Pair[];
-  score: (scores: Scores) => number | null;
-  total: (values: readonly number[]) => number | null;
-  digits?: number;
-}): string {
+function knownCell(options: KnownCell): string {
   const { pairs, score, total, digits = 0 } = options;
   const known = pairs.filter(({ a, b }) => score(a) !== null && score(b) !== null);
   const left = pairs.length - known.length;

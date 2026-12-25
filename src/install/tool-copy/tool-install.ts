@@ -6,7 +6,8 @@ import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { pinnedPnpm } from "../programs/pnpm.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
-import { declaresUiBuild, ensureUiBuild, hasUiBuild, releasesUrl, uiBuildAttached, type UiAttached, type UiSource } from "../update/ui-asset.ts";
+import { doesDeclareUiBuild, ensureUiBuild, hasUiBuild, releasesUrl, uiBuildAttached } from "../update/ui-asset.ts";
+import type { UiAttached, UiSource } from "../update/ui-asset.types.ts";
 import { pathAfterHomeMove } from "./tool-home-migration.ts";
 import { currentLink, mirrorPath, versionFolder, versionNameOf, versionsDir } from "./tool-versions.ts";
 import type { Build, BuildRequest, CompleteUiBuildRequest, ErrorWithStderr, Exec, FolderBuild, Git, LockTake, ManifestDependencies, ProcessCheck, PruneRequest, ReleaseUiCheck, TextRead, UiBuildOutcome, Work } from "./tool-install.types.ts";
@@ -23,8 +24,8 @@ const INSTALL_TIMEOUT_MS = 240_000;
  * @param tool the tool's install directory, which holds the mirror
  * @param exec runs the program, as `execFileSync` does by default
  */
-export const mirrorGit = (tool: string, exec: Exec = execFileSync): Git => (arguments_) =>
-  String(exec("git", ["-C", mirrorPath(tool), ...arguments_], { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024 }));
+export const mirrorGit = (tool: string, exec: Exec = execFileSync): Git => (commandArguments) =>
+  String(exec("git", ["-C", mirrorPath(tool), ...commandArguments], { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024 }));
 
 /**
  * Make the mirror when there is none, from `remote` (a clone's `origin`, or the repository `install.sh` names), and say so. A mirror that is there is left as it is. A bare clone keeps no branch
@@ -105,7 +106,7 @@ export const uiBuildReleased = ({ tool, tag, ui = mirrorUiSource(tool) }: Releas
 export function fetchMissingUiBuild(root: string, ui?: UiSource): UiBuildOutcome {
   const name = versionNameOf(root);
   if (name === null || !isReleaseTag(name)) return { line: "not a release folder, so there is no build to fetch", failed: false };
-  if (!declaresUiBuild(root)) return { line: `${name} ships no UI build`, failed: false };
+  if (!doesDeclareUiBuild(root)) return { line: `${name} ships no UI build`, failed: false };
   if (hasUiBuild(root)) return { line: `the UI build of ${name} is in place`, failed: false };
   return fetchUnderUpdateLock(root, name, ui);
 }
@@ -287,7 +288,7 @@ export function isProcessAlive(pid: number): boolean {
 }
 
 /** Whether the release `name`, unpacked in `folder`, declares a UI build and has none. The main channel never does: it has no Release to fetch a build from. */
-const isLackingDeclaredUiBuild = (name: string, folder: string): boolean => isReleaseTag(name) && declaresUiBuild(folder) && !hasUiBuild(folder);
+const isLackingDeclaredUiBuild = (name: string, folder: string): boolean => isReleaseTag(name) && doesDeclareUiBuild(folder) && !hasUiBuild(folder);
 
 /**
  * Point `<tool>/current` at `versions/<name>`: a new link is made beside it and renamed over it, the one atomic swap a link allows, so a service starting at any moment finds a whole tool. The target is

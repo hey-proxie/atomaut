@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { attemptAsync } from "../lib/attempt.ts";
 import { HOST_ENV } from "../project/project-config.ts";
-import { type CountedReview, type ReviewAsk } from "./codex-reviewer.ts";
+import type { CountedReview, ReviewAsk } from "./codex-reviewer.types.ts";
 
 /** The program the stand-in runs: `scripts/eval-review-local.ts`. */
 export const EVAL_REVIEW_LOCAL_SCRIPT = fileURLToPath(new URL("../../scripts/eval-review-local.ts", import.meta.url));

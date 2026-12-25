@@ -10,7 +10,9 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { bsdtarLikeExec, publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
-import { ensureUiBuild, uiBuildAttached, type UiSource } from "./ui-asset.ts";
+import { byText } from "../../lib/by-text.ts";
+import { ensureUiBuild, uiBuildAttached } from "./ui-asset.ts";
+import type { UiSource } from "./ui-asset.types.ts";
 
 /** A server with nothing published, and a version folder that declares a UI build. */
 async function setUp() {
@@ -25,15 +27,15 @@ async function setUp() {
 test("end to end: a build is not yet attached, then packed, attached, downloaded, verified and unpacked by GNU tar through bsdtar's options", async () => {
   const { root, server, folder, source } = await setUp();
   assert.equal(uiBuildAttached(source, "v0.5.0"), "not-yet");
-  const dist = join(root, "dist");
-  mkdirSync(dist);
-  writeFileSync(join(dist, "index.html"), "<title>five</title>\n");
-  publishUiAsset(server.root, "v0.5.0", dist);
+  const distribution = join(root, "dist");
+  mkdirSync(distribution);
+  writeFileSync(join(distribution, "index.html"), "<title>five</title>\n");
+  publishUiAsset(server.root, "v0.5.0", distribution);
   assert.equal(uiBuildAttached(source, "v0.5.0"), "attached");
   const step = ensureUiBuild({ folder, name: "v0.5.0", source: { ...source, exec: bsdtarLikeExec() } });
   assert.deepEqual(step, { state: "ok", said: "✓ UI build for v0.5.0 installed (1 files)" });
   assert.equal(readFileSync(join(folder, "ui-build", "index.html"), "utf8"), "<title>five</title>\n");
-  assert.deepEqual(readdirSync(folder).toSorted(), ["package.json", "ui-build"]);
+  assert.deepEqual(readdirSync(folder).toSorted(byText), ["package.json", "ui-build"]);
 });
 
 test("end to end: with no server, the failure carries curl's own words", async () => {

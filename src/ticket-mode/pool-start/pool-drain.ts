@@ -1,6 +1,6 @@
 // @ts-check
 import { homedir } from "node:os";
-import { drainPath, readDrain, writeDrain, type Drain, type DrainRecord } from "../../install/update/update-drain.ts";
+import { drainPath, readDrain, writeDrain } from "../../install/update/update-drain.ts";
 import { isHoldStanding, readBootId, readRebootHold, rebootHoldPath } from "../../install/update/reboot-hold.ts";
 import { defaultServiceDeps, runAutoUpdateNow } from "../../install/service.ts";
 import { herdrReason } from "../../agents/herdr-agents.ts";
@@ -14,6 +14,7 @@ import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.
 import { clockOf, type UpdateNote } from "../board-view/update-banner.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
+import type { Drain, DrainRecord } from "../../install/update/update-drain.types.ts";
 
 /** Where the pool reads and writes the drain record: the agent-org home's file by default, and a test's own. */
 export type DrainStore = Readonly<{ read: () => Drain; write: (record: DrainRecord) => void }>;
