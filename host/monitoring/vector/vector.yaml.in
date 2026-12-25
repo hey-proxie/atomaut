@@ -105,7 +105,7 @@ transforms:
       # `who` is denied its own user database by its AppArmor profile, on every run, and still answers.
       if name == "kernel" && contains(line, "apparmor=\"DENIED\"") && contains(line, "profile=\"who\"") { level = "info" }
       # A prune job's report of what it kept. A line that says a path "could NOT be removed" is not one of these.
-      if match(line, r'^refused \d+ (path\(s\), each with its reason|HELD worktree)') { level = "info" }
+      if match(line, r'^refused \d+ (path\(s\), each with its reason|(HELD |DIRTY )?worktree\(s\))') { level = "info" }
       if match(name, r'-(tmp|worktree)-prune\.service$') && match(line, r'^  (/|\.\.\.and \d)') { level = "info" }
       # A level the line states itself is believed over its words (HEY-364, HEY-372): at its end, in docker's own field, or after Vector's timestamp. A known line has a level of its own, and quoted text is only quoted, whatever it says or states. A failure of a unit and a priority of error stay errors.
       stated = ""

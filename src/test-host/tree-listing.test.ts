@@ -4,9 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { answerListingsFrom, recordedListing } from "../region-paths/recorded-listings.ts";
 import { rootFilesOnMain } from "../region-paths/root-file-reading.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
@@ -70,13 +68,12 @@ test("a run with no record has none to hand out", () => {
 });
 
 test("a run started inside a counted run records nothing, so it adds no program to the file that started it", async () => {
-  const runRoot = mkdtempSync(join(tmpdir(), "nested-run-"));
+  const runRoot = tmpDir("nested-run-");
   const before = { [RUN_ROOT_ENV]: process.env[RUN_ROOT_ENV], [SPAWN_LIMIT_ENV]: process.env[SPAWN_LIMIT_ENV] };
   Object.assign(process.env, { [RUN_ROOT_ENV]: runRoot, [SPAWN_LIMIT_ENV]: "/the/outer/run" });
   await setup();
   putBack(before);
   assert.equal(recordIn(runRoot), undefined);
-  rmSync(runRoot, { recursive: true });
 });
 
 /** Gives each variable of `before` the value it had, or takes it out. */

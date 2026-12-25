@@ -4,15 +4,13 @@
  * `packages/agent-org/src/wake.ts`, #2323: a SPAWNED engineer is ended when its row closes, and it acts as the
  * workers account. Its own file, and not a block in `wake.test.ts`, for #2280's reason: that file spawns `route`,
  * which reaches `gh`, so the token-less acceptance job refused it and verified nothing. Every fact the teardown
- * reads -- herdr, GitHub, git -- is injected or stubbed on PATH here, so the row's declared Acceptance is a
- * command the job can RUN.
+ * reads -- herdr, GitHub, git -- is injected here, so the row's declared Acceptance is a command the job can RUN.
+ * The `work-tick` process that calls the teardown is in `wake-spare-teardown.e2e.test.ts`, and the `wake` entry and the real `git` are in `wake-spare-teardown-process.e2e.test.ts`.
  * A line that counts carries `rows`, with exactly one row in it.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deliver as settlingDeliver } from "../wake/fyi-queue.ts";
@@ -28,7 +26,6 @@ import { readSpareCycles, sparePathsFrom } from "../wake/session-endings.ts";
 import { registerSpawn } from "../wake/fyi-delivery-and-limits.ts";
 import { startedPanes } from "./started-pane.ts";
 import { hostConfigPath } from "../host/host-config.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
@@ -57,8 +54,6 @@ const agents = (spec: Record<string, string>) =>
   Object.entries(spec).map(([label, status]) => ({ label, status }));
 /** A fixture roster that holds standing roles, so a spawn is told apart from a prompt to a standing session. */
 const ROSTER = ["worker-capture", "worker-judge", "worker-tooling"];
-/** The mode of the stub commands: the tick invokes `herdr` and `gh` as commands, so the stubs have to be runnable. */
-const STUB_MODE = 0o755;
 
 /** A `herdr` that records every call and answers `workspace create` as the live org did on 2026-09-23. */
 function recordingHerdr() {
@@ -342,35 +337,6 @@ test("#2323: registering a spawn over a live entry writes the FAILED cycle the m
     assert.equal(line.clean, false);
     assert.match(line.why, /left without the teardown/);
     assert.deepEqual(JSON.parse(readFileSync(paths.registry, "utf8")), { "worker-4": { spawnedAt: T0 + HOUR, rows: [] } });
-  });
-});
-
-/**
- * The `work-tick` entry, run as a process: it must call the teardown on a quiet gate, which `wake` never runs on.
- * An injected seam is what a deleted call goes around, so the wiring is tested here as a process.
- */
-const TICK_ENTRY = fileURLToPath(new URL("../work-tick.ts", import.meta.url));
-
-test("#2323 THE TICK: a QUIET gate still ends a finished spare -- work-tick calls the teardown, not just wake", () => {
-  inTempDir("wake-tick-spare-", (dir) => {
-    const ledger = join(dir, "wake-ledger");
-    const log = join(dir, "herdr-calls");
-    writeFileSync(join(dir, "herdr"), "#!/bin/sh\necho \"$*\" >> " + log + "\ncase \"$*\" in\n  *'workspace list') printf '%s' "
-      + `'{"result":{"workspaces":[{"label":"worker-4","workspace_id":"wD","agent_status":"idle"}]}}'`
-      + " ;;\n  *) : ;;\nesac\n");
-    writeFileSync(join(dir, "gh"), "#!/bin/sh\ncase \"$*\" in\n  \"issue list\"*) printf '%s' '[]' ;;\n"
-      + "  \"api graphql\"*\"label=\"*) printf '%s' '{\"data\":{\"repository\":{\"issues\":{\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"nodes\":[]}}}}' ;;\n"
-      + "  \"issue view\"*) printf '%s' '{\"state\":\"CLOSED\"}' ;;\n  *) exit 1 ;;\nesac\n");
-    chmodSync(join(dir, "herdr"), STUB_MODE);
-    chmodSync(join(dir, "gh"), STUB_MODE);
-    writeFileSync(sparePathsFrom(ledger).registry, JSON.stringify({ "worker-4": { spawnedAt: T0, rows: [4242424] } }));
-    const ran = spawnSync(process.execPath, [TICK_ENTRY, `--ledger=${ledger}`], { encoding: "utf8",
-      env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0", GH_CONFIG_DIR: "" } });
-
-    assert.match(readFileSync(log, "utf8"), /workspace close wD/, `the tick closed the finished spare; got ${ran.stderr}`);
-    assert.match(ran.stderr, /ENDED worker-4 \(#4242424, clean\)/);
-    const [line] = readSpareCycles(sparePathsFrom(ledger).cycles);
-    assert.deepEqual([line.role, line.row, line.clean], ["worker-4", 4242424, true]);
   });
 });
 
