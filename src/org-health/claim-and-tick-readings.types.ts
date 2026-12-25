@@ -1,5 +1,5 @@
 import type { ReadText } from "./index.types.ts";
-import type { FlagLedger } from "../flags/flag-switch-ledger.ts";
+import type { FlagLedger } from "../flags/flag-switch-ledger.types.ts";
 import type { TickHealth, TickRecordState } from "../ticks/work-tick-health.ts";
 
 /** One refused claim, as the failure ledger holds it: when, and the claim's own words for why (a line, never a path through a stack). */

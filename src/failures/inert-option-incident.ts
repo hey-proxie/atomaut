@@ -3,8 +3,9 @@
  * It never re-parses the acceptance text or reads prose: it reads the grammar through the consumer-declaration parser. It is pure: the consumer's
  * file is read only through the injected reader. A file or key that could not be read is UNKNOWN: never an incident, never a pass.
  */
-import { parseConsumerDeclarations, valueAtKey, valueMatches, type ConsumerDeclaration } from "../project/consumer-declaration.ts";
+import { parseConsumerDeclarations, valueAtKey, valueMatches } from "../project/consumer-declaration.ts";
 import type { FailureEvent } from "./failure-ledger.types.ts";
+import type { ConsumerFileReader, ConsumerJsonReader, FoundValue, InertOptionDependencies, InertOptionIncident, InertOptionReading, InertOptionSummary, NoteIncidentPr, NoteMergedPr, NoteWantedPr } from "./inert-option-incident.types.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -14,22 +15,6 @@ export const CLOSED_ON_MERGE_NOT_OUTCOME = "closed-on-merge-not-outcome";
 /** How long a consumer has to set a declared option after the merge before it is an incident: the chairman's figure, not a derived one. */
 export const INERT_OPTION_MINUTES = 120;
 export const INERT_OPTION_MS = INERT_OPTION_MINUTES * MINUTE_MS;
-
-/** A merged pull request of `repo` with the acceptance text it added (`null`: it could not be read, which is unknown and never "no declaration"). `body` is read only for the switch row. */
-export type MergedOptionPr = { repo: string, number: number, mergedAt?: string | null, acceptanceText: string | null, body?: string | null };
-
-/** What the consumer's file holds at the key: `absent`, or `holds` with the value it wrote. */
-export type FoundValue = { state: "absent" } | { state: "holds", value: unknown };
-
-export type InertOptionIncident = {
-  ref: string, pr: { repo: string, number: number }, consumer: string, path: string, key: string, wanted: string, found: FoundValue,
-  openMinutes: number, switchRow: string | null,
-};
-export type InertOptionUnknown = { ref: string, reason: string };
-export type InertOptionReading = { incidents: InertOptionIncident[], unknown: InertOptionUnknown[] };
-
-/** The file's text, or `null` when it could not be READ (missing, unreadable, the call failed). Injected: the live one is a gh call, and a test's is a table. */
-export type ConsumerFileReader = (repo: string, path: string) => string | null;
 
 const NAMED_ROW = /(?:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#\d+/;
 
@@ -45,9 +30,7 @@ const NAMED_ROW = /(?:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#\d+/;
  * @param given.now the current time in milliseconds
  * @param given.recorded the refs already logged, which are not reported again
  */
-export function inertOptionIncidents({ mergedPrs, readConsumerFile, now, recorded = [] }: {
-  mergedPrs: MergedOptionPr[], readConsumerFile: ConsumerFileReader, now: number, recorded?: Iterable<string>,
-}): InertOptionReading {
+export function inertOptionIncidents({ mergedPrs, readConsumerFile, now, recorded = [] }: InertOptionDependencies): InertOptionReading {
   const already = new Set(recorded);
   const fileJson = consumerJsonReader(readConsumerFile);
   const result: InertOptionReading = { incidents: [], unknown: [] };
@@ -55,21 +38,19 @@ export function inertOptionIncidents({ mergedPrs, readConsumerFile, now, recorde
   return result;
 }
 
-function consumerJsonReader(readConsumerFile: ConsumerFileReader): (repo: string, path: string) => unknown | Error | null {
+function consumerJsonReader(readConsumerFile: ConsumerFileReader): ConsumerJsonReader {
   const files = new Map<string, unknown | Error | null>();
-  return (repo, path) => {
-    const id = `${repo}:${path}`;
-    if (!files.has(id)) files.set(id, readConsumerJson(readConsumerFile, repo, path));
+  return (repository, path) => {
+    const id = `${repository}:${path}`;
+    if (!files.has(id)) files.set(id, readConsumerJson(readConsumerFile, repository, path));
     return files.get(id) as unknown | Error | null;
   };
 }
 
-function readConsumerJson(readConsumerFile: ConsumerFileReader, repo: string, path: string): unknown | Error | null {
-  const text = readConsumerFile(repo, path);
+function readConsumerJson(readConsumerFile: ConsumerFileReader, repository: string, path: string): unknown | Error | null {
+  const text = readConsumerFile(repository, path);
   return text === null ? null : parseJson(text);
 }
-
-type NoteMergedPr = Readonly<{ pr: MergedOptionPr; already: Set<string>; now: number; fileJson: (repo: string, path: string) => unknown | Error | null; result: InertOptionReading; }>;
 
 function noteMergedPr({ pr, already, now, fileJson, result }: NoteMergedPr): void {
   const where = `${pr.repo}#${pr.number}`;
@@ -84,10 +65,8 @@ function noteMergedPr({ pr, already, now, fileJson, result }: NoteMergedPr): voi
 }
 
 function parseJson(text: string): unknown | Error {
-  try { return JSON.parse(text); } catch (err) { return err instanceof Error ? err : new Error(String(err)); }
+  try { return JSON.parse(text); } catch (error) { return Error.isError(error) ? error : new Error(String(error)); }
 }
-
-type NoteWantedPr = Readonly<{ wanted: ConsumerDeclaration; where: string; pr: MergedOptionPr; already: Set<string>; mergedAt: number; now: number; fileJson: (repo: string, path: string) => unknown | Error | null; result: InertOptionReading; }>;
 
 function noteWanted({ wanted, where, pr, already, mergedAt, now, fileJson, result }: NoteWantedPr): void {
   const ref = `${where}:${wanted.key}`;
@@ -96,11 +75,9 @@ function noteWanted({ wanted, where, pr, already, mergedAt, now, fileJson, resul
   if (now - mergedAt <= INERT_OPTION_MS) return;
   const json = fileJson(wanted.repo, wanted.path);
   if (json === null) { result.unknown.push({ ref, reason: `${wanted.repo}:${wanted.path} could not be read` }); return; }
-  if (json instanceof Error) { result.unknown.push({ ref, reason: `${wanted.repo}:${wanted.path} is not JSON` }); return; }
+  if (Error.isError(json)) { result.unknown.push({ ref, reason: `${wanted.repo}:${wanted.path} is not JSON` }); return; }
   noteIncident({ ref, wanted, pr, mergedAt, now, json, result });
 }
-
-type NoteIncidentPr = Readonly<{ ref: string; wanted: ConsumerDeclaration; pr: MergedOptionPr; mergedAt: number; now: number; json: unknown; result: InertOptionReading; }>;
 
 function noteIncident({ ref, wanted, pr, mergedAt, now, json, result }: NoteIncidentPr): void {
   const got = valueAtKey(json, wanted.key);
@@ -116,6 +93,7 @@ function noteIncident({ ref, wanted, pr, mergedAt, now, json, result }: NoteInci
  * The row the pull request's `Closes: none -- <reason>` names as the consumer's switch row, or `null`. A row in prose elsewhere in the body is not read.
  * @param body the pull request's body, or null when it has none
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a real value here (a pull request with no body), which a default parameter would not cover
 function switchRowOf(body: string | null | undefined): string | null {
   const line = (body ?? "").split(/\r?\n/).find((text) => /^\s*Closes:\s*none\b/i.test(text));
   return line === undefined ? null : NAMED_ROW.exec(line)?.[0] ?? null;
@@ -131,13 +109,14 @@ export function inertOptionEvents(incidents: InertOptionIncident[]): FailureEven
 
 const FIRST_REFS = 3;
 
+const foundText = (found: FoundValue) => (found.state === "absent" ? "absent" : `holds ${JSON.stringify(found.value)}`);
+
 /**
  * What the daily pass prints: counts and the first refs. `null` is a population nobody could read (`unknown`, never 0).
  * @param reading the reading to summarise, or null when none was taken
  */
-export function inertOptionSummary(reading: InertOptionReading | null | undefined): { count: number, unknown: number, first: string[], details: string[] } | null {
+export function inertOptionSummary(reading: InertOptionReading | null | undefined): InertOptionSummary | null {
   if (reading === null || reading === undefined) return null;
-  const foundText = (found: FoundValue) => (found.state === "absent" ? "absent" : `holds ${JSON.stringify(found.value)}`);
   const details = reading.incidents.slice(0, FIRST_REFS).map((incident) => {
     const fix = incident.switchRow === null ? "file the consumer's switch row" : `the consumer's switch row is ${incident.switchRow}`;
     return `${incident.ref}: ${incident.consumer}:${incident.path} \`${incident.key}\` must be \`${incident.wanted}\`, ${foundText(incident.found)}, ${incident.openMinutes} minutes after the merge; ${fix}`;

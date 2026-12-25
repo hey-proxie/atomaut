@@ -7,7 +7,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, recordFailures } from "./failure-ledger.ts";
 import { ROW_NOT_FINISHABLE } from "../claims/idle-claim-incident.ts";
-import { MERGED_ROW_OPEN_MINUTES, mergedRowOpenEvents, mergedRowOpenIncidents, mergedRowOpenSummary, type NamingPr, type OpenRow } from "./merged-row-open-incident.ts";
+import { MERGED_ROW_OPEN_MINUTES, mergedRowOpenEvents, mergedRowOpenIncidents, mergedRowOpenSummary } from "./merged-row-open-incident.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { CodeHostOptions, CodeHostWorld, CodePull, NamingPr, OpenRow, TrackerRow } from "./merged-row-open-incident.types.ts";
 import { buildReport } from "../org-retro/journal-stats-and-verdicts.ts";
 import { readMergedRowOpen } from "../org-retro/retro-window-and-journal-patterns.ts";
 import { renderReport, retrospectiveTick } from "../org-retro.ts";
@@ -38,6 +40,8 @@ const row = (over: Partial<OpenRow> = {}): OpenRow => ({ repo: TRACKER, number: 
  */
 const merged = (over: Partial<NamingPr> = {}, minutes = 31): NamingPr => ({ repo: CODE, number: 7, body: `Closes ${TRACKER}#4001`, headRefName: "agent/x-4001", mergedAt: ago(minutes), ...over });
 const incidents = (rows: OpenRow[], mergedPrs: NamingPr[], openPrs: NamingPr[] = []) => mergedRowOpenIncidents({ rows, mergedPrs, openPrs, now: NOW });
+const incidentsAt = (mergedPrs: NamingPr[], now: number) => mergedRowOpenIncidents({ rows: [row()], mergedPrs, now });
+const DAY_MS = 24 * 60 * MIN;
 
 test("the named constant is 30", () => {
   assert.equal(MERGED_ROW_OPEN_MINUTES, 30);
@@ -87,10 +91,12 @@ test("a merged pull request that only REFERS to the row is no incident (twin: th
   assert.equal(incidents([row()], [merged({ body: `Closes ${TRACKER}#4001` })]).length, 1);
 });
 
+/** A merged pull request whose `Closes: none` reason is `reason`, with a branch that names no row. */
+const closesNone = (reason: string) => merged({ body: `Closes: none -- ${reason}`, headRefName: "agent/unrelated-1" });
+
 test("a `Closes: none` line that NAMES the row is the deliverable (twin: one that names another row)", () => {
-  const none = (reason: string) => merged({ body: `Closes: none -- ${reason}`, headRefName: "agent/unrelated-1" });
-  assert.equal(incidents([row()], [none(`the deliverable of ${TRACKER}#4001`)]).length, 1);
-  assert.deepEqual(incidents([row()], [none(`the deliverable of ${TRACKER}#4002`)]), []);
+  assert.equal(incidents([row()], [closesNone(`the deliverable of ${TRACKER}#4001`)]).length, 1);
+  assert.deepEqual(incidents([row()], [closesNone(`the deliverable of ${TRACKER}#4002`)]), []);
 });
 
 test("the claimed branch names the deliverable when the body does not (twin: another branch)", () => {
@@ -131,11 +137,13 @@ test("a `Closes` list is never freed by a `Part of` line: a pull request cannot 
   assert.equal(incidents([row({ repo: CODE })], [merged({ body: "Closes #4001\nPart of #4001" })]).length, 1);
 });
 
+/** A merged pull request whose `Closes: none` reason names `o/other#9`, with the step line `step` added. */
+const finishStep = (step: string) => merged({ body: `Closes: none -- finishes the move in o/other#9\n${step}`, headRefName: "agent/unrelated-1" });
+
 test("a `Part of` line frees only the row it names: the reason's other row is still the deliverable (twin: the line names that row)", () => {
   const other = row({ repo: "o/other", number: 9 });
-  const finish = (step: string) => merged({ body: `Closes: none -- finishes the move in o/other#9\n${step}`, headRefName: "agent/unrelated-1" });
-  assert.equal(incidents([other], [finish("Part of #7")]).length, 1);
-  assert.deepEqual(incidents([other], [finish("Part of o/other#9")]), []);
+  assert.equal(incidents([other], [finishStep("Part of #7")]).length, 1);
+  assert.deepEqual(incidents([other], [finishStep("Part of o/other#9")]), []);
 });
 
 test("`Refs` is read as `Part of`; a reference in prose with neither word, or the word inside the reason, is not a step (twin: the prose one is freed by neither)", () => {
@@ -166,20 +174,21 @@ test("one row two merges is ONE incident per reading; two rows are two", () => {
 });
 
 test("events are keyed row-not-finishable with the ref: one line per episode, a later merge on the row is another", () => {
-  const dir = mkdtempSync(join(tmpdir(), "merged-row-open-"));
+  const directory = mkdtempSync(join(tmpdir(), "merged-row-open-"));
   try {
-    assertOneLinePerEpisode(dir);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+    assertOneLinePerEpisode(directory);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
-function assertOneLinePerEpisode(dir: string): void {
-  const logPath = join(dir, FAILURE_LEDGER_FILE);
-  const record = (prs: NamingPr[], now: number) => recordFailures({ logPath, events: mergedRowOpenEvents(mergedRowOpenIncidents({ rows: [row()], mergedPrs: prs, now })), now });
+function assertOneLinePerEpisode(directory: string): void {
+  const logPath = join(directory, FAILURE_LEDGER_FILE);
+  const record = (prs: NamingPr[], now: number) => recordFailures({ logPath, events: mergedRowOpenEvents(incidentsAt(prs, now)), now });
   assert.equal(record([merged()], NOW).appended, 1);
-  assert.equal(record([merged()], NOW + 24 * 60 * MIN).appended, 0, "the same merge seen on the next daily pass is one standing event");
-  assert.equal(record([merged(), merged({ number: 12, mergedAt: ago(-100) })], NOW + 24 * 60 * MIN + 200 * MIN).appended, 1, "a later merge naming the row is a second episode");
+  assert.equal(record([merged()], NOW + DAY_MS).appended, 0, "the same merge seen on the next daily pass is one standing event");
+  const later = merged({ number: 12, mergedAt: ago(-100) });
+  assert.equal(record([merged(), later], NOW + DAY_MS + 200 * MIN).appended, 1, "a later merge naming the row is a second episode");
   const entries = parseFailureLedger(readFileSync(logPath, "utf8"));
-  assert.deepEqual(entries.map((e) => [e.classKey, e.ref]), [[ROW_NOT_FINISHABLE, "o/tracker#4001@o/code#7"], [ROW_NOT_FINISHABLE, "o/tracker#4001@o/code#12"]]);
+  assert.deepEqual(entries.map((entry) => [entry.classKey, entry.ref]), [[ROW_NOT_FINISHABLE, "o/tracker#4001@o/code#7"], [ROW_NOT_FINISHABLE, "o/tracker#4001@o/code#12"]]);
 }
 
 test("the summary is the count and the first three refs; an unread population is null, never 0", () => {
@@ -194,9 +203,6 @@ test("the summary is the count and the first three refs; an unread population is
 const DECLARATION: any = { tracker: [{ key: "", repo: TRACKER }], code: [{ key: "", repo: CODE }, { key: "other", repo: "o/other" }] };
 const CLAIM_RECORD = "<!-- row-claim: claim record -->\n**Claim record** -- claimed by `worker-1`.\n\nClaimed-branch: agent/the-thing-4001\nClaimed-worktree: ../wt-1";
 
-type TrackerRow = { number: number; labels: string[]; comments?: string[] };
-type CodePull = { number: number; body: string; headRefName: string; mergedAt?: string };
-
 /**
  * The fake code host holding the lists a pass reads, per repository: the tracker's rows (an open row is claimed when it carries the claim label and its claim record is among its comments) and each code repository's merged and open pull requests.
  * @param options the fixture's settings, all optional
@@ -206,10 +212,10 @@ type CodePull = { number: number; body: string; headRefName: string; mergedAt?: 
  * @param options.mergedPrs the merged pull requests, when a case needs others than the default one
  * @param options.openPrs the open pull requests, per code repository
  */
-function codeHost({ refuse = "", mergedIn = CODE, trackerRows, mergedPrs, openPrs = {} }: { refuse?: string; mergedIn?: string; trackerRows?: TrackerRow[]; mergedPrs?: CodePull[]; openPrs?: Record<string, CodePull[]> } = {}) {
+function codeHost({ refuse = "", mergedIn = CODE, trackerRows, mergedPrs, openPrs = {} }: CodeHostOptions = {}) {
   const watched = watchedRows(withRepositoryReads(createFakeCodeHost()));
   substituteCodeHost(watched.host);
-  const world = (watched.host as unknown as { rowsWorld: ReturnType<typeof createFakeCodeHost>["rowsWorld"] }).rowsWorld;
+  const world = (watched.host as unknown as CodeHostWorld).rowsWorld;
   const tracker = trackerRows ?? [{ number: 4001, labels: ["in-progress"], comments: ["hello", CLAIM_RECORD] }, { number: 4002, labels: ["ready"] }];
   holdRepository(world, TRACKER, { rows: tracker.map(({ number, labels, comments = [] }) => fakeRow(world, number, { labels, comments: comments.map((body, id) => ({ id: id + 1, body, createdAt: ago(600) })) })) });
   const pullFields = (pull: CodePull) => ({ number: pull.number, body: pull.body, headRefName: pull.headRefName, labels: [], isDraft: false, armed: false, mergedAt: pull.mergedAt ?? null, createdAt: ago(2000), comments: [] });
@@ -252,17 +258,21 @@ test("readMergedRowOpen: ANY refused list is null (unknown), never an empty popu
   assert.equal(readMergedRowOpen({ now: NOW, declaration: DECLARATION })?.length, 1, "CONTROL: the same world, nothing refused");
 });
 
+/** `n` tracker rows with no labels, numbered from 9000. */
+const filler = (n: number): TrackerRow[] => Array.from({ length: n }, (_, i) => ({ number: 9000 + i, labels: [] }));
+
 test("readMergedRowOpen: a list at its ceiling may have stopped short, so it is null (twin: one under)", () => {
-  const filler = (n: number): TrackerRow[] => Array.from({ length: n }, (_, i) => ({ number: 9000 + i, labels: [] }));
   codeHost({ trackerRows: filler(1000) });
   assert.equal(readMergedRowOpen({ now: NOW, declaration: DECLARATION }), null);
   codeHost({ trackerRows: filler(999) });
   assert.notEqual(readMergedRowOpen({ now: NOW, declaration: DECLARATION }), null);
 });
 
+/** The one merged pull request of the look-back cases, `minutesAgo` minutes before the pass. */
+const mergedOn = (minutesAgo: number): CodePull[] => [{ number: 7, body: "Closes: none -- built the thing", headRefName: "agent/the-thing-4001", mergedAt: ago(minutesAgo) }];
+const days = (n: number) => n * 24 * 60;
+
 test("readMergedRowOpen: the merged read looks back past the report's 24 hours, to the day the row was merged -- and no further", () => {
-  const mergedOn = (minutesAgo: number): CodePull[] => [{ number: 7, body: "Closes: none -- built the thing", headRefName: "agent/the-thing-4001", mergedAt: ago(minutesAgo) }];
-  const days = (n: number) => n * 24 * 60;
   codeHost({ mergedPrs: mergedOn(days(3)) });
   const threeDays = readMergedRowOpen({ now: NOW, declaration: DECLARATION });
   assert.deepEqual(threeDays?.map((i) => i.ref), ["o/tracker#4001@o/code#7"], "a merge three days ago, past the report's 24 hours, is read");
@@ -271,7 +281,7 @@ test("readMergedRowOpen: the merged read looks back past the report's 24 hours, 
   const { calls } = codeHost();
   readMergedRowOpen({ now: NOW, declaration: DECLARATION });
   const asked = calls.filter((call) => call.op === "readRowsSince").map((call) => call.request.ask);
-  assert.deepEqual(asked.map((ask) => [ask.kind, ask.states.join(','), ask.repo]).sort(), [["pullRequests", "MERGED", CODE], ["pullRequests", "MERGED", "o/other"]].sort());
+  assert.deepEqual(asked.map((ask) => [ask.kind, ask.states.join(","), ask.repo].join(",")).toSorted(compareCodeUnits), [`pullRequests,MERGED,${CODE}`, "pullRequests,MERGED,o/other"]);
   assert.ok(asked.every((ask) => Date.parse(ask.since) === NOW - 7 * 24 * 60 * MIN), "each from seven days before the pass");
 });
 
@@ -288,21 +298,21 @@ test("the report prints the count and the first three refs, and unknown when the
 });
 
 test("the daily tick records the incidents once per episode in the failure ledger, and a pass with none records nothing", () => {
-  const dir = mkdtempSync(join(tmpdir(), "merged-row-open-tick-"));
+  const directory = mkdtempSync(join(tmpdir(), "merged-row-open-tick-"));
   try {
-    assertTickRecordsOncePerEpisode(dir);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+    assertTickRecordsOncePerEpisode(directory);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
-function assertTickRecordsOncePerEpisode(dir: string): void {
+function assertTickRecordsOncePerEpisode(directory: string): void {
   const inputs = { ...emptyReads, mergedRowOpen: incidents([row()], [merged()]) };
-  const tick = (reads: typeof inputs, now: number) => retrospectiveTick({ now, stateDir: dir, log: () => {}, read: () => reads, readLedger: () => "", readUntiered: () => null, record: () => "recorded" });
+  const tick = (reads: typeof inputs, now: number) => retrospectiveTick({ now, stateDir: directory, log: () => {}, read: () => reads, readLedger: () => "", readUntiered: () => null, record: () => "recorded" });
   assert.equal(tick({ ...inputs, mergedRowOpen: [] }, NOW).length, 1);
-  assert.equal(readFileSyncOrEmpty(join(dir, FAILURE_LEDGER_FILE)), "", "nothing found, nothing recorded");
+  assert.equal(readFileSyncOrEmpty(join(directory, FAILURE_LEDGER_FILE)), "", "nothing found, nothing recorded");
   tick(inputs, NOW);
   tick(inputs, NOW + 5 * MIN);
-  const entries = parseFailureLedger(readFileSyncOrEmpty(join(dir, FAILURE_LEDGER_FILE)));
-  assert.deepEqual(entries.map((e) => [e.classKey, e.ref]), [[ROW_NOT_FINISHABLE, "o/tracker#4001@o/code#7"]]);
+  const entries = parseFailureLedger(readFileSyncOrEmpty(join(directory, FAILURE_LEDGER_FILE)));
+  assert.deepEqual(entries.map((entry) => [entry.classKey, entry.ref]), [[ROW_NOT_FINISHABLE, "o/tracker#4001@o/code#7"]]);
 }
 
 function readFileSyncOrEmpty(path: string): string {

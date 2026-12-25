@@ -75,7 +75,7 @@ export function refusalScope({ number, poolRefused, pool }: RefusalScopeReading)
  * The probe may have been refused with no headers, or may never have reached GitHub at all, and either way the minute is unknown.
  * @param pool the pool the probe read, or null when it read none
  */
-function returnPhrase(pool: import("../gh/api-pool.ts").Pool | null) {
+function returnPhrase(pool: import("../gh/api-pool.types.ts").Pool | null) {
   const resetAt = pool?.resetAt ?? null;
   if (resetAt === null) {
     return "for a period this run could NOT read (no X-Ratelimit-Reset came back), so the return time is "

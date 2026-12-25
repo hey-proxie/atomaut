@@ -10,7 +10,8 @@ import type { ClaimedRow, HolderState, IdleClaim, IdleClaimIncident } from "../c
 import { lastDeliveredTo, readDeclarations, WORKER_STATE_DIR } from "../agents/worker-state.ts";
 import { IDLE_CLAIMANT_MS } from "../claims/idle-claimant.ts";
 import type { Agent, IdlePr } from "../claims/idle-claimant.types.ts";
-import { type SafetyCheckDenialReading, safetyCheckDenials } from "../failures/safety-check-denial-incident.ts";
+import { safetyCheckDenials } from "../failures/safety-check-denial-incident.ts";
+import type { SafetyCheckDenialReading } from "../failures/safety-check-denial-incident.types.ts";
 import { readJsonObject, STALL_STATE_FILE, type StallState } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { newestPerName } from "../ci/newest-check-run.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";

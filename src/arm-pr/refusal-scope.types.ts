@@ -1,4 +1,4 @@
-import type { Pool } from "../gh/api-pool.ts";
+import type { Pool } from "../gh/api-pool.types.ts";
 import type { Run } from "./code-host-reads.types.ts";
 
 /** A refused read: the pull request, the read's own failure message, and the runner to probe with. */
