@@ -8,12 +8,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { boardFiledRow } from "./board-filed-row.ts";
+import type { CommandRunner } from "../index.types.ts";
+import type { BoardMembership, BoardOptions } from "./board-filed-row.types.ts";
 
 const TRACKER = { repo: "a11ign/a11ign", board: { owner: "a11ign", number: 1 } };
 const NEW_ROW = 9001;
 const URL = `https://github.com/a11ign/a11ign/issues/${NEW_ROW}`;
 const LABELS = ["backlog", "out-of-release"];
-const request = (run: (arguments_: string[]) => string) => ({ repo: TRACKER.repo, number: NEW_ROW, owner: TRACKER.board.owner, projectNumber: TRACKER.board.number, status: "Backlog", labels: LABELS, run });
+const request = (run: CommandRunner) => ({ repo: TRACKER.repo, number: NEW_ROW, owner: TRACKER.board.owner, projectNumber: TRACKER.board.number, status: "Backlog", labels: LABELS, run });
 
 const isMembership = (arguments_: string[]): boolean => arguments_[0] === "api" && arguments_[1] === "graphql" && arguments_.some((argument) => argument.includes("projectItems"));
 /**
@@ -21,7 +23,7 @@ const isMembership = (arguments_: string[]): boolean => arguments_[0] === "api" 
  * @param state what the board says about the issue
  * @param state.onBoard whether the card is already on the board
  */
-const membershipAnswer = ({ onBoard }: { onBoard: boolean }) => JSON.stringify({
+const membershipAnswer = ({ onBoard }: BoardMembership) => JSON.stringify({
   data: { repository: { issue: { projectItems: {
     pageInfo: { hasNextPage: false, endCursor: null },
     nodes: onBoard ? [{ project: { number: TRACKER.board.number, owner: { login: TRACKER.board.owner } }, fieldValueByName: null }] : [],
@@ -29,7 +31,8 @@ const membershipAnswer = ({ onBoard }: { onBoard: boolean }) => JSON.stringify({
 });
 
 /** A `run` over a board: `onBoard` says whether the card is already on it; `refuse` names the calls that throw. Every call but the membership read is recorded in `writes`. */
-function board({ onBoard = false, refuse = (_arguments: string[]) => false }: { onBoard?: boolean; refuse?: (arguments_: string[]) => boolean } = {}) {
+function board({ onBoard = false, refuse = (_arguments: string[]) => false }: BoardOptions = {}) {
+
   const writes: string[][] = [];
   const run = (arguments_: string[]): string => {
     if (refuse(arguments_)) throw new Error("gh refused");

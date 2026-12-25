@@ -60,7 +60,7 @@ const QUEUED_TO = join(tmpdir(), `pr-open-queued-${process.pid}`);
  */
 export function sendToGitHub(mode: string, rest: string[], { run = defaultGh, git = defaultGit, err = writeErr, owner = ownerOfTree, labelExists, queued = readQueuedEntry, attach = attachFollowUps, arm = true }: SendDeps = {}): number {
   const { fact, head, eightCharHead, branch } = treeReads(mode, git);
-  const failure = attemptOr(() => run(rows().pullWriteArgs(mode, rest)),
+  const failure = attemptOr(() => run(rows().pullWriteArguments(mode, rest)),
     (error) => sendFailure({ mode, rest, error, fact, head, branch, owner, labelExists, queued, attach, arm, err }));
   if (failure !== null) return failure;
   const landed = runArmSteps(mode, rest, { run, err, arm, branch, fact, head });
@@ -184,7 +184,7 @@ function heldInQueue(deps: HeldInQueueDeps): number {
  */
 export function armAfterCreate(mode: string, rest: string[], branch: string | null = null): string[][] {
   if (mode !== "create" || rest.includes("--draft")) return [];
-  return rows().armArgsAfterCreate({ rest, branch });
+  return rows().armArgumentsAfterCreate({ rest, branch });
 }
 
 /**
@@ -297,7 +297,7 @@ function labelStepsAfterCreate(mode: string, rest: string[], { owner, labelExist
 function labelStepsOf(args: string[], rest: string[], { owner, labelExists }: { owner: string | null; labelExists?: (name: string, repo?: string) => boolean; }): string[][] {
   const name = `${SESSION_PREFIX}${owner}`;
   const repo = flagAfter(rest, "--repo");
-  if (labelExists !== undefined && !labelExists(name, ...(repo === null ? [] : [repo]))) return [rows().labelCreateArgs({ name, description: SESSION_LABEL_DESCRIPTION, repo }), args];
+  if (labelExists !== undefined && !labelExists(name, ...(repo === null ? [] : [repo]))) return [rows().labelCreateArguments({ name, description: SESSION_LABEL_DESCRIPTION, repo }), args];
   return [args];
 }
 
@@ -338,7 +338,7 @@ function labelStepsOf(args: string[], rest: string[], { owner, labelExists }: { 
 export function labelAfterCreate(mode: string, rest: string[], { owner, branch = null }: { owner: string | null; branch?: string | null; }): string[][] {
   if (mode !== "create" || owner === null) return [];
   if (!isOwnerSession(owner)) return [];
-  return rows().labelArgsAfterCreate({ rest, branch, label: `${SESSION_PREFIX}${owner}` });
+  return rows().labelArgumentsAfterCreate({ rest, branch, label: `${SESSION_PREFIX}${owner}` });
 }
 
 /**
@@ -431,7 +431,7 @@ function labelOrWarn(args: string[], { run, err, owner, labelExists, rest }: Lab
  */
 function ensureLabel(name: string, { run, labelExists, repo = null }: { run: (args: string[]) => void; labelExists?: (name: string, repo?: string) => boolean; repo?: string | null; }) {
   if (labelExists === undefined || labelExists(name, ...(repo === null ? [] : [repo]))) return;
-  run(rows().labelCreateArgs({ name, description: SESSION_LABEL_DESCRIPTION, repo }));
+  run(rows().labelCreateArguments({ name, description: SESSION_LABEL_DESCRIPTION, repo }));
 }
 /**
  * The entry the last `gh` call was held as, or null when none was (or an older wrapper left no file).

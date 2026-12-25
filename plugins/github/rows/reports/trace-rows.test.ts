@@ -12,12 +12,11 @@ import type { AnsweringRun, RunAnswer, RunnerRequest } from "../../../../src/plu
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";
 import { apiTextOf, commentOnRowByInput, conditionalGetOf, rowSnapshotOf } from "./trace-rows.ts";
-
-type Called = { args: readonly string[]; input: string | undefined };
+import type { AnsweringCall, ClosedIssueListing } from "./trace-rows.types.ts";
 
 /** An answering `run` that records each call (its arguments and its standard input) and answers `answer`. */
 function answering(answer: RunAnswer) {
-  const called: Called[] = [];
+  const called: AnsweringCall[] = [];
   const run: AnsweringRun = (arguments_, options) => { called.push({ args: arguments_, input: options?.input }); return answer; };
   return { called, run };
 }
@@ -100,11 +99,11 @@ test("through the code host, the comment is cut at the bound the caller names an
 });
 
 const REPO = "a11ign/agent-org";
-const CLOSED_WINDOW = (since: string, maxPages: number): SinceRead => ({ kind: "issues", states: ["CLOSED"], orderBy: "UPDATED_AT", repo: REPO, select: "number closedAt", since, maxPages });
+const CLOSED_WINDOW = (since: string): SinceRead => ({ kind: "issues", states: ["CLOSED"], orderBy: "UPDATED_AT", repo: REPO, select: "number closedAt", since, maxPages: 10 });
 
 /** A GitHub whose CLOSED issues are `all`: the connection read answers them newest-UPDATED first, a hundred to a page, and keeps every argument list it was sent. */
-function connection(all: { number: number; closedAt: string; updatedAt: string }[]) {
-  const sorted = [...all].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+function connection(all: ClosedIssueListing) {
+  const sorted = all.toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   const calls: string[][] = [];
   const run = (arguments_: string[]): string => {
     calls.push(arguments_);
@@ -121,7 +120,7 @@ const reader = () => createRows(() => rowsReadHelpers() as unknown as RowsHelper
 
 test("a window of 351 closed rows updated inside it is four pages of the connection, read to the first row before it, and a row opened long ago is among them", () => {
   const { calls, run } = connection([...closedRows(350, 5000), { number: 10, closedAt: closedAt(5), updatedAt: closedAt(5) }, { number: 20, closedAt: closedAt(-10), updatedAt: closedAt(-10) }]);
-  const read = reader().readRowsSince({ ask: CLOSED_WINDOW(closedAt(0), 10), run });
+  const read = reader().readRowsSince({ ask: CLOSED_WINDOW(closedAt(0)), run });
   assert.equal(read.length, 351, "everything updated at or after the window's start, and not #20");
   assert.ok(read.some((node) => node.number === 10), "#10 is read though it was opened before the 300 newest created");
   assert.ok(read.every((node) => node.number !== 20));
@@ -130,7 +129,7 @@ test("a window of 351 closed rows updated inside it is four pages of the connect
 
 test("the window is a connection read: no argument list is a GitHub search, a label filter or a limit (#5076)", () => {
   const { calls, run } = connection(closedRows(3));
-  reader().readRowsSince({ ask: CLOSED_WINDOW(closedAt(0), 10), run });
+  reader().readRowsSince({ ask: CLOSED_WINDOW(closedAt(0)), run });
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0].slice(0, 2), ["api", "graphql"]);
   assert.ok(calls.every((arguments_) => !arguments_.includes("--search") && !arguments_.includes("--label") && !arguments_.includes("--limit")), "no argv is a GitHub search");
@@ -140,8 +139,9 @@ test("the window is a connection read: no argument list is a GitHub search, a la
 });
 
 test("a window of more updated rows than the pages allowed THROWS, never a count short by the rows it left behind; one that fits is read whole", () => {
-  assert.throws(() => reader().readRowsSince({ ask: CLOSED_WINDOW(closedAt(0), 10), run: connection(closedRows(1001)).run }), /may be cut short/);
+  assert.throws(() => reader().readRowsSince({ ask: CLOSED_WINDOW(closedAt(0)), run: connection(closedRows(1001)).run }), /may be cut short/);
   const whole = connection(closedRows(1000));
-  assert.equal(reader().readRowsSince({ ask: CLOSED_WINDOW(closedAt(0), 10), run: whole.run }).length, 1000, "control: exactly the limit is a whole window");
+  const firstWindow = CLOSED_WINDOW(closedAt(0));
+  assert.equal(reader().readRowsSince({ ask: firstWindow, run: whole.run }).length, 1000, "control: exactly the limit is a whole window");
   assert.equal(whole.calls.length, 10);
 });

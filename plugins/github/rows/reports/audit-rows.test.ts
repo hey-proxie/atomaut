@@ -7,6 +7,9 @@ import {
   reportedOpenIssueNumbersOf, rowLabelsAndStateOf, stockTimelineEventsOf, writeHeartbeatVariable,
 } from "./audit-reads.ts";
 
+const unreadable = (answer: string) => issueListingOf({ repo: "r/r", state: "open", limit: 5, fields: ["number", "labels"], what: "open issues", run: () => answer });
+const references = (answer: string) => closingReferencesOf({ repo: "o/n", numbers: [7], run: () => answer });
+
 /**
  * A `run` that records the argument list it was given and answers `answer`.
  * @param answer the text the run answers with
@@ -48,7 +51,6 @@ test("an issue listing is `gh issue list` in the repository, the state, the limi
 });
 
 test("an issue listing that is not one is unreadable in the words the audit refuses in; a label with no name is too; a refusal throws", () => {
-  const unreadable = (answer: string) => issueListingOf({ repo: "r/r", state: "open", limit: 5, fields: ["number", "labels"], what: "open issues", run: () => answer });
   assert.deepEqual(unreadable("<html>502"), { unreadable: "gh's open issues response was not JSON -- refusing to guess. First 200 chars: <html>502" });
   assert.deepEqual(unreadable('{"message":"x"}'), { unreadable: 'gh\'s open issues response was not a list -- refusing to guess. Got: {"message":"x"}' });
   assert.deepEqual(unreadable(JSON.stringify([{ number: 9, labels: [{ name: "a" }, {}] }])), { unreadable: "issue #9 has a label with no name -- refusing to guess. Got: {}" });
@@ -81,7 +83,6 @@ test("the closing references of issues are ONE aliased GraphQL query of the repo
 });
 
 test("an aliased answer that is not the shape asked for is unreadable in the words the audit refuses in, and a refusal throws", () => {
-  const references = (answer: string) => closingReferencesOf({ repo: "o/n", numbers: [7], run: () => answer });
   assert.deepEqual(references("<html>"), { unreadable: "gh's closing-references response was not JSON -- refusing to guess. First 200 chars: <html>" });
   assert.deepEqual(references("{}"), { unreadable: "gh's closing-references response had no repository -- refusing to guess. Got: {}" });
   assert.deepEqual(references(JSON.stringify({ data: { repository: {} } })), { unreadable: "issue #7 is missing from the closing-references response -- refusing to guess. Got: null" });

@@ -9,15 +9,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RowsHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { CommandRunner } from "../index.types.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const REPO = "a11ign/a11ign";
 const OTHER = "a11ign/agent-org";
+const page = (answer: string, number = 2) => rows().pullHeadRefsPageOf({ repo: REPO, page: number, pageSize: 100, run: () => answer });
 
 /** A `run` that keeps every argument list it was handed and answers `answer` (text, or a function of the arguments); a function that throws is a refused call. */
-function recording(answer: string | ((arguments_: string[]) => string) = "") {
+function recording(answer: string | CommandRunner = "") {
   const calls: string[][] = [];
   const run: RowsRun = (arguments_) => { calls.push([...arguments_]); return typeof answer === "function" ? answer(arguments_) : answer; };
   return { run, calls };
@@ -29,50 +31,50 @@ function recording(answer: string | ((arguments_: string[]) => string) = "") {
 const refusal = (stderr: string) => Object.assign(new Error(`Command failed: gh\n${stderr}`), { status: 1, stderr });
 
 test("a pull request write is `gh pr <mode>` with the arguments the author gave, in their order", () => {
-  assert.deepEqual(rows().pullWriteArgs("create", ["--head", "agent/x", "--title", "t", "--body", "b"]), ["pr", "create", "--head", "agent/x", "--title", "t", "--body", "b"]);
-  assert.deepEqual(rows().pullWriteArgs("edit", ["12", "--body", "b"]), ["pr", "edit", "12", "--body", "b"]);
+  assert.deepEqual(rows().pullWriteArguments("create", ["--head", "agent/x", "--title", "t", "--body", "b"]), ["pr", "create", "--head", "agent/x", "--title", "t", "--body", "b"]);
+  assert.deepEqual(rows().pullWriteArguments("edit", ["12", "--body", "b"]), ["pr", "edit", "12", "--body", "b"]);
 });
 
 test("#4968: the arm after a create is auto-merge with a merge commit, named by `--head`", () => {
-  assert.deepEqual(rows().armArgsAfterCreate({ rest: ["--head", "agent/x", "--title", "t", "--body", "b"], branch: null }), [["pr", "merge", "--auto", "--merge", "agent/x"]]);
-  assert.deepEqual(rows().armArgsAfterCreate({ rest: ["--head=agent/x"], branch: "agent/other" }), [["pr", "merge", "--auto", "--merge", "agent/x"]], "the fused spelling names it too");
+  assert.deepEqual(rows().armArgumentsAfterCreate({ rest: ["--head", "agent/x", "--title", "t", "--body", "b"], branch: null }), [["pr", "merge", "--auto", "--merge", "agent/x"]]);
+  assert.deepEqual(rows().armArgumentsAfterCreate({ rest: ["--head=agent/x"], branch: "agent/other" }), [["pr", "merge", "--auto", "--merge", "agent/x"]], "the fused spelling names it too");
 });
 
 test("#952: a create with --repo and no --head arms the branch it was made from; --head still wins over the tree's branch", () => {
-  assert.deepEqual(rows().armArgsAfterCreate({ rest: ["--repo", OTHER, "--title", "t"], branch: "agent/x" }), [["pr", "merge", "--auto", "--merge", "agent/x", "--repo", OTHER]]);
-  assert.deepEqual(rows().armArgsAfterCreate({ rest: ["--head", "agent/h", "--repo", OTHER], branch: "agent/x" }), [["pr", "merge", "--auto", "--merge", "agent/h", "--repo", OTHER]]);
+  assert.deepEqual(rows().armArgumentsAfterCreate({ rest: ["--repo", OTHER, "--title", "t"], branch: "agent/x" }), [["pr", "merge", "--auto", "--merge", "agent/x", "--repo", OTHER]]);
+  assert.deepEqual(rows().armArgumentsAfterCreate({ rest: ["--head", "agent/h", "--repo", OTHER], branch: "agent/x" }), [["pr", "merge", "--auto", "--merge", "agent/h", "--repo", OTHER]]);
 });
 
 test("#952 (NEGATIVE CONTROL): with no --repo and no --head the arm names no pull request (gh reads the checkout's branch), and --repo with no branch to name arms nothing, rather than the argv gh refuses", () => {
-  assert.deepEqual(rows().armArgsAfterCreate({ rest: ["--title", "t"], branch: null }), [["pr", "merge", "--auto", "--merge"]]);
-  assert.deepEqual(rows().armArgsAfterCreate({ rest: ["--title", "t"], branch: "agent/x" }), [["pr", "merge", "--auto", "--merge"]], "the tree's branch is named only with --repo");
-  assert.deepEqual(rows().armArgsAfterCreate({ rest: ["--repo", OTHER], branch: null }), []);
+  assert.deepEqual(rows().armArgumentsAfterCreate({ rest: ["--title", "t"], branch: null }), [["pr", "merge", "--auto", "--merge"]]);
+  assert.deepEqual(rows().armArgumentsAfterCreate({ rest: ["--title", "t"], branch: "agent/x" }), [["pr", "merge", "--auto", "--merge"]], "the tree's branch is named only with --repo");
+  assert.deepEqual(rows().armArgumentsAfterCreate({ rest: ["--repo", OTHER], branch: null }), []);
 });
 
 test("the session label after a create is `pr edit --add-label`, aimed as the arm is", () => {
-  assert.deepEqual(rows().labelArgsAfterCreate({ rest: ["--repo", OTHER], branch: "agent/x", label: "session:ceo" }), [["pr", "edit", "agent/x", "--repo", OTHER, "--add-label", "session:ceo"]]);
-  assert.deepEqual(rows().labelArgsAfterCreate({ rest: ["--head", "agent/h"], branch: null, label: "session:ceo" }), [["pr", "edit", "agent/h", "--add-label", "session:ceo"]]);
-  assert.deepEqual(rows().labelArgsAfterCreate({ rest: ["--title", "t"], branch: null, label: "session:ceo" }), [["pr", "edit", "--add-label", "session:ceo"]]);
-  assert.deepEqual(rows().labelArgsAfterCreate({ rest: ["--repo", OTHER], branch: null, label: "session:ceo" }), [], "no branch to name with --repo: the step is not sent");
+  assert.deepEqual(rows().labelArgumentsAfterCreate({ rest: ["--repo", OTHER], branch: "agent/x", label: "session:ceo" }), [["pr", "edit", "agent/x", "--repo", OTHER, "--add-label", "session:ceo"]]);
+  assert.deepEqual(rows().labelArgumentsAfterCreate({ rest: ["--head", "agent/h"], branch: null, label: "session:ceo" }), [["pr", "edit", "agent/h", "--add-label", "session:ceo"]]);
+  assert.deepEqual(rows().labelArgumentsAfterCreate({ rest: ["--title", "t"], branch: null, label: "session:ceo" }), [["pr", "edit", "--add-label", "session:ceo"]]);
+  assert.deepEqual(rows().labelArgumentsAfterCreate({ rest: ["--repo", OTHER], branch: null, label: "session:ceo" }), [], "no branch to name with --repo: the step is not sent");
 });
 
 test("#3639: the label a repository lacks is made with its description, in the repository the label step is aimed at", () => {
-  assert.deepEqual(rows().labelCreateArgs({ name: "session:ceo", description: "The session that owns the pull request (pr:open)", repo: null }),
+  assert.deepEqual(rows().labelCreateArguments({ name: "session:ceo", description: "The session that owns the pull request (pr:open)", repo: null }),
     ["label", "create", "session:ceo", "--description", "The session that owns the pull request (pr:open)"]);
-  assert.deepEqual(rows().labelCreateArgs({ name: "session:ceo", description: "d", repo: OTHER }), ["label", "create", "session:ceo", "--description", "d", "--repo", OTHER]);
+  assert.deepEqual(rows().labelCreateArguments({ name: "session:ceo", description: "d", repo: OTHER }), ["label", "create", "session:ceo", "--description", "d", "--repo", OTHER]);
 });
 
 test("#3639: whether a repository has a label is one REST read of the label (its name encoded), silent; a 404 is no, and any other failure is thrown, never 'absent'", () => {
   const ok = recording();
-  assert.equal(rows().labelExistsForOpening({ name: "session:ceo", repo: OTHER, run: ok.run }), true);
+  assert.equal(rows().isLabelPresentForOpening({ name: "session:ceo", repo: OTHER, run: ok.run }), true);
   assert.deepEqual(ok.calls, [["api", `repos/${OTHER}/labels/session%3Aceo`, "--silent"]]);
   const own = recording();
-  rows().labelExistsForOpening({ name: "x", run: own.run });
+  rows().isLabelPresentForOpening({ name: "x", run: own.run });
   assert.deepEqual(own.calls, [["api", "repos/{owner}/{repo}/labels/x", "--silent"]], "the checkout's own repository, as gh expands the placeholders");
-  assert.equal(rows().labelExistsForOpening({ name: "x", run: () => { throw refusal("gh: Not Found (HTTP 404)"); } }), false);
-  assert.equal(rows().labelExistsForOpening({ name: "x", run: () => { throw refusal("HTTP 404: Not Found"); } }), false);
-  assert.throws(() => rows().labelExistsForOpening({ name: "x", run: () => { throw refusal("HTTP 502: bad gateway"); } }), /502/, "could not ask is not absent");
-  assert.throws(() => rows().labelExistsForOpening({ name: "x", run: () => { throw new Error("spawn gh ENOENT"); } }), /ENOENT/);
+  assert.equal(rows().isLabelPresentForOpening({ name: "x", run: () => { throw refusal("gh: Not Found (HTTP 404)"); } }), false);
+  assert.equal(rows().isLabelPresentForOpening({ name: "x", run: () => { throw refusal("HTTP 404: Not Found"); } }), false);
+  assert.throws(() => rows().isLabelPresentForOpening({ name: "x", run: () => { throw refusal("HTTP 502: bad gateway"); } }), /502/, "could not ask is not absent");
+  assert.throws(() => rows().isLabelPresentForOpening({ name: "x", run: () => { throw new Error("spawn gh ENOENT"); } }), /ENOENT/);
 });
 
 test("a pull request's head is read over REST, projected to its ref and commit; a refusal and an answer that is not JSON throw", () => {
@@ -139,7 +141,7 @@ test("#3862: a first hold's label the repository lacks is made (forced, with the
   let isMissing = true;
   const run: RowsRun = (arguments_) => {
     edits.push([...arguments_]);
-    if (arguments_[0] === "pr" && isMissing) throw refusal("'hold:worker-x' not found");
+    if (isMissing && arguments_[0] === "pr") throw refusal("'hold:worker-x' not found");
     if (arguments_[0] === "label") isMissing = false;
     return "";
   };
@@ -152,9 +154,9 @@ test("#3862: a first hold's label the repository lacks is made (forced, with the
   const twice = recording((arguments_) => { if (arguments_[0] === "pr") throw refusal("'hold:worker-x' not found"); return ""; });
   assert.throws(() => rows().editHeldPullLabel({ repo: OTHER, number: 7, label: "hold:worker-x", how: "add", createdWith: "d", run: twice.run }), /not found/);
   assert.equal(twice.calls.length, 3, "one retry, not a loop");
-  const refusedWith = (stderr: string, how: "add" | "remove" = "add", label = "hold:worker-x") => {
+  const refusedWith = (stderr: string, how: "add" | "remove" = "add") => {
     const { run, calls } = recording(() => { throw refusal(stderr); });
-    assert.throws(() => rows().editHeldPullLabel({ repo: OTHER, number: 7, label, how, createdWith: "d", run }), new RegExp(stderr.includes("not found") ? "not found" : "403"));
+    assert.throws(() => rows().editHeldPullLabel({ repo: OTHER, number: 7, label: "hold:worker-x", how, createdWith: "d", run }), new RegExp(stderr.includes("not found") ? "not found" : "403"));
     return calls.length;
   };
   assert.equal(refusedWith("HTTP 403"), 1, "no label is made for a failure that is not 'not found'");
@@ -229,7 +231,7 @@ test("#321: every pull request's head ref is paged over REST, ASCENDING by creat
 });
 
 test("MUTATIONS of the page: an answer that is not JSON, not a list, or has an entry with no head ref is `unreadable` with the words the caller refuses in -- never a page read as empty", () => {
-  const page = (answer: string, number = 2) => rows().pullHeadRefsPageOf({ repo: REPO, page: number, pageSize: 100, run: () => answer });
+
   assert.deepEqual(page("not json at all"), { unreadable: "gh's PR list (page 2) was not JSON -- refusing to guess. First 200 chars: not json at all" });
   assert.deepEqual(page(`x${"y".repeat(300)}`), { unreadable: `gh's PR list (page 2) was not JSON -- refusing to guess. First 200 chars: x${"y".repeat(199)}` });
   assert.deepEqual(page('{"not":"an array"}'), { unreadable: 'gh\'s PR list (page 2) was not an array -- refusing to guess. Got: {"not":"an array"}' });

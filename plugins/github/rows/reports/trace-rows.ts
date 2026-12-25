@@ -1,5 +1,6 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { AnsweringRun, RunAnswer } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { RunAnswer } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { RepositoryRowArguments, RunCarrying } from "../index.types.ts";
+import type { ApiCallArguments, ConditionalGetArguments, RowCommentArguments, RowSnapshot } from "./trace-rows.types.ts";
 
 /**
  * The pull request or row `number` of `repo`, as a read-only script reads it.
@@ -8,7 +9,7 @@ import type { AnsweringRun, RunAnswer } from "../../../../src/plugins/contracts/
  * @param request.number the number of the pull request or row
  * @param request.run runs a `gh` call and returns its text
  */
-export function rowSnapshotOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): { number: number; state: string; title: string; body: string; labels: { name: string }[] } {
+export function rowSnapshotOf({ repo, number, run }: RepositoryRowArguments): RowSnapshot {
   return JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "number,state,title,body,labels"]));
 }
 
@@ -18,7 +19,7 @@ export function rowSnapshotOf({ repo, number, run }: { repo: string; number: num
  * @param request.args the arguments after `api`: a path and its parameters
  * @param request.run runs a `gh` call and returns its text
  */
-export function apiTextOf({ args, run }: { args: readonly string[]; run: RowsRun }): string {
+export function apiTextOf({ args, run }: ApiCallArguments & RunCarrying): string {
   return run(["api", ...args]);
 }
 
@@ -30,7 +31,7 @@ export function apiTextOf({ args, run }: { args: readonly string[]; run: RowsRun
  * @param request.etag the tag held, sent as `If-None-Match`, or null for an unconditional read
  * @param request.run runs a `gh` call and returns its answer
  */
-export function conditionalGetOf({ path, etag, run }: { path: string; etag: string | null; run: AnsweringRun }): RunAnswer {
+export function conditionalGetOf({ path, etag, run }: ConditionalGetArguments): RunAnswer {
   return run(["api", ...(etag === null ? [] : ["-H", `If-None-Match: ${etag}`]), "-i", path]);
 }
 
@@ -42,7 +43,8 @@ export function conditionalGetOf({ path, etag, run }: { path: string; etag: stri
  * @param request.body the text of the comment
  * @param request.run runs a `gh` call with standard input and returns its answer
  */
-export function commentOnRowByInput({ repo, number, body, run }: { repo: string; number: string | number; body: string; run: AnsweringRun }): void {
+export function commentOnRowByInput({ repo, number, body, run }: RowCommentArguments): void {
+
   const ran = run(["issue", "comment", String(number), "--repo", repo, "--body-file", "-"], { input: body });
   if (ran.error !== undefined || ran.status !== 0) throw new Error(ran.error ?? (ran.stderr || `exit ${ran.status}`).trim());
 }

@@ -11,10 +11,11 @@ import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";
 import { forgetRefusedReads } from "../row-lifecycle/rows-by-label.ts";
 import { recording } from "../recording-run.test.support.ts";
+import type { RecordedAnswer, RecordedCall } from "./gate-pull-reads.types.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const REPO = "a11ign/agent-org";
-
+const node = (number: number) => ({ number, title: "t", state: "CLOSED", labels: { nodes: [{ name: "answer:ceo" }] } });
 
 test("#5020: the required checks are read from the rulesets first, and from branch protection only when the rulesets give nothing", () => {
   const rulesets = recording([{ type: "pull_request" }, { type: "required_status_checks", parameters: { required_status_checks: [{ context: "gate" }, { context: "gate" }, { context: "sweep" }] } }]);
@@ -63,7 +64,7 @@ test("the newest merged pull requests are one list of 100, null when the answer 
 });
 
 /** What `call` returned over a `run` that answers `answer`, and the argument lists it asked. */
-function ask<T>(answer: unknown, call: (run: (arguments_: string[]) => string) => T): { value: T; asked: string[][] } {
+function ask<T>(answer: unknown, call: RecordedCall<T>): RecordedAnswer<T> {
   const read = recording(answer);
   return { value: call(read.run), asked: read.asked };
 }
@@ -146,13 +147,13 @@ test("#3535: the closed rows still carrying the claim are read over REST by numb
 });
 
 test("#948: a refusal that is not a 404 refuses the whole read, and a body that is not JSON says so", () => {
-  assert.throws(() => rows().closedClaimedRowsOf({ repo: REPO, numbers: [7], claimLabel: "in-progress", run: recording(Object.assign(new Error("boom"), { stderr: "HTTP 500" })).run }), /boom/);
+  const boom = Object.assign(new Error("boom"), { stderr: "HTTP 500" });
+  assert.throws(() => rows().closedClaimedRowsOf({ repo: REPO, numbers: [7], claimLabel: "in-progress", run: recording(boom).run }), /boom/);
   assert.throws(() => rows().closedClaimedRowsOf({ repo: REPO, numbers: [7], claimLabel: "in-progress", run: recording("<html>").run }), /^Error: its answer was not JSON \(/);
 });
 
 test("#5050: the closed rows carrying any answer label are ONE aliased connection read per kind, a row carrying two read twice and kept once, and null when the answer is not whole", () => {
   forgetRefusedReads();
-  const node = (number: number) => ({ number, title: "t", state: "CLOSED", labels: { nodes: [{ name: "answer:ceo" }] } });
   const read = recording({ data: { repository: { a0: { nodes: [node(4), node(5)] }, a1: { nodes: [node(5)] } } } });
   assert.deepEqual(rows().closedRowsCarryingLabels({ names: ["answer:ceo", "answer:pm"], kind: "issues", run: read.run }), [
     { number: 4, title: "t", state: "CLOSED", labels: [{ name: "answer:ceo" }] }, { number: 5, title: "t", state: "CLOSED", labels: [{ name: "answer:ceo" }] }]);

@@ -27,10 +27,10 @@ function seeded() {
 
 test("the builders answer fake argument lists that name the step and the facts it was asked for", () => {
   const { rows } = seeded();
-  assert.deepEqual(rows.pullWriteArgs("create", ["--draft"]), ["fake-pull-write", "create", "--draft"]);
-  assert.deepEqual(rows.armArgsAfterCreate({ rest: ["--head", "agent/x"], branch: "agent/y" }), [["fake-arm", "agent/y", "--head", "agent/x"]]);
-  assert.deepEqual(rows.labelArgsAfterCreate({ rest: ["--head", "agent/x"], branch: null, label: "session:ceo" }), [["fake-label", "session:ceo", "", "--head", "agent/x"]]);
-  assert.deepEqual(rows.labelCreateArgs({ name: "session:ceo", description: "d", repo: "o/r" }), ["fake-label-create", "session:ceo", "d", "o/r"]);
+  assert.deepEqual(rows.pullWriteArguments("create", ["--draft"]), ["fake-pull-write", "create", "--draft"]);
+  assert.deepEqual(rows.armArgumentsAfterCreate({ rest: ["--head", "agent/x"], branch: "agent/y" }), [["fake-arm", "agent/y", "--head", "agent/x"]]);
+  assert.deepEqual(rows.labelArgumentsAfterCreate({ rest: ["--head", "agent/x"], branch: null, label: "session:ceo" }), [["fake-label", "session:ceo", "", "--head", "agent/x"]]);
+  assert.deepEqual(rows.labelCreateArguments({ name: "session:ceo", description: "d", repo: "o/r" }), ["fake-label-create", "session:ceo", "d", "o/r"]);
 });
 
 test("what pr-open reads: the pull request's head, a row's body and label names (in this repository or another), the label the repository holds, the commit of a branch, and the login", () => {
@@ -43,9 +43,9 @@ test("what pr-open reads: the pull request's head, a row's body and label names 
   assert.equal(rows.rowBodyForOpening({ repo: "a11ign/second", number: 3, run: refused }), "elsewhere");
   assert.deepEqual(rows.restLabelNamesOf({ repo: "a11ign/second", number: 3, run: refused }), ["ready"]);
   assert.throws(() => rows.rowBodyForOpening({ repo: "a11ign/second", number: 4, run: refused }), /no row a11ign\/second#4/);
-  assert.equal(rows.labelExistsForOpening({ name: "anything", run: refused }), true, "a repository that holds every label");
+  assert.equal(rows.isLabelPresentForOpening({ name: "anything", run: refused }), true, "a repository that holds every label");
   world.tail.pullwork.repoLabels = new Set(["session:ceo"]);
-  assert.deepEqual([rows.labelExistsForOpening({ name: "session:ceo", run: refused }), rows.labelExistsForOpening({ name: "session:x", run: refused })], [true, false]);
+  assert.deepEqual([rows.isLabelPresentForOpening({ name: "session:ceo", run: refused }), rows.isLabelPresentForOpening({ name: "session:x", run: refused })], [true, false]);
   assert.equal(rows.branchHeadForOpening({ repo: world.repo, branch: "agent/one", run: refused }), null, "a branch the repository does not hold");
   world.tail.pullwork.branches.set(`${world.repo}:agent/one`, "deadbeef");
   assert.equal(rows.branchHeadForOpening({ repo: world.repo, branch: "agent/one", run: refused }), "deadbeef");

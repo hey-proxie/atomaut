@@ -10,6 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CLOSED_ROWS_QUERY, closedRowPageOf, closedRowsPageFromRead, closedRowsPageQuery } from "./closed-row-page.ts";
+import type { ClosedRowsPageEntry } from "./closed-row-page.types.ts";
 
 /** The Project the pass narrows to, as the caller names it. */
 const PROJECT = 1;
@@ -23,14 +24,15 @@ const PROJECT = 1;
  * @param options.endCursor the cursor of the next page, or null
  */
 const closedRowsPage = (
-  entries: { number: number; projectNumbers?: number[]; totalCount?: number }[],
+  entries: ClosedRowsPageEntry[],
   { hasNextPage = false, endCursor = null as string | null } = {},
 ) => JSON.stringify({
   data: { repository: { issues: {
     pageInfo: { hasNextPage, endCursor },
-    nodes: entries.map(({ number, projectNumbers = [PROJECT], totalCount }) => ({
+    nodes: entries.map(({ number, projectNumbers = [PROJECT], totalCount = projectNumbers.length }) => ({
       number,
-      projectItems: { totalCount: totalCount ?? projectNumbers.length,
+      projectItems: { totalCount,
+
         nodes: projectNumbers.map((n) => ({ project: { number: n } })) },
     })),
   } } },

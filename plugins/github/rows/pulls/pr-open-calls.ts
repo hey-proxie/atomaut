@@ -1,7 +1,10 @@
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import type { AuthoringLogin, PullHead } from "../../../../src/plugins/contracts/code-host-rows-pullwork.ts";
+import type { RepositoryRowArguments, RunCarrying, StderrCarrying } from "../index.types.ts";
+import type { RepositoryBranchArguments } from "../misc-rows.types.ts";
+import type { ArmAfterCreateArguments, LabelAfterCreateArguments, LabelCreateArguments, LabelPresenceArguments, LoginAnswer, LoginReadEntry, PullHeadArguments } from "./pr-open-calls.types.ts";
 
-export const pullWriteArgs = (mode: string, rest: readonly string[]): string[] => ["pr", mode, ...rest];
+export const pullWriteArguments = (mode: string, rest: readonly string[]): string[] => ["pr", mode, ...rest];
 
 /**
  * The wrapper may HOLD a rate-limited create, so the arm and the label that follow it are written down as argument lists, to be made after it.
@@ -10,7 +13,7 @@ export const pullWriteArgs = (mode: string, rest: readonly string[]): string[] =
  * @param input.rest the arguments the author gave `gh pr create`
  * @param input.branch the tree's own branch, or null when none is known
  */
-export function armArgsAfterCreate({ rest, branch }: { rest: readonly string[]; branch: string | null }): string[][] {
+export function armArgumentsAfterCreate({ rest, branch }: ArmAfterCreateArguments): string[][] {
   const selector = selectorOf(rest, branch);
   return selector === null ? [] : [["pr", "merge", "--auto", "--merge", ...selector, ...repositoryFlagOf(rest)]];
 }
@@ -28,14 +31,14 @@ function repositoryFlagOf(rest: readonly string[]): string[] {
 /**
  * The value after a `--flag` (or `--flag=value`) of the arguments the author gave `gh pr create`, or `null`.
  *
- * @param args the arguments the author gave `gh pr create`
+ * @param commandArguments the arguments the author gave `gh pr create`
  * @param flag the flag to look for, such as `--repo`
  */
-function flagAfter(args: readonly string[], flag: string): string | null {
-  const eq = args.find((a) => a.startsWith(`${flag}=`));
+function flagAfter(commandArguments: readonly string[], flag: string): string | null {
+  const eq = commandArguments.find((a) => a.startsWith(`${flag}=`));
   if (eq) return eq.slice(flag.length + 1);
-  const flagIndex = args.indexOf(flag);
-  return flagIndex !== -1 && flagIndex + 1 < args.length ? args[flagIndex + 1] : null;
+  const flagIndex = commandArguments.indexOf(flag);
+  return flagIndex !== -1 && flagIndex + 1 < commandArguments.length ? commandArguments[flagIndex + 1] : null;
 }
 
 /**
@@ -52,12 +55,12 @@ function selectorOf(rest: readonly string[], branch: string | null): string[] | 
   return branch === null ? null : [branch];
 }
 
-export function labelArgsAfterCreate({ rest, branch, label }: { rest: readonly string[]; branch: string | null; label: string }): string[][] {
+export function labelArgumentsAfterCreate({ rest, branch, label }: LabelAfterCreateArguments): string[][] {
   const selector = selectorOf(rest, branch);
   return selector === null ? [] : [["pr", "edit", ...selector, ...repositoryFlagOf(rest), "--add-label", label]];
 }
 
-export const labelCreateArgs = ({ name, description, repo }: { name: string; description: string; repo: string | null }): string[] =>
+export const labelCreateArguments = ({ name, description, repo }: LabelCreateArguments): string[] =>
   ["label", "create", name, "--description", description, ...(repo === null ? [] : ["--repo", repo])];
 
 /**
@@ -65,14 +68,14 @@ export const labelCreateArgs = ({ name, description, repo }: { name: string; des
  *
  * @param error the error a failed `gh` call threw
  */
-const stderrOf = (error: unknown): string => `${(error as { stderr?: unknown }).stderr ?? ""}`;
+const stderrOf = (error: unknown): string => `${(error as StderrCarrying).stderr ?? ""}`;
 
 const messageOf = (error: unknown): string => (Error.isError(error) ? error.message : String(error));
 
 /** GitHub's own way to say a thing is not there. */
 const NOT_FOUND = /HTTP 404|Not Found/i;
 
-export function labelExistsForOpening({ name, repo: repository = "{owner}/{repo}", run }: { name: string; repo?: string; run: RowsRun }): boolean {
+export function isLabelPresentForOpening({ name, repo: repository = "{owner}/{repo}", run }: LabelPresenceArguments): boolean {
   try {
     run(["api", `repos/${repository}/labels/${encodeURIComponent(name)}`, "--silent"]);
     return true;
@@ -82,13 +85,13 @@ export function labelExistsForOpening({ name, repo: repository = "{owner}/{repo}
   }
 }
 
-export const pullHeadForOpening = ({ repo, number, run }: { repo: string; number: string; run: RowsRun }): PullHead | null =>
+export const pullHeadForOpening = ({ repo, number, run }: PullHeadArguments): PullHead | null =>
   JSON.parse(run(["api", `repos/${repo}/pulls/${number}`, "--jq", "{ref: .head.ref, oid: .head.sha}"]));
 
-export const rowBodyForOpening = ({ repo, number, run }: { repo: string; number: number; run: RowsRun }): string =>
+export const rowBodyForOpening = ({ repo, number, run }: RepositoryRowArguments): string =>
   run(["api", `repos/${repo}/issues/${number}`, "--jq", ".body"]);
 
-export function branchHeadForOpening({ repo, branch, run }: { repo: string; branch: string; run: RowsRun }): string | null {
+export function branchHeadForOpening({ repo, branch, run }: RepositoryBranchArguments): string | null {
   try {
     const path = branch.split("/").map(encodeURIComponent).join("/");
     return run(["api", `repos/${repo}/branches/${path}`, "--jq", ".commit.sha"]).trim() || null;
@@ -111,7 +114,7 @@ const LOGIN_READS: readonly (readonly [string, readonly string[]])[] = [
   ["the GraphQL `viewer` read", ["api", "graphql", "-f", "query={ viewer { login } }", "--jq", ".data.viewer.login"]],
 ];
 
-export function authoringLoginOf({ run }: { run: RowsRun }): AuthoringLogin {
+export function authoringLoginOf({ run }: RunCarrying): AuthoringLogin {
   const failures: string[] = [];
   for (const read of LOGIN_READS) {
     const answer = loginRead(read, run);
@@ -121,8 +124,14 @@ export function authoringLoginOf({ run }: { run: RowsRun }): AuthoringLogin {
   return { failures };
 }
 
-/** What the read called `name` with the `args` of its `gh` call, made by `run`, answers: the login, or the `failure` that says why it gave none. */
-function loginRead([name, arguments_]: readonly [string, readonly string[]], run: RowsRun): { login: string } | { failure: string } {
+/**
+ * What the read called `name` with the `arguments_` of its `gh` call, made by `run`, answers: the login, or the `failure` that says why it gave none.
+ * @param read the name of the read and the arguments of its `gh` call
+ * @param run the executor that runs `gh`
+ */
+function loginRead(read: LoginReadEntry, run: RowsRun): LoginAnswer {
+  const [name, arguments_] = read;
+
   try {
     const login = run([...arguments_]).trim();
     return login ? { login } : { failure: `${name} answered no login` };

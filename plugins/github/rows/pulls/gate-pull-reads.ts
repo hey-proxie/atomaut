@@ -2,6 +2,10 @@
  * Each read takes the `run` the gate hands it and builds the argument list the gate built, so the tick's memo keys and the ledger's lines stay what they are. Each THROWS when `gh` refuses or an answer is not the shape, unless its comment says it answers `null`: "could not read" is never an empty list.
  */
 import type { ActionsJob, RequiredContexts, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RepositoryRowArguments, RunCarrying } from "../index.types.ts";
+import type {
+  ActionsJobRequest, Attempt, BranchPull, BranchPullsRequest, CheckRunSummary, ClassicProtection, CommitArguments, CompareArguments, LabelPrefixRequest, MainTip, MergeGroupJobsRequest, MergeGroupRun, MergeGroupRunsRequest, MergedPull, OpenRowsRequest, PullNumberArguments, RequiredContextsRequest, RequiredSource, RequiredSourceRequest,
+} from "./gate-pull-reads.types.ts";
 
 /**
  * `branches/main`, NOT `branches/main/protection` (#2331). The protection endpoints are repository-ADMIN only, and the gate runs as an account with `permissions.admin: false`, so they 404'd on every tick for four
@@ -29,14 +33,11 @@ function rulesetContexts(rules: unknown): unknown {
     .map((check: any) => check?.context);
 }
 
-/** One `gh` read: what it answered, or the first line of why it was refused. Never both, never thrown. */
-type Attempt = { answer: string; refusal?: undefined } | { refusal: string; answer?: undefined };
-
 /**
  * The two facts of a `branches/main` answer the gate uses: whether `main` is protected at all (`false` is a trunk fact worth escalating) and the classic list. Quoted in the report instead of the whole body, which carries a commit.
  * @param branch the answer of `branches/main`, as GitHub gave it
  */
-function classicProtection(branch: any): { protected: unknown; contexts: unknown } | null {
+function classicProtection(branch: any): ClassicProtection | null {
   if (branch === null || typeof branch !== "object") return null;
   return { protected: branch.protected, contexts: branch.protection?.required_status_checks?.contexts };
 }
@@ -44,9 +45,7 @@ function classicProtection(branch: any): { protected: unknown; contexts: unknown
 /** How much of an unusable answer is worth echoing before it becomes the noise it is reporting. */
 const ECHOED_ANSWER_CHARS = 200;
 
-/** A place the required checks may be listed, in the order they are asked. */
-type RequiredSource = { path: string; names: (parsed: any) => unknown; shown?: (parsed: any) => unknown };
-
+/** The places the required checks may be listed, in the order they are asked. */
 const REQUIRED_SOURCES: RequiredSource[] = [
   { path: RULES_ENDPOINT, names: rulesetContexts },
   { path: BRANCH_ENDPOINT, names: (branch) => classicProtection(branch)?.contexts, shown: classicProtection },
@@ -64,10 +63,10 @@ const REQUIRED_SOURCES: RequiredSource[] = [
  * @param request.run the executor that runs `gh`
  * @param request.repo the repository, as `owner/name`, or the `{owner}/{repo}` placeholder
  */
-export function readRequiredContexts({ run, repo = "{owner}/{repo}" }: { run: RowsRun; repo?: string }): RequiredContexts {
+export function readRequiredContexts({ run, repo: repository = "{owner}/{repo}" }: RequiredContextsRequest): RequiredContexts {
   const reports: string[] = [];
   for (const source of REQUIRED_SOURCES) {
-    const names = namesOfSource(source, { run, repo, reports });
+    const names = namesOfSource(source, { run, repo: repository, reports });
     if (names) return { contexts: names };
   }
   return { contexts: null, diagnosis: `${reports.join("; ")}.` };
@@ -82,8 +81,8 @@ export function readRequiredContexts({ run, repo = "{owner}/{repo}" }: { run: Ro
  * @param request.repo the repository, as `owner/name`
  * @param request.reports the list that collects what a source said when it gives no names
  */
-function namesOfSource(source: RequiredSource, { run, repo, reports }: { run: RowsRun; repo: string; reports: string[] }): string[] | null {
-  const endpoint = `repos/${repo}/${source.path}`;
+function namesOfSource(source: RequiredSource, { run, repo: repository, reports }: RequiredSourceRequest): string[] | null {
+  const endpoint = `repos/${repository}/${source.path}`;
   const read = attempt(run, ["api", endpoint]);
   const parsed = read.answer === undefined ? null : parsedOrNull(read.answer);
   const names = usableNames(source.names(parsed));
@@ -133,11 +132,11 @@ function usableNames(value: unknown): string[] | null {
 /**
  * Reads `args` through `run`, keeping a refusal apart from the answer: a refusal says nothing about whether `main` is protected, so it is never read as if it did.
  * @param run the executor that runs `gh`
- * @param args the `gh` arguments to read with
+ * @param commandArguments the `gh` arguments to read with
  */
-function attempt(run: RowsRun, args: string[]): Attempt {
+function attempt(run: RowsRun, commandArguments: string[]): Attempt {
   try {
-    return { answer: run(args) };
+    return { answer: run(commandArguments) };
   } catch (error) {
     return { refusal: String((error as any)?.message ?? error).split("\n", 1)[0].trim() };
   }
@@ -148,7 +147,7 @@ function attempt(run: RowsRun, args: string[]): Attempt {
  * @param request the executor the read is made with
  * @param request.run the executor that runs `gh`
  */
-export function mainTipOf({ run }: { run: RowsRun }): { sha?: unknown; date?: unknown } | null {
+export function mainTipOf({ run }: RunCarrying): MainTip | null {
   return parsedOrNull(run(["api", "repos/{owner}/{repo}/commits/main", "--jq", "{sha: .sha, date: .commit.committer.date}"]));
 }
 
@@ -159,9 +158,9 @@ export function mainTipOf({ run }: { run: RowsRun }): { sha?: unknown; date?: un
  * @param request.limit the most pull requests to list
  * @param request.run the executor that runs `gh`
  */
-export function pullsOfBranch({ branch, limit, run }: { branch: string; limit: number; run: RowsRun }): { number: number; state: string }[] | null {
+export function pullsOfBranch({ branch, limit, run }: BranchPullsRequest): BranchPull[] | null {
   const parsed = JSON.parse(run(["pr", "list", "--head", branch, "--state", "all", "--limit", String(limit), "--json", "number,state"]));
-  return Array.isArray(parsed) ? parsed.map((pr: { number: number; state: string }) => ({ number: pr.number, state: String(pr.state) })) : null;
+  return Array.isArray(parsed) ? parsed.map((pr: BranchPull) =>({ number: pr.number, state: String(pr.state) })) : null;
 }
 
 /**
@@ -169,12 +168,13 @@ export function pullsOfBranch({ branch, limit, run }: { branch: string; limit: n
  * @param request the executor the read is made with
  * @param request.run the executor that runs `gh`
  */
-export function newestMergedPulls({ run }: { run: RowsRun }): { number: number; headRefName: string; mergedAt: string; title: string; labels: { name: string }[] }[] | null {
+export function newestMergedPulls({ run }: RunCarrying): MergedPull[] | null {
   const parsed = JSON.parse(run(["pr", "list", "--state", "merged", "--limit", "100", "--json", "number,headRefName,mergedAt,title,labels"]));
   return Array.isArray(parsed) ? parsed : null;
 }
 
 /** The arguments that list the open pull requests, newest `limit` first, with the JSON fields `fields` names. The gate runs them through its own executor, which folds and memoises by them. */
+// eslint-disable-next-line unicorn/name-replacements -- the name is the code host contract's member (`openPullListArgs`), which callers and the conformance list call by name
 export const openPullListArgs = (limit: number, fields: string): string[] => ["pr", "list", "--state", "open", "--limit", String(limit), "--json", fields];
 
 /**
@@ -183,7 +183,7 @@ export const openPullListArgs = (limit: number, fields: string): string[] => ["p
  * @param request.number the number of the pull request
  * @param request.run the executor that runs `gh`
  */
-export function pullFileNamesOf({ number, run }: { number: number; run: RowsRun }): string[] {
+export function pullFileNamesOf({ number, run }: PullNumberArguments): string[] {
   return run(["api", "--paginate", `repos/{owner}/{repo}/pulls/${number}/files?per_page=100`, "--jq", ".[].filename"]).split("\n").filter(Boolean);
 }
 
@@ -194,7 +194,7 @@ export function pullFileNamesOf({ number, run }: { number: number; run: RowsRun 
  * @param request.number the number of the pull request
  * @param request.run the executor that runs `gh`
  */
-export function commitShasOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): string[] {
+export function commitShasOf({ repo, number, run }: RepositoryRowArguments): string[] {
   return run(["api", `repos/${repo}/pulls/${number}/commits`, "--paginate", "--jq", ".[].sha"]).split("\n").map((line) => line.trim()).filter((line) => line !== "");
 }
 
@@ -207,7 +207,7 @@ export function commitShasOf({ repo, number, run }: { repo: string; number: numb
  * @param request.head the head ref of the comparison
  * @param request.run the executor that runs `gh`
  */
-export function compareDiffOf({ repo, base, head, run }: { repo: string; base: string; head: string; run: RowsRun }): string {
+export function compareDiffOf({ repo, base, head, run }: CompareArguments): string {
   return run(["api", "-H", "Accept: application/vnd.github.diff", `repos/${repo}/compare/${base}...${head}`]);
 }
 
@@ -218,7 +218,7 @@ export function compareDiffOf({ repo, base, head, run }: { repo: string; base: s
  * @param request.commit the commit, or an abbreviation of it
  * @param request.run the executor that runs `gh`
  */
-export function failingCheckNamesAt({ repo, commit, run }: { repo: string; commit: string; run: RowsRun }): string[] {
+export function failingCheckNamesAt({ repo, commit, run }: CommitArguments): string[] {
   const out = run(["api", `repos/${repo}/commits/${commit}/check-runs?per_page=100`, "--paginate", "--jq", '.check_runs[] | select(.conclusion == "failure") | .name']);
   return [...new Set(out.split("\n").map((line) => line.trim()).filter((line) => line !== ""))];
 }
@@ -230,7 +230,7 @@ export function failingCheckNamesAt({ repo, commit, run }: { repo: string; commi
  * @param request.commit the commit whose check runs are read
  * @param request.run the executor that runs `gh`
  */
-export function checkRunSummariesAt({ repo, commit, run }: { repo: string; commit: string; run: RowsRun }): { id: number; name: string; summary: unknown }[] {
+export function checkRunSummariesAt({ repo, commit, run }: CommitArguments): CheckRunSummary[] {
   const out = run(["api", `repos/${repo}/commits/${commit}/check-runs?per_page=100`, "--paginate", "--jq", ".check_runs[] | {id, name, summary: .output.summary}"]);
   return out.split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line));
 }
@@ -242,7 +242,7 @@ export function checkRunSummariesAt({ repo, commit, run }: { repo: string; commi
  * @param request.withConclusion whether each run's conclusion is read too
  * @param request.run the executor that runs `gh`
  */
-export function mergeGroupRunsOf({ repo, withConclusion, run }: { repo: string; withConclusion: boolean; run: RowsRun }): { id: number; head_branch: string; conclusion?: string | null; created_at: string }[] {
+export function mergeGroupRunsOf({ repo, withConclusion, run }: MergeGroupRunsRequest): MergeGroupRun[] {
   const fields = withConclusion ? "{id, head_branch, conclusion, created_at}" : "{id, head_branch, created_at}";
   return JSON.parse(run(["api", `repos/${repo}/actions/runs?event=merge_group&per_page=50`, "--jq", `[.workflow_runs[] | ${fields}]`]));
 }
@@ -257,7 +257,7 @@ const JOB_FIELDS = "{conclusion, runner_name, steps: (.steps // [] | length)}";
  * @param request.runId the id of the workflow run
  * @param request.run the executor that runs `gh`
  */
-export function jobsOfMergeGroupRun({ repo, runId, run }: { repo: string; runId: number; run: RowsRun }): ActionsJob[] {
+export function jobsOfMergeGroupRun({ repo, runId, run }: MergeGroupJobsRequest): ActionsJob[] {
   return JSON.parse(run(["api", `repos/${repo}/actions/runs/${runId}/jobs?per_page=100`, "--jq", `[.jobs[] | ${JOB_FIELDS}]`]));
 }
 
@@ -268,7 +268,7 @@ export function jobsOfMergeGroupRun({ repo, runId, run }: { repo: string; runId:
  * @param request.jobId the id of the job
  * @param request.run the executor that runs `gh`
  */
-export function actionsJobOf({ repo, jobId, run }: { repo: string; jobId: string; run: RowsRun }): ActionsJob {
+export function actionsJobOf({ repo, jobId, run }: ActionsJobRequest): ActionsJob {
   return JSON.parse(run(["api", `repos/${repo}/actions/jobs/${jobId}`, "--jq", JOB_FIELDS]));
 }
 
@@ -280,7 +280,7 @@ export function actionsJobOf({ repo, jobId, run }: { repo: string; jobId: string
  * @param request.fields the JSON fields to print for each row
  * @param request.run the executor that runs `gh`
  */
-export function openRowsOf({ limit, fields, run }: { limit: number; fields: string; run: RowsRun }): any[] {
+export function openRowsOf({ limit, fields, run }: OpenRowsRequest): any[] {
   const answer = run(["issue", "list", "--state", "open", "--limit", String(limit), "--json", fields]);
   const parsed = JSON.parse(answer);
   if (Array.isArray(parsed)) return parsed;
@@ -293,7 +293,7 @@ export function openRowsOf({ limit, fields, run }: { limit: number; fields: stri
  * @param request.prefix the start of the label names to keep
  * @param request.run the executor that runs `gh`
  */
-export function labelNamesWithPrefix({ prefix, run }: { prefix: string; run: RowsRun }): string[] | null {
+export function labelNamesWithPrefix({ prefix, run }: LabelPrefixRequest): string[] | null {
   const text = run(["label", "list", "--search", prefix, "--limit", "100", "--json", "name"]);
   if (text.trim() === "") return [];
   const labels = JSON.parse(text);

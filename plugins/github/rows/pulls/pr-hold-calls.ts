@@ -1,19 +1,21 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { LabelName, OptionalLabelName, RepositoryRowArguments, StderrCarrying } from "../index.types.ts";
 import type { AutoMergeRead, HoldTargetRead } from "../../../../src/plugins/contracts/code-host-rows-pullwork.ts";
+import type { HeldPullLabelEdit, HeldPullRunArguments, HoldClosingReference, LabelCreateThenRetryArguments, PullLabelsRead, ReadAttempt } from "./pr-hold-calls.types.ts";
 
-export function heldPullLabelsOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): string[] | null {
-  return orNull(() => labelNamesOf(JSON.parse(run(["pr", "view", String(number), "--repo", repo, "--json", "labels"]))));
+export function heldPullLabelsOf({ repo, number, run }: RepositoryRowArguments): string[] | null {
+  const answer = () => JSON.parse(run(["pr", "view", String(number), "--repo", repo, "--json", "labels"]));
+  return orNull(() => labelNamesOf(answer()));
 }
 
 /** The label names of the pull request `pr`, or `null` when `pr` does not carry a list of them. */
-function labelNamesOf(pr: { labels?: unknown }): string[] | null {
+function labelNamesOf(pr: PullLabelsRead): string[] | null {
   if (!Array.isArray(pr.labels)) return null;
-  const names = pr.labels.map((label: { name?: unknown }) => label?.name);
+  const names = pr.labels.map((label: OptionalLabelName) => label?.name);
   return names.every((n: unknown) => typeof n === "string") ? (names as string[]) : null;
 }
 
 /** What `attempt` returns, or `null` when it throws. */
-function orNull<T>(attempt: () => T): T | null {
+function orNull<T>(attempt: ReadAttempt<T>): T | null {
   try {
     return attempt();
   } catch {
@@ -31,7 +33,7 @@ function orNull<T>(attempt: () => T): T | null {
  * @param change.createdWith the description for a label made when it is missing
  * @param change.run the injected runner that executes `gh`
  */
-export function editHeldPullLabel({ repo, number, label, how, createdWith, run }: { repo: string; number: number; label: string; how: "add" | "remove"; createdWith?: string; run: RowsRun }): void {
+export function editHeldPullLabel({ repo, number, label, how, createdWith, run }: HeldPullLabelEdit): void {
   const edit = () => run(["pr", "edit", String(number), "--repo", repo, `--${how}-label`, label]);
   try {
     edit();
@@ -42,7 +44,7 @@ export function editHeldPullLabel({ repo, number, label, how, createdWith, run }
 }
 
 /** Makes `label` in `repo` with `description`, by `run`, and runs `retry`, whose own refusal is the caller's to see. */
-function createLabelThenRetry({ repo, label, description, run, retry }: { repo: string; label: string; description: string; run: RowsRun; retry: () => void }): void {
+function createLabelThenRetry({ repo, label, description, run, retry }: LabelCreateThenRetryArguments): void {
   run(["label", "create", label, "--repo", repo, "--force", "--description", description]);
   retry();
 }
@@ -53,7 +55,7 @@ function createLabelThenRetry({ repo, label, description, run, retry }: { repo: 
  * @param label the label the edit asked for
  */
 function isLabelNotFound(error: unknown, label: string): boolean {
-  const stderr = (error as { stderr?: unknown })?.stderr;
+  const stderr = (error as StderrCarrying)?.stderr;
   return typeof stderr === "string" && stderr.includes(`'${label}' not found`);
 }
 
@@ -64,7 +66,7 @@ function isLabelNotFound(error: unknown, label: string): boolean {
  * @param pull.number the pull request's number
  * @param pull.run the injected runner that executes `gh`
  */
-export function autoMergeOfHeldPull({ repo, number, run }: { repo: string; number: number; run: RowsRun }): AutoMergeRead | null {
+export function autoMergeOfHeldPull({ repo, number, run }: RepositoryRowArguments): AutoMergeRead | null {
   try {
     return JSON.parse(run(["pr", "view", String(number), "--repo", repo, "--json", "autoMergeRequest,state"]));
   } catch {
@@ -74,30 +76,33 @@ export function autoMergeOfHeldPull({ repo, number, run }: { repo: string; numbe
 
 /**
  * `--repo <repo>` for a pull request of a repository other than the checkout's, else nothing (the calls of the first repository never carried it).
- * @param repo the repository the pull request is in, or none for the checkout's
+ * @param repository the repository the pull request is in, or none for the checkout's
  */
-const aimedAt = (repo: string | undefined): string[] => (repo === undefined ? [] : ["--repo", repo]);
+const aimedAt = (repository: string | undefined): string[] => (repository === undefined ? [] : ["--repo", repository]);
 
-export const autoMergeRequestOfHeldPull = ({ number, repo, run }: { number: number; repo?: string; run: RowsRun }): AutoMergeRead =>
+export const autoMergeRequestOfHeldPull = ({ number, repo, run }: HeldPullRunArguments): AutoMergeRead =>
   JSON.parse(run(["pr", "view", String(number), ...aimedAt(repo), "--json", "autoMergeRequest"]));
 
-export function armHeldPull({ number, repo, run }: { number: number; repo?: string; run: RowsRun }): void {
+export function armHeldPull({ number, repo, run }: HeldPullRunArguments): void {
   run(["pr", "merge", "--auto", "--merge", String(number), ...aimedAt(repo)]);
 }
 
-export function disarmHeldPull({ number, repo, run }: { number: number; repo?: string; run: RowsRun }): void {
+export function disarmHeldPull({ number, repo, run }: HeldPullRunArguments): void {
   run(["pr", "merge", "--disable-auto", String(number), ...aimedAt(repo)]);
 }
 
-export function holdTargetRowOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): HoldTargetRead | null {
-  return orNull(() => holdTargetOf(JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "state,labels,closedByPullRequestsReferences,body,comments"]))));
+export function holdTargetRowOf({ repo, number, run }: RepositoryRowArguments): HoldTargetRead | null {
+  const answer = () => JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "state,labels,closedByPullRequestsReferences,body,comments"]));
+  return orNull(() => holdTargetOf(answer()));
+
 }
 
 /** The facts of a hold's target that the `row` carries, or `null` when it is neither open nor closed or lacks its labels or closing references. */
 function holdTargetOf(row: any): HoldTargetRead | null {
   const state = String(row.state ?? "").toLowerCase();
   if (!["open", "closed"].includes(state) || !Array.isArray(row.labels) || !Array.isArray(row.closedByPullRequestsReferences)) return null;
-  const openPullRequests = row.closedByPullRequestsReferences.map((ref: { number: number; repository?: { name?: string; owner?: { login?: string } } }) =>
+  const openPullRequests = row.closedByPullRequestsReferences.map((ref: HoldClosingReference) =>
     ({ number: ref.number, repo: `${ref.repository?.owner?.login}/${ref.repository?.name}` }));
-  return { state: state as HoldTargetRead["state"], labels: row.labels.map((label: { name: string }) => label.name), openPullRequests, row };
+  return { state: state as HoldTargetRead["state"], labels: row.labels.map((label: LabelName) => label.name), openPullRequests, row };
+
 }

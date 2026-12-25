@@ -156,5 +156,5 @@ function originHeadBase(git: (args: string[]) => string): string {
  * @param repo the repository to ask, or the default
  */
 export function defaultLabelExists(name: string, repo?: string): boolean {
-  return rows().labelExistsForOpening({ name, repo, run: quietRun() });
+  return rows().isLabelPresentForOpening({ name, repo, run: quietRun() });
 }

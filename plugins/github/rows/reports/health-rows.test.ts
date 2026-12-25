@@ -123,8 +123,10 @@ test("a code repository's open pull requests are the newest `limit`, with the nu
 });
 
 /** A GraphQL connection of `count` merged pull requests, newest-updated first, `size` to a page: the `after` cursor of the call says which page is wanted. */
-function connectionPages(count: number, size = 100) {
+function connectionPages(count: number) {
+  const size = 100;
   const asked: string[][] = [];
+
   const all = Array.from({ length: count }, (_, i) => ({ number: i + 1, mergedAt: "2026-10-04T12:00:00Z", updatedAt: "2026-10-04T12:00:00Z", createdAt: "2026-10-04T11:00:00Z" }));
   const run = (arguments_: string[]): string => {
     asked.push(arguments_);

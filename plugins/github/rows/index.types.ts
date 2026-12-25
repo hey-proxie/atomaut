@@ -44,3 +44,9 @@ export type LabelName = { name: string };
 
 /** Anything that carries the `run` its `gh` calls go through. */
 export type RunCarrying = { run: RowsRun };
+
+/** A label of a pull request's answer, as far as its name is read: the name when the answer has one. */
+export type OptionalLabelName = { name?: unknown };
+
+/** The `stderr` a failed `gh` call carries, as far as it is read. */
+export type StderrCarrying = { stderr?: unknown };

@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { editRowLabels, ensureLabelArgs, readRestComments, readRestRow, setRowLabels } from "./claim-ops.ts";
 import { recording } from "../recording-run.test.support.ts";
+import type { CommentsReading, RowOptionalStateRead, RowStateRead, Unreadable } from "./claim-ops.types.ts";
 
 const REPO = "a11ign/agent-org";
 
@@ -19,8 +20,8 @@ test("(agent-org#1302) a row is read over REST, its labels by name and its state
   const open = recording({ number: 7, title: "A row", labels: [{ name: "ready" }, { name: "lane:x" }], state: "open" });
   assert.deepEqual(readRestRow({ repo: REPO, number: 7, run: open.run }), { row: { number: 7, title: "A row", labels: ["ready", "lane:x"], state: "OPEN" } });
   assert.deepEqual(open.asked, [["api", `repos/${REPO}/issues/7`]], "one REST read of the row, not `gh issue view`: GraphQL's pool may be exhausted");
-  assert.equal((readRestRow({ repo: REPO, number: 7, run: recording({ number: 7, title: "t", labels: [], state: "closed" }).run }) as { row: { state: string } }).row.state, "CLOSED");
-  assert.equal((readRestRow({ repo: REPO, number: 7, run: recording({ number: 7, title: "t", labels: [] }).run }) as { row: { state?: string } }).row.state, undefined, "no state stated is not a verified close");
+  assert.equal((readRestRow({ repo: REPO, number: 7, run: recording({ number: 7, title: "t", labels: [], state: "closed" }).run }) as RowStateRead).row.state, "CLOSED");
+  assert.equal((readRestRow({ repo: REPO, number: 7, run: recording({ number: 7, title: "t", labels: [] }).run }) as RowOptionalStateRead).row.state, undefined, "no state stated is not a verified close");
 });
 
 test("a refused read THROWS what `gh` threw; an answer that is not a row is `unreadable`, in the words the claim refuses with, never an empty label list", () => {
@@ -38,13 +39,14 @@ test("(agent-org#1302) the comments are read over REST with the pages joined, th
   assert.deepEqual(readRestComments({ repo: REPO, number: 7, run: pages.run }), { comments: ["a", "", "c"] });
   assert.deepEqual(pages.asked, [["api", `repos/${REPO}/issues/7/comments?per_page=100`, "--paginate", "--slurp"]]);
   const many = recording([Array.from({ length: 130 }, (_, at) => ({ body: `c${at}` }))]);
-  const read = readRestComments({ repo: REPO, number: 7, run: many.run }) as { comments: string[] };
+  const read = readRestComments({ repo: REPO, number: 7, run: many.run }) as CommentsReading;
+
   assert.equal(read.comments.length, 100);
   assert.equal(read.comments[0], "c30", "the NEWEST hundred, as GraphQL's `comments(last: 100)` gave them");
   assert.equal(read.comments.at(-1), "c129");
   assert.throws(() => readRestComments({ repo: REPO, number: 7, run: recording(new Error("HTTP 403")).run }), /HTTP 403/);
-  assert.match((readRestComments({ repo: REPO, number: 7, run: () => "not json" }) as { unreadable: string }).unreadable, /^row-claim: gh's comment response for issue #7 was not JSON -- refusing to guess\. First 200 chars: not json$/);
-  assert.match((readRestComments({ repo: REPO, number: 7, run: recording([{ body: "flat, not pages" }]).run }) as { unreadable: string }).unreadable, /^row-claim: gh's response for issue #7's comments was not a list of pages -- refusing to guess\. Got: /);
+  assert.match((readRestComments({ repo: REPO, number: 7, run: () => "not json" }) as Unreadable).unreadable, /^row-claim: gh's comment response for issue #7 was not JSON -- refusing to guess\. First 200 chars: not json$/);
+  assert.match((readRestComments({ repo: REPO, number: 7, run: recording([{ body: "flat, not pages" }]).run }) as Unreadable).unreadable, /^row-claim: gh's response for issue #7's comments was not a list of pages -- refusing to guess\. Got: /);
 });
 
 test("(#2151) the claim's labels are ONE PUT of the whole set; nothing is added or removed one at a time", () => {

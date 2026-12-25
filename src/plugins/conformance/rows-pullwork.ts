@@ -7,7 +7,7 @@ import { refused, throws, withRunRows, type Subject } from "./rows-support.ts";
 
 /** The operations of this section, each a function of the rows. */
 export const PULLWORK_OPERATIONS = [
-  "pullWriteArgs", "armArgsAfterCreate", "labelArgsAfterCreate", "labelCreateArgs", "labelExistsForOpening", "pullHeadForOpening", "rowBodyForOpening", "branchHeadForOpening", "authoringLoginOf",
+  "pullWriteArguments", "armArgumentsAfterCreate", "labelArgumentsAfterCreate", "labelCreateArguments", "isLabelPresentForOpening", "pullHeadForOpening", "rowBodyForOpening", "branchHeadForOpening", "authoringLoginOf",
   "heldPullLabelsOf", "editHeldPullLabel", "autoMergeOfHeldPull", "autoMergeRequestOfHeldPull", "armHeldPull", "disarmHeldPull", "holdTargetRowOf", "openPullNumberOfBranch", "pullHeadRefsPageOf", "openPullsForSweep",
   "commentOnCheckoutPull", "closeCheckoutPull", "pullsListedForStop",
 ] as const satisfies readonly (keyof RowsPullwork & keyof CodeHostRows)[];
@@ -17,7 +17,7 @@ export const PULLWORK_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   "a read the rows could not make for opening a pull request throws, never an empty answer": withRunRows("no refused read is asked", ({ rows, probe }) => {
     const { repository: repo } = probe;
     const reads: Record<string, () => unknown> = {
-      labelExistsForOpening: () => rows.labelExistsForOpening({ name: "x", repo, run: refused }), pullHeadForOpening: () => rows.pullHeadForOpening({ repo, number: "1", run: refused }),
+      isLabelPresentForOpening: () => rows.isLabelPresentForOpening({ name: "x", repo, run: refused }), pullHeadForOpening: () => rows.pullHeadForOpening({ repo, number: "1", run: refused }),
       rowBodyForOpening: () => rows.rowBodyForOpening({ repo, number: 1, run: refused }),
       branchHeadForOpening: () => rows.branchHeadForOpening({ repo, branch: "b", run: refused }),
     };

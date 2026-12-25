@@ -1,6 +1,7 @@
 import { isIssueOnBoard } from "./project-membership.ts";
 
-import type { RowsRun as Run, RowsTracker } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsTracker } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { BoardFiledRowArguments } from "./board-filed-row.types.ts";
 
 /**
  * Boards a filed row: adds the card only when the issue is NOT on the board at all (a second item-add is refused or duplicates it), sets its Status, then adds its labels.
@@ -16,9 +17,8 @@ import type { RowsRun as Run, RowsTracker } from "../../../../src/plugins/contra
  * @param row.run the executor each `gh` call goes through
  * @param tracker the tracker the board read is made with
  */
-export function boardFiledRow({ repo, number, owner, projectNumber, status, labels, run }: {
-  repo: string; number: number; owner: string; projectNumber: number; status: string; labels: string[]; run: Run;
-}, tracker: RowsTracker): void {
+export function boardFiledRow({ repo, number, owner, projectNumber, status, labels, run }: BoardFiledRowArguments, tracker: RowsTracker): void {
+
   const url = `https://github.com/${repo}/issues/${number}`;
   if (!isIssueOnBoard(number, { read: run, tracker })) run(["project", "item-add", String(projectNumber), "--owner", owner, "--url", url]);
   run(["project", "item-edit", String(projectNumber), "--owner", owner, "--url", url, "--field", "Status", "--value", status]);
