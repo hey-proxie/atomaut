@@ -10,6 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync, symlinkSync, readdirSync
   readlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { linkReviewDependencies } from "../wake/reviewer-tokens-and-checkouts.ts";
 
 const realFs = { existsSync, readFileSync, mkdirSync, readdirSync, lstatSync, readlinkSync, symlinkSync, rmSync };
@@ -25,10 +26,10 @@ function countingFs() {
 
 test("#3558 (a): a package of the tick's checkout that has a `node_modules` gets one in the tree, with the same entry names", () => {
   linked((paths) => {
-    assert.deepEqual(readdirSync(paths.cli).sort(), ["@a11ign", "@axe-core", "yaml"],
+    assert.deepEqual(readdirSync(paths.cli).toSorted(compareCodeUnits), ["@a11ign", "@axe-core", "yaml"],
       "the entries of the tick's `packages/cli/node_modules`, bar `.bin`: the shims of a package's own workspace bins run the PRIMARY's source");
-    assert.deepEqual(readdirSync(join(paths.cli, "@a11ign")).sort(), ["documents", "evidence"]);
-    assert.deepEqual(readdirSync(paths.lab).sort(), ["@a11ign", "a11ign"]);
+    assert.deepEqual(readdirSync(join(paths.cli, "@a11ign")).toSorted(compareCodeUnits), ["documents", "evidence"]);
+    assert.deepEqual(readdirSync(paths.lab).toSorted(compareCodeUnits), ["@a11ign", "a11ign"]);
     assert.equal(lstatSync(join(paths.cli, "@a11ign")).isDirectory(), true, "a REAL scope directory: a link to the primary's would be written through");
   });
 });
@@ -78,7 +79,7 @@ test("#3558 (d): a package with no `node_modules` in the tick's checkout gets no
   try {
     assertRunSkipsRemovedPackage(paths);
   } finally {
-    rmSync(paths.dir, { recursive: true, force: true });
+    rmSync(paths.directory, { recursive: true, force: true });
   }
 });
 
@@ -93,7 +94,7 @@ test("#3558 (e): running it twice changes nothing, and a `node_modules` that is 
     assert.equal(linkReviewDependencies({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never }) ?? null, null);
     assert.equal(lstatSync(paths.cli).isDirectory(), true, "a real directory again");
     assert.equal(realpathSync(join(paths.cli, "@a11ign", "evidence")), realpathSync(join(paths.tree, "packages", "evidence")));
-    assert.deepEqual(readdirSync(join(paths.primary, "packages", "cli", "node_modules")).sort(), [".bin", "@a11ign", "@axe-core", "yaml"],
+    assert.deepEqual(readdirSync(join(paths.primary, "packages", "cli", "node_modules")).toSorted(compareCodeUnits), [".bin", "@a11ign", "@axe-core", "yaml"],
       "nothing was written into the tick's checkout");
   });
 });
@@ -119,9 +120,9 @@ function repointed(change: (paths: ReturnType<typeof world>) => void, body: (pat
  * `docs` with no `node_modules`; the review tree has the same packages, each with source of its own and none with a `node_modules`.
  */
 function world() {
-  const dir = mkdtempSync(join(tmpdir(), "review-tree-package-modules-"));
-  const primary = join(dir, "primary");
-  const tree = join(dir, "reviews", "reviewer-7");
+  const directory = mkdtempSync(join(tmpdir(), "review-tree-package-modules-"));
+  const primary = join(directory, "primary");
+  const tree = join(directory, "reviews", "reviewer-7");
   for (const root of [primary, tree]) {
     for (const [d, name] of [["cli", "a11ign"], ["lab", "@a11ign/lab"], ["evidence", "@a11ign/evidence"], ["docs", "@a11ign/docs"]]) writePackage(root, d, name);
     writeFileSync(join(root, "packages", "evidence", "marker"), root);
@@ -140,12 +141,12 @@ function world() {
   const lab = join(primary, "packages", "lab", "node_modules");
   symlinkSync("../../../evidence", join(lab, "@a11ign", "evidence"));
   symlinkSync("../../cli", join(lab, "a11ign"));
-  return { dir, primary, tree, cli: join(tree, "packages", "cli", "node_modules"), lab: join(tree, "packages", "lab", "node_modules") };
+  return { directory, primary, tree, cli: join(tree, "packages", "cli", "node_modules"), lab: join(tree, "packages", "lab", "node_modules") };
 }
 
-function writePackage(root: string, dir: string, name: string) {
-  mkdirSync(join(root, "packages", dir), { recursive: true });
-  writeFileSync(join(root, "packages", dir, "package.json"), JSON.stringify({ name }));
+function writePackage(root: string, directory: string, name: string) {
+  mkdirSync(join(root, "packages", directory), { recursive: true });
+  writeFileSync(join(root, "packages", directory, "package.json"), JSON.stringify({ name }));
 }
 
 /** Run `body` on a fresh world that has been linked once, and always remove it. */
@@ -156,13 +157,12 @@ function linked(body: (paths: ReturnType<typeof world>) => void) {
       "the link itself answered null: nothing refused it");
     body(paths);
   } finally {
-    rmSync(paths.dir, { recursive: true, force: true });
+    rmSync(paths.directory, { recursive: true, force: true });
   }
 }
-const gone = (path: string) => lstatSync(path, { throwIfNoEntry: false }) === undefined;
+const cliModules = (paths: ReturnType<typeof world>) => join(paths.primary, "packages", "cli", "node_modules");
 
 test("#3558 (f): a dependency the tick's package no longer holds is unlinked from the re-pointed tree, workspace or not", () => {
-  const cliModules = (paths: ReturnType<typeof world>) => join(paths.primary, "packages", "cli", "node_modules");
   repointed((paths) => {
     rmSync(join(cliModules(paths), "@a11ign", "evidence"));
     rmSync(join(cliModules(paths), "yaml"));
@@ -209,13 +209,17 @@ function assertStaleScopeUnlinked(paths: ReturnType<typeof world>, store: string
   assert.equal(existsSync(join(store, "playwright")), true, "the store's package is still there: the scope was unlinked and not swept through");
 }
 
+function gone(path: string): boolean {
+  return lstatSync(path, { throwIfNoEntry: false }) === undefined;
+}
+
 test("#3558 (h): a stale scope that is a LINK into the primary is unlinked, never emptied through", () => {
   const paths = world();
   try {
     const store = staleScopeLinkedToStore(paths);
     assertStaleScopeUnlinked(paths, store);
   } finally {
-    rmSync(paths.dir, { recursive: true, force: true });
+    rmSync(paths.directory, { recursive: true, force: true });
   }
 });
 
@@ -226,7 +230,7 @@ function rootScopeLinked(body: (paths: ReturnType<typeof rootScopeWorld>) => voi
     assert.equal(linkReviewDependencies({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never }) ?? null, null);
     body(paths);
   } finally {
-    rmSync(paths.dir, { recursive: true, force: true });
+    rmSync(paths.directory, { recursive: true, force: true });
   }
 }
 
@@ -293,7 +297,7 @@ test("#3816 (c): a package the tree declares wins over a registry entry of the s
     declareRegistryPackageInTree(paths.tree);
     assertTreeWinsOverRegistry(paths);
   } finally {
-    rmSync(paths.dir, { recursive: true, force: true });
+    rmSync(paths.directory, { recursive: true, force: true });
   }
 });
 
@@ -304,7 +308,7 @@ test("#3816 (c): a package the tree declares wins over a registry entry of the s
 function assertTreeScopeHasOnlyWorkspace(paths: ReturnType<typeof world>): void {
   assert.equal(existsSync(join(paths.primary, "node_modules", "@a11ign")), false, "the fixture: no scope at the root");
   assert.equal(linkReviewDependencies({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never }) ?? null, null);
-  assert.deepEqual(readdirSync(join(paths.tree, "node_modules", "@a11ign")).sort(), ["docs", "evidence", "lab"]);
+  assert.deepEqual(readdirSync(join(paths.tree, "node_modules", "@a11ign")).toSorted(compareCodeUnits), ["docs", "evidence", "lab"]);
 }
 
 test("#3816 (d): a tick checkout with no root `@a11ign` scope still links, and leaves the tree's scope with only its workspace packages", () => {
@@ -312,6 +316,6 @@ test("#3816 (d): a tick checkout with no root `@a11ign` scope still links, and l
   try {
     assertTreeScopeHasOnlyWorkspace(paths);
   } finally {
-    rmSync(paths.dir, { recursive: true, force: true });
+    rmSync(paths.directory, { recursive: true, force: true });
   }
 });

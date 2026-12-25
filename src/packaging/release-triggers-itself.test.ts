@@ -6,16 +6,13 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { withFieldAt, withoutFieldAt } from "./fixtures/document-edits.ts";
-
-interface Step { name?: string; uses?: string; run?: string }
-interface Job { permissions?: Record<string, string> | string; concurrency?: { group?: string; "cancel-in-progress"?: boolean }; uses?: string; with?: Record<string, unknown>; steps?: Step[]; needs?: string | string[]; if?: string }
-interface Workflow { on: unknown; permissions?: Record<string, string> | string; jobs: Record<string, Job> }
+import type { PermissionBlock, PropertyCheck, RunEdit, StepsEdit, Workflow, WorkflowEdit, WorkflowJob } from "./release-triggers-itself.types.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const WORKFLOW_TEXT = readFileSync(`${REPO}.github/workflows/release.yml`, "utf8");
 const REAL = parse(WORKFLOW_TEXT) as Workflow;
 
-const WRITABLE = ["contents"];
+const WRITABLE = new Set(["contents"]);
 const READABLE = ["contents", "checks"];
 
 const clone = (w: Workflow): Workflow => structuredClone(w);
@@ -25,21 +22,21 @@ const UPLOAD_CHECKSUM = 'gh release upload "$ASSET_TAG" "$checksum" --repo "$GIT
 
 /** A copy of `w` with `ui-attach`'s tarball upload line replaced by `line`. */
 function replaceUpload(w: Workflow, line: string): Workflow {
-  return withAttachRuns(w, (run) => run.replace(UPLOAD_TARBALL, line));
+  return withAttachRuns(w, (run) => run.replace(UPLOAD_TARBALL, () => line));
 }
 
 /** A copy of `w` with the two upload lines of `ui-attach` in the other order. */
 function swapUploads(w: Workflow): Workflow {
-  return withAttachRuns(w, (run) => run.replace(UPLOAD_TARBALL, "@@").replace(UPLOAD_CHECKSUM, UPLOAD_TARBALL).replace("@@", UPLOAD_CHECKSUM));
+  return withAttachRuns(w, (run) => run.replace(UPLOAD_TARBALL, "@@").replace(UPLOAD_CHECKSUM, () => UPLOAD_TARBALL).replace("@@", () => UPLOAD_CHECKSUM));
 }
 
 /** A copy of `w` with each `run` of `ui-attach` passed through `edit`. */
-function withAttachRuns(w: Workflow, edit: (run: string) => string): Workflow {
+function withAttachRuns(w: Workflow, edit: RunEdit): Workflow {
   return withAttachSteps(w, (steps) => steps.map((step) => (step.run === undefined ? step : { ...step, run: edit(step.run) })));
 }
 
 /** A copy of `w` whose `ui-attach` steps are what `edit` makes of them. */
-function withAttachSteps(w: Workflow, edit: (steps: Step[]) => Step[]): Workflow {
+function withAttachSteps(w: Workflow, edit: StepsEdit): Workflow {
   return withFieldAt(w, "jobs.ui-attach.steps", edit(w.jobs["ui-attach"].steps ?? []));
 }
 
@@ -47,7 +44,7 @@ function withAttachSteps(w: Workflow, edit: (steps: Step[]) => Step[]): Workflow
  * The job that calls the shared workflow and tags: `consumer-check` precedes it in the file and holds `contents: read` alone.
  * @param w the parsed workflow
  */
-const callJob = (w: Workflow): Job => Object.values(w.jobs).find((j) => j.uses !== undefined) ?? (Object.values(w.jobs)[0] as Job);
+const callJob = (w: Workflow): WorkflowJob => Object.values(w.jobs).find((j) => j.uses !== undefined) ?? (Object.values(w.jobs)[0] as WorkflowJob);
 /** The path, in the real workflow, of `callJob`'s job: where a mutant below breaks the call. */
 const CALL = `jobs.${Object.keys(REAL.jobs).find((name) => REAL.jobs[name].uses !== undefined) ?? Object.keys(REAL.jobs)[0]}`;
 
@@ -73,7 +70,7 @@ function triggerProblems(workflow: Workflow): string[] {
  * @param workflow the parsed workflow
  */
 function permissionProblems(workflow: Workflow): string[] {
-  const blocks: Array<[string, Job["permissions"], Job | undefined]> = [["workflow", workflow.permissions, undefined], ...Object.entries(workflow.jobs).map(([n, j]): [string, Job["permissions"], Job] => [n, j.permissions, j])];
+  const blocks: Array<[string, WorkflowJob["permissions"], WorkflowJob | undefined]> = [["workflow", workflow.permissions, undefined], ...Object.entries(workflow.jobs).map(([n, j]): [string, WorkflowJob["permissions"], WorkflowJob] => [n, j.permissions, j])];
   const problems: string[] = [];
   const written = new Set<string>();
   for (const [where, perms, job] of blocks) problems.push(...blockPermissionProblems({ where, perms, job, written }));
@@ -86,13 +83,14 @@ function permissionProblems(workflow: Workflow): string[] {
 }
 
 /** The permission problems of one block's `perms` at `where`, on the job `job` the block belongs to, adding every key it writes to the `written` set. */
-function blockPermissionProblems({ where, perms, job, written }: Readonly<{ where: string; perms: Job["permissions"]; job: Job | undefined; written: Set<string> }>): string[] {
+function blockPermissionProblems({ where, perms, job, written }: PermissionBlock): string[] {
   const problems: string[] = [];
   if (typeof perms === "string") problems.push(`${where}: permissions is the shorthand "${perms}"`);
-  for (const [key, level] of Object.entries(typeof perms === "object" ? perms : {})) {
+  const entries = Object.entries(typeof perms === "object" ? perms : {});
+  for (const [key, level] of entries) {
     if (key === "id-token") problems.push(...idTokenProblems(where, level, job));
     else if (key === "attestations") problems.push(...idTokenProblems(where, level, job).map((problem) => problem.replace("id-token", "attestations")));
-    else if (level === "write" && !WRITABLE.includes(key)) problems.push(`${where}: ${key}: write is broader than contents`);
+    else if (level === "write" && !WRITABLE.has(key)) problems.push(`${where}: ${key}: write is broader than contents`);
     else if (level !== "write" && ![...READABLE, ...WRITABLE].includes(key)) problems.push(`${where}: ${key}: ${level} is not one of ${[...READABLE, ...WRITABLE]}`);
     if (level === "write" && key !== "id-token" && key !== "attestations") written.add(key);
   }
@@ -105,7 +103,7 @@ function blockPermissionProblems({ where, perms, job, written }: Readonly<{ wher
  * @param level the permission's level
  * @param job the job the permission is on, undefined at the top of the workflow
  */
-function idTokenProblems(where: string, level: string, job: Job | undefined): string[] {
+function idTokenProblems(where: string, level: string, job: WorkflowJob | undefined): string[] {
   if (job === undefined) return [`${where}: an id-token permission at the top of the workflow, where every job would inherit it`];
   const problems: string[] = [];
   if (level !== "write") problems.push(`${where}: id-token: ${level}, not write (the called publish job asks for write)`);
@@ -129,7 +127,7 @@ function concurrencyProblems(workflow: Workflow): string[] {
  * The workflow as text the patterns read: JSON, with the line breaks of a multi-line `run` as line breaks again, so `\b` finds a command that starts a line.
  * @param w the parsed workflow
  */
-const textOf = (w: Workflow): string => JSON.stringify(w).replaceAll("\\n", "\n");
+const textOf = (w: Workflow): string => JSON.stringify(w).replaceAll(String.raw`\n`, "\n");
 
 /**
  * Nothing in the caller reaches a registry, an OIDC provider or a secret; nothing deletes a tag or a Release, or force-moves one. Comments are not the caller's text.
@@ -155,7 +153,8 @@ function reachProblems(workflow: Workflow, text: string = textOf(withoutUiUpload
  */
 function withoutUiUploads(workflow: Workflow): Workflow {
   const copy = clone(workflow);
-  for (const step of copy.jobs["ui-attach"]?.steps ?? []) if (step.run !== undefined) step.run = step.run.replaceAll(UPLOAD_TARBALL, "").replaceAll(UPLOAD_CHECKSUM, "");
+  const attachSteps = copy.jobs["ui-attach"]?.steps ?? [];
+  for (const step of attachSteps) if (step.run !== undefined) step.run = step.run.replaceAll(UPLOAD_TARBALL, "").replaceAll(UPLOAD_CHECKSUM, "");
   return copy;
 }
 
@@ -172,7 +171,7 @@ function uiJobProblems(workflow: Workflow): string[] {
 }
 
 /** The problems of the `build` job: it needs the call, runs only when the release succeeded, and holds contents: read alone. */
-function uiBuildProblems(build: Job): string[] {
+function uiBuildProblems(build: WorkflowJob): string[] {
   const problems: string[] = [];
   if (build.needs !== "release") problems.push(`ui-build needs ${JSON.stringify(build.needs)}, not the call (release)`);
   if (build.if !== "needs.release.result == 'success'") problems.push(`ui-build runs on ${JSON.stringify(build.if)}, not only when the release succeeded`);
@@ -185,18 +184,19 @@ function uiBuildProblems(build: Job): string[] {
  * An upload that is not exactly the two lines is also a Release write that `reachProblems` refuses.
  * @param attach the ui-attach job
  */
-function uiAttachProblems(attach: Job): string[] {
+function uiAttachProblems(attach: WorkflowJob): string[] {
   const problems: string[] = [];
   if (attach.needs !== "ui-build") problems.push(`ui-attach needs ${JSON.stringify(attach.needs)}, not ui-build`);
   if (attach.if !== "needs.ui-build.outputs.tag != ''") problems.push(`ui-attach runs on ${JSON.stringify(attach.if)}, not only when a tag was found`);
   if (JSON.stringify(attach.permissions) !== '{"contents":"write"}') problems.push(`ui-attach holds ${JSON.stringify(attach.permissions)}, not contents: write alone`);
-  for (const step of attach.steps ?? []) { if (step.uses?.startsWith("actions/checkout@")) problems.push("ui-attach checks the repository out, and it holds the write token"); if (/\b(?:pnpm|npm|node|npx)\b/.test(step.run ?? "")) problems.push(`ui-attach runs the repository's or a package's code: ${step.run}`); }
+  const attachSteps = attach.steps ?? [];
+  for (const step of attachSteps) { if (step.uses?.startsWith("actions/checkout@")) problems.push("ui-attach checks the repository out, and it holds the write token"); if (/\b(?:pnpm|npm|node|npx)\b/.test(step.run ?? "")) problems.push(`ui-attach runs the repository's or a package's code: ${step.run}`); }
   const uploads = (attach.steps ?? []).flatMap((step) => (step.run ?? "").split("\n").filter((line) => line.includes("gh release upload")).map((line) => line.trim()));
   if (JSON.stringify(uploads) !== JSON.stringify([UPLOAD_TARBALL, UPLOAD_CHECKSUM])) problems.push(`ui-attach uploads ${JSON.stringify(uploads)}, not the tarball and then the checksum`);
   return problems;
 }
 
-const PROPERTIES: Array<[string, (w: Workflow) => string[]]> = [
+const PROPERTIES: Array<[string, PropertyCheck]> = [
   ["triggers", triggerProblems], ["permissions", permissionProblems], ["concurrency", concurrencyProblems], ["reach", (w) => reachProblems(w)], ["ui", uiJobProblems],
 ];
 const problemsOf = (w: Workflow): string[] => PROPERTIES.flatMap(([name, check]) => check(w).map((p) => `${name}: ${p}`));
@@ -216,7 +216,7 @@ test("positive control: the properties are about something (one push trigger, on
 });
 
 test("positive control: each copy with ONE thing broken is refused by the property that owns it, naming it", () => {
-  const mutants: Array<[string, string, (w: Workflow) => Workflow]> = [
+  const mutants: Array<[string, string, WorkflowEdit]> = [
     ["triggers", "a pull_request trigger", (w) => ({ ...w, on: { push: { branches: ["main"] }, pull_request: {} } })],
     ["triggers", "a workflow_dispatch trigger", (w) => ({ ...w, on: { push: { branches: ["main"] }, workflow_dispatch: {} } })],
     ["triggers", "every branch", (w) => ({ ...w, on: { push: { branches: ["*"] } } })],
