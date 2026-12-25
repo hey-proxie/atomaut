@@ -130,7 +130,8 @@ transforms:
       # Each event of a terminal's episode is kept as it is: the pair is judged below, after a minute.
       if stated == "" && name == "atomaut-terminal.service" && match(line, r'"event":"machine\.local\.(failed|recovered)"') { stated = "info" }
       # A test's headless browser asks for a sandbox Ubuntu does not give it, and goes on without one (HEY-364). `comm` is cut to 15 characters.
-      if stated == "" && name == "kernel" && match(line, r'apparmor="DENIED" .*profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"') { stated = "info" }
+      # A `bwrap` inside a `bwrap` sandbox is refused too: Ubuntu's `unpriv_bwrap` profile takes its rights away on purpose.
+      if stated == "" && name == "kernel" && match(line, r'apparmor="DENIED" .*(profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"|profile="unpriv_bwrap" .*comm="bwrap")') { stated = "info" }
       # A diff the updater printed, and what the board typed into a terminal.
       if match(name, r'-auto-update\.service$') && match(line, r'^atomaut update:   /\S+: [+-]( |$)') { stated = "info" }
       if match(name, r'-instance\.service$') && match(line, r'^ticket:serve: (board|operator): \S+ pane \S+: typed (text|keys|choice) ') { stated = "info" }
