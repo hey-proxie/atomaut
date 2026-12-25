@@ -193,7 +193,7 @@ function openRowsWithin({ rowRepo, gh }: OpenRowsInput): number[] | null {
  * @param asked.gh the reader of gh api answers
  */
 export function listOpenRows({ rowRepo, gh }: ListedRowsInput): number[] {
-  const { items, reached } = pagedList({ gh, path: `repos/${rowRepo}/issues`, params: ["state=open"] });
+  const { items, reached } = pagedList({ gh, path: `repos/${rowRepo}/issues`, parameters: ["state=open"] });
   if (!reached) throw new Error(`gh api repos/${rowRepo}/issues: more than ${LIST_MAX_PAGES} pages; refusing to call a row open on part of the list`);
   return items.filter((item) => !item.pull_request).map((item) => item.number);
 }
