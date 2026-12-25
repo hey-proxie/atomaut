@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- importing `work-gate.ts` reaches `defaultRun`, and this file never lets it run: the tick reads the wait's referent from the fake code host's world and is handed a fake `release`, and the one test that runs `pr-hold.ts` (a CLI, so a process) puts a fake `gh` first on its PATH.
+// no-token: gh -- importing `work-gate.ts` reaches `defaultRun`, and this file never lets it run: the tick reads the wait's referent from the fake code host's world and is handed a fake `release`, and the one test that runs `pr-hold.ts` (a CLI, so a process) runs its entry here over a `gh` answered in this process.
 /**
  * `src/holds/wait-condition.ts`'s `liftableHolds` and `src/work-gate/org-health.ts`'s `liftResolvedHolds`, #3364: THE GATE LIFTS A HOLD WHOSE `Waiting-for: merged|closed` IS TRUE, instead of
  * waking a busy session to remove one label.
@@ -11,11 +11,11 @@
  * WHAT THE GATE MUST NOT DO is most of the file: an absence of a reading is never "true", an `answer:*` label's removal IS the answer, and `blocked` has no referent. Every one of
  * those is a case that must NOT lift, beside a positive control that DOES, so the negatives are not all passing because nothing ever lifts.
  */
-import { afterEach, test } from "node:test";
+import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { answeringProgramsSync, standInForFile, type StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { scriptSays } from "../lib/script-answered.test.support.ts";
+import { main as prHold } from "../pulls/pr-hold.ts";
 import { WAIT_FIELDS, WAIT_MARKER, waitItemOf, staleWaits, liftableHolds } from "../holds/wait-condition.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { withPrOwners } from "../work-gate/pr-owners.ts";
@@ -25,6 +25,7 @@ import { REPO } from "../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
+after(standInForFile(({ file }) => (file === "ps" ? { stdout: "" } : undefined)));
 afterEach(() => forgetActivation());
 
 const HOUR_MS = 3_600_000;
@@ -37,16 +38,10 @@ const OPEN: Fact = { state: "open", labels: [], resolvedAt: null, changedAt: NOW
 
 const marker = (lines: string) => ({ author: { login: "a11ign-ai-workers" }, createdAt: ISO(NOW - 3 * HOUR_MS), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\n${lines}` });
 
-function assertRearmOnlyWhereMarked(dir: string, state: string): void {
-  writeFileSync(join(dir, "gh"), FAKE_GH);
-  chmodSync(join(dir, "gh"), 0o755);
-  writeFileSync(state, JSON.stringify({ calls: [], prs: { 3155: { labels: ["hold:ceo", "rearm-on-release"], armed: false }, 3156: { labels: ["hold:ceo"], armed: false } } }));
-  process.env.PATH = `${dir}:${process.env.PATH}`;
-  process.env.FAKE_GH_STATE = state;
+function assertRearmOnlyWhereMarked(after: ReleaseState): void {
   const stale = ["3155", "3156"].flatMap((n) => staleOf(heldPr(["hold:ceo"], ["closed #3220"], { number: Number(n) }), { "#3220": resolved("closed") }));
   assert.equal(stale.length, 2);
   const remaining = liftResolvedHolds(stale, { now: NOW, log: () => {} });
-  const after = JSON.parse(readFileSync(state, "utf8"));
   assert.deepEqual(remaining, [], `both released; calls: ${after.calls.join(" | ")}`);
   assert.deepEqual(after.prs["3155"], { labels: [], armed: true }, "the PR that carried rearm-on-release is re-armed and the marker is spent");
   assert.deepEqual(after.prs["3156"], { labels: [], armed: false }, "the PR that did not is left unarmed: putting auto-merge on it would arm something nobody armed");
@@ -163,41 +158,53 @@ for (const { name, raw, facts, kind } of NEGATIVES) {
   });
 }
 
-/** A `gh` that answers `pr-hold.ts`'s calls from a JSON file, and writes its changes back to it. */
-const FAKE_GH = `#!/usr/bin/env node
-const fs = require("node:fs");
-const file = process.env.FAKE_GH_STATE;
-const state = JSON.parse(fs.readFileSync(file, "utf8"));
-const args = process.argv.slice(2);
-const number = args.find((a) => /^\\d+$/.test(a));
-const pr = state.prs[number];
-const flag = (name) => args[args.indexOf(name) + 1];
-state.calls.push(args.join(" "));
-const save = () => fs.writeFileSync(file, JSON.stringify(state));
-if (args[0] === "pr" && args[1] === "view") {
-  const json = flag("--json");
-  process.stdout.write(JSON.stringify(json === "labels" ? { labels: pr.labels.map((name) => ({ name })) } : { autoMergeRequest: pr.armed ? { enabledAt: "now" } : null, state: "OPEN" }));
-} else if (args[0] === "pr" && args[1] === "edit") {
-  if (args.includes("--remove-label")) pr.labels = pr.labels.filter((l) => l !== flag("--remove-label"));
-  if (args.includes("--add-label")) pr.labels.push(flag("--add-label"));
-} else if (args[0] === "pr" && args[1] === "merge" && args.includes("--auto")) {
-  pr.armed = true;
-} else if (args[0] === "pr" && args[1] === "merge" && args.includes("--disable-auto")) {
-  pr.armed = false;
-} else { save(); process.stderr.write("fake gh: unexpected " + args.join(" ")); process.exit(1); }
-save();
-`;
+type HeldPr = { labels: string[]; armed: boolean };
+type ReleaseState = { calls: string[]; prs: Record<string, HeldPr> };
+
+/** The release's own child, `node pr-hold.ts`, run here over a `gh` that answers from `state`. */
+const holdPrograms = (state: ReleaseState): StandIn => ({ file, args }) => {
+  if (file === "gh") return fakeGh(state, args);
+  return file === "node" && args[0].endsWith("pr-hold.ts") ? scriptSays(args, prHold) : undefined;
+};
+
+/** A `gh` asked `args`: answered from `state`, and its changes written back to it. */
+function fakeGh(state: ReleaseState, args: string[]) {
+  const number = args.find((arg) => /^\d+$/.test(arg))!;
+  state.calls.push(args.join(" "));
+  const pr = state.prs[number]!;
+  if (args[0] === "pr" && args[1] === "view") return { stdout: viewOf(pr, args[args.indexOf("--json") + 1]) };
+  const changed = changedBy(pr, args);
+  if (changed === null) return { status: 1, stderr: `fake gh: unexpected ${args.join(" ")}` };
+  Object.assign(state.prs, { [number]: changed });
+  return {};
+}
+
+const viewOf = (pr: HeldPr, json: string) =>
+  JSON.stringify(json === "labels" ? { labels: pr.labels.map((name) => ({ name })) } : { autoMergeRequest: pr.armed ? { enabledAt: "now" } : null, state: "OPEN" });
+
+/** `pr` after the edit or merge that `args` ask for, or `null` for a call this `gh` does not know. */
+function changedBy(pr: HeldPr, args: string[]): HeldPr | null {
+  if (args[0] !== "pr") return null;
+  if (args[1] === "edit") return { ...pr, labels: relabelled(pr.labels, args) };
+  return args[1] === "merge" ? armedBy(pr, args) : null;
+}
+
+function armedBy(pr: HeldPr, args: string[]): HeldPr | null {
+  if (args.includes("--auto")) return { ...pr, armed: true };
+  return args.includes("--disable-auto") ? { ...pr, armed: false } : null;
+}
+
+function relabelled(labels: string[], args: string[]): string[] {
+  const flag = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  const added = flag("--add-label");
+  const kept = labels.filter((label) => label !== flag("--remove-label"));
+  return added === undefined ? kept : [...kept, added];
+}
+
 
 test("THROUGH THE HOLD MODULE'S RELEASE: a pull request that carried `rearm-on-release` is re-armed in the same act, and one that did not is left unarmed", () => {
-  const dir = mkdtempSync(join(tmpdir(), "gate-lifts-"));
-  const state = join(dir, "state.json");
-  const previous = { PATH: process.env.PATH, FAKE_GH_STATE: process.env.FAKE_GH_STATE };
-  try {
-    assertRearmOnlyWhereMarked(dir, state);
-  } finally {
-    Object.entries(previous).forEach(([key, value]) => { if (value === undefined) delete process.env[key]; else process.env[key] = value; });
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const state: ReleaseState = { calls: [], prs: { 3155: { labels: ["hold:ceo", "rearm-on-release"], armed: false }, 3156: { labels: ["hold:ceo"], armed: false } } };
+  answeringProgramsSync(holdPrograms(state), () => assertRearmOnlyWhereMarked(state));
 });
 
 /**

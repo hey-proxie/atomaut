@@ -128,7 +128,6 @@
     "src/packaging/flag-switch-ledger.test.ts": 13,
     "src/packaging/fyi-does-not-wake-a-seat.test.ts": 38,
     "src/packaging/gate-lifts-keyed-hold-at-labelling.test.ts": 13,
-    "src/packaging/gate-lifts-resolved-holds.test.ts": 16,
     "src/packaging/gh-author-fallback.test.ts": 9,
     "src/packaging/gh-call-inventory.test.ts": 33,
     "src/packaging/gh-comment-attribution.test.ts": 27,
