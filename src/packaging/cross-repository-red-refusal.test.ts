@@ -20,9 +20,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { readTrunkRed, trunkOfCodeRepository } from "../trunk/trunk-red.ts";
 import { runArmPr, EXIT } from "../pulls/arm-pr.ts";
@@ -80,19 +78,14 @@ test("#992 (4) failingFilesFromRstestLog: distinct and sorted, a file that faile
 
 test("#992 the leg-name rule agrees with `readTrunkRed`'s, name by name (the copy here is held to the original by driving it)", () => {
   const names = ["cross-repo", "checks (cross-repo)", "ci / cross-repo", "cross-repo-copies", "checks (cross-repo-copies)", "gate", "not-cross-repo", "xcross-repo"];
-  const stateDirectory = mkdtempSync(join(tmpdir(), "cross-repo-red-parity-"));
-  try {
-    assertLegNameAgreement(legNameVerdicts(names, stateDirectory));
-  } finally {
-    rmSync(stateDirectory, { recursive: true, force: true });
-  }
+  assertLegNameAgreement(legNameVerdicts(names, temporaryDirectory("cross-repo-red-parity-")));
 });
 
 /**
- * Asks the trunk reader and the leg-name rule about each name, under `stateDir`.
+ * Asks the trunk reader and the leg-name rule about each name, under `stateDirectory`.
  *
  * @param names the job names to try as the cross-repo leg
- * @param stateDir the directory the trunk reader keeps its state in
+ * @param stateDirectory the directory the trunk reader keeps its state in
  */
 function legNameVerdicts(names: string[], stateDirectory: string): LegNameVerdict[] {
   return names.map((name) => {
