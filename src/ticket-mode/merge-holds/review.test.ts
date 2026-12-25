@@ -16,8 +16,17 @@ import { startGreenReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { pullDisarmRoute } from "../pull-routes/pull-disarm-route.ts";
 import { REVIEWER_LOGIN, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { holdNoteOf } from "./person.ts";
-import type { PushedOptions, Review, Run, ReviewStamp } from "./review.types.ts";
+import type { ReviewStamp } from "./review.types.ts";
 import { mergeHoldsPath, readHolds, writeHolds } from "./store.ts";
+
+/** A test's run of one pull request: the board it drives over the code host's fakes. */
+type Run = Awaited<ReturnType<typeof followBoard>>;
+
+/** A review of a pull request, as a test posts it on the code host's fake. */
+type Review = Run["pull"]["reviews"][number];
+
+/** What a test's pushed pull request is given: reviews besides the approval, and the merge record it is in. */
+type PushedOptions = Readonly<{ reviews?: Review[]; record?: NonNullable<Run["pull"]["record"]> }>;
 
 const DAY = 24 * 60 * 60_000;
 const TAKEN_OUT = `Taken out of the merge queue: ${REVIEWER_LOGIN} asked for changes at h2. It goes back in once a review approves`;

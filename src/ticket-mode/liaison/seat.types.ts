@@ -1,4 +1,3 @@
-import type { poolFixture } from "../pool/pool-fixture.ts";
 import type { LastTurn } from "./index.types.ts";
 
 /** What the host file says of the seat: wanted, not wanted, not a ticket host's business, unreadable, or messaging set so that its reader refuses it. */
@@ -75,9 +74,6 @@ export type SeatCompaction = { writes: string[]; prompts: string[][]; said: stri
 
 /** The backticked tool names the brief lists: those that only read, and those that change something. */
 export type BriefTools = { reads: string[]; changes: string[] };
-
-/** The fixture a test's board is made over. */
-export type SeatFixture = ReturnType<typeof poolFixture>;
 
 /** The last turn a test sets for the seat, held in a box so a test can replace it. */
 export type LastTurnHolder = { turn: LastTurn | null };

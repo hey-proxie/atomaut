@@ -7,7 +7,10 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { keepLiaisonSeat, LIAISON_CONTEXT, liaisonSeatSettled, LIAISON_FOLDER } from "./seat.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 import type { LastTurn } from "./index.types.ts";
-import type { AsyncBody, BoardSeatOptions, Cleanup, HerdrRun, HostShape, LastTurnHolder, ListingFailures, SeatFixture, SeatOpening, SeatParts, TestAgentListing, TestWorkspaceListing } from "./seat.types.ts";
+import type { AsyncBody, BoardSeatOptions, Cleanup, HerdrRun, HostShape, LastTurnHolder, ListingFailures, SeatOpening, SeatParts, TestAgentListing, TestWorkspaceListing } from "./seat.types.ts";
+
+/** The fixture a test's board is made over. */
+export type SeatFixture = ReturnType<typeof poolFixture>;
 
 export const SESSION = "board-x";
 export const VOICE = { provider: "voice", liveDelivery: ["liaison"] };
