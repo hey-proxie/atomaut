@@ -164,7 +164,7 @@ export type HostRepository = Readonly<{ name: string; fullName: string }>;
 export type RepositoryListing = readonly HostRepository[] | Readonly<{ rateLimitedUntil: string }> | Readonly<{ unreadable: string }>;
 
 /**
- * The repositories a person can pick at onboard (contract 1.14). Every operation is synchronous and acts as the person who runs onboard: their own login, with no role environment, as `repoViewArgs` and `repoCloneArgs` do.
+ * The repositories a person can pick at onboard (contract 1.14). Every operation is synchronous and acts as the person who runs onboard: their own login, with no role environment, as `repoViewArgs` and `repoCloneArgs` do, except `listRepositories`, which says whose it is.
  * A read answers `null` for "could not ask", never for "there is none".
  */
 export interface CodeHostRepositories {
