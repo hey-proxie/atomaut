@@ -128,3 +128,13 @@ test("A11-430: a review appended to a batch-planned run's record keeps the batch
   const [record] = latestOutcomes(readOutcomes(outcomesPath(run.stateDir)));
   assert.deepEqual(record.batch, { id: "batch-1", share: 2, of: 3 });
 });
+
+test("HEY-397: a review that says Claude Code wrote it is unread for that reason, not for missing Codex turns", async () => {
+  const run = heldRun(new Map([[LABEL, "h1"]]), { at: T0 + 30 * MIN });
+  const posted = T0 + 22 * MIN;
+  const reviews = [{ author: "r", state: "APPROVED", commit: "h1", at: posted, body: "**Review**\n\nReviewed by: Claude Code (sonnet)" }];
+  const ctx = { ...run.ctx, codeHost: { peekReviewState: () => ({ reviews }) } } as unknown as PoolContext;
+  await recordReview(ctx, { pr: PR, head: "h1", verdict: "convinced", posted });
+  const [record] = latestOutcomes(readOutcomes(outcomesPath(run.stateDir)));
+  assert.equal(record.reviews?.[0].unread, "the review ran on Claude Code, whose tokens are not counted");
+});

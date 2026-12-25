@@ -9,6 +9,9 @@ import { approvalOnlyRedWords, checkoutNoteWords, reviewDiffWords, reviewWords, 
 import { boardOf, checkoutSeam, codeHostOf, gateOf, onClone, reviewDiffSeam, spawnOf, type Context, type Seat } from "./port-context.ts";
 import { closeWorkspace, herdrOf, listedOf } from "./herdr-reads.ts";
 import { claimOf, releaseClaim, type Claimed } from "./review-claims.ts";
+import { engineForStart, engineOrderOf, keepSeatEngine, modelOrderOf, promptEngineWords, seatEngineOf } from "./engines.ts";
+import type { Engine } from "../engine/engine-choice.ts";
+import type { SeatEngine } from "../engine/engine-state.ts";
 import { forgetIdle } from "./reviewer-status.ts";
 import { reviewerEnvOf, rootOf, seatOf } from "./seats.ts";
 
@@ -17,20 +20,22 @@ export const REVIEW_CAUSE = "draft-awaiting-verdict";
 
 type StartFor = Readonly<{ brief: ReviewBrief | undefined; seat: Seat; model: string | undefined; claimWaits: StartHow["claimWaits"] }>;
 
-type StartPlan = Readonly<{ ref: ReviewerRef; start: StartFor; state: ReviewState; agents: readonly ListedAgent[] }>;
+type StartPlan = Readonly<{ ref: ReviewerRef; start: StartFor; state: ReviewState; agents: readonly ListedAgent[]; engine: Engine }>;
 
 type SpawnPlan = StartPlan & Readonly<{ tree: Readonly<{ path: string; head: string; note?: string }>; diff: ReviewDiff; claimed: Extract<Claimed, { tookOver: string | null }> }>;
 
-/** What a prompt is written from, through `context`, for `seat`: the facts of the pull request, `ref` and `brief`. */
-type PromptPlan = Readonly<{ context: Context; seat: { label: string; key: string }; facts: PromptFacts; ref: ReviewerRef; brief: ReviewBrief | undefined }>;
+/** What a prompt is written from, through `context`, for `seat`: the facts of the pull request, `ref` and `brief`, and the engine the reviewer runs on, when known. */
+type PromptPlan = Readonly<{ context: Context; seat: { label: string; key: string }; facts: PromptFacts; ref: ReviewerRef; brief: ReviewBrief | undefined; runs: Pick<SeatEngine, "engine" | "model"> | null }>;
 
 export async function startReviewer(context: Context, ref: ReviewerRef, start: StartFor): ReturnType<ReviewerPort["start"]> {
   const state = startableStateOf(context, ref, start.brief);
   if ("refusal" in state) return state;
+  const chosen = await engineForStart(context);
+  if ("refusal" in chosen) return { refusal: `no reviewer for ${ref.pr}: ${chosen.refusal}` };
   const agents = await listedOf(context);
   if (agents === null) return { refusal: `no reviewer for ${ref.pr}: herdr did not list the ${boardOf(context).session} session` };
   await closeEarlierWorkspace(boardOf(context), start.seat.label, agents);
-  return startInCheckout(context, { ref, start, state, agents });
+  return startInCheckout(context, { ref, start, state, agents, engine: chosen.engine });
 }
 
 function startableStateOf(context: Context, { pr, head }: ReviewerRef, brief: ReviewBrief | undefined): ReviewState | Readonly<{ refusal: string }> {
@@ -58,7 +63,7 @@ async function startInCheckout(context: Context, plan: StartPlan): ReturnType<Re
   if ("refusal" in tree) return tree;
   const diff = await reviewDiffOf(context, seat, { view: state.view, head: tree.head });
   if ("refusal" in diff) return { refusal: `no reviewer for ${pr}: ${diff.refusal}` };
-  const untrusted = await trustCodexFor(context, { pr, tree: tree.path });
+  const untrusted = plan.engine === "codex" ? await trustCodexFor(context, { pr, tree: tree.path }) : null;
   if (untrusted !== null) return { refusal: untrusted };
   const claimed = await claimOf(context, seat, { pr, head, tree: tree.path, rereview: brief?.rereview !== undefined, claimWaits });
   if ("refusal" in claimed) return claimed;
@@ -86,9 +91,11 @@ async function spawnAndPrompt(context: Context, plan: SpawnPlan): ReturnType<Rev
   const started = await spawnSeat(context, plan);
   if ("refusal" in started) return abandonStart(context, plan, started);
   const { ref: { pr, head }, start: { seat, brief }, state, diff, tree } = plan;
-  const prompted = await sendPrompt({ context, seat, facts: { state, diff, ...(tree.note === undefined ? {} : { checkoutNote: tree.note }) }, ref: plan.ref, brief });
+  const runs = { engine: plan.engine, model: started.profile.model };
+  const prompted = await sendPrompt({ context, seat, facts: { state, diff, ...(tree.note === undefined ? {} : { checkoutNote: tree.note }) }, ref: plan.ref, brief, runs });
   if ("refusal" in prompted) return abandonStart(context, plan, { refusal: `no reviewer for ${pr}: ${prompted.refusal}` });
   boardOf(context).heads.set(seat.label, head);
+  keepSeatEngine(context, seat.label, { head, ...runs });
   return startedDecision({ seat, claimed: plan.claimed });
 }
 
@@ -96,8 +103,8 @@ function startedDecision({ seat, claimed }: { seat: Seat; claimed: Extract<Claim
   return { label: seat.label, ...(claimed.tookOver === null ? {} : { tookOver: claimed.tookOver }), ...(claimed.unclaimed === undefined ? {} : { unclaimed: claimed.unclaimed }) };
 }
 
-async function spawnSeat(context: Context, { ref: { pr, head }, start: { model, seat }, agents, tree }: SpawnPlan) {
-  return spawnOf(context)({ session: seat.label, cause: REVIEW_CAUSE, causeKey: `${pr}@${head}`, trust: gateOf(context).trust.INSIDE, ...(model === undefined ? {} : { model }) },
+async function spawnSeat(context: Context, { ref: { pr, head }, start: { model: fallbackModel, seat, brief }, agents, tree, engine }: SpawnPlan) {
+  return spawnOf(context)({ session: seat.label, cause: REVIEW_CAUSE, causeKey: `${pr}@${head}`, trust: gateOf(context).trust.INSIDE, ...engineOrderOf(context, engine), ...modelOrderOf(engine, { authorModels: brief?.authorModels, fallbackModel }) },
     agents.filter((agent) => agent.label !== seat.label), { run: herdrOf(context), cwd: tree.path, env: reviewerEnvOf(context, seat), ...(boardOf(context).tmpBase === undefined ? {} : { tmpBase: boardOf(context).tmpBase }) });
 }
 
@@ -146,10 +153,11 @@ function reviewDiffOf(context: Context, seat: Seat, { view, head }: Readonly<{ v
 type PromptFacts = Readonly<{ state: ReviewState; diff: ReviewDiff; checkoutNote?: string }>;
 
 /**
- * Sends the seat's agent its prompt (`promptWords`), written from `facts`, `ref` and `brief` through `context`, to `seat`.
+ * Sends the seat's agent its prompt (`promptWords`, then what its engine adds), written from the facts, ref and brief `plan` holds, to its seat.
  */
-async function sendPrompt({ context, seat, facts, ref, brief }: PromptPlan): Promise<{ sent: true } | { refusal: string }> {
-  const words = promptWords({ context, seat, facts, ref, brief });
+async function sendPrompt(plan: PromptPlan): Promise<{ sent: true } | { refusal: string }> {
+  const { context, seat, runs } = plan;
+  const words = [promptWords(plan), promptEngineWords(context, runs)].filter((part) => part !== "").join("\n\n");
   const board = boardOf(context);
   const { session, runAsync } = board;
   try {
@@ -168,7 +176,7 @@ const withStanding = (commit: string | undefined): { standingAt?: string } => (c
  * already has this reviewer's block, the re-review brief in its place (the gate's prompt says the head has no verdict, which is no longer true of it). Both carry `diff`, the pull request's own diff (A11-375), after the gate's words, and then `checkoutNote` when the checkout has one (HEY-275).
  * `context` is the port's, `seat` the seat, and `facts`, `ref` and `brief` are what the prompt is written from.
  */
-function promptWords({ context, seat, facts, ref, brief }: PromptPlan): string {
+function promptWords({ context, seat, facts, ref, brief }: Omit<PromptPlan, "runs">): string {
   const { state, diff, checkoutNote } = facts;
   const { pr: url, head } = ref;
   const { orders } = gateOf(context);
@@ -187,7 +195,7 @@ export async function repromptReviewer(context: Context, ref: ReviewerRef, brief
   if (context.holding.get(seat.label) === "retiring") return { refusal: `no reprompt for ${pr}: its reviewer is being retired` };
   const facts = await promptFactsOf(context, seat, ref);
   if ("refusal" in facts) return { refusal: `no reprompt for ${pr}: ${facts.refusal}` };
-  const sent = await sendPrompt({ context, seat, facts, ref, brief });
+  const sent = await sendPrompt({ context, seat, facts, ref, brief, runs: seatEngineOf(context, seat.label, ref.head) });
   if ("refusal" in sent) return { refusal: `no reprompt for ${pr}: ${sent.refusal}` };
   forgetIdle(context, seat.label);
   return { prompted: true };

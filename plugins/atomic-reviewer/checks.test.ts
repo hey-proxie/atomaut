@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
-import { trustChecks } from "./checks.ts";
+import { secondEngineChecks, trustChecks } from "./checks.ts";
 
 /**
  * Two clones the host file names, and the config Codex holds.
@@ -64,4 +64,14 @@ test("doctor only reads: a config with no entry is as it was after the row", () 
   const workstation = machine(() => "model = \"x\"\n");
   trustChecks(workstation.deps);
   assert.equal(readFileSync(workstation.file, "utf8"), "model = \"x\"\n");
+});
+
+const rowsFor = (settings: Record<string, unknown>, status: Record<string, number>) => secondEngineChecks(settings, { exec: (file) => ({ status: status[file] ?? 0, stdout: "", stderr: file === "bwrap" ? "bwrap: no user namespaces" : "" }) });
+
+test("HEY-397: the second engine's row is asked only when the setting is on, and says what stops it", () => {
+  assert.deepEqual(rowsFor({}, {}), []);
+  assert.equal(rowsFor({ fallbackEngine: "claude" }, {})[0]?.ok, true);
+  assert.match(rowsFor({ fallbackEngine: "claude" }, { which: 1 })[0]?.detail ?? "", /`claude` is not on PATH/);
+  assert.match(rowsFor({ fallbackEngine: "claude" }, { bwrap: 1 })[0]?.detail ?? "", /cannot make a sandbox here \(bwrap: no user namespaces\)/);
+  assert.match(rowsFor({ fallbackEngine: "codex" }, {})[0]?.detail ?? "", /names no engine/);
 });

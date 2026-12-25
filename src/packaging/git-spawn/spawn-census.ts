@@ -141,6 +141,7 @@ export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
  * the entry names where the value comes from. The verdict stays with the file: an exempted file must not spawn anything that can be git.
  */
 export const COMMAND_IS_NOT_GIT: Record<string, string> = {
+  "src/ticket-mode/reviewer-gate/claude-reviewer-shell.e2e.test.ts": "the command is the reviewer's shell script, `claude-reviewer-shell.sh`, given an environment of its own with no `GIT_*`; the other start is the literal bwrap",
   "src/trace/headless-pilot-processes.e2e.test.ts": "the four starts are listed in the file: a stand-in `claude` twice, and `bash -c 'test -f ...'` twice",
   "src/update-tool.ts": "`execService`, the default `exec` of `restartLongRunning`, whose one caller names `systemctl`; the git calls go through `gitIn`",
   "src/monitoring/install.ts": "`seams.run` is called only with the literals \"docker\", \"sh\", \"ssh-keygen\" and \"systemctl\", `seams.output` with \"ssh\", \"ssh-keygen\" and \"ip\", and the Vector binary the installer has just put at `<dir>/vector.new`; none is git",

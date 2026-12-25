@@ -22,14 +22,31 @@ const entryOf = (root: string): string => `\`[projects."${root}"]\``;
 
 /**
  * The gate's check (its modules must load, or no reviewer starts a run), Codex's checks and Codex's trust of the host file's repositories. They are asked only of an enabled atomic reviewer, since a disabled one needs neither the gate nor Codex.
- * @param _settings the plugin's settings, which these checks do not read
+ * @param settings the plugin's settings: `fallbackEngine`, when set, asks for its row
  * @param deps the reviewer's gate, the process runner and the environment
  */
-export async function atomicChecks(_settings: PluginSettings, deps: PluginDeps): Promise<readonly PluginCheck[]> {
+export async function atomicChecks(settings: PluginSettings, deps: PluginDeps): Promise<readonly PluginCheck[]> {
   await deps.reviewing.loadGate();
   const refusal = deps.reviewing.gateRefusal();
   const gate = refusal === null ? ok("reviewer gate", "the gate's modules load") : failed("reviewer gate", refusal, "fix what it names: no reviewer starts while the gate does not load");
-  return [gate, ...codexChecks(deps), ...trustChecks(deps)];
+  return [gate, ...codexChecks(deps), ...trustChecks(deps), ...secondEngineChecks(settings, deps)];
+}
+
+const SECOND_ENGINE_ROW = "second review engine";
+
+/**
+ * The row of the second engine, asked only when `fallbackEngine` is set: `claude` is on the path and `bwrap` can make its sandbox.
+ * @param settings the plugin's settings
+ * @param deps the process runner, as `exec`
+ */
+export function secondEngineChecks(settings: PluginSettings, deps: Pick<PluginDeps, "exec">): PluginCheck[] {
+  const { fallbackEngine } = settings;
+  if (fallbackEngine === undefined || fallbackEngine === "") return [];
+  if (fallbackEngine !== "claude") return [failed(SECOND_ENGINE_ROW, `tickets.providers.reviewer.fallbackEngine is ${JSON.stringify(fallbackEngine)}, which names no engine`, "set it to \"claude\", or unset it")];
+  if (deps.exec("which", ["claude"]).status !== 0) return [failed(SECOND_ENGINE_ROW, "`claude` is not on PATH, so no review can run on Claude Code", "install Claude Code, then run `atomaut doctor` again")];
+  const sandbox = deps.exec("bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-pid", "true"]);
+  if (sandbox.status !== 0) return [failed(SECOND_ENGINE_ROW, `\`bwrap\` cannot make a sandbox here (${sandbox.stderr.trim().split("\n")[0] || "it did not run"}), so no Claude reviewer starts`, "install bubblewrap and let it make user namespaces, then run `atomaut doctor` again")];
+  return [ok(SECOND_ENGINE_ROW, "Claude Code reviews while Codex's limit is spent: `claude` is on PATH and `bwrap` works")];
 }
 
 /**

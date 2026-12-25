@@ -16,6 +16,7 @@ import { reviewCloneOf } from "./review-checkout.ts";
 import { readFileSync } from "node:fs";
 import { BASE_ENV } from "../../test-host/private-tmp.ts";
 import { runTmpDir } from "../../test-host/session-tmp.ts";
+import { CLAUDE_REVIEWER_EFFORT, claudeReviewerArgs } from "./claude-reviewer.ts";
 
 /**
  * The causes whose recipient is the pull request's reviewer, and so the only ones a reviewer INSTANCE is started for.
@@ -132,10 +133,17 @@ function readCodexConfig() {
  * @param order.session the session the worker is started in
  * @param order.causeKey the order's cause key, when it carries one
  * @param order.trust whether the pull request is inside the org or outside it
+ * @param order.engine `claude` for a review on Claude Code (HEY-397), which `order.model` then names the model of
+ * @param order.hidden the tickets' state folder, which a Claude reviewer may not read
  * @param session the session the worker is started in
  * @param pane the pane the worker starts in
  */
-export function startInvocation(order: { cause?: string; reviewDepth?: Depth; model?: string; session: string; causeKey?: string; trust?: ReviewTrust; }, session: string, pane: string): { args: string[]; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; } {
+export function startInvocation(order: { cause?: string; reviewDepth?: Depth; model?: string; session: string; causeKey?: string; trust?: ReviewTrust; engine?: "claude"; hidden?: string; }, session: string, pane: string): { args: string[]; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; } {
+  return order.engine === "claude" ? claudeInvocation(order, session, pane) : codexInvocation(order, session, pane);
+}
+
+/** {@link startInvocation} on Codex, with the profile of the cause of `order`, as `session` in `pane`. */
+function codexInvocation(order: Parameters<typeof startInvocation>[0], session: string, pane: string): ReturnType<typeof startInvocation> {
   const effort = depthEffort(order.reviewDepth);
   const invocation = spawnInvocation({ ...order, cause: String(order.cause) }, session, { pane, override: { effort, model: order.model } });
   if ("refusal" in invocation) return invocation;
@@ -146,6 +154,13 @@ export function startInvocation(order: { cause?: string; reviewDepth?: Depth; mo
     return { refusal: `no outside reviewer for "${session}": its profile (${invocation.profile.kind}) cannot be started read-only` };
   }
   return { args: outside ? outsideReviewArgs(invocation.args) : invocation.args, profile: invocation.profile };
+}
+
+/** {@link startInvocation} on Claude Code, for `order`'s model, as `session` in `pane`: no outside reviewer is started on it, since only Codex has a read-only sandbox for one. */
+function claudeInvocation(order: { model?: string; trust?: ReviewTrust; hidden?: string; }, session: string, pane: string): { args: string[]; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; } {
+  if (order.trust === OUTSIDE) return { refusal: `no outside reviewer for "${session}": Claude Code cannot be started read-only` };
+  const profile = { kind: "claude", model: order.model ?? "opus", effort: CLAUDE_REVIEWER_EFFORT };
+  return { profile, args: agentStartArgs(session, profile.kind, { pane, agentTail: claudeReviewerArgs({ model: profile.model, hidden: order.hidden }) }) };
 }
 
 /**
