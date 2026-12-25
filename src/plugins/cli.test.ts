@@ -17,12 +17,12 @@ test("`plugin list` shows each concern in order with the plugin enabled for it, 
     "exposure: tailscale (from tickets.providers.exposure)",
     "messaging: none (host.json's tickets.messaging is not set, so messaging is off)",
   ]);
-  assert.match(out, /^ {2}fake-reviewer +available +contract 2\.6 +fake/m);
+  assert.match(out, /^ {2}fake-reviewer +available +contract 2\.7 +fake/m);
   assert.match(out, /^ {2}fake-publisher +available +contract 1\.1 +fake/m);
   assert.match(out, /^ {2}fake-messaging +available +contract 1\.2 +fake/m, "the messaging contract is 1.2 since HEY-68");
   assert.match(out, /^ {2}fake-exposure +available +contract 1\.2 +fake/m, "the exposure's unserve names the caller's loopback port since A11-279");
   assert.match(out, /^ {2}slack +enabled +contract 1\.1 +plugins\/slack$/m, "the publisher is a bundled package since A11-161");
-  assert.match(out, /^ {2}atomic +available +contract 2\.6 +plugins\/atomic-reviewer$/m, "and so is the reviewer, whose folder is not its name");
+  assert.match(out, /^ {2}atomic +available +contract 2\.7 +plugins\/atomic-reviewer$/m, "and so is the reviewer, whose folder is not its name");
   assert.match(out, /^ {2}fake-tracker +available +contract 1\.16 +fake/m);
   assert.match(out, /^ {2}fake-codeHost +available +contract 5\.7 +fake/m);
   assert.match(out, /^ {2}linear +enabled +contract 1\.16 +plugins\/linear$/m);

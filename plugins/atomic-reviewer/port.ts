@@ -42,8 +42,9 @@ export function atomicReviewerPort(helpers: ReviewerHelpers, seams: Seams = {}, 
   return { ...reviewerReadsOf(context), ...reviewerCallsOf(context) };
 }
 
-function reviewerReadsOf(context: Context): Pick<ReviewerPort, "live" | "progress" | "settled" | "verdictFileOf" | "blockedOf" | "listedPulls"> {
+function reviewerReadsOf(context: Context): Pick<ReviewerPort, "live" | "progress" | "settled" | "verdictFileOf" | "blockedOf" | "listedPulls" | "seatLabelOf"> {
   return {
+    seatLabelOf: (pr) => seatLabelOfPull(context, pr),
     live: (ref) => liveReviewer(context, ref),
     progress: (ref) => progressOfReviewer(context, ref),
     settled: (ref) => settledReviewer(context, ref),
@@ -63,6 +64,11 @@ function reviewerCallsOf(context: Context): Pick<ReviewerPort, "start" | "nudge"
     close: (ref) => closeReviewer(context, ref),
     retire: (pr, how) => retireReviewer(context, pr, how),
   };
+}
+
+function seatLabelOfPull(context: Context, pr: string): string | null {
+  const seat = seatOf(context, pr);
+  return "refusal" in seat ? null : seat.label;
 }
 
 function verdictFileOfReviewer(context: Context, { pr, head }: ReviewerRef) {
@@ -149,8 +155,9 @@ export function portWhereGateLoads(port: ReviewerPort, refusal: () => string | n
 
 type LoadGate = Readonly<{ loads: () => boolean; refused: (pr: string) => string }>;
 
-function gatedReadsOf(port: ReviewerPort, { loads }: LoadGate): Pick<ReviewerPort, "live" | "progress" | "settled" | "verdictFileOf" | "blockedOf" | "listedPulls"> {
+function gatedReadsOf(port: ReviewerPort, { loads }: LoadGate): Pick<ReviewerPort, "live" | "progress" | "settled" | "verdictFileOf" | "blockedOf" | "listedPulls" | "seatLabelOf"> {
   return {
+    seatLabelOf: (pr) => (loads() ? port.seatLabelOf?.(pr) ?? null : null),
     progress: async (ref) => (loads() ? (await port.progress?.(ref)) ?? null : null),
     live: async (ref) => loads() && port.live(ref),
     listedPulls: async () => (loads() ? port.listedPulls() : []),
