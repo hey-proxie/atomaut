@@ -9,7 +9,8 @@ import { recordClosedRow, ROUTE_OUTCOMES } from "../routes/route-outcome.ts";
 import type { ClosedRowDependencies } from "../routes/route-outcome.types.ts";
 import type { RouteOutcome } from "../routes/route-outcome.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";
-import { type ClosedRow, measuresOf, pullOutcome, readClosedRows } from "../trace/haiku-tier-report.ts";
+import { measuresOf, pullOutcome, readClosedRows } from "../trace/haiku-tier-report.ts";
+import type { ClosedRow } from "../trace/haiku-tier-report.types.ts";
 import { defaultStore } from "../trace/otel-receiver.ts";
 import type { TraceEvent } from "../trace/store.ts";
 

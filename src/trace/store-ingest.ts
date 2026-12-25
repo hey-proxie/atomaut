@@ -1,7 +1,8 @@
 /**
  * How one run reads the new lines of the transcripts and the deferral logs into the store, each file from the byte its ingest state says.
  */
-import { type Carry, type FileState, HEAD_BYTES, type IngestState, fingerprint, planRead } from "./ingest-state.ts";
+import { HEAD_BYTES, fingerprint, planRead } from "./ingest-state.ts";
+import type { Carry, FileState, IngestState } from "./ingest-state.types.ts";
 import { type Dirent, type Stats, closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from "node:fs";
 import type { GhCallsReport } from "./gh-calls.types.ts";
 import type { LedgerEntry } from "../readings/wakes-per-row.ts";

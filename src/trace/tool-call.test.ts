@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { eventsOfTranscript } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
-import type { Carry } from "./ingest-state.ts";
+import type { Carry } from "./ingest-state.types.ts";
 
 const order = (second: number) => JSON.stringify({ type: "user", timestamp: stamp(second), message: { role: "user", content: '\n\n<pasted_content id="1">\nYou are `worker-9001` -- go.\n</pasted_content>' } });
 const stamp = (second: number) => new Date(Date.parse("2026-10-04T10:00:00Z") + second * 1000).toISOString();

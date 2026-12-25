@@ -2,6 +2,7 @@
 // no-token: gh -- a pure function over the store's events; nothing here calls `gh` or a model.
 import { CLIENT_CACHE_READ_RATE, costBy, readStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
+import type { CauseTally, CausesInput, DaySpan, ManagerSpendReading, ReadingOptions, SpendRow, SpendRowsInput, Wake } from "./manager-spend.types.ts";
 import { defaultStore } from "./otel-receiver.ts";
 import { MANAGERS } from "./triage-sample.ts";
 
@@ -14,35 +15,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const USD_DECIMALS = 2;
 const MANAGER_SPEND_WORD = "manager-spend";
 
-/** A wake event as the cutover-seam row will write it: `servedBy` is ABSENT on one stored before it, and absent says nothing, so it is neither `seat` nor `run`. */
-type Wake = TraceEvent & { servedBy?: "run" | "seat" | null };
-
-export type SpendRow = {
-  session: string;
-  turns: number; unpriced: number; usd: number; usdAtClientRate: number;
-  wakes: number; wrote: number; noOp: number; escalated: number;
-  /** a wake whose outcome is `null` or ABSENT: not told, which is not `no-op` */
-  outcomeUnknown: number;
-  servedByRun: number;
-  /** wakes with no `servedBy` at all: not counted as `run`, and not as seat either */
-  lackingServedBy: number;
-};
-
-/** One wake cause of the day: its wakes, the ones a run served, and its share of the day's wakes. A null `cause` is a wake the trace holds with no cause. */
-export type CauseRow = { cause: string | null; wakes: number; servedByRun: number; share: number };
-
-export type ManagerSpendReading = {
-  day: string; from: number; to: number; sessions: string[];
-  rows: SpendRow[]; total: SpendRow;
-  /** the day's wakes by `cause`, largest first; their `wakes` add up to `total.wakes` */
-  causes: CauseRow[];
-  band: typeof TARGET_BAND; baseline: number;
-};
-
 const emptyRow = (session: string): SpendRow => ({ session, turns: 0, unpriced: 0, usd: 0, usdAtClientRate: 0, wakes: 0, wrote: 0, noOp: 0, escalated: 0, outcomeUnknown: 0, servedByRun: 0, lackingServedBy: 0 });
 
 const round = (value: number) => Math.round(value * 10 ** USD_DECIMALS) / 10 ** USD_DECIMALS;
 const usd = (value: number) => `$${value.toFixed(USD_DECIMALS)}`;
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a real cause here, and a default parameter would only take undefined
 const causeName = (cause: string | null) => cause ?? "(no cause)";
 
 export const isManagerSpend = (argv: string[]) => argv.find((word) => word !== "--") === MANAGER_SPEND_WORD;
@@ -50,11 +27,12 @@ export const isManagerSpend = (argv: string[]) => argv.find((word) => word !== "
 const USAGE = "usage: trace manager-spend --day <YYYY-MM-DD> [--sessions a,b,c] [--store <path>]";
 
 export function mainManagerSpend(argv: string[]) {
-  const { day, sessions, store } = parseManagerSpendArgs(argv);
-  console.log(renderReading(managerSpendReading(readStore(store), { day, sessions })));
+  const { day, sessions, store } = parseManagerSpendArguments(argv);
+  const reading = managerSpendReading(readStore(store), { day, sessions });
+  console.log(renderReading(reading));
 }
 
-export function parseManagerSpendArgs(argv: string[]) {
+export function parseManagerSpendArguments(argv: string[]) {
   const [, ...given] = argv.filter((word) => word !== "--");
   const flags: Record<string, string> = {};
   for (let index = 0; index < given.length; index += 2) {
@@ -72,8 +50,8 @@ function flagAt(given: string[], index: number): [string, string] {
   return [name.slice(2), given[index + 1]];
 }
 
-export function parseDay(day: string): { from: number; to: number } {
-  const from = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(`${day}T00:00:00Z`) : Number.NaN;
+export function parseDay(day: string): DaySpan {
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(`${day}T00:00:00Z`) : NaN;
   if (Number.isNaN(from) || new Date(from).toISOString().slice(0, "YYYY-MM-DD".length) !== day) throw new Error(`--day must be a real UTC date, YYYY-MM-DD (got ${day})`);
   return { from, to: from + DAY_MS };
 }
@@ -97,16 +75,17 @@ function readingHeadLines(reading: ManagerSpendReading): string[] {
   ];
 }
 
+const spendCells = (row: SpendRow) => [row.session, row.turns, row.unpriced, usd(row.usd), usd(row.usdAtClientRate), row.wakes, row.wrote, row.noOp, row.escalated, row.outcomeUnknown, row.servedByRun, row.lackingServedBy];
+
 function spendTableOf(reading: ManagerSpendReading): string[] {
   const head = ["session", "turns", "unpriced", "usd (PRICES)", `usd (cache reads at $${CLIENT_CACHE_READ_RATE.toFixed(2)}/M)`, "wakes", "wrote", "no-op", "escalated", "outcome unknown", "served by run", "servedBy absent"];
-  const line = (row: SpendRow) => [row.session, row.turns, row.unpriced, usd(row.usd), usd(row.usdAtClientRate), row.wakes, row.wrote, row.noOp, row.escalated, row.outcomeUnknown, row.servedByRun, row.lackingServedBy];
-  return markdownTable(head, [...reading.rows, reading.total].map(line));
+  return markdownTable(head, [...reading.rows, reading.total].map(spendCells));
 }
 
 function readingTailLines(reading: ManagerSpendReading): string[] {
   const { total, band, baseline } = reading;
   const band$ = `$${band.low} to $${band.high}`;
-  const where = total.usd > band.high ? "above" : total.usd < band.low ? "below" : "inside";
+  const where = total.usd > band.high ? "above" : (total.usd < band.low ? "below" : "inside");
   return [
     `Total at the primary price: ${usd(total.usd)} (${where} the target band of ${band$} a day; baseline ${usd(baseline)}, difference ${usd(round(total.usd - baseline))}).`,
     `Wakes served by a run: ${total.servedByRun} of ${total.wakes}. ${total.lackingServedBy} wake${total.lackingServedBy === 1 ? "" : "s"} carried no \`servedBy\`: they are counted in neither \`served by run\` nor as seat.`,
@@ -142,17 +121,17 @@ function markdownTable(head: string[], body: (string | number)[][]): string[] {
  * @param options.day the UTC day, as YYYY-MM-DD
  * @param options.sessions the sessions to include, all managers by default
  */
-export function managerSpendReading(events: TraceEvent[], { day, sessions = MANAGERS }: { day: string; sessions?: string[]; }): ManagerSpendReading {
+export function managerSpendReading(events: TraceEvent[], { day, sessions = MANAGERS }: ReadingOptions): ManagerSpendReading {
   const { from, to } = parseDay(day);
-  const once = [...new Map(events.map((event) => [event.id, event])).values()];
+  const once = new Map(events.map((event) => [event.id, event])).values().toArray();
   const inDay = once.filter((event) => sessions.includes(event.session) && event.at >= from && event.at < to);
   const rows = spendRowsOf({ inDay, sessions });
   const total = totalRowOf(rows.values());
   const causes = causesOf({ inDay, total });
-  return { day, from, to, sessions, rows: [...rows.values()], total, causes, band: TARGET_BAND, baseline: BASELINE_USD };
+  return { day, from, to, sessions, rows: rows.values().toArray(), total, causes, band: TARGET_BAND, baseline: BASELINE_USD };
 }
 
-function spendRowsOf({ inDay, sessions }: { inDay: TraceEvent[]; sessions: string[] }): Map<string, SpendRow> {
+function spendRowsOf({ inDay, sessions }: SpendRowsInput): Map<string, SpendRow> {
   const spent = costBy(inDay, "session");
   const rows = new Map<string, SpendRow>(sessions.map((session) => [session, emptyRow(session)]));
   for (const row of spent.rows) Object.assign(rows.get(row.key) as SpendRow, { turns: row.turns, unpriced: row.unpriced, usd: row.usd, usdAtClientRate: row.usdAtClientRate });
@@ -166,23 +145,22 @@ function spendRowsOf({ inDay, sessions }: { inDay: TraceEvent[]; sessions: strin
 function totalRowOf(rows: Iterable<SpendRow>): SpendRow {
   const total = emptyRow("total");
   for (const row of rows) {
-    (Object.keys(total) as (keyof SpendRow)[]).forEach((key) => {
-      if (key !== "session") total[key] = (total[key] as number) + (row[key] as number) as never;
-    });
+    const keys = (Object.keys(total) as (keyof SpendRow)[]).filter((key) => key !== "session");
+    for (const key of keys) total[key] = (total[key] as number) + (row[key] as number) as never;
   }
   total.usd = round(total.usd);
   total.usdAtClientRate = round(total.usdAtClientRate);
   return total;
 }
 
-function causesOf({ inDay, total }: { inDay: TraceEvent[]; total: SpendRow }) {
-  const byCause = new Map<string | null, { wakes: number; servedByRun: number }>();
+function causesOf({ inDay, total }: CausesInput) {
+  const byCause = new Map<string | null, CauseTally>();
   for (const event of inDay) {
     if (event.kind !== "wake") continue;
     countCause(byCause, event);
   }
   return [...byCause].map(([cause, group]) => ({ cause, ...group, share: total.wakes === 0 ? 0 : group.wakes / total.wakes }))
-    .sort((a, b) => b.wakes - a.wakes || causeName(a.cause).localeCompare(causeName(b.cause)));
+    .toSorted((a, b) => b.wakes - a.wakes || causeName(a.cause).localeCompare(causeName(b.cause)));
 }
 
 function withWake(row: SpendRow, wake: Wake): SpendRow {
@@ -196,7 +174,7 @@ function withWake(row: SpendRow, wake: Wake): SpendRow {
   return counted;
 }
 
-function countCause(byCause: Map<string | null, { wakes: number; servedByRun: number }>, wake: Wake) {
+function countCause(byCause: Map<string | null, CauseTally>, wake: Wake) {
   const group = byCause.get(wake.cause) ?? { wakes: 0, servedByRun: 0 };
   group.wakes += 1;
   if (wake.servedBy === "run") group.servedByRun += 1;

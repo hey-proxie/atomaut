@@ -6,7 +6,7 @@ import { type Tokens, tokensOf } from "./tokens.ts";
 import { COST_PRECISION, costOf, PRICES } from "./prices.ts";
 import { type Rec, readRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
 import { subjectOfSession } from "../ticket-mode/outcomes/session-subject.ts";
-import type { Carry } from "./ingest-state.ts";
+import type { Carry } from "./ingest-state.types.ts";
 import { callsBeforeOf, holdsToolResult, listedBy, type MessageGroup, type Owner, turnsOf } from "./store/turn-reading.ts";
 import { NO_USAGE_RECORD, type ToolCall, type ToolRead, type TraceEvent } from "./store/event-types.ts";
 

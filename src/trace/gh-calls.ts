@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { callerScript } from "../gh-ledger/top-callers.ts";
 import { parseLine } from "../gh-ledger/parse-ledger.ts";
 import { fingerprint, HEAD_BYTES, planRead } from "./ingest-state.ts";
-import type { FileState } from "./ingest-state.ts";
+import type { FileState } from "./ingest-state.types.ts";
 import { appendToStore } from "./store.ts";
 import type { openStore, TraceEvent } from "./store.ts";
 import type { GhCallLinesInput, GhCallsInput, GhCallsReport, GhCallsResult, IngestRun, LedgerCalls, LedgerRead, LedgerSink, StateAfterRead } from "./gh-calls.types.ts";

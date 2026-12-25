@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aggregate } from "../aggregate.ts";
-import type { Carry } from "../ingest-state.ts";
+import type { Carry } from "../ingest-state.types.ts";
 import { eventsOfTranscript, type ToolRead, type TraceEvent } from "../store.ts";
 import { ROW_REPO, WEEK_A, NOW, HELD_FROM, assertNear, turn, pull, present } from "./aggregate-fixture.ts";
 

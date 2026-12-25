@@ -2,7 +2,7 @@
  * Turns of a transcript, built from its records in one pass: the cost and the tool calls of each message, the time it ran, and the GitHub and repository writes it made.
  */
 import type { Rec } from "../../ticket-mode/outcomes/jsonl-records.ts";
-import type { Previous } from "../ingest-state.ts";
+import type { Previous } from "../ingest-state.types.ts";
 import { commandHead } from "../command-head.ts";
 import { costOf } from "../prices.ts";
 import { type Tokens, tokensOf } from "../tokens.ts";
