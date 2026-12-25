@@ -90,7 +90,8 @@ const namingTheOverride = (files: string[]) => files.filter((file) => {
   return text.includes(SWEEP_WAIT_ENV) || text.includes("SWEEP_WAIT_ENV");
 });
 
-const isTest = (file: string) => /\.test\.(ts|mjs)$/.test(file);
+/** Whether `file` is a test, or the support only tests import: neither is part of what ships. */
+const isTest = (file: string) => /\.test\.(support\.ts|ts|mjs)$/.test(file);
 const OWNER = join(SRC, "pulls/auto-arm-sweep.ts");
 
 test("nothing sets the override but the tests: no shipped unit, project unit, workflow or non-test source names it", () => {

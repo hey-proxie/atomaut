@@ -15,6 +15,8 @@ import type { CheckInReads, Part } from "./check-in-reads.ts";
 /** The most bytes a list takes. The items that need a person have no such limit: they are given whole, to be acted on. */
 const LIST_BYTES = 1536;
 const ERRORS_SHOWN = 5;
+/** A waiting ask's sentence ends with what to do, which the cut of the other rows would drop. */
+const ASK_WHY_CHARS = 400;
 const MINUTE_MS = 60_000;
 
 /** What the words are made from. */
@@ -99,12 +101,13 @@ function runningLine({ key, title, status, quietMs, waitsFor }: RunningRow): str
   return `- ${key} ${oneLine(title, 60)} [${status}], ${quiet}${waits}`;
 }
 
-/** The queued runs that cannot start, by the `record`. PURE. */
-function queuedPart({ record }: Said): string[] {
-  const { queued, holding } = record;
+/** The queued runs and waiting asks that cannot start, by the `record`, and that the asks could not be read, by the `reads`. PURE. */
+function queuedPart({ record, reads }: Said): string[] {
+  const { queued, holding, asks } = record;
   const held = holding === null ? [] : [`- ${holding.runs} held by the board: ${oneLine(holding.why, 160)}`];
-  const lines = [...held, ...queued.map(({ key, why }) => `- ${key}: ${oneLine(why, 160)}`)];
-  return listed(`Cannot start (${queued.length + (holding?.runs ?? 0)}):`, lines);
+  const waiting = asks.map(({ key, name, why }) => `- ${key} ${name}: ${oneLine(why, ASK_WHY_CHARS)}`);
+  const lines = [...held, ...waiting, ...queued.map(({ key, why }) => `- ${key}: ${oneLine(why, 160)}`)];
+  return [...listed(`Cannot start (${asks.length + queued.length + (holding?.runs ?? 0)}):`, lines), ...unread("Waiting asks", reads.budget)];
 }
 
 /** The host from the `reads`: load, pressure with free memory, and the board's version as it stands at `now`. PURE. */
