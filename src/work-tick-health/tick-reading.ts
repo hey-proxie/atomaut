@@ -3,6 +3,8 @@
  * It reads and writes no file, so the tick's record and the readers share one measurement.
  */
 
+import type { CostLine, OverranWakes, OverranWindow, PhaseTiming, SlowTick, TickHealth, TickHealthInput, TickRecord, TickRecordInput } from "./tick-reading.types.ts";
+
 /** Over this many seconds from the unit starting to the tick ending, the tick is slow. The row names it; 180 is three timer intervals' worth of nobody looking. */
 export const TICK_SLOW_SECONDS = 180;
 
@@ -24,13 +26,6 @@ export const seconds = (ms: number) => (ms / MS_PER_SECOND).toFixed(WALL_DECIMAL
 
 export const clock = (ms: number) => new Date(ms).toISOString();
 
-/** The part of a `tick-cost` line the record reads. */
-export type CostLine = { at: number; wallMs: number; prestartMs?: number | null; cpuMs: { self: number; children: number }; phases: Record<string, { wallMs: number; cpuMs?: number }> };
-
-/** One slow tick as the table shows it: `startedAt` is when the unit's process began, `wallMs` includes `ExecStartPre`. */
-export type SlowTick = { startedAt: number; wallMs: number; cpuMs: number; phase: string; phaseWallMs: number; phaseCpuMs: number | null };
-export type TickRecord = { ticks: number; p50Ms: number | null; p95Ms: number | null; slow: SlowTick[] };
-
 /**
  * The wall the limit is judged on: the UNIT's, from systemd starting it to this process ending (`prestartMs` is `ExecStartPre`, which `TimeoutStartSec` counts).
  * @param line the cost line
@@ -39,12 +34,6 @@ const wallOf = (line: CostLine) => line.wallMs + (line.prestartMs ?? 0);
 
 /** The subject a `tick-overran` wake carried before the slow case was recorded and not delivered: only the ledger's own old lines still say it. */
 const LEGACY_SLOW_SUBJECT = "tick-slow";
-
-/** `tick-overran` wakes in the window by the case they were for: `slow` reads 0 once the slow case is recorded, `killed` is the one case that still wakes. */
-export type OverranWakes = { slow: number; killed: number };
-
-/** The two figures the chairman named (a11ign#928), over the record's window: the tick wall p50/p95 and `tick-overran` wakes per day. `wakes` is `null` when no ledger was read. */
-export type TickHealth = { windowMs: number; ticks: number; p50Ms: number | null; p95Ms: number | null; slow: number; thresholdSeconds: number; wakes: OverranWakes | null };
 
 /**
  * THE ONE READING BOTH READERS SHARE: `org-health` and the weekly report call this over the same cost file the record's table is drawn from, so the p50/p95 they print are the
@@ -55,7 +44,7 @@ export type TickHealth = { windowMs: number; ticks: number; p50Ms: number | null
  * @param input.now the number
  * @param input.thresholdSeconds the number
  */
-export function tickHealthOf({ costText, ledgerText, now, thresholdSeconds = TICK_SLOW_SECONDS }: { costText: string; ledgerText: string | null; now: number; thresholdSeconds?: number; }): TickHealth {
+export function tickHealthOf({ costText, ledgerText, now, thresholdSeconds = TICK_SLOW_SECONDS }: TickHealthInput): TickHealth {
   const record = tickRecordOf(parseCostLines(costText), { now, thresholdSeconds });
   return { windowMs: TICK_RECORD_WINDOW_MS, ticks: record.ticks, p50Ms: record.p50Ms, p95Ms: record.p95Ms, slow: record.slow.length, thresholdSeconds,
     wakes: ledgerText === null ? null : overranWakesOf(ledgerText, { now }) };
@@ -70,7 +59,7 @@ export function tickHealthOf({ costText, ledgerText, now, thresholdSeconds = TIC
  * @param options.windowMs how long the window is, in milliseconds
  * @returns the wakes
  */
-export function overranWakesOf(ledgerText: string, { now, windowMs = TICK_RECORD_WINDOW_MS }: { now: number; windowMs?: number; }): OverranWakes {
+export function overranWakesOf(ledgerText: string, { now, windowMs = TICK_RECORD_WINDOW_MS }: OverranWindow): OverranWakes {
   const wakes: OverranWakes = { slow: 0, killed: 0 };
   for (const raw of ledgerText.split("\n")) {
     const wakeCase = overranCaseOf(raw, { now, windowMs });
@@ -87,12 +76,12 @@ export function overranWakesOf(ledgerText: string, { now, windowMs = TICK_RECORD
  * @param window.windowMs how long the window is, in milliseconds
  * @returns the case, or null
  */
-function overranCaseOf(raw: string, { now, windowMs }: { now: number; windowMs: number; }): "killed" | "slow" | null {
-  const [stamp, key] = raw.split("\t");
+function overranCaseOf(raw: string, { now, windowMs }: Required<OverranWindow>): "killed" | "slow" | null {
+  const [stamp, key] = raw.split("\t", 2);
   const at = Number(stamp);
   const isOutsideWindow = !key || !Number.isFinite(at) || now - at > windowMs || at > now;
   if (isOutsideWindow) return null;
-  const [, cause, subject = ""] = key.split("/");
+  const [, cause, subject = ""] = key.split("/", 3);
   if (cause !== TICK_OVERRAN) return null;
   if (subject.startsWith(TICK_KILLED)) return "killed";
   return subject.startsWith(LEGACY_SLOW_SUBJECT) ? "slow" : null;
@@ -108,17 +97,30 @@ function overranCaseOf(raw: string, { now, windowMs }: { now: number; windowMs: 
  * @param at.current this tick's own cost line, or null
  * @returns the record
  */
-export function tickRecordOf(lines: CostLine[], { now, thresholdSeconds = TICK_SLOW_SECONDS, current = null }: { now: number; thresholdSeconds?: number; current?: CostLine | null; }): TickRecord {
+export function tickRecordOf(lines: CostLine[], { now, thresholdSeconds = TICK_SLOW_SECONDS, current = null }: TickRecordInput): TickRecord {
   const seen = new Set<number>();
   const inWindow = [...lines, ...(current === null ? [] : [current])]
     .filter((line) => now - line.at <= TICK_RECORD_WINDOW_MS && !seen.has(line.at) && seen.add(line.at))
-    .sort((a, b) => b.at - a.at);
-  const walls = inWindow.map(wallOf).sort((a, b) => a - b);
+    .toSorted((a, b) => b.at - a.at);
+  const walls = inWindow.map(wallOf).toSorted((a, b) => a - b);
   const slow = inWindow.filter((line) => isSlowTick(line, thresholdSeconds)).map((line): SlowTick => {
-    const [phase, took] = Object.entries(line.phases).reduce((longest, entry) => (entry[1].wallMs > longest[1].wallMs ? entry : longest), ["(none)", { wallMs: 0 } as { wallMs: number; cpuMs?: number }]);
+    const [phase, took] = longestPhaseOf(line.phases);
     return { startedAt: Math.round(line.at - line.wallMs), wallMs: wallOf(line), cpuMs: line.cpuMs.self + line.cpuMs.children, phase, phaseWallMs: took.wallMs, phaseCpuMs: took.cpuMs ?? null };
   });
   return { ticks: inWindow.length, p50Ms: percentile(walls, 50), p95Ms: percentile(walls, 95), slow };
+}
+
+/**
+ * The phase that took the most wall, the first of them on a tie; `(none)` with no time when there is no phase.
+ * @param phases the phases of one tick, by name
+ * @returns the phase's name and its timing
+ */
+function longestPhaseOf(phases: CostLine["phases"]): [string, PhaseTiming] {
+  let longest: [string, PhaseTiming] = ["(none)", { wallMs: 0 }];
+  for (const entry of Object.entries(phases)) {
+    if (entry[1].wallMs > longest[1].wallMs) longest = entry;
+  }
+  return longest;
 }
 
 /**
@@ -147,12 +149,7 @@ export function percentile(ascending: number[], percent: number): number | null 
  * @returns the parsed cost lines
  */
 export function parseCostLines(text: string): CostLine[] {
-  const lines: CostLine[] = [];
-  text.split("\n").filter((raw) => raw.trim() !== "").forEach((raw) => {
-    const line = parsedCostLine(raw);
-    if (line !== null) lines.push(line);
-  });
-  return lines;
+  return text.split("\n").filter((raw) => raw.trim() !== "").map((raw) => parsedCostLine(raw)).filter((line): line is CostLine => line !== null);
 }
 
 /**
@@ -184,9 +181,16 @@ function isTimedLine(line: CostLine): boolean {
  * Over the limit at the 95th percentile: more than one tick in twenty ran past it, which is a trend and no longer one slow tick.
  * @param health the reading
  */
-export function tickWallIsHigh(health: TickHealth): boolean {
+export function isTickWallHigh(health: TickHealth): boolean {
   return health.p95Ms !== null && health.p95Ms > health.thresholdSeconds * MS_PER_SECOND;
 }
+
+/**
+ * A wall in seconds with its unit, or `n/a` when there is no wall.
+ * @param ms the wall in milliseconds, or null
+ * @returns the text
+ */
+const secs = (ms: number | null) => (ms === null ? "n/a" : `${seconds(ms)} s`);
 
 /**
  * The reading as one line.
@@ -194,7 +198,6 @@ export function tickWallIsHigh(health: TickHealth): boolean {
  * @returns the text
  */
 export function tickHealthLine(health: TickHealth): string {
-  const secs = (ms: number | null) => (ms === null ? "n/a" : `${seconds(ms)} s`);
   const hours = health.windowMs / (60 * 60 * MS_PER_SECOND);
   const wakes = health.wakes === null ? "not read (the wake ledger could not be read)" : `slow ${health.wakes.slow}, killed ${health.wakes.killed}`;
   return `tick wall over ${health.ticks} tick${health.ticks === 1 ? "" : "s"} in ${hours} h: p50 ${secs(health.p50Ms)}, p95 ${secs(health.p95Ms)} (limit ${health.thresholdSeconds} s; ${health.slow} over it, `

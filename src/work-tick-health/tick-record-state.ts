@@ -4,12 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { MS_PER_SECOND, clock } from "./tick-reading.ts";
-
-/**
- * `commentId` is the standing comment once known; `unwritten` is set from the first refused write until one lands, with the reason; `row` is the standing row THE TICK
- * CREATED (done-when 2: created once and recorded, never found by title), kept here because the project declaration is another repository's file that no tick writes.
- */
-export type TickRecordState = { commentId: number | null; row: number | null; unwritten: { since: number; why: string } | null };
+import type { RecordStateRead, RecordStateToParse, TickRecordState } from "./tick-record-state.types.ts";
 
 /**
  * THE ONE LINE `org-health` carries while the record is unwritten, or `null` when it is written (or has never been due). `since` is the first refused write.
@@ -37,21 +32,21 @@ export function readTickRecordState(path: string, now: number = Date.now()): Tic
   return parsedRecordState({ text: read.text, path, now });
 }
 
-function recordStateTextOf(path: string): { text: string } | { missing: true } | { unreadable: string } {
+function recordStateTextOf(path: string): RecordStateRead {
   try {
     return { text: readFileSync(path, "utf8") };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { missing: true };
-    return { unreadable: String((error as Error).message).split("\n")[0] };
+    return { unreadable: String((error as Error).message).split("\n", 1)[0] };
   }
 }
 
-function parsedRecordState({ text, path, now }: { text: string; path: string; now: number }): TickRecordState {
+function parsedRecordState({ text, path, now }: RecordStateToParse): TickRecordState {
   try {
     const { commentId, row, unwritten } = JSON.parse(text);
     return {
-      commentId: Number.isInteger(commentId) ? commentId : null,
-      row: Number.isInteger(row) && row > 0 ? row : null,
+      commentId: Number.isSafeInteger(commentId) ? commentId : null,
+      row: Number.isSafeInteger(row) && row > 0 ? row : null,
       unwritten: unwritten && Number.isFinite(unwritten.since) && typeof unwritten.why === "string" ? { since: unwritten.since, why: unwritten.why } : null,
     };
   } catch {
