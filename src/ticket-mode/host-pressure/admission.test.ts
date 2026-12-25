@@ -97,6 +97,30 @@ test("HEY-290: with a lease held an idle host waits when it is busy, not judged,
   assert.match(waitOf(admit(WORKER, withReviewerScope({ ledger: [reading(1, GB)] }), IDLE)), /^waits for memory/);
 });
 
+/** Runs that each took 1 GB, as a worker that writes a design does. */
+const LIGHT: Peaks = { "run:worker:a/": Array.from({ length: 5 }, (_, at) => ({ memoryBytes: GB, cores: 0.5, at })) };
+
+test("one lease that holds all the memory does not stop the line: with nothing under way, one worker starts in what the lease leaves unused", () => {
+  const host = view({ peaks: LIGHT, sample: hostSample({ load: 3 }), ledger: [reading(7, 40 * GB)] });
+  const answer = admit(WORKER, host, IDLE);
+  assert.ok("start" in answer && answer.claim.memoryBytes >= GB, waitOf(answer));
+  assert.match(waitOf(admit(WORKER, host, BUSY)), /^waits for memory/, "a second worker waits for the lease");
+  assert.match(waitOf(admit(WORKER, host, { ...IDLE, reviewing: true })), /^waits for memory/, "nor is it the one while a reviewer is reviewing");
+  assert.match(waitOf(admit(WORKER, { ...host, state: BUSY_STATE }, IDLE)), /^waits for memory/, "a busy host lends nothing");
+});
+
+test("a round and a talk are the one start beside a full lease as a worker is, and wait like it beside a live run", () => {
+  const host = view({ peaks: LIGHT, sample: hostSample({ load: 3 }), ledger: [reading(7, 40 * GB)] });
+  const startsOf = (role: string): boolean[] => [IDLE, BUSY].map((underWay) => "start" in admit({ ...WORKER, role }, host, underWay));
+  assert.deepEqual({ round: startsOf("round"), talk: startsOf("talk") }, { round: [true, false], talk: [true, false] });
+});
+
+test("the one worker beside a full lease leaves the floor and the reserve alone", () => {
+  const host = (over: number) => view({ peaks: LIGHT, sample: hostSample({ load: 3, availableBytes: FLOOR + over }), ledger: [reading(7, 40 * GB)] });
+  assert.match(waitOf(admit(WORKER, host(3 * GB), IDLE)), /^waits for memory/, "1 GB is unused beyond the 2 GB kept for short work, and the worker's 1 GB comes with a margin");
+  assert.ok("start" in admit(WORKER, host(3.5 * GB), IDLE));
+});
+
 test("HEY-290: with or without a lease, pressure, the floor and another start's claim hold the idle host", () => {
   const claimed: UnderWay = { runs: 0, claims: [{ memoryBytes: 0, tokens: 0, at: 0 }] };
   const pressed: HostView["state"] = { state: "pressure", why: "memory some 12.0%", quiet: 0 };
