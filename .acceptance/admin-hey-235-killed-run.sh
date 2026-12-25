@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HEY-235: kill a real run of suite-slot-hold.test.ts inside the exit case's stopped section; the stopped holder
+# HEY-235: kill a real run of suite-slot-hold.e2e.test.ts inside the exit case's stopped section; the stopped holder
 # must be resumed (by the detached resumer) and exit by itself. Every wait is bounded.
 set -u
 log=$(mktemp)
@@ -19,7 +19,7 @@ find_stopped_holder() {
     END { for (p in a) if (st[p] ~ /^T/ && a[p] ~ /lock=/ && sid[ppid[p]] == s) { print p; exit } }'
 }
 # The case waits 20 s inside its stopped section; the run first waits for a suite slot if both are held.
-SUITE_SLOT_HOLD_TEST_STOP_MS=20000 setsid pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/packaging/suite-slot-hold.test.ts -t "a normal exit frees it at once" >"$log" 2>&1 &
+SUITE_SLOT_HOLD_TEST_STOP_MS=20000 setsid pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/packaging/suite-slot-hold.e2e.test.ts -t "a normal exit frees it at once" >"$log" 2>&1 &
 pid=$!
 for _ in $(seq 1 1200); do
   holder=$(find_stopped_holder)
