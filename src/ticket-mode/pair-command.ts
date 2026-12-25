@@ -19,7 +19,7 @@ import { herdrConfigDirectory, localTerminalPort, pluginRoot, terminalPairProgra
 import type { TerminalProgram } from "../install/terminal.types.ts";
 import { boardKeyPath, readBoardKey } from "./remote-access/board-key.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
-import type { Exposure, ServedPorts } from "../plugins/contracts/exposure.ts";
+import type { Exposure, ServedPorts } from "../plugins/contracts/exposure.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { readTicketSettings } from "./settings/settings.ts";
 import type { TicketSettings } from "./settings/settings.ts";

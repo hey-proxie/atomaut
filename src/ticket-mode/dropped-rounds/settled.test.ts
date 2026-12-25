@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { PullRecordComment, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.ts";
+import type { PullRecordComment, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost, fakePullUrl, type FakePull } from "../../plugins/fakes/code-host.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import { detectorId } from "../board-filing/ledger.ts";

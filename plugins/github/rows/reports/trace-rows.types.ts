@@ -1,4 +1,4 @@
-import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import type { LabelName } from "../index.types.ts";
 
 /** A row as `gh issue view` prints it for a trace: its number, state, title, body, and labels. */

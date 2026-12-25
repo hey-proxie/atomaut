@@ -1,5 +1,5 @@
 /** The types of snapshot-refresh.ts. */
-import type { ProjectDeclaration } from "../project/project-config.ts";
+import type { ProjectDeclaration } from "../project/project-config.types.ts";
 import type { HostConfig } from "../host/host-config.ts";
 import type { Scope } from "../events/event-queue.ts";
 import type { refreshTickSnapshot } from "../ticks/tick-snapshot.ts";

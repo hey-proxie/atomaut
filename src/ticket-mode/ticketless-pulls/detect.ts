@@ -6,7 +6,8 @@
  * from a ticket's run. This reads what the reviewer's sweep already reads of such a pull request, and lists it once it has been blocked at an unchanged head for longer than `needs_attention`'s own limit,
  * {@link STUCK_MINUTES}. A push moves the head, so a review or a red check at an older commit no longer blocks it, and the item clears with no state kept.
  */
-import type { PullFeedback, ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { BoardSignal } from "../board-signals/store.ts";

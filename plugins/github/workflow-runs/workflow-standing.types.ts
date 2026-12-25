@@ -1,4 +1,4 @@
-import type { WorkflowStanding } from "../../../src/plugins/contracts/code-host.ts";
+import type { WorkflowStanding } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /** One run of the workflow as far as its standing is read from it. */
 export type Run = Readonly<{ id: number; html_url: string; event: string; conclusion: unknown; created_at: string; run_attempt?: unknown }>;

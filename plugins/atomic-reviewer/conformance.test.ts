@@ -1,15 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the gate, herdr, `gh` and the code host are fakes: nothing is spawned, no checkout is made, and nothing reaches GitHub
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { runReviewerConformance } from "../../src/plugins/conformance/reviewer.ts";
 import { ContractError } from "../../src/plugins/conformance/suite.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
-import type { PluginDeps as PluginDependencies, ReviewerGate, ReviewerHelpers } from "../../src/plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { create } from "./index.ts";
 import type { DiffRange, GateRefusalOption, HelpersOver, SpawnOrder } from "./conformance.types.ts";
+import type { ReviewerHelpers, ReviewerGate } from "../../src/plugins/manifest.types.ts";
+import assert from "node:assert/strict";
 
 const REPO = "owner/repo";
 const PR = `https://github.com/${REPO}/pull/7`;

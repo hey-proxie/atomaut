@@ -1,7 +1,7 @@
 /** Each operation THROWS when `gh` refuses, unless its name says `null`: a read that could not be made is never an empty answer. */
-import type { LabelEvent, MarkedComment, TierFacts } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
 import type { LabelName, RepositoryRowArguments, RowsRunners } from "./index.types.ts";
 import type { FirstCommentArguments, HomeRowCloseArguments, IssueStateAndLabels, RestArgumentsRead, RowFilingArguments, RowLabelEventArguments, RowMarkerArguments, RowStateArguments, TitleAndComments, WakeRunners } from "./wake-rows.types.ts";
+import type { LabelEvent, MarkedComment, TierFacts } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /**
  * The title and the comments of row `number` of `repo`; a missing list of comments is an empty one.

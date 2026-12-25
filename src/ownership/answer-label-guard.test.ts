@@ -9,15 +9,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { answerLabelRefusal } from "./answer-label-guard.ts";
 import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
+import type { LastComment } from "./answer-label-guard.types.ts";
 
 /**
- * The two shapes `claimRecordComment` writes in `row-claim.ts`, spelled here so the test does not load the project declaration.
- * @param given what the claim note says
- * @param given.session the session the claim names
- * @param given.released whether the note is the release, not the claim
+ * The two shapes `claimRecordComment` writes in `row-claim.ts`, spelled here so the test does not load the project declaration. The claim names `worker-1`.
+ * @param verb whether the note is the claim or the release
  */
-const claimRecordComment = ({ session, released = false }: { session: string; released?: boolean }) =>
-  `${CLAIM_RECORD_MARKER}\n**Claim record** -- ${released ? "released" : "claimed"} by \`${session}\`.\n\nClaimed-branch: b`;
+const claimRecordComment = (verb: "claimed" | "released") =>
+  `${CLAIM_RECORD_MARKER}\n**Claim record** -- ${verb} by \`worker-1\`.\n\nClaimed-branch: b`;
 
 const ask = (body: string, state = "OPEN", session = "orchestrator") => answerLabelRefusal({ state, lastComment: { body }, session });
 
@@ -49,8 +48,9 @@ test("CONTROL: an open row whose newest comment asks the session is allowed", ()
 });
 
 test("CONTROL: a claim-release note naming the session is allowed, and a claim note is not", () => {
-  assert.equal(answerLabelRefusal({ state: "OPEN", lastComment: { body: claimRecordComment({ session: "worker-1", released: true }) }, session: "worker-1" }), null);
-  assert.match(String(answerLabelRefusal({ state: "OPEN", lastComment: { body: claimRecordComment({ session: "worker-1" }) }, session: "worker-1" })), /asks nothing/);
+  assert.equal(answerLabelRefusal({ state: "OPEN", lastComment: { body: claimRecordComment("released") }, session: "worker-1" }), null);
+  const claimNote = claimRecordComment("claimed");
+  assert.match(String(answerLabelRefusal({ state: "OPEN", lastComment: { body: claimNote }, session: "worker-1" })), /asks nothing/);
 });
 
 const asked = { body: "`orchestrator`: does the lab corpus carry protocol 21 captures?", createdAt: "2026-10-09T10:00:00Z" };
@@ -61,7 +61,7 @@ const asked = { body: "`orchestrator`: does the lab corpus carry protocol 21 cap
  * @param lastComment.body the comment's text
  * @param lastComment.createdAt when the comment was written, when known
  */
-const raisedAs = (labelledAt: string[], lastComment: { body: string; createdAt?: string } = asked) => answerLabelRefusal({ state: "OPEN", lastComment, session: "orchestrator", labelledAt });
+const raisedAs = (labelledAt: string[], lastComment: LastComment = asked) => answerLabelRefusal({ state: "OPEN", lastComment, session: "orchestrator", labelledAt });
 
 test("a label already given AFTER the newest comment is not given again", () => {
   assert.match(String(raisedAs(["2026-10-09T10:05:00Z"])), /already labelled after the newest comment/);

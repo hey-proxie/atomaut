@@ -1,15 +1,15 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a temporary CODEX_HOME and temporary clones; nothing reads or writes the real ~/.codex
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "smol-toml";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
 import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
-import type { OnboardStepDeps as OnboardStepDependencies } from "../../src/plugins/manifest.ts";
+import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";
 import type { ClonesConfigText, TrustLevelEntry } from "./onboard.types.ts";
+import assert from "node:assert/strict";
 
 const refused = async (): Promise<string> => { throw new Error("the Codex trust step asks nothing"); };
 

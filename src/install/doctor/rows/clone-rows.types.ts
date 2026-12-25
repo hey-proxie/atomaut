@@ -1,4 +1,4 @@
-import type { DeclaredRepository } from "../../../project/declared-clone.ts";
+import type { DeclaredRepository } from "../../../project/declared-clone.types.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
 

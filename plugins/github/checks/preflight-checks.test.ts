@@ -7,18 +7,19 @@
  * with the page to install it on.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { repairAll } from "../../../src/install/doctor/doctor-repair.ts";
 import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
 import { fakePluginDeps as fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";
-import type { ExecOptions, ExecResult, PluginDeps as PluginDependencies, PluginRepairs } from "../../../src/plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { parseProjectDeclaration } from "../../../src/project/project-config.ts";
 import { editProjectDeclaration } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
 import { preflightChecks } from "./preflight-checks.ts";
 import type { RecordedCall, World } from "./preflight-checks.types.ts";
+import type { PluginRepairs, ExecResult, ExecOptions } from "../../../src/plugins/manifest.types.ts";
+import assert from "node:assert/strict";
 
 const done = (stdout: unknown): ExecResult => ({ status: 0, stdout: typeof stdout === "string" ? stdout : JSON.stringify(stdout), stderr: "" });
 const refused = (stderr: string): ExecResult => ({ status: 1, stdout: "", stderr });

@@ -1,4 +1,4 @@
-import type { Intent, MessagingProvider } from "./providers/provider-contract.ts";
+import type { Intent, MessagingProvider } from "./providers/provider-contract.types.ts";
 
 /** What a listener's intent handler is built from: the provider, the ledger, a line sink and the session stop. */
 export type IntentPorts = {

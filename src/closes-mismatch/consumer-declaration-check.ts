@@ -5,7 +5,8 @@
  */
 import type { ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { closesReferences } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { parseConsumerDeclarations, valueAtKey, valueMatches, CONSUMER_DECLARATION_KEYWORD, type ConsumerDeclaration, type ConsumerDeclarationError } from "../project/consumer-declaration.ts";
+import { parseConsumerDeclarations, valueAtKey, doesValueMatch, CONSUMER_DECLARATION_KEYWORD } from "../project/consumer-declaration.ts";
+import type { ConsumerDeclaration, ConsumerDeclarationError } from "../project/consumer-declaration.types.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
 import type { ConsumerDeclarationReport, ConsumerDeclarationVerdict, ConsumerFileReader, ConsumerJsonRead, ConsumerTextReader } from "./consumer-declaration-check.types.ts";
@@ -79,7 +80,7 @@ function reasonOfLine(wanted: ConsumerDeclaration, text: string | null): string 
   if (!json.parsed) return `line ${wanted.line}: ${at} is not JSON, so \`${wanted.key}\` cannot be shown to be \`${wanted.value}\``;
   const got = valueAtKey(json.value, wanted.key);
   if (!got.found) return `line ${wanted.line}: ${at} has no \`${wanted.key}\` (absent) and must hold \`${wanted.value}\``;
-  if (!valueMatches(got.value, wanted.value)) return `line ${wanted.line}: ${at} holds \`${wanted.key}\` = ${JSON.stringify(got.value)} and must hold \`${wanted.value}\``;
+  if (!doesValueMatch(got.value, wanted.value)) return `line ${wanted.line}: ${at} holds \`${wanted.key}\` = ${JSON.stringify(got.value)} and must hold \`${wanted.value}\``;
   return null;
 }
 

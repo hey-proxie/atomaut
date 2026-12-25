@@ -7,7 +7,7 @@ import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import type { Reviewer } from "../../plugins/contracts/reviewer.ts";
+import type { Reviewer } from "../../plugins/contracts/reviewer.types.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";

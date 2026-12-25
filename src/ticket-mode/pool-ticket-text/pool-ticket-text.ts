@@ -28,7 +28,7 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-source/source.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { heldRepoOf } from "../repo-holds/holds.ts";
-import type { MergedFindings } from "../../plugins/contracts/code-host.ts";
+import type { MergedFindings } from "../../plugins/contracts/code-host.types.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
 import { releaseWait, resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
 import { followDecisionsOf, followsDecisions, holdsSessionDecisions, holdSessionDecisionsOf, isToldNoChange } from "./pool-decisions-change.ts";

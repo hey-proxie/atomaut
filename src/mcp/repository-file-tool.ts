@@ -11,13 +11,14 @@
  *
  * A RUN NEVER REACHES IT: the server refuses to start under `ATOMAUT_TICKET`, `repo_file` is one of `OWN_TOOL_NAMES`, and the hook refuses the route.
  */
-import { REPO_FILE_MAX_BYTES, type RepositoryPathEntry, type RepositoryPathRead } from "../plugins/contracts/code-host-repo-path.ts";
+import type { RepositoryPathEntry, RepositoryPathRead } from "../plugins/contracts/code-host-repository-path.types.ts";
 import { actionTool } from "./action-tools.ts";
 import { DETAIL_SCHEMA, objectSchema, optionalText, textArgument, isDetailWanted } from "./tool-arguments.ts";
 import type { Args } from "./tool-arguments.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import { CONCISE_BYTES, DETAIL_BYTES, detailText, fitLines } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
+import { REPO_FILE_MAX_BYTES } from "../plugins/contracts/code-host-repository-path.ts";
 
 /** What the tool needs: the board. */
 export type RepositoryFileToolDependencies = Readonly<{ board: BoardClient }>;

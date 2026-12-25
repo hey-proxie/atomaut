@@ -2,20 +2,11 @@
  * The org-retro's own readings file, one JSON line per UTC date: how it is read, and the comparison of today's numbers with the latest earlier day.
  */
 import { readFileSync } from "node:fs";
-import type { Reading } from "./retro-window-and-journal-patterns.ts";
+import type { Reading } from "./retro-window-and-journal-patterns.types.ts";
+import type { PreviousReading, Readings, Verdict, VerdictInput } from "./readings-file.types.ts";
 
 /** The file the report keeps its own readings in, one JSON line per UTC date, beside the wake ledger. */
 export const READINGS_FILE = "org-retro-readings.jsonl";
-
-/**
- * What the readings file said: `none` is a file that is absent or empty (a first day), `unreadable` is one that could not be read or holds no line that parses, and the two NEVER share a verdict. `ioError` marks the unreadable that is the disk's, where appending could write a second line for a date.
- */
-export type Readings = { status: "none" | "read" | "unreadable", entries: Reading[], ioError: boolean, text: string };
-
-/**
- * `undefined` is a metric with nothing to measure today (no regression opened), which is neither a failure to read nor a 0
- */
-export type Verdict = "better" | "worse" | "same" | "no baseline" | "unknown" | "undefined" | "paused";
 
 /** A `worse` read on a day the Claude allowance held work for more than half of is `paused`: the org was not the cause, so it is not filed as a regression. */
 export const PAUSED_SHARE = 0.5;
@@ -25,16 +16,14 @@ export const PAUSED_SHARE = 0.5;
  * neither is a delta against 0: a comparison needs two numbers that were READ.
  * @param given the metric to compare, with its earlier reading and today's number
  * @param given.better which way is better for this metric
- * @param given.previous the earlier reading file as read, or its refusal
- * @param given.previous.status whether the earlier file was read, is absent, or is unreadable
- * @param given.previous.numbers the earlier file's numbers, by metric id
+ * @param given.previous the earlier reading file as read (its status, and its numbers by metric id), or its refusal
  * @param given.id the metric's id in the earlier reading's numbers
  * @param given.current today's number, or null when it was not read
  */
-export function verdictFor({ better, previous, id, current }: { better: "lower" | "higher"; previous: { status: string; numbers?: Record<string, number | null>; }; id: string; current: number | null; }): Verdict {
-  if (previous.status === "unreadable" || current === null) return "unknown";
+export function verdictFor({ better, previous, id, current }: VerdictInput): Verdict {
+  if (current === null || previous.status === "unreadable") return "unknown";
   const before = previous.numbers?.[id];
-  if (previous.status === "none" || before === null || before === undefined) return "no baseline";
+  if (before === null || before === undefined || previous.status === "none") return "no baseline";
   if (current === before) return "same";
   return (current < before) === (better === "lower") ? "better" : "worse";
 }
@@ -43,8 +32,8 @@ export function verdictFor({ better, previous, id, current }: { better: "lower" 
 export function readReadings(path: string): Readings {
   try {
     return parseReadings(readFileSync(path, "utf8"));
-  } catch (err: any) {
-    return err?.code === "ENOENT" ? { status: "none", entries: [], ioError: false, text: "" } : { status: "unreadable", entries: [], ioError: true, text: "" };
+  } catch (error: any) {
+    return error?.code === "ENOENT" ? { status: "none", entries: [], ioError: false, text: "" } : { status: "unreadable", entries: [], ioError: true, text: "" };
   }
 }
 
@@ -84,9 +73,10 @@ function isReading(value: unknown): value is Reading {
  * @param readings the readings file as read, or absent when nobody read it
  * @param date the report's UTC date, as YYYY-MM-DD
  */
-export function previousReading(readings: Readings | undefined, date: string): { status: "none" | "unreadable"; } | { status: "read"; date: string; numbers: Record<string, number | null>; mergedRepositories?: string[]; } {
+export function previousReading(readings: Readings | undefined, date: string): PreviousReading {
   if (readings === undefined || readings.status === "unreadable") return { status: "unreadable" };
-  const earlier = readings.entries.filter((e) => e.date < date).sort((a, b) => (a.date < b.date ? -1 : 1));
-  const latest = earlier[earlier.length - 1];
+  // eslint-disable-next-line unicorn/prefer-simple-sort-comparator -- the comparator stays as it is: it says 1 for two equal dates, so the later of two lines of one date keeps its place as the latest
+  const earlier = readings.entries.filter((entry) => entry.date < date).toSorted((a, b) => (a.date < b.date ? -1 : 1));
+  const latest = earlier.at(-1);
   return latest === undefined ? { status: "none" } : { status: "read", date: latest.date, numbers: latest.numbers, ...(latest.mergedRepositories && { mergedRepositories: latest.mergedRepositories }) };
 }

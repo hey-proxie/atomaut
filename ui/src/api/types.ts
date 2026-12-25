@@ -17,7 +17,7 @@ export type { Change, EditFile, Preview as SettingsPreview } from "../../../src/
 export type SettingsSaved = Awaited<ReturnType<typeof saveEdit>>;
 export type SettingsRestored = Awaited<ReturnType<typeof restoreBackup>>;
 export type { PluginsAnswer, SecretDone } from "../../../src/ticket-mode/plugin-settings/plugins-api.ts";
-export type { ActionDone as PluginActionDone, ActionRequest as PluginActionRequest } from "../../../src/plugins/page-actions.ts";
+export type { ActionDone as PluginActionDone, ActionRequest as PluginActionRequest } from "../../../src/plugins/page-actions.types.ts";
 export type { PlannedStep } from "../../../src/ticket-mode/plan-claims/plan-step-sections.ts";
 export type { RunWorker } from "../../../src/ticket-mode/queue/queue-run-detail.ts";
 export type { RunEvent, RunEventKind } from "../../../src/ticket-mode/queue/run-log.ts";

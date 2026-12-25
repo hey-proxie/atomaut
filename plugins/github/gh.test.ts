@@ -1,14 +1,14 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `exec` is a recorder: no GitHub CLI runs
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import type { ExecOptions, ExecResult } from "../../src/plugins/manifest.ts";
-import { depsFor as dependenciesFor } from "../../src/plugins/loader.ts";
+import { dependenciesFor } from "../../src/plugins/loader.ts";
 import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import { createCallLedger } from "../../src/ticket-mode/outside-calls/call-outcomes.ts";
 import { BREAKER_FAILURES, RETRY_WAITS_MS, ServiceUnavailable, createOutsideClient, isTransient } from "../../src/ticket-mode/outside-calls/outside-client.ts";
 import type { AttemptOptions, AttemptRun, EnvironmentOption, RecordedExec, RecordingAnswer, WithoutEnvironmentOption } from "./gh.types.ts";
 import { GH_TIMEOUT_MS, GhFailure, accountRunner, asyncAccountRunner, asyncGhRunner, ghRunner, isRead } from "./gh.ts";
+import type { ExecResult, ExecOptions } from "../../src/plugins/manifest.types.ts";
+import assert from "node:assert/strict";
 
 /** An `exec` that records what it was asked to run and answers `answer`. */
 function recording(answer: RecordingAnswer) {
@@ -92,7 +92,7 @@ test("an account's runner says why a call failed even when gh printed nothing, a
   assert.deepEqual(accountRunner({ exec: missing.exec }, {})(["extension", "list"]), { status: null, stdout: "", stderr: "spawn gh ENOENT" });
 });
 
-/** The code host's dependencies as the board's loader makes them (`depsFor`), over a client with its own ledger whose waits take no time, and an `execAsync` that answers `answers` in turn (the last one again). */
+/** The code host's dependencies as the board's loader makes them (`dependenciesFor`), over a client with its own ledger whose waits take no time, and an `execAsync` that answers `answers` in turn (the last one again). */
 function boardGh(...answers: Partial<ExecResult>[]) {
   const ledger = createCallLedger(() => 1_000);
   const waits: number[] = [];

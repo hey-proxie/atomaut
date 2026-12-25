@@ -7,13 +7,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { liveToolVersion } from "../../lib/tool-version.ts";
 import type { TicketSettings } from "../settings/settings.ts";
-import { CONTRACT_VERSION, majorOf, readsMajor } from "../../plugins/version.ts";
+import { CONTRACT_VERSION, majorOf, doesReadMajor } from "../../plugins/version.ts";
 
 /** The contract majors this atomaut reads. A plugin declaring any other major gets one row, and nothing else is checked. */
 export const READ_CONTRACT_MAJORS: readonly number[] = [1];
 
 /** Whether this atomaut reads `contract`, by its major. A contract it does not read is checked for nothing but its major. */
-export const readsContract = (contract: Contract): boolean => readsMajor(READ_CONTRACT_MAJORS, contract.contract);
+export const readsContract = (contract: Contract): boolean => doesReadMajor(READ_CONTRACT_MAJORS, contract.contract);
 
 /** The extension points a contract may provide a skill for, each with the host key that names its skill. */
 export type Point = "planner" | "writer" | "prReview";

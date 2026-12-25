@@ -1,4 +1,4 @@
-import type { ServiceCall } from "../../src/plugins/manifest.ts";
+import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 import type { TokenSource } from "./settings.types.ts";
 
 /** The seams a call goes through: the token, the `fetch` that sends it, and the board's outside client that times, retries and counts it. */

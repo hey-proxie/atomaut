@@ -1,4 +1,4 @@
-import type { CloneAnswer } from "../../project/clone-of-key.ts";
+import type { CloneAnswer } from "../../project/clone-of-key.types.ts";
 import type { LabelEvent } from "../../claims/claim-provenance.types.ts";
 
 /**

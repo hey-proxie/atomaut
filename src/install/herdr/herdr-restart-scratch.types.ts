@@ -2,7 +2,7 @@
  * Types of `herdr-restart-scratch.ts` and its consumers: the seams the restart check takes, and the scratch herdr it runs.
  * @module
  */
-import type { Exposure } from "../../plugins/contracts/exposure.ts";
+import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import type { ExecAsync } from "../../ticket-mode/pool/pool-herdr.ts";
 
 /** What a caller hands the check. A test replaces the programs (`systemd-run`, `systemctl`, `herdr`, `tailscale`), the environment, the waits and the read of `/proc`; aborting `stopped` ends the check. */

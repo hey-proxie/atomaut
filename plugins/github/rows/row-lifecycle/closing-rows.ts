@@ -2,13 +2,12 @@
  * Every operation here THROWS when `gh` refuses: what a caller does with a refusal stays in core.
  */
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { ClaimedRowsPage, PullHeadRead, WorkerStateRow } from "../../../../src/plugins/contracts/code-host-rows-closing.ts";
-import type { RowsRunners } from "../index.types.ts";
+import type { RowsRunners, LabelName, RepositoryRowArguments, RowsHelpersOf, RunCarrying } from "../index.types.ts";
 import { closedRowPageOf } from "./closed-row-page.ts";
 import { buildRowOf, mergedPullClosingOf, closingRowsOfMergedPull, declaredBuildRowOf, declaredRowOf, isPullRequestNumber } from "../pulls/closing-pull-reads.ts";
 import { withOwnRun } from "../with-own-run.ts";
-import type { LabelName, RepositoryRowArguments, RowsHelpersOf, RunCarrying } from "../index.types.ts";
 import type { AddBlockedByEdgeArguments, AddSubIssueToArguments, ClaimedRowsWithCommentsArguments, CloseCompletedRowArguments, ClosingRows, ConsumerFileTextOfArguments, FileRowInMilestoneArguments, IssueViewRead, RowComment, RowNumberStateAndLabelsOfResult, RowStateAndLabelsOfResult, RowWithCommentsRead } from "./closing-rows.types.ts";
+import type { ClaimedRowsPage, PullHeadRead, WorkerStateRow } from "../../../../src/plugins/contracts/code-host-rows-closing.types.ts";
 
 /**
  * `repo/issues/<n>` carries the row's id, which the sub-issue call names (the number is not what it takes).

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { Reviewer, ReviewerDialog } from "../../plugins/contracts/reviewer.ts";
+import type { Reviewer, ReviewerDialog } from "../../plugins/contracts/reviewer.types.ts";
 import { createFakeReviewer, reviewerOver } from "../../plugins/fakes/reviewer.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../board-view/run-reason.ts";

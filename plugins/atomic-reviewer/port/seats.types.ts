@@ -1,4 +1,4 @@
-import type { DeclaredRepository } from "../../../src/project/declared-clone.ts";
+import type { DeclaredRepository } from "../../../src/project/declared-clone.types.ts";
 import type { Clones } from "./port-context.types.ts";
 
 /** A pull request's address: its repository (`owner/name`) and its number. */

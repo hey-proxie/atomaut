@@ -1,7 +1,7 @@
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { RecentRunRead, RecentRunsKind, RedCheckRead, SharedFailureRowRead } from "../../../../src/plugins/contracts/code-host-rows-classes.ts";
 import { ensureLabel, fileLabelledRow } from "../gate/gate-row-writes.ts";
 import type { CheckRun, ChangedFileEntry, JobStep, ChangedFilesPageArguments, CheckUrlJob, ClosingPullReference, JobArguments, LabelNode, LabelledRowsReader, PullArguments, RecentRunsArguments, RedCheckOfArguments, RedCheckReadParts, SharedFailureRowFiling, SharedFailureRowsArguments } from "./class-ci-reads.types.ts";
+import type { RecentRunRead, RecentRunsKind, RedCheckRead, SharedFailureRowRead } from "../../../../src/plugins/contracts/code-host-rows-classes.types.ts";
 
 const RED_CONCLUSIONS = new Set(["failure", "timed_out"]);
 /** The roll-up job (`gate`) reports OTHER jobs' results, so it names no cause. */

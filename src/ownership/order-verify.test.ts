@@ -15,7 +15,7 @@ const LATER = AT + 60_000;
 const SESSION = "worker-5147";
 const KEY = `${SESSION}/pr-merge-conflict/pr-1/abcd1234`;
 const MOVED_KEY = `${SESSION}/pr-merge-conflict/pr-1/ef567890`;
-const voidedLine = (at: number, key: string, deliveredAt: number) => `${at}\tVOIDED\t${key}\t${deliveredAt}\n`;
+const VOIDED_LINE = `${LATER}\tVOIDED\t${KEY}\t${AT}\n`;
 
 test("an id the gate issued verifies, and names the session and the causeKey it was delivered under", () => {
   const raw = ledgerLine(AT, KEY, { recipient: SESSION });
@@ -36,7 +36,7 @@ test("a made-up id does not verify: wrong time, wrong session, or not an order i
 });
 
 test("a delivery that a restart VOIDED does not verify, and a marker line is never a delivery", () => {
-  const raw = ledgerLine(AT, KEY, { recipient: SESSION }) + voidedLine(LATER, KEY, AT);
+  const raw = ledgerLine(AT, KEY, { recipient: SESSION }) + VOIDED_LINE;
   assert.equal(verifyOrder(raw, wakeIdOf(SESSION, AT)).verified, false);
   assert.deepEqual(deliveriesIn(raw), []);
   assert.equal(deliveriesIn(ledgerLine(AT, KEY, { recipient: SESSION })).length, 1, "the control: the same line without the VOIDED one counts");
@@ -60,7 +60,7 @@ test("the control: one order to two different holders is two deliveries, not a r
 });
 
 test("a delivery voided by a restart does not count toward a repeat", () => {
-  const raw = ledgerLine(AT, KEY, { recipient: SESSION }) + voidedLine(LATER, KEY, AT) + ledgerLine(LATER + 60_000, KEY, { recipient: SESSION });
+  const raw = ledgerLine(AT, KEY, { recipient: SESSION }) + VOIDED_LINE + ledgerLine(LATER + 60_000, KEY, { recipient: SESSION });
   assert.deepEqual(repeatedOrdersIn(raw), []);
 });
 

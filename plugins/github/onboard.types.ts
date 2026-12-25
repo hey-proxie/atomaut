@@ -1,4 +1,5 @@
-import type { ExecOptions, OnboardStep, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { ExecOptions, OnboardStep } from "../../src/plugins/manifest.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { Account, StackExtension } from "./stack/stack-extension.types.ts";
 
 /** The App a profile names for the reviewer: its slug and the ids GitHub issued. Onboard hands it over as the `reviewerApp` flag. */

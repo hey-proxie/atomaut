@@ -2,17 +2,18 @@
 // no-token: declaredGhAccount -- the board is a stand-in and the store is a local server: nothing here reads GitHub
 /** HEY-289: `atomaut errors` and the MCP's `errors` list failed units and repeated errors through the board's route, which reads the store */
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { CODE_KIND, errorsText, readErrors } from "../ticket-mode/failure-alerts/errors.ts";
 import { errorsRoute } from "../ticket-mode/board-routes/errors-route.ts";
-import { journalReader, type OwnJournal } from "../monitoring/own-journal/reader.ts";
+import { journalReader } from "../monitoring/own-journal/reader.ts";
 import { BoardRefusal } from "./board-client.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import type { ClosableServer, ErrorSentence, ErrorsJson, JournalOptions, ListeningAddress } from "./errors.types.ts";
 import { errorsAnswer, failureText } from "./errors-command.ts";
 import { errorTools } from "./errors-tool.ts";
+import type { OwnJournal } from "../monitoring/own-journal/reader.types.ts";
+import assert from "node:assert/strict";
 
 const NOW = Date.parse("2026-12-23T03:00:00Z");
 const servers: ClosableServer[] = [];

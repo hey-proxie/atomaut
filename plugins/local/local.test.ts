@@ -1,18 +1,18 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the plugin serves nothing and asks nothing of the machine; its checks are handed a probe that answers from a list
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { runExposureConformance } from "../../src/plugins/conformance/exposure.ts";
 import { loadActive } from "../../src/plugins/active.ts";
 import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import { fakePluginRepairs } from "../../src/plugins/fakes/repairs.ts";
 import type { Runnable } from "../../src/install/doctor/doctor-repair.types.ts";
-import type { ProbeRequest } from "../../src/plugins/manifest.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
 import { localChecks } from "./checks.ts";
 import { createExposure, LOOPBACK_ONLY } from "./exposure.ts";
 import { create, doctorChecks, onboardSteps } from "./index.ts";
+import type { ProbeRequest } from "../../src/plugins/manifest.types.ts";
+import assert from "node:assert/strict";
 
 test("the local exposure passes the exposure contract suite as a loopback-only exposure, serving nothing, and every check runs", async () => {
   const { passed, skipped } = await runExposureConformance(createExposure(), { sandboxed: true });

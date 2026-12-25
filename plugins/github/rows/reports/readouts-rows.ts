@@ -1,8 +1,8 @@
-import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
 import type { RowsHelpersOf, RowsRunners } from "../index.types.ts";
 import { probeOf } from "../pool-probes/probe-reads.ts";
 import { readoutsReads } from "./readouts-reads.ts";
 import type { ProgramLimits, ReadoutsRows } from "./readouts-rows.types.ts";
+import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /**
  * The operations throw when `gh` refuses, and what a caller does with a refusal stays in core.

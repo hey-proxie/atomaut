@@ -8,14 +8,16 @@ import { writeJsonObject } from "../../../claims/claim-stall.ts";
 import { acceptanceGateOf, firstRefusalOf, treeWideGuardVerdict } from "../../pr-orders/pr-gate-readings.ts";
 import { allSlotsHeld } from "../../../suite-slots/suite-slot-hold.ts";
 import { treeWideGuardFilesIn, runTreeWideGuards, isOutsideGuardsOn, shadowGuardsVerdict, guardSweepJobOf, namedJobOf } from "../../../lib/tree-wide-guard-org-side.ts";
-import { outsideOwnedPathsOn, ownedPathsVerdict, ownedPathsJobOf, shadowOwnedPathsVerdict } from "../../../ownership/owned-path-signoff.ts";
+import { ownedPathsVerdict, ownedPathsJobOf, shadowOwnedPathsVerdict, isOutsideOwnedPathsOn } from "../../../ownership/owned-path-signoff.ts";
 import { readFileSync } from "node:fs";
 import { newestPerName } from "../../../ci/newest-check-run.ts";
 import { decisionSwitchesPath, readSwitches } from "../../../decisions/decision-provider.ts";
 import { HOME_SETTINGS } from "../../../project/project-config.ts";
 import { printDiagnostic, processState } from "../../../routes/triage-provider.ts";
-import { checkoutPullRequestMerge, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, installPullRequestCheckout, releasePullRequestCheckout, outsideAcceptanceOn, shadowAcceptanceVerdict, type OrgSideVerdict } from "../../../specs/acceptance-commands.ts";
-import { INSIDE, declaredIdentities, reviewTrustOf, type DeclaredIdentities } from "../../../review/review-trust.ts";
+import { checkoutPullRequestMerge, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, installPullRequestCheckout, releasePullRequestCheckout, outsideAcceptanceOn, shadowAcceptanceVerdict } from "../../../specs/acceptance-commands.ts";
+import type { OrgSideVerdict } from "../../../specs/acceptance-commands.ts";
+import { INSIDE, declaredIdentities, reviewTrustOf } from "../../../review/review-trust.ts";
+import type { DeclaredIdentities } from "../../../review/review-trust.ts";
 import { REVIEWER_STATE_DIR } from "../../vocabulary.ts";
 import { attempt } from "../../../lib/attempt.ts";
 
@@ -99,7 +101,7 @@ function familiesOf(env: Record<string, string | undefined>, outsideSwitches: ()
     acceptanceOn, guardsOn, switches,
     shadowGuards: !guardsOn && isOutsideGuardsOn(switches),
     shadowAcceptance: !acceptanceOn && outsideAcceptanceOn(switches),
-    shadowOwned: outsideOwnedPathsOn(switches),
+    shadowOwned: isOutsideOwnedPathsOn(switches),
   };
 }
 

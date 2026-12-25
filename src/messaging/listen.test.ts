@@ -9,7 +9,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { CHAIRMAN, checkMessage, core, createConverse, createFakeProvider, createIntentHandler, createInbound, env, github, mint, messageUpdate, notReached, pressUpdate, recordingQueue, REQUEST_MESSAGE, scratch, TICKET_ONLY_CHECKOUT, verifyApproval, clearKeyboardOf, createForwarder, EXIT, main, tellingWhenUndelivered, USAGE, verifyingReaders, requiredReaders, nextDirectory, directoryWithoutProject } from "./listen/listen-fixture.test.support.ts";
+import { CHAIRMAN, checkMessage, core, createConverse, createFakeProvider, createIntentHandler, createInbound, github, mint, messageUpdate, notReached, pressUpdate, recordingQueue, REQUEST_MESSAGE, scratch, TICKET_ONLY_CHECKOUT, verifyApproval, clearKeyboardOf, createForwarder, EXIT, main, tellingWhenUndelivered, USAGE, verifyingReaders, requiredReaders, nextDirectory, directoryWithoutProject, environment } from "./listen/listen-fixture.test.support.ts";
+import { environment as env } from "./listen/listen-fixture.test.support.ts";
 
 const SOURCE = readFileSync(fileURLToPath(new URL("./listen.ts", import.meta.url)), "utf8");
 const UNIT = readFileSync(fileURLToPath(new URL("../../host/chairman-listen.service.in", import.meta.url)), "utf8");
@@ -130,7 +131,7 @@ describe("the default onForward, through main() (done-when 1 and 2, running)", (
     const wire = telegram([messageUpdate(10, "to ceo"), pressUpdate(11)]);
     const lines: string[] = [];
     const converse = async (accepted: Record<string, unknown>) => { toConverse.push(String(accepted.text)); };
-    const code = await main({ root, home, env, github, converse, fetch: wire.fetch, signal: wire.signal, sleep: async () => {}, err: (line) => { lines.push(line); } });
+    const code = await main({ root, home, env: environment, github, converse, fetch: wire.fetch, signal: wire.signal, sleep: async () => {}, err: (line) => { lines.push(line); } });
     assert.equal(code, EXIT.ok, lines.join("\n"));
     assert.deepEqual(toConverse, ["to ceo"]);
     assert.equal(wire.said.length, 1, "the press was answered: the message was conversation, and converse is a recorder here that says nothing");
@@ -151,7 +152,7 @@ describe("the default onForward, through main() (done-when 1 and 2, running)", (
         controller.abort();
         return Response.json({ ok: true, result: [] });
       };
-      const code = await main({ argv, root, home, env, github, fetch, signal: controller.signal, sleep: async () => {}, out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });
+      const code = await main({ argv, root, home, env: environment, github, fetch, signal: controller.signal, sleep: async () => {}, out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });
       return { code, out, err: error, reached: requested.length };
     };
 
@@ -186,7 +187,7 @@ describe("the default onForward, through main() (done-when 1 and 2, running)", (
     const { home, root } = installation();
     const wire = telegram([messageUpdate(20, "first"), pressUpdate(21)]);
     const lines: string[] = [];
-    await main({ root, home, env, github, converse: throwingConverse, fetch: wire.fetch, signal: wire.signal, sleep: async () => {}, err: (line) => { lines.push(line); } });
+    await main({ root, home, env: environment, github, converse: throwingConverse, fetch: wire.fetch, signal: wire.signal, sleep: async () => {}, err: (line) => { lines.push(line); } });
     assert.equal(wire.said[0], notReached());
     assert.match(wire.said[1], /not a request I can resolve/, "the press after the refused message was still handled");
     assert.ok(lines.some((line) => /forward failed: the queue could not be reached/.test(line)), lines.join("\n"));

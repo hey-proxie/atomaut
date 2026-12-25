@@ -36,7 +36,7 @@ export const MORE_SECRET_LINES: readonly string[] = [
   ["redis://", ":Sup3rS3cretPass@localhost:6379"].join(""),
   ["aws_secret_access", "_key = ", LETTERS].join(""),
   ["SECRET", "_KEY=", LETTERS].join(""),
-  ['{\\"to', 'ken\\":\\"', LETTERS, '\\"}'].join(""),
+  [String.raw`{\"to`, String.raw`ken\":\"`, LETTERS, String.raw`\"}`].join(""),
   ["pass", "word=Ab!cd#ef$gh%ij"].join(""),
 ];
 

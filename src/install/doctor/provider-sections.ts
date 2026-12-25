@@ -1,24 +1,28 @@
 // @ts-check
-import { type ProviderBlock, providersOfText, PROVIDER_BLOCKS } from "../../ticket-mode/providers/providers.ts";
+import type { ProviderBlock } from "../../ticket-mode/providers/providers.ts";
+import { providersOfText, PROVIDER_BLOCKS } from "../../ticket-mode/providers/providers.ts";
 import type { TicketSettings } from "../../ticket-mode/settings/settings.ts";
 import { failed, ok } from "./rows/check-row.ts";
 import type { Check } from "./rows/check-row.types.ts";
 import { agentOrgRepair, guardedRepair } from "./doctor-repair.ts";
-import { type RepairSeams } from "./doctor-repair.types.ts";
-import type { PluginRepairs, HostPlaceReading, PluginDeps as PluginDependencies } from "../../plugins/manifest.ts";
-import { type ConcernEntry, type PluginEntry, type PluginHealth, sectionPlugins, sectionHeader } from "../../plugins/health.ts";
+import type { RepairSeams } from "./doctor-repair.types.ts";
+import type { PluginDeps as PluginDependencies } from "../../plugins/manifest.ts";
+import { sectionPlugins, sectionHeader } from "../../plugins/health.ts";
 import type { Concern } from "../../plugins/concerns.ts";
 import type { DoctorDeps as DoctorDependencies } from "./doctor-dependencies.types.ts";
 import type { BlockSummariser, ConcernSummary, PlaceAsk, PluginSectionsInput, ProviderRowInput, RowsSummary, SectionsAsk } from "./provider-sections.types.ts";
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { enableReviewerCommand } from "../../ticket-mode/reviewer-port/concern-states.ts";
-import { sourceWords, messagingPlaceWords, PROJECT_MESSAGING, type MessagingState } from "../../plugins/view.ts";
+import { sourceWords, messagingPlaceWords, PROJECT_MESSAGING } from "../../plugins/view.ts";
 import { messagingHelpers } from "../../messaging/providers/plugin-helpers.ts";
 import { corePolicy, reviewClaimIdentities } from "../../plugins/policy.ts";
 import { publishingHelpers } from "../../plugins/publishing-helpers.ts";
 import { coreRowsHelpers } from "../../plugins/active.ts";
 import { readPluginHealth, toolVersionOf } from "../../plugins/health-read.ts";
 import { hostText } from "./rows/host-file-rows.ts";
+import type { PluginRepairs, HostPlaceReading } from "../../plugins/manifest.types.ts";
+import type { ConcernEntry, PluginEntry, PluginHealth } from "../../plugins/health.types.ts";
+import type { MessagingState } from "../../plugins/view.types.ts";
 
 const PROVIDER_LABEL: Readonly<Record<ProviderBlock, string>> = {
   tracker: "tracker",

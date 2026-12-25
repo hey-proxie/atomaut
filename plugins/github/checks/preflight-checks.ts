@@ -18,7 +18,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { PluginCheck, PluginDeps as PluginDependencies, PluginRepairs, PluginSettings, Repair } from "../../../src/plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies } from "../../../src/plugins/manifest.ts";
 import type { Edit } from "../../../src/ticket-mode/settings-view/json-edit.ts";
 import type { OwnerInstallation, RepositoryInstallations } from "../app-token.types.ts";
 import { asyncGhRunner, GhFailure } from "../gh.ts";
@@ -26,6 +26,7 @@ import type { AsyncGh } from "../index.types.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
 import { appsOfSettings, identityOfRole, MINTER } from "../wrapper.ts";
 import type { AbsentRowContext, Access, AccessContext, App, Asking, Attempt, Board, BoardAnswer, BoardRepairContext, ListedProject, MinterQuestion, Numbered, OwnedRepos, Owner, Reach, RoleApp, TrackerEntry } from "./preflight-checks.types.ts";
+import type { Repair, PluginSettings, PluginRepairs, PluginCheck } from "../../../src/plugins/manifest.types.ts";
 
 /** Something only a person can do on GitHub, so the row names it and no repair runs it. Its message, which a repair that met it prints, is why and what they do. */
 class NeedsPerson extends Error {

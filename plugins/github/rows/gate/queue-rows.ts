@@ -1,9 +1,9 @@
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { ApiBudgetReading, CheckRunBrief, OpenPullRow, OriginPull, PullQueueNode } from "../../../../src/plugins/contracts/code-host-rows-queue.ts";
 import type { RowsHelpersOf, RowsRunners } from "../index.types.ts";
 import type { CheckoutWorkflowRunsArguments, CheckRunAnnotationsArguments, DispatchWorkflowArguments, NamedItem, QueueRows, RepositoryRunArguments, RepositoryShaRunArguments, TrunkRunsArguments, WorkflowAndCheckRows, WorkflowRunsOnMainArguments } from "./queue-rows.types.ts";
 import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";
 import { withOwnRun } from "../with-own-run.ts";
+import type { ApiBudgetReading, CheckRunBrief, OpenPullRow, OriginPull, PullQueueNode } from "../../../../src/plugins/contracts/code-host-rows-queue.types.ts";
 
 /**
  * The queue field REST cannot carry, for every open pull request in ONE call -- `mergeQueueEntry` is a GraphQL-only object (the armed-state read says the same about its per-PR query), and that query asks about one pull

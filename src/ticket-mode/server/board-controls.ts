@@ -8,7 +8,7 @@ import { mintTerminalCode } from "../remote-access/terminal-pair.ts";
 import { countFix, interventionsView, type InterventionsView } from "../queue/interventions.ts";
 import { queuePublish, setMax, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import type { Json } from "../board-routes/local-http.ts";
-import type { Exposure } from "../../plugins/contracts/exposure.ts";
+import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import type { Board } from "./board-types.ts";
 

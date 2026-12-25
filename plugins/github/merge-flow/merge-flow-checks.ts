@@ -1,4 +1,4 @@
-import type { PluginCheck, PluginDeps as PluginDependencies, PluginSettings } from "../../../src/plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { githubRepositoriesOfAsync } from "../checks/checks.ts";
 import { asyncGhRunner } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
@@ -6,6 +6,7 @@ import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH, readOrganisationFlowsAsync,
 import type { RepositoryFlow } from "./merge-flow.types.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
 import type { Readings, Shortfall } from "./merge-flow-checks.types.ts";
+import type { PluginSettings, PluginCheck } from "../../../src/plugins/manifest.types.ts";
 
 const NAME = "merge flow";
 

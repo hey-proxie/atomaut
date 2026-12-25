@@ -1,5 +1,6 @@
 // @ts-check
-import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH, type MergeFlow, type PullFeedback } from "../../plugins/contracts/code-host.ts";
+import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH, type PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import { escalationReason } from "../decisions/escalation.ts";
 import { pullLabel } from "./pull-label.ts";
 import { notMergingPulls, speaksOfMerge } from "./pull-readiness.ts";

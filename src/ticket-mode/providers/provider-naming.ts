@@ -3,7 +3,7 @@
  * a plugin it may not, or sets a setting its plugin does not declare.
  */
 import { CONCERN_OF_BLOCK, type ProviderBlock } from "../../plugins/concerns.ts";
-import type { Catalog } from "../../plugins/manifest.ts";
+import type { Catalog } from "../../plugins/manifest.types.ts";
 import { blockSettings, pluginNamed, pluginsOfConcern } from "../../plugins/registry.ts";
 import { enableRefusal, onlyOneSentence, quoted } from "../../plugins/rules.ts";
 import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";

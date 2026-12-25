@@ -1,5 +1,5 @@
 import type { Client, IssueJson, Repository } from "./index.types.ts";
-import type { TicketSource } from "../../src/plugins/contracts/tracker.ts";
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 import type { fakeGitHub } from "./fake-github.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
 import type { scopeOf } from "./source.ts";

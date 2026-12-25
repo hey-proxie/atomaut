@@ -15,7 +15,8 @@ import {
 import { WAIT_MARKER } from "../holds/wait-condition.ts";
 import { HOLD_HOLDERS_FILE, holdHolderOrdersNow } from "../work-gate/causes/pr-holds.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
-import { holdOverFake, type HoldPull } from "../plugins/fakes/pr-hold-cli.test.support.ts";
+import { holdOverFake } from "../plugins/fakes/pr-hold-cli.test.support.ts";
+import type { HoldPull } from "../plugins/fakes/pr-hold-cli.types.ts";
 
 const MINUTE = 60_000;
 const HELD_AT = Date.parse("2026-10-11T08:00:00Z");

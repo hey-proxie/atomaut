@@ -1,7 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr is a fake that lists a seat and shows a pane, the Codex config is a temporary CODEX_HOME, and nothing is spawned or sent anywhere
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
@@ -15,6 +14,7 @@ import { atomicReviewerPort } from "./port.ts";
 import { DIALOG_TEXT_CHARS, MAX_TRUST_ANSWERS, answerDialog, readPaneDialog } from "./reviewer-dialog.ts";
 import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { BlockedPortOptions } from "./reviewer-dialog.types.ts";
+import assert from "node:assert/strict";
 
 const PR_URL = `https://github.com/${REPO}/pull/7`;
 const REF = { pr: PR_URL, head: "h1" };

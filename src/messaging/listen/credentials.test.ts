@@ -3,6 +3,7 @@ import type { Answered } from "../answers.types.ts";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { CHAIRMAN, core, createConverse, createFakeProvider, messageUpdate, recordingQueue, createForwarder } from "./listen-fixture.test.support.ts";
+import type { NoticeMessage } from "./index.types.ts";
 
 const FAKE_VALUE = "zq-fake-value-0";
 const MIXED = "Aq9Zx7Lm2Kp4Vb8Nc3Jd5Hs6";
@@ -24,8 +25,8 @@ async function run(texts: string[]) {
   const queue = recordingQueue();
   const toAnswers: Record<string, unknown>[] = ([]);
   const provider = createFakeProvider();
-  texts.forEach((text, index) => provider.receive(messageUpdate(300 + index, text)));
-  const send = (message: { text: string; replyTo?: string; }) => provider.send(message);
+  for (const [index, text] of texts.entries()) provider.receive(messageUpdate(300 + index, text));
+  const send = (message: NoticeMessage) => provider.send(message);
   const conversation = createConverse({ chairman: CHAIRMAN, ledger, send, queue: queue.port, queuePath: "/nowhere/queue.jsonl", agents: () => [{ label: "liaison", status: "idle" }] });
   const answers = { answer: async (accepted: Record<string, unknown>): Promise<Answered> => { toAnswers.push(accepted); return { action: "not-an-answer" }; } };
   const offsets = { path: "/nowhere/offset", read: () => undefined, write: () => {} };

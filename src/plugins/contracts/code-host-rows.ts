@@ -1,28 +1,20 @@
 // @ts-check
-import type { AsyncRowsRun } from "./code-host-rows-facts.ts";
-import type { RowsPullwork } from "./code-host-rows-pullwork.ts";
-import type { RowsAudit } from "./code-host-rows-audit.ts";
-import type { RowsClosing } from "./code-host-rows-closing.ts";
-import type { RowsClasses } from "./code-host-rows-classes.ts";
-import type { RowsQueue } from "./code-host-rows-queue.ts";
-import type { RowsReadouts } from "./code-host-rows-readouts.ts";
-import type { RowsPlumbing } from "./code-host-rows-plumbing.ts";
-import type { RowsRun, RowsTracker, GithubAdapterOptions, GithubTicketAdapter, ApprovalFacts, ApprovalReview, KeyedComment, RestReview, DisarmSeat, CiJob, RedRun, CommentRead, OpenIncidentRead, ClosedIncidentRead, OpenPullHeads, OpenPullRead, QueueEntry, ReadGh, TestsFirstFacts, LabelledRead, ClaimedRow, SinceRead, Page, At } from "./code-host-rows/record-shapes.ts";
-import type { RowsMergeGuardReads } from "./code-host-rows/merge-guard-reads.ts";
-import type { RowsRowWrites } from "./code-host-rows/row-writes-and-pull-reads.ts";
-import type { RowsRowFacts } from "./code-host-rows/row-and-pull-facts.ts";
-import type { RowsRunnersAsync } from "./code-host-rows/runners-and-async-row-reads.ts";
-import type { RowsReleaseReads } from "./code-host-rows/release-and-window-reads.ts";
+import type { AsyncRowsRun } from "./code-host-rows-facts.types.ts";
+import type { RowsPullwork } from "./code-host-rows-pullwork.types.ts";
+import type { RowsAudit } from "./code-host-rows-audit.types.ts";
+import type { RowsClosing } from "./code-host-rows-closing.types.ts";
+import type { RowsClasses } from "./code-host-rows-classes.types.ts";
+import type { RowsQueue } from "./code-host-rows-queue.types.ts";
+import type { RowsReadouts } from "./code-host-rows-readouts.types.ts";
+import type { RowsPlumbing } from "./code-host-rows-plumbing.types.ts";
+import type { RowsRun, RowsTracker, GithubAdapterOptions, GithubTicketAdapter, ApprovalFacts, ApprovalReview, KeyedComment, RestReview, DisarmSeat, CiJob, RedRun, CommentRead, OpenIncidentRead, ClosedIncidentRead, OpenPullHeads, OpenPullRead, QueueEntry, ReadGh, TestsFirstFacts, LabelledRead, ClaimedRow, SinceRead, Page, At } from "./code-host-rows/record-shapes.types.ts";
+import type { RowsMergeGuardReads } from "./code-host-rows/merge-guard-reads.types.ts";
+import type { RowsRowWrites } from "./code-host-rows/row-writes-and-pull-reads.types.ts";
+import type { RowsRowFacts } from "./code-host-rows/row-and-pull-facts.types.ts";
+import type { RowsRunnersAsync } from "./code-host-rows/runners-and-async-row-reads.types.ts";
+import type { RowsReleaseReads } from "./code-host-rows/release-and-window-reads.types.ts";
+export type { RowsRun, RowsTracker, RowsHelpers, RowsReadHelpers, RowsProjectHelpers, GithubAdapterOptions, GithubTicketAdapter, ApprovalFacts, ApprovalReview, KeyedComment, RestReview, DisarmSeat, CiJob, RedRun, CommentRead, OpenIncidentRead, ClosedIncidentRead, OpenPullHead, OpenPullHeads, OpenPullRead, QueueEntry, ReadGh, TestsFirstFacts, LabelledRead, ClaimedRow, SinceRead, Page, At, ArmedNode, OpenPullNode, QueueEjection, HoldEvent, HoldEvents, ArmingPullRead, QueueSeat, SweepFacts, GuardCheckRun, ClosingIssue, RecentClosesPull, GuardPullRead, OutcomeRead, BranchPull, QueuePull, ArmMergeSeams, AimedRun, GateRunOptions, BatchCall, BatchAnswer, RequiredContexts, ActionsJob, ClosedLabelledRow } from "./code-host-rows/record-shapes.types.ts";
 
-export type {
-  RowsRun, RowsTracker, RowsHelpers, RowsReadHelpers, RowsProjectHelpers, GithubAdapterOptions, GithubTicketAdapter,
-  ApprovalFacts, ApprovalReview, KeyedComment, RestReview, DisarmSeat, CiJob, RedRun, CommentRead, OpenIncidentRead,
-  ClosedIncidentRead, OpenPullHead, OpenPullHeads, OpenPullRead, QueueEntry, ReadGh, TestsFirstFacts, LabelledRead,
-  ClaimedRow, SinceRead, Page, At, ArmedNode, OpenPullNode, QueueEjection, HoldEvent, HoldEvents, ArmingPullRead,
-  QueueSeat, SweepFacts, GuardCheckRun, ClosingIssue, RecentClosesPull, GuardPullRead, OutcomeRead, BranchPull,
-  QueuePull, ArmMergeSeams, AimedRun, GateRunOptions, BatchCall, BatchAnswer, RequiredContexts, ActionsJob,
-  ClosedLabelledRow
-} from "./code-host-rows/record-shapes.ts";
 
 /**
  * Row mode's GitHub operations (contract 1.7). Each is the function `src/ticket-port/<file>.ts` held, with its file named in its comment; `src/ticket-port/` keeps a delegating copy of each so a caller's import
@@ -30,6 +22,7 @@ export type {
  * A plugin serves one concern, so row mode is an optional group of the code host contract rather than a second plugin: a code host without it serves ticket mode only.
  * A read that failed throws, or answers `null` where its name says so, never an empty list, which would read as nothing being there.
  */
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- the needs-chairman-writers test (A11-499) exempts this file as the rows contract, and moving the interface would make its signatures count as writers
 export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, RowsClasses, RowsQueue, RowsReadouts, RowsPlumbing,
   RowsMergeGuardReads, RowsRowWrites, RowsRowFacts, RowsRunnersAsync, RowsReleaseReads {
   /**
@@ -138,8 +131,8 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
 
   briefChairmanOnPull(request: { repo: string; number: number; label: string; body: string; run: RowsRun }): void;
 
-  headOfChange(repo: string, number: string | number, run: RowsRun): string;
-  checkRunsOfHead(repo: string, head: string, run: RowsRun): { checks: CiJob[]; total: number };
+  headOfChange(repository: string, number: string | number, run: RowsRun): string;
+  checkRunsOfHead(repository: string, head: string, run: RowsRun): { checks: CiJob[]; total: number };
   /**
    * The runs of a workflow on the default branch for one event filter, as the host's answer carries them.
    * @param repo the repository, as `owner/name`
@@ -149,8 +142,8 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    * @param run the runner the read is made with
    */
   workflowRunsOf(repo: string, runs: { workflow: string; eventFilter: string }, run: RowsRun): any[];
-  jobsOfRun(repo: string, runId: string | number, run: RowsRun): CiJob[];
-  failedLogOfRun(repo: string, runId: string | number, run: RowsRun): string;
+  jobsOfRun(repository: string, runId: string | number, run: RowsRun): CiJob[];
+  failedLogOfRun(repository: string, runId: string | number, run: RowsRun): string;
   /**
    * `OPEN` or `CLOSED` (upper-cased), or `""` for an answer that carries no state.
    * @param repo the repository, as `owner/name`
@@ -167,7 +160,7 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    * @param run the runner the reads are made with
    */
   redRunOfHead(repo: string, head: { number: string | number; head8: string }, run: RowsRun): RedRun | null;
-  rerunFailedJobsOf(repo: string, runId: string | number, run: RowsRun): void;
+  rerunFailedJobsOf(repository: string, runId: string | number, run: RowsRun): void;
 
   closeRowWithComment(request: { row: number; repo: string; comment: string; run: RowsRun }): void;
 
@@ -178,7 +171,7 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    * @param request.since the time the comments must be made at or after
    * @param request.run the runner that returns the parsed answer
    */
-  commentsSince(request: { repo: string; since: number; run: (args: string[]) => unknown[] | null }): CommentRead[] | null;
+  commentsSince(request: { repo: string; since: number; run: (arguments_: string[]) => unknown[] | null }): CommentRead[] | null;
 
   /**
    * One GET of a REST `path`, with its headers and the status line, as the gate's conditional reads send it.
@@ -193,9 +186,9 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    */
   pullViewArgs(number: number, fields: string): string[];
 
-  pullTextOf(repo: string, number: number | string, run: RowsRun): string;
-  branchRefTextOf(repo: string, branch: string, run: RowsRun): string;
-  addedFilesTextOf(repo: string, number: number | string, run: RowsRun): string;
+  pullTextOf(repository: string, number: number | string, run: RowsRun): string;
+  branchRefTextOf(repository: string, branch: string, run: RowsRun): string;
+  addedFilesTextOf(repository: string, number: number | string, run: RowsRun): string;
   /**
    * The raw text of one file as a commit holds it.
    * @param repo the repository, as `owner/name`
@@ -205,13 +198,13 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    * @param run the runner the read is made with
    */
   fileAtTextOf(repo: string, file: { path: string; ref: string }, run: RowsRun): string;
-  defaultBranchFileTextOf(repo: string, path: string, run: RowsRun): string;
+  defaultBranchFileTextOf(repository: string, path: string, run: RowsRun): string;
 
   commentOnIssue(request: { repo: string; issue: number | string; body: string; run: RowsRun }): void;
 
-  openIncidentsOf(repo: string, run: RowsRun): OpenIncidentRead[] | null;
+  openIncidentsOf(repository: string, run: RowsRun): OpenIncidentRead[] | null;
 
-  readOpenPullHeads(repo: string, run: RowsRun, limit: number): OpenPullHeads;
+  readOpenPullHeads(repository: string, run: RowsRun, limit: number): OpenPullHeads;
 
   /**
    * The open pull requests of `repo` with their bodies, or `null` for "could not ask" (`plugins/github/pulls/open-pulls.ts`'s `openPullsOf`).
@@ -220,7 +213,7 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    */
   openPullBodiesOf(repo: string, run: RowsRun): OpenPullRead[] | null;
 
-  outsideArmListArgs(repo: string, limit: number): string[];
+  outsideArmListArgs(repository: string, limit: number): string[];
   readyPullRequest(request: At<{ number: number; repo: string; undo?: boolean }>): void;
 
   ensureTriageLabel(request: { repo: string; label: string; description: string; run: RowsRun }): void;
@@ -234,8 +227,8 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
   mergeGroupRunCountOf(request: { repo: string; sha: string; run: RowsRun }): number;
   dequeuePullRequestOf(request: At<{ pullId: string }>): void;
 
-  jobLogOf(repo: string, jobId: number, run: RowsRun): string;
-  closedIncidentsOf(repo: string, run: RowsRun): ClosedIncidentRead[] | null;
+  jobLogOf(repository: string, jobId: number, run: RowsRun): string;
+  closedIncidentsOf(repository: string, run: RowsRun): ClosedIncidentRead[] | null;
   createIncident(tracker: string, incident: { title: string; body: string }, run: RowsRun): void;
   /**
    * Comments on an incident item, then closes it. Throws when a write is refused.
@@ -249,7 +242,7 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
 
   /** For a test: a fresh process, which asks again what a limit refused. */
   forgetRefusedReads(): void;
-  isRowsByLabelRead(args: readonly string[]): boolean;
+  isRowsByLabelRead(arguments_: readonly string[]): boolean;
   /**
    * Any GraphQL list read of the tick, under the one refusal memory: a refusal for a limit stops the rest of the tick's asking and names the resource.
    * @param request the read to make
@@ -279,7 +272,7 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
    * @param after the cursor the page begins after, or `null` for the first page
    */
   sincePageArguments(ask: SinceRead, after: string | null): string[];
-  isSinceRead(args: readonly string[]): boolean;
+  isSinceRead(arguments_: readonly string[]): boolean;
   /**
    * One page, parsed. A payload that is not a connection THROWS: "could not read" is never an empty page.
    * @param raw the answer of the page, as text

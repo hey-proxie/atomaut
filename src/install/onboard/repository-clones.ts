@@ -2,7 +2,6 @@
  * The clone map onboard writes: the profile's repositories, the `--repo` flags, and the picks and the names a person gives at a terminal.
  */
 import { basename, isAbsolute, resolve } from "node:path";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Profile, ProfileRepository } from "./onboard-profile.types.ts";
 import type { ClonesInput, CloneOrganisationInput, PromptAction } from "./repository-clones.types.ts";
 import { isOrganisationCloneWanted, pickRepositories } from "./onboard-repos.ts";
@@ -14,6 +13,7 @@ import { isObject, ticketsOf } from "./host-file.ts";
 import { firstLine } from "./program-lines.ts";
 import { OnboardRefusal } from "./run-inputs.ts";
 import type { Session } from "./run-inputs.types.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 
 /**
  * The clone map: the profile's repositories, then the `--repo` flags, which override them by name. A checkout a profile names that is missing is cloned.

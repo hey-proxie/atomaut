@@ -1,5 +1,5 @@
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { AuditUnreadable, ClosingReference, ListedIssueField, ListedPullField } from "../../../../src/plugins/contracts/code-host-rows-audit.ts";
+import type { AuditUnreadable, ClosingReference, ListedIssueField, ListedPullField } from "../../../../src/plugins/contracts/code-host-rows-audit.types.ts";
 
 /** The open issue numbers GitHub reports for a repository, as the search lists them. */
 export type ReportedOpenIssues = { numbers: number[] };

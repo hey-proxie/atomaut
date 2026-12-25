@@ -1,5 +1,9 @@
 // @ts-check
-import type { ExecResult, MessagingHelpers, PluginDeps, PublishingHelpers, ReviewerHelpers } from "../manifest.ts";
+import type { ReviewerHelpers } from "../manifest.types.ts";
+import type { PublishingHelpers } from "../manifest.types.ts";
+import type { PluginDeps as PluginDependencies } from "../manifest.types.ts";
+import type { MessagingHelpers } from "../manifest.types.ts";
+import type { ExecResult } from "../manifest.types.ts";
 import { corePolicy } from "../policy.ts";
 import { coreRowsHelpers } from "../code-host-slot.ts";
 import "../rows.ts";
@@ -40,7 +44,7 @@ const noPublishing = (): PublishingHelpers => ({
   briefText: notInjected("publishing", "briefText", "publishingHelpers()"), result: notInjected("publishing", "result", "publishingHelpers()"),
 });
 
-const unansweredSeams = (): Pick<PluginDeps, "fetch" | "exec" | "execAsync" | "readFile" | "mode" | "probe" | "place"> => ({
+const unansweredSeams = (): Pick<PluginDependencies, "fetch" | "exec" | "execAsync" | "readFile" | "mode" | "probe" | "place"> => ({
   fetch: () => Promise.reject(new Error("fetch is not injected")),
   exec: () => NO_PROGRAM,
   execAsync: () => Promise.resolve(NO_PROGRAM),
@@ -56,7 +60,7 @@ const unansweredSeams = (): Pick<PluginDeps, "fetch" | "exec" | "execAsync" | "r
  *
  * @param over the seams a test replaces, each by its name
  */
-export function fakePluginDeps(over: Partial<PluginDeps> = {}): PluginDeps {
+export function fakePluginDeps(over: Partial<PluginDependencies> = {}): PluginDependencies {
   return {
     env: {}, stateDir: "/state", log: () => undefined, pick: "assigned", clones: {}, policy: corePolicy(),
     ...unansweredSeams(),

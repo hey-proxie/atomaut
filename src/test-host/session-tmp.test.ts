@@ -13,7 +13,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakePublisher } from "../plugins/fakes/publisher.ts";
 import { reviewingHelpers } from "../plugins/reviewing-helpers.ts";
 import { INSIDE, OUTSIDE } from "../review/review-trust.ts";
-import type { ReviewClaimEntry } from "../plugins/contracts/code-host.ts";
+import type { ReviewClaimEntry } from "../plugins/contracts/code-host.types.ts";
 import type { ReviewerOpensCase, SpawnRecord } from "./session-tmp.types.ts";
 import { BASE_ENV } from "./private-tmp.ts";
 import { spawnReviewerAsync } from "../ticket-mode/reviewer-gate/reviewer-start-async.ts";

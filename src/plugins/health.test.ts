@@ -1,14 +1,18 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure: a host object, the real catalog and the loader's result as data
 import { test } from "node:test";
+import type { EnabledBlock } from "./health.types.ts";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
-import { fillCommand, type PluginHealth, pluginHealth, sectionHeader, sectionPlugins } from "./health.ts";
-import type { LoadResult } from "./loader.ts";
-import type { CatalogPlugin, PluginCheck } from "./manifest.ts";
+import { fillCommand, pluginHealth, sectionHeader, sectionPlugins } from "./health.ts";
+import type { PluginHealth } from "./health.types.ts";
+import type { LoadResult } from "./loader.types.ts";
+import type { PluginCheck } from "./manifest.types.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
 import { buildCatalog, defaultCatalog } from "./registry.ts";
-import { HOST_MESSAGING, type MessagingState } from "./view.ts";
+import { HOST_MESSAGING } from "./view.ts";
+import type { MessagingState } from "./view.types.ts";
 
 const NO_LOAD: Pick<LoadResult, "loaded" | "unbuilt" | "refusals"> = { loaded: [], unbuilt: [], refusals: [] };
 const NO_MESSAGING: MessagingState = { provider: null, why: "project.json has no messaging key, so messaging is off" };
@@ -17,6 +21,13 @@ const VERSION = "v9.9.9";
 /** What a fresh machine's onboard writes: explicit tracker and code host blocks. */
 const FRESH = { tickets: { providers: { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true } } } };
 
+const offeredWith = (block: EnabledBlock) => {
+  const publish = { provider: "slack", run: "post {prs} into {dir}", ...block };
+  return pluginOf(healthOf({ tickets: { providers: { ...FRESH.tickets.providers, publish } } }), "slack").controls.offered;
+};
+
+const field = (host: unknown, platform: string, setting: string) => pluginOf(healthOf(host, { platform }), "linear").secrets.find((secret) => secret.setting === setting)?.field;
+
 function healthOf(host: unknown, over: Partial<Parameters<typeof pluginHealth>[0]> = {}): PluginHealth {
   const catalog = over.catalog ?? defaultCatalog();
   return pluginHealth({ catalog, providers: resolveProviders(host, catalog), messaging: NO_MESSAGING, load: NO_LOAD, checks: {}, version: VERSION, ...over });
@@ -24,6 +35,7 @@ function healthOf(host: unknown, over: Partial<Parameters<typeof pluginHealth>[0
 
 const concernOf = (health: PluginHealth, concern: string) => health.concerns.find((entry) => entry.concern === concern)!;
 const pluginOf = (health: PluginHealth, name: string) => health.concerns.flatMap((entry) => entry.plugins).find((entry) => entry.name === name)!;
+
 
 test("A11-163: the health lists every concern in the order tracker, code host, publisher, reviewer, exposure, messaging, and never a fake", () => {
   const health = healthOf(FRESH);
@@ -143,7 +155,7 @@ test("HEY-239: telegram offers Install with both files asked, with voice enabled
     const telegram = pluginOf(healthOf(FRESH, { platform, messaging }), "telegram");
     assert.deepEqual([telegram.controls.offered.includes("install"), telegram.controls.refused.install, telegram.installSettings], [true, undefined, asked], `${platform}, ${JSON.stringify(messaging)}`);
   };
-  for (const platform of ["linux", "darwin"]) states.forEach((messaging) => assertAsked(platform, messaging));
+  for (const platform of ["linux", "darwin"]) for (const messaging of states) assertAsked(platform, messaging);
   assert.deepEqual(pluginOf(healthOf(FRESH), "voice").installSettings, [], "a plugin that asks for nothing");
 });
 
@@ -171,16 +183,11 @@ test("HEY-308: slack run by the old tickets.publish key offers no Install, and s
 });
 
 test("HEY-308: an installed slack keeps its controls, enabled and disabled", () => {
-  const offeredWith = (block: { enabled: boolean }) => {
-    const publish = { provider: "slack", run: "post {prs} into {dir}", ...block };
-    return pluginOf(healthOf({ tickets: { providers: { ...FRESH.tickets.providers, publish } } }), "slack").controls.offered;
-  };
   assert.deepEqual(offeredWith({ enabled: true }), ["disable", "uninstall", "configure"]);
   assert.deepEqual(offeredWith({ enabled: false }), ["enable", "uninstall", "configure"]);
 });
 
 test("A11-445: a Keychain secret is a field only on a Mac, and a setting whose sibling holds the plugin's source is no field", () => {
-  const field = (host: unknown, platform: string, setting: string) => pluginOf(healthOf(host, { platform }), "linear").secrets.find((secret) => secret.setting === setting)?.field;
   assert.equal(field(FRESH, "linux", "key.keychain"), null, "Linux has no Keychain");
   assert.deepEqual(field(FRESH, "darwin", "key.keychain"), { place: "the Keychain service agent-org-linear", sets: "tickets.providers.tracker.key" });
   assert.deepEqual(field(FRESH, "linux", "key.path"), { place: "the file ~/.config/agent-org/linear.key", sets: "tickets.providers.tracker.key" });
@@ -251,7 +258,7 @@ test("A11-163: messaging is read from the project's key: a plugin it names is in
   const health = healthOf(FRESH, { messaging });
   const telegram = pluginOf(health, "telegram");
   assert.deepEqual([telegram.state, telegram.installed, concernOf(health, "messaging").enabled], ["enabled", true, "telegram"]);
-  assert.equal(telegram.secrets[0].command, "( umask 077; printf 'bot token: ' >&2; stty -echo; read -r SECRET; stty echo; printf '\\n' >&2; printf '%s' \"$SECRET\" > ~/.config/agent-org/bot.token )");
+  assert.equal(telegram.secrets[0].command, String.raw`( umask 077; printf 'bot token: ' >&2; stty -echo; read -r SECRET; stty echo; printf '\n' >&2; printf '%s' "$SECRET" > ~/.config/agent-org/bot.token )`);
   const off = pluginOf(healthOf(FRESH, { messaging: { ...messaging, enabled: false } }), "telegram");
   assert.deepEqual([off.state, off.controls.offered], ["disabled", ["enable", "uninstall", "configure"]]);
 });
@@ -278,13 +285,14 @@ test("A11-163: a value filled into a command is one word of it: a path with a sp
   assert.equal(fillCommand("cp key {value}", "~/keys/linear.key"), "cp key ~/keys/linear.key");
   assert.equal(fillCommand("cp key {value}", "/home/me/my keys/linear.key"), "cp key '/home/me/my keys/linear.key'");
   assert.equal(fillCommand("cp key {value}", "/k/$(touch pwned);x"), "cp key '/k/$(touch pwned);x'", "a metacharacter is text");
-  assert.equal(fillCommand("cp key {value}", "/k/it's"), "cp key '/k/it'\\''s'");
+  assert.equal(fillCommand("cp key {value}", "/k/it's"), String.raw`cp key '/k/it'\''s'`);
 });
 
 test("HEY-255: the install command adds --replace over another plugin, by a block or by its default, and only then", () => {
   const commandsOf = (health: PluginHealth, names: readonly string[]) => names.map((name) => pluginOf(health, name).installCommand);
   assert.deepEqual(commandsOf(healthOf(FRESH), ["atomic", "voice", "local", "tailscale"]), ["atomaut plugin install atomic", "atomaut plugin install voice", "atomaut plugin install local", "atomaut plugin install tailscale --replace"]);
-  assert.equal(pluginOf(healthOf(FRESH, { messaging: TICKET_ONLY_MESSAGING("voice") }), "telegram").installCommand, `atomaut plugin install telegram --replace --set 'tokenFile=~/.config/agent-org/telegram-token' --set 'chairmanFile=~/.config/agent-org/telegram-chairman.json'`);
+  const telegram = pluginOf(healthOf(FRESH, { messaging: TICKET_ONLY_MESSAGING("voice") }), "telegram");
+  assert.equal(telegram.installCommand, `atomaut plugin install telegram --replace --set 'tokenFile=~/.config/agent-org/telegram-token' --set 'chairmanFile=~/.config/agent-org/telegram-chairman.json'`);
 });
 
 test("HEY-255: a suggested value holding a single quote or a space reaches the command line as one word", () => {
@@ -292,7 +300,7 @@ test("HEY-255: a suggested value holding a single quote or a space reaches the c
   const suggested = "~/my keys/it's $(touch pwned)";
   const plugins = base.plugins.map((plugin) => (plugin.name === "telegram" ? { ...plugin, settings: { tokenFile: { ...plugin.settings.tokenFile, atInstall: suggested } } } : plugin));
   const { installCommand } = pluginOf(healthOf(FRESH, { catalog: { ...base, plugins } }), "telegram");
-  const words = spawnSync("sh", ["-c", `printf '%s\\0' ${installCommand}`], { encoding: "utf8" }).stdout.split("\0").slice(0, -1);
+  const words = spawnSync("sh", ["-c", String.raw`printf '%s\0' ${installCommand}`], { encoding: "utf8" }).stdout.split("\0").slice(0, -1);
   assert.deepEqual(words, ["atomaut", "plugin", "install", "telegram", "--set", `tokenFile=${suggested}`]);
 });
 
@@ -305,7 +313,7 @@ test("A11-163: every secret command the shipped plugins show parses in the shell
 /** `command` prompts without `read -p`, and each shell that is installed parses it. */
 function assertParsedByEveryShell(command: string): void {
   assert.doesNotMatch(command, /\bread\b[^;)]*\s-[a-z]*[ps]/, `a prompt is printed, not read with -p: ${command}`);
-  const text = command.replace(/\{value\|([^}]*)\}/g, "$1");
+  const text = command.replaceAll(/\{value\|([^}]*)\}/g, "$1");
   const probes = { sh: spawnSync("sh", ["-n", "-c", text], { encoding: "utf8" }), bash: spawnSync("bash", ["-n", "-c", text], { encoding: "utf8" }), zsh: spawnSync("zsh", ["-n", "-c", text], { encoding: "utf8" }) };
   for (const [shell, probe] of Object.entries(probes)) if (probe.error === undefined) assert.equal(probe.status, 0, `${shell} parses ${command}: ${probe.stderr}`);
 }

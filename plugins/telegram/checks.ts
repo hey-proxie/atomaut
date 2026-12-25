@@ -1,5 +1,6 @@
 // @ts-check
-import type { PluginCheck, PluginDeps as PluginDependencies, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginSettings, PluginCheck } from "../../src/plugins/manifest.types.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });

@@ -1,5 +1,5 @@
-import type { StartHow } from "../../../src/plugins/contracts/reviewer.ts";
-import type { ReviewerClaimAnswer } from "../../../src/plugins/manifest.ts";
+import type { StartHow } from "../../../src/plugins/contracts/reviewer.types.ts";
+import type { ReviewerClaimAnswer } from "../../../src/plugins/manifest.types.ts";
 
 /** What claiming a head came to: the reviewer may start (`tookOver` names an expired claim it took over, `unclaimed` that it starts WITHOUT a claim and why), or the refusal that starts none (`unclaimed` when the claim is why). */
 export type Claimed = Readonly<{ tookOver: string | null; unclaimed?: string }> | Readonly<{ refusal: string; unclaimed?: string }>;

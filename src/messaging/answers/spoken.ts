@@ -2,8 +2,10 @@
 const URLS = /https?:\/\/[^\s<>]*[^\s<>.,;:!?'")\]}]/gi;
 /** The stamp line(s) a written reply ends with (`reply.ts`), anchored at the end of the text. */
 const TRAILING_STAMP = /(?:(?:^|\n)[ \t]*as of \d{2}:\d{2}Z)+\s*$/;
+import type { MessageSender, PersonaOptions, ProviderCapabilities, TextMessage } from "./spoken.types.ts";
+
 /** A URL with what would be left standing without it: the spaces before it and the brackets around it. Nothing else in a text is touched. */
-const URLS_AND_HOLES = new RegExp(`[ \\t]*(?:\\(${URLS.source}\\)|\\[${URLS.source}\\]|<${URLS.source}>|${URLS.source})`, "gi");
+const URLS_AND_HOLES = new RegExp(String.raw`[ \t]*(?:\(${URLS.source}\)|\[${URLS.source}\]|<${URLS.source}>|${URLS.source})`, "gi");
 
 /**
  * What the liaison is told of a message that was spoken (HEY-73): its reply will be heard, so it answers for the ear. It belongs to the `spoken` capability (contract 1.2), not to one provider, and
@@ -25,24 +27,24 @@ const HOLDING_LINE = SPOKEN_PERSONA.length - 1;
 export const ACKNOWLEDGED_LINE = "- The person has already heard you acknowledge this message and say what you will do, so do not acknowledge it or announce the work again: no \"Good point\", no \"Looking at that now\". Send the answer, once, when you have it. Only if the work runs past a minute, send one short line in the background (run_in_background) on what you have found so far, and carry on.";
 
 /** The addendum for a spoken message: {@link SPOKEN_PERSONA}, with its holding-line rule replaced by {@link ACKNOWLEDGED_LINE} when the provider `acknowledges` each message itself. */
-export function spokenPersona({ acknowledges }: { acknowledges: boolean }): readonly string[] {
+export function spokenPersona({ acknowledges }: PersonaOptions): readonly string[] {
   return acknowledges ? SPOKEN_PERSONA.map((line, at) => (at === HOLDING_LINE ? ACKNOWLEDGED_LINE : line)) : SPOKEN_PERSONA;
 }
 
 /** `send` as a provider with these `capabilities` is to be handed it: a spoken one gets every text in its spoken form, any other gets it as written. */
-export function speaking<Message extends { text: string }, Sent>(capabilities: { spoken?: boolean }, send: (message: Message) => Sent): (message: Message) => Sent {
+export function speaking<Message extends TextMessage, Sent>(capabilities: ProviderCapabilities, send: MessageSender<Message, Sent>): MessageSender<Message, Sent> {
   return (message) => send(inFormFor(capabilities, message));
 }
 
 /** `message` as a provider with these `capabilities` takes it: in its spoken form for a spoken one, unchanged for any other. */
-export function inFormFor<Message extends { text: string }>(capabilities: { spoken?: boolean }, message: Message): Message {
+export function inFormFor<Message extends TextMessage>(capabilities: ProviderCapabilities, message: Message): Message {
   return capabilities.spoken === true ? { ...message, text: spokenForm(message.text) } : message;
 }
 
 /** `text` without its URLs and trailing stamp, and without the holes they leave. Empty when there was nothing else to say. */
 export function spokenForm(text: string): string {
   return text.replace(URLS_AND_HOLES, "").replace(TRAILING_STAMP, "")
-    .replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n")
+    .replaceAll(/[ \t]+/g, " ").replaceAll(/ *\n */g, "\n").replaceAll(/\n{3,}/g, "\n\n")
     .trim();
 }
 

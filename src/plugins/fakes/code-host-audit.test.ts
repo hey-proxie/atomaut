@@ -5,12 +5,15 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";
 import { fakeRow } from "./code-host-rows.ts";
 import { holdRepository } from "./code-host-health.ts";
+import type { ListingAskOptions, NumberedListing, UnreadListing } from "./code-host-audit.types.ts";
 
 const refused = (): string => {
   throw new Error("the fake acts on its own state: no run is made");
 };
 const HOME = "a11ign/a11ign";
 const OTHER = "a11ign/agent-org";
+
+const pull = (number: number, over: object) => ({ number, body: `Closes #${number}`, headRefName: `agent/${number}`, labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "2026-10-01T00:00:00Z", comments: [], ...over });
 
 function seeded() {
   const host = createFakeCodeHost();
@@ -20,7 +23,6 @@ function seeded() {
   world.rows.set(2, fakeRow(world, 2, { title: "closed row", state: "CLOSED", closedAt: "2026-10-02T00:00:00Z", labels: [] }));
   world.rows.set(3, fakeRow(world, 3, { title: "milestoned", labels: ["backlog"], milestone: { number: 1, title: "Out of release", description: "d", dueOn: null } }));
   world.misc.stateReasons.set(2, "NOT_PLANNED");
-  const pull = (number: number, over: object) => ({ number, body: `Closes #${number}`, headRefName: `agent/${number}`, labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "2026-10-01T00:00:00Z", comments: [], ...over });
   world.pulls.set(10, pull(10, { merged: true, mergedAt: "2026-10-03T00:00:00Z", closes: [{ number: 2, labels: [] }] }));
   world.pulls.set(11, pull(11, { closes: [{ number: 1, labels: [] }] }));
   world.pulls.set(12, pull(12, { closedAt: "2026-10-04T00:00:00Z", closes: [{ number: 2, labels: [] }, { number: 1, labels: [] }] }));
@@ -29,13 +31,13 @@ function seeded() {
 
 test("an issue listing is the world's rows in a state, cut at the limit, with only the fields asked for and the labels as names", () => {
   const { rows } = seeded();
-  const ask = (state: "open" | "closed" | "all", fields: Parameters<typeof rows.issueListingOf>[0]["fields"], { limit = 10, milestone }: { limit?: number; milestone?: string } = {}) =>
+  const ask = (state: "open" | "closed" | "all", fields: Parameters<typeof rows.issueListingOf>[0]["fields"], { limit = 10, milestone }: ListingAskOptions = {}) =>
     rows.issueListingOf({ repo: HOME, state, limit, fields, what: "x", run: refused, ...(milestone === undefined ? {} : { milestone }) });
   assert.deepEqual(ask("open", ["number", "title", "labels", "state"]), { rows: [
     { number: 1, title: "open row", labels: ["ready", "lane:any"], state: "OPEN" }, { number: 3, title: "milestoned", labels: ["backlog"], state: "OPEN" }] });
   assert.deepEqual(ask("closed", ["number", "closedAt", "stateReason"]), { rows: [{ number: 2, closedAt: "2026-10-02T00:00:00Z", stateReason: "NOT_PLANNED" }] });
-  assert.equal((ask("all", ["number"]) as { rows: unknown[] }).rows.length, 3);
-  assert.equal((ask("all", ["number"], { limit: 2 }) as { rows: unknown[] }).rows.length, 2, "the limit is the listing's: a full page is how the audit knows to ask for more");
+  assert.equal((ask("all", ["number"]) as UnreadListing).rows.length, 3);
+  assert.equal((ask("all", ["number"], { limit: 2 }) as UnreadListing).rows.length, 2, "the limit is the listing's: a full page is how the audit knows to ask for more");
   assert.deepEqual(ask("open", ["number"], { limit: 10, milestone: "Out of release" }), { rows: [{ number: 3 }] });
   assert.deepEqual(ask("open", ["number", "blockedBy"]), { rows: [{ number: 1, blockedBy: { totalCount: 1, nodes: [{ number: 2, state: "CLOSED" }] } }, { number: 3, blockedBy: { totalCount: 0, nodes: [] } }] });
 });
@@ -43,7 +45,7 @@ test("an issue listing is the world's rows in a state, cut at the limit, with on
 test("edges a row's listing could not read are absent, never an empty list", () => {
   const { world, rows } = seeded();
   world.rows.get(1)!.blockedByUnread = true;
-  const listed = rows.issueListingOf({ repo: HOME, state: "open", limit: 10, fields: ["number", "blockedBy"], what: "x", run: refused }) as { rows: { number: number; blockedBy?: unknown }[] };
+  const listed = rows.issueListingOf({ repo: HOME, state: "open", limit: 10, fields: ["number", "blockedBy"], what: "x", run: refused }) as NumberedListing;
   assert.equal("blockedBy" in listed.rows[0], false);
   assert.equal("blockedBy" in listed.rows[1], true);
 });
@@ -63,7 +65,7 @@ test("a second tracker is read when the world holds it and refused when it does 
   assert.deepEqual(rows.reportedOpenIssueNumbersOf({ repo: OTHER, run: refused }), { numbers: [9] });
   world.failures.set(`issueListingOf ${OTHER}`, new Error("HTTP 502"));
   assert.throws(other, /HTTP 502/);
-  assert.deepEqual((rows.issueListingOf({ repo: HOME, state: "open", limit: 10, fields: ["number"], what: "x", run: refused }) as { rows: unknown[] }).rows.length, 2, "the home repository is not refused with it");
+  assert.deepEqual((rows.issueListingOf({ repo: HOME, state: "open", limit: 10, fields: ["number"], what: "x", run: refused }) as UnreadListing).rows.length, 2, "the home repository is not refused with it");
   world.failures.clear();
   world.failures.set("reportedOpenIssueNumbersOf", new Error("HTTP 503"));
   assert.throws(() => rows.reportedOpenIssueNumbersOf({ repo: HOME, run: refused }), /HTTP 503/, "and a refusal named for no repository is every repository's");
@@ -97,7 +99,7 @@ test("a row's label history is the gate's: when a label was last put on it, and 
   assert.equal(rows.newestLabeledAtOf({ repo: HOME, number: 1, label: "in-progress", run: refused }), "2026-10-03T00:00:00Z");
   assert.equal(rows.newestLabeledAtOf({ repo: HOME, number: 1, label: "ready", run: refused }), null);
   assert.equal(rows.newestLabeledAtOf({ repo: HOME, number: 3, label: "ready", run: refused }), null, "a row with no history has no event");
-  assert.deepEqual(rows.stockTimelineEventsOf({ repo: HOME, number: 1, run: refused }).map((e) => [e.event, e.label?.name, e.created_at]), [
+  assert.deepEqual(rows.stockTimelineEventsOf({ repo: HOME, number: 1, run: refused }).map((event) => [event.event, event.label?.name, event.created_at]), [
     ["labeled", "in-progress", "2026-10-01T00:00:00Z"], ["unlabeled", "in-progress", "2026-10-02T00:00:00Z"], ["labeled", "in-progress", "2026-10-03T00:00:00Z"]]);
   world.gate.events.set(1, new Error("HTTP 502"));
   assert.throws(() => rows.stockTimelineEventsOf({ repo: HOME, number: 1, run: refused }), /HTTP 502/);

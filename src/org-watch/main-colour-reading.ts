@@ -3,21 +3,13 @@
  */
 import { rows } from "../plugins/rows.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
-
-type MainRun = { conclusion: string | null; created_at: string; databaseId?: number; id?: number; };
-
-export type MainColour = {
-    readable: boolean; red: boolean; since: string | null; hours: number | null;
-    atLeast: boolean; firstFailing: string | null; why: string | null;
-    windows: { since: string; until: string | null; hours: number; open: boolean; }[];
-    examined: number; pageBeginsMidRed: boolean; inFlight?: number;
-};
+import type { ConcludedRun, FailingAssertionArguments, MainColour, MainColourArguments, MainRun, MainRunsArguments, MainRunsRead, MainWindow, RedColourArguments, RunsStoppedArguments, SequenceAndInFlight, StreakArguments, WindowSequence } from "./main-colour-reading.types.ts";
 
 /**
  * The code host's own runner: `gh` as this process's account, its stderr let through and its answer trimmed, as `execFileSync` gave it.
- * @param args the arguments to `gh`
+ * @param arguments_ the arguments to `gh`
  */
-const defaultRun: RowsRun = (args) => rows().runnerWith({})(args).trim();
+const defaultRun: RowsRun = (arguments_) => rows().runnerWith({})(arguments_).trim();
 
 /**
  * A run is stamped `created_at` when it is registered, not when it queues, so a backed-up runner pool cannot inflate the lag: a lag above two hours means no run was created while main moved.
@@ -45,7 +37,7 @@ export const RUNS_PAGE_SIZE = 20;
  * @param given.now the instant ages are measured from
  * @param given.run the function that runs `gh`
  */
-export function mainColour({ repo, workflow = "trunk", now = new Date(), run = defaultRun }: { repo: string; workflow?: string; now?: Date; run?: typeof defaultRun; }): MainColour {
+export function mainColour({ repo, workflow = "trunk", now = new Date(), run = defaultRun }: MainColourArguments): MainColour {
   const read = readRunsOnMain({ repo, workflow, run });
   if ("why" in read) return unreadableColour(read.why);
   const sequence = redWindows(read.runs, now);
@@ -58,11 +50,11 @@ export function mainColour({ repo, workflow = "trunk", now = new Date(), run = d
   return redColour({ sequence, completed, inFlight, now, repo, run });
 }
 
-function readRunsOnMain({ repo, workflow, run }: { repo: string; workflow: string; run: typeof defaultRun; }): { runs: MainRun[]; } | { why: string; } {
+function readRunsOnMain({ repo, workflow, run }: MainRunsArguments): MainRunsRead {
   try {
     return { runs: rows().workflowRunsOnMain({ repo, workflow: `${workflow}.yml`, perPage: RUNS_PAGE_SIZE, run }) };
-  } catch (cause) {
-    return { why: `could not read ${workflow}'s runs: ${cause instanceof Error ? cause.message : String(cause)}` };
+  } catch (error) {
+    return { why: `could not read ${workflow}'s runs: ${Error.isError(error) ? error.message : String(error)}` };
   }
 }
 
@@ -72,7 +64,7 @@ function unreadableColour(why: string): MainColour {
 }
 
 function newestFirstOf(runs: MainRun[]): MainRun[] {
-  return [...runs].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  return runs.toSorted((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }
 
 function staleWhy(workflow: string): string {
@@ -85,12 +77,12 @@ function noneCompletedWhy(workflow: string, inFlight: number): string {
     + `says what main's colour is -- a run that has not finished is not a green one (#1263)`;
 }
 
-function greenColour({ sequence, inFlight }: { sequence: ReturnType<typeof redWindows>; inFlight: number; }): MainColour {
+function greenColour({ sequence, inFlight }: SequenceAndInFlight): MainColour {
   return { readable: true, red: false, since: null, hours: null, atLeast: false, firstFailing: null,
     why: null, inFlight, ...sequence };
 }
 
-function redColour({ sequence, completed, inFlight, now, repo, run }: { sequence: ReturnType<typeof redWindows>; completed: MainRun[]; inFlight: number; now: Date; repo: string; run: typeof defaultRun; }): MainColour {
+function redColour({ sequence, completed, inFlight, now, repo, run }: RedColourArguments): MainColour {
   return {
     ...sequence,
     readable: true,
@@ -101,7 +93,7 @@ function redColour({ sequence, completed, inFlight, now, repo, run }: { sequence
   };
 }
 
-function streakOf({ completed, now, repo, run }: { completed: MainRun[]; now: Date; repo: string; run: typeof defaultRun; }) {
+function streakOf({ completed, now, repo, run }: StreakArguments) {
   const { oldest, hours, atLeast } = redStreak(completed, now);
   const id = oldest.databaseId ?? oldest.id;
   return {
@@ -127,24 +119,21 @@ function streakOf({ completed, now, repo, run }: { completed: MainRun[]; now: Da
  * @param runs the runs on main, with their conclusions and creation times
  * @param now the instant an open window is measured to
  */
-export function redWindows(runs: { conclusion?: string | null; created_at: string; }[], now: Date): {
-    windows: { since: string; until: string | null; hours: number; open: boolean; }[];
-    examined: number; pageBeginsMidRed: boolean;
-} {
-  const settled = [...runs]
+export function redWindows(runs: ConcludedRun[], now: Date): WindowSequence {
+  const settled = runs
     .filter((r) => r.conclusion === "failure" || r.conclusion === "success")
-    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+    .toSorted((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   const windows = windowsOf(settled, now);
-  const pageBeginsMidRed = settled.length > 0 && settled[0].conclusion === "failure";
-  return { windows, examined: settled.length, pageBeginsMidRed };
+  const isPageBeginsMidRed = settled.length > 0 && settled[0].conclusion === "failure";
+  return { windows, examined: settled.length, pageBeginsMidRed: isPageBeginsMidRed };
 }
 
-function windowsOf(settled: Parameters<typeof redWindows>[0], now: Date) {
-  const windows = [];
+function windowsOf(settled: ConcludedRun[], now: Date): MainWindow[] {
+  const windows: MainWindow[] = [];
   let openedAt: string | null = null;
   for (const run of settled) {
-    if (run.conclusion === "failure" && openedAt === null) openedAt = run.created_at;
-    if (run.conclusion === "success" && openedAt !== null) {
+    if (openedAt === null && run.conclusion === "failure") openedAt = run.created_at;
+    else if (openedAt !== null && run.conclusion === "success") {
       windows.push(closedWindow(openedAt, run.created_at));
       openedAt = null;
     }
@@ -180,11 +169,10 @@ function hoursBetween(from: string, to: string): number {
  * @param given.repo the repository the run belongs to
  * @param given.run the function that runs `gh`
  */
-export function firstFailingAssertion(runId: number, { repo, run = defaultRun }: { repo: string; run?: typeof defaultRun; }): string | null {
+export function firstFailingAssertion(runId: number, { repo, run = defaultRun }: FailingAssertionArguments): string | null {
   try {
     return failedAssertionIn(rows().failedLogOfRun(repo, runId, run));
-  } catch (cause) {
-    void cause;
+  } catch {
     return null;
   }
 }
@@ -211,7 +199,7 @@ function failedAssertionIn(log: string): string | null {
  * @param given.lagHours how far the tip may lead the newest run before the list has stopped
  * @returns `null` when main's tip could not be read -- unknown is not "fine"
  */
-export function runsHaveStopped({ newestRunAt, mainTipAt, lagHours = STOPPED_AFTER_LAG_HOURS }: { newestRunAt: string; mainTipAt: string | null; lagHours?: number; }): boolean | null {
+export function runsHaveStopped({ newestRunAt, mainTipAt, lagHours = STOPPED_AFTER_LAG_HOURS }: RunsStoppedArguments): boolean | null {
   if (!mainTipAt) return null;
   const lag = (Date.parse(mainTipAt) - Date.parse(newestRunAt)) / 3_600_000;
   return Number.isFinite(lag) ? lag > lagHours : null;
@@ -222,12 +210,12 @@ export function runsHaveStopped({ newestRunAt, mainTipAt, lagHours = STOPPED_AFT
  *
  * A failed read must not be reported as "not stale": the caller treats `null` as unknown rather than as
  * a pass, because an unreadable main and a green main must never return the same thing.
- * @param repo the repository whose tip is read
+ * @param repository the repository whose tip is read
  * @param run the function that runs `gh`
  */
-function mainTipCommittedAt(repo: string, run: typeof defaultRun): string | null {
+function mainTipCommittedAt(repository: string, run: typeof defaultRun): string | null {
   try {
-    return rows().mainTipDateOf({ repo, run });
+    return rows().mainTipDateOf({ repo: repository, run });
   } catch {
     return null;
   }
@@ -246,7 +234,7 @@ function mainTipCommittedAt(repo: string, run: typeof defaultRun): string | null
  * answers it.
  * @param runs the runs on main, newest first
  */
-function splitByCompletion(runs: { conclusion: string | null; created_at: string; databaseId?: number; id?: number; }[]) {
+function splitByCompletion(runs: MainRun[]) {
   const completed = runs.filter((r) => r.conclusion !== null && r.conclusion !== undefined);
   return { completed, inFlight: runs.length - completed.length };
 }
@@ -262,10 +250,10 @@ function splitByCompletion(runs: { conclusion: string | null; created_at: string
  * @param completed the completed runs on main, newest first
  * @param now the instant the streak is measured to
  */
-function redStreak(completed: { conclusion: string | null; created_at: string; databaseId?: number; id?: number; }[], now: Date) {
+function redStreak(completed: MainRun[], now: Date) {
   const lastSuccess = completed.findIndex((r) => r.conclusion === "success");
-  const atLeast = lastSuccess === -1;
-  const streak = atLeast ? completed : completed.slice(0, lastSuccess);
-  const oldest = streak[streak.length - 1];
-  return { oldest, atLeast, hours: (now.getTime() - Date.parse(oldest.created_at)) / 3_600_000 };
+  const isAtLeast = lastSuccess === -1;
+  const streak = isAtLeast ? completed : completed.slice(0, lastSuccess);
+  const [oldest] = streak.slice(-1);
+  return { oldest, atLeast: isAtLeast, hours: (now.getTime() - Date.parse(oldest.created_at)) / 3_600_000 };
 }

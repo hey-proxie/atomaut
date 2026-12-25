@@ -4,8 +4,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Repair } from "../plugins/manifest.ts";
 import type { Asker, AskerAnswer, AskOnceAnswer, AskOnceOptions, BooleanSetting, CauseFields, CodexDriftOptions, ConfigReader, DaemonFacts, DaemonVersionsOfOptions, DeclaredFeatures, DeclaredReading, DifferingDefault, DisagreementOptions, DisagreementOwedOptions, DisagreementPartsOptions, DriftFindingsOptions, Finding, FeatureDefaultsOfBuildsOptions, FeatureDefaultsPair, NoteDifferingOptions, NotRunning, NotRunningOptions, ParsedVersionReport, ProgramReader, RemedyOptions, RunningReading, RunningVersionsOptions } from "./codex-drift.types.ts";
+import type { Repair } from "../plugins/manifest.types.ts";
 
 /** The finding's problem when the client and the daemon are two builds that disagree on a version or a default no config declares. */
 export const CLIENT_DAEMON_DISAGREE = "CODEX CLIENT AND DAEMON DISAGREE";

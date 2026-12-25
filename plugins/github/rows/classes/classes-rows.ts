@@ -1,4 +1,3 @@
-import type { AnsweringRun, RunnerRequest } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
 import type { RowsHelpersOf, RowsRunners } from "../index.types.ts";
 import type { ClassesRows } from "./classes-rows.types.ts";
 import { changedFilesPageOf, fileSharedFailureRow, jobFailedStepOf, jobLogTextOf, jobOfCheckUrl, openPullBehindBy, pullMergedAtOf, recentRunsOf, redCheckOf, sharedFailureRowsOf, updatePullBranch } from "./class-ci-reads.ts";
@@ -6,6 +5,7 @@ import { closedClassRowsOf, closedRowsTitledOf, labelledRowsOf, mainCommitLogins
 import { commentBodyOf, commentOnCheckoutRowByInput, postMarkedIssueComment } from "./class-comment-ops.ts";
 import { readRowsByLabel } from "../row-lifecycle/rows-by-label.ts";
 import { readMergedPullRequests } from "../row-lifecycle/rows-since.ts";
+import type { AnsweringRun, RunnerRequest } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /**
  * The operations of this section, which throw when `gh` refuses: what a caller does with a refusal stays in core.

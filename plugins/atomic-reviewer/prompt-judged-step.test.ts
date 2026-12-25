@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ReviewStep } from "../../src/plugins/contracts/reviewer.ts";
+import type { ReviewStep } from "../../src/plugins/contracts/reviewer.types.ts";
 import { NO_SECTION_LINE, PART_NO_SECTION_LINE, rereviewWords, reviewWords } from "./prompt.ts";
 
 const GATE = "The gate's words.";

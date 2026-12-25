@@ -6,13 +6,13 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFil
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Exposure } from "./plugins/contracts/exposure.ts";
 import type { Call, ChangeFunnelDependencies, ChangeTunnelDependencies, Declared, DeliverRecentInput, Delivery, Fetch, FailureOfInput, FailureOptions, FunnelFacts, HostDeclaration, Mount, NowClock, OutLine, AppJwtInput, RecentDeliveriesOptions, ReadHost, Reply, RegisterWebhookInput, RequestSpec, RequestTarget, Runtime, SchedulerIdentity, SecretFileOptions, SendRequestInput, TunnelDependencies, WaitDependencies, WebhookConfigReply, WebhookReply } from "./event-tunnel.types.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { hostFilePath, instanceHostFilePath } from "./install/paths.ts";
 import { REFUSED_EXIT } from "./install/refused-exit.ts";
 import { PluginActivationRefusal } from "./plugins/code-host-slot.ts";
 import { TicketSettingsRefusal } from "./ticket-mode/settings/settings-refusal.ts";
+import type { Exposure } from "./plugins/contracts/exposure.types.ts";
 
 /** The errors known by name that say a setting is wrong: this file's own, and the host declaration reader's, whose module is imported only once a command runs. */
 const SETTING_REFUSALS: ReadonlySet<string> = new Set(["EventTunnelRefusal", "HostConfigRefusal"]);

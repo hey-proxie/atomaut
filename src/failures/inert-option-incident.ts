@@ -3,7 +3,7 @@
  * It never re-parses the acceptance text or reads prose: it reads the grammar through the consumer-declaration parser. It is pure: the consumer's
  * file is read only through the injected reader. A file or key that could not be read is UNKNOWN: never an incident, never a pass.
  */
-import { parseConsumerDeclarations, valueAtKey, valueMatches } from "../project/consumer-declaration.ts";
+import { parseConsumerDeclarations, valueAtKey, doesValueMatch } from "../project/consumer-declaration.ts";
 import type { FailureEvent } from "./failure-ledger.types.ts";
 import type { ConsumerFileReader, ConsumerJsonReader, FoundValue, InertOptionDependencies, InertOptionIncident, InertOptionReading, InertOptionSummary, NoteIncidentPr, NoteMergedPr, NoteWantedPr } from "./inert-option-incident.types.ts";
 
@@ -81,7 +81,7 @@ function noteWanted({ wanted, where, pr, already, mergedAt, now, fileJson, resul
 
 function noteIncident({ ref, wanted, pr, mergedAt, now, json, result }: NoteIncidentPr): void {
   const got = valueAtKey(json, wanted.key);
-  if (got.found && valueMatches(got.value, wanted.value)) return;
+  if (got.found && doesValueMatch(got.value, wanted.value)) return;
   result.incidents.push({
     ref, pr: { repo: pr.repo, number: pr.number }, consumer: wanted.repo, path: wanted.path, key: wanted.key, wanted: wanted.value,
     found: got.found ? { state: "holds", value: got.value } : { state: "absent" },

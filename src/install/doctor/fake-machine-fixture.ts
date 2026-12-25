@@ -5,7 +5,6 @@
  */
 
 import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
-import type { ReviewerHelpers } from "../../plugins/manifest.ts";
 import type { DoctorDeps } from "./doctor-dependencies.types.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
@@ -16,12 +15,13 @@ import type { ChromiumReport } from "../programs/chromium.types.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.ts";
 import type { Check } from "./rows/check-row.types.ts";
-import assert from "node:assert/strict";
 import { report } from "./report.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";
 import type { ShellReading } from "../shell-command/shell-command.types.ts";
 import type { RepairSeams } from "./doctor-repair.types.ts";
 import type { Answer, ExecOptions, FailedPluginInstall, GraphqlBody, MergeFlow, PluginsAsOptions, RecordedSeams, RepositoryStacks, RowExpectation } from "./fake-machine-fixture.types.ts";
+import type { ReviewerHelpers } from "../../plugins/manifest.types.ts";
+import assert from "node:assert/strict";
 
 export const NOW = Date.parse("2026-10-18T10:00:00.000Z");
 /** Where a herdr server runs on a host that has moved it (A11-169): its own service. */

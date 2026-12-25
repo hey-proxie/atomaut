@@ -22,7 +22,8 @@ test("the provider the project's messaging key names is the state, with whether 
 
 test("no messaging key is off, a key that names no provider says so, and a file that cannot be read says why", async () => {
   assert.deepEqual(await messagingStateOf({}, projectWith("{}")), { provider: null, why: "project.json has no messaging key, so messaging is off" });
-  assert.deepEqual(await messagingStateOf({}, projectWith(JSON.stringify({ messaging: {} }))), { provider: null, why: "project.json's messaging key names no provider" });
+  const emptyMessaging = projectWith(JSON.stringify({ messaging: {} }));
+  assert.deepEqual(await messagingStateOf({}, emptyMessaging), { provider: null, why: "project.json's messaging key names no provider" });
   const unreadable = await messagingStateOf({}, join(tmpDir("messaging-state-"), "missing.json"));
   assert.equal(unreadable.provider, null);
   assert.match("why" in unreadable ? unreadable.why : "", /^project\.json could not be read: /);

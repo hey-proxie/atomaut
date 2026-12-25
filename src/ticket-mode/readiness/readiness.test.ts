@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { ExecResult } from "../../plugins/manifest.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { createReadiness, LOW_READINESS, type ReadinessAnswer, READINESS_BOUNDS, readinessPath, readinessPrompt, readinessRoute, recordFault, scoreOf } from "./readiness.ts";
 import { headlessArgs } from "./headless-claude.ts";
 import type { Ticket } from "../ticket-source/source.ts";

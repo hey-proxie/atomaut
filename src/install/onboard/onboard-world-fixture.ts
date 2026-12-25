@@ -3,15 +3,15 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { type OnboardDependencies, type OnboardOptions } from "../onboard.ts";
-import { type ExecOptions } from "../../plugins/manifest.ts";
-import { type RunResult } from "../service.ts";
-import { type ProgramRunner, type Program } from "../gh-account.types.ts";
+import type { OnboardDependencies, OnboardOptions } from "../onboard.ts";
+import type { RunResult } from "../service.ts";
+import type { ProgramRunner, Program } from "../gh-account.types.ts";
 import type { ProfileRepository } from "./onboard-profile.types.ts";
 import type { CallRecord, Fake, HomeOf, Marketplace, ProgramCall, RunOverride, RunProgram, Seen } from "./onboard-world-fixture.types.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { Prompts } from "../prompts.types.ts";
+import type { ExecOptions } from "../../plugins/manifest.types.ts";
 
 export const STACK_LISTED = "gh stack  github/gh-stack  v0.2.1\n";
 /** The GitHub CLI as the tests see it by default: the stack extension is listed, and nothing else is asked. */

@@ -17,7 +17,6 @@ import type { ApplyLabelOptions, AskForRowsOptions, ClassifiedIncident, Classify
 import { homeHostConfig, stateEntryPath } from "../host/host-config.ts";
 import { processState } from "../routes/triage-provider.ts";
 import { HOME_SETTINGS, homeProjectDeclaration } from "../project/project-config.ts";
-import type { ClosedClassRowRead } from "../plugins/contracts/code-host-rows-classes.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
 import { attempt } from "../lib/attempt.ts";
@@ -26,6 +25,7 @@ import type { FailureClass } from "../class-repeat/failure-class-index.types.ts"
 import { CLASS_REPEAT_WINDOW_MS, CLASS_LABEL_DESCRIPTION, fileClassRepeats, firstLine, isClassRowTitle, readRemembered, writeRemembered } from "../class-repeat/class-row-filing.ts";
 import type { ClassRow, LedgerRepeat, ClassRepeatFact } from "../class-repeat/class-row-filing.types.ts";
 import type { HostConfig } from "../host/host-config.types.ts";
+import type { ClosedClassRowRead } from "../plugins/contracts/code-host-rows-classes.types.ts";
 export { CLASS_LABEL_PREFIX, FAILURE_CLASSES_PATH, parseFailureClasses } from "../class-repeat/failure-class-index.ts";
 export type { FailureClass } from "../class-repeat/failure-class-index.types.ts";
 export { CLASS_REPEAT_WINDOW_MS, CLASS_ROW_MILESTONE, classRowArgv, classRowBody, fileClassRepeats, groupByClass, guardChangedCommand, newestOccurrence, occurrencesOf } from "../class-repeat/class-row-filing.ts";

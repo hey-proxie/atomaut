@@ -2,13 +2,13 @@
  * Every call is the person's own `gh` login, with no role environment, and every read goes through the plugin's one runner, so this file spawns nothing.
  * A read answers `null` for "could not ask", never for "there is none".
  */
-import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../../src/plugins/contracts/code-host.ts";
 import type { PluginDeps as PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { asyncGhRunner, GhFailure, ghRunner } from "../gh.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
 import { readOwnLogin } from "../pulls/pull-feedback.ts";
 import { repositoryCloneArguments } from "./repository-arguments.ts";
 import type { ListedRepository } from "./repositories.types.ts";
+import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /** The most repositories one `gh repo list` returns. A list AT this length may be cut short, so it is no reading (`null`), as `openPullUrlsOf`'s is not. */
 export const REPOSITORY_LIST_LIMIT = 1000;

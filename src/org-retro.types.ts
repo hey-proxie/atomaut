@@ -1,6 +1,6 @@
 import type { buildReport, retroClasses } from "./org-retro/journal-stats-and-verdicts.ts";
 import type { resumableDora } from "./org-retro/dora-reading-cache.ts";
-import type { RetroReads } from "./org-retro/retro-window-and-journal-patterns.ts";
+import type { RetroReads } from "./org-retro/retro-read-seams.types.ts";
 import type { untieredReadyRows } from "./untiered-ready-rows.ts";
 import type { readRetroClasses, recordReading } from "./org-retro.ts";
 

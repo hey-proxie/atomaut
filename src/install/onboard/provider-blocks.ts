@@ -2,7 +2,8 @@
  * The provider blocks onboard writes into the host file's tickets: each block is filled, never overwritten, from the profile's blocks and the defaults.
  */
 import type { BlockMap, BlocksInput, PlannedProvidersInput } from "./provider-blocks.types.ts";
-import { DEFAULT_PROVIDER, type Providers, resolveProviders } from "../../ticket-mode/providers/providers.ts";
+import { DEFAULT_PROVIDER, resolveProviders } from "../../ticket-mode/providers/providers.ts";
+import type { Providers } from "../../ticket-mode/providers/providers.ts";
 import { DEFAULT_TERMINAL_PORT, terminalAddress } from "../terminal.ts";
 import { isObject } from "./host-file.ts";
 import { OnboardRefusal } from "./run-inputs.ts";

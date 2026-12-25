@@ -5,6 +5,7 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import { notReached } from "../converse.ts";
 import { describeError } from "../ledger/ledger.ts";
+import type { NoticePorts, NoticeRetryOptions, NoticeSend, NoticeSendOutcome, RetryPasses, RetryPorts, StopRetries, Unsent } from "./notice-retries.types.ts";
 
 /** How often the listener looks for a notice it could not send (A11-502): about one poll, the "next tick" the chairman's message missed. */
 export const NOTICE_RETRY_EVERY_MS = 60_000;
@@ -17,27 +18,13 @@ export const NOTICE_MAX_AGE_MS = 24 * 60 * 60_000;
 
 const NOTICE_ORIGIN = "converse-notice";
 
-type NoticeLedger = { read: () => Record<string, any>[]; append: (entry: Record<string, unknown>) => unknown; };
-
-/** A refused message the chairman was not told about, and the tries made since: what `retryUndeliveredNotices` sends again. */
-type Unsent = { updateId: unknown; messageRef: string; tries: number; };
-
-export type NoticeSend = (message: { text: string; replyTo?: string; }) => Promise<{ messageRef: string; }>;
-
-type RetryPorts = {
-  ledger: NoticeLedger;
-  send: NoticeSend;
-  now: () => number;
-  log: (line: string) => void;
-};
-
 /**
  * Runs `retryUndeliveredNotices` now and every `NOTICE_RETRY_EVERY_MS` until `signal` aborts, one pass at a time. A pass that throws (the ledger could not be
  * read) is said on the journal and the next one runs. Returns the stop, which the listener awaits before it releases its lock: it clears the timer and
  * waits for a pass already under way, so no line is written after the lock is gone.
  * @param options the ports the passes run with, `signal` which ends them, and `every` the milliseconds between them
  */
-export function startNoticeRetries(options: RetryPorts & { signal: AbortSignal; every?: number; }): () => Promise<void> {
+export function startNoticeRetries(options: NoticeRetryOptions): StopRetries {
   const { signal, every = NOTICE_RETRY_EVERY_MS, ...port } = options;
   const passes = retryPasses(port, signal);
   const timer = setInterval(passes.tick, every);
@@ -49,7 +36,7 @@ export function startNoticeRetries(options: RetryPorts & { signal: AbortSignal; 
   };
 }
 
-function retryPasses(port: RetryPorts, signal: AbortSignal): { tick: () => void; idle: () => Promise<void>; } {
+function retryPasses(port: RetryPorts, signal: AbortSignal): RetryPasses {
   let inFlight: Promise<void> | null = null;
   const pass = async () => {
     try {
@@ -78,7 +65,7 @@ export async function retryUndeliveredNotices(ports: RetryPorts): Promise<void> 
 }
 
 /** One more try at the notice `unsent` names, written to the ledger of `ports`; the last failed try is said on their journal. */
-async function retryNotice(unsent: Unsent, ports: { ledger: NoticeLedger; send: NoticeSend; log: (line: string) => void; }): Promise<void> {
+async function retryNotice(unsent: Unsent, ports: NoticePorts): Promise<void> {
   const attemptNumber = unsent.tries + 1;
   const ack = await sendNotice(ports.send, unsent.messageRef);
   ports.ledger.append({
@@ -101,7 +88,7 @@ export function undeliveredNotices(lines: Record<string, any>[], nowMs: number):
   return lines
     .filter((line) => isUntoldRefusal(line, nowMs))
     .map((line) => ({ line, tries: notices.filter((notice) => notice.updateId === line.updateId) }))
-    .filter(({ tries }) => tries.length < NOTICE_MAX_TRIES && !tries.some((notice) => notice.ackRef !== null))
+    .filter(({ tries }) => tries.length < NOTICE_MAX_TRIES && tries.every((notice) => notice.ackRef === null))
     .map(({ line, tries }) => ({ updateId: line.updateId, messageRef: String(line.messageRef), tries: tries.length }));
 }
 
@@ -121,9 +108,10 @@ function isUntoldRefusal(line: Record<string, any>, nowMs: number): boolean {
  * @param send the port that sends the notice
  * @param replyTo the ref of the chairman's message the notice answers
  */
-export async function sendNotice(send: NoticeSend, replyTo: string): Promise<{ ref: string | null; error: unknown; }> {
+export async function sendNotice(send: NoticeSend, replyTo: string): Promise<NoticeSendOutcome> {
   try {
-    return { ref: (await send({ text: notReached(), replyTo })).messageRef, error: null };
+    const sent = await send({ text: notReached(), replyTo });
+    return { ref: sent.messageRef, error: null };
   } catch (error) {
     return { ref: null, error };
   }

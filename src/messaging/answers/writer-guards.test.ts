@@ -16,6 +16,7 @@ describe("the writer refuses what the inbound did not mint (done-when 5)", () =>
     const unbranded = [
       { kind: "button", data: buttonData("A"), messageId: 501, chatId: CHAIRMAN.chatId, callbackQueryId: "x" },
       { ...minted },
+      // eslint-disable-next-line unicorn/prefer-structured-clone -- the JSON round trip is the case under test: a copy that keeps what JSON drops would not be the same value
       JSON.parse(JSON.stringify(minted)),
       acceptedOf(foreign),
       null,
@@ -25,7 +26,8 @@ describe("the writer refuses what the inbound did not mint (done-when 5)", () =>
       assert.throws(() => rig.answers().answer(value), TypeError, JSON.stringify(value));
     }
     assert.deepEqual(rig.github.calls, []);
-    assert.equal((await rig.answers().answer(minted)).reason, "answered");
+    const answered = await rig.answers().answer(minted);
+    assert.equal(answered.reason, "answered");
   });
 
   test("a writer built without both of the chairman's ids is refused at construction", () => {

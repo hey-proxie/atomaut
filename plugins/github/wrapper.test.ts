@@ -2,12 +2,12 @@
 // no-token: none -- the wrapper is rendered and asked about, never run: the template is read from this folder, the minter is a recorded `exec`, and nothing reaches `gh` or the network
 import { test } from "node:test";
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
-import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
 import { appRolesOf, appsOfSettings, createWrapper, inputsOfSettings, wrapperIdentity, wrapperRoles } from "./wrapper.ts";
 import type { CalledCommand, Exec, ReadFile, RefusalExtras } from "./wrapper.types.ts";
+import assert from "node:assert/strict";
 
 const PLACE: WrapperInputs["place"] = { binDir: "/opt/host/bin", tool: "/opt/agent-org", checkout: "/opt/project", stateEntry: (name: string) => `/opt/state/${name}` };
 const app = (role: string) => ({ mode: "github-apps" as const, appId: `id-${role}`, keyPath: `/opt/keys/${role}.pem`, ...(role === "workers" ? { installationId: "777", slug: "acme-workers" } : {}) });

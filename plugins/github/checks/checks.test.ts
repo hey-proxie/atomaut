@@ -1,13 +1,13 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` and `git` are a fake `exec`: no GitHub CLI runs, and no extension or remote is asked of the machine
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";
 import type { Runnable } from "../../../src/install/doctor/doctor-repair.types.ts";
-import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
 import { stackChecks } from "./checks.ts";
 import type { AskedCommand, AskedWithEnvironment, Stacks } from "./checks.types.ts";
+import type { ExecResult, ExecOptions } from "../../../src/plugins/manifest.types.ts";
+import assert from "node:assert/strict";
 
 const LISTING = "gh stack  github/gh-stack  v0.2.1\n";
 const GITHUB_ORIGIN = "git@github.com:a11ign/nbl-ui-netbox.git";

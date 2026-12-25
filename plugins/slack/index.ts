@@ -2,9 +2,11 @@
 /**
  * It imports core's types only (ADR 0001). It is imported only when a host enables the plugin, since the registry reads the manifest's agentOrg data without it.
  */
-import type { Publisher } from "../../src/plugins/contracts/publisher.ts";
-import type { PluginCheck, PluginDeps as PluginDependencies, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
 import { slackChecks } from "./checks.ts";
+import type { Publisher } from "../../src/plugins/contracts/publisher.types.ts";
+import type { PluginSettings, PluginCheck } from "../../src/plugins/manifest.types.ts";
+export { ONBOARD_STEPS as onboardSteps } from "./onboard.ts";
 
 /** The model and effort the publish run runs on when the block names none: a cheap, quick run, since it only posts. */
 export const DEFAULT_MODEL = "haiku";
@@ -36,4 +38,3 @@ export function create(settings: PluginSettings, dependencies: PluginDependencie
  */
 export const doctorChecks = (settings: PluginSettings, _dependencies: PluginDependencies): readonly PluginCheck[] => slackChecks(settings);
 
-export { ONBOARD_STEPS as onboardSteps } from "./onboard.ts";

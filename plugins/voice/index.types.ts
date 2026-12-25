@@ -1,5 +1,5 @@
 import type { Front } from "./front.ts";
-import type { PluginCheck } from "../../src/plugins/manifest.ts";
+import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
 import type { HelperClient } from "./helper-client.ts";
 import type { Speaker } from "./send.ts";
 import type { Processes, Sleep } from "./seams.types.ts";

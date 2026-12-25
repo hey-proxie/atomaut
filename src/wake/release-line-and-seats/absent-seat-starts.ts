@@ -4,13 +4,13 @@
 import { HOME_CHECKOUT, settingsFileFromCheckout } from "../../project/project-config.ts";
 import { readAgents, listingIsComplete, absentSeats, herdrReason, agentStartArguments, openPane, closedNote } from "../../agents/herdr-agents.ts";
 import { persistentEntries } from "../../project/project-roles.ts";
-import type { PersistentEntry } from "../../project/project-roles.ts";
 import { sessionsFile } from "../seat-reset.ts";
 import { defaultRun } from "../exit-and-limits.ts";
 import { START_BUDGET_MS, spawnEnvironment, startBudgetOf } from "../pull-request-spawn-orders.ts";
 import { seatFirstPrompt, seatStartFlags } from "../../ticket-mode/liaison/seat-launch.ts";
 import type { AbsentSeatStartOptions, AbsentStartGiven, AgentStartGiven, EachAbsentGiven, RosterRead, SeatNameRun, SeatPlace, StartedLineGiven } from "./absent-seat-starts.types.ts";
 import type { CommandRunner } from "../index.types.ts";
+import type { PersistentEntry } from "../../project/project-roles.types.ts";
 
 /**
  * THE TICK'S FIRST STEP FOR A PERSISTENT SEAT (#3539): start every seat the roster marks persistent that herdr does not list. A seat that is

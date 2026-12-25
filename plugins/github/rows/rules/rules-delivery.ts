@@ -1,6 +1,6 @@
-import type { ClosingPullRead, CrossReferencingPull } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
 import type { RepositoryRowArguments } from "../index.types.ts";
 import type { GraphqlPageArguments, PageInfoRead, PageReader, RepositoryPath, SourceCarrying, TakeNodesArguments } from "./rules-delivery.types.ts";
+import type { ClosingPullRead, CrossReferencingPull } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /**
  * #2026: HOW MUCH OF EACH CONNECTION ONE REQUEST CARRIES -- a PAGE SIZE, not a window. GitHub caps a connection page at 100, and both reads below page to the END rather than stopping at the first page.

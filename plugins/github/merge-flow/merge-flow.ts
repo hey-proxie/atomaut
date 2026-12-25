@@ -1,7 +1,8 @@
-import type { ARM_WORKFLOW_PATH as CONTRACT_ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH as CONTRACT_MERGE_BOT_WORKFLOW_PATH, MergeFlow } from "../../../src/plugins/contracts/code-host.ts";
+import type { ARM_WORKFLOW_PATH as CONTRACT_ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH as CONTRACT_MERGE_BOT_WORKFLOW_PATH } from "../../../src/plugins/contracts/code-host.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
 import type { AliasedRead, AliasesOf, AnsweredBy, ArchivedFlow, Attempt, AsyncAttempt, HeadBotReply, Listing, ListedRepository, NamedRepositoryKey, Page, PageStep, PageSteps, PullMergeBotFlow, RepositoryFlow, RepositoryParts } from "./merge-flow.types.ts";
+import type { MergeFlow } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /** The arm workflow's path the contract names (`ARM_WORKFLOW_PATH`); a plugin imports core's types only, so the type holds it to the contract's spelling. */
 export const ARM_WORKFLOW_PATH: typeof CONTRACT_ARM_WORKFLOW_PATH = ".github/workflows/auto-arm.yml";

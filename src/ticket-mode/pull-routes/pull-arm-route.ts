@@ -15,8 +15,8 @@
  *
  * IT LIVES UNDER `/api/pulls/`, AND THE TICKET HOOK REFUSES IT TO EVERY RUN (`BOARD_PULL_ROUTE_REFUSAL`): runs never arm a pull request this way.
  */
-import type { CodeHost, StackMergeFacts } from "../../plugins/contracts/code-host.ts";
-import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.ts";
+import type { CodeHost, StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
+import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../../holds/hold-label.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { isPending, isRed } from "../../mcp/check-state.ts";

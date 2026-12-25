@@ -19,8 +19,8 @@ import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "../decision
 import { recordsLinksOnly } from "../decisions/decisions-change.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { asksNothingOfReviewer } from "../round-limits/standoff-words.ts";
-import type { StartHow } from "../../plugins/contracts/reviewer.ts";
-import type { ReviewBodyLine, ReviewBrief, ReviewerRef, ReviewerReply } from "../../plugins/contracts/reviewer.ts";
+import type { StartHow } from "../../plugins/contracts/reviewer.types.ts";
+import type { ReviewBodyLine, ReviewBrief, ReviewerRef, ReviewerReply } from "../../plugins/contracts/reviewer.types.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { startsOnFallback } from "../reviewer-stall/record.ts";

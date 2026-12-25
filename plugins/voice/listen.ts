@@ -11,7 +11,6 @@
  * the utterance to end, and the utterance is then handled as any other would be. It cuts the speech and not the liaison: no `stop` intent is sent unless the person said a stop phrase.
  */
 import { TurnAsk, isSameReading } from "./turn-ask.ts";
-import type { InboundEvent, Intent, ListenOptions } from "../../src/messaging/providers/provider-contract.ts";
 import { createIntentMatcher, isFinishedSentence } from "./intent.ts";
 import type { IntentMatcher, Match } from "./intent.types.ts";
 import { Lane } from "./lane.ts";
@@ -22,6 +21,7 @@ import { Vad } from "./vad.ts";
 import type { LogSink } from "./index.types.ts";
 import type { AcceptContext, HearOptions, ListenerPorts, HeardAsleepOptions, Lanes, PausedFor, Said, SofarUtterance, WakeOptions } from "./listen.types.ts";
 import type { HeardUtterance } from "./vad.types.ts";
+import type { InboundEvent, Intent, ListenOptions } from "../../src/messaging/providers/provider-contract.types.ts";
 
 /** Who the provider vouches is speaking: whoever is in the room. */
 export const IDENTITY = Object.freeze({ from: "voice:room" });

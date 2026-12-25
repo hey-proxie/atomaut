@@ -1,24 +1,9 @@
 // @ts-check
-import type { RowsPullwork } from "../contracts/code-host-rows-pullwork.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
-import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows.ts";
-
-/** What a test seeds for this section beyond the world's rows and pull requests. */
-export type FakePullwork = {
-  /** The login the next pull request is authored as, or `null` when no read can say; then `loginFailures` are the reasons. */
-  login: string | null;
-  loginFailures: string[];
-  /** The labels the repository holds; `null` is a repository that holds every label asked of it. */
-  repoLabels: Set<string> | null;
-  /** The commit a branch of a repository is at, by `<repo>:<branch>`; a branch not here is one the repository does not hold. */
-  branches: Map<string, string>;
-  /** The pages of the pull requests' head refs whose answer is not a list of refs, by page number, with the words the caller refuses in. */
-  unreadablePages: Map<number, string>;
-  /** Called with the line a write is noted under (`commentOnCheckoutPull #10`) before the write is made: a test throws from it to refuse that one write and not another. */
-  onWrite: ((line: string) => void) | null;
-  /** Pull requests GitHub lists as closing a row (`<repo>#<row>`) that the fake holds none of, so a read of one is `null`: a closing pull request the caller cannot read. */
-  closingUnread?: Map<string, { number: number; repo: string }[]>;
-};
+import type { RowsPullwork } from "../contracts/code-host-rows-pullwork.types.ts";
+import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
+import type { WorldRead } from "./code-host-gate.types.ts";
+import type { FakePullwork, PullworkBuilders } from "./code-host-pullwork.types.ts";
 
 export const emptyPullwork = (): FakePullwork => ({ login: null, loginFailures: ["`gh api user`: the fake was given no login"], repoLabels: null, branches: new Map(), unreadablePages: new Map(), onWrite: null });
 
@@ -30,31 +15,32 @@ const pullOf = (world: FakeRowsWorld, number: number): FakeRowPull => {
   return pull;
 };
 
-const rowIn = (world: FakeRowsWorld, repo: string, number: number): FakeRow => {
-  const row = repo === world.repo ? world.rows.get(number) : world.foreignRows.get(`${repo}#${number}`);
-  if (row === undefined) throw new Error(`the fake holds no row ${repo}#${number}`);
+const rowIn = (world: FakeRowsWorld, repository: string, number: number): FakeRow => {
+  const row = repository === world.repo ? world.rows.get(number) : world.foreignRows.get(`${repository}#${number}`);
+  if (row === undefined) throw new Error(`the fake holds no row ${repository}#${number}`);
   return row;
 };
 
 const isOpen = (pull: FakeRowPull): boolean => !pull.merged && (pull.closedAt ?? null) === null;
 
-const stateOfPull = (pull: FakeRowPull): string => (pull.merged ? "MERGED" : isOpen(pull) ? "OPEN" : "CLOSED");
+const stateOfPull = (pull: FakeRowPull): string => (pull.merged ? "MERGED" : (isOpen(pull) ? "OPEN" : "CLOSED"));
 
-const noted = <T>(world: FakeRowsWorld, line: string, act: () => T): T => {
+const noted = <T>(world: FakeRowsWorld, line: string, act: WorldRead<T>): T => {
   world.tail.pullwork.onWrite?.(line);
   world.calls.push(line);
   return act();
 };
 
-type Builders = Pick<RowsPullwork, "pullWriteArguments" | "armArgumentsAfterCreate" | "labelArgumentsAfterCreate" | "labelCreateArguments">;
-
 /**
  * Answer a fake argument list that names the step and the facts it was asked for, since a fake has no `gh`: a test of the caller sees the order of the steps and what each was about. The real argument lists are the plugin's test.
  */
-const builders = (): Builders => ({
+const builders = (): PullworkBuilders => ({
   pullWriteArguments: (mode, rest) => ["fake-pull-write", mode, ...rest],
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- the contract types the branch as null too, and a default would not replace that null
   armArgumentsAfterCreate: ({ rest, branch }) => [["fake-arm", branch ?? "", ...rest]],
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- the contract types the branch as null too, and a default would not replace that null
   labelArgumentsAfterCreate: ({ rest, branch, label }) => [["fake-label", label, branch ?? "", ...rest]],
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- the contract types the repository as null too, and a default would not replace that null
   labelCreateArguments: ({ name, description, repo }) => ["fake-label-create", name, description, repo ?? ""],
 });
 
@@ -84,7 +70,7 @@ function branchPullListings(world: FakeRowsWorld): Pick<RowsPullwork, "openPullN
     openPullNumberOfBranch: ({ branch }) => pullsByCreation(world).find((pull) => isOpen(pull) && pull.headRefName === branch)?.number ?? null,
     pullHeadRefsPageOf: ({ page, pageSize }) => {
       const unreadable = world.tail.pullwork.unreadablePages.get(page);
-      return unreadable !== undefined ? { unreadable } : { refs: pullsByCreation(world).slice((page - 1) * pageSize, page * pageSize).map((pull) => pull.headRefName) };
+      return unreadable === undefined ? { refs: pullsByCreation(world).slice((page - 1) * pageSize, page * pageSize).map((pull) => pull.headRefName) } : { unreadable };
     },
     pullsListedForStop: ({ limit }) => pullsByCreation(world).slice(0, limit)
       .map((pull) => ({ number: pull.number, state: stateOfPull(pull), headRefName: pull.headRefName, title: pull.title ?? "", labels: pull.labels.map((name) => ({ name })), body: pull.body })),
@@ -101,7 +87,7 @@ function sweepPullOperations(world: FakeRowsWorld): Pick<RowsPullwork, "openPull
 }
 
 function pullsByCreation(world: FakeRowsWorld): FakeRowPull[] {
-  return [...world.pulls.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.number - b.number);
+  return world.pulls.values().toArray().toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.number - b.number);
 }
 
 /**
@@ -129,7 +115,7 @@ function heldPullReadOperations(world: FakeRowsWorld): Pick<RowsPullwork, "heldP
 
 function heldPullWriteOperations(world: FakeRowsWorld): Pick<RowsPullwork, "editHeldPullLabel" | "armHeldPull" | "disarmHeldPull"> {
   return {
-    editHeldPullLabel: (args) => noted(world, `editHeldPullLabel #${args.number} ${args.how} ${args.label}`, () => applyHeldPullLabel(world, args)),
+    editHeldPullLabel: (arguments_) => noted(world, `editHeldPullLabel #${arguments_.number} ${arguments_.how} ${arguments_.label}`, () => applyHeldPullLabel(world, arguments_)),
     armHeldPull: ({ number }) => noted(world, `armHeldPull #${number}`, () => {
       const pull = pullOf(world, number);
       const refusal = pull.armRefusal ?? null;
@@ -152,29 +138,31 @@ function applyHeldPullLabel(world: FakeRowsWorld, { number, label, how, createdW
     pull.labels = pull.labels.filter((held) => held !== label);
     return;
   }
-  ensureRepoLabelHeld(world.tail.pullwork.repoLabels, label, createdWith);
+  ensureRepositoryLabelHeld(world.tail.pullwork.repoLabels, label, createdWith);
   if (!pull.labels.includes(label)) pull.labels.push(label);
 }
 
-function ensureRepoLabelHeld(repoLabels: Set<string> | null, label: string, createdWith: string | undefined): void {
-  if (repoLabels !== null && !repoLabels.has(label)) {
-    if (createdWith === undefined) throw new Error(`'${label}' not found`);
-    repoLabels.add(label);
+function ensureRepositoryLabelHeld(repositoryLabels: Set<string> | null, label: string, createdWith: string | undefined): void {
+  if (repositoryLabels === null || repositoryLabels.has(label)) {
+    return;
   }
+
+  if (createdWith === undefined) throw new Error(`'${label}' not found`);
+  repositoryLabels.add(label);
 }
 
 function autoMergeRequestOf(world: FakeRowsWorld, pull: FakeRowPull) {
   return pull.armed ? { enabledAt: iso(world) } : null;
 }
 
-function holdTargetRowRead(world: FakeRowsWorld, repo: string, number: number): ReturnType<RowsPullwork["holdTargetRowOf"]> {
-  const row = repo === world.repo ? world.rows.get(number) : world.foreignRows.get(`${repo}#${number}`);
+function holdTargetRowRead(world: FakeRowsWorld, repository: string, number: number): ReturnType<RowsPullwork["holdTargetRowOf"]> {
+  const row = repository === world.repo ? world.rows.get(number) : world.foreignRows.get(`${repository}#${number}`);
   if (row === undefined) return null;
-  const closing = [...world.pulls.values()].filter((pull) => isOpen(pull) && (pull.closes ?? []).some((closes) => closes.number === number && (closes.repo ?? world.repo) === repo));
-  const openPullRequests = [...closing.map((pull) => ({ number: pull.number, repo: world.repo })), ...(world.tail.pullwork.closingUnread?.get(`${repo}#${number}`) ?? [])];
+  const closing = world.pulls.values().filter((pull) => isOpen(pull) && (pull.closes ?? []).some((closes) => closes.number === number && (closes.repo ?? world.repo) === repository)).toArray();
+  const openPullRequests = [...closing.map((pull) => ({ number: pull.number, repo: world.repo })), ...(world.tail.pullwork.closingUnread?.get(`${repository}#${number}`) ?? [])];
   return { state: row.state === "OPEN" ? "open" : "closed", labels: [...row.labels], openPullRequests,
     row: { number, state: row.state, body: row.body, labels: row.labels.map((name) => ({ name })), comments: row.comments.map(({ body, createdAt }) => ({ body, createdAt })),
-      closedByPullRequestsReferences: closing.map((pull) => ({ number: pull.number, repository: { name: world.repo.split("/")[1], owner: { login: world.repo.split("/")[0] } } })) } };
+      closedByPullRequestsReferences: closing.map((pull) => ({ number: pull.number, repository: { name: world.repo.split("/", 2)[1], owner: { login: world.repo.split("/", 1)[0] } } })) } };
 }
 
 /**

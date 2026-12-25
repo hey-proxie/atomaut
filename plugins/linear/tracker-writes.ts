@@ -4,7 +4,8 @@
  * Every value is a GraphQL variable, never written into a query's text.
  */
 import { randomUUID } from "node:crypto";
-import type { FiledTicket, LinkKind, NewTicket, Priority, StateMove, TicketSource } from "../../src/plugins/contracts/tracker.ts";
+import type { FiledTicket, LinkKind, NewTicket, Priority, StateMove } from "../../src/plugins/contracts/tracker.ts";
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
 import type { LinearCalls, Filing, Team, Stateful, Related, Filed, RelationTarget, RelationRemoval, RelationAddition, IssueRef, RelationDeleted, RelationCreated, RelationRef, IssueCreated, IssueRead, IssueCreation, TeamsLookup, IssueLabelsLookup, Placement, ParentIssue } from "./tracker-writes.types.ts";
 

@@ -2,8 +2,7 @@
 // no-token: none -- every command runs against a scratch copy of a host file, in a scratch folder
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HOST, NOTE, RUN, scratch, settingsOf } from "./cli-fixture.ts";
-
+import { HOST, NOTE, outOf, RUN, scratch, settingsOf } from "./cli-fixture.ts";
 
 const WITH_REVIEWER = HOST.replace('"exposure"', '"reviewer": { "provider": "atomic" },\n      "exposure"');
 
@@ -79,7 +78,7 @@ test("`when` is the publisher concern's setting: `plugin config slack when=await
   assert.equal(set.status, 0, set.err);
   assert.equal(JSON.parse(host.text()).tickets.providers.publish.when, "awaiting-review");
   assert.equal(settingsOf(host.text()).publishWhen, "awaiting-review");
-  assert.equal((await host.run("config", "slack", "when")).out, "tickets.providers.publish.when: \"awaiting-review\"");
+  assert.equal(await outOf(host.run("config", "slack", "when")), "tickets.providers.publish.when: \"awaiting-review\"");
   const refused = await host.run("config", "slack", "when=always");
   assert.equal(refused.status, 1);
   assert.match(refused.err, /tickets\.providers\.publish\.when.*must be one of "ready-to-merge", "awaiting-review", not "always"/);

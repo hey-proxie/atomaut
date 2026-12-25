@@ -1,4 +1,4 @@
-import type { EqualPatchApproval } from "../../../src/plugins/contracts/equal-patch.ts";
+import type { EqualPatchApproval } from "../../../src/plugins/contracts/equal-patch.types.ts";
 import type { AsyncGh } from "../index.types.ts";
 
 /** The patch id of a diff, or null when it has none (an empty diff) or could not be worked out. */

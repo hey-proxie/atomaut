@@ -1,10 +1,7 @@
 // @ts-check
-import type { CodeHost } from "../contracts/code-host.ts";
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
-import type { CodeHostProbe } from "./code-host.ts";
-import type { Conditional } from "./suite.ts";
+import type { Conditional, DeferredCall, Run } from "./suite.types.ts";
+import type { Subject, SubjectWithRows } from "./rows-support.types.ts";
 
-export type Subject = Readonly<{ host: CodeHost; probe: CodeHostProbe }>;
 
 /** A `run` the host refuses: every call throws, as `gh` does for a call it cannot make. */
 export const refused = (): string => {
@@ -12,7 +9,7 @@ export const refused = (): string => {
 };
 
 /** Whether `call` throws: a read that could not be made must not answer an empty list, and a write that could not be made must not read as done. */
-export function throws(call: () => unknown): boolean {
+export function doesThrow(call: DeferredCall): boolean {
   try {
     call();
     return false;
@@ -26,10 +23,10 @@ export function throws(call: () => unknown): boolean {
  * @param reason what the skipped check would have checked, as the end of the skip message
  * @param run the check itself, given the subject with its rows present
  */
-export const withRunRows = (reason: string, run: (subject: Subject & { rows: CodeHostRows }) => unknown): Conditional<Subject> => ({
+export const withRunRows = (reason: string, run: Run<SubjectWithRows>): Conditional<Subject> => ({
   applies: ({ host }) => host.rows?.acts === "through-run", reason: `the code host has no rows that act through the caller's run (contract 1.10), so ${reason}`, run: (subject) => run({ ...subject, rows: subject.host.rows! }),
 });
 
-export const withRows = (reason: string, run: (subject: Subject & { rows: CodeHostRows }) => unknown): Conditional<Subject> => ({
+export const withRows = (reason: string, run: Run<SubjectWithRows>): Conditional<Subject> => ({
   applies: ({ host }) => host.rows !== undefined, reason: `the code host has no rows, which are optional (contract 1.10), so ${reason}`, run: (subject) => run({ ...subject, rows: subject.host.rows! }),
 });

@@ -13,7 +13,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { claimRefusal, defaultGh, rowsClosed, treeRepo, type Gh } from "./worktree-removal.ts";
-import type { Tracker } from "../project/project-config.ts";
+import type { Tracker } from "../project/project-config.types.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";

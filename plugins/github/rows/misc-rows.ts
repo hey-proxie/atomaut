@@ -1,8 +1,8 @@
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { withOwnRun } from "./with-own-run.ts";
-import type { BranchedPullState, LabelEventRead, PullState, RowFacts } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
 import type { RepositoryArguments, RepositoryLimitArguments, RepositoryRowArguments } from "./index.types.ts";
 import type { MiscRows, OpenRestListingArguments, OpenRestPage, OpenRestPageArguments, RepositoryBranchArguments, RowEventsArguments, RowLabelsRemovalArguments } from "./misc-rows.types.ts";
+import type { BranchedPullState, LabelEventRead, PullState, RowFacts } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /** GitHub's largest page: a page that comes back shorter than this is the last one. */
 const REST_PAGE_SIZE = 100;

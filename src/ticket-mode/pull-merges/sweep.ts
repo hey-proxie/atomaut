@@ -12,7 +12,7 @@
  */
 import { join } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
-import type { CodeHost, PullMerge } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost, PullMerge } from "../../plugins/contracts/code-host.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { samePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";

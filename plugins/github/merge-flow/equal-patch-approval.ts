@@ -1,8 +1,8 @@
 // @ts-check
-import type { EqualPatchApproval } from "../../../src/plugins/contracts/equal-patch.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
 import type { Ask, EqualPatchReads, GitRun, Outcome, PatchIdOf, PatchRead, RawReview, ReadReview } from "./equal-patch-approval.types.ts";
+import type { EqualPatchApproval } from "../../../src/plugins/contracts/equal-patch.types.ts";
 
 /** The states the door counts: the two it posts, and the dismissal that lapses an account's verdict. A COMMENTED review is none of them. */
 const COUNTED = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]);

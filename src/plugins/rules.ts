@@ -1,7 +1,7 @@
 // @ts-check
 import { CONCERN_LABEL, type Concern, REQUIRED_CONCERNS } from "./concerns.ts";
-import type { CatalogPlugin } from "./manifest.ts";
-import { readsConcernContract, unreadMajorRefusal } from "./version.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
+import { doesReadConcernContract, unreadMajorRefusal } from "./version.ts";
 
 /**
  * Names as a refusal lists them: each in double quotes, separated by commas.
@@ -25,7 +25,7 @@ export function onlyOneSentence(concern: Concern, plugin: string): string | null
  * @param plugin the catalog entry to check
  */
 export function enableRefusal(plugin: CatalogPlugin): string | null {
-  return readsConcernContract(plugin.concern, plugin.contract) ? null : unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract });
+  return doesReadConcernContract(plugin.concern, plugin.contract) ? null : unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract });
 }
 
 /**

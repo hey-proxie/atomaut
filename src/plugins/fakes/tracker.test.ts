@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { runTrackerConformance } from "../conformance/tracker.ts";
 import { ContractError } from "../conformance/suite.ts";
-import type { TicketSource } from "../contracts/tracker.ts";
+import type { TicketSource } from "../contracts/tracker.types.ts";
 import { createFakeTracker, FAKE_TRACKER_WRITING, fakeTicket } from "./tracker.ts";
 
 const seeded = () => createFakeTracker([fakeTicket("FAKE-1"), fakeTicket("FAKE-2"), fakeTicket("FAKE-3", { status: "Done", statusType: "completed" })]);
@@ -52,7 +52,7 @@ test("without the writer tooling the four checks of it are skipped with their re
     "writing reads a created ticket's key back by the shape it declares", "writing numbers every priority, and none is 0",
   ]);
   assert.ok(skipped.every(({ reason }) => /passed no writer tooling/.test(reason)));
-  assert.ok(!passed.some((check) => check.startsWith("writing")));
+  assert.ok(passed.every((check) => !check.startsWith("writing")));
 });
 
 test("a writing that does not hang together fails by name: a granted tool its filing pattern misses, an id that is not refused, a priority that is no whole number", async () => {
@@ -72,7 +72,7 @@ test("a tracker with only the three required operations passes, and each optiona
   assert.equal(passed.length, 5, "shape and the four required checks");
   assert.ok(skipped.length > 0 && skipped.every(({ reason }) => reason.length > 0));
   assert.ok(skipped.some(({ check }) => check.startsWith("viewer")));
-  assert.ok(!passed.some((check) => check.startsWith("viewer")));
+  assert.ok(passed.every((check) => !check.startsWith("viewer")));
 });
 
 test("a tracker that answers a guess for a key it has none of fails by name, and every failure is listed", async () => {
@@ -89,11 +89,11 @@ test("a thing with no read is not a tracker, and nothing else is run", async () 
 test("download writes the files a ticket holds, with their text, into the folder it is given, and a ticket the fake holds nothing of has none", async () => {
   const fake = seeded();
   fake.attach("FAKE-1", "attachment-1-FAKE-1-0001-plan-x.md", "## Paths\n\n- `a:b.ts`\n");
-  const dir = tmpDir("fake-tracker-");
-  const paths = await fake.download(fakeTicket("FAKE-1"), dir);
-  assert.deepEqual(paths, [join(dir, "attachment-1-FAKE-1-0001-plan-x.md")]);
+  const directory = tmpDir("fake-tracker-");
+  const paths = await fake.download(fakeTicket("FAKE-1"), directory);
+  assert.deepEqual(paths, [join(directory, "attachment-1-FAKE-1-0001-plan-x.md")]);
   assert.equal(readFileSync(paths[0], "utf8"), "## Paths\n\n- `a:b.ts`\n");
-  assert.deepEqual(await fake.download(fakeTicket("FAKE-404"), dir), [], "a ticket never seeded has no files, so a core test that queues any ticket and downloads for it works");
+  assert.deepEqual(await fake.download(fakeTicket("FAKE-404"), directory), [], "a ticket never seeded has no files, so a core test that queues any ticket and downloads for it works");
 });
 
 test("A11-173: comment posts one comment on a ticket in any state, moves nothing, and is refused for a ticket the tracker has none of", async () => {
@@ -114,7 +114,8 @@ test("A11-178: undoAutomaticCompletion moves back a completion by the integratio
   assert.deepEqual(await fake.undoAutomaticCompletion!("FAKE-1", "again"), { reopened: null, by: "none", note: null }, "a ticket no longer completed is left alone, and gets no second comment");
   assert.deepEqual(await fake.undoAutomaticCompletion!("FAKE-2", "put back"), { reopened: null, by: "person", note: null });
   assert.deepEqual([fake.ticketOf("FAKE-2")?.status, fake.comments.length], ["Done", 1], "a person's completion stays, with no comment");
-  assert.equal((await fake.undoAutomaticCompletion!("FAKE-3", "put back")).by, "none");
+  const undone = await fake.undoAutomaticCompletion!("FAKE-3", "put back");
+  assert.equal(undone.by, "none");
   await assert.rejects(fake.undoAutomaticCompletion!("FAKE-404", "put back"), /no ticket/);
 });
 
@@ -125,7 +126,8 @@ test("A11-207: a blocker's titles are optional: the fake gives a pull request's 
   fake.titlePull("FAKE-2", "https://github.com/a11ign/x/pull/1", "feat: x");
   fake.linkPull("FAKE-2", "https://github.com/a11ign/x/pull/2", "open");
   fake.linkPull("FAKE-3", "https://github.com/a11ign/x/pull/3", "open");
-  const [titled, untitled] = (await fake.blockers!(["FAKE-1"])).get("FAKE-1")!;
+  const blockers = await fake.blockers!(["FAKE-1"]);
+  const [titled, untitled] = blockers.get("FAKE-1")!;
   assert.deepEqual(titled.titles, { "https://github.com/a11ign/x/pull/1": "feat: x" }, "only the pull request linked with a title has one");
   assert.deepEqual(Object.keys(titled.pulls), ["https://github.com/a11ign/x/pull/1", "https://github.com/a11ign/x/pull/2"]);
   assert.equal("titles" in untitled, false, "a blocker none of whose pull requests has a title carries no titles");
@@ -156,7 +158,8 @@ test("HEY-8: a closed ticket of the title is no epic to reuse", async () => {
 test("HEY-312: texts gives the priority the ticket holds, and setPriority changes it", async () => {
   const tracker = createFakeTracker([fakeTicket("FAKE-1")]);
   tracker.setPriority("FAKE-1", 2);
-  assert.equal((await tracker.texts!(["FAKE-1"])).get("FAKE-1")?.priority, 2);
+  const texts = await tracker.texts!(["FAKE-1"]);
+  assert.equal(texts.get("FAKE-1")?.priority, 2);
 });
 
 test("HEY-312: a texts answer passes the contract suite without a priority or with read's, and fails it with another", async () => {

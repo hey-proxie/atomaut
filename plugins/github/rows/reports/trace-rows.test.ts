@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RowsHelpers, SinceRead } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { AnsweringRun, RunAnswer, RunnerRequest } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { AnsweringRun, RunAnswer, RunnerRequest } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "../index.ts";
 import { apiTextOf, commentOnRowByInput, conditionalGetOf, rowSnapshotOf } from "./trace-rows.ts";

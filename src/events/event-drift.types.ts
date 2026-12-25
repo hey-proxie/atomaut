@@ -1,6 +1,6 @@
 import type { Run } from "../ci-failure-class/shared-failure-groups.types.ts";
 import type { recordIncident } from "../ci/ci-failure-class.ts";
-import type { ProbeFacts } from "../plugins/contracts/code-host-rows-readouts.ts";
+import type { ProbeFacts } from "../plugins/contracts/code-host-rows-readouts.types.ts";
 import type { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
 /** What a probe's body said besides its tag: the newest `updated_at` of the items it read (`null` when there were none) and how many there were. */

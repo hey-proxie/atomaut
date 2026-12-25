@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import type { NamingPull } from "../../plugins/contracts/code-host.ts";
+import type { NamingPull } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { newPoolContext, type PoolContext, type PoolDeps } from "../pool/pool-context.ts";

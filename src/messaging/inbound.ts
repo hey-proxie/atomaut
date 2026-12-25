@@ -1,11 +1,7 @@
 import { createHash } from "node:crypto";
 import { classifyText, VERDICT } from "./classify.ts";
-import type { InboundEvent } from "./providers/provider-contract.ts";
-import type {
-  Acceptance, AcceptedUpdateSite, ButtonData, ChairmanChat, ChairmanIds, ChatSeen, ContentDescription, ContentDropSite, EventCheck, EventContent, Facts, Handled,
-  ChairmanSite, IdentifiedUpdate, IdentityDropSite, InboundBook, InboundBookSite, InboundPorts, LocatedFactsSite, LocatedPayload,
-  UpdateCheck, VerdictLine, VerdictRecord,
-} from "./inbound.types.ts";
+import type { Acceptance, AcceptedUpdateSite, ButtonData, ChairmanChat, ChairmanIds, ChatSeen, ContentDescription, ContentDropSite, EventCheck, EventContent, Facts, Handled, ChairmanSite, IdentifiedUpdate, IdentityDropSite, InboundBook, InboundBookSite, InboundPorts, LocatedFactsSite, LocatedPayload, UpdateCheck, VerdictLine, VerdictRecord } from "./inbound.types.ts";
+import type { InboundEvent } from "./providers/provider-contract.types.ts";
 
 const BRAND = Symbol("chairman-accepted-update");
 /** What was minted, and for whom. */

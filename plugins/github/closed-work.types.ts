@@ -1,4 +1,4 @@
-import type { ClosedCommit } from "../../src/plugins/contracts/code-host.ts";
+import type { ClosedCommit } from "../../src/plugins/contracts/code-host.types.ts";
 
 /** A pull request as `gh pr view` printed it: only the fields a read of closed or open work uses, each unknown until it is checked. */
 export type Pull = { number?: unknown; state?: unknown; baseRefName?: unknown; headRefName?: unknown; headRefOid?: unknown };

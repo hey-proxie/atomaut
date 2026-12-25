@@ -3,7 +3,7 @@
  * The reads answer `null` for "could not ask", never for "there is none".
  */
 import { fileURLToPath } from "node:url";
-import type { ChangeRef, CodeHost, VerdictDoor } from "../../../src/plugins/contracts/code-host.ts";
+import type { ChangeRef } from "../../../src/plugins/contracts/code-host.ts";
 import type { PluginDeps as PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { listenToPull } from "../calls/event-listen.ts";
 import type { ListenSpawn } from "../calls/event-listen.types.ts";
@@ -18,10 +18,13 @@ import { gateRunner, runGhTogether } from "../rows/gate/gate-runner.ts";
 import { answeringRunnerWith, asyncRunnerWith, runnerWith } from "../rows/runners.ts";
 import { createWrapper } from "../wrapper.ts";
 import { checkReadsOf, pullReadsOf, repositoryReadsOf, runReadsOf, workReadsOf } from "./code-host-reads.ts";
-import { hostSeamsOf, type HostSeams } from "./code-host-seams.ts";
+import { hostSeamsOf } from "./code-host-seams.ts";
+import type { HostSeams } from "./code-host-seams.ts";
 import type { Clock } from "./code-host-seams.types.ts";
 import { checkWritesOf, pullWritesOf, reviewClaimsOf } from "./code-host-writes.ts";
 import type { ArmTarget, CodeHostSettle, PullAddress } from "./code-host.types.ts";
+import type { CodeHost, VerdictDoor } from "../../../src/plugins/contracts/code-host.types.ts";
+import { repositoryCloneArguments as repoCloneArgs, repositoryViewArguments as repoViewArgs } from "../repository/repository-arguments.ts";
 
 /** The verdict door and the program that installs it, shipped beside this file. */
 const VERDICT_DOOR: VerdictDoor = {

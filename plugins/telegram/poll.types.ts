@@ -1,7 +1,7 @@
 import type { Handled } from "../../src/messaging/inbound.types.ts";
 import type { ListenOptions } from "../../src/messaging/providers/provider-contract.ts";
-import type { Secret } from "../../src/messaging/providers/secret.ts";
-import type { RedactingFetch } from "../../src/plugins/manifest.ts";
+import type { Secret } from "../../src/messaging/providers/secret.types.ts";
+import type { RedactingFetch } from "../../src/plugins/manifest.types.ts";
 import type { ChairmanIds } from "./pair.types.ts";
 import type { PollingProvider } from "./poll.ts";
 import type { fakeTelegram } from "./poll-fixture.ts";

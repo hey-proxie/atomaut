@@ -1,7 +1,6 @@
 /** Each read takes the runner its caller made with its policy, and THROWS when `gh` refuses. */
-import type { HeadRefsPage, SweptPull } from "../../../src/plugins/contracts/code-host-rows-pullwork.ts";
-import type { ListedHeadRef, ListedPullNumber, ParsedJson } from "./branch-sweep-calls.types.ts";
-import type { OpenPullNumberOfBranchArguments, PullHeadRefsPageArguments, OpenPullsForSweepArguments, CommentOnCheckoutPullArguments, CloseCheckoutPullArguments, PullsListedForStopArguments } from "./branch-sweep-calls.types.ts";
+import type { ListedHeadRef, ListedPullNumber, ParsedJson, OpenPullNumberOfBranchArguments, PullHeadRefsPageArguments, OpenPullsForSweepArguments, CommentOnCheckoutPullArguments, CloseCheckoutPullArguments, PullsListedForStopArguments } from "./branch-sweep-calls.types.ts";
+import type { HeadRefsPage, SweptPull } from "../../../src/plugins/contracts/code-host-rows-pullwork.types.ts";
 
 export function openPullNumberOfBranch({ repo, branch, run }: OpenPullNumberOfBranchArguments): number | null {
   const found: unknown = JSON.parse(run(["pr", "list", "--repo", repo, "--head", branch, "--state", "open", "--json", "number"]));

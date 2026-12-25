@@ -1,4 +1,4 @@
-import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
+import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.types.ts";
 
 /** The reads a placeholder's kind needs; each method rejects when it cannot answer. */
 export type Readers = {

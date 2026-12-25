@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import type { PullListener } from "../../../src/plugins/contracts/code-host.ts";
 import type { EventLine, ListenDependencies, ListenedChild, ListenSpawn, StopListening } from "./event-listen.types.ts";
+import type { PullListener } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /** The five kinds GitHub offers for a pull request. */
 const EVENTS = ["review.submitted", "state.changed", "head.changed", "merge_conflict", "check_suite.status.changed"].map((kind) => `com.github.pull_request.${kind}.v1`);

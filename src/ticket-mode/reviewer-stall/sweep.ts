@@ -6,7 +6,7 @@
  * which retires it first, so there are never two on one head and no verdict of a retired one is posted, and writes a `reviewer-stalled` signal for what it could not recover (`signals.ts`).
  */
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
-import type { ReviewerRef } from "../../plugins/contracts/reviewer.ts";
+import type { ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { restartLostRereview, restartLostReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
 import { adoptRememberedReviewers, oneLookAtATime } from "../pool-reviewers/pool-reviewers.ts";

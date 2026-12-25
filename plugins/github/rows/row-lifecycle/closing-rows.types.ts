@@ -1,5 +1,5 @@
 import type { CodeHostRows, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { RowsClosing } from "../../../../src/plugins/contracts/code-host-rows-closing.ts";
+import type { RowsClosing } from "../../../../src/plugins/contracts/code-host-rows-closing.types.ts";
 
 /** What `gh issue view` prints for a row, as the closing reads use it. */
 export type IssueViewRead = { state: string; body?: string; labels?: { name: string }[]; comments?: { id: string; url: string; body: string; createdAt: string }[] };

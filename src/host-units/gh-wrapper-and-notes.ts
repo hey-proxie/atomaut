@@ -3,7 +3,8 @@ import { readFileSync, mkdirSync, writeFileSync, renameSync, chmodSync } from "n
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { activeCodeHost } from "../plugins/active.ts";
-import type { CodeHostWrapper, VerdictDoor } from "../plugins/contracts/code-host.ts";
+import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
+import type { VerdictDoor } from "../plugins/contracts/code-host.types.ts";
 import { wrapperInputsOf } from "../plugins/host-place.ts";
 import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
 import { agreementReport } from "../lib/tool-version-agreement.ts";

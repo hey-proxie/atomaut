@@ -1,12 +1,12 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `readPullFeedback` is handed fixture snapshots; nothing here spawns `gh` or needs a token.
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { corePolicy } from "../../src/plugins/policy.ts";
-import type { ReviewCommentMatcher } from "../../src/plugins/contracts/review-comments.ts";
 import type { CommentOptions, FeedbackComment, PullWithOptions } from "./comment-review.types.ts";
 import { readPullFeedback } from "./pulls/pull-feedback.ts";
 import { snapshotsHolding } from "./pulls/pull-snapshot-fixture.ts";
+import type { ReviewCommentMatcher } from "../../src/plugins/contracts/review-comments.types.ts";
+import assert from "node:assert/strict";
 
 const REPOSITORY = "example/app";
 const URL = `https://github.com/${REPOSITORY}/pull/806`;

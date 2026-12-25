@@ -8,10 +8,10 @@
  * - `voice listener microphone` reads what the running listener wrote about its own microphone (`microphone-state.ts`), so it tests the grant of the node the service runs.
  */
 import { join } from "node:path";
-
-import type { PluginCheck, PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
 import { captureArguments, NO_SOUND_DEVICE } from "./capture.ts";
-import { HELPER_PROTOCOL_VERSION, type HelperClient } from "./helper-client.ts";
+import { HELPER_PROTOCOL_VERSION } from "./helper-client.ts";
+import type { HelperClient } from "./helper-client.ts";
 import type { HelperStatus } from "./helper-client.types.ts";
 import type { CheckPorts, HelperRowPorts, ProgramFinder } from "./checks.types.ts";
 import type { ProcessAlive } from "./index.types.ts";
@@ -19,6 +19,8 @@ import { readMicrophoneState } from "./microphone-state.ts";
 import { isAnswering, speechServers } from "./servers-ready.ts";
 import type { Server } from "./servers-ready.types.ts";
 import type { VoiceSettings } from "./settings.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
+
 
 const PROBE_TIMEOUT_MS = 3000;
 const MICROPHONE_TIMEOUT_MS = 10_000;

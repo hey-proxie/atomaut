@@ -3,9 +3,9 @@
  * What a doctor row is, and how one is made.
  */
 
-import type { Repair } from "../../../plugins/manifest.ts";
 import { isFixNeeded } from "../doctor-repair.ts";
 import type { Check } from "./check-row.types.ts";
+import type { Repair } from "../../../plugins/manifest.types.ts";
 
 export const ok = (name: string, detail: string): Check => ({ name, ok: true, detail, fix: null });
 export const failed = (name: string, detail: string, fix: string): Check => ({ name, ok: false, detail, fix });

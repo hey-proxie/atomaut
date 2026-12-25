@@ -1,17 +1,7 @@
 // @ts-check
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
-
-/** What the claim reads of the world beyond its rows. */
-export type FakeClaim = {
-  /** A row's REST answer when it is not a row (the words the claim refuses in), and a row's comments' when they are not a list of pages. */
-  unreadable: Map<number, string>;
-  commentsUnreadable: Map<number, string>;
-  /** An edit of a row's labels that exits well and changes nothing. The decline's read-back exists to catch such an edit. */
-  dropEdits: boolean;
-  /** An edit of a row's labels whose removals land and whose additions do not (#677: the edit is not atomic). */
-  dropAdds: boolean;
-};
+import type { FakeClaim, RestReadArguments, RowLabelsEdit, RowLabelsSet, UnreadableRead } from "./code-host-claim.types.ts";
 
 export const emptyClaim = (): FakeClaim => ({ unreadable: new Map(), commentsUnreadable: new Map(), dropEdits: false, dropAdds: false });
 
@@ -27,7 +17,7 @@ const isHome = (world: FakeRowsWorld, repo: string | undefined): boolean => [und
  * @param world the fake world to look in
  * @param label the label's name
  */
-export const labelExists = (world: FakeRowsWorld, label: string): boolean => world.labelsCreated.includes(label) || [...world.rows.values()].some((row) => row.labels.includes(label));
+export const isLabelKnown = (world: FakeRowsWorld, label: string): boolean => world.labelsCreated.includes(label) || world.rows.values().some((row) => row.labels.includes(label));
 
 /**
  * The claim's operations on the fake world. `gh` refuses an `issue edit --add-label` of a label that was never created, after the removals in the same edit have landed, which is why a claim creates the labels it is about to add.
@@ -35,7 +25,7 @@ export const labelExists = (world: FakeRowsWorld, label: string): boolean => wor
  */
 export function claimOperations(world: FakeRowsWorld): Pick<CodeHostRows, "ensureLabelArgs" | "readRestRow" | "readRestComments" | "setRowLabels" | "editRowLabels"> {
   return {
-    ensureLabelArgs: (label, repo) => ["fake-ensure-label", repo, label],
+    ensureLabelArgs: (label, repository) => ["fake-ensure-label", repository, label],
     readRestRow: ({ repo, number }) => restRead({ world, name: "readRestRow", target: { repo, number }, unreadable: world.claim.unreadable, read: (row) => ({ row: { number, title: row.title, labels: [...row.labels], state: row.state } }) }),
     readRestComments: ({ repo, number }) => restRead({ world, name: "readRestComments", target: { repo, number }, unreadable: world.claim.commentsUnreadable, read: (row) => ({ comments: row.comments.map((comment) => comment.body).slice(-100) }) }),
     setRowLabels: ({ repo, number, labels }) => setRowLabelsIn(world, { repo, number, labels }),
@@ -43,29 +33,29 @@ export function claimOperations(world: FakeRowsWorld): Pick<CodeHostRows, "ensur
   };
 }
 
-function setRowLabelsIn(world: FakeRowsWorld, { repo, number, labels }: Readonly<{ repo: string; number: number; labels: readonly string[] }>): void {
+function setRowLabelsIn(world: FakeRowsWorld, { repo, number, labels }: RowLabelsSet): void {
   world.calls.push(`setRowLabels ${repo}#${number}`);
   rowIn(world, repo, number).labels = [...labels];
 }
 
-function editRowLabelsIn(world: FakeRowsWorld, { repo, number, remove, add }: Readonly<{ repo: string; number: number; remove: readonly string[]; add: readonly string[] }>): void {
+function editRowLabelsIn(world: FakeRowsWorld, { repo, number, remove, add }: RowLabelsEdit): void {
   world.calls.push(`editRowLabels ${repo}#${number}`);
   const row = rowIn(world, repo, number);
   if (world.claim.dropEdits) return;
   row.labels = row.labels.filter((label) => !remove.includes(label));
   if (world.claim.dropAdds) return;
-  const missing = add.filter((label) => !labelExists(world, label));
+  const missing = add.filter((label) => !isLabelKnown(world, label));
   if (missing.length > 0) throw refusal(`issue edit ${number} --repo ${repo}`, `could not add label: '${missing[0]}' not found`);
   for (const label of add) if (!row.labels.includes(label)) row.labels.push(label);
 }
 
 /**
  * `gh`'s refusal, in the shape `execFileSync` threw it: the message, then stderr, which the claim quotes.
- * @param args the arguments of the `gh` call that refused
+ * @param arguments_ the arguments of the `gh` call that refused
  * @param stderr what `gh` wrote to stderr
  */
-export function refusal(args: string, stderr: string): Error {
-  return Object.assign(new Error(`Command failed: gh ${args}\n${stderr}`), { status: 1, stderr, stdout: "" });
+export function refusal(arguments_: string, stderr: string): Error {
+  return Object.assign(new Error(`Command failed: gh ${arguments_}\n${stderr}`), { status: 1, stderr, stdout: "" });
 }
 
 /**
@@ -91,7 +81,7 @@ function rowIn(world: FakeRowsWorld, repo: string, number: number): FakeRow {
  * @param options.unreadable the reasons the rows the claim cannot read are given, by number
  * @param options.read turns the row into the operation's answer
  */
-function restRead<Answer>({ world, name, target: { repo, number }, unreadable, read }: Readonly<{ world: FakeRowsWorld; name: string; target: { repo: string; number: number }; unreadable: Map<number, string>; read: (row: FakeRow) => Answer }>): Answer | { unreadable: string } {
+function restRead<Answer>({ world, name, target: { repo, number }, unreadable, read }: RestReadArguments<Answer>): Answer | UnreadableRead {
   world.calls.push(`${name} ${repo}#${number}`);
   const row = rowIn(world, repo, number);
   const why = unreadable.get(number);

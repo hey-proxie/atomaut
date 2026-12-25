@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { MergeFlow } from "../../plugins/contracts/code-host.ts";
+import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import { branchCiKey } from "../../plugins/fakes/code-host-ci.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { ciViewOf } from "./view.ts";

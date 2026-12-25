@@ -1,12 +1,10 @@
 // @ts-check
 import type { BlockReport } from "../ticket-mode/providers/providers.ts";
-import type { CatalogPlugin } from "./manifest.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
+import type { NotEntered, SecretPlaceOptions, HeldOrFallbackInput, SettingPointer } from "./secret-place.types.ts";
+import type { SecretPlace } from "./secret-place.types.ts";
 
-/** Where a secret goes: a file or a Keychain service, as the setting holds or defaults it (a path may start `~`), and whether the setting already holds it. */
-export type SecretPlace = Readonly<{ kind: "path" | "keychain"; place: string; held: boolean }>;
 
-/** Why the page does not take a secret, as a sentence that ends in what to do instead. */
-export type NotEntered = Readonly<{ why: string }>;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -14,7 +12,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
  * The place a command template names for a file that holds none: `x` of `{value|x}`, or null.
  * @param template the setting's set command, when it has one
  */
-export const fallbackOf = (template: string | undefined): string | null => /\{value\|([^}]+)\}/.exec(template ?? "")?.[1] ?? null;
+export const fallbackOf = (template = ""): string | null => /\{value\|([^}]+)\}/.exec(template)?.[1] ?? null;
 
 /**
  * The settings before the last dot that share `setting`'s parent and are secrets too (`key.keychain` for `key.path`).
@@ -37,21 +35,21 @@ const siblingsOf = (plugin: CatalogPlugin, setting: string): readonly string[] =
  * @param options.report the place the plugin is configured in as the reader found it; a setting is held only while it names this plugin
  * @param options.platform the platform the machine runs on, `darwin` for a Mac
  */
-export function secretPlace(plugin: CatalogPlugin, setting: string, options: { report: BlockReport; platform: string }): SecretPlace | NotEntered {
+export function secretPlace(plugin: CatalogPlugin, setting: string, options: SecretPlaceOptions): SecretPlace | NotEntered {
   const { report, platform } = options;
   const entry = plugin.settings[setting];
-  const command = entry?.setCommand === undefined ? "" : `: set it with \`${entry.setCommand}\``;
   if (entry?.secret === undefined) return { why: `${plugin.name} has no secret named ${setting}` };
+  const command = entry.setCommand === undefined ? "" : `: set it with \`${entry.setCommand}\``;
   if (entry.enter !== "token") return { why: `${setting} of ${plugin.name} is not typed on this page${command}` };
-  if (entry.secret === "keychain" && platform !== "darwin") return { why: `${setting} of ${plugin.name} is a macOS Keychain service, and this machine is not a Mac` };
+  if (platform !== "darwin" && entry.secret === "keychain") return { why: `${setting} of ${plugin.name} is a macOS Keychain service, and this machine is not a Mac` };
   return heldOrFallbackPlace({ plugin, setting, report, kind: entry.secret, setCommand: entry.setCommand, command });
 }
 
-function heldOrFallbackPlace({ plugin, setting, report, kind, setCommand, command }: Readonly<{ plugin: CatalogPlugin; setting: string; report: BlockReport; kind: SecretPlace["kind"]; setCommand: string | undefined; command: string }>): SecretPlace | NotEntered {
-  const named = report.provider === plugin.name;
-  const held = named ? heldValue(setting, report) : undefined;
+function heldOrFallbackPlace({ plugin, setting, report, kind, setCommand, command }: HeldOrFallbackInput): SecretPlace | NotEntered {
+  const isNamed = report.provider === plugin.name;
+  const held = isNamed ? heldValue(setting, report) : undefined;
   if (typeof held === "string" && held !== "") return { kind, place: held, held: true };
-  const reads = named ? siblingsOf(plugin, setting).find((sibling) => heldValue(sibling, report) !== undefined) : undefined;
+  const reads = isNamed ? siblingsOf(plugin, setting).find((sibling) => heldValue(sibling, report) !== undefined) : undefined;
   if (reads !== undefined) return { why: `${plugin.name} reads its secret from ${reads}, not ${setting}` };
   const fallback = fallbackOf(setCommand);
   if (fallback === null) return { why: `${setting} of ${plugin.name} names no place for the secret${command}` };
@@ -66,7 +64,9 @@ function heldOrFallbackPlace({ plugin, setting, report, kind, setCommand, comman
 export function heldValue(name: string, report: BlockReport): unknown {
   if (name.includes("<")) return undefined;
   const [first, ...inside] = name.split(".");
-  return inside.reduce<unknown>((value, part) => (isObject(value) ? value[part] : undefined), report.settings[first]?.value);
+  let value: unknown = report.settings[first]?.value;
+  for (const part of inside) value = isObject(value) ? value[part] : undefined;
+  return value;
 }
 
 /**
@@ -76,7 +76,7 @@ export function heldValue(name: string, report: BlockReport): unknown {
  * @param setting the setting the place is written to, dotted for a part of a setting
  * @param place the file path or Keychain service the plugin reads the secret from
  */
-export function pointerOf(plugin: CatalogPlugin, setting: string, place: string): Readonly<{ setting: string; value: unknown; key: string }> {
+export function pointerOf(plugin: CatalogPlugin, setting: string, place: string): SettingPointer {
   const at = setting.lastIndexOf(".");
   const whole = at === -1 ? setting : setting.slice(0, at);
   const value = at === -1 ? place : { [setting.slice(at + 1)]: place };

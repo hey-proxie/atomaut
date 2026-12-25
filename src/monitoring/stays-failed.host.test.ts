@@ -5,7 +5,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { failed, finished, type Line } from "./replay-fixture.ts";
+import { failed, finished } from "./replay-fixture.ts";
+import type { Line } from "./replay-fixture.types.ts";
 import { WAIT_MS, firesExactly, firing, load, skip, startStore } from "./store-fixture.ts";
 
 const MINUTE_MS = 60_000;

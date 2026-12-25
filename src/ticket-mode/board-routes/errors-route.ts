@@ -7,7 +7,8 @@
  * with a 400; a read that fails is an error, never an empty list. The ticket hook refuses a run that calls this path itself, as it does every route in `mcp-routes.ts`.
  * @module
  */
-import { JournalRefusal, type OwnJournal, ownJournal } from "../../monitoring/own-journal/reader.ts";
+import { JournalRefusal, ownJournal } from "../../monitoring/own-journal/reader.ts";
+import type { OwnJournal } from "../../monitoring/own-journal/reader.types.ts";
 import { type ErrorsAsk, isName, readErrors } from "../failure-alerts/errors.ts";
 
 /** What the route reads through: the board's clock, VictoriaLogs' address, or null when this board is told of none, and then this host's own journal. */

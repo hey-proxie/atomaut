@@ -1,14 +1,15 @@
-import type { CodeHost } from "../contracts/code-host.ts";
+import type { CodeHost } from "../contracts/code-host.types.ts";
+import type { RowOperation, WatchedRows } from "./watched-rows.types.ts";
 
-export type WatchedCall = { op: string; request: any };
+export type { WatchedCall } from "./watched-rows.types.ts";
 
-export function watchedRows(host: CodeHost): { host: CodeHost; calls: WatchedCall[] } {
-  const calls: WatchedCall[] = [];
+export function watchedRows(host: CodeHost): WatchedRows {
+  const calls: WatchedRows["calls"] = [];
   const rows = Object.fromEntries(Object.entries(host.rows!).map(([op, member]) => {
     if (typeof member !== "function") return [op, member];
-    return [op, (...args: unknown[]) => {
-      calls.push({ op, request: args[0] });
-      return (member as (...given: unknown[]) => unknown).apply(host.rows, args);
+    return [op, (...commandArguments: unknown[]) => {
+      calls.push({ op, request: commandArguments[0] });
+      return (member as RowOperation).apply(host.rows, commandArguments);
     }];
   })) as unknown as NonNullable<CodeHost["rows"]>;
   return { host: { ...host, rows }, calls };

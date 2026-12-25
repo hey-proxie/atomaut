@@ -2,25 +2,10 @@
  * It imports nothing from this package, so the refusal (`closes-mismatch-check.ts`) and the detector that reads the same declaration share one grammar in one place.
  */
 
+import type { ConsumerDeclaration, ConsumerDeclarationError, ConsumerDeclarations, DeclarationFields, DeclarationTarget, KeyRead, LineAt } from "./consumer-declaration.types.ts";
+
 /** The keyword every declaration line begins with (not named `*_LABEL`: the gh-call inventory reads that suffix as a row label). */
 export const CONSUMER_DECLARATION_KEYWORD = "Consumer-declaration:";
-
-export type ConsumerDeclaration = {
-  /** `owner/repo` of the consumer. */
-  repo: string,
-  /** The file in that repository, relative to its root. */
-  path: string,
-  /** A dotted path into the file's JSON. */
-  key: string,
-  /** What the key must hold, as the line wrote it. */
-  value: string,
-  /** 1-based line of the acceptance text it was read from. */
-  line: number,
-  /** The line as written, trimmed. */
-  text: string,
-};
-export type ConsumerDeclarationError = { line: number, text: string, reason: string };
-export type ConsumerDeclarations = { declarations: ConsumerDeclaration[], errors: ConsumerDeclarationError[] };
 
 /** A label met mid-line is prose describing the mechanism, not a declaration. */
 const LINE = /^\s*(?:[-*]\s+)?Consumer-declaration:(.*)$/;
@@ -38,20 +23,17 @@ const NONE_WITH_REASON = /^none\s+--\s+\S/;
  * The key is read from the JSON at `<path>` on the default branch of `<owner/repo>`.
  * @param text the acceptance file's text
  */
-export function parseConsumerDeclarations(text: string): ConsumerDeclarations {
+export function parseConsumerDeclarations(text = ""): ConsumerDeclarations {
   const declarations: ConsumerDeclaration[] = [];
   const errors: ConsumerDeclarationError[] = [];
-  (text ?? "").split(/\r?\n/).forEach((raw, index) => {
-    const read = readDeclarationLine(raw, index + 1);
-    if (read === null) return;
+  const reads = text.split(/\r?\n/).map((raw, index) => readDeclarationLine(raw, index + 1));
+  for (const read of reads) {
+    if (read === null) continue;
     if ("reason" in read) errors.push(read);
     else declarations.push(read);
-  });
+  }
   return { declarations, errors };
 }
-
-type LineAt = Pick<ConsumerDeclarationError, "line" | "text">;
-type DeclarationFields = Pick<ConsumerDeclaration, "repo" | "path" | "key" | "value">;
 
 function readDeclarationLine(raw: string, line: number): ConsumerDeclaration | ConsumerDeclarationError | null {
   const match = LINE.exec(raw);
@@ -73,7 +55,7 @@ function readDeclarationBody(body: string, at: LineAt): ConsumerDeclaration | Co
   return readTarget({ target, key, value: body.slice(equals + 1).trim() }, at);
 }
 
-function readTarget(parts: { target: string, key: string, value: string }, at: LineAt): ConsumerDeclaration | ConsumerDeclarationError {
+function readTarget(parts: DeclarationTarget, at: LineAt): ConsumerDeclaration | ConsumerDeclarationError {
   const colon = parts.target.indexOf(":");
   if (colon === -1) return declarationError(at, "expected `<owner/repo>:<path>` before the key; there is no `:`");
   return checkDeclaration({ repo: parts.target.slice(0, colon), path: parts.target.slice(colon + 1), key: parts.key, value: parts.value }, at);
@@ -90,7 +72,7 @@ function checkDeclaration(fields: DeclarationFields, at: LineAt): ConsumerDeclar
 
 function isSafePath(path: string): boolean {
   if (path === "" || !PATH.test(path) || path.startsWith("/")) return false;
-  return path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+  return path.split("/").every((part) => !["", ".", ".."].includes(part));
 }
 
 function declarationError(at: LineAt, reason: string): ConsumerDeclarationError {
@@ -101,7 +83,7 @@ function declarationError(at: LineAt, reason: string): ConsumerDeclarationError 
  * Pure. What `key` holds in `json`, as `{ found: true, value }`, or `{ found: false }` when a segment is absent or passes through a value that is
  * not an object. A key that holds JSON `null` IS found: `null` is a value the file wrote, and absent is another state.
  */
-export function valueAtKey(json: unknown, key: string): { found: true, value: unknown } | { found: false } {
+export function valueAtKey(json: unknown, key: string): KeyRead {
   let current: unknown = json;
   for (const segment of key.split(".")) {
     if (isMissingSegment(current, segment)) return { found: false };
@@ -120,7 +102,7 @@ function isMissingSegment(current: unknown, segment: string): boolean {
  * @param actual the value the file holds at the key
  * @param wanted what the declaration wrote, as text
  */
-export function valueMatches(actual: unknown, wanted: string): boolean {
+export function doesValueMatch(actual: unknown, wanted: string): boolean {
   if (typeof actual === "string") return actual === wanted;
   return JSON.stringify(actual) === wanted;
 }

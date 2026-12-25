@@ -1,6 +1,5 @@
 // @ts-check
 /** A room for the listener's tests (`listen.test.ts`, `listen-voiceprint.test.ts`): frames are made here, and each utterance's loudness says which words Whisper "hears" in it. */
-import type { InboundEvent, ListenOptions } from "../../src/messaging/providers/provider-contract.ts";
 import type { FrontAnswer } from "./front.types.ts";
 import type { TextCarrier } from "./index.types.ts";
 import { runListener } from "./listen.ts";
@@ -8,6 +7,7 @@ import type { ListenerPorts } from "./listen.types.ts";
 import type { Room, Run, SayOptions, Scene, Wake } from "./room.test.support.types.ts";
 import { DEFAULTS } from "./settings.ts";
 import { FRAME_MS, FRAME_SAMPLES } from "./levels.ts";
+import type { InboundEvent, ListenOptions } from "../../src/messaging/providers/provider-contract.types.ts";
 
 export const BASE_AMPLITUDE = 6000;
 const AMPLITUDE_STEP = 100;

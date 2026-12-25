@@ -29,27 +29,27 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
-import type { Exposure } from "../../plugins/contracts/exposure.ts";
 import { hostExposure } from "../../plugins/host-exposure.ts";
 import { resumeLine } from "../../ticket-mode/board-view/run-reason.ts";
 import { defaultGit } from "../../ticket-mode/worktree-ready/worktree.ts";
-import { newPoolContext, type PoolContext, type PoolDeps as PoolDependencies } from "../../ticket-mode/pool/pool-context.ts";
+import { newPoolContext } from "../../ticket-mode/pool/pool-context.ts";
+import type { PoolContext, PoolDeps as PoolDependencies } from "../../ticket-mode/pool/pool-context.ts";
 import { HERDR_CALL_MS } from "../../ticket-mode/pool/pool-herdr.ts";
 import { LIVE_RESTART_READS, readRestart, readScreen, RESTARTS_FILE, RESUME_PROMPT, resumeAfterRestart } from "../../ticket-mode/pool-resume/pool-resume.ts";
 import { runPlace } from "../../ticket-mode/pool/pool-state.ts";
 import { emptyQueue } from "../../ticket-mode/queue-store/queue.ts";
-import { enqueue, replace, type Entry, type Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
+import { enqueue, replace } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { livePaneEnv as livePaneEnvironment, runEnvOf as runEnvironmentOf } from "../../ticket-mode/run-environment/run-env.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
 import type { Ticket } from "../../ticket-mode/ticket-source/source.ts";
 import { directoryOf, replaceFile } from "../shell-command/directory-command.ts";
-import {
-  asked, awaitAnswer, CheckFailed, isReadyWithin, LOOK_MS, poolHerdr, refusalFrom, restartUnit, runProgram, scratchIn, STARTED, startUnit, stopUnit, unitStart, prepare, reasonOf,
-} from "./herdr-restart-scratch.ts";
+import { asked, awaitAnswer, CheckFailed, isReadyWithin, LOOK_MS, poolHerdr, refusalFrom, restartUnit, runProgram, scratchIn, STARTED, startUnit, stopUnit, unitStart, prepare, reasonOf } from "./herdr-restart-scratch.ts";
 import type { RestartCheckSeams, Scratch } from "./herdr-restart-scratch.types.ts";
 import type { ScratchResult } from "./herdr-scratch.types.ts";
 import type { AgentRow, CollectedWork, Expected, Judgement, JudgedRun, Observation, RunState, ScratchCheck, ServeReport, StandInWorkspace } from "./herdr-restart-check.types.ts";
 import { whichOn } from "../onboard.ts";
+import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 
 const COMMAND = "herdr:restart-check";
 const USAGE = `usage: atomaut ${COMMAND} <dir>  (a directory that is absent or empty)`;

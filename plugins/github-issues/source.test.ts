@@ -1,17 +1,17 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- GitHub is the in-memory repository of `fake-github.ts` behind an injected `fetch`; nothing reaches GitHub or the Keychain
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import type { CallAttempt, Milestone, MissingTicketFailure, SourceWithFake } from "./source.types.ts";
-import type { ServiceCall } from "../../src/plugins/manifest.ts";
 import type { FakeIssue } from "./fake-github.types.ts";
 import { FAKE_REPO, fakeGitHub, fakeIssue } from "./fake-github.ts";
 import { create, doctorChecks } from "./index.ts";
 import { numberOf, priorityOf, stateOf, ticketLabelsOf } from "./mapping.ts";
+import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
+import assert from "node:assert/strict";
 
 const TOKEN_FILE = "/k/token";
 const PLAN = "/plans/A-0001-plan-x.md";

@@ -1,5 +1,5 @@
 import type { CodeHostRows, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
-import type { RowsPlumbing } from "../../../src/plugins/contracts/code-host-rows-plumbing.ts";
+import type { RowsPlumbing } from "../../../src/plugins/contracts/code-host-rows-plumbing.types.ts";
 
 /** The operations of the plumbing section of the code host's rows. */
 export type PlumbingRows = Pick<CodeHostRows, keyof RowsPlumbing>;

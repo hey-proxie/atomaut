@@ -1,5 +1,5 @@
 import type { readAgents } from "../../agents/herdr-agents.ts";
-import type { PersistentEntry } from "../../project/project-roles.ts";
+import type { PersistentEntry } from "../../project/project-roles.types.ts";
 import type { startBudgetOf } from "../pull-request-spawn-orders.ts";
 import type { CommandRunner } from "../index.types.ts";
 import type { seatStartFlags } from "../../ticket-mode/liaison/seat-launch.ts";

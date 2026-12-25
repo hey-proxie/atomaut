@@ -1,11 +1,11 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` is a fake `exec`: no GitHub CLI runs, and no extension is installed
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import type { KeyPathEntry, MachineOptions, RecordedCommand } from "./onboard.types.ts";
-import type { ExecOptions, ExecResult, OnboardStepDeps as OnboardStepDependencies, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { OnboardStepDependencies, PluginSettings, ExecResult, ExecOptions } from "../../src/plugins/manifest.types.ts";
 import { keep, ONBOARD_STEPS } from "./onboard.ts";
+import assert from "node:assert/strict";
 
 const LISTED = "gh stack  github/gh-stack  v0.2.1\n";
 const WORKERS: PluginSettings = { gh: { workers: "/home/agent/workers" } };

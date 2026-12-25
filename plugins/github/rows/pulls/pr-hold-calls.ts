@@ -1,6 +1,6 @@
 import type { LabelName, OptionalLabelName, RepositoryRowArguments, StderrCarrying } from "../index.types.ts";
-import type { AutoMergeRead, HoldTargetRead } from "../../../../src/plugins/contracts/code-host-rows-pullwork.ts";
 import type { HeldPullLabelEdit, HeldPullRunArguments, HoldClosingReference, LabelCreateThenRetryArguments, PullLabelsRead, ReadAttempt } from "./pr-hold-calls.types.ts";
+import type { AutoMergeRead, HoldTargetRead } from "../../../../src/plugins/contracts/code-host-rows-pullwork.types.ts";
 
 export function heldPullLabelsOf({ repo, number, run }: RepositoryRowArguments): string[] | null {
   const answer = () => JSON.parse(run(["pr", "view", String(number), "--repo", repo, "--json", "labels"]));

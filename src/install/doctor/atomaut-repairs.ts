@@ -4,9 +4,9 @@
  */
 
 import type { DoctorDeps } from "./doctor-dependencies.types.ts";
-import type { RepairRuns, Repair } from "../../plugins/manifest.ts";
 import { agentOrgRepair } from "./doctor-repair.ts";
 import type { ServiceName, ServiceState } from "../service.ts";
+import type { RepairRuns, Repair } from "../../plugins/manifest.types.ts";
 
 /**
  * The repair that runs `atomaut <args>`, or undefined on a machine whose dependencies give no repairs.

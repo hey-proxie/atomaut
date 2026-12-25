@@ -1,8 +1,6 @@
 /**
  * How the port gets a seat's reviewer moving again: answering the trust dialog that blocks it, and continuing a reviewer by interrupting its turn when it is working and telling it to go on.
  */
-import type { PromptAnswer, ReviewerDialog, ReviewerRef } from "../../../src/plugins/contracts/reviewer.ts";
-import type { ReviewerBoard } from "../../../src/plugins/manifest.ts";
 import { answerDialog, readPaneDialog } from "../reviewer-dialog.ts";
 import { listedOf, readPane } from "./herdr-reads.ts";
 import { seatEngineOf } from "./engines.ts";
@@ -12,6 +10,8 @@ import { boardOf, sleepOf } from "./port-context.ts";
 import type { Context, Seat } from "./port-context.types.ts";
 import type { DialogAnswerOptions } from "./reviewer-unstick.types.ts";
 import type { PaneDialog } from "../reviewer-dialog.types.ts";
+import type { PromptAnswer, ReviewerDialog, ReviewerRef } from "../../../src/plugins/contracts/reviewer.types.ts";
+import type { ReviewerBoard } from "../../../src/plugins/manifest.types.ts";
 
 /** What the reviewer a stalled one is continued with is told (HEY-260). */
 export const CONTINUE_WORDS = "Continue the review of this head from where you stopped, in the same checkout. Run a long command so that it prints progress while it runs. Post your verdict through the door as you were first asked.";

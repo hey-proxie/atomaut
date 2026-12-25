@@ -1,9 +1,10 @@
 // @ts-check
-import type { OnboardStep, PluginDeps as PluginDependencies, PluginSettings, StepResult } from "../../src/plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { Held, LoopbackPorts, RemovalRefusal } from "./onboard.types.ts";
 import { DEFAULT_TERMINAL_PORT, loopbackPort } from "./checks.ts";
 import { createExposure, tailnetPortsOf } from "./exposure.ts";
 import { operatorFix, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MS } from "./tailnet.ts";
+import type { StepResult, PluginSettings, OnboardStep } from "../../src/plugins/manifest.types.ts";
 
 /** What onboard says when `tailscale` cannot start. */
 export const NOT_ON_PATH = "tailscale is not on PATH: the board and the terminal are served on the tailnet once Tailscale is installed and `tailscale up` has run. `atomaut doctor` says what is missing";

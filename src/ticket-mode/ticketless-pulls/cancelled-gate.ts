@@ -12,7 +12,8 @@ import { checksOf, cancelledGateRuns, headIsBusy } from "../pool-checks/pool-can
 import { cancelledStep, type CancelledTries } from "../pr-state-machine/pr-state-machine.ts";
 import { cancelledRerunWords, type CancelledRerun } from "../board-view/cancelled-rerun-words.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import type { CodeHost, PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { entryAt, NO_TRIES, type PullTries, type RerunTries } from "./rerun-tries.ts";
 import type { GateStop } from "./detect.ts";
 

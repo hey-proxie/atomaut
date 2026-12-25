@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { WindowCutShort } from "../../ticket-port/window-cut-short.ts";
 import { createFakeCodeHost } from "./code-host.ts";
 import { holdRepository, withRepositoryReads, type FakeForeignPull } from "./code-host-health.ts";
+import type { CommentWithBody } from "./code-host-health.types.ts";
 import { fakeRow } from "./code-host-rows.ts";
 
 const refused = (): string => {
@@ -13,6 +14,8 @@ const refused = (): string => {
 
 const pull = (number: number, over: Partial<FakeForeignPull> = {}): FakeForeignPull => ({ number, body: `body ${number}`, headRefName: `agent/p-${number}`, labels: [], isDraft: false, armed: false, merged: true, mergedAt: "2026-10-04T12:00:00Z",
   createdAt: "2026-10-04T11:00:00Z", comments: [], ...over });
+
+const many = (count: number) => Array.from({ length: count }, (_, i) => pull(i + 1, { updatedAt: "2026-10-04T12:00:00Z" }));
 
 test("a team's repositories render as the six permission flags GitHub prints, the highest level true and everything above it too, and a team the world holds nothing of is refused", () => {
   const host = createFakeCodeHost();
@@ -64,7 +67,7 @@ test("withRepositoryReads: rows by label carry their comments, a window of merge
   const world = host.rowsWorld;
   holdRepository(world, "o/tracker", { rows: [fakeRow(world, 1, { labels: ["in-progress"], comments: [{ id: 1, body: "claim", createdAt: "2026-10-04T10:00:00Z" }] }), fakeRow(world, 2, { labels: ["ready"] })] });
   const claimed = host.rows!.readRowsByLabel({ label: "in-progress", state: "OPEN", select: "number comments(first:100){nodes{body createdAt}}", repo: "o/tracker", run: refused });
-  assert.deepEqual(claimed.map((row) => [row.number, row.comments.nodes.map((c: { body: string }) => c.body)]), [[1, ["claim"]]]);
+  assert.deepEqual(claimed.map((row) => [row.number, row.comments.nodes.map((c: CommentWithBody) => c.body)]), [[1, ["claim"]]]);
   holdRepository(world, "o/code", { pulls: [pull(1, { updatedAt: "2026-10-04T13:00:00Z", files: [".acceptance/a.md"], mergeCommit: "a".repeat(40) }), pull(2, { updatedAt: "2026-10-04T12:30:00Z" }),
     pull(3, { updatedAt: "2026-10-03T00:00:00Z", mergedAt: "2026-10-03T00:00:00Z" })] });
   const window = host.rows!.readMergedPullRequests({ repo: "o/code", select: "number", run: refused, window: { since: "2026-10-04T00:00:00Z" } });
@@ -78,7 +81,6 @@ test("withRepositoryReads: rows by label carry their comments, a window of merge
 test("withRepositoryReads: a window longer than its pages is cut short, one that just fits is whole, and a repository is refused by the operation and repository `failures` names", () => {
   const host = withRepositoryReads(createFakeCodeHost());
   const world = host.rowsWorld;
-  const many = (count: number) => Array.from({ length: count }, (_, i) => pull(i + 1, { updatedAt: "2026-10-04T12:00:00Z" }));
   const ask = { kind: "pullRequests" as const, states: ["MERGED" as const], orderBy: "UPDATED_AT" as const, repo: "o/code", select: "number", since: "2026-10-04T00:00:00Z", maxPages: 10 };
   holdRepository(world, "o/code", { pulls: many(1001) });
   assert.throws(() => host.rows!.readRowsSince({ ask, run: refused }), WindowCutShort);

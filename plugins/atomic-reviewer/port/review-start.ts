@@ -2,9 +2,7 @@
  * Starting a seat's reviewer on a head: the checks that let it start, its checkout and diff, the Codex trust it needs, the claim, the spawn, and the prompt it is sent. Also the re-prompt of a reviewer already running.
  */
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
-import type { ReviewState } from "../../../src/plugins/contracts/code-host.ts";
-import type { PromptAnswer, ReviewBrief, ReviewerPort, ReviewerRef } from "../../../src/plugins/contracts/reviewer.ts";
-import type { ReviewDiff, ReviewerBoard } from "../../../src/plugins/manifest.ts";
+import type { ReviewDiff } from "../../../src/plugins/manifest.ts";
 import { approvalOnlyRedWords, checkoutNoteWords, reviewDiffWords, reviewWords, rereviewWords, standingBlockCommit } from "../prompt.ts";
 import { boardOf, checkoutSeam, codeHostOf, gateOf, onClone, reviewDiffSeam, spawnOf } from "./port-context.ts";
 import { closeWorkspace, herdrOf, listedOf } from "./herdr-reads.ts";
@@ -14,6 +12,9 @@ import { forgetIdle } from "./reviewer-status.ts";
 import { rootOf, seatOf, reviewerEnvironmentOf } from "./seats.ts";
 import type { Context, Seat } from "./port-context.types.ts";
 import type { ExpectedCheckout, PortRefusal, PromptFacts, PromptPlan, PullTree, SentPrompt, SpawnPlan, StandingAt, StartedDecision, StartedDecisionOptions, StartFor, StartPlan, StartStateCheck, ViewHead } from "./review-start.types.ts";
+import type { ReviewState } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { PromptAnswer, ReviewBrief, ReviewerPort, ReviewerRef } from "../../../src/plugins/contracts/reviewer.types.ts";
+import type { ReviewerBoard } from "../../../src/plugins/manifest.types.ts";
 
 /** The cause the reviewer is started for: the gate's `draft-awaiting-verdict`, the one a ready pull request is reviewed under. */
 export const REVIEW_CAUSE = "draft-awaiting-verdict";

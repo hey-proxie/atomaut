@@ -1,37 +1,10 @@
 // @ts-check
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
-import type { AssociatedPull, CommitFile, CommitPull, PathCommit, ProbeReading, ProjectedIssue, PullDepthFacts, RowsReadouts, TimelineEvent, WorkflowDefinition } from "../contracts/code-host-rows-readouts.ts";
-import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
-import { closedUnmerged } from "./pull-closed.ts";
-
-/** A workflow as the CI-health reading reads it: the path of its file, whether it is enabled, and the runs a `schedule` started (newest first, as REST lists them). */
-export type FakeWorkflow = { path: string; state: string; scheduledRuns: { id: number; event: string; created_at: string; conclusion?: string | null; status?: string | null }[] };
-
-/** A commit of `main` as release-behind-main reads it: when it was committed, how many parents it has (a merge commit has two; absent is one), the files it changed and the pull requests it came in by. */
-export type FakeCommit = { sha: string; at: string; parents?: number; files: CommitFile[]; pulls: CommitPull[] };
-
-/** A repository's history as release-behind-main reads it: its releases (`draft` ones are left out of the listing) and the commits of `main`. */
-export type FakeHistory = { releases: { tag: string; publishedAt: string; draft?: boolean }[]; commits: FakeCommit[] };
-
-/** A pull request as the review depth and the authorship check read it, where the world's own pull request does not hold it (another repository's, or one with line counts). */
-export type FakePullDetail = { title: string; body: string; additions: number; deletions: number; files: string[]; changedFiles?: number };
-
-/** What the read-only reporters read of the world beyond its rows and pull requests. */
-export type FakeReadouts = {
-  /** The tracked files of a repository's default branch, or the error reading them throws; by `owner/name`. */
-  trees: Map<string, readonly string[] | Error>;
-  /** The workflows of a repository, by `owner/name/<file name>`; and the text of a file, by `owner/name:<path>`. */
-  workflows: Map<string, FakeWorkflow>;
-  files: Map<string, string>;
-  /** The releases and commits of a repository, by `owner/name`. */
-  histories: Map<string, FakeHistory>;
-  /** A pull request's detail, by `owner/name#number`; the pull requests GitHub associates with a commit, by `owner/name@sha`. */
-  pulls: Map<string, FakePullDetail>;
-  associated: Map<string, AssociatedPull[]>;
-  /** What a conditional probe of a REST path answers, by path; and every ask made so far, in order (`etag` is what the caller sent as `If-None-Match`, `undefined` when it sent none). */
-  probes: Map<string, ProbeReading>;
-  probeAsks: { path: string; etag: string | undefined }[];
-};
+import type { PathCommit, ProbeReading, ProjectedIssue, PullDepthFacts, TimelineEvent, WorkflowDefinition } from "../contracts/code-host-rows-readouts.types.ts";
+import type { FakeRow, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
+import type { PullStateFacts } from "./code-host-misc.types.ts";
+import type { FakeCommit, FakeHistory, FakePullDetail, FakeReadouts, FakeWorkflow, PathCommitsQuery, ReadoutsOperations, WorkflowRead } from "./code-host-readouts.types.ts";
+import type { WorldRead } from "./code-host-gate.types.ts";
+import { isClosedUnmerged } from "./pull-closed.ts";
 
 export const emptyReadouts = (): FakeReadouts => ({ trees: new Map(), workflows: new Map(), files: new Map(), histories: new Map(), pulls: new Map(), associated: new Map(), probes: new Map(), probeAsks: [] });
 
@@ -41,7 +14,7 @@ export const emptyReadouts = (): FakeReadouts => ({ trees: new Map(), workflows:
  * @param line the operation and what it is about, as the calls name it
  * @param read the read itself, made once the line is recorded
  */
-const noted = <T>(world: FakeRowsWorld, line: string, read: () => T): T => {
+const noted = <T>(world: FakeRowsWorld, line: string, read: WorldRead<T>): T => {
   world.calls.push(line);
   return read();
 };
@@ -56,16 +29,14 @@ const seeded = <T>(held: T | undefined, what: string): T => {
   return held;
 };
 
-const isOpenPull = (pull: { merged: boolean; closedAt?: string | null }): boolean => !pull.merged && !closedUnmerged(pull);
+const isOpenPull = (pull: PullStateFacts): boolean => !pull.merged && !isClosedUnmerged(pull);
 
-type Operations = Pick<CodeHostRows, keyof RowsReadouts>;
-
-export function readoutsOperations(world: FakeRowsWorld): Operations {
+export function readoutsOperations(world: FakeRowsWorld): ReadoutsOperations {
   return {
     treeFilesOf: ({ repo }) => noted(world, `treeFilesOf ${repo}`, () => {
       refusal(world, "treeFilesOf", repo);
       const tree = seeded(world.tail.readouts.trees.get(repo), `tree of ${repo}`);
-      if (tree instanceof Error) throw tree;
+      if (Error.isError(tree)) throw tree;
       return [...tree];
     }),
     ...workflowOperations(world), ...historyOperations(world), ...pullOperations(world), ...inventoryOperations(world),
@@ -82,13 +53,13 @@ function conditionalProbeRead(world: FakeRowsWorld, path: string, etag: string |
  * The reads of the branch inventory: the open pull requests' branches, the issues listing, a row's timeline.
  * @param world the seeded world the reads answer from
  */
-function inventoryOperations(world: FakeRowsWorld): Pick<Operations, "openPullHeadRefsOf" | "issueProjectionOf" | "rowTimelineEventsOf"> {
+function inventoryOperations(world: FakeRowsWorld): Pick<ReadoutsOperations, "openPullHeadRefsOf" | "issueProjectionOf" | "rowTimelineEventsOf"> {
   return {
-    openPullHeadRefsOf: ({ repo }) => noted(world, `openPullHeadRefsOf ${repo}`, () => [...world.pulls.values()].filter(isOpenPull).map((pull) => pull.headRefName)),
+    openPullHeadRefsOf: ({ repo }) => noted(world, `openPullHeadRefsOf ${repo}`, () => world.pulls.values().filter(isOpenPull).map((pull) => pull.headRefName).toArray()),
     issueProjectionOf: ({ repo }) => noted(world, `issueProjectionOf ${repo}`, () => issueListingOf(world)),
     rowTimelineEventsOf: ({ repo, number }) => noted(world, `rowTimelineEventsOf ${repo}#${number}`, (): TimelineEvent[] => {
       const events = world.gate.events.get(number) ?? [];
-      if (events instanceof Error) throw events;
+      if (Error.isError(events)) throw events;
       return events.map(({ event, label }) => ({ event, label: { name: label } }));
     }),
   };
@@ -96,8 +67,8 @@ function inventoryOperations(world: FakeRowsWorld): Pick<Operations, "openPullHe
 
 function issueListingOf(world: FakeRowsWorld): ProjectedIssue[] {
   return [
-    ...[...world.rows.values()].map((row) => ({ number: row.number, state: row.state, isPullRequest: false, labels: [...row.labels] })),
-    ...[...world.pulls.values()].map((pull) => ({ number: pull.number, state: isOpenPull(pull) ? "OPEN" as const : "CLOSED" as const, isPullRequest: true, labels: [...pull.labels] })),
+    ...world.rows.values().map((row) => ({ number: row.number, state: row.state, isPullRequest: false, labels: [...row.labels] })),
+    ...world.pulls.values().map((pull) => ({ number: pull.number, state: isOpenPull(pull) ? "OPEN" as const : "CLOSED" as const, isPullRequest: true, labels: [...pull.labels] })),
   ];
 }
 
@@ -116,7 +87,7 @@ function refusal(world: FakeRowsWorld, operation: string, repo: string): void {
  * The reads of pull requests and rows: the review depth's state, the commit-liveness watchdog's associated pull requests and the authorship check's file names.
  * @param world the seeded world the reads answer from
  */
-function pullOperations(world: FakeRowsWorld): Pick<Operations, "pullDepthFactsOf" | "pullFilenamesPageOf" | "restRowBodyOf" | "commitAssociatedPullsOf" | "pullFilenamesOf"> {
+function pullOperations(world: FakeRowsWorld): Pick<ReadoutsOperations, "pullDepthFactsOf" | "pullFilenamesPageOf" | "restRowBodyOf" | "commitAssociatedPullsOf" | "pullFilenamesOf"> {
   return {
     pullDepthFactsOf: ({ repo, number }) => noted(world, `pullDepthFactsOf ${repo}#${number}`, () => pullDepthFactsRead(world, repo, number)),
     pullFilenamesPageOf: ({ repo, number, perPage }) => noted(world, `pullFilenamesPageOf ${repo}#${number}`, () => (refusal(world, "pullFilenamesPageOf", repo), pullDetailOf(world, repo, number).files.slice(0, perPage))),
@@ -129,9 +100,9 @@ function pullOperations(world: FakeRowsWorld): Pick<Operations, "pullDepthFactsO
   };
 }
 
-function pullDepthFactsRead(world: FakeRowsWorld, repo: string, number: number): PullDepthFacts {
-  refusal(world, "pullDepthFactsOf", repo);
-  const pull = pullDetailOf(world, repo, number);
+function pullDepthFactsRead(world: FakeRowsWorld, repository: string, number: number): PullDepthFacts {
+  refusal(world, "pullDepthFactsOf", repository);
+  const pull = pullDetailOf(world, repository, number);
   return { changedFiles: pull.changedFiles ?? pull.files.length, additions: pull.additions, deletions: pull.deletions, title: pull.title, body: pull.body };
 }
 
@@ -164,7 +135,7 @@ function rowOf(world: FakeRowsWorld, repo: string, number: number | string): Fak
  * The reads of the CI-health liveness: a workflow, its file, its scheduled runs and the report issue's comments.
  * @param world the seeded world the reads answer from
  */
-function workflowOperations(world: FakeRowsWorld): Pick<Operations, "workflowDefinitionOf" | "rawFileTextOf" | "scheduledRunsOf" | "reportCommentBodiesOf"> {
+function workflowOperations(world: FakeRowsWorld): Pick<ReadoutsOperations, "workflowDefinitionOf" | "rawFileTextOf" | "scheduledRunsOf" | "reportCommentBodiesOf"> {
   return {
     workflowDefinitionOf: ({ repo, workflow }) => noted(world, `workflowDefinitionOf ${repo} ${workflow}`, () => workflowDefinitionRead(world, repo, workflow)),
     rawFileTextOf: ({ repo, path }) => noted(world, `rawFileTextOf ${repo} ${path}`, () => (refusal(world, "rawFileTextOf", repo), seeded(world.tail.readouts.files.get(`${repo}:${path}`), `file ${path} of ${repo}`))),
@@ -180,8 +151,8 @@ function workflowOperations(world: FakeRowsWorld): Pick<Operations, "workflowDef
  * The reads of a repository's history: its releases, and the commits of `main` under a path.
  * @param world the seeded world the reads answer from
  */
-function historyOperations(world: FakeRowsWorld): Pick<Operations, "publishedReleasesOf" | "pathCommitsPageOf" | "commitFilesOf" | "commitPullsOf"> {
-  const commitOf = (operation: string, repo: string, sha: string): FakeCommit => seeded(historyOf(world, operation, repo).commits.find((commit) => commit.sha === sha), `commit ${sha} of ${repo}`);
+function historyOperations(world: FakeRowsWorld): Pick<ReadoutsOperations, "publishedReleasesOf" | "pathCommitsPageOf" | "commitFilesOf" | "commitPullsOf"> {
+  const commitOf = (operation: string, repository: string, sha: string): FakeCommit => seeded(historyOf(world, operation, repository).commits.find((commit) => commit.sha === sha), `commit ${sha} of ${repository}`);
   return {
     publishedReleasesOf: ({ repo, window }) => noted(world, `publishedReleasesOf ${repo}`, () => historyOf(world, "publishedReleasesOf", repo).releases.filter((release) => release.draft !== true).slice(0, window)
       .map(({ tag, publishedAt }) => ({ tag, at: publishedAt }))),
@@ -191,28 +162,28 @@ function historyOperations(world: FakeRowsWorld): Pick<Operations, "publishedRel
   };
 }
 
-function historyOf(world: FakeRowsWorld, operation: string, repo: string): FakeHistory {
-  refusal(world, operation, repo);
-  return seeded(world.tail.readouts.histories.get(repo), `history of ${repo}`);
+function historyOf(world: FakeRowsWorld, operation: string, repository: string): FakeHistory {
+  refusal(world, operation, repository);
+  return seeded(world.tail.readouts.histories.get(repository), `history of ${repository}`);
 }
 
-function pathCommitsPageRead(world: FakeRowsWorld, query: { repo: string; path: string; page: number; perPage: number; since: string | null }): PathCommit[] {
+function pathCommitsPageRead(world: FakeRowsWorld, query: PathCommitsQuery): PathCommit[] {
   const { repo, path, page, perPage, since } = query;
-  const listed = historyOf(world, "pathCommitsPageOf", repo).commits.filter((commit) => touches(commit, path) && (since === null || Date.parse(commit.at) >= Date.parse(since)))
-    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const listed = historyOf(world, "pathCommitsPageOf", repo).commits.filter((commit) => doesTouch(commit, path) && (since === null || Date.parse(commit.at) >= Date.parse(since)))
+    .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return listed.slice((page - 1) * perPage, page * perPage).map((commit) => ({ sha: commit.sha, at: commit.at, parents: commit.parents ?? 1 }));
 }
 
-function touches(commit: FakeCommit, path: string): boolean {
+function doesTouch(commit: FakeCommit, path: string): boolean {
   return commit.files.some((file) => [file.filename, file.previous_filename].some((name) => name?.startsWith(path)));
 }
 
-function workflowOf(world: FakeRowsWorld, read: { operation: string; repo: string; workflow: string }): FakeWorkflow {
+function workflowOf(world: FakeRowsWorld, read: WorkflowRead): FakeWorkflow {
   refusal(world, read.operation, read.repo);
   return seeded(world.tail.readouts.workflows.get(`${read.repo}/${read.workflow}`), `workflow ${read.workflow} of ${read.repo} (HTTP 404: Not Found)`);
 }
 
-function workflowDefinitionRead(world: FakeRowsWorld, repo: string, workflow: string): WorkflowDefinition {
-  const { path, state } = workflowOf(world, { operation: "workflowDefinitionOf", repo, workflow });
+function workflowDefinitionRead(world: FakeRowsWorld, repository: string, workflow: string): WorkflowDefinition {
+  const { path, state } = workflowOf(world, { operation: "workflowDefinitionOf", repo: repository, workflow });
   return { path, state };
 }

@@ -1,4 +1,4 @@
-import type { ReviewBodyLine, ReviewClosing, ReviewerReply, ReviewStep } from "../../src/plugins/contracts/reviewer.ts";
+import type { ReviewBodyLine, ReviewClosing, ReviewerReply, ReviewStep } from "../../src/plugins/contracts/reviewer.types.ts";
 import type { ReviewDiff } from "../../src/plugins/manifest.ts";
 
 /** Whether a login is the reviewer's own account. */

@@ -11,7 +11,7 @@ import { type RepairSeams } from "../doctor/doctor-repair.types.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
 import { editProjectDeclaration } from "../../ticket-mode/settings-view/settings-edit.ts";
 import { newTeam, stubLinear } from "../../../plugins/linear/stub.ts";
-import { type ExecResult } from "../../plugins/manifest.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { PromptCancelled } from "../prompts.ts";
 import type { Prompts } from "../prompts.types.ts";

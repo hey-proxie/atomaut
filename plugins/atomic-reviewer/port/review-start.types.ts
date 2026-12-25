@@ -1,7 +1,8 @@
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
-import type { ReviewState } from "../../../src/plugins/contracts/code-host.ts";
-import type { ReviewBrief, ReviewerRef, StartHow } from "../../../src/plugins/contracts/reviewer.ts";
-import type { ReviewDiff, ReviewerGate } from "../../../src/plugins/manifest.ts";
+import type { ReviewState } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { ReviewBrief, ReviewerRef, StartHow } from "../../../src/plugins/contracts/reviewer.types.ts";
+import type { ReviewDiff } from "../../../src/plugins/manifest.ts";
+import type { ReviewerGate } from "../../../src/plugins/manifest.types.ts";
 import type { Engine } from "../engine/engine-choice.ts";
 import type { SeatEngine } from "../engine/engine-state.ts";
 import type { Context, Seat } from "./port-context.types.ts";

@@ -8,7 +8,8 @@ import { readRepository, githubReaders } from "../../../../src/readings/dora.ts"
 import { forgetActivation, substituteCodeHost } from "../../../../src/plugins/active.ts";
 import { fakePluginDeps } from "../../../../src/plugins/fakes/deps.ts";
 import { realExec } from "../../../../src/plugins/real-seams.ts";
-import type { ExecOptions, ExecResult } from "../../../../src/plugins/manifest.ts";
+import type { ExecResult } from "../../../../src/plugins/manifest.types.ts";
+import type { ExecOptions } from "../../../../src/plugins/manifest.types.ts";
 import { tmpDirForFile } from "../../../../src/lib/tmp-fixture.ts";
 import { createCodeHost } from "../../code-host/code-host.ts";
 import { compareRangeOf, commitAndParentsTextOf, hasIssuesEnabled, pullMergeOf, releasesOf } from "./dora-rows.ts";

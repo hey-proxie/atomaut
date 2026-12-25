@@ -2,7 +2,8 @@
  * Runs the body's CI reports, the leak check and the verify stamp a ready pull request needs, before anything is sent.
  */
 import { EXIT_NOTHING_SENT } from "./exit-codes.ts";
-import { flagAfter } from "./invocation-args.ts";
+import type { BodyCheck, CheckBodyOptions, VerifyStampStepInput } from "./body-check-and-verify-stamp.types.ts";
+import { flagAfter } from "./invocation-arguments.ts";
 import { acceptanceSourceOf, runCiBodyReports } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { runAcceptanceCommand } from "../acceptance-commands/suite-and-checkout-commands.ts";
 import { sectionsTextOf } from "../specs/acceptance-file.ts";
@@ -30,11 +31,7 @@ import { VERIFY_STATE, verifyRefusalLine } from "../specs/verify-stamp.ts";
  * @param deps.readFile the function
  * @param deps.reports the list
  */
-export function checkBody(body: string, { run = runForReal, diff = { ok: false, why: "no diff was handed to checkBody" }, rowLabels, readFile, reports }: {
-    run?: (command: string) => number; diff?: import("../acceptance-commands/acceptance-report-and-closure.ts").DiffReading;
-    rowLabels?: import("../acceptance-commands/acceptance-report-and-closure.ts").BodyReportInput["rowLabels"]; readFile?: (path: string) => string;
-    reports?: import("../acceptance-commands/acceptance-report-and-closure.ts").BodyReport[];
-} = {}): { ok: boolean; lines: string[]; } {
+export function checkBody(body: string, { run = runForReal, diff = { ok: false, why: "no diff was handed to checkBody" }, rowLabels, readFile, reports }: CheckBodyOptions = {}): BodyCheck {
   const input = { body, run, diff, rowLabels, readFile };
   const acceptance = acceptanceSourceOf(input);
   const leak = leakRefusalReason(body) ?? leakRefusalReason(sectionsTextOf(acceptance) ?? "");
@@ -46,11 +43,11 @@ export function checkBody(body: string, { run = runForReal, diff = { ok: false, 
  * Runs a command FOR REAL, through the SAME `runAcceptanceCommand` CI's `main` calls (#859: in the worktree this process was started in, a
  * leading `cd` into the primary checkout run there instead) -- this is the injectable execution seam `acceptanceReport` was built to take, not
  * a second parser: nothing here interprets the body or classifies a command, it only runs the ones the real parser already decided are runnable.
- * #1578: with `acceptanceEnv`'s `PATH`.
+ * #1578: with `acceptanceEnvironment`'s `PATH`.
  * @param command the Acceptance command, as the parser read it
  */
 export function runForReal(command: string): number {
-  return runAcceptanceCommand(command, { env: acceptanceEnv(process.env) });
+  return runAcceptanceCommand(command, { env: acceptanceEnvironment(process.env) });
 }
 
 /**
@@ -67,7 +64,7 @@ export function runForReal(command: string): number {
  * child's environment is the process's, unchanged.
  * @param env the process environment
  */
-export function acceptanceEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function acceptanceEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const prefix = env.A11Y_ACCEPTANCE_PATH;
   if (!prefix) return env;
   return { ...env, PATH: env.PATH ? `${prefix}:${env.PATH}` : prefix };
@@ -87,8 +84,8 @@ export function acceptanceEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
  * @param deps.out prints a note
  * @param deps.err prints a refusal
  */
-export function verifyStampStep({ mode, rest, body, verifyStamp, out, err }: { mode: string; rest: string[]; body: string; verifyStamp?: (body: string) => import("../specs/verify-stamp.ts").VerifyReading; out: (line: string) => void; err: (line: string) => void; }): number | null {
-  if (mode !== "create" || rest.includes("--draft") || !verifyStamp) return null;
+export function verifyStampStep({ mode, rest, body, verifyStamp, out, err }: VerifyStampStepInput): number | null {
+  if (!verifyStamp || mode !== "create" || rest.includes("--draft")) return null;
   const reading = verifyStamp(body);
   if (reading.state === VERIFY_STATE.NO_VERIFY) {
     out(`pr-open: no verify declared for ${reading.project} -- a ready pull request is not checked against a verify stamp here.\n`);

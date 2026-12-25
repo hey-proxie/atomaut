@@ -2,7 +2,7 @@
  * The verdicts on a tool call that is neither Bash nor a board or tracker tool: a `Skill` a publish run alone may run, and a file tool's write to a marked file or a host program.
  */
 import { defaultCatalog } from "../../plugins/registry.ts";
-import type { RenamedTools } from "../../plugins/renamed-tools.ts";
+import type { RenamedTools } from "../../plugins/renamed-tools.types.ts";
 import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
 import { isBoardDatabase } from "../shell-reading/board-file-writes.ts";
 import { MARK_REFUSAL } from "./bash-refusals.ts";

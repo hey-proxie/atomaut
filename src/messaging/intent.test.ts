@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-
 import { createIntentHandler } from "./intent.ts";
-import { INTENT_KINDS, type Intent } from "./providers/provider-contract.ts";
+import { INTENT_KINDS } from "./providers/provider-contract.ts";
 import type { SeatStop, SpeechInterrupt } from "./intent.types.ts";
+import type { Intent } from "./providers/provider-contract.types.ts";
+
 
 const read = (name: string) => readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
 

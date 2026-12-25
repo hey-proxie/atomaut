@@ -5,6 +5,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname } from "node:path";
 import { FAILURE_LEDGER_FILE, UNCLASSIFIED_KIND, UNIDENTIFIED_CALLER_KIND, recordFailure } from "../failures/failure-ledger.ts";
+import type { DirectAppend, DirectDeliveryOrder, RecordedOrder } from "./order-records.types.ts";
 
 /** The record of what was DELIVERED, beside {@link queueHandoff}'s record of what is WAITING (#2500). */
 export const DIRECT_RECORD_FILE = "prompt-session-direct";
@@ -22,8 +23,6 @@ const CLASS_TOKEN = /^[ \t]*Class:[ \t]*([a-z0-9][a-z0-9-]*)[ \t]*$/im;
  * @param now the time the order was recorded, in milliseconds
  */
 const orderRef = (label: string, text: string, now: number): string => `${label}/${now}-${createHash("sha1").update(text).digest("hex").slice(0, 8)}`;
-
-export type LedgerIo = { append?: typeof appendFileSync; report?: (line: string) => void };
 
 /**
  * APPEND ONE LINE SAYING AN ORDER WENT STRAIGHT TO AN IDLE SESSION (#2500). Returns whether it was written.
@@ -55,19 +54,19 @@ export type LedgerIo = { append?: typeof appendFileSync; report?: (line: string)
  * @param order.live true when the order was typed into a working seat
  * @param order.now the time the order was sent, in milliseconds
  */
-export function recordDirectDelivery(queuePath: string, { label, text, sender, cleared, decision, live, now = Date.now() }: { label: string; text: string; sender: string | null; cleared: boolean; decision?: boolean; live?: boolean; now?: number; }): boolean {
+export function recordDirectDelivery(queuePath: string, { label, text, sender, cleared, decision, live, now = Date.now() }: DirectDeliveryOrder): boolean {
   const path = directRecordPath(queuePath);
   const line = { session: label, sender, sentAt: now, prompt: text.slice(0, DIRECT_RECORD_PROMPT_CHARS), cleared, decision, live };
   return appendDirectLine({ label, path, line });
 }
 
-function appendDirectLine({ label, path, line }: { label: string; path: string; line: object; }): boolean {
+function appendDirectLine({ label, path, line }: DirectAppend): boolean {
   try {
     appendLineTo(path, line);
     return true;
-  } catch (err: any) {
+  } catch (error: any) {
     process.stderr.write(`the order to ${label} WAS delivered, but its record could not be written to ${path} `
-      + `(${String(err?.message ?? err).split("\n")[0].slice(0, 120)}). Do not send it again.\n`);
+      + `(${String(error?.message ?? error).split("\n", 1)[0].slice(0, 120)}). Do not send it again.\n`);
     return false;
   }
 }
@@ -95,7 +94,7 @@ export function directRecordPath(queuePath: string): string {
  * @param order.now the time the order was recorded, in milliseconds
  * @param order.io where the ledger is written, replaced by a test
  */
-export function recordOrder(queuePath: string, { label, text, sender, now, io }: { label: string; text: string; sender: string | null; now: number; io: LedgerIo }): void {
+export function recordOrder(queuePath: string, { label, text, sender, now, io }: RecordedOrder): void {
   const ref = orderRef(label, text, now);
   for (const classKey of orderKeys(text, sender)) recordFailure({ logPath: failureLedgerPath(queuePath), classKey, ref, now, ...io });
 }
@@ -116,7 +115,7 @@ export function orderKeys(text: string, sender: string | null): string[] {
  */
 export function orderClass(text: string): string {
   const key = CLASS_TOKEN.exec(text)?.[1];
-  return key === undefined || key === "chairman-correction" || key === UNIDENTIFIED_CALLER_KIND ? UNCLASSIFIED_KIND : key;
+  return key === undefined || ["chairman-correction", UNIDENTIFIED_CALLER_KIND].includes(key) ? UNCLASSIFIED_KIND : key;
 }
 
 /**

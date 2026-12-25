@@ -15,7 +15,7 @@
  *
  * BOTH LIVE UNDER `/api/pulls/`, AND THE TICKET HOOK REFUSES THEM TO EVERY RUN (`BOARD_PULL_ROUTE_REFUSAL`): runs never call them.
  */
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../../pulls/dependency-bot-login.ts";
 import { firstLine } from "../decisions/decision-route.ts";
 import { type PullRef, resolved, type PullRouteDeps } from "./pull-route.ts";

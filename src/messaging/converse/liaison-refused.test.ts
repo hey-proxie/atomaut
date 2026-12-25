@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, FALLBACK_RECIPIENT, notReached, PASSED_REFUSED, PASSED_SEAT_ABSENT, RECIPIENT, SOURCE_LINE } from "../converse.ts";
-import { converseLineOf, DEEP, fakeQueue, fillQueue, harness, kitFor, chairmanUpdate, plain, PromptOrder, realQueue, ROSTER, skipReason, WITHOUT_LIAISON, CaseKit } from "./converse-fixture.test.support.ts";
+import { converseLineOf, DEEP, fakeQueue, fillQueue, harness, kitFor, chairmanUpdate, plain, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
+import type { PromptOrder, CaseKit } from "./converse-fixture.test.support.types.ts";
 
 /**
  * What the chairman is told after a reroute, a double refusal, or the liaison taking it.
@@ -94,7 +95,8 @@ function liaisonRefused({ test, ready, queue }: CaseKit): void {
     const result = await run.converse.forward(run.accept(chairmanUpdate(6)));
     assert.equal(result.outcome, "rerouted-to-ceo");
     assert.equal(run.queued().filter((entry) => entry.session === RECIPIENT).length, DEEP, "the refused message did not join the queue it was refused for joining");
-    const [entry] = run.queued().filter((candidate) => candidate.session === FALLBACK_RECIPIENT);
+    const entry = run.queued().find((candidate) => candidate.session === FALLBACK_RECIPIENT);
+    assert.ok(entry, "the fallback recipient was queued");
     assert.ok(entry.prompt.includes("why did the merge queue stall?") && entry.prompt.includes(SOURCE_LINE));
     assert.ok(entry.prompt.includes(`because the ${RECIPIENT}'s queue refused it: NOT PROMPTED, AND NOT QUEUED: "liaison" already has ${DEEP} order(s) waiting`), "the line names the reason");
     assert.ok(entry.prompt.split("why did the merge queue stall?").length === 2, "the refusal text, which repeats the message, is cut to its first line: the words appear once");

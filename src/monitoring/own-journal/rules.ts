@@ -7,6 +7,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { isRecord } from "../../lib/is-record.ts";
 import { CODE_KIND } from "../../ticket-mode/failure-alerts/errors.ts";
 import { unitOf } from "../journal.ts";
+import type { Level, RuleLine, Shaped, TerminalEvent, WordsLine } from "./rules.types.ts";
 
 export const EVENT_IDS: Readonly<Record<string, "failed" | "started" | "restart">> = {
   d9b373ed55a64feb8242e02dbe79a49c: "failed",
@@ -49,10 +50,6 @@ export const SHAPE_RULES = {
 const INFO_PRIORITY = 6;
 const ERROR_PRIORITY = 3;
 
-type Level = "info" | "warn" | "error";
-
-export type Shaped = Readonly<{ unit: string; event: string; level: Level }>;
-
 /** The unit, event and level of the journal `entry` whose message is `line`. */
 export function shapeOf(entry: Record<string, unknown>, line: string): Shaped {
   const unit = unitOf(entry);
@@ -61,10 +58,8 @@ export function shapeOf(entry: Record<string, unknown>, line: string): Shaped {
   return { unit, event, level: levelOf({ unit, line, event, priority: priorityOf(entry.PRIORITY) }) };
 }
 
-type Line = Readonly<{ unit: string; line: string; event: string; priority: number }>;
-
 /** The level of the `line` that `unit` wrote, with its `event` and `priority`. The missing link of an ended container is info at any priority. For every other line, a unit's failure and a priority of error are errors whatever the line says; else quoted text is info, then a stated level is believed, then a known line has its own, and only what is left is judged by its words. */
-function levelOf({ unit, line, event, priority }: Line): Level {
+function levelOf({ unit, line, event, priority }: RuleLine): Level {
   if (unit === "networkd-dispatcher.service" && SHAPE_RULES.containerLink.test(line)) return "info";
   const isFailure = event === "failed" || priority <= ERROR_PRIORITY;
   const said = isQuoted(unit, line) ? "info" : (statedLevel(unit, line) ?? knownLevel(unit, line));
@@ -98,7 +93,7 @@ function knownLevel(unit: string, line: string): Level | null {
 }
 
 /** The level of a `line` of `unit` that states none, where `isFailure` says systemd or its priority already calls it one. A page server's access line is judged by its status alone: the path it asks for may say "error". */
-function levelByWords({ unit, line, isFailure }: Readonly<{ unit: string; line: string; isFailure: boolean }>): "info" | "error" {
+function levelByWords({ unit, line, isFailure }: WordsLine): "info" | "error" {
   if (unit.startsWith("announcement-emulator-frozen-pages") && SHAPE_RULES.accessLine.test(line)) return SHAPE_RULES.serverError.test(line) ? "error" : "info";
   if (isNoFailure(unit, line)) return "info";
   return isFailure || SHAPE_RULES.saysError.test(line) ? "error" : "info";
@@ -109,9 +104,6 @@ const isSandboxRefusal = (unit: string, line: string): boolean => unit === "kern
 
 /** The unit whose terminal writes a failed episode and its recovery as events, which are judged as a pair and not line by line (HEY-364). */
 export const TERMINAL_UNIT = "atomaut-terminal.service";
-
-/** One event of a terminal's episode: the episode's id, and whether it says the episode recovered. */
-export type TerminalEvent = Readonly<{ episode: string; recovered: boolean }>;
 
 /** The terminal event the `line` of `unit` writes, or null for any other line. PURE. */
 export function terminalEventOf(unit: string, line: string): TerminalEvent | null {
@@ -133,6 +125,7 @@ function isNoFailure(unit: string, line: string): boolean {
 
 function priorityOf(written: unknown): number {
   const text = String(written);
+  // eslint-disable-next-line unicorn/prefer-number-coercion -- parseInt reads the leading digits of any text and Number reads all of it or nothing, and this keeps the reading the rules were tested with
   const priority = Number.parseInt(text, 10);
   return Number.isNaN(priority) ? INFO_PRIORITY : priority;
 }
@@ -155,5 +148,7 @@ const VARYING: readonly (readonly [RegExp, string])[] = [
 export function kindOf(line: string): string {
   const code = CODE_TAIL.exec(line)?.groups?.code;
   if (code !== undefined) return `error=${code}`;
-  return VARYING.reduce((text, [shape, name]) => text.replace(shape, name), line);
+  let text = line;
+  for (const [shape, name] of VARYING) text = text.replace(shape, () => name);
+  return text;
 }

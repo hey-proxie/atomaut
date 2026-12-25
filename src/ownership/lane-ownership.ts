@@ -4,11 +4,8 @@ import { readFileSync } from "node:fs";
 import { projectPath } from "../project/project-config.ts";
 import { LANES_FILE_PATH } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
-
-/**
- * `reviewOnly` marks a lane that protects REVIEW, not AUTHORSHIP: a Region that touches only this lane is anybody's row, and the owner's own login is the one that may not author the PR.
- */
-export type Lane = {lane: string, owner: string, branchPrefixes: string[], paths: string[], why: string, except?: string[], exceptWhy?: string, reviewOnly?: boolean};
+import type { AuthorshipArguments, AuthorshipVerdict, Lane, LaneRefusalArguments, LanesFile, LanesFileDraft, ReadAuthorshipArguments } from "./lane-ownership.types.ts";
+export type { Lane } from "./lane-ownership.types.ts";
 
 /**
  * The managers App's login in the three spellings a reader meets: `a11ign-managers[bot]` (REST), `a11ign-managers` (a GraphQL `Bot` author) and `app/a11ign-managers` (`gh pr list`). The login alone never names which of ceo, product-manager and orchestrator acted: a reader that must know takes the seat from the body's `decided-by` marker, and one that cannot takes the App as ceo's.
@@ -37,9 +34,9 @@ export const APP_ROLE_LANE_OWNER: Readonly<Record<string, string | null>> = Obje
  * @param files the paths a pull request changes
  * @param lanes the lanes file's contents, or null when the project has none
  */
-export function reviewOnlyPathsIn(files: readonly string[], lanes: { lanes: Lane[]; } | null) {
+export function reviewOnlyPathsIn(files: readonly string[], lanes: LanesFile | null) {
   const owned = (lanes?.lanes ?? []).filter((lane) => lane.reviewOnly === true);
-  return files.filter((f) => owned.some((lane) => inLane(f, lane.paths) && !inLane(f, lane.except ?? [])));
+  return files.filter((f) => owned.some((lane) => isInLane(f, lane.paths) && !isInLane(f, lane.except ?? [])));
 }
 
 /**
@@ -50,7 +47,7 @@ export function reviewOnlyPathsIn(files: readonly string[], lanes: { lanes: Lane
  * @param changed the changed path
  * @param paths the lane's prefixes or bare file paths
  */
-export function inLane(changed: string, paths: string[]) {
+export function isInLane(changed: string, paths: string[]) {
   return paths.some((prefix) => (prefix.endsWith("/")
     ? changed.startsWith(prefix)
     : changed === prefix || changed.startsWith(`${prefix}/`)));
@@ -66,20 +63,17 @@ export function inLane(changed: string, paths: string[]) {
  * @param args.run the caller's own `gh` runner
  * @param args.lanes the lanes file's contents, by default the project's own
  */
-export function authorshipVerdict({ number, repo, author, run, lanes = loadLanes() }: {
-        number: string; repo: string; author: string | null | undefined; run: (ghArgs: string[]) => string;
-        lanes?: { lanes: Lane[]; } | null;
-    }): { kind: "clear"; } | { kind: "refused" | "cannot-ask"; why: string; } {
+export function authorshipVerdict({ number, repo, author, run, lanes = loadLanes() }: AuthorshipArguments): AuthorshipVerdict {
   if (!ownsReviewOnlyLane(author, lanes)) return { kind: "clear" };
   return readAuthorshipVerdict({ number, repo, author, run, lanes });
 }
 
-function readAuthorshipVerdict({ number, repo, author, run, lanes }: { number: string; repo: string; author: string | null | undefined; run: (ghArgs: string[]) => string; lanes: { lanes: Lane[]; } | null }): ReturnType<typeof authorshipVerdict> {
+function readAuthorshipVerdict({ number, repo, author, run, lanes }: ReadAuthorshipArguments): AuthorshipVerdict {
   try {
     const why = laneAuthorshipRefusal({ author, files: rows().pullFilenamesOf({ repo, number, run }), lanes });
     return why === null ? { kind: "clear" } : { kind: "refused", why };
-  } catch (cause) {
-    return { kind: "cannot-ask", why: `could not read #${number}'s changed files: ${(cause as Error).message}` };
+  } catch (error) {
+    return { kind: "cannot-ask", why: `could not read #${number}'s changed files: ${(error as Error).message}` };
   }
 }
 
@@ -89,7 +83,7 @@ function readAuthorshipVerdict({ number, repo, author, run, lanes }: { number: s
  * @param author the login that opened the PR, or `app:<role>`, or null
  * @param lanes the lanes file's contents, or null when the project has none
  */
-export function ownsReviewOnlyLane(author: string | null | undefined, lanes: { lanes: Lane[]; } | null) {
+export function ownsReviewOnlyLane(author: string | null | undefined, lanes: LanesFile | null) {
   const role = author?.startsWith("app:") ? author.slice("app:".length) : null;
   const roleOwner = role !== null && Object.hasOwn(APP_ROLE_LANE_OWNER, role) ? APP_ROLE_LANE_OWNER[role] : null;
   return Boolean(author) && Boolean(lanes?.lanes.some(
@@ -105,7 +99,7 @@ export function ownsReviewOnlyLane(author: string | null | undefined, lanes: { l
  * @param args.lanes the lanes file's contents, or null when the project has none
  * @returns the refusal, naming the row and the ruling, or null when the PR may proceed
  */
-export function laneAuthorshipRefusal({ author, files, lanes }: { author: string | null | undefined; files: readonly string[]; lanes: { lanes: Lane[]; } | null; }): string | null {
+export function laneAuthorshipRefusal({ author, files, lanes }: LaneRefusalArguments): string | null {
   if (!author || !lanes) return null;
   for (const lane of lanes.lanes) {
     const touched = ownsReviewOnlyLane(author, { lanes: [lane] }) ? pathsTouchingLane(files, lane) : [];
@@ -115,7 +109,7 @@ export function laneAuthorshipRefusal({ author, files, lanes }: { author: string
 }
 
 function pathsTouchingLane(files: readonly string[], lane: Lane) {
-  return files.filter((f) => inLane(f, lane.paths) && !inLane(f, lane.except ?? []));
+  return files.filter((f) => isInLane(f, lane.paths) && !isInLane(f, lane.except ?? []));
 }
 
 function laneRefusalText(author: string, lane: Lane, touched: string[]): string {
@@ -132,16 +126,16 @@ function laneRefusalText(author: string, lane: Lane, touched: string[]): string 
  *
  * @param path the lanes file, by default the project's own
  */
-export function loadLanes(path = projectPath(LANES_FILE_PATH)): { lanes: Lane[]; } | null {
+export function loadLanes(path = projectPath(LANES_FILE_PATH)): LanesFile | null {
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8"));
-    return wellFormedLanes(parsed) ? parsed : null;
+    return hasWellFormedLanes(parsed) ? parsed : null;
   } catch {
     return null;
   }
 }
 
-function wellFormedLanes(parsed: { lanes?: Lane[] } | null | undefined): boolean {
+function hasWellFormedLanes(parsed: LanesFileDraft): boolean {
   if (!Array.isArray(parsed?.lanes) || parsed.lanes.length === 0) return false;
   return parsed.lanes.every((lane: Lane) =>
     typeof lane?.lane === "string" && typeof lane?.owner === "string"

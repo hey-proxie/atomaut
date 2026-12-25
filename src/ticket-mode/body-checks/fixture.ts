@@ -2,7 +2,7 @@
 /** module: HEY-369 -- what the tests of the body checks seed a fake code host with: the repository's own list, a run, and the feedback of a head red on its description */
 import { readFileSync } from "node:fs";
 import type { CiJob, PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { repositoryPathKey } from "../../plugins/fakes/code-host-repo-path.ts";
+import { repositoryPathKey } from "../../plugins/fakes/code-host-repository-path.ts";
 import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { BODY_CHECKS_PATH } from "./list.ts";
 

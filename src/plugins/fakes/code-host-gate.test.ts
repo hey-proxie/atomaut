@@ -31,7 +31,7 @@ test("a row's history: the labels applied and taken off, who applied the newest,
   assert.deepEqual(rows.unlabeledEventsOf({ repo: "x/y", number: 7, run: refused }), [{ name: "needs:chairman", at: "2026-10-03T10:00:00Z" }]);
   assert.equal(rows.newestLabellerOf({ number: 7, label: "needs:chairman", run: refused }), null, "the newest labeller is unknown when its actor is gone, never an older one's");
   assert.deepEqual(rows.commentActivityOf({ number: 7, run: refused }), [{ author: "the-chairman", at: "2026-10-04T10:00:00Z", body: "first" }, { author: "", at: "2026-10-04T11:00:00Z", body: "second" }]);
-  assert.deepEqual(rows.rowTimelineOf({ repo: "x/y", number: 7, run: refused }).map((e) => e.event), ["labeled", "unlabeled", "labeled", "commented", "commented"]);
+  assert.deepEqual(rows.rowTimelineOf({ repo: "x/y", number: 7, run: refused }).map((event) => event.event), ["labeled", "unlabeled", "labeled", "commented", "commented"]);
   assert.deepEqual(rows.rowStateAndNewestComment({ repo: "x/y", number: 7, run: refused }), { state: "open", lastComment: { body: "second", createdAt: "2026-10-04T11:00:00Z" } });
   assert.equal(rows.rowStateAndNewestComment({ repo: "x/y", number: 99, run: refused }), null, "a row the fake holds none of is one that cannot be read whole");
 });
@@ -56,7 +56,7 @@ test("the gate's writes land on the world: a comment, a label, a body, a row fil
   assert.match(filed, /\/issues\/\d+\n$/);
   const row = world.rows.get(7)!;
   assert.deepEqual([row.comments.at(-1)?.body, row.labels, row.body], ["brief", ["answer:ceo"], "new body"]);
-  assert.ok([...world.rows.values()].some((candidate) => candidate.title === "t" && candidate.labels.join(',') === "incident"));
+  assert.ok(world.rows.values().some((candidate) => candidate.title === "t" && candidate.labels.join(',') === "incident"));
   assert.throws(() => rows.setProjectStatus({ owner: "o", projectNumber: 1, url: "https://github.com/x/y/issues/7", status: "Ready", run: refused }), /not an item of the project/, "a Status for a row that is not on the board is refused, as GitHub refuses it");
   rows.addRowToProject({ owner: "o", projectNumber: 1, url: "https://github.com/x/y/issues/7", run: refused });
   rows.setProjectStatus({ owner: "o", projectNumber: 1, url: "https://github.com/x/y/issues/7", status: "Ready", run: refused });

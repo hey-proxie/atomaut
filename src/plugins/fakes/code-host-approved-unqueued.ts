@@ -20,9 +20,9 @@ function reviewsOfPull(world: FakeRowsWorld, number: number) {
 }
 
 function newestMergedPulls(world: FakeRowsWorld, window: number) {
-  return [...world.pulls.values()]
-    .filter((pull) => pull.merged && pull.mergedAt !== null)
-    .sort((a, b) => Date.parse(b.updatedAt ?? b.mergedAt!) - Date.parse(a.updatedAt ?? a.mergedAt!))
+  return world.pulls.values()
+    .filter((pull) => pull.merged && pull.mergedAt !== null).toArray()
+    .toSorted((a, b) => Date.parse(b.updatedAt ?? b.mergedAt!) - Date.parse(a.updatedAt ?? a.mergedAt!))
     .slice(0, window)
     .map((pull) => ({ number: pull.number, mergedAt: pull.mergedAt, reviews: [...(pull.reviews ?? [])], queuedAt: [...(pull.queuedAt ?? [])] }));
 }

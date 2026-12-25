@@ -1,5 +1,5 @@
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { PullCommit } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { PullCommit } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /** What `blockedByOf` answers. */
 export type BlockedByOfResult = { blockedBy?: { nodes?: { number?: number; state?: string }[] } };

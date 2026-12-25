@@ -7,7 +7,7 @@
  * could not be told keeps the signal it had. A code host without the read is left alone.
  */
 import { firstErrorLine } from "../../lib/first-error-line.ts";
-import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
 import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log } from "../pool/pool-state.ts";

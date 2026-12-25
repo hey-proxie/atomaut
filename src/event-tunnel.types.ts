@@ -1,4 +1,4 @@
-import type { Exposure } from "./plugins/contracts/exposure.ts";
+import type { Exposure } from "./plugins/contracts/exposure.types.ts";
 
 /** The answer to a request: its status, and its body as text, read on demand. */
 export type Reply = { status: number, text: () => Promise<string> };

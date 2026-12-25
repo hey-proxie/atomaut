@@ -8,6 +8,7 @@ import { after, afterEach, describe, test } from "node:test";
 
 import { buttonData, createAnswers } from "../answers.ts";
 import { createGithubWriter } from "./github-writer.ts";
+import type { ListenConsumer, ListenRun, TextMessage } from "./github-writer.types.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger, deliveryLine, STATUS } from "../ledger/ledger.ts";
 import { createConverse } from "../converse.ts";
@@ -60,8 +61,10 @@ describe("the writer over the code host's rows (done-when 2)", () => {
 
   test("readRow of a closed row says so: the state is the row's own", async () => {
     substituteCodeHost(world({ 3062: { state: "CLOSED" }, 3063: {} }));
-    assert.equal((await createGithubWriter().readRow(ROW)).state, "closed");
-    assert.equal((await createGithubWriter().readRow({ repo: REPO, number: 3063 })).state, "open", "CONTROL: an open row reads open");
+    const closed = await createGithubWriter().readRow(ROW);
+    assert.equal(closed.state, "closed");
+    const open = await createGithubWriter().readRow({ repo: REPO, number: 3063 });
+    assert.equal(open.state, "open", "CONTROL: an open row reads open");
   });
 
   test("readRow reads past 100 comments: 250 are returned and the newest brief is the 250th (the paging is the operation's: messaging-rows.test.ts)", async () => {
@@ -89,7 +92,8 @@ describe("the writer over the code host's rows (done-when 2)", () => {
     await assert.rejects(writer.comment(absent, "x"), /holds no row/);
     await assert.rejects(writer.removeLabel(absent, "x"), /holds no row/);
     await assert.rejects(writer.addLabel(absent, "x"), /holds no row/);
-    assert.deepEqual((await writer.readRow(ROW)).comments, [], "CONTROL: the row it holds reads");
+    const held = await writer.readRow(ROW);
+    assert.deepEqual(held.comments, [], "CONTROL: the row it holds reads");
   });
 });
 
@@ -109,7 +113,7 @@ const updates: any[] = [
  * @returns what happened, in order
  * The forwarder's converse port reports nothing, so the wrapper drops what the real converse reports.
  */
-async function listen(stream: any[], consumer: (parts: { ledger: any; say: (text: string) => void; }) => (accepted: Readonly<Record<string, any>>) => Promise<unknown> | void = ({ say }) => (accepted) => say(`converse ${accepted.text}`)): Promise<{ events: string[]; rows: Map<number, any>; }> {
+async function listen(stream: any[], consumer: ListenConsumer = ({ say }) => (accepted) => say(`converse ${accepted.text}`)): Promise<ListenRun> {
   const host = world(Object.fromEntries([ASK_A, ASK_B].map(({ row }) => [row, { labels: ["ready", NEEDS_CHAIRMAN], comments: [{ ...manyComments(1)[0], body: brief(`Ask ${row}`) }] }])));
   const events: string[] = [];
   for (const [operation, say] of [["commentOnRowAsync", ({ number }: any) => `row ${number} comment`], ["removeLabelAsync", ({ number, label }: any) => `row ${number} remove ${label}`],
@@ -127,11 +131,11 @@ async function listen(stream: any[], consumer: (parts: { ledger: any; say: (text
     ledger.append(deliveryLine({ key: `request:${REPO}#${row}`, provider: "fake", status: STATUS.sent, providerMessageId: String(message), kind: "request", stateHash: "h" }));
   }
   const answers = createAnswers({ ledger, github: writer, chairman: CHAIRMAN, answerLabel: ANSWER_LABEL, now });
-  const send = async ({ text }: { text: string; }) => { events.push(`send ${text}`); return { messageRef: "1" }; };
-  const consume = consumer({ ledger, say: (text) => events.push(text) });
-  const onForward = createForwarder({ answers, send, converse: async (accepted) => { await consume(accepted); }, log: (line) => events.push(`log ${line}`) });
+  const send = async ({ text }: TextMessage) => { events.push(`send ${text}`); return { messageRef: "1" }; };
+  const consume = consumer({ ledger, say: (text) => { events.push(text); } });
+  const onForward = createForwarder({ answers, send, converse: async (accepted) => { await consume(accepted); }, log: (line) => { events.push(`log ${line}`); } });
   const provider = createFakeProvider();
-  stream.forEach((update) => provider.receive(update));
+  for (const update of stream) provider.receive(update);
   await provider.listen({ inbound: createInbound({ ledger, chairman: CHAIRMAN }), offsets: { read: () => undefined, write: () => {} }, chairman: CHAIRMAN, onForward, sleep: async () => {} });
   return { events, rows };
 }
@@ -172,7 +176,7 @@ describe("a stream of updates through the listener's wiring (done-when 3)", () =
   test("with row 10's real `converse` taking the pass-through, the plain message is queued for the liaison and the chairman is told so", async () => {
     const queuePath = join(scratch, `queue-${Math.random().toString(36).slice(2)}`);
     const { events } = await listen(updates, ({ ledger, say }) => {
-      const send = async ({ text }: { text: string; }) => { say(`send ${text}`); return { messageRef: "2" }; };
+      const send = async ({ text }: TextMessage) => { say(`send ${text}`); return { messageRef: "2" }; };
       return createConverse({ chairman: CHAIRMAN, queuePath, ledger, send, agents: () => LIAISON_MID_TURN }).forward;
     });
     assert.deepEqual(events.filter((event) => event.startsWith("send Recorded")), ["send Recorded on a11ign/a11ign#2885: ceo has it.", "send Recorded on a11ign/a11ign#2886: ceo has it."]);
@@ -194,7 +198,7 @@ describe("a stream of updates through the listener's wiring (done-when 3)", () =
   test("a GitHub failure is said to the chairman and the forwarder does not throw; nothing is passed through", async () => {
     const events: string[] = [];
     const failing = { async answer() { throw new Error("gh api: HTTP 503"); } };
-    const forward = createForwarder({ answers: failing, send: async ({ text }) => { events.push(`send ${text}`); }, converse: () => { events.push("converse"); }, log: (line) => events.push(`log ${line}`) });
+    const forward = createForwarder({ answers: failing, send: async ({ text }) => { events.push(`send ${text}`); }, converse: () => { events.push("converse"); }, log: (line) => { events.push(`log ${line}`); } });
     await forward({ updateId: 9 });
     assert.equal(events.length, 2, events.join("\n"));
     assert.match(events[0], /^log messaging:listen: update 9 could not be answered: gh api: HTTP 503$/);

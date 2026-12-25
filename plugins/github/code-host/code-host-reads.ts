@@ -1,5 +1,5 @@
 /** The reads the GitHub code host answers, every one through the asynchronous runner. They answer `null` for "could not ask", never for "there is none". */
-import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../../src/plugins/contracts/code-host.types.ts";
 import { readCiRunAsync, readRunArtifactsAsync } from "../workflow-runs/ci-run.ts";
 import { readBranchCi } from "../workflow-runs/ci-spend.ts";
 import { readCheckLogAsync } from "../checks/check-runs.ts";

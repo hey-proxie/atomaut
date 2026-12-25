@@ -1,12 +1,12 @@
 /**
  * How a call reaches Linear: the request that sends it through the board's outside client, and the call made once. The key never leaves the Linear plugin: it is sent only to api.linear.app and uploads.linear.app. Workers write nothing, and a new-ticket run files its own ticket through its own tracker tools, not through these modules.
  */
-import type { ServiceCall } from "../../src/plugins/manifest.ts";
 import type { FetchFailure } from "./call-line.types.ts";
 import { failureOf, logged } from "./call-line.ts";
 import { describeCounts } from "./call-log.ts";
 import type { Client, Operation } from "./index.types.ts";
 import type { Sent } from "./call-send.types.ts";
+import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 
 /**
  * An error that carries the HTTP `status` the server answered with, as data, so the board tries a 5xx again without reading the message.

@@ -20,6 +20,7 @@ import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { isAcceptancePath } from "../specs/acceptance-file.ts";
 import { isBrokenRed } from "../pulls/red-pr.ts";
 import type { OrgSideVerdict } from "../specs/acceptance-commands.ts";
+import type { ContradictedFact, FactDeclarations, FactEntry, FactFindings, OwnedPathFacts, OwnedPathsArguments, RollupCheck, ShadowArguments, ShadowOwnedPaths, SignoffArguments, SignoffVerdict } from "./owned-path-signoff.types.ts";
 
 const EXIT = { SIGNED: 0, REFUSED: 1, CANNOT_ASK: 2 };
 const REPO = HOME_CHECKOUT;
@@ -29,7 +30,7 @@ const REPO = HOME_CHECKOUT;
  * (absent means off) and hands them in.
  */
 export const OUTSIDE_OWNED_PATHS_FLAG = "outside.ownedPaths";
-export const outsideOwnedPathsOn = (switches: Readonly<Record<string, unknown>> | null | undefined): boolean => switches?.[OUTSIDE_OWNED_PATHS_FLAG] === true;
+export const isOutsideOwnedPathsOn = (switches: Readonly<Record<string, unknown>> | null | undefined): boolean => switches?.[OUTSIDE_OWNED_PATHS_FLAG] === true;
 
 /**
  * The project's `ownedPaths` job's verdict on a head, read off the pull request's check rollup already narrowed to the newest run per name: `pass` on SUCCESS, `fail` when `isBrokenRed`
@@ -38,7 +39,8 @@ export const outsideOwnedPathsOn = (switches: Readonly<Record<string, unknown>> 
  *
  * @param rollup the pull request's check rollup
  */
-export function ownedPathsJobOf(rollup: { name?: string; conclusion?: string | null; }[] | null | undefined): "pass" | "fail" | null {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null rollup must read as no checks, and a default parameter would not take null
+export function ownedPathsJobOf(rollup: RollupCheck[] | null | undefined): "pass" | "fail" | null {
   const run = (rollup ?? []).find((check) => /(^|[\s/])ownedPaths$/.test(String(check?.name ?? "")));
   if (run === undefined) return null;
   if (isBrokenRed({ statusCheckRollup: [run] })) return "fail";
@@ -55,10 +57,7 @@ export function ownedPathsJobOf(rollup: { name?: string; conclusion?: string | n
  * @param given.eligible says whether the pull request is asked of the org side at all
  * @param given.facts the owned paths and facts, read from the home checkout by default
  */
-export function ownedPathsVerdict(pr: any, { eligible, facts = () => loadFacts() }: {
-  eligible: (pr: any) => { eligible: true; } | { eligible: false; reason: string; };
-  facts?: () => { owned: string[]; facts: { id: string; states: string[]; }[]; } | null;
-}): OrgSideVerdict {
+export function ownedPathsVerdict(pr: any, { eligible, facts = () => loadFacts() }: OwnedPathsArguments): OrgSideVerdict {
   const refused = eligible(pr);
   if (!refused.eligible) return { kind: "not-run", head: null, lines: [], why: `owned-path sign-off not asked on the org side: ${refused.reason}` };
   const head = headOf(pr);
@@ -87,7 +86,7 @@ function unreadPayloadWhy(pr: any): string | null {
   if (typeof pr?.body !== "string") return "the pull request's body was not read";
   const files = pr?.files;
   if (!Array.isArray(files) || files.some((file: any) => typeof file?.path !== "string")) return "the pull request's file list was not read";
-  if (!Number.isInteger(pr?.changedFiles) || pr.changedFiles > files.length) return `the file list is cut short (${files.length} of ${String(pr?.changedFiles)})`;
+  if (!Number.isSafeInteger(pr?.changedFiles) || pr.changedFiles > files.length) return `the file list is cut short (${files.length} of ${String(pr?.changedFiles)})`;
   return null;
 }
 
@@ -98,7 +97,7 @@ function unreadPayloadWhy(pr: any): string | null {
  * @param verdict.reasons `reasons` -- the pure verdict's reasons, quoted by the org-side verdict
  * @param head the pull request's head OID, named by every verdict
  */
-function orgSideVerdictOf(verdict: { code: number; reasons: string[]; }, head: string): OrgSideVerdict {
+function orgSideVerdictOf(verdict: SignoffVerdict, head: string): OrgSideVerdict {
   const short = head.slice(0, 8);
   if (verdict.code === EXIT.CANNOT_ASK) return { kind: "not-run", head, lines: verdict.reasons, why: `owned-path sign-off could not be asked at ${short}` };
   return verdict.code === EXIT.SIGNED
@@ -122,35 +121,32 @@ function orgSideVerdictOf(verdict: { code: number; reasons: string[]; }, head: s
  * @param given.body the pull request body, or null when it could not be read
  * @param given.facts the owned paths and the facts they must state, or null when they could not be read
  */
-export function signoffVerdict({ changed, body, facts }: {
-        changed: string[] | null; body: string | null;
-        facts: { owned: string[]; facts: { id: string; states: string[]; }[]; } | null;
-    }): { code: number; reasons: string[]; } {
+export function signoffVerdict({ changed, body, facts }: SignoffArguments): SignoffVerdict {
   const missing = missingInputs(changed, body, facts);
   if (missing.length > 0) return cannotAskVerdict(missing);
-  const known = (facts as {owned: string[], facts: {id: string, states: string[]}[]});
+  const known = (facts as OwnedPathFacts);
   const touched = (changed as string[]).filter((p) => isOwned(p, known.owned));
   if (touched.length === 0) return { code: EXIT.SIGNED, reasons: [] };
   return findingsVerdict(touched, factFindings(body as string, known.facts));
 }
 
-const missingInputs = (changed: string[] | null, body: string | null, facts: { owned: string[]; facts: { id: string; states: string[]; }[]; } | null): string[] => [
+const missingInputs = (changed: string[] | null, body: string | null, facts: OwnedPathFacts | null): string[] => [
   changed === null && "the list of changed paths",
   body === null && "the pull request body",
   facts === null && "docs/owned-path-facts.json (absent or malformed)",
 ].filter((why): why is string => why !== false);
 
-const cannotAskVerdict = (missing: string[]): { code: number; reasons: string[]; } => ({ code: EXIT.CANNOT_ASK, reasons: [
+const cannotAskVerdict = (missing: string[]): SignoffVerdict => ({ code: EXIT.CANNOT_ASK, reasons: [
   `CANNOT SAY whether this change is signed off: could not read ${missing.join("; ")}.\n`
   + "  INCONCLUSIVE, never clean -- a check that cannot ask must not report a pass.",
 ] });
 
-const findingsVerdict = (touched: string[], { unstated, contradicted }: ReturnType<typeof factFindings>): { code: number; reasons: string[]; } => {
+const findingsVerdict = (touched: string[], { unstated, contradicted }: FactFindings): SignoffVerdict => {
   const reasons = [...unstatedReasons(touched, unstated), ...contradictedReasons(contradicted)];
   return { code: reasons.length === 0 ? EXIT.SIGNED : EXIT.REFUSED, reasons };
 };
 
-const unstatedReasons = (touched: string[], unstated: { id: string; states: string[]; }[]): string[] => (unstated.length === 0 ? [] : [
+const unstatedReasons = (touched: string[], unstated: FactEntry[]): string[] => (unstated.length === 0 ? [] : [
   `This PR changes ${touched.length} owned path(s) -- ${touched.slice(0, 4).join(", ")}`
   + `${touched.length > 4 ? ", ..." : ""} -- and its body does not state:\n`
   + unstated.map((f) => `    ${f.id}  (say one of: ${f.states.join(", ")})`).join("\n")
@@ -159,17 +155,17 @@ const unstatedReasons = (touched: string[], unstated: { id: string; states: stri
   + "  by construction, because writing the state is what makes you look.",
 ]);
 
-const contradictedReasons = (contradicted: ReturnType<typeof factFindings>["contradicted"]): string[] => (contradicted.length === 0 ? [] : [
+const contradictedReasons = (contradicted: ContradictedFact[]): string[] => (contradicted.length === 0 ? [] : [
   "This PR's body names CONTRADICTING states for the same fact -- document order must not silently\n"
   + "  resolve which one is true:\n"
   + contradicted.map(({ fact, lines: ls }) =>
     `    ${fact.id}:\n${ls.map((line) => `      "${line.trim()}"`).join("\n")}`).join("\n"),
 ]);
 
-const factFindings = (body: string, facts: { id: string; states: string[]; }[]) => {
+const factFindings = (body: string, facts: FactEntry[]): FactFindings => {
   const lines = body.split("\n");
-  const unstated: { id: string; states: string[]; }[] = [];
-  const contradicted: { fact: { id: string; states: string[]; }; lines: string[]; }[] = [];
+  const unstated: FactEntry[] = [];
+  const contradicted: ContradictedFact[] = [];
   for (const fact of facts) {
     const { declaringLines, statesNamed } = factDeclarations(lines, fact, facts);
     if (declaringLines.length === 0) unstated.push(fact);
@@ -206,11 +202,11 @@ export function isOwned(changed: string, owned: string[]) {
  * @param fact.states the states the fact can be in
  * @param allFacts every fact the facts file names, so a line's owner can be told
  */
-function factDeclarations(lines: string[], fact: { id: string; states: string[]; }, allFacts: { id: string; states: string[]; }[]): { declaringLines: string[]; statesNamed: Set<string>; } {
+function factDeclarations(lines: string[], fact: FactEntry, allFacts: FactEntry[]): FactDeclarations {
   const declaringLines = lines.filter((line) => owningFact(line, allFacts) === fact
-    && fact.states.some((state) => mentionsState(line, state)));
+    && fact.states.some((state) => hasStateWord(line, state)));
   const statesNamed = new Set(
-    declaringLines.flatMap((line) => fact.states.filter((state) => mentionsState(line, state))),
+    declaringLines.flatMap((line) => fact.states.filter((state) => hasStateWord(line, state))),
   );
   return { declaringLines, statesNamed };
 }
@@ -225,14 +221,12 @@ function factDeclarations(lines: string[], fact: { id: string; states: string[];
  * @param line the line of the pull request body
  * @param allFacts every fact the facts file names
  */
-function owningFact(line: string, allFacts: { id: string; states: string[]; }[]): { id: string; states: string[]; } | null {
-  let owner = null;
-  let earliest = Infinity;
-  for (const fact of allFacts) {
-    const at = line.indexOf(fact.id);
-    if (at !== -1 && at < earliest) { earliest = at; owner = fact; }
-  }
-  return owner;
+function owningFact(line: string, allFacts: FactEntry[]): FactEntry | null {
+  const named = allFacts
+    .map((fact) => ({ fact, at: line.indexOf(fact.id) }))
+    .filter(({ at }) => at !== -1)
+    .toSorted((a, b) => a.at - b.at);
+  return named[0]?.fact ?? null;
 }
 
 /**
@@ -244,8 +238,8 @@ function owningFact(line: string, allFacts: { id: string; states: string[]; }[])
  * @param line the line of the pull request body
  * @param state the state word to look for
  */
-function mentionsState(line: string, state: string) {
-  return new RegExp(`\\b${state.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(line);
+function hasStateWord(line: string, state: string) {
+  return new RegExp(String.raw`\b${RegExp.escape(state)}\b`, "i").test(line);
 }
 
 /**
@@ -257,7 +251,7 @@ function mentionsState(line: string, state: string) {
  *
  * @param path the facts file to read, at the home checkout by default
  */
-export function loadFacts(path = resolve(REPO, "docs/owned-path-facts.json")): { owned: string[]; facts: { id: string; states: string[]; }[]; } | null {
+export function loadFacts(path = resolve(REPO, "docs/owned-path-facts.json")): OwnedPathFacts | null {
   const text = readOrNull(path);
   if (text === null) return null;
   const parsed = parseJsonOrUndefined(text);
@@ -277,11 +271,6 @@ const parseJsonOrUndefined = (text: string) => {
   }
 };
 
-/** `agree`: the same pass or fail as the job. `disagree`: the two differ, which the canary counts. `not-compared`: the home did not run to an end, or the job's verdict was not read. */
-export type ShadowOwnedPaths =
-  | { on: false; }
-  | { on: true; blocks: false; verdict: OrgSideVerdict; job: "pass" | "fail" | null; agreement: "agree" | "disagree" | "not-compared"; };
-
 /**
  * A shadow verdict arms nothing and holds nothing: `blocks` is the literal `false`, and the job stays in `gate`'s `needs`. The job reads the facts file from the pull request's
  * merge ref and this reads the home checkout's, so the two can differ for a pull request that edits that file.
@@ -292,12 +281,10 @@ export type ShadowOwnedPaths =
  * @param given.job the job's own verdict on the head, or null when it is not read
  * @param given.verdictOf the org-side verdict of the pull request
  */
-export function shadowOwnedPathsVerdict<PR>(pr: PR, { switches, job = null, verdictOf }: {
-  switches: Readonly<Record<string, unknown>> | null | undefined; job?: "pass" | "fail" | null; verdictOf: (pr: PR) => OrgSideVerdict;
-}): ShadowOwnedPaths {
-  if (!outsideOwnedPathsOn(switches)) return { on: false };
+export function shadowOwnedPathsVerdict<PR>(pr: PR, { switches, job = null, verdictOf }: ShadowArguments<PR>): ShadowOwnedPaths {
+  if (!isOutsideOwnedPathsOn(switches)) return { on: false };
   const verdict = verdictOf(pr);
-  const agreement = verdict.kind === "not-run" || job === null ? "not-compared" : verdict.kind === job ? "agree" : "disagree";
+  const agreement = job === null || verdict.kind === "not-run" ? "not-compared" : (verdict.kind === job ? "agree" : "disagree");
   return { on: true, blocks: false, verdict, job, agreement };
 }
 
@@ -323,7 +310,7 @@ function main() {
   process.exit(verdict.code);
 }
 
-const verdictOfArguments = (): { code: number; reasons: string[]; } => {
+const verdictOfArguments = (): SignoffVerdict => {
   const diffText = readOrNull(flagValue(process.argv, "diff"));
   const bodyText = readOrNull(flagValue(process.argv, "body"));
   const factsPath = flagValue(process.argv, "facts");

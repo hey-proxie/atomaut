@@ -6,8 +6,9 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseConsumerDeclarations, valueAtKey, valueMatches } from "./consumer-declaration.ts";
-import { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, type ConsumerFileReader } from "../closes-mismatch-check.ts";
+import { parseConsumerDeclarations, valueAtKey, doesValueMatch } from "./consumer-declaration.ts";
+import type { ConsumerReading } from "./consumer-declaration.types.ts";
+import { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict } from "../closes-mismatch-check.ts";
 import { extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { type ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
@@ -30,9 +31,9 @@ const CLOSES_4904 = extractClosesDeclaration("Closes a11ign/a11ign#4904");
 const NONE: ClosesDeclaration = extractClosesDeclaration("Closes: none -- the consumer's switch row closes it");
 
 /** A reader over an in-memory consumer, recording every ask. `files` is keyed `owner/repo:path`; a missing key is a file that cannot be read. */
-function reader(files: Record<string, string>): { read: ConsumerFileReader, asked: string[] } {
+function reader(files: Record<string, string>): ConsumerReading {
   const asked: string[] = [];
-  return { asked, read: (repo, path) => { asked.push(`${repo}:${path}`); return files[`${repo}:${path}`] ?? null; } };
+  return { asked, read: (repository, path) => { asked.push(`${repository}:${path}`); return files[`${repository}:${path}`] ?? null; } };
 }
 const WITHOUT_KEY = JSON.stringify({ schema: 1, routing: { routes: ["haiku/high"] }, github: { identity: "a11ign-ai-workers" } });
 const WITH_KEY = JSON.stringify({ schema: 1, routing: { question: "choice" } });
@@ -98,9 +99,9 @@ test("valueAtKey and valueMatches: absent is not null, a path through a non-obje
   assert.deepEqual(valueAtKey(json, "a.b.c"), { found: false }, "through a string");
   assert.deepEqual(valueAtKey(json, "a.list.0"), { found: false }, "an array is not walked by index");
   assert.deepEqual(valueAtKey(json, "a.constructor"), { found: false }, "an inherited name is not a key the file wrote");
-  assert.ok(valueMatches("x", "x"));
-  assert.ok(valueMatches(0.7, "0.7") && valueMatches(true, "true") && valueMatches(null, "null") && valueMatches([1, 2], "[1,2]"));
-  assert.ok(!valueMatches("x", "y") && !valueMatches(0.7, "0.70") && !valueMatches(undefined, "undefined"));
+  assert.ok(doesValueMatch("x", "x"));
+  assert.ok(doesValueMatch(0.7, "0.7") && doesValueMatch(true, "true") && doesValueMatch(null, "null") && doesValueMatch([1, 2], "[1,2]"));
+  assert.ok(!doesValueMatch("x", "y") && !doesValueMatch(0.7, "0.70") && !doesValueMatch(undefined, "undefined"));
 });
 
 test("POSITIVE CONTROL: the exact shape of agent-org#782 -- a `routing.question=choice` line, `Closes a11ign/a11ign#4904`, the consumer's file without the key -- is REFUSED", () => {
@@ -194,18 +195,18 @@ const CHECK_CLI = fileURLToPath(new URL("../closes-mismatch-check.ts", import.me
  * @param author the pull request author's login
  */
 function runCli(body: string, consumerFile: string | null, author = "dependabot[bot]") {
-  const dir = tmpDir("consumer-declaration-");
-  const fake = join(dir, "gh");
-  writeFileSync(join(dir, "consumer.json"), consumerFile ?? "");
+  const directory = tmpDir("consumer-declaration-");
+  const fake = join(directory, "gh");
+  writeFileSync(join(directory, "consumer.json"), consumerFile ?? "");
   writeFileSync(fake, `#!/bin/sh
 case "$*" in
-  *contents/*) [ "${consumerFile === null}" = true ] && exit 1; cat "${dir}/consumer.json" ;;
+  *contents/*) [ "${consumerFile === null}" = true ] && exit 1; cat "${directory}/consumer.json" ;;
   *) echo "unexpected gh call: $*" >&2; exit 1 ;;
 esac
 `);
   chmodSync(fake, 0o755);
   const result = spawnSync(process.execPath, [CHECK_CLI, "4999"], {
-    cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, PR_BODY: body, PR_AUTHOR: author },
+    cwd: directory, encoding: "utf8", env: { ...process.env, PATH: `${directory}:${process.env.PATH}`, PR_BODY: body, PR_AUTHOR: author },
   });
   return { status: result.status, out: result.stdout };
 }

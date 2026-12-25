@@ -1,7 +1,7 @@
 import { attempt } from "../lib/attempt.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { describeError } from "./ledger/ledger.ts";
-import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
+import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { readFleetRoster, readLastMerge, readLastTick, readWaitingRows } from "./sources/readers.ts";
 import type {

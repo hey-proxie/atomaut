@@ -1,5 +1,5 @@
 import type { AsyncGh } from "../index.types.ts";
-import type { StackSettle } from "../../../src/plugins/contracts/code-host.ts";
+import type { StackSettle } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /** A row of GitHub's answer. */
 export type Row = Readonly<Record<string, unknown>>;

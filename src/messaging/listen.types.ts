@@ -4,7 +4,7 @@ import type { MessagingOn } from "./config.types.ts";
 import type { createConverse, QueuePort } from "./converse.ts";
 import type { createLedger } from "./ledger/ledger.ts";
 import type { readChairman } from "./ledger/state.ts";
-import type { NoticeSend } from "./listen/notice-retries.ts";
+import type { NoticeSend } from "./listen/notice-retries.types.ts";
 import type { Readers } from "./placeholders.types.ts";
 
 /** What one run of `main` gave back: its exit code, the lines it printed and wrote as errors, and how many requests reached the fake. */

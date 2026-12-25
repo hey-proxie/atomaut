@@ -1,0 +1,33 @@
+/** Types of the tracker conformance checks. */
+
+import type { TrackerWriting } from "../contracts/tracker.ts";
+import type { TicketSource, TrackerSetup } from "../contracts/tracker.types.ts";
+
+/**
+ * What the caller has seeded: the key of a ticket the tracker holds, a key it holds none of, a second ticket the write checks may relate to the first, a closed ticket the archive check may archive (contract 1.11), and the key of a team the setup
+ * checks may create a state, a label and an epic in (contract 1.14). A tracker cannot be asked offline what it holds, so the caller seeds the state the probe names. The suite writes only to what the probe names, and only through operations the implementation has.
+ */
+export type TrackerProbe = Readonly<{ known: string; missing: string; other?: string; closed?: string; team?: string }>;
+
+export type Subject = Readonly<{ source: TicketSource; probe: TrackerProbe; writing?: TrackerWriting }>;
+
+/** A scratch use of a directory the check makes and then removes. */
+export type ScratchUse = (directory: string) => Promise<void>;
+
+/** A check of a tracker, run with the subject it is given. */
+export type SubjectCheck = (subject: Subject) => unknown;
+
+/** A check of the tracker's writing declaration, run with the writing the tracker declares. */
+export type WritingCheck = (writing: TrackerWriting) => void;
+
+/** The text fields a ticket's text read carries, each optional. */
+export type TicketTextRead = { description?: unknown; updatedAt?: unknown; priority?: unknown };
+
+/** A key a tracker answers changed tickets with. */
+export type ChangedTicketKey = { key: string };
+
+/** An operation of a tracker that answers a promise, called with no argument. */
+export type AsyncAttempt = () => Promise<unknown>;
+
+/** The setup check's body: it runs against a team the probe names, with the tracker's setup and source. */
+export type SetupCheckRun = (setup: TrackerSetup, team: string, source: TicketSource) => Promise<void>;

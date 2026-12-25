@@ -2,7 +2,7 @@
 /**
  * Fixture runs, queues and pull requests for the stall tests (A11-552), at a fixed `NOW` so each age is exact. A run is a queue entry with only the fields the stall reads; the rest of an entry is the pool's.
  */
-import type { ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 

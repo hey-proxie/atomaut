@@ -7,34 +7,43 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { writeStoreFiles } from "./install.ts";
+import type { StderrSoFar } from "./idle-connections-fixture.types.ts";
 import { freePort, until } from "./store-fixture.ts";
 
 export const binary = process.env.ATOMAUT_VECTOR_BIN;
 
 const project = `atomaut-monitoring-idle-${process.pid}`;
 const children: ChildProcess[] = [];
-let isStarted = false;
+const storeState = { isStarted: false };
 
 /** Ends every Vector started here, and takes the stores down. */
 export function stopAll(): void {
   for (const child of children) child.kill();
-  if (isStarted) execFileSync("docker", ["compose", "--project-name", project, "down", "--volumes"], { stdio: "ignore" });
+  if (storeState.isStarted) execFileSync("docker", ["compose", "--project-name", project, "down", "--volumes"], { stdio: "ignore" });
 }
 
 /** The ports of the two stores, started from the installed compose file. */
 export async function startStores(): Promise<number[]> {
-  const dir = tmpDir("monitoring-idle-");
-  writeStoreFiles(dir, process.getuid?.() ?? 0);
+  const directory = tmpDir("monitoring-idle-");
+  writeStoreFiles(directory, process.getuid?.() ?? 0);
   const [logs, metrics] = [await freePort(), await freePort()];
-  const env = { ...process.env, MONITORING_UID: String(process.getuid?.()), MONITORING_LOGS_PORT: String(logs), MONITORING_METRICS_PORT: String(metrics) };
-  isStarted = true;
-  execFileSync("docker", ["compose", "--project-name", project, "--project-directory", dir, "--file", join(dir, "compose.yaml"), "up", "--detach", "victorialogs", "victoriametrics"], { env, stdio: "ignore" });
-  for (const port of [logs, metrics]) await until("a store answers", async () => (await fetch(`http://127.0.0.1:${port}/health`)).ok);
+  const environment = { ...process.env, MONITORING_UID: String(process.getuid?.()), MONITORING_LOGS_PORT: String(logs), MONITORING_METRICS_PORT: String(metrics) };
+  storeState.isStarted = true;
+  execFileSync("docker", ["compose", "--project-name", project, "--project-directory", directory, "--file", join(directory, "compose.yaml"), "up", "--detach", "victorialogs", "victoriametrics"], { env: environment, stdio: "ignore" });
+  for (const port of [logs, metrics]) await waitUntilHealthy(port);
   return [logs, metrics];
 }
 
+/** Waits until the store on `port` answers its health check. */
+async function waitUntilHealthy(port: number): Promise<void> {
+  await until("a store answers", async () => {
+    const response = await fetch(`http://127.0.0.1:${port}/health`);
+    return response.ok;
+  });
+}
+
 /** Vector with the configuration `yaml`, and what it has written to stderr so far. */
-export function vector(yaml: string): () => string {
+export function vector(yaml: string): StderrSoFar {
   const config = join(tmpDir("vector-idle-"), "vector.yaml");
   writeFileSync(config, yaml);
   const child = spawn(binary ?? "", ["--config", config], { stdio: ["ignore", "ignore", "pipe"] });

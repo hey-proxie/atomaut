@@ -10,13 +10,16 @@ import { hostFilePath } from "../../install/paths.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
 import { stateFingerprint } from "./event.ts";
 import { STATUS, createLedger, describeError } from "../ledger/ledger.ts";
+import type { Clock } from "../sources/watched.types.ts";
+import type { ArgvAssertion, ArgvRunner, CommandResult, HostFiles, HostFilesInput, LineSink, Outcome, PerformInput, Ports, Watch, WatchFold, WatchListing, WatchThing, WatchThingRef, WatchableKind } from "./watch-list.types.ts";
+import type { ReadDependencies } from "./walk.types.ts";
 import { createGhReaders, parsePlaceholders, readPlaceholders } from "../placeholders.ts";
 import type { Readers } from "../placeholders.types.ts";
 import { assertReadOnlyGh, assertReadOnlySystemctl } from "../replies/reply-cli.ts";
-import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.ts";
+import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.types.ts";
 import { rows } from "../../plugins/rows.ts";
 import { checkMessage } from "../ledger/record.ts";
-import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "../ledger/state.ts";
+import { isAccountDeclared, defaultLedgerPath, trackerRepo as trackerRepository } from "../ledger/state.ts";
 
 /**
  * The exit codes: 0 done (or already so), 2 refused (usage, config, a ref or a thing that cannot be used; nothing was written), 1 an unexpected failure. As `chairman:record`'s.
@@ -41,19 +44,13 @@ const RUN_CONCLUSIONS = Object.freeze(["success", "failure", "cancelled", "skipp
  * which nothing can change (a run's are the conclusions GitHub names, so a status such as `in_progress` or a word it adds later is never taken for an end). A run is read by its
  * status while it runs and by its conclusion once it has one, so a run in progress can be watched.
  */
-export const WATCHABLE: Readonly<Record<string, { id: RegExp; placeholder: (id: string) => string; label: (id: string) => string; terminal: readonly string[]; link: ((repo: string, id: string) => string) | null; }>> = Object.freeze({
-  row: { id: NUMBER, placeholder: (id) => `{{issue:${id}.state}}`, label: (id) => `Row #${id}`, terminal: ["closed"], link: (repo, id) => `https://github.com/${repo}/issues/${id}` },
-  pr: { id: NUMBER, placeholder: (id) => `{{pr:${id}.state}}`, label: (id) => `PR #${id}`, terminal: ["merged", "closed"], link: (repo, id) => `https://github.com/${repo}/pull/${id}` },
-  run: { id: NUMBER, placeholder: (id) => `{{run:${id}.status}}`, label: (id) => `Run ${id}`, terminal: RUN_CONCLUSIONS, link: (repo, id) => `https://github.com/${repo}/actions/runs/${id}` },
+export const WATCHABLE: Readonly<Record<string, WatchableKind>> = Object.freeze({
+  row: { id: NUMBER, placeholder: (id) => `{{issue:${id}.state}}`, label: (id) => `Row #${id}`, terminal: ["closed"], link: (repository, id) => `https://github.com/${repository}/issues/${id}` },
+  pr: { id: NUMBER, placeholder: (id) => `{{pr:${id}.state}}`, label: (id) => `PR #${id}`, terminal: ["merged", "closed"], link: (repository, id) => `https://github.com/${repository}/pull/${id}` },
+  run: { id: NUMBER, placeholder: (id) => `{{run:${id}.status}}`, label: (id) => `Run ${id}`, terminal: RUN_CONCLUSIONS, link: (repository, id) => `https://github.com/${repository}/actions/runs/${id}` },
   unit: { id: UNIT_NAME, placeholder: (id) => `{{unit:${id}.state}}`, label: (id) => `Unit ${id}`, terminal: [], link: null },
 });
 
-/**
- * What a command did. `say` is what the command prints. A refusal is a value and not a throw, and nothing is written when it happens.
- */
-export type Outcome = { outcome: "done" | "already" | "refused"; say: string };
-export type Ports = { ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; read: () => Record<string, any>[] }; readers: Readers; now: () => number };
-export type Watch = { thing: string; kind: string; id: string; messageRef: string; addedAt: string; baselineHash: string; toldHash: string | null; active: boolean; ended: boolean };
 
 /**
  * Returns the event key the core dedupes this watch under.
@@ -81,7 +78,7 @@ const guardedGh: AsyncRowsRun = (argv) => rows().asyncRunnerWith({ timeoutMs: EX
  * @param options.root the project's root directory
  * @param options.err the function that prints a line of trouble
  */
-export async function hostFiles({ root, err }: { root: string; err: (line: string) => void; }): Promise<{ fleet: { statePath: string; capturesPath: string; }; gateRecordPath?: string; }> {
+export async function hostFiles({ root, err }: HostFilesInput): Promise<HostFiles> {
   const fleet = { statePath: join(root, "runs", "fleet-watch-state.json"), capturesPath: join(root, "runs", "fleet-captures-state.json") };
   try {
     const { stateEntryPath } = await import("../../host/host-config.ts");
@@ -105,10 +102,10 @@ class Refusal extends Error {}
 /**
  * Runs one command and returns its exit code.
  * @param argv the command's arguments, after the script's name
- * @param deps what the command reads and writes, overriding the defaults
+ * @param dependencies what the command reads and writes, overriding the defaults
  */
-export async function main(argv: string[], deps: Partial<ReturnType<typeof DEFAULT_DEPS>> = {}): Promise<number> {
-  const resolved = { ...DEFAULT_DEPS(), ...deps };
+export async function main(argv: string[], dependencies: Partial<ReturnType<typeof DEFAULT_DEPS>> = {}): Promise<number> {
+  const resolved = { ...DEFAULT_DEPS(), ...dependencies };
   try {
     return await runVerb(argv, resolved);
   } catch (error) {
@@ -132,17 +129,17 @@ async function runVerb(argv: string[], { root, env, home, now, readers, out, err
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { message: { type: "string" } } });
   const site = messagingSiteOf({ cwd: root, hostPath: hostFilePath(env, home) });
   if (!hostMessagingConfig({ ...site, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
-  if (!accountIsDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)");
-  const watches = createWatchList({ ledger: createLedger({ path: defaultLedgerPath(home), now }), readers: readers ?? createWatchReaders(site.ticketOnly ? undefined : trackerRepo(site.root), now), now });
+  if (!isAccountDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)");
+  const watches = createWatchList({ ledger: createLedger({ path: defaultLedgerPath(home), now }), readers: readers ?? createWatchReaders(site.ticketOnly ? undefined : trackerRepository(site.root), now), now });
   const [verb = "", ...rest] = positionals;
   const { lines, code } = await perform({ watches, verb, positionals: rest, ref: values.message });
   for (const line of lines) (code === EXIT.ok ? out : err)(code === EXIT.ok ? line : `chairman:watch: ${line}`);
   return code;
 }
 
-function reportError(error: unknown, err: (line: string) => void): number {
-  if (!(error instanceof Error)) throw error;
-  err(`chairman:watch: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${describeError(error)}`);
+function reportError(error: unknown, sayError: LineSink): number {
+  if (!(Error.isError(error))) throw error;
+  sayError(`chairman:watch: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${describeError(error)}`);
   return exitCodeFor(error);
 }
 
@@ -156,37 +153,37 @@ function reportError(error: unknown, err: (line: string) => void): number {
  */
 export function createWatchList({ ledger, readers, now }: Ports) {
   return {
-    add: ({ kind, id, ref }: { kind: string; id: string; ref: string; }) => addWatch({ kind, id, ref }, { ledger, readers, now }),
+    add: ({ kind, id, ref }: WatchThingRef) => addWatch({ kind, id, ref }, { ledger, readers, now }),
     list: () => listWatches(ledger),
-    remove: ({ kind, id }: { kind: string; id: string; }) => removeWatch({ kind, id }, ledger),
+    remove: ({ kind, id }: WatchThing) => removeWatch({ kind, id }, ledger),
   };
 }
 
-async function addWatch({ kind, id, ref }: { kind: string; id: string; ref: string; }, { ledger, readers, now }: Ports): Promise<Outcome> {
+async function addWatch({ kind, id, ref }: WatchThingRef, { ledger, readers, now }: Ports): Promise<Outcome> {
   const early = outcomeBeforeRead(ledger, { kind, id, ref });
   return early ?? watchFromNow({ kind, id, ref }, { ledger, readers, now });
 }
 
-function listWatches(ledger: Ports["ledger"]): { thing: string; label: string; since: string; messageRef: string; }[] {
+function listWatches(ledger: Ports["ledger"]): WatchListing[] {
   return activeWatches(ledger.read()).map((watch) => ({ thing: watch.thing, label: WATCHABLE[watch.kind].label(watch.id), since: watch.addedAt, messageRef: watch.messageRef }));
 }
 
-function removeWatch({ kind, id }: { kind: string; id: string; }, ledger: Ports["ledger"]): Outcome {
+function removeWatch({ kind, id }: WatchThing, ledger: Ports["ledger"]): Outcome {
   const bad = whyNotWatchable(kind, id);
   if (bad !== null) return { outcome: "refused", say: bad };
   const thing = `${kind}:${id}`;
   const label = WATCHABLE[kind].label(id);
-  if (!activeWatches(ledger.read()).some((watch) => watch.thing === thing)) return { outcome: "refused", say: `${label} is not being watched` };
+  if (activeWatches(ledger.read()).every((watch) => watch.thing !== thing)) return { outcome: "refused", say: `${label} is not being watched` };
   ledger.append({ direction: WATCH_DIRECTION, op: "remove", thing });
   return { outcome: "done", say: `no longer watching ${label}. Nothing was sent.` };
 }
 
-function outcomeBeforeRead(ledger: Ports["ledger"], { kind, id, ref }: { kind: string; id: string; ref: string; }): Outcome | null {
+function outcomeBeforeRead(ledger: Ports["ledger"], { kind, id, ref }: WatchThingRef): Outcome | null {
   const bad = whyNotWatchable(kind, id);
   if (bad !== null) return { outcome: "refused", say: bad };
   const checked = checkMessage(ledger.read(), { ref, text: null });
   if (!checked.ok) return { outcome: "refused", say: checked.why };
-  if (!activeWatches(ledger.read()).some((watch) => watch.thing === `${kind}:${id}`)) return null;
+  if (activeWatches(ledger.read()).every((watch) => watch.thing !== `${kind}:${id}`)) return null;
   return { outcome: "already", say: `${WATCHABLE[kind].label(id)} is already being watched. Nothing was written.` };
 }
 
@@ -203,7 +200,7 @@ function outcomeBeforeRead(ledger: Ports["ledger"], { kind, id, ref }: { kind: s
  * @param ports.readers the placeholder readers
  * @param ports.now the clock, in epoch milliseconds
  */
-async function watchFromNow({ kind, id, ref }: { kind: string; id: string; ref: string; }, { ledger, readers, now }: Ports): Promise<Outcome> {
+async function watchFromNow({ kind, id, ref }: WatchThingRef, { ledger, readers, now }: Ports): Promise<Outcome> {
   const label = WATCHABLE[kind].label(id);
   const read = await attemptAsync(() => readState({ kind, id }, { readers, now }));
   if (!read.ok) return { outcome: "refused", say: `${label} cannot be read, so it was not watched: ${describeError(read.error)}` };
@@ -233,7 +230,7 @@ function whyNotWatchable(kind: string, id: string): string | null {
  * @param ports.readers the placeholder readers
  * @param ports.now the clock, in epoch milliseconds
  */
-export async function readState({ kind, id }: { kind: string; id: string; }, { readers, now }: { readers: Readers; now: () => number; }): Promise<string> {
+export async function readState({ kind, id }: WatchThing, { readers, now }: ReadDependencies): Promise<string> {
   const { placeholders, problems } = parsePlaceholders(WATCHABLE[kind].placeholder(id));
   if (problems.length > 0) throw new TypeError(problems[0].reason);
   const { values, failures } = await readPlaceholders(placeholders, { readers, now });
@@ -246,7 +243,7 @@ export async function readState({ kind, id }: { kind: string; id: string; }, { r
  * @param lines the ledger's lines
  */
 export function activeWatches(lines: Record<string, any>[]): Watch[] {
-  return [...foldWatches(lines).values()].filter((watch) => watch.active && !watch.ended);
+  return foldWatches(lines).values().filter((watch) => watch.active && !watch.ended).toArray();
 }
 
 /**
@@ -263,10 +260,10 @@ export function foldWatches(lines: Record<string, any>[]): Map<string, Watch> {
   return watches;
 }
 
-function noteWatchLine({ line, watches }: { line: Record<string, any>; watches: Map<string, Watch>; }): void {
+function noteWatchLine({ line, watches }: WatchFold): void {
   const existing = watches.get(line.thing);
   if (line.op === "add") watches.set(line.thing, { ...splitThing(line.thing), thing: line.thing, messageRef: String(line.messageRef), addedAt: String(line.ts), baselineHash: String(line.stateHash), toldHash: null, active: true, ended: false });
-  else if (line.op === "remove" && existing !== undefined) existing.active = false;
+  else if (existing !== undefined && line.op === "remove") existing.active = false;
 }
 
 /**
@@ -277,7 +274,7 @@ function noteWatchLine({ line, watches }: { line: Record<string, any>; watches: 
  * @param entry.line the core's delivery line for a watch
  * @param entry.watches the watches folded so far, by thing
  */
-function noteToldLine({ line, watches }: { line: Record<string, any>; watches: Map<string, Watch>; }): void {
+function noteToldLine({ line, watches }: WatchFold): void {
   const watch = watches.get(line.key.slice(KEY_PREFIX.length));
   if (watch !== undefined && watch.active && !watch.ended) Object.assign(watch, { toldHash: String(line.stateHash), ended: isTerminalHash(watch.kind, String(line.stateHash)) });
 }
@@ -295,7 +292,7 @@ function isTerminalHash(kind: string, hash: string): boolean {
  * Splits `kind:id` into its parts.
  * @param thing the thing, as `kind:id`
  */
-export function splitThing(thing: string): { kind: string; id: string; } {
+export function splitThing(thing: string): WatchThing {
   const at = thing.indexOf(":");
   return { kind: thing.slice(0, at), id: thing.slice(at + 1) };
 }
@@ -309,7 +306,7 @@ export function isTerminal(kind: string, state: string): boolean {
   return WATCHABLE[kind].terminal.includes(state);
 }
 
-async function perform({ watches, verb, positionals, ref }: { watches: ReturnType<typeof createWatchList>; verb: string; positionals: string[]; ref: string | undefined; }): Promise<{ lines: string[]; code: number; }> {
+async function perform({ watches, verb, positionals, ref }: PerformInput): Promise<CommandResult> {
   if (verb === "list") {
     const rows = watches.list();
     return { lines: rows.length === 0 ? ["nothing is being watched"] : rows.map((row) => `${row.thing}\t${row.label}\tsince ${row.since}\tmessage ${row.messageRef}`), code: EXIT.ok };
@@ -321,7 +318,7 @@ async function perform({ watches, verb, positionals, ref }: { watches: ReturnTyp
   return report(await watches.add({ kind, id, ref }));
 }
 
-function report(outcome: Outcome): { lines: string[]; code: number; } {
+function report(outcome: Outcome): CommandResult {
   return { lines: [outcome.say], code: outcome.outcome === "refused" ? EXIT.refused : EXIT.ok };
 }
 
@@ -337,7 +334,7 @@ function exitCodeFor(error: Error): number {
 
 /**
  * Returns the real reads, over `gh` and `systemctl` runners that make no write.
- * @param repo the tracker repository the GitHub reads are for, or undefined when the host has none
+ * @param repository the tracker repository the GitHub reads are for, or undefined when the host has none
  * @param now the clock, in epoch milliseconds
  * @param files what `hostFiles` names: the fleet state files and the gate's completion record
  * @param files.fleet the two fleet-watch files, or none
@@ -345,8 +342,9 @@ function exitCodeFor(error: Error): number {
  * @param files.fleet.capturesPath the roster file that stamps every answering worker
  * @param files.gateRecordPath the work-tick completion record, when the host can name it
  */
-export function createWatchReaders(repo: string | undefined, now: () => number = Date.now, files: { fleet?: { statePath: string; capturesPath: string; }; gateRecordPath?: string; } = {}): Readers {
-  return createGhReaders({ gh: guardedGh, systemctl: guardedRunner("systemctl", assertReadOnlySystemctl), repo, now, ...files });
+// eslint-disable-next-line unicorn/prefer-options-parameter -- callers outside this chunk pass the repository, the clock and the files by position
+export function createWatchReaders(repository: string | undefined, now: Clock = Date.now, files: Partial<HostFiles> = {}): Readers {
+  return createGhReaders({ gh: guardedGh, systemctl: guardedRunner("systemctl", assertReadOnlySystemctl), repo: repository, now, ...files });
 }
 
 /**
@@ -354,7 +352,7 @@ export function createWatchReaders(repo: string | undefined, now: () => number =
  * @param file the program to run
  * @param assertRead the check that refuses an argv a reader does not build
  */
-function guardedRunner(file: string, assertRead: (argv: readonly string[]) => void): (argv: string[]) => Promise<string> {
+function guardedRunner(file: string, assertRead: ArgvAssertion): ArgvRunner {
   return async (argv) => {
     assertRead(argv);
     const { stdout } = await execFileAsync(file, argv, { timeout: EXEC_TIMEOUT_MS, maxBuffer: EXEC_MAX_BUFFER, encoding: "utf8" });

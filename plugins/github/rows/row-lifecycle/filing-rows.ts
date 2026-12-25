@@ -1,6 +1,6 @@
 /** Each operation throws when `gh` refuses, unless its own comment says otherwise. */
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { CommandRun, MilestoneRead, RoadmapFieldRead, RoadmapItemRead } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { CommandRun, MilestoneRead, RoadmapFieldRead, RoadmapItemRead } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import { PROJECT_ITEMS_PAGE } from "./project-membership.ts";
 import type { RepositoryArguments, RepositoryLimitArguments, RepositoryRowArguments } from "../index.types.ts";
 import type { AddLabelsToRowInArguments, BlockerRowOfArguments, BlockerRowOfResult, CollectRoadmapPageArguments, FileRowFromArgumentsArguments, RoadmapFieldOfArguments, RoadmapItemsOfArguments, SetBoardItemOptionArguments } from "./filing-rows.types.ts";

@@ -1,8 +1,8 @@
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
-import type { AnsweringRun, AsyncRowsRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
-import type { ExecOptions } from "../../../src/plugins/manifest.ts";
 import { failureOf, isPrintedByGh } from "./gate/gate-runner.ts";
 import type { Seams } from "./runners.types.ts";
+import type { AnsweringRun, AsyncRowsRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
+import type { ExecOptions } from "../../../src/plugins/manifest.types.ts";
 
 /**
  * The variables a hook sets (`GIT_DIR`, `GIT_WORK_TREE`, ...), which would aim a `gh` started from a worktree at the wrong repository.

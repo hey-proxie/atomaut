@@ -1,4 +1,4 @@
-import type { StackMergeFacts } from "../../../src/plugins/contracts/code-host.ts";
+import type { StackMergeFacts } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /** The pull request as GitHub's REST answer gives it, narrowed to what is read here. */
 export type PullAnswer = { stack?: { number?: unknown } | null; base?: { ref?: unknown; repo?: { default_branch?: unknown } | null }; head?: { sha?: unknown }; merged?: unknown };

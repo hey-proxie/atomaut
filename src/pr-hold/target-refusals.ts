@@ -9,7 +9,8 @@ import { holdTargetIdleReason } from "../pulls/pr-hold-state.ts";
 import type { PullRequestRef } from "../pulls/pr-hold-state.ts";
 import { parseWaits, MANUAL_WAIT_HOURS, waitItemOf, declaredWaitsOf } from "../holds/wait-condition.ts";
 import { mention, readPullRequest, readTargetFacts } from "./host-reads.ts";
-import type { HeldPr } from "./host-reads.ts";
+import type { HeldPr } from "./host-reads.types.ts";
+import type { CycleRefusal, TargetWithKey } from "./target-refusals.types.ts";
 
 /**
  * A HOLD THAT WAITS FOR A ROW NOBODY IS WORKING NEVER ENDS, SO THE TAKE REFUSES IT (#4661, class `hold-on-idle-row`, chairman). `--until=closed #N` where #N is
@@ -28,16 +29,16 @@ import type { HeldPr } from "./host-reads.ts";
 export function idleTargetRefusal(pr: HeldPr, until: string | null): string | null {
   const [parsed] = until === null ? [] : parseWaits(`Waiting-for: ${until}`);
   if (parsed?.state !== "closed") return null;
-  const repo = parsed.repo ?? pr.repo;
-  const target = { number: parsed.number, repo, key: `${repo}#${parsed.number}` };
+  const repository = parsed.repo ?? pr.repo;
+  const target = { number: parsed.number, repo: repository, key: `${repository}#${parsed.number}` };
   const facts = readTargetOrNote(target);
   if (facts === null) return null;
-  const reason = holdTargetIdleReason({ wait: { ...parsed, repo, key: target.key }, fact: facts.fact }, { openPullRequests: facts.openPullRequests });
+  const reason = holdTargetIdleReason({ wait: { ...parsed, repo: repository, key: target.key }, fact: facts.fact }, { openPullRequests: facts.openPullRequests });
   if (reason !== null) return idleRefusalText(pr, until, reason);
   return holdCycleRefusal({ pr, until, target, facts });
 }
 
-function readTargetOrNote(target: { repo: string; number: number; key: string; }) {
+function readTargetOrNote(target: TargetWithKey) {
   const facts = readTargetFacts(target);
   if (facts === null) {
     process.stderr.write(`NOTE: could not read ${target.key}, so whether anybody is working it was not checked; the hold is taken as asked.\n`);
@@ -69,7 +70,7 @@ function idleRefusalText(pr: HeldPr, until: string | null, reason: string): stri
  * @param hold.facts.openPullRequests the list of PullRequestRef
  * @returns the refusal text, or `null` to go on
  */
-function holdCycleRefusal(hold: { pr: HeldPr; until: string | null; target: { number: number, repo: string, key: string }; facts: { row: any, openPullRequests: PullRequestRef[] }; }): string | null {
+function holdCycleRefusal(hold: CycleRefusal): string | null {
   const held = heldPartyOf(hold.pr);
   const targetParty: CycleParty = { key: refKey(null, hold.target.number, hold.target.repo), home: hold.target.repo,
     waits: declaredWaitsOf(waitItemOf({ ...hold.facts.row, number: hold.target.number }, "row")).waits, closes: [] };

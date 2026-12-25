@@ -1,4 +1,4 @@
-import type { ReviewerBoard } from "../../../src/plugins/manifest.ts";
+import type { ReviewerBoard } from "../../../src/plugins/manifest.types.ts";
 import type { PaneDialog } from "../reviewer-dialog.types.ts";
 
 /** What answering a dialog needs: the board the key is pressed through, the seat's label, the head the reviewer was started for, and the dialog read from its pane. */

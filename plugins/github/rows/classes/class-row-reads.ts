@@ -1,6 +1,6 @@
-import type { ClosedClassRowRead, ClosedRowTitled, CommitLoginRead, LabelledOpenRow, LabelledRowRead, MergedPullRead } from "../../../../src/plugins/contracts/code-host-rows-classes.ts";
 import type { LabelledRowsReader } from "./class-ci-reads.types.ts";
 import type { ClosedClassRowsArguments, ClosedListingRequest, CommitLoginsArguments, LabelledRowsArguments, MergedPullRow, MergedPullsArguments, MergedPullsReader, OpenRowsCarryingLabelArguments, RepositoryListingArguments } from "./class-row-reads.types.ts";
+import type { ClosedClassRowRead, ClosedRowTitled, CommitLoginRead, LabelledOpenRow, LabelledRowRead, MergedPullRead } from "../../../../src/plugins/contracts/code-host-rows-classes.types.ts";
 
 /** What `gh` is asked to keep of each row: the raw `issues` listing carries every body, which no caller of this file reads. */
 const CLOSED_ROW_PROJECTION = "[.[] | {number, state, closed_at, title, pull_request: (.pull_request != null), labels: [.labels[].name]}]";

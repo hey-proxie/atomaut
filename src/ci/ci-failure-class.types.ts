@@ -1,4 +1,4 @@
-import type { RecentRunRead } from "../plugins/contracts/code-host-rows-classes.ts";
+import type { RecentRunRead } from "../plugins/contracts/code-host-rows-classes.types.ts";
 import type { LogReadFlags } from "./ci-log-lines.types.ts";
 import type { CiFailureClass } from "./ci-failure-class.ts";
 import type { HeldOrder, ReleasedOrder, RedPr, Run } from "../ci-failure-class/shared-failure-groups.types.ts";

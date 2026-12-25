@@ -3,7 +3,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import type { Connection, Connections, Target } from "../remote-access/connections.ts";
-import type { PluginModule } from "../../plugins/manifest.ts";
+import type { PluginModule } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { PAGE_NAMES, type PageName } from "../page-reports/page-reports.ts";
 import { DRAW_BUDGET_MS, drawTime, PAGE_READS, roundsOf } from "./page-reads.ts";

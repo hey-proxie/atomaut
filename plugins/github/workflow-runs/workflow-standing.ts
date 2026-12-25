@@ -5,11 +5,11 @@
  * Null is "could not ask": a repository `gh` cannot read (its 404 included, so a lost access is never read as "no such workflow"), a refused read and an answer of another shape. `none` is GitHub's 404 for the workflow of a repository it does read,
  * and a page with no run that says how the workflow stands. Null too while a re-run newer than the run that says is unsettled, unless that run failed. A run a pull request started never says: a fork's branch can have the default branch's name, which the `branch` filter matches.
  */
-import type { WorkflowStanding } from "../../../src/plugins/contracts/code-host.ts";
 import type { FailedJobs, FailedJobsOf, Run, WorkflowOnBranch } from "./workflow-standing.types.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { FAILED, failedJobsIn, jobsArguments } from "../merge-flow/merge-queue.ts";
+import type { WorkflowStanding } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /** The most runs GitHub answers in one page, which is all that is read. */
 const PER_PAGE = 100;

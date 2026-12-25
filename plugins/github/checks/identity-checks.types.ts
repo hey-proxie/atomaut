@@ -1,4 +1,5 @@
-import type { CodeHostPolicy, ExecResult, PluginDeps } from "../../../src/plugins/manifest.ts";
+import type { ExecResult, PluginDeps } from "../../../src/plugins/manifest.ts";
+import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import type { CodeHostWrapper, RoleIdentity, WrapperInputs } from "../../../src/plugins/contracts/code-host.ts";
 
 /** One identity the code host policy names for a claim, which the wrapper checks read. */

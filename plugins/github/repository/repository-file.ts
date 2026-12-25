@@ -11,12 +11,12 @@
  *
  * GitHub's 404 ("Not Found", "No commit found for the ref") is `missing`. Any other failure, and an answer of a shape this does not read, is null: "could not ask", never "there is no such path".
  */
-import type { RepoPathAt as RepositoryPathAt, RepositoryPathEntry, RepositoryPathRead } from "../../../src/plugins/contracts/code-host-repo-path.ts";
+import type { RepositoryPathAt, RepositoryPathEntry, RepositoryPathRead } from "../../../src/plugins/contracts/code-host-repository-path.types.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import type { ContentsItem, ListedItem, RawTextReader, RepositoryPathAsk } from "./repository-file.types.ts";
 
-/** The contract's largest file a read downloads (`REPO_FILE_MAX_BYTES` in `code-host-repo-path.ts`, 10 MiB), held here because a plugin imports core's types only. */
+/** The contract's largest file a read downloads (`REPO_FILE_MAX_BYTES` in `code-host-repository-path.ts`, 10 MiB), held here because a plugin imports core's types only. */
 export const REPO_FILE_MAX_BYTES = 10 * 1024 * 1024;
 
 /** The media type that asks the contents API for a file's bytes as they are. */
@@ -30,7 +30,7 @@ const NOT_FOUND = /\(HTTP 404\)/;
 const ENTRY_TYPES: ReadonlySet<unknown> = new Set<RepositoryPathEntry["type"]>(["file", "dir", "symlink", "submodule"]);
 
 const isText = (value: unknown): value is string => typeof value === "string";
-/** The contract's order of a listing (`entryOrder` in `code-host-repo-path.ts`): the `first` entry before the `second` when it is a directory and the other is not, else by name. PURE. */
+/** The contract's order of a listing (`entryOrder` in `code-host-repository-path.ts`): the `first` entry before the `second` when it is a directory and the other is not, else by name. PURE. */
 const entryOrder = (first: RepositoryPathEntry, second: RepositoryPathEntry): number => Number(second.type === "dir") - Number(first.type === "dir") || first.name.localeCompare(second.name, "en");
 const isSize = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 const isListed = (item: ContentsItem): item is ListedItem => isText(item.name) && isText(item.path) && ENTRY_TYPES.has(item.type);

@@ -1,4 +1,4 @@
-import type { AsyncRowsRun } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { AsyncRowsRun } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /** A comment of a row, as `readRowAsync` reads it. */
 export type RowCommentRead = { body: string; createdAt: string; authorAssociation: string };

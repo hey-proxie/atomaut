@@ -1,5 +1,5 @@
-import type { Secret } from "../../src/messaging/providers/secret.ts";
-import type { RedactingFetch } from "../../src/plugins/manifest.ts";
+import type { Secret } from "../../src/messaging/providers/secret.types.ts";
+import type { RedactingFetch } from "../../src/plugins/manifest.types.ts";
 import type { LinePrinter } from "./index.types.ts";
 
 /** The Telegram user and private chat that proved a pairing code. */

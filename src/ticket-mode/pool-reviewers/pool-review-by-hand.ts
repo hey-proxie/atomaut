@@ -20,7 +20,7 @@
  * A HEAD THE SWEEPS WOULD NOT START IS NOT ASKED FOR, one whose required checks have not settled green, unless they wait only for that review (`waitsOnlyForReview`): the reviewer refuses it, a refused head drops out of the early sweep until the board
  * restarts, and a restart would retire a reviewer with none to follow it.
  */
-import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";
+import type { ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
 import { checkVerdict } from "../pull-reading/check-verdict.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { waitsOnlyForReview } from "./pool-approval-coverage.ts";

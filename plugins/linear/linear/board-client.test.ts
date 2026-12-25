@@ -4,7 +4,6 @@
  * The Linear source as the board builds it, over the outside client: its retries, its call ledger, the lines each call logs and its refusals.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer } from "node:http";
@@ -12,7 +11,7 @@ import type { AddressInfo } from "node:net";
 import { freshFetchWith } from "../../../src/checkout/fresh-fetch.ts";
 import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
 import type { Ticket } from "../../../src/plugins/contracts/tracker.ts";
-import { depsFor as dependenciesFor } from "../../../src/plugins/loader.ts";
+import { dependenciesFor } from "../../../src/plugins/loader.ts";
 import { fakePluginDeps as fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import { createCallLedger } from "../../../src/ticket-mode/outside-calls/call-outcomes.ts";
 import { ATTEMPT_MS, RETRY_WAITS_MS, createOutsideClient } from "../../../src/ticket-mode/outside-calls/outside-client.ts";
@@ -20,6 +19,7 @@ import { logged, operationOf } from "../call-line.ts";
 import { LINEAR_API, linearSource } from "../linear.ts";
 import { node, attached, linear } from "./linear-fixture.ts";
 import type { BoardSeams, CallCountFile, QueryBody, SilentServerCheck } from "./board-client.types.ts";
+import assert from "node:assert/strict";
 
 /** What a call's line says of the event loop. */
 const HELD = String.raw`loop held \d+ ms at longest, \d+ ms in all`;

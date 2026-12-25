@@ -1,9 +1,9 @@
-import type { RepliesRequest, Reply } from "../../../src/plugins/contracts/code-host.ts";
 import { isWrittenByNamed } from "../account-match.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
 import type { PullAddressParts } from "../index.types.ts";
 import type { PullNode, PullSnapshots } from "../pulls/pull-snapshot.types.ts";
 import type { ReplyNode, ReviewThreadNode } from "./replies.types.ts";
+import type { RepliesRequest, Reply } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /**
  * The text of a node, or null when it has none a reviewer could read: not a string, or only whitespace.

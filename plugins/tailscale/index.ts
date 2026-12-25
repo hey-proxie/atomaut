@@ -2,10 +2,12 @@
 /**
  * Every `tailscale` call is made in this folder and nowhere else. Imports core's types only (ADR 0001).
  */
-import type { Exposure } from "../../src/plugins/contracts/exposure.ts";
-import type { PluginCheck, PluginDeps as PluginDependencies, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
 import { tailnetChecks } from "./checks.ts";
 import { createExposure } from "./exposure.ts";
+import type { Exposure } from "../../src/plugins/contracts/exposure.types.ts";
+import type { PluginSettings, PluginCheck } from "../../src/plugins/manifest.types.ts";
+export { ONBOARD_STEPS as onboardSteps, release, restore } from "./onboard.ts";
 
 /**
  * The Tailscale exposure for an exposure block: it asks Tailscale nothing until it is asked, so a host without it still starts, and doctor says what is missing.
@@ -21,6 +23,4 @@ export const create = (settings: PluginSettings, dependencies: PluginDependencie
  */
 export const doctorChecks = (settings: PluginSettings, dependencies: PluginDependencies): Promise<readonly PluginCheck[]> => tailnetChecks(settings, dependencies);
 
-export { ONBOARD_STEPS as onboardSteps } from "./onboard.ts";
 
-export { release, restore } from "./onboard.ts";

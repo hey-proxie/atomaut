@@ -9,7 +9,8 @@ import { createGithubWriter } from "../replies/github-writer.ts";
 import type { GithubWriter, RowRef } from "../answers.types.ts";
 import { createLedger, describeError } from "./ledger.ts";
 import { requestKey } from "../sources/requests.ts";
-import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./state.ts";
+import { defaultLedgerPath, isAccountDeclared, trackerRepo } from "./state.ts";
+import type { AlreadyDoneOptions, CarryOutOptions, ChairmanMessage, FailureSink, FinishedOptions, Job, MessageCheck, MessageCheckInput, Outcome, PerformJob, RecorderOptions, RecordCommentOptions, RowRead, StepFields } from "./record.types.ts";
 
 /**
  * Exit 0 is recorded or already recorded, 2 is refused with nothing written, and 1 is a GitHub write that failed: calling again resumes.
@@ -17,12 +18,6 @@ import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./state.ts";
 export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
 const FAILED_STEP = "failed";
 const RECORD_DIRECTION = "record";
-
-export type Ledger = { append: (entry: Record<string, unknown>) => Record<string, any>; read: () => Record<string, any>[] };
-/** `say` is what the command prints. */
-export type Outcome = { outcome: "done" | "already" | "refused" | "failed"; say: string };
-/** One verb on one row for one message of the chairman's. */
-export type Job = { direction: string; request: string; ref: string; extra?: Record<string, unknown> };
 
 const sha256Of = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
@@ -36,8 +31,7 @@ const DEFAULT_DEPS = () => ({
 /** What is on stdin; "" for a terminal, which would otherwise hang waiting for a person. */
 async function readStdin(): Promise<string> {
   if (process.stdin.isTTY) return "";
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
+  const chunks = await Array.fromAsync(process.stdin);
   return Buffer.concat(chunks).toString("utf8");
 }
 
@@ -47,11 +41,11 @@ class Refusal extends Error {}
 /**
  * Returns the exit code.
  * @param argv the arguments after the script
- * @param deps what the run reads from and writes to, over the defaults
+ * @param dependencies what the run reads from and writes to, over the defaults
  */
-export function main(argv: string[], deps: Partial<ReturnType<typeof DEFAULT_DEPS>> = {}): Promise<number> {
+export function main(argv: string[], dependencies: Partial<ReturnType<typeof DEFAULT_DEPS>> = {}): Promise<number> {
   return runCommand({
-    name: "chairman:record", argv, deps,
+    name: "chairman:record", argv, deps: dependencies,
     perform: ({ row, ref, text, ledger, github }) => createRecorder({ ledger, github }).record({ row, ref, text }),
   });
 }
@@ -67,11 +61,11 @@ export function main(argv: string[], deps: Partial<ReturnType<typeof DEFAULT_DEP
  * @param command.deps what the run reads from and writes to, over the defaults
  * @param command.perform the work, given the row, message ref, words, ledger and GitHub writer, which says the outcome
  */
-export async function runCommand({ name, argv, options = {}, deps = {}, perform }: {
+export async function runCommand({ name, argv, options = {}, deps: dependencies = {}, perform }: {
         name: string; argv: string[]; options?: Record<string, { type: "string"; }>; deps?: Partial<ReturnType<typeof DEFAULT_DEPS>>;
-        perform: (job: { values: Record<string, any>; row: RowRef; ref: string; text: string; ledger: Ledger; github: GithubWriter; }) => Promise<Outcome>;
+        perform: (job: PerformJob) => Promise<Outcome>;
     }): Promise<number> {
-  const resolved = { ...DEFAULT_DEPS(), ...deps };
+  const resolved = { ...DEFAULT_DEPS(), ...dependencies };
   try {
     return await performAndSay({ name, argv, options, perform }, resolved);
   } catch (error) {
@@ -80,41 +74,49 @@ export async function runCommand({ name, argv, options = {}, deps = {}, perform 
 }
 
 type Command = Omit<Parameters<typeof runCommand>[0], "deps" | "options"> & { options: Record<string, { type: "string"; }>; };
-type CommandDeps = ReturnType<typeof DEFAULT_DEPS>;
+type CommandDependencies = ReturnType<typeof DEFAULT_DEPS>;
 
-/** Reads the arguments of `command`, performs it on the host `deps` describe, says its outcome and returns its exit code. */
-async function performAndSay(command: Command, deps: CommandDeps): Promise<number> {
-  const { home, now, stdin, github, out, err } = deps;
-  const { values, ref, row } = readCommandLine(command, deps);
+/**
+ * Reads the arguments of `command`, performs it on the host `dependencies` describe, says its outcome and returns its exit code.
+ * @param command the command to perform
+ * @param dependencies what the run reads from and writes to
+ */
+async function performAndSay(command: Command, dependencies: CommandDependencies): Promise<number> {
+  const { home, now, stdin, github, out, err } = dependencies;
+  const { values, ref, row } = readCommandLine(command, dependencies);
   const ledger = createLedger({ path: defaultLedgerPath(home), now });
   const outcome = await command.perform({ values, row, ref, text: await stdin(), ledger, github: github ?? createGithubWriter() });
   (outcome.outcome === "done" || outcome.outcome === "already" ? out : err)(`${command.name}: ${outcome.say}`);
   return { done: EXIT.ok, already: EXIT.ok, refused: EXIT.refused, failed: EXIT.failed }[outcome.outcome];
 }
 
-/** The flags of `command`, with the message ref and the row they name; refuses a host, as `deps` describe it, that cannot record. */
-function readCommandLine(command: Command, deps: CommandDeps) {
+/**
+ * The flags of `command`, with the message ref and the row they name; refuses a host, as `dependencies` describe it, that cannot record.
+ * @param command the command whose flags are read
+ * @param dependencies what the run reads from, including the host's root, environment and home
+ */
+function readCommandLine(command: Command, dependencies: CommandDependencies) {
   const { argv, options } = command;
-  const { root, env, home } = deps;
+  const { root, env, home } = dependencies;
   const site = messagingSiteOf({ cwd: root, hostPath: hostFilePath(env, home) });
   const { values } = parseArgs({ args: argv, options: { row: { type: "string" }, message: { type: "string" }, ...options } });
   if (typeof values.message !== "string" || values.message === "") throw new Refusal("--message=<the chairman's message ref> is required");
   if (!hostMessagingConfig({ ...site, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
   if (site.ticketOnly) throw new Refusal("a ticket-only host has no tracker rows to record on; nothing was written");
-  if (!accountIsDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to write as whoever `gh` last logged in as (#1967)");
+  if (!isAccountDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to write as whoever `gh` last logged in as (#1967)");
   return { values, ref: values.message, row: rowFrom(values.row, trackerRepo(site.root)) };
 }
 
 /** The line for `error`, on the stream and under the command name `to` gives, and its exit code; what is not an `Error` is thrown on. */
-function reportFailure(error: unknown, to: { name: string; err: (line: string) => void; }): number {
-  if (!(error instanceof Error)) throw error;
+function reportFailure(error: unknown, to: FailureSink): number {
+  if (!(Error.isError(error))) throw error;
   to.err(`${to.name}: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${describeError(error)}`);
   return exitCodeFor(error);
 }
 
-function rowFrom(value: string | undefined, repo: string): RowRef {
+function rowFrom(value: string | undefined, repository: string): RowRef {
   if (!/^[1-9]\d*$/.test(value ?? "")) throw new Refusal("--row=<number of a row in the tracker> is required");
-  return { repo, number: Number(value) };
+  return { repo: repository, number: Number(value) };
 }
 
 function exitCodeFor(error: Error): number {
@@ -129,7 +131,7 @@ function exitCodeFor(error: Error): number {
  * @param options.ledger the ledger each step is recorded in
  * @param options.github the GitHub writer that writes the comment
  */
-export function createRecorder({ ledger, github }: { ledger: Ledger; github: GithubWriter; }) {
+export function createRecorder({ ledger, github }: RecorderOptions) {
   return {
     record(message: ChairmanMessage): Promise<Outcome> {
       return recordOnRow({ ledger, github }, message);
@@ -137,9 +139,7 @@ export function createRecorder({ ledger, github }: { ledger: Ledger; github: Git
   };
 }
 
-type ChairmanMessage = { row: RowRef; ref: string; text: string; };
-
-async function recordOnRow({ ledger, github }: { ledger: Ledger; github: GithubWriter; }, { row, ref, text }: ChairmanMessage): Promise<Outcome> {
+async function recordOnRow({ ledger, github }: RecorderOptions, { row, ref, text }: ChairmanMessage): Promise<Outcome> {
   const checked = checkMessage(ledger.read(), { ref, text });
   if (!checked.ok) return { outcome: "refused", say: checked.why };
   const job = { direction: RECORD_DIRECTION, request: requestKey(row.repo, row.number), ref };
@@ -163,7 +163,7 @@ async function recordOnRow({ ledger, github }: { ledger: Ledger; github: GithubW
  * @param input.text the words as he wrote them, or null when they are not his
  * @param input.unverified "accept" to take a message heard from a provider's identity
  */
-export function checkMessage(lines: Record<string, any>[], { ref, text, unverified }: { ref: string; text: string | null; unverified?: "accept"; }): { ok: true; at: string; words: string | null; from: string | null; } | { ok: false; why: string; } {
+export function checkMessage(lines: Record<string, any>[], { ref, text, unverified }: MessageCheckInput): MessageCheck {
   const converse = lines.find((line) => line.direction === "in" && line.origin === "converse" && line.messageRef === ref);
   if (converse === undefined) return { ok: false, why: `no message from the chairman with ref ${ref} is in the ledger, so nothing can be recorded from it` };
   const from = typeof converse.from === "string" ? converse.from : null;
@@ -209,11 +209,10 @@ export function stepsDone(lines: Record<string, any>[], { direction, request, re
  * @param options.steps each step's name and its write
  * @param options.done the steps already recorded
  */
-export async function carryOut({ ledger, job, steps, done }: { ledger: Ledger; job: Job; steps: [string, () => Promise<void>][]; done: Set<string>; }): Promise<string | null> {
-  for (const [step, write] of steps.filter(([name]) => !done.has(name))) {
-    try {
-      await write();
-    } catch (error) {
+export async function carryOut({ ledger, job, steps, done }: CarryOutOptions): Promise<string | null> {
+  const pending = steps.filter(([name]) => !done.has(name));
+  for (const [step, write] of pending) {
+    try { await write(); } catch (error) {
       ledger.append({ ...stepEntry(job, { step: FAILED_STEP, failedStep: step }), error: describeError(error) });
       return step;
     }
@@ -222,7 +221,7 @@ export async function carryOut({ ledger, job, steps, done }: { ledger: Ledger; j
   return null;
 }
 
-function stepEntry({ direction, request, ref, extra = {} }: Job, fields: { step: string; failedStep?: string; }) {
+function stepEntry({ direction, request, ref, extra = {} }: Job, fields: StepFields) {
   return { direction, request, messageRef: ref, ...fields, ...extra };
 }
 
@@ -231,7 +230,7 @@ function stepEntry({ direction, request, ref, extra = {} }: Job, fields: { step:
  * @param github the GitHub writer that reads the row
  * @param row the row to read
  */
-export async function readRowOrRefuse(github: GithubWriter, row: RowRef): Promise<{ labels: string[]; } | { refusal: string; }> {
+export async function readRowOrRefuse(github: GithubWriter, row: RowRef): Promise<RowRead> {
   try {
     return await github.readRow(row);
   } catch (error) {
@@ -246,14 +245,14 @@ export async function readRowOrRefuse(github: GithubWriter, row: RowRef): Promis
  * @param options.step the step that failed, or null when all succeeded
  * @param options.verb the verb the success says, such as "Recorded"
  */
-export function finished({ row, step, verb }: { row: RowRef; step: string | null; verb: string; }): Outcome {
+export function finished({ row, step, verb }: FinishedOptions): Outcome {
   const name = `${row.repo}#${row.number}`;
   return step === null
     ? { outcome: "done", say: `${verb} on ${name}.` }
     : { outcome: "failed", say: `could not finish writing to ${name} (at ${step}). Call again to retry; nothing is written twice.` };
 }
 
-export function alreadyDone({ row, verb }: { row: RowRef; verb: string; }): Outcome {
+export function alreadyDone({ row, verb }: AlreadyDoneOptions): Outcome {
   return { outcome: "already", say: `${verb} on ${row.repo}#${row.number} already. Nothing was written.` };
 }
 
@@ -264,7 +263,7 @@ export function alreadyDone({ row, verb }: { row: RowRef; verb: string; }): Outc
  * @param options.at when he said it, as the ledger has it
  * @param options.words his words, as he wrote them
  */
-export function recordComment({ ref, at, words }: { ref: string; at: string; words: string; }): string {
+export function recordComment({ ref, at, words }: RecordCommentOptions): string {
   return [attribution("Recorded", ref), "", `Telegram message ${ref}, ${at}, as the chairman wrote it:`, "", quoted(words)].join("\n");
 }
 

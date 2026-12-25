@@ -22,16 +22,24 @@ const POOL_SIDE = ["src/ticket-mode/worker-files/worker-files.ts", "src/ticket-m
 const importsOf = (path: string): string[] => loadSources(ROOT, [path]).flatMap((source) => readImportsOf(ROOT, source));
 
 /** Every file `start` reaches by a runtime import, at any depth, each with the file it was first reached through (`start` has none). */
-function closureOf(start: string): ReadonlyMap<string, string | null> {
-  const reached = new Map<string, string | null>([[start, null]]);
-  const queue = [start];
-  for (const from of queue) {
-    for (const target of importsOf(from).filter((file) => !reached.has(file))) {
+function closureOf(): ReadonlyMap<string, string | null> {
+  const reached = new Map<string, string | null>([[HELPERS, null]]);
+  let frontier = [HELPERS];
+  while (frontier.length > 0) frontier = expandLevel(frontier, reached);
+  return reached;
+}
+
+/** The files the `frontier` reaches by a runtime import that `reached` does not hold yet: each is recorded in `reached` with the file it was reached from, and they are the next frontier. */
+function expandLevel(frontier: readonly string[], reached: Map<string, string | null>): string[] {
+  const next: string[] = [];
+  for (const from of frontier) {
+    const fresh = importsOf(from).filter((file) => !reached.has(file));
+    for (const target of fresh) {
       reached.set(target, from);
-      queue.push(target);
+      next.push(target);
     }
   }
-  return reached;
+  return next;
 }
 
 /** How `path` was reached in `reached`, for a failure message: the files between, the walk's start first. */
@@ -41,12 +49,12 @@ function chainTo(reached: ReadonlyMap<string, string | null>, path: string): str
 }
 
 test("a publisher's helpers reach the publish protocol's leaf", () => {
-  const reached = closureOf(HELPERS);
+  const reached = closureOf();
   assert.ok(reached.has(PROTOCOL), `${HELPERS} reaches ${reached.size} files and not ${PROTOCOL}: the walk read nothing, or the helpers moved`);
 });
 
 test("a publisher's helpers reach neither worker-files.ts nor pool-outcome.ts", () => {
-  const reached = closureOf(HELPERS);
+  const reached = closureOf();
   const found = POOL_SIDE.filter((path) => reached.has(path)).map((path) => chainTo(reached, path));
   assert.deepEqual(found, [], `a change to either file selects every test that reaches ${HELPERS}`);
 });

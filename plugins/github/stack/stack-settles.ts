@@ -12,9 +12,9 @@
  * pull request updated since then that is open or merged, once for each `updated_at` it has (a pull request nobody touched is not read again). Null is "could not ask", never "none": a refused page, an answer that does not parse and a list cut
  * short at {@link MAX_LIST_PAGES} pages are all null.
  */
-import type { StackSettle } from "../../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh } from "../index.types.ts";
 import type { Ask, ListedPull, Memory, Row, Settle, StackSettleReader, Timeline } from "./stack-settles.types.ts";
+import type { StackSettle } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /** An `owner/name` as GitHub spells it. */
 const FULL_NAME = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;

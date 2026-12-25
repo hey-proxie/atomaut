@@ -1,10 +1,10 @@
 import { isAbsolute, join } from "node:path";
-import type { OnboardStep, PluginDeps as PluginDependencies, PluginSettings, StepResult } from "../../src/plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
 import { accountRunner } from "./gh.ts";
-import type { EnsuredAccount } from "./onboard.types.ts";
+import type { EnsuredAccount, ReviewerApp, KeyCopy } from "./onboard.types.ts";
 import { ensureStackExtension, installCommand, STACK_EXTENSION, isStackRequired, workerAccount } from "./stack/stack-extension.ts";
 import type { Account, StackExtension } from "./stack/stack-extension.types.ts";
-import type { ReviewerApp, KeyCopy } from "./onboard.types.ts";
+import type { StepResult, PluginSettings, OnboardStep } from "../../src/plugins/manifest.types.ts";
 
 /**
  * What onboard says of the extension, whatever the install did. The extension serves stacked pull requests only, so a failure is said with its reason and the command to run by hand, and is never thrown: doctor fails on it until it is there.

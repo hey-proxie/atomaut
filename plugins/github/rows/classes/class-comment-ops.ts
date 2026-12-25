@@ -1,5 +1,5 @@
-import type { CommentBodyRead, MarkedPost } from "../../../../src/plugins/contracts/code-host-rows-classes.ts";
 import type { CommentBodyArguments, CommentOnCheckoutRowArguments, ParsedJsonDocument, PostMarkedIssueCommentArguments } from "./class-comment-ops.types.ts";
+import type { CommentBodyRead, MarkedPost } from "../../../../src/plugins/contracts/code-host-rows-classes.types.ts";
 
 const POSTED_COMMENT_ID = /issuecomment-(\d+)/;
 const SHOWN_CHARS = 200;

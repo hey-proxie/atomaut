@@ -1,13 +1,14 @@
 // @ts-check
 import { basename, join } from "node:path";
 import { writeFileSync } from "node:fs";
-import type { AutomaticCompletionUndo, Blocker, Keywords, PullState, ScopePage, Ticket, TicketComments, TicketSource, TicketText, SearchOptions } from "../../src/plugins/contracts/tracker.ts";
+import type { AutomaticCompletionUndo, Blocker, Keywords, PullState, ScopePage, Ticket, TicketComments, TicketText, SearchOptions } from "../../src/plugins/contracts/tracker.ts";
 import { PAGE_SIZE, callGitHub, fetchAllPages } from "./client.ts";
 import { CLAIM_PREFIX, attachmentBody, attachmentIn, fetchComments, fetchEachIssue, fetchIssue, fetchLinkedPulls, fetchOpenChildren, fetchTicketsOf, labelNames, ownRepositoryPath, repositoryPath, ticketOf } from "./issues.ts";
 import type { IssueJson, Repository } from "./index.types.ts";
 import { branchOf, isOpenType, keyOf, numberOf, priorityOf, stateNamed } from "./mapping.ts";
 import { BEFORE_PLANNING, BEFORE_WORK, currentState, fetchIssueOrThrow, moveIssueFrom, restoreIssueState, writeState } from "./moves.ts";
 import type { IssuesSourceOptions, CloseEvent, Scope, Call, Milestone, BlockerLink, PlanTicket, IssueSearchPage, NumberFor, IssueReader, LookupInputs, LoginReader, UserAnswer, TicketReadInputs } from "./source.types.ts";
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 
 /**
  * The words GitHub reads in a pull request's body. GitHub closes an issue on merge for any of `closingWords` followed by `#<number>` or the issue's address: close, fix and resolve, each with

@@ -15,7 +15,7 @@ import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { decisionAskedOf, heldBy, recordRefusedRereview } from "../pool/standoff/pool-standoff.ts";
 import { unpostedRereviewOf } from "./pool-rereview-unposted.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
-import type { ReviewerDialog, ReviewerRef } from "../../plugins/contracts/reviewer.ts";
+import type { ReviewerDialog, ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
 import { recordSendBacks } from "../paperwork/gate.ts";
 import { isHeld } from "../paperwork/holds.ts";
 import { missList } from "../paperwork/list.ts";

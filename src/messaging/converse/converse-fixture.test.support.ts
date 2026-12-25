@@ -16,6 +16,7 @@ import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createInbound } from "../inbound.ts";
 import type { Handled } from "../inbound.types.ts";
 import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
+import type { Accepted, CaseKit, Converse, Delivery, JsConverse, LedgerLine, OrderWrite, PromptOrder, QueueOrder, QueuedEntry, RealLoad, RealModules, Roster, RunOptions, Send, TestBody, Thunk, Wiring } from "./converse-fixture.test.support.types.ts";
 
 /** The real queue reads the project's declaration at import, so ATOMAUT_HOST is set BEFORE the first import, once, for this process. */
 const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");
@@ -35,32 +36,22 @@ export const START = Date.parse("2026-10-02T10:00:00Z");
 
 export const scratch = mkdtempSync(join(tmpdir(), "messaging-converse-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextDir = 0;
-
-export type Roster = { label: string; status: string; }[];
-export type Send = (message: { text: string; replyTo?: string; }) => Promise<{ messageRef: string; }>;
-export type RunOptions = { queue?: QueuePort; roster?: Roster; send?: Send; live?: readonly string[]; until?: AbortSignal; };
-export type Rig = ReturnType<typeof harness>;
-export type PromptOrder = Parameters<QueuePort["promptOrQueue"]>[0];
-type QueueOrder = Parameters<typeof import("../../sessions/prompt-session.ts").queueOrLose>[0];
-type Converse = ReturnType<typeof createConverse>;
-type Accepted = Extract<Handled, { action: "forward" }>["accepted"];
-export type RealModules = { session: typeof import("../../sessions/prompt-session.ts"); wake: typeof import("../../ticket-mode/seat-prompt/handoff-queue.ts"); };
+const runCounter = { next: 0 };
 
 /**
  * The real queue's modules, or why they would not load here. A skip that fires always would be a check that never runs.
  */
-async function loadReal(): Promise<{ port: RealModules; } | { reason: string; }> {
+async function loadReal(): Promise<RealLoad> {
   try {
     const [session, wake] = await Promise.all([import("../../sessions/prompt-session.ts"), import("../../ticket-mode/seat-prompt/handoff-queue.ts")]);
     return { port: { session, wake } };
   } catch (error) {
-    return { reason: `the real queue cannot load here: ${messageOf(error).split("\n")[0]}` };
+    return { reason: `the real queue cannot load here: ${messageOf(error).split("\n", 1)[0]}` };
   }
 }
 
 function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return Error.isError(error) ? error.message : String(error);
 }
 
 export const real = await loadReal();
@@ -75,10 +66,10 @@ export function realModules(): RealModules {
 
 /**
  * The real `promptOrQueue`'s herdr, recording what it is told to type (`herdr --session org agent prompt <label> <text>`) and answering nothing else. A standing seat is cleared first, by a `/clear` typed the same way: that is the window being prepared, not the order, so it is not recorded.
- * @param args the herdr command the port runs: its third to sixth entries are `agent`, `prompt`, the label and the text
+ * @param commandArguments the herdr command the port runs: its third to sixth entries are `agent`, `prompt`, the label and the text
  */
-export const recordingHerdr = (args: string[]) => {
-  if (args[2] === "agent" && args[3] === "prompt" && !args[5].startsWith("/")) delivered.push({ label: args[4], text: args[5] });
+export const recordingHerdr = (commandArguments: string[]) => {
+  if (commandArguments[2] === "agent" && commandArguments[3] === "prompt" && !commandArguments[5].startsWith("/")) delivered.push({ label: commandArguments[4], text: commandArguments[5] });
   return "";
 };
 /** A delivery to a `reviewer-<n>` re-points its tree first; the liaison and ceo are not reviewers, and the seam is still given so no git call is ever made here. */
@@ -87,7 +78,7 @@ const FAKE_CHECKOUT = { git: () => `${"d".repeat(40)}\n`, exists: () => true, li
 const EXIT = { OK: 0, REFUSED: 1, QUEUED: 2 };
 export const NOT_QUEUED_PREFIX = "NOT PROMPTED, AND NOT QUEUED: ";
 /** What either port TYPED into a seat (an idle one), in order: the real port's herdr is `recordingHerdr`, the fake's `promptOrQueue` writes here. `harness` empties it. */
-export const delivered: { label: string; text: string; }[] = [];
+export const delivered: Delivery[] = [];
 const STANCE: QueuePort["STANCE"] = { DECISION: "decision", FYI: "fyi", UNDECLARED: "undeclared", ORDER: "order" };
 
 /** The fake queue port: what `queueOrLose` does that the module relies on, and nothing more. */
@@ -131,7 +122,7 @@ function refuseDeepQueue(label: string, waiting: number, text: string): number {
   return EXIT.REFUSED;
 }
 
-function appendOrder({ path, label, text, sender }: { path: string; label: string; text: string; sender: string | null; }): void {
+function appendOrder({ path, label, text, sender }: OrderWrite): void {
   const prompt = fakeQueue.attributed(text, sender);
   appendFileSync(path, `${JSON.stringify({ id: fakeQueue.handoffId(label, prompt), session: label, prompt, queuedAt: START, decision: false })}\n`);
 }
@@ -167,9 +158,6 @@ export function chairmanUpdate(id: number, more: Record<string, unknown> = {}) {
   return { update_id: id, message: { message_id: 100 + id, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text: "why did the merge queue stall?", ...more } };
 }
 
-/** One line of a ledger, as `readLedgerLines` reads it. */
-export type LedgerLine = ReturnType<typeof readLedgerLines>[number];
-
 /**
  * @param lines the ledger's lines
  * @returns the converse line of the run's ledger: the one the module wrote for the message
@@ -180,14 +168,6 @@ export function converseLineOf(lines: LedgerLine[]): LedgerLine {
   return line;
 }
 
-/** The name and the two ports a case group is registered with: the registrar that honours the suite's skip, the harness over the queue, and the queue. */
-export type CaseKit = {
-  test: (name: string, body: () => void | Promise<void>) => void;
-  ready: (more?: RunOptions) => Rig;
-  queue: QueuePort;
-  label: string;
-};
-
 /**
  * @param queue the queue port the cases drive
  * @param label the group's name, `fake` or `real`
@@ -195,7 +175,7 @@ export type CaseKit = {
  * option by name (a dropped `{ skip }` would RUN what node:test skips).
  */
 export function kitFor(queue: QueuePort, label: string, skip: string | false): CaseKit {
-  const test = (name: string, body: () => void | Promise<void>) => skippableTest(name, { skip }, body);
+  const test = (name: string, body: TestBody) => skippableTest(name, { skip }, body);
   const ready = (more: RunOptions = {}) => harness({ queue, ...more });
   return { test, ready, queue, label };
 }
@@ -221,13 +201,11 @@ export function harness(options: RunOptions = {}) {
 
 /** Where a run's ledger and queue file are: a directory of its own, and nothing delivered yet. */
 function freshRun() {
-  nextDir += 1;
-  const dir = join(scratch, `run-${nextDir}`);
+  runCounter.next += 1;
+  const directory = join(scratch, `run-${runCounter.next}`);
   delivered.length = 0;
-  return { ledgerPath: join(dir, "ledger.jsonl"), queuePath: join(dir, "queue") };
+  return { ledgerPath: join(directory, "ledger.jsonl"), queuePath: join(directory, "queue") };
 }
-
-type Wiring = { queuePath: string; ledger: ReturnType<typeof createLedger>; clock: { at: number; }; events: string[]; provider: ReturnType<typeof createFakeProvider>; options: RunOptions; };
 
 function converseOver({ queuePath, ledger, clock, events, provider, options }: Wiring) {
   const { queue, roster = ROSTER, send, live, until } = options;
@@ -246,7 +224,7 @@ function recordingSend(events: string[], tellChairman: Send): Send {
  * @param converse the object `createConverse` returned
  * @returns the same object as a JavaScript caller reaches it: the compiler does not check what such a caller passes, and the refusals the tests name are the runtime's own
  */
-function converseFromJs(converse: Converse): { forward(accepted: unknown): ReturnType<Converse["forward"]>; orderLiaison: Converse["orderLiaison"]; } {
+function converseFromJs(converse: Converse): JsConverse {
   return converse;
 }
 
@@ -270,8 +248,6 @@ export function acceptedOf(action: Handled): Accepted {
 }
 
 /** One order in a queue file, as `appendOrder` writes it. */
-export type QueuedEntry = { id: string; session: string; prompt: string; queuedAt: number; decision: boolean; };
-
 /**
  * @param path the queue file to read
  * @returns the entries the queue file holds
@@ -299,7 +275,7 @@ function stderrWatch() {
   let words = "";
   return {
     words: () => words,
-    during<T>(order: () => T): T {
+    during<T>(order: Thunk<T>): T {
       const original = process.stderr.write;
       words = "";
       process.stderr.write = (chunk: string | Uint8Array) => { words += String(chunk); return true; };
@@ -309,7 +285,7 @@ function stderrWatch() {
 }
 
 /** Runs `order`, then puts `original` back and writes through it what `heard` says was printed meanwhile. */
-function thenReplayStderr<T>(order: () => T, original: typeof process.stderr.write, heard: () => string): T {
+function thenReplayStderr<T>(order: Thunk<T>, original: typeof process.stderr.write, heard: Thunk<string>): T {
   try {
     return order();
   } finally {

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
 import type { Child, CommandRun, CutRun, ExitWatch, KeepRun, OutputReader, Overflow, TextReader } from "./command-exec.types.ts";
+import type { ExecResult, ExecOptions } from "../../../src/plugins/manifest.types.ts";
 
 /** The most a program may print before the command stops reading it. */
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;

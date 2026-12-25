@@ -1,5 +1,5 @@
-import type { PullRecordCheck } from "../../../src/plugins/contracts/code-host-pull-record.ts";
-import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
+import type { PullRecordCheck } from "../../../src/plugins/contracts/code-host-pull-record.types.ts";
+import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import type { PullAddressParts } from "../index.types.ts";
 import type { PullSnapshots } from "./pull-snapshot.types.ts";
 

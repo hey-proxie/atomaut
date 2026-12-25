@@ -1,4 +1,4 @@
-import type { StackMergeFacts } from "../../plugins/contracts/code-host.ts";
+import type { StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
 
 /** The head the board last asked the arm bot about, and when (the pool's clock). */
 export type StackMergeAsk = Readonly<{ head: string; at: number }>;

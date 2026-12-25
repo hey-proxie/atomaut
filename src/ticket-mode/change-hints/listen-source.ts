@@ -6,7 +6,7 @@
  * attached, so a refusal of the account or the repository is not retried for every pull request, and only its pull request when another is, so one that cannot be listened to stops no other. A listener that attached is no success until it has stayed.
  */
 import { levelLine } from "../../lib/level-line.ts";
-import type { PullListener } from "../../plugins/contracts/code-host.ts";
+import type { PullListener } from "../../plugins/contracts/code-host.types.ts";
 import { parsePull, repositorySlugOf } from "../board-view/pull-url.ts";
 import { MAX_LISTENERS, type Listening } from "./event-source.ts";
 import type { ChangeHint } from "./hint.ts";

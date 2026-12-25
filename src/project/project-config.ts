@@ -11,20 +11,21 @@ import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { folderOf, projectRootOrRefuse } from "../lib/settings-root.ts";
 import { hasBareShape, hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
-import { ProjectDeclarationRefusal, checkRepo, describe, isObject, requiredField, requiredString } from "../project-config/declaration-field-reads.ts";
+import { ProjectDeclarationRefusal, describe, isObject, requiredField, requiredString, checkRepository } from "../project-config/declaration-field-reads.ts";
 import { readDora } from "../project-config/dora-reading.ts";
-import type { DoraRepository } from "../project-config/dora-reading.ts";
 import { ABSENT_ROUTING, readRouting } from "../project-config/routing-reading.ts";
 import { readLeakPatterns } from "../project-config/leak-pattern-reading.ts";
-import type { LeakPattern } from "../project-config/leak-pattern-reading.ts";
-import type { RoutingDeclaration } from "../project-config/routing-reading.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { CodeRepository, DeclarationParts, ExitStatusError, HomeDeclarationCache, HomeProject, HomeWhere, HostShape, KeyedEntry, ListEntrySource, ListSource, ProjectDeclaration, Tracker } from "./project-config.types.ts";
 export { ProjectDeclarationRefusal } from "../project-config/declaration-field-reads.ts";
-export type { DoraRelease, DoraRepository } from "../project-config/dora-reading.ts";
 export { ABSENT_ROUTING, FALLBACK_ROUTES, ROUTES } from "../project-config/routing-reading.ts";
-export type { RouteGuidance, RouteName, RoutingDeclaration, RoutingQuestion } from "../project-config/routing-reading.ts";
-export type { LeakPattern } from "../project-config/leak-pattern-reading.ts";
-
+export type { RouteName } from "../project-config/routing-reading.ts";
 export { SETTINGS_FOLDER } from "../lib/settings-root.ts";
+export { TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
+export type { DoraRelease, DoraRepository } from "../project-config/dora-reading.types.ts";
+export type { RouteGuidance, RoutingDeclaration, RoutingQuestion } from "../project-config/routing-reading.types.ts";
+export type { LeakPattern } from "../project-config/leak-pattern-reading.types.ts";
+
 
 export const PROJECT_DECLARATION_PATH = ".agent-org/project.json";
 
@@ -34,18 +35,12 @@ export const SUPPORTED_SCHEMA = 1;
 const KEY_PATTERN = /^[a-z0-9-]*$/;
 const ENDS_IN_DIGITS = /-\d+$/;
 
-export type CodeRepository = { key: string, repo: string };
-export type Tracker = { key: string, repo: string, board: { owner: string, number: number } };
-
-export type ProjectDeclaration = { schema: number, tracker: Tracker[], code: CodeRepository[], leakPatterns: LeakPattern[], dora: DoraRepository[], offerMilestones: string[], routing: RoutingDeclaration, repo: string, boardOwner: string, boardNumber: number };
-
 /**
  * The variable that names the host file. `host-config.ts` owns it (`HOST_CONFIG_ENV`) and imports THIS module, so this one
  * cannot import it back: the name is written here too, and `standalone-candidate.test.ts` pins that the two agree.
  */
 export const HOST_ENV = "ATOMAUT_HOST";
 
-export { TICKET_ONLY_CHECKOUT };
 
 /**
  * The declaration a ticket-only run reads: one blank tracker and one blank repository, and no leak patterns of its own. Modules the row path owns read
@@ -94,11 +89,6 @@ export function resolveHomeCheckout(where: HomeWhere = {}): string {
  * settings are read from. They are one folder unless the host file's primary project names `settings` apart from its `checkout` (settings kept on
  * the person's machine, `~/.atomaut/projects/<id>/` by convention); every layout without a host file has one folder, as before.
  */
-export type HomeProject = { checkout: string, settings: string };
-
-/** Where `resolveHomeProject` looks: each field defaults to this process's own. */
-export type HomeWhere = { env?: Record<string, string | undefined>; toolDir?: string; beside?: string; cwd?: string; };
-
 /**
  * `resolveHomeCheckout`'s rule, answering both folders. The settings root is the host file's `projects[].settings` when the primary project names
  * one, and its checkout otherwise, so a settings folder inside the repository keeps working as it always has. A test names `env`, `toolDir`, `beside`
@@ -106,8 +96,8 @@ export type HomeWhere = { env?: Record<string, string | undefined>; toolDir?: st
  * @param where the values to resolve against, each defaulting to this process's
  */
 export function resolveHomeProject(where: HomeWhere = {}): HomeProject {
-  const { env = process.env, toolDir = dirname(fileURLToPath(import.meta.url)), beside = resolve(dirname(fileURLToPath(import.meta.url)), "../../../.."), cwd = process.cwd() } = where;
-  const host = env[HOST_ENV];
+  const { env: environment = process.env, toolDir = dirname(fileURLToPath(import.meta.url)), beside = resolve(dirname(fileURLToPath(import.meta.url)), "../../../.."), cwd = process.cwd() } = where;
+  const host = environment[HOST_ENV];
   if (host !== undefined && host !== "") return hostProject(host);
   if (isInstalled(toolDir)) return oneFolder(installedProject(cwd));
   if (existsSync(join(beside, PROJECT_DECLARATION_PATH))) return oneFolder(beside);
@@ -147,7 +137,7 @@ function hostDeclaringClone(cwd: string): string | null {
   if (siblings === null) return null;
   for (const name of siblings) {
     const path = join(dirname(clone), name, HOST_DECLARATION);
-    if (declaresClone(clonesOf(path), clone)) return path;
+    if (doesDeclareClone(clonesOf(path), clone)) return path;
   }
   return null;
 }
@@ -163,7 +153,7 @@ function cloneDirectory(cwd: string): string | null {
 
 function siblingNames(clone: string): string[] | null {
   try {
-    return readdirSync(dirname(clone)).sort();
+    return readdirSync(dirname(clone)).toSorted(compareCodeUnits);
   } catch {
     return null;
   }
@@ -177,7 +167,7 @@ function clonesOf(path: string): unknown {
   }
 }
 
-function declaresClone(clones: unknown, clone: string): boolean {
+function doesDeclareClone(clones: unknown, clone: string): boolean {
   return isObject(clones) && Object.values(clones).some((path) => typeof path === "string" && resolve(path) === clone);
 }
 /**
@@ -189,14 +179,14 @@ function declaresClone(clones: unknown, clone: string): boolean {
 function gitToplevel(cwd: string): string | null {
   try {
     return execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] }).trim();
-  } catch (cause) {
-    if (isNotARepository(cause)) return null;
-    throw new ProjectDeclarationRefusal({ field: "(cwd)", reason: `\`git rev-parse --show-toplevel\` could not run in \`${cwd}\``, source: "the tool's checkout resolution", options: { cause } });
+  } catch (error) {
+    if (isNotARepository(error)) return null;
+    throw new ProjectDeclarationRefusal({ field: "(cwd)", reason: `\`git rev-parse --show-toplevel\` could not run in \`${cwd}\``, source: "the tool's checkout resolution", options: { cause: error } });
   }
 }
 
 function isNotARepository(cause: unknown): boolean {
-  return cause instanceof Error && (cause as { status?: number }).status === NOT_A_REPOSITORY_STATUS;
+  return Error.isError(cause) && (cause as ExitStatusError).status === NOT_A_REPOSITORY_STATUS;
 }
 
 /**
@@ -225,10 +215,10 @@ export function isTicketOnlyHost(hostPath: string): boolean {
   return isHostFileShaped(hostPath, hasTicketOnlyShape);
 }
 
-/** Whether the host file at `hostPath` parses and has the `shape`. An unreadable file answers `false`. */
-function isHostFileShaped(hostPath: string, shape: (host: unknown) => boolean): boolean {
+/** Whether the host file at `hostPath` parses and has the shape `isShaped` tests for. An unreadable file answers `false`. */
+function isHostFileShaped(hostPath: string, isShaped: HostShape): boolean {
   try {
-    return shape(JSON.parse(readFileSync(hostPath, "utf8")));
+    return isShaped(JSON.parse(readFileSync(hostPath, "utf8")));
   } catch (error) {
     void error;
     return false;
@@ -248,9 +238,9 @@ function primaryProject(hostPath: string): HomeProject {
 function readHostFile(hostPath: string): unknown {
   try {
     return JSON.parse(readFileSync(hostPath, "utf8"));
-  } catch (cause) {
-    const unreadable = cause instanceof Error && "code" in cause;
-    throw new ProjectDeclarationRefusal({ field: HOST_ENV, reason: unreadable ? "the host file cannot be read" : "the host file is not valid JSON", source: hostPath, options: { cause } });
+  } catch (error) {
+    const isUnreadable = Error.isError(error) && "code" in error;
+    throw new ProjectDeclarationRefusal({ field: HOST_ENV, reason: isUnreadable ? "the host file cannot be read" : "the host file is not valid JSON", source: hostPath, options: { cause: error } });
   }
 }
 
@@ -296,10 +286,10 @@ export function projectPath(relative: string, project: Readonly<HomeProject> = H
  * it (HEY-2), since no checkout and no worktree of it holds them. `project` is the two folders (this process's by default).
  */
 export function settingsFileFromCheckout(relative: string, project: Readonly<HomeProject> = HOME_PROJECT): string {
-  return project.settings !== project.checkout && !isAbsolute(relative) ? join(project.settings, relative) : relative;
+  return project.settings === project.checkout || isAbsolute(relative) ? relative : join(project.settings, relative);
 }
 
-let homeProject: Readonly<ProjectDeclaration> | undefined;
+const homeCache: HomeDeclarationCache = {};
 
 /**
  * The code repositories the project declares, or none when its declaration cannot be read: a reader that only adds a second way to find a clone (A11-292) is then left with the first, the key, as it
@@ -317,16 +307,16 @@ export function declaredCodeOrNone(): readonly CodeRepository[] {
  * The tool's own repository as `entries` (a declaration's `tracker` or `code` list) declare it under the key `agent-org`, or null when they do not: a project without that entry, or a ticket-only run, whose one
  * entry is blank (HEY-8). A caller does nothing with null, and never puts another project's repository in its place. The list is an argument, so an operation given a declaration reads that one and no other.
  */
-export function toolRepositoryIn(entries: readonly { key: string; repo: string }[]): string | null {
-  const repo = entries.find((entry) => entry.key === "agent-org")?.repo;
-  return repo === undefined || repo === "" ? null : repo;
+export function toolRepositoryIn(entries: readonly CodeRepository[]): string | null {
+  const repository = entries.find((entry) => entry.key === "agent-org")?.repo;
+  return repository === undefined || repository === "" ? null : repository;
 }
 
 /** The declaration of the project this tool is running in, read once. @returns {Readonly<ProjectDeclaration>} */
 export function homeProjectDeclaration(): Readonly<ProjectDeclaration> {
   if (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT) return TICKET_ONLY_DECLARATION;
-  homeProject ??= readProjectDeclaration(HOME_SETTINGS);
-  return homeProject;
+  homeCache.declaration ??= readProjectDeclaration(HOME_SETTINGS);
+  return homeCache.declaration;
 }
 
 /**
@@ -342,8 +332,8 @@ export function readProjectDeclaration(root: string): Readonly<ProjectDeclaratio
 function readDeclarationText(path: string): string {
   try {
     return readFileSync(path, "utf8");
-  } catch (cause) {
-    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "the declaration cannot be read", source: path, options: { cause } });
+  } catch (error) {
+    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "the declaration cannot be read", source: path, options: { cause: error } });
   }
 }
 
@@ -366,7 +356,7 @@ export function parseProjectDeclaration(text: string, source: string = PROJECT_D
   return declarationFrom({ parsed, source, tracker, code });
 }
 
-function declarationFrom({ parsed, source, tracker, code }: { parsed: Record<string, unknown>, source: string, tracker: Tracker[], code: CodeRepository[] }): Readonly<ProjectDeclaration> {
+function declarationFrom({ parsed, source, tracker, code }: DeclarationParts): Readonly<ProjectDeclaration> {
   return Object.freeze({
     schema: SUPPORTED_SCHEMA,
     tracker,
@@ -386,8 +376,8 @@ function primaryFieldsOf(tracker: Tracker[], code: CodeRepository[]) {
 function parseDeclarationJson(text: string, source: string): unknown {
   try {
     return JSON.parse(text);
-  } catch (cause) {
-    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "it is not valid JSON", source: source, options: { cause } });
+  } catch (error) {
+    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "it is not valid JSON", source: source, options: { cause: error } });
   }
 }
 
@@ -402,7 +392,7 @@ function parseDeclarationJson(text: string, source: string): unknown {
  * @param options.readEntry reads one entry, given where it sits in the declaration
  * @returns
  */
-function readList<T>({ declaration, listName, source, readEntry }: { declaration: Record<string, unknown>, listName: string, source: string, readEntry: (entry: Record<string, unknown>, at: string) => T & { key: string; } }): Array<T & { key: string; }> {
+function readList<T>({ declaration, listName, source, readEntry }: ListSource<T>): Array<T & KeyedEntry> {
   const list = requiredField({ holder: declaration, name: listName, path: "", source });
   if (!Array.isArray(list)) throw new ProjectDeclarationRefusal({ field: listName, reason: `it must be a list, not ${describe(list)}`, source: source });
   if (list.length === 0) throw new ProjectDeclarationRefusal({ field: listName, reason: "it is empty; a project has at least one", source: source });
@@ -410,7 +400,7 @@ function readList<T>({ declaration, listName, source, readEntry }: { declaration
   return list.map((entry, index) => readListEntry({ entry, index, listName, source, readEntry, seen }));
 }
 
-function readListEntry<T>({ entry, index, listName, source, readEntry, seen }: { entry: unknown, index: number, listName: string, source: string, readEntry: (entry: Record<string, unknown>, at: string) => T & { key: string; }, seen: Set<string> }): T & { key: string; } {
+function readListEntry<T>({ entry, index, listName, source, readEntry, seen }: ListEntrySource<T>): T & KeyedEntry {
   const at = `${listName}[${index}]`;
   if (!isObject(entry)) throw new ProjectDeclarationRefusal({ field: at, reason: `it must be an object, not ${describe(entry)}`, source: source });
   const read = readEntry(entry, at);
@@ -446,9 +436,9 @@ function checkKey(field: string, key: string, source: string) {
  */
 function readCode(entry: Record<string, unknown>, at: string, source: string) {
   const key = requiredString({ holder: entry, name: "key", path: `${at}.`, source });
-  const repo = requiredString({ holder: entry, name: "repo", path: `${at}.`, source });
-  checkRepo(`${at}.repo`, repo, source);
-  return { key, repo };
+  const repository = requiredString({ holder: entry, name: "repo", path: `${at}.`, source });
+  checkRepository(`${at}.repo`, repository, source);
+  return { key, repo: repository };
 }
 
 /**
@@ -463,7 +453,7 @@ function readTracker(entry: Record<string, unknown>, at: string, source: string)
   const owner = requiredString({ holder: board, name: "owner", path: `${at}.board.`, source });
   if (owner === "") throw new ProjectDeclarationRefusal({ field: `${at}.board.owner`, reason: "it is empty", source: source });
   const number = requiredField({ holder: board, name: "number", path: `${at}.board.`, source });
-  if (typeof number !== "number" || !Number.isInteger(number) || number < 1) {
+  if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1) {
     throw new ProjectDeclarationRefusal({ field: `${at}.board.number`, reason: `it must be a positive integer, not ${JSON.stringify(number)}`, source: source });
   }
   return { key, repo, board: { owner, number } };
@@ -481,9 +471,9 @@ function readOfferMilestones(declaration: Record<string, unknown>, source: strin
   if (!Object.hasOwn(declaration, "offerMilestones")) return [];
   const list = declaration.offerMilestones;
   if (!Array.isArray(list)) throw new ProjectDeclarationRefusal({ field: "offerMilestones", reason: `it must be a list, not ${describe(list)}`, source: source });
-  list.forEach((entry, index) => {
+  for (const [index, entry] of list.entries()) {
     if (typeof entry !== "string" || entry === "") throw new ProjectDeclarationRefusal({ field: `offerMilestones[${index}]`, reason: "it must be a non-empty string naming a milestone", source: source });
-  });
+  }
   const repeated = list.find((entry, index) => list.indexOf(entry) !== index);
   if (repeated !== undefined) throw new ProjectDeclarationRefusal({ field: "offerMilestones", reason: `\`${repeated}\` is ranked twice`, source: source });
   return list;

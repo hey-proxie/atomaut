@@ -9,17 +9,24 @@ import { after, test } from "node:test";
 import { parse } from "yaml";
 import { COMMANDS } from "../commands.ts";
 import { oneFolder } from "../project/project-config.ts";
-import { OUTSIDE_REPORTS_SWITCH, REPORTS, declaredReport, exitCodeOf, liveDeps, outsideReport, outsideReportsOn, scriptPathUsable, type OutsideReportsDeps } from "./outside-reports.ts";
+import { OUTSIDE_REPORTS_SWITCH, REPORTS, declaredReport, exitCodeOf, isOutsideReportsOn, isScriptPathUsable, liveDependencies, outsideReport } from "./outside-reports.ts";
+import type { Declared, OutsideReportsDependencies, RanRecord, ScheduleEntry, WorkflowStep } from "./outside-reports.types.ts";
 
 const ON = { [OUTSIDE_REPORTS_SWITCH]: true };
 const declaration = (reports: unknown): string => JSON.stringify({ units: { reports } });
 const DECLARED = declaration({ "ci-health": { script: "scripts/ci-health.ts", args: ["--post"] }, "token-cost": { script: "scripts/token-cost.ts", args: ["--post"] } });
 
-const assertOffIsAbsent = (switches: OutsideReportsDeps["switches"]) => {
-  const tripwire = (what: string) => () => { throw new Error(`${what} was reached with the flag off`); };
+const tripwire = (what: string) => () => { throw new Error(`${what} was reached with the flag off`); };
+
+const compareCodeUnits = (left: string, right: string): number => {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+};
+
+const assertOffIsAbsent = (switches: OutsideReportsDependencies["switches"]) => {
   const result = outsideReport("ci-health", [], { switches, onRunner: true, say: tripwire("say"), declaration: tripwire("declaration"), scriptExists: tripwire("scriptExists"), run: tripwire("run") });
   assert.deepEqual(result, { ran: false, why: "off" });
-  assert.equal(outsideReportsOn(switches), false);
+  assert.equal(isOutsideReportsOn(switches), false);
   assert.equal(exitCodeOf(result), 0, "off is not a fault");
 };
 
@@ -27,7 +34,7 @@ test("1. OFF IS ABSENT: absent, false and a non-boolean all do nothing at all --
   for (const switches of [{}, { [OUTSIDE_REPORTS_SWITCH]: false }, { [OUTSIDE_REPORTS_SWITCH]: "true" as unknown as boolean }, { "outside.trunk": true }]) {
     assertOffIsAbsent(switches);
   }
-  assert.equal(outsideReportsOn(ON), true, "CONTROL: the same reader says on for the boolean true");
+  assert.equal(isOutsideReportsOn(ON), true, "CONTROL: the same reader says on for the boolean true");
 });
 
 test("2. ON runs the declared script with its declared arguments, then the caller's, and says how it ended", () => {
@@ -56,7 +63,7 @@ test("3. a report the project does not declare is not run: undeclared is quiet, 
     assertDeclarationRefused(text);
   }
   assert.equal(outsideReport("ci-health", [], rig({ declaration: () => null }).deps).ran, false, "an unreadable declaration runs nothing");
-  assert.equal(scriptPathUsable("scripts/ci-health.ts"), true, "CONTROL: an ordinary relative path is usable");
+  assert.equal(isScriptPathUsable("scripts/ci-health.ts"), true, "CONTROL: an ordinary relative path is usable");
   assert.equal(outsideReport("ci-health", [], rig({ scriptExists: () => false }).deps).ran, false, "a declared script that is not in the checkout runs nothing");
 });
 
@@ -73,12 +80,13 @@ test("4. a name outside the closed set is refused, and a HOST report is refused 
   const unknown = outsideReport("deploy", [], rig().deps);
   assert.equal(unknown.ran === false && unknown.why, "unknown-report");
   assert.equal(exitCodeOf(unknown), 2);
-  for (const name of Object.keys(REPORTS).filter((n) => REPORTS[n].where === "host")) {
+  const hostReports = Object.keys(REPORTS).filter((n) => REPORTS[n].where === "host");
+  for (const name of hostReports) {
     assertWrongPlaceRefused(name);
   }
   const runnerReport = rig({ onRunner: true });
   assert.equal(outsideReport("ci-health", [], runnerReport.deps).ran, true, "CONTROL: a runner report runs on a runner");
-  assert.deepEqual(Object.keys(REPORTS).sort(), ["ci-health", "outsider-verdict", "token-cost", "weekly-review"]);
+  assert.deepEqual(Object.keys(REPORTS).toSorted(compareCodeUnits), ["ci-health", "outsider-verdict", "token-cost", "weekly-review"]);
 });
 
 test("5. the exit is the script's: a verdict of 1 and a could-not-ask of 2 pass through, and a timeout (no code) is 2", () => {
@@ -89,42 +97,57 @@ test("5. the exit is the script's: a verdict of 1 and a could-not-ask of 2 pass 
 });
 
 const made: string[] = [];
-after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
+after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
+
+/** A checkout of the fixture project whose flag is read from `decisions` (absent when `null`), with the declaration that names its script. */
+const projectWithDecisions = (decisions: string | null): string => {
+  const { directory } = fixtureProject();
+  mkdirSync(join(directory, ".agent-org"));
+  writeFileSync(join(directory, ".agent-org/project.json"), declaration({ "ci-health": { script: "scripts/report.mjs", args: [] } }));
+  if (decisions !== null) writeFileSync(join(directory, ".agent-org/decisions.json"), decisions);
+  return directory;
+};
+
+/**
+ * The periods the fixture project has posted, in the order they were posted.
+ * @param directory the fixture project's checkout
+ */
+const postedPeriods = (directory: string): string[] => (existsSync(join(directory, "posted.txt")) ? readFileSync(join(directory, "posted.txt"), "utf8").split("\n").filter(Boolean) : []);
 
 /**
  * A project checkout whose report script keeps the real reports' contract: one post per period, the second finds it and says so.
  * The fixture stands for the project's script, and only the project's own test proves that script keeps the contract.
  */
 function fixtureProject() {
-  const dir = mkdtempSync(join(tmpdir(), "outside-reports-"));
-  made.push(dir);
-  mkdirSync(join(dir, "scripts"));
-  writeFileSync(join(dir, "scripts/report.mjs"), [
+  const directory = mkdtempSync(join(tmpdir(), "outside-reports-"));
+  made.push(directory);
+  mkdirSync(join(directory, "scripts"));
+  writeFileSync(join(directory, "scripts/report.mjs"), [
     'import { appendFileSync, existsSync, readFileSync } from "node:fs";',
     'const week = process.argv.find((a) => a.startsWith("--week="))?.slice(7) ?? "2026-10-05";',
     'const posted = existsSync("posted.txt") ? readFileSync("posted.txt", "utf8") : "";',
     'if (posted.split("\\n").includes(week)) { console.log(`already posted for ${week}: posting nothing`); process.exit(0); }',
     'appendFileSync("posted.txt", week + "\\n"); console.log(`posted for ${week}`);',
   ].join("\n"));
-  const run = (declared: { script: string; args: string[] }, extra: string[]) => {
-    const child = spawnSync(process.execPath, [join(dir, declared.script), ...declared.args, ...extra], { cwd: dir, encoding: "utf8" });
+  const run = (declared: Declared, extra: string[]) => {
+    const child = spawnSync(process.execPath, [join(directory, declared.script), ...declared.args, ...extra], { cwd: directory, encoding: "utf8" });
     return { code: child.status, line: `exit ${child.status} -- ${child.stdout.trim()}` };
   };
-  const posts = () => (existsSync(join(dir, "posted.txt")) ? readFileSync(join(dir, "posted.txt"), "utf8").split("\n").filter(Boolean) : []);
-  return { dir, run, posts, deps: (): OutsideReportsDeps => rig({ declaration: () => declaration({ "ci-health": { script: "scripts/report.mjs", args: [] } }), run }).deps };
+  const posts = () => (existsSync(join(directory, "posted.txt")) ? readFileSync(join(directory, "posted.txt"), "utf8").split("\n").filter(Boolean) : []);
+  return { directory, run, posts, deps: (): OutsideReportsDependencies => rig({ declaration: () => declaration({ "ci-health": { script: "scripts/report.mjs", args: [] } }), run }).deps };
 }
 
-function rig(over: Partial<OutsideReportsDeps> = {}) {
-  const ran: { script: string; args: string[]; extra: string[] }[] = [];
+function rig(over: Partial<OutsideReportsDependencies> = {}) {
+  const ran: RanRecord[] = [];
   const said: string[] = [];
-  const deps: OutsideReportsDeps = {
-    switches: ON, onRunner: false, say: (line) => said.push(line),
+  const dependencies: OutsideReportsDependencies = {
+    switches: ON, onRunner: false, say: (line) => { said.push(line); },
     declaration: () => DECLARED,
     scriptExists: () => true,
     run: (declared, extra) => { ran.push({ script: declared.script, args: declared.args, extra }); return { code: 0, line: "exit 0" }; },
     ...over,
   };
-  return { deps, ran, said };
+  return { deps: dependencies, ran, said };
 }
 
 test("6. THE SECOND ACTOR DOES NOTHING, IN BOTH ORDERS: the home after the project's job posts nothing, and the project's job after the home posts nothing", () => {
@@ -155,24 +178,16 @@ test("7. the command is registered, its script exists, and declaredReport reads 
 });
 
 test("8. THE LIVE READ: the flag comes from the project's own .agent-org/decisions.json, and the declaration and script from the same checkout -- true runs, false and absent do nothing", () => {
-  const project = (decisions: string | null) => {
-    const { dir } = fixtureProject();
-    mkdirSync(join(dir, ".agent-org"));
-    writeFileSync(join(dir, ".agent-org/project.json"), declaration({ "ci-health": { script: "scripts/report.mjs", args: [] } }));
-    if (decisions !== null) writeFileSync(join(dir, ".agent-org/decisions.json"), decisions);
-    return dir;
-  };
-  const posts = (dir: string) => (existsSync(join(dir, "posted.txt")) ? readFileSync(join(dir, "posted.txt"), "utf8").split("\n").filter(Boolean) : []);
   const quietly = { say: () => {} };
-  const on = project(JSON.stringify({ [OUTSIDE_REPORTS_SWITCH]: true }));
-  const result = outsideReport("ci-health", [], { ...liveDeps(quietly.say, oneFolder(on)), say: quietly.say });
+  const on = projectWithDecisions(JSON.stringify({ [OUTSIDE_REPORTS_SWITCH]: true }));
+  const result = outsideReport("ci-health", [], { ...liveDependencies(quietly.say, oneFolder(on)), say: quietly.say });
   assert.equal(result.ran && result.code, 0, "the flag is read from the checkout's decisions.json, so the script runs");
-  assert.deepEqual(posts(on), ["2026-10-05"]);
+  assert.deepEqual(postedPeriods(on), ["2026-10-05"]);
   const assertNotRunWhen = (what: string, decisions: string | null) => {
-    const off = project(decisions);
-    const refused = outsideReport("ci-health", [], liveDeps(quietly.say, oneFolder(off)));
+    const off = projectWithDecisions(decisions);
+    const refused = outsideReport("ci-health", [], liveDependencies(quietly.say, oneFolder(off)));
     assert.deepEqual(refused, { ran: false, why: "off" }, what);
-    assert.deepEqual(posts(off), [], `${what}: the script did not run`);
+    assert.deepEqual(postedPeriods(off), [], `${what}: the script did not run`);
   };
   for (const [what, decisions] of [["false", JSON.stringify({ [OUTSIDE_REPORTS_SWITCH]: false })], ["absent key", JSON.stringify({ "routing.haikuDefault": true })], ["no file", null], ["unreadable", "not json"]] as const) {
     assertNotRunWhen(what, decisions);
@@ -180,26 +195,25 @@ test("8. THE LIVE READ: the flag comes from the project's own .agent-org/decisio
 });
 
 test("8b. HEY-2: SETTINGS KEPT APART FROM THE CHECKOUT -- the switch and the declaration are read from the settings folder, and the declared script, a file of the repository, runs in the checkout", () => {
-  const { dir: checkout } = fixtureProject();
+  const { directory: checkout } = fixtureProject();
   const settings = mkdtempSync(join(tmpdir(), "outside-reports-settings-"));
   made.push(settings);
   mkdirSync(join(settings, ".agent-org"));
   writeFileSync(join(settings, ".agent-org/project.json"), declaration({ "ci-health": { script: "scripts/report.mjs", args: [] } }));
   writeFileSync(join(settings, ".agent-org/decisions.json"), JSON.stringify({ [OUTSIDE_REPORTS_SWITCH]: true }));
-  const result = outsideReport("ci-health", [], liveDeps(() => {}, { checkout, settings }));
+  const result = outsideReport("ci-health", [], liveDependencies(() => {}, { checkout, settings }));
   assert.equal(result.ran && result.code, 0, "the switch is on in the settings folder and the script is found in the checkout");
   assert.deepEqual(readFileSync(join(checkout, "posted.txt"), "utf8").split("\n").filter(Boolean), ["2026-10-05"], "the script ran with the checkout as its working directory");
   assert.equal(existsSync(join(settings, "posted.txt")), false, "nothing ran in the settings folder");
 });
 
-type Step = { uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> };
 const workflow = parse(readFileSync(new URL("../../.github/workflows/org-reports.yml", import.meta.url), "utf8"));
-const steps: Step[] = workflow.jobs.report.steps;
+const steps: WorkflowStep[] = workflow.jobs.report.steps;
 const TOKEN = "secrets.OUTSIDE_REPORTS_TOKEN";
 
 test("9. the workflow is shipped off twice, names no project, and runs on schedule and dispatch only", () => {
   assert.equal(workflow.jobs.report.if, "${{ vars.OUTSIDE_REPORTS_PROJECT != '' }}");
-  assert.deepEqual(Object.keys(workflow.on).sort(), ["schedule", "workflow_dispatch"], "nothing a change can trip");
+  assert.deepEqual(Object.keys(workflow.on).toSorted(compareCodeUnits), ["schedule", "workflow_dispatch"], "nothing a change can trip");
   assert.deepEqual(workflow.permissions, { contents: "read" });
   assert.ok(steps.some((step) => step.uses?.startsWith("actions/checkout") && step.with?.repository === "${{ vars.OUTSIDE_REPORTS_PROJECT }}"), "the project is the variable");
   assert.doesNotMatch(JSON.stringify(workflow), /a11ign/i, "no project is named in the workflow (the header comments name the epic's issue; the parsed workflow has no comments)");
@@ -212,30 +226,32 @@ test("10. THE TOKEN IS NOT LEFT WHERE THE PROJECT'S INSTALL CAN READ IT: no chec
   assert.equal(checkouts.length, 2);
   for (const step of checkouts) assert.equal(step.with?.["persist-credentials"], false, `${JSON.stringify(step.with)} must not persist its credential into .git/config`);
   const last = steps.length - 1;
-  steps.forEach((step, index) => {
+  for (const [index, step] of steps.entries()) {
     const mentionsToken = JSON.stringify(step).includes(TOKEN);
     if (step.uses?.startsWith("actions/checkout") && step.with?.repository !== undefined) assert.equal(mentionsToken, true, "CONTROL: the project checkout is where the token is spent");
-    else assert.equal(mentionsToken, index === last, `step ${index} (${step.uses ?? step.run?.split("\n")[0]}): the token is in the report step and nowhere else`);
-  });
+    else assert.equal(mentionsToken, index === last, `step ${index} (${step.uses ?? step.run?.split("\n", 1)[0]}): the token is in the report step and nowhere else`);
+  }
   const install = steps.findIndex((step) => step.run?.includes("pnpm install"));
   assert.ok(install > 0 && install < last, "CONTROL: the project's install runs before the report step, which is why a persisted credential would be readable");
 });
 
 test("11. the report step picks the report from the trigger: the daily cron is the verdict, any other schedule is CI health, and a dispatch names its own", () => {
-  const dir = mkdtempSync(join(tmpdir(), "org-reports-step-"));
-  made.push(dir);
-  mkdirSync(join(dir, "bin"));
-  mkdirSync(join(dir, "project"));
-  writeFileSync(join(dir, "bin/node"), '#!/bin/sh\necho "node $*"\n');
-  chmodSync(join(dir, "bin/node"), 0o755);
-  const run = steps[steps.length - 1].run ?? "";
-  const crons: string[] = workflow.on.schedule.map((entry: { cron: string }) => entry.cron);
+  const directory = mkdtempSync(join(tmpdir(), "org-reports-step-"));
+  made.push(directory);
+  mkdirSync(join(directory, "bin"));
+  mkdirSync(join(directory, "project"));
+  writeFileSync(join(directory, "bin/node"), '#!/bin/sh\necho "node $*"\n');
+  chmodSync(join(directory, "bin/node"), 0o755);
+  const [lastStep] = steps.slice(-1);
+  const run = lastStep.run ?? "";
+  const crons: string[] = workflow.on.schedule.map((entry: ScheduleEntry) => entry.cron);
   const daily = crons.filter((cron) => /^\d+ \d+ \* \* \*$/.test(cron));
   assert.equal(daily.length, 1, "exactly one daily cron, and it is the verdict's");
   const chosen = (schedule: string, dispatched: string) =>
-    spawnSync("bash", ["-e", "-c", run], { cwd: join(dir, "project"), encoding: "utf8", env: { PATH: `${join(dir, "bin")}:${process.env.PATH}`, SCHEDULE: schedule, DISPATCHED: dispatched } }).stdout.trim();
+    spawnSync("bash", ["-e", "-c", run], { cwd: join(directory, "project"), encoding: "utf8", env: { PATH: `${join(directory, "bin")}:${process.env.PATH}`, SCHEDULE: schedule, DISPATCHED: dispatched } }).stdout.trim();
   assert.equal(chosen(daily[0], ""), 'node ../tool/src/bin.ts outside-reports outsider-verdict');
-  for (const cron of crons.filter((cron) => cron !== daily[0])) assert.equal(chosen(cron, ""), "node ../tool/src/bin.ts outside-reports ci-health", cron);
+  const otherCrons = crons.filter((cron) => cron !== daily[0]);
+  for (const cron of otherCrons) assert.equal(chosen(cron, ""), "node ../tool/src/bin.ts outside-reports ci-health", cron);
   assert.equal(chosen("", "ci-health"), "node ../tool/src/bin.ts outside-reports ci-health", "a dispatch of ci-health");
   assert.equal(chosen("", "outsider-verdict"), "node ../tool/src/bin.ts outside-reports outsider-verdict", "a dispatch of the verdict");
   assert.equal(chosen(daily[0], "ci-health"), "node ../tool/src/bin.ts outside-reports ci-health", "a dispatch wins over the schedule it was run beside");

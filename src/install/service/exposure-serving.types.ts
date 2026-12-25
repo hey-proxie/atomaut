@@ -1,4 +1,4 @@
-import type { Exposure } from "../../plugins/contracts/exposure.ts";
+import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 
 /** A service the exposure serves: `ui` or `terminal`, the port it is served on, the loopback port it listens on and the exposure proxies to, and the exposure that serves it. */
 export type Served = Readonly<{ name: "ui" | "terminal"; port: number; local: number; exposure: Exposure }>;

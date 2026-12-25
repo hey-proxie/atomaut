@@ -4,11 +4,11 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import type { ExecResult } from "../../src/plugins/manifest.ts";
 import type { ServeRequest, TailscaleExec, TailscaleState } from "./stub.types.ts";
+import type { ExecResult } from "../../src/plugins/manifest.types.ts";
+export type { TailscaleState } from "./stub.types.ts";
 
 /** Re-exported for tailnet-rows.test.ts, which is held by another agent and still imports the state from here. */
-export type { TailscaleState } from "./stub.types.ts";
 
 export const freshState = (over: Partial<TailscaleState> = {}): TailscaleState => ({ name: "agents.tail1234.ts.net", ip: "100.64.0.7", backend: "Running", operator: true, web: {}, funnel: {}, calls: [], ...over });
 

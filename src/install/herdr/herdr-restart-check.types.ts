@@ -3,7 +3,7 @@
  * @module
  */
 import type { ExecOptions, ExecResult } from "../../plugins/manifest.ts";
-import type { ServedPorts } from "../../plugins/contracts/exposure.ts";
+import type { ServedPorts } from "../../plugins/contracts/exposure.types.ts";
 import type { Entry } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import type { RestartCheckSeams } from "./herdr-restart-scratch.types.ts";
 import type { ScratchResult } from "./herdr-scratch.types.ts";

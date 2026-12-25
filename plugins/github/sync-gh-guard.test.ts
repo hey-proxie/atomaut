@@ -2,16 +2,16 @@
 // no-token: gh -- the source is read off disk, and the code host is built over stand-in seams: nothing is spawned
 import { test } from "node:test";
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
-import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
-import type { ExecResult } from "../../src/plugins/manifest.ts";
 import type { FileReader, HostOperation } from "./sync-gh-guard.types.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import { stackChecks } from "./checks/checks.ts";
 import { createCodeHost } from "./code-host/code-host.ts";
+import type { ExecResult } from "../../src/plugins/manifest.types.ts";
+import assert from "node:assert/strict";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** What `gh extension list` prints of the stacking extension. */

@@ -31,7 +31,6 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-
 import { hostFilePath } from "../install/paths.ts";
 import { REFUSED_EXIT } from "../install/refused-exit.ts";
 import { toolVersionLine } from "../lib/tool-version.ts";
@@ -43,10 +42,7 @@ import { interruptSession } from "../sessions/interrupt-session.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, TICKET_HOST_SETS_MESSAGING, doesTicketHostSetMessaging } from "./config.ts";
 import type { MessagingOn } from "./config.types.ts";
 import type { LineSink } from "./chats.types.ts";
-import type {
-  AcceptedConsumer, AcceptedHandler, AnswerWiring, Chairman, ClearKeyboard, ConversePorts, ForwarderPorts, ListenerWiringSite, MainDependencies,
-  NotWrittenFailure, NotWrittenPorts, OutgoingMessage, PollingStart, ProjectSite, RefusalMarked, StopFunction, Streams, TellPorts,
-} from "./listen.types.ts";
+import type { AcceptedConsumer, AcceptedHandler, AnswerWiring, Chairman, ClearKeyboard, ConversePorts, ForwarderPorts, ListenerWiringSite, MainDependencies, NotWrittenFailure, NotWrittenPorts, OutgoingMessage, PollingStart, ProjectSite, RefusalMarked, StopFunction, Streams, TellPorts } from "./listen.types.ts";
 import { converseFor, heardFrom, inboundRef, RECIPIENT } from "./converse.ts";
 import { createGithubWriter } from "./replies/github-writer.ts";
 import { createInbound } from "./inbound.ts";
@@ -57,16 +53,17 @@ import { createOffsetStore } from "./offsets.ts";
 import { listenUntilReplaced, loadedRoot } from "./watch/release-watch.ts";
 import { sendNotice, startNoticeRetries } from "./listen/notice-retries.ts";
 import { messagingListener } from "./providers/plugin.ts";
-import type { MessagingProvider } from "./providers/provider-contract.ts";
 import { SecretFileRefusal } from "./providers/secret.ts";
 import { speaking } from "./answers/spoken.ts";
-import { accountIsDeclared, defaultLedgerPath, readChairman, trackerRepo } from "./ledger/state.ts";
+import { defaultLedgerPath, readChairman, trackerRepo, isAccountDeclared } from "./ledger/state.ts";
 import type { Readers } from "./placeholders.types.ts";
 import { createWatchReaders, hostFiles } from "./watch/watch-list.ts";
 import { attemptAsync } from "../lib/attempt.ts";
-
+import type { MessagingProvider } from "./providers/provider-contract.types.ts";
 export { acquireLock, ListenerLockHeld, processStart } from "./listener-lock.ts";
 export { NOTICE_MAX_AGE_MS, NOTICE_MAX_TRIES, NOTICE_RETRY_EVERY_MS, retryUndeliveredNotices, startNoticeRetries, undeliveredNotices } from "./listen/notice-retries.ts";
+
+
 
 export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: REFUSED_EXIT });
 
@@ -230,7 +227,7 @@ async function listenerAnswers({ ledger, chairman, conversation }: AnswerWiring,
  * There it is {@link refusingGithub}, so a write that ever reached it is refused and never made as whoever `gh` last logged in as (#1967).
  */
 export function listenerGithub({ root, env }: Pick<ListenerDependencies, "root" | "env">): GithubWriter {
-  return root === TICKET_ONLY_CHECKOUT && !accountIsDeclared(env) ? refusingGithub() : createGithubWriter();
+  return root === TICKET_ONLY_CHECKOUT && !isAccountDeclared(env) ? refusingGithub() : createGithubWriter();
 }
 
 /** A GitHub writer that refuses every call, naming why: no account is declared. */
@@ -434,7 +431,7 @@ async function listenWhenConfigured(dependencies: Parameters<typeof main>[0], re
   const { env, github } = resolved;
   const config = configOrExit(resolved);
   if (typeof config === "number") return config;
-  if (github === undefined && !accountIsDeclared(env) && resolved.root !== TICKET_ONLY_CHECKOUT) {
+  if (github === undefined && !isAccountDeclared(env) && resolved.root !== TICKET_ONLY_CHECKOUT) {
     return exitRefusing(`messaging:listen: ${NO_ACCOUNT}`, resolved);
   }
   await listen(dependencies, config);

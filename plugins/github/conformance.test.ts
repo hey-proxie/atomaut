@@ -3,7 +3,6 @@
 /** `row-mode.ts` is imported for what it does: it registers what core owns of row mode, which the contract checks ask for. */
 import { PULL_MERGE_FIELDS } from "./pulls/pull-merge.ts";
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
 import { createCodeHost } from "./code-host/code-host.ts";
@@ -14,8 +13,9 @@ import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
 import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
-import "../../src/plugins/row-mode.ts";
 import type { ClaimStatus, GhAnswer } from "./conformance.types.ts";
+import assert from "node:assert/strict";
+import "../../src/plugins/row-mode.ts";
 
 export const REPOSITORY = "owner/repo";
 export const PULL = `https://github.com/${REPOSITORY}/pull/7`;

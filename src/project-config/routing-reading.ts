@@ -5,6 +5,7 @@
  */
 
 import { ProjectDeclarationRefusal, describe, isObject, requiredField, requiredString } from "./declaration-field-reads.ts";
+import type { RouteGuidance, RoutingDeclaration } from "./routing-reading.types.ts";
 
 /**
  * #4904: THE ENGINEER ROUTES, cheapest first, as `<model>/<effort>`. The ROUTER (`engineer-route.ts`) owns what each one starts; this list is what a declaration may NAME, so a typo is
@@ -14,22 +15,6 @@ export const ROUTES = Object.freeze(["haiku/high", "sonnet/medium", "sonnet/high
 export type RouteName = (typeof ROUTES)[number];
 /** The two routes the deterministic fallback (the Region's file count) can take. A declaration that leaves either out has a fallback that cannot be taken, and is refused. */
 export const FALLBACK_ROUTES: readonly RouteName[] = Object.freeze(["sonnet/medium", "sonnet/high"]);
-/** What the router tells the provider about one route (TypeSafe's Choice option: `what`, `not_for`, signals and examples). Strings only: the router adds the structure. */
-export type RouteGuidance = { what: string, signals: string[], notFor: string, examples: string[] };
-/** `choice` asks the provider ONE question whose options are the routes; `traits` asks the four questions and composes them (today's rule). */
-export type RoutingQuestion = "choice" | "traits";
-export type RoutingDeclaration = {
-  question: RoutingQuestion,
-  routes: RouteName[],
-  /** Guidance this project WRITES for a route; a route with none uses the router's own. */
-  guidance: Partial<Record<RouteName, RouteGuidance>>,
-  /** A pick CHEAPER than the fallback stands at this probability or more... */
-  cheaperMinP: number,
-  /** ...and one DEARER than the fallback needs this one. A cheap pick is the cheaper one to be wrong about, because a wrong Haiku start moves up one rung (#4630). */
-  dearerMinP: number,
-  /** The P a Sonnet pick must reach to veto Haiku on a Tests-first row (a11ign#5110). Read between 0.5 and 0.99: under 0.5 the veto is the default, and above 0.99 it is one in name only. */
-  sonnetVetoMinP: number,
-};
 /** What an ABSENT `routing` block reads as (#4904): every route, the four questions composed by hand thresholds, and the chairman's two acceptance thresholds for when `choice` is set. */
 export const ABSENT_ROUTING: Readonly<RoutingDeclaration> = Object.freeze({ question: "traits", routes: [...ROUTES], guidance: {}, cheaperMinP: 0.5, dearerMinP: 0.7, sonnetVetoMinP: 0.7 });
 
@@ -64,16 +49,16 @@ export function readRouting(declaration: Record<string, unknown>, source: string
 function readVetoThreshold(block: Record<string, unknown>, source: string): number {
   if (!Object.hasOwn(block, "sonnetVetoMinP")) return ABSENT_ROUTING.sonnetVetoMinP;
   const value = block.sonnetVetoMinP;
-  const probabilityRefused = typeof value !== "number" || !(value >= 0.5 && value <= 0.99);
-  if (probabilityRefused) throw new ProjectDeclarationRefusal({ field: "routing.sonnetVetoMinP", reason: `it must be a probability from 0.5 to 0.99, not ${JSON.stringify(value)}`, source: source });
+  const isProbabilityRefused = typeof value !== "number" || !(value >= 0.5 && value <= 0.99);
+  if (isProbabilityRefused) throw new ProjectDeclarationRefusal({ field: "routing.sonnetVetoMinP", reason: `it must be a probability from 0.5 to 0.99, not ${JSON.stringify(value)}`, source: source });
   return value;
 }
 
 function readThreshold(block: Record<string, unknown>, name: "cheaperMinP" | "dearerMinP", source: string): number {
   if (!Object.hasOwn(block, name)) return ABSENT_ROUTING[name];
   const value = block[name];
-  const probabilityRefused = typeof value !== "number" || !(value > 0 && value <= 1);
-  if (probabilityRefused) throw new ProjectDeclarationRefusal({ field: `routing.${name}`, reason: `it must be a probability above 0 and at most 1, not ${JSON.stringify(value)}`, source: source });
+  const isProbabilityRefused = typeof value !== "number" || !(value > 0 && value <= 1);
+  if (isProbabilityRefused) throw new ProjectDeclarationRefusal({ field: `routing.${name}`, reason: `it must be a probability above 0 and at most 1, not ${JSON.stringify(value)}`, source: source });
   return value;
 }
 
@@ -128,10 +113,10 @@ function readRoutes(block: Record<string, unknown>, source: string): RouteName[]
   if (!Object.hasOwn(block, "routes")) return [...ROUTES];
   const list = block.routes;
   if (!Array.isArray(list)) throw new ProjectDeclarationRefusal({ field: "routing.routes", reason: `it must be a list, not ${describe(list)}`, source: source });
-  list.forEach((entry, index) => {
+  for (const [index, entry] of list.entries()) {
     if (!isRoute(entry)) throw new ProjectDeclarationRefusal({ field: `routing.routes[${index}]`, reason: `${JSON.stringify(entry)} is not a route this router can start (${ROUTES.join(", ")})`, source: source });
     if (list.indexOf(entry) !== index) throw new ProjectDeclarationRefusal({ field: `routing.routes[${index}]`, reason: `\`${entry}\` is listed twice`, source: source });
-  });
+  }
   const missing = FALLBACK_ROUTES.find((route) => !list.includes(route));
   if (missing !== undefined) throw new ProjectDeclarationRefusal({ field: "routing.routes", reason: `\`${missing}\` is not configured, and it is a route the fallback takes, so the fallback would be unreachable`, source: source });
   return ROUTES.filter((route) => list.includes(route));

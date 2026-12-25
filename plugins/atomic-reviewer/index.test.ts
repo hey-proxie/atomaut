@@ -4,15 +4,16 @@
  * THE PLUGIN AS CORE USES IT (A11-161): the registry finds it from its manifest under the name `atomic`, its doctor rows are the gate's check, Codex's and Codex's trust of the host file's repositories, and its onboard steps say what is left of Codex (asking nothing) and trust the host file's repositories (A11-221).
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import type { ExecScript } from "./index.types.ts";
-import type { ExecResult, OnboardStepDeps as OnboardStepDependencies, PluginDeps as PluginDependencies, ReviewerHelpers } from "../../src/plugins/manifest.ts";
+import type { OnboardStepDependencies, ReviewerHelpers, PluginDeps, ExecResult } from "../../src/plugins/manifest.types.ts";
+import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
 import { gateHelpers } from "../../src/plugins/reviewing-gate.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
-import * as plugin from "./index.ts";
 import { doctorChecks, onboardSteps } from "./index.ts";
+import assert from "node:assert/strict";
+import * as plugin from "./index.ts";
 
 /** The gate as doctor sees it: it loads, or refuses with `refusal`, and no module is read. */
 const gate = (refusal: string | null = null): ReviewerHelpers => ({ ...gateHelpers(), loadGate: async () => undefined, gateRefusal: () => refusal });

@@ -5,7 +5,9 @@
 import { ERRORS_SHOWN, type ErrorsAsk, type ErrorsRead, FAILED_UNITS_SHOWN, type FailedUnit, type RepeatedError } from "../../ticket-mode/failure-alerts/errors.ts";
 import { secretPatterns, UNIT_FIELDS } from "../journal.ts";
 import { compiledPatterns, messageOf } from "../scan.ts";
-import { kindOf, shapeOf, terminalEventOf, type Shaped, type TerminalEvent } from "./rules.ts";
+import { kindOf, shapeOf, terminalEventOf } from "./rules.ts";
+import type { TerminalEvent } from "./rules.types.ts";
+import type { Clock, Counted, DuePredicate, TallyLine } from "./tally.types.ts";
 
 /** The journal fields a line is read from. */
 export const JOURNAL_FIELDS = ["MESSAGE", "MESSAGE_ID", "PRIORITY", "_HOSTNAME", ...UNIT_FIELDS] as const;
@@ -18,9 +20,6 @@ const RECOVERY_MS = 60_000;
 /** What the error says of such a failure, before its own line, as `vector.yaml.in` writes it. */
 export const UNRECOVERED = "machine.local.failed with no recovery within a minute: ";
 
-type Counted<T> = { -readonly [K in keyof T]: T[K] };
-type Line = Readonly<{ host: string; message: string; atMs: number }> & Shaped;
-
 export class JournalTally {
   private readonly ask: ErrorsAsk;
   private readonly host: string;
@@ -28,12 +27,12 @@ export class JournalTally {
   private readonly units = new Map<string, Counted<FailedUnit>>();
   private readonly errors = new Map<string, Counted<RepeatedError>>();
 
-  private readonly now: () => number;
+  private readonly now: Clock;
   /** The first failure of each terminal episode that may yet recover. */
-  private readonly episodes = new Map<string, Line>();
+  private readonly episodes = new Map<string, TallyLine>();
 
   /** A tally of what `ask` names, on the host called `host`, at the time `now` says. */
-  constructor(ask: ErrorsAsk, host: string, now: () => number = Date.now) {
+  constructor(ask: ErrorsAsk, host: string, now: Clock = Date.now) {
     this.ask = ask;
     this.host = host;
     this.now = now;
@@ -54,8 +53,8 @@ export class JournalTally {
 
   read(): ErrorsRead {
     this.countUnrecovered((line) => this.now() - line.atMs >= RECOVERY_MS);
-    const failedUnits = [...this.units.values()].sort((one, two) => two.failed - one.failed || two.restarts - one.restarts).slice(0, FAILED_UNITS_SHOWN);
-    const errors = [...this.errors.values()].sort((one, two) => two.total - one.total).slice(0, ERRORS_SHOWN);
+    const failedUnits = this.units.values().toArray().toSorted((one, two) => two.failed - one.failed || two.restarts - one.restarts).slice(0, FAILED_UNITS_SHOWN);
+    const errors = this.errors.values().toArray().toSorted((one, two) => two.total - one.total).slice(0, ERRORS_SHOWN);
     return { since: this.ask.sinceMs, ownHost: this.host, failedUnits, errors };
   }
 
@@ -65,14 +64,14 @@ export class JournalTally {
   }
 
   /** Counts `line` when it is an error, or holds it when it is one event of a terminal's episode. */
-  private judge(line: Line): void {
+  private judge(line: TallyLine): void {
     if (line.level === "error") return this.countError(line);
     const terminal = terminalEventOf(line.unit, line.message);
     if (terminal !== null) this.addEpisode(line, terminal);
   }
 
   /** Keeps the failure `line` of `episode` until an event that says it `recovered` takes it away; one a minute old has had its chance, and is counted. */
-  private addEpisode(line: Line, { episode, recovered }: TerminalEvent): void {
+  private addEpisode(line: TallyLine, { episode, recovered }: TerminalEvent): void {
     const key = JSON.stringify([line.host, line.unit, episode]);
     this.countUnrecovered((held) => line.atMs - held.atMs >= RECOVERY_MS);
     if (recovered) this.episodes.delete(key);
@@ -80,14 +79,15 @@ export class JournalTally {
   }
 
   /** Counts, and forgets, each held failure that `isDue`. */
-  private countUnrecovered(isDue: (line: Line) => boolean): void {
-    for (const [key, line] of [...this.episodes].filter(([, held]) => isDue(held))) {
+  private countUnrecovered(isDue: DuePredicate): void {
+    const due = this.episodes.entries().filter(([, held]) => isDue(held)).toArray();
+    for (const [key, line] of due) {
       this.episodes.delete(key);
       this.countError({ ...line, message: `${UNRECOVERED}${line.message}` });
     }
   }
 
-  private countUnit({ host, unit, event, atMs }: Line): void {
+  private countUnit({ host, unit, event, atMs }: TallyLine): void {
     const key = JSON.stringify([host, unit]);
     const row = this.units.get(key) ?? { host, unit, failed: 0, restarts: 0, last: "" };
     if (event === "failed") row.failed += 1;
@@ -97,7 +97,7 @@ export class JournalTally {
     this.units.set(key, row);
   }
 
-  private countError({ host, unit, message }: Line): void {
+  private countError({ host, unit, message }: TallyLine): void {
     const kind = kindOf(message).slice(0, KEPT_CHARS);
     const key = JSON.stringify([host, unit, kind]);
     const row = this.errors.get(key) ?? { host, unit, kind, total: 0, example: message.slice(0, KEPT_CHARS) };

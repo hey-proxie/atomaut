@@ -1,8 +1,9 @@
 // @ts-check
 /** The token is read to prove it is there, and never printed. */
-import type { PluginCheck, PluginDeps as PluginDependencies, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
 import { describeSource, issuesSettings, readToken } from "./settings.ts";
 import type { IssuesSettings } from "./index.types.ts";
+import type { PluginSettings, PluginCheck } from "../../src/plugins/manifest.types.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (detail: string, fix: string): PluginCheck => ({ name: CHECK_NAME, ok: false, detail, fix });

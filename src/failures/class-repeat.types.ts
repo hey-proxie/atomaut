@@ -4,7 +4,7 @@ import type { ClassRow } from "../class-repeat/class-row-filing.types.ts";
 import type { FailureClass } from "../class-repeat/failure-class-index.types.ts";
 import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
 import type { HostConfig } from "../host/host-config.ts";
-import type { ClosedRowTitled } from "../plugins/contracts/code-host-rows-classes.ts";
+import type { ClosedRowTitled } from "../plugins/contracts/code-host-rows-classes.types.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import type { ClassMatch } from "./class-match.types.ts";
 

@@ -1,4 +1,5 @@
-import type { ExecResult, Repair, RepairResult } from "../../plugins/manifest.ts";
+import type { ExecResult, Repair } from "../../plugins/manifest.ts";
+import type { RepairResult } from "../../plugins/manifest.types.ts";
 import { type Edit } from "../../ticket-mode/settings-view/json-edit.ts";
 import type { Env } from "../paths.types.ts";
 

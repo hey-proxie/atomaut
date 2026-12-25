@@ -2,12 +2,13 @@
 /**
  * Imports core's types only (ADR 0001): GitHub is asked, and the token read, through `deps` (`exec`, `readFile`, `fetch`), so the contract suite runs it without the network.
  */
-import type { PluginCheck, PluginDeps as PluginDependencies, PluginSettings } from "../../src/plugins/manifest.ts";
-import type { TicketSource } from "../../src/plugins/contracts/tracker.ts";
+import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
 import { callOnce } from "./client.ts";
 import { tokenCheck } from "./checks.ts";
 import { issuesSettings, readToken } from "./settings.ts";
 import { issuesSource } from "./source.ts";
+import type { PluginSettings, PluginCheck } from "../../src/plugins/manifest.types.ts";
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 
 /**
  * The GitHub Issues source for a tracker block. REFUSES, by name, a block whose settings are of the wrong shape, and a token that cannot be read.

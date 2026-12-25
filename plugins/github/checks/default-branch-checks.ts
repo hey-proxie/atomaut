@@ -1,9 +1,10 @@
-import type { DefaultBranchRed } from "../../../src/plugins/contracts/code-host.ts";
-import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
 import type { AsyncGh } from "../index.types.ts";
-import { failingChecks, settledChecks, type Check } from "../pulls/pull-feedback.ts";
+import { failingChecks, settledChecks } from "../pulls/pull-feedback.ts";
+import type { Check } from "../pulls/pull-feedback.ts";
 import { laterPageArguments, laterPageQuery, readRestOfRollup, wholeRollup } from "../pulls/rollup-pages.ts";
 import type { BranchHead, GhRunner, NamedRepository } from "./default-branch-checks.types.ts";
+import type { DefaultBranchRed } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 
 /**
  * What is asked of each check, on the first page of the head's rollup and on every later one. A commit status is read as a check run, as `pulls/pull-feedback.ts` reads it.

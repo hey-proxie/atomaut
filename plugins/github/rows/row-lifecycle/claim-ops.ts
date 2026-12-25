@@ -1,6 +1,6 @@
-import type { RestRowRead, RestCommentsRead } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
 import type { LabelName, OptionalLabelName, RepositoryRowArguments } from "../index.types.ts";
 import type { ParsedJson, RawComment, RawRestRow, RowLabelsEdit, RowLabelsWrite, Unreadable } from "./claim-ops.types.ts";
+import type { RestRowRead, RestCommentsRead } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /**
  * The arguments that create the label `label` in `repo`, or update it: `--force` makes a second create harmless. The claim hands them to its executor to wait together (`ensureLabelIn` runs the same one by one).

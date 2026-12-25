@@ -1,6 +1,6 @@
 // @ts-check
-import type { ClosedWork, CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.ts";
+import type { ClosedWork, CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { checkFailuresOf, EXCERPT_CHARS, FULL_EXCERPT_CHARS } from "../check-failures/read-failures.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { paperworkHoldsNow } from "../paperwork/held-now.ts";

@@ -1,6 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure: the contract versions and the fakes read as data, and the catalog of this checkout
 import { test } from "node:test";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import assert from "node:assert/strict";
 import * as builtIn from "./built-in.ts";
 import { CONTRACT_VERSIONS, FAKES } from "./built-in.ts";
@@ -13,7 +14,7 @@ test("every concern has a contract version and a fake, and the publisher's is 1.
 });
 
 test("A11-161: no built-in plugin and no pin remains: every concern's plugin is a bundled package the registry finds, and core runs whichever a host enables", () => {
-  assert.deepEqual(Object.keys(builtIn).sort(), ["CONTRACT_VERSIONS", "FAKES"], "BUILT_IN and CORE_RUNS are gone: slack and atomic were the last two rows");
+  assert.deepEqual(Object.keys(builtIn).toSorted(compareCodeUnits), ["CONTRACT_VERSIONS", "FAKES"], "BUILT_IN and CORE_RUNS are gone: slack and atomic were the last two rows");
   const catalog = defaultCatalog();
   assert.equal("pins" in catalog, false, "a catalog has no pin: nothing keeps a host file off a plugin of the concern");
   for (const name of ["linear", "github", "slack", "atomic", "local", "tailscale", "telegram"]) assert.equal(pluginNamed(catalog, name)?.where, "bundled", `${name} is a bundled package`);

@@ -1,5 +1,5 @@
 import type { AimedRun, BatchAnswer, BatchCall, GateRunOptions, RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
-import type { AnsweringRun, AsyncRowsRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { AnsweringRun, AsyncRowsRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /** Reads the code host's read helpers, which are built only when an operation first needs them. */
 export type RowsHelpersOf = () => RowsHelpers;

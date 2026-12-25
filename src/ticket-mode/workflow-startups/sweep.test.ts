@@ -1,18 +1,18 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host is the fake in memory, and the state is a temporary directory; nothing is spawned and no network is reached
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { repositoryPathKey } from "../../plugins/fakes/code-host-repo-path.ts";
-import { boardSignalsPath, loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { repositoryPathKey } from "../../plugins/fakes/code-host-repository-path.ts";
+import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { ACT, cloneRepositories, NO_ERROR_TEXT, READ_EVERY_MS, RUNS_READ, syncWorkflowStartups } from "./sweep.ts";
 import { workflowStartupsPath } from "./state.ts";
-import { readFileSync, writeFileSync } from "node:fs";
+import assert from "node:assert/strict";
 
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
 const AGENT_ORG = "a11ign/agent-org";

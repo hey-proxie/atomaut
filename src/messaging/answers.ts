@@ -48,7 +48,6 @@
  * regex for the `chairman-options` HTML comment, so a reply is written as a blockquote with its HTML comment markers escaped.
  */
 
-import type { WalkReply } from "./watch/walk.ts";
 import { RECIPIENT } from "./converse.ts";
 import { isAccepted, parseButtonData } from "./inbound.ts";
 import { describeError, STATUS } from "./ledger/ledger.ts";
@@ -58,9 +57,11 @@ import { createWalk, stepMessageOf, stepOf, walkProgress } from "./watch/walk.ts
 import { ACTION_LABELS, buttonsOf, RESOLVING, SIDE_ACTIONS } from "./answers/keyboards.ts";
 import { answerComment, askOf, FORME_ALREADY, FORME_QUEUED, ORDER_LOST, quoted } from "./answers/answer-texts.ts";
 import type { Answered, AnswerLedger, AnswersSetup, Chairman, GatedPress, OrderPress, Orders, Press, PressDependencies, ReplyFields, RowFacts, RowRef, WalkPress, Walks, Writing, CarryPress, GatedReading, OptionChoice, OrderSend, PressTarget, RequestProgress, RowComment, StepLineFields, WriteStepsRequest, AnswerPress } from "./answers.types.ts";
-
+import type { WalkReply } from "./watch/walk.types.ts";
 export { ACTION_LABELS, buttonData, requestActions, walkActions } from "./answers/keyboards.ts";
 export { answerComment } from "./answers/answer-texts.ts";
+export { PROVENANCE } from "./answers/answer-provenance.ts";
+
 
 /** The three writes, in the order they are made. Pinned by the test: the label steps are last. */
 export const STEPS = Object.freeze(["comment", "remove-label", "set-answer"]);
@@ -68,7 +69,6 @@ export const STEPS = Object.freeze(["comment", "remove-label", "set-answer"]);
 const ANSWER_DIRECTION = "answer";
 /** How long `later` holds a request's reminders back. */
 export const SNOOZE_MS = 24 * 60 * 60 * 1000;
-export { PROVENANCE } from "./answers/answer-provenance.ts";
 
 const refOf = (id: number | null): string | null => (Number.isSafeInteger(id) ? String(id) : null);
 

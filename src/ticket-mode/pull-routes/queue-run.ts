@@ -1,6 +1,6 @@
 // @ts-check
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.ts";
+import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { type CheckFailure, EXCERPT_CHARS, FULL_EXCERPT_CHARS, jobFailuresOf } from "../check-failures/read-failures.ts";
 import { withoutRollUp } from "./queue-jobs.ts";
 

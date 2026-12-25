@@ -9,7 +9,7 @@ import { createBlockingLedger, type BlockingLedger, type BlockingSite } from "./
 import { addCallFigures, callOutcomes, totalOf, type CallFigures, type CallLedger } from "./outside-calls/call-outcomes.ts";
 import { HOLD_MS, HOLD_WINDOW_MS, type HealthFigures, type MeasuredFigures } from "./instance-health/health-figures.ts";
 import { rollingCount, type RollingCount } from "./outside-calls/rolling-count.ts";
-import type { GithubCallCounts } from "../plugins/contracts/call-counts.ts";
+import type { GithubCallCounts } from "../plugins/contracts/call-counts.types.ts";
 import type { BoardSnapshot } from "./thread-messages.ts";
 import type { WatchdogView } from "./instance-health/watchdog-record.ts";
 

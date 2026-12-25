@@ -1,6 +1,6 @@
 // @ts-check
 import { stackBlockersOf } from "../board-view/waits-on.ts";
-import type { StackMergeFacts, UpdateBranchResult } from "../../plugins/contracts/code-host.ts";
+import type { StackMergeFacts, UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { settledByPulls } from "../board-view/pull-settled.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";

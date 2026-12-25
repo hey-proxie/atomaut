@@ -1,7 +1,7 @@
 // @ts-check
 import type { Check } from "../../install/doctor/rows/check-row.types.ts";
-import type { ExecResult } from "../../plugins/manifest.ts";
 import type { DoctorLine } from "./observe.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
 
 /**
  * A check as the child prints it: its name, whether it is ok and what it says, with whether it is only a warning and the command that fixes it: `name`, `ok`, `detail`, `warning`, `fix` and, of a row that looks back over time, `at`. PURE.

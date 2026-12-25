@@ -1,4 +1,4 @@
-import type { ReviewBrief, ReviewerRef, StartHow } from "../../src/plugins/contracts/reviewer.ts";
+import type { ReviewBrief, ReviewerRef, StartHow } from "../../src/plugins/contracts/reviewer.types.ts";
 import type { Context, QueuedWork, SeatWork } from "./port/port-context.types.ts";
 
 /** What one start of a reviewer is given: the port's context, the pull request and head, what the reviewer is told and how it starts. */

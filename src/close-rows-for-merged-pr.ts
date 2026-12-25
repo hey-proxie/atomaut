@@ -23,7 +23,6 @@ import { readRowsSince } from "./ticket-port/rows-since.ts";
 import { ANSWER_PREFIX } from "./holds/waiting-condition.ts";
 import { verifyMarker } from "./verify-row.ts";
 import type { BuildRow, VerifyEffects } from "./verify-row.types.ts";
-import type { MergedPullClosing } from "./plugins/contracts/code-host-rows-closing.ts";
 import { gh } from "./close-rows-for-merged-pr/code-host-call.ts";
 import { prName } from "./close-rows-for-merged-pr/row-names.ts";
 import { EXIT, closeRowsExit } from "./close-rows-for-merged-pr/close-rows-exit.ts";
@@ -34,6 +33,7 @@ import { declarationLine, liveOrphanEffects, reportOrphanedRow } from "./close-r
 import { closingComment, owedNote } from "./close-rows-for-merged-pr/closing-comment.ts";
 import type { ClosureContext, ClosureEffects, ClosureExitInput, ClosureResult, ClosureStep, ClosesNoneFacts, ClosesNoneReading, ClosurePlanRows, CloseAndSayInput, CloseOneOptions, CloseOpenRowsInput, BodyPlanFacts, DeclaredRowReading, ExecFailure, PlanInput, PlannedPr, RepositoryAndNumber, StripClaimLabelsOptions, UndeclaredPrFacts, VerifyRowsTail } from "./close-rows-for-merged-pr.types.ts";
 import type { LabelledRow, OwedAnswer } from "./index.types.ts";
+import type { MergedPullClosing } from "./plugins/contracts/code-host-rows-closing.types.ts";
 export { labelsToStrip } from "./claims/claim-label-strip.ts";
 export { EXIT, closeRowsExit } from "./close-rows-for-merged-pr/close-rows-exit.ts";
 export { logRateLimit, rateLimitHeaders, rateLimitLine } from "./close-rows-for-merged-pr/rate-limit-reading.ts";

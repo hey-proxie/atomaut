@@ -7,7 +7,8 @@
  *
  * It runs from `retargetStacked`, which applies the guards every board write to a run's branch keeps and stays the one writer of a finished run's per-URL notes: this returns the notes and the caller records them.
  */
-import type { PullFeedback, StackMergeFacts } from "../../plugins/contracts/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";
 import type { FoundMember } from "./pool-found-stack.ts";

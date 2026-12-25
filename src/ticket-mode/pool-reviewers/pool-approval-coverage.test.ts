@@ -6,7 +6,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import type { ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
 import { approvalCoverageSignal, MAX_RERUN_REFUSALS, onlyApprovalRed, refusalReasonsOf, rerunCoveredRefusal, syncApprovalCoverage } from "./pool-approval-coverage.ts";

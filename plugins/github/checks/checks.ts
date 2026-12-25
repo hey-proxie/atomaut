@@ -1,9 +1,9 @@
-import type { PluginCheck, PluginDeps, PluginRepairs, PluginSettings, Repair } from "../../../src/plugins/manifest.ts";
 import type { ExtensionListing } from "./checks.types.ts";
 import { asyncAccountRunner } from "../gh.ts";
 import { ensured } from "../onboard.ts";
 import { githubRepositoryOf, installCommand, STACK_EXTENSION, stackExtensionIn, isStackRequired, stacksOf, workerAccount } from "../stack/stack-extension.ts";
 import type { Account } from "../stack/stack-extension.types.ts";
+import type { Repair, PluginSettings, PluginRepairs, PluginDeps, PluginCheck } from "../../../src/plugins/manifest.types.ts";
 
 const STACK_DOCS = "https://github.github.com/gh-stack/";
 const STACK_CHECK = "gh stack";

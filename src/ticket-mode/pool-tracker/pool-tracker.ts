@@ -19,7 +19,7 @@ import { resumeTicketWaits } from "../pool/standoff/pool-cap.ts";
 import { startStackConflictRound } from "../pool-watch/pool-watch.ts";
 import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
 import { recordClosedByBoard } from "../queue-store/queue.ts";
-import type { StackMergeFacts } from "../../plugins/contracts/code-host.ts";
+import type { StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
 import { followTicketTexts, learnFromBlockers } from "../pool-ticket-text/pool-ticket-text.ts";
 import { readPlanSteps } from "../pool-ticket-text/pool-plan-steps.ts";
 import { readPullDeclarations } from "./pool-pull-declarations.ts";

@@ -1,4 +1,4 @@
-import type { DoorRunAsync, ReviewerGate, ReviewerHelpers } from "../../../src/plugins/manifest.ts";
+import type { DoorRunAsync, ReviewerGate, ReviewerHelpers } from "../../../src/plugins/manifest.types.ts";
 import type { Ensured } from "../codex-trust.types.ts";
 import type { EngineFile } from "../engine/engine-state.ts";
 import type { CodexLimits } from "../limits/codex-limits.ts";

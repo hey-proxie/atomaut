@@ -5,11 +5,11 @@
 import { randomInt, timingSafeEqual } from "node:crypto";
 import { closeSync, mkdirSync, openSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
-
-import type { Secret } from "../../src/messaging/providers/secret.ts";
 import { TELEGRAM_API } from "./send.ts";
 import type { LinePrinter } from "./index.types.ts";
 import type { Attempting, AttemptRun, ChairmanIds, ClockSource, MessageParts, PairedResult, PairingOptions, PairingResult, PairingSession, Polled, SessionOptions, SessionVerdict, TelegramErrorBody, TemporaryFile, UnpairedResult, GetUpdatesInput, UpdatesFromOptions, UpdatesPoll } from "./pair.types.ts";
+import type { Secret } from "../../src/messaging/providers/secret.types.ts";
+
 
 export const PAIRING_TTL_MS = 10 * 60 * 1000;
 const CODE_LENGTH = 10;

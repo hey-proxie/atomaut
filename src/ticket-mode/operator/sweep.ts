@@ -17,18 +17,22 @@ import { boardClientOf } from "../../mcp/board-client.ts";
 import type { BoardClient } from "../../mcp/board-client.types.ts";
 import { readAsks, readBoardSignals, readHealth, readQueue } from "../../mcp/board-reads.ts";
 import type { QueueRead } from "../../mcp/board-reads.types.ts";
-import type { ExecResult } from "../../plugins/manifest.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { askHeadless, type ClaudeBounds } from "../readiness/headless-claude.ts";
+import { askHeadless } from "../readiness/headless-claude.ts";
+import type { ClaudeBounds } from "../readiness/headless-claude.ts";
 import type { OperatorSettings } from "../settings/settings.ts";
 import { SweepGate } from "./sweep-gate.ts";
-import { type Carried, carryOut, toolsOver } from "./carry-out.ts";
+import type { Carried } from "./carry-out.ts";
+import { carryOut, toolsOver } from "./carry-out.ts";
 import { filedUnqueued } from "./filed.ts";
-import { isBotAuthor, LOOP_WINDOW_MS, nameOf, type Offered, type OperatorItem, sortItems } from "./items.ts";
+import { isBotAuthor, LOOP_WINDOW_MS, nameOf, sortItems } from "./items.ts";
+import type { Offered, OperatorItem } from "./items.ts";
 import { recordRun, runsAfter } from "../queue-store/operator-runs.ts";
-import { type ItemRef, lastRunAt, type OperatorLedger, type Routed, type RunRecord, runsOnDay } from "./ledger.ts";
+import type { ItemRef, OperatorLedger, Routed, RunRecord } from "./ledger.ts";
+import { lastRunAt, runsOnDay } from "./ledger.ts";
 import { orderFor, readRun } from "./order.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
 
 /** The least time between the starts of two runs. */
 export const RUN_EVERY_MS = 30 * 60 * 1000;

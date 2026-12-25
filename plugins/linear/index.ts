@@ -2,8 +2,10 @@
 /**
  * The registry reads `package.json` and never imports this file. IT IMPORTS CORE'S TYPES ONLY (ADR 0001): the key is read, and Linear asked, through `dependencies`, so core's tests and the contract suite run it without the Keychain or the network.
  */
-import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
-import type { TicketSource } from "../../src/plugins/contracts/tracker.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 import { callsCheck, keyCheck, keyOf, mcpCheck, ticketLabelOf, trackerRows } from "./checks.ts";
 import { keySource } from "./key.ts";
 import { linearSource } from "./linear.ts";

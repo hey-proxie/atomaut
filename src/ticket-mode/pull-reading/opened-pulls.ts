@@ -9,7 +9,7 @@ import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { type Entry, type PullRequest } from "../queue/queue-entries-and-outcomes.ts";
 import { DEFAULT_KEYWORDS, type Keywords } from "../ticket-source/source.ts";
 import { declarationOf, referencesIn } from "../ticket-source/ticket-references.ts";
-import type { NamingPull } from "../../plugins/contracts/code-host.ts";
+import type { NamingPull } from "../../plugins/contracts/code-host.types.ts";
 
 /**
  * Whether `body` has a `Closes` or `Refs` line that names `key`: the pull request is the ticket's, not a mention of it. PURE.

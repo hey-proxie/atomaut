@@ -1,5 +1,5 @@
-import type { ReviewState } from "../../../src/plugins/contracts/code-host.ts";
-import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
+import type { ReviewState } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import type { PullNode, PullRead, PullSnapshots, RepositoryFlow } from "../pulls/pull-snapshot.types.ts";
 
 /** The settings of the `gh` stand-in a review test reads from: whether its list query fails. */

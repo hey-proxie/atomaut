@@ -2,9 +2,9 @@
  * The state the atomic reviewer's port runs on: its context, its seams and the defaults each seam falls back to, the accessors that read the board and the gate, and the queue of git work per clone.
  */
 import { existsSync } from "node:fs";
-import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
-import type { DoorRunAsync, ReviewerGate } from "../../../src/plugins/manifest.ts";
 import type { Context, QueuedWork, Seat, SleepSeam, TreeMint } from "./port-context.types.ts";
+import type { CodeHost } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { ReviewerGate, DoorRunAsync } from "../../../src/plugins/manifest.types.ts";
 
 
 

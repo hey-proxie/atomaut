@@ -11,7 +11,7 @@ import { herdrThroughClient, type ExecAsync } from "./pool-herdr.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
 import { CRASH_RETRIES } from "../outside-calls/crash-retry.ts";
-import type { ExecResult } from "../../plugins/manifest.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { ensureSession } from "../pool-start/pool-start.ts";

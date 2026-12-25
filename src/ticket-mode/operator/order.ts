@@ -8,11 +8,12 @@
  */
 import { checkAgainstSchema } from "../../lib/json-schema-check.ts";
 import type { JsonSchema } from "../../lib/json-schema-check.types.ts";
-import type { ExecResult } from "../../plugins/manifest.ts";
 import { objectIn, replyOf } from "../retro/retro-prompt.ts";
 import { LINK_KINDS } from "../ticket-source/source.ts";
-import { type Action, ACTIONS, nameOf, type Offered, type Route, ROUTES } from "./items.ts";
+import type { Action, Offered, Route } from "./items.ts";
+import { ACTIONS, nameOf, ROUTES } from "./items.ts";
 import type { OperatorState } from "./ledger.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
 
 /** The most characters of an item's reason the order carries, and of a comment's body, and the most entries an answer may have. */
 const REASON_CHARS = 400;

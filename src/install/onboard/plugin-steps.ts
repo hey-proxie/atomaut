@@ -2,15 +2,17 @@
  * Runs the onboard steps of the bundled plugins the host enables, in block order, and says what each came to: its own lines, and its line in setup words.
  */
 import { join } from "node:path";
-import { settingsOfBlock, type LoadResult } from "../../plugins/loader.ts";
+import { settingsOfBlock } from "../../plugins/loader.ts";
 import { coreRowsHelpers, realMode, realPlace, realProbe } from "../../plugins/active.ts";
 import { messagingHelpers } from "../../messaging/providers/plugin-helpers.ts";
 import { corePolicy } from "../../plugins/policy.ts";
 import { publishingHelpers } from "../../plugins/publishing-helpers.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
-import { blockOf, CONCERN_LABEL, CONCERN_OF_BLOCK, PROVIDER_BLOCKS, type ProviderBlock } from "../../plugins/concerns.ts";
-import type { CatalogPlugin, OnboardStep, OnboardStepDeps as OnboardStepDependencies, PluginDeps as PluginDependencies, PluginSettings, StepResult } from "../../plugins/manifest.ts";
-import { type BlockReport, type Providers } from "../../ticket-mode/providers/providers.ts";
+import { blockOf, CONCERN_LABEL, CONCERN_OF_BLOCK, PROVIDER_BLOCKS } from "../../plugins/concerns.ts";
+import type { ProviderBlock } from "../../plugins/concerns.ts";
+import type { OnboardStepDependencies, StepResult, PluginSettings, OnboardStep, CatalogPlugin } from "../../plugins/manifest.types.ts";
+import type { PluginDeps as PluginDependencies } from "../../plugins/manifest.ts";
+import type { BlockReport, Providers } from "../../ticket-mode/providers/providers.ts";
 import { agentOrgHome } from "../paths.ts";
 import type { OnboardOutput } from "./onboard-output.types.ts";
 import { OnboardRefusal } from "./run-inputs.ts";
@@ -18,6 +20,7 @@ import type { OnboardOptions, Session } from "./run-inputs.types.ts";
 import { plannedProviders } from "./provider-blocks.ts";
 import type { PlannedBlocks } from "./provider-blocks.types.ts";
 import type { PluginContext, PluginDependencyInput, PluginSayInput, PluginStepInput } from "./plugin-steps.types.ts";
+import type { LoadResult } from "../../plugins/loader.types.ts";
 
 /**
  * What a person named for a plugin's settings, on the command line or in the profile: the tracker's key (`--linear-keychain`, `--linear-key-file`), and the App the profile names for the reviewer

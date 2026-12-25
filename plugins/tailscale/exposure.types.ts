@@ -1,4 +1,4 @@
-import type { PortState, ServedPorts } from "../../src/plugins/contracts/exposure.ts";
+import type { PortState, ServedPorts } from "../../src/plugins/contracts/exposure.types.ts";
 import type { ServeStatus, TailscaleRun } from "./tailnet.types.ts";
 
 /** How `tailscale` is run, and whose it is. */

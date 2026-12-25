@@ -1,16 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the reviewer port and the pull request's state are injected; nothing starts and nothing reaches GitHub or herdr.
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
-import type { ReviewClaimEntry, ReviewState } from "../../src/plugins/contracts/code-host.ts";
-import type { ReviewerPort } from "../../src/plugins/contracts/reviewer.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { reviewOnDemand } from "../../src/ticket-mode/review-command.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { atomicReviewerPort as portOver } from "./port.ts";
 import type { PortOptions } from "./port/port-fixture.types.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
+import type { ReviewClaimEntry, ReviewState } from "../../src/plugins/contracts/code-host.types.ts";
+import type { ReviewerPort } from "../../src/plugins/contracts/reviewer.types.ts";
+import assert from "node:assert/strict";
 
 const PLUGIN = "https://github.com/a11ign/plugin/pull/7";
 const HEAD = "3aeaba9bd".padEnd(40, "0");

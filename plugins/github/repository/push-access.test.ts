@@ -6,7 +6,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "../../../src/lib/test-each.ts";
-import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
+import type { ExecResult } from "../../../src/plugins/manifest.types.ts";
+import type { ExecOptions } from "../../../src/plugins/manifest.types.ts";
 import { canPushTo } from "./push-access.ts";
 import type { PushCall } from "./push-access.types.ts";
 

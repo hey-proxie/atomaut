@@ -1,5 +1,5 @@
 import type { CheckFailure } from "../ticket-mode/check-failures/read-failures.ts";
-import type { PullRecord } from "../plugins/contracts/code-host-pull-record.ts";
+import type { PullRecord } from "../plugins/contracts/code-host-pull-record.types.ts";
 import type { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import type { QueueRun } from "../ticket-mode/pull-routes/queue-run.ts";

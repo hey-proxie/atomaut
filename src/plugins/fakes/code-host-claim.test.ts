@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";
 import { fakeRow } from "./code-host-rows.ts";
+import type { ExecFailure, RestRowAnswer } from "./code-host-claim.types.ts";
 
 const refused = (): string => {
   throw new Error("the fake acts on its own state: no run is made");
@@ -19,10 +20,10 @@ function seeded() {
 test("a row is read as REST states it: labels by name, state upper-cased, and a row that is not there is the 404 a claim hints at", () => {
   const { world, rows } = seeded();
   assert.deepEqual(rows.readRestRow({ repo: world.repo, number: 7, run: refused }), { row: { number: 7, title: "A row", labels: ["ready", "lane:x"], state: "OPEN" } });
-  assert.throws(() => rows.readRestRow({ repo: world.repo, number: 99, run: refused }), (error: Error & { stderr?: string }) => /HTTP 404/.test(error.stderr ?? ""), "the refusal carries stderr, as execFileSync's did");
+  assert.throws(() => rows.readRestRow({ repo: world.repo, number: 99, run: refused }), (error: ExecFailure) => /HTTP 404/.test(error.stderr ?? ""), "the refusal carries stderr, as execFileSync's did");
   assert.throws(() => rows.readRestRow({ repo: "other/repo", number: 7, run: refused }), /HTTP 404/, "the same number in another repository is not this row");
   world.foreignRows.set("other/repo#7", fakeRow(world, 7, { title: "Another tracker's row", state: "CLOSED" }));
-  assert.equal((rows.readRestRow({ repo: "other/repo", number: 7, run: refused }) as { row: { title: string; state: string } }).row.title, "Another tracker's row");
+  assert.equal((rows.readRestRow({ repo: "other/repo", number: 7, run: refused }) as RestRowAnswer).row.title, "Another tracker's row");
   world.claim.unreadable.set(7, "row-claim: gh's response for issue #7 was not JSON -- refusing to guess. First 200 chars: x");
   assert.deepEqual(rows.readRestRow({ repo: world.repo, number: 7, run: refused }), { unreadable: "row-claim: gh's response for issue #7 was not JSON -- refusing to guess. First 200 chars: x" });
 });

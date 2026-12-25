@@ -1,5 +1,5 @@
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { BuildRowRead, DeclaredRow } from "../../../../src/plugins/contracts/code-host-rows-closing.ts";
+import type { BuildRowRead, DeclaredRow } from "../../../../src/plugins/contracts/code-host-rows-closing.types.ts";
 
 /** A row a pull request's closing references name, as the read answers it: its number, state, labels, title and the last reopening. */
 export type ReferencedRow = { number: number; state: string; labels?: { nodes?: { name: string }[] }; timelineItems?: { nodes?: { createdAt: string }[] }; repository?: { nameWithOwner: string };

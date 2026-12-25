@@ -1,6 +1,7 @@
-import type { GithubCallCounts } from "../../../src/plugins/contracts/call-counts.ts";
-import type { ExecOptions, ExecResult, PluginDeps } from "../../../src/plugins/manifest.ts";
 import type { CallKind, CallCounter, CallCounterDependencies, CommandRunner, Log } from "./call-counter.types.ts";
+import type { GithubCallCounts } from "../../../src/plugins/contracts/call-counts.types.ts";
+import type { PluginDeps, ExecResult, ExecOptions } from "../../../src/plugins/manifest.types.ts";
+export type { GithubCallCounts } from "../../../src/plugins/contracts/call-counts.types.ts";
 
 /**
  * The length of a sweep window and the repository snapshot's life, in ms.
@@ -118,5 +119,3 @@ function countingGh<Result>(counter: CallCounter, run: CommandRunner<Result>) {
     return run(file, arguments_, options);
   };
 }
-
-export type {GithubCallCounts} from "../../../src/plugins/contracts/call-counts.ts";

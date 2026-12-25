@@ -6,7 +6,7 @@
  * @module
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import type { PullRecord, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.ts";
+import type { PullRecord, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { isNotice } from "../pull-reading/board-notices.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";

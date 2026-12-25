@@ -1,9 +1,9 @@
 // @ts-check
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { CodeHost, HostRepository } from "../../plugins/contracts/code-host.ts";
 import { spliceJson } from "../settings-view/json-edit.ts";
 import type { CloneKeyLookup, CloneRun, CloneSeams, CloneSlot, CloneStart, CloneWait, Clones, NamedInOptions, OrganisationListing, OrgReading, StagingPlan } from "./org-repos.types.ts";
+import type { CodeHost, HostRepository } from "../../plugins/contracts/code-host.types.ts";
 
 /** A repository name a folder can be made from: no path separators, and not a name that starts with a dot (the folder of `.github` is `github`). */
 const FOLDER = /^[A-Za-z0-9][\w.-]*$/;

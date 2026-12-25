@@ -7,7 +7,7 @@
  * A look `limited` by a usage limit (HEY-397) is replaced at once, with no continue: nothing a continue says brings the limit back.
  */
 import { withoutKeys } from "../../lib/without-keys.ts";
-import type { ReviewerProgress } from "../../plugins/contracts/reviewer.ts";
+import type { ReviewerProgress } from "../../plugins/contracts/reviewer.types.ts";
 import type { StallRecord } from "./record.ts";
 
 const MINUTE_MS = 60_000;

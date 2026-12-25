@@ -24,7 +24,7 @@
  */
 import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 import { PROVIDER_BLOCKS, type ProviderBlock } from "../../plugins/concerns.ts";
-import type { Catalog } from "../../plugins/manifest.ts";
+import type { Catalog } from "../../plugins/manifest.types.ts";
 import { blockSettings, defaultCatalog, isTrackerConnector, pluginNamed } from "../../plugins/registry.ts";
 import { quoted } from "../../plugins/rules.ts";
 import { PUBLISH_WHEN } from "../board-view/publish-when.ts";

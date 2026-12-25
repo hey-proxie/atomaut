@@ -1,7 +1,7 @@
 import type { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import type { Place } from "../monitoring/install.ts";
-import type { RefreshSeams } from "../monitoring/refresh.ts";
 import type { ShippedDeps } from "./shipped-unit-texts-and-declarations.ts";
+import type { Place } from "../monitoring/install.types.ts";
+import type { RefreshSeams } from "../monitoring/refresh.types.ts";
 /** The units one pass wrote: `fresh` held no copy before, `changed` replaced a different one. */
 export type UnitWrites = { fresh: string[]; changed: string[]; before: Map<string, string | null> };
 

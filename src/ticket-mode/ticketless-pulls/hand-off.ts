@@ -7,7 +7,8 @@
  *
  * Both are routine work a worker does on the pull request's own branch. Neither case holds when the state and the feedback were read at different heads: a push came between the two reads, and the next sweep reads again.
  */
-import type { PullFeedback, ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { reviewBody, verdictAtHead } from "./detect.ts";

@@ -1,8 +1,9 @@
-import type { Review, ReviewState } from "../../../src/plugins/contracts/code-host.ts";
 import { flowGateOf, rollupOf } from "../pulls/pull-snapshot.ts";
 import type { PullNode } from "../pulls/pull-snapshot.types.ts";
 import { labelsOf } from "../pulls/pull-record.ts";
 import type { ReviewReads, Remembered, StateAsk, AuthorNode, AuthorIdentity, CheckEvent, ReviewReadsOptions, StateReadArguments, PullStateArguments, PeekArguments, JudgedPull, PullReviewNode, RepositoryPull, WaitedOnChecksArguments } from "./reviews.types.ts";
+import type { Review, ReviewState } from "../../../src/plugins/contracts/code-host.types.ts";
+import type { PullSnapshots } from "../pulls/pull-snapshot.types.ts";
 
 /** The fields of `gh pr view --json` that {@link ghViewOf} supplies: the policy may name no other (a field it names that is not here THROWS the read, which a test of the real policy holds to). */
 export const VIEW_FIELDS: readonly string[] = ["headRefOid", "reviews", "author", "isCrossRepository", "isDraft", "statusCheckRollup", "body", "state", "number", "baseRefName", "headRefName", "title", "url", "updatedAt", "checkEvents"];

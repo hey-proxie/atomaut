@@ -1,5 +1,8 @@
 /** The tick journal's and the wake ledger's lines, read into the idle, release, stall and ledger figures of the org retro. Nothing here reads a file. */
-import { IDLE_OFFER, JOURNAL_LINE, RELEASE, TICK_MINUTES, TICK_START, type PausedInterval } from "./retro-window-and-journal-patterns.ts";
+import { IDLE_OFFER, JOURNAL_LINE, RELEASE, TICK_MINUTES, TICK_START } from "./retro-window-and-journal-patterns.ts";
+import type { PausedInterval } from "./retro-window-and-journal-patterns.types.ts";
+import type { JournalLine, LedgerEntry, TimeWindow } from "./index.types.ts";
+import type { CauseOfDelivery, IdleStats, LedgerStats, ReleaseMaps, ReleaseStats, TickOffer } from "./journal-and-ledger-readings.types.ts";
 
 /**
  * What a `RELEASED #N (session, reason)` line's reason means for the retro (#4689). Keyed by `ReleaseRequest["why"]` in `claim-stall.ts`,
@@ -19,13 +22,27 @@ export const RELEASE_REASON_KINDS: Record<string, "voiding" | "released"> = {
  * @param window.since the window's start, in epoch ms
  * @param window.until the window's end, in epoch ms
  */
-export function journalLines(text: string, { since, until }: { since: number; until: number; }): { at: number; message: string; }[] {
-  return text.split("\n").flatMap((line) => {
-    const match = JOURNAL_LINE.exec(line);
-    if (match === null) return [];
-    const at = Date.parse(match[1]);
-    return at >= since && at <= until ? [{ at, message: match[2] }] : [];
-  });
+export function journalLines(text: string, window: TimeWindow): JournalLine[] {
+  const lines: JournalLine[] = [];
+  for (const line of text.split("\n")) {
+    const found = journalLineOf(line, window);
+    if (found !== null) lines.push(found);
+  }
+  return lines;
+}
+
+/**
+ * One line of the tick journal as `{at, message}`, or `null` when it is not in `-o short-iso` shape or falls outside the window.
+ * @param line the journal line
+ * @param window the window the line must fall in
+ * @param window.since the window's start, in epoch ms
+ * @param window.until the window's end, in epoch ms
+ */
+function journalLineOf(line: string, { since, until }: TimeWindow): JournalLine | null {
+  const match = JOURNAL_LINE.exec(line);
+  if (match === null) return null;
+  const at = Date.parse(match[1]);
+  return at >= since && at <= until ? { at, message: match[2] } : null;
 }
 
 /**
@@ -39,7 +56,7 @@ export function journalLines(text: string, { since, until }: { since: number; un
  * @param lines the journal's lines in the window
  * @param paused the Claude pauses, whose ticks are not counted
  */
-export function idleStats(lines: { at: number; message: string; }[], paused: PausedInterval[] = []): { ticksWithIdleOffer: number; idleMinutes: number; ticks: number; pausedIdleMinutes: number; } {
+export function idleStats(lines: JournalLine[], paused: PausedInterval[] = []): IdleStats {
   const ticks = tickOffers(lines, paused);
   const open = ticks.filter((tick) => !tick.inPause);
   const idle = open.filter((tick) => tick.offeredIdle).length;
@@ -48,13 +65,27 @@ export function idleStats(lines: { at: number; message: string; }[], paused: Pau
 }
 
 /** Every tick `lines` start, with whether it began inside one of `paused` and whether an idle offer followed it. An offer before the first tick belongs to none. */
-function tickOffers(lines: { at: number; message: string; }[], paused: PausedInterval[]): { inPause: boolean; offeredIdle: boolean; }[] {
-  const ticks: { inPause: boolean; offeredIdle: boolean; }[] = [];
+function tickOffers(lines: JournalLine[], paused: PausedInterval[]): TickOffer[] {
+  let ticks: TickOffer[] = [];
   for (const { at, message } of lines) {
-    if (TICK_START.test(message)) ticks.push({ inPause: paused.some(({ from, to }) => at >= from && at < to), offeredIdle: false });
-    else if (IDLE_OFFER.test(message) && ticks.length > 0) ticks[ticks.length - 1].offeredIdle = true;
+    if (TICK_START.test(message)) ticks.push(tickAt(at, paused));
+    else if (IDLE_OFFER.test(message)) ticks = markedLast(ticks);
   }
   return ticks;
+}
+
+/**
+ * The ticks with the last one marked as offered an idle claimable row; an offer before any tick belongs to none.
+ * @param ticks the ticks so far, in order
+ */
+function markedLast(ticks: TickOffer[]): TickOffer[] {
+  const last = ticks.at(-1);
+  return last === undefined ? ticks : [...ticks.slice(0, -1), { ...last, offeredIdle: true }];
+}
+
+/** A tick that began at `at`, inside a pause when one of `paused` holds that time, with no idle offer yet. */
+function tickAt(at: number, paused: PausedInterval[]): TickOffer {
+  return { inPause: paused.some(({ from, to }) => at >= from && at < to), offeredIdle: false };
 }
 
 /**
@@ -65,20 +96,20 @@ function tickOffers(lines: { at: number; message: string; }[], paused: PausedInt
  * Maps, not plain objects: a journal reason is data, and `constructor` or `__proto__` must count as a reason, not as an inherited property.
  * @param lines the journal's lines in the window, each with its time and message
  */
-export function releaseStats(lines: { at: number; message: string; }[]): { voided: number; byReason: Record<string, number>; otherReleases: Record<string, number>; } {
+export function releaseStats(lines: JournalLine[]): ReleaseStats {
   const byReason = new Map<string, number>();
   const otherReleases = new Map<string, number>();
   for (const { message } of lines) {
     const reason = RELEASE.exec(message)?.[3];
     if (reason !== undefined && reason !== "merged") countRelease({ byReason, otherReleases }, reason);
   }
-  const voided = [...byReason.values()].reduce((sum, n) => sum + n, 0);
+  const voided = byReason.values().reduce((sum, n) => sum + n, 0);
   return { voided, byReason: Object.fromEntries(byReason), otherReleases: Object.fromEntries(otherReleases) };
 }
 
-function countRelease({ byReason, otherReleases }: { byReason: Map<string, number>; otherReleases: Map<string, number>; }, reason: string): void {
-  const known = Object.hasOwn(RELEASE_REASON_KINDS, reason);
-  const into = !known || RELEASE_REASON_KINDS[reason] === "voiding" ? byReason : otherReleases;
+function countRelease({ byReason, otherReleases }: ReleaseMaps, reason: string): void {
+  const isKnown = Object.hasOwn(RELEASE_REASON_KINDS, reason);
+  const into = !isKnown || RELEASE_REASON_KINDS[reason] === "voiding" ? byReason : otherReleases;
   into.set(reason, (into.get(reason) ?? 0) + 1);
 }
 
@@ -91,15 +122,29 @@ function countRelease({ byReason, otherReleases }: { byReason: Map<string, numbe
  * @param window.since the window's start, in epoch ms
  * @param window.until the window's end, in epoch ms
  */
-export function ledgerEntries(text: string, { since, until }: { since: number; until: number; }): { at: number; key: string; marker: string | null; }[] {
+export function ledgerEntries(text: string, window: TimeWindow): LedgerEntry[] {
+  const entries: LedgerEntry[] = [];
+  for (const line of text.split("\n")) {
+    const entry = ledgerEntryOf(line, window);
+    if (entry !== null) entries.push(entry);
+  }
+  return entries;
+}
+
+/**
+ * One line of the wake ledger as an entry, or `null` when its time is not a number or it falls outside the window.
+ * @param line the ledger line
+ * @param window the window the entry must fall in
+ * @param window.since the window's start, in epoch ms
+ * @param window.until the window's end, in epoch ms
+ */
+function ledgerEntryOf(line: string, { since, until }: TimeWindow): LedgerEntry | null {
   const markers = new Set(["RESET", "ESCALATED", "VOIDED"]);
-  return text.split("\n").flatMap((line) => {
-    const [stamp, first, second] = line.trim().split("\t");
-    const at = Number(stamp);
-    const isOutsideWindow = !Number.isFinite(at) || first === undefined || at < since || at > until;
-    if (isOutsideWindow) return [];
-    return [markers.has(first) ? { at, key: second ?? "", marker: first } : { at, key: first, marker: null }];
-  });
+  const [stamp, first, second = ""] = line.trim().split("\t", 3);
+  const at = Number(stamp);
+  const isOutsideWindow = !Number.isFinite(at) || first === undefined || at < since || at > until;
+  if (isOutsideWindow) return null;
+  return markers.has(first) ? { at, key: second, marker: first } : { at, key: first, marker: null };
 }
 
 /**
@@ -107,15 +152,22 @@ export function ledgerEntries(text: string, { since, until }: { since: number; u
  * (its causeKey is `ceo/org-health/<signal...>`, so the third segment up to its first `:` names the signal).
  * @param entries the ledger's entries in the window
  */
-export function ledgerStats(entries: { at: number; key: string; marker: string | null; }[]): { orgStalled: number; claimStalled: number; healthBySignal: Record<string, number>; } {
-  let orgStalled = 0;
-  let claimStalled = 0;
+export function ledgerStats(entries: LedgerEntry[]): LedgerStats {
+  const causes = entries.filter((entry) => entry.marker === null).map((entry) => causeOf(entry.key));
   const healthBySignal: Record<string, number> = {};
-  for (const { key } of entries.filter((entry) => entry.marker === null)) {
-    const [, cause, subject = ""] = key.split("/");
-    if (cause === "org-stalled") orgStalled += 1;
-    else if (cause === "claim-stalled") claimStalled += 1;
-    else if (cause === "org-health") healthBySignal[subject.split(":")[0]] = (healthBySignal[subject.split(":")[0]] ?? 0) + 1;
-  }
-  return { orgStalled, claimStalled, healthBySignal };
+  for (const { cause, signal } of causes) if (cause === "org-health") healthBySignal[signal] = (healthBySignal[signal] ?? 0) + 1;
+  return {
+    orgStalled: causes.filter(({ cause }) => cause === "org-stalled").length,
+    claimStalled: causes.filter(({ cause }) => cause === "claim-stalled").length,
+    healthBySignal,
+  };
+}
+
+/**
+ * The cause a delivery's key names, and the signal of an `org-health` one: the third segment of the key, up to its first `:`.
+ * @param key the delivery's cause key
+ */
+function causeOf(key: string): CauseOfDelivery {
+  const [, cause, subject = ""] = key.split("/", 3);
+  return { cause, signal: subject.split(":", 1)[0] };
 }

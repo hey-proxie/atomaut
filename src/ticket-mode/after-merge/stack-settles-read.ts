@@ -2,7 +2,7 @@
  * The sweep's read of the stacked pull requests a repository settled, for the After-merge checks that watch for one (HEY-23): through the code host's optional `readStackSettles`, kept for {@link STACK_SETTLES_EVERY_MS} for each
  * repository, an unreadable answer too, so a repository is listed at most that often however many sweeps look. A read that fails is said, and is null: the check that watches it stays open, and is never read as "no stack".
  */
-import type { CodeHost, StackSettle } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost, StackSettle } from "../../plugins/contracts/code-host.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 
 /** A repository's stacked pull request settles are read at most this often: the read lists its pull requests, which a sweep each minute should not. */

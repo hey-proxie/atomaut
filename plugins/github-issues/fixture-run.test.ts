@@ -1,16 +1,17 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- GitHub is a recorded `fetch` that answers from an in-memory repository (`fake-github.ts`), and the board is the fault-injection fixture instance over in-memory fakes; nothing reaches GitHub
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { depsFor as dependenciesFor, settingsOfBlock } from "../../src/plugins/loader.ts";
+import { dependenciesFor, settingsOfBlock } from "../../src/plugins/loader.ts";
 import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import { readyPr } from "../../src/ticket-mode/fault-injection/fault-pulls.ts";
-import { fixtureInstance, type FixtureInstance, type FixtureTracker } from "../../src/ticket-mode/fault-injection/fixture-instance.ts";
+import { fixtureInstance } from "../../src/ticket-mode/fault-injection/fixture-instance.ts";
+import type { FixtureInstance, FixtureTracker } from "../../src/ticket-mode/fault-injection/fixture-instance.ts";
 import { PASS_MS, SETTLE_MS } from "../../src/ticket-mode/fault-injection/scenarios.ts";
 import { FAKE_REPO, fakeGitHub, fakeIssue } from "./fake-github.ts";
 import { create } from "./index.ts";
 import { numberOf } from "./mapping.ts";
 import type { DoneCheck } from "./fixture-run.types.ts";
+import assert from "node:assert/strict";
 
 const TOKEN_FILE = "/fixture/github-issues.token";
 const PREFIX = "GH";

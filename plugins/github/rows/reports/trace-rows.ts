@@ -1,6 +1,6 @@
-import type { RunAnswer } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
 import type { RepositoryRowArguments, RunCarrying } from "../index.types.ts";
 import type { ApiCallArguments, ConditionalGetArguments, RowCommentArguments, RowSnapshot } from "./trace-rows.types.ts";
+import type { RunAnswer } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /**
  * The pull request or row `number` of `repo`, as a read-only script reads it.

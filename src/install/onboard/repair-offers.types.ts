@@ -1,4 +1,4 @@
-import type { RunnableRepair } from "../../plugins/manifest.ts";
+import type { RunnableRepair } from "../../plugins/manifest.types.ts";
 
 /** A row whose repair onboard runs: it creates something, which is asked first, or it writes a setting onboard would write itself (`Repair.atOnboarding`). */
 export type Offer = Readonly<{ name: string; repair: RunnableRepair }>;

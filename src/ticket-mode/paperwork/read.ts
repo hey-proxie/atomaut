@@ -1,7 +1,7 @@
 /**
  * The facts of one pull request's paperwork, read through the code host and `git` in the repository's clone (HEY-375). Every outside call is a seam, and a fact that cannot be read throws.
  */
-import type { ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { treeRootOf } from "../../region-paths/tree-root.ts";
 import { ACCEPTANCE_DIR, isAcceptancePath } from "../../specs/acceptance-file.ts";
 import type { Sides } from "../../test-titles/test-titles-cli.ts";

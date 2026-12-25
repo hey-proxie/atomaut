@@ -5,9 +5,8 @@ import { attempt } from "../lib/attempt.ts";
 import { EMERGENCY_PRIORITY_NOT_HONOURED_KIND, EMERGENCY_PRIORITY_USED_KIND, SPEC_LINT_REFUSED_KIND, parseFailureLedger } from "../failures/failure-ledger.ts";
 import type { FailureEntry } from "../failures/failure-ledger.types.ts";
 import { UNNAMED_FIELD } from "../specs/spec-lint.ts";
-
-/** The spec lint's refusals in a window (agent-org#1017): the DISTINCT rows, and the lines by field. A line's ref is `#<row> <field> <rule>`. */
-type SpecLintRefusalReading = { rows: number; total: number; byField: Record<string, number> };
+import type { TimeWindow } from "./index.types.ts";
+import type { EmergencyPriorityReading, SpecLintRefusalReading } from "./failure-ledger-counts.types.ts";
 
 /**
  * The report's line beside the underspecified-stops line. `null` is `unknown`, never `0`.
@@ -17,15 +16,9 @@ export function specLintRefusedLines(reading: SpecLintRefusalReading | null | un
   const label = "- Rows refused by the spec lint (24h)";
   if (reading === null || reading === undefined) return [`${label}: unknown (the failure ledger could not be read)`];
   if (reading.total === 0) return [`${label}: 0`];
-  const counts = Object.entries(reading.byField).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([field, count]) => `${field} ${count}`).join(", ");
+  const counts = Object.entries(reading.byField).toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([field, count]) => `${field} ${count}`).join(", ");
   return [`${label}: ${reading.rows} ${reading.rows === 1 ? "row" : "rows"} (${reading.total} ${reading.total === 1 ? "finding" : "findings"} refused: ${counts})`];
 }
-
-/**
- * The emergency-priority lines in a window (a11ign#5032, agent-org#990): `emergency-priority-used` is a label the gate HONOURED and
- * `emergency-priority-not-honoured` is a misuse. The gate writes one line per row and incident, so a DISTINCT ref is one use or one misuse, however many lines carry it.
- */
-type EmergencyPriorityReading = { used: number; notHonoured: number };
 
 /**
  * The two emergency-priority lines beside the spec-lint line. `null` is `unknown`, never `0`.
@@ -51,15 +44,15 @@ export function parsedFailureLedger(text: string | null | undefined): FailureEnt
  * @param window.until the window's end, in epoch ms
  * @returns `null` when the ledger was not read or does not parse: a refusal count nobody could read is not a quiet day
  */
-export function specLintRefusalsOf(entries: FailureEntry[] | null, { since, until }: { since: number; until: number; }): SpecLintRefusalReading | null {
+export function specLintRefusalsOf(entries: FailureEntry[] | null, { since, until }: TimeWindow): SpecLintRefusalReading | null {
   if (entries === null) return null;
   const refusals = entries.filter((entry) => entry.classKey === SPEC_LINT_REFUSED_KIND && entry.at >= since && entry.at <= until);
   const byField: Record<string, number> = {};
   for (const { ref } of refusals) {
-    const field = ref.split(" ")[1] ?? UNNAMED_FIELD;
+    const field = ref.split(" ", 2)[1] ?? UNNAMED_FIELD;
     byField[field] = (byField[field] ?? 0) + 1;
   }
-  return { rows: new Set(refusals.map(({ ref }) => ref.split(" ")[0])).size, total: refusals.length, byField };
+  return { rows: new Set(refusals.map(({ ref }) => ref.split(" ", 1)[0])).size, total: refusals.length, byField };
 }
 
 /**
@@ -69,7 +62,7 @@ export function specLintRefusalsOf(entries: FailureEntry[] | null, { since, unti
  * @param window.until the window's end, in epoch ms
  * @returns `null` when the ledger was not read or does not parse: a count nobody could read is not a quiet day
  */
-export function emergencyPriorityOf(entries: FailureEntry[] | null, { since, until }: { since: number; until: number; }): EmergencyPriorityReading | null {
+export function emergencyPriorityOf(entries: FailureEntry[] | null, { since, until }: TimeWindow): EmergencyPriorityReading | null {
   if (entries === null) return null;
   const inWindow = entries.filter((entry) => entry.at >= since && entry.at <= until);
   const distinctRefs = (classKey: string) => new Set(inWindow.filter((entry) => entry.classKey === classKey).map(({ ref }) => ref)).size;

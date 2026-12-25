@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { atomicReviewerPort, REVIEWER_ENDED_CONFIRM_MS } from "../../../plugins/atomic-reviewer/port.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import type { ReviewerRef, ReviewerSettled } from "../../plugins/contracts/reviewer.ts";
+import type { ReviewerRef, ReviewerSettled } from "../../plugins/contracts/reviewer.types.ts";
 import { reviewingHelpers } from "../../plugins/reviewing-helpers.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { VERDICT_RETRY_MS } from "../pool-reviewers/pool-reviewers.ts";

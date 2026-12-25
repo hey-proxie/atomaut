@@ -4,13 +4,13 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the Keychain, the prompts, the programs and Linear are injected; the key files are written into nothing but a recorded list
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import type { OnboardStepDeps as OnboardStepDependencies, PluginSettings, StepResult } from "../../src/plugins/manifest.ts";
+import type { OnboardStepDependencies, StepResult, PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { RunOutcome, TerminalOptions } from "./onboard.test.types.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { CONNECTORS } from "./connectors.ts";
 import { ONBOARD_STEPS, withConnectors } from "./onboard.ts";
 import type { LinearAnswer, MachineOptions } from "./onboard.types.ts";
+import assert from "node:assert/strict";
 
 const KEY = "lin_api_SECRETSECRETSECRET";
 const HOME = "/h";

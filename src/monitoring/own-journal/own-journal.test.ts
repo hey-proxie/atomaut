@@ -7,31 +7,37 @@ import { EventEmitter } from "node:events";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { MONITORING_DIR } from "../journal.ts";
 import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "../line-cases.test.support.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES } from "../secrets.test.support.ts";
 import { endOf, journalReader } from "./reader.ts";
 import { EVENT_IDS, kindOf, SHAPE_RULES, shapeOf } from "./rules.ts";
+import type { VectorTemplate } from "./own-journal.types.ts";
 import { JournalTally } from "./tally.ts";
 
 const SINCE = Date.parse("2026-12-23T00:00:00Z");
 const FAILED = "d9b373ed55a64feb8242e02dbe79a49c";
 const RESTART = "5eb03494b6584870a536b337290809b3";
+const REPLACEMENT_CHARACTER = "\u{fffd}";
+const LINE_SEPARATOR = "\u{2028}";
+const PARAGRAPH_SEPARATOR = "\u{2029}";
 
 const record = (fields: Record<string, unknown>, minute = 0): string =>
   JSON.stringify({ _HOSTNAME: "agents", __REALTIME_TIMESTAMP: String((SINCE + minute * 60_000) * 1000), ...fields });
 
 const said = (unit: string, message: unknown, more: Record<string, string> = {}) => record({ _SYSTEMD_USER_UNIT: unit, MESSAGE: message, ...more });
 
+const event = (unit: string, id: string, minute: number) => record({ UNIT: unit, MESSAGE_ID: id, MESSAGE: "x" }, minute);
+
 function tallyOf(records: readonly string[], unit?: string) {
   const tally = new JournalTally({ sinceMs: SINCE, unit }, "agents");
-  records.forEach((line) => tally.add(line));
+  for (const line of records) tally.add(line);
   return tally.read();
 }
 
 test("failed and restarted units are counted, the most failed first, with the last time", () => {
-  const event = (unit: string, id: string, minute: number) => record({ UNIT: unit, MESSAGE_ID: id, MESSAGE: "x" }, minute);
   const read = tallyOf([event("once.service", FAILED, 1), event("twice.service", FAILED, 2), event("twice.service", FAILED, 5), event("twice.service", RESTART, 3), event("again.service", RESTART, 4)]);
   assert.deepEqual(read.failedUnits, [
     { host: "agents", unit: "twice.service", failed: 2, restarts: 1, last: "2026-12-23T00:05:00.000Z" },
@@ -55,7 +61,7 @@ test("lines that differ only in numbers and ids are one row, and a coded line is
 });
 
 test("the lists stop at the store's limits, and a unit filter keeps that unit only", () => {
-  const records = Array.from({ length: 40 }, (_, index) => `u${index}.service`).flatMap((unit) => [record({ UNIT: unit, MESSAGE_ID: FAILED, MESSAGE: "it failed" })]);
+  const records = Array.from({ length: 40 }, (_, index) => `u${index}.service`).map((unit) => record({ UNIT: unit, MESSAGE_ID: FAILED, MESSAGE: "it failed" }));
   const read = tallyOf(records);
   assert.deepEqual([read.failedUnits.length, read.errors.length], [30, 20]);
   const one = tallyOf(records, "u35.service");
@@ -68,8 +74,8 @@ test("a line with a secret of each pattern appears nowhere, and a message of byt
   const bare = secrets.map((line) => said("s.service", [...Buffer.from(line)], { PRIORITY: "3" }));
   const inASentence = records.filter((_, index) => secrets[index] !== MADE_UP_SECRETS["key-body-line"]);
   assert.deepEqual(tallyOf([...inASentence, ...bare]).errors, []);
-  const read = tallyOf([said("b.service", [...Buffer.from("cannot read \u{fffd}")])]);
-  assert.equal(read.errors[0]?.example, "cannot read \u{fffd}");
+  const read = tallyOf([said("b.service", [...Buffer.from(`cannot read ${REPLACEMENT_CHARACTER}`)])]);
+  assert.equal(read.errors[0]?.example, `cannot read ${REPLACEMENT_CHARACTER}`);
 });
 
 test("a line that is not JSON is refused without being quoted", () => {
@@ -86,12 +92,12 @@ test("the shared cases are counted as Vector counts them", () => {
 
 test("every expression and message id of vector.yaml.in's shape is one of these rules, and the reverse", () => {
   const template = readFileSync(`${MONITORING_DIR}/vector/vector.yaml.in`, "utf8").replace("@HOLDS_NO_SECRET@", "true");
-  const shape = (parse(template) as { transforms: { shape: { source: string } } }).transforms.shape.source;
+  const shape = (parse(template) as VectorTemplate).transforms.shape.source;
   const code = shape.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n");
-  const theirs = [...code.matchAll(/r'([^']*)'/g)].map((match) => match[1]);
-  const ours = Object.values(SHAPE_RULES).map((rule) => `${rule.ignoreCase ? "(?i)" : ""}${rule.source.replaceAll("\\/", "/")}`);
-  assert.deepEqual([...new Set(theirs)].sort(), ours.sort());
-  const events = [...shape.matchAll(/\.MESSAGE_ID == "([0-9a-f]+)" \{ event = "([a-z]+)" \}/g)].map((match) => [match[1], match[2]]);
+  const theirs = code.matchAll(/r'([^']*)'/g).map((match) => match[1]).toArray();
+  const ours = Object.values(SHAPE_RULES).map((rule) => `${rule.ignoreCase ? "(?i)" : ""}${rule.source.replaceAll(String.raw`\/`, "/")}`);
+  assert.deepEqual([...new Set(theirs)].toSorted(compareCodeUnits), ours.toSorted(compareCodeUnits));
+  const events = shape.matchAll(/\.MESSAGE_ID == "([0-9a-f]+)" \{ event = "([a-z]+)" \}/g).map((match) => [match[1], match[2]]).toArray();
   assert.deepEqual(Object.fromEntries(events), EVENT_IDS);
 });
 
@@ -100,7 +106,7 @@ test("HEY-364: a terminal failure that recovers is no error, and one with no rec
   const at = (message: string, afterMs: number) => JSON.stringify({ MESSAGE: message, _SYSTEMD_USER_UNIT: "atomaut-terminal.service", __REALTIME_TIMESTAMP: String((start + afterMs) * 1000) });
   const errorsAfter = (lines: string[], nowMs: number) => {
     const tally = new JournalTally({ sinceMs: 0 }, "agents", () => start + nowMs);
-    lines.forEach((line) => tally.add(line));
+    for (const line of lines) tally.add(line);
     return tally.read().errors.map((error) => [error.total, error.example]);
   };
   const lost = [[1, `machine.local.failed with no recovery within a minute: ${TERMINAL_FAILED}`]];
@@ -123,14 +129,14 @@ function readerOver(script: string, readMs?: number) {
  * Whether the process whose id the file at `path` holds ends within 5 s. A killed process keeps its id until its parent has read its exit, which a busy machine does a moment after the read is refused.
  * @param path the file that holds the process's id
  */
-async function ended(path: string): Promise<boolean> {
+async function hasEnded(path: string): Promise<boolean> {
   const until = Date.now() + 5_000;
-  while (runs(path) && Date.now() < until) await new Promise((done) => setTimeout(done, 20));
-  return !runs(path);
+  while (isRunning(path) && Date.now() < until) await new Promise((done) => setTimeout(done, 20));
+  return !isRunning(path);
 }
 
 /** Whether the process whose id the file at `path` holds still runs. */
-function runs(path: string): boolean {
+function isRunning(path: string): boolean {
   try {
     process.kill(Number(readFileSync(path, "utf8")), 0);
     return true;
@@ -150,7 +156,8 @@ test("the real child reads its journalctl since the asked time and answers", asy
 
 test("a journalctl that could not read it all is answered as partial, and one with no journal is refused", async () => {
   const partial = readerOver("echo 'Hint: You are currently not seeing messages from other users and the system.' >&2");
-  assert.equal((await partial.journal.read({ sinceMs: SINCE })).partial, true);
+  const read = await partial.journal.read({ sinceMs: SINCE });
+  assert.equal(read.partial, true);
   const none = readerOver("echo 'No journal files were found.' >&2");
   await assert.rejects(none.journal.read({ sinceMs: SINCE }), /No journal files were found/);
 });
@@ -170,7 +177,7 @@ test("a read past its limit is killed with its journalctl, and only two run at o
   assert.ok(existsSync(pids), "journalctl had started");
   for (const [index, pid] of readFileSync(pids, "utf8").trim().split("\n").entries()) {
     writeFileSync(`${pids}.${index}`, pid);
-    assert.ok(await ended(`${pids}.${index}`), `${pid} still runs 5 s after its read was given up`);
+    assert.ok(await hasEnded(`${pids}.${index}`), `${pid} still runs 5 s after its read was given up`);
   }
   await assert.rejects(journal.read({ sinceMs: SINCE }), { status: 502 }, "a finished read frees its place");
 });
@@ -183,8 +190,9 @@ test("a finished read leaves nothing that acts at its time limit", async () => {
 });
 
 test("a message with a line or paragraph separator is one line", async () => {
-  const { journal } = readerOver(`printf '%s\\n' '${record({ UNIT: "a.service", PRIORITY: "3", MESSAGE: "made\u2028up\u2029here" })}'`);
-  assert.equal((await journal.read({ sinceMs: SINCE })).errors[0]?.total, 1);
+  const { journal } = readerOver(String.raw`printf '%s\n' '${record({ UNIT: "a.service", PRIORITY: "3", MESSAGE: `made${LINE_SEPARATOR}up${PARAGRAPH_SEPARATOR}here` })}'`);
+  const read = await journal.read({ sinceMs: SINCE });
+  assert.equal(read.errors[0]?.total, 1);
 });
 
 test("a host with no journalctl on PATH is told which program could not be run", async () => {
@@ -197,7 +205,8 @@ test("the host's own name, when asked for, leaves out lines another name wrote",
   const { journal } = readerOver(lines.map((line) => `echo '${line}'`).join("\n"));
   const named = await journal.read({ sinceMs: SINCE, host: "agents" });
   assert.deepEqual([named.failedUnits.map((row) => row.host), named.errors.map((row) => row.host)], [["agents"], ["agents"]]);
-  assert.equal((await journal.read({ sinceMs: SINCE })).failedUnits.length, 2);
+  const all = await journal.read({ sinceMs: SINCE });
+  assert.equal(all.failedUnits.length, 2);
 });
 
 test("a child that could not be started at all, with no streams, is refused with its error", async () => {

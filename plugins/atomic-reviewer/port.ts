@@ -11,8 +11,6 @@
  * `wake.ts`, with its trust rules (`review-trust.ts`) and its verdict door, in the tickets' herdr session. Nothing here copies that code: THE GATE STAYS CORE'S, shared with the org's own
  * reviewer, and reaches this plugin through `deps.reviewing` (a plugin imports core's types only, ADR 0001). The reviewer posts as the reviewer App the host declares (`a11ign-reviewer` when it declares none).
  */
-import type { CloseAnswer, PromptAnswer, RetireAnswer, RetireHow, ReviewerPort, ReviewerRef } from "../../src/plugins/contracts/reviewer.ts";
-import type { ReviewerHelpers } from "../../src/plugins/manifest.ts";
 import { blockedFileIn } from "./blocked-file.ts";
 import { boardOf, checkoutPathOf } from "./port/port-context.ts";
 import type { Context, QueuedWork, ReviewerSettings, Seams } from "./port/port-context.types.ts";
@@ -24,12 +22,14 @@ import { continueHeld, unblockReviewer } from "./port/reviewer-unstick.ts";
 import { repromptReviewer, startReviewer } from "./port/review-start.ts";
 import { repostReviewerVerdict } from "./port/verdict-posting.ts";
 import { verdictFileIn } from "./port/verdict-files.ts";
-
+import type { CloseAnswer, PromptAnswer, RetireAnswer, RetireHow, ReviewerPort, ReviewerRef } from "../../src/plugins/contracts/reviewer.types.ts";
+import type { ReviewerHelpers } from "../../src/plugins/manifest.types.ts";
 export { REVIEW_CAUSE } from "./port/review-start.ts";
 export { CONTINUE_WORDS } from "./port/reviewer-unstick.ts";
 export { REVIEWER_ENDED_CONFIRM_MS } from "./port/reviewer-status.ts";
 export { clonedSeatOf } from "./port/seats.ts";
 export { verdictFileIn } from "./port/verdict-files.ts";
+
 
 /**
  * The atomic adapter: the gate's codex reviewer, started in the tickets' herdr session. The gate's functions name the org's session, so the calls they make are retargeted to the board's session

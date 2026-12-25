@@ -1,4 +1,4 @@
-import type { MergeFlow } from "../../../src/plugins/contracts/code-host.ts";
+import type { MergeFlow } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { Gh } from "../index.types.ts";
 
 /** A repository written `owner/name`, in its two parts. */

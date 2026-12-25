@@ -1,8 +1,8 @@
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { AuthoringLogin, PullHead } from "../../../../src/plugins/contracts/code-host-rows-pullwork.ts";
 import type { RepositoryRowArguments, RunCarrying, StderrCarrying } from "../index.types.ts";
 import type { RepositoryBranchArguments } from "../misc-rows.types.ts";
 import type { ArmAfterCreateArguments, LabelAfterCreateArguments, LabelCreateArguments, LabelPresenceArguments, LoginAnswer, LoginReadEntry, PullHeadArguments } from "./pr-open-calls.types.ts";
+import type { AuthoringLogin, PullHead } from "../../../../src/plugins/contracts/code-host-rows-pullwork.types.ts";
 
 export const pullWriteArguments = (mode: string, rest: readonly string[]): string[] => ["pr", mode, ...rest];
 

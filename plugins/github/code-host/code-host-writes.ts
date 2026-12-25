@@ -1,5 +1,5 @@
 /** The writes the GitHub code host makes, every one through the asynchronous runner. */
-import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../../src/plugins/contracts/code-host.types.ts";
 import { cancelRunsAsync } from "../workflow-runs/cancel-runs.ts";
 import { rerunFailedChecksAsync, runsOf } from "../checks/check-runs.ts";
 import { asyncGhRunner } from "../gh.ts";

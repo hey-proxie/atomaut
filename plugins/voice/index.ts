@@ -9,9 +9,8 @@
  */
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-
-import type { ListenOptions, MessagingPair, MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
-import type { PluginCheck, PluginDeps as PluginDependencies, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { ListenOptions, MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
+import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
 import { captureFrames } from "./capture.ts";
 import { Front } from "./front.ts";
 import type { FrontAnswer } from "./front.types.ts";
@@ -33,6 +32,9 @@ import type { VoiceSettings } from "./settings.types.ts";
 import { createTranscriber } from "./stt.ts";
 import { lazyFinishedTurn, turnModelPath } from "./turn-model.ts";
 import { captureOfPrint, modelPath, readVoiceprint, sherpaEmbed, VoiceMatch } from "./voiceprint.ts";
+import type { MessagingPair } from "../../src/plugins/contracts/messaging.types.ts";
+import type { PluginSettings, PluginCheck } from "../../src/plugins/manifest.types.ts";
+
 
 /** The voice provider of the project's `settings`, given `dependencies`. THROWS a refusal for `capture: "helper"` on a machine that is not a Mac: the helper is an app, and nothing mends that by waiting. */
 export function create(settings: PluginSettings, dependencies: PluginDependencies): MessagingProvider {

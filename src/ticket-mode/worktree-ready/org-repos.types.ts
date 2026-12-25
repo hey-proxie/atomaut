@@ -1,4 +1,5 @@
-import type { CodeHost, CodeHostRepositories, HostRepository, RepositoryOwner } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../plugins/contracts/code-host.types.ts";
 import type { Git } from "./index.types.ts";
 
 /** The machine's clones, by the host file's key: the folder each one is at. */

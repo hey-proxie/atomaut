@@ -7,8 +7,9 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { HOME_PROJECT, ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT, oneFolder, type HomeProject } from "../project/project-config.ts";
+import { HOME_PROJECT, ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT, oneFolder } from "../project/project-config.ts";
 import { GROUPS, declareCause, declaredCauses, causesOf, judgmentCausesOf, startCausesOf, profilesOf } from "./cause-shape.ts";
+import type { HomeProject } from "../project/project-config.types.ts";
 export { CauseDeclarationRefusal, GROUPS, declareCause, declaredCauses, causesOf, judgmentCausesOf, startCausesOf, profilesOf } from "./cause-shape.ts";
 
 const SOURCE = ".agent-org/project.json";

@@ -3,7 +3,7 @@
 // no-token: none -- the exposure is the in-memory fake (`plugins/fakes/exposure.ts`), never the real tailscale plugin; nothing is spawned and no network is reached
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Exposure } from "../../plugins/contracts/exposure.ts";
+import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
 import { mcpRoutes } from "./mcp-routes.ts";
 import { type PageAddress, pageAddressOf, pageAddressRoute, UNNAMED_PAGE } from "./page-address-route.ts";

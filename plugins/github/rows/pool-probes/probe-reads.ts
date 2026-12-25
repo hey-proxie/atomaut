@@ -1,5 +1,5 @@
-import type { ProbeFacts, ProbeReading } from "../../../../src/plugins/contracts/code-host-rows-readouts.ts";
 import type { ProbeArguments, UpdatedAtItem, WorkflowRunsBody } from "./probe-reads.types.ts";
+import type { ProbeFacts, ProbeReading } from "../../../../src/plugins/contracts/code-host-rows-readouts.types.ts";
 
 const HTTP_OK = 200;
 

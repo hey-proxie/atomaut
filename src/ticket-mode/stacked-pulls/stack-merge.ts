@@ -1,6 +1,6 @@
 // @ts-check
-import type { StackMergeFacts, StackMergeRequest } from "../../plugins/contracts/code-host.ts";
 import type { StackMergeStep, StackMergeStepInput } from "./stack-merge.types.ts";
+import type { StackMergeFacts, StackMergeRequest } from "../../plugins/contracts/code-host.types.ts";
 
 /** How long the board waits for the arm bot before it asks again about the same head: the arm bot's job runs for about a minute, and a refusal it left is read before this runs out. */
 export const STACK_MERGE_ASK_AGAIN_MS = 15 * 60_000;

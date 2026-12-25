@@ -6,30 +6,21 @@
  */
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { rows } from "../plugins/rows.ts";
-import type { RedCheckRead } from "../plugins/contracts/code-host-rows-classes.ts";
 import type { Decision, DecisionDependencies, Question } from "../decisions/decision-provider.types.ts";
 import { decide, MAX_STATE_BYTES } from "../decisions/decision-provider.ts";
 import { CI_CLASS, ERROR_LINE, FAILING_ASSERTION, LOG_LINES_KEPT, NOT_THE_FAILURE, isRateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "./ci-log-lines.ts";
-export { CI_CLASS } from "./ci-log-lines.ts";
-export { ERROR_LINE } from "./ci-log-lines.ts";
-export { LOG_TIMESTAMP } from "./ci-log-lines.ts";
-export { NOT_THE_FAILURE } from "./ci-log-lines.ts";
-export { isRateLimitOrLostRunner } from "./ci-log-lines.ts";
-export { READS_OUTSIDE } from "./ci-log-lines.ts";
 import { attempt } from "../lib/attempt.ts";
-import { MAX_LINE_CHARS } from "../ci-failure-class/shared-failure-groups.ts";
+import { MAX_LINE_CHARS, holdSharedFailures, notedAs } from "../ci-failure-class/shared-failure-groups.ts";
 import type { OrderLike, Run, SharedGroup, StandingOf } from "../ci-failure-class/shared-failure-groups.types.ts";
 import { HOLD_MAX_MS, markerOf, readRows, recordIncident, refreshFixed, refusedOf, standingOf } from "../ci-failure-class/shared-failure-rows.ts";
 import type { LogWriter } from "../ci-failure-class/shared-failure-rows.types.ts";
-import { holdSharedFailures, notedAs } from "../ci-failure-class/shared-failure-groups.ts";
-import type {
-  CiFailure, CiFailureDecision, CiFailureFacts, CiFailureRoute, Gh, HoldNoteScope, HoldOutcome, OtherPrsScope, ReadCiFailureOptions, ReadScope,
-  RedPullRequest, ResolvedTickDependencies, RouteFacts, RunFacts, TickDependencies, TickIncidents, TickResult, UnclaimedHeldRowInput, WorkflowRun,
-} from "./ci-failure-class.types.ts";
-
+import type { CiFailure, CiFailureDecision, CiFailureFacts, CiFailureRoute, Gh, HoldNoteScope, HoldOutcome, OtherPrsScope, ReadCiFailureOptions, ReadScope, RedPullRequest, ResolvedTickDependencies, RouteFacts, RunFacts, TickDependencies, TickIncidents, TickResult, UnclaimedHeldRowInput, WorkflowRun } from "./ci-failure-class.types.ts";
+import type { RedCheckRead } from "../plugins/contracts/code-host-rows-classes.types.ts";
+export { CI_CLASS, ERROR_LINE, LOG_TIMESTAMP, NOT_THE_FAILURE, isRateLimitOrLostRunner, READS_OUTSIDE } from "./ci-log-lines.ts";
 export { holdSharedFailures, notedAs, readSignature, sharedFailureGroups, isTouchingDiff } from "../ci-failure-class/shared-failure-groups.ts";
 export type { CiFailure } from "./ci-failure-class.types.ts";
 export { recordIncident, refreshFixed, readRows, SHARED_FAILURE_LABEL, standingOf } from "../ci-failure-class/shared-failure-rows.ts";
+
 
 export const CI_FAILURE_CLASSES = Object.freeze(["own-defect", "flaky", "another-repository-changed", "infrastructure", "stale-merge-ref"] as const);
 export type CiFailureClass = (typeof CI_FAILURE_CLASSES)[number];

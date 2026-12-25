@@ -6,7 +6,7 @@
  */
 import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";
+import type { ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
 import { log, messageOf, updateEach } from "../pool/pool-state.ts";
 import type { PullRead } from "../board-view/pull-review-state.ts";
 import { type Entry, isLive, type Queue } from "../queue/queue-entries-and-outcomes.ts";

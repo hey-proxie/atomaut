@@ -1,4 +1,4 @@
-import type { LabelledRowRead } from "../plugins/contracts/code-host-rows-classes.ts";
+import type { LabelledRowRead } from "../plugins/contracts/code-host-rows-classes.types.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import type { ConfidenceRow } from "./provider-confidence.types.ts";
 

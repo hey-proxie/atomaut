@@ -9,10 +9,7 @@ import { rows } from "../plugins/rows.ts";
 import { attempt } from "../lib/attempt.ts";
 import { notedAs, readSignature } from "./shared-failure-groups.ts";
 import type { Run, SharedGroup, Standing } from "./shared-failure-groups.types.ts";
-import type { ClosedPrReadInput, ParsedRef } from "./shared-failure-rows.types.ts";
-import type {
-  IncidentRow, LateVictimsOptions, LogWriter, RecordIncidentOptions, RefreshFixedOptions, RefreshFixedResult, RefreshScope, StampInput, StandingInput,
-} from "./shared-failure-rows.types.ts";
+import type { ClosedPrReadInput, ParsedRef, IncidentRow, LateVictimsOptions, LogWriter, RecordIncidentOptions, RefreshFixedOptions, RefreshFixedResult, RefreshScope, StampInput, StandingInput } from "./shared-failure-rows.types.ts";
 
 export const SHARED_FAILURE_LABEL = "ci-shared-failure";
 /** A fix this young is still the notified PRs' to refresh; the detector waits this long before it takes a PR nobody noted. */

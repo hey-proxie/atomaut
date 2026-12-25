@@ -1,5 +1,5 @@
 import type { CodeHostRows } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { RowsReadouts } from "../../../../src/plugins/contracts/code-host-rows-readouts.ts";
+import type { RowsReadouts } from "../../../../src/plugins/contracts/code-host-rows-readouts.types.ts";
 
 /** The operations of this section. */
 export type ReadoutsRows = Pick<CodeHostRows, keyof RowsReadouts>;

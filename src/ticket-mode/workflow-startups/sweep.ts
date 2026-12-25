@@ -6,14 +6,18 @@
  * A stuck trigger is checked at every read against its workflow file on the default branch (`readRepoPath`, contract 4.5; A11-605): once the file is gone, or its `on:` no longer names the event, no run on it is ever created, so none that
  * started would clear it, and it is dropped. A file that cannot be read or parsed drops nothing.
  */
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { RepositoryPathRead } from "../../plugins/contracts/code-host-repo-path.ts";
-import { type BoardSignal, setSignals } from "../board-signals/store.ts";
+import type { RepositoryPathRead } from "../../plugins/contracts/code-host-repository-path.types.ts";
+import type { BoardSignal } from "../board-signals/store.ts";
+import { setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log } from "../pool/pool-state.ts";
-import { type OriginReader, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
-import { type DeclaredEvents, type DeclaredIn, declaredEvents, STARTUP_FAILURE, type StuckWorkflow, stillStuck, withoutUndeclared, workflowTarget } from "./detect.ts";
-import { loadStartups, saveStartups, type StartupsRecord } from "./state.ts";
+import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import type { DeclaredEvents, DeclaredIn, StuckWorkflow } from "./detect.ts";
+import { declaredEvents, STARTUP_FAILURE, stillStuck, withoutUndeclared, workflowTarget } from "./detect.ts";
+import { loadStartups, saveStartups } from "./state.ts";
+import type { StartupsRecord } from "./state.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 
 /** How often the runs are read: one call per repository each time. The incident this answers went unseen for 20 hours. */
 export const READ_EVERY_MS = 10 * 60 * 1000;

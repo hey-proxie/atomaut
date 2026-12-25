@@ -1,5 +1,5 @@
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
-import type { ReviewerBoard } from "../../../src/plugins/manifest.ts";
+import type { ReviewerBoard } from "../../../src/plugins/manifest.types.ts";
 import type { Seat } from "./port-context.types.ts";
 import type { PortRefusal } from "./review-start.types.ts";
 

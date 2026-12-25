@@ -1,6 +1,6 @@
 // @ts-check
 import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
-import type { Keywords, TicketSource } from "../../src/plugins/contracts/tracker.ts";
+import type { Keywords } from "../../src/plugins/contracts/tracker.ts";
 import { upkeepOf } from "./archive.ts";
 import { callLog } from "./call-log.ts";
 import { once } from "./call-send.ts";
@@ -19,7 +19,7 @@ import { assignedTickets, labelledOf, scopedPage, searchOf } from "./ticket-list
 import { completeTicket, moveWorking, restoreStateOf, undoAutomaticCompletionOf } from "./ticket-states.ts";
 import { attachPlanTo, detachPlanOf } from "./plan-attachments.ts";
 import { downloadTicket } from "./uploads.ts";
-
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 export { pickQuery, labelledQuery, scopedQuery, searchQuery, SEARCH_RESULTS } from "./ticket-lists.ts";
 export type { PickQuery } from "./ticket-lists.types.ts";
 export { completionOf } from "./ticket-states.ts";
@@ -27,6 +27,7 @@ export type { HistoryMove } from "./ticket-states.types.ts";
 export { downloadName, uploadLinks } from "./uploads.ts";
 export { latestClaimant } from "./comments.ts";
 export { pullState } from "./blockers.ts";
+
 
 export const LINEAR_API = "https://api.linear.app/graphql";
 

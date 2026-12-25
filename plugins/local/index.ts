@@ -2,10 +2,11 @@
 /**
  * IT IMPORTS CORE'S TYPES ONLY (ADR 0001), and it never calls Tailscale.
  */
-import type { Exposure } from "../../src/plugins/contracts/exposure.ts";
-import type { PluginCheck, PluginDeps as PluginDependencies, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
 import { localChecks } from "./checks.ts";
 import { createExposure } from "./exposure.ts";
+import type { Exposure } from "../../src/plugins/contracts/exposure.types.ts";
+import type { PluginSettings, PluginCheck } from "../../src/plugins/manifest.types.ts";
 
 /**
  * The local exposure: it serves nothing, answers no name, and refuses to serve a port.

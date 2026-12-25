@@ -1,4 +1,4 @@
-import type { RepositoryPathEntry } from "../../../src/plugins/contracts/code-host-repo-path.ts";
+import type { RepositoryPathEntry } from "../../../src/plugins/contracts/code-host-repository-path.types.ts";
 
 /** What a read asks for: the repository (`owner/name`), the path (empty for the root), and the ref (undefined for the default branch). */
 export type RepositoryPathAsk = Readonly<{ repository: string; path: string; ref: string | undefined }>;

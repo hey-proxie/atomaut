@@ -1,4 +1,4 @@
-import type { SharedFailureRowRead } from "../plugins/contracts/code-host-rows-classes.ts";
+import type { SharedFailureRowRead } from "../plugins/contracts/code-host-rows-classes.types.ts";
 import type { RedPr, Run } from "./shared-failure-groups.types.ts";
 
 /** One incident row of a shared failure, as the code host reads it. */

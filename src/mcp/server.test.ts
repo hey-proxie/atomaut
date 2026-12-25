@@ -1,7 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- starts `atomaut mcp` as a child process against a fake board on 127.0.0.1; no real instance, key or network is reached
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,16 +10,16 @@ import { withoutKeys } from "../lib/without-keys.ts";
 import { COMMANDS } from "../commands.ts";
 import { boardKey, boardKeyPath } from "../ticket-mode/remote-access/board-key.ts";
 import { A11_256_ASK, healthOf, NOW, queueOf, REAL_CASES } from "./board-cases.test.support.ts";
-import { serveFakeBoard } from "./fake-board.test.support.ts";
+import { serveFakeBoard, fakeBoard } from "./fake-board.test.support.ts";
 import type { InputSchemaRequired, Work } from "./fake-board.test.support.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { repositoryPathKey } from "../plugins/fakes/code-host-repo-path.ts";
+import { repositoryPathKey } from "../plugins/fakes/code-host-repository-path.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { replyTo } from "./protocol.ts";
 import { boardTools, startRefusal } from "./server.ts";
 import type { ClosableBoard, HostAndKey, NamedItem, RpcReply, RpcToolResult, TextBlock, ToolReply, ChildRun } from "./server.types.ts";
-import { fakeBoard } from "./fake-board.test.support.ts";
 import { MCP_TOOL_NAMES, OWN_TOOL_NAMES } from "./tool-names.ts";
+import assert from "node:assert/strict";
 
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
 

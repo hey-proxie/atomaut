@@ -1,7 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- Telegram is a fake `fetch` that answers every method with success; the token and chairman files are made in a scratch folder
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +12,7 @@ import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { SecretFileRefusal } from "../../src/messaging/providers/secret.ts";
 import { create, doctorChecks, onboardSteps, pair } from "./index.ts";
 import type { FakeFetchInit } from "./index.types.ts";
+import assert from "node:assert/strict";
 
 /** The pauses the plugin asked its injected clock for. None is waited out: what the pauses are and when is `send.test.ts`'s. */
 const pauses: number[] = [];

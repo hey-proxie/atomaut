@@ -1,6 +1,6 @@
 // @ts-check
 import { loadReviewerGate, reviewerGate, reviewerRefusal } from "../ticket-mode/reviewer-port/reviewer-port.ts";
-import type { ReviewerHelpers } from "./manifest.ts";
+import type { ReviewerHelpers } from "./manifest.types.ts";
 
 /** What a process that is not a board says when a reviewer asks for the board's collaborators. */
 const NOT_A_BOARD = (): never => {

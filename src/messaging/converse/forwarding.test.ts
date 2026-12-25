@@ -4,7 +4,8 @@ import { describe } from "node:test";
 import { ACKNOWLEDGEMENT, buttonOrderText, CHAIRMAN_SENDER, provenanceText, RECIPIENT, SOURCE_LINE } from "../converse.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger } from "../ledger/ledger.ts";
-import { acceptedIfAny, CHAIRMAN, converseLineOf, fakeQueue, harness, kitFor, chairmanUpdate, OTHER_CHAIRMAN, realQueue, ROSTER, scratch, skipReason, START, CaseKit } from "./converse-fixture.test.support.ts";
+import { acceptedIfAny, CHAIRMAN, converseLineOf, fakeQueue, harness, kitFor, chairmanUpdate, OTHER_CHAIRMAN, realQueue, ROSTER, scratch, skipReason, START } from "./converse-fixture.test.support.ts";
+import type { CaseKit } from "./converse-fixture.test.support.types.ts";
 
 /**
  * The provenance line the chairman's message is queued with.
@@ -38,8 +39,9 @@ function inboundAndPresses({ test, ready, queue }: CaseKit): void {
     const forged = { kind: "message", updateId: 9, userId: 4242, chatId: 4242, messageId: 9, text: "x" };
     const other = createInbound({ ledger: createLedger({ path: join(scratch, "other.jsonl"), now: () => START }), chairman: OTHER_CHAIRMAN });
     const strangers = other.handle({ update_id: 1, message: { message_id: 1, from: { id: OTHER_CHAIRMAN.userId }, chat: { id: OTHER_CHAIRMAN.chatId, type: "private" }, text: "hi" } });
-    for (const value of [forged, { ...minted }, JSON.parse(JSON.stringify(minted)), acceptedIfAny(strangers), null, undefined]) {
-      assert.equal((await run.converse.forward((value))).outcome, "not-accepted");
+    for (const value of [forged, { ...minted }, structuredClone(minted), acceptedIfAny(strangers), null, undefined]) {
+      const result = await run.converse.forward(value);
+      assert.equal(result.outcome, "not-accepted");
     }
     assert.equal(run.queued().length, 0);
     assert.equal(run.provider.sent.length, 0);
@@ -48,7 +50,8 @@ function inboundAndPresses({ test, ready, queue }: CaseKit): void {
   test("a button press is not conversation: it is the answers path's, and nothing here queues it", async () => {
     const run = ready();
     const press = { update_id: 10, callback_query: { id: "cbq-1", from: { id: CHAIRMAN.userId }, data: "ans:A", message: { message_id: 5, chat: { id: CHAIRMAN.chatId, type: "private" } } } };
-    assert.equal((await run.converse.forward(run.accept(press))).outcome, "not-conversation");
+    const result = await run.converse.forward(run.accept(press));
+    assert.equal(result.outcome, "not-conversation");
     assert.equal(run.queued().length, 0);
     assert.equal(run.provider.sent.length, 0);
   });
