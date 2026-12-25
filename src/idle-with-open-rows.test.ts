@@ -5,34 +5,34 @@
  * ATOMAUT_HOST is set before the tool is imported, so the tool's imports stay dynamic and after that assignment.
  */
 import { after, test } from "node:test";
+import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { execFileSync } from "node:child_process";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { standInForFile } from "./lib/stand-in-programs.test.support.ts";
 
-const SCRATCH = mkdtempSync(join(tmpdir(), "idle-with-open-rows-"));
-after(() => rmSync(SCRATCH, { recursive: true, force: true }));
+const SCRATCH = tmpDirForFile("idle-with-open-rows-");
 /**
  * The recorded project, a git repository: a row with a Region is compared against the checkout's own files (`git ls-files`).
  */
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
-execFileSync("git", ["init", "-q", PROJECT], { env: sandboxGitEnv() });
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 /**
- * The fake `gh` on PATH logs every call and fails it, so a call the tick makes is counted whatever seam makes it.
+ * `gh` logs every call and fails it, so a call the tick makes is counted whatever seam makes it. `git` lists the recorded project's own files, which is all the tick asks of it.
  */
 const GH_LOG = join(SCRATCH, "gh-calls.log");
-mkdirSync(join(SCRATCH, "fakebin"));
-writeFileSync(join(SCRATCH, "fakebin", "gh"), `#!/bin/sh\necho "$@" >> "${GH_LOG}"\nexit 1\n`);
-chmodSync(join(SCRATCH, "fakebin", "gh"), 0o755);
-process.env.PATH = `${join(SCRATCH, "fakebin")}:${process.env.PATH}`;
+after(standInForFile(({ file, args }) => {
+  if (file === "git" && args.includes("ls-files")) return { stdout: readdirSync(PROJECT, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => `${join(e.parentPath, e.name).slice(PROJECT.length + 1)}\0`).join("") };
+  if (file === "git") return { status: 128 };
+  if (file !== "gh") return undefined;
+  appendFileSync(GH_LOG, `${args.join(" ")}\n`);
+  return { status: 1 };
+}));
 
 const { idleWithOpenRowsReading, idleLine, IDLE_REASONS } = await import("./idle-with-open-rows.ts");
 const { SIGNALS } = await import("./org-health/thresholds.ts");

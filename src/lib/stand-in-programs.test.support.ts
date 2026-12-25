@@ -52,6 +52,18 @@ export function answeringProgramsSync<T>(standIn: StandIn, run: () => T): T {
   }
 }
 
+/**
+ * {@link answeringPrograms} for a whole test file: answers from now until the returned function is called, which also fails the file for a program nobody answered.
+ * @param standIn what each program says
+ */
+export function standInForFile(standIn: StandIn): () => void {
+  const standing = stand(standIn);
+  return () => {
+    standing.restore();
+    standing.refuseUnanswered();
+  };
+}
+
 function stand(standIn: StandIn): { restore: () => void; refuseUnanswered: () => void } {
   const unanswered: string[] = [];
   const restore = answerProgramStarts(replacements((file, args, options) => answered(standIn, unanswered, askedOf(file, args, options))));
