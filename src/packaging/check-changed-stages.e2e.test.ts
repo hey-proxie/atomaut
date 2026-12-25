@@ -8,8 +8,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describeRun, failedStages, runStages, type Stage } from "../../scripts/check-stages.ts";
 import { capture } from "./check-stages-capture.test.support.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 
 const SLEEP_MS = 1000;
 
@@ -102,3 +105,18 @@ test("what an inline stage prints through console goes to its own section, not a
   assert.ok(printed.indexOf("== tests ==") < printed.indexOf("INLINE-NOTE"), printed);
   assert.ok(printed.indexOf("== lint ==") < printed.indexOf("LINT-MARKER"), printed);
 });
+
+test("the child stages run while the inline one does: it sees what a child wrote before it ends", async () => {
+  const marker = join(tmpDir("check-stages-beside-"), "started");
+  const lint = child("lint", `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "x")`);
+  const waits: Stage = { kind: "inline", name: "tests", run: () => (appears(marker) ? 0 : 1) };
+  const { answer } = await capture(() => runStages([lint, waits]));
+  assert.deepEqual(failedStages(answer), [], "the child had not started when the inline stage gave up waiting for it");
+});
+
+/** Whether `path` appears within five seconds, asked without giving up this process's event loop, as an inline stage cannot. */
+function appears(path: string): boolean {
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (let tries = 0; tries < 500 && !existsSync(path); tries += 1) Atomics.wait(pause, 0, 0, 10);
+  return existsSync(path);
+}

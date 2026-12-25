@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { withFieldAt } from "./fixtures/document-edits.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { assetName, checksumLine, refusePack, releasedTag, releasedTags } from "../../scripts/ui-asset.ts";
+import { assetName, checksumLine, refusePack, releasedTag, releasedTags, taggedCommitOf } from "../../scripts/ui-asset.ts";
 import { builtUi } from "./ui-asset-build.test.support.ts";
 import { memoryHistory, releaseOnTopOf, tagsThatAreNoRelease, type History } from "./ui-asset-releases.test.support.ts";
 
@@ -58,6 +58,11 @@ test("released-tag refuses two release tags on top of one push: the Release the 
   const merge = mergeReleasedAsV010(repo);
   releaseOnTopOf({ repo, merge, tag: "v0.1.1" });
   assert.throws(() => releasedTag(merge, repo.dir, repo.asked), /more than one release tag on top of it \(v0\.1\.0, v0\.1\.1\)/);
+});
+
+test("a merge's first parent is the one a release is found by, and a first commit has none", () => {
+  assert.deepEqual(taggedCommitOf("c first second"), { commit: "c", firstParent: "first" });
+  assert.deepEqual(taggedCommitOf("c"), { commit: "c", firstParent: "" });
 });
 
 test("pack refuses before it writes or runs anything: no index.html, and a tag that is neither a release nor `dry-run`", () => {

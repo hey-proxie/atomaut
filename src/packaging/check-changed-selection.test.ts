@@ -11,7 +11,8 @@ import rstestConfig from "../../scripts/rstest/rstest.config.ts";
 import { buildImporterMap, loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
 import { fallbackReasonFor, readsRepositoryTree, RUNNER_SETUP_FILES, selectLintScope, SUITE_TEST_FILES, selectTests, suiteTestFiles, type TestSelection } from "../../scripts/rstest/select-tests.ts";
 import { describePlan, needsSlot, parseArguments, spawnLimitEnvironment, suiteEnvironment } from "../../scripts/check-changed.ts";
-import { mergeBaseOf } from "../../scripts/check-plan.ts";
+import { changedSince, mergeBaseOf } from "../../scripts/check-plan.ts";
+import type { PlanGit } from "../../scripts/plan-git.ts";
 import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
 import { planSinceMain, repository, writeTree, type Checkout, type Tree } from "./check-changed-checkout.test.support.ts";
 
@@ -473,4 +474,9 @@ test("a named base is the one the merge base is taken with, though the default b
   writeFileSync(join(root, "src/leaf.ts"), "export const leaf = 2;\n");
   held.commit("second");
   assert.equal(mergeBaseOf(root, "older", { git: memoryPlanGit(held) }), first);
+});
+
+test("the changed files are what git names as changed and what it does not track, sorted and once each", () => {
+  const git: PlanGit = { ...repository(CHAIN).git, changedNames: () => ["src/z.ts", "src/a.ts"], untracked: () => ["src/m.ts", "src/a.ts"] };
+  assert.deepEqual(changedSince("/checkout", "base", git), ["src/a.ts", "src/m.ts", "src/z.ts"]);
 });

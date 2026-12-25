@@ -17,7 +17,9 @@ export const real = copiedRepository("tool-copy-contract-", (root) => {
   const built = gitHistory(work);
   fixtureGit(tool, "clone", "--quiet", "--bare", work, "repo.git");
   const checkout = cloneAt(root, work);
-  return { tool, ...built, behind: checkout("behind", built.old), front: checkout("front", built.ahead), tagged: checkout("tagged", "v0.304.1"), ...unrelated(root) };
+  const front = checkout("front", built.ahead);
+  fixtureGit(front, "tag", "older-than-front", built.old);
+  return { tool, ...built, behind: checkout("behind", built.old), front, tagged: checkout("tagged", "v0.304.1"), ...unrelated(root) };
 });
 
 /** The history, made with git in the new folder `work`. */

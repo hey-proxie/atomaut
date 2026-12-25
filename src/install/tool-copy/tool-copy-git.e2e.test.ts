@@ -11,8 +11,10 @@ import { memoryHistory } from "./tool-copy-history.test.support.ts";
 import { real, type World } from "./tool-copy-real.test.support.ts";
 
 function memory(): World {
-  const { tool, old, source, ahead, checkout, seams } = memoryHistory();
+  const { tool, old, source, ahead, checkout, repositories, seams } = memoryHistory();
   const [behind, front, tagged] = [checkout("behind", old), checkout("front", ahead), checkout("tagged", "v0.304.1")];
+  repositories.tags.add("older-than-front");
+  repositories.at.get(front)!.refs.set("older-than-front", old);
   return { tool, git: seams.git, old, source, ahead, behind, front, tagged, plain: join(tool, "..", "plain"), stranger: join(tool, "..", "stranger") };
 }
 

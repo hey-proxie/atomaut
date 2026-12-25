@@ -28,12 +28,15 @@ export type TagGit = Readonly<{
 
 const lines = (text: string): string[] => text.split("\n").filter((line) => line !== "");
 
+/** The commit and first parent of a `rev-list --parents` `line`, which holds the commit and then its parents in order. */
+export function taggedCommitOf(line: string): { commit: string; firstParent: string } {
+  const [commit, firstParent = ""] = line.split(" ");
+  return { commit, firstParent };
+}
+
 export const tagGitCli: TagGit = {
   commitOf: (sha, cwd) => git(["rev-parse", "--verify", `${sha}^{commit}`], cwd).trim(),
-  taggedCommits: (cwd) => lines(git(["rev-list", "--no-walk", "--parents", "--tags=v*"], cwd)).map((line) => {
-    const [commit, firstParent = ""] = line.split(" ");
-    return { commit, firstParent };
-  }),
+  taggedCommits: (cwd) => lines(git(["rev-list", "--no-walk", "--parents", "--tags=v*"], cwd)).map(taggedCommitOf),
   tagsAt: (commit, cwd) => lines(git(["tag", "--points-at", commit], cwd)),
 };
 
