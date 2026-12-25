@@ -91,12 +91,12 @@ test("(5) decide passes the reading through, and the flag's reader follows `mach
   const keyOf = ({ sameHeadRefail }: { sameHeadRefail: boolean }) => red(decide({ prs: [prOf(SECOND)], readyRows: [], nowMs: NOW, sameHeadRefail, prOwnerRouting: false }) as Order[])[0].causeKey;
   assert.equal(keyOf({ sameHeadRefail: true }), `${KEY}/refail-1`, "on");
   assert.equal(keyOf({ sameHeadRefail: false }), KEY, "off");
-  const dir = tmpDir("same-head-refail-flag-");
-  const read = () => readReenqueueState(dir, quiet);
+  const directory = tmpDir("same-head-refail-flag-");
+  const read = () => readReenqueueState(directory, quiet);
   assert.equal(sameHeadRefailFlagOn({ asked: undefined }, read), false, "POSITIVE CONTROL: no state file reads OFF");
-  assert.equal(machineryFlag(["on", SAME_HEAD_REFAIL_FLAG, `--session=${SESSION}`], { dir, now: NOW, out: quiet, err: quiet }), 0);
+  assert.equal(machineryFlag(["on", SAME_HEAD_REFAIL_FLAG, `--session=${SESSION}`], { dir: directory, now: NOW, out: quiet, err: quiet }), 0);
   assert.equal(sameHeadRefailFlagOn({ asked: undefined }, read), true, "after `machinery:flag on`, the reader says ON");
   assert.equal(sameHeadRefailFlagOn({ asked: false }, read), false, "a caller's own reading is not overridden by the file");
-  assert.equal(machineryFlag(["off", SAME_HEAD_REFAIL_FLAG, `--session=${SESSION}`], { dir, now: NOW, out: quiet, err: quiet }), 0);
+  assert.equal(machineryFlag(["off", SAME_HEAD_REFAIL_FLAG, `--session=${SESSION}`], { dir: directory, now: NOW, out: quiet, err: quiet }), 0);
   assert.equal(sameHeadRefailFlagOn({ asked: undefined }, read), false, "after `off`, OFF again");
 });

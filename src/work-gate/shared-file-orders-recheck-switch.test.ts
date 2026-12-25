@@ -86,23 +86,23 @@ test("(2) decide passes the reading through: `recheck: true` orders the release,
 });
 
 test("(2) recheckFlagOn: a caller's reading wins, and absent it the flag is read from the state directory it is given", () => {
-  const dir = tmpDir("recheck-flag-on-");
-  const read = () => readReenqueueState(dir, quiet);
+  const directory = tmpDir("recheck-flag-on-");
+  const read = () => readReenqueueState(directory, quiet);
   assert.equal(recheckFlagOn({ asked: undefined }, read), false, "POSITIVE CONTROL: no state file reads OFF");
-  assert.equal(machineryFlag(["on", RECHECK_FLAG, `--session=${SESSION}`], { dir, now: NOW, out: quiet, err: quiet }), 0);
+  assert.equal(machineryFlag(["on", RECHECK_FLAG, `--session=${SESSION}`], { dir: directory, now: NOW, out: quiet, err: quiet }), 0);
   assert.equal(recheckFlagOn({ asked: undefined }, read), true, "after `machinery:flag on holds.recheck`, the reader says ON");
   assert.equal(recheckFlagOn({ asked: false }, read), false, "a caller that passes `false` is not overridden by the file");
-  assert.equal(machineryFlag(["off", RECHECK_FLAG, `--session=${SESSION}`], { dir, now: NOW, out: quiet, err: quiet }), 0);
+  assert.equal(machineryFlag(["off", RECHECK_FLAG, `--session=${SESSION}`], { dir: directory, now: NOW, out: quiet, err: quiet }), 0);
   assert.equal(recheckFlagOn({ asked: undefined }, read), false, "after `off`, the reader says OFF again");
   assert.equal(recheckFlagOn({ asked: true }, read), true, "and a caller that passes `true` is not overridden by it");
 });
 
 /**
  * The state directory a child `node` is given as its own: the shadow runner's way (`SHADOW_STATE_DIR_ENV`), the only one `decide` has.
- * @param stateDir the state directory the child process is given through `SHADOW_STATE_DIR_ENV`
+ * @param stateDirectory the state directory the child process is given through `SHADOW_STATE_DIR_ENV`
  * @param scratch the directory the child script and its pull requests file are written in
  */
-function releasesFromChild(stateDir: string, scratch: string): number {
+function releasesFromChild(stateDirectory: string, scratch: string): number {
   const prsFile = join(scratch, "prs.json");
   const script = join(scratch, "tick-child.mjs");
   writeFileSync(prsFile, JSON.stringify(HELD()));
@@ -114,28 +114,28 @@ function releasesFromChild(stateDir: string, scratch: string): number {
     `process.stdout.write(JSON.stringify(decide({ prs, readyRows: [], nowMs: ${NOW} }).map((order) => order.prompt)));`,
   ].join("\n"));
   const out = execFileSync(process.execPath, [script, pathToFileURL(join(import.meta.dirname, "tick", "tick-decisions-and-flags.ts")).href, prsFile], {
-    encoding: "utf8", env: { ...process.env, [SHADOW_STATE_DIR_ENV]: stateDir }, stdio: ["ignore", "pipe", "pipe"], timeout: 120_000 });
+    encoding: "utf8", env: { ...process.env, [SHADOW_STATE_DIR_ENV]: stateDirectory }, stdio: ["ignore", "pipe", "pipe"], timeout: 120_000 });
   return (JSON.parse(out) as string[]).filter((prompt) => RELEASE.test(prompt)).length;
 }
 
 test("(2) decide READS THE FLAG ITSELF when the caller passes none: the state directory's record is what turns the release on", () => {
   const scratch = tmpDir("recheck-switch-child-");
-  const stateDir = join(scratch, "state");
-  mkdirSync(stateDir);
-  writeFileSync(join(stateDir, SHADOW_COPY_MARKER), "");
-  assert.equal(releasesFromChild(stateDir, scratch), 0, "no state file: the flag is OFF, and nothing is released (today's tick)");
-  assert.equal(machineryFlag(["on", RECHECK_FLAG, `--session=${SESSION}`], { dir: stateDir, now: NOW, out: quiet, err: quiet }), 0);
-  assert.equal(releasesFromChild(stateDir, scratch), 1, "after `machinery:flag on holds.recheck` the same tick releases the hold");
-  assert.equal(machineryFlag(["off", RECHECK_FLAG, `--session=${SESSION}`], { dir: stateDir, now: NOW, out: quiet, err: quiet }), 0);
-  assert.equal(releasesFromChild(stateDir, scratch), 0, "after `off` it does not");
+  const stateDirectory = join(scratch, "state");
+  mkdirSync(stateDirectory);
+  writeFileSync(join(stateDirectory, SHADOW_COPY_MARKER), "");
+  assert.equal(releasesFromChild(stateDirectory, scratch), 0, "no state file: the flag is OFF, and nothing is released (today's tick)");
+  assert.equal(machineryFlag(["on", RECHECK_FLAG, `--session=${SESSION}`], { dir: stateDirectory, now: NOW, out: quiet, err: quiet }), 0);
+  assert.equal(releasesFromChild(stateDirectory, scratch), 1, "after `machinery:flag on holds.recheck` the same tick releases the hold");
+  assert.equal(machineryFlag(["off", RECHECK_FLAG, `--session=${SESSION}`], { dir: stateDirectory, now: NOW, out: quiet, err: quiet }), 0);
+  assert.equal(releasesFromChild(stateDirectory, scratch), 0, "after `off` it does not");
 });
 
 test("(3) `machinery:flag on holds.recheck` is accepted: the flag is in the registry the command checks, and `list` names it", () => {
-  const dir = tmpDir("recheck-flag-switch-");
+  const directory = tmpDir("recheck-flag-switch-");
   const out: string[] = [];
   const error: string[] = [];
-  const code = machineryFlag(["list"], { dir, now: NOW, out: (text) => out.push(text), err: (text) => error.push(text) });
+  const code = machineryFlag(["list"], { dir: directory, now: NOW, out: (text) => { out.push(text); }, err: (text) => { error.push(text); } });
   assert.equal(code, 0, error.join(""));
-  assert.match(out.join(""), new RegExp(`^${RECHECK_FLAG.replace(".", "\\.")}  OFF$`, "m"), "listed as a flag a module reads (no `(no module reads it)`), and OFF");
-  assert.equal(machineryFlag(["on", RECHECK_FLAG, `--session=${SESSION}`], { dir, now: NOW, out: quiet, err: (text) => error.push(text) }), 0, error.join(""));
+  assert.match(out.join(""), new RegExp(`^${RECHECK_FLAG.replace(".", String.raw`\.`)}  OFF$`, "m"), "listed as a flag a module reads (no `(no module reads it)`), and OFF");
+  assert.equal(machineryFlag(["on", RECHECK_FLAG, `--session=${SESSION}`], { dir: directory, now: NOW, out: quiet, err: (text) => { error.push(text); } }), 0, error.join(""));
 });

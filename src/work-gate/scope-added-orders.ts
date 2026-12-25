@@ -38,7 +38,7 @@ export function claimedScopesOf({ openRows, claimedComments, holderOf }: { openR
   const bodiesOf = new Map(claimedComments.map((row) => [Number(row?.number), (row?.comments ?? []).map((c) => String(c?.body ?? ""))]));
   return openRows.flatMap((row) => {
     if (row.repoKey !== undefined || !namesOf(row).includes(CLAIM_LABEL) || typeof row.body !== "string") return [];
-    return [{ number: Number(row.number), holder: holderOf(row), scope: claimedScopeOf(bodiesOf.get(Number(row.number)) ?? []), live: scopeHash(row.body) }];
+    return { number: Number(row.number), holder: holderOf(row), scope: claimedScopeOf(bodiesOf.get(Number(row.number)) ?? []), live: scopeHash(row.body) };
   });
 }
 
@@ -49,7 +49,7 @@ export function claimedScopesOf({ openRows, claimedComments, holderOf }: { openR
  * @param options.claimed the claimed rows, from `claimedScopesOf`
  */
 export function scopeAddedReadings({ claimed }: { claimed: ClaimedScope[]; }): ScopeAddedReading[] {
-  return claimed.flatMap(({ number, holder, scope, live }) => (scope === null || scope === live ? [] : [{ kind: CLASS, number, holder, claimed: scope, live }]));
+  return claimed.flatMap(({ number, holder, scope, live }) => (scope === null || scope === live ? [] : { kind: CLASS, number, holder, claimed: scope, live }));
 }
 
 /**

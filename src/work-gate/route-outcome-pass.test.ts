@@ -75,8 +75,8 @@ type Rig = Awaited<ReturnType<typeof rig>>;
  * @param options.on whether the model-routing switch is on
  */
 async function rig({ routed, closed = [], store = [], listed = true, on = true }: { routed: readonly number[]; closed?: ClosedRow[]; store?: TraceEvent[]; listed?: boolean; on?: boolean }) {
-  const dir = tmpDir("route-outcome-pass-");
-  const logPath = join(dir, "decisions");
+  const directory = tmpDir("route-outcome-pass-");
+  const logPath = join(directory, "decisions");
   const said: string[] = [];
   const switches = on ? ({ "model-routing": true } as const) : {};
   const base = { logPath, switches: { "model-routing": true } as const, now: () => 1_000, diagnostic: (line: string) => { said.push(line); } };
@@ -102,7 +102,7 @@ async function rig({ routed, closed = [], store = [], listed = true, on = true }
   const asked = () => [calls.closedRows.length, calls.events.length];
   const answerClosed = (next: ClosedRow[] | Error) => { state.closed = next; };
   const answerStore = (next: TraceEvent[] | null) => { state.store = next; };
-  return { dir, logPath, said, calls, input, run: () => routeOutcomePass(input()), text, outcomesOf, asked, answerClosed, answerStore };
+  return { dir: directory, logPath, said, calls, input, run: () => routeOutcomePass(input()), text, outcomesOf, asked, answerClosed, answerStore };
 }
 
 test("a closed routed row with a merged first-pass pull request writes `merged-first-pass` (positive control)", async () => {
@@ -242,8 +242,8 @@ test("a routing older than HORIZON_MS is not looked for a closing (control: a re
 });
 
 test("readStoreFor returns the events of the named pull requests and every compaction, as `readStore` would, and holds nothing else (positive control)", () => {
-  const dir = tmpDir("route-outcome-store-");
-  const path = join(dir, "events.ndjson");
+  const directory = tmpDir("route-outcome-store-");
+  const path = join(directory, "events.ndjson");
   const turn = { id: "turn-1", kind: "turn", source: "transcript", at: 1, session: "s", row: 7, pr: null, repo: null };
   const events = [
     turn,
@@ -261,12 +261,12 @@ test("readStoreFor returns the events of the named pull requests and every compa
     assert.deepEqual(got, expected, `chunk ${chunk ?? "default"}: the same events in the same order, the last copy of an id winning`);
   }
   assert.ok(expected.length >= 3 && expected.every((event) => event.id !== "turn-1" && !event.id.includes("#8:")), "the control holds something and not the other pull request or the turn");
-  assert.deepEqual(readStoreFor(join(dir, "absent.ndjson"), [`gh:${REPO}#7:`]), [], "an absent store is no events");
+  assert.deepEqual(readStoreFor(join(directory, "absent.ndjson"), [`gh:${REPO}#7:`]), [], "an absent store is no events");
 });
 
 test("readStoreFor reads around a damaged line it does not need, and refuses one it does (control: both are in the same file)", () => {
-  const dir = tmpDir("route-outcome-store-");
-  const path = join(dir, "events.ndjson");
+  const directory = tmpDir("route-outcome-store-");
+  const path = join(directory, "events.ndjson");
   const good = JSON.stringify(pullEvents(7, { merged: true })[0]);
   writeFileSync(path, `{"id":"turn-2","kind":"tu\n${good}\n`);
   assert.equal(readStoreFor(path, [`gh:${REPO}#7:`]).length, 1, "the damaged line names nothing wanted, and is not read");

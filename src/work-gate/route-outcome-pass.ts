@@ -102,7 +102,7 @@ export function readStoreFor(path: string, prefixes: readonly string[], chunkByt
   const needles = [COMPACTION, ...prefixes.map((prefix) => Buffer.from(`"id":"${prefix}`))];
   const last = new Map<string, TraceEvent>();
   scanLines(path, chunkBytes, storeLineTaker(last, needles));
-  return [...last.values()];
+  return last.values().toArray();
 }
 
 function storeLineTaker(last: Map<string, TraceEvent>, needles: Buffer[]): (line: Buffer) => void {
@@ -173,7 +173,7 @@ type OwedPass = Pick<RouteOutcomePassInput, "closedRows" | "events" | "record"> 
 function writeOwedOutcomes({ lines, owedAt, now, closedRows, events, record, say }: OwedPass): RouteOutcomePassResult {
   const closed = closedRowsOrNull(() => closedRows(Math.min(...owedAt.values()), now), say);
   if (closed === null) return { written: [], owed: owedAt.size };
-  const due = closed.filter((row) => owedAt.has(row.number)).sort((a, b) => a.number - b.number);
+  const due = closed.filter((row) => owedAt.has(row.number)).toSorted((a, b) => a.number - b.number);
   if (due.every((row) => !(row.closedAt >= now - GRACE_MS))) return { written: [], owed: owedAt.size };
   const store = storeOfDue(events, due, say);
   if (store === null) return { written: [], owed: owedAt.size };
@@ -191,7 +191,7 @@ function closedRowsOrNull(read: () => ClosedRow[], say: (line: string) => void):
 }
 
 function storeOfDue(events: RouteOutcomePassInput["events"], due: ClosedRow[], say: (line: string) => void): TraceEvent[] | null {
-  const store = events(due.flatMap((row) => (row.pr === null ? [] : [`gh:${row.pr.repo}#${row.pr.number}:`])));
+  const store = events(due.flatMap((row) => (row.pr === null ? [] : `gh:${row.pr.repo}#${row.pr.number}:`)));
   if (store === null) {
     say(`atomaut: route-outcome pass: the trace store could not be read, so the ${due.length} closed row(s) owed an outcome got none this tick`);
   }

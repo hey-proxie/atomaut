@@ -7,6 +7,7 @@ import { holdersOf } from "../pulls/pr-hold-state.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { isAcceptancePath } from "../specs/acceptance-file.ts";
 import { waitItemOf, declaredWaitsOf } from "../holds/wait-condition.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { labelsOf, sessionOf } from "./vocabulary.ts";
 import { ownerOfPr, DEAD_OWNER_FALLBACK } from "./pr-orders/pr-gate-readings.ts";
 import { mergeCandidates, reviewStateOf, REVIEW_STATE } from "./pr-state.ts";
@@ -39,7 +40,7 @@ export function sharedFileOrders(prs: any[], say: (line: string) => void = (line
     discriminator: string; prompt: string; causeKey: string;
 }[] {
   const compared = (prs ?? []).flatMap((pr) => comparedOf(pr, say));
-  return [...groupByRepository(compared).values()].flatMap((group) => ordersWithin(group, { recheck }));
+  return groupByRepository(compared).values().toArray().flatMap((group) => ordersWithin(group, { recheck }));
 }
 
 /**
@@ -50,9 +51,9 @@ export function sharedFileOrders(prs: any[], say: (line: string) => void = (line
  * @returns none when the list is not the whole of the pull request's files
  */
 function comparedOf(pr: any, say: (line: string) => void): Compared[] {
-  if (!pr || !Number.isInteger(Number(pr.number)) || !Array.isArray(pr.files)) return [];
+  if (!pr || !Number.isSafeInteger(Number(pr.number)) || !Array.isArray(pr.files)) return [];
   const paths = pr.files.map((f: any) => String(f?.path ?? f));
-  if (!Number.isInteger(Number(pr.changedFiles)) || paths.length !== Number(pr.changedFiles)) {
+  if (!Number.isSafeInteger(Number(pr.changedFiles)) || paths.length !== Number(pr.changedFiles)) {
     say(`work-gate: ${subjectMention(pr)} lists ${paths.length} files, not the ${pr.changedFiles} it reports -- left out of the shared-file comparison, which is NOT a reading of "no overlap" (#3480)\n`);
     return [];
   }
@@ -76,7 +77,7 @@ function groupByRepository(compared: Compared[]) {
  * @param options.recheck `RECHECK_FLAG` on: the sequencing is read against the current state every tick, so it cannot go stale. (2) an approved, green pull request is ahead of an overlapping one whatever its number; (1) a hold whose overlap has gone is released; and (3) a DIRTY pull request is told to rebase, which `orderFor` says. Off: ahead is the lower number, and a hold is never looked at again.
  */
 function ordersWithin(group: Compared[], { recheck }: { recheck: boolean }) {
-  const ascending = [...group].sort((a, b) => rankOf(a, { recheck }) - rankOf(b, { recheck }) || Number(a.pr.number) - Number(b.pr.number));
+  const ascending = group.toSorted((a, b) => rankOf(a, { recheck }) - rankOf(b, { recheck }) || Number(a.pr.number) - Number(b.pr.number));
   return ascending.flatMap((later, index) => sequenceOrdersFor(later, ascending.slice(0, index), { recheck }));
 }
 
@@ -97,7 +98,7 @@ function sequenceOrdersFor(later: Compared, earlier: Compared[], { recheck }: { 
  * @param options the one choice this pass makes
  * @param options.recheck whether `RECHECK_FLAG` is on
  */
-const rankOf = (entry: Compared, { recheck }: { recheck: boolean }) => (recheck && approvedAndGreen(entry.pr) ? 0 : 1);
+const rankOf = (entry: Compared, { recheck }: { recheck: boolean }) => (recheck && isApprovedAndGreen(entry.pr) ? 0 : 1);
 
 /**
  * GitHub's approval, and the gate's own "can go first" reading of this pull request (`mergeCandidates`: not a draft, not held, its checks
@@ -105,12 +106,12 @@ const rankOf = (entry: Compared, { recheck }: { recheck: boolean }) => (recheck 
  *
  * @param pr the pull request
  */
-function approvedAndGreen(pr: any): boolean {
+function isApprovedAndGreen(pr: any): boolean {
   return reviewStateOf(pr).code === REVIEW_STATE.APPROVED && mergeCandidates([pr]).length === 1;
 }
 
 function overlapOf(ahead: Compared, later: Compared): Overlap | null {
-  const shared = [...later.files].filter((path) => ahead.files.has(path)).sort();
+  const shared = [...later.files].filter((path) => ahead.files.has(path)).toSorted(compareCodeUnits);
   return shared.length === 0 ? null : { ahead, shared };
 }
 
@@ -199,7 +200,7 @@ const keyPart = ({ ahead, shared }: Overlap) => `${ahead.pr.number}:${shared.joi
  * @param options.dirty whether GitHub reports the pull request `DIRTY`
  */
 function whatItSays(pr: any, overlaps: Overlap[], { recheck, dirty }: { recheck: boolean; dirty: boolean }) {
-  const why = (ahead: any) => (recheck && approvedAndGreen(ahead) !== approvedAndGreen(pr) ? "approved and green, so it goes first" : "opened first");
+  const why = (ahead: any) => (recheck && isApprovedAndGreen(ahead) !== isApprovedAndGreen(pr) ? "approved and green, so it goes first" : "opened first");
   const lines = overlaps.map(({ ahead, shared }) => `  ${subjectMention(ahead.pr)}, which is ahead of it (${why(ahead.pr)}), on ${shared.map((p) => `\`${p}\``).join(", ")}`);
   return `${subjectMention(pr)} changes files that ${overlaps.length === 1 ? "another open pull request also changes" : `${overlaps.length} open pull requests also change`}:\n${lines.join("\n")}\n`
     + (dirty ? "" : "Whichever merges second conflicts with the first, and today nothing says so until GitHub reports `DIRTY`, after the first has merged. ");
