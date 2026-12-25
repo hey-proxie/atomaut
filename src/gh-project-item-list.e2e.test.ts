@@ -167,7 +167,7 @@ test("(b) the caller's stderr is kept when the debug head is not in it: a plain 
 test("(c) --limit over 50 (every spelling), 0 and a missing value are refused before any call", () => {
   // One input for each arm and condition of `item_list_limit_ok`: `-5` takes `abc`'s arm, `1000` the upper bound `51` takes, and `-L` alone `--limit`'s.
   const refused: string[][] = [
-    ["--limit", "51"], ["--limit=51"], ["-L", "51"], ["-L51"], ["--limit", "0"], ["--limit", "abc"],
+    ["--limit", "51"], ["--limit", "50", "--limit=51"], ["-L", "51"], ["--limit", "50", "-L51"], ["--limit", "0"], ["--limit", "abc"],
     ["--limit", "51", "--limit", "50"], ["--limit", "50", "--limit"],
   ];
   for (const flags of refused) assertRefusedBeforeCall(flags);

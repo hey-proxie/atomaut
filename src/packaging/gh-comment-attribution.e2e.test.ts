@@ -182,6 +182,9 @@ test("#486: NEGATIVE CONTROL: `issue list` and `pr view` reach gh-real with thei
     assert.deepEqual(sandbox.received(), args);
   }
   assert.equal(sandbox.herdrAsked(), false);
+  sandbox.run({}, "", "issue", "create", "--title", "t", "--body", "b");
+  assert.deepEqual(sandbox.received(), ["issue", "create", "--title", "t", "--body", "b"]);
+  assert.equal(sandbox.herdrAsked(), false);
 }));
 
 test("#486: a body that cannot be rewritten is posted UNCHANGED and never refused", withHost((sandbox) => {
