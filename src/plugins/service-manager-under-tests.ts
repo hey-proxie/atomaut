@@ -145,16 +145,31 @@ function ownPrefixes(env: Env): string[] {
 }
 
 /**
- * Whether a test may make this call.
+ * Whether a test may make this call: a change names units, all of them the test's own, and a read names no shipped unit that is not.
  * @param call the call's verb and units
  * @param call.verb what the manager is asked to do
  * @param call.units the units the call names
  * @param reads the manager's verbs that change nothing
- * @param own the prefixes of the test's own units. With any, the call reads or names only those; with none, it reads and names no shipped unit.
+ * @param own the prefixes of the test's own units
  */
 function isAllowed({ verb, units }: Call, reads: ReadonlySet<string>, own: readonly string[]): boolean {
-  if (own.length > 0) return reads.has(verb) || (units.length > 0 && units.every((unit) => own.some((prefix) => unit.startsWith(prefix))));
-  return reads.has(verb) && !units.some((unit) => SHIPPED_PREFIXES.some((prefix) => unit.startsWith(prefix)));
+  const isOwn = (unit: string) => own.some((prefix) => unit.startsWith(prefix));
+  if (!reads.has(verb)) return units.length > 0 && units.every(isOwn);
+  return units.every((unit) => isOwn(unit) || !isShipped(unit) || isListingOfOwn(unit, own));
+}
+
+/** Whether `unit` is named as one this tool ships. */
+function isShipped(unit: string): boolean {
+  return SHIPPED_PREFIXES.some((prefix) => unit.startsWith(prefix));
+}
+
+/**
+ * Whether `unit` is a pattern, such as `x-ticket-*.service`, that lists the test's own units: what stands before its `*` begins one of `own`, and says more than a shipped prefix, which would list
+ * every shipped unit too. `atomaut process` finds a ticket's processes with such a pattern.
+ */
+function isListingOfOwn(unit: string, own: readonly string[]): boolean {
+  const [stem = "", ...rest] = unit.split("*");
+  return rest.length > 0 && own.some((prefix) => prefix.startsWith(stem)) && !SHIPPED_PREFIXES.some((prefix) => prefix.startsWith(stem));
 }
 
 /** The test file whose private `TMPDIR` `env` has, or "a test" when it names none. */

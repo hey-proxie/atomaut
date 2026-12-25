@@ -45,6 +45,14 @@ test("a test's own units are changed and read, and nothing beside them", () => {
   assertRefusedEach(asked(launchctl, [`bootout ${LABEL}`], OWN));
 });
 
+test("a test with units of its own still reads no shipped unit, and lists only what covers its own", () => {
+  assertRefusedEach(asked(systemctl, ["--user show atomaut-instance.service", "--user is-active agent-org-ui.service", "--user show atomaut-*.service", "--user show atomaut-ticket-HEYTEST_2-*.service",
+    "--user show atomaut-ticket-HEYTEST_1-web.service atomaut-ui.service"], OWN));
+  assertRefusedEach(asked(launchctl, [`print ${LABEL}`], OWN));
+  assertRanEach(asked(systemctl, ["--user show --property=Id,ActiveState atomaut-ticket-*.service", "--user show other.service", "--user is-active atomaut-ticket-HEYTEST_1-web.service"], OWN));
+  assertRanEach(asked(launchctl, ["print gui/501", "print gui/501/io.github.atomaut.test-a"], OWN));
+});
+
 test("an entry without `test` in it opens nothing", () => {
   const env = { ...RUN, [SERVICE_UNITS_ENV]: "atomaut-,io.github." };
   assertRefusedEach({ ...asked(systemctl, ["--user stop atomaut-instance.service"], env), ...asked(launchctl, [`bootout ${LABEL}`], env) });
