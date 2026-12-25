@@ -15,7 +15,7 @@ const USAGE = "atomaut ticket:stack-live-check [--repo <owner/repo>]";
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await runCommand(process.argv.slice(2));
 
 /** Reads `args`, and sets the exit code: 0 when the live check passed, 1 when it did not, and `REFUSED` for `args` the command does not read. */
-async function runCommand(args: string[]): Promise<void> {
+export async function runCommand(args: string[]): Promise<void> {
   const unknown = args.filter((arg, index) => arg.startsWith("-") && arg !== "--repo" && !(index > 0 && args[index - 1] === "--repo"));
   if (unknown.length > 0) refuse(`${USAGE}: ${unknown[0]} is not a flag this command reads`);
   else await checkRepoOf(args);

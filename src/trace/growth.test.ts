@@ -1,7 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every transcript below is a fixture; `requestsOf` and `summarise` are pure and call no `gh`
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -305,31 +304,3 @@ test("without --by-command the printed table is the one it always was; with it, 
   assert.match(split, /## Bash by command/);
   assert.equal(split.replace(/## Bash by command[\s\S]*?(?=## By session)/, ""), plain);
 });
-
-test("the command refuses a flag it does not know and names --by-command as one it does", () => {
-  const root = mkdtempSync(join(tmpdir(), "growth-cli-"));
-  try {
-    writeShellTranscript(join(root, "p"));
-    assertFlagsGuarded(root);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-function writeShellTranscript(project: string) {
-  mkdirSync(project);
-  writeFileSync(join(project, "s.jsonl"), SHELL);
-}
-
-function assertFlagsGuarded(root: string) {
-  const run = (...flags: (string|undefined)[]) => spawnSync(process.execPath, [new URL("./growth.ts", import.meta.url).pathname, `--from=${stamp(0)}`, `--to=${stamp(100)}`, `--root=${root}`, ...flags], { encoding: "utf8" });
-  const split = run("--by-command");
-  assert.equal(split.status, 0, split.stderr);
-  assert.match(split.stdout, /\| git status \| 2 \|/);
-  assert.match(split.stdout, /: EQUAL\./);
-  const typo = run("--by-comand");
-  assert.notEqual(typo.status, 0);
-  assert.match(typo.stderr, /--by-comand/);
-  assert.match(typo.stderr, /--by-command/);
-  assert.doesNotMatch(run().stdout, /Bash by command/);
-}

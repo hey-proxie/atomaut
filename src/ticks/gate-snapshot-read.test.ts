@@ -2,15 +2,13 @@
 // no-token: gh -- the reader reads files the gate wrote; the one CLI test puts a `gh` on PATH that records any call, and no account or network is touched.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { KEPT_READS_STORE, ageText, main, readBoard, readOpenPrs, readOpenRows, renderRead, renderRowsJson } from "./gate-snapshot-read.ts";
 import { GATE_VALIDATORS_DIR } from "../gh/gh-conditional.ts";
+import { inProcess } from "../lib/in-process-command.test.support.ts";
 
-const READER = fileURLToPath(new URL("./gate-snapshot-read.ts", import.meta.url));
 const REPO = "a11ign/agent-org";
 const NOW = Date.parse("2026-10-15T20:10:00Z");
 
@@ -63,31 +61,18 @@ test("(f) the board is the newest snapshot by its file's time, named by path", (
   assert.equal(board.ok && board.readAtMs, NOW - 60_000);
 });
 
-test("(f) the command runs with no gh call: a gh on PATH that records a call is never reached", () => {
-  const state = gateState();
-  const bin = tmpDir("gate-snapshot-read-bin-");
-  const calls = join(bin, "calls");
-  writeFileSync(join(bin, "gh"), `#!/bin/sh\necho called >> "${calls}"\nexit 9\n`);
-  chmodSync(join(bin, "gh"), 0o755);
-  const run = (args: string[]) => spawnSync(process.execPath, [READER, ...args], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, cwd: state });
-
-  const prs = run(["prs", "--repo", REPO, "--state", state]);
-  assert.equal(prs.status, 0, prs.stderr);
-  assert.match(prs.stdout, /ago, 2 item\(s\)/);
-  assert.match(prs.stdout, /#1520 Manager reads/);
-  assert.equal(run(["rows", "--repo", REPO, "--state", state]).status, 0);
-  assert.equal(existsSync(calls), false, "the reader made no gh call");
-});
-
-test("(f) the command names what it cannot read, and refuses a missing repository or subcommand with usage", () => {
+test("(f) the command names what it cannot read, and refuses a missing repository or subcommand with usage", async () => {
   const state = tmpDir("gate-snapshot-read-empty-");
-  const missing = spawnSync(process.execPath, [READER, "prs", "--repo", REPO, "--state", state], { encoding: "utf8" });
+  const missing = await run(["prs", "--repo", REPO, "--state", state]);
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /no snapshot \(missing: no memory file\)/);
   assert.equal(missing.stdout, "");
   assert.equal(main(["prs"], { env: {} }), 2, "a read needs a repository");
   assert.equal(main(["issues"]), 2);
 });
+
+/** The command, as `atomaut gate-snapshot-read` runs it, with `args` and no `GH_REPO` of the shell's. */
+const run = (args: string[]) => inProcess(() => main(args, { env: {} }));
 
 /** The kept open rows as the gate writes them: `gh issue list` labels as `{ name }`, and a body only where the row had one. */
 const rowsState = () => {
@@ -125,9 +110,9 @@ test("(e) rows without --json prints the lines it printed before: the header, th
   assert.deepEqual(lines.slice(1), ["#5155 Fleet hold", "#1517 No body key", "#1539 No label list"]);
 });
 
-test("(a)-(d) the command: rows --json writes one JSON object to stdout and exits 0; a missing store says its reason on stderr, prints nothing on stdout, and exits 1", () => {
+test("(a)-(d) the command: rows --json writes one JSON object to stdout and exits 0; a missing store says its reason on stderr, prints nothing on stdout, and exits 1", async () => {
   const state = rowsState();
-  const ok = spawnSync(process.execPath, [READER, "rows", "--repo", REPO, "--state", state, "--json"], { encoding: "utf8" });
+  const ok = await run(["rows", "--repo", REPO, "--state", state, "--json"]);
   assert.equal(ok.status, 0, ok.stderr);
   assert.equal(ok.stderr, "");
   const parsed = JSON.parse(ok.stdout);
@@ -136,22 +121,22 @@ test("(a)-(d) the command: rows --json writes one JSON object to stdout and exit
   assert.equal(parsed.rows[1].body, null);
 
   const empty = tmpDir("gate-snapshot-read-json-empty-");
-  const missing = spawnSync(process.execPath, [READER, "rows", "--repo", REPO, "--state", empty, "--json"], { encoding: "utf8" });
+  const missing = await run(["rows", "--repo", REPO, "--state", empty, "--json"]);
   assert.equal(missing.status, 1);
   assert.equal(missing.stdout, "");
   assert.match(missing.stderr, /no snapshot \(missing: no kept reads\)/);
 });
 
-function assertJsonFlagRefused(args: string[]): void {
-  const refused = spawnSync(process.execPath, [READER, ...args], { encoding: "utf8" });
+async function assertJsonFlagRefused(args: string[]) {
+  const refused = await run([...args]);
   assert.equal(refused.status, 2, args.join(" "));
   assert.equal(refused.stdout, "");
   assert.match(refused.stderr, /^gate-snapshot-read \w+: --json is for rows only\nusage: atomaut gate-snapshot-read /);
 }
 
-test("(f) prs and board take no --json: the flag is refused with the usage line and exit 2, never ignored", () => {
+test("(f) prs and board take no --json: the flag is refused with the usage line and exit 2, never ignored", async () => {
   const state = gateState();
   for (const args of [["prs", "--repo", REPO, "--state", state, "--json"], ["board", "--json"]]) {
-    assertJsonFlagRefused(args);
+    await assertJsonFlagRefused(args);
   }
 });

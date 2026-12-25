@@ -57,9 +57,9 @@ const USAGE = `usage: node src/trace/triage-sample.ts --seed <text> [--size 100]
        node src/trace/triage-sample.ts --prompt   (what a model is shown)
 `;
 
-async function main() {
+export async function main(argv: string[] = process.argv.slice(2)) {
   try {
-    const args = parseArgs(process.argv.slice(2));
+    const args = parseArgs(argv);
     if (args.prompt) process.stdout.write(renderPrompt(loadLabels()));
     else process.stdout.write(args.score === null ? sampled(args) : scored({ predictionsPath: args.score, labelsPath: args.labels, json: args.json }));
   } catch (error) {

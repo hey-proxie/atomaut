@@ -14,7 +14,7 @@ import { stateEntryPath } from "../host/host-config.ts";
 const USAGE = "usage: atomaut state:path <entry>   (one entry of the state directory, such as lab-jobs: a relative path with no `..`)";
 const USAGE_EXIT = 2;
 
-function main(argv: readonly string[]) {
+export function main(argv: readonly string[]) {
   const entry = entryOf(argv);
   if (entry === null) return refuseUsage();
   process.stdout.write(`${stateEntryPath(entry)}\n`);
