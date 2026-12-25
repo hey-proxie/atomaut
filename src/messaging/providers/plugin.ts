@@ -1,29 +1,15 @@
 // @ts-check
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { realPluginDeps } from "../../plugins/active.ts";
+import { realPluginDeps as realPluginDependencies } from "../../plugins/active.ts";
 import { importPlugin } from "../../plugins/loader.ts";
-import type { Catalog, CatalogPlugin, PluginDeps, PluginModule, PluginSettings } from "../../plugins/manifest.ts";
+import type { Catalog, CatalogPlugin, PluginDeps as PluginDependencies, PluginModule, PluginSettings } from "../../plugins/manifest.ts";
 import { defaultCatalog, pluginNamed } from "../../plugins/registry.ts";
 import { type MessagingOn, knownProviders } from "../config.ts";
 import { messagingHelpers } from "./plugin-helpers.ts";
 import type { MessagingProvider } from "./provider-contract.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
-
-/**
- * What a caller may inject: its `fetch`, its clock and where its lines go (the real ones when absent), and a test's own catalog and importer.
- * A command gets its provider through this module and imports none, and a command that injects its own keeps it: the registry is only the default.
- * A wrong secret file is refused by the core's own reader (`SecretFileRefusal`), so every caller's handling of that refusal is unchanged.
- */
-export type MessagingContext = Readonly<{
-  fetch?: typeof fetch;
-  sleep?: (ms: number) => Promise<void>;
-  log?: (line: string) => void;
-  env?: Readonly<Record<string, string | undefined>>;
-  home?: string;
-  catalog?: Catalog;
-  importModule?: (url: string) => Promise<unknown>;
-}>;
+import type { LoadedMessaging, MessagingContext, ProviderFactory, ProviderListOptions } from "./plugin.types.ts";
 
 /** A messaging plugin the project names that cannot run here: not a bundled plugin of this checkout, or one the loader refuses. */
 export class MessagingPluginRefusal extends Error {}
@@ -40,7 +26,7 @@ export async function messagingListener(config: MessagingOn, context: MessagingC
 /** The provider the plugin named `name` builds from `settings` in `context`. REFUSES a spoken one whose manifest does not say so, which `chairman:reply --dry-run` would show as written text. */
 async function builtProvider(name: string, settings: PluginSettings, context: MessagingContext): Promise<MessagingProvider> {
   const { plugin, module } = await loadMessagingModule(name, context);
-  const provider = module.create(settings, messagingPluginDeps(context)) as MessagingProvider;
+  const provider = module.create(settings, messagingPluginDependencies(context)) as MessagingProvider;
   if (provider.capabilities?.spoken === true && plugin.spoken !== true) {
     throw new MessagingPluginRefusal(`the messaging plugin ${name} was refused: its provider is spoken and its manifest does not say "agentOrg.spoken": true`);
   }
@@ -57,7 +43,7 @@ export const isSpokenProvider = (name: string, catalog: Catalog = defaultCatalog
  * @param context.catalog the plugin catalog, the bundled registry when absent
  * @param context.importModule the importer a test may replace, if given
  */
-export async function loadMessagingModule(provider: string, { catalog = defaultCatalog(), importModule }: Pick<MessagingContext, "catalog" | "importModule"> = {}): Promise<Readonly<{ plugin: CatalogPlugin; module: PluginModule }>> {
+export async function loadMessagingModule(provider: string, { catalog = defaultCatalog(), importModule }: Pick<MessagingContext, "catalog" | "importModule"> = {}): Promise<Readonly<LoadedMessaging>> {
   const plugin = pluginNamed(catalog, provider);
   if (plugin === undefined || plugin.concern !== "messaging" || plugin.where !== "bundled") {
     throw new MessagingPluginRefusal(`messaging.provider ${JSON.stringify(provider)} is not a messaging plugin this checkout runs: \`atomaut plugin list\` shows them`);
@@ -70,7 +56,7 @@ async function importOrRefuse(plugin: CatalogPlugin, provider: string, importMod
   try {
     return await importPlugin(plugin, importModule);
   } catch (error) {
-    throw new MessagingPluginRefusal(`the messaging plugin ${provider} was refused: ${error instanceof Error ? error.message : String(error)}`);
+    throw new MessagingPluginRefusal(`the messaging plugin ${provider} was refused: ${Error.isError(error) ? error.message : String(error)}`);
   }
 }
 
@@ -92,13 +78,10 @@ export function pluginSettingsOf(config: MessagingOn, extra: PluginSettings = {}
  * @param context.env the environment variables, `process.env` by default
  * @param context.home the home folder, the user's own by default
  */
-export function messagingPluginDeps({ fetch: fetchImpl, sleep, log, env = process.env, home = homedir() }: MessagingContext = {}): PluginDeps {
-  const base = realPluginDeps({ reviewing: gateHelpers(), env, stateDir: join(home, ".local", "state", "atomaut"), pick: "assigned" });
+export function messagingPluginDependencies({ fetch: fetchImpl, sleep, log, env: environment = process.env, home = homedir() }: MessagingContext = {}): PluginDependencies {
+  const base = realPluginDependencies({ reviewing: gateHelpers(), env: environment, stateDir: join(home, ".local", "state", "atomaut"), pick: "assigned" });
   return { ...base, fetch: fetchImpl ?? base.fetch, log: log ?? base.log, messaging: messagingHelpers(sleep) };
 }
-
-/** How a command builds the provider its configuration names: what `providers[config.provider]` was. */
-export type ProviderFactory = (config: MessagingOn, context?: Readonly<{ fetch?: typeof fetch; log?: (line: string) => void }>) => Promise<MessagingProvider>;
 
 /**
  * The providers the registry holds, keyed by name: each builds through its plugin. A command's default `providers`; a test replaces it. `announcements: false` is for a command that only
@@ -106,7 +89,7 @@ export type ProviderFactory = (config: MessagingOn, context?: Readonly<{ fetch?:
  * @param options the choices a caller makes
  * @param options.announcements whether the announcements channel's file is read, true by default
  */
-export function pluginProviders({ announcements = true }: Readonly<{ announcements?: boolean }> = {}): Record<string, ProviderFactory> {
+export function pluginProviders({ announcements = true }: Readonly<ProviderListOptions> = {}): Record<string, ProviderFactory> {
   return Object.fromEntries(knownProviders().map((name): [string, ProviderFactory] => [name, (config, context = {}) => messagingProvider(announcements ? config : { ...config, announcementsFile: null }, context)]));
 }
 

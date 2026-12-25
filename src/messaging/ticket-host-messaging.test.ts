@@ -28,7 +28,7 @@ import { ticketHostMessagingRefusal } from "../ticket-mode/settings-view/setting
 import { recordMicrophoneState } from "../../plugins/voice/microphone-state.ts";
 import { MessagingConfigRefusal, parseMessagingConfig, readMessagingConfig, readTicketHostMessagingConfig } from "./config.ts";
 import { listenerGithub, main, stateDirectory } from "./listen.ts";
-import { loadMessagingModule, messagingPluginDeps as messagingPluginDependencies, pluginSettingsOf } from "./providers/plugin.ts";
+import { loadMessagingModule, messagingPluginDependencies, pluginSettingsOf } from "./providers/plugin.ts";
 import type { ConfigRead, PossiblyAsync, ProjectHost } from "./ticket-host-messaging.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "ticket-host-messaging-"));

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../lib/attempt.ts";
 import { MessagingConfigRefusal, parseTicketHostMessaging, readMessagingConfig } from "../messaging/config.ts";
-import { loadMessagingModule, messagingPluginDeps, pluginSettingsOf } from "../messaging/providers/plugin.ts";
+import { loadMessagingModule, messagingPluginDependencies, pluginSettingsOf } from "../messaging/providers/plugin.ts";
 import { isObject } from "../ticket-mode/settings-view/json-value.ts";
 import { projectPathOf } from "../ticket-mode/settings-view/settings-read.ts";
 import { hasBareShape, hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
@@ -77,7 +77,7 @@ export async function messagingChecksOfFile(hostPath: string, context: Readonly<
   const config = await configOfHostFile(hostPath, host, context.home);
   if (!config.enabled) return [];
   const { module } = await loadMessagingModule(config.provider);
-  return module.doctorChecks(pluginSettingsOf(config), messagingPluginDeps(context));
+  return module.doctorChecks(pluginSettingsOf(config), messagingPluginDependencies(context));
 }
 
 /** What the messaging key of the machine says: for the parsed host file `host` at `hostPath`, a ticket-only host's `tickets.messaging`, or the primary project's `messaging`, and off for a machine that declares no project; `home` anchors the secret directory. */

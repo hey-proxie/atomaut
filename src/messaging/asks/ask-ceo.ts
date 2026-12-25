@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import type { RowRef } from "../answers.ts";
 import { checkMessage, runCommand } from "../ledger/record.ts";
-import type { Outcome } from "../ledger/record.ts";
+import type { Outcome } from "../ledger/record.types.ts";
 import type { AskCeoMainDependencies, AskerDependencies, AskRequest, Invocation, OrderTextFields, ParseWaits, Ran, WaitCondition } from "./ask-ceo.types.ts";
 
 /** The only session a ruling is asked of: no flag, field of the text or configuration names another. Changing it is changing what the liaison may ask, and the test pins it. */

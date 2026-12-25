@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 
 import { alreadyDone, attribution, carryOut, checkMessage, finished, quoted, readRowOrRefuse, runCommand, stepsDone } from "../ledger/record.ts";
-import type { Outcome } from "../ledger/record.ts";
+import type { Outcome } from "../ledger/record.types.ts";
 import { NEEDS_CHAIRMAN, requestEvent, requestKey } from "../sources/requests.ts";
 import type { AcceptedMessage, BriefCheck, CorrectMainDependencies, CorrectionRequest, CorrectorDependencies, PlanBuilder, PlannedCorrection, Said, VerbInput } from "./correct.types.ts";
 

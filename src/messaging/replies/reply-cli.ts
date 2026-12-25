@@ -14,7 +14,7 @@ import { rows } from "../../plugins/rows.ts";
 import { isSpokenProvider, pluginProviders } from "../providers/plugin.ts";
 import { createReply, prepareReply } from "./reply.ts";
 import { SecretFileRefusal } from "../providers/secret.ts";
-import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "../ledger/state.ts";
+import { isAccountDeclared, defaultLedgerPath, trackerRepo } from "../ledger/state.ts";
 
 /**
  * Text that looks like a flag is refused wherever it arrived, because a `--` separator or stdin hands words over unparsed, so the check sits on the text and not in the parser.
@@ -140,7 +140,7 @@ function checkStart(message: { text: string; replyTo: string | undefined; }, dep
   if (flag !== undefined) return { refusal: flagRefusal(flag) };
   const config = hostMessagingConfig({ ...commandSite(deps), home });
   if (!config.enabled) return { refusal: offRefusal(deps) };
-  if (!accountIsDeclared(env)) return { refusal: "chairman:reply: no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)" };
+  if (!isAccountDeclared(env)) return { refusal: "chairman:reply: no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)" };
   if (!isKnownInbound(message.replyTo, defaultLedgerPath(home))) {
     return { refusal: `chairman:reply: REFUSED --to ${message.replyTo}: no message from the chairman with that ref is in the ledger, so the reply would answer nothing; nothing was sent` };
   }

@@ -16,7 +16,7 @@ import { assertReadOnlyGh, assertReadOnlySystemctl } from "../replies/reply-cli.
 import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.ts";
 import { rows } from "../../plugins/rows.ts";
 import { checkMessage } from "../ledger/record.ts";
-import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "../ledger/state.ts";
+import { isAccountDeclared, defaultLedgerPath, trackerRepo } from "../ledger/state.ts";
 
 /**
  * The exit codes: 0 done (or already so), 2 refused (usage, config, a ref or a thing that cannot be used; nothing was written), 1 an unexpected failure. As `chairman:record`'s.
@@ -132,7 +132,7 @@ async function runVerb(argv: string[], { root, env, home, now, readers, out, err
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { message: { type: "string" } } });
   const site = messagingSiteOf({ cwd: root, hostPath: hostFilePath(env, home) });
   if (!hostMessagingConfig({ ...site, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
-  if (!accountIsDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)");
+  if (!isAccountDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)");
   const watches = createWatchList({ ledger: createLedger({ path: defaultLedgerPath(home), now }), readers: readers ?? createWatchReaders(site.ticketOnly ? undefined : trackerRepo(site.root), now), now });
   const [verb = "", ...rest] = positionals;
   const { lines, code } = await perform({ watches, verb, positionals: rest, ref: values.message });

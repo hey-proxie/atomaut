@@ -7,7 +7,7 @@ import { MessagingConfigRefusal, PROJECT_FILE, readMessagingConfig, ticketHostSe
 import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG, createMessenger } from "./core.ts";
 import { createLedger, describeError, redact } from "./ledger/ledger.ts";
 import type { Readers } from "./placeholders.ts";
-import { accountIsDeclared, defaultLedgerPath, trackerRepo as trackerRepository } from "./ledger/state.ts";
+import { isAccountDeclared, defaultLedgerPath, trackerRepo as trackerRepository } from "./ledger/state.ts";
 import { SecretFileRefusal } from "./providers/secret.ts";
 import { pluginProviders } from "./providers/plugin.ts";
 import { observeEmergencyUses } from "./sources/emergency-priority.ts";
@@ -316,7 +316,7 @@ function isCanaryFlagOn(name: string, writeLine: LineWriter): boolean {
  * @param need.providers the providers by name
  */
 function refusalToStart({ config, env, github, providers }: RefusalInput): StartRefusal | null {
-  if (github === undefined && !accountIsDeclared(env)) {
+  if (github === undefined && !isAccountDeclared(env)) {
     return { code: EXIT.refused, message: "no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)" };
   }
   if (providers[config.provider] === undefined) {

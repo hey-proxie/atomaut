@@ -289,7 +289,7 @@ function writeFleetWatchFiles(root: string, wroteAt: number) {
   for (const path of [statePath, capturesPath]) utimesSync(path, wroteAt / 1000, wroteAt / 1000);
 }
 
-const SHARED_HELPERS = ["defaultLedgerPath", "accountIsDeclared", "trackerRepo", "readChairman"];
+const SHARED_HELPERS = ["defaultLedgerPath", "isAccountDeclared", "trackerRepo", "readChairman"];
 
 describe("done-when 4: the command reaches no provider but the configured one, and no reader but `createGhReaders`", () => {
   const ALLOWED_IMPORTS = new Set(["node:child_process", "node:fs", "node:os", "node:path", "node:url", "node:util", "../../install/paths.ts", "../../lib/tick-completion.ts", "../config.ts", "../ledger/ledger.ts", "../placeholders.ts",

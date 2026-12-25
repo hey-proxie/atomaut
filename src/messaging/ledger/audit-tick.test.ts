@@ -12,26 +12,36 @@ import { FAILURE_LEDGER_FILE, MESSAGING_AUDIENCE_MISUSE_KIND, parseFailureLedger
 import { MESSAGING_AUDIT_CURSOR_FILE, recordTickFailures } from "../../failures/failure-recorders.ts";
 import { createLedger } from "./ledger.ts";
 import { defaultLedgerPath } from "./state.ts";
+import type { Line } from "./audit.types.ts";
+import type { CapturedStreams, Restore, RedirectedRun } from "./audit-tick.types.ts";
 
 const START = Date.parse("2026-10-10T09:00:00Z");
 const HOUR = 3_600_000;
 
+/**
+ * Orders two strings by their UTF-16 code units, which is the order the plain `sort()` gave.
+ * @param left the string that sorts first when it is smaller
+ * @param right the string it is compared with
+ */
+function byCodeUnit(left: string, right: string): number {
+  if (left < right) return -1;
+  return left > right ? 1 : 0;
+}
+
 const scratch = mkdtempSync(join(tmpdir(), "messaging-audit-tick-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextDir = 0;
-
-type Line = Record<string, any>;
+const runCounter = { next: 0 };
 
 /**
  * A scratch host: `home` is where the messaging ledger would be, `stateDir` is the tick's own state.
  * The hand-fix recorder reads `gh`; the marker makes it think it ran a moment ago, so it makes no read here.
  */
 function host() {
-  const dir = join(scratch, `host-${nextDir += 1}`);
-  const stateDir = join(dir, "state");
-  mkdirSync(stateDir, { recursive: true });
-  writeFileSync(join(stateDir, `${FAILURE_LEDGER_FILE}-hand-read`), String(START));
-  return { home: join(dir, "home"), stateDir, said: [] as string[] };
+  const directory = join(scratch, `host-${runCounter.next += 1}`);
+  const stateDirectory = join(directory, "state");
+  mkdirSync(stateDirectory, { recursive: true });
+  writeFileSync(join(stateDirectory, `${FAILURE_LEDGER_FILE}-hand-read`), String(START));
+  return { home: join(directory, "home"), stateDir: stateDirectory, said: [] as string[] };
 }
 
 type Host = ReturnType<typeof host>;
@@ -42,7 +52,7 @@ type Host = ReturnType<typeof host>;
  * @param now the time of the tick, in milliseconds
  */
 function tick(on: Host, now: number) {
-  recordTickFailures({ trunkRed: null, keyedTrunkReds: [], prs: [], stateDir: on.stateDir, now, ownerOf: () => ({ source: "label" }), homeRepo: "a11ign/a11ign", home: on.home, say: (line) => on.said.push(line) });
+  recordTickFailures({ trunkRed: null, keyedTrunkReds: [], prs: [], stateDir: on.stateDir, now, ownerOf: () => ({ source: "label" }), homeRepo: "a11ign/a11ign", home: on.home, say: (line) => { on.said.push(line); } });
 }
 
 /** An announcement line as the core writes it; `over` is what a case changes. */
@@ -94,7 +104,7 @@ describe("the tick audits the messaging ledger", () => {
     tick(on, START + HOUR);
     assert.deepEqual(misuseLines(on), []);
     assert.equal(existsSync(join(on.stateDir, FAILURE_LEDGER_FILE)), false, "no failure-ledger line, no failure-ledger file");
-    assert.deepEqual(readdirSync(on.stateDir).sort(), [`${FAILURE_LEDGER_FILE}-hand-read`, MESSAGING_AUDIT_CURSOR_FILE].sort());
+    assert.deepEqual(readdirSync(on.stateDir).toSorted(byCodeUnit), [`${FAILURE_LEDGER_FILE}-hand-read`, MESSAGING_AUDIT_CURSOR_FILE].toSorted(byCodeUnit));
     assert.equal(existsSync(defaultLedgerPath(on.home)), false, "and the ledger is not created by being audited");
   });
 
@@ -121,13 +131,13 @@ describe("the tick audits the messaging ledger", () => {
   });
 });
 
-function capturedStreams(run: () => void): { out: string[]; err: string[] } {
+function capturedStreams(run: RedirectedRun): CapturedStreams {
   const captured = { out: [] as string[], err: [] as string[] };
   runRedirected(run, captured);
   return captured;
 }
 
-function runRedirected(run: () => void, { out, err }: { out: string[]; err: string[] }): void {
+function runRedirected(run: RedirectedRun, { out, err }: CapturedStreams): void {
   const restores = [redirect("stdout", out), redirect("stderr", err)];
   try {
     run();
@@ -136,7 +146,7 @@ function runRedirected(run: () => void, { out, err }: { out: string[]; err: stri
   }
 }
 
-function redirect(name: "stdout" | "stderr", into: string[]): () => void {
+function redirect(name: "stdout" | "stderr", into: string[]): Restore {
   const stream: NodeJS.WriteStream = process[name];
   const real = stream.write;
   stream.write = ((chunk: unknown) => (into.push(String(chunk)), true)) as typeof stream.write;

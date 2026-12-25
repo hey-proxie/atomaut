@@ -116,7 +116,7 @@ export function fakeGithub({ labels = [NEEDS, "backlog"], failOnce = [] }: FakeG
 }
 
 /** @returns a ledger holding message 45 and its receipt, in its own file, with the clock at NOW */
-function ledgerWithMessage(): import("../ledger/record.ts").Ledger {
+function ledgerWithMessage(): import("../ledger/record.types.ts").Ledger {
   const ledger = createLedger({ path: join(scratch, `ledger-${ledgerCounter.count += 1}.jsonl`), now: () => NOW });
   ledger.append({ direction: "in", updateId: 11, verdict: "forward", reason: null, kind: "message", userId: 7, chatId: 7, chatType: "private", length: WORDS.length, sha256: sha256Of(WORDS) });
   ledger.append({ direction: "in", origin: "converse", updateId: 11, messageRef: REF, verdict: "queued", handoff: "handoff/liaison/x", ackRef: "46", error: null });
@@ -128,7 +128,7 @@ function ledgerWithMessage(): import("../ledger/record.ts").Ledger {
  * @param ledger the ledger the lines are read from
  * @param verb the direction to keep
  */
-const linesOf = (ledger: import("../ledger/record.ts").Ledger, verb: string) => ledger.read().filter((line) => line.direction === verb);
+const linesOf = (ledger: import("../ledger/record.types.ts").Ledger, verb: string) => ledger.read().filter((line) => line.direction === verb);
 
 describe("chairman:correct", () => {
   test("withdraw removes the label, comments with the reason and his words, and writes a `withdraw` ledger line with the reason", async () => {

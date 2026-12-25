@@ -49,12 +49,13 @@ import { createLedger, describeError } from "./ledger/ledger.ts";
 import { acquireLock, ListenerLockHeld } from "./listener-lock.ts";
 import { createOffsetStore } from "./offsets.ts";
 import { listenUntilReplaced, loadedRoot } from "./watch/release-watch.ts";
-import { type NoticeSend, sendNotice, startNoticeRetries } from "./listen/notice-retries.ts";
+import { sendNotice, startNoticeRetries } from "./listen/notice-retries.ts";
+import type { NoticeSend } from "./listen/notice-retries.types.ts";
 import { messagingListener } from "./providers/plugin.ts";
 import type { MessagingProvider } from "./providers/provider-contract.ts";
 import { SecretFileRefusal } from "./providers/secret.ts";
 import { speaking } from "./answers/spoken.ts";
-import { accountIsDeclared, defaultLedgerPath, readChairman, trackerRepo } from "./ledger/state.ts";
+import { isAccountDeclared, defaultLedgerPath, readChairman, trackerRepo } from "./ledger/state.ts";
 import type { Readers } from "./placeholders.ts";
 import { createWatchReaders, hostFiles } from "./watch/watch-list.ts";
 import { attemptAsync } from "../lib/attempt.ts";
@@ -185,7 +186,7 @@ async function listenerAnswers({ ledger, chairman, conversation }: { ledger: Ret
  * There it is {@link refusingGithub}, so a write that ever reached it is refused and never made as whoever `gh` last logged in as (#1967).
  */
 export function listenerGithub({ root, env }: Pick<ListenerDeps, "root" | "env">): GithubWriter {
-  return root === TICKET_ONLY_CHECKOUT && !accountIsDeclared(env) ? refusingGithub() : createGithubWriter();
+  return root === TICKET_ONLY_CHECKOUT && !isAccountDeclared(env) ? refusingGithub() : createGithubWriter();
 }
 
 /** A GitHub writer that refuses every call, naming why: no account is declared. */
@@ -398,7 +399,7 @@ async function listenWhenConfigured(deps: Parameters<typeof main>[0], resolved: 
   const { env, github } = resolved;
   const config = configOrExit(resolved);
   if (typeof config === "number") return config;
-  if (github === undefined && !accountIsDeclared(env) && resolved.root !== TICKET_ONLY_CHECKOUT) {
+  if (github === undefined && !isAccountDeclared(env) && resolved.root !== TICKET_ONLY_CHECKOUT) {
     return exitRefusing(`messaging:listen: ${NO_ACCOUNT}`, resolved);
   }
   await listen(deps, config);

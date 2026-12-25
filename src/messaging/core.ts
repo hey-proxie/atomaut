@@ -1,11 +1,12 @@
-import { HALF, announcementAsks, excerptOf, refusalEventOf } from "./ledger/audit.ts";
+import { HALF, isAnnouncementAsking, excerptOf, refusalEventOf } from "./ledger/audit.ts";
 import { askFields, createAsks, firstLineOf, refusalFor } from "./asks/asks.ts";
 import type { FailureEvent } from "../failures/failure-ledger.ts";
 import { normalizeEvent, stateFingerprint } from "./watch/event.ts";
 import type { MessagingEvent } from "./watch/event.ts";
 import { RELEASE_GIVE_UP, giveUp, planAbandonment, type GiveUp, type GiveUpPlan } from "./give-up.ts";
 import { STATUS, deliveredTimestamps, deliveryLine, describeError, foldLedger, applyLine } from "./ledger/ledger.ts";
-import type { KeyRecord, createLedger } from "./ledger/ledger.ts";
+import type { createLedger } from "./ledger/ledger.ts";
+import type { KeyRecord } from "./ledger/ledger.types.ts";
 import { AUDIENCE, AUDIENCES } from "./providers/provider-contract.ts";
 import { createRateLimiter, DEFAULT_RATE } from "./rate-limit.ts";
 import { inFormFor, spokenForm } from "./answers/spoken.ts";
@@ -18,7 +19,7 @@ const DIGEST_KEY_PREFIX = "digest:";
 
 /**
  * THE AUDIENCE GUARD (a11ign#5112, agent-org#1222): with the flag ON, `deliver()` refuses an announcement whose text asks the chairman something, before any send.
- * `announcementAsks` (`audit.ts`) is the one predicate, so the guard and the detector cannot disagree about what an ask is. OFF, nothing is refused and the
+ * `isAnnouncementAsking` (`audit.ts`) is the one predicate, so the guard and the detector cannot disagree about what an ask is. OFF, nothing is refused and the
  * detector alone records, as it always did. A machinery flag (`machinery-flag.ts`), read by the caller, which passes the answer in: this module reads no state file.
  */
 export const REFUSE_ASKING_ANNOUNCEMENTS_FLAG = "messaging.refuseAskingAnnouncements";
@@ -295,7 +296,7 @@ async function deliver(ctx: Effects, event: MessagingEvent, plan: Extract<Plan, 
   const { audience } = plan;
   const { config, provider, refusesAskingAnnouncements } = ctx;
   if (audience === undefined || !AUDIENCES.includes(audience)) return refuseUndeclared(ctx, event);
-  if (refusesAskingAnnouncements && audience === AUDIENCE.announcement && announcementAsks(event.key, event.text)) return refuseAsking(ctx, event);
+  if (refusesAskingAnnouncements && audience === AUDIENCE.announcement && isAnnouncementAsking(event.key, event.text)) return refuseAsking(ctx, event);
   const policy = config.kinds[event.kind]; const asked = audience === AUDIENCE.ask;
   const refusal = asked ? refusalFor({ key: event.key, rowLess: policy.rowLess }) : null;
   if (refusal !== null) return refuse(ctx, event, refusal);

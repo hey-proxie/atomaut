@@ -6,6 +6,7 @@ import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../../project/project-vocab
 import { DEFAULT_CONFIG } from "../core.ts";
 import { ASKS_LIST_KIND, readLedgerLines, redact, STATUS } from "./ledger.ts";
 import { AUDIENCE, AUDIENCES } from "../providers/provider-contract.ts";
+import type { AudienceDeclaration, AuditedLines, AuditInput, AuditIo, AuditPaths, AuditResult, AudienceOf, DatedMisuse, Line, LineReporter, MisuseEntry, Misuse, Pass, UnseenLines } from "./audit.types.ts";
 
 /** A text is an ask in an announcement's clothes when it carries any of these (case-insensitive): the project's own labels, read from its vocabulary and not spelled here. */
 export const REQUEST_MARKERS: readonly string[] = Object.freeze([NEEDS_CHAIRMAN_LABEL, ANSWER_PREFIX]);
@@ -15,10 +16,6 @@ export const EXCERPT_LENGTH = 80;
 
 export const HALF = Object.freeze({ question: "announcement-question", row: "ask-row", record: "ask-record" });
 
-type Line = Record<string, any>;
-export type Misuse = { half: string; messageRef: string; excerpt: string };
-export type AudienceOf = (key: string) => string | undefined;
-export type AuditResult = { checked: number; flagged: number; appended: number; refused: string | null; line: string };
 
 /** The digest and the open-asks list are not asks, so their lines are never checked. */
 const KINDS_WITHOUT_AUDIENCE_SUBJECT = new Set(["digest", ASKS_LIST_KIND]);
@@ -29,7 +26,7 @@ const printToStdout = (line: string) => process.stdout.write(`${line}\n`);
  * Returns the audience a kind declares: what a line written before `audience` existed is classified by (the key's prefix is its kind).
  * @param key the line's key, whose part before the first colon names its kind
  */
-export const declaredAudience: AudienceOf = (key) => (DEFAULT_CONFIG.kinds as Record<string, { audience: string }>)[key.split(":")[0]]?.audience;
+export const declaredAudience: AudienceOf = (key) => (DEFAULT_CONFIG.kinds as Record<string, AudienceDeclaration>)[key.split(":", 1)[0]]?.audience;
 
 /**
  * THE one predicate for an announcement's text, read by the guard (`deliver` in `core.ts`) and the detector (`misuseOf`) alike, so they cannot disagree.
@@ -38,20 +35,20 @@ export const declaredAudience: AudienceOf = (key) => (DEFAULT_CONFIG.kinds as Re
  * @param key the announcement's key, whose part before the first colon names its kind
  * @param text the announcement's text
  */
-export const announcementAsks = (key: string, text: string): boolean => String(key).split(":")[0] !== "release" && asksSomething(text);
+export const isAnnouncementAsking = (key: string, text: string): boolean => key.split(":", 1)[0] !== "release" && isAskingSomething(text);
 
 /**
  * Whether the text asks the chairman something: a line ending `?`, a request marker, or the word "reply".
  * @param text the announcement's text to read
  * @param markers the request markers to look for, by default the project's own
  */
-export function asksSomething(text: string, markers: readonly string[] = REQUEST_MARKERS): boolean {
+export function isAskingSomething(text: string, markers: readonly string[] = REQUEST_MARKERS): boolean {
   const lowered = text.toLowerCase();
   const endsInQuestion = text.split(/\r?\n/).some((line) => line.trimEnd().endsWith("?"));
   return endsInQuestion || markers.some((marker) => lowered.includes(marker)) || REPLY_REQUEST.test(text);
 }
 
-const nonEmpty = (value: unknown): boolean => typeof value === "string" && value.trim() !== "";
+const isNonEmpty = (value: unknown): boolean => typeof value === "string" && value.trim() !== "";
 
 /**
  * The entry for an announcement that `deliver()` REFUSED (agent-org#1222): nothing was sent, so the ref names the key that was held, not a provider message.
@@ -68,8 +65,8 @@ export function refusalEventOf(key: string, text: string): FailureEvent {
  * @param entry.misuse the misuse the entry records
  * @param entry.at the time the misuse was seen, or undefined when it is unknown
  */
-export function eventOf({ misuse, at }: { misuse: Misuse; at: number | undefined }): FailureEvent {
-  const ref = `${misuse.messageRef} ${misuse.half} ${JSON.stringify(misuse.excerpt)}`.replace(/[\t\r\n]/g, " ");
+export function eventOf({ misuse, at }: MisuseEntry): FailureEvent {
+  const ref = `${misuse.messageRef} ${misuse.half} ${JSON.stringify(misuse.excerpt)}`.replaceAll(/[\t\r\n]/g, " ");
   return { classKey: MESSAGING_AUDIENCE_MISUSE_KIND, ref, ...(at === undefined ? {} : { at }) };
 }
 
@@ -77,14 +74,12 @@ export function eventOf({ misuse, at }: { misuse: Misuse; at: number | undefined
  * One whitespace-collapsed, redacted, cut excerpt: the entry is one tab-free line, and a secret is never shown half.
  * @param text the text to quote, empty when there is none
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a default parameter would quote a null as "null", and this keeps a null (as well as an undefined) an empty excerpt
 export function excerptOf(text: unknown): string {
-  return redact(String(text ?? "")).replace(/\s+/g, " ").trim().slice(0, EXCERPT_LENGTH);
+  return redact(String(text ?? "")).replaceAll(/\s+/g, " ").trim().slice(0, EXCERPT_LENGTH);
 }
 
 const countLine = (checked: number, flagged: number) => `messaging audit: ${checked} checked, ${flagged} flagged`;
-
-export type AuditPaths = { ledgerPath: string; failureLogPath: string; cursorPath: string };
-export type AuditIo = { now: number; audienceOf?: AudienceOf; report?: (line: string) => void; print?: (line: string) => void };
 
 /**
  * ONE AUDIT PASS over the ledger lines the cursor has not seen. Never throws: an unreadable ledger or cursor is REPORTED and the cursor stays, so the next tick reads again.
@@ -110,16 +105,16 @@ export function auditMessaging({ ledgerPath, failureLogPath, cursorPath, now, au
   return auditUnseen({ lines, cursor }, { failureLogPath, cursorPath, now, audienceOf, report, print });
 }
 
-function readAuditInput(ledgerPath: string, cursorPath: string): { lines: Line[]; cursor: number | null } | { unreadable: string } {
+function readAuditInput(ledgerPath: string, cursorPath: string): AuditInput {
   try {
     return { lines: readLedgerLines(ledgerPath), cursor: readCursor(cursorPath) };
-  } catch (cause) {
-    return { unreadable: reasonOf(cause) };
+  } catch (error) {
+    return { unreadable: reasonOf(error) };
   }
 }
 
 function reasonOf(cause: unknown): string {
-  return String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160);
+  return String((cause as Error)?.message ?? cause).split("\n", 1)[0].slice(0, 160);
 }
 
 function idleResult(refused: string | null): AuditResult {
@@ -132,12 +127,10 @@ function idleResult(refused: string | null): AuditResult {
  * @param cursorPath the file the cursor is written to
  * @param report where the baseline is reported
  */
-function baselineAt(count: number, cursorPath: string, report: (line: string) => void): AuditResult {
+function baselineAt(count: number, cursorPath: string, report: LineReporter): AuditResult {
   report(`messaging audit: first run, baseline at ${count} earlier lines (not audited: asks before #4745 carry no record)`);
   return idleResult(writeCursor(cursorPath, count, report));
 }
-
-type Pass = Omit<AuditPaths, "ledgerPath"> & Required<AuditIo>;
 
 /**
  * The cursor moves only once the entries are written, and `recordFailures` skips a (class, ref) already logged, so a refused append retries.
@@ -152,7 +145,7 @@ type Pass = Omit<AuditPaths, "ledgerPath"> & Required<AuditIo>;
  * @param pass.report where a problem is reported
  * @param pass.print where the count line is printed
  */
-function auditUnseen({ lines, cursor }: { lines: Line[]; cursor: number }, { failureLogPath, cursorPath, now, audienceOf, report, print }: Pass): AuditResult {
+function auditUnseen({ lines, cursor }: UnseenLines, { failureLogPath, cursorPath, now, audienceOf, report, print }: Pass): AuditResult {
   if (cursor > lines.length) report(`messaging audit: the ledger holds ${lines.length} lines and the cursor was at ${cursor}; reading it from the start`);
   const { checked, misuses } = auditLines(lines.slice(cursor > lines.length ? 0 : cursor), audienceOf);
   const recorded = recordFailures({ logPath: failureLogPath, events: misuses.map(eventOf), now, report });
@@ -168,12 +161,12 @@ function auditUnseen({ lines, cursor }: { lines: Line[]; cursor: number }, { fai
  * @param report where a cursor that cannot be written is reported
  * @returns the reason the cursor could not be written, or null: the pass reports it and the next one reads from the old cursor, so nothing is skipped
  */
-function writeCursor(path: string, count: number, report: (line: string) => void): string | null {
+function writeCursor(path: string, count: number, report: LineReporter): string | null {
   try {
     storeCount(path, count);
     return null;
-  } catch (cause) {
-    return reportCursorNotWritten(reasonOf(cause), report);
+  } catch (error) {
+    return reportCursorNotWritten(reasonOf(error), report);
   }
 }
 
@@ -182,7 +175,7 @@ function storeCount(path: string, count: number): void {
   writeFileSync(path, `${count}\n`);
 }
 
-function reportCursorNotWritten(reason: string, report: (line: string) => void): string {
+function reportCursorNotWritten(reason: string, report: LineReporter): string {
   report(`messaging audit: cursor NOT WRITTEN: ${reason}`);
   return reason;
 }
@@ -202,9 +195,9 @@ export function readCursor(path: string): number | null {
 function readCursorText(path: string): string | null {
   try {
     return readFileSync(path, "utf8").trim();
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException)?.code === "ENOENT") return null;
-    throw cause;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return null;
+    throw error;
   }
 }
 
@@ -213,12 +206,10 @@ function readCursorText(path: string): string | null {
  * @param lines the ledger lines to audit
  * @param audienceOf the audience each key declares, by default the project's own
  */
-export function auditLines(lines: Line[], audienceOf: AudienceOf = declaredAudience): { checked: number; misuses: DatedMisuse[] } {
+export function auditLines(lines: Line[], audienceOf: AudienceOf = declaredAudience): AuditedLines {
   const audited = lines.filter((line) => audienceChecked(line, audienceOf) !== undefined);
   return { checked: audited.length, misuses: audited.flatMap((line) => datedMisusesOf(line, audienceOf)) };
 }
-
-type DatedMisuse = { misuse: Misuse; at: number | undefined };
 
 function datedMisusesOf(line: Line, audienceOf: AudienceOf): DatedMisuse[] {
   const at = Date.parse(line.ts);
@@ -254,12 +245,12 @@ function isDelivered(line: Line): boolean {
 export function misuseOf(line: Line, audienceOf: AudienceOf = declaredAudience): Misuse[] {
   const audience = audienceChecked(line, audienceOf);
   const failed: string[] = [];
-  if (audience === AUDIENCE.announcement && announcementAsks(String(line.key), String(line.text ?? ""))) failed.push(HALF.question);
-  if (audience === AUDIENCE.ask && !nonEmpty(line.row) && !nonEmpty(line.rowLess)) failed.push(HALF.row);
-  if (audience === AUDIENCE.ask && !nonEmpty(line.askId)) failed.push(HALF.record);
+  if (audience === AUDIENCE.announcement && isAnnouncementAsking(String(line.key), String(line.text ?? ""))) failed.push(HALF.question);
+  if (audience === AUDIENCE.ask && !isNonEmpty(line.row) && !isNonEmpty(line.rowLess)) failed.push(HALF.row);
+  if (audience === AUDIENCE.ask && !isNonEmpty(line.askId)) failed.push(HALF.record);
   return failed.map((half) => ({ half, messageRef: refOf(line), excerpt: excerptOf(line.text) }));
 }
 
 function refOf(line: Line): string {
-  return nonEmpty(line.providerMessageId) ? line.providerMessageId : `${line.key}@${line.ts}`;
+  return isNonEmpty(line.providerMessageId) ? line.providerMessageId : `${line.key}@${line.ts}`;
 }

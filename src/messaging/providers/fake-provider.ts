@@ -1,28 +1,17 @@
-import { AUDIENCE, AUDIENCES, type InboundEvent, type Intent, type ListenOptions, type MessagingCapabilities } from "./provider-contract.ts";
+import { AUDIENCE, AUDIENCES, type InboundEvent, type Intent, type ListenOptions } from "./provider-contract.ts";
 import { writtenFormProblems } from "../answers/spoken.ts";
+import type { SelfProvider, ChannelDeclared, Cut, DeclaredCapabilities, EditChange, Fields, FakeBooks, FakeOptions, FakeProfile, FakeWiring, InterruptTarget, LimitDeclared, OutgoingMessage, PinTarget, PollRequest, Pollable, Position, RefusalContext, Speech, Listener, Inbox } from "./fake-provider.types.ts";
 
 const DEFAULT_MAX_TEXT = 4096;
 
 /** `destinations: 1` is the fake's default: one chat for both audiences, as a deployment with no announcements channel has. */
 export const FULL_CAPABILITIES = Object.freeze({ silent: true, buttons: true, replies: true, conversation: true, maxText: DEFAULT_MAX_TEXT, destinations: 1, edit: true, pin: true });
 
-type Record_ = Record<string, any>;
-type Declared = MessagingCapabilities & { maxText: number; destinations: number };
-type Outgoing = { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string };
-type Books = {
-  intents: Intent[]; events: InboundEvent[]; sent: Record_[]; inbox: Record_[]; failures: unknown[];
-  edits: { messageRef: string; from: string; to: string }[]; pinned: string[]; deleted: Record_[];
-};
-type Wiring = { declared: Declared; speech: ReturnType<typeof createSpeech>; sendMs: number; books: Books };
-type Profile<D extends Declared> = { id: string; declared: D; identity: FakeOptions["identity"]; interruptible: boolean; speech: ReturnType<typeof createSpeech> };
-
 /**
  * What the contract's 1.2 adds is opt-in, so `createFakeProvider()` is the fake every core test already sends through: `capabilities.spoken` makes `send`
  * refuse a written text, `interruptible` adds `interrupt`, and `identity` is declared when given. `sendMs` is how long a send of `maxText` characters
  * takes; a shorter one takes its share of that, as speech does.
  */
-export type FakeOptions = { id?: string; capabilities?: MessagingCapabilities; interruptible?: boolean; sendMs?: number; identity?: Readonly<{ from: string }> };
-
 /**
  * The fake records what it was given in `sent`, so a test asserts what the chairman would have received rather than what the core believes it did.
  * It can fail on demand (`failNext`) because the core's handling of a provider that throws, with a token in the message, is the behaviour most worth testing and the one a real provider makes hard to provoke.
@@ -37,28 +26,29 @@ export function createFakeProvider({ id = "fake", capabilities = {}, interruptib
   const declared = { ...FULL_CAPABILITIES, ...capabilities };
   const speech = createSpeech(sendMs / declared.maxText);
   const books = emptyBooks();
-  return {
+  const provider = {
     ...profileOf({ id, declared, identity, interruptible, speech }),
     ...controlsOf(books),
-    ...channelOf({ declared, speech, sendMs, books }),
+    ...channelOf({ declared, speech, sendMs, books }, (): Pollable => provider),
   };
+  return provider;
 }
 
-function emptyBooks(): Books {
+function emptyBooks(): FakeBooks {
   return { intents: [], events: [], sent: [], inbox: [], failures: [], edits: [], pinned: [], deleted: [] };
 }
 
-function profileOf<D extends Declared>({ id, declared, identity, interruptible, speech }: Profile<D>) {
+function profileOf<D extends DeclaredCapabilities>({ id, declared, identity, interruptible, speech }: FakeProfile<D>) {
   return {
     id,
     capabilities: declared,
     ...(identity === undefined ? {} : { identity }),
     interrupts: 0,
-    ...(interruptible ? { async interrupt(this: { interrupts: number }) { this.interrupts += 1; speech.cutAll(); } } : {}),
+    ...(interruptible ? { async interrupt(this: InterruptTarget) { this.interrupts += 1; speech.cutAll(); } } : {}),
   };
 }
 
-function controlsOf({ intents, events, sent, edits, pinned, deleted, failures, inbox }: Books) {
+function controlsOf({ intents, events, sent, edits, pinned, deleted, failures, inbox }: FakeBooks) {
   return {
     receiveIntent(kind: Intent["kind"]) { intents.push({ kind }); },
     receiveEvent(event: InboundEvent) { events.push(event); },
@@ -67,24 +57,24 @@ function controlsOf({ intents, events, sent, edits, pinned, deleted, failures, i
     pinned,
     deleted,
     failNext(error: unknown) { failures.push(error); },
-    receive(update: Record_) { inbox.push(update); },
+    receive(update: Fields) { inbox.push(update); },
   };
 }
 
-function channelOf(wiring: Wiring) {
+function channelOf(wiring: FakeWiring, self: SelfProvider) {
   const { inbox, deleted, intents, events } = wiring.books;
   return {
-    send(message: Outgoing) { return sendOver(wiring, message); },
-    edit(change: { messageRef: string; text: string; audience?: string }) { return editOver(wiring, change); },
-    pin(target: { messageRef: string; audience?: string }) { return pinOver(wiring.books, target); },
+    send(message: OutgoingMessage) { return sendOver(wiring, message); },
+    edit(change: EditChange) { return editOver(wiring, change); },
+    pin(target: PinTarget) { return pinOver(wiring.books, target); },
     poll(cursor: number | undefined, signal?: AbortSignal) { return pollOver(inbox, { cursor, signal }); },
     listen(options: ListenOptions): Promise<void> {
-      return listenOver({ provider: this, deleted, intents, events }, options);
+      return listenOver({ provider: self(), deleted, intents, events }, options);
     },
   };
 }
 
-async function sendOver({ declared, speech, sendMs, books: { failures, sent } }: Wiring, message: Outgoing) {
+async function sendOver({ declared, speech, sendMs, books: { failures, sent } }: FakeWiring, message: OutgoingMessage) {
   refuseSend(message, { failures, declared });
   const audience = message.audience ?? AUDIENCE.ask;
   const silent = declared.silent && message.silent === true;
@@ -95,7 +85,7 @@ async function sendOver({ declared, speech, sendMs, books: { failures, sent } }:
   return { messageRef, silent, audience, ...(interrupted ? { interrupted } : {}) };
 }
 
-function refuseSend(message: Outgoing, { failures, declared }: { failures: unknown[]; declared: Declared }): void {
+function refuseSend(message: OutgoingMessage, { failures, declared }: RefusalContext): void {
   throwQueuedFailure(failures);
   if (typeof message?.text !== "string" || message.text === "") throw new RangeError("fake provider: text is empty");
   channelRulesOk(message, declared);
@@ -106,34 +96,36 @@ function throwQueuedFailure(failures: unknown[]): void {
   if (failures.length > 0) throw failures.shift();
 }
 
-async function editOver({ declared, books }: Wiring, { messageRef, text }: { messageRef: string; text: string }) {
+async function editOver({ declared, books }: FakeWiring, { messageRef, text }: EditChange) {
   throwQueuedFailure(books.failures);
-  const record = sentRecord(books.sent, messageRef);
   if (typeof text !== "string" || text === "") throw new RangeError("fake provider: text is empty");
   if (text.length > declared.maxText) throw new RangeError(`fake provider: ${text.length} characters exceeds maxText ${declared.maxText}`);
+  const record = sentRecord(books.sent, messageRef);
   if (record.text === text) return { messageRef, unchanged: true };
   books.edits.push({ messageRef, from: record.text, to: text });
   record.text = text;
   return { messageRef, unchanged: false };
 }
 
-async function pinOver({ failures, sent, pinned }: Books, { messageRef }: { messageRef: string }) {
+async function pinOver({ failures, sent, pinned }: FakeBooks, { messageRef }: PinTarget) {
   throwQueuedFailure(failures);
   sentRecord(sent, messageRef);
   if (!pinned.includes(messageRef)) pinned.push(messageRef);
   return { messageRef };
 }
 
-function sentRecord(sent: Record_[], messageRef: string): Record_ {
+function sentRecord(sent: Fields[], messageRef: string): Fields {
   const record = sent.find((entry) => entry.messageRef === messageRef);
   if (record === undefined) throw new RangeError(`fake provider: no message ${JSON.stringify(messageRef)} was sent`);
   return record;
 }
 
-async function pollOver(inbox: Record_[], { cursor, signal }: { cursor: number | undefined; signal: AbortSignal | undefined }) {
+async function pollOver(inbox: Fields[], { cursor, signal }: PollRequest) {
   const after = typeof cursor === "number" ? cursor : 0;
   const updates = signal?.aborted ? [] : inbox.filter((update) => idOf(update) > after);
-  return { updates, cursor: updates.reduce((highest, update) => Math.max(highest, idOf(update)), after) };
+  let highest = after;
+  for (const update of updates) highest = Math.max(highest, idOf(update));
+  return { updates, cursor: highest };
 }
 
 /**
@@ -148,12 +140,12 @@ async function pollOver(inbox: Record_[], { cursor, signal }: { cursor: number |
  * @param message.audience the place it is bound for
  * @param declared the provider's declared capabilities
  */
-function channelRulesOk(message: { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string }, declared: MessagingCapabilities & { destinations: number }): void {
+function channelRulesOk(message: OutgoingMessage, declared: ChannelDeclared): void {
   const audience = message.audience ?? AUDIENCE.ask;
   if (!AUDIENCES.includes(audience)) throw new RangeError(`fake provider: audience ${JSON.stringify(audience)} is not one of ${AUDIENCES.join(", ")}`);
-  const toChannel = audience === AUDIENCE.announcement && declared.destinations >= AUDIENCES.length;
   if (audience === AUDIENCE.announcement && (message.actions?.length ?? 0) > 0) throw new RangeError("fake provider: an announcement is one-way and carries no actions");
-  if (toChannel && message.replyTo !== undefined) throw new RangeError("fake provider: an announcement in the channel is one-way and carries no replyTo");
+  const isToChannel = audience === AUDIENCE.announcement && declared.destinations >= AUDIENCES.length;
+  if (isToChannel && message.replyTo !== undefined) throw new RangeError("fake provider: an announcement in the channel is one-way and carries no replyTo");
 }
 
 /**
@@ -168,7 +160,7 @@ function channelRulesOk(message: { text: string; silent?: boolean; actions?: unk
  * @param message.audience the place it is bound for
  * @param declared the provider's declared capabilities
  */
-function spokenLimitsOk(message: { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string }, declared: MessagingCapabilities & { maxText: number }): void {
+function spokenLimitsOk(message: OutgoingMessage, declared: LimitDeclared): void {
   if (message.text.length > declared.maxText) {
     throw new RangeError(`fake provider: ${message.text.length} characters exceeds maxText ${declared.maxText}`);
   }
@@ -177,10 +169,10 @@ function spokenLimitsOk(message: { text: string; silent?: boolean; actions?: unk
 }
 
 /** The sends in flight: each lasts `msPerCharacter` times its length, and `cutAll` ends them at once. */
-function createSpeech(msPerCharacter: number) {
-  const inFlight = new Set<() => void>();
+function createSpeech(msPerCharacter: number): Speech {
+  const inFlight = new Set<Cut>();
   return {
-    say: (characters: number) => saying(inFlight, msPerCharacter * characters),
+    say: (characters: number) => isInterrupted(inFlight, msPerCharacter * characters),
     cutAll() {
       for (const cut of inFlight) cut();
       inFlight.clear();
@@ -189,7 +181,7 @@ function createSpeech(msPerCharacter: number) {
 }
 
 /** Resolves to false after `ms`, or to true as soon as the function it adds to `inFlight` is called. */
-function saying(inFlight: Set<() => void>, ms: number): Promise<boolean> {
+function isInterrupted(inFlight: Set<Cut>, ms: number): Promise<boolean> {
   return new Promise((resolve) => {
     const cut = () => { clearTimeout(timer); resolve(true); };
     const finish = () => { inFlight.delete(cut); resolve(false); };
@@ -197,11 +189,6 @@ function saying(inFlight: Set<() => void>, ms: number): Promise<boolean> {
     inFlight.add(cut);
   });
 }
-
-type Pollable = { poll: (cursor: number | undefined, signal?: AbortSignal) => Promise<{ updates: Record_[]; cursor: number | undefined }>; send: (message: { text: string }) => Promise<unknown> };
-type Inbox = { provider: Pollable; deleted: Record_[]; intents: Intent[]; events: InboundEvent[] };
-type Listener = Required<Pick<ListenOptions, "inbound" | "offsets" | "onForward" | "onIntent">> & Pick<ListenOptions, "signal"> & Inbox;
-type Position = { cursor: number | undefined };
 
 /**
  * Polls `provider`, hands each update to the core, and does what the core says (delete the message that held a credential, send the reply, forward what is accepted). It returns when the signal aborts
@@ -236,12 +223,11 @@ async function actOn({ provider, deleted, onForward }: Listener, action: any): P
   if (action.action === "reply") {
     if (action.deleteMessage !== null) deleted.push(action.deleteMessage);
     await provider.send({ text: action.text });
-  }
-  if (action.action === "forward") await onForward(action.accepted);
+  } else if (action.action === "forward") await onForward(action.accepted);
 }
 
 /**
  * An update's id: `updateId` as a test writes it, or `update_id` as the wire's updates carry it, which is what the core's inbound reads.
  * @param update the update, as a test or the wire writes it
  */
-const idOf = (update: Record_): number => update.updateId ?? update.update_id;
+const idOf = (update: Fields): number => update.updateId ?? update.update_id;
