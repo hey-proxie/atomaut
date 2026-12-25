@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { runArmPr, EXIT } from "../pulls/arm-pr.ts";
 import { crossRepositoryRedMarker } from "../pulls/cross-repo-red.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { BODY, DECLARED_BODY, FILES, LAB, labWorld } from "./fixtures/cross-repo-red-world.ts";
+import { BODY, DECLARED_BODY, FILES, LAB, labWorld } from "./fixtures/cross-repository-red-world.ts";
 import type { DriveOptions, PullSeat } from "./cross-repo-red-disarms.types.ts";
 
 afterEach(() => forgetActivation());

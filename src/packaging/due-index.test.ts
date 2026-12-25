@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dueRepos, readDueIndex, writeDueIndex } from "../readings/due-index.ts";
-import type { DueEntry, DueIndex } from "../readings/due-index.types.ts";
+import type { CorruptDueIndexRead, DueEntry, DueIndex } from "../readings/due-index.types.ts";
 
 const AFTER = 1_000_000;
 const NOW = 2_000_000;
@@ -18,11 +18,11 @@ const entry = (dueAtMs: number, number = 1, kind: DueEntry["kind"] = "not-before
 const due = (index: DueIndex, ...rest: [afterMs?: number | null]) => dueRepos({ index, afterMs: rest.length === 0 ? AFTER : rest[0], nowMs: NOW });
 const made: string[] = [];
 const file = () => {
-  const dir = mkdtempSync(join(tmpdir(), "due-index-"));
-  made.push(dir);
-  return join(dir, "due.json");
+  const directory = mkdtempSync(join(tmpdir(), "due-index-"));
+  made.push(directory);
+  return join(directory, "due.json");
 };
-after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
+after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
 
 test("an instant between the previous tick and now makes its repository due", () => {
   assert.deepEqual(due({ "a/b": [entry(1_500_000)] }), ["a/b"]);
@@ -85,7 +85,7 @@ test("round trip, a missing file, and a corrupt one that is null and says why", 
   const half = readDueIndex(path);
   assert.equal(half.index, null);
   assert.equal(half.status, "corrupt");
-  assert.match((half as { reason: string }).reason, /not JSON/);
+  assert.match((half as CorruptDueIndexRead).reason, /not JSON/);
   writeFileSync(path, JSON.stringify({ version: 1, repos: { "a/b": [{ number: 1, dueAtMs: "soon", kind: "not-before" }] } }));
   assert.equal(readDueIndex(path).index, null, "a well-formed file with a bad entry is corrupt, not partly trusted");
   writeDueIndex({ path, repo: "a/b", entries });

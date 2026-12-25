@@ -33,7 +33,8 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { trunkRunsKey } from "../plugins/fakes/code-host-queue.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
-import { BODY, DECLARED_BODY, FILES, LAB, LAB81_LEG_LOG, LAB81_LEG_LOG_LINES, LEG, PRIMARY, PR_HEAD, STEP, TRUNK_RUN, failLine, labWorld, logOf, type LabOptions } from "./fixtures/cross-repo-red-world.ts";
+import { BODY, DECLARED_BODY, FILES, LAB, LAB81_LEG_LOG, LAB81_LEG_LOG_LINES, LEG, PRIMARY, PR_HEAD, STEP, TRUNK_RUN, failLine, labWorld, logOf } from "./fixtures/cross-repository-red-world.ts";
+import type { LabOptions } from "./fixtures/cross-repository-red-world.types.ts";
 import type { LegNameVerdict, SweepOptions, VerdictKind } from "./cross-repository-red-refusal.types.ts";
 
 afterEach(() => forgetActivation());

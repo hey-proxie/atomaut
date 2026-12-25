@@ -9,7 +9,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { localImports } from "../../lib/local-import-closure.ts";
-import { importHistory, type HistoryCommit } from "../fixtures/git-history.ts";
+import { importHistory } from "../fixtures/git-history.ts";
+import type { HistoryCommit } from "../fixtures/git-history.types.ts";
 
 export const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 export const LIB = join(ROOT, "src", "lib");

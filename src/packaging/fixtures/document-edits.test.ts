@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { withEntriesAt, withFieldAt, withoutFieldAt } from "./document-edits.ts";
+import type { KeyedEntry } from "./document-edits.types.ts";
 
 const DOCUMENT = { schema: 1, code: [{ key: "", repo: "acme/widgets" }], tracker: [{ board: { owner: "acme", number: 1 } }] };
 
@@ -19,6 +20,6 @@ test("withoutFieldAt removes only the field the path names, in a copy", () => {
 
 test("withEntriesAt appends to the list the path names, in a copy", () => {
   const edited = withEntriesAt(DOCUMENT, "code", { key: "x", repo: "acme/x" }, { key: "y", repo: "acme/y" });
-  assert.deepEqual(edited.code.map((entry: { key: string }) => entry.key), ["", "x", "y"]);
+  assert.deepEqual(edited.code.map((entry: KeyedEntry) => entry.key), ["", "x", "y"]);
   assert.equal(DOCUMENT.code.length, 1, "the document itself is unchanged");
 });

@@ -4,6 +4,8 @@
  * `vocabulary.labels.backlog`.
  */
 
+import type { CopiedParent } from "./document-edits.types.ts";
+
 /** A deep copy of `document` with the field at `path` set to `value`. */
 export function withFieldAt(document: unknown, path: string, value: unknown): any {
   const { copy, parent, last } = copyToParent(document, path);
@@ -25,9 +27,11 @@ export function withEntriesAt(document: unknown, path: string, ...entries: unkno
   return copy;
 }
 
-function copyToParent(document: unknown, path: string): { copy: any; parent: any; last: string } {
-  const keys = path.replace(/\[(\d+)\]/g, ".$1").split(".");
+function copyToParent(document: unknown, path: string): CopiedParent {
+  const keys = path.replaceAll(/\[(\d+)\]/g, ".$1").split(".");
   const last = keys.pop() as string;
   const copy = structuredClone(document);
-  return { copy, parent: keys.reduce((node: any, key) => node[key], copy), last };
+  let parent: any = copy;
+  for (const key of keys) parent = parent[key];
+  return { copy, parent, last };
 }
