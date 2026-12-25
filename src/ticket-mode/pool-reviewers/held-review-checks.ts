@@ -8,6 +8,7 @@
  */
 import { newestPerName, normaliseConclusion, workflowRunIdOf } from "../../ci/newest-check-run.ts";
 import { HOLD_OWN_JOBS, isBrokenRed } from "../../pulls/red-pr.ts";
+import { groupBy } from "../../lib/group-by.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.ts";
 
 /** The job that runs `merge-guard --ci-gate`, and so holds the refusal. */
@@ -100,7 +101,7 @@ function newestUnskipped(checks: readonly Check[]): Check[] {
 export function rerunCandidatesOf(state: ReviewState): RerunCandidate[] {
   const checks = checksOf(state);
   const isGateCancelled = newestUnskipped(checks).some((check) => check.name === GATE_JOB && check.conclusion === "cancelled");
-  const runs = Map.groupBy(checks.filter((check) => check.name === REFUSAL_JOB), (check) => workflowRunIdOf(check));
+  const runs = groupBy(checks.filter((check) => check.name === REFUSAL_JOB), (check) => workflowRunIdOf(check));
   const oldestFirst = [...runs].sort(([first], [second]) => (first ?? 0) - (second ?? 0));
   return oldestFirst.flatMap(([run, attempts]) => newestUnskipped(attempts).flatMap((check) => candidateOf(check, { run, isGateCancelled })));
 }
