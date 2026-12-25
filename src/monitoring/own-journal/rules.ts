@@ -20,7 +20,7 @@ export const SHAPE_RULES = {
   accessLine: /^\S+ - - \[/,
   serverError: /(" |\] code )5\d\d\b/,
   browserSandbox: /apparmor="DENIED" .*profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"/,
-  keptReport: /^refused \d+ (path\(s\), each with its reason|HELD worktree)/,
+  keptReport: /^refused \d+ (path\(s\), each with its reason|(HELD |DIRTY )?worktree\(s\))/,
   pruneUnit: /-(tmp|worktree)-prune\.service$/,
   keptPath: /^  (\/|\.\.\.and \d)/,
   testUnit: /-frozen-pages-test-\d+/,

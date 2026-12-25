@@ -134,6 +134,8 @@ export const NOT_ERRORS: readonly [string, string][] = [
   [TMP_PRUNE, "refused 12 path(s), each with its reason -- nothing here was removed:"],
   [TMP_PRUNE, "  /tmp/x  [aged] -- its owner could not be read"],
   ["atomaut-worktree-prune.service", "refused 1 HELD worktree(s) -- each line says what holds it; nothing removed:"],
+  ["atomaut-worktree-prune.service", "refused 1 DIRTY worktree(s) -- uncommitted or unmerged work, named, nothing removed:"],
+  ["atomaut-worktree-prune.service", "refused 2 worktree(s) holding runs/ records not verified in the primary checkout (#1373) -- nothing removed:"],
   ...QUIET,
   ...LAST_QUIET,
 ];
