@@ -1,5 +1,5 @@
 /**
- * The restart the board reads: this boot's id and herdr's service start, against the record `restarts.json` in the state folder, which also keeps the runs a restart still owes a resume until each is settled.
+ * The restart the board reads: this boot's id and herdr's service start, against the record `restarts.json` in the state folder, which also keeps the runs a restart still owes a resume until each is settled, and the reviewer look it owes until that look ends.
  */
 import { readFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -11,7 +11,7 @@ import { log, runMembers } from "../pool/pool-state.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { writeFileAtomic } from "../../crash-recover.ts";
-import { owedAfter, refusedSince, without, type OwedRuns, type Restart, type RestartRead } from "./owed-runs.ts";
+import { owedAfter, refusedSince, without, type OwedRun, type OwedRuns, type Restart, type RestartRead } from "./owed-runs.ts";
 
 /** The file in the state folder that holds what the board last read of a restart. */
 export const RESTARTS_FILE = "restarts.json";
@@ -20,7 +20,7 @@ export const RESTARTS_FILE = "restarts.json";
 export type RestartReads = Readonly<{ bootId: () => string | null | Promise<string | null>; herdrStart: () => string | null | Promise<string | null> }>;
 
 /** What `restarts.json` holds. */
-type RestartRecord = Readonly<{ bootId: string | null; herdrStartedAt: string | null; owed?: OwedRuns }>;
+type RestartRecord = Readonly<{ bootId: string | null; herdrStartedAt: string | null; owed?: OwedRuns; reviewers?: OwedRun }>;
 
 export { type Restart, type RestartRead };
 
@@ -53,7 +53,7 @@ export function readRestart(ctx: PoolContext): Restart | null | Promise<Restart 
 
 /**
  * Whether this pass comes after a restart, and which: the boot id or herdr's start differs from the record, or this is the instance's first pass. The record is written whenever it changes, so each
- * restart is seen once, and the runs a boot or a herdr start owes a resume are written with it, in one write (HEY-357). A value that cannot be read this pass (the service manager timed out) keeps the one on record,
+ * restart is seen once, and the runs a boot or a herdr start owes a resume are written with it, in one write (HEY-357), as is the reviewer look it owes (HEY-382). A value that cannot be read this pass (the service manager timed out) keeps the one on record,
  * so the next good read is no restart, except herdr's start on a new boot ({@link valuesNow}). A record that cannot be written is said, and the next pass reads the restart again. A read that answers at once (the kernel's boot id, a test's) is worked on in this turn,
  * as it was before the service manager was asked beside the loop: the pass adds no turn for it (A11-282).
  * @param ctx The pool context.
@@ -77,9 +77,10 @@ function recordRestart(request: Readonly<{ ctx: PoolContext; bootId: string | nu
   const now = valuesNow(request, before);
   const seen = restartSeen(ctx, before, now);
   const owed = owedAfter(before?.owed ?? {}, { restart: seen, entries: ctx.store.get().entries, at: ctx.now() });
-  const next = recordOf(now, owed);
+  const reviewers = seen === "boot" || seen === "herdr" ? { restart: seen, at: ctx.now() } : before?.reviewers;
+  const next = recordOf({ ...now, reviewers }, owed);
   if (JSON.stringify(before) !== JSON.stringify(next)) writeRestartRecord(path, next);
-  return { restart: seen, owed };
+  return { restart: seen, owed, reviewers };
 }
 
 /** Which restart this pass of `ctx` comes after, by the record `before` and the values `now`: the instance's first pass is one when nothing else is. */
@@ -98,8 +99,13 @@ function valuesNow({ bootId, herdrStartedAt }: Readonly<{ bootId: string | null;
   return { bootId: bootId ?? before?.bootId ?? null, herdrStartedAt: herdrStartedAt ?? (booted ? null : before?.herdrStartedAt ?? null) };
 }
 
-/** The record of the `bootId`, the `herdrStartedAt` and the `owed` runs, which are left out when no run is owed. PURE. */
-const recordOf = ({ bootId, herdrStartedAt }: RestartRecord, owed: OwedRuns): RestartRecord => ({ bootId, herdrStartedAt, ...(Object.keys(owed).length === 0 ? {} : { owed }) });
+/** The record of the `bootId`, the `herdrStartedAt`, the `owed` runs and the owed look at the `reviewers`; the last two are left out when nothing is owed. PURE. */
+const recordOf = ({ bootId, herdrStartedAt, reviewers }: RestartRecord, owed: OwedRuns): RestartRecord => ({
+  bootId,
+  herdrStartedAt,
+  ...(Object.keys(owed).length === 0 ? {} : { owed }),
+  ...(reviewers === undefined ? {} : { reviewers }),
+});
 
 /**
  * The run of `entry`, with every ticket of its batch, is owed nothing more.
@@ -134,6 +140,18 @@ export function settleOwed(ctx: PoolContext, keys: readonly string[]): void {
 }
 
 /**
+ * The reviewer look `ended` is over: taken off the record, unless a later restart has put its own there since.
+ * @param ctx The pool context.
+ * @param ended The debt the look was made for.
+ */
+export function settleReviewerLook(ctx: PoolContext, ended: OwedRun): void {
+  const path = restartsPath(ctx);
+  const held = readRestartRecord(path);
+  if (held?.reviewers?.restart !== ended.restart || held.reviewers.at !== ended.at) return;
+  writeRestartRecord(path, recordOf({ ...held, reviewers: undefined }, held.owed ?? {}));
+}
+
+/**
  * Write `restarts.json` whole, saying so when it cannot be written: a crash leaves the old record or the new one, never half of one, which would read as no record.
  * @param path The file's path.
  * @param record The record to write.
@@ -165,7 +183,7 @@ function restartBetween(before: RestartRecord | null, now: RestartRecord): Resta
 export function readRestartRecord(path: string): RestartRecord | null {
   try {
     const held = JSON.parse(readFileSync(path, "utf8")) as Partial<RestartRecord>;
-    return recordOf({ bootId: held.bootId ?? null, herdrStartedAt: held.herdrStartedAt ?? null }, held.owed ?? {});
+    return recordOf({ bootId: held.bootId ?? null, herdrStartedAt: held.herdrStartedAt ?? null, reviewers: held.reviewers }, held.owed ?? {});
   } catch {
     return null;
   }

@@ -7,6 +7,9 @@
  * that reads a restart asks of every pull request with a started reviewer whether it is gone, and starts a gone one again by the board's own path behind that request. The question and the restart are one look at the pull
  * request (`oneLookAtATime`), so no sweep starts a reviewer between them.
  *
+ * A LOOK THE BOARD IS REPLACED DURING IS MADE AGAIN (HEY-382). `restarts.json` keeps it owed until it ends, and the next instance makes it as the restart that owes it. It is safe to make twice, because it judges each pull request by
+ * what is on disk, on the code host and in herdr. A re-review started since that restart was read counts as cut short then, since the replaced board may have recorded its start and never had the port's answer.
+ *
  * ONLY THE PULL REQUEST'S CURRENT HEAD IS JUDGED. `reviewerStarted` keeps the earlier heads too, and the port reads `gone` for each of them: a restart asked on their account would retire the reviewer of the current one.
  *
  * A HEAD WITH A REVIEW POSTED IS LEFT, unless herdr's own restart took a RE-REVIEW of it: one started after that review, less than a review's claim lease before herdr, with no verdict written since. A re-review that ended by
@@ -29,8 +32,11 @@ import { answerableReview, earlierBlock, reviewPostedAt, splitHeadKey, type Revi
 /** How long the board waits for herdr's listing, in ms, as the resume of the runs does. */
 const LISTING_MS = 30_000;
 
-/** What the board read of the restart: which it was, and when herdr's service last started (systemd's monotonic clock of this boot, in microseconds), or null when that was never read. */
-export type RestartRead = Readonly<{ restart: Restart; herdrStartedAt: string | null }>;
+/**
+ * What the board read of the restart: which it was, and when herdr's service last started (systemd's monotonic clock of this boot, in microseconds), or null when that was never read. `resumedAt` is when the board
+ * read a restart whose look an earlier instance did not end, and `settle` takes the owed look off the record.
+ */
+export type RestartRead = Readonly<{ restart: Restart; herdrStartedAt: string | null; resumedAt?: number | undefined; settle?: (() => void) | undefined }>;
 
 /** What a pass reaches outside the pool's memory: herdr's listing, the two restarts, the one-look-at-a-time hold, the monotonic clock in microseconds and the log. */
 export type RestartSeams = Readonly<{
@@ -42,8 +48,8 @@ export type RestartSeams = Readonly<{
   log: (line: string) => void;
 }>;
 
-/** One pass over the started reviewers: the pool and its reviewer, the restart, when herdr started (epoch ms, null when unknown) and the listing read once for the pass. */
-type Pass = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; seams: RestartSeams; restart: Restart; herdrStartedMs: number | null; agents: readonly ListedAgent[] | null }>;
+/** One pass over the started reviewers: the pool and its reviewer, the restart, when herdr started (epoch ms, null when unknown), the listing read once for the pass and, for a look made again, when the restart it is owed for was read. */
+type Pass = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; seams: RestartSeams; restart: Restart; herdrStartedMs: number | null; agents: readonly ListedAgent[] | null; resumedAt: number | undefined }>;
 
 /** A reviewer the restart left without a pane: the head it was on, whether it was re-reviewing it, and whether a review is `posted` there, which is the one it was to answer. */
 type Lost = Readonly<{ head: string; rereview: boolean; posted: boolean }>;
@@ -71,21 +77,26 @@ export const reviewerRestartsOf = (ctx: PoolContext): Promise<void> => PASSES.ge
  * @param seams what the pass reaches outside the pool's memory
  */
 export function restartReviewersAfter(ctx: PoolContext, read: RestartRead, seams: RestartSeams = liveSeams(ctx)): Promise<void> {
-  const pass = reviewerRestartsOf(ctx).then(() => restartLost(ctx, read, seams))
+  const pass = reviewerRestartsOf(ctx).then(async () => { if (await restartLost(ctx, read, seams)) read.settle?.(); })
     .catch((err: unknown) => seams.log(`the reviewers were not looked at after the ${read.restart} restart: ${messageOf(err)}`));
   PASSES.set(ctx, pass);
   return pass;
 }
 
-async function restartLost(ctx: PoolContext, { restart, herdrStartedAt }: RestartRead, seams: RestartSeams): Promise<void> {
+/**
+ * Goes through every pull request of the pool `ctx` with a started reviewer, over `seams`, for the `restart` with herdr's `herdrStartedAt` and, for a look made again, `resumedAt`. Answers whether the look is complete:
+ * without herdr's listing, a restored pane with no agent cannot be told from a working one.
+ */
+async function restartLost(ctx: PoolContext, { restart, herdrStartedAt, resumedAt }: RestartRead, seams: RestartSeams): Promise<boolean> {
   const { reviewer } = ctx;
-  if (reviewer === undefined) return;
+  if (reviewer === undefined) return true;
   adoptRememberedReviewers(ctx);
   const urls = new Set([...ctx.reviewerStarted].map((key) => splitHeadKey(key).url));
-  if (urls.size === 0) return;
+  if (urls.size === 0) return true;
   const herdrStartedMs = herdrStartedAt === null ? null : ctx.now() - (seams.monotonicUs() - Number(herdrStartedAt)) / 1000;
-  const pass: Pass = { ctx, reviewer, seams, restart, herdrStartedMs, agents: await seams.listing() };
+  const pass: Pass = { ctx, reviewer, seams, restart, herdrStartedMs, resumedAt, agents: await seams.listing() };
   for (const url of urls) await restartPull(pass, url);
+  return pass.agents !== null;
 }
 
 /** {@link restartIfLost} of `url` in `pass`, with what it throws (a refusal to start, a code host that did not answer) said, so one pull request never stops the others. */
@@ -139,7 +150,7 @@ function isRereviewOfEarlier(ctx: PoolContext, key: string, { reviews, head }: R
 function isRereviewCutShort(pass: Pass, url: string, state: ReviewState): boolean {
   const { head } = state;
   const started = rereviewStartedAt(pass, `${url}@${head}`, state);
-  return started !== null && isJustBeforeHerdr(pass, started) && !isWrittenSince(pass.reviewer.verdictFileOf({ pr: url, head }), started);
+  return started !== null && isWithinRestartReach(pass, started) && !isWrittenSince(pass.reviewer.verdictFileOf({ pr: url, head }), started);
 }
 
 /** When the re-review of the head `key` was started, by the pool of `pass`, after the review on `state` that it answers; null when none was. */
@@ -151,10 +162,11 @@ function rereviewStartedAt(pass: Pass, key: string, state: ReviewState): number 
   return look.at > answered.at ? startOfLook(look) : null;
 }
 
-/** Whether a start at `at` was less than a review's claim lease before the herdr restart of `pass`. An instance's restart takes no pane, so no start is. */
-function isJustBeforeHerdr(pass: Pass, at: number): boolean {
-  const { restart, herdrStartedMs } = pass;
+/** Whether a start at `at` was less than a review's claim lease before the herdr restart of `pass`, or, for a look made again, since that restart was read. An instance's restart takes no pane, so no start is. */
+function isWithinRestartReach(pass: Pass, at: number): boolean {
+  const { restart, herdrStartedMs, resumedAt } = pass;
   if (restart === "instance" || herdrStartedMs === null) return false;
+  if (resumedAt !== undefined && at >= resumedAt) return true;
   const ranFor = herdrStartedMs - at;
   return ranFor > 0 && ranFor < REVIEW_LEASE_MS;
 }
