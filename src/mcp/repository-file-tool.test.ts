@@ -14,6 +14,8 @@ import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import type { Call } from "./fake-board.test.support.types.ts";
 import { rangeOf, repositoryFileTools } from "./repository-file-tool.ts";
+import type { RepositoryFileAnswer, RouteErrorBody } from "./repository-file-tool.types.ts";
+import type { ToolInputSchema } from "./index.types.ts";
 
 const SHA = "abcdef1".padEnd(40, "0");
 const REPOSITORIES = ["a11ign/agent-org", "a11ign/lab"];
@@ -22,7 +24,7 @@ const REPOSITORIES = ["a11ign/agent-org", "a11ign/lab"];
 const fileOf = (count: number, width = 0): string => Array.from({ length: count }, (_, at) => `line ${at + 1}`.padEnd(width, ".")).join("\n") + "\n";
 
 /** `repo_file` called with `arguments_` against a board whose `/api/repo-file` is the real route over a fake code host holding `answers`: its answer, the calls it sent and what the code host was asked. */
-async function call(arguments_: Record<string, unknown>, answers: readonly RepositoryPathRead[]): Promise<Readonly<{ text: string; isError?: boolean; calls: Call[]; asked: readonly unknown[] }>> {
+async function call(arguments_: Record<string, unknown>, answers: readonly RepositoryPathRead[]): Promise<RepositoryFileAnswer> {
   const host = createFakeCodeHost();
   for (const answer of answers) host.repoPaths.answers.set(repositoryPathKey(answer.repository, answer.path, answer.ref ?? undefined), answer);
   const dependencies = { source: {} as never, now: () => 0, codeHost: host, repositories: async () => REPOSITORIES };
@@ -34,7 +36,7 @@ async function call(arguments_: Record<string, unknown>, answers: readonly Repos
   const board = { ...fakeBoard({}), read: async (path: string) => {
     calls.push({ method: "GET", path });
     const [status, value] = await routed(path);
-    if (status >= 400) throw new Error(String((value as { error: string }).error));
+    if (status >= 400) throw new Error(String((value as RouteErrorBody).error));
     return value;
   } };
   const [tool] = repositoryFileTools({ board });
@@ -167,5 +169,5 @@ test("A11-505: an empty file says so", async () => {
 test("A11-505: repo_file is a read of the open world, and needs repo and path", () => {
   const [tool] = repositoryFileTools({ board: fakeBoard({}) });
   assert.deepEqual(tool.annotations, { readOnlyHint: true, openWorldHint: true });
-  assert.deepEqual((tool.inputSchema as { required: string[] }).required, ["repo", "path"]);
+  assert.deepEqual((tool.inputSchema as ToolInputSchema).required, ["repo", "path"]);
 });

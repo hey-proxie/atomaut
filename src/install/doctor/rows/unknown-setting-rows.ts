@@ -5,7 +5,7 @@
  */
 import { knownHostFile, knowsName } from "../../../ticket-mode/settings/unknown-settings.ts";
 import { FORMAT_VERSION } from "../../migration/host-format.ts";
-import type { InstalledSettings } from "../../tool-copy/version-settings.ts";
+import type { InstalledSettings } from "../../tool-copy/version-settings.types.ts";
 import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { failed, warned } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";

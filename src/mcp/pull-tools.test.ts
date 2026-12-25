@@ -14,7 +14,7 @@ import { fakeBoard, serveFakeBoard } from "./fake-board.test.support.ts";
 import { pullTools, REVIEW_CALL_MS } from "./pull-tools.ts";
 import { boardTools } from "./server.ts";
 import type { Routes } from "./fake-board.test.support.types.ts";
-import type { CloseWorld, DetailRecord, EditedFlag, FailuresDetail, PullCallResult } from "./pull-tools.types.ts";
+import type { CloseWorld, DetailRecord, EditedFlag, FailuresDetail, PullCallResult, PullDetailAnswer } from "./pull-tools.types.ts";
 import type { SchemaWithRequired } from "./tool-arguments.types.ts";
 
 const KEY = "k".repeat(48);
@@ -37,7 +37,10 @@ const ROUTES: Routes = {
   "POST /api/pulls/close": (body) => [200, { url: URL, key: body.key, heading: "## Decisions (the chairman, 2026-12-04)", branch: "scratch/x", commits: 1, files: 1, filesComplete: true }],
 };
 
-const queueLineOf = async (record: Readonly<Record<string, unknown>>) => (await call("pr", { pull: "lab#7" }, { "GET /api/pulls/record?pull=lab%237&queue=1": record })).text.split("\n").filter((line) => line.startsWith("merge queue:"));
+const queueLineOf = async (record: Readonly<Record<string, unknown>>) => {
+  const { text } = await call("pr", { pull: "lab#7" }, { "GET /api/pulls/record?pull=lab%237&queue=1": record });
+  return text.split("\n").filter((line) => line.startsWith("merge queue:"));
+};
 
 /**
  * The tool `name` over a fake board, called with `commandArguments`: its answer and the calls it sent.
@@ -241,7 +244,7 @@ const RUN_URL = "https://github.com/a11ign/lab/actions/runs/9";
 
 
 test("HEY-396: pr says after the merge line when the queue last removed it, why, and what failed in that run", async () => {
-  const text = (await call("pr", { pull: "lab#7" }, { "GET /api/pulls/record?pull=lab%237&queue=1": { ...EJECTED, queueRun: { runUrl: RUN_URL, jobs: ["lint"], builtHead: HEAD } } })).text;
+  const {text} = await call("pr", { pull: "lab#7" }, { "GET /api/pulls/record?pull=lab%237&queue=1": { ...EJECTED, queueRun: { runUrl: RUN_URL, jobs: ["lint"], builtHead: HEAD } } });
   assert.match(text, /^merge: .*\nmerge queue: last taken out 2026-12-25 06:12Z: failed_checks; failed in the queue run: lint$/m);
 });
 
@@ -262,7 +265,8 @@ test("HEY-396 (b): pr says the queue run built an older head, so the failure is 
   const queueRun = { runUrl: RUN_URL, jobs: ["lint"], builtHead: "9e91300b57611c50b886bb9f0fa1621ddd38ed39" };
   assert.deepEqual(await queueLineOf({ ...EJECTED, head: "57901891bc9ea7f3432cfe17d27a029ce467fa60", queueRun }),
     ["merge queue: last taken out 2026-12-25 06:12Z: failed_checks; failed in the queue run: lint; that run built 9e91300, not the head 5790189, so the failure is not the head's"]);
-  assert.match((await queueLineOf({ ...EJECTED, queueRun: { ...queueRun, builtHead: null } }))[0]!, /; which head that run built could not be read$/);
+  const [queueLine] = await queueLineOf({ ...EJECTED, queueRun: { ...queueRun, builtHead: null } });
+  assert.match(queueLine!, /; which head that run built could not be read$/);
 });
 
 test("HEY-396 (a): pr says a head has no check run and what starts the checks", async () => {
@@ -275,6 +279,6 @@ test("HEY-396: detail: true cuts the queue run's excerpts before any list the re
   const failures = Array.from({ length: 8 }, (_, at) => ({ name: `job-${at}`, conclusion: "failed", excerpt: "x".repeat(60_000) }));
   const routes: Routes = { "GET /api/pulls/record?pull=lab%237&queue=1&failures=all": { ...EJECTED, failures: [], queueRun: { runUrl: RUN_URL, jobs: [], builtHead: HEAD, failures } } };
   const { text } = await call("pr", { pull: "lab#7", failures: true, detail: true }, routes);
-  const parsed = JSON.parse(text) as { files: unknown[]; checks: unknown[]; omitted: Record<string, unknown> };
+  const parsed = JSON.parse(text) as PullDetailAnswer;
   assert.deepEqual([parsed.files.length, parsed.checks.length, Object.keys(parsed.omitted)], [EJECTED.files.length, EJECTED.checks.length, ["queueRun.failures"]]);
 });

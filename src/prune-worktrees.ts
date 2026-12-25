@@ -37,7 +37,7 @@ export { formatStranded, strandedWork, trackedChanges } from "./prune-worktrees/
 export { formatAppliedReport, formatDryRunReport } from "./prune-worktrees/report-text.ts";
 export { isPrimaryWorktree } from "./lib/primary-worktree.ts";
 export { OPEN_PR_HOLD_FLAG } from "./lib/open-pr-hold-flag.ts";
-export { cleanliness, detachedMergeStatus, ignoredByAuthority, isWorkingTreeClean, mergeStatus, parseWorktreeList, primaryWorktreeOf } from "./lib/worktree-git.ts";
+export { cleanliness, detachedMergeStatus, ignoredByAuthority, workingTreeCleanOf, mergeStatus, parseWorktreeList, primaryWorktreeOf } from "./lib/worktree-git.ts";
 export type { WorktreeEntry } from "./lib/worktree-git.types.ts";
 export { listRecordFiles, RECORDS_DIR, sha256OfFile, unverifiedRecords } from "./lib/worktree-records.ts";
 export { cliWorktreeGit } from "./prune-worktrees/worktree-git-cli.ts";

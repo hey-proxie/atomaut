@@ -10,7 +10,7 @@ import type { RecentActivityOptions } from "./git-activity.types.ts";
 /**
  * Whether `worktreePath` shows GIT ACTIVITY within `windowMs` of `now` -- the mtime of its own PRIVATE
  * gitdir's `index`, `HEAD` and `logs/HEAD` (whichever exist), newest wins. TRISTATE for the same reason
- * as `mergeStatus`/`isWorkingTreeClean`: `git rev-parse --absolute-git-dir` failing (a corrupted worktree,
+ * as `mergeStatus`/`workingTreeCleanOf`: `git rev-parse --absolute-git-dir` failing (a corrupted worktree,
  * a `.git` file pointing nowhere) must read `"unknown"`, never `false` -- collapsing "could not check"
  * into "no recent activity" is exactly the shape this row exists to close, one layer further in.
  *

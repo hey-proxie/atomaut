@@ -33,3 +33,6 @@ export type EditedFlag = Readonly<{ edited: boolean }>;
 
 /** The tracker and the code host a read-then-close test writes to and reads from. */
 export type CloseWorld = Readonly<{ tracker: ReturnType<typeof createFakeTracker>; host: ReturnType<typeof createFakeCodeHost> }>;
+
+/** The `pr` answer as JSON with `detail: true`: its changed files, its checks, and what it left out. */
+export type PullDetailAnswer = { files: unknown[]; checks: unknown[]; omitted: Record<string, unknown> };

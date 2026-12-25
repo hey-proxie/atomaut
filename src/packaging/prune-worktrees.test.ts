@@ -12,7 +12,7 @@
 // no-token: none -- nothing here starts a program.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { parseWorktreeList, classify, mergeStatus, isContentMerged, isWorkingTreeClean } from "../prune-worktrees.ts";
+import { parseWorktreeList, classify, mergeStatus, isContentMerged, workingTreeCleanOf } from "../prune-worktrees.ts";
 import { fakeRunner } from "../prune-worktrees/git-run-fixture.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { withRemoved, repositoryAt, buildFixtureRepo, REMOVABLE_TREE } from "./prune-worktrees/prune-worktrees-fixture.ts";
@@ -93,13 +93,13 @@ test("mergeStatus and isWorkingTreeClean read the three fixture shapes correctly
   const run = threeShapes();
   const statusOf = (printed: string) => ({ run: fakeRunner({ prints: () => printed }).run });
   assert.equal(mergeStatus("/repo", "agent/merged-clean", { run }), "merged");
-  assert.equal(isWorkingTreeClean("/repo/merged", statusOf("")), true);
+  assert.equal(workingTreeCleanOf("/repo/merged", statusOf("")), true);
 
   assert.equal(mergeStatus("/repo", "agent/dirty-uncommitted", { run }), "merged");
-  assert.equal(isWorkingTreeClean("/repo/dirty-uncommitted", statusOf("?? wip.txt\0")), false);
+  assert.equal(workingTreeCleanOf("/repo/dirty-uncommitted", statusOf("?? wip.txt\0")), false);
 
   assert.equal(mergeStatus("/repo", "agent/dirty-unmerged", { run }), "not-merged");
-  assert.equal(isWorkingTreeClean("/repo/dirty-unmerged", statusOf("")), true,
+  assert.equal(workingTreeCleanOf("/repo/dirty-unmerged", statusOf("")), true,
     "the FILES are clean -- the unmerged commit is what must be caught, independently of file state");
 });
 
