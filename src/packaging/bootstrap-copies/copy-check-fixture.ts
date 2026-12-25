@@ -4,12 +4,12 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { localImports } from "../../lib/local-import-closure.ts";
+import { importHistory, type HistoryCommit } from "../fixtures/git-history.ts";
 
 export const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 export const LIB = join(ROOT, "src", "lib");
@@ -106,23 +106,6 @@ function satisfiesRange(have: number[], want: number[], operator: string): boole
 export const INSTALLED = installedToolchain();
 export const VERSION = INSTALLED?.version ?? "NOT INSTALLED";
 
-/**
- * The toolchain's own `GIT_*` scrub, for the one place this file spawns git (the throwaway repository `makeContext` builds): the reference side
- * rather than the copy under test, so the fixture does not rest on the file it checks, and `git-spawn-classification.test.ts` classifies the spawn.
- * Imported only once the install satisfies the declared range, because an older toolchain has no `lib/git-env` and a static import would end the
- * file at load instead of letting the version test say why.
- * An undeclared or unreadable range is not satisfied, so the version test reports it with its own message.
- */
-const GIT_ENV = INSTALLED !== null && (() => {
-  try {
-    return satisfies(INSTALLED.version, declaredRange());
-  } catch {
-    return false;
-  }
-})()
-  ? await import("@hey-proxie/toolchain/lib/git-env")
-  : null;
-
 export const call = (module: Module, name: string, ...args: unknown[]) => (module[name] as (...a: unknown[]) => unknown)(...args);
 
 /**
@@ -162,8 +145,8 @@ function makeContext() {
   const imports = importsFixture(dir);
   const worktrees = join(dir, "worktrees");
   const kinds = { ...worktreeKinds(worktrees), ...strayKinds(worktrees) };
-  const repo = repoFixture(dir);
-  return { dir, bin, cmd, cmdWithScript, imports, kinds, repo, worktrees };
+  let repo: string | undefined;
+  return { dir, bin, cmd, cmdWithScript, imports, kinds, worktrees, get repo() { return (repo ??= repoFixture(dir)); } };
 }
 
 function commandFixture(dir: string) {
@@ -241,40 +224,21 @@ function linkScope(worktree: string, name: string, target: string): void {
 
 function repoFixture(dir: string): string {
   const repo = join(dir, "repo");
-  assert.ok(GIT_ENV !== null, `the fixture repository needs ${TOOLCHAIN}/lib/git-env, and the installed ${TOOLCHAIN}@${VERSION} does not satisfy the declared range`);
-  const git = repoGit(repo, GIT_ENV);
   mkdirSync(repo);
-  commitBaseLayout(repo, git);
-  commitFeatureLayout(repo, git);
+  importHistory(repo, FIXTURE_HISTORY);
+  writeFileSync(join(repo, ".git", "HEAD"), "ref: refs/heads/feature\n");
   return repo;
 }
 
-function repoGit(repo: string, gitEnv: NonNullable<typeof GIT_ENV>) {
-  return (...args: string[]) => execFileSync("git", ["-c", "user.name=Bootstrap Copies Test", "-c", "user.email=bootstrap-copies@example.invalid", ...args], {
-    cwd: repo,
-    env: gitEnv.sandboxGitEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" }),
-    encoding: "utf8",
-  });
-}
+const BASE_FILES = { "packages/judge/src/a.ts": "a\n", "packages/cli/src/b.ts": "b\n", "scripts/move-me.mjs": "move\n", "docs/guide.md": "guide\n" };
+const FEATURE_FILES = { "packages/judge/src/a.ts": "a changed\n", "packages/evidence/src/new.ts": "new\n", "docs/guide.md": "guide changed\n", "tools/move-me.mjs": "move\n" };
 
-function commitBaseLayout(repo: string, git: (...args: string[]) => string): void {
-  for (const [path, text] of [["packages/judge/src/a.ts", "a\n"], ["packages/cli/src/b.ts", "b\n"], ["scripts/move-me.mjs", "move\n"], ["docs/guide.md", "guide\n"]]) put(join(repo, path), text);
-  git("init", "-q", "-b", "main");
-  git("add", "-A");
-  git("commit", "-q", "-m", "base");
-  git("update-ref", "refs/remotes/origin/main", "HEAD");
-  git("checkout", "-q", "-b", "feature");
-}
-
-function commitFeatureLayout(repo: string, git: (...args: string[]) => string): void {
-  put(join(repo, "packages/judge/src/a.ts"), "a changed\n");
-  put(join(repo, "packages/evidence/src/new.ts"), "new\n");
-  put(join(repo, "docs/guide.md"), "guide changed\n");
-  mkdirSync(join(repo, "tools"));
-  git("mv", "scripts/move-me.mjs", "tools/move-me.mjs");
-  git("add", "-A");
-  git("commit", "-q", "-m", "feature");
-}
+/** `main`, which is also `origin/main`, and `feature` checked out off it with one commit that changes, adds and moves a file. No file is checked out: the probes compare commits. */
+const FIXTURE_HISTORY: readonly HistoryCommit[] = [
+  { ref: "refs/heads/main", message: "base", files: BASE_FILES },
+  { ref: "refs/remotes/origin/main", message: "base", files: BASE_FILES },
+  { ref: "refs/heads/feature", message: "feature", from: 1, files: FEATURE_FILES, remove: ["scripts/move-me.mjs"] },
+];
 
 export function scratch(label: string): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), `bootstrap-copies-${label}-`)));
