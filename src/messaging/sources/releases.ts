@@ -1,4 +1,6 @@
+import type { Observation } from "./stall.types.ts";
 import { instant, observe } from "./stall.ts";
+import type { ReleaseNote, ReleaseReading, ReleasesObservation, ReleasesOptions, RepositoryReadingQuery } from "./releases.types.ts";
 
 export const RELEASE_KIND = "release";
 const KEY_PREFIX = "release:";
@@ -22,8 +24,6 @@ export function seenKeys(history: Record<string, any>[]): Set<string> {
     .map((line) => line.key));
 }
 
-type Note = { reason: string; key: string };
-
 /**
  * One event per release not yet seen, the oldest first. A repository whose read fails yields no event and is named in `cannotAsk`, never read as "nothing new".
  * A failed read records nothing, so the next tick reads that repository as a first run, which is the safe way to be wrong.
@@ -34,17 +34,17 @@ type Note = { reason: string; key: string };
  * @param options.seen the keys the ledger already holds
  * @param options.log receives the log lines of the reads
  */
-export async function observeReleases({ repos, listReleases, seen, log = () => {} }: { repos: readonly string[]; listReleases: (repo: string) => Promise<unknown> | unknown; seen: Set<string>; log?: (line: string) => void; }): Promise<{ events: Record<string, unknown>[]; notes: Note[]; cannotAsk: { source: string; reason: string; }[]; }> {
-  const parts = await Promise.all(repos.map((repo) => observe(
-    `release:${repo}`,
-    async () => [readRepository({ repo, releases: toldOldestFirst(await listReleases(repo)), seen })],
+export async function observeReleases({ repos, listReleases, seen, log = () => {} }: ReleasesOptions): Promise<ReleasesObservation> {
+  const parts = await Promise.all(repos.map((repository) => observe(
+    `release:${repository}`,
+    async () => [readRepository({ repo: repository, releases: toldOldestFirst(await listReleases(repository)), seen })],
     log,
   )));
   return mergeReadings(parts);
 }
 
-function mergeReadings(parts: Awaited<ReturnType<typeof observe>>[]): { events: Record<string, unknown>[]; notes: Note[]; cannotAsk: { source: string; reason: string; }[]; } {
-  const readings = parts.flatMap((part) => part.events as unknown as { events: Record<string, unknown>[]; notes: Note[] }[]);
+function mergeReadings(parts: Observation[]): ReleasesObservation {
+  const readings = parts.flatMap((part) => part.events as unknown as ReleaseReading[]);
   return {
     events: readings.flatMap((reading) => reading.events),
     notes: readings.flatMap((reading) => reading.notes),
@@ -52,21 +52,21 @@ function mergeReadings(parts: Awaited<ReturnType<typeof observe>>[]): { events: 
   };
 }
 
-function readRepository({ repo, releases, seen }: { repo: string; releases: Record<string, any>[]; seen: Set<string>; }): { events: Record<string, unknown>[]; notes: Note[]; } {
+function readRepository({ repo, releases, seen }: RepositoryReadingQuery): ReleaseReading {
   if (!seen.has(baselineKey(repo))) return { events: [], notes: baselineNotes(repo, releases) };
   const fresh = releases.filter((release) => !seen.has(releaseKey(repo, release.tag_name)));
   return { events: fresh.map((release) => eventOf(repo, release)), notes: [] };
 }
 
-export function releaseKey(repo: string, tag: string): string {
-  return `${KEY_PREFIX}${repo}@${tag}`;
+export function releaseKey(repository: string, tag: string): string {
+  return `${KEY_PREFIX}${repository}@${tag}`;
 }
 
-function eventOf(repo: string, release: Record<string, any>): Record<string, unknown> {
+function eventOf(repository: string, release: Record<string, any>): Record<string, unknown> {
   const sentence = firstSentence(release.body);
-  const named = `${packageOf(repo)} ${versionOf(release.tag_name)} is out`;
+  const named = `${packageOf(repository)} ${versionOf(release.tag_name)} is out`;
   return {
-    key: releaseKey(repo, release.tag_name), kind: RELEASE_KIND, severity: "info",
+    key: releaseKey(repository, release.tag_name), kind: RELEASE_KIND, severity: "info",
     firstSeenAt: instant(release.published_at ?? release.created_at, `${release.tag_name}.published_at`),
     text: sentence === "" ? `${named} ${NO_SUMMARY}` : `${named}: ${sentence}`,
     links: typeof release.html_url === "string" ? [release.html_url] : [], resolved: false,
@@ -90,7 +90,7 @@ export function firstSentence(notes: unknown): string {
  * @param line one line of the release notes
  */
 function plain(line: string): string {
-  return line.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/`/g, "").replace(/\*\*/g, "");
+  return line.replaceAll(/\[([^\]]+)\]\([^)]*\)/g, "$1").replaceAll('`', "").replaceAll('**', "");
 }
 
 /**
@@ -102,7 +102,8 @@ function firstBlock(notes: string): string {
   const start = lines.findIndex((line) => line.trim() !== "" && !line.trimStart().startsWith("#"));
   if (start === -1) return "";
   const block = [lines[start]];
-  for (const line of lines.slice(start + 1)) {
+  const following = lines.slice(start + 1);
+  for (const line of following) {
     if (line.trim() === "" || LIST_MARKER.test(line) || line.trimStart().startsWith("#")) break;
     block.push(line);
   }
@@ -129,31 +130,31 @@ function versionOf(tag: string): string {
 
 /**
  * `a11ign/agent-org` is the package `agent-org`.
- * @param repo the `owner/name` of the repository
+ * @param repository the `owner/name` of the repository
  */
-function packageOf(repo: string): string {
-  return repo.slice(repo.indexOf("/") + 1);
+function packageOf(repository: string): string {
+  return repository.slice(repository.indexOf("/") + 1);
 }
 
 /**
  * The marker that says this repository has been read once. A count of recorded releases could not say it: a repository with no release yet records
  * none, and its first real one would then look like history.
- * @param repo the `owner/name` of the repository
+ * @param repository the `owner/name` of the repository
  */
-export function baselineKey(repo: string): string {
-  return `${BASELINE_PREFIX}${repo}`;
+export function baselineKey(repository: string): string {
+  return `${BASELINE_PREFIX}${repository}`;
 }
 
 /**
  * The first read of a repository: every release recorded as seen, then the marker last, so a run that stops half way reads the repository as new again.
  * Its old releases are recorded and not told, because telling them at once would be a burst. They are ledger lines the watcher already writes, so there is no second state file.
- * @param repo the `owner/name` of the repository
+ * @param repository the `owner/name` of the repository
  * @param releases the releases GitHub returned for it
  */
-function baselineNotes(repo: string, releases: Record<string, any>[]): Note[] {
-  const existing = releases.map((release) => ({ key: releaseKey(repo, release.tag_name), reason: "existed before the releases source was enabled: recorded as seen, not told" }));
+function baselineNotes(repository: string, releases: Record<string, any>[]): ReleaseNote[] {
+  const existing = releases.map((release) => ({ key: releaseKey(repository, release.tag_name), reason: "existed before the releases source was enabled: recorded as seen, not told" }));
   const count = existing.length === 1 ? "1 release" : `${existing.length} releases`;
-  return [...existing, { key: baselineKey(repo), reason: `first read of ${repo}: ${count} recorded as seen and none told` }];
+  return [...existing, { key: baselineKey(repository), reason: `first read of ${repository}: ${count} recorded as seen and none told` }];
 }
 
 /**
@@ -164,7 +165,7 @@ function toldOldestFirst(releases: unknown): Record<string, any>[] {
   if (!Array.isArray(releases)) throw new TypeError("releases: an array was expected");
   return releases.filter(isTold)
     .map((release) => ({ release, at: instant(release.published_at ?? release.created_at, `${release.tag_name}.published_at`) }))
-    .sort((a, b) => a.at - b.at)
+    .toSorted((a, b) => a.at - b.at)
     .map(({ release }) => release);
 }
 

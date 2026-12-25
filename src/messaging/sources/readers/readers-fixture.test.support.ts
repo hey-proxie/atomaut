@@ -8,7 +8,7 @@ import { HOST_SOURCES, runWatch } from "../../watch.ts";
 import { COMPLETION_FILE, writeCompletion } from "../../../lib/tick-completion.ts";
 import { observeIncidents } from "../incidents.ts";
 import { createReaders } from "../readers.ts";
-import type { Github } from "../readers.ts";
+import type { FleetFilePaths, HealthyAnswers, NextNumber, ReadersForOptions } from "./readers-fixture.test.support.types.ts";
 import { forgetActivation } from "../../../plugins/active.ts";
 import { githubOverWorld, RestDocuments } from "../../github-over-world.test.support.ts";
 
@@ -23,8 +23,13 @@ export const iso = (ms: number) => new Date(ms).toISOString();
 export const scratch = mkdtempSync(join(tmpdir(), "messaging-readers-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
-let directories = 0;
-export const freshDirectory = () => mkdtempSync(join(scratch, `d${(directories += 1)}-`));
+/** Counts up from one, for the name of each fresh folder. */
+function countingFromOne(): NextNumber {
+  let count = 0;
+  return () => { count += 1; return count; };
+}
+const nextDirectoryNumber = countingFromOne();
+export const freshDirectory = () => mkdtempSync(join(scratch, `d${nextDirectoryNumber()}-`));
 
 /**
  * The `github` the readers read through is the REAL reader of the watch over the fake code host's world (`githubOverWorld`): the documents a case holds are SEEDED by the exact path the reader builds (the paths are the
@@ -37,15 +42,15 @@ export const fakeGithub = (documents: RestDocuments = {}) => githubOverWorld(doc
 /** A code host that refuses every read, whatever the path (the world's `failures`). */
 export const failingGithub = () => githubOverWorld({}, (world) => world.failures.set("restGetAsync", DOWN));
 
-export const onRepo = (tail: string) => `repos/${REPO}/${tail}`;
-export const PULLS = onRepo("pulls?state=closed&base=main&sort=updated&direction=desc&per_page=30");
-export const TRUNK_RUNS = onRepo("actions/workflows/trunk.yml/runs?branch=main&per_page=20");
-export const CI_RUNS = onRepo("actions/runs?status=completed&per_page=20");
-export const WAITING = onRepo("issues?labels=ready&state=open&per_page=100");
-export const INCIDENTS = onRepo("issues?labels=incident&state=open&per_page=100");
-export const jobsPath = (id: number) => onRepo(`actions/runs/${id}/jobs?per_page=100`);
-export const annotationsPath = (job: number) => onRepo(`check-runs/${job}/annotations?per_page=100`);
-export const commentsPath = (number: number, page: number) => onRepo(`issues/${number}/comments?per_page=100&page=${page}`);
+export const onRepository = (tail: string) => `repos/${REPO}/${tail}`;
+export const PULLS = onRepository("pulls?state=closed&base=main&sort=updated&direction=desc&per_page=30");
+export const TRUNK_RUNS = onRepository("actions/workflows/trunk.yml/runs?branch=main&per_page=20");
+export const CI_RUNS = onRepository("actions/runs?status=completed&per_page=20");
+export const WAITING = onRepository("issues?labels=ready&state=open&per_page=100");
+export const INCIDENTS = onRepository("issues?labels=incident&state=open&per_page=100");
+export const jobsPath = (id: number) => onRepository(`actions/runs/${id}/jobs?per_page=100`);
+export const annotationsPath = (job: number) => onRepository(`check-runs/${job}/annotations?per_page=100`);
+export const commentsPath = (number: number, page: number) => onRepository(`issues/${number}/comments?per_page=100&page=${page}`);
 
 export const DOWN = new Error("HTTP 502: Bad Gateway");
 
@@ -87,7 +92,7 @@ export async function linesLoggedByWatch(fleetStatePath: string): Promise<string
   const { readers } = readersFor({ github: healthy(), fleetStatePath });
   const logged: string[] = [];
   const ledger = createLedger({ path: join(freshDirectory(), "ledger.jsonl"), now: () => NOW });
-  await runWatch({ github: {}, provider: createFakeProvider(), ledger, now: () => NOW, repo: REPO, readers, summary: { at: "08:00", timezone: "Europe/London" }, sources: HOST_SOURCES, log: (line) => logged.push(line) });
+  await runWatch({ github: {}, provider: createFakeProvider(), ledger, now: () => NOW, repo: REPO, readers, summary: { at: "08:00", timezone: "Europe/London" }, sources: HOST_SOURCES, log: (line) => { logged.push(line); } });
   return logged;
 }
 
@@ -95,7 +100,7 @@ export async function linesLoggedByWatch(fleetStatePath: string): Promise<string
  * Every read answering as a healthy host would; `more` replaces routes.
  * @param more the answers that replace the healthy ones: `merged`, `trunk`, `waiting` or `ci`
  */
-export function healthy(more: Partial<{ merged: string | null; trunk: unknown; waiting: unknown; ci: unknown; }> = {}) {
+export function healthy(more: HealthyAnswers = {}) {
   return fakeGithub({
     [PULLS]: closedPulls(more.merged === undefined ? iso(NOW - 10 * MINUTE) : more.merged),
     [TRUNK_RUNS]: { workflow_runs: more.trunk ?? [trunkRun({ updated_at: iso(NOW - 10 * MINUTE) })] },
@@ -113,17 +118,17 @@ export function healthy(more: Partial<{ merged: string | null; trunk: unknown; w
  * @param input.fleetDriftPath the fleet drift mirror file
  * @param input.completedAt the tick record's time, `null` for none
  */
-export function readersFor({ github, stateDir = freshDirectory(), unitText, fleetStatePath = join(stateDir, "fleet.json"), fleetDriftPath = join(stateDir, "fleet-drift-mirror.json"), completedAt = NOW - MINUTE }: { github: Github; stateDir?: string; unitText?: string | Error; fleetStatePath?: string; fleetDriftPath?: string; completedAt?: number | null; }) {
+export function readersFor({ github, stateDir: stateDirectory = freshDirectory(), unitText, fleetStatePath = join(stateDirectory, "fleet.json"), fleetDriftPath = join(stateDirectory, "fleet-drift-mirror.json"), completedAt = NOW - MINUTE }: ReadersForOptions) {
   const systemctlCalls: string[][] = ([]);
   const text = unitText ?? systemdShow({ ActiveState: "activating", StateChangeTimestamp: seconds(NOW - 1000), InactiveEnterTimestamp: seconds(NOW - 60_000) });
-  const completionPath = join(stateDir, COMPLETION_FILE);
+  const completionPath = join(stateDirectory, COMPLETION_FILE);
   if (completedAt !== null) writeCompletion(completionPath, { at: completedAt, exit: 0 });
   const readers = createReaders({
-    github, repo: REPO, stateDir, fleetStatePath, fleetDriftPath, completionPath, unit: "example-work-tick.service",
-    systemctl: async (argv) => { systemctlCalls.push(argv); if (text instanceof Error) throw text; return text; },
+    github, repo: REPO, stateDir: stateDirectory, fleetStatePath, fleetDriftPath, completionPath, unit: "example-work-tick.service",
+    systemctl: async (argv) => { systemctlCalls.push(argv); if (Error.isError(text)) throw text; return text; },
   });
   ensureFleetFiles({ fleetStatePath, fleetDriftPath });
-  return { readers, stateDir, systemctlCalls };
+  return { readers, stateDir: stateDirectory, systemctlCalls };
 }
 
 /**
@@ -132,7 +137,7 @@ export function readersFor({ github, stateDir = freshDirectory(), unitText, flee
  * @param files.fleetStatePath the fleet state file
  * @param files.fleetDriftPath the fleet drift mirror file
  */
-function ensureFleetFiles({ fleetStatePath, fleetDriftPath }: { fleetStatePath: string; fleetDriftPath: string; }) {
+function ensureFleetFiles({ fleetStatePath, fleetDriftPath }: FleetFilePaths) {
   if (!existsSync(fleetStatePath)) {
     writeFileSync(fleetStatePath, "{}\n");
     utimesSync(fleetStatePath, NOW / 1000, NOW / 1000);

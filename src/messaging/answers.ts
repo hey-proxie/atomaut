@@ -49,7 +49,7 @@
  */
 
 import type { Readers } from "./placeholders.ts";
-import type { Walk } from "./sources/requests.ts";
+import type { Walk } from "./sources/requests.types.ts";
 import type { WalkReply } from "./watch/walk.ts";
 import { PROVENANCE } from "./answers/answer-provenance.ts";
 import { RECIPIENT } from "./converse.ts";

@@ -12,7 +12,32 @@ const IMPACTS = new Map<string, string>([
   ["incident:fleet-drift", "Impact: A box off the pins manifest is out of capture until it reads as the manifest again."],
 ]);
 const comment = (text: string, at: number = NOW - 25 * MINUTE) => ({ author: "a11ign-ai-workers", at, text });
+/**
+ * One run with the given readers in place, every other reader unresolved.
+ * @param more the readers that replace the unresolved ones
+ */
 const observeWith = (more: Record<string, unknown>) => observeIncidents({ now: () => NOW, log: () => {}, readers: { ...unresolved, ...more } });
+/**
+ * The trunk-red event a run sends with the given readers in place, if it sends one.
+ * @param more the readers that replace the unresolved ones
+ */
+async function trunkRedEventWith(more: Record<string, unknown>) {
+  const events = await eventsWith(more);
+  return events.find((event) => event.key === "incident:trunk-red");
+}
+/**
+ * The events a run sends with the given readers in place.
+ * @param more the readers that replace the unresolved ones
+ */
+async function eventsWith(more: Record<string, unknown>) {
+  const { events } = await observeWith(more);
+  return events;
+}
+/**
+ * A sorted copy of the names, for comparing sets of them.
+ * @param names the names to sort
+ */
+const sorted = (names: string[]) => names.toSorted((a, b) => a.localeCompare(b));
 const lineOf = (event: Record<string, unknown>, name: string) => String(event.text).split("\n").find((line) => line.startsWith(`${name}:`));
 
 describe("a sent incident says what it MEANS and what is being DONE (a11ign/a11ign#3424, #3419)", () => {
@@ -26,15 +51,15 @@ describe("a sent incident says what it MEANS and what is being DONE (a11ign/a11i
     const asked: string[] = ([]);
     const { events } = await observeWith({ readFixRow: (key: string) => { asked.push(key); return { number: 3500, comment: comment("re-running trunk on a fix") }; } });
     for (const event of events) assert.equal(lineOf(event, "Being done"), 'Being done: row #3500, a11ign-ai-workers 25m ago: "re-running trunk on a fix".');
-    assert.deepEqual(asked.sort(), [...IMPACTS.keys()].sort());
+    assert.deepEqual(sorted(asked), sorted(IMPACTS.keys().toArray()));
   });
 
   test("(2) the quote is the comment itself: a different comment and a different age give a different line, and a long one is cut", async () => {
-    const [older] = (await observeWith({ readFixRow: () => ({ number: 3501, comment: comment("fix is in review", NOW - 3 * HOUR) }) })).events;
+    const [older] = await eventsWith({ readFixRow: () => ({ number: 3501, comment: comment("fix is in review", NOW - 3 * HOUR) }) });
     assert.equal(lineOf(older, "Being done"), 'Being done: row #3501, a11ign-ai-workers 3h 00m ago: "fix is in review".');
-    const [long] = (await observeWith({ readFixRow: () => ({ number: 3502, comment: comment(`first line\n\n${"x".repeat(500)}`) }) })).events;
+    const [long] = await eventsWith({ readFixRow: () => ({ number: 3502, comment: comment(`first line\n\n${"x".repeat(500)}`) }) });
     const line = String(lineOf(long, "Being done"));
-    assert.match(line, /"first line x+\u2026"\.$/, "one line, cut with an ellipsis");
+    assert.match(line, /"first line x+…"\.$/, "one line, cut with an ellipsis");
     assert.ok(line.length < 300);
   });
 
@@ -53,7 +78,7 @@ describe("a sent incident says what it MEANS and what is being DONE (a11ign/a11i
     const { events } = await observeIncidents({ now: () => NOW, log: () => {}, readers: { ...green, readEpisodeStart: (key: string) => { asked.push(key); return NOW - 90 * MINUTE; } } });
     assert.ok(events.every((event) => event.resolved === true), "positive control: all five are resolved events");
     for (const event of events) assert.match(String(event.text), /\nLasted: at least 1h 30m \(counted from the message that told you\)\.$/);
-    assert.deepEqual(asked.sort(), [...IMPACTS.keys()].sort());
+    assert.deepEqual(sorted(asked), sorted(IMPACTS.keys().toArray()));
   });
 
 });
@@ -62,11 +87,12 @@ describe("a sent incident says what it MEANS and what is being DONE (a11ign/a11i
   test("(4) a cleared message through the core says `Cleared:`, what cleared, and the duration; a started one has no Lasted line", async () => {
     const run = messenger();
     run.set(NOW + 31 * MINUTE);
-    const [red] = (await observeWith({ readTrunkRuns: () => [trunkRun("failure", NOW)], readFixRow: () => null })).events.filter((event) => event.key === "incident:trunk-red");
+    const red = await trunkRedEventWith({ readTrunkRuns: () => [trunkRun("failure", NOW)], readFixRow: () => null });
     await run.tick([red]);
     assert.doesNotMatch(run.provider.sent[0].text, /Lasted/);
     run.set(NOW + 2 * HOUR);
-    const [cleared] = (await observeIncidents({ now: () => NOW + 2 * HOUR, log: () => {}, readers: { ...green, readEpisodeStart: () => NOW + 31 * MINUTE } })).events.filter((event) => event.key === "incident:trunk-red");
+    const cleanRun = await observeIncidents({ now: () => NOW + 2 * HOUR, log: () => {}, readers: { ...green, readEpisodeStart: () => NOW + 31 * MINUTE } });
+    const cleared = cleanRun.events.find((event) => event.key === "incident:trunk-red");
     await run.tick([cleared]);
     assert.match(run.provider.sent[1].text, /^Cleared: main is green again\.\nLasted: at least 1h 29m /);
   });
@@ -79,7 +105,7 @@ describe("a sent incident says what it MEANS and what is being DONE (a11ign/a11i
 
   test("(5) a row read that fails says `I could not read it`, and the incident is still sent through the core", async () => {
     const lines: string[] = ([]);
-    const { events, cannotAsk } = await observeIncidents({ now: () => NOW, log: (line) => lines.push(line), readers: { ...unresolved, readFixRow: () => { throw new Error("gh: HTTP 502"); } } });
+    const { events, cannotAsk } = await observeIncidents({ now: () => NOW, log: (line) => { lines.push(line); }, readers: { ...unresolved, readFixRow: () => { throw new Error("gh: HTTP 502"); } } });
     assert.equal(events.length, 5);
     for (const event of events) assert.equal(lineOf(event, "Being done"), "Being done: I could not read it.");
     assert.deepEqual(cannotAsk, [], "the row read is not a reason to withhold the incident");
@@ -100,7 +126,8 @@ describe("a sent incident says what it MEANS and what is being DONE (a11ign/a11i
   test("(6) the key, firstSeenAt and everything but the text are the bare event's, and the core still holds it down 30 minutes", async () => {
     const justRed = () => [trunkRun("failure", NOW)];
     const bare = trunkRedEvents(justRed(), NOW)[0];
-    const [meant] = (await observeWith({ readTrunkRuns: justRed, readFixRow: () => null })).events.filter((event) => event.key === "incident:trunk-red");
+    const meant = await trunkRedEventWith({ readTrunkRuns: justRed, readFixRow: () => null });
+    assert.ok(meant, "the trunk-red event is sent");
     const { text: bareText, ...bareRest } = bare;
     const { text: meantText, ...meantRest } = meant;
     assert.deepEqual(meantRest, bareRest);
@@ -118,7 +145,7 @@ describe("a sent incident says what it MEANS and what is being DONE (a11ign/a11i
 });
 
 async function assertLastedNotKnown(readers: Record<string, unknown>, lines: string[]) {
-  const { events } = await observeIncidents({ now: () => NOW, log: (line) => lines.push(line), readers: { ...green, ...readers } });
+  const { events } = await observeIncidents({ now: () => NOW, log: (line) => { lines.push(line); }, readers: { ...green, ...readers } });
   assert.equal(events.length, 5);
   for (const event of events) assert.match(String(event.text), /\nLasted: not known\.$/);
 }
