@@ -15,6 +15,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { withoutHeldJobs } from "./ask.ts";
 import { holdNoteOf } from "./person.ts";
+import { withBoardHolds } from "./review.ts";
 import { readHolds, writeHolds } from "./store.ts";
 import { reconcileAskHold, sweepMergeHolds } from "./sweep.ts";
 
@@ -67,6 +68,7 @@ test("HEY-404: a parked first run holds the pull request it opened, once, and sa
   const board = await held();
   assert.equal(board.note(), OPEN_LINE);
   assert.equal(sweepMergeHolds(board.ctx), null, "a steady board makes no calls");
+  assert.deepEqual(withBoardHolds(board.ctx, [[URL, "waiting on the review"]]), [[URL, `waiting on the review; ${OPEN_LINE}`]]);
 });
 
 test("HEY-404: a marked ask holds nothing, and beside an unmarked one the pull request is held", async () => {
