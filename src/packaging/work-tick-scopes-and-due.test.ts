@@ -12,7 +12,8 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { EVENT_QUEUE_ENTRY, parseHostConfig, type HostConfig } from "../host/host-config.ts";
 import type { QueueLine } from "../event-receiver.ts";
 import { readTickScopes } from "../ticks/tick-scopes.ts";
-import { writeDueIndex, type DueEntry } from "../readings/due-index.ts";
+import { writeDueIndex } from "../readings/due-index.ts";
+import type { DueEntry } from "../readings/due-index.types.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { HandedVars } from "../handed-env.test.support.ts";
 

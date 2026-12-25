@@ -23,7 +23,7 @@ export const REASON_CAP_CHARS = 600;
 /** The tiers the tier question chooses between. */
 export const TIER_DEFAULT = "haiku";
 export const TIER_ESCALATED = "sonnet";
-/** The confidence under which the tier question's pick is `sonnet`; it is written into the question, and the provider's own floor decides the rest (`serve-by-run`'s `tierFor`). */
+/** The confidence under which the tier question's pick is `sonnet`; it is written into the question, and the provider's own floor decides the rest (`serve-by-run`'s `isSonnetTier`). */
 export const SONNET_BELOW_CONFIDENCE = 0.8;
 
 /**

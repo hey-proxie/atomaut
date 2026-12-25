@@ -1,7 +1,8 @@
 /**
  * The words the blocking gate writes: the row comments on held rows, what a woken holder and the product-manager are told, and the deadlock wording. Pure text, with no I/O.
  */
-import { deadlockKey, pathText, type Sighting } from "../readings/b4-cycle.ts";
+import { deadlockKey, pathText } from "../readings/b4-cycle.ts";
+import type { Sighting } from "../readings/b4-cycle.types.ts";
 
 export const BLOCKING_MIN_MINUTES = 30;
 

@@ -4,7 +4,7 @@
  * A waiting condition must name what it waits on in a form a machine can evaluate, so that it clears itself; a sentence in prose never does.
  */
 import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { nextNotBefore, readingsDeclared, roundTripsUtc } from "../readings/reading-schedule.ts";
+import { nextNotBefore, readingsDeclared, isCalendarUtc } from "../readings/reading-schedule.ts";
 import { fleetHoldUntil } from "../waiting-condition/fleet-hold-reading.ts";
 
 /**
@@ -399,7 +399,7 @@ export function notBeforeDate(body: string | null | undefined): string | null {
   const match = /^[ \t]*#{0,6}[ \t]*Not-before:[ \t]*(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}Z)?)[ \t]*$/im
     .exec(String(body ?? ""));
   if (!match) return null;
-  return roundTripsUtc(notBeforeIso(match[1])) ? match[1] : null;
+  return isCalendarUtc(notBeforeIso(match[1])) ? match[1] : null;
 }
 
 /**

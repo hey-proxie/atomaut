@@ -9,17 +9,9 @@ import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { rows } from "../plugins/rows.ts";
-
-export type GrepTask = { kind: "grep", pattern: string, paths: string[], flags?: string[] };
-export type ReadTask = { kind: "read", path: string, offset?: number, limit?: number };
-export type GhTask = { kind: "gh", args: string[] };
-/**
- * A task is plain data naming one of the three checks an engineer already runs by hand, so this file never parses a second command language.
- */
-export type Task = GrepTask | ReadTask | GhTask;
-export type Result = { task: Task, ok: true, output: string } | { task: Task, ok: false, error: string };
+import type { ExitStatusCause, GhTask, GrepTask, MessageCause, ReadTask, Result, RunCommand, RunGhOptions, RunGrepOptions, RunReadOptions, SurveyOptions, Task } from "./survey.types.ts";
 
 /** `Read`'s own default in engineer.md: a whole read only under about 200 lines. */
 export const DEFAULT_READ_LIMIT = 200;
@@ -27,20 +19,22 @@ export const DEFAULT_READ_LIMIT = 200;
 /** `gh`'s own output is capped, the same ceiling `prune-tmp.ts`'s neighbours use for a `gh` read. */
 const MAX_GH_OUTPUT_BYTES = 8 * 1024 * 1024;
 
-const defaultRun: (cmd: string, args: string[], opts: import("node:child_process").ExecFileSyncOptions) => string = (cmd, args, opts): string => (execFileSync(cmd, args, opts) as string);
+const defaultRun: RunCommand = (command, arguments_, options): string => (execFileSync(command, arguments_, options) as string);
 
 function main() {
   refuseUnknownFlags(["--tasks", "--repo"], { entry: import.meta.url, command: "pnpm run survey" });
   const cwd = flagValue(process.argv, "repo") ?? process.cwd();
-  process.stdout.write(`${render(survey(tasksFromArgv(), { cwd }))}\n`);
+  const results = survey(tasksFromArgv(), { cwd });
+  process.stdout.write(`${render(results)}\n`);
 }
 
 /** The task list from `--tasks=<file>`, or piped on stdin when that flag is absent. @returns {Task[]} */
 function tasksFromArgv(): Task[] {
   const file = flagValue(process.argv, "tasks");
-  const text = file !== undefined ? readFileSync(file, "utf8") : readFileSync(0, "utf8");
+  const text = readFileSync(file === undefined ? 0 : file, "utf8");
   const parsed = JSON.parse(text);
   if (!Array.isArray(parsed)) {
+     
     throw new Error("survey: the task list must be a JSON array of { kind: \"grep\" | \"read\" | \"gh\", ... } "
       + "(--tasks=<file>, or piped on stdin when --tasks is absent)");
   }
@@ -79,7 +73,7 @@ function labelOf(task: Task): string {
  * @param args.run starts `git`, or the default
  * @param args.readFile reads a file, or the default
  */
-export function survey(tasks: Task[], { cwd, run = defaultRun, readFile = readFileSync }: { cwd: string; run?: typeof defaultRun; readFile?: typeof readFileSync; }): Result[] {
+export function survey(tasks: Task[], { cwd, run = defaultRun, readFile = readFileSync }: SurveyOptions): Result[] {
   return tasks.map((task) => {
     if (task.kind === "grep") return runGrep(task, { cwd, run });
     if (task.kind === "read") return runRead(task, { cwd, readFile });
@@ -97,14 +91,14 @@ export function survey(tasks: Task[], { cwd, run = defaultRun, readFile = readFi
  * @param args.run starts `git`
  * @returns the task's result
  */
-export function runGrep(task: GrepTask, { cwd, run }: { cwd: string; run: typeof defaultRun; }): Result {
+export function runGrep(task: GrepTask, { cwd, run }: RunGrepOptions): Result {
   try {
     const output = run("git", ["grep", "-n", ...(task.flags ?? []), "-e", task.pattern, "--", ...task.paths],
-      { cwd, env: sandboxGitEnv(), encoding: "utf8" });
+      { cwd, env: sandboxGitEnvironment(), encoding: "utf8" });
     return { task, ok: true, output };
-  } catch (cause) {
-    if ((cause as { status?: number }).status === 1) return { task, ok: true, output: "" };
-    return { task, ok: false, error: firstLine(cause) };
+  } catch (error) {
+    if ((error as ExitStatusCause).status === 1) return { task, ok: true, output: "" };
+    return { task, ok: false, error: firstLine(error) };
   }
 }
 
@@ -114,7 +108,7 @@ export function runGrep(task: GrepTask, { cwd, run }: { cwd: string; run: typeof
  * @returns the failure's first line
  */
 function firstLine(cause: unknown): string {
-  return String((cause as { message?: unknown })?.message ?? cause).split("\n")[0];
+  return String((cause as MessageCause)?.message ?? cause).split("\n", 1)[0];
 }
 
 /**
@@ -126,12 +120,12 @@ function firstLine(cause: unknown): string {
  * @param args.readFile reads the file
  * @returns the task's result
  */
-export function runRead(task: ReadTask, { cwd, readFile }: { cwd: string; readFile: typeof readFileSync; }): Result {
+export function runRead(task: ReadTask, { cwd, readFile }: RunReadOptions): Result {
   try {
     const text = readFile(join(cwd, task.path), "utf8") as string;
     return { task, ok: true, output: numberedRange(text, task) };
-  } catch (cause) {
-    return { task, ok: false, error: firstLine(cause) };
+  } catch (error) {
+    return { task, ok: false, error: firstLine(error) };
   }
 }
 
@@ -153,12 +147,12 @@ function numberedRange(text: string, task: ReadTask): string {
  * @param args.cwd the directory the survey was aimed at
  * @returns the task's result
  */
-export function runGh(task: GhTask, { cwd }: { cwd: string; }): Result {
+export function runGh(task: GhTask, { cwd }: RunGhOptions): Result {
   try {
     const output = rows().runnerWith({ cwd, maxBuffer: MAX_GH_OUTPUT_BYTES })(task.args);
     return { task, ok: true, output };
-  } catch (cause) {
-    return { task, ok: false, error: firstLine(cause) };
+  } catch (error) {
+    return { task, ok: false, error: firstLine(error) };
   }
 }
 

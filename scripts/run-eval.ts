@@ -9,7 +9,8 @@ import type { RowsRun } from "../src/plugins/contracts/code-host-rows.ts";
 import { defaultCatalog } from "../src/plugins/registry.ts";
 import { rows } from "../src/plugins/rows.ts";
 import { defaultSchema } from "../src/plugins/schema.ts";
-import { barMain, compareMain, main, parseArgs, type RunEvalDeps } from "../src/readings/run-eval.ts";
+import { barMain, compareMain, main, parseArgs } from "../src/readings/run-eval.ts";
+import type { RunEvalDependencies } from "../src/readings/run-eval.types.ts";
 import { hostLessons } from "../src/run-eval/worker.ts";
 import { type Revision } from "../src/run-eval/store.ts";
 import { parseKey, withKey, type KeySetting } from "../src/run-eval/key.ts";
@@ -28,7 +29,7 @@ const runAsync = promisify(execFile);
 
 const argv = process.argv.slice(2);
 
-const git: RunEvalDeps["git"] = (args, cwd) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", maxBuffer: BIG_BUFFER, stdio: ["ignore", "pipe", "pipe"] });
+const git: RunEvalDependencies["git"] = (args, cwd) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", maxBuffer: BIG_BUFFER, stdio: ["ignore", "pipe", "pipe"] });
 const gh = (): RowsRun => rows().runnerWith({ maxBuffer: BIG_BUFFER, echo: false });
 
 /**
@@ -75,7 +76,7 @@ function revision(): Revision {
  * A run past its hour is no answer, not a failure: it throws, and the tests' score is unknown.
  * @param settings the host file's settings
  */
-async function realDeps(settings: TicketSettings): Promise<RunEvalDeps> {
+async function realDeps(settings: TicketSettings): Promise<RunEvalDependencies> {
   const tracker = await activeTracker(settings);
   return {
     readTicket: ticketReader(tracker), readMergedDiff, sourceOf: sourceFinder(settings), git,
@@ -94,7 +95,7 @@ async function activeTracker(settings: TicketSettings) {
 
 type ActiveTracker = Awaited<ReturnType<typeof activeTracker>>;
 
-function ticketReader(tracker: ActiveTracker): RunEvalDeps["readTicket"] {
+function ticketReader(tracker: ActiveTracker): RunEvalDependencies["readTicket"] {
   return async (key, dir) => {
     const ticket = await tracker.read(key);
     if (ticket === null) throw new Error(`the tracker has no ticket ${key}`);
@@ -105,25 +106,25 @@ function ticketReader(tracker: ActiveTracker): RunEvalDeps["readTicket"] {
   };
 }
 
-const readMergedDiff: RunEvalDeps["readMergedDiff"] = (repo, number) => {
+const readMergedDiff: RunEvalDependencies["readMergedDiff"] = (repo, number) => {
   const pull = rows().pullForReviewEvalOf({ repo, number, run: gh() });
   return rows().compareDiffOf({ repo, base: pull.baseRefOid, head: pull.headRefOid, run: gh() });
 };
 
-function sourceFinder(settings: TicketSettings): RunEvalDeps["sourceOf"] {
+function sourceFinder(settings: TicketSettings): RunEvalDependencies["sourceOf"] {
   return (repo, sha) => {
     const checkout = settings.clones[repo.replace(/^[^/]+\//, "")];
     return checkout !== undefined && existsSync(checkout) && holds(checkout, sha) ? checkout : `https://github.com/${repo}.git`;
   };
 }
 
-const runClaude: RunEvalDeps["work"] = async ({ cwd, args, env }) => {
+const runClaude: RunEvalDependencies["work"] = async ({ cwd, args, env }) => {
   const running = runAsync("claude", [...args], { cwd, env, timeout: 2 * HOUR, maxBuffer: BIG_BUFFER });
   running.child.stdin?.end();
   return (await running).stdout;
 };
 
-const runTests: RunEvalDeps["test"] = async ({ cwd, command, env }) => {
+const runTests: RunEvalDependencies["test"] = async ({ cwd, command, env }) => {
   try {
     await runAsync("sh", ["-c", command], { cwd, env, timeout: HOUR, maxBuffer: BIG_BUFFER });
     return true;
@@ -133,7 +134,7 @@ const runTests: RunEvalDeps["test"] = async ({ cwd, command, env }) => {
   }
 };
 
-function hostOf(settings: TicketSettings, tracker: ActiveTracker): RunEvalDeps["host"] {
+function hostOf(settings: TicketSettings, tracker: ActiveTracker): RunEvalDependencies["host"] {
   return {
     ...(settings.brief === null ? {} : { notes: readFileSync(settings.brief, "utf8") }),
     plugins: settings.plugins, drafts: settings.drafts, prReview: settings.prReview, localReview: settings.localReview === true, keywords: tracker.keywords ?? DEFAULT_KEYWORDS, binDir: settings.binDir,

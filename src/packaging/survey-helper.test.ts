@@ -11,7 +11,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { survey, render, DEFAULT_READ_LIMIT, type Result } from "../readings/survey.ts";
+import { survey, render, DEFAULT_READ_LIMIT } from "../readings/survey.ts";
+import type { Result } from "../readings/survey.types.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

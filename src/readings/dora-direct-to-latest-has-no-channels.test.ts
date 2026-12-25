@@ -16,9 +16,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dora, measureRepository, renderDora } from "./dora.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
-
-type Any = any;
+import { trackedTopLevelDirs as trackedTopLevelDirectories } from "../specs/region-paths.ts";
+import type { UntypedFixture } from "./index.types.ts";
+import type { DistributionTagsRead, MeasureFakes } from "./dora-direct-to-latest-has-no-channels.types.ts";
 
 const NOW = Date.parse("2026-10-08T00:00:00Z");
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -34,8 +34,8 @@ const DIST_TAGS: Record<string, Record<string, string>> = {
 const DIRECT_TO_LATEST = ["@a11ign/screenreader-worker", "@a11ign/screenreader-fleet", "@a11ign/documents", "@a11ign/toolchain"];
 const WITH_NEXT = "a11ign";
 
-const npmEntries = (): Any[] => (homeProjectDeclaration().dora as Any[]).filter((entry) => entry.release.kind === "npm");
-const packageOf = (repository: Any): string => repository.release.package;
+const npmEntries = (): UntypedFixture[] => (homeProjectDeclaration().dora as UntypedFixture[]).filter((entry) => entry.release.kind === "npm");
+const packageOf = (repository: UntypedFixture): string => repository.release.package;
 
 /**
  * One version in the window, published two days ago, with no GitHub Release: the shape every one of the five was read in.
@@ -43,41 +43,47 @@ const packageOf = (repository: Any): string => repository.release.package;
  */
 const release = (id: string) => ({ id, publishedAt: "2026-10-06T00:00:00Z", commit: null, deprecated: false });
 
-type Options = { distTags?: unknown; promotions?: unknown; calls?: string[]; releases?: unknown[] };
-const fromRegistry = (repository: Any) => DIST_TAGS[packageOf(repository)];
-const measure = (repository: Any, options: Options) => measureRepository(repository, readersOf(options), { now: NOW }) as Any;
-function readersOf(options: Options) {
+const fromRegistry = (repository: UntypedFixture) => DIST_TAGS[packageOf(repository)];
+/**
+ * Orders two strings by their code units, which is the order the default sort uses.
+ * @param left the first string
+ * @param right the second string
+ */
+const byCodeUnit = (left: string, right: string) => (left < right ? -1 : Number(left > right));
+
+const measure = (repository: UntypedFixture, options: MeasureFakes) => measureRepository(repository, readersOf(options), { now: NOW }) as UntypedFixture;
+function readersOf(options: MeasureFakes) {
   return {
-    releases: (repository: Any) => options.releases ?? [release(DIST_TAGS[packageOf(repository)]?.latest ?? "1.0.0")],
+    releases: (repository: UntypedFixture) => options.releases ?? [release(DIST_TAGS[packageOf(repository)]?.latest ?? "1.0.0")],
     mergedPrs: () => [],
     regressions: () => [],
     range: () => null,
-    promotions: (repository: Any) => {
+    promotions: (repository: UntypedFixture) => {
       options.calls?.push(`promotions ${repository.repo}`);
       return options.promotions ?? { latest: null, notes: {} };
     },
-    ...(options.distTags === undefined ? {} : { distTags: (repository: Any) => {
+    ...(options.distTags === undefined ? {} : { distTags: (repository: UntypedFixture) => {
       options.calls?.push(`distTags ${repository.repo}`);
-      if (options.distTags instanceof Error) throw options.distTags;
+      if (Error.isError(options.distTags)) throw options.distTags;
       return typeof options.distTags === "function" ? options.distTags(repository) : options.distTags;
     } }),
-  } as Any;
+  } as UntypedFixture;
 }
 const WIDGETS = { repo: "acme/widgets", release: { kind: "npm", package: "widgets" }, releasablePaths: ["src/"] };
 
 /** #1650: these subtests read the npm population from the project's `dora` declaration (docs/project-tree-dependency.md, row 1650). The fixture declares `dora: []`, so there is no package to read, and a11ign's declaration carries the five npm repositories. */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture's project declares dora: [], so the npm population is empty: these subtests read a11ign's declared npm repositories, which only the a11ign checkout carries";
 
 test("(a) the population: five npm repositories, and exactly the four that publish straight to `latest` read `undefined`", { skip: SKIP_FIXTURE }, () => {
   const population = npmEntries();
   assert.ok(population.length >= 5, `the declaration lists ${population.length} npm repositories; the row's transcript has five`);
-  assert.deepEqual(population.map(packageOf).sort(), Object.keys(DIST_TAGS).sort(), "the fixtures must be the declaration's packages, one each");
+  assert.deepEqual(population.map(packageOf).toSorted(byCodeUnit), Object.keys(DIST_TAGS).toSorted(byCodeUnit), "the fixtures must be the declaration's packages, one each");
   const undefinedOnes = population.filter((repository) => {
     const reading = measure(repository, { distTags: fromRegistry });
     return (reading.promotionLeadTime?.undefinedBecause ?? null) !== null && (reading.qualified?.undefinedBecause ?? null) !== null;
   });
-  assert.deepEqual(undefinedOnes.map(packageOf).sort(), [...DIRECT_TO_LATEST].sort());
+  assert.deepEqual(undefinedOnes.map(packageOf).toSorted(byCodeUnit), [...DIRECT_TO_LATEST].toSorted(byCodeUnit));
   const next = measure(population.find((repository) => packageOf(repository) === WITH_NEXT), { distTags: fromRegistry });
   assert.equal(next.promotionLeadTime, null, "a package WITH a `next` is not answered `undefined`");
   assert.equal(next.qualified, null);
@@ -110,8 +116,8 @@ test("(b2) a package WITH `next` and a Release that records the promotion reads 
   assert.equal(reading.qualified.value, 100);
 });
 
-function assertRefusedDistTagsAreUnknown(how: string, distTags: Error | (() => null)): void {
-  const reading = measure(WIDGETS, { distTags });
+function assertRefusedDistributionTagsAreUnknown(how: string, distributionTags: DistributionTagsRead): void {
+  const reading = measure(WIDGETS, { distTags: distributionTags });
   assert.equal(reading.promotionLeadTime, null, how);
   assert.equal(reading.qualified, null, how);
   assert.match(reading.reasons.promotionLeadTime, /the dist-tags of widgets could not be read from the registry/, how);
@@ -119,8 +125,8 @@ function assertRefusedDistTagsAreUnknown(how: string, distTags: Error | (() => n
 }
 
 test("(c) a refused dist-tags read is `unknown` and names the registry, never `undefined` and never `no channel`", () => {
-  for (const [how, distTags] of [["throws", new Error("curl: (28) timed out")], ["answers null", () => null]] as const) {
-    assertRefusedDistTagsAreUnknown(how, distTags);
+  for (const [how, distributionTags] of [["throws", new Error("curl: (28) timed out")], ["answers null", () => null]] as const) {
+    assertRefusedDistributionTagsAreUnknown(how, distributionTags);
   }
 });
 

@@ -22,9 +22,8 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { readRepository } from "./dora.ts";
-
-type Any = any;
-
+import type { RangeArguments, UntypedFixture } from "./index.types.ts";
+import type { LimitsFake } from "./dora-lead-time-reads-are-bounded.types.ts";
 const MIN_RELEASES = 150;
 const RELEASES = 160;
 const COMPARE_MS = 1_000;
@@ -53,9 +52,9 @@ const parentOfSide = new Map(chain.map((commit, index) => [side(index), commit])
 const NEWEST = chain[RELEASES - 1];
 const bound = (changes: number) => 2 * Math.ceil(Math.log2(releases.length)) * changes;
 
-let fakeMs = 0;
+const fake = { ms: 0 };
 const realNow = Date.now;
-afterEach(() => { Date.now = realNow; fakeMs = 0; });
+afterEach(() => { Date.now = realNow; fake.ms = 0; });
 
 function assertUnreleasedAtItsAge(refused: Set<string>): void {
   const { readers, heads } = fixtureReaders({ refused, merged: [change(10), change(140), { number: 900, mergedAt: new Date(NOW - 60 * MS_PER_MINUTE).toISOString(), mergeCommit: sha(RELEASES + 5), paths: ["src/c.mjs"] }] });
@@ -74,29 +73,29 @@ function assertUnreleasedAtItsAge(refused: Set<string>): void {
  */
 function fixtureReaders({ refused = new Set<string>(), shipped = releases, merged = everyChange }: { refused?: Set<string>, shipped?: typeof releases, merged?: typeof everyChange } = {}) {
   const heads: string[] = [];
-  fakeMs = 0;
-  Date.now = () => NOW + fakeMs;
+  fake.ms = 0;
+  Date.now = () => NOW + fake.ms;
   return {
     heads,
     readers: {
       releases: () => shipped,
       mergedPrs: () => merged,
       regressions: () => [],
-      range: (_repo: unknown, { base, head }: { base: string, head: string }) => {
-        fakeMs += COMPARE_MS;
+      range: (_repository: unknown, { base, head }: RangeArguments) => {
+        fake.ms += COMPARE_MS;
         heads.push(head);
         if (refused.has(head)) return null;
         const cutFrom = parentOfSide.get(head);
         const [from, to] = [chain.indexOf(base), chain.indexOf(cutFrom ?? head)];
-        const ahead = to > from || (to === from && cutFrom !== undefined);
-        const status = ahead ? "ahead" : to === from ? "identical" : "behind";
+        const isAhead = to > from || (to === from && cutFrom !== undefined);
+        const status = isAhead ? "ahead" : (to === from ? "identical" : "behind");
         return { status, commits: status === "ahead" ? [...chain.slice(from + 1, to + 1), ...(cutFrom === undefined ? [] : [head])] : [] };
       },
-    } as Any,
+    } as UntypedFixture,
   };
 }
 
-const read = (readers: Any, limits: { repositoryMs?: number } = { repositoryMs: BUDGET_MS }) => readRepository({ repository: REPOSITORY as Any, readers, now: NOW, limits }) as Any;
+const read = (readers: UntypedFixture, limits?: LimitsFake) => readRepository({ repository: REPOSITORY as UntypedFixture, readers, now: NOW, limits: limits ?? { repositoryMs: BUDGET_MS } }) as UntypedFixture;
 
 test("the fixture is a repository that releases on every merge: at least 150 releases, a change in each, more of them than the budget buys reads of", () => {
   assert.ok(releases.length >= MIN_RELEASES, `${releases.length} releases`);
@@ -160,7 +159,7 @@ test("tags that are one-commit side releases, in no range, are placed by their o
   const { readers, heads } = fixtureReaders({ shipped: tagged });
   const parentsAsked: string[] = [];
   const parents = new Map(tagged.map((release, index) => [release.commit, chain[index]]));
-  const reading = read({ ...readers, parentOf: (_repo: unknown, commit: string) => { parentsAsked.push(commit); return parents.get(commit) ?? null; } });
+  const reading = read({ ...readers, parentOf: (_repository: unknown, commit: string) => { parentsAsked.push(commit); return parents.get(commit) ?? null; } });
   assert.equal(reading.leadTime.changes, everyChange.length);
   assert.equal(reading.leadTime.medianMinutes, SHIPS_AFTER_MINUTES);
   assert.equal(reading.leadTime.maxMinutes, SHIPS_AFTER_MINUTES);

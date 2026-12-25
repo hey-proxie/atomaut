@@ -12,7 +12,8 @@ import orgHealth, {
   ALLOWED, ESCALATE, RECORD_ID, recordItem, recordRepo, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, TIER_DEFAULT, TIER_LARGER, actionsFor, buildQuestion, itemOf, tierQuestion,
 } from "./org-health.ts";
 import { loadClasses, whyNotClass, type DecisionOrder } from "../registry.ts";
-import { serveByRun, type ServeOrder } from "../../readings/serve-by-run.ts";
+import { serveByRun } from "../../readings/serve-by-run.ts";
+import type { ServeOrder } from "../../readings/serve-by-run.types.ts";
 import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.ts";
 
 const ROOT = mkdtempSync(join(tmpdir(), "org-health-906-"));

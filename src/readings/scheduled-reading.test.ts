@@ -7,9 +7,10 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { readingsPosted } from "./reading-schedule.ts";
-import { ALLOWED_COMMANDS, judgeExpectation, takeDueReading, type RunCommand, type ScheduledRow } from "./scheduled-reading.ts";
+import { ALLOWED_COMMANDS, judgeExpectation, takeDueReading } from "./scheduled-reading.ts";
+import type { PostedComment, ReasonedResult, RootCheck, RunCommand, ScheduledRow, SpawnedCall, ValuedResult } from "./scheduled-reading.types.ts";
 
 const SCRIPT = "git worktree list | wc -l";
 const R1 = "2026-10-10T19:00:00Z";
@@ -80,8 +81,8 @@ async function assertOutsiderRefused(script: string) {
   const issueBody = body(`Reading-script: ${script}`, "Reading-checkout: a11y-witness", `Reading: 1 at ${R1}`);
   const result = await takeDueReading(row(issueBody), { now: AFTER_R1, run, post, reposRoot: ROOT });
   assert.equal(result.kind, "refused", script);
-  assert.match((result as { reason: string }).reason, /not on the allowlist/, script);
-  assert.match((result as { reason: string }).reason, /nothing was run/, script);
+  assert.match((result as ReasonedResult).reason, /not on the allowlist/, script);
+  assert.match((result as ReasonedResult).reason, /nothing was run/, script);
   assert.equal(spawned.length, 0, script);
   assert.equal(posted.length, 0, script);
 }
@@ -133,27 +134,31 @@ test("a script with no `Reading:` line is SAID, not silently idle: there is noth
   const issueBody = body(`Reading-script: ${SCRIPT}`, "Reading-checkout: a11y-witness");
   const result = await takeDueReading(row(issueBody), { now: AFTER_R1, run, post, reposRoot: ROOT });
   assert.equal(result.kind, "refused");
-  assert.match((result as { reason: string }).reason, /no `Reading: <n> at <time>` line/);
+  assert.match((result as ReasonedResult).reason, /no `Reading: <n> at <time>` line/);
 });
 
+/** A command that fails the way a missing repository does. */
+const failingRun: RunCommand = async () => {
+  throw new Error("fatal: not a git repository");
+};
+
+/** A posting that fails the way the host does when it refuses. */
+const failingPost = async () => {
+  throw new Error("HTTP 502");
+};
+
 test("a script that fails posts NOTHING, so no receipt exists and the next pass retries; the reason comes back", async () => {
-  const run: RunCommand = async () => {
-    throw new Error("fatal: not a git repository");
-  };
   const { post, posted } = recorder();
-  const result = await takeDueReading(row(SCHEDULED), { now: AFTER_R1, run, post, reposRoot: ROOT });
+  const result = await takeDueReading(row(SCHEDULED), { now: AFTER_R1, run: failingRun, post, reposRoot: ROOT });
   assert.equal(result.kind, "failed");
-  assert.match((result as { reason: string }).reason, /not a git repository/);
-  assert.match((result as { reason: string }).reason, /\/repos\/a11y-witness/);
+  assert.match((result as ReasonedResult).reason, /not a git repository/);
+  assert.match((result as ReasonedResult).reason, /\/repos\/a11y-witness/);
   assert.equal(posted.length, 0);
 });
 
 test("a post that fails is NOT swallowed: it rejects, so the caller knows no receipt landed", async () => {
   const { run } = fakeRun("a\n");
-  const post = async () => {
-    throw new Error("HTTP 502");
-  };
-  await assert.rejects(takeDueReading(row(SCHEDULED), { now: AFTER_R1, run, post, reposRoot: ROOT }), /HTTP 502/);
+  await assert.rejects(takeDueReading(row(SCHEDULED), { now: AFTER_R1, run, post: failingPost, reposRoot: ROOT }), /HTTP 502/);
 });
 
 test("Reading-expect is only SAID on the row: met, not met, and a bound nobody can read, and the reading is posted in every case", async () => {
@@ -189,9 +194,9 @@ test("a row with no Reading-expect says nothing about a bound (the control), and
 
 test("the default runner against real git: a repository with one linked worktree counts 2, the same as `git worktree list | wc -l`", async () => {
   await inTemporaryRoot(async (root) => {
-    const repo = join(root, "fixture");
-    mkdirSync(repo);
-    const git = (...args: string[]) => execFileSync("git", ["-C", repo, ...args], { env: sandboxGitEnv(), encoding: "utf8" });
+    const repository = join(root, "fixture");
+    mkdirSync(repository);
+    const git = (...arguments_: string[]) => execFileSync("git", ["-C", repository, ...arguments_], { env: sandboxGitEnvironment(), encoding: "utf8" });
     git("init", "-q");
     git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "x");
     git("worktree", "add", "-q", "--detach", join(root, "linked"));
@@ -199,12 +204,12 @@ test("the default runner against real git: a repository with one linked worktree
     const issueBody = body(`Reading-script: ${SCRIPT}`, "Reading-checkout: fixture", `Reading: 1 at ${R1}`);
     const result = await takeDueReading(row(issueBody), { now: AFTER_R1, post, reposRoot: root });
     assert.equal(result.kind, "posted");
-    assert.equal((result as { value: number }).value, 2);
+    assert.equal((result as ValuedResult).value, 2);
     assert.match(posted[0].comment, /^Reading 1: 2 \(/m);
   });
 });
 
-async function inTemporaryRoot(check: (root: string) => Promise<void>): Promise<void> {
+async function inTemporaryRoot(check: RootCheck): Promise<void> {
   const root = mkdtempSync(join(tmpdir(), "scheduled-reading-"));
   try {
     await check(root);
@@ -215,15 +220,15 @@ async function inTemporaryRoot(check: (root: string) => Promise<void>): Promise<
 
 /** A runner that records every spawn and answers with `stdout`. */
 function fakeRun(stdout: string) {
-  const spawned: { file: string; args: readonly string[]; cwd: string }[] = [];
-  const run: RunCommand = async (file, args, cwd) => {
-    spawned.push({ file, args, cwd });
+  const spawned: SpawnedCall[] = [];
+  const run: RunCommand = async (file, arguments_, cwd) => {
+    spawned.push({ file, args: arguments_, cwd });
     return stdout;
   };
   return { run, spawned };
 }
 
 function recorder() {
-  const posted: { row: number; comment: string }[] = [];
+  const posted: PostedComment[] = [];
   return { posted, post: async (rowNumber: number, comment: string) => void posted.push({ row: rowNumber, comment }) };
 }

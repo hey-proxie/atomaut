@@ -1,18 +1,20 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the tracker, the merged diff, git, the worker, the tests and the reviewer are `RunEvalDeps` stand-ins; `run-eval.e2e.test.ts` runs the real ones
+// no-token: gh -- the tracker, the merged diff, git, the worker, the tests and the reviewer are `RunEvalDependencies` stand-ins; `run-eval.e2e.test.ts` runs the real ones
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir as temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { REVIEWER_EFFORT, REVIEWER_MODEL } from "../review/review-eval.ts";
-import { compareMain, evaluateTicket, failureOf, main, report, setFile, WORKER_FAILED_FILE, ticketReviewPrompt, type RunEvalDeps, type StoreOptions, type TicketResult } from "./run-eval.ts";
+import { compareMain, evaluateTicket, failureOf, main, report, setFile, WORKER_FAILED_FILE, ticketReviewPrompt, type StoreOptions, type TicketResult } from "./run-eval.ts";
+import type { RunEvalDependencies } from "./run-eval.types.ts";
 import { runPath, type StoredRun } from "../run-eval/store.ts";
 import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
 import { PULL_BODY_FILE, type Git } from "../run-eval/sandbox.ts";
 import { type EvalEntry } from "../run-eval/set.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/ticket-source/source.ts";
 import { memoryGit } from "../run-eval/git-memory.ts";
+import type { WorldCalls, WorldOverrides } from "./run-eval.types.ts";
 
 const TICKET: Ticket = { key: "A11-1", title: "Fix the thing", description: "It works.", url: "https://linear.app/a11ign/issue/A11-1", branch: "admin/a11-1-fix",
   status: "Done", statusOrder: 0, team: "A11", project: null, priority: 2, parent: null };
@@ -25,35 +27,39 @@ const WORKS = (files: Record<string, string>) => (folder: string) => {
   writeFileSync(join(folder, "..", "record", PULL_BODY_FILE), "# fix: the thing\n\nCloses A11-1\n");
   const tree = join(folder, "agent-org");
   mkdirSync(tree, { recursive: true });
-  for (const [file, text] of Object.entries({ ...BASE, ...files })) writeFileSync(join(tree, file), text);
+  const written = Object.entries({ ...BASE, ...files });
+  for (const [file, text] of written) writeFileSync(join(tree, file), text);
 };
 
 /** How many worlds this file has made: each world's base commit is its own. */
-let worldsMade = 0;
+const worlds = { made: 0 };
+
+/** The revision of a run from a tree with uncommitted changes. */
+const DIRTY_REVISION = { sha: "b".repeat(40), dirty: true };
 
 /** Stand-ins for everything the eval reads and runs, git included. `over` replaces any of them. */
-function world(over: Partial<RunEvalDeps> & { worker?: (folder: string) => void } = {}) {
-  const root = tmpDir("run-eval-test-");
-  const baseSha = String(++worldsMade).padStart(40, "0");
+function world(over: WorldOverrides = {}) {
+  const root = temporaryDirectory("run-eval-test-");
+  const baseSha = String(++worlds.made).padStart(40, "0");
   const git = memoryGit({ [baseSha]: BASE });
   let clock = 1_000;
-  const calls: { work: { cwd: string; args: readonly string[]; env: Record<string, string> }[]; tests: { cwd: string; command: string; env: Record<string, string> }[]; reviews: { cwd: string; prompt: string; model: string; effort: string }[] } = { work: [], tests: [], reviews: [] };
-  const deps: RunEvalDeps = {
-    readTicket: async (_key, dir) => {
-      writeFileSync(join(dir, "plan.md"), "# The plan\n");
-      return { ticket: TICKET, attachments: [join(dir, "plan.md")], parent: null };
+  const calls: WorldCalls = { work: [], tests: [], reviews: [] };
+  const dependencies: RunEvalDependencies = {
+    readTicket: async (_key, directory) => {
+      writeFileSync(join(directory, "plan.md"), "# The plan\n");
+      return { ticket: TICKET, attachments: [join(directory, "plan.md")], parent: null };
     },
     readMergedDiff: () => MERGED_DIFF,
     sourceOf: () => "source",
     git,
-    work: async (opts) => {
-      calls.work.push(opts);
+    work: async (options) => {
+      calls.work.push(options);
       clock += 90_000;
-      (over.worker ?? WORKS({ "a.ts": "one\ntwo\n", "extra.ts": "creep\n" }))(opts.cwd);
+      (over.worker ?? WORKS({ "a.ts": "one\ntwo\n", "extra.ts": "creep\n" }))(options.cwd);
       return JSON.stringify({ type: "result", modelUsage: { opus: { inputTokens: 100, outputTokens: 50 } } });
     },
-    test: async (opts) => (calls.tests.push(opts), true),
-    review: async (opts) => (calls.reviews.push(opts), "Looks right.\nVERDICT: convinced\n"),
+    test: async (options) => (calls.tests.push(options), true),
+    review: async (options) => (calls.reviews.push(options), "Looks right.\nVERDICT: convinced\n"),
     reviewer: ["fake-reviewer"],
     host: { plugins: [], drafts: false, prReview: null, localReview: false, lessons: [], keywords: DEFAULT_KEYWORDS, binDir: "/home/x/.local/bin" },
     env: { PATH: process.env.PATH, HOME: process.env.HOME, GH_TOKEN: "must-not-reach-the-worker" },
@@ -61,14 +67,14 @@ function world(over: Partial<RunEvalDeps> & { worker?: (folder: string) => void 
     ...over,
   };
   const entry: EvalEntry = { repo: "a11ign/agent-org", ticket: "A11-1", baseSha, mergedPr: 7 };
-  return { root, deps, entry, calls, baseSha };
+  return { root, deps: dependencies, entry, calls, baseSha };
 }
 
 test("two worlds never share a base sha, so a test that crosses them fails at once rather than at a second boundary (A11-465)", () => {
   assert.notEqual(world().baseSha, world().baseSha);
 });
 
-const OPTIONS = (workDir: string) => ({ model: "sonnet", effort: "medium", workDir });
+const OPTIONS = (workDirectory: string) => ({ model: "sonnet", effort: "medium", workDir: workDirectory });
 
 test("a ticket is worked in a throwaway clone at its base sha, and scored on every column", async () => {
   const { root, deps, entry, calls } = world();
@@ -100,7 +106,8 @@ test("the worker runs headless with the current model and effort, the brief in i
   assert.match(brief, new RegExp(`${join(result.dir, "ticket", "plan.md")}`), "the ticket's attachments are listed");
   assert.equal(env.GIT_ALLOW_PROTOCOL, "file");
   assert.equal(env.GH_TOKEN, undefined);
-  assert.equal("hooks" in JSON.parse(readFileSync(join(result.dir, "folder", ".claude", "settings.local.json"), "utf8")), false);
+  const settings = readFileSync(join(result.dir, "folder", ".claude", "settings.local.json"), "utf8");
+  assert.equal("hooks" in JSON.parse(settings), false);
 });
 
 test("the reviewer is the reviewer eval's, asked with the ticket as the spec, the worker's diff and its pull request", async () => {
@@ -134,7 +141,8 @@ test("a worker that changed nothing is not reviewed, and scores 0 against the me
 
 test("a reply with no verdict, failing tests and a failing review are unknowns or fails with their reasons, never a skip", async () => {
   const noVerdict = world({ review: async () => "I could not decide." });
-  assert.equal((await evaluateTicket(noVerdict.entry, noVerdict.deps, OPTIONS(noVerdict.root))).scores.verdict, null);
+  const scored = await evaluateTicket(noVerdict.entry, noVerdict.deps, OPTIONS(noVerdict.root));
+  assert.equal(scored.scores.verdict, null);
   const failing = world({ test: async () => false, review: async () => { throw new Error("codex: not logged in"); } });
   const result = await evaluateTicket(failing.entry, failing.deps, OPTIONS(failing.root));
   assert.equal(result.scores.tests, false);
@@ -156,9 +164,9 @@ test("a ticket whose merged diff or clone cannot be read is a row of unknowns, a
 
 test("a worker's diff that cannot be read leaves similarity, outside and the verdict unknown, never a worker that changed nothing", async () => {
   const { root, deps, entry, calls } = world();
-  const failingDiff: Git = (args, cwd) => {
-    if (args[0] === "diff") throw new Error("fatal: bad object");
-    return deps.git(args, cwd);
+  const failingDiff: Git = (arguments_, cwd) => {
+    if (arguments_[0] === "diff") throw new Error("fatal: bad object");
+    return deps.git(arguments_, cwd);
   };
   const result = await evaluateTicket(entry, { ...deps, git: failingDiff }, OPTIONS(root));
   assert.deepEqual([result.scores.similarity, result.scores.outside, result.scores.verdict], [null, [], null]);
@@ -237,7 +245,7 @@ test("the command runs each ticket of the named set in order and prints the tabl
   assert.match(printed, /^worker eval of .*set\.json \(opus, effort high\)$/m);
   assert.match(printed, /^A11-1 +pass +convinced +0\.50 +1 +150 +90s$/m);
   assert.equal(await main([`--set=${setPath}`, "--model", "haiku", "--effort=low", "--replace"], deps, { ...DEFAULTS(root), out: () => {}, workDir: root }), 0);
-  const last = calls.work[calls.work.length - 1].args;
+  const last = calls.work.at(-1)?.args ?? [];
   assert.deepEqual([last[last.indexOf("--model") + 1], last[last.indexOf("--effort") + 1]], ["haiku", "low"]);
 });
 
@@ -252,11 +260,16 @@ test("the command refuses, with exit 2, a missing or unknown argument, an unread
   const bare = await refusal([]);
   assert.equal(bare.code, 2);
   assert.match(bare.said, /--set is required/);
-  assert.match((await refusal(["--set", "set", "--jobs", "3"])).said, /unknown or incomplete argument: --jobs/);
-  assert.match((await refusal(["--set"])).said, /unknown or incomplete argument: --set/);
-  assert.match((await refusal(["--set", "missing"])).said, /the set missing cannot be read/);
-  assert.match((await refusal(["--set", "set", "--only", "A11-9"])).said, /--only names no ticket of set/);
-  assert.equal((await refusal(["--set", "set", "--only", "A11-1"])).code, 0, "a set named without a path is read from the sets folder");
+  const withJobs = await refusal(["--set", "set", "--jobs", "3"]);
+  assert.match(withJobs.said, /unknown or incomplete argument: --jobs/);
+  const missingSet = await refusal(["--set"]);
+  assert.match(missingSet.said, /unknown or incomplete argument: --set/);
+  const missingSetFile = await refusal(["--set", "missing"]);
+  assert.match(missingSetFile.said, /the set missing cannot be read/);
+  const onlyUnknownTicket = await refusal(["--set", "set", "--only", "A11-9"]);
+  assert.match(onlyUnknownTicket.said, /--only names no ticket of set/);
+  const namedWithoutPath = await refusal(["--set", "set", "--only", "A11-1"]);
+  assert.equal(namedWithoutPath.code, 0, "a set named without a path is read from the sets folder");
 });
 
 test("a set named without a path is the checked-in one in evals/sets", () => {
@@ -301,9 +314,10 @@ test("a run already stored at this sha is refused before any ticket starts, unle
   assert.match(said, /a run of .*set\.json at this sha is stored at .*; pass --replace to run it again/);
   assert.equal(calls.work.length, worked, "no worker started");
   let printed = "";
-  assert.equal(await main(["--set", set, "--only", "A11-2"], deps, { ...DEFAULTS(root, { revision: { sha: "b".repeat(40), dirty: true } }), out: (text) => (printed += text), workDir: root }), 0);
+  assert.equal(await main(["--set", set, "--only", "A11-2"], deps, { ...DEFAULTS(root, { revision: DIRTY_REVISION }), out: (text) => (printed += text), workDir: root }), 0);
   assert.match(printed, /^not stored: --only runs part of the set$/m);
-  assert.equal(existsSync(runPath(join(root, "results"), "set", { revision: { sha: "b".repeat(40), dirty: true }, key: null })), false);
+  const resultsDirectory = join(root, "results");
+  assert.equal(existsSync(runPath(resultsDirectory, "set", { revision: DIRTY_REVISION, key: null })), false);
   assert.equal(await main(["--set", set, "--replace"], deps, { ...DEFAULTS(root), out: () => {}, workDir: root }), 0);
   assert.equal(calls.work.length, worked + 3, "--replace runs the set again");
 });
@@ -332,7 +346,8 @@ test("a run with a switch on or off is stored under that setting, says it in its
   let printed = "";
   assert.equal(await main(["--set", set, "--key", "tickets.drafts=on"], deps, { ...DEFAULTS(root), out: (text) => (printed += text), workDir: root }), 0);
   assert.match(printed, /^worker eval of .*set\.json \(opus, effort high, tickets\.drafts on\)$/m);
-  assert.deepEqual(readStored(runPath(join(root, "results"), "set", { revision: CLEAN, key: { name: "tickets.drafts", on: true } })).key, { name: "tickets.drafts", on: true });
+  const draftsRun = runPath(join(root, "results"), "set", { revision: CLEAN, key: { name: "tickets.drafts", on: true } });
+  assert.deepEqual(readStored(draftsRun).key, { name: "tickets.drafts", on: true });
   assert.equal(await main(["--set", set, "--key=tickets.drafts=off"], deps, { ...DEFAULTS(root), out: () => {}, workDir: root }), 0, "off is stored apart from on");
   let said = "";
   assert.equal(await main(["--set", set, "--key", "tickets.max=on"], deps, { ...DEFAULTS(root), out: () => {}, err: (text) => (said += text), workDir: root }), 2);
@@ -344,7 +359,7 @@ test("compare prints two stored runs of a set side by side, each score's change 
   const { root, deps, entry } = world();
   const set = setOf(root, entry, 2);
   await main(["--set", set], deps, { ...DEFAULTS(root), out: () => {}, workDir: root });
-  const better = { ...deps, work: async (opts: Parameters<RunEvalDeps["work"]>[0]) => (await deps.work(opts), JSON.stringify({ type: "result", modelUsage: { opus: { inputTokens: 60, outputTokens: 30 } } })) };
+  const better = { ...deps, work: async (options: Parameters<RunEvalDependencies["work"]>[0]) => (await deps.work(options), JSON.stringify({ type: "result", modelUsage: { opus: { inputTokens: 60, outputTokens: 30 } } })) };
   await main(["--set", set], better, { ...DEFAULTS(root, { revision: { sha: "a1b2c3d".padEnd(40, "0"), dirty: false } }), out: () => {}, workDir: root });
   let printed = "";
   assert.equal(compareMain(["--set", set, "0d450e9", "a1b2c3d"], { resultsDir: join(root, "results"), out: (text) => (printed += text) }), 0);

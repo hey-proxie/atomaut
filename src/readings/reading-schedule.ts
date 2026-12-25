@@ -1,5 +1,4 @@
-/** A declared reading: its number and the instant it is due. */
-export type Reading = { n: number; at: string };
+import type { CommentWithBody, NextNotBeforeInput, Reading } from "./reading-schedule.types.ts";
 
 /** A `Reading: <n> at` line in the body, line-anchored so a quoted or inline mention is not read as one. Its timestamp has seconds and the `Z`, as `Not-before:` does. */
 const READING_FIELD = /^[ \t]*#{0,6}[ \t]*Reading:[ \t]*(\d+)[ \t]+at[ \t]+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)[ \t]*$/gim;
@@ -17,7 +16,7 @@ const READING_POSTED = /^[ \t]*Reading[ \t]+(\d+)[ \t]+posted\b/gim;
  * @param given.body the row's body, or `null` when it has none
  * @param given.comments the row's comments, each with its body
  */
-export function nextNotBefore({ body, comments }: { body: string | null | undefined; comments: readonly { body?: string | null }[] | null | undefined }): string | null {
+export function nextNotBefore({ body, comments }: NextNotBeforeInput): string | null {
   const posted = readingsPosted(comments);
   return readingsDeclared(body).find((r) => !posted.has(r.n))?.at ?? null;
 }
@@ -27,10 +26,13 @@ export function nextNotBefore({ body, comments }: { body: string | null | undefi
  *
  * @param comments the row's comments, each with its body
  */
-export function readingsPosted(comments: readonly { body?: string | null }[] | null | undefined): Set<number> {
+ 
+export function readingsPosted(comments: readonly CommentWithBody[] | null | undefined): Set<number> {
   const posted = new Set<number>();
-  for (const comment of comments ?? []) {
-    for (const m of String(comment?.body ?? "").matchAll(READING_POSTED)) posted.add(Number(m[1]));
+  const listed = comments ?? [];
+  for (const comment of listed) {
+    const text = String(comment?.body ?? "");
+    for (const match of text.matchAll(READING_POSTED)) posted.add(Number(match[1]));
   }
   return posted;
 }
@@ -40,13 +42,15 @@ export function readingsPosted(comments: readonly { body?: string | null }[] | n
  *
  * @param body the row's body, or `null` when it has none
  */
+ 
 export function readingsDeclared(body: string | null | undefined): Reading[] {
   const byNumber = new Map<number, Reading>();
-  for (const match of String(body ?? "").matchAll(READING_FIELD)) {
+  const text = String(body ?? "");
+  for (const match of text.matchAll(READING_FIELD)) {
     const readingNumber = Number(match[1]);
-    if (!byNumber.has(readingNumber) && roundTripsUtc(match[2])) byNumber.set(readingNumber, { n: readingNumber, at: match[2] });
+    if (!byNumber.has(readingNumber) && isCalendarUtc(match[2])) byNumber.set(readingNumber, { n: readingNumber, at: match[2] });
   }
-  return [...byNumber.values()].sort((a, b) => a.n - b.n);
+  return byNumber.values().toArray().toSorted((a, b) => a.n - b.n);
 }
 
 /**
@@ -56,7 +60,7 @@ export function readingsDeclared(body: string | null | undefined): Reading[] {
  *
  * @param iso the timestamp text, shaped `YYYY-MM-DDTHH:MM:SSZ`
  */
-export function roundTripsUtc(iso: string): boolean {
+export function isCalendarUtc(iso: string): boolean {
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return false;
   return parsed.toISOString().slice(0, 19) === iso.slice(0, 19);

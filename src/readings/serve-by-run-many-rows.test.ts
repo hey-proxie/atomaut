@@ -7,13 +7,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyDecision } from "../decision-run/apply.ts";
 import type { DecisionAction, DecisionClass } from "../decision-run/registry.ts";
-import { serveByRun, type ServeByRunDeps, type ServeOrder } from "./serve-by-run.ts";
+import { serveByRun } from "./serve-by-run.ts";
+import type { ServeOrder } from "./serve-by-run.types.ts";
 import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.ts";
+import type { PostedChange, PostedDecision, ServeOverrides } from "./serve-by-run-many-rows.types.ts";
 
 const ROOT = mkdtempSync(join(tmpdir(), "serve-by-run-1133-"));
 after(() => rmSync(ROOT, { recursive: true, force: true }));
-let made = 0;
-const fresh = (): string => { const dir = join(ROOT, `case-${made += 1}`); mkdirSync(dir, { recursive: true }); return dir; };
+const caseCount = { made: 0 };
+const fresh = (): string => { const directory = join(ROOT, `case-${(caseCount.made += 1)}`); mkdirSync(directory, { recursive: true }); return directory; };
 
 const SCOPE = "a11ign/agent-org";
 const NOW = Date.parse("2026-10-12T10:00:00.000Z");
@@ -47,14 +49,14 @@ const classWith = (actions: readonly DecisionAction[]): DecisionClass => ({
  * @param over.named the rows the class named, when the test gives them
  * @param over.items the rows to serve over, in place of the default fixture
  */
-async function serve(actions: readonly DecisionAction[], over: { named?: ServeByRunDeps["namedItems"]; items?: Map<number, TicketItem> } = {}) {
-  const dir = fresh();
-  writeFileSync(join(dir, "seats.json"), SEATS);
+async function serve(actions: readonly DecisionAction[], over: ServeOverrides = {}) {
+  const directory = fresh();
+  writeFileSync(join(directory, "seats.json"), SEATS);
   const { port, log } = portOver(over.items ?? rows());
   const applied: number[] = [];
   const result = await serveByRun(ORDER, {
-    classes: new Map([["answer-owed", classWith(actions)]]), seats: { path: join(dir, "seats.json") }, itemOf: () => ref(SERVED), port: () => port,
-    run: { exec: async () => ({ exitCode: 0, stdout: RUN_REPLY, timedOut: false }), cwd: dir },
+    classes: new Map([["answer-owed", classWith(actions)]]), seats: { path: join(directory, "seats.json") }, itemOf: () => ref(SERVED), port: () => port,
+    run: { exec: async () => ({ exitCode: 0, stdout: RUN_REPLY, timedOut: false }), cwd: directory },
     stateDir: fresh(), roleExcerpt: () => "# ceo\nYou decide.", now: () => NOW,
     apply: (p, input) => { applied.push(input.ref.id); return applyDecision(p, input); },
     ...(over.named === undefined ? {} : { namedItems: over.named }),
@@ -67,7 +69,7 @@ async function serve(actions: readonly DecisionAction[], over: { named?: ServeBy
  * @param items the rows the port reads from, by row number
  */
 function portOver(items: Map<number, TicketItem>) {
-  const log = { posts: [] as { id: number; decision: unknown }[], changes: [] as { id: number; change: unknown }[] };
+  const log = { posts: [] as PostedDecision[], changes: [] as PostedChange[] };
   const port = {
     readItem: (r: ItemRef) => items.get(r.id) ?? null,
     postDecision: (r: ItemRef, decision: unknown) => { log.posts.push({ id: r.id, decision }); return `comment-${r.id}`; },

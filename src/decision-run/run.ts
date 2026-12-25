@@ -15,7 +15,7 @@ export type DecisionRunInput = Readonly<{
 
 export type ExecOptions = Readonly<{ stdin: string; env: Readonly<Record<string, string>>; cwd: string; timeoutMs: number }>;
 export type ExecResult = Readonly<{ exitCode: number; stdout: string; timedOut?: boolean }>;
-export type DecisionRunDeps = Readonly<{
+export type DecisionRunDependencies = Readonly<{
   /** Runs `claude` with `argv`. May reject; a rejection is `exit-nonzero`. */
   exec: (argv: readonly string[], options: ExecOptions) => Promise<ExecResult>;
   /** The fixed working directory every decision run starts in. */
@@ -45,12 +45,12 @@ const count = (v: unknown): number => (typeof v === "number" && Number.isFinite(
  * @param input the brief, schema, tier and caps of the decision
  * @param deps the injected `exec` and the working directory the run starts in
  */
-export async function runDecision(input: DecisionRunInput, deps: DecisionRunDeps): Promise<DecisionRunResult> {
+export async function runDecision(input: DecisionRunInput, deps: DecisionRunDependencies): Promise<DecisionRunResult> {
   if (!capsValid(input)) return failure("over-budget");
   return runWithinCaps(input, deps);
 }
 
-async function runWithinCaps(input: DecisionRunInput, deps: DecisionRunDeps): Promise<DecisionRunResult> {
+async function runWithinCaps(input: DecisionRunInput, deps: DecisionRunDependencies): Promise<DecisionRunResult> {
   try {
     const got = await execBeforeDeadline(input, deps);
     return decisionResult(got, input.schema);
@@ -59,7 +59,7 @@ async function runWithinCaps(input: DecisionRunInput, deps: DecisionRunDeps): Pr
   }
 }
 
-async function execBeforeDeadline(input: DecisionRunInput, deps: DecisionRunDeps): Promise<ExecResult | "timeout"> {
+async function execBeforeDeadline(input: DecisionRunInput, deps: DecisionRunDependencies): Promise<ExecResult | "timeout"> {
   const argv = decisionRunArgv(input);
   const options: ExecOptions = { stdin: input.brief.dynamic, env: DECISION_RUN_ENV, cwd: deps.cwd, timeoutMs: input.timeoutMs };
   let timer: ReturnType<typeof setTimeout> | undefined;

@@ -3,7 +3,7 @@
  */
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { refuseLiveStateDir } from "../readings/shadow-gate.ts";
+import { refuseLiveStateDirectory } from "../readings/shadow-gate.ts";
 import { SHADOW_WINDOW_MARKER } from "../readings/shadow-reads.ts";
 
 /**
@@ -39,7 +39,7 @@ function parsedMarkerOf(path: string, text: string) {
  * @param given.recordPath the diff record
  */
 export function refuseBeforeReading({ liveDir, copyDir, recordPath }: { liveDir: string; copyDir: string; recordPath: string; }) {
-  refuseLiveStateDir(copyDir, { liveStateDir: liveDir });
+  refuseLiveStateDirectory(copyDir, { liveStateDir: liveDir });
   if (isInside(copyDir, liveDir)) throw new Error(`REFUSING: the copy ${copyDir} is inside the live state directory ${liveDir}; refilling it would write there.`);
   if (isInside(recordPath, liveDir)) throw new Error(`REFUSING: the diff record ${recordPath} is inside the live state directory ${liveDir}; appending to it would write there.`);
 }
