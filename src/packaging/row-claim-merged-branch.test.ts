@@ -1,22 +1,22 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the injected `run` answers only `git`, in a throwaway repository; the row's claim record is read from the fake code host, which holds the row and no claim record
 /**
- * The fixture is a real repository, because the merge question is git's own; a stubbed `run` would answer the code's own guess.
+ * The fixture is the in-memory git, which `claim-git.e2e.test.ts` holds to real git: the merge question is git's own, so a `run` written for one case would answer the code's own guess.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
 import { claimWithWorktree, claimLineFor, worktreeTargetReason } from "../row-claim.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../project/project-identity.ts";
+import { memoryClaimGit } from "../row-claim/claim-git-memory.test.support.ts";
 
 const ROW = 9;
+const memory = memoryClaimGit();
 
 afterEach(() => forgetActivation());
 const CELLS = {
@@ -45,14 +45,9 @@ function withProbe(body: (probe: Probe) => void): void {
 function makeProbe(): Probe {
   codeHostHoldingTheRow();
   const dir = mkdtempSync(join(tmpdir(), "merged-branch-"));
-  const origin = join(dir, "origin.git");
   const clone = join(dir, "clone");
-  const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() });
-  sh(dir, "init", "--bare", "--initial-branch=main", origin);
-  sh(dir, "clone", "--quiet", origin, clone);
-  for (const [key, value] of [["user.name", "probe"], ["user.email", "probe@example.invalid"], ["commit.gpgsign", "false"], ["gc.auto", "0"]]) {
-    sh(clone, "config", key, value);
-  }
+  memory.clone(clone, {});
+  const sh = memory.git;
   const commit = (message: string) => {
     writeFileSync(join(clone, "f.txt"), `${message}\n`);
     sh(clone, "add", "f.txt");
@@ -76,10 +71,7 @@ function makeProbe(): Probe {
   });
   sh(clone, "switch", "--quiet", "--detach");
   sh(clone, "branch", "-D", "main");
-  const run = (cmd: string, args: string[]) => {
-    if (cmd !== "git") throw new Error(`simulated: no ${cmd} in the probe`);
-    return execFileSync("git", args, { cwd: clone, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
-  };
+  const run = memory.run(clone);
   return { clone, dir, run, git: (...args) => sh(clone, ...args), heldTrees };
 }
 /** The code host holds row 9 with no claim record on it, which is what `branchOwnerText` reads to say who owns a branch. */

@@ -1,9 +1,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the claim records are the fake code host's rows; `git` is the real one in a scratch repository; nothing here reaches `gh` or the network (a11ign/agent-org#1285)
+// no-token: none -- the claim records are the fake code host's rows; `git` is the in-memory one (`claim-git.e2e.test.ts` holds it to real git); nothing here reaches `gh` or the network (a11ign/agent-org#1285)
 /**
  * a11ign/agent-org#1285: A ROW'S OWN PUSHED BRANCH IS ADOPTED, NOT REFUSED, AFTER THE GATE RELEASED ITS CLAIM. A claim that met an existing
  * local branch of the row refused it, reading only the NEWEST claim record -- a release names no branch -- so the row's own work could never
- * be picked up again. What is pinned, each over a REAL scratch repository and a real `git worktree add`, with `gh` answering a fixture list
+ * be picked up again. What is pinned, each over the in-memory git and its `worktree add`, with `gh` answering a fixture list
  * of claim records:
  *   - ADOPTION: a local branch an earlier record names, after a release, is checked out in the new tree with its commits kept;
  *   - ADOPTION: a branch carrying this row's number that origin holds is adopted the same way;
@@ -14,11 +14,9 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { sandboxGitEnv } from "./lib/git-env.ts";
 import { testEach } from "./lib/test-each.ts";
 import { claimRecordComment } from "./row-claim.ts";
 import { REPO } from "./project/project-identity.ts";
@@ -26,13 +24,15 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { claimWithWorktree } from "./row-claim.ts";
+import { memoryClaimGit } from "./row-claim/claim-git-memory.test.support.ts";
 
 const ROW = 1285;
 const SESSION = "worker-agent-org-1285";
 const OWN = "agent/a-row-s-own-agent-org-1285";
 const OTHER_ROW = "agent/a-branch-of-another-row-agent-org-999";
 
-const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+const memory = memoryClaimGit();
+const git = memory.git;
 
 type Repository = ReturnType<typeof repository>;
 
@@ -54,18 +54,11 @@ function seedBranch(fx: ReturnType<typeof repository>, name: string, { push }: {
   return tip;
 }
 
-/** A checkout with a bare origin holding `main`, and a tree path beside it that the claim may create. */
+/** A checkout with an origin holding `main`, and a tree path beside it that the claim may create. */
 function repository() {
   const dir = mkdtempSync(resolve(tmpdir(), "row-claim-existing-"));
-  const origin = resolve(dir, "origin.git");
   const checkout = resolve(dir, "checkout");
-  git(dir, "init", "--quiet", "--bare", "--initial-branch=main", origin);
-  git(dir, "clone", "--quiet", origin, checkout);
-  for (const [key, value] of [["user.name", "probe"], ["user.email", "probe@example.invalid"], ["commit.gpgsign", "false"], ["gc.auto", "0"]]) git(checkout, "config", key, value);
-  writeFileSync(resolve(checkout, "package.json"), "{\"name\":\"probe\",\"version\":\"0.0.0\"}\n");
-  git(checkout, "add", "package.json");
-  git(checkout, "commit", "--quiet", "-m", "probe");
-  git(checkout, "push", "--quiet", "origin", "main");
+  memory.clone(checkout, { "package.json": "{\"name\":\"probe\",\"version\":\"0.0.0\"}\n" });
   return { dir, checkout, tree: resolve(dir, "wt-1285") };
 }
 
@@ -92,8 +85,8 @@ function claimIn(fx: ReturnType<typeof repository>, { branch, records, order = [
 }
 
 /**
- * The real `git` of the scratch checkout, and the fake code host holding the claim records in `records`, oldest first, as the comments of the rows the branch names (A11-160, step 7: the comments are read
- * through the code host). Nothing else is faked: the branch, the worktree and the origin are the real ones.
+ * The `git` of the scratch checkout, and the fake code host holding the claim records in `records`, oldest first, as the comments of the rows the branch names (A11-160, step 7: the comments are read
+ * through the code host). The branch, the worktree and the origin are the in-memory git's.
  */
 function runWith(records: string[]) {
   const host = createFakeCodeHost();
@@ -104,7 +97,7 @@ function runWith(records: string[]) {
   substituteCodeHost(host);
   return (cmd: string, args: string[]): string => {
     if (cmd === "gh") throw new Error("a claim reached `gh` through its run: GitHub is the code host's");
-    return execFileSync(cmd, args, { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+    return memory.run(process.cwd())(cmd, args);
   };
 }
 

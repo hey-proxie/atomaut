@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the fake code host's rows hold the pair of repositories in memory, and `git` runs in scratch repositories; nothing reaches `gh` or the network
+// no-token: none -- the fake code host's rows hold the pair of repositories in memory, and `git` is the in-memory one; nothing reaches `gh` or the network
 /**
  * agent-org#575, a11ign/a11ign#4737: A `claim`, `dispatch`, `decline` AND `conflict` IN A DECLARED KEYED TRACKER WRITE THAT TRACKER, never the first
  * tracker's same-numbered issue.
@@ -19,12 +19,10 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "./lib/git-env.ts";
 import { forgetActivation } from "./plugins/active.ts";
 import { PROJECT_NUMBER, PROJECT_OWNER } from "./board/board-snapshot.ts";
 import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
@@ -35,6 +33,7 @@ import {
 import {
   BODY, CLAIM_DEPS, FIRST_REPO, ROW, SECOND_BOARD, SECOND_REPO, SESSION, TRACKER, TWO_TRACKERS, fakeGithub, heldKeyedRow, noGh,
 } from "./row-claim/two-tracker-fake.ts";
+import { memoryClaimGit } from "./row-claim/claim-git-memory.test.support.ts";
 const here = dirname(fileURLToPath(import.meta.url));
 
 test("POSITIVE: a claim and a decline in a declared keyed tracker, named as ADR 0040 decision 2 names them, are not refused", () => {
@@ -265,7 +264,8 @@ test("the conflict log keeps a keyed row's `check` and `conflict` under the trac
   });
 });
 
-const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+const memory = memoryClaimGit();
+const git = memory.git;
 
 function withTwoCheckouts(run: (fx: ReturnType<typeof twoCheckouts>) => void): void {
   const fx = twoCheckouts();
@@ -283,15 +283,8 @@ function withTwoCheckouts(run: (fx: ReturnType<typeof twoCheckouts>) => void): v
 function twoCheckouts() {
   const dir = mkdtempSync(resolve(tmpdir(), "row-claim-clone-"));
   const make = (name: string, extraBranch?: string) => {
-    const origin = resolve(dir, `${name}-origin.git`);
     const checkout = resolve(dir, name);
-    git(dir, "init", "--quiet", "--bare", "--initial-branch=main", origin);
-    git(dir, "clone", "--quiet", origin, checkout);
-    for (const [key, value] of [["user.name", "probe"], ["user.email", "probe@example.invalid"], ["commit.gpgsign", "false"], ["gc.auto", "0"]]) git(checkout, "config", key, value);
-    writeFileSync(resolve(checkout, "f.txt"), `${name}\n`);
-    git(checkout, "add", "f.txt");
-    git(checkout, "commit", "--quiet", "-m", name);
-    git(checkout, "push", "--quiet", "origin", "main");
+    memory.clone(checkout, { "f.txt": `${name}\n` });
     if (extraBranch) git(checkout, "push", "--quiet", "origin", `main:refs/heads/${extraBranch}`);
     return checkout;
   };
@@ -329,7 +322,7 @@ test("a keyed claim's worktree is made FROM THE TRACKER'S CLONE, not from the di
   withTwoCheckouts((fx) => {
     const inPrimary = (cmd: string, args: string[]) => {
       if (cmd !== "git") throw new Error(`no ${cmd} here`);
-      return execFileSync("git", args, { cwd: fx.primary, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+      return git(fx.primary, ...args);
     };
     const claim = ((_n: number, _s: string, deps: { worktree?: string }) => ({ claimed: true, statusMoved: true, seen: deps.worktree })) as never;
     const stamp = () => {};
