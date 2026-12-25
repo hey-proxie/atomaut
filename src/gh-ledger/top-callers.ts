@@ -5,6 +5,9 @@
 
 import type { LedgerEntry } from "./index.types.ts";
 import { settle, points, readCost } from "./settle-points.ts";
+import type { CallerRow } from "./top-callers.types.ts";
+import type { LedgerScope } from "./index.types.ts";
+import type { CallerReportScope, CallTally } from "./top-callers.types.ts";
 
 export const DEFAULT_TOP = 15;
 
@@ -24,10 +27,10 @@ export const SESSION_SHELL = "(a session's shell)";
  * @param where.resource the resource whose calls are reported
  * @param where.limit how many callers the report lists
  */
-export function renderReport(entries: LedgerEntry[], where: { account?: string; resource?: string; limit?: number; } = {}) {
+export function renderReport(entries: LedgerEntry[], where: CallerReportScope = {}) {
   const rows = topCallers(settle(entries), where);
   if (entries.length === 0) return "gh ledger: no calls recorded\n";
-  const span = `${entries[0].time} .. ${entries[entries.length - 1].time}`;
+  const span = `${entries[0].time} .. ${entries.at(-1)?.time}`;
   const head = `gh ledger: ${entries.length} calls, ${span}${where.account ? `, account ${where.account}` : ""}\n`;
   const table = rows.map((r) =>
     `${String(r.points).padStart(7)} pts (${String(r.measured).padStart(6)} read)  ${String(r.calls).padStart(6)} calls  ` +
@@ -45,17 +48,15 @@ export function renderReport(entries: LedgerEntry[], where: { account?: string; 
  * @param where.resource the string
  * @param where.limit the number
  */
-export function topCallers(entries: LedgerEntry[], { account, resource, limit = DEFAULT_TOP }: { account?: string; resource?: string; limit?: number; } = {}) {
+export function topCallers(entries: LedgerEntry[], { account, resource, limit = DEFAULT_TOP }: CallerReportScope = {}) {
   const byKey: Map<string, CallerRow> = new Map();
   for (const entry of entries) {
     if (isAskedFor(entry, { account, resource })) countByCaller(byKey, entry);
   }
-  return [...byKey.values()].sort((a, b) => b.points - a.points || b.calls - a.calls).slice(0, limit);
+  return byKey.values().toArray().toSorted((a, b) => b.points - a.points || b.calls - a.calls).slice(0, limit);
 }
 
-type CallerRow = { caller: string; command: string; calls: number; points: number; measured: number; failed: number; };
-
-function isAskedFor(entry: LedgerEntry, { account, resource }: { account?: string; resource?: string; }): boolean {
+function isAskedFor(entry: LedgerEntry, { account, resource }: LedgerScope): boolean {
   if (account !== undefined && entry.account !== account) return false;
   return resource === undefined || entry.resource.replace(/\?$/, "") === resource;
 }
@@ -74,15 +75,15 @@ function countByCaller(byKey: Map<string, CallerRow>, entry: LedgerEntry): void 
  */
 export function callerScript(caller: string) {
   if (HARNESS_SHELL.test(caller)) return SESSION_SHELL;
-  const unit = caller.replace(PRELOAD, "");
-  return unit.match(SCRIPT_NAME)?.[1] ?? (unit.trim().split(/\s+/)[0] || "unknown");
+  const unit = caller.replaceAll(PRELOAD, "");
+  return unit.match(SCRIPT_NAME)?.[1] ?? (unit.trim().split(/\s+/, 1)[0] || "unknown");
 }
 
 /**
  * A row of `topCallers` or `topQueries` with one more ledger call counted into it. PURE.
  * @param row the row so far, for one caller and one command
- * @param e the ledger call to count
+ * @param entry the ledger call to count
  */
-export function withCall<Row extends { calls: number; points: number; measured: number; failed: number; }>(row: Row, e: LedgerEntry): Row {
-  return { ...row, calls: row.calls + 1, points: row.points + points(e), measured: row.measured + readCost(e), failed: row.failed + (e.status === 0 ? 0 : 1) };
+export function withCall<Row extends CallTally>(row: Row, entry: LedgerEntry): Row {
+  return { ...row, calls: row.calls + 1, points: row.points + points(entry), measured: row.measured + readCost(entry), failed: row.failed + (entry.status === 0 ? 0 : 1) };
 }

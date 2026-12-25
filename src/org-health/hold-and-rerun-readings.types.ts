@@ -1,4 +1,4 @@
-import type { HostConfig } from "../host/host-config.ts";
+import type { HostConfig } from "../host/host-config.types.ts";
 import type { DirtyPr, PoolReading } from "./claim-and-tick-readings.types.ts";
 import type { ReadText } from "./index.types.ts";
 

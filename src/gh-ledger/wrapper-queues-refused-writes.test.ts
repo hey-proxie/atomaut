@@ -34,7 +34,7 @@ test("#4898: a primary rate-limit refusal of a WRITE exits 75, says QUEUED, keep
   assert.equal(call.workspace, "w9");
   assert.ok(dueCalls([call], (reset + 4) * 1000).length === 0 && dueCalls([call], (reset + 5) * 1000).length === 1, "due exactly at the reset");
   const ledger = parseLedger(readFileSync(join(rig.cfg, "gh-calls.tsv"), "utf8"));
-  assert.deepEqual(ledger.map((e) => e.resource), ["graphql?", "queue"], "the real refusal is recorded as the call it was, then the queue event");
+  assert.deepEqual(ledger.map((entry) => entry.resource), ["graphql?", "queue"], "the real refusal is recorded as the call it was, then the queue event");
   assert.equal(ledger[0].status, 1);
 });
 
@@ -59,15 +59,22 @@ function assertStaysAFailure(reply: string) {
   assert.equal(readQueue(other.queue).length, 0);
 }
 
+/**
+ * Runs the wrapper once against a refusing host, and reports the exit status and what it held.
+ * @param commandArguments the arguments of the `gh` call
+ * @param files the files to write beside the call, by name
+ * @param stdin the text piped into the call
+ */
+function attempt(commandArguments: string[], files: Record<string, string>, stdin = "") {
+  const rig = host({ reply: GRAPHQL_REFUSAL, status: 1, headers: `X-Ratelimit-Reset: ${inOneHour()}\n` });
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(rig.root, name), text);
+  const result = rig.run({}, stdin, "api", "graphql", ...commandArguments);
+  return { status: result.status, held: readQueue(rig.queue) };
+}
+
 test("#4898 (review): a GraphQL MUTATION in an input file is a write and is queued; a QUERY in one, beside it, is not", () => {
   const MUTATION = '{"query":"mutation($id:ID!){ resolveReviewThread(input:{threadId:$id}){ thread{ id } } }"}';
   const QUERY = '{"query":"query { viewer { login } }"}';
-  const attempt = (args: string[], files: Record<string, string>, stdin = "") => {
-    const rig = host({ reply: GRAPHQL_REFUSAL, status: 1, headers: `X-Ratelimit-Reset: ${inOneHour()}\n` });
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(rig.root, name), text);
-    const result = rig.run({}, stdin, "api", "graphql", ...args);
-    return { status: result.status, held: readQueue(rig.queue) };
-  };
   const input = attempt(["--input", "mutation.json"], { "mutation.json": MUTATION });
   assert.equal(input.status, QUEUED_EXIT, "`--input mutation.json` is a write, which the argument list alone does not show");
   assert.notEqual(input.held[0].argv[3], "mutation.json", "and the file travels with the call, since the caller's copy may be gone");
@@ -130,11 +137,11 @@ test("#4898: a queue that cannot be written, `A11Y_GH_QUEUE=off` and the gate's 
   const result = blocked.run({}, "", "issue", "comment", "1", "--body", "x");
   assert.equal(result.status, 1, "the refusal's own status: nothing is claimed that is not true");
   assert.doesNotMatch(result.stderr, /QUEUED/);
-  for (const env of [{ A11Y_GH_QUEUE: "off" }, { A11Y_GH_QUEUE_RETRY: "1" }] as Record<string, string>[]) assertRefusalNotQueued(env);
+  for (const environment of [{ A11Y_GH_QUEUE: "off" }, { A11Y_GH_QUEUE_RETRY: "1" }] as Record<string, string>[]) assertRefusalNotQueued(environment);
 });
 
-function assertRefusalNotQueued(env: Record<string, string>) {
+function assertRefusalNotQueued(environment: Record<string, string>) {
   const rig = host({ reply: GRAPHQL_REFUSAL, status: 1 });
-  assert.equal(rig.run(env, "", "issue", "comment", "1", "--body", "x").status, 1);
+  assert.equal(rig.run(environment, "", "issue", "comment", "1", "--body", "x").status, 1);
   assert.equal(readQueue(rig.queue).length, 0);
 }

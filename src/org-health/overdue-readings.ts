@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { brokenChecks } from "../pulls/red-pr.ts";
 import { attempt } from "../lib/attempt.ts";
-import { MANUAL_WAIT_HOURS, STALE_WAIT_GRACE_MINUTES, pastGrace } from "../holds/wait-condition.ts";
+import { MANUAL_WAIT_HOURS, STALE_WAIT_GRACE_MINUTES, isPastGrace } from "../holds/wait-condition.ts";
 import { AUTO_OFF_MIRROR_PATH, AUTO_OFF_MIRROR_STALE_MINUTES, AUTO_OFF_RECORD_STALE_MINUTES, AUTO_OFF_REFUSAL_MINUTES, DEFAULT_ROOT, FLEET_IDLE_HOURS, HOURS_FROM_MINUTES, MAX_NAMED, MAX_QUOTED_CHARS, MAX_REASON_CHARS, MINUTES_PER_TICK, MS_PER_HOUR, MS_PER_MINUTE, ORDER_STALL_MINUTES, OVERDUE_PR_MINUTES, OVERDUE_ROW_MINUTES, PANE_PROMPT_MINUTES, PRIMARY_STALE_MINUTES, RED_PR_MINUTES, REFUSED_TICKS, SIGNALS, ageText, clear, hourOf, hoursOf, isoOf, unknown } from "./thresholds.ts";
 import type { Reading, ReadText, RedPr, ReviewGatedPr } from "./index.types.ts";
 import { compareCodeUnits } from "./code-unit-order.ts";
@@ -212,7 +212,7 @@ function noneOverdueReading(items: OverdueCandidate[], unread: string[]): Readin
  */
 export function staleWaitReading({ now, stale }: StaleWaitInput): Reading {
   if (stale === null) return unknown(SIGNALS.STALE_WAIT, "the rows and pull requests carrying waits could not be read");
-  const over = stale.filter((s) => s.resolvedAt !== null && pastGrace(s.resolvedAt, now))
+  const over = stale.filter((s) => s.resolvedAt !== null && isPastGrace(s.resolvedAt, now))
     .toSorted((a, b) => (a.resolvedAt as number) - (b.resolvedAt as number));
   if (over.length === 0) return staleWaitNone(stale);
   return staleWaitTrip(over, now);

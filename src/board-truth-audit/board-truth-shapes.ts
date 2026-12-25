@@ -56,7 +56,7 @@ export type MergedPr = { number: number, body?: string, mergedAt?: string | null
  * `repo` is the tracker's `owner/name`, the repository a qualified `Closes owner/name#n` must name to close one of its rows. `others` is what each keyed tracker answered; absent with one declared tracker.
  * `epicChildrenWhy` is what made `epicChildren` `null`, so the question it leaves unread names its cause.
  */
-export type BoardFacts = { now: number, repo?: string, openRows: BoardRow[], closedRows: BoardRow[] | null, mergedPrs: MergedPr[] | null, liveSessions: string[] | null, waitFacts: import("../holds/wait-condition.ts").WaitFacts | null, others?: OtherTracker[], proseEvidence?: ProseEvidence | null, roadmaps?: RowRoadmaps | null, epicChildren?: EpicChildren | null, epicChildrenWhy?: string };
+export type BoardFacts = { now: number, repo?: string, openRows: BoardRow[], closedRows: BoardRow[] | null, mergedPrs: MergedPr[] | null, liveSessions: string[] | null, waitFacts: import("../holds/wait-condition.types.ts").WaitFacts | null, others?: OtherTracker[], proseEvidence?: ProseEvidence | null, roadmaps?: RowRoadmaps | null, epicChildren?: EpicChildren | null, epicChildrenWhy?: string };
 /**
  * The closed children of each open epic whose children are all closed, `byEpic` by the epic's number, each with its body. `rulings` is the login that posted each
  * `Chairman-ruling:` URL a non-build child carries, `null` for a URL that is not a comment's own, so a ruling that cannot be verified does not count.

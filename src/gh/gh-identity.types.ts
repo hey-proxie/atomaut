@@ -12,7 +12,7 @@ export type GhIdentityDependencies = {
 };
 
 /** The host declaration `declaredGhAccount` reads the account's route from. */
-export type HostConfigOf = import("../host/host-config.ts").HostConfig;
+export type HostConfigOf = import("../host/host-config.types.ts").HostConfig;
 
 /** The host declaration, or why it could not be read: the declaration to route by, or the UNKNOWN answer that names the failure. */
 export type HostRead = { host: HostConfigOf } | { unknown: DeclaredAccount };

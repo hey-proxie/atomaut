@@ -12,7 +12,8 @@ import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { ORG_LOGINS } from "../messaging/sources/readers.ts";
 import { rows } from "../plugins/rows.ts";
-import { assertBaseIsLive, hostRun, type Run } from "../hand-fix-ledger/base-freshness.ts";
+import { assertBaseIsLive, hostRun } from "../hand-fix-ledger/base-freshness.ts";
+import type { Run } from "../hand-fix-ledger/base-freshness.types.ts";
 import { declarationsIn, NOT_A_HAND_FIX } from "../hand-fix-ledger/declaration-reading.ts";
 export { declarationRefusal, declarationsIn, HAND_FIX_FORMAT, NOT_A_HAND_FIX, NOT_A_HAND_FIX_FORMAT } from "../hand-fix-ledger/declaration-reading.ts";
 

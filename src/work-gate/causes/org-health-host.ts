@@ -33,7 +33,7 @@ function reportDiskHeadroom({ read, log }: { read: typeof diskHeadroom; log: (li
   return diskHeadroomOrders(low);
 }
 
-function describeLow(finding: import("../../host/disk-headroom.ts").LowFinding) {
+function describeLow(finding: import("../../host/disk-headroom.types.ts").LowFinding) {
   const amount = finding.resource === "bytes"
     ? `${(finding.free / BYTES_PER_GIB).toFixed(1)} GiB of ${(finding.total / BYTES_PER_GIB).toFixed(1)} GiB`
     : `${finding.free.toLocaleString("en-US")} of ${finding.total.toLocaleString("en-US")}`;
@@ -46,7 +46,7 @@ function describeLow(finding: import("../../host/disk-headroom.ts").LowFinding) 
  * Judgment is keyed on which resource of which filesystem is low, and on nothing else, so a persisting condition is asked again on the judgment window and not on every tick, and a second resource going low is a new question that reaches `ceo` at once. The cost: 9% and 0% free are the same key, so a disk getting worse does not re-page inside the window; the stderr line is written every tick and does.
  * @param low the low findings from the read, one per resource of a filesystem
  */
-export function diskHeadroomOrders(low: import("../../host/disk-headroom.ts").LowFinding[]): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
+export function diskHeadroomOrders(low: import("../../host/disk-headroom.types.ts").LowFinding[]): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
   if (low.length === 0) return [];
   const key = low.map((f) => `${mountsLabel(f.mounts)}:${f.resource}`).sort().join(".");
   return [{
@@ -69,7 +69,7 @@ const DISK_HEADROOM_ADVICE = "BYTES AND INODES ARE JUDGED SEPARATELY, and `df -h
   + "The same reading is written on the tick's stderr before `wake` runs (`journalctl --user -u "
   + "a11ign-work-tick.service | grep 'DISK LOW'`), though that journal sits on this same filesystem.";
 
-function diskHeadroomPrompt(low: import("../../host/disk-headroom.ts").LowFinding[]): string {
+function diskHeadroomPrompt(low: import("../../host/disk-headroom.types.ts").LowFinding[]): string {
   return `DISK HEADROOM IS LOW on this host (a resource is low below ${MIN_FREE_FRACTION * 100}% free):\n`
     + low.map((f) => `  ${describeLow(f)}`).join("\n") + "\n"
     + DISK_HEADROOM_ADVICE;

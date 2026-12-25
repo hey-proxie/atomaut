@@ -51,7 +51,7 @@ type DecideInput = {
         claimRefusals?: Record<string, { reason: string; ticks: number; }>;
         engineerStarts?: { at: number; kind: string; }[]; projectDeclaration?: Parameters<typeof productRegionsOf>[0]; shareLog?: (line: string) => void; shareMemory?: { stateDir: string; now?: number; };
         offerHierarchy?: OfferHierarchy;
-        waitFacts?: import("../../../holds/wait-condition.ts").WaitFacts | null;
+        waitFacts?: import("../../../holds/wait-condition.types.ts").WaitFacts | null;
         identities?: DeclaredIdentities;
 };
 

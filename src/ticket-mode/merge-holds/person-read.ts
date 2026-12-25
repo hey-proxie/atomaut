@@ -3,7 +3,8 @@
  *
  * @module
  */
-import { personHoldOf, type PersonHold } from "../../holds/person-hold.ts";
+import { personHoldOf } from "../../holds/person-hold.ts";
+import type { PersonHold } from "../../holds/person-hold.types.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 

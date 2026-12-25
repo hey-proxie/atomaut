@@ -3,7 +3,8 @@
  */
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { homeHostConfig, stateEntryPath, type HostConfig } from "../host/host-config.ts";
+import { homeHostConfig, stateEntryPath } from "../host/host-config.ts";
+import type { HostConfig } from "../host/host-config.types.ts";
 import type { Scope } from "../events/event-queue.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { writeTickScopes } from "../ticks/tick-scopes.ts";

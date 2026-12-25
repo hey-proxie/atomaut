@@ -11,7 +11,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { partitionUnclaimed } from "./work-gate/causes/rows-claims.ts";
-import type { RefFact, WaitFacts } from "./holds/wait-condition.ts";
+import type { WaitFacts } from "./holds/wait-condition.types.ts";
+import type { RefFact } from "./holds/wait-condition.types.ts";
 
 const REF = "a11ign/agent-org#41";
 const fact = (state: RefFact["state"]): RefFact => ({ state, labels: [], resolvedAt: null, changedAt: null });

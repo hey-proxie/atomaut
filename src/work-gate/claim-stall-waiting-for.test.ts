@@ -11,7 +11,7 @@ import { recordStalledNudges } from "../claims/claim-stall.ts";
 import { STALL_UNTOLD_RELEASE_MS } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
 import { STOPPED_CLAIMANT_MINUTES } from "../claims/idle-claimant.ts";
-import type { WaitFacts } from "../holds/wait-condition.ts";
+import type { WaitFacts } from "../holds/wait-condition.types.ts";
 
 const MIN = 60_000;
 const T0 = Date.parse("2026-10-10T09:00:00Z");

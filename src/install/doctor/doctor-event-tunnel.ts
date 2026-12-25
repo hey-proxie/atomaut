@@ -10,7 +10,7 @@ const TUNNEL_TEMPLATE = "event-tunnel.service.in";
 export type EventTunnelReading = Readonly<{ refusal: string | null; hostFile: string }> | null;
 
 /** What {@link readEventTunnel} reads, when not this machine's own. */
-type Reading = Readonly<{ host?: import("../../host/host-config.ts").HostConfig; env?: NodeJS.ProcessEnv; exposureProvider?: () => string | undefined }>;
+type Reading = Readonly<{ host?: import("../../host/host-config.types.ts").HostConfig; env?: NodeJS.ProcessEnv; exposureProvider?: () => string | undefined }>;
 
 /**
  * Why this host's tunnel is left out. The host-units module is imported only when asked: it resolves a project as it loads, which a ticket-only host does not have.

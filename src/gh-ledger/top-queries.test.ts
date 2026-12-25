@@ -13,7 +13,7 @@ import { topSpender } from "./top-spender.ts";
 import { spawnSync } from "node:child_process";
 
 const ISSUE_CLOSERS = '{ repository(owner: "a11ign", name: "agent-org") { issue(number: 7) { closedByPullRequestsReferences(first: 20) { nodes { number state mergedAt } } } } }';
-const commandsOf = (ledger: string) => parseLedger(readFileSync(ledger, "utf8")).map((e) => e.command);
+const commandsOf = (ledger: string) => parseLedger(readFileSync(ledger, "utf8")).map((entry) => entry.command);
 
 test("agent-org#1618: the wrapper names the read an `api graphql` call made, in the command field, and the reader takes the name off it", () => {
   const rig = host();
@@ -32,7 +32,7 @@ test("agent-org#1618: the wrapper names the read an `api graphql` call made, in 
     "pr list",
   ]);
   const entries = parseLedger(readFileSync(rig.ledger, "utf8"));
-  assert.deepEqual(entries.map((e) => e.query), ["repository.issue.closedByPullRequestsReferences", "ClosedRows", "repositoryOwner.projectV2.items", "viewer", undefined], "`pr list` carries no query key");
+  assert.deepEqual(entries.map((entry) => entry.query), ["repository.issue.closedByPullRequestsReferences", "ClosedRows", "repositoryOwner.projectV2.items", "viewer", undefined], "`pr list` carries no query key");
   assert.equal(entries[0].resource, "graphql", "naming the read leaves the call priced as the pool's");
 });
 

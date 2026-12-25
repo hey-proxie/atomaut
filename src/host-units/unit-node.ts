@@ -10,7 +10,8 @@
  */
 import { accessSync, constants, lstatSync, mkdirSync, renameSync, statSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { homeHostConfig, type HostConfig } from "../host/host-config.ts";
+import { homeHostConfig } from "../host/host-config.ts";
+import type { HostConfig } from "../host/host-config.types.ts";
 
 export type UnitNodeDeps = { host?: HostConfig, node?: string, out?: (line: string) => void };
 

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { cloneOfKey, type CloneAnswer } from "../project/clone-of-key.ts";
-import { parseWaits, conditionHolds, isItemWait, type RefFact } from "../holds/wait-condition.ts";
+import { parseWaits, conditionHolds, isItemWait } from "../holds/wait-condition.ts";
+import type { RefFact } from "../holds/wait-condition.types.ts";
 
 export { cloneOfKey, type CloneAnswer };
 export {

@@ -3,7 +3,8 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { HANG_CONF_PATH, hangConfFindings, realHostReads, type HostReads } from "../../host/hang-settings.ts";
+import { HANG_CONF_PATH, hangConfigFindings, realHostReads } from "../../host/hang-settings.ts";
+import type { HostReads } from "../../host/hang-settings.types.ts";
 import { DECLARATION_IN_SETTINGS, settingsRootsIn } from "../../lib/settings-root.ts";
 import { LEGACY_TMP_ROOT } from "./legacy-tmp.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
@@ -137,7 +138,7 @@ export function prefixOf(name: string): string {
  */
 export function hangDifference(reads: HostReads = realHostReads): string | undefined {
   if (hangConfAbsent(reads)) return undefined;
-  return hangConfFindings(reads).find(({ problem }) => problem === "HANG SETTINGS DIFFER")?.detail;
+  return hangConfigFindings(reads).find(({ problem }) => problem === "HANG SETTINGS DIFFER")?.detail;
 }
 
 function hangConfAbsent(reads: HostReads): boolean {

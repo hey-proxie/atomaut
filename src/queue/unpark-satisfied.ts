@@ -8,7 +8,8 @@ import { BUDGET_DEFER_MS, BUDGET_REFUSAL, fileDeferral, type Deferral } from "..
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { PARKED_LABEL, conditionHolds, declaredWaitsOf, isItemWait, waitFieldsOf, waitItemOf } from "../holds/wait-condition.ts";
 import { machineryFlagOn, type CanaryState } from "../org-health/fleet-build-readings.ts";
-import type { WaitFacts, WaitItem } from "../holds/wait-condition.ts";
+import type { WaitItem } from "../holds/wait-condition.types.ts";
+import type { WaitFacts } from "../holds/wait-condition.types.ts";
 import { notBeforeDate, notBeforeIso } from "../holds/waiting-condition.ts";
 import { CLAIM_LABEL, READY_LABEL } from "../claims/claim-labels.ts";
 import { ANSWER_PREFIX, BACKLOG_LABEL, BLOCKED_LABEL, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
@@ -96,7 +97,7 @@ export function unparkingWaits<T>(readWaits: (input: { prsRead: any[] | null; op
   return (input) => {
     const waits = readWaits(input);
     if (waits === null || !Array.isArray(input.openRowsRead)) return waits;
-    const { facts } = ((waits as unknown) as { facts: import("../holds/wait-condition.ts").WaitFacts });
+    const { facts } = ((waits as unknown) as { facts: import("../holds/wait-condition.types.ts").WaitFacts });
     reportUnpark(unparkSatisfied({ rows: input.openRowsRead, facts, now: input.now }, io ?? githubIo(run), defer), log);
     return waits;
   };
@@ -222,7 +223,7 @@ export function reportUnpark(result: UnparkResult, log: (line: string) => void) 
  * @param defer the rows held for budget, or none
  * @returns what the pass did
  */
-export function unparkSatisfied({ rows, facts, now }: { rows: any[]; facts: import("../holds/wait-condition.ts").WaitFacts; now: number; }, io: UnparkIo, defer?: Deferral): UnparkResult {
+export function unparkSatisfied({ rows, facts, now }: { rows: any[]; facts: import("../holds/wait-condition.types.ts").WaitFacts; now: number; }, io: UnparkIo, defer?: Deferral): UnparkResult {
   const result: UnparkResult = { unparked: [], unread: [], errors: [] };
   for (const row of rows) unparkOneRow(result, { row, facts, now, io, defer });
   return result;
@@ -283,7 +284,7 @@ function unparkFailure({ error, number, now, defer }: { error: unknown; number: 
  * @param options.closedAt the close time of an issue by its number, used only for the comment; null when it is not known
  * @returns the verdict: satisfied with its conditions, untouched with a reason, or unread
  */
-export function readSatisfaction(row: any, facts: import("../holds/wait-condition.ts").WaitFacts, options: { now: number; closedAt?: (number: number) => number | null; }): Satisfaction {
+export function readSatisfaction(row: any, facts: import("../holds/wait-condition.types.ts").WaitFacts, options: { now: number; closedAt?: (number: number) => number | null; }): Satisfaction {
   const { now, closedAt = () => null } = options;
   const skipped = notOurs(labelsOf(row));
   if (skipped !== null) return untouched(skipped);
@@ -324,7 +325,7 @@ function notBeforeConditions(row: any, now: number): Condition[] {
  * @param facts the facts the tick read
  * @returns the time, or null for a wait that is not about an item
  */
-function becameTrueAt(wait: any, facts: import("../holds/wait-condition.ts").WaitFacts): number | null {
+function becameTrueAt(wait: any, facts: import("../holds/wait-condition.types.ts").WaitFacts): number | null {
   if (!isItemWait(wait)) return null;
   const fact = facts.items[wait.key];
   return wait.state === "labelled" || wait.state === "unlabelled" ? fact.changedAt : fact.resolvedAt;

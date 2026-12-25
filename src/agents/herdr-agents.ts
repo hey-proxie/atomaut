@@ -5,7 +5,8 @@
  */
 import { HERDR_AGENT_RULE, derivedName } from "../derived-name.ts";
 import { defaultRun, defaultRunAsync, herdrAnswer, herdrRun, herdrRunAsync, programFailure } from "../herdr-agents/herdr-runner.ts";
-import { markPaneless, markPanelessAsync, sayPaneless, type ListedAgent } from "../herdr-agents/paneless-marking.ts";
+import { markPaneless, markPanelessAsync, sayPaneless } from "../herdr-agents/paneless-marking.ts";
+import type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
 import { herdrReason } from "../herdr-agents/herdr-refusals.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../lib/session-bus.ts";
 import { privateTmpEnv, TMPDIR_ENV } from "../test-host/session-tmp.ts";

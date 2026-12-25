@@ -113,7 +113,7 @@ type HealthSeams = ReturnType<typeof ioSeamsOf>;
 /** The landed facts' readings: the reads, the decision's args, and the waits' standing. */
 type LandedFactsSeams = Readonly<{
   prs: any[]; prsRead: any[] | null; readyRead: any[] | null; openRowsRead: any[] | null; claimedComments: any[] | null | undefined; decideArgs: any; decided: any[];
-  held: { subject: string; }[] | undefined; holdStands: ((pr: any) => boolean) | undefined; stale: import("../../holds/wait-condition.ts").StaleWait[];
+  held: { subject: string; }[] | undefined; holdStands: ((pr: any) => boolean) | undefined; stale: import("../../holds/wait-condition.types.ts").StaleWait[];
   required: any; claimFacts: any; readHolderAgents: typeof readAgents; now: number; primaryDrift: any; claimRefusals: any;
 }>;
 
@@ -139,7 +139,7 @@ type TickIoSeams = Readonly<Pick<HealthSeams, "log" | "readCopies" | "readRefusa
 
 /** The readings, the waits and the rows `ordersOf` turns into the tick's orders. */
 type OrdersSeams = Readonly<{
-  readings: ReturnType<typeof exactMilestoneClock>; stale: import("../../holds/wait-condition.ts").StaleWait[]; waits: ReturnType<typeof liftedWaits>;
+  readings: ReturnType<typeof exactMilestoneClock>; stale: import("../../holds/wait-condition.types.ts").StaleWait[]; waits: ReturnType<typeof liftedWaits>;
   openRowsRead: any[] | null; claimedComments: any[] | null | undefined; prsRead: any[] | null; keyedPrsRead: any[]; now: number;
 }>;
 
@@ -368,7 +368,7 @@ const factOrNothing = <K extends string, T>(key: K, read: T | undefined): Partia
  * @param opts.holdStands whether a hold still excuses a pull request
  * @param opts.stale the waits that stand although their condition is true
  */
-function workThatCouldLand({ prs, required, readyRows, prFiles, rowBranches, openRows }: any, { holdStands, stale }: { holdStands?: (pr: any) => boolean; stale: import("../../holds/wait-condition.ts").StaleWait[]; }): { greenPrs: number; claimableRows: number; } {
+function workThatCouldLand({ prs, required, readyRows, prFiles, rowBranches, openRows }: any, { holdStands, stale }: { holdStands?: (pr: any) => boolean; stale: import("../../holds/wait-condition.types.ts").StaleWait[]; }): { greenPrs: number; claimableRows: number; } {
   const staleReadyRows = stale.filter((s) => s.item.kind === "row" && s.item.labels.includes(READY_LABEL)).length;
   return {
     greenPrs: holdStands ? greenCountWithLapsedHoldsLifted(prs, required, holdStands) : shouldBeMerging(prs, required).length,

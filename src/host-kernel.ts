@@ -23,10 +23,14 @@ import { recordStore, type RebootRecord, type RecordStore } from "./host-kernel/
 import { followStreak, rebootExitCode, type RebootOutcome, type Streak, type StreakSeams } from "./host-kernel/deferral-streak.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { rows } from "./plugins/rows.ts";
-import { asRoot, codeOf, describe, hangConfFindings, HANG_CONF, pathOf, realHostReads, standing, type Finding, type HostReads } from "./host/hang-settings.ts";
+import { asRoot, codeOf, describe, hangConfigFindings, HANG_CONF, pathOf, realHostReads, standing } from "./host/hang-settings.ts";
+import type { HostReads } from "./host/hang-settings.types.ts";
+import type { Finding } from "./host/hang-settings.types.ts";
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 
-export { hangConfFindings, HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads, type Finding, type HostReads } from "./host/hang-settings.ts";
+export { hangConfigFindings as hangConfFindings, HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads } from "./host/hang-settings.ts";
+export type { HostReads } from "./host/hang-settings.types.ts";
+export type { Finding } from "./host/hang-settings.types.ts";
 export { DRAIN_BOUND_MS, DRAIN_POLL_MS, rebootUnits, type RebootHost } from "./install/update/reboot-drain.ts";
 export { readBack, type ReadBackDeps } from "./install/update/reboot-read-back.ts";
 export { kernelReading, parseRelease, type KernelReading } from "./host-kernel/kernel-release-reading.ts";
@@ -58,7 +62,7 @@ const realBootEntries = () => readdirSync("/boot");
  * @param deps.crashSettings whether the crash preparedness is checked
  */
 export function kernelFindings({ uname = realUname, bootEntries = realBootEntries, store = recordStore, now = Date.now, bootedAt = realBootedAt, reads = realHostReads, crashSettings = true }: { uname?: () => string; bootEntries?: () => string[]; store?: () => RecordStore; now?: () => number; bootedAt?: () => number; reads?: HostReads; crashSettings?: boolean; } = {}): Finding[] {
-  const preparedness = crashSettings ? [...hangConfFindings(reads), ...kdumpFindings(reads), ...crashRecordsFindings(reads)] : [];
+  const preparedness = crashSettings ? [...hangConfigFindings(reads), ...kdumpFindings(reads), ...crashRecordsFindings(reads)] : [];
   const last = lastRecordOf(store);
   if ("unread" in last) {
     return [{ unit: "kernel", problem: "NOT READ", detail: `the record of the last reboot could not be read (${last.unread}), so the 24 h loop guard is blind.` }, ...preparedness];

@@ -3,13 +3,9 @@
  * This file imports nothing from `host-kernel.ts` or `project-config.ts`: project-config refuses at import when no project is declared, and an instance must still say a sysctl differs.
  */
 import { readFileSync, readdirSync } from "node:fs";
-import type { Repair } from "../plugins/manifest.ts";
-
-/**
- * `manualFix`: `host:install` writes no line of it (the chairman runs a root command), so the host-drift gate must not wake a session every tick to run `host:install` (#3703). `repair` (A11-500): what
- * `host:check --fix` runs for it, or the escalation item that leaves it for a person; a finding with none has no command that could know its fix.
- */
-export type Finding = { unit: string, problem: string, detail: string, manualFix?: boolean, repair?: Repair };
+import type { Finding } from "./hang-settings.types.ts";
+import type { HostReads } from "./hang-settings.types.ts";
+import type { HangValueNote } from "./hang-settings.types.ts";
 
 export const HANG_CONF_PATH = "/etc/sysctl.d/90-a11ign-hang.conf";
 /** The four settings the file holds, each with the reason it has that value. `hung_task_panic` is absent on purpose: it stays the kernel's own 0 (#3846, the chairman's ruling). */
@@ -30,8 +26,6 @@ export const HANG_CONF = [
 /** What the chairman runs, as root, to apply {@link HANG_CONF}. This module never does. */
 export const HANG_APPLY = `node src/host-kernel.ts --hang-conf | sudo tee ${HANG_CONF_PATH} && sudo sysctl --system`;
 
-/** Every read the crash-preparedness findings make, injected. `listDir` names a directory's entries and `readFile` returns a file's text; both throw what the file system throws. */
-export type HostReads = { readFile: (path: string) => string, listDir: (path: string) => string[] };
 export const realHostReads: HostReads = { readFile: (path) => readFileSync(path, "utf8"), listDir: (path) => readdirSync(path) };
 
 /** @param cause @returns {string | undefined} */
@@ -56,7 +50,7 @@ export const asRoot = (finding: Finding, command: string): Finding => ({ ...find
  * (`sysctl -w`) is gone at the next one. Comments and spacing are not compared. A refused read is `NOT READ`; a difference carries the command either way.
  * @param reads @returns {Finding[]}
  */
-export function hangConfFindings(reads: HostReads): Finding[] {
+export function hangConfigFindings(reads: HostReads): Finding[] {
   const differs = hangDifferences(reads);
   if (differs.length === 0) return [];
   const apply = `As root, from the atomaut checkout: \`${HANG_APPLY}\`.`;
@@ -81,37 +75,37 @@ function hangFileDifferences(readFile: HostReads["readFile"]): string[] {
 function readHangFile(readFile: HostReads["readFile"]): Map<string, string> | string {
   try {
     return sysctlLines(readFile(HANG_CONF_PATH));
-  } catch (cause) {
-    return codeOf(cause) === "ENOENT" ? `${HANG_CONF_PATH} does not exist` : `NOT READ: ${HANG_CONF_PATH} (${describe(cause)})`;
+  } catch (error) {
+    return codeOf(error) === "ENOENT" ? `${HANG_CONF_PATH} does not exist` : `NOT READ: ${HANG_CONF_PATH} (${describe(error)})`;
   }
 }
 
 function settingDifferences(file: Map<string, string>): string[] {
   const differs: string[] = [];
-  HANG_SETTINGS.forEach(({ key, value }) => { if (file.get(key) !== value) differs.push(`the file has kernel.${key} = ${file.get(key) ?? "(absent)"}, wanted ${value}`); });
+  for (const { key, value } of HANG_SETTINGS) { if (file.get(key) !== value) differs.push(`the file has kernel.${key} = ${file.get(key) ?? "(absent)"}, wanted ${value}`); }
   return differs;
 }
 
 function unknownKeyDifferences(file: Map<string, string>): string[] {
   const differs: string[] = [];
-  [...file.keys()].forEach((key) => { if (!HANG_SETTINGS.some((s) => s.key === key)) differs.push(`the file sets kernel.${key}, which it should not hold`); });
+  for (const key of file.keys()) { if (HANG_SETTINGS.every((s) => s.key !== key)) differs.push(`the file sets kernel.${key}, which it should not hold`); }
   return differs;
 }
 
 function liveHangDifferences(readFile: HostReads["readFile"]): string[] {
   const differs: string[] = [];
   for (const { key, value } of HANG_SETTINGS) {
-    try { noteLiveHangValue({ key, value, readFile, differs }); } catch (cause) { differs.push(`NOT READ: /proc/sys/kernel/${key} (${describe(cause)})`); }
+    try { noteLiveHangValue({ key, value, readFile, differs }); } catch (error) { differs.push(`NOT READ: /proc/sys/kernel/${key} (${describe(error)})`); }
   }
   return differs;
 }
 
-function noteLiveHangValue({ key, value, readFile, differs }: { key: string; value: string; readFile: (path: string) => string; differs: string[]; }): void {
+function noteLiveHangValue({ key, value, readFile, differs }: HangValueNote): void {
   const live = readFile(`/proc/sys/kernel/${key}`).trim();
   if (live !== value) differs.push(`kernel.${key} is ${live} now, wanted ${value}`);
 }
 
-export function describe(cause: unknown) { return cause instanceof Error ? cause.message : String(cause); }
+export function describe(cause: unknown) { return Error.isError(cause) ? cause.message : String(cause); }
 
 /**
  * The `kernel.<key> = <value>` lines of a sysctl file, comments and blanks dropped.

@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
-import type { RefFact } from "../holds/wait-condition.ts";
+import type { RefFact } from "../holds/wait-condition.types.ts";
 
 /**
  * The gate's modules bind the state directory when they are first imported, so they are imported below, after it is set.

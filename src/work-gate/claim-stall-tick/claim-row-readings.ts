@@ -11,7 +11,7 @@ import { subjectMention } from "../../review/review-attribution.ts";
 import { type VerifiedCloseOrder } from "../../claims/idle-claimant.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { answersOwedBy } from "../../holds/waiting-condition.ts";
-import { type WaitFacts } from "../../holds/wait-condition.ts";
+import type { WaitFacts } from "../../holds/wait-condition.types.ts";
 import { readDeclarations, lastDeliveredTo, declarationReading } from "../../agents/worker-state.ts";
 import { declaredWaitOf, declaredWait } from "../claim-stall-tick/declared-waits.ts";
 import { verifiedCloseOrderOf, verifiedCloseOf } from "../claim-stall-tick/verified-close-orders.ts";

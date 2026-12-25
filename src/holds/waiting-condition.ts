@@ -4,8 +4,14 @@
  * A waiting condition must name what it waits on in a form a machine can evaluate, so that it clears itself; a sentence in prose never does.
  */
 import { ANSWER_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
+export { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { nextNotBefore, readingsDeclared, roundTripsUtc } from "../readings/reading-schedule.ts";
 import { fleetHoldUntil } from "../waiting-condition/fleet-hold-reading.ts";
+import type { TimelineEvent } from "./waiting-condition.types.ts";
+import type { ClaimReading } from "./waiting-condition.types.ts";
+import type { AnswerGiven } from "./waiting-condition.types.ts";
+import type { AnswerRemoval } from "./waiting-condition.types.ts";
+import type { AnswerRow, AnswerWait, FleetWaitingOn, LabelOrName, LabelTime, NotBeforeRow, ProseBlocker, ProseIssue, WaitingDescription, WaitingOn, WaitingRow, WaitingRowWithComments } from "./waiting-condition.types.ts";
 
 /**
  * The label prefix that says which session owes an answer on a row.
@@ -22,7 +28,6 @@ import { fleetHoldUntil } from "../waiting-condition/fleet-hold-reading.ts";
  * this file's own established name so every existing importer -- `work-gate.ts` included -- keeps
  * working unchanged.
  */
-export { ANSWER_PREFIX };
 
 /**
  * How long an `answer:<session>` label may stand with nothing posted before it is called unexplained.
@@ -62,14 +67,14 @@ export const ANSWER_LABEL_GRACE_MS = 5 * 60 * 1000;
  * @param session the session name the label is built from
  * @param nowMs the caller's clock, injected so a test moves time without a global stub
  */
-export function bareAnswerLabel(timeline: { event?: string; label?: { name?: string; }; created_at?: string; }[] | null | undefined, session: string, nowMs: number = Date.now()): { labelledAt: string; } | null {
+export function bareAnswerLabel(timeline: TimelineEvent[] | null | undefined, session: string, nowMs: number = Date.now()): LabelTime | null {
   const name = `${ANSWER_PREFIX}${session}`;
   const events = timeline ?? [];
-  const labelEvents = events.filter((e) => e?.event === "labeled" && e?.label?.name === name);
+  const labelEvents = events.filter((event) => event?.event === "labeled" && event?.label?.name === name);
   if (labelEvents.length === 0) return null;
-  const labelledAt = String(labelEvents[labelEvents.length - 1]?.created_at ?? "");
+  const labelledAt = String(labelEvents.at(-1)?.created_at ?? "");
   if (!labelledAt) return null;
-  const answered = events.some((e) => e?.event === "commented" && String(e?.created_at ?? "") >= labelledAt);
+  const answered = events.some((event) => event?.event === "commented" && String(event?.created_at ?? "") >= labelledAt);
   if (answered) return null;
   return nowMs - Date.parse(labelledAt) < ANSWER_LABEL_GRACE_MS ? null : { labelledAt };
 }
@@ -108,8 +113,8 @@ export const ANSWER_GIVEN_WINDOW_MS = 90 * 60 * 1000;
  * @param claimant the session that holds the row's `session:` label
  * @param nowMs the caller's clock
  */
-export function answersGiven(timeline: { event?: string; label?: { name?: string; }; actor?: string; id?: number; created_at?: string; }[] | null | undefined, claimant: string, nowMs: number = Date.now()): { answered: string; removedAt: string; removedBy: string | null; commentId: number | null; }[] {
-  const events = (timeline ?? []).filter((e) => e?.created_at);
+export function answersGiven(timeline: TimelineEvent[] | null | undefined, claimant: string, nowMs: number = Date.now()): AnswerGiven[] {
+  const events = (timeline ?? []).filter((event) => event?.created_at);
   const claimedAt = claimedAtOf(events, claimant);
   const reading: ClaimReading = { claimant, claimedAt, nowMs };
   const given = [];
@@ -120,24 +125,15 @@ export function answersGiven(timeline: { event?: string; label?: { name?: string
   return given;
 }
 
-/** One timeline event, as `answersGiven` reads it. */
-type TimelineEvent = { event?: string; label?: { name?: string; }; actor?: string; id?: number; created_at?: string; };
-
-/** The claimant, when the claim took the row, and the caller's clock. */
-type ClaimReading = { claimant: string; claimedAt: string; nowMs: number; };
-
-/** One answer the claimant is given: the session that answered, when its label came off, who took it off and the comment that carries it. */
-type AnswerGiven = { answered: string; removedAt: string; removedBy: string | null; commentId: number | null; };
-
 function claimedAtOf(events: TimelineEvent[], claimant: string): string {
-  return events.filter((e) => e.event === "labeled" && e.label?.name === `${SESSION_PREFIX}${claimant}`)
-    .map((e) => String(e.created_at)).pop() ?? "";
+  return events.filter((event) => event.event === "labeled" && event.label?.name === `${SESSION_PREFIX}${claimant}`)
+    .map((event) => String(event.created_at)).pop() ?? "";
 }
 
 function answerGivenBy(events: TimelineEvent[], removal: TimelineEvent, reading: ClaimReading): AnswerGiven | null {
   if (!isAnswerRemoval(removal)) return null;
   const against = removalAgainstClaim(events, removal, reading);
-  if (notAnAnswerToReport(against)) return null;
+  if (isNotAnAnswerToReport(against)) return null;
   return { answered: against.answer, removedAt: against.removedAt, removedBy: removal.actor ?? null, commentId: commentAnswering(events, removal) };
 }
 
@@ -151,7 +147,7 @@ function removalAgainstClaim(events: TimelineEvent[], removal: TimelineEvent, re
   return {
     answer: name.slice(ANSWER_PREFIX.length).trim(),
     claimant: reading.claimant,
-    reapplied: events.some((e) => e.event === "labeled" && e.label?.name === name && String(e.created_at) > removedAt),
+    reapplied: events.some((event) => event.event === "labeled" && event.label?.name === name && String(event.created_at) > removedAt),
     inWindow: reading.nowMs - Date.parse(removedAt) <= ANSWER_GIVEN_WINDOW_MS,
     removedAt,
     claimedAt: reading.claimedAt,
@@ -159,12 +155,9 @@ function removalAgainstClaim(events: TimelineEvent[], removal: TimelineEvent, re
 }
 
 function commentAnswering(events: TimelineEvent[], removal: TimelineEvent): number | null {
-  const comment = events.filter((e) => e.event === "commented" && e.actor === removal.actor && String(e.created_at) <= String(removal.created_at)).pop();
+  const comment = events.findLast((event) => event.event === "commented" && event.actor === removal.actor && String(event.created_at) <= String(removal.created_at));
   return comment?.id ?? null;
 }
-
-/** One `answer:` removal read against the claim: the session its label names, the claimant, and the three tests of the answer-given window. */
-type AnswerRemoval = { answer: string; claimant: string; reapplied: boolean; inWindow: boolean; removedAt: string; claimedAt: string; };
 
 /**
  * Whether an `answer:` removal is not one of the claimant's answers to report: it names no session, it names the claimant itself, the label went back on
@@ -172,7 +165,7 @@ type AnswerRemoval = { answer: string; claimant: string; reapplied: boolean; inW
  * @param reading the removal: `answer` is the session its label names (`""` for none), `claimant` the `session:` label's holder, `reapplied` whether the
  *   label went back on, `inWindow` whether the removal falls inside {@link ANSWER_GIVEN_WINDOW_MS}, `removedAt` when the label came off and `claimedAt` when the claim took the row
  */
-function notAnAnswerToReport(reading: AnswerRemoval): boolean {
+function isNotAnAnswerToReport(reading: AnswerRemoval): boolean {
   const { answer, claimant, reapplied, inWindow, removedAt, claimedAt } = reading;
   if (answer === "" || answer === claimant) return true;
   return reapplied || !inWindow || removedAt < claimedAt;
@@ -220,11 +213,7 @@ export { fleetHoldUntil, fleetHoldWorkers } from "../waiting-condition/fleet-hol
  * @param today an ISO `YYYY-MM-DD`
  * @param nowMs the caller's clock, in milliseconds
  */
-export function fleetWaitingOn(row: {
-        blockedBy?: { nodes?: { number?: number; state?: string; }[]; }; body?: string;
-        labels?: ({ name?: string; } | string)[];
-    }, today: string = todayIso(), nowMs: number = Date.now()): { kind: "row"; numbers: number[]; } | { kind: "date"; date: string; } |
-{ kind: "answer"; session: string; } | { kind: "fleet-hold"; until: string; } | null {
+export function fleetWaitingOn(row: WaitingRow, today: string = todayIso(), nowMs: number = Date.now()): FleetWaitingOn {
   const general = waitingOn(row, today, nowMs);
   if (general) return general;
   const until = fleetHoldUntil(row?.body);
@@ -267,11 +256,7 @@ export function fleetWaitingOn(row: {
  *   a test moves time without a global stub. ONLY A TIMESTAMPED `Not-before:` READS IT; a date-only
  *   value is measured against `today`, so every caller that never had a clock is unchanged.
  */
-export function waitingOn(row: {
-        blockedBy?: { nodes?: { number?: number; state?: string; }[]; }; body?: string; comments?: { body?: string; }[];
-        labels?: ({ name?: string; } | string)[];
-    }, today: string = todayIso(), nowMs: number = Date.now()): { kind: "row"; numbers: number[]; } | { kind: "date"; date: string; } |
-{ kind: "answer"; session: string; } | null {
+export function waitingOn(row: WaitingRowWithComments, today: string = todayIso(), nowMs: number = Date.now()): WaitingOn {
   const open = (row?.blockedBy?.nodes ?? []).filter((n) => String(n?.state ?? "OPEN").toUpperCase() === "OPEN");
   if (open.length > 0) return { kind: "row", numbers: open.map((n) => Number(n.number)) };
   const date = declaredNotBefore(row);
@@ -279,9 +264,9 @@ export function waitingOn(row: {
   return answerWaitOf(row);
 }
 
-function answerWaitOf(row: { labels?: ({ name?: string; } | string)[]; }): { kind: "answer"; session: string; } | null {
-  const session = answerOwedBy(row ?? {});
-  return session !== null ? { kind: "answer", session } : null;
+function answerWaitOf(row: AnswerRow = {}): AnswerWait | null {
+  const session = answerOwedBy(row);
+  return session === null ? null : { kind: "answer", session };
 }
 
 /**
@@ -306,7 +291,7 @@ function answerWaitOf(row: { labels?: ({ name?: string; } | string)[]; }): { kin
  * @param row the row, whose labels name the sessions that owe an answer
  * @param row.labels the list of object with `name` or string
  */
-export function answerOwedBy(row: { labels?: ({ name?: string; } | string)[]; }): string | null {
+export function answerOwedBy(row: AnswerRow): string | null {
   return answersOwedBy(row)[0] ?? null;
 }
 
@@ -327,16 +312,17 @@ export function answerOwedBy(row: { labels?: ({ name?: string; } | string)[]; })
  * @param row the row, whose labels name the sessions that owe an answer
  * @param row.labels the list of object with `name` or string
  */
-export function answersOwedBy(row: { labels?: ({ name?: string; } | string)[]; }): string[] {
+export function answersOwedBy(row: AnswerRow): string[] {
   const sessions = [];
-  for (const label of row?.labels ?? []) {
+  const labels = row?.labels ?? [];
+  for (const label of labels) {
     const session = answerLabelSession(label);
     if (session) sessions.push(session);
   }
   return sessions;
 }
 
-function answerLabelSession(label: { name?: string; } | string): string {
+function answerLabelSession(label: LabelOrName): string {
   const name = String((label as any)?.name ?? label);
   return name.startsWith(ANSWER_PREFIX) ? name.slice(ANSWER_PREFIX.length).trim() : "";
 }
@@ -351,7 +337,7 @@ function answerLabelSession(label: { name?: string; } | string): string {
  * the old path whatever the caller holds.
  * @param row the row's body, and its comments when the caller fetched them
  */
-function declaredNotBefore(row: { body?: string; comments?: { body?: string }[] } | undefined): string | null {
+function declaredNotBefore(row: NotBeforeRow | undefined): string | null {
   const body = row?.body;
   if (!Array.isArray(row?.comments) || readingsDeclared(body).length === 0) return notBeforeDate(body);
   return nextNotBefore({ body, comments: row.comments });
@@ -395,6 +381,7 @@ function declaredNotBefore(row: { body?: string; comments?: { body?: string }[] 
  *
  * @param body the row's body text
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a row with no body is null, which a default parameter does not cover
 export function notBeforeDate(body: string | null | undefined): string | null {
   const match = /^[ \t]*#{0,6}[ \t]*Not-before:[ \t]*(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}Z)?)[ \t]*$/im
     .exec(String(body ?? ""));
@@ -448,7 +435,7 @@ export const todayIso = (now = new Date(Date.now())) => now.toISOString().slice(
  * @param waiting.session the session that owes an answer, for an answer
  * @param waiting.until the timestamp a fleet hold runs to, for a fleet hold
  */
-export function describeWaiting(waiting: { kind: string; numbers?: number[]; date?: string; session?: string; until?: string; }) {
+export function describeWaiting(waiting: WaitingDescription) {
   if (waiting.kind === "row") return `blocked by ${(waiting.numbers ?? []).map((n) => `#${n}`).join(", ")}`;
   if (waiting.kind === "answer") return `waiting on ${waiting.session} to answer`;
   if (waiting.kind === "fleet-hold") return `holding the fleet until ${waiting.until}`;
@@ -476,19 +463,17 @@ export function describeWaiting(waiting: { kind: string; numbers?: number[]; dat
  * A row that carries `answer:<session>` has already done what this asks, and nagging a session that complied makes the smell noise.
  * @param issues the open rows, each with its number, body and count of blockers
  */
-export function proseBlockers(issues: { number?: number; body?: string; blockedBy?: { totalCount?: number; }; }[]): { number: number; quote: string; }[] {
+export function proseBlockers(issues: ProseIssue[] = []): ProseBlocker[] {
   const found = [];
-  for (const issue of issues ?? []) {
+  for (const issue of issues) {
     const quote = unwaitedProseQuote(issue);
     if (quote !== null) found.push({ number: Number(issue.number), quote });
   }
   return found;
 }
 
-function unwaitedProseQuote(issue: { number?: number; body?: string; blockedBy?: { totalCount?: number; }; }): string | null {
-  if ((issue?.blockedBy?.totalCount ?? 0) > 0) return null;
-  if (notBeforeDate(issue?.body) !== null) return null;
-  if (answerOwedBy((issue as any)) !== null) return null;
+function unwaitedProseQuote(issue: ProseIssue): string | null {
+  if (((issue?.blockedBy?.totalCount ?? 0) > 0) || (notBeforeDate(issue?.body) !== null) || (answerOwedBy((issue as any)) !== null)) return null;
   const match = /(?:blocked (?:by|on)|waiting (?:on|for))[^.\n]{0,80}/i.exec(String(issue?.body ?? ""));
   return match ? match[0].trim() : null;
 }

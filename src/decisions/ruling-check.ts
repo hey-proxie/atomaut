@@ -14,7 +14,7 @@ const EXCEPT = /\s+except\s+((?:#\d+(?:\s+|$))+)$/;
 export type Check = { kind: "ref", text: string, wait: import("../holds/wait-condition.ts").ReadableWait } | { kind: "row-body", text: string, pattern: RegExp } | { kind: "pr-label", text: string, label: string } | { kind: "row-label", text: string, label: string, except: number[] };
 export type Ruling = { id: string, on: number, by: string, at: number, checks: string[], grace: number, resolved: boolean, offeredAt: number | null };
 /** what the check is read against: `null` is a list the tick could not read */
-export type World = { rows: import("../holds/wait-condition.ts").WaitItem[] | null, prs: import("../holds/wait-condition.ts").WaitItem[] | null, facts: import("../holds/wait-condition.ts").WaitFacts };
+export type World = { rows: import("../holds/wait-condition.types.ts").WaitItem[] | null, prs: import("../holds/wait-condition.types.ts").WaitItem[] | null, facts: import("../holds/wait-condition.types.ts").WaitFacts };
 export type Reading = { verdict: "pass" | "fail" | "unknown", failing: string[] };
 
 /**
@@ -141,7 +141,7 @@ export function evaluateCheck(check: Check, { rows, prs, facts }: World): Readin
  * @param item the row or pull request to test
  * @returns whether the item offends the check
  */
-function offends(check: Exclude<Check, { kind: "ref"; }>, item: import("../holds/wait-condition.ts").WaitItem): boolean {
+function offends(check: Exclude<Check, { kind: "ref"; }>, item: import("../holds/wait-condition.types.ts").WaitItem): boolean {
   if (check.kind === "row-body") return check.pattern.test(item.body);
   if (check.kind === "pr-label") return item.labels.includes(check.label);
   return item.labels.includes(check.label) && !check.except.includes(item.number);

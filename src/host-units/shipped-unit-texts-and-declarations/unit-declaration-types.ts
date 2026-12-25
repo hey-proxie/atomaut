@@ -3,7 +3,7 @@ import type { readdirSync, readFileSync } from "node:fs";
 /**
  * The types the shipped unit readers share: the host and project declarations, the dependencies a reader takes, the context a unit's text is read from, and the command a `beforeTick` runs.
  */
-export type HostConfig = import("../../host/host-config.ts").HostConfig;
+export type HostConfig = import("../../host/host-config.types.ts").HostConfig;
 export type UnitsDeclaration = import("../../host/host-config.ts").UnitsDeclaration;
 export type EventsDeclaration = import("../../host/host-config.ts").EventsDeclaration;
 

@@ -4,7 +4,7 @@
 import { holdersOf, holdReasonOf, idleHoldIncident, IDLE_HOLD_CLASS } from "../pulls/pr-hold-state.ts";
 import type { IdleHoldIncident } from "../pulls/pr-hold-state.ts";
 import { isItemWait, MANUAL_WAIT_HOURS } from "../holds/wait-condition.ts";
-import type { WaitFacts } from "../holds/wait-condition.ts";
+import type { WaitFacts } from "../holds/wait-condition.types.ts";
 import { declaredClosedRows } from "../row-claim/file-overlap-rule.ts";
 import { subjectMention, subjectRef } from "../review/review-attribution.ts";
 
