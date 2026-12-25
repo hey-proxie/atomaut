@@ -1,7 +1,7 @@
 import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome, type DecisionDeps, type Question } from "./decisions/decision-provider.ts";
 import { printDiagnostic, processState } from "./routes/triage-provider.ts";
 import { readFileSync } from "node:fs";
-import { DUPLICATE_SIMILARITY, namesDifferentRepos, similarity, wordsOf } from "./board/board-truth-audit.ts";
+import { DUPLICATE_SIMILARITY, doesNameDifferRepos, similarity, wordsOf } from "./board/board-truth-audit.ts";
 import { rows } from "./plugins/rows.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { extractRegionSection, regionPathsFromBody } from "./specs/region-paths.ts";
@@ -187,7 +187,7 @@ function openRows(repo: string, run: RowsRun | undefined): RowRef[] | null {
 export function candidatesFor(title: string, open: readonly RowRef[], { skip = [] }: { skip?: readonly number[] } = {}): (RowRef & { overlap: number })[] {
   const wanted = wordsOf(title);
   return open
-    .filter((row) => !skip.includes(row.number) && !namesDifferentRepos({ number: 0, title }, { number: row.number, title: row.title }))
+    .filter((row) => !skip.includes(row.number) && !doesNameDifferRepos({ number: 0, title }, { number: row.number, title: row.title }))
     .map((row) => ({ ...row, overlap: similarity(wanted, wordsOf(row.title)) }))
     .filter((row) => wanted.size > 0 && row.overlap >= CANDIDATE_OVERLAP)
     .sort((a, b) => b.overlap - a.overlap || a.number - b.number)

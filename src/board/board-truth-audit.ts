@@ -8,22 +8,23 @@
 import { rowsBeingFiled } from "../claims/claim-labels.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
-import { CHILD_QUESTIONS, DAY_MS, QUESTIONS, type BoardFacts, type Finding, type OtherTracker } from "../board-truth-audit/board-truth-shapes.ts";
+import { CHILD_QUESTIONS, DAY_MS, QUESTIONS } from "../board-truth-audit/board-truth-shapes.ts";
+import type { BoardFacts, Finding, OtherTracker } from "../board-truth-audit/board-truth-shapes.types.ts";
 import { epicsDone, outcomesClosedByNonBuild } from "../board-truth-audit/epic-outcome-questions.ts";
 import { closersMerged, mergedClosers } from "../board-truth-audit/merged-pr-questions.ts";
 import { noClaimants } from "../board-truth-audit/claim-questions.ts";
-import { blockersRead, parkedBare, parkedWithoutConditions, waitsTrue } from "../board-truth-audit/wait-questions.ts";
+import { isBlockersRead, parkedBare, parkedWithoutConditions, waitsTrue } from "../board-truth-audit/wait-questions.ts";
 import { duplicates } from "../board-truth-audit/duplicate-questions.ts";
-import { roadmapMismatches, roadmapsRead, stateLabels } from "../board-truth-audit/row-field-questions.ts";
+import { isRoadmapsRead, roadmapMismatches, stateLabels } from "../board-truth-audit/row-field-questions.ts";
 import { PROSE_READERS, proseAudit } from "../board-truth-audit/prose-questions.ts";
 import { gh, readProseFacts } from "../board-truth-audit/board-facts-reading.ts";
 import type { DayTableOptions, DayTableOutcome, KeyedTrackerAudit, QuestionEntry, TablePostedCheck, TrackerAudit, TruthAudit, TruthTable } from "./board-truth-audit.types.ts";
 
 export { CHILD_QUESTIONS, CLAIM_FRESH_MS, DUPLICATE_SIMILARITY, HANDOFF_GRACE_MS, MERGE_GRACE_MS, NO_CODE_LEFT_LABEL, PROSE_QUESTIONS, QUESTIONS } from "../board-truth-audit/board-truth-shapes.ts";
-export type { BoardFacts, BoardRow, DeclaredTracker, EpicChildren, Finding, MergedPr, OtherTracker, ProseEvidence, RoadmapItem, RoadmapNode, RowComment, RowRoadmaps } from "../board-truth-audit/board-truth-shapes.ts";
-export type { JudgedComment } from "../board-truth-audit/prose-questions.ts";
+export type { BoardFacts, BoardRow, DeclaredTracker, EpicChildren, Finding, MergedPr, OtherTracker, ProseEvidence, RoadmapItem, RoadmapNode, RowComment, RowRoadmaps } from "../board-truth-audit/board-truth-shapes.types.ts";
+export type { JudgedComment } from "../board-truth-audit/prose-questions.types.ts";
 export { closedRefsOf, closesOf, rulingUrlsOf } from "../board-truth-audit/row-readings.ts";
-export { namesDifferentRepos, similarity, wordsOf } from "../board-truth-audit/duplicate-questions.ts";
+export { doesNameDifferRepos, similarity, wordsOf } from "../board-truth-audit/duplicate-questions.ts";
 export { readBoardFacts, readProseFacts } from "../board-truth-audit/board-facts-reading.ts";
 export { proseAudit } from "../board-truth-audit/prose-questions.ts";
 
@@ -40,8 +41,8 @@ const READERS: QuestionEntry[] = [
   [QUESTIONS.WAIT_TRUE, waitsTrue, (f) => f.waitFacts !== null],
   [QUESTIONS.STATE_LABEL, stateLabels, () => true],
   [QUESTIONS.DUPLICATE, duplicates, (f) => f.closedRows !== null],
-  [QUESTIONS.PARKED_BARE, parkedWithoutConditions, (f) => parkedBare(f).every(blockersRead)],
-  [QUESTIONS.ROADMAP, roadmapMismatches, roadmapsRead],
+  [QUESTIONS.PARKED_BARE, parkedWithoutConditions, (f) => parkedBare(f).every(isBlockersRead)],
+  [QUESTIONS.ROADMAP, roadmapMismatches, isRoadmapsRead],
   ...PROSE_READERS,
 ];
 

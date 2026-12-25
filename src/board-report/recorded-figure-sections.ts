@@ -1,11 +1,7 @@
 /**
  * The sections of the report that state a figure read from the record: the last conformance gate, the fleet hours and the conflict metrics, each with its refusal when it cannot be read. They read nothing themselves; the figures come in through `factSet`.
  */
-import type { conflictMetrics } from "../board/board-data.ts";
-
-type Conflict = ReturnType<typeof conflictMetrics>;
-type GateReading = { command: string; reportedBy: string; at: string; output: unknown };
-type FleetReading = { status?: string; note?: string; total: string | number; run?: string; runFinishedAt?: string; reportedBy?: string; at?: string; method?: string };
+import type { Conflict, FleetReading, GateReading, Lifetime } from "./recorded-figure-sections.types.ts";
 
 export function lastGate(factSet: any, lines: string[]) {
   const { latestGate, gateIsFresh } = factSet;
@@ -48,10 +44,10 @@ export function fleetHoursSection(factSet: any, lines: string[]) {
   lines.push("## Fleet hours");
   if (!fleetHours || fleetHours.status === "not instrumented") {
     lines.push("**not instrumented.** " + (fleetHours?.note ?? ""));
-  } else if (!fleetHours.run || !fleetHours.runFinishedAt) {
-    lines.push(refusedFleetHours(fleetHours));
-  } else {
+  } else if (fleetHours.run && fleetHours.runFinishedAt) {
     lines.push(...measuredFleetHours(fleetHours));
+  } else {
+    lines.push(refusedFleetHours(fleetHours));
   }
   lines.push("");
 }
@@ -88,11 +84,8 @@ function measuredFleetHours(fleetHours: FleetReading): string[] {
  */
 export function conflictMetricsSection(factSet: any, lines: string[]) {
   const { conflict, since } = factSet;
-  lines.push("## Conflict metrics");
-  lines.push(...conflictCounts(conflict, since));
-  lines.push(...lifetimeLines(conflict.lifetimeMinutes), "");
-  lines.push(...reconciliationLines(conflict.reconciliation), "");
-  lines.push(...hotspotLines(conflict.hotspotFiles), "");
+  lines.push("## Conflict metrics", ...conflictCounts(conflict, since), ...lifetimeLines(conflict.lifetimeMinutes), "",
+    ...reconciliationLines(conflict.reconciliation), "", ...hotspotLines(conflict.hotspotFiles), "");
 }
 
 function conflictCounts(conflict: Conflict, since: string): string[] {
@@ -104,8 +97,6 @@ function conflictCounts(conflict: Conflict, since: string): string[] {
     "",
   ];
 }
-
-type Lifetime = Conflict["lifetimeMinutes"];
 
 function lifetimeLines(lifetime: Lifetime): string[] {
   const { count, medianMinutes, p90Minutes } = lifetime;

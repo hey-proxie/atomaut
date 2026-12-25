@@ -4,14 +4,15 @@
 
 import { CLAIM_LABEL, CLAIM_RECORD_MARKER, STARTED_LABEL } from "../claims/claim-labels.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { CLAIM_FRESH_MS, NO_CODE_LEFT_LABEL, QUESTIONS, type BoardFacts, type BoardRow, type Finding } from "./board-truth-shapes.ts";
+import { CLAIM_FRESH_MS, NO_CODE_LEFT_LABEL, QUESTIONS } from "./board-truth-shapes.ts";
+import type { BoardFacts, BoardRow, Finding } from "./board-truth-shapes.types.ts";
 import { finding, labelsOf, ownerOf } from "./row-readings.ts";
 
 /**
  * Labels only a claimed row has: `started`, `session:*` (the strip list of `claim-label-strip.ts`) and the holder's `no-code-left`.
  * @param label one label of the row
  */
-const CLAIM_ONLY = (label: string) => label === STARTED_LABEL || label === NO_CODE_LEFT_LABEL || label.startsWith(SESSION_PREFIX);
+const IS_CLAIM_ONLY = (label: string) => label === STARTED_LABEL || label === NO_CODE_LEFT_LABEL || label.startsWith(SESSION_PREFIX);
 
 /**
  * @param facts the board's facts
@@ -39,7 +40,7 @@ function claimantOf(row: BoardRow, { now, liveSessions }: BoardFacts): Finding[]
 }
 
 function strayClaimFindings(row: BoardRow, labels: string[]): Finding[] {
-  const stray = labels.filter(CLAIM_ONLY);
+  const stray = labels.filter(IS_CLAIM_ONLY);
   return stray.length === 0 ? [] : [finding(row, { question: QUESTIONS.NO_CLAIMANT, field: `label ${stray.map((label) => `\`${label}\``).join(", ")}`,
     detail: `${stray.join(", ")} on a row that is not \`${CLAIM_LABEL}\`: a claim's leftover`, route: ownerOf(row) })];
 }

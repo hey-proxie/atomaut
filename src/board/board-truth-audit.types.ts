@@ -1,4 +1,4 @@
-import type { BoardFacts, Finding } from "../board-truth-audit/board-truth-shapes.ts";
+import type { BoardFacts, Finding } from "../board-truth-audit/board-truth-shapes.types.ts";
 import type { readProseFacts } from "../board-truth-audit/board-facts-reading.ts";
 import type { GhRun } from "./board-data.types.ts";
 

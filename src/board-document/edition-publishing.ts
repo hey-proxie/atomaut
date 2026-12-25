@@ -4,9 +4,7 @@
 import { readSetIsNotMain, REPO } from "../board/board-data.ts";
 import { editionDay, publishEdition } from "../board/board-discussion.ts";
 import { rows } from "../plugins/rows.ts";
-
-type DraftRun = ReturnType<ReturnType<typeof rows>["runnerWith"]>;
-type DraftOf = ReturnType<ReturnType<typeof rows>["draftReleaseOf"]>;
+import type { DraftAttachment, PublishOptions } from "./edition-publishing.types.ts";
 
 /**
  * THE SAME REFUSAL AS THE GITHUB EDITION, for every copy that reaches the board. A published document is
@@ -16,7 +14,7 @@ type DraftOf = ReturnType<ReturnType<typeof rows>["draftReleaseOf"]>;
  * @param opts.allowDirty whether a read set that is not main's may be quoted
  * @returns the document, stamped with the fact when a read set that is not `main`'s was allowed
  */
-export function stampedForPublishing(md: string, { allowDirty }: { allowDirty: boolean; }): string {
+export function stampedForPublishing(md: string, { allowDirty }: PublishOptions): string {
   const dirt = readSetIsNotMain();
   if (dirt && !allowDirty) {
     refuseDirtyReadSet(dirt);
@@ -100,13 +98,11 @@ export function publishToDraftRelease(pdf: string) {
  * @param given.run the runner the rows calls go through
  * @param given.exists the existing release with this tag, or null
  */
-function attachToDraft({ pdf, tag, title, run, exists }: {
-  pdf: string; tag: string; title: string; run: DraftRun; exists: DraftOf;
-}) {
-  if (!exists) {
-    rows().createDraftRelease({ repo: REPO, tag, file: pdf, title, notes: DRAFT_NOTES, run });
-  } else {
+function attachToDraft({ pdf, tag, title, run, exists }: DraftAttachment) {
+  if (exists) {
     rows().uploadReleaseAsset({ repo: REPO, tag, file: pdf, run });
+  } else {
+    rows().createDraftRelease({ repo: REPO, tag, file: pdf, title, notes: DRAFT_NOTES, run });
   }
 }
 

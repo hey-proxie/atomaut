@@ -20,7 +20,8 @@ import { PROJECT_OWNER, PROJECT_NUMBER, SNAPSHOT_DIR, snapshotStamp,
   scopedStatusOf, readUnlessProjectUnreadable,
   readTouchedItems }
   from "./board-snapshot-scope.ts";
-import { parsePage, type PageReading } from "../board-snapshot/item-page-parsing.ts";
+import { parsePage } from "../board-snapshot/item-page-parsing.ts";
+import type { PageReading } from "../board-snapshot/item-page-parsing.types.ts";
 import type { GhRun } from "./board-data.types.ts";
 import type { Mutation } from "./board-snapshot-scope.types.ts";
 import type { AbsentRowsClassification, AbsentRowsRead, BoardItem, BoardItemsDependencies, HeldSnapshotReuse, MissingStatusCauses, NumberedEntry, PathCheck, ProcessSnapshot, ReadyIssueOptions, ReadyRowsMissingStatus, ScopedMutationPlan, ScopedStatusDependencies, SnapshotDependencies, SnapshotPlan, SnapshotValidity, UnaccountedReadyRowsOptions, WriteSnapshotDependencies } from "./board-snapshot.types.ts";

@@ -14,6 +14,7 @@ const twoTrackers = (rowsOf: Record<string, any[]>, refuse = ([] as string[])) =
   return readBoardFacts("a/home", { agents: () => ORG_SEATS, now: NOW, trackers: [HOME_TRACKER, ORG_TRACKER], openRows: rowsOf["a/home"] ?? [], waitFacts: { items: {} } });
 };
 
+
 /**
  * The fake code host with each tracker's open rows: the home tracker's are the world's, another's are held in its repository.
  *
@@ -22,16 +23,23 @@ const twoTrackers = (rowsOf: Record<string, any[]>, refuse = ([] as string[])) =
  */
 function trackersHolding(rowsOf: Record<string, any[]>, refuse: string[] = []): Tracker {
   const seeded = tracker("a/home");
-  for (const [repo, rows] of Object.entries(rowsOf)) {
-    rows.forEach((listed) => {
-      const made = fakeRow(seeded.world, listed.number, { title: listed.title, body: listed.body, labels: listed.labels, state: listed.state, createdAt: "2026-10-01T00:00:00Z" });
-      if (repo === "a/home") seeded.world.rows.set(listed.number, made); else seeded.world.foreignRows.set(`${repo}#${listed.number}`, made);
-    });
-  }
-  for (const repo of refuse) seeded.world.reports.board.refusals.set(repo, new Error(`HTTP 502 from ${repo}`));
+  for (const [repository, rows] of Object.entries(rowsOf)) seedRepository(seeded, repository, rows);
+  for (const repository of refuse) seeded.world.reports.board.refusals.set(repository, new Error(`HTTP 502 from ${repository}`));
   return seeded;
 }
 
+/**
+ * Seeds one repository's open rows: the home repository's are the world's rows, another's are held as foreign rows.
+ * @param seeded the tracker whose world is seeded
+ * @param repository the repository the rows are open in
+ * @param rows the open rows
+ */
+function seedRepository(seeded: Tracker, repository: string, rows: any[]): void {
+  for (const listed of rows) {
+    const made = fakeRow(seeded.world, listed.number, { title: listed.title, body: listed.body, labels: listed.labels, state: listed.state, createdAt: "2026-10-01T00:00:00Z" });
+    if (repository === "a/home") seeded.world.rows.set(listed.number, made); else seeded.world.foreignRows.set(`${repository}#${listed.number}`, made);
+  }
+}
 test("#4080 CONTROL: with ONE declared tracker the table is the one it always printed (a recorded snapshot), and no other tracker is asked", () => {
   const audit = boardTruthAudit(facts({ openRows: [row(10, ["ready"], { body: "the work" }), row(13, []), row(12, ["parked"], { body: "Waiting-for: closed #50" })],
     closedRows: [row(50, [], { state: "CLOSED", stateReason: "COMPLETED" })], mergedPrs: [{ number: 900, body: "Closes #10" }],

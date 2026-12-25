@@ -2,31 +2,33 @@
 // no-token: none -- the calls go to a server on the loopback address of this process; nothing leaves the machine
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createServer, type IncomingMessage, type Server } from "node:http";
+import { createServer, type Server } from "node:http";
 import { once } from "node:events";
 import { Worker } from "node:worker_threads";
 import { connect, createServer as createTcpServer, type AddressInfo, type LookupFunction, type Socket } from "node:net";
 import { FRESH_FETCH_TIMEOUT_MS, freshFetch, freshFetchWith } from "./fresh-fetch.ts";
+import type { CallFailure, CauseCode, Closer, ClosingBody, CountedConnection, LookupAnswer, ReceivedRequest, ServeAnswer, SilentServer } from "./fresh-fetch.types.ts";
 
 /** A server on a free port, which counts the connections it is given and the requests each one carried, and hands each request to `answer`. */
-async function serve(answer: (connection: { requests: number }, socket: Socket, respond: (status: number, body?: string, headers?: Record<string, string>) => void) => void) {
-  const connections: { requests: number }[] = [];
-  const received: { method?: string; headers: IncomingMessage["headers"]; body: string }[] = [];
+async function serve(answer: ServeAnswer) {
+  const connections: CountedConnection[] = [];
+  const received: ReceivedRequest[] = [];
   const server: Server = createServer((request, response) => {
-    const connection = connectionOf.get(request.socket) as { requests: number };
+    const connection = connectionOf.get(request.socket) as CountedConnection;
     connection.requests += 1;
     const chunks: Buffer[] = [];
-    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("data", (chunk: Buffer) => { chunks.push(chunk); });
     request.on("end", () => {
       received.push({ method: request.method, headers: request.headers, body: Buffer.concat(chunks).toString() });
-      answer(connection, request.socket, (status, body = "", headers = {}) => { response.writeHead(status, headers); response.end(body); });
+      answer(connection, request.socket, (status, body, headers) => { response.writeHead(status, headers); response.end(body); });
     });
   });
-  const connectionOf = new WeakMap<Socket, { requests: number }>();
+  const connectionOf = new WeakMap<Socket, CountedConnection>();
   server.on("connection", (socket) => { const connection = { requests: 0 }; connections.push(connection); connectionOf.set(socket, connection); });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { url, connections, received, close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }) };
+  const close = (): Promise<void> => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); });
+  return { url, connections, received, close, [Symbol.asyncDispose]: close };
 }
 
 type World = Awaited<ReturnType<typeof serve>>;
@@ -42,15 +44,11 @@ async function assertFiveCallsOnOwnConnections(world: World) {
 }
 
 test("A11-359: every call is made on a connection of its own, which is closed after it: a server that resets the first reuse of a socket never sees one", async () => {
-  const world = await serve((connection, socket, respond) => {
+  await using world = await serve((connection, socket, respond) => {
     if (connection.requests > 1) socket.destroy();
     else respond(200, "{}", { "content-type": "application/json" });
   });
-  try {
-    await assertFiveCallsOnOwnConnections(world);
-  } finally {
-    await world.close();
-  }
+  await assertFiveCallsOnOwnConnections(world);
 });
 
 async function assertAnswerAndRequestRoundTrip(world: World) {
@@ -64,27 +62,19 @@ async function assertAnswerAndRequestRoundTrip(world: World) {
 }
 
 test("A11-359: the method, the headers and the body reach the server as given, and the answer's status, headers and body come back", async () => {
-  const world = await serve((_connection, _socket, respond) => respond(201, JSON.stringify({ ok: true }), { "content-type": "application/json", "x-request": "r-1" }));
-  try {
-    await assertAnswerAndRequestRoundTrip(world);
-  } finally {
-    await world.close();
-  }
+  await using world = await serve((_connection, _socket, respond) => respond(201, JSON.stringify({ ok: true }), { "content-type": "application/json", "x-request": "r-1" }));
+  await assertAnswerAndRequestRoundTrip(world);
 });
 
 test("A11-359: a connection that is reset fails the call as fetch does, with the reason in its cause, and one refused does the same", async () => {
-  const world = await serve((_connection, socket) => socket.destroy());
+  await using world = await serve((_connection, socket) => socket.destroy());
   const down = `http://127.0.0.1:${(await (async () => { const s = createServer(); await new Promise<void>((r) => s.listen(0, "127.0.0.1", r)); const port = (s.address() as AddressInfo).port; await new Promise<void>((r) => s.close(() => r())); return port; })())}`;
-  try {
-    await assert.rejects(freshFetch(`${world.url}/x`), (err: unknown) => err instanceof TypeError && err.message === "fetch failed" && (err.cause as { code?: string }).code === "ECONNRESET");
-    await assert.rejects(freshFetch(`${down}/x`), (err: unknown) => err instanceof TypeError && err.message === "fetch failed" && (err.cause as { code?: string }).code === "ECONNREFUSED");
-  } finally {
-    await world.close();
-  }
+  await assert.rejects(freshFetch(`${world.url}/x`), (error: unknown) => error instanceof TypeError && error.message === "fetch failed" && (error.cause as CauseCode).code === "ECONNRESET");
+  await assert.rejects(freshFetch(`${down}/x`), (error: unknown) => error instanceof TypeError && error.message === "fetch failed" && (error.cause as CauseCode).code === "ECONNREFUSED");
 });
 
 async function assertDeadlineThenAbort(world: World) {
-  await assert.rejects(freshFetchWith(50)(`${world.url}/x`), (err: unknown) => err instanceof TypeError && err.message === "fetch failed" && (err.cause as { code?: string }).code === "UND_ERR_HEADERS_TIMEOUT");
+  await assert.rejects(freshFetchWith(50)(`${world.url}/x`), (error: unknown) => error instanceof TypeError && error.message === "fetch failed" && (error.cause as CauseCode).code === "UND_ERR_HEADERS_TIMEOUT");
   const controller = new AbortController();
   const pending = freshFetch(`${world.url}/x`, { signal: controller.signal });
   setTimeout(() => controller.abort(new Error("stopped")), 20);
@@ -92,12 +82,8 @@ async function assertDeadlineThenAbort(world: World) {
 }
 
 test("A11-359: a server that accepts the call and says nothing fails it at its deadline, and an abort fails it at once", async () => {
-  const world = await serve(() => undefined);
-  try {
-    await assertDeadlineThenAbort(world);
-  } finally {
-    await world.close();
-  }
+  await using world = await serve(() => undefined);
+  await assertDeadlineThenAbort(world);
 });
 
 async function assertKeyStaysAtOrigin(origin: World, storage: World) {
@@ -108,38 +94,25 @@ async function assertKeyStaysAtOrigin(origin: World, storage: World) {
 }
 
 test("A11-359: a redirect is followed, and the key stays behind when it leaves the origin", async () => {
-  const storage = await serve((_connection, _socket, respond) => respond(200, "the file", { "content-type": "text/plain" }));
-  const origin = await serve((_connection, _socket, respond) => respond(302, "", { location: `${storage.url}/stored/file.md` }));
-  try {
-    await assertKeyStaysAtOrigin(origin, storage);
-  } finally {
-    await origin.close();
-    await storage.close();
-  }
+  await using storage = await serve((_connection, _socket, respond) => respond(200, "the file", { "content-type": "text/plain" }));
+  await using origin = await serve((_connection, _socket, respond) => respond(302, "", { location: `${storage.url}/stored/file.md` }));
+  await assertKeyStaysAtOrigin(origin, storage);
 });
 
 test("A11-359: an answer with no body (204) is an empty Response", async () => {
-  const world = await serve((_connection, _socket, respond) => respond(204));
-  try {
-    const response = await freshFetch(`${world.url}/x`);
-    assert.deepEqual([response.status, await response.text()], [204, ""]);
-  } finally {
-    await world.close();
-  }
+  await using world = await serve((_connection, _socket, respond) => respond(204, "", {}));
+  const response = await freshFetch(`${world.url}/x`);
+  assert.deepEqual([response.status, await response.text()], [204, ""]);
 });
 
 test("A11-359: more than five redirects fail the call as fetch fails it, and are not handed back as an answer", async () => {
-  const world = await serve((_connection, _socket, respond) => respond(302, "", { location: "/again" }));
-  try {
-    await assert.rejects(freshFetch(`${world.url}/x`), (err: unknown) => err instanceof TypeError && err.message === "fetch failed" && /redirects/.test(String((err.cause as Error).message)));
-    assert.equal(world.connections.length, 6, "the call and its five redirects");
-  } finally {
-    await world.close();
-  }
+  await using world = await serve((_connection, _socket, respond) => respond(302, "", { location: "/again" }));
+  await assert.rejects(freshFetch(`${world.url}/x`), (error: unknown) => error instanceof TypeError && error.message === "fetch failed" && /redirects/.test(String((error.cause as Error).message)));
+  assert.equal(world.connections.length, 6, "the call and its five redirects");
 });
 
 /** A TCP server that takes every connection and says nothing, on a free port. */
-async function silent(): Promise<{ port: number; close: () => void }> {
+async function silent(): Promise<SilentServer> {
   const held: Socket[] = [];
   const server = createTcpServer((socket) => { held.push(socket); });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -147,7 +120,7 @@ async function silent(): Promise<{ port: number; close: () => void }> {
 }
 
 /** Run `body`, then `close` what it used, however it ended. */
-async function closing(close: () => unknown, body: () => Promise<void>): Promise<void> {
+async function closing(close: Closer, body: ClosingBody): Promise<void> {
   try {
     await body();
   } finally {
@@ -155,9 +128,19 @@ async function closing(close: () => unknown, body: () => Promise<void>): Promise
   }
 }
 
+/** The error a call through `request` to `url` fails with, or `null` when it answers. */
+const failureOf = async (request: typeof fetch, url: string): Promise<CallFailure | null> => {
+  try {
+    await request(url);
+    return null;
+  } catch (error) {
+    return error as CallFailure;
+  }
+};
+
 /** What the call to `url` through `request` says it waited in. */
 const waitedIn = async (request: typeof fetch, url: string): Promise<string> => {
-  const thrown = await request(url).then(() => null, (err: unknown) => err as Error & { cause: Error });
+  const thrown = await failureOf(request, url);
   assert.ok(thrown !== null, "the call fails");
   return thrown.cause.message;
 };
@@ -195,7 +178,7 @@ const BUSY_SERVER = `
 
 /** The addresses of a host as Linear's is from a machine with no IPv6 route, handed to `done`: two that are slow to accept, and one after each that cannot be reached. */
 const twoSlowAddresses: LookupFunction = (_host, _options, done) => {
-  (done as unknown as (error: null, addresses: { address: string; family: number }[]) => void)(null, [{ address: "127.0.0.1", family: 4 }, { address: "::1", family: 6 }, { address: "127.0.0.1", family: 4 }, { address: "::1", family: 6 }]);
+  (done as unknown as LookupAnswer)(null, [{ address: "127.0.0.1", family: 4 }, { address: "::1", family: 6 }, { address: "127.0.0.1", family: 4 }, { address: "::1", family: 6 }]);
 };
 
 /** What the busy server `server` answers a call made past its full queue; the server is ended either way. */

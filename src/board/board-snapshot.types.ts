@@ -75,7 +75,7 @@ export type MissingStatusCauses = {
 export type ReadyRowsMissingStatus = { absentFromItems: number[]; boardedWithoutStatus: number[]; };
 
 /** A board item as the snapshot reads it, typed by the page reader that produces it. */
-export type BoardItem = import("../board-snapshot/touched-item-reading.ts").BoardItem;
+export type BoardItem = import("../board-snapshot/touched-item-reading.types.ts").BoardItem;
 
 /** Says whether a path is on disk. */
 export type PathCheck = (path: string) => boolean;

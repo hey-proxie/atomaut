@@ -1,4 +1,4 @@
-import type { BoardItem, GhRequest } from "../board-snapshot/touched-item-reading.ts";
+import type { BoardItem, GhRequest } from "../board-snapshot/touched-item-reading.types.ts";
 
 /** The filesystem reads the launch check and the snapshot directory make, injectable so a test drives them with the shapes git writes. */
 export type GitFs = { exists: (path: string) => boolean, isDirectory: (path: string) => boolean, read: (path: string) => string };

@@ -2,7 +2,7 @@
  * Reads GraphQL's own `errors` out of a code host's answer, so a refusal names the cause that GraphQL gave rather than the bare exit failure.
  * It parses text only and runs no command.
  */
-export type GraphqlError ={ type: string, message: string, path: string | null };
+import type { GraphqlError } from "./graphql-error-reading.types.ts";
 
 /**
  * `execFileSync` throws on a non-zero exit, but `gh api graphql` still writes the full response body --
@@ -31,7 +31,7 @@ function parsedJsonOrNull(text: string): unknown {
  * @param errors the errors GraphQL returned
  */
 export function describeGraphqlErrors(errors: GraphqlError[]) {
-  return errors.map((e) => `${e.type}${e.path ? ` (${e.path})` : ""}: ${e.message}`).join("; ");
+  return errors.map((error) => `${error.type}${error.path ? ` (${error.path})` : ""}: ${error.message}`).join("; ");
 }
 
 /**
