@@ -7,91 +7,24 @@
  * predicate; the DECISION is core's and the same fixture drives `arm-pr` on the fake code host there. What a process shows is that the real sweep reads its lanes as production does, reaches `gh`
  * THROUGH THE GITHUB PLUGIN, and makes or does not make the arm. It is the plugin's end-to-end test.
  */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { SWEEP_WAIT_ENV } from "../../../src/pulls/auto-arm-sweep.ts";
+import { BOT, CARVED_OUT, casesFor, LEADS, MANAGERS_BARE, MANAGERS_BOT, REPO, WORKERS, WORKFLOW, writeLaneHost } from "./pipeline-lane-authorship.test.support.ts";
+import { inProcessSweep } from "./sweep-drive.test.support.ts";
 
-const LEADS = "a11ign-ai-leads";
-const WORKERS = "a11ign-ai-workers";
-const WORKFLOW = ".github/workflows/ci.yml";
-const CARVED_OUT = ".github/workflows/consumer-gate.yml";
-const BOT = "a11ign-workers[bot]";
-const MANAGERS_BOT = "a11ign-managers[bot]";
-/** How GraphQL spells the managers App's author: its `Bot` login without the `[bot]` suffix. */
-const MANAGERS_BARE = "a11ign-managers";
-
-const PIPELINE = { lane: "the pipeline", owner: "ceo", branchPrefixes: ["ceo/"], paths: [".github/workflows/"],
-  why: "trunk health", except: [CARVED_OUT], reviewOnly: true };
-const LANES = { lanes: [PIPELINE] };
+const scratch = mkdtempSync(join(tmpdir(), "pipeline-lane-sweep-"));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+process.env.ATOMAUT_HOST = writeLaneHost(scratch);
+const sweep = await inProcessSweep();
+const { authorshipVerdict } = await import("../../../src/ownership/lane-ownership.ts");
 
 /**
- * The sweep program the test runs as a process. It asks the same predicate as `arm-pr`, or arm-pr's refusal is undone one job later.
+ * The sweep over ONE open PR (#7) that `author` opened, touching `files`, whose branch is at `tip`.
  */
-const SWEEP =fileURLToPath(new URL("../../../src/pulls/auto-arm-sweep.ts", import.meta.url));
-const FIXTURE_PROJECT = fileURLToPath(new URL("../../../src/packaging/fixtures/host-project-paths/project", import.meta.url));
-
-/**
- * Runs the real sweep as a process over ONE open PR (#7), with a fake `gh` that answers from its arguments and records
- * them. The project is the fixture one, copied, with `PIPELINE` as its only lane -- the sweep reads its lanes the way
- * production does, through `HOME_CHECKOUT`, and nothing here imports a project's own file.
- * @param author the login that opened the pull request
- * @param files the paths the pull request changes
- * @param tip the commit the pull request's branch is at
- */
-function driveSweep(author: string, files: string[], tip = "abc123") {
-  const dir = mkdtempSync(join(tmpdir(), "pipeline-lane-sweep-"));
-  try {
-    return sweepIn(dir, { author, files, tip });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-/** The sweep run in the directory `dir` over the PR of `author` that touches `files`, whose branch is at `tip`: what it said, and whether it merged. */
-function sweepIn(dir: string, { author, files, tip }: { author: string; files: string[]; tip: string }) {
-  const project = join(dir, "project");
-  cpSync(FIXTURE_PROJECT, project, { recursive: true });
-  mkdirSync(join(project, "docs"));
-  writeFileSync(join(project, "docs", "lane-ownership.json"), JSON.stringify(LANES));
-  const hostFile = join(dir, "host.json");
-  writeFileSync(hostFile, JSON.stringify({ schema: 1, home: dir, binDir: join(dir, "bin"), primary: "fixture",
-    projects: [{ id: "fixture", checkout: project }],
-    gh: { workers: join(dir, "workers"), leads: join(dir, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-  mkdirSync(join(dir, "bin"));
-  writeFileSync(join(dir, "bin", "gh"), `#!/bin/bash
-echo "$*" >> "${dir}/calls"
-case "$*" in
-  *timelineItems*) echo '{"mergeQueueEntry":null,"timelineItems":{"nodes":[]}}' ;;
-  "api repos/a11ign/a11ign/pulls/7") echo '{"state":"open","user":{"login":"${author}"},"labels":[],"body":"Closes #1","head":{"sha":"abc123","ref":"agent/lane-7","repo":{"full_name":"a11ign/a11ign"}},"base":{"repo":{"full_name":"a11ign/a11ign"}}}' ;;
-  "api repos/a11ign/a11ign/git/ref/heads/agent/lane-7") echo '{"object":{"sha":"${tip}"}}' ;;
-  *closingIssuesReferences*) echo '{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"nodes":[{"number":1,"title":"a row","repository":{"nameWithOwner":"a11ign/a11ign"},"labels":{"nodes":[]}}]}}}}}' ;;
-  *"api graphql"*) echo '[{"number":7,"isDraft":false,"merged":false,"autoMergeRequest":null,"mergeQueueEntry":null}]' ;;
-  *"--json labels"*) echo '[]' ;;
-  *"--json author"*) echo '${author}' ;;
-  *"--json headRefOid"*) echo abc123 ;;
-  *"check-runs"*) echo 3 ;;
-  *"/files"*) printf '%s\\n' ${files.map((f) => `'${f}'`).join(" ")} ;;
-esac
-`);
-  chmodSync(join(dir, "bin", "gh"), 0o755);
-  const run = spawnSync(process.execPath, [SWEEP], { encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: hostFile,
-    GITHUB_REPOSITORY: "a11ign/a11ign", [SWEEP_WAIT_ENV]: "0", PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
-  const calls = readFileSync(join(dir, "calls"), "utf8").split("\n").filter(Boolean);
-  return { said: run.stdout + run.stderr, merged: calls.some((c) => c.startsWith("pr merge")) };
-}
-
-test("#3254 (2): the SWEEP, a second unattended door that arms, refuses the leads-login pipeline PR arm-pr refused", () => {
-  const out = driveSweep(LEADS, [WORKFLOW]);
-  assert.equal(out.merged, false, out.said);
-  assert.match(out.said, /SKIPPED/);
-  assert.match(out.said, /#1756 Ruling item 7/);
-});
-
+const driveSweep = (author: string, files: string[], tip = "abc123") => sweep(REPO, casesFor({ author, files, tip }));
 
 test("#816: the SWEEP refuses the managers App's login in both spellings", () => {
   const assertRefusedByRulingSeven = (author: string): void => {
@@ -110,7 +43,6 @@ test("#3254 (3) POSITIVE CONTROLS at the sweep: the workers login, and a leads P
   }
 });
 
-
 test("#1501: the SWEEP refuses the same head that is not the tip, and arms the same PR when it is", () => {
   const stale = driveSweep(WORKERS, ["README.md"], "def456");
   assert.equal(stale.merged, false, stale.said);
@@ -118,3 +50,8 @@ test("#1501: the SWEEP refuses the same head that is not the tip, and arms the s
   assert.equal(driveSweep(WORKERS, ["README.md"]).merged, true);
 });
 
+test("the owner of a lane that is not review-only is clear without the changed files being read, so a refused read cannot hold it", () => {
+  const run = (args: string[]): string => assert.fail(`nothing is asked, and ${args.join(" ")} was`);
+  const lanes = { lanes: [{ lane: "docs", owner: "ceo", branchPrefixes: ["ceo/"], paths: ["docs/"], why: "docs" }] };
+  assert.deepEqual(authorshipVerdict({ number: "7", repo: REPO, author: LEADS, run, lanes }), { kind: "clear" });
+});
