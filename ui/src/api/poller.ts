@@ -87,7 +87,6 @@ class PollRun<T> {
 
   private async settle(controller: AbortController): Promise<Answer<T> | null> {
     const { read, onAnswer, repeat } = this;
-    // eslint-disable-next-line unicorn/prefer-await -- a failed read is turned into a failed answer with failedToSend, and that must stay a promise step
     const answer = await read(controller.signal).catch(failedToSend);
     if (controller.signal.aborted) return null;
     this.inFlight = undefined;

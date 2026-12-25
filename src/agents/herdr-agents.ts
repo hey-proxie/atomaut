@@ -59,7 +59,6 @@ const defaultSay = (line: string) => process.stderr.write(`${line}\n`);
  * @param options.say takes the one line {@link sayPaneless} writes; the default is stderr
  * @returns the listed workspaces, or null when herdr did not answer
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- callers in many files pass the herdr runner first, positionally, and this chunk does not own them
 export function readAgents(run: HerdrRun = defaultRun, { session = ORG_SESSION, say = defaultSay }: SessionOption & SayOption = {}): ListedAgent[] | null {
   const raw = listingAnswer(run, session);
   const listing = raw === null ? null : parseListing(raw);
@@ -80,7 +79,6 @@ export function readAgents(run: HerdrRun = defaultRun, { session = ORG_SESSION, 
  * @param options.say takes the one line {@link sayPaneless} writes; the default is stderr
  * @returns the listed workspaces, or null when herdr did not answer
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- callers in many files pass the herdr runner first, positionally, and this chunk does not own them
 export async function readAgentsAsync(run: HerdrRunAsync = defaultRunAsync, { session = ORG_SESSION, say = defaultSay }: SessionOption & SayOption = {}): Promise<ListedAgent[] | null> {
   const raw = await listingAnswerAsync(run, session);
   const listing = raw === null ? null : parseListing(raw);
@@ -170,7 +168,6 @@ export function rootPaneOf(workspace: string): string {
  * @param options.session the herdr session to list
  * @returns each agent's session id, by name, or null when herdr did not answer
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- callers in many files pass the herdr runner first, positionally, and this chunk does not own them
 export function readAgentSessions(run: HerdrRun = defaultRun, { session = ORG_SESSION }: SessionOption = {}): Map<string, string> | null {
   try {
     return sessionsOfAgents(JSON.parse(run(["--session", session, "agent", "list"]))?.result?.agents);

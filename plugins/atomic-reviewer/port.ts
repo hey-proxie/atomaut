@@ -38,7 +38,6 @@ export { verdictFileIn } from "./port/verdict-files.ts";
  * starts a reviewer again only for a head it has not reviewed. It refuses a head whose checks have not settled green: the gate's verdict is asked only of settled checks.
  * `settings` is what the host file sets for it. `helpers` is what the port reads of the board and the gate, and `seams` what it runs through, each defaulting to the gate's own.
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the port is built as atomicReviewerPort(helpers, seams, settings) by every caller in the plugin and its tests, so its positional order is kept
 export function atomicReviewerPort(helpers: ReviewerHelpers, seams: Seams = {}, settings: ReviewerSettings = {}): ReviewerPort {
   const context: Context = { helpers, seams, settings, trustAnswers: new Map(), holding: new Map(), checkouts: new Map(), idleSince: new Map() };
   return { ...reviewerReadsOf(context), ...reviewerCallsOf(context) };

@@ -13,7 +13,6 @@ export const KEY = "NBF-1";
 export const EDITED = "Closes NBF-1\n\n## After merge: how and by whom\n\nThe next step reads the log.\n";
 
 /** A board whose reviewer looked at the head, ended and requested changes, with the run's feedback round queued on a board with no free slot. `deps` replaces parts of the pool's, and `over` is laid on the pull request before the watch. */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the tests call it as queuedBoard(deps, over) in position, and an options object would change a test file outside this chunk
 export async function queuedBoard(dependencies: Partial<PoolDependencies> = {}, over: Partial<FakePull> = {}) {
   const run = await blockedAt50(dependencies);
   Object.assign(run.pull, over);

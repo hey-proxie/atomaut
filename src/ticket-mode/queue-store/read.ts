@@ -26,7 +26,6 @@ export function readQueueAt(path: string, max: number): Queue {
 /** What the database at `path` holds. THROWS when there is none. */
 function databaseQueue(path: string): SavedQueue {
   const database = openedToRead(path);
-  // eslint-disable-next-line unicorn/prefer-dispose -- QueueDatabase has no Symbol.dispose, and adding one belongs to database.ts, which another chunk owns
   try {
     return database.read();
   } finally {

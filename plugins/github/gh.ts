@@ -40,7 +40,6 @@ export class GhFailure extends Error {
  * @param environment the variables the call sets on top of the process's own, empty for the process's own account
  * @param options the timeout, the variables to take off, and where stderr is echoed
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- callers in this chunk and in other folders pass the environment and options in these positions, and the options form is a separate change to all of them
 export function ghRunner(dependencies: Pick<PluginDependencies, "exec">, environment: Readonly<Record<string, string>> = {}, options: RunnerOptions = {}): Gh {
   return (arguments_) => {
     const withoutEnvironment = options.withoutEnv?.() ?? [];
@@ -71,7 +70,6 @@ const MUTATION = /^query=\s*mutation\b/;
  * @param environment the variables the call sets on top of the process's own, empty for the process's own account
  * @param options the timeout, the variables to take off, and where stderr is echoed
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the same positional form as ghRunner, which its callers pass in every file that runs gh
 export function asyncGhRunner(dependencies: Pick<PluginDependencies, "execAsync" | "outside">, environment: Readonly<Record<string, string>> = {}, options: RunnerOptions = {}): AsyncGh {
   return async (arguments_) => {
     const withoutEnvironment = options.withoutEnv?.() ?? [];

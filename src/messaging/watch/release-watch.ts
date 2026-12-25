@@ -23,7 +23,6 @@ export const CHECK_EVERY_MS = 5_000;
  */
 export async function listenUntilReplaced(provider: Watched, options: ListenOptions, watching: Watching): Promise<void> {
   const watch = watchRelease(provider, watching);
-  // eslint-disable-next-line unicorn/prefer-await -- the stop runs only when there is a loop to stop, as before
   await provider.listen?.({ ...options, endWhenQuiet: watch.replaced }).finally(watch.stop);
   if (watch.replaced()) throw new Error(RESTARTING_FOR_RELEASE);
 }

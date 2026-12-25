@@ -21,7 +21,6 @@ export function vectorConfig(dataDirectory: string, patterns: readonly SecretPat
   });
 }
 
-// eslint-disable-next-line unicorn/prefer-options-parameter -- callers outside this chunk pass the ports by position
 export function receiveConfig(ports: Ports = INGEST_PORTS, receive: Ports = RECEIVE_PORTS): string {
   return filled("vector/receive.yaml.in", {
     LOGS_PORT: String(ports.logs),

@@ -126,7 +126,6 @@ ${connectorsText(connectors)}${machineNotes(reviewNotes, notes)}
 }
 
 function reviewOutcomeText({ ticketDir }: ReviewBriefInputs, round: Round, change: DecisionsChange | null): string {
-  // eslint-disable-next-line unicorn/prefer-minimal-ternary -- the source test reads each listing of the kinds as written, so the two calls stay whole
   const examples = round.answersReview === true ? outcomeExamples(["reviewed", "working", "needs-human"]) : outcomeExamples(["reviewed", "needs-human"]);
   return `## The outcome file
 

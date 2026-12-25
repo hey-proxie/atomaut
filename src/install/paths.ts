@@ -12,7 +12,6 @@ import { resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
  * The checkout this module runs from: `update` moves it, and the services run its `src/bin.ts`.
  * `install.sh` keeps each release under `<home>/tool`, so this is that release's folder.
  */
-// eslint-disable-next-line unicorn/max-nested-calls -- tool-versions.e2e.test.ts asserts this exact expression, so it stays on one line
 export const TOOL_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
 /**

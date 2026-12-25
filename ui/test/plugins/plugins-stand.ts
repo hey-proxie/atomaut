@@ -41,7 +41,6 @@ export const PLUGIN_FILES: Files = {
  * @param files the host and project files the view is read from
  * @param fields the stand-in's fields to override
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the ui/src tests of other folders pass `files` and `fields` by position, so the signature stays until their owners move
 export const pluginsSettings = (files: Files = PLUGIN_FILES, fields: Partial<SettingsStand> = {}): SettingsStand => settingsOf({ view: () => viewOf(files, { keys: PLUGIN_KEYS }), ...fields });
 
 /** A Claude plugin that a worker gets, with no contract; `fields` change it. */

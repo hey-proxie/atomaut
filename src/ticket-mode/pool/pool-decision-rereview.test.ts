@@ -14,7 +14,6 @@ import { MAX_RESULT_CHARS, sessionAnswersPath } from "../session-asks/session-an
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { TimedAnswer } from "./pool-decision-rereview.types.ts";
 
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- the type reads standoffRun's return, and a types file that imports the standoff fixture would make the no-project-names scan count the fixture as product code
 type Run = Awaited<ReturnType<typeof standoffRun>>;
 
 const DESCRIPTION = "## Why\n\nScore it.";

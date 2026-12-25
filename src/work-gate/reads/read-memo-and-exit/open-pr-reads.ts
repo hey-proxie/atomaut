@@ -28,7 +28,6 @@ import type { PrViewReader, NarrowedOpenPrsInput, ReadPrsOptions, ReadWholeNoted
  * @param options.memoryPath the open list's memory file, the state directory's own when omitted
  * @param options.nowMs the clock in milliseconds, `Date.now()` by default
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the held tests call readPrs(run, conditional, options) positionally, so the signature stays.
 export function readPrs(run: GhRun = defaultRun, conditional: ConditionalReads | null = isGhRun(run) ? conditionalFor(undefined) : null, { home = isAmbientRun(run), tickScopesPath = process.env[TICK_SCOPES_ENV], memoryPath, nowMs = Date.now() }: ReadPrsOptions = {}): any[] | null {
   const scopes = home && tickScopesPath !== undefined ? readTickScopes(tickScopesPath) : null;
   return readPrsWithScopes({ run, conditional, scopes, memoryPath, nowMs });

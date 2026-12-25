@@ -24,7 +24,6 @@ const APPROVED = { reviewDecision: "APPROVED", statusCheckRollup: GREEN };
 const HOLD = { name: "hold:worker-149" };
 const WAIT = "Waiting-for: merged #148";
 
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- the fixture's fields name the check rollup, and a types file that names it would be read as a red-state module by src/packaging/red-pr-one-decider.test.ts
 const prOf = (number: number, paths: string[], over: Partial<RecheckPr> & { session?: string | null } = {}): RecheckPr => {
   const { session = `worker-${number}`, ...rest } = over;
   return { number, files: paths.map((path) => ({ path })), changedFiles: paths.length, headRefName: `agent/some-slug-${number}`,
@@ -33,7 +32,6 @@ const prOf = (number: number, paths: string[], over: Partial<RecheckPr> & { sess
 };
 const ordersOf = (prs: RecheckPr[], { recheck }: RecheckSwitch): RecheckOrder[] => sharedFileOrders(prs, () => undefined, { recheck }) as RecheckOrder[];
 const quiet = () => undefined;
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- the fixture's fields name the check rollup, and a types file that names it would be read as a red-state module by src/packaging/red-pr-one-decider.test.ts
 type RecheckPr = { number: number, files: { path: string }[], changedFiles: number, labels: { name: string }[], body: string, comments: unknown[],
   headRefName: string, reviewDecision?: string | null, isDraft?: boolean, mergeStateStatus?: string, statusCheckRollup?: unknown[] };
 const pairAfterDrop = () => [prOf(148, ["src/a.ts"]), prOf(149, ["src/shared.ts"], { labels: [{ name: "session:worker-149" }, HOLD], body: WAIT })];

@@ -56,7 +56,6 @@ class Subscription {
   async renew(): Promise<void> {
     if (this.renewing) return void (this.stale = true);
     this.renewing = true;
-    // eslint-disable-next-line unicorn/prefer-await -- a failed cover is dropped, and the renewing flag is cleared after it either way
     await this.coverAll().catch((error: Error) => this.drop(error));
     this.renewing = false;
   }
@@ -71,7 +70,6 @@ class Subscription {
   private async cover(attempt = 1): Promise<void> {
     const panes = await this.panes();
     if (this.live !== null && panes.every((pane) => this.covered.has(pane))) return;
-    // eslint-disable-next-line unicorn/prefer-await -- a pane that went away is listed again, and any other failure is thrown on
     const socket = await this.subscribe(panes).catch((error: unknown) => paneGone(error, attempt));
     if (socket === null) return this.cover(attempt + 1);
     this.swapIn(socket, panes);

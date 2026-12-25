@@ -71,7 +71,6 @@ test("start refuses without a host file, and an unknown service or platform, wit
  * @param platform the service manager the machine runs
  * @param answers what its calls answer, by the program and its first argument
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- a test helper whose two optional arguments read best in order at its eight calls
 function onDisk(platform: NodeJS.Platform = "linux", answers: Record<string, Answer> = {}) {
   const made = dependencies(platform, { answers: answers, overrides: {
     exists: existsSync, read: (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),

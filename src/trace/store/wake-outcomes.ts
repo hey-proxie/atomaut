@@ -200,7 +200,6 @@ function callsWithin(turns: TraceEvent[], callsOf: Map<string, TraceEvent[]>, { 
 
 const isLedgerWrite = (call: TraceEvent) => LEDGER_WRITES.has(call.command ?? "") && call.exit === 0;
 
-// eslint-disable-next-line unicorn/consistent-boolean-name -- a function that answers whether a turn changed something needs no question word here; renaming it is left to the rule's own page
 const changedSomething = (turn: TraceEvent) => (turn.touchedRows?.length ?? 0) + (turn.touchedPrs?.length ?? 0) > 0 || turn.repoWrite === true;
 
 /** Whether `turns` or their ledger `calls` leave room for a write nobody saw. */

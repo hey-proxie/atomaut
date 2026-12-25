@@ -15,7 +15,6 @@ export { herdrRefusal } from "../../agents/herdr-agents.ts";
  * @param args herdr's arguments
  * @param timeoutMs how long the call may run, in ms
  */
-// eslint-disable-next-line unicorn/name-replacements -- the board-thread guard looks for the call text `herdrRun(args, timeoutMs)`, so the parameter keeps its name
 export const defaultHerdr: Herdr = (args, timeoutMs = 30_000) => herdrRun(args, timeoutMs);
 
 /** How long the board thread waits for one asynchronous herdr call, in ms: the cut the synchronous call has always had. The wait holds no loop (A11-282). */

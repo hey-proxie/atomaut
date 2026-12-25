@@ -30,7 +30,6 @@ export { disputeAtHead } from "./review-dispute-reading.ts";
  * @param where the tracker the rows are in
  * @param where.repo the tracker's repository, named in the sub-issue remedy, which must run as printed
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the held packaging tests pass the clock as the second argument, so this signature cannot change in this step
 export function inBuildReason(rows: readonly RowFacts[], nowMs: number = Date.now(), { repo: repository = REPO }: InBuildOptions = {}): string | null {
   const inBuild = rows.find((row) => isInBuildAndNotWaiting(row, nowMs));
   if (!inBuild) return unansweredRefusalReason(rows);

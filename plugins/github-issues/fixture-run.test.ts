@@ -42,7 +42,6 @@ function readTokenFile(path: string): string {
 test("a GitHub Issues ticket queued, worked and merged on fakes ends closed, as a Linear ticket ends Done", async () => {
   const github = fakeGitHub([fakeIssue(1, { labels: ["state: Todo"] })]);
   const fixture = fixtureInstance({ keys: ["GH-1"], tracker: githubIssuesTracker(github) });
-  // eslint-disable-next-line unicorn/prefer-dispose -- the fixture has only a dispose() method, not Symbol.dispose, so `using` cannot hold it
   try {
     await assertEndsClosed(github, fixture);
   } finally {
@@ -73,7 +72,6 @@ async function assertEndsClosed(github: ReturnType<typeof fakeGitHub>, fixture: 
 
 test("the same run on the contract's in-memory fake, Linear's shape, ends Done the same way", async () => {
   const fixture = fixtureInstance({ keys: ["FIX-1"] });
-  // eslint-disable-next-line unicorn/prefer-dispose -- the fixture has only a dispose() method, not Symbol.dispose, so `using` cannot hold it
   try {
     await assertEndsDone(fixture);
   } finally {

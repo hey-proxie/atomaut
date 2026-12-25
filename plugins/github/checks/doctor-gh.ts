@@ -59,7 +59,6 @@ function refusalOf(dependencies: Pick<PluginDependencies, "exec" | "env">, refus
 }
 
 /** Whether a call of `environment` names its own token, so there is nothing to check. */
-// eslint-disable-next-line unicorn/consistent-boolean-name -- a function is named for what it answers, and the rule asks a question word only of variables
 const namesToken = (environment: Environment): boolean => Boolean(environment.env?.GH_TOKEN);
 
 /** What tells one `environment` from another. */

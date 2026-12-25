@@ -269,7 +269,6 @@ export const LIVE_TRANSCRIPT_HORIZON_MS = 24 * 60 * 60 * 1000;
  * @param options.now A file not written within `horizonMs` of `now` is not read at all (`LIVE_TRANSCRIPT_HORIZON_MS`).
  * @param options.horizonMs A file not written within `horizonMs` of `now` is not read at all (`LIVE_TRANSCRIPT_HORIZON_MS`).
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- src/work-tick-cost/transcript-reads.test.ts is held and passes the root first, so the root stays positional
 export function liveClaudeTurns(root: string = join(process.env.HOME ?? "", ".claude", "projects"), options: LiveTurnsOptions = {}) {
   const { now = Date.now(), horizonMs = LIVE_TRANSCRIPT_HORIZON_MS } = options;
   const turns: ReturnType<typeof claudeTurns> = [];

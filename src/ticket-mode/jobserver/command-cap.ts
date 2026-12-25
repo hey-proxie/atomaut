@@ -55,7 +55,6 @@ async function settled(control: UnitControl, scope: string, tries = 0): Promise<
   const unit = await shown(control, scope, ["ActiveState", "Result", "MemoryPeak", "MemoryMax"]);
   if (unit.ActiveState === "failed" || unit.ActiveState === "inactive" || tries >= SETTLE_TRIES) return unit;
   await (control.pause ?? sleep)(SETTLE_TRY_MS);
-  // eslint-disable-next-line unicorn/no-useless-recursion -- each try looks again at the scope, and reads clearer as this chain than as a loop
   return settled(control, scope, tries + 1);
 }
 

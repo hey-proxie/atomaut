@@ -23,7 +23,6 @@ import type { Case } from "./pool-outcome-send-back.types.ts";
 import assert from "node:assert/strict";
 
 /** What a live run is started as: a planning run, the machine's settings, its tracker, the board's other fakes, and what the run is made after it starts (a review round, a step, sub-issues). */
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- the run shape names the fixture's return type, which stays beside the fixture import that only tests load, so the no-project-names scan keeps it out of product code
 type RunShape = Readonly<{ planning?: boolean; tickets?: Record<string, unknown>; source?: TicketSource; over?: (made: ReturnType<typeof poolFixture>) => Partial<PoolDependencies>; as?: (entry: Entry) => Entry }>;
 
 const KEY = "NBF-1";

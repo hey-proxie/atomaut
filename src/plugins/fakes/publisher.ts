@@ -9,7 +9,6 @@ import type { FakeAgent, FakeBrief } from "./publisher.types.ts";
  * @param connectors the connector patterns the fake reports for its run
  * @param agent the model and effort the fake reports for its run
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter, unicorn/no-object-as-default-parameter -- callers in held test folders (src/test-host, src/ticket-mode) pass these two positionally and cannot be edited now
 export function createFakePublisher(connectors: readonly string[] = ["^mcp__fake_chat__"], agent: FakeAgent = { model: "haiku", effort: "low" }) {
   const briefs: FakeBrief[] = [];
   const results: PublishResult[] = [];

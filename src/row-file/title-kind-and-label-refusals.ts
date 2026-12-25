@@ -88,7 +88,6 @@ export const isSameTracker = (a: Tracker, b: Tracker): boolean => a.repo === b.r
  * @param milestone the milestone the filing names, or null for none
  * @param outOfReleaseMilestone the title that means outside every release, a11ign's own by default
  */
-// eslint-disable-next-line unicorn/consistent-boolean-name -- saysOutOfRelease is a function, which needs no question word, and the project vocabulary test imports it by this name
 export const saysOutOfRelease = (milestone: string | null, outOfReleaseMilestone: string = OUT_OF_RELEASE_MILESTONE): boolean =>
   milestone !== null && isSameLabel(milestone, outOfReleaseMilestone);
 

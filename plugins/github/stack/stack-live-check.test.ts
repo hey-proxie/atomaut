@@ -37,7 +37,6 @@ function fakeGitHub(options: FakeGitHubOptions = {}) {
     return `${sha0}\n`;
   };
   const commitTo = (arguments_: string[]): string => {
-    // eslint-disable-next-line unicorn/prefer-at -- the last argument is read as a string here, and .at() types it as possibly undefined
     const branch = arguments_[arguments_.length - 1].slice("branch=".length);
     if (!refs.has(branch)) throw notFound();
     refs.set(branch, `s${++sha}`);

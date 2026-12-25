@@ -320,7 +320,6 @@ export const CI_BODY_REPORTS: BodyReport[] = [
  * @param cwd the checkout the diff and the files are read from
  * @param given the pull request's author, when known, and any other field laid over the input built from the checkout
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the positional signature is the public API: src/closes-mismatch-check.ts and the specs call it as (body, cwd, given)
 export function acceptanceSourceOfThisPullRequest(body: string, cwd: string = process.cwd(), given: Partial<BodyReportInput> = {}): AcceptanceSource {
   return acceptanceSourceOf(thisPullRequestInput(body, cwd, given));
 }

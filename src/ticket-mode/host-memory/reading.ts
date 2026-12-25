@@ -57,7 +57,6 @@ async function sliceDirectoryFromSystemd(): Promise<string | null> {
       else failed(error);
     });
   });
-  // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- systemd's answer is kept for the life of the process, as the declaration above says
   namedSliceDirectory = group === "" ? null : join(CGROUP_ROOT, group);
   return namedSliceDirectory;
 }

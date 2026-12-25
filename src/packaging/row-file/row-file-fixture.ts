@@ -155,7 +155,6 @@ function filingRun(given: FilingRunGiven): ReturnType<typeof afterRun> {
  * @param milestone the milestone the row reads back with
  */
 export function afterRun(body: string, milestone = "CI reset") {
-  // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- tests import `filed` as a live binding that afterRun replaces; a holder object would change every test that reads it
   filed = afterFiling(body, milestone);
   return filed.run;
 }

@@ -36,7 +36,6 @@ const PORT_STATE_LABELS: readonly string[] = [READY_LABEL, BACKLOG_LABEL, CLAIM_
  *
  * @param row the open row
  */
-// eslint-disable-next-line unicorn/consistent-boolean-name -- a function that answers yes or no reads as a fact about the row; the question word would only lengthen a name used in three places
 const declaresRelease = (row: any): boolean => Boolean(row?.milestone) || labelsOf(row).includes(OUT_OF_RELEASE_LABEL);
 
 /**

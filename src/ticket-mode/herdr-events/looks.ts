@@ -121,7 +121,6 @@ export class Looks {
     const { pass, look, runPass, log } = seams;
     const isBetweenPasses = !pass.busy;
     pass.busy = true;
-    // eslint-disable-next-line unicorn/prefer-await -- a failed look is logged and the pass goes on, and the look's own promise stays the one the pass waits for
     await look().catch((error: unknown) => log(`the quick look after a herdr event failed: ${String((error as Error)?.message ?? error).split("\n", 1)[0]}`));
     if (!isBetweenPasses) return;
     pass.busy = false;

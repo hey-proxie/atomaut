@@ -10,7 +10,6 @@ import type { PinnedPnpm, PnpmSearch } from "./pnpm.types.ts";
 export const TOOL_PNPM_VERSION = "10.34.5";
 
 /** The three ways to reach the pinned pnpm, in the order they are tried. */
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- the pinned npm-count test (remedies-say-pnpm.test.ts) pins the lines of this file that name npm, so this union stays here
 export type PnpmRunner = "corepack beside node" | "corepack on PATH" | "npm exec";
 
 /** The commands that give a machine a runner, shown first on a Homebrew Node. Both are what the ticket (A11-185) names. */

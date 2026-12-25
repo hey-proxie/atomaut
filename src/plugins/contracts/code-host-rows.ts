@@ -22,7 +22,6 @@ export type { RowsRun, RowsTracker, RowsHelpers, RowsReadHelpers, RowsProjectHel
  * A plugin serves one concern, so row mode is an optional group of the code host contract rather than a second plugin: a code host without it serves ticket mode only.
  * A read that failed throws, or answers `null` where its name says so, never an empty list, which would read as nothing being there.
  */
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- the needs-chairman-writers test (A11-499) exempts this file as the rows contract, and moving the interface would make its signatures count as writers
 export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, RowsClasses, RowsQueue, RowsReadouts, RowsPlumbing,
   RowsMergeGuardReads, RowsRowWrites, RowsRowFacts, RowsRunnersAsync, RowsReleaseReads {
   /**

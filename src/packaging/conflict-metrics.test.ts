@@ -200,7 +200,6 @@ test("wiring: conflictMetrics is the live entry and hands in gh; the composition
   assert.doesNotMatch(body("composeConflictMetrics"), /\bgh\(|execFileSync/);
 });
 
-// eslint-disable-next-line unicorn/consistent-boolean-name -- a function is named for the defect it models, and a function takes no question word
 const wrongCollapse = (v: boolean | null) => v === true;
 
 test("MUTATION TARGET: folding an uninspectable PR into 'no conflict' is exactly the defect this row ends", () => {

@@ -41,7 +41,6 @@ export function instanceProxy(readRemoteInfo: ReadRemoteInfo): InstanceProxy {
 async function passOn({ req, res, instance, forget }: PassOnRequest): Promise<void> {
   const used = instance();
   const call: Call = { req, res, forget: () => forget(used) };
-  // eslint-disable-next-line unicorn/prefer-await -- the two arms are the two outcomes of one read: a read that failed is answered, a read that held is forwarded
   await used.then((target) => forwardTo(target, call), (error: Error) => answerUnread(call, error));
 }
 

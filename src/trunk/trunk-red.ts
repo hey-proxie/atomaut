@@ -173,7 +173,6 @@ function attributionParagraph(attribution: Attribution) {
  * @param source the repository read; omitted for the primary project, whose calls are then exactly what they were
  * @param options where the markers live, and the clock and the line's destination
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- readTrunkRed is called positionally by the held packaging tests and by work-gate.ts, and a source and options object would change every one of those calls
 export function readTrunkRed(run: RowsRun = defaultRun, source: TrunkSource = PRIMARY_TRUNK, options: TrunkReadOptions = {}): TrunkRedFacts | null | undefined {
   const { now = Date.now(), report = (line) => process.stderr.write(`${line}\n`) } = options;
   const markerPath = markerPathOf(source.repo, source.workflow, options.stateDir);

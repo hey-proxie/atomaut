@@ -21,7 +21,6 @@ const LABELS = ["answer:ceo", "answer:worker-8", "answer:worker-9", "answer:engi
 const ENDED = new Set(["worker-8", "worker-9"]);
 const isEnded = (session: string) => session !== "engineers" && ENDED.has(session);
 const ended = () => isEnded;
-// eslint-disable-next-line unicorn/consistent-boolean-name -- a function is named for the predicate it gives, and a function takes no question word
 const everyEndedSession = () => true;
 const refusingRun = (): string => {
   throw new Error("the fake code host acts on its own state: no gh is run");

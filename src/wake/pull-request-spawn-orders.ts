@@ -177,7 +177,6 @@ export function isStartingFresh(order: FreshOrder): boolean {
 
  */
 export function spawnWorker(order: SpawnWorkerOrder, options: SpawnWorkerOptions): StartedWorker | RefusalOutcome {
-  // eslint-disable-next-line unicorn/name-replacements -- the spawn tests read this function's text by its call shapes, so the option keeps its name
   const { run = defaultRun, env = spawnEnvironment(), claimer, claimRefused, toolchain, isFile = isRegularFile } = options;
   const role = roleOrRefusal(order, options);
   if ("refusal" in role) return role;

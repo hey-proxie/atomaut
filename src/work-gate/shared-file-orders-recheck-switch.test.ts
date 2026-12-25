@@ -30,7 +30,6 @@ import assert from "node:assert/strict";
 const NOW = Date.parse("2026-10-12T12:00:00Z");
 const SESSION = "worker-agent-org-1187";
 const quiet = () => undefined;
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- the fixture's fields name the check rollup, and a types file that names it would be read as a red-state module by src/packaging/red-pr-one-decider.test.ts
 type RecheckPr = {
   number: number; files: { path: string }[]; changedFiles: number; labels: { name: string }[]; body: string; comments: unknown[]; headRefName: string;
   mergeStateStatus: string; statusCheckRollup: unknown[]; reviewDecision: string | null; isDraft: boolean };

@@ -63,7 +63,6 @@ function applyLedgerLine(times: number[], line: string, key: string): void {
  * @param given.accountPaused whether the account is limited, so no release is ordered; by default read from the account at `now`
  */
 /** Why and for what a claim is released, carried by a stall order so the performer can act. */
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- held packaging test project-vocabulary.test.ts pins the "blocked" literal of this why enum to claims/claim-stall.ts
 export type ReleaseRequest = { row: number, tracker?: string, session: string, why: "stalled" | "blocked" | "merged" | "gone" | "closed" | "wait", branch: string | null, worktree: string | null, idleMinutes: number | null, nudgedAt: number | null, edges?: number[], waiting?: string, mergedPr?: number, mergedPrRepoKey?: string, mergedPrHead?: string, openPrs?: number[], openPrRepoKeys?: (string | undefined)[], answer?: string, interrupt?: boolean, nudges?: number };
 
 export function claimStalledOrders(readings: ReadingOfClaim[] | undefined, now: number, { accountPaused = pausedNow(now) !== null }: AccountPausedOption = {}): StallOrder[] {

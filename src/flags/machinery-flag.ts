@@ -55,7 +55,6 @@ export const USAGE = [
  * @param seams.out where output goes, stdout by default
  * @param seams.err where refusals are written, stderr by default
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- argv is the command line every caller passes first, and the seams follow it as the second parameter
 export function main(argv: readonly string[] = process.argv.slice(2), { dir: directory = REVIEWER_STATE_DIR, now = Date.now(), out = (text: string) => process.stdout.write(text), err: writeError = (text: string) => process.stderr.write(text) }: MachineryFlagSeams = {}): number {
   const [verb, ...rest] = argv;
   const unknown = rest.filter((argument) => argument.startsWith("--") && !/^--(signals|session)=/.test(argument));

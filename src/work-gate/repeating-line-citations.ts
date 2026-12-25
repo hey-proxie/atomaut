@@ -74,7 +74,6 @@ const citeText = (item: CitedItem): string => normaliseLine(`${item.title ?? ""}
  * @param seams.log where a group the tick did not suppress is said
  * @param seams.now the clock the count comment's run id is stamped with
  */
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- src/work-gate-repeating-log-line-port.test.ts scans this function's text and needs its body to stay over 500 characters, which a named options type would cut below
 export function settleCitedRepeatingLines(groups: RepeatingGroup[], { openRows, portFor, environment = process.env, log = (line) => process.stderr.write(line), now = Date.now() }: {
   openRows: OpenRowForCitation[]; portFor: (scope: string) => TicketPort;
   environment?: Record<string, string | undefined>; log?: (line: string) => void; now?: number;

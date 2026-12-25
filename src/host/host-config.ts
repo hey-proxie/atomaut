@@ -167,7 +167,6 @@ let homeHost: Readonly<HostConfig> | undefined;
 
 /** The host this tool is running on, read once. @returns {Readonly<HostConfig>} */
 export function homeHostConfig(): Readonly<HostConfig> {
-  // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- the home host is read once and cached in this module variable on purpose
   homeHost ??= readHostConfig();
   return homeHost;
 }

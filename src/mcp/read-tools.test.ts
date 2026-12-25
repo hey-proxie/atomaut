@@ -54,7 +54,6 @@ const toolOf = (name: string, board: BoardClient) => {
   assert.ok(tool, name);
   return tool;
 };
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the helper takes the call's arguments and its routes in the order every call site names them
 const call = (name: string, commandArguments: Record<string, unknown> = {}, routes: Routes = ROUTES) => toolOf(name, fakeBoard(routes)).call(commandArguments);
 
 /** The `board_status` lines answered for `routes`. */

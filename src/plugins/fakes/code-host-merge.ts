@@ -23,7 +23,6 @@ const isSet = (value: unknown): boolean => value !== undefined && value !== null
  * This is the code host's own rule, written again here and held to it by the contract suite, since core may not import the plugin that holds the original.
  * @param node the pull request's node, as the API answers it
  */
-// eslint-disable-next-line unicorn/consistent-boolean-name -- armedFromApi is a function, and it is a named contract operation of CodeHostRows (ADR 0008) used in 20 files
 const armedFromApi = (node: ArmedNode): boolean => (node?.merged === true || isSet(node?.autoMergeRequest) || isSet(node?.mergeQueueEntry));
 
 /**

@@ -29,7 +29,6 @@ const NO_PROGRAM: Exec = () => ({ status: null, stdout: "", stderr: "no program"
  * @param readFile reads the template's text from a path
  * @param environment the environment the wrapper reads its settings from
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the tests pass the environment in this position, and the options form is a separate change to all of them
 const wrapperWith = (exec: Exec = NO_PROGRAM, readFile: ReadFile = (path) => readFileSync(path, "utf8"), environment: Record<string, string | undefined> = {}) => createWrapper({ exec, readFile, env: environment });
 
 test("the wrapper is an owned file: installed as <binDir>/gh, executable, holding the template filled from the inputs, no placeholder left", () => {

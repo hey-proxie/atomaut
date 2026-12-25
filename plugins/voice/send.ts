@@ -97,7 +97,6 @@ export class Speaker {
   async #sayShort(phrase: string, what: string): Promise<void> {
     const { settings, synthesis, isHearing, log } = this.#ports;
     if (!settings.speak || isHearing()) return;
-    // eslint-disable-next-line unicorn/prefer-await -- a phrase that cannot be said is logged and not thrown: the send carries on as if it had been said, so the speech is not waited on
     await inTurnNow(this.#ports, (playback) => speakAloud(phrase, synthesis, playback)).catch((error: unknown) => log(`voice: the ${what} was not said: ${String(error)}`));
   }
 
@@ -118,7 +117,6 @@ export class Speaker {
     const { settings, synthesis, isHearing, log } = this.#ports;
     const play = earconPlayer(`/System/Library/Sounds/${EARCONS[name]}.aiff`, synthesis);
     if (play === null || !settings.earcons || isHearing()) return;
-    // eslint-disable-next-line unicorn/prefer-await -- a sound that cannot be played is logged and not thrown: nothing else depends on it, so the speech is not waited on
     await inTurnNow(this.#ports, play).catch((error: unknown) => log(`voice: the ${name} sound did not play: ${String(error)}`));
   }
 

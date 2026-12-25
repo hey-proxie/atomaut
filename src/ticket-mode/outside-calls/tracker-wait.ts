@@ -106,7 +106,6 @@ export async function timedApartFromTracker(work: TimedWork, { now = () => perfo
 /** Runs `work` in the scope of `waits`, so the tracker calls it makes are noted there, and ends `waits` when it is over, a throw included. */
 async function runIn(waits: Waits, work: TimedWork): Promise<void> {
   try {
-    // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- the scope is made on first use, so a page's bundle that loads this module does not build it
     await (scope ??= new AsyncLocalStorage()).run(waits, work);
   } finally {
     waits.over();

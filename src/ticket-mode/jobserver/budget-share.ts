@@ -46,7 +46,6 @@ async function shareFrom(seams: ShareSeams, ask: Ask, { reached, tell }: ShareRe
   if (ask.wait !== true) return { refused: why };
   tell(why);
   await (seams.pause ?? sleep)(SILENT_RETRY_MS);
-  // eslint-disable-next-line unicorn/no-useless-recursion -- each step waits on the board again and may hand over to the local estimate, which reads clearer as this chain than as a loop
   return shareFrom(seams, ask, { reached: await reachedBoard(seams, ask, { since: performance.now(), tried: RETRIES + 1 }), tell: () => {} });
 }
 
@@ -61,7 +60,6 @@ async function reachedBoard(seams: ShareSeams, ask: Ask, outage?: Outage): Promi
   const isLate = spent + RETRY_MS > RETRY_WINDOW_MS && tried > 1;
   if (isLate || tried > RETRIES) return { ok: false, why: `${messageOf(asked.error)}, after ${tried} attempt${tried === 1 ? "" : "s"} in ${Math.round(spent / 1000)} s` };
   await (seams.pause ?? sleep)(RETRY_MS);
-  // eslint-disable-next-line unicorn/no-useless-recursion -- each retry asks the board again with the outage it is in, and reads clearer as this chain than as a loop
   return reachedBoard(seams, ask, { since, tried: tried + 1 });
 }
 

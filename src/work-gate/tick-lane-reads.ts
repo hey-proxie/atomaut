@@ -47,7 +47,6 @@ export function readOtherScopes(run: GhRunInRepository = defaultRun, batch: type
 }
 
 export function tickPacing(): Pacing {
-  // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- the gate's source test (gate-graphql-pacing.test.ts) matches this exact line, so it stays as written
   tickPool ??= pacingOn() ? pacingNow(defaultRun) : unpacedNow();
   return tickPool;
 }

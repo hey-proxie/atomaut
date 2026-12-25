@@ -221,7 +221,6 @@ async function updateFromCommandLine(): Promise<void> {
  */
 function recordingInstaller(root: string, run: GitRunner): RecordingInstaller {
   const state = { installed: false };
-  // eslint-disable-next-line unicorn/name-replacements -- update-tool.test.ts (#714) pins the name `installDeps` in this file's source text, so the name stays
   const installDeps = (tag: string): DependencyInstall => {
     const result = installDependencies({ root, tag, run });
     if (result.state === "installed") {
@@ -246,9 +245,7 @@ function recordingInstaller(root: string, run: GitRunner): RecordingInstaller {
  * @param [options.installDeps] puts the dependencies `tag` declares into `node_modules` BEFORE the checkout moves; nothing by default, so a caller that cannot install moves as before
  * @returns
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- callers pass the checkout as the first argument (update-tool.test.ts and dependency-install.e2e.test.ts), so the signature stays
 export function updateTool(root: string = gitIn(HERE)(["rev-parse", "--show-toplevel"]).trim(), options: UpdateToolOptions = {}): string {
-  // eslint-disable-next-line unicorn/name-replacements -- update-tool.test.ts (#714) pins `installDeps(tag)` in this function's source text, so the name stays
   const { run = gitIn(root), toolVersion = LATEST, lostByMove = () => [], installDeps = () => ({ state: "current" }) } = options;
   const tag = releaseToMove(root, run, toolVersion);
   const lost = lostByMove(tag);

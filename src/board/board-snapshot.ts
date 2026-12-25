@@ -119,7 +119,6 @@ function withScopedMutation<T>(mutate: Mutation<T>, issues: number[], plan: Scop
 
 function withFullSnapshot<T>(mutate: Mutation<T>, { snapshotDeps, now, at, log }: SnapshotPlan): T {
   const path = readUnlessProjectUnreadable(() => writeBoardSnapshot({ ...snapshotDeps, now }), "the board");
-  // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- the snapshot taken by the first mutation is remembered for the whole process on purpose (#852)
   processSnapshot = { path, takenAt: at };
   log(`board-snapshot: wrote ${path} before mutating`);
   return mutate();
@@ -436,7 +435,6 @@ function describeAge(at: Date, takenAt: Date) {
  * Forgets the process's snapshot. For tests only: module state that survives between cases is how one test's arrangement becomes another's silent precondition.
  */
 export function forgetProcessSnapshot() {
-  // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- forgetting the process's own snapshot is this function's whole job, for tests (#852)
   processSnapshot = null;
   forgetScopedSnapshots();
 }

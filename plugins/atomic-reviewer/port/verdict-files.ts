@@ -38,7 +38,6 @@ function verdictFileOf(path: string, { number, head, verdict }: WantedVerdict): 
 }
 
 /** Whether `line` is the opening of a verdict for pull request `number`, whatever its head and its word. */
-// eslint-disable-next-line unicorn/consistent-boolean-name -- a function is named for the line it reads, and the rule asks a question word only of variables
 const opensVerdictFor = (line: string, number: number): boolean => line.startsWith(`**Review of #${number} at `);
 
 /**

@@ -91,7 +91,6 @@ function fakeGh(state: FakeGhState) {
     jobs.set(String(run.id), state.refuse === "jobs" ? new Error("HTTP 403") : (state.jobs[run.id] ?? []) as any[]);
     tail.queue.originPulls.set(run.head_sha, { number: 7, title: "a lab merge", labels: ["session:worker-3"] });
   }
-  // eslint-disable-next-line unicorn/prefer-options-parameter -- the reader takes a source and its options positionally, as readTrunkRed does, and the held packaging tests call readTrunkRed that way
   const read = (source: TrunkSource = PRIMARY_TRUNK, options: Parameters<typeof readTrunkRed>[2] = {}) => {
     const filters = source.eventFilters.length === 0 ? [null] : source.eventFilters;
     for (const filter of filters) {
@@ -220,7 +219,6 @@ const NOT_FOUND = () => Object.assign(new Error("Command failed: gh api --method
  */
 const refusing = (error: Error) => {
   const host = createFakeCodeHost();
-  // eslint-disable-next-line unicorn/prefer-options-parameter -- the reader takes a source and its options positionally, as readTrunkRed does, and the held packaging tests call readTrunkRed that way
   const read = (source: TrunkSource = PRIMARY_TRUNK, options: Parameters<typeof readTrunkRed>[2] = {}) => {
     const filters = source.eventFilters.length === 0 ? [null] : source.eventFilters;
     for (const filter of filters) host.rowsWorld.tail.queue.trunkRuns.set(trunkRunsKey(source.repo, source.workflow, filter), error);

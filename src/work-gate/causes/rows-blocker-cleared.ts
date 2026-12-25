@@ -277,7 +277,6 @@ function oldestUpdatedWhenOrdered(listed: any[]): number | undefined {
  * @param options.now the clock, in epoch milliseconds
  * @param options.head the `origin/main` commit the gate read this tick, or `null`
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the packaging tests call this with `today` in the second place, and that folder is being rewritten by another person, so the signature stays as it is.
 export function unclaimedBlockerClearedOrders(rows: any[], today: string = todayIso(), { closings = null, now = Date.now(), head = null }: UnclaimedAskOptions = {}): UnclaimedOrder[] {
   const orders: ReturnType<typeof promotionOrder>[] = [];
   for (const { row, cleared } of unclaimedClearings(rows, today, now)) {

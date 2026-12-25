@@ -67,7 +67,6 @@ export const standOf = (fields: Partial<SettingsStand> = {}): SettingsStand => {
  * @param options.max the number of workers the queue has
  * @param options.saved the choice the instance has saved, over the defaults
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the ui/src tests of other folders pass `files` by position and then the options, so the signature stays until their owners move
 export function viewOf(files: Files = BOARD_FILES, { keys = BOARD_KEYS, max = 10, saved = {} }: ViewOfOptions = {}): SettingsView {
   const tickets = files.host.tickets as Record<string, unknown> | undefined;
   return settingsView({

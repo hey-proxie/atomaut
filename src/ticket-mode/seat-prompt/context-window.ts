@@ -123,7 +123,6 @@ export function recentOrderAction(label: string, clock: OrderClock, contextRoot?
  * @param reader.readText the whole-file reads
  * @param reader.readHead the head reads, for learning whose a file is
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the positional `root` and `reader` are kept: the held packaging tests call this function with them.
 export function instanceCacheRead(label: string, root: string = join(process.env.HOME ?? "", ".claude", "projects"), reader: TranscriptReader = TRANSCRIPT_READER): number | null {
   return newestTranscriptRead(label, root, { reader, pick: (text) => claudeTurns(text, UNATTRIBUTED).findLast((t) => t.session === label)?.cacheRead ?? null });
 }

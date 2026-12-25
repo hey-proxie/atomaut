@@ -306,7 +306,6 @@ function reviewLoops(prEvents: TraceEvent[]): [number, number][] {
 function tally<T>(values: T[]): Tally<T>[] {
   const counts = new Map();
   for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
-  // eslint-disable-next-line unicorn/prefer-simple-sort-comparator -- the values are distinct map keys, ordered by their code units as the plain sort did; localeCompare would order them differently
   return [...counts].map(([value, rows]) => ({ value, rows })).toSorted((a, b) => (a.value < b.value ? -1 : 1));
 }
 

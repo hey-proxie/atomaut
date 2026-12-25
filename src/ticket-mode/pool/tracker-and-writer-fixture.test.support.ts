@@ -277,7 +277,6 @@ export async function workingRun(request: Partial<typeof WRITER_REQUEST> = {}) {
  * @param given.now the clock the pool reads, or the default when omitted
  * @param given.queueWritten the board's callback that queues the run's tickets
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- writing is called by position from test files outside this chunk, so its signature stays until those move with it
 export function writing(request: Partial<typeof WRITER_REQUEST> = {}, given: WritingGiven = {}) {
   const { tickets = WRITER, tracker = source, now, queueWritten } = given;
   const context = setup(2, [], { tickets: tickets, source: tracker, now, queueWritten });

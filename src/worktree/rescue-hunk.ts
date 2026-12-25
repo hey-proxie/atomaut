@@ -188,7 +188,6 @@ function mergeOfFailedStatus(error: unknown): MergeResult {
   return { merged: failed.stdout, conflicts: status };
 }
 
-// eslint-disable-next-line unicorn/name-replacements -- the census test in src/packaging matches this call by its text, "git", args, and that test file is held
 function git(args: string[]) {
   return execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnvironment() });
 }

@@ -24,7 +24,6 @@ export function moduleSource(file: string, sourceDirectory: string = SRC): strin
     ? readdirSync(stemDirectory, { recursive: true, encoding: "utf8" })
         .map((entry) => entry.replaceAll("\\", "/"))
         .filter((entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts"))
-        // eslint-disable-next-line unicorn/prefer-simple-sort-comparator -- the order must stay code-unit order, which localeCompare would change
         .toSorted((a, b) => (a < b ? -1 : 1))
     : [];
   return [readFileSync(join(sourceDirectory, file), "utf8"), ...moved.map((entry) => readFileSync(join(stemDirectory, entry), "utf8"))].join("\n");

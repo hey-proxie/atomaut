@@ -372,7 +372,6 @@ function pullRequestNumber({ subject, parents }: ParentedCommit): number | null 
  * @param deps.now the time of this run
  * @param deps.out where the printed lines go
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- argv is the command line the script runs with, and the seams follow it as the second parameter
 export function main(argv: string[] = process.argv.slice(2), { read = gatherChanges(), now = new Date(), out = console.log }: HandFixMainSeams = {}): number {
   const { days, json, list } = parseArguments(argv);
   const reading = readLedger({ read, now, days });

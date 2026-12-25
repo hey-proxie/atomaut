@@ -139,7 +139,6 @@ export const OUTSIDE_BOARD_FLAG = "outside.board";
  * @param args.on whether `outside.board` is on
  * @param args.env the environment the run reads its event from
  */
-// eslint-disable-next-line unicorn/consistent-boolean-name -- a function named for the scheduled run it checks; the rule asks for a question word on a boolean-returning function, and the name is imported by three files
 export const scheduledRunFindsWorkDone = ({ on, env: environment = process.env }: ScheduledRunInput): boolean => on && environment.GITHUB_EVENT_NAME === "schedule";
 
 /**

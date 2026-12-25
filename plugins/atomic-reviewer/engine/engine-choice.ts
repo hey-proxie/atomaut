@@ -24,7 +24,6 @@ export function codexHoldUntil(spent: readonly SpentWindow[], now: number): numb
  * Whether the host file's `fallbackEngine` names Claude Code, the one second engine.
  * @param value the setting as the file holds it
  */
-// eslint-disable-next-line unicorn/consistent-boolean-name -- a function is named for what it answers, and the rule asks a question word only of variables
 export const namesClaude = (value: unknown): boolean => typeof value === "string" && value.trim() === "claude";
 
 /** `at` (epoch ms) as `2026-12-26 22:02Z`. */

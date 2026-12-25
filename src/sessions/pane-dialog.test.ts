@@ -317,7 +317,6 @@ function dialogLedgerFixture(directory: string) {
   const ledger = failureLedgerPath(queue);
   const reported: string[] = [];
   const roster = [{ label: "product-manager", status: "working" }, { label: "reviewer-lab-45", status: "blocked" }, { label: "worker-4202", status: "blocked" }];
-// eslint-disable-next-line unicorn/consistent-boolean-name -- order is a function, which needs no question word, and it is the order option raisePaneDialogs takes under this name
   const order = (owner: string, text: string): boolean => {
     const code = promptOrQueue({ run: () => { throw new Error("nothing may be typed"); }, label: owner, text, agents: roster, path: queue, stance: STANCE.DECISION, sender: "work-tick",
       ledger: { report: (line) => { reported.push(line); } } });

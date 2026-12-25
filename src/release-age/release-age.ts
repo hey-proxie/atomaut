@@ -82,7 +82,6 @@ function parsedOrNull(text: string | null): Record<string, unknown> | null {
  * @param entry the lockfile entry
  * @param patterns the `minimumReleaseAgeExclude` patterns
  */
-// eslint-disable-next-line unicorn/consistent-boolean-name -- the name is exported and the tests are titled with it; it returns the matching pattern, not a boolean
 export function isExcluded(entry: LockEntry, patterns: readonly string[]): string | undefined {
   return patterns.find((pattern) => isExemptedBy(entry, pattern));
 }

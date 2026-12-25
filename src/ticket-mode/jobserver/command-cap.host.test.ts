@@ -106,7 +106,6 @@ async function cgroupIn(pid: number, scope: string, tries = 100): Promise<string
   if (group.endsWith(`/${scope}`)) return join("/sys/fs/cgroup", group);
   if (tries === 0) throw new Error(`${pid} did not enter ${scope}`);
   await sleep(100);
-  // eslint-disable-next-line unicorn/no-useless-recursion -- each try looks again at the cgroup the scope has, and reads clearer as this chain than as a loop
   return cgroupIn(pid, scope, tries - 1);
 }
 

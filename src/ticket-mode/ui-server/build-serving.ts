@@ -33,7 +33,6 @@ export const noBuildOf = (root: string = TOOL_ROOT): "updating" | "missing" => (
  * @param options.log where each attempt's outcome is written
  * @param options.ui the UI source the build is fetched from
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- healBuildOf is called as (root, options) by src/install/update/ui-build-fallback.test.ts, which is outside this chunk and would need its calls rewritten
 export function healBuildOf(root: string = TOOL_ROOT, options: Readonly<HealBuildOptions> = {}): StopHealing {
   const { everyMs = 60_000, now = Date.now, later = setImmediate as Scheduler, log = (line: string) => process.stderr.write(`${line}\n`), ui } = options;
   if (!isReleaseFolder(root)) return () => undefined;

@@ -100,7 +100,6 @@ function tarball(distribution: string): Buffer {
  * @param asked what answers for git
  * @throws when the push released more than one tag
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the tests of this module, which another person is rewriting, call it as (sha, cwd, asked), so the signature stays
 export function releasedTag(sha: string, cwd: string = process.cwd(), asked: TagGit = tagGitCli): string | null {
   const tags = releasedTags(sha, cwd, asked);
   if (tags.length > 1) throw new Error(`${sha} has more than one release tag on top of it (${tags.join(", ")}), so the Release the UI build belongs to is not known`);
@@ -115,7 +114,6 @@ export function releasedTag(sha: string, cwd: string = process.cwd(), asked: Tag
  * @param cwd the repository to read
  * @param asked what answers for git
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the tests of this module, which another person is rewriting, call it as (sha, cwd, asked), so the signature stays
 export function releasedTags(sha: string, cwd: string = process.cwd(), asked: TagGit = tagGitCli): string[] {
   const full = asked.commitOf(sha, cwd);
   const onTop = asked.taggedCommits(cwd).filter(({ firstParent }) => firstParent === full);

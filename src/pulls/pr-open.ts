@@ -128,7 +128,6 @@ async function readTicketOrRefuse(environment: NodeJS.ProcessEnv): Promise<Ticke
  * @param dependencies.out the function
  * @param dependencies.err the function
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the CLI and every test call main with argv first and the seams second, so the signature is its contract
 export function main(argv: string[] = process.argv.slice(2), dependencies: MainSeams = {}): number {
   const invocation = invocationOf(argv, dependencies);
   const seams = withDefaults(dependencies);

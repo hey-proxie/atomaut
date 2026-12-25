@@ -30,7 +30,6 @@ const said = new Set<string>();
  * @param options.enabled reads whether the brief is on, by default from the host declaration
  * @returns the tail to append to the first order, or an empty string
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the positional model is the contract that wake-haiku-brief.test.ts (held) calls with
 export function haikuBriefTail(model: string | null | undefined = null, { enabled = haikuBriefEnabled }: HaikuBriefSeams = {}): string {
   if (!isHaiku(model) || !enabled()) return "";
   return `\n\nTwo things Anthropic's guidance for Claude Haiku 5.5 says this model gets wrong, so they are said here once:\n\n${STOP_EARLY_TEXT}\n\n${VERIFY_TEXT}\n\n${QUOTE_LINE}`;

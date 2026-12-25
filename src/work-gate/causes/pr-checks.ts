@@ -90,7 +90,6 @@ function announceRefusedTipRead(error: unknown, log: LineSink): void {
  * @param required the checks that can block a merge, or `null` when they could not be read
  * @returns PR numbers, ascending
  */
-// eslint-disable-next-line unicorn/consistent-boolean-name -- the name is imported by tests in src/packaging, a folder another person is rewriting, so it cannot be renamed here yet.
 export function shouldBeMerging(prs: any[], required: string[] | null = null): number[] {
   return mergeCandidates(prs, required).map((pr) => Number(pr.number)).toSorted((a, b) => a - b);
 }

@@ -9,7 +9,6 @@ export const FAKE_PORTS: ServedPorts = Object.freeze({ ui: 9443, terminal: 9444 
 
 const keyOf = (port: number, path = ""): string => `${port}${path}`;
 
-// eslint-disable-next-line unicorn/prefer-options-parameter -- callers in held test folders (src/install, src/ticket-mode) pass the name and ports positionally and cannot be edited now
 export function createFakeExposure(name: string | null = null, ports: ServedPorts = FAKE_PORTS) {
   const fake: FakeExposureState = { name, ports, entries: new Map(), calls: [] };
   const exposure: Exposure = { ...addressSeams(fake), ...serveSeams(fake), ...machineSeams(fake) };

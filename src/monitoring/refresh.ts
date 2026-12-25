@@ -29,7 +29,6 @@ const liveSeams: RefreshSeams = {
 /**
  * Replaces the rules of the collector installed in `place`, when they are not this release's, and restarts it if it runs, running and saying through `seams`. It does nothing on a host with no collector: an uninstall leaves the folder behind, so the unit counts too.
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- callers outside this chunk pass the place and the seams by position
 export function refreshRules(place: Place = defaultPlace(), seams: RefreshSeams = liveSeams): void {
   const unit = join(place.unitDir, UNIT);
   if (!existsSync(unit) || !existsSync(join(place.dir, "vector.yaml"))) return;

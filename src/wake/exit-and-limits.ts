@@ -121,7 +121,6 @@ function isAllowanceResetPassed(label: string, { run, home, now }: LimitMenuRead
 }
 
 /** `gh` with `args`, for the escalation half -- a different binary from `herdr`, so a different runner: the code host's own, which runs the program as the process's account and cuts a call at 30 s. */
-// eslint-disable-next-line unicorn/name-replacements -- the work-gate gh-timeout test pins this runner's text: `(args: string[]) => rows().ownRun(args)`
 export const defaultGh = (args: string[]) => rows().ownRun(args);
 
 /** The command the leak guard is keyed on (`assertNoLeakInArgv` judges the argument list of this command and no other): the tracker's CLI, which the code host starts. */

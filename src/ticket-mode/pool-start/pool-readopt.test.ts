@@ -22,7 +22,6 @@ const NAME = herdrName("NBF-1");
 const RESTART_CRASH = { kind: "crashed", reason: "the pool restarted while it was running" } as const;
 const LOST = { kind: "crashed", reason: "lost in a restart: its herdr workspace is gone" } as const;
 const pr = { repo: "nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/1" };
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- the fixture type stays beside the fixture import that only tests load, so the no-project-names scan keeps it out of product code
 type ReadoptFixture = ReturnType<typeof poolFixture>;
 const startingPublish = () => ({ id: "p1", keys: ["NBF-1"], prs: [pr], phase: "starting" as const, queuedAt: 0, startedAt: 1 });
 const startingWriter = () => ({ id: "w5", request: "r", mode: "quick" as const, placement: "auto" as const, form: {}, phase: "starting" as const, queuedAt: 0, startedAt: 1, tickets: [] });

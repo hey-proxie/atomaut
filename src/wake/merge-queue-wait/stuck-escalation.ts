@@ -55,7 +55,6 @@ import type { AlreadyEscalatedLine, ClearedReask, CouldNotEscalate, EscalationMe
  * @param given.ask the asker that posts the question, or `null` to opt out.
  * @param given.boardOf the board a filed row is put on, or `null`.
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the runner stays the second positional argument: the tick and the tests pass it that way, and those callers are not edited here
 export function escalateStuck(stuck: string[] = [], run: CommandRunner = guardedGh,
   { log = (line: string) => process.stderr.write(line), escalated = new Set(), record = () => {}, unavailable = () => null, repoOf: repositoryOf = codeRepositoryOf, ask = null, boardOf = primaryBoard }: EscalationMemory = {}) {
   const labelled = [];

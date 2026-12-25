@@ -39,7 +39,6 @@ import type { ReviewDiff } from "./review-diff.types.ts";
  * The environment options that give a program exactly `environment` and nothing of this process's: what a synchronous spawn given an `env` does, which `realExecAsync` (it lays `env` over this process's) does not.
  * @param environment the only variables the program is given
  */
-// eslint-disable-next-line unicorn/no-computed-property-existence-check -- `in` also finds the names an object inherits, which keeps the answer the same as before for every name
 const exactly = (environment: Record<string, string>): Pick<ExecOptions, "env" | "withoutEnv"> => ({ env: environment, withoutEnv: Object.keys(process.env).filter((name) => !(name in environment)) });
 
 /**
@@ -56,7 +55,6 @@ export const defaultGitAsync: GitAsync = (command, arguments_, options) => runPr
 /** The variables of this process that `sandboxGitEnvironment` removes (every `GIT_*`), as the names `realExecAsync` takes off a program's environment. */
 function withoutGitEnvironment(): string[] {
   const scrubbed = sandboxGitEnvironment();
-  // eslint-disable-next-line unicorn/no-computed-property-existence-check -- `in` also finds the names an object inherits, which keeps the answer the same as before for every name
   return Object.keys(process.env).filter((name) => !(name in scrubbed));
 }
 

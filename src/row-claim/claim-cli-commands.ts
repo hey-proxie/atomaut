@@ -82,7 +82,6 @@ function reportClaim(claim: AcceptedClaim, result: ClaimOutcome) {
 function claimedOutcome(claim: AcceptedClaim, result: ClaimedClaimOutcome): void {
   const { ask: { mode, issueNumber, mySession }, flags: { branch, worktree, adopt }, key } = claim;
   if (mode === "claim") recordHeldRow(mySession, issueNumber);
-  // eslint-disable-next-line clean-code/ts-types-in-types-file -- a test reads this exact cast from the source, so the claim line's two fields stay written inline here
   const claimLine = claimLineFor(mode, { issueNumber, mySession }, { branch, worktree, adopt, replacedTip: (result as { replacedTip?: string }).replacedTip, install: (result as { install?: string }).install, ...(key === "" ? {} : { key }) });
   printClaimLine(claimLine, result);
 }

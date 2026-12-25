@@ -13,7 +13,6 @@ const done: ExecResult = { status: 0, stdout: "", stderr: "" };
  * @param project the declaration as an edit reads it
  */
 
-// eslint-disable-next-line unicorn/prefer-options-parameter -- callers in plugins/linear pass the host positionally and it cannot be edited now
 export function fakePluginRepairs(host: Readonly<Record<string, unknown>> = {}, agentOrg: AgentOrgAnswer = () => done, project: Readonly<Record<string, unknown>> = {}): FakePluginRepairs {
   const record: RepairsRecord = { ran: [], moved: [], edits: [], projectEdits: [] };
   return {

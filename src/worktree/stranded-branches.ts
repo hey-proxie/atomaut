@@ -66,7 +66,6 @@ export const MAX_PR_PAGES = 100;
  * @param deps.out where normal output goes
  * @param deps.err where error output goes
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- argv is the command line and the tests in src/packaging, which this chunk may not edit, call main(argv, deps) positionally
 export function main(argv: string[] = process.argv.slice(2), { run = defaultRun, gh, out = writeOut, err: error = writeError }: MainDependencies = {}): number {
   refuseUnknownFlags(["--dry-run", "--close", "--max-age-hours="],
     { entry: import.meta.url, argv, command: "node packages/agent-org/src/worktree/stranded-branches.ts" });

@@ -213,7 +213,6 @@ function decideTick(lanes: GateLanes) {
   const required = endGateSpan("required", requiredWhenNeeded(lanes.openPrs));
   const baseTip = endGateSpan("baseTip", baseTipWhenRed(lanes.openPrs)), armingSplit = endGateSpan("arming", readArmingOf(lanes.openPrs, required));
   const settled: DecideLanes = { ...lanes, offBoard, primaryDrift, required, baseTip, armingSplit };
-  // eslint-disable-next-line unicorn/name-replacements -- closes-and-primary-checkout.test.ts pins the source text `const decideArgs = { primaryDrift,`, so the name stays
   const decideArgs = { primaryDrift, primaryPaced: !settled.primaryRead, prs: withPrReads(settled),
     ...decideRowArguments(settled), ...decideClaimArguments(settled), ...decideHostArguments(settled) };
   const decided = endGateSpan("decide", withStalePrimaryNotice(decideAndTap(decideArgs), primaryDrift));
@@ -277,7 +276,6 @@ function performTickOrders(lanes: GateLanes & ReturnType<typeof decideTick> & { 
  * `<stateDir>/shadow-window-open` exists, and a failed write is a stderr line, never a different tick (`shadow-reads.ts`).
  * @param args the arguments `decide` is given, recorded for the shadow runner
  */
-// eslint-disable-next-line unicorn/name-replacements -- closes-and-primary-checkout.test.ts pins `const orders = decide(args);` in this function, so the parameter keeps its name
 function decideAndTap(args: Parameters<typeof decide>[0]): ReturnType<typeof decide> {
   const orders = decide(args);
   tapShadowReads({ args, orders, stateDir: REVIEWER_STATE_DIR });

@@ -173,7 +173,6 @@ const NOT_RUNNING = 3;
  * @param options.moveDeps a test's seams for the move of herdr
  * @returns the exit code
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- main is called positionally by its many callers, with the machine as the second argument, so an options object would change all of them
 export async function main(argv: string[], dependencies: ServiceDependencies = defaultServiceDependencies(), { out = console, moveDeps }: MainOptions = {}): Promise<number> {
   try {
     return await runAction(argv, { deps: dependencies, out, moveDeps });

@@ -50,7 +50,6 @@ const removeTree = (directory: string): void => rmSync(directory, { recursive: t
  * @param root the folder the sandbox is made in; the toolchain helper's own unless a test points it at a decoy
  * @param plan how the removal runs, a seam for a test
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- callers pass the root and the plan positionally, as the toolchain helper they wrap does
 export function withGitSandbox<T>(body: SandboxBody<T>, root?: string, plan: RemovalPlan = {}): T {
   return toolchainWithGitSandbox(
     (sandbox) => {

@@ -96,7 +96,7 @@ export async function agentIs(run: Pick<ReturnType<typeof setup>, "pool" | "stat
  * @param given.git the git the pool asks, by default the stand-in outside any repository
  */
 
-// eslint-disable-next-line unicorn/prefer-options-parameter, unicorn/prefer-default-parameters -- setup is called by position from about 29 test files outside this chunk, so its signature stays until those move with it; its clones default is a body fallback, since an object default would trip no-object-as-default-parameter
+// eslint-disable-next-line unicorn/prefer-default-parameters -- setup is called by position from about 29 test files outside this chunk, so its signature stays until those move with it; its clones default is a body fallback, since an object default would trip no-object-as-default-parameter
 export function setup(max = 2, keys = ["NBF-1", "NBF-2", "NBF-3"], { tickets = {}, source: tracker = source, parents = {}, planFirst = [], batch = false, pluginRecord, gh, codeHost, reviewerPort, preflight, now = () => 100, clones, wait, queueWritten, trustDirs, git }: SetupGiven = {}) {
   const root = temporaryDirectory("ticket-pool-");
   const settings = parseTicketSettings({ clones: clones ?? { "nbl-ui-netbox": "/repos/nbl-ui-netbox", "nbl-ui-platform-libs": "/repos/libs" }, stateDir: join(root, "state"), tickets });
@@ -148,7 +148,6 @@ function extrasOf(given: ExtrasGiven) {
  * @param tickets the ticket settings, written into the machine's settings file
  * @param options the options passed to `setup` as they are
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- startedRun is called by position from test files outside this chunk, so its signature stays until those move with it
 export async function startedRun(tickets: Record<string, unknown> = {}, options: NonNullable<Parameters<typeof setup>[2]> = {}) {
   const made = setup(1, ["NBF-1"], { tickets: tickets, ...options });
   await made.pool.tick();

@@ -104,7 +104,6 @@ export function shippedUnitNames({ shippedDir: shippedDirectory = SHIPPED_DIR, r
  * `dir` holds the templates; `read`, `projectUnitsDir`, `prefix`, `declaredKeys`, `host`, `env` and `exposureProvider` stand in for this machine's own.
  * @returns
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the directory is the leading argument of every caller, in folders this chunk does not own
 export function shippedUnits(directory: string = SHIPPED_DIR, { read = readdirSync, projectUnitsDir, prefix, declaredKeys, host, env, exposureProvider }: ShippedUnitsOptions = {}): string[] {
   const projectDirectory = projectUnitsDir === undefined ? (directory === SHIPPED_DIR ? PROJECT_UNITS_DIR : null) : projectUnitsDir;
   const whyNot = templateRefusals(directory, { declaredKeys, host, env, exposureProvider });
@@ -462,7 +461,6 @@ export function binDirectory({ host }: ShippedDependencies = {}) {
  * @param deps.read the directory reader
  * @param deps.pluginDir the GitHub plugin's host directory, or null for none
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the directory is the leading argument of every caller, in folders this chunk does not own
 export function shippedHostScripts(directory: string = SHIPPED_DIR, { read = readdirSync, pluginDir: pluginDirectory = directory === SHIPPED_DIR ? PLUGIN_HOST_DIR : null }: ShippedHostScriptsSeams = {}): string[] {
   const scriptsIn = (where: string): string[] => {
     try {

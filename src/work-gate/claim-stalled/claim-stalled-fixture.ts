@@ -129,7 +129,6 @@ export const claim = (minutesAgo: number, { session = "worker-7", author = "a11i
 export const said = ({ minutesAgo, author = "a11ign-ai-workers", body = "built the first half", ref = NOW }: SaidOptions): Comment => ({
   body, createdAt: iso(ref - minutesAgo * MIN), author: { login: author } });
 
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the fixture's rows are built as row(number, labels, extra) by many tests, so the positional form stays
 export const row = (number: number, labels: string[] = ["in-progress", "session:worker-7"], extra: object = {}) => ({
   number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: "", blockedBy: { nodes: [] }, ...extra });
 

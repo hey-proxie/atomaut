@@ -194,7 +194,6 @@ export function stubServices(home: string, states: Partial<Record<ServiceName, S
 export function releaseRemote(world: ReleaseWorld) {
   const { root, work } = newRemote(world);
   let changelog = "# atomaut\n";
-  // eslint-disable-next-line unicorn/prefer-options-parameter -- the positional summary is the release helper's API for the tests of several chunks, which call it with a summary as their second argument
   const release = (version: string, summary = "a fix", { shipsUiBuild = false, files = {} }: ReleaseOptions = {}) => {
     writeRelease({ work, version, files, shipsUiBuild });
     changelog = nextChangelog({ work, previous: changelog, version, summary });

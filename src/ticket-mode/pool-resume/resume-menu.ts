@@ -39,7 +39,6 @@ const watchedBy = (context: PoolContext): Map<string, number> => {
  * @param entry The run's queue entry.
  * @param place The run's place.
  */
-// eslint-disable-next-line unicorn/consistent-boolean-name -- a function is named for what it does, and its question word is only for variables
 export const onResumeMenu = async (context: PoolContext, entry: Entry, place: RunPlace): Promise<boolean> => answeredResumeMenu(context, entry, { screen: await readScreen(context, place), name: place.name });
 
 /**
@@ -62,7 +61,6 @@ export function watchForResumeMenu(context: PoolContext, name: string, until = 0
   if (until === 0 || context.now() < until) watchedBy(context).set(name, Math.max(until, watchedBy(context).get(name) ?? 0));
 }
 
-// eslint-disable-next-line unicorn/consistent-boolean-name -- a function is named for what it reports, and its question word is only for variables
 export const watchesResumeMenu = (context: PoolContext, name: string): boolean => watchedBy(context).has(name);
 
 /** The pane of the run `name` showed no menu: the pool `context` does not read it for one again once its watch time is over. */
@@ -123,5 +121,4 @@ const lastPress = (context: PoolContext, entry: Entry): number | undefined =>
   logOf(context.store.get(), entry.ticket.key).findLast((event) => event.kind === "pane-input" && event.by === "board" && event.sent.startsWith(`choice "${RESUME_SUMMARY}`))?.at;
 
 /** Whether the board answered the menu of the run of `entry` of the pool `context` at or after `since`. */
-// eslint-disable-next-line unicorn/consistent-boolean-name -- a function is named for what it reports, and its question word is only for variables
 export const menuAnsweredSince = (context: PoolContext, entry: Entry, since: number): boolean => (lastPress(context, entry) ?? -Infinity) >= since;

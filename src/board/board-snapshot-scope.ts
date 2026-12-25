@@ -275,7 +275,6 @@ function readRecordingProjectRefusal<T>(read: ReadAction<T>): T {
     return read();
   } catch (error) {
     if (refusalCause((error as Error).message) === PROJECT_UNREADABLE) {
-      // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- the refusal is remembered for the whole process on purpose (#1425), so later reads in it are not repeated
       projectUnreadable = (error as Error);
     }
     throw error;
@@ -431,6 +430,5 @@ function defaultMkdir(path: string) { mkdirSync(path, { recursive: true }); }
  */
 export function forgetScopedSnapshots() {
   scopedSnapshots.clear();
-  // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- forgetting the process-wide refusal is this function's whole job (#1425)
   projectUnreadable = null;
 }

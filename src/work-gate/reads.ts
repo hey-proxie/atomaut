@@ -248,7 +248,6 @@ export function claimedCommentsForClock(openRows: any[], claimedComments: any[] 
  * @param options.dueIndexPath the due-index file, defaulted under the state directory
  * @returns `null` when refused, never `[]`
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- src/packaging/work-gate-scopes-and-due-index.test.ts and src/packaging/gate-graphql-pacing/lanes.test.ts are held and pass the conditional positionally
 export function readOpenRows(run: RunCommand = defaultRun, conditional: ConditionalReads | null = isGhRun(run) ? conditionalFor(undefined) : null, { home = isAmbientRun(run), webhook = home && webhookMode(), dueIndexPath }: ReadOpenRowsOptions = {}): any[] | null {
   const rows = conditional === null ? readOpenRowsAsListed(run) : conditionalOpenRows({ run, conditional });
   const isWebhookRows = webhook && rows !== null && rows.length > 0 && rows.length < OPEN_ROWS_LIMIT;
@@ -370,7 +369,6 @@ function readNewestComments(numbers: number[], run: RunCommand, repository: stri
  * @param options.known the open lists this tick already read, by scope
  * @param options.batch the batched runner, given only for the real run
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- src/work-tick-cost/open-reads.test.ts is held and passes the scopes first, so the scopes stay positional
 export function readElsewherePrs(scopes: readonly Scope[] = scopesOf([homeProjectDeclaration()]), { run = defaultRun, known = [], batch = run === defaultRun ? runBatch : undefined }: ElsewherePrsOptions = {}): LanePrs | undefined {
   const lanes: LanePrs[] = readWithFirstWaveTogether((through) => scopes.filter((scope) => scope.key !== "" && scope.code !== null).map((scope) => {
     const repository = (scope.code as ScopeRepository).repo;

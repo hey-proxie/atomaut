@@ -19,7 +19,6 @@ export const emptyCanaryState = (): CanaryState => ({ flags: {}, samples: [], me
  * @param name the flag's name
  * @returns whether the flag is on
  */
-// eslint-disable-next-line unicorn/consistent-boolean-name -- a function that answers whether a flag is on, named for the flag it reads; the rule does not reach a function and the name is used in 45 files
 export const machineryFlagOn = (state: CanaryState, name: string): boolean => state.flags[name]?.on === true;
 
 /**

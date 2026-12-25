@@ -58,7 +58,6 @@ afterEach(() => forgetActivation());
 const NO_READINGS = { code: (prs: unknown[]) => ({ prs, required: null, baseTip: null, unarmed: null }),
   tracker: () => ({ claimedComments: [], epics: [], closedRows: [], closings: null }) } as unknown as Readings;
 
-// eslint-disable-next-line unicorn/consistent-boolean-name -- `offered` is a function that answers whether the gate offers a row, and the assertions read best with that verb
 const offered =(orders: unknown[], row: number) => (orders as Order[]).some((o) => o.cause === "ready-row-unclaimed" && o.discriminator === String(row));
 
 /**

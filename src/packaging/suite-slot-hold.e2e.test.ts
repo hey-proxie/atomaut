@@ -126,7 +126,6 @@ function openFiles(pid: number): string[] {
 /** The lock file of slot 0 of `directory`. */
 const slotLock = (directory: string): string => join(directory, "slot-0.lock");
 
-// eslint-disable-next-line unicorn/consistent-boolean-name -- a function needs no question word, and the name reads the same at each of its callers
 const gone = (pid: number): boolean => /^$|\) Z /.test(procText(pid, "stat"));
 
 const records = (directory: string): string[][] => readFileSync(join(directory, RUNS_LOG), "utf8").trim().split("\n").map((line) => line.split("\t"));

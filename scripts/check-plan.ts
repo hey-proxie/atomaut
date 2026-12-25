@@ -47,7 +47,6 @@ export function planWithReuse(root: string, base: string, options: PlanWithReuse
 }
 
 /** The merge base of `head` (`HEAD`) in the checkout at `root` with the default branch (`origin/main`, else `main`), or with `base` when the caller names one. `of` may give the head, and what answers for git. */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- the tests of this module, which another person is rewriting, call it as (root, base, options), so the signature stays
 export function mergeBaseOf(root: string, base?: string, of: MergeBaseOptions = {}): string {
   const { head = "HEAD", git = planGitCli } = of;
   const candidates = base === undefined ? DEFAULT_BRANCHES : [base];

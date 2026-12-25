@@ -45,7 +45,6 @@ test("the review-health reads: the list never asks for `commits`, and a pull req
   const list = recording([{ number: 1, headRefOid: "a" }]);
   assert.deepEqual(rulesRows.openPullReviewsOf({ repo: REPO, limit: 200, run: list.run }), [{ number: 1, headRefOid: "a" }]);
   assert.deepEqual(list.asked, [["pr", "list", "--repo", REPO, "--state", "open", "--limit", "200", "--json", "number,headRefOid,reviewDecision,reviews,author"]]);
-  // eslint-disable-next-line unicorn/prefer-at -- the last argument is read as a string here, and .at() types it as possibly undefined
   assert.ok(!list.asked[0][list.asked[0].length - 1].split(",").includes("commits"), "#2316: GitHub refused the whole query when the list carried `commits`");
 
   const commits = recording({ commits: [{ messageHeadline: "fix" }] });

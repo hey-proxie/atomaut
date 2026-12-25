@@ -42,7 +42,6 @@ let gate: GateState = null;
  */
 export async function loadReviewerGate(): Promise<void> {
   if (gate !== null) return;
-  // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- the gate is loaded once per process, and every later read of it is of this one load
   gate = await settleGate();
   if (!gate.ok) return;
   takeReviewerApp(gate.modules.wake.reviewerAppOf());
@@ -106,7 +105,6 @@ let declaredLogin = REVIEWER_LOGIN;
  * @param declared what the host declares of the reviewer's App
  */
 export function takeReviewerApp(declared: ReviewerApp): void {
-  // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- the account the port takes is module state: taken once when the gate loads, and by a test
   declaredLogin = ("app" in declared ? declared.app?.slug : undefined) ?? REVIEWER_LOGIN;
 }
 
@@ -119,7 +117,6 @@ let workersLogin: string | null = null;
  * @param login `<slug>[bot]`, or null when the host declares no workers App
  */
 export function takeWorkersLogin(login: string | null): void {
-  // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- the workers account is module state taken from the host declaration, and read by every reply check
   workersLogin = login;
 }
 
@@ -322,7 +319,6 @@ async function warmOrigin(path: string, { now, run }: OriginReads): Promise<void
  */
 export const realOriginRun: OriginRun = (path) => {
   const environment = sandboxGitEnvironment();
-  // eslint-disable-next-line unicorn/no-computed-property-existence-check -- an inherited name is kept out of the list too, as `in` always did
   const withoutEnvironment = Object.keys(process.env).filter((name) => !(name in environment));
   const kept = Object.fromEntries(Object.entries(environment).filter((pair): pair is [string, string] => pair[1] !== undefined));
   return realExecAsync("git", ["-C", path, "remote", "get-url", "origin"], { env: kept, withoutEnv: withoutEnvironment, timeoutMs: ORIGIN_TIMEOUT_MS });

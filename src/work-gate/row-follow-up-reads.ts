@@ -56,7 +56,6 @@ function closingsWhenRowsCleared(openRows: any[], run: RunCommand = defaultRun) 
  * @returns `null` when not asked or refused -- `decide` treats both the same way
  */
 function claimedRowCommentsWhenHeld(openRows: any[], run: RunCommand = defaultRun): any[] | null {
-  // eslint-disable-next-line unicorn/consistent-boolean-name -- src/packaging/work-gate/claimed-row-amended.test.ts reads this source line and requires the name held
   const held = openRows.some((r) => labelsOf(r).includes(CLAIM_LABEL));
   return held ? readClaimedRowComments(run) : null;
 }

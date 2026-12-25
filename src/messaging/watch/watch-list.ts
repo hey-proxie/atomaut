@@ -342,7 +342,6 @@ function exitCodeFor(error: Error): number {
  * @param files.fleet.capturesPath the roster file that stamps every answering worker
  * @param files.gateRecordPath the work-tick completion record, when the host can name it
  */
-// eslint-disable-next-line unicorn/prefer-options-parameter -- callers outside this chunk pass the repository, the clock and the files by position
 export function createWatchReaders(repository: string | undefined, now: Clock = Date.now, files: Partial<HostFiles> = {}): Readers {
   return createGhReaders({ gh: guardedGh, systemctl: guardedRunner("systemctl", assertReadOnlySystemctl), repo: repository, now, ...files });
 }

@@ -51,7 +51,6 @@ import type { Delivery, Route, SentRoute, Timing, AttemptResult, CapturedStderr,
  * `promptOrQueue` is `prompt:session`'s own: it types the order into a seat that is between tasks (`run` is herdr) and queues it for one that is not. `NOT_QUEUED_PREFIX` starts every refusal of the
  * queue, which is how a refusal is told from an order that WENT and came back with a caution (a refused `/clear`). `delivery` is for a test: the seams `promptOrQueue` takes (`sleep`, `checkout`, `contextRoot`, `clock`).
  */
-// eslint-disable-next-line clean-code/ts-types-in-types-file -- the queue-caller scan in converse.test.ts treats any file naming promptOrQueue or prompt-session.ts as a second caller, so this port must stay in converse.ts
 export type QueuePort = {
   promptOrQueue: typeof import("../sessions/prompt-session.ts").promptOrQueue; run: (arguments_: string[]) => string; delivery?: Partial<Parameters<typeof import("../sessions/prompt-session.ts").promptOrQueue>[0]>;
   NOT_QUEUED_PREFIX: string; attributed: (text: string, sender: string | null) => string;

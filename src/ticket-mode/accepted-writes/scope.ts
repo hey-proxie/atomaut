@@ -63,7 +63,6 @@ export class Watch {
 let scope: AsyncLocalStorage<Watch | undefined> | undefined;
 
 /** Run `run`, noting in `watch` the calls it makes. */
-// eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- the pages' bundle loads this module in a browser, which has no node:async_hooks, so the store is made on first use
 export const watched = <T>(watch: Watch, run: Work<T>): T => (scope ??= new AsyncLocalStorage()).run(watch, run);
 
 /** Start `work` that outlives the write asking for it, noted nowhere. */
