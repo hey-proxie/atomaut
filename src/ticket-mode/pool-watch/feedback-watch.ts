@@ -17,6 +17,7 @@ import { settleQueuedRounds } from "../pool-settle/pool-round-pulls.ts";
 import { settleApprovedDecisionRounds } from "../decision-rounds/settled-by-approval.ts";
 import { settleApprovedVerdictRounds } from "../decision-rounds/approved-verdict-rounds.ts";
 import type { ApprovedPull } from "../queue/run-log.ts";
+import { withoutUnacquired } from "../unacquired-jobs/pull.ts";
 import { watchCiSpend } from "../ci-spend/watch.ts";
 import { readEach } from "../pool-settle/pool-reads.ts";
 import { isPullIn, isRunIn, runsComparedWith, unstackedOf } from "../change-hints/watch-scope.ts";
@@ -291,7 +292,10 @@ async function queueWatchedRound(pass: ReadRunPass, asked: BlocksToAsk): Promise
  */
 async function readFeedback(ctx: PoolContext, finished: readonly Entry[], self: string): Promise<{ entry: Entry; reads: { url: string; read: PullFeedback | null }[] }[]> {
   const pulls = finished.flatMap((entry) => openPulls(entry).map(({ url }) => ({ entry, url })));
-  const answers = await readEach(pulls, ({ url }) => readFeedbackOf(ctx, url, self));
+  const answers = await readEach(pulls, async ({ url }) => {
+    const read = await readFeedbackOf(ctx, url, self);
+    return read === null ? null : await withoutUnacquired(ctx, url, read);
+  });
   return finished.flatMap((entry) => {
     const current = finishedNow(ctx, entry);
     return current === undefined ? [] : [{ entry: current, reads: pulls.flatMap(({ entry: owner, url }, at) => (owner === entry ? [{ url, read: answers[at] }] : [])) }];

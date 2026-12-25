@@ -12,7 +12,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { UNREAD_LINE } from "../release-runs/sweep.ts";
 import { loadScheduledRuns, scheduledRunsPath } from "./state.ts";
 import { scheduledFixRequests } from "./fix-request.ts";
-import { ACT, READ_EVERY_MS, syncScheduledRuns } from "./sweep.ts";
+import { ACT, CHECK_EVERY_MS, READ_EVERY_MS, syncScheduledRuns } from "./sweep.ts";
 
 const NOW = Date.parse("2026-12-23T00:00:00.000Z");
 const REPOSITORY = "hey-proxie/atomaut";
@@ -53,7 +53,7 @@ function boardOver(repositories: readonly string[] = [REPOSITORY]) {
   const sweep = async (runs: readonly WorkflowRunBrief[]): Promise<void> => {
     listed(runs);
     await syncScheduledRuns(ctx, reads);
-    clock.ms += READ_EVERY_MS;
+    clock.ms += CHECK_EVERY_MS;
   };
   const items = () => attentionItems({ asks: [], queue: { entries: [] }, health: null, signals: loadSignals(dir) } as unknown as Parameters<typeof attentionItems>[0], clock.ms);
   const keys = () => scheduledFixRequests(loadScheduledRuns(scheduledRunsPath(dir))).map(({ key }) => key);
