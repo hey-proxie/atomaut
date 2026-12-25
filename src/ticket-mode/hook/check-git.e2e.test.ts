@@ -8,10 +8,9 @@ import { join } from "node:path";
 import { gitOutput, writeStamp } from "../../lib/check-stamp.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { main } from "../hook.ts";
-import { cliCheckGit, type CheckGit } from "./check-gate.ts";
+import { cliCheckGit } from "./check-gate.ts";
 import { memoryCheckGit } from "./check-git-memory.test.support.ts";
-
-type World = Readonly<{ git: CheckGit; repository: () => string; commit: (root: string) => void }>;
+import type { World, WorldMaker, WorldCase } from "./check-git.e2e.types.ts";
 
 /** A folder whose name starts with `prefix`, by its real path, which is what git answers with. */
 const folder = (prefix: string): string => realpathSync(tmpDir(prefix));
@@ -40,10 +39,10 @@ function memoryWorld(): World {
   return { git, repository, commit };
 }
 
-const WORLDS: Record<string, () => World> = { "real git": () => ({ git: cliCheckGit, repository: realRepository, commit: realCommit }), "the stand-in": memoryWorld };
+const WORLDS: Record<string, WorldMaker> = { "real git": () => ({ git: cliCheckGit, repository: realRepository, commit: realCommit }), "the stand-in": memoryWorld };
 
 /** The one list of cases, each run on both. */
-const CASES: Record<string, (world: World) => void> = {
+const CASES: Record<string, WorldCase> = {
   "the root of a repository is the same from the root and from a folder inside it": ({ git, repository }) => {
     const root = repository();
     mkdirSync(join(root, "a", "b"), { recursive: true });

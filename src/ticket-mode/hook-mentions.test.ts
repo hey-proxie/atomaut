@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { heldCommand, main, toolVerdict } from "./hook.ts";
+import { isHeldCommand, main, toolVerdict } from "./hook.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { defaultBinDir, PLANNING_DENY, PROTECTED_FILE, protectedPaths, READY_FILE } from "./worker-files/worker-files.ts";
+import { defaultBinDirectory, PLANNING_DENY, PROTECTED_FILE, protectedPaths, READY_FILE } from "./worker-files/worker-files.ts";
 
 /** A run on a machine with `tickets.drafts: false`: {@link runDir} with the board's mark of it. */
 function readyDir(): string {
@@ -19,7 +19,7 @@ function readyDir(): string {
 /** A run's folder with `deny.json` as `deny` when given, and else a pre-PR review configured and not yet run. */
 function runDir(deny?: typeof PLANNING_DENY): string {
   const dir = tmpDir("ticket-hook-mentions-");
-  writeFileSync(join(dir, PROTECTED_FILE), JSON.stringify(protectedPaths(defaultBinDir(homedir()))));
+  writeFileSync(join(dir, PROTECTED_FILE), JSON.stringify(protectedPaths(defaultBinDirectory(homedir()))));
   if (deny === undefined) writeFileSync(join(dir, "pr-review.json"), `${JSON.stringify("a11ign:clean-code-review")}\n`);
   else writeFileSync(join(dir, "deny.json"), JSON.stringify(deny));
   return dir;
@@ -214,7 +214,7 @@ test("HEY-304: a command that only mentions a call still passes when the reader 
 test("HEY-304: a long pipeline and a long run of git options are judged in bounded time", () => {
   const started = Date.now();
   toolVerdict("Bash", { command: `${"x | ".repeat(6000)}x` }, {});
-  heldCommand(`docker x 'git ${"--a ".repeat(40)}x'`);
+  isHeldCommand(`docker x 'git ${"--a ".repeat(40)}x'`);
   assert.ok(Date.now() - started < 10_000);
 });
 

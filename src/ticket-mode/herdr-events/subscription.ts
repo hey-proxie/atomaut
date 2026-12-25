@@ -6,16 +6,9 @@
  * herdr wants a pane for each status subscription. A new pane is covered by a second connection with the new list, opened before the first is closed, so nothing falls between them.
  */
 import { type Socket } from "node:net";
-import { type Connection, type Line, Refused, request } from "./request.ts";
-
-/** What a subscription says: something changed, or it is back after a drop and what happened meanwhile is not known. */
-export type Hear = Readonly<{ changed: () => void; reconnected: () => void }>;
-
-/** Starts a subscription that tells `hear`, and answers what stops it. */
-export type HerdrEvents = (hear: Hear) => () => void;
-
-/** How long a dropped subscription waits before it connects again, doubled up to `maxRetryMs`, and how long a connection lasts before the wait starts over. */
-export type Timing = Readonly<{ retryMs: number; maxRetryMs: number; settledMs: number }>;
+import { Refused, request } from "./request.ts";
+import type { Connection, Line } from "./request.types.ts";
+import type { Clock, Hear, HerdrEvents, SubscriptionSettings, Timing } from "./subscription.types.ts";
 
 const TIMING: Timing = { retryMs: 1_000, maxRetryMs: 30_000, settledMs: 60_000 };
 
@@ -28,16 +21,13 @@ const SESSION_EVENTS = ["pane.created", "pane.exited", "pane.closed", "pane.agen
 /** The events after which there may be a pane no subscription covers. herdr writes these with underscores, and a status change with a dot: each is compared with underscores. */
 const NEW_PANE_EVENTS = new Set(["pane_created", "pane_agent_detected"]);
 
-/** How one subscription to the herdr at `path` is made and told of. */
-export type SubscriptionSettings = Readonly<{ path: string; log: (line: string) => void; timing?: Timing; now?: () => number }>;
-
 /** One subscription, kept up until it is stopped. */
 class Subscription {
   private live: Socket | null = null;
   private covered: ReadonlySet<string> = new Set();
   private readonly sockets = new Set<Socket>();
   private readonly timing: Timing;
-  private readonly now: () => number;
+  private readonly now: Clock;
   private retryMs: number;
   private since = 0;
   private dropped = false;
@@ -66,7 +56,8 @@ class Subscription {
   async renew(): Promise<void> {
     if (this.renewing) return void (this.stale = true);
     this.renewing = true;
-    await this.coverAll().catch((err: Error) => this.drop(err));
+    // eslint-disable-next-line unicorn/prefer-await -- a failed cover is dropped, and the renewing flag is cleared after it either way
+    await this.coverAll().catch((error: Error) => this.drop(error));
     this.renewing = false;
   }
 
@@ -80,9 +71,10 @@ class Subscription {
   private async cover(attempt = 1): Promise<void> {
     const panes = await this.panes();
     if (this.live !== null && panes.every((pane) => this.covered.has(pane))) return;
-    const socket = await this.subscribe(panes).catch((err: unknown) => paneGone(err, attempt));
+    // eslint-disable-next-line unicorn/prefer-await -- a pane that went away is listed again, and any other failure is thrown on
+    const socket = await this.subscribe(panes).catch((error: unknown) => paneGone(error, attempt));
     if (socket === null) return this.cover(attempt + 1);
-    this.replace(socket, panes);
+    this.swapIn(socket, panes);
   }
 
   private async panes(): Promise<string[]> {
@@ -100,10 +92,10 @@ class Subscription {
     return socket;
   }
 
-  private ask(method: string, params: object): Promise<Connection> {
+  private ask(method: string, parameters: object): Promise<Connection> {
     if (this.stopped) return Promise.reject(new Error("the subscription is stopped"));
     const { path } = this.settings;
-    return request({ path, method, params, heard: (line) => this.heard(line), opened: (socket) => this.sockets.add(socket), close: (socket) => this.close(socket) });
+    return request({ path, method, params: parameters, heard: (line) => this.heard(line), opened: (socket) => this.sockets.add(socket), close: (socket) => this.close(socket) });
   }
 
   /** Passes on what `line`, an event, tells. A change to `working` ends no wait the board acts on quickly, so it is not passed on. */
@@ -114,7 +106,7 @@ class Subscription {
     if (NEW_PANE_EVENTS.has(kind)) void this.renew();
   }
 
-  private replace(socket: Socket, panes: readonly string[]): void {
+  private swapIn(socket: Socket, panes: readonly string[]): void {
     if (this.stopped) return this.close(socket);
     const old = this.live;
     this.live = socket;
@@ -133,12 +125,12 @@ class Subscription {
     this.hear.reconnected();
   }
 
-  /** The connection is gone, for `err`: the timers watch alone until a new one is made, which is tried later and later. */
-  private drop(err: Error): void {
+  /** The connection is gone, for `error`: the timers watch alone until a new one is made, which is tried later and later. */
+  private drop(error: Error): void {
     if (this.stopped || this.timer !== undefined) return;
     if (this.live !== null && this.now() - this.since >= this.timing.settledMs) this.retryMs = this.timing.retryMs;
     this.closeAll();
-    if (!this.dropped) this.settings.log(`herdr's events are not reached (${err.message}): the timed passes watch the runs until they are back`);
+    if (!this.dropped) this.settings.log(`herdr's events are not reached (${error.message}): the timed passes watch the runs until they are back`);
     this.dropped = true;
     this.retryLater();
   }
@@ -161,13 +153,13 @@ class Subscription {
   private closeAll(): void {
     this.live = null;
     this.covered = new Set();
-    for (const socket of [...this.sockets]) this.close(socket);
+    for (const socket of this.sockets) this.close(socket);
   }
 }
 
-/** `err` from a subscription, thrown on unless a pane went away before it was subscribed to and the `attempt` is not the last: then null, and the panes are listed again. */
-function paneGone(err: unknown, attempt: number): null {
-  if (attempt >= PANE_TRIES || !(err instanceof Refused) || err.code !== "pane_not_found") throw err;
+/** `error` from a subscription, thrown on unless a pane went away before it was subscribed to and the `attempt` is not the last: then null, and the panes are listed again. */
+function paneGone(error: unknown, attempt: number): null {
+  if (attempt >= PANE_TRIES || !(error instanceof Refused) || error.code !== "pane_not_found") throw error;
   return null;
 }
 

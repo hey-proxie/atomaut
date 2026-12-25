@@ -34,7 +34,7 @@ function host(scopes: Readonly<Record<string, string | null>>, meminfo: string =
 
 test("HEY-141: the host's figures are read from meminfo, in bytes", () => {
   assert.deepEqual(parseMeminfo(MEMINFO), { totalBytes: 31457280 * 1024, availableBytes: 11953766 * 1024, swapTotalBytes: 8388608 * 1024, swapFreeBytes: 8283750 * 1024 });
-  for (const line of ["MemTotal", "MemAvailable", "SwapTotal", "SwapFree"]) assert.equal(parseMeminfo(MEMINFO.replace(line, `No${line}`)), null, line);
+  for (const line of ["MemTotal", "MemAvailable", "SwapTotal", "SwapFree"]) assert.equal(parseMeminfo(MEMINFO.replace(line, () => `No${line}`)), null, line);
 });
 
 test("HEY-141: the seams read the files a test names in place of the machine's", async () => {

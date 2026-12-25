@@ -6,7 +6,8 @@ import { checkOutcome } from "../ticket-source/outcome.ts";
 import { HOOK_READ_MS } from "../paperwork/command-read.ts";
 import type { PaperworkAnswer } from "../paperwork/command-read.ts";
 import { missEntries, missList } from "../paperwork/list.ts";
-import type { Judgment, OutcomeRead, StopIo } from "./stop-types.ts";
+import type { Judgment, OutcomeRead, StopIo } from "./stop-types.types.ts";
+import type { PaperworkLists } from "./paperwork-stop.types.ts";
 
 /** A read given less than this cannot answer, so it is not started. */
 const LEAST_READ_MS = 3_000;
@@ -30,7 +31,7 @@ export function paperworkStop(found: OutcomeRead, io: StopIo): Judgment | null {
 const readWithin = (url: string, left: number, paperwork: NonNullable<StopIo["paperwork"]>): PaperworkAnswer => (left > LEAST_READ_MS ? paperwork(url, left) : { unread: "no time was left in this stop" });
 
 /** The lists of the pull requests at `urls` that miss something by `paperwork`, and a line for each not read; the reads share one hook's time. */
-function readEach(urls: readonly string[], paperwork: NonNullable<StopIo["paperwork"]>): Readonly<{ lists: string[]; unread: string[] }> {
+function readEach(urls: readonly string[], paperwork: NonNullable<StopIo["paperwork"]>): PaperworkLists {
   const lists: string[] = [];
   const unread: string[] = [];
   const deadline = Date.now() + HOOK_READ_MS;

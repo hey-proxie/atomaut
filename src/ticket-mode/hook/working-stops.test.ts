@@ -17,30 +17,30 @@ const LIVE_SHELL = [
   JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "Command running in background with ID: bjag9qo4g. Output is being written to: /tmp/x." }] } }),
 ].join("\n");
 
-/** A session's transcript at a path in `dir`, holding `text`. */
-function transcriptIn(dir: string, text: string): string {
-  const path = join(dir, "transcript.jsonl");
+/** A session's transcript at a path in `directory`, holding `text`. */
+function transcriptIn(directory: string, text: string): string {
+  const path = join(directory, "transcript.jsonl");
   writeFileSync(path, `${text}\n`);
   return path;
 }
 
 /**
- * Writes a `working` outcome in `dir`, dated before any stop, and returns its path.
- * @param dir the ticket directory the outcome is written in
+ * Writes a `working` outcome in `directory`, dated before any stop, and returns its path.
+ * @param directory the ticket directory the outcome is written in
  * @param reason why the run is still working
  */
-function writeWorkingOutcome(dir: string, reason: string): string {
-  const outcome = join(dir, "outcome.json");
+function writeWorkingOutcome(directory: string, reason: string): string {
+  const outcome = join(directory, "outcome.json");
   writeFileSync(outcome, JSON.stringify({ kind: "working", reason }));
   utimesSync(outcome, 1000, 1000);
   return outcome;
 }
 
 test("A11-80: a working outcome lets one stop through while background work runs; a later stop on the same file is refused until it is written again, at most twice", () => {
-  const dir = tmpDir("ticket-hook-working-");
-  const outcome = join(dir, "outcome.json");
-  const transcriptPath = transcriptIn(dir, LIVE_SHELL);
-  const stop = () => stopVerdict(dir, { transcriptPath });
+  const directory = tmpDir("ticket-hook-working-");
+  const outcome = join(directory, "outcome.json");
+  const transcriptPath = transcriptIn(directory, LIVE_SHELL);
+  const stop = () => stopVerdict(directory, { transcriptPath });
   writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the Ansible roll is still running; a Monitor wakes me" }));
   utimesSync(outcome, 1000, 1000);
   assert.equal(stop().code, 0, "the stop hook accepts working: the worker ends its turn while its own work runs");
@@ -60,76 +60,76 @@ test("A11-80: a working outcome lets one stop through while background work runs
 });
 
 test("A11-85: `working` with no live background work is refused with the exact sentence, the count rises, and the stamp is not written", () => {
-  const dir = tmpDir("ticket-hook-nothing-");
-  writeWorkingOutcome(dir, "the fleet patch runs detached");
-  const transcriptPath = transcriptIn(dir, "");
-  const first = stopVerdict(dir, { transcriptPath });
+  const directory = tmpDir("ticket-hook-nothing-");
+  writeWorkingOutcome(directory, "the fleet patch runs detached");
+  const transcriptPath = transcriptIn(directory, "");
+  const first = stopVerdict(directory, { transcriptPath });
   assert.equal(first.code, 2, "POSITIVE: nothing running is refused");
   assert.match(first.say[0], /nothing is running that will wake you; wait in the foreground or arm a Monitor on the process \(its PID or its log\)/);
-  assert.equal(existsSync(join(dir, "working-stop")), false, "the stamp is not written");
-  assert.equal(readFileSync(join(dir, "stop-refusals"), "utf8").trim(), "1", "the count rises");
-  assert.equal(stopVerdict(dir, { transcriptPath }).code, 2, "the second is refused too");
-  const third = stopVerdict(dir, { transcriptPath });
+  assert.equal(existsSync(join(directory, "working-stop")), false, "the stamp is not written");
+  assert.equal(readFileSync(join(directory, "stop-refusals"), "utf8").trim(), "1", "the count rises");
+  assert.equal(stopVerdict(directory, { transcriptPath }).code, 2, "the second is refused too");
+  const third = stopVerdict(directory, { transcriptPath });
   assert.equal(third.code, 0, "the bound: the third stop is allowed");
   assert.match(third.say[0], /2 stops in a row on the same working outcome/, "and the count is said");
 });
 
 test("A11-85: `working` with a live background shell or Monitor is accepted and stamped; a Monitor its TaskStop ended is not live", () => {
-  const dir = tmpDir("ticket-hook-live-");
-  const outcome = writeWorkingOutcome(dir, "the roll runs under a Monitor");
+  const directory = tmpDir("ticket-hook-live-");
+  const outcome = writeWorkingOutcome(directory, "the roll runs under a Monitor");
   const monitor = [
     JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "m1", name: "Monitor", input: { command: "until false; do sleep 5; done" } }] } }),
     JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "m1", content: "Monitor started (task bk1caggue, expires in 30m)." }] } }),
   ].join("\n");
-  const accepted = stopVerdict(dir, { transcriptPath: transcriptIn(dir, monitor) });
+  const accepted = stopVerdict(directory, { transcriptPath: transcriptIn(directory, monitor) });
   assert.deepEqual(accepted, { code: 0, say: [] }, "POSITIVE: a live Monitor lets it through, silently");
-  assert.equal(readFileSync(join(dir, "working-stop"), "utf8"), "1000000", "and the stamp is written with the file's time, in ms");
+  assert.equal(readFileSync(join(directory, "working-stop"), "utf8"), "1000000", "and the stamp is written with the file's time, in ms");
   const stopped = `${monitor}\n${JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "k1", name: "TaskStop", input: { task_id: "bk1caggue" } }] } })}`;
   writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the roll is done, the Monitor stopped" }));
   utimesSync(outcome, 2000, 2000);
-  assert.equal(stopVerdict(dir, { transcriptPath: transcriptIn(dir, stopped) }).code, 2, "CONTROL: a Monitor its TaskStop ended wakes nothing, so the stop is refused");
+  assert.equal(stopVerdict(directory, { transcriptPath: transcriptIn(directory, stopped) }).code, 2, "CONTROL: a Monitor its TaskStop ended wakes nothing, so the stop is refused");
 });
 
 test("HEY-93: working with a live background agent is accepted", () => {
-  const dir = tmpDir("ticket-hook-agent-");
-  const outcome = writeWorkingOutcome(dir, "the review subagent is still running");
+  const directory = tmpDir("ticket-hook-agent-");
+  const outcome = writeWorkingOutcome(directory, "the review subagent is still running");
   const agent = [
     JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "a1", name: "Agent", input: { description: "Review the diff", prompt: "p" } }] } }),
     JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "a1", content: [{ type: "text", text: "Async agent launched successfully.\nagentId: a73566d90b192c058 (internal ID)" }] }] } }),
   ].join("\n");
-  assert.deepEqual(stopVerdict(dir, { transcriptPath: transcriptIn(dir, agent) }), { code: 0, say: [] }, "POSITIVE: a live agent lets it through, silently");
-  assert.equal(readFileSync(join(dir, "working-stop"), "utf8"), "1000000", "and the stamp is written with the file's time, in ms");
+  assert.deepEqual(stopVerdict(directory, { transcriptPath: transcriptIn(directory, agent) }), { code: 0, say: [] }, "POSITIVE: a live agent lets it through, silently");
+  assert.equal(readFileSync(join(directory, "working-stop"), "utf8"), "1000000", "and the stamp is written with the file's time, in ms");
   const finished = `${agent}\n${JSON.stringify({ type: "queue-operation", operation: "enqueue", content: "<task-notification>\n<task-id>a73566d90b192c058</task-id>\n<status>completed</status>\n</task-notification>" })}`;
   utimesSync(outcome, 2000, 2000);
-  const refused = stopVerdict(dir, { transcriptPath: transcriptIn(dir, finished) });
+  const refused = stopVerdict(directory, { transcriptPath: transcriptIn(directory, finished) });
   assert.equal(refused.code, 2, "CONTROL: a finished agent wakes nothing");
   assert.match(refused.say[0], /nothing is running that will wake you; .*\(a background shell, a Monitor or a background agent\) is running/);
 });
 
 test("HEY-148: working with a live background Workflow is accepted, and refused once its notification ends it", () => {
-  const dir = tmpDir("ticket-hook-workflow-");
-  const outcome = writeWorkingOutcome(dir, "the workflow is still running");
+  const directory = tmpDir("ticket-hook-workflow-");
+  const outcome = writeWorkingOutcome(directory, "the workflow is still running");
   const workflow = [
     JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "w1", name: "Workflow", input: { script: "export const meta = {}" } }] } }),
     JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "w1", content: [{ type: "text", text: "Workflow launched in background. Task ID: wf1abc\nYou will be notified when it completes." }] }] } }),
   ].join("\n");
-  assert.deepEqual(stopVerdict(dir, { transcriptPath: transcriptIn(dir, workflow) }), { code: 0, say: [] }, "POSITIVE: a live Workflow lets it through, silently");
+  assert.deepEqual(stopVerdict(directory, { transcriptPath: transcriptIn(directory, workflow) }), { code: 0, say: [] }, "POSITIVE: a live Workflow lets it through, silently");
   const finished = `${workflow}\n${JSON.stringify({ type: "queue-operation", operation: "enqueue", content: "<task-notification>\n<task-id>wf1abc</task-id>\n<status>completed</status>\n</task-notification>" })}`;
   utimesSync(outcome, 2000, 2000);
-  const refused = stopVerdict(dir, { transcriptPath: transcriptIn(dir, finished) });
+  const refused = stopVerdict(directory, { transcriptPath: transcriptIn(directory, finished) });
   assert.equal(refused.code, 2, "CONTROL: a finished Workflow wakes nothing");
   assert.match(refused.say[0], /nothing is running that will wake you/);
 });
 
 test("A11-245: a `working` that declares what it waits on stops with no background work running, because the board wakes the worker; a second stop on the same file is refused, and an undeclared one still is", () => {
-  const dir = tmpDir("ticket-hook-declared-");
-  const outcome = join(dir, "outcome.json");
-  const transcriptPath = transcriptIn(dir, "");
-  const stop = () => stopVerdict(dir, { transcriptPath });
+  const directory = tmpDir("ticket-hook-declared-");
+  const outcome = join(directory, "outcome.json");
+  const transcriptPath = transcriptIn(directory, "");
+  const stop = () => stopVerdict(directory, { transcriptPath });
   writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the capture runs on the fleet", waitingOn: [{ fleetJob: "fj-1" }] }));
   utimesSync(outcome, 1000, 1000);
   assert.deepEqual(stop(), { code: 0, say: [] }, "POSITIVE: a declared wait stops with an empty transcript, silently");
-  assert.equal(readFileSync(join(dir, "working-stop"), "utf8"), "1000000", "and the stamp is written with the file's time");
+  assert.equal(readFileSync(join(directory, "working-stop"), "utf8"), "1000000", "and the stamp is written with the file's time");
   const woken = stop();
   assert.equal(woken.code, 2, "the board woke the worker and it stopped on the same file");
   assert.match(woken.say[0], /still says working from before the board woke you for the wait it declares/);
@@ -145,28 +145,30 @@ test("A11-245: a `working` that declares what it waits on stops with no backgrou
 });
 
 test("A11-85: a transcript that cannot be read lets `working` through, out loud, and the board's stall check is the backstop", () => {
-  const dir = tmpDir("ticket-hook-unreadable-");
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "working", reason: "r" }));
-  const missing = stopVerdict(dir, { transcriptPath: join(dir, "no-such-transcript.jsonl") });
+  const directory = tmpDir("ticket-hook-unreadable-");
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "working", reason: "r" }));
+  const missing = stopVerdict(directory, { transcriptPath: join(directory, "no-such-transcript.jsonl") });
   assert.equal(missing.code, 0, "allowed");
   assert.match(missing.say[0], /ticket:hook: could not read the transcript \(.*no-such-transcript\.jsonl: .*\), so working is ALLOWED\./, "said out loud");
-  const unnamedDir = tmpDir("ticket-hook-unnamed-");
-  writeFileSync(join(unnamedDir, "outcome.json"), JSON.stringify({ kind: "working", reason: "r" }));
-  const named = stopVerdict(unnamedDir);
+  const unnamedDirectory = tmpDir("ticket-hook-unnamed-");
+  writeFileSync(join(unnamedDirectory, "outcome.json"), JSON.stringify({ kind: "working", reason: "r" }));
+  const named = stopVerdict(unnamedDirectory);
   assert.equal(named.code, 0);
   assert.match(named.say[0], /could not read the transcript \(the Stop payload names no transcript_path\), so working is ALLOWED\./, "no transcript named at all is the same");
 });
 
 test("A11-85: the stop payload's transcript_path is what the hook reads, through main", () => {
-  const dir = tmpDir("ticket-hook-payload-");
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "working", reason: "r" }));
-  const transcript = transcriptIn(dir, LIVE_SHELL);
-  assert.equal(main(JSON.stringify({ hook_event_name: "Stop", transcript_path: transcript }), ["stop", dir]).code, 0, "POSITIVE: the payload's transcript shows live work");
+  const directory = tmpDir("ticket-hook-payload-");
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "working", reason: "r" }));
+  const transcript = transcriptIn(directory, LIVE_SHELL);
+  assert.equal(main(JSON.stringify({ hook_event_name: "Stop", transcript_path: transcript }), ["stop", directory]).code, 0, "POSITIVE: the payload's transcript shows live work");
   const elsewhere = tmpDir("ticket-hook-payload-elsewhere-");
   writeFileSync(join(elsewhere, "outcome.json"), JSON.stringify({ kind: "working", reason: "r" }));
-  assert.equal(main(JSON.stringify({ hook_event_name: "Stop", transcript_path: join(dir, "elsewhere.jsonl") }), ["stop", elsewhere]).code, 0, "unreadable: allowed out loud");
+  const elsewherePayload = JSON.stringify({ hook_event_name: "Stop", transcript_path: join(directory, "elsewhere.jsonl") });
+  assert.equal(main(elsewherePayload, ["stop", elsewhere]).code, 0, "unreadable: allowed out loud");
   const nothing = tmpDir("ticket-hook-payload-nothing-");
   writeFileSync(join(nothing, "outcome.json"), JSON.stringify({ kind: "working", reason: "r" }));
   writeFileSync(join(nothing, "transcript.jsonl"), "");
-  assert.equal(main(JSON.stringify({ hook_event_name: "Stop", transcript_path: join(nothing, "transcript.jsonl") }), ["stop", nothing]).code, 2, "an empty transcript: nothing will wake it");
+  const nothingPayload = JSON.stringify({ hook_event_name: "Stop", transcript_path: join(nothing, "transcript.jsonl") });
+  assert.equal(main(nothingPayload, ["stop", nothing]).code, 2, "an empty transcript: nothing will wake it");
 });

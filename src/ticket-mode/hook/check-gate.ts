@@ -14,25 +14,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkRefusal, gitOutput, readStamp, stampRefusal } from "../../lib/check-stamp.ts";
 import { pushesOf } from "../shell-reading/git-commands.ts";
-
-/** What the gate found: why the call is refused, or null when it may run, and what to say about the pushes it let through unchecked. */
-export type CheckGate = Readonly<{ refusal: string | null; notes: readonly string[] }>;
-
-/** One push as judged: its refusal or null, or why it could not be judged. */
-type PushCheck = Readonly<{ refusal: string | null; unchecked?: string }>;
-
-/** Why a push from the repository at `root` is refused, or null. */
-type RefusalIn = (root: string) => string | null;
-
-type Manifest = { scripts?: Record<string, unknown> } | null;
-
-/** What the gate asks of git. Each THROWS when git cannot answer, with what git said. */
-export type CheckGit = Readonly<{
-  /** The root of the repository that holds `directory`. */
-  rootOf: (directory: string) => string;
-  /** The tree of the commit at `HEAD` of the repository at `root`. */
-  headTreeOf: (root: string) => string;
-}>;
+import type { CheckGate, PushCheck, RefusalIn, Manifest, CheckGit } from "./check-gate.types.ts";
 
 export const cliCheckGit: CheckGit = {
   rootOf: (directory) => gitOutput(directory, ["rev-parse", "--show-toplevel"]),
@@ -42,14 +24,16 @@ export const cliCheckGit: CheckGit = {
 let git = cliCheckGit;
 
 /** Puts `given` where the gate asks git, for a test; `null` puts the real git back. */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null means the real git, which a default parameter would not give
 export function substituteCheckGit(given: CheckGit | null): void {
+  // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- the gate asks git through this one module-level seam, which a test replaces
   git = given ?? cliCheckGit;
 }
 
 /** The gate for a Bash `command` run in `cwd`. A command with no push is let through unread. */
 export function checkGate(command: string, cwd: string | undefined): CheckGate {
   const checks = pushesOf(command, cwd).map(({ directory, afterCommit }) => checkPush(directory, afterCommit ? commitRefusal : headRefusal));
-  const notes = checks.flatMap(({ unchecked }) => (unchecked === undefined ? [] : [`ticket:hook: ${unchecked}, so this push is ALLOWED without the check:changed gate.`]));
+  const notes = checks.flatMap(({ unchecked }) => (unchecked === undefined ? [] : `ticket:hook: ${unchecked}, so this push is ALLOWED without the check:changed gate.`));
   return { refusal: checks.find(({ refusal }) => refusal !== null)?.refusal ?? null, notes: [...new Set(notes)] };
 }
 
@@ -66,8 +50,8 @@ function checkPush(directory: string | undefined, refusalIn: RefusalIn): PushChe
 function checkRepository(directory: string, refusalIn: RefusalIn): PushCheck {
   try {
     return { refusal: heldRefusal(directory, refusalIn) };
-  } catch (err) {
-    return { refusal: null, unchecked: `could not read the repository at ${directory} (${String((err as Error).message).split("\n")[0]})` };
+  } catch (error) {
+    return { refusal: null, unchecked: `could not read the repository at ${directory} (${String((error as Error).message).split("\n", 1)[0]})` };
   }
 }
 
@@ -81,8 +65,8 @@ function heldRefusal(directory: string, refusalIn: RefusalIn): string | null {
 function readManifest(root: string): Manifest {
   try {
     return JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as Manifest;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw err;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
   }
 }

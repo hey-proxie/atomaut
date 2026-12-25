@@ -1,6 +1,6 @@
 // @ts-check
 /** How memory and a run are said, on the card, in `board_status` and in the watchdog's log (HEY-141). PURE. */
-import type { HostMemory } from "./reading.ts";
+import type { HostMemory } from "./reading.types.ts";
 
 const BYTES_PER_GB = 1024 ** 3;
 

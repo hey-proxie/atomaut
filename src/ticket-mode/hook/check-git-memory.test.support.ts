@@ -4,7 +4,8 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { CheckGit } from "./check-gate.ts";
+import type { CheckGit } from "./check-gate.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 export function memoryCheckGit() {
   const trees = new Map<string, string>();
@@ -20,7 +21,8 @@ export function memoryCheckGit() {
 function treeOf(root: string): string {
   const hash = createHash("sha1");
   const files = readdirSync(root, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
-  for (const path of files.map((entry) => join(entry.parentPath, entry.name)).filter((file) => !file.includes("node_modules")).toSorted()) {
+  const paths = files.map((entry) => join(entry.parentPath, entry.name)).filter((file) => !file.includes("node_modules")).toSorted(compareCodeUnits);
+  for (const path of paths) {
     hash.update(`${path}\0${readFileSync(path, "utf8")}\0`);
   }
   return hash.digest("hex");

@@ -11,7 +11,8 @@ import { availableParallelism, freemem, loadavg } from "node:os";
 import { join } from "node:path";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { groupBy } from "../../lib/group-by.ts";
-import { type HostMemory, liveMemorySeams, type MemorySeams, parseMeminfo, RUN_SCOPE } from "../host-memory/reading.ts";
+import { liveMemorySeams, parseMeminfo, RUN_SCOPE } from "../host-memory/reading.ts";
+import type { HostMemory, MemorySeams } from "../host-memory/reading.types.ts";
 import { parsePsi, type Psi } from "./psi.ts";
 
 /** How often the board looks at the host. PSI's `avg10` moves on this scale. */
