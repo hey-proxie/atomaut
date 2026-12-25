@@ -67,7 +67,6 @@
     "src/install/settings-uncommitted.test.ts",
     "src/install/shell-command/command-exit.test.ts",
     "src/install/shell-command/launcher.test.ts",
-    "src/install/tool-copy/tool-copy.test.ts",
     "src/install/update/ui-asset.test.ts",
     "src/install/update/ui-build-fallback.test.ts",
     "src/lib/stop-child.test.ts",
