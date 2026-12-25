@@ -3,12 +3,13 @@
  * @module
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { missingPluginBuild, pluginRelease, stagedReleaseDirectory, stageRelease } from "./terminal-release.ts";
 import { addRelease } from "./terminal-release-fixture.ts";
+import { byText } from "../../trace/triage-allocation.ts";
+import assert from "node:assert/strict";
 
 const ON_DISK = { exists: existsSync };
 
@@ -120,5 +121,5 @@ test("HEY-78: two copies are kept, the new one and the one used before it, and w
   const [abandoned, running] = [".stage-999999999", `.stage-${process.ppid}`];
   for (const stage of [abandoned, running]) mkdirSync(join(releases, stage));
   stageNew("0.5.18-cccc");
-  assert.deepEqual(readdirSync(releases).toSorted(), [running, "0.5.16-aaaa", "0.5.18-cccc"], "the last used of the older two stays, whatever its version");
+  assert.deepEqual(readdirSync(releases).toSorted(byText), [running, "0.5.16-aaaa", "0.5.18-cccc"], "the last used of the older two stays, whatever its version");
 });

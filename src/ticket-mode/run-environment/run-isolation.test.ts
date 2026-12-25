@@ -8,7 +8,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { runEnvOf } from "./run-env.ts";
-import { MAX_REMOVALS_PER_PASS, makeRunTmp, runTmpDir, runTmpName, SWEEP_GRACE_MS, sweepRunTmp } from "./run-isolation.ts";
+import { MAX_REMOVALS_PER_PASS, makeRunTemporary, runTemporaryDirectory, runTemporaryName, SWEEP_GRACE_MS, sweepRunTmp } from "./run-isolation.ts";
 import { newLegacySweepState } from "./legacy-tmp.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
@@ -26,11 +26,11 @@ const createdWith = (calls: readonly string[][]) => calls.filter((args) => args.
   .map((args) => Object.fromEntries(args.flatMap((arg, at) => (args[at - 1] === "--env" ? [[arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]] : []))));
 
 test("A11-279: a run's private TMPDIR is named by its id alone under the base, run-t- first, and an id cannot name a path outside the base", () => {
-  assert.equal(runTmpName("A11-279"), "run-t-A11-279");
-  assert.equal(runTmpDir("/base", "A11-279"), "/base/run-t-A11-279");
-  assert.equal(runTmpName("../../etc"), "run-t-.._.._etc", "slashes are replaced");
-  assert.equal(runTmpDir("/base", "../../etc"), "/base/run-t-.._.._etc");
-  assert.equal(runTmpName("a b\0c"), "run-t-a_b_c");
+  assert.equal(runTemporaryName("A11-279"), "run-t-A11-279");
+  assert.equal(runTemporaryDirectory("/base", "A11-279"), "/base/run-t-A11-279");
+  assert.equal(runTemporaryName("../../etc"), "run-t-.._.._etc", "slashes are replaced");
+  assert.equal(runTemporaryDirectory("/base", "../../etc"), "/base/run-t-.._.._etc");
+  assert.equal(runTemporaryName("a b\0c"), "run-t-a_b_c");
 });
 
 test("A11-279: runEnvOf carries TMPDIR under the base for a ticket's run and for a batch's run, and none when the pool gives runs no base", () => {
@@ -43,13 +43,13 @@ test("A11-279: runEnvOf carries TMPDIR under the base for a ticket's run and for
 
 test("A11-279: makeRunTmp makes the directory, and names why it could not", () => {
   const base = tmpDir("run-isolation-");
-  assert.equal(makeRunTmp(base, runTmpDir(base, "A11-1")), null);
-  assert.ok(existsSync(runTmpDir(base, "A11-1")));
-  assert.equal(makeRunTmp(base, runTmpDir(base, "A11-1")), null, "an existing directory is fine");
-  assert.match(makeRunTmp(base, join(base, "elsewhere")) ?? "", /not a run root/, "a path outside run-* under the base is refused");
+  assert.equal(makeRunTemporary(base, runTemporaryDirectory(base, "A11-1")), null);
+  assert.ok(existsSync(runTemporaryDirectory(base, "A11-1")));
+  assert.equal(makeRunTemporary(base, runTemporaryDirectory(base, "A11-1")), null, "an existing directory is fine");
+  assert.match(makeRunTemporary(base, join(base, "elsewhere")) ?? "", /not a run root/, "a path outside run-* under the base is refused");
   writeFileSync(join(base, "a-file"), "");
   const under = join(base, "a-file");
-  assert.match(makeRunTmp(under, runTmpDir(under, "A11-1")) ?? "", /ENOTDIR/);
+  assert.match(makeRunTemporary(under, runTemporaryDirectory(under, "A11-1")) ?? "", /ENOTDIR/);
 });
 
 /**
@@ -124,13 +124,13 @@ test("A11-279: a pane that has the ticket's variables and no TMPDIR (a run start
 test("A11-279: a finished run's directory is removed on the tick that sees its workspace closed, and a parked or live run's is kept", async () => {
   const base = tmpDir("run-isolation-");
   const run = await liveRuns(["NBF-1", "NBF-2", "NBF-3"], base);
-  for (const key of ["NBF-1", "NBF-2", "NBF-3"]) writeFileSync(join(runTmpDir(base, key), "scratch.txt"), "left by a test");
+  for (const key of ["NBF-1", "NBF-2", "NBF-3"]) writeFileSync(join(runTemporaryDirectory(base, key), "scratch.txt"), "left by a test");
   const cache = run.herdr.envs.get(run.entry("NBF-1").pane ?? "")?.NODE_COMPILE_CACHE ?? "";
-  assert.equal(cache, join(runTmpDir(base, "NBF-1"), "node-compile-cache"));
+  assert.equal(cache, join(runTemporaryDirectory(base, "NBF-1"), "node-compile-cache"));
   mkdirSync(join(cache, "v24.21.0-x64-964aae3f-1000"), { recursive: true });
   writeFileSync(join(cache, "v24.21.0-x64-964aae3f-1000", "entry"), "code");
   const old = new Date(run.now() - SWEEP_GRACE_MS - 1);
-  for (const key of ["NBF-1", "NBF-2", "NBF-3"]) utimesSync(runTmpDir(base, key), old, old);
+  for (const key of ["NBF-1", "NBF-2", "NBF-3"]) utimesSync(runTemporaryDirectory(base, key), old, old);
   await run.advance(30_000);
   writeFileSync(join(ticketDir(run.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change" }));
   writeFileSync(join(ticketDir(run.settings, "NBF-2"), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "a question", escalation: "outward" }));
@@ -140,7 +140,7 @@ test("A11-279: a finished run's directory is removed on the tick that sees its w
   assert.deepEqual([run.entry("NBF-1").phase, run.entry("NBF-1").workspace], ["finished", undefined]);
   assert.notEqual(run.entry("NBF-2").workspace, undefined, "parked: its agent is still open");
   await run.advance(30_000);
-  assert.ok(existsSync(runTmpDir(base, "NBF-1")), "inside the grace of the last pass that held it, the ended run's directory is left");
+  assert.ok(existsSync(runTemporaryDirectory(base, "NBF-1")), "inside the grace of the last pass that held it, the ended run's directory is left");
   await run.advance(SWEEP_GRACE_MS);
   assert.deepEqual(readdirSync(base).toSorted(), ["run-t-NBF-2", "run-t-NBF-3"], "only the concluded run's directory, scratch file and all, is gone");
 });
@@ -186,7 +186,7 @@ test("A11-279: the sweep leaves a directory modified inside the grace, a name th
 
 test("A11-279: the sweep removes one entry per call and at most MAX_REMOVALS_PER_PASS a pass, and finishes over passes", async () => {
   const base = tmpDir("run-isolation-");
-  const dir = runTmpDir(base, "A11-1");
+  const dir = runTemporaryDirectory(base, "A11-1");
   mkdirSync(join(dir, "nested"), { recursive: true });
   const files = MAX_REMOVALS_PER_PASS + 100;
   for (let at = 0; at < files; at++) writeFileSync(join(dir, at % 2 === 0 ? `f${at}` : join("nested", `f${at}`)), "");
@@ -206,7 +206,7 @@ test("A11-279: the sweep removes one entry per call and at most MAX_REMOVALS_PER
 test("A11-279: the sweep keeps the directory of a live run, of a run that holds a workspace, and of a batch's run, whatever their age", async () => {
   const base = tmpDir("run-isolation-");
   const old = new Date(Date.now() - SWEEP_GRACE_MS - 1000);
-  for (const id of ["A11-1", "A11-2", "b-1", "A11-4"]) { mkdirSync(runTmpDir(base, id)); utimesSync(runTmpDir(base, id), old, old); }
+  for (const id of ["A11-1", "A11-2", "b-1", "A11-4"]) { mkdirSync(runTemporaryDirectory(base, id)); utimesSync(runTemporaryDirectory(base, id), old, old); }
   const entries: Partial<Entry>[] = [
     { ticket: { key: "A11-1" } as Entry["ticket"], phase: "running" },
     { ticket: { key: "A11-2" } as Entry["ticket"], phase: "finished", workspace: "w9" },
@@ -225,12 +225,12 @@ test("A11-279: the sweep touches the directory of a held run on every pass and m
   const base = tmpDir("run-isolation-");
   const now = Date.now();
   const old = new Date(now - 3 * SWEEP_GRACE_MS);
-  mkdirSync(runTmpDir(base, "A11-1"));
-  utimesSync(runTmpDir(base, "A11-1"), old, old);
+  mkdirSync(runTemporaryDirectory(base, "A11-1"));
+  utimesSync(runTemporaryDirectory(base, "A11-1"), old, old);
   const entries: Partial<Entry>[] = [{ ticket: { key: "A11-1" } as Entry["ticket"], phase: "running" }, { ticket: { key: "A11-2" } as Entry["ticket"], phase: "finished", workspace: "w2" }];
   await sweepRunTmp(sweepCtx(base, entries, { now }));
-  assert.equal(statSync(runTmpDir(base, "A11-1")).mtimeMs, now, "touched to the pool's clock");
-  assert.ok(existsSync(runTmpDir(base, "A11-2")), "a parked run's directory that the tmpfiles rule removed is made again");
+  assert.equal(statSync(runTemporaryDirectory(base, "A11-1")).mtimeMs, now, "touched to the pool's clock");
+  assert.ok(existsSync(runTemporaryDirectory(base, "A11-2")), "a parked run's directory that the tmpfiles rule removed is made again");
   await sweepRunTmp(sweepCtx(base, [], { now: now + SWEEP_GRACE_MS - 1 }));
   assert.deepEqual(readdirSync(base).toSorted(), ["run-t-A11-1", "run-t-A11-2"]);
 });
@@ -252,18 +252,18 @@ test("A11-279: a run's directory that is a symlink is removed as itself and its 
 function baseWithOld(labels: readonly string[], now: number): string {
   const base = tmpDir("run-isolation-");
   const old = new Date(now - 3 * SWEEP_GRACE_MS);
-  for (const label of labels) { mkdirSync(runTmpDir(base, label)); utimesSync(runTmpDir(base, label), old, old); }
+  for (const label of labels) { mkdirSync(runTemporaryDirectory(base, label)); utimesSync(runTemporaryDirectory(base, label), old, old); }
   return base;
 }
 
 test("A11-303: the sweep keeps the directory of a session herdr lists though no queue entry owns it (a reviewer, a new-ticket run), touches it, and takes it once herdr no longer lists it", async () => {
   const now = Date.now();
   const base = baseWithOld(["reviewer-nbl-ui-7", "reviewer-nbl-ui-8"], now);
-  writeFileSync(join(runTmpDir(base, "reviewer-nbl-ui-8"), "ae-pw-leftover"), "from an acceptance run");
-  utimesSync(runTmpDir(base, "reviewer-nbl-ui-8"), new Date(now - 3 * SWEEP_GRACE_MS), new Date(now - 3 * SWEEP_GRACE_MS));
+  writeFileSync(join(runTemporaryDirectory(base, "reviewer-nbl-ui-8"), "ae-pw-leftover"), "from an acceptance run");
+  utimesSync(runTemporaryDirectory(base, "reviewer-nbl-ui-8"), new Date(now - 3 * SWEEP_GRACE_MS), new Date(now - 3 * SWEEP_GRACE_MS));
   await sweepRunTmp(sweepCtx(base, [], { now, listed: ["reviewer-nbl-ui-7"] }));
   assert.deepEqual(readdirSync(base), ["run-t-reviewer-nbl-ui-7"], "the listed reviewer's directory stays, the unlisted one's is gone");
-  assert.equal(statSync(runTmpDir(base, "reviewer-nbl-ui-7")).mtimeMs, now, "and is touched, so the tmpfiles rule and another instance's sweep find it young");
+  assert.equal(statSync(runTemporaryDirectory(base, "reviewer-nbl-ui-7")).mtimeMs, now, "and is touched, so the tmpfiles rule and another instance's sweep find it young");
   await sweepRunTmp(sweepCtx(base, [], { now: now + SWEEP_GRACE_MS - 1, listed: [] }));
   assert.deepEqual(readdirSync(base), ["run-t-reviewer-nbl-ui-7"], "the pass that no longer lists it is inside the grace of the last touch");
   await sweepRunTmp(sweepCtx(base, [], { now: now + SWEEP_GRACE_MS, listed: [] }));

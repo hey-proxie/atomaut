@@ -7,7 +7,8 @@ import type { DoctorDeps as DoctorDependencies } from "./doctor-dependencies.typ
 import type { AnsweringOptions, HealthAnswer } from "./machine-dependencies.types.ts";
 import { restartingServices } from "../restart-watch/finding.ts";
 import { liveRestartSeams } from "../restart-watch/report.ts";
-import { defaultServiceDependencies, serviceState, unitProblem, areUpdatesOff, type ServiceDeps as ServiceDependencies } from "../service.ts";
+import { defaultServiceDependencies, serviceState, unitProblem, areUpdatesOff } from "../service.ts";
+import type { ServiceDeps as ServiceDependencies } from "../service.ts";
 import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { readFileSync, statSync, existsSync, existsSync as pathExists } from "node:fs";
@@ -18,8 +19,8 @@ import { isStandingPair } from "../migration/folder-move.ts";
 import { stateFolders } from "../migration/state-dir-migration.ts";
 import { toolHomeFolder } from "../tool-copy/tool-home-migration.ts";
 import { runHerdr, readHerdrStatus, herdrStatusPath } from "../herdr-upkeep.ts";
-import { readShellCommand, realShellDependencies as realShellDependencies } from "../shell-command/shell-command.ts";
-import { toolDir, versionNameOf, runningToolVersion } from "../tool-copy/tool-versions.ts";
+import { readShellCommand, realShellDependencies } from "../shell-command/shell-command.ts";
+import { versionNameOf, runningToolVersion, toolDirectory } from "../tool-copy/tool-versions.ts";
 import { readOrNull, TOOL_ROOT, hostFilePath } from "../paths.ts";
 import type { Env as Environment } from "../paths.types.ts";
 import { join, delimiter } from "node:path";
@@ -32,7 +33,6 @@ import { longWaits } from "../../ticket-mode/board-view/long-waits.ts";
 import { readWaitDays } from "./doctor-wait-days.ts";
 import { readSpans } from "./doctor-spans.ts";
 import { findBuild, buildCandidates, UI_BUILD_DIR } from "../../ticket-mode/ui-server/ui-build.ts";
-import { declaresUiBuild } from "../update/ui-asset.ts";
 import { pluginCopiesOf } from "../../ticket-mode/pool-prepare/pool-pin.ts";
 import { pluginProblems } from "../../ticket-mode/plugin-settings/plugins.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
@@ -56,6 +56,7 @@ import { request } from "node:http";
 import { mirrorTags, mirrorGit } from "../tool-copy/tool-install.ts";
 import { isReleaseTag } from "../../lib/release-tag.ts";
 import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { doesDeclareUiBuild } from "../update/ui-asset.ts";
 
 const ANSWER_TIMEOUT_MS = 2000;
 
@@ -95,14 +96,14 @@ function terminalReadings(): Pick<DoctorDependencies, "herdrIntegrations" | "her
     herdrIntegrations: () => runHerdr(["integration", "status"]), herdrVersion: herdrVersionReading,
     herdrPlugins: () => readOrNull(join(herdrConfigDirectory(process.env, homedir()), "plugins.json")), herdrPluginCopies: herdrPluginCopiesReading,
     herdrStatus: () => readHerdrStatus(herdrStatusPath(process.env, homedir())),
-    shellCommand: () => readShellCommand(realShellDependencies(process.env, homedir(), toolDir(process.env, homedir()))),
+    shellCommand: () => readShellCommand(realShellDependencies(process.env, homedir(), toolDirectory(process.env, homedir()))),
   };
 }
 
 function installReadings(): Pick<DoctorDependencies, "updateStatus" | "drain" | "uiBuild" | "instanceVersion" | "releaseTags"> {
   return {
     updateStatus: () => readUpdateStatus(updateStatusPath(process.env, homedir())), drain: () => readDrain(drainPath(process.env, homedir())),
-    uiBuild: () => ({ found: findBuild(buildCandidates()), declared: declaresUiBuild(TOOL_ROOT), looked: join(TOOL_ROOT, UI_BUILD_DIR), version: versionNameOf(TOOL_ROOT) }),
+    uiBuild: () => ({ found: findBuild(buildCandidates()), declared: doesDeclareUiBuild(TOOL_ROOT), looked: join(TOOL_ROOT, UI_BUILD_DIR), version: versionNameOf(TOOL_ROOT) }),
     instanceVersion: () => runningToolVersion(), releaseTags: localReleaseTags,
   };
 }
@@ -267,7 +268,7 @@ function which(name: string, environment: Environment = process.env): string | n
 
 /** The release tags this install holds, read with git and no network: the mirror's when the install is in version folders, else the checkout's. None when git cannot be run. */
 function localReleaseTags(): string[] {
-  const mirror = toolDir(process.env, homedir());
+  const mirror = toolDirectory(process.env, homedir());
   const tags = pathExists(join(mirror, "repo.git", "HEAD")) ? (() => { try { return mirrorTags(mirrorGit(mirror)); } catch { return null; } })() : null;
   if (tags !== null) return tags.filter((name) => isReleaseTag(name));
   const result = spawnSync("git", ["-C", TOOL_ROOT, "tag", "--list"], { encoding: "utf8", env: sandboxGitEnvironment() });

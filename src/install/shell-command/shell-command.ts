@@ -2,12 +2,13 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readlinkSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
-import { compareWithInstalled, type CopyComparison } from "../tool-copy/tool-copy.ts";
-import { currentLink, toolDir } from "../tool-copy/tool-versions.ts";
+import { compareWithInstalled } from "../tool-copy/tool-copy.ts";
+import { currentLink, toolDirectory } from "../tool-copy/tool-versions.ts";
 import { agentOrgHome, readOrNull } from "../paths.ts";
 import type { Env as Environment } from "../paths.types.ts";
 import { hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
 import type { BinAndLauncher, CommandCheck, CopiedReading, Definition, DefinitionSearch, LauncherFailureInput, LauncherReads, Said, ShellContext, ShellDependencies, ShellReading, ShimFailureInput } from "./shell-command.types.ts";
+import type { CopyComparison } from "../tool-copy/index.types.ts";
 
 export const COMMAND_CHECK_NAME = "atomaut command";
 
@@ -337,7 +338,7 @@ function versionsOf(comparison: CopyComparison | null): string {
  */
 export function shellContext(environment: Environment, home: string, hostText: string | null): ShellContext {
   const host = hostRecordIn(hostText);
-  return { tool: toolDir(environment, home), binDir: absolute(environment.ATOMAUT_BIN_DIR) ?? absolute(host.binDir) ?? join(home, ".local", "bin"), devTool: absolute(host.devTool), home, orgHost: doesHostInstallOwnLauncher(host) };
+  return { tool: toolDirectory(environment, home), binDir: absolute(environment.ATOMAUT_BIN_DIR) ?? absolute(host.binDir) ?? join(home, ".local", "bin"), devTool: absolute(host.devTool), home, orgHost: doesHostInstallOwnLauncher(host) };
 }
 
 /** The absolute path `value` is, or null when it is not one. */

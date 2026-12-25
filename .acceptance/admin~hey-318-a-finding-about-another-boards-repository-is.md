@@ -2,5 +2,5 @@ A worker's finding names the repository it is about, and the board files it here
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/board-filing/other-board.test.ts src/ticket-mode/repo-holds/repository-owner.test.ts src/ticket-mode/board-filing/moved-repo.test.ts src/ticket-mode/board-filing/found.test.ts src/ticket-mode/brief-scope.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/board-filing/other-board.test.ts src/ticket-mode/repo-holds/repository-owner.test.ts src/ticket-mode/board-filing/moved-repository.test.ts src/ticket-mode/board-filing/found.test.ts src/ticket-mode/brief-scope.test.ts
 ```

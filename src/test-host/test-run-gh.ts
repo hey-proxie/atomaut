@@ -28,8 +28,8 @@ import { tmpdir } from "node:os";
 import { delimiter, join, relative } from "node:path";
 import { RUN_ROOT_ENV } from "./private-tmp.ts";
 import { GH_GUARD_DIR_PREFIX, TEST_GH_GUARD_ENV } from "./test-run-markers.ts";
-
-export { TEST_GH_GUARD_ENV };
+import type { FileCalls, LaidGuard, LayFiles, RemoveGuard, Teardown } from "./test-run-gh.types.ts";
+export { TEST_GH_GUARD_ENV } from "./test-run-markers.ts";
 /** The variables `gh` takes a credential from. The run carries none of them. */
 export const GH_CREDENTIAL_ENV = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"] as const;
 
@@ -70,61 +70,55 @@ if [ -z "$next" ]; then echo "gh: no gh after the test run's shim on PATH" >&2; 
 GH_CONFIG_DIR="$guard/${EMPTY_CONFIG_NAME}" exec "$next" "$@"
 `;
 
-/** What `layRunGh` laid: the guard's directory, and what removes it. */
-export interface LaidGuard { dir: string; remove: () => void }
-
-/** One test file's calls to `gh`, read from the ledger: how many were refused and passed on, and the distinct shapes of its calls. */
-export interface FileCalls { file: string; refused: number; passed: number; shapes: string[] }
-
 /** rstest's globalSetup entry: lay the guard in `process.env`, and return the teardown, which prints the summary and removes the guard. It never throws on what it counted. */
-export default function setup(): () => void {
+export default function setup(): Teardown {
   const guard = layRunGh(process.env);
   return () => {
-    for (const line of summaryOf(guard.dir, process.env)) console.log(line);
+    for (const line of summaryOf(guard.directory, process.env)) console.log(line);
     guard.remove();
   };
 }
 
 /**
- * The preload for a worker or for `node --import`: when `env` already has a run's guard, only drop the tokens. Otherwise lay one, and print its summary to stderr and
+ * The preload for a worker or for `node --import`: when `environment` already has a run's guard, only drop the tokens. Otherwise lay one, and print its summary to stderr and
  * remove it when the process exits.
  */
-export function preloadRunGh(env: NodeJS.ProcessEnv = process.env): void {
-  dropTokens(env);
-  if (hasRunGh(env)) return;
-  const guard = layRunGh(env);
+export function preloadRunGh(environment: NodeJS.ProcessEnv = process.env): void {
+  dropTokens(environment);
+  if (hasRunGh(environment)) return;
+  const guard = layRunGh(environment);
   process.once("exit", () => {
-    for (const line of summaryOf(guard.dir, env)) console.error(line);
+    for (const line of summaryOf(guard.directory, environment)) console.error(line);
     guard.remove();
   });
 }
 
-/** Take the variables `gh` reads a credential from out of `env`. */
-export function dropTokens(env: NodeJS.ProcessEnv): void {
-  for (const name of GH_CREDENTIAL_ENV) Reflect.deleteProperty(env, name);
+/** Take the variables `gh` reads a credential from out of `environment`. */
+export function dropTokens(environment: NodeJS.ProcessEnv): void {
+  for (const name of GH_CREDENTIAL_ENV) Reflect.deleteProperty(environment, name);
 }
 
-/** Whether `env` already has the guard of a run: the directory `TEST_GH_GUARD_ENV` names holds the shim, and is the first entry of `PATH`. */
-export function hasRunGh(env: NodeJS.ProcessEnv): boolean {
-  const dir = env[TEST_GH_GUARD_ENV];
-  return Boolean(dir) && pathEntries(env)[0] === dir && existsSync(join(dir ?? "", SHIM_NAME));
+/** Whether `environment` already has the guard of a run: the directory `TEST_GH_GUARD_ENV` names holds the shim, and is the first entry of `PATH`. */
+export function hasRunGh(environment: NodeJS.ProcessEnv): boolean {
+  const directory = environment[TEST_GH_GUARD_ENV];
+  return Boolean(directory) && pathEntries(environment)[0] === directory && existsSync(join(directory ?? "", SHIM_NAME));
 }
 
 /**
- * Lay the guard in a new temporary directory: write the shim, make the ledger and the empty config directory, put the directory first on `env.PATH`, name it in
- * `env[TEST_GH_GUARD_ENV]`, and take the token variables out of `env`.
+ * Lay the guard in a new temporary directory: write the shim, make the ledger and the empty config directory, put the directory first on `environment.PATH`, name it in
+ * `environment[TEST_GH_GUARD_ENV]`, and take the token variables out of `environment`.
  */
-export function layRunGh(env: NodeJS.ProcessEnv): LaidGuard {
-  const dir = mkdtempSync(join(tmpdir(), GH_GUARD_DIR_PREFIX));
-  const remove = () => rmSync(dir, { recursive: true, force: true });
-  removingOnThrow(remove, () => writeGuardFiles(dir));
-  Object.assign(env, { PATH: [dir, ...pathEntries(env)].join(delimiter), [TEST_GH_GUARD_ENV]: dir });
-  dropTokens(env);
-  return { dir, remove };
+export function layRunGh(environment: NodeJS.ProcessEnv): LaidGuard {
+  const directory = mkdtempSync(join(tmpdir(), GH_GUARD_DIR_PREFIX));
+  const remove = () => rmSync(directory, { recursive: true, force: true });
+  removingOnThrow(remove, () => writeGuardFiles(directory));
+  Object.assign(environment, { PATH: [directory, ...pathEntries(environment)].join(delimiter), [TEST_GH_GUARD_ENV]: directory });
+  dropTokens(environment);
+  return { directory, remove };
 }
 
 /** Do `lay`, and call `remove` when it throws. */
-function removingOnThrow(remove: () => void, lay: () => void): void {
+function removingOnThrow(remove: RemoveGuard, lay: LayFiles): void {
   try {
     lay();
   } catch (error) {
@@ -133,23 +127,23 @@ function removingOnThrow(remove: () => void, lay: () => void): void {
   }
 }
 
-/** Write the shim, the empty ledger and the empty config directory into `dir`. */
-function writeGuardFiles(dir: string): void {
-  mkdirSync(join(dir, EMPTY_CONFIG_NAME));
-  writeFileSync(join(dir, LEDGER_NAME), "");
-  writeFileSync(join(dir, SHIM_NAME), SHIM_SOURCE);
-  chmodSync(join(dir, SHIM_NAME), 0o755);
+/** Write the shim, the empty ledger and the empty config directory into `directory`. */
+function writeGuardFiles(directory: string): void {
+  mkdirSync(join(directory, EMPTY_CONFIG_NAME));
+  writeFileSync(join(directory, LEDGER_NAME), "");
+  writeFileSync(join(directory, SHIM_NAME), SHIM_SOURCE);
+  chmodSync(join(directory, SHIM_NAME), 0o755);
 }
 
-/** The directories the `PATH` of `env` names, in order. */
-function pathEntries(env: NodeJS.ProcessEnv): string[] {
-  return (env.PATH ?? "").split(delimiter).filter(Boolean);
+/** The directories the `PATH` of `environment` names, in order. */
+function pathEntries(environment: NodeJS.ProcessEnv): string[] {
+  return (environment.PATH ?? "").split(delimiter).filter(Boolean);
 }
 
-/** The summary lines of the guard in `dir`, from its ledger as it is now. `env` names the run's private temporary root, which turns a `TMPDIR` into a test file's path. */
-export function summaryOf(dir: string, env: NodeJS.ProcessEnv): string[] {
-  const ledger = join(dir, LEDGER_NAME);
-  return summaryLines(readLedger(existsSync(ledger) ? readFileSync(ledger, "utf8") : "", env[RUN_ROOT_ENV]));
+/** The summary lines of the guard in `directory`, from its ledger as it is now. `environment` names the run's private temporary root, which turns a `TMPDIR` into a test file's path. */
+export function summaryOf(directory: string, environment: NodeJS.ProcessEnv): string[] {
+  const ledger = join(directory, LEDGER_NAME);
+  return summaryLines(readLedger(existsSync(ledger) ? readFileSync(ledger, "utf8") : "", environment[RUN_ROOT_ENV]));
 }
 
 /** The summary lines for `calls`: a heading, then one line per test file that called `gh`. Nothing when none did. */
@@ -168,36 +162,37 @@ function summaryLine({ file, refused, passed, shapes }: FileCalls): string {
 
 /**
  * Group the ledger's lines (`text`) by calling `TMPDIR`, sorted by test file. `runRoot` is the run's private temporary root: a `TMPDIR` inside it is named by its directory
- * name there, which is the test file's path (`private-tmp.ts`, `fileDirName`). A call from a `TMPDIR` outside it is named by that `TMPDIR`.
+ * name there, which is the test file's path (`private-tmp.ts`, `fileDirectoryName`). A call from a `TMPDIR` outside it is named by that `TMPDIR`.
  */
 export function readLedger(text: string, runRoot?: string): FileCalls[] {
   const byFile = new Map<string, FileCalls>();
-  for (const line of text.split("\n").filter(Boolean)) tally(byFile, line, runRoot);
-  return [...byFile.values()].sort((first, second) => first.file.localeCompare(second.file));
+  const lines = text.split("\n").filter(Boolean);
+  for (const line of lines) tally(byFile, line, runRoot);
+  return byFile.values().toArray().toSorted((first, second) => first.file.localeCompare(second.file));
 }
 
 /** Add the ledger `line` to its test file's entry in `byFile`; `runRoot` is the run's private temporary root. */
 function tally(byFile: Map<string, FileCalls>, line: string, runRoot: string | undefined): void {
-  const [verdict, tmp = "", args = ""] = line.split("\t");
-  const file = fileNamed(tmp, runRoot);
+  const [verdict, temporary = "", commandArguments = ""] = line.split("\t", 3);
+  const file = fileNamed(temporary, runRoot);
   const calls = byFile.get(file) ?? { file, refused: 0, passed: 0, shapes: [] };
   byFile.set(file, calls);
   if (verdict === REFUSED) calls.refused += 1;
   else calls.passed += 1;
-  const shape = shapeOf(args);
+  const shape = shapeOf(commandArguments);
   if (!calls.shapes.includes(shape)) calls.shapes.push(shape);
 }
 
-/** The test file a call's `tmp`, its `TMPDIR`, stands for, written as its path again; `runRoot` is the run's private temporary root. */
-function fileNamed(tmp: string, runRoot: string | undefined): string {
-  if (!tmp) return "(no TMPDIR)";
-  const inside = runRoot ? relative(runRoot, tmp) : "";
-  if (!inside || inside.startsWith("..") || inside.includes("/")) return tmp;
+/** The test file a call's `temporary`, its `TMPDIR`, stands for, written as its path again; `runRoot` is the run's private temporary root. */
+function fileNamed(temporary: string, runRoot: string | undefined): string {
+  if (!temporary) return "(no TMPDIR)";
+  const inside = runRoot ? relative(runRoot, temporary) : "";
+  if (!inside || inside.startsWith("..") || inside.includes("/")) return temporary;
   return inside.replaceAll("@-", "/").replaceAll("@@", "@");
 }
 
-/** The shape of a call's `args`: `api` for any API call, otherwise the first two words, which is the subcommand and what the measurement is about. */
-function shapeOf(args: string): string {
-  const words = args.split(" ").filter(Boolean);
+/** The shape of a call's `commandArguments`: `api` for any API call, otherwise the first two words, which is the subcommand and what the measurement is about. */
+function shapeOf(commandArguments: string): string {
+  const words = commandArguments.split(" ").filter(Boolean);
   return words[0] === "api" ? "api" : words.slice(0, 2).join(" ") || "(no arguments)";
 }

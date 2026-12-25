@@ -4,7 +4,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
-import type { StatusFile } from "../../install/update/update-safety.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
@@ -13,6 +12,7 @@ import { SOURCES } from "../board-signals/sweep.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { UpdaterState } from "./reads.ts";
 import { FIRST_UPDATE_MS, START_EVERY_MS, syncAutoUpdate } from "./sweep.ts";
+import type { StatusFile } from "../../install/update/update-safety.types.ts";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;

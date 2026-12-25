@@ -5,12 +5,9 @@ import type { ServiceName, ServiceState, RunResult } from "../service.ts";
 import type { PluginDeps as PluginDependencies, ProbeRequest, HostPlaceReading, ReviewerHelpers, DeclaredProject, Catalog } from "../../plugins/manifest.ts";
 import type { PnpmRunner } from "../programs/pnpm.ts";
 import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
-import type { StatusFile } from "../update/update-safety.ts";
 import type { ShellReading } from "../shell-command/shell-command.types.ts";
 import type { HerdrCopies } from "../herdr/herdr-copies.types.ts";
-import type { PluginFiles } from "../terminal-holder/terminal-release.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";
-import type { Drain } from "../update/update-drain.ts";
 import type { RunVersion, PluginCopy } from "../../ticket-mode/queue/queue-pins.ts";
 import type { LongWait } from "../../ticket-mode/board-view/long-waits.ts";
 import type { WaitDaysRead } from "./doctor-wait-days.types.ts";
@@ -31,6 +28,9 @@ import type { MessagingState } from "../../plugins/view.ts";
 import type { Check } from "./rows/check-row.types.ts";
 import type { Restarting } from "../restart-watch/finding.types.ts";
 import type { RepairSeams } from "./doctor-repair.types.ts";
+import type { PluginFiles } from "../terminal-holder/index.types.ts";
+import type { StatusFile } from "../update/update-safety.types.ts";
+import type { Drain } from "../update/update-drain.types.ts";
 
 /** The board UI's build as this machine has it (A11-191): the folder `/` is served from, or null; whether the running version's release ships one; and where it is looked for. */
 export type UiBuildReading = Readonly<{ found: string | null; declared: boolean; looked: string; version: string | null }>;

@@ -21,7 +21,7 @@ import { runProgram } from "./programs/plugin-install.ts";
 import type { Run } from "./programs/plugin-install.types.ts";
 import { defaultServiceDependencies } from "./service.ts";
 import { migrateInstall } from "./tool-copy/tool-migrate.ts";
-import { currentLink, toolDir } from "./tool-copy/tool-versions.ts";
+import { currentLink, toolDirectory } from "./tool-copy/tool-versions.ts";
 import type { MainOptions, Overrides, Through, Warn } from "./update-units.types.ts";
 
 const PROGRAM = join("src", "install", "update-units.ts");
@@ -84,7 +84,7 @@ function migrateFrom(argv: string[], out: Pick<Console, "error">, overrides: Ove
   if (values.from === undefined) throw new Error("--from <the root of the code that runs the update> is required");
   const home = homedir();
   return migrateInstall({
-    oldRoot: values.from, tool: toolDir(process.env, home), home, env: process.env, services: defaultServiceDependencies(), hostPath: hostFilePath(process.env),
+    oldRoot: values.from, tool: toolDirectory(process.env, home), home, env: process.env, services: defaultServiceDependencies(), hostPath: hostFilePath(process.env),
     binDir: hostSettings()?.binDir ?? join(home, ".local", "bin"), warn: (line) => out.error(line), ...overrides,
   });
 }

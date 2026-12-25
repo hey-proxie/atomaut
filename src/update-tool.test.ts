@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { dependencyDrift, installCommand, installDependencies, installPendingFindings, restartLongRunning, satisfies, updateTool } from "./update-tool.ts";
 import { liveToolVersion, toolVersionLine } from "./lib/tool-version.ts";
 import { memoryWorld } from "./install/update/release-world-memory.ts";
-import type { ReleaseWorld } from "./install/update/release-world.ts";
+import type { ReleaseWorld } from "./install/update/release-world.types.ts";
 
 /**
  * A primary checkout as `isPrimaryWorktree` reads one (a real `.git` directory), holding nothing else: git itself is the fake.

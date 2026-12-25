@@ -5,7 +5,7 @@ import type { Check } from "./check-row.types.ts";
 import { programRepair } from "../doctor-repair.ts";
 import { TOOL_ROOT } from "../../paths.ts";
 import { isReleaseTag } from "../../../lib/release-tag.ts";
-import type { UiSource } from "../../update/ui-asset.ts";
+import type { UiSource } from "../../update/ui-asset.types.ts";
 import { fetchMissingUiBuild } from "../../tool-copy/tool-install.ts";
 import type { UiBuildFix } from "./ui-build-row.types.ts";
 

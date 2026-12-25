@@ -10,7 +10,8 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { RunEvent } from "../queue/run-log.ts";
-import { happenedWords, type StepReads } from "./happened-step.ts";
+import { happenedWords } from "./happened-step.ts";
+import type { StepReads } from "./happened-step.types.ts";
 
 const PULL = "https://github.com/hey-proxie/atomaut/pull/2561";
 const OTHER_PULL = "https://github.com/hey-proxie/plugin/pull/2561";

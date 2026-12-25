@@ -12,8 +12,8 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { Connection } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { OwningBoardDeps } from "../repo-holds/owning-board.ts";
+import type { Entry, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import type { ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
@@ -21,20 +21,18 @@ import { loadHeld } from "./held.ts";
 import { loadLedger } from "./ledger.ts";
 import { trackerWriteRoute } from "../board-routes/tracker-write-route.ts";
 import { QUIET_MS, syncBoardFiling } from "./sweep.ts";
+import type { Options } from "./moved-repository.types.ts";
 
 const T0 = Date.UTC(2026, 11, 16, 8);
 /** When the run wrote its findings, which is how long they have waited. */
 const WRITTEN = T0 - 3 * 60 * 60 * 1000;
 const MOVED_TO = "hey-proxie/atomaut";
-const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: T0, configured: "a11ign/agent-org", movedTo: MOVED_TO };
-const PUSH: RepoHold = { kind: "push", reason: "denied", since: T0 };
+const TRANSFER: RepositoryHold = { kind: "transfer", reason: "moved", since: T0, configured: "a11ign/agent-org", movedTo: MOVED_TO };
+const PUSH: RepositoryHold = { kind: "push", reason: "denied", since: T0 };
 const OWNER: Connection = { name: "atomaut", kind: "https", origin: "https://atomaut.example", keyFile: "/k", repos: ["Hey-Proxie/Atomaut"] };
 const FINDING = { title: "the board drops a note", description: "In src/x.ts, a note is lost.", existing: null, escalation: null };
 const ID = `found:X-1:${findingHash(FINDING.title)}`;
 const FILED = { status: 200, body: JSON.stringify({ key: "B-9", url: "https://tracker.example.invalid/B-9" }) };
-
-/** What a test changes of its board: the connections it has, what the owning board answers, the run's repositories, the holds and the daily cap. */
-type Options = Readonly<{ connections?: readonly Connection[]; answer?: (request: ForwardRequest) => Promise<ForwardAnswer>; repos?: readonly string[]; holds?: Queue["repoHolds"]; dailyCap?: number }>;
 
 /**
  * A board holding the run X-1, finished, which worked in `repos`, with `findings` in its ticket's folder.
@@ -43,16 +41,16 @@ type Options = Readonly<{ connections?: readonly Connection[]; answer?: (request
  * @param options what the test changes
  */
 function boardOf(findings: unknown, options: Options = {}) {
-  const stateDir = tmpDir("moved-repo-");
+  const stateDirectory = tmpDir("moved-repo-");
   const tracker = createFakeTracker([fakeTicket("X-1", { team: "X", title: "The run's ticket" }), fakeTicket("X-2", { team: "X", title: "Another" })]);
   tracker.setFiling({ teams: ["X"], labels: { X: ["Ticket mode"] } });
   const entry = { ticket: { key: "X-1" }, phase: "finished", repos: options.repos ?? ["agent-org"] } as unknown as Entry;
   const queue = { entries: [entry], repoHolds: options.holds ?? { "agent-org": TRANSFER } };
-  const settings = { stateDir, filing: { afterHours: 6, dailyCap: options.dailyCap ?? 10 } };
+  const settings = { stateDir: stateDirectory, filing: { afterHours: 6, dailyCap: options.dailyCap ?? 10 } };
   const clock = { ms: T0 };
-  const ctx = { source: tracker, store: { get: () => queue }, settings, now: () => clock.ms } as unknown as PoolContext;
+  const context = { source: tracker, store: { get: () => queue }, settings, now: () => clock.ms } as unknown as PoolContext;
   const sent: ForwardRequest[] = [];
-  const owning: OwningBoardDeps = {
+  const owning: OwningBoardDependencies = {
     read: () => ({ connections: options.connections ?? [], refusal: null, migrated: null }),
     connect: () => ({ reach: async () => ({ key: "k", host: "h", address: { origin: "https://atomaut.example" }, terminal: (template) => template }), close: () => {} }),
     forward: async (_target, request) => {
@@ -67,11 +65,11 @@ function boardOf(findings: unknown, options: Options = {}) {
   const said: string[] = [];
   return {
     sent, said, tracker, leave: () => { queue.entries = []; },
-    pass: () => syncBoardFiling(ctx, (line) => { said.push(line); }, owning),
+    pass: () => syncBoardFiling(context, (line) => { said.push(line); }, owning),
     advance: (ms: number) => { clock.ms += ms; },
-    ledger: () => loadLedger(stateDir),
-    held: () => loadSignals(stateDir).filter(({ kind }) => kind === "filing-held"),
-    heldFilings: () => loadHeld(stateDir),
+    ledger: () => loadLedger(stateDirectory),
+    held: () => loadSignals(stateDirectory).filter(({ kind }) => kind === "filing-held"),
+    heldFilings: () => loadHeld(stateDirectory),
     filedHere: () => [tracker.ticketOf("FAKE-1"), ...tracker.relations].filter(Boolean),
   };
 }
@@ -152,7 +150,7 @@ test("HEY-138: a run whose repository has not moved has its finding filed here, 
 });
 
 test("HEY-138: a send that got no answer may have filed it, so it is never sent again, and is held for a person even once the hold is gone", async () => {
-  const holds: Record<string, RepoHold> = { "agent-org": TRANSFER };
+  const holds: Record<string, RepositoryHold> = { "agent-org": TRANSFER };
   const board = boardOf([FINDING], { connections: [OWNER], holds, answer: async () => { throw new Error("no answer within 30 seconds"); } });
   await board.pass();
   board.advance(QUIET_MS + 1);

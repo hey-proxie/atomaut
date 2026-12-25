@@ -21,7 +21,7 @@ function procWith(overIpv4: string[], overIpv6: string[] = []) {
 function addProcess(root: string, pid: number, { ppid = 1, state = "S", inodes = [] as number[], environ = "" } = {}) {
   const folder = join(root, String(pid));
   mkdirSync(join(folder, "fd"), { recursive: true });
-  inodes.forEach((inode, fd) => symlinkSync(`socket:[${inode}]`, join(folder, "fd", String(fd))));
+  for (const [fd, inode] of inodes.entries()) symlinkSync(`socket:[${inode}]`, join(folder, "fd", String(fd)));
   const fields = [state, ppid, ...Array.from({ length: 17 }, () => 0), 4242, 0];
   writeFileSync(join(folder, "stat"), `${pid} (ovis (server)) ${fields.join(" ")}\n`);
   writeFileSync(join(folder, "status"), "Name:\tovis-server\nUid:\t501\t501\t501\t501\n");

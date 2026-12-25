@@ -1,5 +1,5 @@
 // @ts-check
-import type { CopyComparison } from "../tool-copy/tool-copy.ts";
+import type { CopyComparison } from "../tool-copy/index.types.ts";
 import { currentLink } from "../tool-copy/tool-versions.ts";
 import type { GuardOutcome, Guarded } from "./command-guard.types.ts";
 

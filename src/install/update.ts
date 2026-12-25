@@ -8,31 +8,34 @@ import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { runCommand } from "./shell-command/command-exit.ts";
 import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../lib/release-tag.ts";
-import { TOOL_SERVICES, type ServiceName } from "./service.ts";
+import { TOOL_SERVICES } from "./service.ts";
+import type { ServiceName } from "./service.ts";
 import { hostFilePath, readOrNull } from "./paths.ts";
 import { hostSettings } from "./instance-queue.ts";
-import { declaresUiBuildIn } from "./update/ui-asset.ts";
 import { HOUR_MS } from "./update/update-safety.ts";
 import { breakingLines } from "./update/breaking-release.ts";
-import { toolDir, toolVersionAt } from "./tool-copy/tool-versions.ts";
+import { toolVersionAt, toolDirectory } from "./tool-copy/tool-versions.ts";
 import { mainVersionName, mirrorTags, withUpdateLock } from "./tool-copy/tool-install.ts";
 import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
 import { fetchHerdrNewest, runHerdr } from "./herdr-upkeep.ts";
 import { attempt } from "../lib/attempt.ts";
-import { UpdateRefusal, type Channel, type UpdateDependencies, type UpdateLock } from "./update/deps.ts";
+import type { UpdateDependencies, Channel, UpdateLock } from "./update/index.types.ts";
 import { defaultUpdateDependencies } from "./update/wiring.ts";
 import { keepHostCheck, keepRepaired, runUpkeep } from "./update/upkeep.ts";
 import type { ApplyFacts, MoveStep, BreakingFacts, Choice, DrainCheck, DrainFacts, DrainStart, DrainWrite, LandedFacts, MoveFacts, NewestRelease, StatusFacts, StayFacts, Target, UpdateRequest } from "./update.types.ts";
-
+import { doesDeclareUiBuildIn } from "./update/ui-asset.ts";
+import { UpdateRefusal } from "./update/dependencies.ts";
 export { conventionsWiring, herdrPluginWiring, herdrWiring, pinnedVersion, runsSliceWiring, versionsInUse, watchdogWiring } from "./update/wiring.ts";
-export { UpdateRefusal, type Channel, type UpdateDependencies, type UpdateLock } from "./update/deps.ts";
+export { UpdateRefusal } from "./update/dependencies.ts";
+export type { Channel, UpdateDependencies, UpdateLock } from "./update/index.types.ts";
+
 
 
 async function updateFromArgv(arguments_: string[]): Promise<number> {
   const asked = updateOptions(arguments_);
   const upkeep = await pluginUpkeep(hostSettings(), { env: process.env, hostText: readOrNull(hostFilePath(process.env)) });
   const newestHerdr = await fetchHerdrNewest(runHerdr);
-  return await runUpdate(asked, defaultUpdateDependencies(upkeep, newestHerdr), (work) => withUpdateLock(toolDir(process.env, homedir()), work));
+  return await runUpdate(asked, defaultUpdateDependencies(upkeep, newestHerdr), (work) => withUpdateLock(toolDirectory(process.env, homedir()), work));
 }
 
 /**
@@ -264,7 +267,7 @@ function newestReleased(dependencies: UpdateDependencies, newestFirst: readonly 
  */
 function isAwaitingUiBuild(dependencies: UpdateDependencies, tag: string): boolean {
   const manifest = attempt(() => dependencies.git(["show", `refs/tags/${tag}:package.json`]));
-  return manifest.ok && declaresUiBuildIn(manifest.value) && dependencies.released(tag) === "not-yet";
+  return manifest.ok && doesDeclareUiBuildIn(manifest.value) && dependencies.released(tag) === "not-yet";
 }
 
 /**

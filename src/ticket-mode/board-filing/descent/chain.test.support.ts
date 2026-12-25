@@ -13,8 +13,7 @@ import { ticketDir } from "../../ticket-source/ticket-paths.ts";
 import { FOUND_FILE } from "../found.ts";
 import { loadLedger, saveLedger } from "../ledger.ts";
 import { syncBoardFiling } from "../sweep.ts";
-
-export type Written = Readonly<{ title: string; description: string; escalation?: string }>;
+import type { Board, BoardOver, Written } from "./chain.test.support.types.ts";
 
 export const SCANNER: Written = { title: "blankComments is still quadratic on repeated unclosed JSX elements with braces or type arguments (x=<a>{ and x=<a<)",
   description: "Found while reviewing A11-690. In a .tsx file, `x=<a>{` repeated N times, and also `x=<a<`, is quadratic in blankComments, the same speed as before A11-690: N=30000 did not finish in 120 s. Neither input is among A11-690's three. Reproduce with src/lib/blank-comments.ts on a .tsx text." };
@@ -35,13 +34,8 @@ export const NO_MORE_DECISION = "## Decisions (Owner (Claude, delegated by the c
 
 export const T0 = Date.UTC(2026, 11, 23, 0, 0);
 
-type Tracker = ReturnType<typeof createFakeTracker>;
-
-/** What a replay works on: the board's state, its clock and the runs on it. */
-type Board = Readonly<{ ctx: PoolContext; stateDir: string; entries: Entry[]; clock: { ms: number }; said: string[] }>;
-
 /** A board over a fake tracker holding HEY-257, changed by `over`, with a filing pass, the runs' files and the ledger. */
-export function chainBoard(over: (tracker: Tracker) => Partial<TicketSource> = () => ({})) {
+export function chainBoard(over: BoardOver = () => ({})) {
   const tracker = createFakeTracker([fakeTicket("HEY-257", { ...SCANNER })]);
   const board = boardOver(Object.assign({ ...tracker }, over(tracker)) as TicketSource), { stateDir } = board;
   return {
@@ -64,10 +58,10 @@ const filedKeys = (board: Board): string[] => [...new Set(Object.values(loadLedg
  * @param findings what it found
  */
 function writeRun(board: Board, key: string, findings: readonly Written[]): void {
-  const dir = ticketDir(board.ctx.settings, key);
+  const directory = ticketDir(board.ctx.settings, key);
   board.entries.push({ ticket: { key }, phase: "finished" } as unknown as Entry);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, FOUND_FILE), JSON.stringify(findings.map((each) => ({ existing: null, escalation: null, ...each }))));
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, FOUND_FILE), JSON.stringify(findings.map((each) => ({ existing: null, escalation: null, ...each }))));
 }
 
 /**
@@ -87,10 +81,10 @@ async function pass(board: Board): Promise<string[]> {
  * @param source the tracker
  */
 function boardOver(source: TicketSource): Board {
-  const stateDir = tmpDir("descent-");
+  const stateDirectory = tmpDir("descent-");
   const entries: Entry[] = [];
   const clock = { ms: T0 };
-  const settings = { stateDir, filing: { afterHours: 6, dailyCap: 10 } };
-  const ctx = { source, store: { get: () => ({ entries }), set: () => {} }, settings, now: () => clock.ms } as unknown as PoolContext;
-  return { ctx, stateDir, entries, clock, said: [] };
+  const settings = { stateDir: stateDirectory, filing: { afterHours: 6, dailyCap: 10 } };
+  const context = { source, store: { get: () => ({ entries }), set: () => {} }, settings, now: () => clock.ms } as unknown as PoolContext;
+  return { ctx: context, stateDir: stateDirectory, entries, clock, said: [] };
 }

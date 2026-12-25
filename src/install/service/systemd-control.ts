@@ -4,13 +4,13 @@ import { rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { HERDR_UNIT } from "../herdr/herdr-place.ts";
 import { APPLY_WEIGHTS, RUNS_SLICE, RUNS_SLICE_TEXT, RUNS_WEIGHTS_DROPIN, RUNS_WEIGHTS_TEXT } from "./service-memory.ts";
-import { freeTerminalPort } from "../terminal-holder/holder.ts";
 import { unitEnvironment } from "./unit-environment.ts";
 import { must } from "./command-runs.ts";
 import { hasOldUnit, oldUnitFiles } from "./service-state.ts";
 import type { ServiceName } from "./service-types.ts";
 import type { ServiceDeps as ServiceDependencies, Unit } from "./index.types.ts";
 import { systemdUserDirectory } from "./unit-files.ts";
+import { didFreeTerminalPort } from "../terminal-holder/holder.ts";
 
 /**
  * Deletes the unit files at `paths`, in that order, and has systemd forget them. One that is gone was deleted by an update or an `atomaut start` that ran at the same time.
@@ -107,7 +107,7 @@ function writeRunsSlice(dependencies: ServiceDependencies): readonly string[] {
 export function didFreePort(name: ServiceName, unit: Unit, dependencies: ServiceDependencies): boolean {
   const { portHost: host, uid, run } = dependencies;
   if (host === undefined || name !== "terminal" || unit.manager !== "systemd") return false;
-  return freeTerminalPort({ id: unit.id, environment: unitEnvironment(unit, () => unit.text) ?? {} }, { host, uid, run });
+  return didFreeTerminalPort({ id: unit.id, environment: unitEnvironment(unit, () => unit.text) ?? {} }, { host, uid, run });
 }
 
 /**

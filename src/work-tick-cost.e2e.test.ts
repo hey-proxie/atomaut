@@ -15,7 +15,7 @@ const quietTick = (() => {
   let quiet: ReturnType<typeof runTick> | undefined;
   return () => (quiet ??= runTick({ gate: "process.exit(0);" }));
 })();
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));
+const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));
 
 test("#3566 CONTROL: a tick that does NOTHING still writes the line, with ZERO wakes and no commands it did not start", () => {
   const { ran, lines } = quietTick();
@@ -25,7 +25,7 @@ test("#3566 CONTROL: a tick that does NOTHING still writes the line, with ZERO w
   assert.equal(line.exit, EXIT.QUIET);
   assert.equal(line.wakes, 0);
   assert.ok(line.wallMs > 0 && line.cpuMs.self > 0, JSON.stringify(line));
-  assert.deepEqual(Object.keys(line.phases).filter((name) => ["startup", "gate", "roster"].includes(name)).toSorted(byCodeUnit), ["gate", "roster", "startup"]);
+  assert.deepEqual(Object.keys(line.phases).filter((name) => ["startup", "gate", "roster"].includes(name)).toSorted(compareCodeUnits), ["gate", "roster", "startup"]);
   assert.equal(line.phases.wake, undefined, "a quiet tick never runs wake, so it has no wake phase");
   assert.equal(line.spawns.node.n, 1, "the gate is the one process this tick started");
   const named = (command: string) => Object.entries(line.subcommands).filter(([key]) => key.startsWith(`${command} `)).reduce((sum, [, entry]) => sum + (entry as SpawnCount).n, 0);

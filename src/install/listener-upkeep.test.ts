@@ -2,7 +2,6 @@
 // no-token: none -- the service manager, its files and every step of the update and of onboard are stand-ins; no program is started
 /** HEY-374: the listener is loaded only where messaging is set. The update and `onboard` unload a loaded one on a Mac with none. */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { listenerWanted } from "../messaging/listener-wanted.ts";
@@ -12,11 +11,12 @@ import { onboardWorld, KEY, options } from "./onboard/onboard-world-fixture.ts";
 import { listenerPlist, switchListenerWith } from "./listener-switch.ts";
 import { keepListener } from "./listener-upkeep.ts";
 import { unitFor } from "./service.ts";
-import type { UpdateDependencies as UpdateDependencies } from "./update/deps.ts";
+import type { UpdateDependencies } from "./update/index.types.ts";
 import { runUpkeep } from "./update/upkeep.ts";
 import { stubServices } from "./update/update-fixture.ts";
 import { listenerWiring } from "./update/wiring.ts";
 import type { ListenerReach } from "./listener-upkeep.types.ts";
+import assert from "node:assert/strict";
 
 const BARE = { schema: 1, clones: {} };
 const VOICE = { clones: { app: "/tmp/app" }, tickets: { messaging: { provider: "voice" } } };

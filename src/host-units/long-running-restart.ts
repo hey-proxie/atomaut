@@ -16,7 +16,7 @@
  */
 import { existsSync, readlinkSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { installedToolLink, toolDir } from "../install/tool-copy/tool-versions.ts";
+import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-versions.ts";
 import { startAfresh } from "./forget-failures.ts";
 import { isLongRunning, type HostConfig } from "./shipped-unit-texts-and-declarations.ts";
 
@@ -57,7 +57,7 @@ export function restartStaleLongRunning(units: readonly string[], deps: RestartD
 /** The real path of the installed tool's `current` link, or null when there is nothing to restart onto: no link, or a host that names no `tool` (its services run the project's checkout). `deps` place the host. */
 function targetOf(deps: RestartDeps): string | null {
   if (deps.host.tool === undefined) return null;
-  const current = installedToolLink(toolDir(deps.env, deps.host.home));
+  const current = installedToolLink(toolDirectory(deps.env, deps.host.home));
   return current === null ? null : (deps.realpath ?? realpathSync)(current);
 }
 

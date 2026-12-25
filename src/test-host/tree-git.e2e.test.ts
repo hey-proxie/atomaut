@@ -10,15 +10,13 @@ import { join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { cloneProjectTree, type Git, ProjectTreeRefusal } from "./test-host-project-tree.ts";
+import { cloneProjectTree, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 import { memoryTreeGit } from "./tree-git-memory.test.support.ts";
-
-/** A plain folder, a checkout with a folder inside it, a committed file and a committed link, and a repository with no commit. */
-type World = { git?: Git; plain: string; checkout: string; unborn: string };
+import type { World, WorldMaker } from "./tree-git.e2e.types.ts";
 
 const sources = copiedRepository("tree-git-contract-", (root) => {
   const [plain, checkout, unborn] = ["plain", "checkout", "unborn"].map((name) => join(root, name));
-  for (const dir of [plain, checkout, unborn, join(checkout, "folder")]) mkdirSync(dir);
+  for (const directory of [plain, checkout, unborn, join(checkout, "folder")]) mkdirSync(directory);
   writeFileSync(join(checkout, "committed.txt"), "first");
   symlinkSync("../committed.txt", join(checkout, "folder", "link"));
   fixtureGit(checkout, "init", "-q");
@@ -28,7 +26,7 @@ const sources = copiedRepository("tree-git-contract-", (root) => {
   return { plain, checkout, unborn };
 });
 
-const worlds: [string, () => World][] = [
+const worlds: [string, WorldMaker][] = [
   ["git", () => sources()],
   ["memory", () => {
     const [plain, checkout, unborn] = ["plain", "checkout", "unborn"].map((name) => tmpDir(`tree-git-memory-${name}-`));
@@ -41,7 +39,7 @@ const worlds: [string, () => World][] = [
 
 for (const [name, world] of worlds) casesFor(name, world);
 
-function casesFor(name: string, world: () => World): void {
+function casesFor(name: string, world: WorldMaker): void {
   test(`${name}: the clone holds the committed file and link`, () => {
     const { git, checkout } = world();
     const clone = cloneProjectTree(checkout, join(tmpDir("tree-git-clone-"), "tree"), git);

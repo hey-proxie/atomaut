@@ -7,11 +7,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { canaryUnderRstest, entriesUnder, NO_ROOT_CONFIG, type ChildRun } from "../lib/canary-run-fixture.ts";
+import { canaryUnderRstest, entriesUnder, NO_ROOT_CONFIG } from "../lib/canary-run-fixture.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { BASE_ENV } from "./private-tmp.ts";
 import { SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
-import { SPAWN_COUNTS_FILE, SPAWN_LIST_FILE, SPAWN_WAIT_MARGIN_PERCENT, lightLimit, LIGHT_SPAWN_ROOM, spawnProblems, TEST_SPAWN_LIMIT, withMargin, type FileSpawns, type SpawnList } from "./test-spawn-limit.ts";
+import { SPAWN_COUNTS_FILE, SPAWN_LIST_FILE, SPAWN_WAIT_MARGIN_PERCENT, lightLimit, LIGHT_SPAWN_ROOM, spawnProblems, TEST_SPAWN_LIMIT, withMargin } from "./test-spawn-limit.ts";
+import type { CountedOptions, CountedRun, FileSpawns, SpawnList } from "./test-spawn-limit.types.ts";
 
 const CANARY = "canary.fixture.test.ts";
 const RUN_TIMEOUT_MS = 120_000;
@@ -23,10 +24,13 @@ const E2E = "src/a.e2e.test.ts";
 const spawned = (programs: number, command = "git rev-parse", file = UNIT): FileSpawns => ({ file, programs, commands: [[command, programs]] });
 const endToEnd = (programs: number): FileSpawns => spawned(programs, "git rev-parse", E2E);
 const LISTED = 100;
+const ONE_PROGRAM_LIST: SpawnList = { files: {}, light: { [UNIT]: 1 } };
 
 test("a file within the limit, or within its listed number and the margin, is not reported", () => {
-  assert.deepEqual(spawnProblems([endToEnd(TEST_SPAWN_LIMIT)], { files: {} }), []);
-  assert.deepEqual(spawnProblems([spawned(withMargin(LISTED))], { files: { "src/a.test.ts": LISTED } }), []);
+  const endToEndLimit = spawnProblems([endToEnd(TEST_SPAWN_LIMIT)], { files: {} });
+  assert.deepEqual(endToEndLimit, []);
+  const listedWithMargin = spawnProblems([spawned(withMargin(LISTED))], { files: { "src/a.test.ts": LISTED } });
+  assert.deepEqual(listedWithMargin, []);
 });
 
 test("a listed file that waits by asking again has more room, and still a limit", () => {
@@ -63,11 +67,12 @@ test("ACCEPTANCE: the same one program passes in a file named `*.e2e.test.ts`, w
 });
 
 test("ACCEPTANCE: a number in `light` allows itself and a retry's room, and no more", () => {
-  const list = (programs: number): SpawnList => ({ files: {}, light: { [UNIT]: programs } });
   assert.equal(lightLimit(1), 1 + LIGHT_SPAWN_ROOM);
   assert.equal(lightLimit(40), withMargin(40), "ten percent, where that is more");
-  assert.deepEqual(spawnProblems([spawned(lightLimit(1))], list(1)), []);
-  assert.match(spawnProblems([spawned(lightLimit(1) + 1)], list(1))[0]!, /started 4 programs, and its limit is 3 /);
+  const allowed = spawned(lightLimit(1));
+  assert.deepEqual(spawnProblems([allowed], ONE_PROGRAM_LIST), []);
+  const over = spawned(lightLimit(1) + 1);
+  assert.match(spawnProblems([over], ONE_PROGRAM_LIST)[0]!, /started 4 programs, and its limit is 3 /);
 });
 
 test("NEGATIVE CONTROL: a `light` entry of a file that starts nothing is reported, and so is a heavy entry that has become light", () => {
@@ -84,12 +89,12 @@ const starts = (count: number): string => `const { execFileSync } = process.getB
   for (let at = 0; at < ${count}; at += 1) execFileSync("true");`;
 
 /** Every way of starting a program, one in a `node` child, with what each hands back. */
-const EVERY_WAY = `const cp = await import("node:child_process");
+const EVERY_WAY = String.raw`const cp = await import("node:child_process");
   const { promisify } = process.getBuiltinModule("node:util");
   cp.execSync("true");
-  expect(cp.spawnSync("echo", ["a"], { encoding: "utf8" }).stdout).toBe("a\\n");
-  expect((await promisify(cp.execFile)("echo", ["b"])).stdout).toBe("b\\n");
-  expect((await promisify(cp.exec)("echo c")).stdout).toBe("c\\n");
+  expect(cp.spawnSync("echo", ["a"], { encoding: "utf8" }).stdout).toBe("a\n");
+  expect((await promisify(cp.execFile)("echo", ["b"])).stdout).toBe("b\n");
+  expect((await promisify(cp.exec)("echo c")).stdout).toBe("c\n");
   await new Promise((done) => cp.spawn("true").on("exit", done));
   expect(() => cp.execFileSync("false")).toThrow();
   cp.execFileSync(process.execPath, ["-e", "require('node:child_process').execFileSync('true')"]);`;
@@ -130,12 +135,12 @@ function assertRefusedForOne(body: string): void {
  * @param given.listed the committed list the directory holds, or none
  * @param given.asked what `ATOMAUT_SPAWN_LIMIT` is set to; `1` asks for the count
  */
-function counted(body: string, { listed, asked = "1" }: { listed?: SpawnList; asked?: string } = {}): ChildRun & { counts: () => Record<string, number> } {
-  const dir = tmpDir("spawn-limit-");
-  if (listed) writeFileSync(join(dir, SPAWN_LIST_FILE), JSON.stringify(listed));
-  const env = { ...process.env, [BASE_ENV]: join(dir, "tmp"), [SPAWN_LIMIT_ENV]: asked, NODE_OPTIONS: "" };
-  const run = canaryUnderRstest({ dir, env }, body, `include: ["*.fixture.test.ts"], globals: true, ${entriesUnder(ROOT, ENTRIES)}`);
-  return { ...run, counts: () => JSON.parse(readFileSync(join(dir, SPAWN_COUNTS_FILE), "utf8")) as Record<string, number> };
+function counted(body: string, { listed, asked = "1" }: CountedOptions = {}): CountedRun {
+  const directory = tmpDir("spawn-limit-");
+  if (listed) writeFileSync(join(directory, SPAWN_LIST_FILE), JSON.stringify(listed));
+  const environment = { ...process.env, [BASE_ENV]: join(directory, "tmp"), [SPAWN_LIMIT_ENV]: asked, NODE_OPTIONS: "" };
+  const run = canaryUnderRstest({ dir: directory, env: environment }, body, `include: ["*.fixture.test.ts"], globals: true, ${entriesUnder(ROOT, ENTRIES)}`);
+  return { ...run, counts: () => JSON.parse(readFileSync(join(directory, SPAWN_COUNTS_FILE), "utf8")) as Record<string, number> };
 }
 
 test("CONTROL: a run that does not ask for the count makes none, so it fails on no number", options, () => {

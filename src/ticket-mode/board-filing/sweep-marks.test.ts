@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { loadSignals } from "../board-signals/store.ts";
@@ -22,6 +23,7 @@ import { loadLedger, utcDay } from "./ledger.ts";
 import { marksPath } from "./marks.ts";
 import { filingsRoute } from "./route.ts";
 import { syncBoardFiling } from "./sweep.ts";
+import type { RouteAnswer } from "./sweep-marks.test.types.ts";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -34,24 +36,25 @@ const PNPM_B = titleOf("HEY-128", "pnpm 12");
 const PNPM_C = titleOf("HEY-130", "pnpm is 12");
 const OTHER = "the voice helper macOS build has never completed";
 
+const idOf = (run: string, title: string): string => `found:${run}:${findingHash(title)}`;
+
 /** A board of the runs `runs` over a fake tracker with A11-8, A11-9 and A11-10, whose daily cap is `dailyCap` (changed by `settings.filing.dailyCap`). */
 function boardOf(runs: readonly string[], dailyCap: number) {
-  const stateDir = tmpDir("sweep-marks-");
+  const stateDirectory = tmpDir("sweep-marks-");
   const tracker = createFakeTracker([fakeTicket("A11-8", { team: "A11", title: "A run" }), fakeTicket("A11-9", { team: "A11", title: "Another run" }), fakeTicket("A11-10", { team: "A11", title: "A third run" })]);
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
   const clock = { ms: T0 };
   const entries = runs.map((key) => ({ ticket: { key }, phase: "finished" }) as unknown as Entry);
-  const settings = { stateDir, filing: { afterHours: 6, dailyCap } };
+  const settings = { stateDir: stateDirectory, filing: { afterHours: 6, dailyCap } };
   const said: string[] = [];
-  const ctx = { source: tracker as unknown as TicketSource, store: { get: () => ({ entries }) }, settings, now: () => clock.ms } as unknown as PoolContext;
+  const context = { source: tracker as unknown as TicketSource, store: { get: () => ({ entries }) }, settings, now: () => clock.ms } as unknown as PoolContext;
   const found = (run: string, findings: unknown): void => {
     mkdirSync(ticketDir(settings as never, run), { recursive: true });
     writeFileSync(join(ticketDir(settings as never, run), FOUND_FILE), JSON.stringify(findings));
   };
-  const route = (path: string, body: unknown) => filingsRoute({ stateDir, now: () => clock.ms }, { method: "POST", path, body }) as [number, { sentence?: string; error?: string }];
-  const idOf = (run: string, title: string): string => `found:${run}:${findingHash(title)}`;
-  return { stateDir, tracker, settings, said, found, route, idOf, pass: () => syncBoardFiling(ctx, (line) => { said.push(line); }), advance: (ms: number): void => { clock.ms += ms; }, now: () => clock.ms,
-    held: () => loadHeld(stateDir), signals: () => loadSignals(stateDir).filter(({ kind }) => kind === "filing-held"), ledger: () => loadLedger(stateDir), filed: () => Array.from({ length: 12 }, (_, index) => tracker.ticketOf(`FAKE-${index + 1}`)).flatMap((ticket) => (ticket === undefined ? [] : [ticket])) };
+  const route = (path: string, body: unknown) => filingsRoute({ stateDir: stateDirectory, now: () => clock.ms }, { method: "POST", path, body }) as [number, RouteAnswer];
+  return { stateDir: stateDirectory, tracker, settings, said, found, route, idOf, pass: () => syncBoardFiling(context, (line) => { said.push(line); }), advance: (ms: number): void => { clock.ms += ms; }, now: () => clock.ms,
+    held: () => loadHeld(stateDirectory), signals: () => loadSignals(stateDirectory).filter(({ kind }) => kind === "filing-held"), ledger: () => loadLedger(stateDirectory), filed: () => Array.from({ length: 12 }, (_, index) => tracker.ticketOf(`FAKE-${index + 1}`)).flatMap((ticket) => (ticket === undefined ? [] : [ticket])) };
 }
 
 test("HEY-160: a held finding is written as data, with its title, run, why and escalation item, beside its signal", async () => {
@@ -136,7 +139,7 @@ test("HEY-160: a merge into one of the ids files it once, past the cap, with a l
   assert.match(filed.description ?? "", new RegExp(`\n\nAlso found as "${OTHER}" by A11-10's worker\n\n## Decisions`));
   assert.deepEqual([one, two].map((id) => board.ledger().filed[id].key), [filed.key, filed.key]);
   assert.equal(board.ledger().perDay[utcDay(board.now())], 1, "one ticket is one filing against the cap");
-  assert.deepEqual(board.tracker.relations.map(({ key, other }) => `${key} ${other}`).sort(), [`A11-10 ${filed.key}`, `${filed.key} A11-9`]);
+  assert.deepEqual(board.tracker.relations.map(({ key, other }) => `${key} ${other}`).toSorted(compareCodeUnits), [`A11-10 ${filed.key}`, `${filed.key} A11-9`]);
   await board.pass();
   assert.equal(board.filed().length, 1, "a later pass files nothing more");
 });
@@ -154,7 +157,7 @@ test("HEY-160: a merge into a ticket's key files nothing, records each with that
   assert.deepEqual(board.filed(), []);
   assert.deepEqual(ids.map((id) => board.ledger().filed[id].key), ["A11-8", "A11-8"]);
   assert.equal(board.ledger().perDay[utcDay(board.now())] ?? 0, 0, "nothing was filed, so nothing is counted");
-  assert.deepEqual(board.tracker.relations.map(({ key, other }) => `${key} ${other}`).sort(), ["A11-10 A11-8", "A11-9 A11-8"]);
+  assert.deepEqual(board.tracker.relations.map(({ key, other }) => `${key} ${other}`).toSorted(compareCodeUnits), ["A11-10 A11-8", "A11-9 A11-8"]);
   assert.deepEqual(board.signals(), []);
 });
 
@@ -171,7 +174,7 @@ test("HEY-160: a finding whose group-mate is already filed is related to that ti
   await board.pass();
   assert.deepEqual(board.filed().map(({ title }) => title), [PNPM_A], "four workers' one defect is one ticket");
   const key = board.filed()[0].key;
-  assert.deepEqual(board.tracker.relations.map(({ key: from, other }) => `${from} ${other}`).sort(), [`A11-10 ${key}`, `A11-8 ${key}`, `${key} A11-9`]);
+  assert.deepEqual(board.tracker.relations.map(({ key: from, other }) => `${from} ${other}`).toSorted(compareCodeUnits), [`A11-10 ${key}`, `A11-8 ${key}`, `${key} A11-9`]);
   assert.deepEqual([[PNPM_B, "A11-10"], [PNPM_C, "A11-8"]].map(([title, run]) => board.ledger().filed[board.idOf(run, title)].key), [key, key]);
   assert.deepEqual(board.signals().length, 3, "the three findings that are not the same defect are still held by the cap");
 });

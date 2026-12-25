@@ -1,0 +1,22 @@
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { RepositoryOwner } from "../repo-holds/repository-owner.ts";
+import type { Finding } from "./found.types.ts";
+import type { PendingFinding } from "./pending.types.ts";
+
+/** A run whose files are read: its ticket's key and folder, and its entry, undefined once it has left the queue. */
+export type Run = Readonly<{ key: string; dir: string; entry: Entry | undefined }>;
+
+/** A finding as its run wrote it, and as the pass would file it. */
+export type Read = Readonly<{ run: Run; found: Finding; finding: PendingFinding }>;
+
+/** The repository a finding is about, whose it is, and why the connections file was refused, or null. */
+export type Named = Readonly<{ repository: string; owner: RepositoryOwner; refusal: string | null }>;
+
+/** A dropped finding that a person has released, with its run. */
+export type ReleasedDrop = Readonly<{ id: string; runKey: string }>;
+
+/** Names an item, for the order of the items that share a name. */
+export type NameOf<Item> = (item: Item) => string;
+
+/** Sends or holds a finding, once the pass has decided it is not settled. */
+export type Settle = () => Promise<void>;

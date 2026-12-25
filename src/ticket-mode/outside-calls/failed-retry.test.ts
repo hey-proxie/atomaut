@@ -21,7 +21,7 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { CREATED_FILE } from "../run-filing/writer.ts";
 import { PUBLISHED_FILE } from "../worker-files/worker-files.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import type { DrainRecord } from "../../install/update/update-drain.ts";
+import type { DrainRecord } from "../../install/update/update-drain.types.ts";
 
 const KEY = "NBF-1";
 const HOUR = 3_600_000;

@@ -8,12 +8,13 @@ import { agentOrgHome, hostFilePath, hostGhConfigDir } from "../paths.ts";
 import type { Env as Environment } from "../paths.types.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
 import { herdrConfigDirectory, pluginRoot, terminalProgram, terminalTarget } from "../terminal.ts";
-import { missingSourceBuild, pluginRelease, stagedReleaseDirectory, type PluginRelease } from "../terminal-holder/terminal-release.ts";
+import { missingSourceBuild, pluginRelease, stagedReleaseDirectory } from "../terminal-holder/terminal-release.ts";
 import { UPDATE_INTERVAL_SECONDS } from "../tool-copy/tool-versions.ts";
 import { herdrSessionOfHost, hostJson } from "./host-file-reads.ts";
 import type { ServiceName } from "./service-types.ts";
 import type { PathCheck, Program, ServiceDeps as ServiceDependencies, UpdateChannel } from "./index.types.ts";
 import type { TerminalPlace } from "./unit-programs.types.ts";
+import type { PluginRelease } from "../terminal-holder/index.types.ts";
 
 /** Service name -> the `atomaut` command it runs, and the arguments after it. */
 export const SERVICE_COMMANDS = Object.freeze({

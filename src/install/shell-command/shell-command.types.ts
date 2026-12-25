@@ -1,6 +1,6 @@
 // @ts-check
 /** The types of `shell-command.ts` and its test: what the shell says `atomaut` is, the seams that read it, and the row it judges into. */
-import type { CopyComparison } from "../tool-copy/tool-copy.ts";
+import type { CopyComparison } from "../tool-copy/index.types.ts";
 import type { Env as Environment } from "../paths.types.ts";
 
 /** The row: doctor's `Check`, restated here so this module (which `bin.ts` loads) does not import doctor's whole closure. */

@@ -8,9 +8,10 @@ import type { InstalledPlugin } from "../herdr/herdr-plugins.types.ts";
 import type { PluginFailure } from "../herdr/herdr-status.types.ts";
 import type { RunResult } from "../service.ts";
 import { TERMINAL_PLUGIN } from "../terminal.ts";
-import { missingPluginBuild, type PluginFiles } from "../terminal-holder/terminal-release.ts";
+import { missingPluginBuild } from "../terminal-holder/terminal-release.ts";
 import type { Lines, PluginReinstallDependencies } from "./upkeep-seams.types.ts";
 import type { InstallOutcomeArguments, Moved, Move, RecordFailureArguments, RemoveStaleArguments, Removal, SettleArguments, StaleCopy, TerminalArguments, TerminalCheck } from "./plugin-moves.types.ts";
+import type { PluginFiles } from "../terminal-holder/index.types.ts";
 
 /** The command a terminal that did not restart onto a moved plugin is recorded with: what a person would run, and what the next upkeep run does again. */
 const TERMINAL_START_COMMAND = "atomaut start terminal";

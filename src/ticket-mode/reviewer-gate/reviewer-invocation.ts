@@ -4,9 +4,11 @@
  * @module
  */
 
-import { type TierProfile, profileFor, agentArgs } from "../../worker-profile.ts";
+import type { TierProfile } from "../../worker-profile.ts";
+import { profileFor, agentArgs } from "../../worker-profile.ts";
 import { agentStartArgs, herdrStartRefusal, herdrReason } from "../../agents/herdr-agents.ts";
-import { type ReviewTrust, OUTSIDE, outsideReviewerEnvironment, outsideReviewArgs, INSIDE } from "../../review/review-trust.ts";
+import type { ReviewTrust } from "../../review/review-trust.ts";
+import { OUTSIDE, outsideReviewerEnvironment, outsideReviewArgs, INSIDE } from "../../review/review-trust.ts";
 import type { Depth } from "../../review/review-depth.ts";
 import { reviewedRepositoryOf, reviewerEnvironment } from "./reviewer-environment.ts";
 import { join } from "node:path";
@@ -15,8 +17,8 @@ import { reviewerInstance } from "../../review/review-attribution.ts";
 import { reviewCloneOf } from "./review-checkout.ts";
 import { readFileSync } from "node:fs";
 import { BASE_ENV } from "../../test-host/private-tmp.ts";
-import { runTmpDir } from "../../test-host/session-tmp.ts";
 import { CLAUDE_REVIEWER_EFFORT, claudeReviewerArgs } from "./claude-reviewer.ts";
+import { runTemporaryDirectory } from "../../test-host/session-tmp.ts";
 
 /**
  * The causes whose recipient is the pull request's reviewer, and so the only ones a reviewer INSTANCE is started for.
@@ -54,7 +56,7 @@ export const paneEnvironment = (session: string, trust: ReviewTrust | undefined,
  * @param tmpBase the base of the reviewer's private `TMPDIR`; none for a reviewer without one, whose test runs keep their default
  * @param session the session the reviewer's pane belongs to
  */
-const testRunsIn = (tmpBase: string | undefined, session: string): Record<string, string> => (tmpBase === undefined ? {} : { [BASE_ENV]: runTmpDir(tmpBase, session) });
+const testRunsIn = (tmpBase: string | undefined, session: string): Record<string, string> => (tmpBase === undefined ? {} : { [BASE_ENV]: runTemporaryDirectory(tmpBase, session) });
 
 /**
  * The refusal when herdr would not start the agent, with codex's trust note when that is the cause.

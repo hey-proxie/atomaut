@@ -16,7 +16,8 @@ import { hostSettings } from "./install/instance-queue.ts";
 import { readBootId, rebootHoldStore } from "./install/update/reboot-hold.ts";
 import { LIVE_TICKET_READS, ticketHolds } from "./install/ticket-drain.ts";
 import { failureOf, holdStarts, liveRebootHost, notPutBack, putBack, putBackWords, startTickTimer, stopTickTimer, untilBoot, waitUntilDrained,
-  type DrainDeps, type RebootHost, type StillStopped } from "./install/update/reboot-drain.ts";
+} from "./install/update/reboot-drain.ts";
+import type { DrainDependencies, RebootHost, StillStopped } from "./install/update/reboot-drain.types.ts";
 import { readBack } from "./install/update/reboot-read-back.ts";
 import { kernelReading, type KernelReading } from "./host-kernel/kernel-release-reading.ts";
 import { recordStore, type RebootRecord, type RecordStore } from "./host-kernel/reboot-record.ts";
@@ -27,8 +28,10 @@ import { asRoot, codeOf, describe, hangConfFindings, HANG_CONF, pathOf, realHost
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 
 export { hangConfFindings, HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads, type Finding, type HostReads } from "./host/hang-settings.ts";
-export { DRAIN_BOUND_MS, DRAIN_POLL_MS, rebootUnits, type RebootHost } from "./install/update/reboot-drain.ts";
-export { readBack, type ReadBackDeps } from "./install/update/reboot-read-back.ts";
+export { DRAIN_BOUND_MS, DRAIN_POLL_MS, rebootUnits } from "./install/update/reboot-drain.ts";
+export type { RebootHost } from "./install/update/reboot-drain.types.ts";
+export { readBack } from "./install/update/reboot-read-back.ts";
+export type { ReadBackDependencies as ReadBackDeps } from "./install/update/reboot-read-back.types.ts";
 export { kernelReading, parseRelease, type KernelReading } from "./host-kernel/kernel-release-reading.ts";
 export { recordStore, type RebootRecord, type RecordStore } from "./host-kernel/reboot-record.ts";
 
@@ -203,7 +206,7 @@ function bootTimeOf(bootedAt: () => number): { at: number } | { unread: string }
 /** @returns when this boot happened, in ms */
 function realBootedAt(): number { return Date.now() - Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]) * 1000; }
 
-export type RebootDeps = DrainDeps & { uname: () => string, bootEntries: () => string[], store: RecordStore, host: () => RebootHost, row?: number };
+export type RebootDeps = DrainDependencies & { uname: () => string, bootEntries: () => string[], store: RecordStore, host: () => RebootHost, row?: number };
 export type RebootResult = StillStopped & { outcome: RebootOutcome, reading?: KernelReading, finding?: Finding, held?: string[], error?: string };
 
 /**

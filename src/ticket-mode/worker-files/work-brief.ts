@@ -15,7 +15,7 @@ import type { CommentsRead } from "../ticket-source/ticket-comments.ts";
 import { CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "../ci-spend/rules.ts";
 import { type Finding, lostText, type OpenedPull, openedText, readLine } from "../brief-text/brief-ticket-text.ts";
 import { closedWorkText, type KeptClosedWork } from "../brief-text/closed-work-account.ts";
-import { lessonsText, type RepoLessons } from "../retro/lessons-brief.ts";
+import { lessonsText, type RepositoryLessons } from "../retro/lessons-brief.ts";
 import { connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { LIVE_CHECK_RULE, SCOPE_RULE } from "../brief-text/brief-scope.ts";
@@ -37,7 +37,7 @@ export type WorkBriefInputs = {
   lost?: number;
   replaced?: string;
   localReviewCommand?: string;
-  lessons?: readonly RepoLessons[];
+  lessons?: readonly RepositoryLessons[];
 };
 
 

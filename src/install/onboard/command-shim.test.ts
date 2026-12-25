@@ -1,14 +1,15 @@
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { onboard, type OnboardDependencies } from "../onboard.ts";
+import { onboard } from "../onboard.ts";
+import type { OnboardDependencies } from "../onboard.ts";
 import { shimTextFor } from "../shell-command/launcher.ts";
 import { judgeShellCommand, readShellCommand, realShellDependencies, shellContext } from "../shell-command/shell-command.ts";
-import { type CopyComparison } from "../tool-copy/tool-copy.ts";
 import type { Prompts } from "../prompts.types.ts";
 import { KEY, options, onboardWorld, NO_PROMPTS } from "./onboard-world-fixture.ts";
 import type { CommandWorldOptions } from "./command-shim.types.ts";
+import type { CopyComparison } from "../tool-copy/index.types.ts";
+import assert from "node:assert/strict";
 
 /**
  * An installed tool at v0.304.1 in the fake home, and a shell that answers `type atomaut` from what the home holds: the alias in `.zshrc` while it is live, else the file in `~/.local/bin`.

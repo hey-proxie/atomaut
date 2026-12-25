@@ -8,30 +8,32 @@ import { join } from "node:path";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { reposOfEntry } from "../repo-holds/holds.ts";
-import { movedRepoOf, ownerWanted } from "../repo-holds/owning-board.ts";
-import { type Elsewhere, namedRepositories, type RepositoryOwner, repositoryOwner } from "../repo-holds/repository-owner.ts";
+import { movedRepoOf as movedRepositoryOf, ownerWanted } from "../repo-holds/owning-board.ts";
+import { type Elsewhere, namedRepositories, repositoryOwner } from "../repo-holds/repository-owner.ts";
 import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { declinedIn } from "./descent/declined.ts";
 import { isExempt } from "./descent/exempt.ts";
 import { foundByLine } from "./descent/line.ts";
-import { type Candidate, decisionOf, descriptionOf, titleOf } from "./detectors.ts";
-import { type Finding, findingHash, FOUND_FILE, readFindings, writtenAt } from "./found.ts";
+import { decisionOf, descriptionOf, titleOf } from "./detectors.ts";
+import type { Candidate } from "./detectors.types.ts";
+import { findingHash, FOUND_FILE, readFindings, writtenAt } from "./found.ts";
+import type { Finding } from "./found.types.ts";
 import { happenedWords } from "./happened-step.ts";
-import type { HeldEntry, HeldMeta } from "./held.ts";
+import type { HeldEntry, HeldMeta } from "./held.types.ts";
 import { whyWords } from "./held-words.ts";
 import { FOUND_PREFIX, firstSeen, withDropped, WRITER_REQUEST_PREFIX } from "./ledger.ts";
-import { fileMovedFinding, fileMovedItem, holdUnconfirmed, movedMeta } from "./moved.ts";
+import { fileMovedFinding, didFileMovedItem, holdUnconfirmed, movedMeta } from "./moved.ts";
 import type { PassState } from "./pass-state.ts";
-import { type Filing, type Pending, type PendingDetector, type PendingFinding, type PendingRequest, severityField } from "./pending.ts";
+import { severityField } from "./pending.ts";
+import type { Filing, Pending, PendingDetector, PendingFinding, PendingRequest } from "./pending.types.ts";
 import { relateOrRetry } from "./settle-group.ts";
-import { type Asked, readWriterRequests, requestTitle, WRITER_REQUEST_FILE, writerRequestId } from "./writer-requests.ts";
+import { readWriterRequests, requestTitle, WRITER_REQUEST_FILE, writerRequestId } from "./writer-requests.ts";
+import type { Asked } from "./writer-requests.types.ts";
+import type { Run, Read, Named, ReleasedDrop, NameOf, Settle } from "./gather.types.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
-
-/** A run whose files are read: its ticket's key and folder, and its entry, undefined once it has left the queue. */
-type Run = Readonly<{ key: string; dir: string; entry: Entry | undefined }>;
 
 /**
  * Everything unsettled that the daily cap governs. What it does not govern is settled on the way.
@@ -48,9 +50,9 @@ export async function gatherPending(state: PassState): Promise<Pending[]> {
  * @param state the pass
  */
 async function dueDetectors(state: PassState): Promise<PendingDetector[]> {
-  const due = state.candidates.filter(({ id }) => isDue(state, id)).map((candidate) => detectorOf(state, candidate)).sort((a, b) => a.since - b.since);
+  const due = state.candidates.filter(({ id }) => isDue(state, id)).map((candidate) => detectorOf(state, candidate)).toSorted((a, b) => a.since - b.since);
   const mine: PendingDetector[] = [];
-  for (const each of due) if (!(await sendIfMoved(state, each))) mine.push(each);
+  for (const each of due) if (!(await didSendIfMoved(state, each))) mine.push(each);
   return mine;
 }
 
@@ -81,9 +83,9 @@ function detectorOf(state: PassState, candidate: Candidate): PendingDetector {
  * @param state the pass
  * @param item a detector item that is due
  */
-function sendIfMoved(state: PassState, item: PendingDetector): Promise<boolean> {
+function didSendIfMoved(state: PassState, item: PendingDetector): Promise<boolean> {
   const { id, title, filing, since } = item;
-  return fileMovedItem(state.movedPass(), state.ctx.store.get(), { id, runKey: null, title, filing, since, item: state.candidates.find((candidate) => candidate.id === id), unconfirmed: state.ledger.unconfirmed?.[id] });
+  return didFileMovedItem(state.movedPass(), state.ctx.store.get(), { id, runKey: null, title, filing, since, item: state.candidates.find((candidate) => candidate.id === id), unconfirmed: state.ledger.unconfirmed?.[id] });
 }
 
 /**
@@ -100,7 +102,7 @@ function runsOf(state: PassState): Run[] {
 }
 
 /** The findings a decision dropped that a person has released since, as `state` has them (HEY-324): their runs' files are read again, whether or not the run is on the queue. */
-const releasedDrops = (state: PassState): readonly Readonly<{ id: string; runKey: string }>[] =>
+const releasedDrops = (state: PassState): readonly ReleasedDrop[] =>
   declinedIn(state.ledger.dropped ?? {}).filter(([id]) => state.marked.released.has(id)).map(([id, { runKey }]) => ({ id, runKey }));
 
 /**
@@ -133,11 +135,11 @@ const sinceOf = (state: PassState, id: string, path: string): number => lastHeld
  */
 async function pendingFindings(state: PassState, run: Run): Promise<PendingFinding[]> {
   const { findings, skipped, unread } = readFindings(run.dir, run.key);
-  skipped.forEach((line) => state.say(`board filing: ${line}`));
+  for (const line of skipped) state.say(`board filing: ${line}`);
   if (unread === true) holdUnread(state, run, FOUND_PREFIX);
   const open = onceEach(findings, ({ title }) => title).map((found) => ({ found, finding: findingOf(state, run, found) })).filter(({ finding }) => isOpen(state, run, finding.id));
   const pending: PendingFinding[] = [];
-  for (const { found, finding } of open) if (!(await settleAside(state, { run, found, finding }))) pending.push(finding);
+  for (const { found, finding } of open) if (!(await didSettleAside(state, { run, found, finding }))) pending.push(finding);
   return pending;
 }
 
@@ -146,7 +148,7 @@ async function pendingFindings(state: PassState, run: Run): Promise<PendingFindi
  * @param items what a run's file lists
  * @param nameOf what tells two apart
  */
-const onceEach = <Item>(items: readonly Item[], nameOf: (item: Item) => string): Item[] => [...new Map(items.map((item) => [nameOf(item), item])).values()];
+const onceEach = <Item>(items: readonly Item[], nameOf: NameOf<Item>): Item[] => new Map(items.map((item) => [nameOf(item), item])).values().toArray();
 
 /**
  * Hold again what the last pass held of `run`, whose file cannot be read now: once its run has left the queue, the held filings are the only record of it.
@@ -192,21 +194,21 @@ function filingOfFinding(runKey: string, found: Finding): Filing {
   return { title: found.title, description: `${found.description}\n\n${severity}${foundByLine(runKey)}\n`, who: `${runKey}'s worker`, decision: `filed by ${runKey}'s worker: found outside its Region` };
 }
 
-/** A finding as its run wrote it, and as the pass would file it. */
-type Read = Readonly<{ run: Run; found: Finding; finding: PendingFinding }>;
-
 /**
  * Settle the finding `read` when the cap does not govern it, answering whether it did. The escalation rule comes before every other.
  * @param state the pass
  * @param read the finding
  */
-async function settleAside(state: PassState, read: Read): Promise<boolean> {
+async function didSettleAside(state: PassState, read: Read): Promise<boolean> {
   const { found, finding } = read;
-  if (found.escalation !== null && !finding.released) return holdEscalated(state, finding, found.escalation);
-  if (await settleElsewhere(state, read)) return true;
-  if (state.isResting(finding.id)) return holdResting(state, finding);
-  if (found.existing !== null) return relateOrRetry(state, finding, found.existing).then(() => true);
-  return !finding.released && dropIfHappened(state, read);
+  if (found.escalation !== null && !finding.released) return didHoldEscalated(state, finding, found.escalation);
+  if (await didSettleElsewhere(state, read)) return true;
+  if (state.isResting(finding.id)) return didHoldResting(state, finding);
+  if (found.existing !== null) {
+    await relateOrRetry(state, finding, found.existing);
+    return true;
+  }
+  return !finding.released && didDropIfHappened(state, read);
 }
 
 /**
@@ -215,7 +217,7 @@ async function settleAside(state: PassState, read: Read): Promise<boolean> {
  * @param finding what the pass would file
  * @param escalation the item's id
  */
-function holdEscalated(state: PassState, finding: PendingFinding, escalation: string): true {
+function didHoldEscalated(state: PassState, finding: PendingFinding, escalation: string): true {
   const { id, title, runKey, since, severity } = finding;
   const act = "a person decides whether it is filed: filing_release(id, confirm: true) files it, filing_dismiss(id, reason, confirm: true) drops it; or remove the finding from found-on-path.json in the run's folder";
   const meta: HeldMeta = { title, runKey, why: "escalation", escalation, ...severityField(severity) };
@@ -229,20 +231,17 @@ function holdEscalated(state: PassState, finding: PendingFinding, escalation: st
  * @param state the pass
  * @param read the finding
  */
-async function settleElsewhere(state: PassState, read: Read): Promise<boolean> {
+async function didSettleElsewhere(state: PassState, read: Read): Promise<boolean> {
   const { run, found, finding } = read;
   const sent = state.ledger.unconfirmed?.[finding.id];
   if (sent !== undefined) holdUnconfirmed(state.movedPass(), finding, sent);
   if (sent !== undefined) return true;
   const named = await namedOwner(state, found);
-  if (named !== undefined) return settleNamed(state, read, named);
-  if (run.entry === undefined) return keepMoved(state, finding);
-  const moved = movedRepoOf(run.entry, state.ctx.store.get());
-  return moved === undefined ? false : settleForOther(state, read, () => sendFinding(state, finding, moved));
+  if (named !== undefined) return didSettleNamed(state, read, named);
+  if (run.entry === undefined) return isKeptMoved(state, finding);
+  const moved = movedRepositoryOf(run.entry, state.ctx.store.get());
+  return moved === undefined ? false : didSettleForOther(state, read, () => sendFinding(state, finding, moved));
 }
-
-/** The repository a finding is about, whose it is, and why the connections file was refused, or null. */
-type Named = Readonly<{ repository: string; owner: RepositoryOwner; refusal: string | null }>;
 
 /**
  * Whose repository `found` is about: the one its worker gave, else the one repository of another board its title names. Undefined when neither says.
@@ -265,11 +264,11 @@ async function namedOwner(state: PassState, found: Finding): Promise<Named | und
  * @param read the finding
  * @param named the repository, and whose it is
  */
-async function settleNamed(state: PassState, read: Read, named: Named): Promise<boolean> {
+async function didSettleNamed(state: PassState, read: Read, named: Named): Promise<boolean> {
   const { finding } = read;
   const { owner } = named;
   if (owner.kind === "own") return false;
-  return settleForOther(state, read, async () => (owner.kind === "elsewhere" ? sendFinding(state, finding, owner.target) : holdUnowned(state, finding, named)));
+  return didSettleForOther(state, read, async () => (owner.kind === "elsewhere" ? sendFinding(state, finding, owner.target) : holdUnowned(state, finding, named)));
 }
 
 /**
@@ -278,8 +277,8 @@ async function settleNamed(state: PassState, read: Read, named: Named): Promise<
  * @param read the finding
  * @param settle what sends or holds it
  */
-async function settleForOther(state: PassState, read: Read, settle: () => Promise<void>): Promise<true> {
-  if (read.finding.released || !(await dropIfHappened(state, read))) await settle();
+async function didSettleForOther(state: PassState, read: Read, settle: Settle): Promise<true> {
+  if (read.finding.released || !(await didDropIfHappened(state, read))) await settle();
   return true;
 }
 
@@ -323,7 +322,7 @@ function holdRefused(state: PassState, finding: PendingFinding, movedTo: string)
  * @param state the pass
  * @param finding a finding of a run that left the queue
  */
-function keepMoved(state: PassState, finding: PendingFinding): boolean {
+function isKeptMoved(state: PassState, finding: PendingFinding): boolean {
   const last = lastHeldAs(state, finding.id);
   if (last?.why !== "moved") return false;
   holdAgain(state, { ...last, since: finding.since }, "its run has left the queue, so the board does not send it: file it by hand on the board that owns the repository, then dismiss it here with filing_dismiss");
@@ -335,7 +334,7 @@ function keepMoved(state: PassState, finding: PendingFinding): boolean {
  * @param state the pass
  * @param filing the finding or request
  */
-function holdResting(state: PassState, filing: PendingFinding | PendingRequest): true {
+function didHoldResting(state: PassState, filing: PendingFinding | PendingRequest): true {
   const { id, title, runKey, since, severity } = filing;
   state.holdForRetry({ id, title, runKey, since, reason: `not filed at the last try, and tried again within 30 min: ${title} (from ${runKey})`, ...severityField(severity) });
   return true;
@@ -346,7 +345,7 @@ function holdResting(state: PassState, filing: PendingFinding | PendingRequest):
  * @param state the pass
  * @param read the finding
  */
-async function dropIfHappened(state: PassState, read: Read): Promise<boolean> {
+async function didDropIfHappened(state: PassState, read: Read): Promise<boolean> {
   const { run, found, finding } = read;
   const runLog = state.ctx.store.get().runLog ?? {};
   const reads = { runLog, codeHost: state.ctx.codeHost, toolRoot: () => toolPinOf(state.ctx).toolRoot };
@@ -365,7 +364,7 @@ async function dropIfHappened(state: PassState, read: Read): Promise<boolean> {
 function reposOf(state: PassState, run: Run): string[] {
   const pulls = (state.ctx.store.get().runLog?.[run.key] ?? []).flatMap((event) => (event.kind === "pr-opened" || event.kind === "merged" ? [repositorySlugOf(event.url) ?? ""] : []));
   const named = run.entry === undefined ? [] : reposOfEntry({ ...run.entry, repos: run.entry.repos ?? [] });
-  return [...named, ...pulls].filter((repo) => repo !== "");
+  return [...named, ...pulls].filter((repository) => repository !== "");
 }
 
 /**
@@ -375,7 +374,7 @@ function reposOf(state: PassState, run: Run): string[] {
  */
 function pendingRequests(state: PassState, run: Run): PendingRequest[] {
   const { requests, skipped, unread } = readWriterRequests(run.dir, run.key);
-  skipped.forEach((line) => state.say(`board filing: ${line}`));
+  for (const line of skipped) state.say(`board filing: ${line}`);
   if (unread === true) holdUnread(state, run, WRITER_REQUEST_PREFIX);
   const open = onceEach(requests, (request) => request).map((request) => ({ id: writerRequestId(run.key, request), key: run.key, request })).filter(({ id }) => isOpen(state, run, id));
   if (state.ctx.settings.writer !== null) return open.map((asked) => requestOf(state, run, asked));

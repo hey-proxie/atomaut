@@ -16,7 +16,7 @@ export const DUE_KINDS = ["not-before", "fleet-hold-until", "aged-backlog"] as c
 
 const VERSION = 1;
 
-const byCodeUnit = (left: string, right: string): number => (left < right ? -1 : Number(left > right));
+const compareCodeUnits = (left: string, right: string): number => (left < right ? -1 : Number(left > right));
 
 const isEntry = (candidate: unknown): candidate is DueEntry => {
   if (typeof candidate !== "object" || candidate === null) return false;
@@ -108,4 +108,4 @@ export const dueRepos = ({ index, afterMs, nowMs }: DueReposInput): string[] =>
   Object.entries(index)
     .filter(([, entries]) => entries.some((entry) => entry.dueAtMs <= nowMs && (afterMs === undefined || afterMs === null || entry.dueAtMs > afterMs)))
     .map(([repository]) => repository)
-    .toSorted(byCodeUnit);
+    .toSorted(compareCodeUnits);

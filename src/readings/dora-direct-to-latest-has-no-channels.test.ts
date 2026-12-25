@@ -49,7 +49,7 @@ const fromRegistry = (repository: UntypedFixture) => DIST_TAGS[packageOf(reposit
  * @param left the first string
  * @param right the second string
  */
-const byCodeUnit = (left: string, right: string) => (left < right ? -1 : Number(left > right));
+const compareCodeUnits = (left: string, right: string) => (left < right ? -1 : Number(left > right));
 
 const measure = (repository: UntypedFixture, options: MeasureFakes) => measureRepository(repository, readersOf(options), { now: NOW }) as UntypedFixture;
 function readersOf(options: MeasureFakes) {
@@ -78,12 +78,12 @@ const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
 test("(a) the population: five npm repositories, and exactly the four that publish straight to `latest` read `undefined`", { skip: SKIP_FIXTURE }, () => {
   const population = npmEntries();
   assert.ok(population.length >= 5, `the declaration lists ${population.length} npm repositories; the row's transcript has five`);
-  assert.deepEqual(population.map(packageOf).toSorted(byCodeUnit), Object.keys(DIST_TAGS).toSorted(byCodeUnit), "the fixtures must be the declaration's packages, one each");
+  assert.deepEqual(population.map(packageOf).toSorted(compareCodeUnits), Object.keys(DIST_TAGS).toSorted(compareCodeUnits), "the fixtures must be the declaration's packages, one each");
   const undefinedOnes = population.filter((repository) => {
     const reading = measure(repository, { distTags: fromRegistry });
     return (reading.promotionLeadTime?.undefinedBecause ?? null) !== null && (reading.qualified?.undefinedBecause ?? null) !== null;
   });
-  assert.deepEqual(undefinedOnes.map(packageOf).toSorted(byCodeUnit), [...DIRECT_TO_LATEST].toSorted(byCodeUnit));
+  assert.deepEqual(undefinedOnes.map(packageOf).toSorted(compareCodeUnits), [...DIRECT_TO_LATEST].toSorted(compareCodeUnits));
   const next = measure(population.find((repository) => packageOf(repository) === WITH_NEXT), { distTags: fromRegistry });
   assert.equal(next.promotionLeadTime, null, "a package WITH a `next` is not answered `undefined`");
   assert.equal(next.qualified, null);

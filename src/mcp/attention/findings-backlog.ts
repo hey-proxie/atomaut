@@ -3,8 +3,8 @@
  * `needs_attention`'s one item for held findings that pile up (HEY-265): 85 groups were once held on one board, some for 4 days, and only a count said so. It is the managing agent's to act on, so it is in `watching` and never in
  * `needs-you`. It is worked out at each read and stored nowhere, so it clears by itself once the backlog has drained. PURE.
  */
-import type { Chain } from "../../ticket-mode/board-filing/descent/chains.ts";
-import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.ts";
+import type { Chain } from "../../ticket-mode/board-filing/descent/chains.types.ts";
+import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
 import type { AttentionItem } from "../needs-attention.ts";
 import { agoWords, oneLine } from "../cap.ts";
 

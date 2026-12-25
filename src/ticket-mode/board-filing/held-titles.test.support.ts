@@ -5,7 +5,7 @@
  * HEY-128's and HEY-130's.
  */
 import { findingHash } from "./found.ts";
-import type { HeldEntry } from "./held.ts";
+import type { HeldEntry } from "./held.types.ts";
 
 /**
  * One held filing of the run `runKey`, as the pass records it: its id is the finding's, its `since` is null as a finding's is.

@@ -13,13 +13,19 @@
 import { loadSignals } from "../board-signals/store.ts";
 import { filingRoom, reserveOf } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep, type TrackerUpkeep } from "../tracker-upkeep/state.ts";
-import { type Chain, chainsOf } from "./descent/chains.ts";
+import { chainsOf } from "./descent/chains.ts";
 import { inDrainOrder } from "./drain-order.ts";
-import { type Dropped, type FilingLedger, loadLedger } from "./ledger.ts";
+import { loadLedger } from "./ledger.ts";
+import type { FilingLedger } from "./ledger.types.ts";
 import { listedDetectors, settledWords } from "./listed-detectors.ts";
-import { groupHeld, groupOf, type HeldEntry, type HeldGroup, loadHeld } from "./held.ts";
+import { groupHeld, groupOf, loadHeld } from "./held.ts";
+import type { HeldEntry, HeldGroup } from "./held.types.ts";
 import { declinedIn } from "./descent/declined.ts";
-import { type FilingMarks, isMarked, isTicketKey, loadMarks, saveMarks, releasedIds, withDismissed, withMerged, withReleased } from "./marks.ts";
+import { isMarked, isTicketKey, loadMarks, saveMarks, releasedIds, withDismissed, withMerged, withReleased } from "./marks.ts";
+import type { FilingMarks } from "./marks.types.ts";
+import type {
+  Answer, Body, DoneAction, FilingActionView, FilingGroupView, FilingsBoard, FilingsRequest, FilingsView, LimitHold, Merged, NamedGroup, NamedGroups, Read, Refusal, ReleasableIn, Resolved, ResolvedId, Unheld,
+} from "./route.types.ts";
 
 /** The fewest characters of a prefix that names a held id. */
 export const PREFIX_CHARS = 12;
@@ -35,27 +41,7 @@ export const MERGE_MAX = 20;
 export const FILING_STATES = ["held", "released", "dismissed", "all"] as const;
 export type FilingState = (typeof FILING_STATES)[number];
 
-/** A group of filings as the routes answer it, with the state of its marks: held, released at a time, or dismissed at a time for a reason. */
-export type FilingGroupView = HeldGroup & Readonly<{ state: "held" | "released" | "dismissed"; at?: number; reason?: string }>;
-
-/** What `GET /api/filings` answers: the board's clock, the state asked, the groups in it, and the chains of parked findings (HEY-324), absent when there is none. */
-export type FilingsView = Readonly<{ at: number; state: FilingState; groups: readonly FilingGroupView[]; chains?: readonly Chain[] }>;
-
-/** What an action answers: its sentence in the board's words, and the group it acted on. */
-export type FilingActionView = Readonly<{ sentence: string; group: FilingGroupView; groups?: readonly FilingGroupView[] }>;
-
-/** What the routes need of the board: where its state is, its clock, and the keys that are or have been on it. */
-export type FilingsBoard = Readonly<{ stateDir: string; now: () => number; onBoard?: () => ReadonlySet<string> }>;
-
-/** A request to the routes: its method and path, its JSON and its query. */
-export type FilingsRequest = Readonly<{ method: string; path: string; body?: unknown; query?: URLSearchParams }>;
-
-type Answer = [number, unknown];
-type Body = Readonly<Record<string, unknown>>;
 const refuse = (status: number, error: string): Answer => [status, { error }];
-
-/** The held filings of the last pass, the person's marks on them, the filings that still wait (not marked, or released and not taken yet), and what the board dropped itself. */
-type Read = Readonly<{ entries: readonly HeldEntry[]; marks: FilingMarks; held: readonly HeldEntry[]; dropped: Readonly<Record<string, Dropped>> }>;
 
 /**
  * The filings routes of `board`, or undefined when `request` names another route. A file that cannot be read THROWS, which the board answers with a 500 and the sentence.
@@ -97,11 +83,11 @@ function list(board: FilingsBoard, state: string): Answer {
  * @param state the state asked for
  */
 function groupsIn(read: Read, state: FilingState): FilingGroupView[] {
-  const asked = (each: FilingState): boolean => state === each || state === "all";
+  const isAsked = (each: FilingState): boolean => state === each || state === "all";
   return [
-    ...(asked("held") ? groupHeld(read.held).map((group): FilingGroupView => ({ ...group, state: "held" })) : []),
-    ...(asked("released") ? releasedGroups(read) : []),
-    ...(asked("dismissed") ? [...dismissedGroups(read), ...droppedGroups(read)] : []),
+    ...(isAsked("held") ? groupHeld(read.held).map((group): FilingGroupView => ({ ...group, state: "held" })) : []),
+    ...(isAsked("released") ? releasedGroups(read) : []),
+    ...(isAsked("dismissed") ? [...dismissedGroups(read), ...droppedGroups(read)] : []),
   ];
 }
 
@@ -112,10 +98,10 @@ function groupsIn(read: Read, state: FilingState): FilingGroupView[] {
 function releasedGroups(read: Read): FilingGroupView[] {
   const { entries, marks, held } = read;
   const waiting = new Set(held.map(({ id }) => id));
-  return Object.entries(marks.released).filter(([id]) => !(id in marks.dismissed) && !(id in marks.merged) && !waiting.has(id)).map(([id, at]) => {
+  return Object.entries(marks.released).filter(([id]) => !Object.hasOwn(marks.dismissed, id) && !Object.hasOwn(marks.merged, id) && !waiting.has(id)).map(([id, at]) => {
     const merged = Object.entries(marks.merged).filter(([, into]) => into === id).map(([member]) => entryOf(entries, member));
     const { members, ...group } = groupOf([entryOf(entries, id), ...merged]);
-    return { ...group, members: [...members].sort((a, b) => Number(b.id === id) - Number(a.id === id)), id, state: "released", at };
+    return { ...group, members: members.toSorted((a, b) => Number(b.id === id) - Number(a.id === id)), id, state: "released", at };
   });
 }
 
@@ -136,7 +122,7 @@ function dismissedGroups(read: Read): FilingGroupView[] {
  * The findings the board dropped because the step they ask for has happened, each with the reason (HEY-265). One a person has released is not dropped.
  * @param read what the board dropped
  */
-const droppedGroups = (read: Read): FilingGroupView[] => Object.entries(read.dropped).filter(([id]) => !(id in read.marks.released)).map(([id, { at, reason, title, runKey }]) =>
+const droppedGroups = (read: Read): FilingGroupView[] => Object.entries(read.dropped).filter(([id]) => !Object.hasOwn(read.marks.released, id)).map(([id, { at, reason, title, runKey }]) =>
   ({ ...groupOf([{ id, title, runKey, why: "cap", escalation: null, since: null }]), state: "dismissed", at, reason }));
 
 /**
@@ -145,7 +131,7 @@ const droppedGroups = (read: Read): FilingGroupView[] => Object.entries(read.dro
  * @param id a marked id
  */
 function entryOf(entries: readonly HeldEntry[], id: string): HeldEntry {
-  return entries.find((entry) => entry.id === id) ?? { id, title: id, runKey: id.startsWith("found:") ? (id.split(":")[1] ?? null) : null, why: "cap", escalation: null, since: null };
+  return entries.find((entry) => entry.id === id) ?? { id, title: id, runKey: id.startsWith("found:") ? (id.split(":", 2)[1] ?? null) : null, why: "cap", escalation: null, since: null };
 }
 
 /**
@@ -159,20 +145,32 @@ function release(board: FilingsBoard, body: Body): Answer {
   if ("refusal" in named) return named.refusal;
   const moved = named.groups.find(({ group }) => group.why === "moved");
   if (moved !== undefined) return refuse(409, movedRefusal(held.find(({ id }) => id === moved.id) as HeldEntry));
+  return releasedAnswer(board, named.groups, marks);
+}
+
+/**
+ * Mark each of `groups` released at the board's time, with the marks of its others merged into it, and say what each released.
+ * @param board the board's state and clock
+ * @param groups the groups named, each with its id
+ * @param marks the marks as they stand
+ */
+function releasedAnswer(board: FilingsBoard, groups: readonly NamedGroup[], marks: FilingMarks): Answer {
   const at = board.now();
   const upkeep = loadUpkeep(board.stateDir);
-  saveMarks(board.stateDir, named.groups.reduce((next, each) => withMerged(withReleased(next, each.id, at), othersOf(each), each.id), marks));
+  let next = marks;
+  for (const each of groups) next = withMerged(withReleased(next, each.id, at), othersOf(each), each.id);
+  saveMarks(board.stateDir, next);
   const limitOf = limitHoldOf(board, upkeep);
-  return answerFor(named.groups.map((each) => ({ sentence: releasedWords(each, limitOf(each.id)), group: { ...each.group, id: each.id, state: "released", at } })));
+  return answerFor(groups.map((each) => ({ sentence: releasedWords(each, limitOf(each.id)), group: { ...each.group, id: each.id, state: "released", at } })));
 }
 
 /**
  * What a release can name in `stateDir`, and the person's marks: the filings that wait, and those a decision dropped that are not released yet (HEY-324).
- * @param stateDir the board's state directory
+ * @param stateDirectory the board's state directory
  */
-function releasableIn(stateDir: string): Readonly<{ marks: FilingMarks; held: readonly HeldEntry[] }> {
-  const { marks, held, dropped } = readAll(stateDir);
-  const unreleased = declinedIn(dropped).filter(([id]) => !(id in marks.released));
+function releasableIn(stateDirectory: string): ReleasableIn {
+  const { marks, held, dropped } = readAll(stateDirectory);
+  const unreleased = declinedIn(dropped).filter(([id]) => !Object.hasOwn(marks.released, id));
   return { marks, held: [...held, ...unreleased.map(([id, { title, runKey }]): HeldEntry => ({ id, title, runKey, why: "cap", escalation: null, since: null }))] };
 }
 
@@ -194,7 +192,7 @@ function releasedWords(named: NamedGroup, held: string | null): string {
  * @param board the board's state and clock
  * @param upkeep the upkeep's record, read before the marks were saved so that one that cannot be read refuses the action whole
  */
-function limitHoldOf(board: FilingsBoard, upkeep: TrackerUpkeep): (id: string) => string | null {
+function limitHoldOf(board: FilingsBoard, upkeep: TrackerUpkeep): LimitHold {
   const room = filingRoom(upkeep);
   if (room === null) return () => null;
   const past = new Set(releasedInOrder(board).slice(room).flat());
@@ -215,15 +213,15 @@ function releasedInOrder(board: FilingsBoard): string[][] {
 
 /**
  * The `entries` the pass would still file, grouped as it groups them: whatever held them, they are one class. What waits is what the last pass holds, since the held file also keeps marked filings that were filed or are gone.
- * @param stateDir the board's state directory
+ * @param stateDirectory the board's state directory
  * @param entries the held file's filings
  * @param marks the person's marks
  */
-function waitingAsOneClass(stateDir: string, entries: readonly HeldEntry[], marks: FilingMarks): HeldEntry[] {
+function waitingAsOneClass(stateDirectory: string, entries: readonly HeldEntry[], marks: FilingMarks): HeldEntry[] {
   const released = releasedIds(marks);
-  const { filed } = loadLedger(stateDir);
-  const holding = new Set(loadSignals(stateDir).flatMap(({ kind, target }) => (kind === "filing-held" ? [target] : [])));
-  const isDecided = (id: string): boolean => id in marks.dismissed || id in marks.merged || id in filed;
+  const { filed } = loadLedger(stateDirectory);
+  const holding = new Set(loadSignals(stateDirectory).flatMap(({ kind, target }) => (kind === "filing-held" ? [target] : [])));
+  const isDecided = (id: string): boolean => Object.hasOwn(marks.dismissed, id) || Object.hasOwn(marks.merged, id) || Object.hasOwn(filed, id);
   const isForPerson = ({ id, why }: HeldEntry): boolean => why === "moved" || (why === "escalation" && !released.has(id));
   return entries.filter((entry) => holding.has(entry.id) && !isDecided(entry.id) && !isForPerson(entry)).map((entry) => ({ ...entry, why: "cap", escalation: null }));
 }
@@ -274,9 +272,6 @@ function unheldIn(board: FilingsBoard, marks: FilingMarks, held: readonly HeldEn
  */
 const dismissedWords = (group: HeldGroup): string => `dismissed "${group.title}"${group.members.length === 1 ? "" : ` and ${group.members.length - 1} more like it`}: it is never filed, and is listed under dismissed`;
 
-/** A group that a caller named, and the held id it was named by. */
-type NamedGroup = Readonly<{ id: string; group: HeldGroup }>;
-
 /**
  * The ids of the filings of a named group, but the one it was named by. PURE.
  * @param named the group, and the id the caller gave
@@ -287,11 +282,8 @@ const othersOf = (named: NamedGroup): string[] => named.group.members.map(({ id 
  * The answer to an action on each of `done`: a sentence for each, on a line of its own, and the groups. `group` is the first, as a caller that names one filing reads it. PURE.
  * @param done what was done to each group, at least one
  */
-const answerFor = (done: readonly Readonly<{ sentence: string; group: FilingGroupView }>[]): Answer =>
+const answerFor = (done: readonly DoneAction[]): Answer =>
   [200, { sentence: done.map(({ sentence }) => sentence).join("\n"), group: done[0].group, groups: done.map(({ group }) => group) } satisfies FilingActionView];
-
-/** What an action can name that is not held, each a group of its own, and the sentence that refuses an id that names nothing. */
-type Unheld = Readonly<{ items: readonly HeldEntry[]; unknown: (named: string) => string }>;
 
 /** The actions on held filings alone. */
 const HELD_ONLY: Unheld = { items: [], unknown: (named) => `${named} is not a held filing: filings lists the held ones` };
@@ -302,14 +294,14 @@ const HELD_ONLY: Unheld = { items: [], unknown: (named) => `${named} is not a he
  * @param body the request's JSON: `id`, or `ids`
  * @param unheld what else the action can name, which is never grouped: its titles would change which held filings are alike
  */
-function namedGroups(held: readonly HeldEntry[], body: Body, unheld: Unheld): Readonly<{ groups: readonly NamedGroup[] }> | Readonly<{ refusal: Answer }> {
+function namedGroups(held: readonly HeldEntry[], body: Body, unheld: Unheld): NamedGroups | Refusal {
   const { id, ids } = body;
   if (id !== undefined && ids !== undefined) return { refusal: refuse(400, "name either id or ids, not both") };
   if (ids !== undefined && !isActionList(ids)) return { refusal: refuse(400, `ids must name 1 to ${ACTION_MAX} held filings`) };
   const resolved = (ids ?? [id]).map((named) => resolve([...held, ...unheld.items], named, unheld.unknown));
   const refused = resolved.find((each) => "refusal" in each);
   if (refused !== undefined && "refusal" in refused) return refused;
-  const named = resolved.map((each) => (each as { id: string }).id).map((each) => ({ id: each, group: groupFor(held, unheld.items, each) }));
+  const named = resolved.map((each) => (each as ResolvedId).id).map((each) => ({ id: each, group: groupFor(held, unheld.items, each) }));
   return { groups: named.filter(({ group }, index) => named.findIndex((other) => other.group.id === group.id) === index) };
 }
 
@@ -348,7 +340,7 @@ function merge(board: FilingsBoard, body: Body): Answer {
  * @param held the held filings that are not marked
  * @param merged the ids merged, the id or the ticket's key they are merged into, and why the tracker's limit holds that filing, or null
  */
-function mergedView(held: readonly HeldEntry[], merged: Readonly<{ ids: readonly string[]; into: string; limited: string | null }>): FilingActionView {
+function mergedView(held: readonly HeldEntry[], merged: Merged): FilingActionView {
   const { ids, into, limited } = merged;
   const others = ids.filter((id) => id !== into).length;
   const where = isTicketKey(into) ? `${into}: each is recorded as filed there, and its run's ticket is related to it, at the board's next tracker refresh` : `${into}: ${mergedIntoFilingWords(limited)}, with a line for each of the others`;
@@ -385,7 +377,7 @@ function resolvedIds(held: readonly HeldEntry[], ids: unknown): readonly string[
   const resolved = (ids as unknown[]).map((named) => resolve(held, named, HELD_ONLY.unknown));
   const refused = resolved.find((each) => "refusal" in each);
   if (refused !== undefined && "refusal" in refused) return refused.refusal;
-  const found = [...new Set(resolved.map((each) => (each as { id: string }).id))];
+  const found = [...new Set(resolved.map((each) => (each as ResolvedId).id))];
   return found.length < MERGE_MIN ? refuse(400, `ids must name ${MERGE_MIN} to ${MERGE_MAX} different held filings`) : found;
 }
 
@@ -394,9 +386,6 @@ function resolvedIds(held: readonly HeldEntry[], ids: unknown): readonly string[
  * @param value what {@link resolvedIds} answered
  */
 const isIds = (value: readonly string[] | Answer): value is readonly string[] => typeof value[0] === "string";
-
-/** What resolves a named id: the id it names, or the refusal. */
-type Resolved = Readonly<{ id: string }> | Readonly<{ refusal: Answer }>;
 
 /**
  * The id among `filings` that `named` names: the id itself, or the one id it is a prefix of.
@@ -407,7 +396,7 @@ type Resolved = Readonly<{ id: string }> | Readonly<{ refusal: Answer }>;
 function resolve(filings: readonly HeldEntry[], named: unknown, unknown: Unheld["unknown"]): Resolved {
   if (typeof named !== "string" || named === "") return { refusal: refuse(400, "id must be a held filing's id, or a prefix of one of at least 12 characters") };
   if (filings.some(({ id }) => id === named)) return { id: named };
-  const matches = named.length < PREFIX_CHARS ? [] : filings.filter((entry) => entry.id.startsWith(named) && !stopsInNumber(entry, named));
+  const matches = named.length < PREFIX_CHARS ? [] : filings.filter((entry) => entry.id.startsWith(named) && !doesStopInNumber(entry, named));
   if (matches.length === 1) return { id: matches[0].id };
   if (matches.length > 1) return { refusal: refuse(409, `${named} is the start of ${matches.length} ${matches.every(({ runKey }) => runKey !== null) ? "held filings" : "filings"}: name more of the id`) };
   return { refusal: refuse(404, unknown(named)) };
@@ -418,7 +407,7 @@ function resolve(filings: readonly HeldEntry[], named: unknown, unknown: Unheld[
  * @param entry a filing whose id starts with `prefix`
  * @param prefix what the caller named
  */
-const stopsInNumber = (entry: HeldEntry, prefix: string): boolean => entry.runKey === null && /\d$/.test(prefix) && /^\d/.test(entry.id.slice(prefix.length));
+const doesStopInNumber = (entry: HeldEntry, prefix: string): boolean => entry.runKey === null && /\d$/.test(prefix) && /^\d/.test(entry.id.slice(prefix.length));
 
 /**
  * The sentence that refuses a filing about another board's repository.
@@ -439,12 +428,12 @@ function groupFor(held: readonly HeldEntry[], unheld: readonly HeldEntry[], id: 
 
 /**
  * The held filings of `stateDir`, and the marks on them, as one read.
- * @param stateDir the board's state directory
+ * @param stateDirectory the board's state directory
  */
-function readAll(stateDir: string): Read {
-  const entries = loadHeld(stateDir);
-  const marks = loadMarks(stateDir);
-  const ledger = loadLedger(stateDir);
+function readAll(stateDirectory: string): Read {
+  const entries = loadHeld(stateDirectory);
+  const marks = loadMarks(stateDirectory);
+  const ledger = loadLedger(stateDirectory);
   return { entries, marks, held: entries.filter((entry) => !isMarked(marks, entry.id) || isStillWaiting(entry, marks, ledger)), dropped: ledger.dropped ?? {} };
 }
 
@@ -456,6 +445,6 @@ function readAll(stateDir: string): Read {
  */
 function isStillWaiting(entry: HeldEntry, marks: FilingMarks, ledger: FilingLedger): boolean {
   const { id, why } = entry;
-  const waits = why === "writer" || why === "retry" || why === "tracker-full";
-  return waits && id in marks.released && !(id in marks.dismissed) && !(id in marks.merged) && !(id in ledger.filed);
+  const isWaits = ["writer", "retry", "tracker-full"].includes(why);
+  return isWaits && Object.hasOwn(marks.released, id) && !Object.hasOwn(marks.dismissed, id) && !Object.hasOwn(marks.merged, id) && !Object.hasOwn(ledger.filed, id);
 }

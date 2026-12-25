@@ -15,7 +15,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, st
 import { join } from "node:path";
 import { PINNED_PNPM, INSTALL_FLAGS, ESCAPE, IS_SCRIPT_UTIL_LINUX, currentOf, dependencyRelease, fixture, install, installOnTerminal, lastLine, launch, oldNodeDirectory, shown, stub, toolsDirectory } from "./install-sh-fixture.ts";
 
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));
+const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));
 
 test("install.sh installs the newest release by numeric order into its own folder, points current at it, and the launcher runs through current", () => {
   const { home, repo, path } = fixture();
@@ -42,7 +42,7 @@ test("install.sh --version installs that release, and running it again builds th
   assert.equal(again.status, 0, again.stdout + again.stderr);
   assert.match(again.stdout, /updated ~\/\.atomaut\/tool\/repo\.git/);
   assert.equal(launch(home, path), `fixture v0.10.0 ${join(home, ".atomaut")}`);
-  assert.deepEqual(readdirSync(join(home, ".atomaut", "tool", "versions")).toSorted(byCodeUnit), ["v0.10.0", "v0.2.0"], "the older folder stays: a run that started on it keeps calling it, and update prunes it");
+  assert.deepEqual(readdirSync(join(home, ".atomaut", "tool", "versions")).toSorted(compareCodeUnits), ["v0.10.0", "v0.2.0"], "the older folder stays: a run that started on it keeps calling it, and update prunes it");
   const third = install({ home, path, repo, args: ["--verbose"] });
   assert.match(third.stdout, /v0\.10\.0 was built already/);
 });

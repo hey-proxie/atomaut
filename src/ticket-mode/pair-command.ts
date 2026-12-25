@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { findBun } from "../install/programs/bun.ts";
-import { isWholeRelease, pluginRelease, stagedReleaseDirectory, type PluginRelease } from "../install/terminal-holder/terminal-release.ts";
+import { isWholeRelease, pluginRelease, stagedReleaseDirectory } from "../install/terminal-holder/terminal-release.ts";
 import { readOrNull } from "../install/paths.ts";
 import { servicePath } from "../install/service.ts";
 import { herdrConfigDirectory, localTerminalPort, pluginRoot, terminalPairProgram } from "../install/terminal.ts";
@@ -21,8 +21,10 @@ import { boardKeyPath, readBoardKey } from "./remote-access/board-key.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import type { Exposure, ServedPorts } from "../plugins/contracts/exposure.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { readTicketSettings, type TicketSettings } from "./settings/settings.ts";
+import { readTicketSettings } from "./settings/settings.ts";
+import type { TicketSettings } from "./settings/settings.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
+import type { PluginRelease } from "../install/terminal-holder/index.types.ts";
 
 /** How long a terminal pairing code lasts, as herdr web ui's `pair` says: ten minutes, for one device. */
 const TERMINAL_MINUTES = 10;

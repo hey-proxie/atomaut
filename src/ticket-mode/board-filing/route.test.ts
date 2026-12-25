@@ -10,10 +10,13 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { setSignals } from "../board-signals/store.ts";
 import { saveUpkeep, trackerUpkeepPath } from "../tracker-upkeep/state.ts";
-import { type HeldEntry, saveHeld } from "./held.ts";
+import { saveHeld } from "./held.ts";
+import type { HeldEntry } from "./held.types.ts";
 import { REAL_HELD } from "./held-titles.test.support.ts";
 import { loadMarks, saveMarks, NO_MARKS, withDismissed } from "./marks.ts";
-import { type FilingActionView, type FilingsView, filingsRoute } from "./route.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { filingsRoute } from "./route.ts";
+import type { ErrorBody, FilingActionView, FilingsView } from "./route.types.ts";
 
 const NOW = Date.UTC(2026, 11, 17, 9);
 
@@ -24,10 +27,10 @@ const TWO: readonly HeldEntry[] = [
 ];
 
 /** A board of {@link TWO} whose tracker holds `active` of `limit`, and the sentence of releasing the `ids` named. */
-function releasing(active: number, limit: number | null, ids: readonly string[] = TWO.map(({ id }) => id)): string[] {
+function releasing(active: number, limit: number | null): string[] {
   const board = heldBoard(TWO);
   saveUpkeep(board.stateDir, { countedAt: NOW, active, limit, archivedAt: null });
-  return (board.call("POST", "/api/filings/release", { ids })[1] as FilingActionView).sentence.split("\n");
+  return (board.call("POST", "/api/filings/release", { ids: TWO.map(({ id }) => id) })[1] as FilingActionView).sentence.split("\n");
 }
 
 /** A board that keeps `entries` as held, with a `filing-held` signal for each of those `signalled`: the ones its last pass still held. */
@@ -39,16 +42,16 @@ function heldBoard(entries: readonly HeldEntry[], signalled: readonly HeldEntry[
 
 /** A board over a temporary directory that holds `entries`, and a call of its routes. */
 function boardOf(entries: readonly HeldEntry[] = REAL_HELD) {
-  const stateDir = tmpDir("filings-route-");
-  saveHeld(stateDir, entries);
+  const stateDirectory = tmpDir("filings-route-");
+  saveHeld(stateDirectory, entries);
   const call = (method: string, path: string, body: unknown = {}): [number, unknown] => {
-    const [pathname, query = ""] = path.split("?");
-    return filingsRoute({ stateDir, now: () => NOW }, { method, path: pathname, body, query: new URLSearchParams(query) }) as [number, unknown];
+    const [pathname, query = ""] = path.split("?", 2);
+    return filingsRoute({ stateDir: stateDirectory, now: () => NOW }, { method, path: pathname, body, query: new URLSearchParams(query) }) as [number, unknown];
   };
-  return { stateDir, call, list: (state = "held") => call("GET", `/api/filings?state=${state}`)[1] as FilingsView, marks: () => loadMarks(stateDir) };
+  return { stateDir: stateDirectory, call, list: (state = "held") => call("GET", `/api/filings?state=${state}`)[1] as FilingsView, marks: () => loadMarks(stateDirectory) };
 }
 
-const oneOf = (runKey: string, why: HeldEntry["why"] = "cap"): HeldEntry => REAL_HELD.find((entry) => entry.runKey === runKey && entry.why === why) as HeldEntry;
+const escalationOfHey77 = (): HeldEntry => REAL_HELD.find((entry) => entry.runKey === "HEY-77" && entry.why === "escalation") as HeldEntry;
 const pnpmGroup = (view: FilingsView) => view.groups.find(({ members }) => members.length > 1)!;
 
 test("HEY-160: GET /api/filings lists the 51 held filings as 48 groups, the four pnpm 12 findings as one, and held is the default", () => {
@@ -57,7 +60,7 @@ test("HEY-160: GET /api/filings lists the 51 held filings as 48 groups, the four
   assert.equal(status, 200);
   assert.equal((view as FilingsView).state, "held");
   assert.equal((view as FilingsView).groups.length, 48);
-  assert.deepEqual(pnpmGroup(board.list()).members.map(({ runKey }) => runKey).sort(), ["HEY-110", "HEY-128", "HEY-130", "HEY-28"]);
+  assert.deepEqual(pnpmGroup(board.list()).members.map(({ runKey }) => runKey).toSorted((left, right) => compareCodeUnits(String(left), String(right))), ["HEY-110", "HEY-128", "HEY-130", "HEY-28"]);
   assert.ok(board.list().groups.every(({ state }) => state === "held"));
 });
 
@@ -87,7 +90,7 @@ test("HEY-160: release marks the id released and the others of its group merged 
 
 test("HEY-160: release takes a prefix of at least 12 characters that names one held id", () => {
   const board = boardOf();
-  const { id } = oneOf("HEY-77", "escalation");
+  const { id } = escalationOfHey77();
   assert.equal(board.call("POST", "/api/filings/release", { id: id.slice(0, 20) })[0], 200);
   assert.deepEqual(Object.keys(board.marks().released), [id]);
 });
@@ -103,14 +106,14 @@ testEach("a named filing that no held id answers is refused", [
   const answers = ["release", "dismiss"].map((route) => [route, board.call("POST", `/api/filings/${route}`, { ...body, reason: "a reason" })] as const);
   for (const [route, [got, answer]] of answers) {
     assert.equal(got, status, route);
-    assert.match((answer as { error: string }).error, error);
+    assert.match((answer as ErrorBody).error, error);
   }
   assert.deepEqual(board.marks(), NO_MARKS);
 });
 
 test("HEY-160: a filing already marked is no longer held, so naming it again is a 404", () => {
   const board = boardOf();
-  const { id } = oneOf("HEY-77", "escalation");
+  const { id } = escalationOfHey77();
   board.call("POST", "/api/filings/release", { id });
   assert.equal(board.call("POST", "/api/filings/release", { id })[0], 404);
 });
@@ -120,7 +123,7 @@ test("HEY-160: release of a filing sent to the board that owns a moved repositor
   const board = boardOf([...REAL_HELD, moved]);
   const [status, answer] = board.call("POST", "/api/filings/release", { id: moved.id });
   assert.equal(status, 409);
-  assert.match((answer as { error: string }).error, /belongs to another board's repository and is not filed here, so dismiss it once that board has it$/);
+  assert.match((answer as ErrorBody).error, /belongs to another board's repository and is not filed here, so dismiss it once that board has it$/);
   assert.deepEqual(board.marks(), NO_MARKS);
   assert.equal(board.call("POST", "/api/filings/dismiss", { id: moved.id, reason: "that board has it" })[0], 200, "a dismissal is allowed");
 });
@@ -131,7 +134,7 @@ test("HEY-160: dismiss marks every filing of the group with the reason and the t
   const [status, answer] = board.call("POST", "/api/filings/dismiss", { id: group.members[2].id, reason: "  pnpm 12 is fixed on the host  " });
   assert.equal(status, 200);
   assert.match((answer as FilingActionView).sentence, /^dismissed ".*" and 3 more like it: it is never filed, and is listed under dismissed$/);
-  assert.deepEqual(Object.keys(board.marks().dismissed).sort(), group.members.map(({ id }) => id).sort());
+  assert.deepEqual(Object.keys(board.marks().dismissed).toSorted(compareCodeUnits), group.members.map(({ id }) => id).toSorted(compareCodeUnits));
   assert.deepEqual(Object.values(board.marks().dismissed), Array.from({ length: 4 }, () => ({ at: NOW, reason: "pnpm 12 is fixed on the host" })));
   const dismissed = board.list("dismissed").groups;
   assert.deepEqual(dismissed.map(({ members, state, reason }) => ({ members: members.length, state, reason })), [{ members: 4, state: "dismissed", reason: "pnpm 12 is fixed on the host" }]);
@@ -139,12 +142,12 @@ test("HEY-160: dismiss marks every filing of the group with the reason and the t
 });
 
 testEach("a reason that is not one line of 1 to 500 characters is a 400", [
-  { name: "none", reason: undefined }, { name: "empty", reason: "" }, { name: "blank", reason: "   " }, { name: "two lines", reason: "a\nb" }, { name: "501 characters", reason: "x".repeat(501) },
+  { name: "none", reason: undefined }, { name: "empty", reason: "" }, { name: "blank", reason: " ".repeat(3) }, { name: "two lines", reason: "a\nb" }, { name: "501 characters", reason: "x".repeat(501) },
 ], ({ reason }) => {
   const board = boardOf();
-  const [status, answer] = board.call("POST", "/api/filings/dismiss", { id: oneOf("HEY-77", "escalation").id, reason });
+  const [status, answer] = board.call("POST", "/api/filings/dismiss", { id: escalationOfHey77().id, reason });
   assert.equal(status, 400);
-  assert.equal((answer as { error: string }).error, "reason must be one line of 1 to 500 characters");
+  assert.equal((answer as ErrorBody).error, "reason must be one line of 1 to 500 characters");
   assert.deepEqual(board.marks(), NO_MARKS);
 });
 
@@ -180,7 +183,7 @@ testEach("a merge the board cannot take is refused and marks nothing", [
   const [first, second, third] = REAL_HELD.filter(({ why }) => why === "cap").map(({ id }) => id);
   const [got, answer] = board.call("POST", "/api/filings/merge", body(first, second, third));
   assert.equal(got, status);
-  assert.match((answer as { error: string }).error, error);
+  assert.match((answer as ErrorBody).error, error);
   assert.deepEqual(board.marks(), NO_MARKS);
 });
 
@@ -192,10 +195,10 @@ test("HEY-160: merge refuses a filing sent to another board", () => {
 });
 
 test("HEY-160: a mark whose filing the pass no longer holds is still listed, by its id", () => {
-  const stateDir = tmpDir("filings-route-gone-");
-  saveHeld(stateDir, []);
-  saveMarks(stateDir, withDismissed(NO_MARKS, ["found:HEY-5:aa"], { at: NOW, reason: "gone" }));
-  const [, view] = filingsRoute({ stateDir, now: () => NOW }, { method: "GET", path: "/api/filings", query: new URLSearchParams("state=dismissed") }) as [number, FilingsView];
+  const stateDirectory = tmpDir("filings-route-gone-");
+  saveHeld(stateDirectory, []);
+  saveMarks(stateDirectory, withDismissed(NO_MARKS, ["found:HEY-5:aa"], { at: NOW, reason: "gone" }));
+  const [, view] = filingsRoute({ stateDir: stateDirectory, now: () => NOW }, { method: "GET", path: "/api/filings", query: new URLSearchParams("state=dismissed") }) as [number, FilingsView];
   assert.deepEqual(view.groups.map(({ id, title, members }) => ({ id, title, runs: members.map(({ runKey }) => runKey) })), [{ id: "found:HEY-5:aa", title: "found:HEY-5:aa", runs: ["HEY-5"] }]);
 });
 
@@ -230,7 +233,7 @@ testEach("several ids with one that is refused mark nothing", [
   const board = boardOf();
   const answers = ["release", "dismiss"].map((route) => board.call("POST", `/api/filings/${route}`, { ids: [CAP_IDS[0], bad], reason: "a reason" }));
   assert.deepEqual(answers.map(([got]) => got), [status, status]);
-  for (const [, answer] of answers) assert.match((answer as { error: string }).error, error);
+  for (const [, answer] of answers) assert.match((answer as ErrorBody).error, error);
   assert.deepEqual(board.marks(), NO_MARKS);
 });
 

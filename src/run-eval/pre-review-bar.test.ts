@@ -9,11 +9,11 @@ import assert from "node:assert/strict";
 import { type TicketResult } from "../readings/run-eval.ts";
 import { type OutcomeRecord } from "../ticket-mode/outcomes/outcome-record.ts";
 import { barText, feedbackRoundTokens, preReviewBar } from "./pre-review-bar.ts";
-import { type StoredRun } from "./store.ts";
+import type { LocalReviews } from "./local-review.types.ts";
+import type { Verdict } from "./pre-review-bar.types.ts";
+import type { StoredRun } from "./store.types.ts";
 
-type Verdict = TicketResult["scores"]["verdict"];
-
-const row = (ticket: string, verdict: Verdict, localReviews?: { count: number; tokens: number | null }): TicketResult => ({
+const row = (ticket: string, verdict: Verdict, localReviews?: LocalReviews): TicketResult => ({
   entry: { repo: "a11ign/agent-org", ticket, baseSha: "0".repeat(40), mergedPr: 1 }, dir: `/eval/${ticket}`, notes: [],
   scores: { tests: false, verdict, similarity: 0.1, outside: [], tokens: 5_000_000, wallMs: 60_000, ...(localReviews === undefined ? {} : { localReviews }) },
 });
@@ -101,8 +101,9 @@ const record = (run: string, rounds: ReturnType<typeof round>[]): OutcomeRecord 
   ({ v: 1, run, ticket: "A11-1", model: "opus", effort: "medium", repos: [], labels: [], prs: [], at: 0, rounds, final: "ready-pr", needsYou: 0, wallMs: 0, tokens: {} }) as unknown as OutcomeRecord;
 
 test("a feedback round costs the median of every run's rounds after its first whose tokens were read; a log with none refuses", () => {
-  assert.deepEqual(feedbackRoundTokens([record("a", [round(90_000_000), round(3), round(1)]), record("b", [round(50), round(null), round(2)])]), { tokens: 2, rounds: 3 },
-    "first rounds and unread rounds are left out");
-  assert.deepEqual(feedbackRoundTokens([record("a", [round(9), round(2), round(5)])]), { tokens: 4, rounds: 2 }, "an even count takes the mean of the middle two, rounded");
+  const firstAndUnread = [record("a", [round(90_000_000), round(3), round(1)]), record("b", [round(50), round(null), round(2)])];
+  assert.deepEqual(feedbackRoundTokens(firstAndUnread), { tokens: 2, rounds: 3 }, "first rounds and unread rounds are left out");
+  const evenCount = [record("a", [round(9), round(2), round(5)])];
+  assert.deepEqual(feedbackRoundTokens(evenCount), { tokens: 4, rounds: 2 }, "an even count takes the mean of the middle two, rounded");
   assert.throws(() => feedbackRoundTokens([record("a", [round(9)])]), /holds no round after a run's first/);
 });

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { HERDR_CALL_MS, type HerdrAsync } from "../pool/pool-herdr.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { COMPILE_CACHE_ENV, runTmpDir, sessionTmpEnv, TMPDIR_ENV } from "../../test-host/session-tmp.ts";
+import { COMPILE_CACHE_ENV, runTemporaryDirectory, sessionTemporaryEnvironment, TMPDIR_ENV } from "../../test-host/session-tmp.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
 
 export { TMPDIR_ENV };
@@ -21,7 +21,7 @@ export function runEnvOf({ hostFile, runTmpBase }: Readonly<{ hostFile: string |
   return {
     ...(entry.batch === undefined ? { [TICKET_ENV.key]: runId, [TICKET_ENV.branch]: entry.ticket.branch } : {}),
     ...(hostFile ? { [TICKET_ENV.host]: hostFile } : {}),
-    ...(runTmpBase === undefined ? {} : sessionTmpEnv(runTmpDir(runTmpBase, runId))),
+    ...(runTmpBase === undefined ? {} : sessionTemporaryEnvironment(runTemporaryDirectory(runTmpBase, runId))),
   };
 }
 

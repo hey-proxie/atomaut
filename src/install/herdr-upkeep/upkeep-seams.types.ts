@@ -6,7 +6,7 @@ import type { HerdrNewest, HerdrRun, PluginActionRun } from "../herdr/herdr-prog
 import type { HerdrStatus, HerdrStatusFile } from "../herdr/herdr-status.types.ts";
 import type { HerdrIntegration } from "../herdr-upkeep.ts";
 import type { ServiceState } from "../service.ts";
-import type { PluginFiles } from "../terminal-holder/terminal-release.ts";
+import type { PluginFiles } from "../terminal-holder/index.types.ts";
 
 /** The seams one run of herdr's upkeep is given: herdr, the plugins, the terminal service and the clock. */
 export type HerdrUpkeepDependencies = Readonly<{

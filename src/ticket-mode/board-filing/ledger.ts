@@ -18,6 +18,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { Dropped, Descent, FilingLedger, Filing } from "./ledger.types.ts";
 
 /** The ledger's file name, the board's to write: a run that writes it is refused by the ticket hook. */
 export const FILING_LEDGER_FILE = "board-filing.json";
@@ -26,28 +27,6 @@ export const FILING_LEDGER_FILE = "board-filing.json";
 export const WINDOW_DAYS = 7;
 /** {@link WINDOW_DAYS} in ms. */
 export const WINDOW_MS = WINDOW_DAYS * 24 * 60 * 60 * 1000;
-
-/** The ticket filed or linked for an id, and when. */
-export type Filed = Readonly<{ key: string; filedAt: number }>;
-
-/** A finding the board dropped: when, why, its title and the run that found it. */
-export type Dropped = Readonly<{ at: number; reason: string; title: string; runKey: string }>;
-
-/** A filed finding's ticket (HEY-324): its line of descent (nearest first), its title, when it was filed, whether the board leaves it in the backlog, whether it keeps today's way (`exempt`), and whether it has `left` its chain's line. */
-export type Descent = Readonly<{ line: readonly string[]; title: string; at: number; parked: boolean; exempt?: true; left?: true }>;
-
-/** The ledger: see the file's comment. */
-export type FilingLedger = Readonly<{
-  seen: Readonly<Record<string, number>>;
-  filed: Readonly<Record<string, Filed>>;
-  quiet: Readonly<Record<string, number>>;
-  perDay: Readonly<Record<string, number>>;
-  unconfirmed?: Readonly<Record<string, string>>;
-  compared?: Readonly<Record<string, number>>;
-  dropped?: Readonly<Record<string, Dropped>>;
-  descent?: Readonly<Record<string, Descent>>;
-  descentCheckedAt?: number;
-}>;
 
 /** A ledger that holds nothing. */
 export const EMPTY_LEDGER: FilingLedger = { seen: {}, filed: {}, quiet: {}, perDay: {} };
@@ -59,7 +38,7 @@ export const FOUND_PREFIX = "found:";
 export const WRITER_REQUEST_PREFIX = "writer-request:";
 
 /** Whether the filing `id` is kept whenever it was made, because the file that names it stays: a worker's finding or a run's writer request. */
-const keptAlways = (id: string): boolean => id.startsWith(FOUND_PREFIX) || id.startsWith(WRITER_REQUEST_PREFIX);
+const isKeptAlways = (id: string): boolean => id.startsWith(FOUND_PREFIX) || id.startsWith(WRITER_REQUEST_PREFIX);
 
 /**
  * The id of the detector item `kind` about `target`. PURE.
@@ -75,10 +54,10 @@ export const detectorId = (kind: string, target: string): string => `${kind}:${t
 export const utcDay = (at: number): string => new Date(at).toISOString().slice(0, 10);
 
 /**
- * The path of the ledger in `stateDir`.
- * @param stateDir the board's state directory
+ * The path of the ledger in `stateDirectory`.
+ * @param stateDirectory the board's state directory
  */
-export const ledgerPath = (stateDir: string): string => join(stateDir, FILING_LEDGER_FILE);
+export const ledgerPath = (stateDirectory: string): string => join(stateDirectory, FILING_LEDGER_FILE);
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isNumberMap = (value: unknown): boolean => isPlainObject(value) && Object.values(value).every((each) => typeof each === "number" && Number.isFinite(each));
@@ -101,11 +80,11 @@ const isLedger = (value: unknown): value is FilingLedger => isPlainObject(value)
   && (value.descentCheckedAt === undefined || typeof value.descentCheckedAt === "number");
 
 /**
- * The ledger in `stateDir`, or an empty one when there is no file. A file that cannot be read THROWS: read as empty, it would file again what it had filed.
- * @param stateDir the board's state directory
+ * The ledger in `stateDirectory`, or an empty one when there is no file. A file that cannot be read THROWS: read as empty, it would file again what it had filed.
+ * @param stateDirectory the board's state directory
  */
-export function loadLedger(stateDir: string): FilingLedger {
-  const path = ledgerPath(stateDir);
+export function loadLedger(stateDirectory: string): FilingLedger {
+  const path = ledgerPath(stateDirectory);
   if (!existsSync(path)) return EMPTY_LEDGER;
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isLedger(parsed)) throw new Error(`${path} is not the board's filing ledger`);
@@ -113,19 +92,19 @@ export function loadLedger(stateDir: string): FilingLedger {
 }
 
 /**
- * Write `ledger` in `stateDir`: to a temporary file beside the ledger, then renamed over it.
- * @param stateDir the board's state directory
+ * Write `ledger` in `stateDirectory`: to a temporary file beside the ledger, then renamed over it.
+ * @param stateDirectory the board's state directory
  * @param ledger the ledger as the pass holds it
  */
-export function saveLedger(stateDir: string, ledger: FilingLedger): void {
-  const path = ledgerPath(stateDir);
+export function saveLedger(stateDirectory: string, ledger: FilingLedger): void {
+  const path = ledgerPath(stateDirectory);
   const next = `${path}.next`;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(next, `${JSON.stringify(ledger, null, 2)}\n`);
   renameSync(next, path);
 }
 
-const within = (at: number, now: number): boolean => now - at < WINDOW_MS;
+const isWithin = (at: number, now: number): boolean => now - at < WINDOW_MS;
 
 /**
  * The ledger after a pass at `now` that saw the detector items `ids`: each keeps the time it was first seen, a new one gets `now`, and one no longer seen is dropped. A quiet mark that has passed, and a detector's filing out of
@@ -137,8 +116,8 @@ const within = (at: number, now: number): boolean => now - at < WINDOW_MS;
 export function observed(ledger: FilingLedger, ids: readonly string[], now: number): FilingLedger {
   const seen = Object.fromEntries(ids.map((id) => [id, ledger.seen[id] ?? now]));
   const quiet = Object.fromEntries(Object.entries(ledger.quiet).filter(([, until]) => until > now));
-  const filed = Object.fromEntries(Object.entries(ledger.filed).filter(([id, { filedAt }]) => keptAlways(id) || within(filedAt, now)));
-  const unconfirmed = Object.fromEntries(Object.entries(ledger.unconfirmed ?? {}).filter(([id]) => keptAlways(id) || id in seen));
+  const filed = Object.fromEntries(Object.entries(ledger.filed).filter(([id, { filedAt }]) => isKeptAlways(id) || isWithin(filedAt, now)));
+  const unconfirmed = Object.fromEntries(Object.entries(ledger.unconfirmed ?? {}).filter(([id]) => isKeptAlways(id) || Object.hasOwn(seen, id)));
   return { ...ledger, seen, quiet, filed, ...(ledger.unconfirmed === undefined ? {} : { unconfirmed }) };
 }
 
@@ -157,7 +136,7 @@ export const firstSeen = (ledger: FilingLedger, id: string): number | undefined 
  */
 export function isFiled(ledger: FilingLedger, id: string, now: number): boolean {
   const entry = ledger.filed[id];
-  return entry !== undefined && (keptAlways(id) || within(entry.filedAt, now));
+  return entry !== undefined && (isKeptAlways(id) || isWithin(entry.filedAt, now));
 }
 
 /**
@@ -224,9 +203,6 @@ export function comparedOnly(ledger: FilingLedger, held: ReadonlySet<string>): F
  */
 export const filedToday = (ledger: FilingLedger, now: number): number => ledger.perDay[utcDay(now)] ?? 0;
 
-/** What a filing records: the ticket's `key`, the time `now`, and whether it `counted` against the day's cap (a ticket filed does, one only linked does not). */
-export type Filing = Readonly<{ key: string; now: number; counted: boolean }>;
-
 /**
  * `ledger` with the ticket of `filing` filed for `id`. The daily counts of days outside the window are dropped. PURE.
  * @param ledger the ledger as the pass holds it
@@ -236,7 +212,7 @@ export type Filing = Readonly<{ key: string; now: number; counted: boolean }>;
 export function withFiled(ledger: FilingLedger, id: string, filing: Filing): FilingLedger {
   const { key, now, counted } = filing;
   const today = utcDay(now);
-  const kept = Object.entries(ledger.perDay).filter(([day]) => day !== today && within(Date.parse(day), now));
+  const kept = Object.entries(ledger.perDay).filter(([day]) => day !== today && isWithin(Date.parse(day), now));
   const perDay = Object.fromEntries([...kept, [today, filedToday(ledger, now) + (counted ? 1 : 0)]]);
   return { ...ledger, filed: { ...ledger.filed, [id]: { key, filedAt: now } }, perDay };
 }

@@ -12,7 +12,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { codexTokensOf } from "./codex-reviewer.ts";
 import { hostFilePath } from "../ticket-mode/settings/settings.ts";
 import { countingReview, LOCAL_REVIEW_TOKENS_FILE, localReviewsOf, reviewerProgram } from "./local-review.ts";
-import { offlineEnv } from "./sandbox.ts";
+import { offlineEnvironment } from "./sandbox.ts";
 
 const ASK = { cwd: "/tree", prompt: "review", model: "m", effort: "e" };
 
@@ -54,16 +54,16 @@ test("codex's tokens are every completed turn's input (cached included) and outp
 
 test("the stand-in's program starts in the worker's offline environment, whose host file does not exist, and refuses a call that names no ticket folder", () => {
   const record = tmpDir("eval-local-review-");
-  const env = offlineEnv({ ...process.env }, { standIns: join(record, "bin"), ghConfig: join(record, "gh"), noHost: join(record, "no-host.json") });
-  const [program, ...args] = reviewerProgram(hostFilePath(process.env));
+  const environment = offlineEnvironment({ ...process.env }, { standIns: join(record, "bin"), ghConfig: join(record, "gh"), noHost: join(record, "no-host.json") });
+  const [program, ...commandArguments] = reviewerProgram(hostFilePath(process.env));
   assert.equal(program, "/usr/bin/env");
-  const run = (words: readonly string[]) => spawnSync("/usr/bin/env", words, { cwd: record, env, encoding: "utf8" });
-  const ran = run(args);
+  const run = (words: readonly string[]) => spawnSync("/usr/bin/env", words, { cwd: record, env: environment, encoding: "utf8" });
+  const ran = run(commandArguments);
   assert.equal(ran.stderr, "eval-review-local: the eval's stand-in names --ticket-dir and --record; run it as eval-review-local [--base <branch>]\n",
     "it loaded agent-org's modules, which read the host file as they load, and reached its own refusal");
   assert.equal(ran.status, 2);
-  assert.equal(run([...args, "--ticket-dir", record, "--record", record, "--repo", "x"]).status, 2, "an unknown flag is refused");
-  const redirected = run([...args, "--ticket-dir", record, "--record", record, "--record", join(record, "elsewhere")]);
+  assert.equal(run([...commandArguments, "--ticket-dir", record, "--record", record, "--repo", "x"]).status, 2, "an unknown flag is refused");
+  const redirected = run([...commandArguments, "--ticket-dir", record, "--record", record, "--record", join(record, "elsewhere")]);
   assert.deepEqual([redirected.status, redirected.stderr], [2, "eval-review-local: --record is the eval's to give; run it as eval-review-local [--base <branch>]\n"],
     "a worker that names the record again would have its review read as free");
 });

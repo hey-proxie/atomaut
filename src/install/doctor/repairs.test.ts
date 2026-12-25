@@ -8,11 +8,11 @@ import { diagnose } from "./diagnose.ts";
 import type { DoctorDeps as DoctorDependencies } from "./doctor-dependencies.types.ts";
 import { repairAll } from "./doctor-repair.ts";
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
-import type { StatusFile } from "../update/update-safety.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { ServiceName, ServiceState } from "../service.ts";
+import type { StatusFile } from "../update/update-safety.types.ts";
+import assert from "node:assert/strict";
 
 const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
 

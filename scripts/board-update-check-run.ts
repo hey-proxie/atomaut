@@ -4,7 +4,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { toolDir } from "../src/install/tool-copy/tool-versions.ts";
+import { toolDirectory } from "../src/install/tool-copy/tool-versions.ts";
 import { HOST_FILE_ENV } from "../src/ticket-mode/settings/settings.ts";
 
 /**
@@ -14,7 +14,7 @@ import { HOST_FILE_ENV } from "../src/ticket-mode/settings/settings.ts";
 export function layoutOf(dir: string) {
   const org = join(dir, "org");
   return {
-    dir, org, tool: toolDir({ ATOMAUT_HOME: org }, join(dir, "home")), remote: join(dir, "remote"), state: join(dir, "state"), stub: join(dir, "stub"), hostPath: join(dir, "host.json"),
+    dir, org, tool: toolDirectory({ ATOMAUT_HOME: org }, join(dir, "home")), remote: join(dir, "remote"), state: join(dir, "state"), stub: join(dir, "stub"), hostPath: join(dir, "host.json"),
     queuePath: join(dir, "state", "tickets", "queue.json"), panePid: join(dir, "pane.pid"), pids: join(dir, "services.json"), ports: join(dir, "ports.json"), log: join(dir, "update.log"),
   };
 }

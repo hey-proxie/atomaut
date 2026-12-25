@@ -24,23 +24,30 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installSkill, REVIEWER_EFFORT, REVIEWER_MODEL, verdictOf } from "../review/review-eval.ts";
 import { filesOutside, readDiff, similarity } from "../run-eval/diff-score.ts";
-import { offlineEnv as offlineEnvironment, PULL_BODY_FILE, writeStandIns, type Git, cloneAt } from "../run-eval/sandbox.ts";
+import { offlineEnvironment, PULL_BODY_FILE, writeStandIns, cloneAt } from "../run-eval/sandbox.ts";
+import type { Git } from "../run-eval/sandbox.types.ts";
 import { compareTable } from "../run-eval/compare.ts";
 import { localReviewsOf } from "../run-eval/local-review.ts";
 import { barText, feedbackRoundTokens } from "../run-eval/pre-review-bar.ts";
-import { DEFAULT_TEST, type EvalEntry } from "../run-eval/set.ts";
+import { DEFAULT_TEST } from "../run-eval/set.ts";
+import type { EvalEntry } from "../run-eval/set.types.ts";
 import { loadRun, setNameOf, storeRun } from "../run-eval/store.ts";
-import { evalBrief, evalSettings, resultOf, tokensOfResult, workerArgs as workerArguments, type Place } from "../run-eval/worker.ts";
+import { evalBrief, evalSettings, resultOf, tokensOfResult, workerArguments } from "../run-eval/worker.ts";
+import type { Place } from "../run-eval/worker.types.ts";
 import { latestOutcomes, readOutcomes } from "../ticket-mode/outcomes/outcome-record.ts";
 import { BRIEF_FILE } from "../ticket-mode/worker-files/worker-files.ts";
-import { firstLine, refuse, twoRuns, type TwoRuns } from "../run-eval/command-line.ts";
-import { report, type Scores, type TicketResult } from "../run-eval/score-table.ts";
+import { firstLine, refuse, twoRuns } from "../run-eval/command-line.ts";
+import { report } from "../run-eval/score-table.ts";
+import type { Scores, TicketResult } from "../run-eval/score-table.types.ts";
 import { askedRun } from "../run-eval/asked-run.ts";
 import type { BarJudgement, BarPlace, BarSetup, CheckIn, CompareSetup, ComparePlace, Defaults, ErroredRun, EvalPlace, MainSetup, OutputWriter, PlaceFailure, PromptFields, ReviewIn, ReviewOutcome, RunEvalDependencies, RunOptions, SetResult, SetWork, Step, Worked, WorkerRun } from "./run-eval.types.ts";
+import type { TwoRuns } from "../run-eval/command-line.types.ts";
 
-export { parseArgs, USAGE } from "../run-eval/command-line.ts";
-export { SETS_DIR, setFile, type StoreOptions } from "../run-eval/asked-run.ts";
-export { report, stoppedLine, type Scores, type TicketResult } from "../run-eval/score-table.ts";
+export { parseArguments as parseArgs, USAGE } from "../run-eval/command-line.ts";
+export { SETS_DIR, setFile } from "../run-eval/asked-run.ts";
+export type { StoreOptions } from "../run-eval/asked-run.types.ts";
+export { report, stoppedLine } from "../run-eval/score-table.ts";
+export type { Scores, TicketResult } from "../run-eval/score-table.types.ts";
 
 /**
  * The repository's name without its owner, which is the clone's name in the brief, as the host's `clones` name it. PURE.

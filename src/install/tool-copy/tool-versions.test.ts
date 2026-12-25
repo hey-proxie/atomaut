@@ -149,12 +149,12 @@ test("two updates never run at once: the lock refuses a live holder by name, and
   const ran: string[] = [];
   withUpdateLock(rig.tool, () => {
     ran.push("first");
-    assert.throws(() => withUpdateLock(rig.tool, () => ran.push("second"), () => true), /another atomaut update is running \(pid \d+\)/);
+    assert.throws(() => withUpdateLock(rig.tool, () => { ran.push("second"); }, () => true), /another atomaut update is running \(pid \d+\)/);
   });
   assert.deepEqual(ran, ["first"]);
   assert.equal(existsSync(lock), false, "released when the work ends");
   writeFileSync(lock, "999999\n");
-  withUpdateLock(rig.tool, () => ran.push("taken over"), () => false);
+  withUpdateLock(rig.tool, () => { ran.push("taken over"); }, () => false);
   assert.deepEqual(ran, ["first", "taken over"]);
   assert.throws(() => withUpdateLock(rig.tool, () => { throw new Error("work failed"); }), /work failed/);
   assert.equal(existsSync(lock), false, "released when the work throws");

@@ -13,7 +13,7 @@ import { closedOrGone } from "./pool-start/pool-drain.ts";
 import { answerStartDialog } from "./pool-start/pool-start.ts";
 import { readPane } from "./pool-resume/pool-decline.ts";
 import { readScreen } from "./pool-resume/pool-resume.ts";
-import { runTmpName } from "../test-host/session-tmp.ts";
+import { runTemporaryName } from "../test-host/session-tmp.ts";
 import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { SWEEP_GRACE_MS } from "./run-environment/run-isolation.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
@@ -36,7 +36,7 @@ function asyncOnly(made: ReturnType<typeof poolFixture>, over: Parameters<Return
 test("A11-282: a pass over a running, then idle run, and the sweep of the run directories ask herdr only through the asynchronous seam", async () => {
   const base = tmpDir("herdr-async-base-");
   const made = poolFixture({ keys: [KEY], max: 1, privateTmpBase: base, now: () => Date.now() });
-  const stray = join(base, runTmpName("reviewer-gone"));
+  const stray = join(base, runTemporaryName("reviewer-gone"));
   mkdirSync(stray);
   utimesSync(stray, new Date(Date.now() - SWEEP_GRACE_MS - 1000), new Date(Date.now() - SWEEP_GRACE_MS - 1000));
   const pool = asyncOnly(made);

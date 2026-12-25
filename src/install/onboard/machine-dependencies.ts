@@ -3,7 +3,8 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { createInterface, type Interface } from "node:readline/promises";
+import { createInterface } from "node:readline/promises";
+import type { Interface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { realExec } from "../../plugins/active.ts";
 import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
@@ -23,10 +24,11 @@ import { runProgram } from "../programs/plugin-install.ts";
 import { readOrNull } from "../paths.ts";
 import type { Env as Environment } from "../paths.types.ts";
 import { keepListener } from "../listener-upkeep.ts";
-import { type ServiceDeps as ServiceDependencies, startService } from "../service.ts";
+import type { ServiceDeps as ServiceDependencies } from "../service.ts";
+import { startService } from "../service.ts";
 import { realShellDependencies } from "../shell-command/shell-command.ts";
 import { herdrConfigDirectory } from "../terminal.ts";
-import { toolDir as toolDirectory } from "../tool-copy/tool-versions.ts";
+import { toolDirectory } from "../tool-copy/tool-versions.ts";
 import { writeAtomic } from "../write-atomic.ts";
 import type { OnboardDependencies } from "./run-inputs.types.ts";
 import { startEach } from "./service-starts.ts";

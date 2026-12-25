@@ -10,27 +10,11 @@
  * refused, was not given the finding, and it is tried again as a tracker refusal is.
  */
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { BoardSignal } from "../board-signals/store.ts";
-import { type CoveredElsewhere, fileOnOwningBoard, movedRepoOfRepository, ownerWanted, type OwningBoardDeps, owningConnection } from "../repo-holds/owning-board.ts";
+import { fileOnOwningBoard, movedRepoOfRepository as movedRepositoryOfRepository, ownerWanted, owningConnection } from "../repo-holds/owning-board.ts";
 import { type Elsewhere, hasMoved } from "../repo-holds/repository-owner.ts";
-import type { Severity } from "./drain-order.ts";
-import type { HeldMeta } from "./held.ts";
-import { type FilingLedger, unconfirmedAs, withFiled } from "./ledger.ts";
-
-/**
- * A filing about a moved repository: its id in the ledger, the run whose worker found it (null for the board's own detector item, HEY-217), its title, and the text it is filed with. `item` is set for a detector item, with its kind and target for the words it is held in; `unconfirmed` is what was said of an earlier send of it that got no answer. `since` is when it began to wait, and `severity` what its worker marked it.
- */
-export type MovedFiling = Readonly<{ id: string; runKey: string | null; title: string; filing: Readonly<{ title: string; description: string; who: string }>; item?: Readonly<{ kind: string; target: string; repository: string | null }>; unconfirmed?: string; since: number; severity?: Severity }>;
-
-/** What the filing acts on: the owning board, and the pass's log, held signals, refusals, ledger and time. */
-export type MovedPass = Readonly<{
-  owning: OwningBoardDeps;
-  say: (line: string) => void;
-  hold: (id: string, held: Pick<BoardSignal, "key" | "since" | "reason" | "act">, meta: HeldMeta) => void;
-  notFiled: (id: string, why: string) => void;
-  record: (change: (ledger: FilingLedger) => FilingLedger) => void;
-  at: number;
-}>;
+import type { HeldMeta } from "./held.types.ts";
+import { unconfirmedAs, withFiled } from "./ledger.ts";
+import type { MovedFiling, MovedPass, CoveredFiling } from "./moved.types.ts";
 
 /**
  * Settle the detector item `item` that is about a moved repository: held when an earlier send of it got no answer, else sent to the owning board or held. Nothing is done for an item whose repository did not move.
@@ -40,9 +24,9 @@ export type MovedPass = Readonly<{
  * @param item the item as a filing
  * @returns whether the item was sent or held, so that nothing is filed for it on this board
  */
-export async function fileMovedItem(pass: MovedPass, queue: Pick<Queue, "repoHolds" | "repoMoves">, item: MovedFiling): Promise<boolean> {
+export async function didFileMovedItem(pass: MovedPass, queue: Pick<Queue, "repoHolds" | "repoMoves">, item: MovedFiling): Promise<boolean> {
   const repository = item.item?.repository;
-  const moved = repository === undefined || repository === null ? undefined : movedRepoOfRepository(queue, repository);
+  const moved = repository === undefined || repository === null ? undefined : movedRepositoryOfRepository(queue, repository);
   if (item.unconfirmed !== undefined) holdUnconfirmed(pass, item, item.unconfirmed);
   else if (moved !== undefined) await fileMovedFinding(pass, moved, item);
   return item.unconfirmed !== undefined || moved !== undefined;
@@ -86,7 +70,7 @@ async function sendToOwner(pass: MovedPass, moved: Elsewhere, finding: MovedFili
  * @param pass what the board's pass lends
  * @param covered the finding's id in the ledger, the repository, and the covering ticket's key and the board it is on
  */
-function recordCovered(pass: MovedPass, covered: Readonly<{ id: string; moved: Elsewhere; covering: CoveredElsewhere }>): void {
+function recordCovered(pass: MovedPass, covered: CoveredFiling): void {
   const { id, moved, covering } = covered;
   pass.record((ledger) => withFiled(ledger, id, { key: covering.key, now: pass.at, counted: false }));
   pass.say(`board filing: ${id} is covered by ${covering.key} on ${covering.board}, so nothing was filed: ${ownedWords(moved, covering.board)}`);

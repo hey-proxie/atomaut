@@ -1,19 +1,21 @@
 // @ts-check
 import { execFile } from "node:child_process";
 import { availableParallelism, homedir, loadavg } from "node:os";
-import { type CompileCacheRead, readCompileCache } from "../../compile-cache/status.ts";
-import { defaultServiceDependencies, type RunResult, SERVICE_NAMES, type ServiceName, type ServiceState, serviceStateAsync } from "../../install/service.ts";
-import { readUpdateStatus, type StatusFile, updateStatusPath } from "../../install/update/update-safety.ts";
+import type { CompileCacheRead } from "../../compile-cache/status.ts";
+import { readCompileCache } from "../../compile-cache/status.ts";
+import { defaultServiceDependencies, SERVICE_NAMES, serviceStateAsync } from "../../install/service.ts";
+import type { RunResult, ServiceName, ServiceState } from "../../install/service.ts";
+import { readUpdateStatus, updateStatusPath } from "../../install/update/update-safety.ts";
 import type { BoardShare } from "../board-load/share.ts";
 import type { Psi } from "../host-pressure/psi.ts";
 import type { HostSample, Resource, Sample } from "../host-pressure/sample.ts";
 import { heavyServices, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
 import { reserveOf } from "../jobserver/budget.ts";
-import type { Reserve } from "../jobserver/index.types.ts";
+import type { Reserve, Ledger } from "../jobserver/index.types.ts";
 import { freeTokens } from "../jobserver/ledger.ts";
-import type { Ledger } from "../jobserver/index.types.ts";
 import type { Pressure, PressureState, SetAside } from "../host-pressure/state.ts";
 import { runLabel } from "../host-memory/words.ts";
+import type { StatusFile } from "../../install/update/update-safety.types.ts";
 
 /** One service: its state, or `unknown` with why. */
 export type ServiceRow = Readonly<{ name: ServiceName; state: ServiceState | "unknown"; why?: string }>;

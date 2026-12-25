@@ -2,10 +2,10 @@
 // no-token: none -- the releases are stood in for in memory; nothing reaches the network or starts a program
 /** Faults of the updater that no test without a program caught: each case here stands for one that could stop a server or take a release that is not whole. */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { didUpdate } from "../update.ts";
+import { didUpdate as update } from "../update.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { buildVersion, currentVersionName, pruneVersions, swapCurrent } from "../tool-copy/tool-install.ts";
 import { ensureUiBuild } from "./ui-asset.ts";
@@ -13,6 +13,8 @@ import { publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server
 import { memoryWorld } from "./release-world-memory.ts";
 import { readDrain } from "./update-drain.ts";
 import { installed } from "./installed-rig-fixture.ts";
+import type { RunDirectory } from "./index.types.ts";
+import assert from "node:assert/strict";
 
 const NEWEST = { version: undefined, channel: "release" } as const;
 const OFFLINE = { releases: () => null, exec: () => { throw new Error("no network"); } };
@@ -21,7 +23,7 @@ test("while a release's dependencies install, versions/<tag> is not there yet, s
   const rig = installed();
   const folder = join(rig.tool, "versions", "v0.10.0");
   const seen: boolean[] = [];
-  didUpdate(NEWEST, rig.deps({ build: (name, ref) => buildVersion({ tool: rig.tool, name, ref, ui: OFFLINE, unpacker: rig.world.exec, exec: (_file, _args, run) => { seen.push(existsSync(folder)); mkdirSync(join((run as { cwd: string }).cwd, "node_modules")); } }) }));
+  didUpdate(NEWEST, rig.deps({ build: (name, ref) => buildVersion({ tool: rig.tool, name, ref, ui: OFFLINE, unpacker: rig.world.exec, exec: (_file, _arguments, run) => { seen.push(existsSync(folder)); mkdirSync(join((run as RunDirectory).cwd, "node_modules")); } }) }));
   assert.deepEqual(seen, [false]);
   assert.equal(existsSync(join(folder, "src", "bin.ts")), true);
 });
@@ -53,9 +55,10 @@ test("a dependency install that ends well and leaves no node_modules is a failed
   assert.equal(existsSync(join(rig.tool, "versions", "v0.10.0")), false);
 });
 
+const fetch = () => { throw new Error("Could not resolve host: github.com"); };
+
 test("a fetch that failed is not \"nothing newer\": the update fails, says nothing of being current, and writes no status", () => {
   const rig = installed();
-  const fetch = () => { throw new Error("Could not resolve host: github.com"); };
   assert.throws(() => didUpdate(NEWEST, rig.deps({ fetch })), /Could not resolve host/);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
   assert.deepEqual([rig.statuses, rig.said.filter((line) => /nothing newer/.test(line))], [[], []]);
@@ -66,7 +69,7 @@ test("the walk to the newest released release stops at the installed one, and ne
   didUpdate({ version: "v0.2.0", channel: "release" }, rig.deps());
   rig.runFromVersion("v0.2.0");
   const git = rig.deps().git;
-  const declares = (args: string[]) => (args[0] === "show" && args[1]?.endsWith(":package.json") ? "{\"atomaut\":{\"shipsUiBuild\":true}}" : git(args));
+  const declares = (commandArguments: string[]) => (commandArguments[0] === "show" && commandArguments[1]?.endsWith(":package.json") ? "{\"atomaut\":{\"shipsUiBuild\":true}}" : git(commandArguments));
   assert.equal(didUpdate(NEWEST, rig.deps({ git: declares, released: (tag) => (tag === "v0.1.0" ? "attached" : "not-yet"), completeUi: () => ({ state: "present", folder: "" }) })), false);
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
 });
@@ -95,12 +98,12 @@ test("while current has no UI build, the newest older release that has one is no
 test("a UI tarball with no index.html is no build, whatever its checksum says", async () => {
   const root = tmpDir("update-no-index-");
   const server = await startMemoryReleaseServer(join(root, "releases"));
-  const [dist, folder] = [join(root, "dist"), join(root, "v0.2.0")];
-  mkdirSync(dist);
+  const [distribution, folder] = [join(root, "dist"), join(root, "v0.2.0")];
+  mkdirSync(distribution);
   mkdirSync(folder);
-  writeFileSync(join(dist, "app.js"), "1\n");
+  writeFileSync(join(distribution, "app.js"), "1\n");
   writeFileSync(join(folder, "package.json"), "{\"atomaut\":{\"shipsUiBuild\":true}}\n");
-  publishMemoryUiAsset(server.root, "v0.2.0", dist);
+  publishMemoryUiAsset(server.root, "v0.2.0", distribution);
   const step = ensureUiBuild({ folder, name: "v0.2.0", source: { releases: () => server.url, exec: memoryWorld().exec } });
   assert.match(step.state === "failed" ? step.reason : "", /UI build unpack failed: the tarball holds no index\.html/);
   assert.equal(existsSync(join(folder, "ui-build")), false);

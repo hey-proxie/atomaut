@@ -11,67 +11,68 @@ import { pruneVersions } from "../tool-copy/tool-install.ts";
 import { fixUiBuild } from "../doctor/rows/ui-build-row.ts";
 import { healBuildOf } from "../../ticket-mode/ui-server.ts";
 import { publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
-import type { UiSource } from "./ui-asset.ts";
+import { byText } from "../../lib/by-text.ts";
+import type { DeferredWork, MissingBuildBody, ReleaseSource, SourceMaker } from "./ui-build-fallback.types.ts";
 
-/** A built UI as `astro build` leaves it, published as `tag`'s release asset on a local server: the stand-in for GitHub. */
-async function released(tag: string): Promise<{ ui: UiSource; stop: () => void }> {
+/** A built UI as `astro build` leaves it, published as v0.2.0's release asset on a local server: the stand-in for GitHub. */
+async function released(): Promise<ReleaseSource> {
   const root = tmpDir("ui-fallback-releases-");
   const server = await startReleaseServer(join(root, "releases"));
-  const dist = join(root, "dist");
-  mkdirSync(dist);
-  writeFileSync(join(dist, "index.html"), `<title>${tag} fetched</title>\n`);
-  publishUiAsset(server.root, tag, dist);
+  const distribution = join(root, "dist");
+  mkdirSync(distribution);
+  writeFileSync(join(distribution, "index.html"), "<title>v0.2.0 fetched</title>\n");
+  publishUiAsset(server.root, "v0.2.0", distribution);
   return { ui: { releases: () => server.url, exec: execFileSync }, stop: server.stop };
 }
 
 /** A source that has no release at all: every download is refused. */
-const nothingReleased = async (): Promise<{ ui: UiSource; stop: () => void }> => {
+const nothingReleased = async (): Promise<ReleaseSource> => {
   const server = await startReleaseServer(join(tmpDir("ui-fallback-empty-"), "releases"));
   return { ui: { releases: () => server.url, exec: execFileSync }, stop: server.stop };
 };
 
 test("the prune keeps the newest older release that holds a UI build, which the board serves while current has none", () => {
-  const dir = tool(["v0.1.0", "v0.2.0", "v0.3.0"], ["v0.1.0", "v0.2.0"], "v0.3.0");
-  const removed = pruneVersions({ tool: dir, inUse: [], self: join(dir, "elsewhere") });
+  const directory = tool(["v0.1.0", "v0.2.0", "v0.3.0"], ["v0.1.0", "v0.2.0"], "v0.3.0");
+  const removed = pruneVersions({ tool: directory, inUse: [], self: join(directory, "elsewhere") });
   assert.deepEqual(removed, ["v0.1.0"]);
-  assert.deepEqual(readdirSync(join(dir, "versions")).toSorted(), ["v0.2.0", "v0.3.0"]);
+  assert.deepEqual(readdirSync(join(directory, "versions")).toSorted(byText), ["v0.2.0", "v0.3.0"]);
 });
 
 test("the fallback is the newest older release WITH a build: an older one that has none is no fallback", () => {
-  const dir = tool(["v0.1.0", "v0.2.0", "v0.3.0"], ["v0.1.0"], "v0.3.0");
-  assert.deepEqual(pruneVersions({ tool: dir, inUse: [], self: join(dir, "elsewhere") }), ["v0.2.0"]);
-  assert.deepEqual(readdirSync(join(dir, "versions")).toSorted(), ["v0.1.0", "v0.3.0"]);
+  const directory = tool(["v0.1.0", "v0.2.0", "v0.3.0"], ["v0.1.0"], "v0.3.0");
+  assert.deepEqual(pruneVersions({ tool: directory, inUse: [], self: join(directory, "elsewhere") }), ["v0.2.0"]);
+  assert.deepEqual(readdirSync(join(directory, "versions")).toSorted(byText), ["v0.1.0", "v0.3.0"]);
 });
 
 test("POSITIVE CONTROL: with current holding its own build, an older release is still kept as the fallback only if it is the newest older one with a build", () => {
-  const dir = tool(["v0.1.0", "v0.2.0", "v0.3.0"], ["v0.1.0", "v0.2.0", "v0.3.0"], "v0.3.0");
-  assert.deepEqual(pruneVersions({ tool: dir, inUse: [], self: join(dir, "elsewhere") }), ["v0.1.0"]);
+  const directory = tool(["v0.1.0", "v0.2.0", "v0.3.0"], ["v0.1.0", "v0.2.0", "v0.3.0"], "v0.3.0");
+  assert.deepEqual(pruneVersions({ tool: directory, inUse: [], self: join(directory, "elsewhere") }), ["v0.1.0"]);
 });
 
 test("doctor --fix: a release whose build is in place says so and fetches nothing; a folder that is not a release has nothing to fetch", () => {
-  const dir = tool(["v0.2.0"], ["v0.2.0"], "v0.2.0");
-  assert.deepEqual(fixUiBuild(join(dir, "versions", "v0.2.0")), { line: "ui build: the UI build of v0.2.0 is in place", failed: false });
+  const directory = tool(["v0.2.0"], ["v0.2.0"], "v0.2.0");
+  assert.deepEqual(fixUiBuild(join(directory, "versions", "v0.2.0")), { line: "ui build: the UI build of v0.2.0 is in place", failed: false });
   assert.deepEqual(fixUiBuild(tmpDir("not-a-release-")), { line: "ui build: not a release folder, so there is no build to fetch", failed: false });
 });
 
 test("the ui server's heal runs after the request, at most once a minute, and does nothing outside a release folder", () => {
-  const dir = tool(["v0.2.0"], [], "v0.2.0");
+  const directory = tool(["v0.2.0"], [], "v0.2.0");
   let clock = 0;
-  const scheduled: (() => void)[] = [];
-  const heal = healBuildOf(join(dir, "versions", "v0.2.0"), { now: () => clock, later: (work) => scheduled.push(work), log: () => undefined });
+  const scheduled: DeferredWork[] = [];
+  const heal = healBuildOf(join(directory, "versions", "v0.2.0"), { now: () => clock, later: (work) => { scheduled.push(work); }, log: () => undefined });
   heal();
   heal();
   assert.equal(scheduled.length, 1, "a second Updating answer within the minute schedules nothing");
   clock = 60_000;
   heal();
   assert.equal(scheduled.length, 2, "a minute later it tries again");
-  const none: (() => void)[] = [];
-  healBuildOf(tmpDir("not-a-release-"), { later: (work) => none.push(work) })();
+  const none: DeferredWork[] = [];
+  healBuildOf(tmpDir("not-a-release-"), { later: (work) => { none.push(work); } })();
   assert.equal(none.length, 0);
 });
 
 /** v0.2.0 installed as current with its declared UI build missing, and a release source made by `source`: the test runs `body` against them and stops the server whatever happens. */
-async function withMissingBuild(source: () => Promise<{ ui: UiSource; stop: () => void }>, body: (folder: string, ui: UiSource) => void): Promise<void> {
+async function withMissingBuild(source: SourceMaker, body: MissingBuildBody): Promise<void> {
   const folder = join(tool(["v0.2.0"], [], "v0.2.0"), "versions", "v0.2.0");
   const { ui, stop } = await source();
   try {
@@ -83,11 +84,12 @@ async function withMissingBuild(source: () => Promise<{ ui: UiSource; stop: () =
 
 /** A tool directory whose `versions/` holds `names`, each declaring a UI build, those in `built` holding one, with `current` naming `current`. */
 function tool(names: readonly string[], built: readonly string[], current: string): string {
-  const dir = tmpDir("ui-fallback-");
-  for (const name of names) addRelease(join(dir, "versions", name));
-  for (const name of names.filter((each) => built.includes(each))) addUiBuild(join(dir, "versions", name), name);
-  symlinkSync(join("versions", current), join(dir, "current"), "dir");
-  return dir;
+  const directory = tmpDir("ui-fallback-");
+  for (const name of names) addRelease(join(directory, "versions", name));
+  const withBuild = names.filter((each) => built.includes(each));
+  for (const name of withBuild) addUiBuild(join(directory, "versions", name), name);
+  symlinkSync(join("versions", current), join(directory, "current"), "dir");
+  return directory;
 }
 
 function addRelease(folder: string): void {
@@ -103,7 +105,7 @@ function addUiBuild(folder: string, title: string): void {
 
 const fetchedPage = (folder: string): string => readFileSync(join(folder, "ui-build", "index.html"), "utf8");
 
-test("doctor --fix FETCHES a release's missing UI build: the build is in place afterwards, and the line says the fetch, not a failure", () => withMissingBuild(() => released("v0.2.0"), (folder, ui) => {
+test("doctor --fix FETCHES a release's missing UI build: the build is in place afterwards, and the line says the fetch, not a failure", () => withMissingBuild(() => released(), (folder, ui) => {
   const fixed = fixUiBuild(folder, ui);
   assert.equal(fixed.failed, false, fixed.line);
   assert.match(fixed.line, /^ui build: /);
@@ -119,12 +121,12 @@ test("doctor --fix: a missing build that cannot be fetched FAILS, says why, and 
   assert.equal(existsSync(join(folder, "ui-build")), false);
 }));
 
-test("the ui server's heal, when it runs, FETCHES the missing build and logs what it did", () => withMissingBuild(() => released("v0.2.0"), (folder, ui) => {
-  const scheduled: (() => void)[] = [];
+test("the ui server's heal, when it runs, FETCHES the missing build and logs what it did", () => withMissingBuild(() => released(), (folder, ui) => {
+  const scheduled: DeferredWork[] = [];
   const lines: string[] = [];
-  healBuildOf(folder, { later: (work) => scheduled.push(work), log: (line) => lines.push(line), ui })();
+  healBuildOf(folder, { later: (work) => { scheduled.push(work); }, log: (line) => { lines.push(line); }, ui })();
   assert.equal(existsSync(join(folder, "ui-build")), false, "nothing is fetched inside the request");
-  scheduled.forEach((work) => work());
+  for (const work of scheduled) work();
   assert.equal(fetchedPage(folder), "<title>v0.2.0 fetched</title>\n");
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^ticket:ui: /);

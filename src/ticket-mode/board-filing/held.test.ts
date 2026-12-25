@@ -7,8 +7,10 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { groupHeld, heldPath, loadHeld, saveHeld, tokensOf, type HeldEntry } from "./held.ts";
+import { groupHeld, heldPath, loadHeld, saveHeld, tokensOf } from "./held.ts";
+import type { HeldEntry } from "./held.types.ts";
 import { REAL_HELD } from "./held-titles.test.support.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const entry = (id: string, title: string, extra: Partial<HeldEntry> = {}): HeldEntry => ({ id, title, runKey: `HEY-${id}`, why: "cap", escalation: null, since: null, ...extra });
 const PNPM = ["HEY-28", "HEY-110", "HEY-128", "HEY-130"];
@@ -18,12 +20,12 @@ test("HEY-160: the 51 real titles make one group of the four pnpm 12 findings, a
   assert.equal(REAL_HELD.length, 51);
   const many = groups.filter(({ members }) => members.length > 1);
   assert.equal(many.length, 1);
-  assert.deepEqual(many[0].members.map(({ runKey }) => runKey), [...PNPM].sort((a, b) => REAL_HELD.findIndex(({ runKey }) => runKey === a) - REAL_HELD.findIndex(({ runKey }) => runKey === b)));
+  assert.deepEqual(many[0].members.map(({ runKey }) => runKey), [...PNPM].toSorted((a, b) => REAL_HELD.findIndex(({ runKey }) => runKey === a) - REAL_HELD.findIndex(({ runKey }) => runKey === b)));
   assert.equal(groups.length, 48);
 });
 
 test("HEY-160: the group of the four stands for them by its oldest member, which is the first held when none has a time", () => {
-  const [group] = groupHeld(REAL_HELD).filter(({ members }) => members.length > 1);
+  const group = groupHeld(REAL_HELD).find(({ members }) => members.length > 1)!;
   assert.equal(group.id, group.members[0].id);
   assert.equal(group.title, group.members[0].title);
   assert.equal(group.why, "cap");
@@ -54,16 +56,16 @@ test("HEY-160: a chain joins the first with the third through the second, as the
 });
 
 test("HEY-160: tokens drop a commit prefix, stop words, punctuation at their ends and one-letter words that hold no digit", () => {
-  assert.deepEqual([...tokensOf("fix(agent-org): The test (a) fails on pnpm 12.x, not 10.34.5.")].sort(), ["10.34.5", "12.x", "fails", "pnpm", "test"]);
+  assert.deepEqual([...tokensOf("fix(agent-org): The test (a) fails on pnpm 12.x, not 10.34.5.")].toSorted(compareCodeUnits), ["10.34.5", "12.x", "fails", "pnpm", "test"]);
 });
 
 test("HEY-160: held filings are written beside the file and read back, and a file that is not a list THROWS", () => {
-  const dir = tmpDir("held-filings-");
-  assert.deepEqual(loadHeld(dir), []);
-  saveHeld(dir, REAL_HELD.slice(0, 3));
-  assert.deepEqual(loadHeld(dir), REAL_HELD.slice(0, 3));
-  writeFileSync(heldPath(dir), "{}");
-  assert.throws(() => loadHeld(dir), /is not a list of the board's held filings/);
+  const directory = tmpDir("held-filings-");
+  assert.deepEqual(loadHeld(directory), []);
+  saveHeld(directory, REAL_HELD.slice(0, 3));
+  assert.deepEqual(loadHeld(directory), REAL_HELD.slice(0, 3));
+  writeFileSync(heldPath(directory), "{}");
+  assert.throws(() => loadHeld(directory), /is not a list of the board's held filings/);
 });
 
 test("HEY-265: a detector's items and requests to the ticket writer each stand alone, however alike, so none is recorded under another's ticket", () => {

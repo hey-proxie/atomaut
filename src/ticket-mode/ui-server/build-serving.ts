@@ -6,7 +6,8 @@ import { readFile } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { fetchMissingUiBuild } from "../../install/tool-copy/tool-install.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";
-import { declaresUiBuild, type UiSource } from "../../install/update/ui-asset.ts";
+import { doesDeclareUiBuild } from "../../install/update/ui-asset.ts";
+import type { UiSource } from "../../install/update/ui-asset.types.ts";
 import { runningToolVersion } from "../../install/tool-copy/tool-versions.ts";
 import { fileHeaders, findBuild, isPage, isReleaseFolder, locate } from "./ui-build.ts";
 import { missingBuildPage, updatingPage } from "./pages.ts";
@@ -19,7 +20,7 @@ export const PAGE_CSP = "default-src 'self'; style-src 'unsafe-inline'; script-s
  * page that reloads itself. A release that ships no build will never have one, and a checkout and the main channel never get one from a release: those say it is missing.
  * @param root the folder the running version is in
  */
-export const noBuildOf = (root: string = TOOL_ROOT): "updating" | "missing" => (isReleaseFolder(root) && declaresUiBuild(root) ? "updating" : "missing");
+export const noBuildOf = (root: string = TOOL_ROOT): "updating" | "missing" => (isReleaseFolder(root) && doesDeclareUiBuild(root) ? "updating" : "missing");
 
 /**
  * Fetch the UI build of the release `root` names, when it has none, once per `everyMs` at most and never while an update holds the lock (that update fetches it). It runs after the current request is

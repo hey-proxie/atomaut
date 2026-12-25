@@ -19,10 +19,10 @@ test("a real update moves to the newest release from its tag with its UI build, 
   assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), true);
   rig.runFromVersion("v0.1.0");
   rig.release("0.2.0", "a fix", { shipsUiBuild: true });
-  const dist = join(rig.root, "dist");
-  mkdirSync(dist);
-  writeFileSync(join(dist, "index.html"), "<title>v0.2.0</title>\n");
-  world.publish(server.root, "v0.2.0", dist);
+  const distribution = join(rig.root, "dist");
+  mkdirSync(distribution);
+  writeFileSync(join(distribution, "index.html"), "<title>v0.2.0</title>\n");
+  world.publish(server.root, "v0.2.0", distribution);
   rig.restarted.length = 0;
   assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), true);
   const version = join(rig.tool, "versions", "v0.2.0");

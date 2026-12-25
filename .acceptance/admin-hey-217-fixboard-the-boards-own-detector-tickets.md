@@ -2,7 +2,7 @@ A detector item (`stalled`, `ticketless-pull`, `workflow-not-starting`) about a 
 
 Acceptance:
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/board-filing/detector-moved.test.ts src/ticket-mode/board-filing/moved-repo.test.ts src/ticket-mode/repo-holds/owning-board.test.ts src/ticket-mode/ticketless-pulls/hand-off-sweep.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/board-filing/detector-moved.test.ts src/ticket-mode/board-filing/moved-repository.test.ts src/ticket-mode/repo-holds/owning-board.test.ts src/ticket-mode/ticketless-pulls/hand-off-sweep.test.ts
 ```
 
 Mutation: make `fileMovedItem` in `src/ticket-mode/board-filing/moved.ts` return false, and the `detector-moved.test.ts` cases that expect a send or a hold fail.

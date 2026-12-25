@@ -22,30 +22,31 @@ import type { MovableFolder, Warn } from "../migration/index.types.ts";
 import { standingFacts, standingFactsPath } from "../migration/standing-facts.ts";
 import { shimTextFor, writeLauncher } from "../shell-command/launcher.ts";
 import { writeAtomic } from "../write-atomic.ts";
+import type { HomeMoveSeams, ShimPaths, ShimSeams } from "./tool-home-migration.types.ts";
 
 export const OLD_HOME = ".agent-org";
 export const NEW_HOME = ".atomaut";
 const SHIM_NAME = "atomaut";
 const POINTER_NAME = "host-file";
 /** What an update that held the old home's path wrote there after the move (HEY-280). */
-const WRITTEN_AFTER_THE_MOVE: readonly string[] = ["update-status.json", "herdr-status.json", "logs"];
+const WRITTEN_AFTER_THE_MOVE: ReadonlySet<string> = new Set(["update-status.json", "herdr-status.json", "logs"]);
 const RE_ROOTED_NAMES = ["ATOMAUT_HOME", "ATOMAUT_HOST"] as const;
 
 /**
  * The environment as it stands after the home move: when its `ATOMAUT_HOME` or `ATOMAUT_HOST` named the old home or a path inside it by an
  * absolute path and that home has moved, the named path stands under the new home, so the units an update writes from it name where the
  * tool and its host file stand and not the home that is no longer there.
- * @param env the environment the install runs under
+ * @param environment the environment the install runs under
  * @param home the machine's home the tool homes sit under
  * @returns the environment as it stands now
  */
-export function envAfterHomeMove(env: NodeJS.ProcessEnv, home: string): NodeJS.ProcessEnv {
+export function environmentAfterHomeMove(environment: NodeJS.ProcessEnv, home: string): NodeJS.ProcessEnv {
   const rooted: Record<string, string> = {};
   for (const name of RE_ROOTED_NAMES) {
-    const stood = stoodUnderNewHome(env[name], home);
+    const stood = stoodUnderNewHome(environment[name], home);
     if (stood !== null) rooted[name] = stood;
   }
-  return Object.keys(rooted).length === 0 ? env : { ...env, ...rooted };
+  return Object.keys(rooted).length === 0 ? environment : { ...environment, ...rooted };
 }
 
 /**
@@ -97,12 +98,12 @@ export const toolHomePaths = (home: string) => ({ old: join(home, OLD_HOME), nex
  * The tool home as a folder to move.
  * @param home the machine's home the tool homes sit under
  */
-export const toolHomeFolder = (home: string): MovableFolder => ({ ...toolHomePaths(home), what: "tool home", isLeftover: holdsOnlyWhatAnUpdateWrote, isWrittenOutside: () => false });
+export const toolHomeFolder = (home: string): MovableFolder => ({ ...toolHomePaths(home), what: "tool home", isLeftover: hasOnlyWhatAnUpdateWrote, isWrittenOutside: () => false });
 
-/** Whether `dir` holds nothing but what an update wrote there after the move. One that cannot be listed may hold anything. */
-function holdsOnlyWhatAnUpdateWrote(dir: string): boolean {
-  const listed = attempt(() => readdirSync(dir));
-  return listed.ok && listed.value.every((entry) => WRITTEN_AFTER_THE_MOVE.includes(entry));
+/** Whether `directory` holds nothing but what an update wrote there after the move. One that cannot be listed may hold anything. */
+function hasOnlyWhatAnUpdateWrote(directory: string): boolean {
+  const listed = attempt(() => readdirSync(directory));
+  return listed.ok && listed.value.every((entry) => WRITTEN_AFTER_THE_MOVE.has(entry));
 }
 
 /**
@@ -113,44 +114,44 @@ function holdsOnlyWhatAnUpdateWrote(dir: string): boolean {
  * @param seams.warn where warnings go
  * @returns one line per thing that moved or was re-pointed; none otherwise
  */
-export function migrateToolHome(seams: { home: string, binDir: string, warn: Warn }): string[] {
+export function migrateToolHome(seams: HomeMoveSeams): string[] {
   const { home, binDir, warn } = seams;
   const folder = toolHomeFolder(home);
   const moved = moveFolder(folder, warn, standingFacts(standingFactsPath(home)));
   if (!isMovedAndPresent(folder)) return moved;
-  const { old: oldDir, next: newDir } = folder;
-  return [...moved, ...repointHostFile(oldDir, newDir, warn), ...reshapeShim({ oldDir, newDir, binDir, warn })];
+  const { old: oldDirectory, next: newDirectory } = folder;
+  return [...moved, ...repointHostFile(oldDirectory, newDirectory, warn), ...reshapeShim({ oldDir: oldDirectory, newDir: newDirectory, binDir, warn })];
 }
 
 /**
  * Rewrite the host file's pointer when it recorded a path inside the old home, saying on `warn` a rewrite the filesystem refuses.
- * @param oldDir the home that moved away
- * @param newDir the home that moved in
+ * @param oldDirectory the home that moved away
+ * @param newDirectory the home that moved in
  * @param warn where warnings go
  * @returns one line when the pointer was rewritten; none otherwise
  */
-function repointHostFile(oldDir: string, newDir: string, warn: (line: string) => void): string[] {
+function repointHostFile(oldDirectory: string, newDirectory: string, warn: Warn): string[] {
   try {
-    return repointedLines(oldDir, newDir);
-  } catch (cause) {
-    warn(`atomaut update: the host file's pointer was not rewritten: ${(cause as Error).message}`);
+    return repointedLines(oldDirectory, newDirectory);
+  } catch (error) {
+    warn(`atomaut update: the host file's pointer was not rewritten: ${(error as Error).message}`);
     return [];
   }
 }
 
 /**
- * The host file's pointer in `newDir`, rewritten to name the moved home when it recorded a path inside the old home; empty when there is no
+ * The host file's pointer in `newDirectory`, rewritten to name the moved home when it recorded a path inside the old home; empty when there is no
  * pointer or it names a path outside the old home.
- * @param oldDir the home that moved away
- * @param newDir the home that moved in
+ * @param oldDirectory the home that moved away
+ * @param newDirectory the home that moved in
  * @returns one line when the pointer was rewritten; none otherwise
  */
-function repointedLines(oldDir: string, newDir: string): string[] {
-  const pointer = join(newDir, POINTER_NAME);
+function repointedLines(oldDirectory: string, newDirectory: string): string[] {
+  const pointer = join(newDirectory, POINTER_NAME);
   if (!existsSync(pointer)) return [];
   const recorded = readFileSync(pointer, "utf8").trim();
-  if (!recorded.startsWith(`${oldDir}${sep}`)) return [];
-  const next = join(newDir, recorded.slice(oldDir.length + 1));
+  if (!recorded.startsWith(`${oldDirectory}${sep}`)) return [];
+  const next = join(newDirectory, recorded.slice(oldDirectory.length + 1));
   writeAtomic(pointer, `${next}\n`, statSync(pointer).mode & 0o777);
   return [`pointed ${pointer} at ${next}`];
 }
@@ -165,11 +166,11 @@ function repointedLines(oldDir: string, newDir: string): string[] {
  * @param seams.warn where warnings go
  * @returns one line when the command was re-pointed; none otherwise
  */
-function reshapeShim(seams: { oldDir: string, newDir: string, binDir: string, warn: (line: string) => void }): string[] {
+function reshapeShim(seams: ShimSeams): string[] {
   try {
     return reshapedLines(seams);
-  } catch (cause) {
-    seams.warn(`atomaut update: the atomaut command was not re-pointed: ${(cause as Error).message}`);
+  } catch (error) {
+    seams.warn(`atomaut update: the atomaut command was not re-pointed: ${(error as Error).message}`);
     return [];
   }
 }
@@ -183,11 +184,11 @@ function reshapeShim(seams: { oldDir: string, newDir: string, binDir: string, wa
  * @param seams.binDir the directory holding the command
  * @returns one line when the command was re-pointed; none otherwise
  */
-function reshapedLines(seams: { oldDir: string, newDir: string, binDir: string }): string[] {
+function reshapedLines(seams: ShimPaths): string[] {
   const { oldDir, newDir, binDir } = seams;
   const shim = join(binDir, SHIM_NAME);
-  const newTool = join(newDir, "tool");
   if (!existsSync(shim)) return [];
+  const newTool = join(newDir, "tool");
   const text = readFileSync(shim, "utf8");
   if (!text.includes(`ATOMAUT_HOME='${oldDir}'`)) return [];
   writeLauncher(shim, shimTextFor(newTool));

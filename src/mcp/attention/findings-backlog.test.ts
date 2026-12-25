@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.ts";
+import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
 import { attentionItems } from "../needs-attention.ts";
 import { BACKLOG_AGE_MS, BACKLOG_GROUPS, findingsBacklogItems } from "./findings-backlog.ts";
 

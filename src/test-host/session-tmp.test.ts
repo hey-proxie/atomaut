@@ -1,3 +1,4 @@
+/* eslint-disable-line unicorn/name-replacements -- the file name is kept: its path is stored in spawn-limits.baseline.json and the rstest config, so it changes in one step with them */
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr is a fake that records the workspaces it is asked to open; the directories are a test's own and nothing is spawned
 /**
@@ -12,9 +13,11 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakePublisher } from "../plugins/fakes/publisher.ts";
 import { reviewingHelpers } from "../plugins/reviewing-helpers.ts";
 import { INSIDE, OUTSIDE } from "../review/review-trust.ts";
+import type { ReviewClaimEntry } from "../plugins/contracts/code-host.ts";
+import type { ReviewerOpensCase, SpawnRecord } from "./session-tmp.types.ts";
 import { BASE_ENV } from "./private-tmp.ts";
 import { spawnReviewerAsync } from "../ticket-mode/reviewer-gate/reviewer-start-async.ts";
-import { privateTmpEnv, runTmpDir } from "./session-tmp.ts";
+import { privateTemporaryEnvironment, runTemporaryDirectory } from "./session-tmp.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { poolFixture } from "../ticket-mode/pool/pool-fixture.ts";
 import { herdrName } from "../ticket-mode/pool/pool.ts";
@@ -30,37 +33,37 @@ import { REPO } from "../project/project-identity.ts";
 const BUS_OFF = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };
 
 /** The `--env` pairs of each `workspace create` in `calls`, in order. */
-const createdWith = (calls: readonly string[][]): Record<string, string>[] => calls.filter((args) => args.includes("workspace") && args.includes("create"))
-  .map((args) => Object.fromEntries(args.flatMap((arg, at) => (args[at - 1] === "--env" ? [[arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]] : []))));
+const createdWith = (calls: readonly string[][]): Record<string, string>[] => calls.filter((commandArguments) => commandArguments.includes("workspace") && commandArguments.includes("create"))
+  .map((commandArguments) => Object.fromEntries(commandArguments.flatMap((argument, at) => (commandArguments[at - 1] === "--env" ? [[argument.slice(0, argument.indexOf("=")), argument.slice(argument.indexOf("=") + 1)]] : []))));
 
-function assertReviewerOpensInOwnDirectory({ session, trust, base }: { session: string; trust: typeof INSIDE | typeof OUTSIDE; base: string }) {
+function assertReviewerOpensInOwnDirectory({ session, trust, base }: ReviewerOpensCase) {
   const herdr = recordingHerdr();
   const started = spawnReviewer({ session, cause: "draft-awaiting-verdict", causeKey: `${session}/draft-awaiting-verdict/pr-1/abc12345`, trust }, [], { run: herdr.run, cwd: tmpDir("session-tmp-tree-"), tmpBase: base });
   assert.ok("workspace" in started, JSON.stringify(started));
-  assert.equal(createdWith(herdr.calls)[0]!.TMPDIR, runTmpDir(base, session), `${session} is opened with its own directory`);
-  assert.equal(createdWith(herdr.calls)[0]![BASE_ENV], runTmpDir(base, session), "and its test runs make theirs in it: the sandbox lets it write nowhere else under the home");
+  assert.equal(createdWith(herdr.calls)[0]!.TMPDIR, runTemporaryDirectory(base, session), `${session} is opened with its own directory`);
+  assert.equal(createdWith(herdr.calls)[0]![BASE_ENV], runTemporaryDirectory(base, session), "and its test runs make theirs in it: the sandbox lets it write nowhere else under the home");
   assert.equal(createdWith(herdr.calls)[0]!.A11Y_REVIEWER_SESSION ?? session, session, "beside the variables it always had");
 }
 
 /** A herdr that records its calls and opens `w1:p1` for a `workspace create`. */
 function recordingHerdr() {
   const calls: string[][] = [];
-  const run = (args: string[]): string => {
-    calls.push(args);
-    return args.includes("create") ? JSON.stringify({ result: { root_pane: { pane_id: "w1:p1" }, workspace: { workspace_id: "w1" } } }) : "{}";
+  const run = (commandArguments: string[]): string => {
+    calls.push(commandArguments);
+    return commandArguments.includes("create") ? JSON.stringify({ result: { root_pane: { pane_id: "w1:p1" }, workspace: { workspace_id: "w1" } } }) : "{}";
   };
   return { calls, run };
 }
 
 test("A11-303: privateTmpEnv makes the session's directory under the base and names it, and says why it could not", () => {
   const base = tmpDir("session-tmp-");
-  assert.deepEqual(privateTmpEnv(undefined, "reviewer-7"), { env: {} }, "a board that gives sessions no base gives none");
+  assert.deepEqual(privateTemporaryEnvironment(undefined, "reviewer-7"), { env: {} }, "a board that gives sessions no base gives none");
   const own = { TMPDIR: join(base, "run-t-reviewer-7"), NODE_COMPILE_CACHE: join(base, "run-t-reviewer-7", "node-compile-cache") };
-  assert.deepEqual(privateTmpEnv(base, "reviewer-7"), { env: own });
+  assert.deepEqual(privateTemporaryEnvironment(base, "reviewer-7"), { env: own });
   assert.ok(existsSync(join(base, "run-t-reviewer-7")));
-  assert.deepEqual(privateTmpEnv(base, "reviewer-7"), { env: own }, "a session started again under its label has its directory");
+  assert.deepEqual(privateTemporaryEnvironment(base, "reviewer-7"), { env: own }, "a session started again under its label has its directory");
   writeFileSync(join(base, "a-file"), "");
-  const refused = privateTmpEnv(join(base, "a-file"), "reviewer-7");
+  const refused = privateTemporaryEnvironment(join(base, "a-file"), "reviewer-7");
   assert.deepEqual(refused.env, {});
   assert.match(refused.refusal ?? "", /ENOTDIR/);
 });
@@ -99,17 +102,21 @@ test("A11-303: a reviewer the gate starts has a TMPDIR under the board's base, i
   assert.equal("TMPDIR" in createdWith(bare.calls)[0]!, false, "a caller that gives no base starts it as it was");
 });
 
-const OWNER = REPO.split("/")[0];
+const OWNER = REPO.split("/", 1)[0];
 
-/** The atomic reviewer's port over a board that names `tmpBase`, recording the options its spawn is called with. */
-function reviewerPort(tmpBase: string | undefined) {
-  const spawned: { tmpBase?: string; env?: Record<string, string> }[] = [];
+const listWorkspaces = (commandArguments: string[]) => (commandArguments.includes("workspace") && commandArguments.includes("list") ? JSON.stringify({ result: { workspaces: [] } }) : "{}");
+
+/**
+ * The atomic reviewer's port over a board that names `tmpBase`, recording the options its spawn is called with.
+ * @param temporaryBase the base the reviewer's temporary directory is made under, when there is one
+ */
+function reviewerPort(temporaryBase: string | undefined) {
+  const spawned: SpawnRecord[] = [];
   const codeHost = createFakeCodeHost("worker-bot");
   codeHost.seedPull(`${OWNER}/plugin`, 7, { head: "h1", state: "open", trust: "inside", settled: true, reviews: [] });
-  const entries: { id: number; description: string; created: number }[] = [];
-  const host = { ...codeHost, readReviewClaims: async () => ({ entries }), writeReviewClaim: async ({ description }: { description: string }) => { entries.push({ id: entries.length + 1, description, created: Date.now() }); return null; } };
-  const run = (args: string[]) => (args.includes("workspace") && args.includes("list") ? JSON.stringify({ result: { workspaces: [] } }) : "{}");
-  const helpers = reviewingHelpers({ session: "tickets", run, runAsync: async (args) => run(args), codeHost: () => host, clones: { plugin: "/repos/plugin" }, instance: "work", heads: new Map(), ...(tmpBase === undefined ? {} : { tmpBase }) });
+  const entries: ReviewClaimEntry[] = [];
+  const host = { ...codeHost, readReviewClaims: async () => ({ entries }), writeReviewClaim: async ({ description }: Pick<ReviewClaimEntry, "description">) => { entries.push({ id: entries.length + 1, description, created: Date.now() }); return null; } };
+  const helpers = reviewingHelpers({ session: "tickets", run: listWorkspaces, runAsync: async (commandArguments) => listWorkspaces(commandArguments), codeHost: () => host, clones: { plugin: "/repos/plugin" }, instance: "work", heads: new Map(), ...(temporaryBase === undefined ? {} : { tmpBase: temporaryBase }) });
   const port = atomicReviewerPort(helpers, { mint: async () => null, exists: () => false, checkout: async () => ({ path: "/work/pr-7", head: "h1" }), reviewDiff: answeredReviewDiff().reviewDiff, removeCheckout: async () => null,
     spawn: async (order, _agents, options) => { spawned.push({ ...(options.tmpBase === undefined ? {} : { tmpBase: options.tmpBase }), ...(options.env === undefined ? {} : { env: options.env }) }); return { label: order.session, workspace: "w1", profile: { kind: "codex", model: "m", effort: "e" } }; } });
   return { port, spawned };
@@ -132,8 +139,8 @@ test("A11-303: a new-ticket run (the writer) is opened with a TMPDIR of its own 
   made.store.set(queueWriter(made.store.get(), { id: "w1", request: "Show the requests a person made", mode: "quick", placement: "manual", form: { repo: "nbl-ui-netbox" } }, 0));
   await made.pool.tick();
   const label = herdrName("writer-w1");
-  assert.deepEqual(createdWith(made.herdr.calls).map((env) => env.TMPDIR), [runTmpDir(base, label)]);
-  assert.ok(existsSync(runTmpDir(base, label)));
+  assert.deepEqual(createdWith(made.herdr.calls).map((environment) => environment.TMPDIR), [runTemporaryDirectory(base, label)]);
+  assert.ok(existsSync(runTemporaryDirectory(base, label)));
 });
 
 test("A11-303: a publish run is opened with a TMPDIR of its own under the pool's base", async () => {
@@ -143,8 +150,8 @@ test("A11-303: a publish run is opened with a TMPDIR of its own under the pool's
   const pool = made.restart({ publisher: createFakePublisher(["^mcp__chat__send"]) });
   await pool.tick();
   const label = herdrName("publish-p1");
-  assert.deepEqual(createdWith(made.herdr.calls).map((env) => env.TMPDIR), [runTmpDir(base, label)]);
-  assert.ok(existsSync(runTmpDir(base, label)));
+  assert.deepEqual(createdWith(made.herdr.calls).map((environment) => environment.TMPDIR), [runTemporaryDirectory(base, label)]);
+  assert.ok(existsSync(runTemporaryDirectory(base, label)));
 });
 
 test("A11-303: the board's instance and the on-demand review command give their sessions the private base, and the instance names /tmp for the legacy sweep", () => {
@@ -163,7 +170,7 @@ test("a reviewer the board starts, which is the async start, has its test runs i
   const base = tmpDir("session-tmp-");
   const herdr = recordingHerdr();
   await spawnReviewerAsync({ session: "reviewer-7", cause: "draft-awaiting-verdict", causeKey: "reviewer-7/draft-awaiting-verdict/pr-1/abc12345", trust: INSIDE }, [],
-    { run: async (args) => herdr.run(args), cwd: tmpDir("session-tmp-tree-"), tmpBase: base });
+    { run: async (commandArguments) => herdr.run(commandArguments), cwd: tmpDir("session-tmp-tree-"), tmpBase: base });
   const [pane] = createdWith(herdr.calls);
-  assert.deepEqual([pane!.TMPDIR, pane![BASE_ENV]], [runTmpDir(base, "reviewer-7"), runTmpDir(base, "reviewer-7")]);
+  assert.deepEqual([pane!.TMPDIR, pane![BASE_ENV]], [runTemporaryDirectory(base, "reviewer-7"), runTemporaryDirectory(base, "reviewer-7")]);
 });

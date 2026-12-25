@@ -5,7 +5,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { currentVersionName, processAlive } from "../../install/tool-copy/tool-install.ts";
+import { currentVersionName, isProcessAlive } from "../../install/tool-copy/tool-install.ts";
 import { versionsDir } from "../../install/tool-copy/tool-versions.ts";
 
 /** What the rule reads of the tool folder. A test passes its own; {@link toolFolderReads} reads the real one. */
@@ -57,7 +57,7 @@ export function toolFolderReads(tool: string): UpdateReads {
   const dir = versionsDir(tool);
   return {
     lockHolder: () => lockHolderIn(tool),
-    alive: processAlive,
+    alive: isProcessAlive,
     building: () => (existsSync(dir) ? readdirSync(dir).filter(isBuild).map((name) => name.slice(0, -PARTIAL.length)) : []),
     current: () => currentVersionName(tool),
   };

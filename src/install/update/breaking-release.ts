@@ -1,8 +1,7 @@
 // @ts-check
 import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
 
-/** One breaking line the changelog holds: the release it is under, and the summary. */
-export type BreakingLine = Readonly<{ release: string; summary: string }>;
+import type { BreakingLine } from "./breaking-release.types.ts";
 
 const HEADING = /^## (\d+\.\d+\.\d+)\s*$/;
 /** A changesets entry whose summary starts `Breaking:`: `- 1a2b3c4: Breaking: …`, or the same with no commit hash (an entry written by hand). */
@@ -21,8 +20,8 @@ export function breakingLines(changelog: string, installed: string | null, targe
   let release: string | null = null;
   for (const line of changelog.split("\n")) {
     const heading = HEADING.exec(line);
-    if (heading !== null) release = `v${heading[1]}`;
-    else found.push(...breakingEntry(line, release).filter((entry) => inRange(entry.release, installed, target)));
+    if (heading === null) {found.push(...breakingEntry(line, release).filter((entry) => isInRange(entry.release, installed, target)));}
+    else {release = `v${heading[1]}`;}
   }
   return found;
 }
@@ -30,10 +29,10 @@ export function breakingLines(changelog: string, installed: string | null, targe
 /** The breaking line `line` is under the heading of `release`, as a list of one, or of none. */
 function breakingEntry(line: string, release: string | null): BreakingLine[] {
   const entry = BREAKING_ENTRY.exec(line);
-  return entry !== null && release !== null ? [{ release, summary: entry[1] }] : [];
+  return entry === null || release === null ? [] : [{ release, summary: entry[1] }];
 }
 
-function inRange(release: string, installed: string | null, target: string): boolean {
+function isInRange(release: string, installed: string | null, target: string): boolean {
   if (!isReleaseTag(release) || !isReleaseTag(target) || compareReleaseTags(release, target) > 0) return false;
   return installed !== null && isReleaseTag(installed) ? compareReleaseTags(release, installed) > 0 : release === target;
 }

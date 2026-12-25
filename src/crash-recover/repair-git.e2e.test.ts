@@ -17,7 +17,7 @@ import type { Git } from "./git-repair.types.ts";
 import type { CheckoutWorld, CheckoutWorldMaker } from "./repair-git.types.ts";
 import { layCheckout, memoryRepairGit } from "./repair-git-memory.test.support.ts";
 
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));
+const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));
 
 const FILES = { "project.json": "{}\n", "empty-by-design.txt": "" };
 
@@ -68,7 +68,7 @@ function casesFor(name: string, world: CheckoutWorldMaker): void {
 }
 
 function assertListing({ git, clone }: CheckoutWorld): void {
-  assert.deepEqual(git(clone, ["ls-files", "-z"]).out.split("\0").filter(Boolean).toSorted(byCodeUnit), Object.keys(FILES).toSorted(byCodeUnit));
+  assert.deepEqual(git(clone, ["ls-files", "-z"]).out.split("\0").filter(Boolean).toSorted(compareCodeUnits), Object.keys(FILES).toSorted(compareCodeUnits));
   assert.equal(git(clone, ["cat-file", "-s", "HEAD:project.json"]).out.trim(), "3");
   assert.equal(git(clone, ["cat-file", "-s", "HEAD:absent"]).ok, false);
 }

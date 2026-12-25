@@ -14,8 +14,10 @@ import type { TicketSource } from "../ticket-source/source.ts";
 import { saveHeld } from "./held.ts";
 import { detectorId, EMPTY_LEDGER, loadLedger, saveLedger, withFiled } from "./ledger.ts";
 import { loadMarks, NO_MARKS, saveMarks, withMerged } from "./marks.ts";
-import { type FilingActionView, type FilingsView, filingsRoute } from "./route.ts";
+import { filingsRoute } from "./route.ts";
+import type { FilingsView } from "./route.types.ts";
 import { syncBoardFiling } from "./sweep.ts";
+import type { ActionReply } from "./listed-detectors.types.ts";
 
 const NOW = Date.UTC(2026, 11, 23, 9);
 const PULL = "https://github.com/example/app/pull/";
@@ -32,12 +34,12 @@ const FOUR: readonly BoardSignal[] = [
 
 /** A board that lists `signals`, and a call of its routes. */
 function boardOf(signals: readonly BoardSignal[] = FOUR) {
-  const stateDir = tmpDir("listed-detectors-");
-  setSignals(stateDir, "stalls", signals);
-  const call = (action: string, body: unknown): [number, FilingActionView & { error?: string }] =>
-    filingsRoute({ stateDir, now: () => NOW }, { method: "POST", path: `/api/filings/${action}`, body }) as [number, FilingActionView & { error?: string }];
+  const stateDirectory = tmpDir("listed-detectors-");
+  setSignals(stateDirectory, "stalls", signals);
+  const call = (action: string, body: unknown): [number, ActionReply] =>
+    filingsRoute({ stateDir: stateDirectory, now: () => NOW }, { method: "POST", path: `/api/filings/${action}`, body }) as [number, ActionReply];
   const dismiss = (body: Readonly<Record<string, unknown>>) => call("dismiss", { reason: "it needs nothing", ...body });
-  return { stateDir, call, dismiss, marks: () => loadMarks(stateDir) };
+  return { stateDir: stateDirectory, call, dismiss, marks: () => loadMarks(stateDirectory) };
 }
 
 testEach("HEY-327: a listed item of each filed kind is dismissed by its id and listed under dismissed with the reason",
@@ -55,11 +57,11 @@ testEach("HEY-327: a dismissed item of each filed kind is not filed by a later p
     const tracker = createFakeTracker([fakeTicket("A11-8", { team: "A11", title: "A run" })]);
     tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
     let now = NOW;
-    const ctx = { source: tracker as unknown as TicketSource, store: { get: () => ({ entries: [] }) }, settings: { stateDir: board.stateDir, filing: { afterHours: 6, dailyCap: 10 } }, now: () => now } as unknown as PoolContext;
-    await syncBoardFiling(ctx, () => {});
+    const context = { source: tracker as unknown as TicketSource, store: { get: () => ({ entries: [] }) }, settings: { stateDir: board.stateDir, filing: { afterHours: 6, dailyCap: 10 } }, now: () => now } as unknown as PoolContext;
+    await syncBoardFiling(context, () => {});
     assert.equal(board.dismiss({ id: idOf(item) })[0], 200);
     now += 7 * 60 * 60 * 1000;
-    await syncBoardFiling(ctx, () => {});
+    await syncBoardFiling(context, () => {});
     assert.deepEqual(Object.keys(loadLedger(board.stateDir).filed), [idOf(left)]);
   });
 
@@ -94,16 +96,16 @@ const FIVE = signal("stalled", `${PULL}5`);
 const FIFTY = signal("stalled", `${PULL}50`);
 
 testEach("HEY-327: a settled item that is still listed is refused by name, and never read as the start of another's id", [
-  { name: "dismissed", settle: (dir: string) => saveMarks(dir, { ...NO_MARKS, dismissed: { [idOf(FIVE)]: { at: 1, reason: "r" } } }), words: /is dismissed already/ },
-  { name: "merged", settle: (dir: string) => saveMarks(dir, withMerged(NO_MARKS, [idOf(FIVE)], "HEY-9")), words: /is merged into HEY-9 already/ },
-  { name: "filed", settle: (dir: string) => saveLedger(dir, withFiled(EMPTY_LEDGER, idOf(FIVE), { key: "HEY-10", now: NOW, counted: true })), words: /is filed already, as HEY-10/ },
+  { name: "dismissed", settle: (directory: string) => saveMarks(directory, { ...NO_MARKS, dismissed: { [idOf(FIVE)]: { at: 1, reason: "r" } } }), words: /is dismissed already/ },
+  { name: "merged", settle: (directory: string) => saveMarks(directory, withMerged(NO_MARKS, [idOf(FIVE)], "HEY-9")), words: /is merged into HEY-9 already/ },
+  { name: "filed", settle: (directory: string) => saveLedger(directory, withFiled(EMPTY_LEDGER, idOf(FIVE), { key: "HEY-10", now: NOW, counted: true })), words: /is filed already, as HEY-10/ },
 ], ({ settle, words }) => {
   const board = boardOf([FIVE, FIFTY]);
   settle(board.stateDir);
   const [status, answer] = board.dismiss({ id: idOf(FIVE) });
   assert.equal(status, 404);
   assert.match(answer.error!, words);
-  assert.ok(!(idOf(FIFTY) in board.marks().dismissed));
+  assert.ok(!Object.hasOwn(board.marks().dismissed, idOf(FIFTY)));
 });
 
 testEach("HEY-327: an id that stops inside another item's number names nothing", [

@@ -1,7 +1,7 @@
 import type { ServiceName } from "./service.ts";
-import type { BreakingLine } from "./update/breaking-release.ts";
-import type { Channel } from "./update/deps.ts";
-import type { DrainRecord } from "./update/update-drain.ts";
+import type { BreakingLine } from "./update/breaking-release.types.ts";
+import type { Channel } from "./update/index.types.ts";
+import type { DrainRecord } from "./update/update-drain.types.ts";
 
 /** What the move is to: the version folder's name, and the ref in the mirror it is built from. */
 export type Target = Readonly<{ name: string; ref: string }>;

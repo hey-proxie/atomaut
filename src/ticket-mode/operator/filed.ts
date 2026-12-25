@@ -10,7 +10,8 @@
  * "OPEN" IS THE TRACKER'S SEARCH, WHICH READS OPEN TICKETS ONLY (`GET /api/search`), by the ticket's key. A key the search does not find, or finds held by another instance, is not offered, and is not searched for again for {@link RECHECK_MS}, so
  * the 70 or so tickets a week the filer may file are not searched for at every sweep turn.
  */
-import { type FilingLedger, loadLedger, WINDOW_MS, WRITER_REQUEST_PREFIX } from "../board-filing/ledger.ts";
+import { loadLedger, WINDOW_MS, WRITER_REQUEST_PREFIX } from "../board-filing/ledger.ts";
+import type { FilingLedger } from "../board-filing/ledger.types.ts";
 import { readSearch } from "../../mcp/board-reads.ts";
 import type { BoardClient } from "../../mcp/board-client.ts";
 import { firstLine } from "../decisions/decision-route.ts";
