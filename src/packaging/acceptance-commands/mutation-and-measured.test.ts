@@ -1,23 +1,14 @@
 /**
- * The Mutation record for a diff, the check of a merge commit, and the Measured section.
+ * The Mutation record for a diff, the check of a merge commit, and the Measured section. The command itself, and git's side of the merge check, are in `mutation-and-measured.e2e.test.ts`.
  */
 
-import { after, test } from "node:test";
-import { spawnSync } from "node:child_process";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { testFilesAmong, mutationRecordReport, changedFilesOfThisPullRequest, measuredSectionReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { withGitSandbox, sandboxGitEnv } from "../../lib/git-sandbox.ts";
-import { startFixtureProject, FENCE } from "./acceptance-commands-fixture.ts";
+import { testFilesAmong, mutationRecordReport, measuredSectionReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { changedFilesOfThisPullRequest } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files.ts";
+import { memoryPullRequestGit, type MemoryCheckout } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files-memory.test.support.ts";
 
-const THIS_FILE = fileURLToPath(import.meta.url);
-
-const TOOL_SRC = resolve(THIS_FILE, "..", "..", "..");
-
-const fixtureProject = startFixtureProject();
-after(fixtureProject.restore);
+const FENCE = "```";
 
 const TEST_DIFF = { ok: true as const, files: ["packages/lab/src/packaging/x.test.ts", "README.md"] };
 
@@ -84,70 +75,29 @@ test("#2305: a diff this job could not read is UNCHECKED -- loud, and not a fail
   assert.match(report.line, /^MUTATION: UNCHECKED .*git said: boom/);
 });
 
-/**
- * A base with one commit, a PR branch adding a test, base moving on, then the merge commit `checkout` builds.
- * The PR body is not an acceptance source, so a caller that needs one has the PR add its file.
- * @param options the PR to build: its repository, its git runner and committer, and the acceptance file it adds
- * @param options.dir the empty repository the history is built in
- * @param options.run runs one git command in dir with these arguments and returns its output
- * @param options.commit commits everything staged with this message
- * @param options.acceptanceFile the acceptance file the PR adds, when a caller needs one
- */
-function mergedPullRequest({ dir, run, commit, acceptanceFile }: { dir: string; run: (args: string[]) => string; commit: (message: string) => string; acceptanceFile?: string }) {
-  const write = (name: string) => { mkdirSync(dirname(join(dir, name)), { recursive: true }); writeFileSync(join(dir, name), name); };
-  write("base.txt"); run(["add", "-A"]); commit("base");
-  run(["branch", "-M", "main"]);
-  run(["checkout", "-q", "-b", "pr"]);
-  write("src/x.test.ts"); write("src/x.mjs");
-  if (acceptanceFile) write(acceptanceFile);
-  run(["add", "-A"]); commit("pr work");
-  run(["checkout", "-q", "main"]);
-  write("base-moved-on.test.ts"); run(["add", "-A"]); commit("base moves on");
-  run(["checkout", "-q", "-b", "merge-ref"]);
-  run(["-c", "user.name=t", "-c", "user.email=t@example.invalid", "merge", "--no-ff", "-q", "-m", "merge", "pr"]);
-}
+/** The merge commit of a pull request that adds a test and a source file and changes one that was there. */
+const MERGED: MemoryCheckout = { parents: 2, changes: [["A", "src/x.mjs"], ["A", "src/x.test.ts"], ["M", "src/kept.ts"], ["D", "src/gone.test.ts"]] };
+
+const readingOf = (checkout: MemoryCheckout) => changedFilesOfThisPullRequest("/checkout", memoryPullRequestGit(checkout));
 
 test("#2305: the diff is the PR's OWN files -- HEAD^1..HEAD of the merge commit, not what the base did since", () => {
-  withGitSandbox(({ dir, run, commit }) => {
-    mergedPullRequest({ dir, run, commit });
-    const reading = changedFilesOfThisPullRequest(dir);
-    assert.deepEqual(reading, { ok: true, files: ["src/x.mjs", "src/x.test.ts"], added: ["src/x.mjs", "src/x.test.ts"] },
-      "base-moved-on.test.ts landed on the base and is not this PR's to answer for");
-  });
+  assert.deepEqual(readingOf(MERGED), { ok: true, files: ["src/kept.ts", "src/x.mjs", "src/x.test.ts"], added: ["src/x.mjs", "src/x.test.ts"] },
+    "a changed file is not an added one, and a deleted file is neither");
 });
 
 test("#2305: a HEAD that is not a merge commit is UNREADABLE, never a diff of only its last commit", () => {
-  withGitSandbox(({ dir, run, commit }) => {
-    mergedPullRequest({ dir, run, commit });
-    run(["checkout", "-q", "pr"]);
-    run(["remote", "add", "origin", dir]);
-    const reading = changedFilesOfThisPullRequest(dir);
-    assert.equal(reading.ok, false, "a non-merge HEAD is never read as the PR's diff");
-    assert.match((reading as { why: string }).why, /not a parent-bearing merge: re-push or update the branch; a rerun reuses it/, "agent-org#1524: the why names the fix, not the state");
-  });
+  const reading = readingOf({ ...MERGED, parents: 1, afterDeepen: 1 });
+  assert.equal(reading.ok, false, "a non-merge HEAD is never read as the PR's diff");
+  assert.match((reading as { why: string }).why, /not a parent-bearing merge: re-push or update the branch; a rerun reuses it/, "agent-org#1524: the why names the fix, not the state");
 });
 
-test("#2305: `main()` is WIRED -- a missing record is PRINTED and exits 0 (a11ign/a11ign#3282), a duplicate exits 1", () => {
-  withGitSandbox(({ dir, run, commit }) => {
-    const acceptanceFile = ".acceptance/agent~pr.md";
-    mergedPullRequest({ dir, run, commit, acceptanceFile });
-    const job = (body: string) => {
-      writeFileSync(join(dir, acceptanceFile), body);
-      return spawnSync("node",
-        [new URL("../../specs/acceptance-commands.ts", import.meta.url).pathname],
-        { cwd: dir, encoding: "utf8", env: sandboxGitEnv({ PR_BODY: body }) });
-    };
-    const base = "Acceptance: none \u2014 the test is the check\n\nCloses: none \u2014 test\n";
-    const missing = job(base);
-    assert.equal(missing.status, 0, missing.stdout + missing.stderr);
-    assert.match(missing.stdout, /MUTATION: MISSING \(printed, not failing\)/);
-    const written = job(`${base}\nMutation: none \u2014 a fixture rename\n`);
-    assert.equal(written.status, 0, written.stdout + written.stderr);
-    assert.match(written.stdout, /MUTATION: NONE/);
-    const twice = job(`${base}\nMutation: npm run mutate\n\nMutation: none \u2014 again\n`);
-    assert.equal(twice.status, 1, "POSITIVE CONTROL: the job still fails on a body it cannot read as one record");
-    assert.match(twice.stdout, /MUTATION: DUPLICATE/);
-  });
+test("a depth-1 checkout is deepened and then read", () => {
+  assert.deepEqual(readingOf({ ...MERGED, parents: 0, afterDeepen: 2 }), readingOf(MERGED));
+});
+
+test("a git that cannot answer is UNREADABLE with what it said, never an empty diff", () => {
+  const reading = readingOf({ ...MERGED, parents: 0 });
+  assert.deepEqual(reading, { ok: false, why: "git said: fatal: 'origin' does not appear to be a git repository" });
 });
 
 const measuredBody = (inside: string) => `Closes #1\n\n## Measured\n\n${FENCE}\n${inside}\n${FENCE}\n\n## What changes\n`;
@@ -207,14 +157,4 @@ test("#2308: two `## Measured` sections fail rather than pick one", () => {
   const report = measuredSectionReport(twice);
   assert.equal(report.ok, false);
   assert.match(report.line, /^MEASURED: DUPLICATE/);
-});
-
-test("#2308: the CLI reads the verdict -- a malformed section exits 1 and prints its line", () => {
-  const run = (body: string) => spawnSync(process.execPath, [join(TOOL_SRC, "specs/acceptance-commands.ts")],
-    { encoding: "utf8", env: { ...process.env, PR_BODY: body } });
-  const bad = run(`Closes #1\n\nAcceptance: none \u2014 nothing to run\n\n${measuredBody("$ git ls-files | wc -l")}`);
-  assert.match(bad.stdout, /MEASURED: MALFORMED/);
-  assert.equal(bad.status, 1);
-  const good = run(`Closes #1\n\nAcceptance: none \u2014 nothing to run\n\n${measuredBody("$ git ls-files | wc -l\n412")}`);
-  assert.match(good.stdout, /MEASURED: RECORDED/);
 });

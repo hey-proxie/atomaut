@@ -23,7 +23,7 @@ import { startAbsentSeats, checkChairmanPath } from "./wake/release-line-and-sea
 import { paneReader } from "./wake/exit-and-limits.ts";
 import { EXIT, githubStatusWallMs, nextAfterGate, wholeOrderLines, type GateOutcome } from "./work-tick/gate-outcome.ts";
 import { createMeter, MS_PER_SECOND } from "./work-tick/tick-meter.ts";
-import type { Run } from "./work-tick/tick-run.ts";
+import type { Run, TickHands, TickRun } from "./work-tick/tick-run.ts";
 import { recordCost, reportIfSlow, tickCostPath } from "./work-tick/tick-cost-line.ts";
 import { writeHeartbeat } from "./work-tick/completion-heartbeat.ts";
 import { refreshSnapshotOrSay } from "./work-tick/snapshot-refresh.ts";
@@ -32,7 +32,7 @@ import { whatGhSaid } from "./work-tick/tick-error-text.ts";
 export { childrenCpuMs };
 export { EXIT, GATE, afterGate, githubStatusWallMs, wholeOrderLines } from "./work-tick/gate-outcome.ts";
 export { createMeter } from "./work-tick/tick-meter.ts";
-export type { Run } from "./work-tick/tick-run.ts";
+export type { Run, TickHands, TickRun } from "./work-tick/tick-run.ts";
 export { appendTickCost, gateSpansOf, TICK_COST_BYTES, tickCostPath } from "./work-tick/tick-cost-line.ts";
 export { parsePrestartSteps, readUnitFacts } from "./work-tick/unit-facts.ts";
 export type { PrestartStep } from "./work-tick/unit-facts.ts";
@@ -72,13 +72,21 @@ function main() {
   refuseUnknownTickFlags();
   const passthrough = process.argv.slice(2);
   const ledgerPath = ledgerPathFrom(passthrough);
-  const run = startRun(ledgerPath, [...CRASH_PRELOAD, here("./wake.ts"), ...passthrough]);
+  tickFrom(startRun(ledgerPath, passthrough), ledgerPath);
+}
+
+/**
+ * The tick after its census and environment are set: every program it asks for is asked through `run.hands`, so a test drives it in its own process.
+ * @param run the tick's run
+ * @param ledgerPath the wake ledger's path
+ */
+export function tickFrom(run: TickRun, ledgerPath: string): never {
   beginTickHealth(run);
   const gate = gateAfterStartSteps(run);
-  run.gateKilled = gate.overBudget;
+  Object.assign(run, { gateKilled: gate.overBudget });
   const wake = deliverAfterGate(run, gate, ledgerPath);
-  run.wakes = wake.wakes;
-  finish(wake.exit, run);
+  Object.assign(run, { wakes: wake.wakes });
+  return finish(wake.exit, run);
 }
 
 function refuseUnknownTickFlags(): void {
@@ -87,22 +95,19 @@ function refuseUnknownTickFlags(): void {
   });
 }
 
-function here(name: string): string {
-  return fileURLToPath(new URL(name, import.meta.url));
-}
-
-function gateAfterStartSteps(run: Run): GateOutcome {
+function gateAfterStartSteps(run: TickRun): GateOutcome {
   const { meter } = run;
-  console.log(meter.phase("version", toolVersionLine));
-  for (const line of meter.phase("seats", () => startAbsentSeats())) process.stderr.write(`${line}\n`);
-  for (const line of meter.phase("chairmanPath", () => checkChairmanPath())) process.stderr.write(`${line}\n`);
-  process.stderr.write(`${meter.phase("snapshot", refreshSnapshotOrSay)}\n`);
+  const { hands } = run;
+  console.log(meter.phase("version", hands.versionLine));
+  for (const line of meter.phase("seats", hands.seats)) process.stderr.write(`${line}\n`);
+  for (const line of meter.phase("chairmanPath", hands.chairmanPath)) process.stderr.write(`${line}\n`);
+  process.stderr.write(`${meter.phase("snapshot", hands.snapshot)}\n`);
   return gatePhase(run);
 }
 
-function gatePhase(run: Run): GateOutcome {
+function gatePhase(run: TickRun): GateOutcome {
   rmSync(run.gateSpansPath, { force: true });
-  const gate = run.meter.phase("gate", () => spawnGate(run));
+  const gate = run.meter.phase("gate", () => run.hands.gate(run.gateSpansPath));
   const overBudget = (gate.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
   if (gate.error && !overBudget) refuseUngatedRun(gate.error, run);
   relayGateStderr(gate, run.meter);
@@ -111,11 +116,15 @@ function gatePhase(run: Run): GateOutcome {
   return { overBudget, handed, gateStatus: gate.status, gateStdout: gate.stdout };
 }
 
-function spawnGate(run: Run): SpawnSyncReturns<string> {
-  return spawnSync(process.execPath, [...CRASH_PRELOAD, here("./work-gate.ts")], { encoding: "utf8", timeout: GATE_BUDGET_MS, killSignal: "SIGTERM", env: { ...process.env, [GATE_SPANS_ENV]: run.gateSpansPath } });
+function spawnGate(gateSpansPath: string): SpawnSyncReturns<string> {
+  return spawnSync(process.execPath, [...CRASH_PRELOAD, here("./work-gate.ts")], { encoding: "utf8", timeout: GATE_BUDGET_MS, killSignal: "SIGTERM", env: { ...process.env, [GATE_SPANS_ENV]: gateSpansPath } });
 }
 
-function refuseUngatedRun(error: Error, run: Run): never {
+function here(name: string): string {
+  return fileURLToPath(new URL(name, import.meta.url));
+}
+
+function refuseUngatedRun(error: Error, run: TickRun): never {
   process.stderr.write(`CANNOT ASK: could not run work-gate (${error.message}).\n`);
   finish(EXIT.CANNOT_ASK, run);
 }
@@ -126,8 +135,8 @@ export function relayGateStderr(gate: SpawnSyncReturns<string>, meter: Run["mete
   if (statusWallMs !== undefined) meter.note("github-status", statusWallMs);
 }
 
-function deliverAfterGate(run: Run, gate: GateOutcome, ledgerPath: string): { exit: number; wakes: number; } {
-  tidyRosterPhase(run.meter, ledgerPath);
+function deliverAfterGate(run: TickRun, gate: GateOutcome, ledgerPath: string): { exit: number; wakes: number; } {
+  tidyRosterPhase(run, ledgerPath);
   const queued = run.meter.phase("queue", () => queuedOrderCount(handoffQueuePath(ledgerPath)));
   const next = nextAfterGate(gate, queued);
   if (next.why && !gate.overBudget) process.stderr.write(`${next.why}\n`);
@@ -135,13 +144,13 @@ function deliverAfterGate(run: Run, gate: GateOutcome, ledgerPath: string): { ex
   return runWake(run, gate);
 }
 
-function tidyRosterPhase(meter: Run["meter"], ledgerPath: string): void {
-  const roster = meter.phase("roster", readAgents);
-  if (roster !== null) tidyRoster(roster, ledgerPath, meter);
+function tidyRosterPhase({ meter, hands }: TickRun, ledgerPath: string): void {
+  const roster = meter.phase("roster", hands.agents);
+  if (roster !== null) hands.tidy(roster, ledgerPath, meter);
 }
 
-function runWake(run: Run, gate: GateOutcome): { exit: number; wakes: number; } {
-  const wake = run.meter.phase("wake", () => spawnSync(run.wakeCommand.node, run.wakeCommand.args, { encoding: "utf8", input: wakeInput(gate) }));
+function runWake(run: TickRun, gate: GateOutcome): { exit: number; wakes: number; } {
+  const wake = run.meter.phase("wake", () => run.hands.wake(run.wakeCommand, wakeInput(gate)));
   if (wake.error) refuseUnrunWake(wake.error, run);
   echoWake(wake);
   const wakes = wokenCount(wake.stdout);
@@ -153,7 +162,7 @@ function wakeInput(gate: GateOutcome): string {
   return gate.handed === undefined ? gate.gateStdout : gate.handed.map((line) => `${line}\n`).join("");
 }
 
-function refuseUnrunWake(error: Error, run: Run): never {
+function refuseUnrunWake(error: Error, run: TickRun): never {
   process.stderr.write(`CANNOT ASK: could not run wake (${error.message}). The gate found work and it was NOT delivered.\n`);
   finish(EXIT.CANNOT_ASK, run);
 }
@@ -246,9 +255,9 @@ function sayLine(line: string): void {
  * @param run the tick's run
  * @returns nothing: the process exits here
  */
-function finish(code: number, run: Run): never {
+function finish(code: number, run: TickRun): never {
   if (code !== EXIT.CRASH) completeTick(code, run);
-  process.exit(code);
+  return run.hands.exit(code);
 }
 
 function completeTick(code: number, run: Run): void {
@@ -304,7 +313,7 @@ function gateReadsOf(censusPath: string): string {
  * that was killed. The report goes out here, before the gate, because a gate that is the slow part must not delay the news that it was.
  * @param run this tick's run
  */
-function beginTickHealth(run: Run) {
+function beginTickHealth(run: TickRun) {
   try {
     markTickStart(run);
   } catch (err) {
@@ -312,11 +321,16 @@ function beginTickHealth(run: Run) {
   }
 }
 
-function markTickStart(run: Run): void {
+function markTickStart(run: TickRun): void {
   const killed = readKilledTick(run.markerPath);
   writeStartMarker(run.markerPath, run.start);
-  process.on("exit", () => clearOwnMarker(run.markerPath, process.pid));
-  deliverTickOrders(killedTickOrders(killed, { foundAt: Date.now(), costPath: run.costPath }), run.wakeCommand);
+  run.hands.atExit(() => clearOwnMarker(run.markerPath, process.pid));
+  deliverTickOrders(killedTickOrders(killed, { foundAt: Date.now(), costPath: run.costPath }), { ...run.wakeCommand, spawn: wakeSpawn(run.hands) });
+}
+
+/** `hands.wake` in the shape `deliverTickOrders` starts `wake` with, so the report of a killed tick goes the way the orders do. */
+function wakeSpawn({ wake }: TickHands): typeof spawnSync {
+  return ((node: string, args: string[], options: { input: string }) => wake({ node, args }, options.input)) as unknown as typeof spawnSync;
 }
 
 /**
@@ -326,20 +340,35 @@ function markTickStart(run: Run): void {
  * The marker keeps this start for the whole run, so every phase boundary rewrites the same start with the phase begun.
  * The gate spans file is handed to the gate alone, never put in this process's environment.
  * @param ledgerPath the path of the wake ledger
- * @param wakeArgs the arguments that run `wake` as a child, after `node`
+ * @param passthrough the tick's own arguments, which `wake` is handed too
  * @returns the tick's run
  */
-function startRun(ledgerPath: string, wakeArgs: string[]): Run {
-  const censusPath = join(dirname(ledgerPath), `tick-census.${process.pid}.jsonl`);
+function startRun(ledgerPath: string, passthrough: string[]): TickRun {
+  const censusPath = censusPathBeside(ledgerPath);
   const preload = `--import=${new URL("./lib/spawn-census.ts", import.meta.url).href}`;
   process.env[CENSUS_ENV] = censusPath;
   process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, preload].filter(Boolean).join(" ");
   installSpawnCensus(censusPath);
+  return newRun(ledgerPath, [...CRASH_PRELOAD, here("./wake.ts"), ...passthrough], PROCESS_HANDS);
+}
+
+function censusPathBeside(ledgerPath: string): string {
+  return join(dirname(ledgerPath), `tick-census.${process.pid}.jsonl`);
+}
+
+/**
+ * A run's paths, meter and start, with nothing about this process changed.
+ * @param ledgerPath the path of the wake ledger
+ * @param wakeArgs the arguments that run `wake` as a child, after `node`
+ * @param hands what the tick asks of the outside
+ */
+export function newRun(ledgerPath: string, wakeArgs: string[], hands: TickHands): TickRun {
+  const censusPath = censusPathBeside(ledgerPath);
   const gateSpansPath = join(dirname(ledgerPath), `tick-gate-spans.${process.pid}.jsonl`);
   const markerPath = tickMarkerPath(ledgerPath);
   const start = { at: Math.round(Date.now() - process.uptime() * MS_PER_SECOND), pid: process.pid };
   return { recordPath: completionPath(ledgerPath), costPath: tickCostPath(ledgerPath), censusPath, gateSpansPath, markerPath, start,
-    wakeCommand: { node: process.execPath, args: wakeArgs }, meter: createMeter({ begun: phaseMarker(markerPath, start) }), wakes: 0, gateKilled: false };
+    wakeCommand: { node: process.execPath, args: wakeArgs }, meter: createMeter({ begun: phaseMarker(markerPath, start) }), wakes: 0, gateKilled: false, hands };
 }
 
 /**
@@ -363,5 +392,21 @@ function queuedOrderCount(path: string): number {
     return 0;
   }
 }
+
+/** The real hands of a tick: its programs, its roster and the way it ends. */
+const PROCESS_HANDS: TickHands = {
+  versionLine: toolVersionLine,
+  seats: () => startAbsentSeats(),
+  chairmanPath: () => checkChairmanPath(),
+  snapshot: () => refreshSnapshotOrSay(),
+  gate: spawnGate,
+  agents: () => readAgents(),
+  tidy: tidyRoster,
+  wake: (command, input) => spawnSync(command.node, command.args, { encoding: "utf8", input }),
+  atExit: (act) => {
+    process.on("exit", act);
+  },
+  exit: (code) => process.exit(code),
+};
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

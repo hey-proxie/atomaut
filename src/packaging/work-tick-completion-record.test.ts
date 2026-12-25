@@ -7,12 +7,12 @@
  * On 2026-10-02 the work-tick unit ran 63 ticks that each died at import (15:23Z to about 17:40Z) and `InactiveEnterTimestamp` advanced on every one
  * exactly as on a good tick. The tick therefore writes a record of its own, and ONLY when it reaches the end of `main()`; the incident reads that.
  * Nothing here reaches the network, a real gh or a real herdr, and no order can reach a session.
+ * A CRASH OF THE PROCESS ITSELF is `work-tick-completion-record.e2e.test.ts`'s: it needs the preload and a real throw.
  * ERASABLE TYPESCRIPT ONLY: node strips the types itself, so there is no enum, namespace or parameter property here.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,77 +20,29 @@ import { EXIT } from "../work-tick.ts";
 import { COMPLETION_FILE, completionPath, readCompletion, writeCompletion } from "../lib/tick-completion.ts";
 import { DEFAULT_INCIDENT_CONFIG, gateCrashEvents } from "../messaging/sources/incidents.ts";
 import { TICK_INTERVAL_MS } from "../messaging/sources/stall.ts";
+import { withTempDir } from "../work-tick-cost/tick-run-fixture.ts";
+import { tickHere, type TickAnswers } from "../work-tick-cost/tick-in-process.test.support.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
-const PRELOAD = join(SRC, "lib", "crash-exit.ts");
 const TICKS = 63;
 
-type Tick = { gate: string; wake?: string; tickPrefix?: string; recordIsADirectory?: boolean };
-
 /**
- * A tool checkout of one file's worth: the real `work-tick.ts` COPIED (it finds its children beside itself), every other entry of `src/` linked, and
- * `work-gate.ts` and `wake.ts` written as stubs. The tick runs under the preload, as the unit runs it. Returns what the record held when the tick ended.
- * The package.json marks it as ESM, and GH_CONFIG_DIR is empty so the tick probes no GitHub account.
- * @param given the tick to run and the variations it is run with
- * @param given.gate the source of `work-gate.ts`
- * @param given.wake the code the stub `wake.ts` runs when started directly
- * @param given.tickPrefix code written before the tick's own source, to make it throw at import
- * @param given.recordIsADirectory whether the record's path is a directory, so it cannot be written
+ * One tick in this process, over a ledger of its own.
+ * @param answers what the gate and `wake` answer
+ * @param prepare lays anything in the tick's folder before it starts
  */
-function runTick({ gate, wake = "process.exit(0);", tickPrefix = "", recordIsADirectory = false }: Tick) {
-  const dir = mkdtempSync(join(tmpdir(), "tick-record-"));
-  try {
-    return runTickIn(dir, { gate, wake, tickPrefix, recordIsADirectory });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function runTickIn(dir: string, tick: Required<Tick>) {
-  writeTickTree(dir, tick);
-  const ledger = join(dir, "ledger.jsonl");
-  const record = completionPath(ledger);
-  if (tick.recordIsADirectory) mkdirSync(record);
-  const before = Date.now();
-  const ran = runTickProcess(dir, ledger);
-  const after = Date.now();
-  const written = !tick.recordIsADirectory && existsSync(record) ? readCompletion(record) : null;
-  return { ran, record: written, window: { before, after } };
-}
-
-function writeTickTree(dir: string, tick: Required<Tick>) {
-  const src = join(dir, "src");
-  mkdirSync(src);
-  writeFileSync(join(src, "package.json"), '{"type":"module"}');
-  linkSrcEntries(src);
-  writeFileSync(join(src, "work-tick.ts"), tick.tickPrefix + readFileSync(join(SRC, "work-tick.ts"), "utf8"));
-  writeFileSync(join(src, "work-gate.ts"), tick.gate);
-  writeWakeStub(src, tick.wake);
-  mkdirSync(join(dir, "empty"));
-}
-
-function linkSrcEntries(src: string) {
-  const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
-  for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
-}
-
-function writeWakeStub(src: string, wake: string) {
-  writeFileSync(join(src, "wake.ts"),
-    `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
-    + `import { fileURLToPath } from "node:url";\n`
-    + `if (process.argv[1] === fileURLToPath(import.meta.url)) {\n  ${wake}\n}\n`);
-}
-
-function runTickProcess(dir: string, ledger: string) {
-  return spawnSync(process.execPath, [`--import=${PRELOAD}`, join(dir, "src", "work-tick.ts"), `--ledger=${ledger}`], {
-    encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "" },
+function runTick(answers: TickAnswers = {}, prepare: (dir: string) => void = () => undefined) {
+  return withTempDir("tick-record-", (dir) => {
+    prepare(dir);
+    const { status, stderr, record } = tickHere(dir, answers);
+    return { ran: { status, stderr }, record };
   });
 }
 
-const GATE_THROWS = 'throw new Error("ENOENT: open /home/agent/.agent-org/project.json");\n';
-
 test("#3040: a QUIET tick writes the record, with the time it finished and the code it exits with", () => {
-  const { ran, record, window } = runTick({ gate: "process.exit(0);" });
+  const before = Date.now();
+  const { ran, record } = runTick();
+  const window = { before, after: Date.now() };
   assert.equal(ran.status, EXIT.QUIET, ran.stderr);
   assert.ok(record !== null, "a tick that reached the end of main() is on record");
   assert.equal(record.exit, EXIT.QUIET);
@@ -98,7 +50,7 @@ test("#3040: a QUIET tick writes the record, with the time it finished and the c
 });
 
 test("#3040 POSITIVE CONTROL: a tick whose orders had nowhere to go (ATTENTION, exit 1) STILL writes the record, and is NOT an incident", () => {
-  const { ran, record } = runTick({ gate: "process.exit(1);", wake: "process.exit(1);" });
+  const { ran, record } = runTick({ gate: () => ({ status: 1 }), wake: () => ({ status: 1 }) });
   assert.equal(ran.status, EXIT.ATTENTION, ran.stderr);
   assert.ok(record !== null, "the organisation waiting is not the gate crashing");
   assert.equal(record.exit, EXIT.ATTENTION);
@@ -108,25 +60,22 @@ test("#3040 POSITIVE CONTROL: a tick whose orders had nowhere to go (ATTENTION, 
 });
 
 test("#3040: a tick that could not ASK (the gate exited 2) completed too, and says exit 2", () => {
-  const { ran, record } = runTick({ gate: "process.exit(2);" });
+  const { ran, record } = runTick({ gate: () => ({ status: 2 }) });
   assert.equal(ran.status, EXIT.CANNOT_ASK, ran.stderr);
   assert.equal(record?.exit, EXIT.CANNOT_ASK);
 });
 
-test("#3040: a tick that CRASHES writes NO record -- the gate throwing, wake throwing, and the tick itself throwing at import", () => {
-  const gate = runTick({ gate: GATE_THROWS });
+test("#3040: a gate or a `wake` that ended with the crash status leaves no record", () => {
+  const gate = runTick({ gate: () => ({ status: EXIT.CRASH }) });
   assert.equal(gate.ran.status, EXIT.CRASH, gate.ran.stderr);
-  assert.equal(gate.record, null, "a gate that crashed is not a tick that completed");
-  const wake = runTick({ gate: "process.exit(1);", wake: 'throw new Error("wake blew up");' });
+  assert.equal(gate.record, null);
+  const wake = runTick({ gate: () => ({ status: 1 }), wake: () => ({ status: EXIT.CRASH }) });
   assert.equal(wake.ran.status, EXIT.CRASH, wake.ran.stderr);
   assert.equal(wake.record, null);
-  const atImport = runTick({ gate: "process.exit(0);", tickPrefix: 'throw new Error("ENOENT: open /home/agent/.agent-org/project.json");\n' });
-  assert.equal(atImport.ran.status, EXIT.CRASH, atImport.ran.stderr);
-  assert.equal(atImport.record, null);
 });
 
 test("#3040: a record that cannot be WRITTEN is said on stderr and does not turn a finished tick into a failure", () => {
-  const { ran } = runTick({ gate: "process.exit(0);", recordIsADirectory: true });
+  const { ran } = runTick({}, (dir) => mkdirSync(completionPath(join(dir, "ledger.jsonl"))));
   assert.equal(ran.status, EXIT.QUIET, "the tick did its work");
   assert.match(ran.stderr, /COMPLETION NOT RECORDED at .*work-tick-completion\.json/);
 });
@@ -154,7 +103,7 @@ test("#3040: the record sits beside the ledger, and an absent or unreadable one 
 });
 
 test("#3040 end to end: after a real completed tick, 63 intervals in which the unit keeps RUNNING and no record is written are the incident, and it names that tick", () => {
-  const { record } = runTick({ gate: "process.exit(0);" });
+  const { record } = runTick();
   assert.ok(record !== null);
   const outcomes = Array.from({ length: TICKS }, (_, index) => {
     const started = record.at + (index + 1) * TICK_INTERVAL_MS;
@@ -174,7 +123,7 @@ function assertIntervalResolves(recordAt: number, index: number) {
 }
 
 test("#3040 POSITIVE CONTROL: 63 consecutive intervals in which each tick completes and records are never an incident", () => {
-  const { record } = runTick({ gate: "process.exit(0);" });
+  const { record } = runTick();
   assert.ok(record !== null);
   for (let index = 1; index <= TICKS; index += 1) {
     assertIntervalResolves(record.at, index);
@@ -184,4 +133,5 @@ test("#3040 POSITIVE CONTROL: 63 consecutive intervals in which each tick comple
 test("#3040: every way out of main() goes through finish(), so none can skip the record", () => {
   const source = readFileSync(join(SRC, "work-tick.ts"), "utf8");
   assert.equal((source.match(/process\.exit\(/g) ?? []).length, 1, "ONE exit in the tick (finish), so no path out of main() skips the record");
+  assert.equal((source.match(/hands\.exit\(/g) ?? []).length, 1, "and `finish` alone asks for it");
 });

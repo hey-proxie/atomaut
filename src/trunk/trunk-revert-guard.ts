@@ -17,32 +17,40 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
  */
 export const EXIT = { PASS: 0, REFUSE: 1, CANNOT_ASK: 2 };
 
+/** What the guard asks of git in the checkout it is started in. Both THROW where git fails. */
+export type GuardGit = Readonly<{ fetchOrigin: () => void; git: (args: string[]) => string }>;
+
+const liveGit: GuardGit = { fetchOrigin: () => void execFileSync("git", ["fetch", "origin", "--quiet"], { stdio: "pipe", env: sandboxGitEnv() }), git };
+
 /**
  * The fetch runs right before the diff, not only at checkout: a stale local `origin/main` once made a legitimate file read as an unexplained deletion.
+ * Every way out is `process.exit`.
+ * @param repo what answers for the checkout
+ * @param argv the command line, as `process.argv`
  */
-function main() {
+export function main(repo: GuardGit = liveGit, argv: string[] = process.argv): void {
   refuseUnknownFlags(["--merge"], { entry: import.meta.url, command: "node packages/agent-org/src/trunk/trunk-revert-guard.ts" });
 
-  const merge = mergeFlagOrExit();
-  fetchOriginOrExit();
-  const parents = mergeParentsOrExit(merge);
+  const merge = mergeFlagOrExit(argv);
+  fetchOriginOrExit(repo);
+  const parents = mergeParentsOrExit(merge, repo);
   if (!parents) passNotAMerge(merge);
 
-  const deleted = deletedPathsOrExit(parents.p1, merge);
+  const deleted = deletedPathsOrExit(parents.p1, merge, repo);
   if (deleted.length === 0) passNoDeletions(merge);
 
-  const unexplained = unexplainedOnBranch(parents, deleted);
+  const unexplained = unexplainedOnBranch(parents, deleted, repo);
   if (unexplained.length === 0) passExplained(merge, deleted.length);
   refuseUnexplained(merge, unexplained);
 }
 
-function unexplainedOnBranch(parents: { p1: string; p2: string; }, deleted: string[]): string[] {
-  const touched = branchTouchedPaths(parents.p1, parents.p2, { paths: deleted });
+function unexplainedOnBranch(parents: { p1: string; p2: string; }, deleted: string[], repo: GuardGit): string[] {
+  const touched = branchTouchedPaths(parents.p1, parents.p2, { paths: deleted, git_: repo.git });
   return unexplainedDeletions({ deletedPaths: deleted, branchTouchedPaths: touched });
 }
 
-function mergeFlagOrExit(): string {
-  const merge = flagValue(process.argv, "merge");
+function mergeFlagOrExit(argv: string[]): string {
+  const merge = flagValue(argv, "merge");
   if (!merge) {
     console.error("CANNOT ASK: need --merge=<sha>.\n  node packages/agent-org/src/trunk/trunk-revert-guard.ts --merge=<sha>");
     process.exit(EXIT.CANNOT_ASK);
@@ -50,18 +58,18 @@ function mergeFlagOrExit(): string {
   return merge;
 }
 
-function fetchOriginOrExit() {
+function fetchOriginOrExit(repo: GuardGit) {
   try {
-    execFileSync("git", ["fetch", "origin", "--quiet"], { stdio: "pipe", env: sandboxGitEnv() });
+    repo.fetchOrigin();
   } catch (cause) {
     console.error(`CANNOT ASK: git fetch origin failed -- ${cause instanceof Error ? cause.message : cause}`);
     process.exit(EXIT.CANNOT_ASK);
   }
 }
 
-function mergeParentsOrExit(merge: string): { p1: string; p2: string; } | null {
+function mergeParentsOrExit(merge: string, repo: GuardGit): { p1: string; p2: string; } | null {
   try {
-    return mergeParents(merge);
+    return mergeParents(merge, repo.git);
   } catch (cause) {
     console.error(`CANNOT ASK: resolving ${merge}'s parents failed -- `
       + `${cause instanceof Error ? cause.message : cause}`);
@@ -69,9 +77,9 @@ function mergeParentsOrExit(merge: string): { p1: string; p2: string; } | null {
   }
 }
 
-function deletedPathsOrExit(p1: string, merge: string): string[] {
+function deletedPathsOrExit(p1: string, merge: string, repo: GuardGit): string[] {
   try {
-    return deletedPaths(p1, merge);
+    return deletedPaths(p1, merge, repo.git);
   } catch (cause) {
     console.error(`CANNOT ASK: diffing ${p1}..${merge} failed -- `
       + `${cause instanceof Error ? cause.message : cause}`);

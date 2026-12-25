@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { skipUnlessProgram } from "../lib/needs-program.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the step's --jq filter with it");
 
@@ -47,8 +47,11 @@ function runJob(run: Run): Outcome {
 /** Where the job's steps run: the merge checkout, the stand-ins' folder and the runner's scratch folder. */
 type Runner = Readonly<{ checkout: string; bin: string; temp: string }>;
 
+/** The job only reads its checkout, so one serves every run. */
+let checkout: string | undefined;
+
 function runnerFor(run: Run): Runner {
-  const runner = { checkout: mergeCheckout(), bin: tmpDir("test-titles-bin-"), temp: tmpDir("test-titles-runner-") };
+  const runner = { checkout: (checkout ??= mergeCheckout()), bin: tmpDir("test-titles-bin-"), temp: tmpDir("test-titles-runner-") };
   writeStandIns(runner.bin, run);
   return runner;
 }
@@ -87,7 +90,7 @@ function runsOn(condition: string | undefined, event: string): boolean {
  * The check's own modules are committed on `main`, from this checkout.
  */
 function mergeCheckout(): string {
-  const dir = tmpDir("test-titles-job-");
+  const dir = tmpDirForFile("test-titles-job-");
   const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: dir, env: sandboxGitEnv() });
   const commit = (tests: string) => {
     writeFileSync(join(dir, "src", "a.test.ts"), tests);
