@@ -119,7 +119,7 @@ function boardedOrLeft({ fact, row, named, portFor, scope, log, now }: { fact: B
 }
 
 function sayRefusedBoarding({ fact, named, err, log }: { fact: BoardFacts; named: BoardedState; err: unknown; log: (line: string) => void; }): void {
-  log(`row-off-board: COULD NOT BOARD #${fact.number} at ${named.status} (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 160)}) -- it stays in the order.\n`);
+  log(`row-off-board: COULD NOT BOARD #${fact.number} at ${named.status} (${String((err as any)?.message ?? err).split("\n", 1)[0].slice(0, 160)}) -- it stays in the order.\n`);
 }
 
 /**
@@ -140,8 +140,8 @@ function boardWrite({ ref, named, portFor, scope }: { ref: { tracker: string; sc
   try {
     portFor(scope).changeState(ref, { state: named.state });
     return { refused: false };
-  } catch (err) {
-    return { refused: true, err };
+  } catch (error) {
+    return { refused: true, err: error };
   }
 }
 
@@ -166,8 +166,8 @@ function recordBoarding({ row, ref, status, portFor, scope, now }: { row: any; r
       `**work-gate, row-off-board:** this row had no item on Project ${PROJECT_NUMBER}. It was added at **${status}**, the Status its state label says (agent-org#490). `
       + "The gate declares no release: " + (declaresRelease(row) ? "this row already declares one." : "this row declares none, and `product-manager` is asked for it.") });
     return "";
-  } catch (err) {
-    return `, COULD NOT RECORD IT ON THE ROW (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)})`;
+  } catch (error) {
+    return `, COULD NOT RECORD IT ON THE ROW (${String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, 120)})`;
   }
 }
 
@@ -200,7 +200,7 @@ function addRowAtStatus(url: string, statusName: string): void {
 function setStatusOfAddedRow(url: string, statusName: string): void {
   try {
     rows().setProjectStatus({ owner: PROJECT_OWNER, projectNumber: PROJECT_NUMBER, url, status: statusName, run: defaultRun });
-  } catch (err) {
-    throw new Error(`the row was ADDED to Project ${PROJECT_NUMBER} but its Status could not be set (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)}); it is on the board with no Status`, { cause: err });
+  } catch (error) {
+    throw new Error(`the row was ADDED to Project ${PROJECT_NUMBER} but its Status could not be set (${String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, 120)}); it is on the board with no Status`, { cause: error });
   }
 }

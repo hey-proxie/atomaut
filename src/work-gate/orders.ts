@@ -179,8 +179,7 @@ export function stalledOrder({ orders, openRows, waiting = null, leftOut = 0 }: 
         orders: unknown[]; openRows: number | null;
         waiting?: ReturnType<typeof waitingBreakdown> | null; leftOut?: number;
     }) {
-  if (orders.length > 0) return null;
-  if (openRows === null || openRows === 0) return null;
+  if ((orders.length > 0) || openRows === null || openRows === 0) return null;
   return stalledCause({ openRows, leftOut, waiting });
 }
 
@@ -321,7 +320,7 @@ function leftOutParagraph(leftOut: number) {
  * @param run how `gh` is run, `defaultRun` by default
  * @param log where each action's outcome is written, stderr by default
  */
-export function performActions(orders: any[], run: (args: string[]) => string = defaultRun, log: (line: string) => void = (line) => process.stderr.write(line)): { delivered: any[]; performed: number; } {
+export function performActions(orders: any[], run: (commandArguments: string[]) => string = defaultRun, log: (line: string) => void = (line) => process.stderr.write(line)): { delivered: any[]; performed: number; } {
   const delivered: ReturnType<typeof performActions>["delivered"] = [];
   let performed = 0;
   for (const order of orders) {
@@ -330,7 +329,7 @@ export function performActions(orders: any[], run: (args: string[]) => string = 
   return { delivered, performed };
 }
 
-function performOrder({ order, run, log, delivered }: { order: Parameters<typeof performActions>[0][number]; run: (args: string[]) => string; log: (line: string) => void; delivered: ReturnType<typeof performActions>["delivered"]; }): number {
+function performOrder({ order, run, log, delivered }: { order: Parameters<typeof performActions>[0][number]; run: (commandArguments: string[]) => string; log: (line: string) => void; delivered: ReturnType<typeof performActions>["delivered"]; }): number {
   const { action, ...rest } = order;
   if (!action) {
     delivered.push(order);
@@ -340,14 +339,14 @@ function performOrder({ order, run, log, delivered }: { order: Parameters<typeof
   return markReadyOrReport({ action, order, rest, run, log, delivered });
 }
 
-function refuseHeldDraft({ action, order, run, log }: { action: Parameters<typeof performActions>[0][number]; order: Parameters<typeof performActions>[0][number]; run: (args: string[]) => string; log: (line: string) => void; }): boolean {
+function refuseHeldDraft({ action, order, run, log }: { action: Parameters<typeof performActions>[0][number]; order: Parameters<typeof performActions>[0][number]; run: (commandArguments: string[]) => string; log: (line: string) => void; }): boolean {
   const held = draftHeldBy(action, run);
   if (held === null) return false;
   log(`HELD pr-${action.pr} (${order.cause}), not marked ready and no session asked to: ${held}\n`);
   return true;
 }
 
-function markReadyOrReport({ action, order, rest, run, log, delivered }: { action: Parameters<typeof performActions>[0][number]; order: Parameters<typeof performActions>[0][number]; rest: Parameters<typeof performActions>[0][number]; run: (args: string[]) => string; log: (line: string) => void; delivered: ReturnType<typeof performActions>["delivered"]; }): number {
+function markReadyOrReport({ action, order, rest, run, log, delivered }: { action: Parameters<typeof performActions>[0][number]; order: Parameters<typeof performActions>[0][number]; rest: Parameters<typeof performActions>[0][number]; run: (commandArguments: string[]) => string; log: (line: string) => void; delivered: ReturnType<typeof performActions>["delivered"]; }): number {
   let performed = 0;
   try {
     markReadyAndSay({ action, order, run, log, counted: () => { performed += 1; } });
@@ -364,7 +363,7 @@ function reportNotMarked({ action, rest, reason, log, delivered }: { action: Par
   delivered.push(rest);
 }
 
-function markReadyAndSay({ action, order, run, log, counted }: { action: Parameters<typeof performActions>[0][number]; order: Parameters<typeof performActions>[0][number]; run: (args: string[]) => string; log: (line: string) => void; counted: () => void; }): void {
+function markReadyAndSay({ action, order, run, log, counted }: { action: Parameters<typeof performActions>[0][number]; order: Parameters<typeof performActions>[0][number]; run: (commandArguments: string[]) => string; log: (line: string) => void; counted: () => void; }): void {
   rows().markPullReady({ number: action.pr, repo: action.repo, run });
   counted();
   log(`DID ${action.kind} pr-${action.pr} (${order.cause}) -- no session woken\n`);
@@ -373,7 +372,7 @@ function markReadyAndSay({ action, order, run, log, counted }: { action: Paramet
 /**
  * HEY-305: why the draft the ready-flip `action` is for is a draft on purpose, or null when nothing holds it: a `hold:` label, or a person's draft or dequeue, read through `run`. A read that fails holds it too, and the next tick asks again.
  */
-function draftHeldBy(action: { pr: number; repo?: string; holders?: readonly string[] }, run: (args: string[]) => string): string | null {
+function draftHeldBy(action: { pr: number; repo?: string; holders?: readonly string[] }, run: (commandArguments: string[]) => string): string | null {
   if (action.holders?.length) return `it carries ${action.holders.join(", ")}`;
   const hold = personHoldVerdict({ number: action.pr, repo: action.repo ?? repoNow(), run });
   return hold.kind === "clear" ? null : hold.why;

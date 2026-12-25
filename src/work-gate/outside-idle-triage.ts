@@ -20,7 +20,7 @@ export const OUTSIDE_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
 /** The label a triage row carries. A row is found again by the marker in its body, which is what makes the second tick file nothing. */
 export const OUTSIDE_IDLE_LABEL = "outside-pr-idle";
 
-type GhRun = (args: string[]) => string;
+type GhRun = (commandArguments: string[]) => string;
 
 /**
  * Files one triage row for each outside pull request idle at `nowMs` whose episode has no row yet, and returns how many it filed. OFF files nothing and
@@ -72,7 +72,7 @@ function readFiledBodies(readFiled: (run: GhRun) => string[], { run, log }: { ru
   try {
     return readFiled(run);
   } catch (error) {
-    log(`outside-pr-idle: could not read the triage rows (${String((error as Error).message).split("\n")[0]}); the next tick retries\n`);
+    log(`outside-pr-idle: could not read the triage rows (${String((error as Error).message).split("\n", 1)[0]}); the next tick retries\n`);
     return null;
   }
 }
@@ -121,12 +121,12 @@ function createTriageRow(row: ReturnType<typeof outsideIdleTriage>, { run, log }
     ensureTriageLabel({ repo: REPO, label: OUTSIDE_IDLE_LABEL, description: "An outside pull request idle for 7 days", run });
     return createRow({ repo: REPO, title: row.title, labels: [OUTSIDE_IDLE_LABEL], body: row.body, run });
   } catch (error) {
-    log(`outside-pr-idle: could not file the row for ${row.marker} (${String((error as Error).message).split("\n")[0]}); the next tick retries\n`);
+    log(`outside-pr-idle: could not file the row for ${row.marker} (${String((error as Error).message).split("\n", 1)[0]}); the next tick retries\n`);
     return null;
   }
 }
 
 function boardTriageRow(number: number, { run, log }: { run: GhRun; log: (line: string) => void }): void {
   const boarded = attempt(() => boardFiledRow({ repo: REPO, number, owner: PROJECT_OWNER, projectNumber: PROJECT_NUMBER, status: "Backlog", labels: [BACKLOG_LABEL, OUT_OF_RELEASE_LABEL], run }));
-  if (!boarded.ok) log(`outside-pr-idle: filed #${number} but could not board it (${String((boarded.error as Error).message).split("\n")[0]})\n`);
+  if (!boarded.ok) log(`outside-pr-idle: filed #${number} but could not board it (${String((boarded.error as Error).message).split("\n", 1)[0]})\n`);
 }

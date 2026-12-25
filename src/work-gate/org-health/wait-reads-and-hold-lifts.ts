@@ -5,7 +5,7 @@ import { MAX_ROW_ORDERS_PER_TICK } from "../vocabulary.ts";
 import { defaultRun, repoNow, forgetReads } from "../reads/read-memo-and-exit.ts";
 import { holdExcused } from "../../pulls/pr-hold-state.ts";
 import { subjectRef, subjectMention } from "../../review/review-attribution.ts";
-import { readReleaseFacts, registryDistTags, remoteTagExists, umbrellaEdges } from "../held-on-satisfied-orders.ts";
+import { readReleaseFacts, registryDistributionTags, remoteTagExists, umbrellaEdges } from "../held-on-satisfied-orders.ts";
 import { referencesOf, waitItemOf, staleWaits, bareWaits, manualWaits, liftableHolds } from "../../holds/wait-condition.ts";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -132,9 +132,9 @@ export function waitStanding(waits: ReturnType<typeof waitTickFacts>, now: numbe
  * @param input.run runs a `gh` command
  * @param input.readers the registry and remote seams for release facts
  */
-export function waitTickFacts({ prsRead, openRowsRead, now, run = defaultRun, readers = { distTags: registryDistTags, tagExists: (tag) => remoteTagExists(tag, { run, repo: repoNow }) } }: {
+export function waitTickFacts({ prsRead, openRowsRead, now, run = defaultRun, readers = { distTags: registryDistributionTags, tagExists: (tag) => remoteTagExists(tag, { run, repo: repoNow }) } }: {
         prsRead: any[] | null; openRowsRead: any[] | null; now: number; run?: (args: string[]) => string;
-        readers?: import("../held-on-satisfied-orders.ts").ReleaseReaders;
+        readers?: import("../held-on-satisfied-orders.types.ts").ReleaseFactReaders;
     }) {
   if (prsRead === null || openRowsRead === null) return null;
   const items = [...prsRead.map((pr) => waitItemOf(pr, "pr")), ...openRowsRead.map((row) => waitItemOf(row, "row"))];

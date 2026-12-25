@@ -39,12 +39,12 @@ const HOUR = 60 * 60_000;
 const TITLE = "Mixed Windows build across the fleet: 3 boxes behind 26100.2033";
 const incident = (number: number, hoursAgo: number) => ({ number, title: TITLE, createdAt: new Date(NOW - hoursAgo * HOUR).toISOString() });
 
-type Order = { subject: string; session: string; prompt: string };
-const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
+const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
 /** One tick with every other read stubbed; `readFleetBuildIncident` is left OUT of the options when it is not given, which is a caller that does not ask. */
 function tick(readFleetBuildIncident?: () => unknown) {
+  type Order = { subject: string; session: string; prompt: string };
   const said: string[] = [];
-  const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs, decided: [] } as never,
+  const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided: [] } as never,
     { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readLabJobs: () => [], log: (line: string) => said.push(line), teamAccess: () => undefined,
       readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }), ...(readFleetBuildIncident && { readFleetBuildIncident }) } as never) as Order[];
   return { orders: orders.filter((o) => o.subject === SIGNAL), said };

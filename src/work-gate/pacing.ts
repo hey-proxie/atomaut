@@ -68,12 +68,12 @@ export type Pacing = { paced: boolean; belowFloor: boolean; remaining: number | 
  * cannot be read gives `remaining: null` and is NOT paced, because the reads it would have skipped are then refused on their own and reported.
  * @param run runs one command and returns its output, which the pool reading is parsed from
  */
-export function pacingNow(run: (args: string[]) => string): Pacing {
+export function pacingNow(run: (commandArguments: string[]) => string): Pacing {
   const remaining = remainingPoolNow(run);
   return { paced: remaining !== null && remaining < GRAPHQL_RESERVE, belowFloor: remaining !== null && remaining < GRAPHQL_FLOOR, remaining };
 }
 
-function remainingPoolNow(run: (args: string[]) => string): number | null {
+function remainingPoolNow(run: (commandArguments: string[]) => string): number | null {
   try {
     return poolFromHeaders([...graphqlPoolProbe()], run)?.remaining ?? null;
   } catch {
@@ -149,10 +149,10 @@ export function scopesToRead({ scopes, named, lastReadAt, nowMs }: { scopes: rea
   if (named === null) return [...scopes];
   const repos = new Set(named.map((scope) => scope.repo));
   return scopes.filter((scope) => {
-    const touched = [scope.code?.repo, scope.tracker?.repo].some((repo) => repo !== undefined && repos.has(repo));
+    const isTouched = [scope.code?.repo, scope.tracker?.repo].some((repository) => repository !== undefined && repos.has(repository));
     const last = lastReadAt[scope.key];
-    const due = typeof last !== "number" || nowMs - last >= SWEEP_MS;
-    return touched || due;
+    const isDue = typeof last !== "number" || nowMs - last >= SWEEP_MS;
+    return isTouched || isDue;
   });
 }
 

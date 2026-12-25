@@ -41,7 +41,7 @@ function world(rows: Record<number, Fixture>, { refuse = [] as number[], listsCl
   if (!listsClosed) host.rows!.issuesSinceOf = (request) => listed(request).filter((issue: { state: string }) => issue.state !== "closed");
   substituteCodeHost(host);
   const posts = (): string[] => [...code.rows.values()].flatMap((row) => row.labels.filter((label) => label.startsWith("answer:")).map((label) => `${row.number} labels[]=${label}`));
-  const run = (args: string[]): string => { throw new Error(`every read here is the code host's, not a gh: ${args.join(" ")}`); };
+  const run = (commandArguments: string[]): string => { throw new Error(`every read here is the code host's, not a gh: ${commandArguments.join(" ")}`); };
   const post = ({ readProse, repo, run: r, now }: any) => { readProse({ repo, run: r, now }); return "posted"; };
   const agents = () => [{ label: "orchestrator", status: "idle" }];
   const read = () => boardTruthNow({ openRowsRead: [], waitFacts: { items: {} }, now: NOW } as any, { repo: code.repo, run, agents, post, log: (line: string) => log.push(line) } as any);
@@ -109,5 +109,5 @@ test("a closed row the issues listing already shows closed raises no finding at 
   const host = world({ [LABELLED]: { comments: [askingHandoff()] }, [CLOSED]: { state: "closed", comments: [askingHandoff()] } }, { listsClosed: true });
   host.read();
   assert.deepEqual(host.posts(), [`${LABELLED} labels[]=answer:product-manager`], "CONTROL: the open row is labelled");
-  assert.ok(!host.log.some((line) => line.includes(`#${CLOSED}:`)));
+  assert.ok(host.log.every((line) => !line.includes(`#${CLOSED}:`)));
 });

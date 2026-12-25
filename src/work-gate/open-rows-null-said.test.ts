@@ -95,6 +95,6 @@ function stderrOf<T>(run: () => T): { value: T; said: string; } {
 /** Replaces `process.stderr.write` with a capture into `captured`; returns the write it replaced. */
 function captureStderr(captured: string[]): typeof process.stderr.write {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { captured.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { captured.push(chunk); return true; }) as typeof process.stderr.write;
   return write;
 }

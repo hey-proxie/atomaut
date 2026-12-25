@@ -2,19 +2,14 @@
  * Imports no `work-gate.ts`, on purpose: `org-health.ts` does, and is a cycle, so the first repository's name and the order cap arrive as arguments.
  */
 import { holdersOf, holdReasonOf, idleHoldIncident, IDLE_HOLD_CLASS } from "../pulls/pr-hold-state.ts";
-import type { IdleHoldIncident } from "../pulls/pr-hold-state.ts";
 import { isItemWait, MANUAL_WAIT_HOURS } from "../holds/wait-condition.ts";
-import type { WaitFacts } from "../holds/wait-condition.ts";
 import { declaredClosedRows } from "../row-claim/file-overlap-rule.ts";
 import { subjectMention, subjectRef } from "../review/review-attribution.ts";
+import type { ClosingLookup, HeldIncident, HoldReadInput, IdleHoldInput, IdleHoldOrderCap, IdleTickContext, IdleTickInput, LogSink, NamedLabel, RawPullRequest } from "./idle-hold-incidents.types.ts";
 
 /** Who hears about it: `ceo`, who takes every `org-health` signal (`org-health.ts`'s `OFFERED_TO`, restated because that file's graph reaches this one's importer). */
 const REPORTED_TO = "ceo";
 
-/** An incident, and who holds the pull request (the prompt names them) and which repository's key names it (the order's subject). */
-export type HeldIncident = IdleHoldIncident & { holders: string[]; repoKey: string | undefined };
-
-type Raw = { number: number; labels?: unknown[]; body?: unknown; comments?: unknown[]; repo?: string; repoKey?: string; updatedAt?: unknown };
 
 /**
  * The `owner/repo` a pull request is in: only a keyed one carries its own, the rest are the first repository's (`readRefFacts` keys the open lists the same way).
@@ -22,9 +17,9 @@ type Raw = { number: number; labels?: unknown[]; body?: unknown; comments?: unkn
  * @param pr the open pull request, as the open lists hold it
  * @param repo the first repository's `owner/repo`
  */
-const repoOf = (pr: Raw, repo: string): string => (pr.repoKey && pr.repo ? pr.repo : repo);
+const repositoryOf = (pr: RawPullRequest, repo: string): string => (pr.repoKey && pr.repo ? pr.repo : repo);
 
-const labelNames = (pr: Raw): string[] => (pr.labels ?? []).map((label) => String((label as { name?: unknown } | null)?.name ?? label));
+const labelNames = (pr: RawPullRequest): string[] => (pr.labels ?? []).map((label) => String((label as NamedLabel | null)?.name ?? label));
 
 /**
  * THE INCIDENTS OF ONE TICK, from the pull requests it read and the facts its wait read gathered.
@@ -44,56 +39,55 @@ const labelNames = (pr: Raw): string[] => (pr.labels ?? []).map((label) => Strin
  * @param options.log where a line goes, stderr by default
  */
 export function idleHoldIncidents({ prs, facts, now, repo, log = (line) => process.stderr.write(line) }:
-  { prs: Raw[] | null; facts: WaitFacts | null; now: number; repo: string; log?: (line: string) => void; }): HeldIncident[] {
+  IdleHoldInput): HeldIncident[] {
   if (prs === null || facts === null) return [];
   return incidentsOfTick({ prs, facts, now, repo, log });
 }
 
-function incidentsOfTick({ prs, facts, now, repo, log }: { prs: Raw[]; facts: WaitFacts; now: number; repo: string; log: (line: string) => void; }): HeldIncident[] {
+function incidentsOfTick({ prs, facts, now, repo, log }: IdleTickInput): HeldIncident[] {
   try {
-    const openItems = new Set(prs.map((pr) => `${repoOf(pr, repo)}#${Number(pr.number)}`));
+    const openItems = new Set(prs.map((pr) => `${repositoryOf(pr, repo)}#${Number(pr.number)}`));
     return prs.flatMap((pr) => incidentOf(pr, { prs, facts, now, repo, openItems }, log));
-  } catch (err) {
-    log(`idle-hold: could not run (${String((err as Error)?.message ?? err).split("\n")[0].slice(0, 160)}) -- no incident this tick.\n`);
+  } catch (error) {
+    log(`idle-hold: could not run (${String((error as Error)?.message ?? error).split("\n", 1)[0].slice(0, 160)}) -- no incident this tick.\n`);
     return [];
   }
 }
 
-type TickContext = { prs: Raw[]; facts: WaitFacts; now: number; repo: string; openItems: Set<string>; };
 
-function incidentOf(pr: Raw, ctx: TickContext, log: (line: string) => void): HeldIncident[] {
+function incidentOf(pr: RawPullRequest, context: IdleTickContext, log: LogSink): HeldIncident[] {
   const labels = labelNames(pr);
   const holders = holdersOf(labels).map((label) => label.slice(label.indexOf(":") + 1));
   if (holders.length === 0) return [];
-  return incidentOrSilence(pr, { labels, holders, ctx }, log);
+  return incidentOrSilence(pr, { labels, holders, ctx: context }, log);
 }
 
-function incidentOrSilence(pr: Raw, { labels, holders, ctx }: { labels: string[]; holders: string[]; ctx: TickContext; }, log: (line: string) => void): HeldIncident[] {
+function incidentOrSilence(pr: RawPullRequest, { labels, holders, ctx }: HoldReadInput, log: LogSink): HeldIncident[] {
   try {
     return readHoldIncident(pr, { labels, holders, ctx });
-  } catch (err) {
-    log(`idle-hold: could not read ${subjectMention({ repoKey: pr.repoKey, number: pr.number })} (${String((err as Error)?.message ?? err).split("\n")[0].slice(0, 160)}) -- it is not read as clear.\n`);
+  } catch (error) {
+    log(`idle-hold: could not read ${subjectMention({ repoKey: pr.repoKey, number: pr.number })} (${String((error as Error)?.message ?? error).split("\n", 1)[0].slice(0, 160)}) -- it is not read as clear.\n`);
     return [];
   }
 }
 
-function readHoldIncident(pr: Raw, { labels, holders, ctx }: { labels: string[]; holders: string[]; ctx: TickContext; }): HeldIncident[] {
+function readHoldIncident(pr: RawPullRequest, { labels, holders, ctx }: HoldReadInput): HeldIncident[] {
   const { reason, waits, since } = holdReasonOf(pr as Parameters<typeof holdReasonOf>[0]);
   const [wait] = waits;
   const isUnusableHold = reason !== "until" || waits.length !== 1 || !isItemWait(wait) || wait.state !== "closed";
   if (isUnusableHold) return [];
-  const targetRepo = wait.repo ?? ctx.repo;
-  if (ctx.openItems.has(`${targetRepo}#${wait.number}`) || !Object.hasOwn(ctx.facts.items, wait.key)) return [];
-  const incident = idleHoldIncident({ pr: { number: Number(pr.number), repo: repoOf(pr, ctx.repo) }, labels, since },
-    { wait: { ...wait, repo: targetRepo, key: `${targetRepo}#${wait.number}` }, fact: ctx.facts.items[wait.key] },
-    { now: ctx.now, openPullRequests: closingPullRequestsOf(ctx.prs, { number: wait.number, targetRepo, repo: ctx.repo }) });
+  const targetRepository = wait.repo ?? ctx.repo;
+  if (ctx.openItems.has(`${targetRepository}#${wait.number}`) || !Object.hasOwn(ctx.facts.items, wait.key)) return [];
+  const incident = idleHoldIncident({ pr: { number: Number(pr.number), repo: repositoryOf(pr, ctx.repo) }, labels, since },
+    { wait: { ...wait, repo: targetRepository, key: `${targetRepository}#${wait.number}` }, fact: ctx.facts.items[wait.key] },
+    { now: ctx.now, openPullRequests: closingPullRequestsOf(ctx.prs, { number: wait.number, targetRepo: targetRepository, repo: ctx.repo }) });
   return incident === null ? [] : [{ ...incident, holders, repoKey: pr.repoKey === undefined || pr.repoKey === "" ? undefined : pr.repoKey }];
 }
 
-function closingPullRequestsOf(prs: Raw[], { number, targetRepo, repo }: { number: number; targetRepo: string; repo: string; }) {
+function closingPullRequestsOf(prs: RawPullRequest[], { number, targetRepo, repo }: ClosingLookup) {
   return prs
-    .filter((other) => declaredClosedRows(String(other.body ?? ""), { prRepo: repoOf(other, repo), trackerRepo: targetRepo }).includes(number))
-    .map((other) => ({ number: Number(other.number), repo: repoOf(other, repo) }));
+    .filter((other) => declaredClosedRows(String(other.body ?? ""), { prRepo: repositoryOf(other, repo), trackerRepo: targetRepo }).includes(number))
+    .map((other) => ({ number: Number(other.number), repo: repositoryOf(other, repo) }));
 }
 
 /**
@@ -108,9 +102,9 @@ function closingPullRequestsOf(prs: Raw[], { number, targetRepo, repo }: { numbe
  * @param options the order cap
  * @param options.limit the most orders offered in one tick
  */
-export function idleHoldOrders(incidents: HeldIncident[], { limit }: { limit: number; }): any[] {
+export function idleHoldOrders(incidents: HeldIncident[], { limit }: IdleHoldOrderCap): any[] {
   const seen = new Set<string>();
-  return [...incidents].sort((a, b) => b.minutes - a.minutes || a.key.localeCompare(b.key)).flatMap((incident) => {
+  return incidents.toSorted((a, b) => b.minutes - a.minutes || a.key.localeCompare(b.key)).flatMap((incident) => {
     if (seen.has(incident.key)) return [];
     seen.add(incident.key);
     return [holdOrderFor(incident)];

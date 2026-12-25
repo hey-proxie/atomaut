@@ -11,8 +11,8 @@ import { CHURN_BOUND, DIGEST_EVERY_MS, ORG_HEALTH_CLASSES, SWITCH_ENV, WINDOW_MS
 
 const T0 = Date.parse("2026-10-09T00:00:00Z");
 const HOUR = 3_600_000;
-const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+const directories: string[] = [];
+afterEach(() => { for (const d of directories.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
 /**
  * @param cls the org-health class of the order
@@ -25,7 +25,7 @@ const other = (session = "ceo") => ({ session, cause: "pr-green", subject: "x", 
 /** A temp state directory and a clock; `tick(orders, atMs)` is what the gate calls, with what it wrote on stderr kept. */
 function harness() {
   const dir = mkdtempSync(join(tmpdir(), "org-health-suppression-"));
-  dirs.push(dir);
+  directories.push(dir);
   const said: string[] = [];
   const paths = suppressionPaths(dir);
   const tick = (orders: any[], now: number) => quietOrgHealth(orders, { now, dir, log: (line) => said.push(line) });
@@ -128,7 +128,7 @@ test("a class in no table is delivered (a new detector is loud), and the failure
   assert.equal(tick([order("a-detector-nobody-declared", "x")], T0 + 1000).length, 0, "it is quieted like a page class once seen");
   const said: string[] = [];
   const blocked = mkdtempSync(join(tmpdir(), "org-health-suppression-"));
-  dirs.push(blocked);
+  directories.push(blocked);
   mkdirSync(join(blocked, "org-health-suppression.json"));
   const orders = [order("overdue", "pr#1")];
   assert.deepEqual(quietOrgHealth(orders, { now: T0, dir: blocked, log: (line) => said.push(line) }), orders, "FAIL OPEN: the order is delivered");
@@ -178,9 +178,9 @@ const OBSERVED_CLASSES = ["overdue", "runner-behind-newest-release", "order-defe
 
 /** Every `org-health/<class>` a source spells as a literal causeKey: the three order sources that do not go through `SIGNALS`. */
 const literalClasses = () => {
-  const src = fileURLToPath(new URL("..", import.meta.url));
+  const source = fileURLToPath(new URL("..", import.meta.url));
   const found = new Set<string>();
-  for (const file of sourcesUnder(src)) for (const m of readFileSync(file, "utf8").matchAll(/org-health\/([a-z][a-z-]*[a-z])(?=[@/:`"'$])/g)) found.add(m[1]);
+  for (const file of sourcesUnder(source)) for (const m of readFileSync(file, "utf8").matchAll(/org-health\/([a-z][a-z-]*[a-z])(?=[@/:`"'$])/g)) found.add(m[1]);
   return found;
 };
 

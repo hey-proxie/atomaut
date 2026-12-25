@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { subjectMention, subjectRef } from "../review/review-attribution.ts";
 import { labelsOf, sessionOf } from "./vocabulary.ts";
+import type { DispatchedJobsSeams, ErrnoLike, FinishedOrderInput, LabJobFinishedOrder, LabJobReadSeams, LabJobRecord, RecordDirectoryRead } from "./lab-job-orders.types.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -17,13 +19,6 @@ const MINUTE_MS = 60_000;
 export const RECORD_WAKE_WINDOW_MS = 90 * MINUTE_MS;
 
 /**
- * The record's shape is a contract with `run-job.yml`, which lives in `a11ign/control` and cannot be imported: nothing in this repository
- * checks these field names against the playbook's.
- */
-export type LabJobRecord = { schema: number, job: string, row: number, invocation: string, outcome: string, exit: number,
-              commit?: string, host?: string, finishedAt: string };
-
-/**
  * Every well-formed record on disk, in `dirs` (by default the one directory, `labJobRecordDir()`), one per `invocation`: the first seen wins,
  * so a record in two of them is one record. An ABSENT directory is an empty answer (nothing was ever dispatched with a row, which is
  * a fact); a directory that exists and cannot be read THROWS, so a caller never reads "could not look" as "nothing ended". A
@@ -35,16 +30,17 @@ export type LabJobRecord = { schema: number, job: string, row: number, invocatio
  * @param options.read reads a file's text
  * @param options.skipped told the name of each file that is skipped
  */
-export function readLabJobRecords({ dirs = [labJobRecordDir()], list = readdirSync, read = readFileSync, skipped = () => {} }: { dirs?: string[]; list?: typeof readdirSync; read?: typeof readFileSync; skipped?: (file: string) => void; } = {}): LabJobRecord[] {
+export function readLabJobRecords({ dirs: directories = [labJobRecordDir()], list = readdirSync, read = readFileSync, skipped = () => {} }: LabJobReadSeams = {}): LabJobRecord[] {
   const byInvocation = new Map<string, LabJobRecord>();
-  const all = dirs.flatMap((dir) => readRecordsIn({ dir, list, read, skipped }));
+  const all = directories.flatMap((directory) => readRecordsIn({ dir: directory, list, read, skipped }));
   for (const record of all) if (!byInvocation.has(record.invocation)) byInvocation.set(record.invocation, record);
-  return [...byInvocation.values()];
+  return byInvocation.values().toArray();
 }
 
-function readRecordsIn({ dir, list, read, skipped }: { dir: string; list: typeof readdirSync; read: typeof readFileSync; skipped: (file: string) => void; }): LabJobRecord[] {
+function readRecordsIn({ dir, list, read, skipped }: RecordDirectoryRead): LabJobRecord[] {
   const records: LabJobRecord[] = [];
-  for (const file of listedFilesOf(dir, list).filter((f) => f.endsWith(".json")).sort()) {
+  const jsonFiles = listedFilesOf(dir, list).filter((f) => f.endsWith(".json")).toSorted(compareCodeUnits);
+  for (const file of jsonFiles) {
     const record = recordAt(`${dir}/${file}`, read);
     if (record) records.push(record);
     else skipped(file);
@@ -55,9 +51,9 @@ function readRecordsIn({ dir, list, read, skipped }: { dir: string; list: typeof
 function listedFilesOf(dir: string, list: typeof readdirSync): string[] {
   try {
     return list(dir) as string[];
-  } catch (err) {
-    if ((err as { code?: unknown } | null | undefined)?.code === "ENOENT") return [];
-    throw err;
+  } catch (error) {
+    if ((error as ErrnoLike | null | undefined)?.code === "ENOENT") return [];
+    throw error;
   }
 }
 
@@ -77,7 +73,8 @@ export function labJobRecordDir(): string {
  */
 function recordAt(path: string, read: typeof readFileSync): LabJobRecord | null {
   try {
-    return recordOf(JSON.parse(String(read(path, "utf8"))));
+    const text = String(read(path, "utf8"));
+    return recordOf(JSON.parse(text));
   } catch {
     return null;
   }
@@ -90,9 +87,9 @@ function recordAt(path: string, read: typeof readFileSync): LabJobRecord | null 
  */
 export function recordOf(raw: any): LabJobRecord | null {
   if (raw?.schema !== 1 || typeof raw.job !== "string" || raw.job === "") return null;
-  const isMalformedOrder = !Number.isInteger(raw.row) || raw.row < 1 || typeof raw.invocation !== "string" || raw.invocation === "";
-  if (isMalformedOrder) return null;
-  if (typeof raw.outcome !== "string" || !Number.isInteger(raw.exit) || !Number.isFinite(Date.parse(raw.finishedAt))) return null;
+  const isMalformedOrder = !Number.isSafeInteger(raw.row) || raw.row < 1 || typeof raw.invocation !== "string" || raw.invocation === "";
+  const isUnreadableEnding = typeof raw.outcome !== "string" || !Number.isSafeInteger(raw.exit) || !Number.isFinite(Date.parse(raw.finishedAt));
+  if (isMalformedOrder || isUnreadableEnding) return null;
   return raw;
 }
 
@@ -109,10 +106,11 @@ export function recordOf(raw: any): LabJobRecord | null {
  * @param records `readLabJobRecords`'s answer; `null` is "not asked or refused" and emits nothing
  * @param nowMs the time the record window is measured from
  */
-export function labJobFinishedOrders(rows: any[], records: LabJobRecord[] | null | undefined, nowMs: number): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
+export function labJobFinishedOrders(rows: any[], records: LabJobRecord[] | null | undefined, nowMs: number): LabJobFinishedOrder[] {
   const live = (records ?? []).filter((r) => nowMs - Date.parse(r.finishedAt) < RECORD_WAKE_WINDOW_MS);
   const orders = [];
-  for (const row of rows ?? []) {
+  const candidates = rows ?? [];
+  for (const row of candidates) {
     const order = finishedOrderOf(row, live);
     if (order) orders.push(order);
   }
@@ -129,8 +127,8 @@ function finishedOrderOf(row: Parameters<typeof finishedOrder>[0]["row"], live: 
 const resultLine = (r: LabJobRecord) => `- \`${r.job}\`${r.commit ? ` at ${r.commit}` : ""}: ${r.outcome}, exit ${r.exit}, `
   + `ended ${r.finishedAt} (run ${r.invocation})`;
 
-function finishedOrder({ row, session, ended }: { row: any; session: string; ended: LabJobRecord[]; }) {
-  const key = ended.map((r) => r.invocation).sort().join("+");
+function finishedOrder({ row, session, ended }: FinishedOrderInput) {
+  const key = ended.map((r) => r.invocation).toSorted(compareCodeUnits).join("+");
   const ref = subjectRef(row.repoKey, row.number);
   return {
     session,
@@ -148,9 +146,9 @@ const RESULT_IS_THE_ANSWER = "This is the result itself, so do not poll `lab:sta
   + "Continue the row from here. If you need the journal and you are an engineer, say so on the row: `lab:*` is "
   + "`orchestrator`'s to run, not yours.";
 
-function finishedPrompt({ row, ended }: Pick<Parameters<typeof finishedOrder>[0], "row" | "ended">): string {
+function finishedPrompt({ row, ended }: Pick<FinishedOrderInput, "row" | "ended">): string {
   return `${ended.length === 1 ? "A LAB JOB" : `${ended.length} LAB JOBS`} YOU DISPATCHED FOR ${subjectMention(row)} `
-    + `${ended.length === 1 ? "HAS" : "HAVE"} ENDED:\n${[...ended].sort((a, b) => a.invocation.localeCompare(b.invocation))
+    + `${ended.length === 1 ? "HAS" : "HAVE"} ENDED:\n${ended.toSorted((a, b) => a.invocation.localeCompare(b.invocation))
       .map(resultLine).join("\n")}\n`
     + RESULT_IS_THE_ANSWER;
 }
@@ -162,7 +160,7 @@ function finishedPrompt({ row, ended }: Pick<Parameters<typeof finishedOrder>[0]
  * @param [io] the read's seams: how the process listing is made
  * @param io.run `run` is the process listing, for the test
  */
-export function readDispatchedLabJobs({ run = () => String(execFileSync("ps", ["-eo", "args="], { encoding: "utf8" })) }: { run?: () => string; } = {}): string[] {
+export function readDispatchedLabJobs({ run = () => String(execFileSync("ps", ["-eo", "args="], { encoding: "utf8" })) }: DispatchedJobsSeams = {}): string[] {
   return dispatchedJobNames(run());
 }
 
@@ -187,5 +185,5 @@ export function dispatchedJobNames(psOutput: string): string[] {
     if (!/^\s*(\S*python\S*\s+)?\S*ansible-playbook\s.*\blab-job\.yml(\s|$)/.test(line) || /\bdescribe=/.test(line)) continue;
     names.add(/\bjob=([a-z][a-z0-9-]*)/.exec(line)?.[1] ?? /"job"\s*:\s*"([a-z][a-z0-9-]*)"/.exec(line)?.[1] ?? "unnamed");
   }
-  return [...names].sort();
+  return [...names].toSorted(compareCodeUnits);
 }

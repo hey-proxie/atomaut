@@ -102,7 +102,7 @@ const isQuieted = (order: any): boolean => order?.cause === "org-health" && orde
  * @returns `null` for a causeKey that is not an `org-health` one
  */
 export function classAndKeyOf(causeKey: string): { class: string; key: string; } | null {
-  const rest = /\/org-health\/(.*)$/s.exec(String(causeKey))?.[1];
+  const rest = /\/org-health\/(.*)$/s.exec(causeKey)?.[1];
   if (rest === undefined) return null;
   const cut = rest.search(/[@/:]/);
   return cut === -1 ? { class: rest, key: "" } : { class: rest.slice(0, cut), key: normalisedKey(rest.slice(cut + 1)) };
@@ -113,7 +113,7 @@ export function classAndKeyOf(causeKey: string): { class: string; key: string; }
  * @param raw the key text, its members separated by commas
  */
 export function normalisedKey(raw: string): string {
-  const members = raw.replace(/\d{4}-\d{2}-\d{2}T[\d:.]*Z?/g, "").split(",").map((m) => m.replace(/[@/:]+$/, "")).filter((m) => m !== "");
+  const members = raw.replaceAll(/\d{4}-\d{2}-\d{2}T[\d:.]*Z?/g, "").split(",").map((m) => m.replace(/[@/:]+$/, "")).filter((m) => m !== "");
   return members.sort().join(",");
 }
 
@@ -148,8 +148,8 @@ export function quietOrgHealth(orders: any[], { now = Date.now(), dir = stateEnt
 function quietedOrdersOrAll({ orders, now, dir, log }: { orders: Parameters<typeof quietOrgHealth>[0]; now: number; dir: string; log: (line: string) => void; }): ReturnType<typeof quietOrgHealth> {
   try {
     return suppressAndRide({ orders, now, dir, log });
-  } catch (err) {
-    log(`org-health-suppression: could not run (${String((err as any)?.message ?? err).split("\n")[0]}) -- every order is delivered this tick.\n`);
+  } catch (error) {
+    log(`org-health-suppression: could not run (${String((error as any)?.message ?? error).split("\n", 1)[0]}) -- every order is delivered this tick.\n`);
     return orders;
   }
 }
@@ -229,21 +229,21 @@ function readState(path: string, log: (line: string) => void): State {
 function readStateText(path: string, log: (line: string) => void): string | null {
   try {
     return readFileSync(path, "utf8");
-  } catch (err) {
-    return unreadStateText({ err, path, log });
+  } catch (error) {
+    return unreadStateText({ err: error, path, log });
   }
 }
 
 function unreadStateText({ err, path, log }: { err: unknown; path: string; log: (line: string) => void; }): null {
-  if ((err as any)?.code !== "ENOENT") log(`org-health-suppression: cannot read ${path} (${String((err as any)?.message).split("\n")[0]}) -- starting empty.\n`);
+  if ((err as any)?.code !== "ENOENT") log(`org-health-suppression: cannot read ${path} (${String((err as any)?.message).split("\n", 1)[0]}) -- starting empty.\n`);
   return null;
 }
 
 function stateOfText(text: string, path: string, log: (line: string) => void): State {
   try {
     return { ...emptyState(), ...JSON.parse(text) };
-  } catch (err) {
-    log(`org-health-suppression: ${path} is not JSON (${String((err as any)?.message).split("\n")[0]}) -- starting empty.\n`);
+  } catch (error) {
+    log(`org-health-suppression: ${path} is not JSON (${String((error as any)?.message).split("\n", 1)[0]}) -- starting empty.\n`);
     return emptyState();
   }
 }
@@ -395,8 +395,8 @@ function decide(state: State, { class: cls, key }: { class: string; key: string;
 
 function decideDigest({ state, cls, now, bound }: { state: State; cls: string; now: number; bound: number; }): { verdict: "deliver" | { why: string; }; state: State; } {
   const pruned = withinWindow(state, cls, now);
-  const crossing = churnOf(pruned, cls) > bound && !pruned.crossed[cls];
-  if (!crossing) {
+  const isCrossing = churnOf(pruned, cls) > bound && !pruned.crossed[cls];
+  if (!isCrossing) {
     return { verdict: { why: pruned.crossed[cls] ? "digest class, already crossed" : "digest class" }, state: pruned };
   }
   return { verdict: "deliver", state: { ...pruned, crossed: { ...pruned.crossed, [cls]: true } } };

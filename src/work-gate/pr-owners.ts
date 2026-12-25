@@ -157,7 +157,7 @@ function labelStands(pr: any) {
  */
 export function withEndedLabels(prs: any[], { agents = liveWorkspaceLabels, ended = endedSessionLabels,
   say = (line) => process.stderr.write(line) }: { agents?: () => string[] | null; ended?: () => Map<string, number>; say?: (line: string) => void; } = {}): any[] {
-  if (!prs.some((pr) => sessionOf(pr))) return prs;
+  if (prs.every((pr) => !sessionOf(pr))) return prs;
   const live = agents();
   if (live === null) {
     say(`NOTE: herdr did not answer, so no pull request's \`${SESSION_PREFIX}\` label was classed as ended this tick -- every one still orders (#3093).\n`);
@@ -170,8 +170,8 @@ export function withEndedLabels(prs: any[], { agents = liveWorkspaceLabels, ende
 function endedLabelsOrNote({ ended, say }: { ended: () => Map<string, number>; say: (line: string) => void; }): { gone: Map<string, number>; } | null {
   try {
     return { gone: ended() };
-  } catch (err) {
-    say(`NOTE: the ended-session ledgers could not be read (${String((err as any)?.message ?? err).split("\n")[0]}) -- no pull request's \`${SESSION_PREFIX}\` label was classed as ended this tick (#3093).\n`);
+  } catch (error) {
+    say(`NOTE: the ended-session ledgers could not be read (${String((error as any)?.message ?? error).split("\n", 1)[0]}) -- no pull request's \`${SESSION_PREFIX}\` label was classed as ended this tick (#3093).\n`);
     return null;
   }
 }
@@ -235,10 +235,10 @@ const REFERENCE = /(?:([\w.-]+\/[\w.-]+))?#(\d+)/g;
  */
 export function rowsNamedBy(pr: any, rowsRepo?: string): { row: number; via: "closing" | "stated" | "branch"; }[] {
   const closing = (Array.isArray(pr?.closingIssuesReferences) ? pr.closingIssuesReferences : [])
-    .filter((ref: any) => rowsRepo === undefined || (repoOfReference(ref) ?? pr?.repo) === rowsRepo)
+    .filter((ref: any) => rowsRepo === undefined || (repositoryOfReference(ref) ?? pr?.repo) === rowsRepo)
     .map((ref: any) => ({ row: Number(ref?.number), via: ("closing" as const) }));
   const stated = rowsRepo === undefined ? [] : String(pr?.body ?? "").match(STATED_ROW_LINE)?.flatMap((line) =>
-    [...line.matchAll(REFERENCE)].filter((m) => (m[1] === undefined ? pr?.repo === rowsRepo : m[1] === rowsRepo))
+    [...line.matchAll(REFERENCE)].filter((m) => ((m[1] === undefined ? pr?.repo : m[1]) === rowsRepo))
       .map((m) => ({ row: Number(m[2]), via: ("stated" as const) }))) ?? [];
   const suffix = /^agent\/.+-(\d+)$/.exec(String(pr?.headRefName ?? ""));
   return [...closing, ...stated, ...(suffix ? [{ row: Number(suffix[1]), via: ("branch" as const) }] : [])];
@@ -248,7 +248,7 @@ export function rowsNamedBy(pr: any, rowsRepo?: string): { row: number; via: "cl
  * The repository a `closingIssuesReferences` entry belongs to, as `owner/name`, or `undefined` when the entry does not say.
  * @param ref the closing-issue reference to read
  */
-function repoOfReference(ref: any) {
+function repositoryOfReference(ref: any) {
   const repository = ref?.repository;
   if (typeof repository?.nameWithOwner === "string") return repository.nameWithOwner;
   return repository?.owner?.login && repository?.name ? `${repository.owner.login}/${repository.name}` : undefined;

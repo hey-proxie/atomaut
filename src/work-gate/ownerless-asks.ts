@@ -109,8 +109,8 @@ function minutesBetween(sinceMs: number, nowMs: number): number {
 function stalledSinceMs(options: { pr: any; reason: string; required: string[] | null; nowMs: number }): number | null {
   const { pr, reason, required, nowMs } = options;
   const at = reason === STALL_REASON.EJECTED ? pr.ejection?.removedAt
-    : reason === STALL_REASON.HUNG_CHECK ? hungCheckOf(pr, required, nowMs)?.startedAt
-    : redStartedAt(pr, required);
+    : (reason === STALL_REASON.HUNG_CHECK ? hungCheckOf(pr, required, nowMs)?.startedAt
+    : redStartedAt(pr, required));
   const ms = Date.parse(String(at ?? ""));
   return Number.isFinite(ms) ? ms : null;
 }

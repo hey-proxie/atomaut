@@ -43,7 +43,7 @@ export { adopterFacingDeclared, milestoneClockFact, adopterRowKind } from "./org
  * @param opts.run runs a `gh` command
  * @param opts.log writes a line for the caller
  */
-export function rulingOrdersNow({ prsRead, openRowsRead, now }: { prsRead: any[] | null; openRowsRead: any[] | null; now: number; }, { stateDir = REVIEWER_STATE_DIR, run = defaultRun, log = (line) => process.stderr.write(`${line}\n`) }: { stateDir?: string; run?: (args: string[]) => string; log?: (line: string) => void; } = {}) {
+export function rulingOrdersNow({ prsRead, openRowsRead, now }: { prsRead: any[] | null; openRowsRead: any[] | null; now: number; }, { stateDir = REVIEWER_STATE_DIR, run = defaultRun, log = (line) => process.stderr.write(`${line}\n`) }: { stateDir?: string; run?: (commandArguments: string[]) => string; log?: (line: string) => void; } = {}) {
   const record = readRulings(stateDir);
   if (record.status === "unreadable") { log(unreadableLine(stateDir)); return []; }
   const pending = record.rulings.filter((r) => !r.resolved);
@@ -113,7 +113,7 @@ type TogetherGh = Parameters<typeof orgHealthTogether>[2];
 
 type FirstWaveReads = ReturnType<typeof readFirstWave>;
 
-function readFirstWave(run: (args: string[]) => string, { gh, openRowsRead, herdr }: { gh: TogetherGh; openRowsRead: Parameters<typeof readBoardGh>[0]["openRowsRead"] | null; herdr: ReturnType<typeof readAgents> | null; }) {
+function readFirstWave(run: (commandArguments: string[]) => string, { gh, openRowsRead, herdr }: { gh: TogetherGh; openRowsRead: Parameters<typeof readBoardGh>[0]["openRowsRead"] | null; herdr: ReturnType<typeof readAgents> | null; }) {
   const releaseRuns = readReleaseRuns(run, gh.repo);
   const releaseFailures = readReleaseFailures(run, releaseRepositories(), { known: { [gh.repo]: releaseRuns } });
   const fleetBuild = readFleetBuildIncidents(run, gh.repo);

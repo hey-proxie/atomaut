@@ -229,8 +229,7 @@ export function checklessPrOrders(prs: any[], nowMs: number = Date.now()) {
 }
 
 function isCheckless(pr: any, nowMs: number) {
-  if (!pr.headRefOid || !Array.isArray(pr.statusCheckRollup) || pr.statusCheckRollup.length > 0) return false;
-  if (conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING) return false;
+  if (!pr.headRefOid || !Array.isArray(pr.statusCheckRollup) || pr.statusCheckRollup.length > 0 || (conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING)) return false;
   const quietSince = Date.parse(String(pr.updatedAt ?? ""));
   return !Number.isNaN(quietSince) && nowMs - quietSince >= CHECKLESS_QUIET_MINUTES * MS_PER_MINUTE;
 }
@@ -252,8 +251,8 @@ function checklessReading(pr: any) {
   const head8 = String(pr.headRefOid).slice(0, 8);
   const { session, source } = ownerOfPr(pr);
   const ref = `pr-${subjectRef(pr.repoKey, pr.number)}`;
-  const repoFlag = pr.repo ? ` --repo ${pr.repo}` : "";
-  const remedy = `\`gh pr close ${pr.number}${repoFlag} && gh pr reopen ${pr.number}${repoFlag}\` (\`reopened\` is a trigger \`edited\` is not), or push a commit`;
+  const repositoryFlag = pr.repo ? ` --repo ${pr.repo}` : "";
+  const remedy = `\`gh pr close ${pr.number}${repositoryFlag} && gh pr reopen ${pr.number}${repositoryFlag}\` (\`reopened\` is a trigger \`edited\` is not), or push a commit`;
   return { session, source, head8, ref, what: checklessWhat(pr, head8), remedy };
 }
 
@@ -349,9 +348,7 @@ function approvalNotCountedPrompt(pr: any): string {
 
 function isUnordered(pr: any, nowMs: number) {
   const isUnarmable = !pr.headRefOid || pr.isDraft === true || awaitingEvidence(pr) || !armabilityOf({ labels: labelsOf(pr) }).arm;
-  if (isUnarmable) return false;
-  if (conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING) return false;
-  if (reviewStateOf(pr).code !== REVIEW_STATE.AWAITING_REVIEW) return false;
+  if (isUnarmable || (conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING) || (reviewStateOf(pr).code !== REVIEW_STATE.AWAITING_REVIEW)) return false;
   const quietSince = lastActivityMs(pr);
   return !Number.isNaN(quietSince) && nowMs - quietSince >= CHECKLESS_QUIET_MINUTES * MS_PER_MINUTE;
 }
@@ -386,8 +383,8 @@ function unorderedReading(pr: any, required: string[] | null) {
   const owner = ownerOfPr(pr);
   const session = owner.source === "ceo" ? DEAD_OWNER_FALLBACK : owner.session;
   const ref = `pr-${subjectRef(pr.repoKey, pr.number)}`;
-  const repoFlag = pr.repo ? ` --repo ${pr.repo}` : "";
-  const remedy = `\`gh pr close ${pr.number}${repoFlag} && gh pr reopen ${pr.number}${repoFlag}\` (\`reopened\` starts CI, so the required check is produced), or push a commit`;
+  const repositoryFlag = pr.repo ? ` --repo ${pr.repo}` : "";
+  const remedy = `\`gh pr close ${pr.number}${repositoryFlag} && gh pr reopen ${pr.number}${repositoryFlag}\` (\`reopened\` starts CI, so the required check is produced), or push a commit`;
   return { session, source: owner.source, head8, ref, what: unorderedWhat(pr, head8, required), remedy };
 }
 
@@ -469,8 +466,7 @@ function staleEvidencePrompt(stale: ReturnType<typeof staleEvidencePrs>, now: nu
  */
 function evidenceWaitUnexplained(pr: any, now: number) {
   const since = Date.parse(String(pr.awaitingSince ?? ""));
-  if (Number.isNaN(since) || !Array.isArray(pr.comments)) return false;
-  if (now - since <= AWAITING_EVIDENCE_QUIET_MS) return false;
+  if (Number.isNaN(since) || !Array.isArray(pr.comments) || (now - since <= AWAITING_EVIDENCE_QUIET_MS)) return false;
   return !pr.comments.some((comment: any) => {
     const at = Date.parse(String(comment?.createdAt ?? ""));
     return Number.isNaN(at) || at > since;
