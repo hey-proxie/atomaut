@@ -12,7 +12,7 @@ import { test } from "node:test";
 import { tmpDirForFile, tmpDir } from "../lib/tmp-fixture.ts";
 import assert from "node:assert/strict";
 import { REST_REFUSAL } from "./wrapper-host-fixture.ts";
-import { withEnv } from "./retry-queue.test.support.ts";
+import { answeringProgramsSync, type StandIn } from "../lib/stand-in-programs.test.support.ts";
 
 const entryIn = (dir: string, over: Partial<QueuedCall> & { id: string }): QueuedCall => {
   mkdirSync(dir, { recursive: true });
@@ -103,18 +103,22 @@ test("#4898: a torn entry (no meta, or no argv) is skipped, never guessed at; at
   assert.deepEqual(readQueue(dir).map((c) => c.id), ["1-3"]);
 });
 
+/** A `gh`, the `file` answered for, that says what it was started with: its `cwd`, the account and session in `env`, its `args` and `input`, then fails. */
+const echoingGh: StandIn = ({ file, args, env, cwd, input }) => {
+  if (file !== "gh") return undefined;
+  const set = `cfg=${env.GH_CONFIG_DIR} retry=${env.A11Y_GH_QUEUE_RETRY} ws=${env.HERDR_WORKSPACE_ID ?? ""} session=${env.CLAUDE_CODE_SESSION_ID ?? ""} pr_open=${env.A11Y_PR_OPEN ?? ""}`;
+  return { status: 3, stdout: [cwd, set, `args=${args.join(" ")}`, input].join("\n"), stderr: "fatal: nope\n" };
+};
+
 test("A11-160: spawnQueued runs `gh` as the queue's account, from the call's directory, with its stdin and its session, and answers how it ended", () => {
   const root = tmpDir("gh-ledger-spawn-queued-");
-  const bin = join(root, "bin");
   const queue = join(root, "cfg", QUEUE_DIR);
   const cwd = join(root, "work");
-  mkdirSync(bin);
   mkdirSync(queue, { recursive: true });
   mkdirSync(cwd);
-  writeFileSync(join(bin, "gh"), ["#!/bin/sh", "pwd", "echo \"cfg=$GH_CONFIG_DIR retry=$A11Y_GH_QUEUE_RETRY ws=$HERDR_WORKSPACE_ID session=$CLAUDE_CODE_SESSION_ID pr_open=$A11Y_PR_OPEN\"", "echo \"args=$*\"", "cat", "echo \"fatal: nope\" >&2", "exit 3", ""].join("\n"), { mode: 0o755 });
   writeFileSync(join(queue, "5-1.stdin"), "the comment\nbody");
   const call = (over: Partial<QueuedCall>): QueuedCall => ({ id: "5-1", dir: queue, argv: ["issue", "comment", "7", "--body-file", "-"], then: [], queuedAtS: 5, resetAtS: 6, attempts: 0, kind: "primary", resource: "graphql", cwd, workspace: "w9", session: "s1", ...over }) as QueuedCall;
-  withEnv({ PATH: `${bin}:${process.env.PATH}` }, () => {
+  answeringProgramsSync(echoingGh, () => {
     const made = spawnQueued(call({}), ["issue", "comment", "7", "--body-file", "-"]);
     assert.equal(made.status, 3, "its exit status, as `spawnSync` gave it");
     assert.deepEqual(made.stdout?.split("\n"), [cwd, `cfg=${join(root, "cfg")} retry=1 ws=w9 session=s1 pr_open=`, "args=issue comment 7 --body-file -", "the comment", "body"], "the call's directory, the account whose queue it is, its workspace and session, and the stdin it was queued with");
