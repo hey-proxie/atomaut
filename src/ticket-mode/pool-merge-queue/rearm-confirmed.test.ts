@@ -34,9 +34,9 @@ async function rerunPassed(): Promise<{ run: World; heads: Readonly<Record<strin
   return { run, heads };
 }
 
-/** One watch of the pull request over the `ctx` of a world, from the records `heads` and the `read`, giving the records it leaves. */
-async function watch({ ctx }: World, heads: Readonly<Record<string, QueueHead>>, read = outAt()): Promise<Readonly<Record<string, QueueHead>>> {
-  return (await answerQueue(ctx, entryWith(heads), [{ url: URL, read }])).heads;
+/** One watch of the pull request over the `context` of a world, from the records `heads` and the `read`, giving the records it leaves. */
+async function watch({ ctx: context }: World, heads: Readonly<Record<string, QueueHead>>, read = outAt()): Promise<Readonly<Record<string, QueueHead>>> {
+  return (await answerQueue(context, entryWith(heads), [{ url: URL, read }])).heads;
 }
 
 test("a rerun that passes and leaves the pull request out and unarmed is asked for once more after ten minutes, then no more", async () => {
@@ -85,10 +85,10 @@ test("a new head after a removal is asked for once when it has been approved and
   const now = run.clock.at;
   const unarmed = { [URL]: { head: PUSHED, notMerging: NOT_ARMED_WHY, unarmedSince: now - 16 * 60_000 } };
   const entry = { ...entryWith(heads), pullHeads: unarmed } as unknown as Entry;
-  const ctx = { ...run.ctx, mergeFlows: new Map([[REPO, { flow: true }]]) } as unknown as PoolContext;
+  const context = { ...run.ctx, mergeFlows: new Map([[REPO, { flow: true }]]) } as unknown as PoolContext;
   const read = feedback(removedFrom(), { armed: false, head: PUSHED });
-  const first = (await answerQueue(ctx, entry, [{ url: URL, read }])).heads;
-  await answerQueue(ctx, { ...entry, queueHeads: first }, [{ url: URL, read }]);
+  const first = (await answerQueue(context, entry, [{ url: URL, read }])).heads;
+  await answerQueue(context, { ...entry, queueHeads: first }, [{ url: URL, read }]);
   assert.deepEqual(run.host.stackMerges.requests, [ARMED, ARMED]);
 });
 

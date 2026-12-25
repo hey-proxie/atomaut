@@ -49,7 +49,7 @@ import { writeDecisionsMark } from "../pool-ticket-text/pool-decisions-change.ts
 import { briefLessons, type RepoLessons } from "../retro/lessons-brief.ts";
 import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "../round-limits/cycle-files.ts";
 import { addProcessesSection } from "../ticket-process/brief-section.ts";
-import { emptyPlanDir, writeCapPlanBrief, writeCycleBrief, writeStandoffPlanBrief } from "./planner-round-briefs.ts";
+import { emptyPlanDirectory, writeCapPlanBrief, writeCycleBrief, writeStandoffPlanBrief } from "./planner-round-briefs.ts";
 import { writeCapMark, writeCycleMark, writeStandoffMarks } from "./round-marks.ts";
 
 const SETTINGS_FILE = ".claude/settings.local.json";
@@ -161,7 +161,7 @@ async function standoffRoundBrief(ctx: PoolContext, entry: Entry, run: GatheredR
 
 async function plannerRound({ ctx, entry, run, planner }: Readonly<{ ctx: PoolContext; entry: Entry; run: GatheredRun; planner: NonNullable<PoolContext["settings"]["planner"]> }>): Promise<void> {
   const { ticket, dir, attachments, parent, notes, connectors, read, findings, closed, replaced } = run;
-  const planDir = emptyPlanDir(dir);
+  const planDir = emptyPlanDirectory(dir);
   const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange ? { change: entry.ticketChange } : {}), ...(entry.planRefused === undefined ? {} : { refused: entry.planRefused }), findings: findings.length > 0 };
   const claims = heldClaims(ctx.store.get().entries, [entry]);
   writeFileSync(join(dir, BRIEF_FILE), planBriefText({ ticket, ticketDir: dir, planDir, attachments, parent, clones: ctx.settings.clones, uncloned: await unclonedNames(ctx), run: planner.run,
@@ -431,7 +431,7 @@ async function batchTicketOf(ctx: PoolContext, member: Entry): Promise<BatchTick
 
 async function writeBatchBrief({ ctx, members, tickets, dir, planner }: Readonly<{ ctx: PoolContext; members: readonly Entry[]; tickets: BatchTicket[]; dir: string; planner: NonNullable<PoolContext["settings"]["planner"]> }>): Promise<void> {
   const { settings, store } = ctx;
-  const planDir = emptyPlanDir(dir);
+  const planDir = emptyPlanDirectory(dir);
   const claims = heldClaims(store.get().entries, members);
   writeFileSync(join(dir, BRIEF_FILE), batchPlanBriefText({ tickets, runDir: dir, planDir, clones: settings.clones, uncloned: await unclonedNames(ctx), run: planner.run,
     notes: notesFile(settings.brief, "tickets.brief"), connectors: settings.connectors, claims, lessons: lessonsFor(ctx, members.map(repoOf)) }));

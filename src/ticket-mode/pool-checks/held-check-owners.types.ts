@@ -4,7 +4,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import type { FixReads } from "../main-red/fix-owners.types.ts";
-import type { ForeignRedsRead } from "./pool-foreign-checks.ts";
+import type { ForeignRedsRead } from "./pool-foreign-checks.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /** A held check as the watch reads it: the ticket a `Blocked-by:` line or its refusal names as its owner, or null, and, when the log was read, its last error lines (A11-428), else null. */

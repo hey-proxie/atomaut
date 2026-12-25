@@ -9,7 +9,7 @@ import { closeWorkspaceLater } from "./pool-close.ts";
 import { isBeingPublished, isParked } from "../board-view/pull-status-and-notes.ts";
 import { respond as respondQueued, unpark } from "../queue/queue-transitions.ts";
 import { retryRefusal } from "../queue/queue-retry-refusal.ts";
-import { cloneOnDemand, organisationRepoNamed as organisationRepositoryNamed } from "../pool-prepare/pool-org-repos.ts";
+import { cloneOnDemand, organisationRepositoryNamed } from "../pool-prepare/pool-org-repos.ts";
 import type { HostRepository } from "../../plugins/contracts/code-host.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { PoolContext } from "./pool-context.types.ts";

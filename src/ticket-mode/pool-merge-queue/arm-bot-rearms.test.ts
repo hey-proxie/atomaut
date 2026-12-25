@@ -44,11 +44,11 @@ test("A11-295: a registry 5xx, a lost runner and a job that failed while the run
 });
 
 test("A11-295: at most two re-arms for a head: the third removal starts a round, and holds the pull request", async () => {
-  const { ctx, host } = world({ logs: { [MIDDLEWARE]: ETARGET }, runs: [lost(), lost(), lost()] });
-  const one = await answerQueue(ctx, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
-  const two = await answerQueue(ctx, entryWith(one.heads), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1))) }]);
+  const { ctx: context, host } = world({ logs: { [MIDDLEWARE]: ETARGET }, runs: [lost(), lost(), lost()] });
+  const one = await answerQueue(context, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
+  const two = await answerQueue(context, entryWith(one.heads), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1))) }]);
   assert.deepEqual([one.feedback, two.feedback, one.heads[URL]?.rearms, two.heads[URL]?.rearms, host.stackMerges.requests], [null, null, 1, 2, [ARMED, ARMED]], `${MAX_REARMS} re-arms, no round`);
-  const three = await answerQueue(ctx, entryWith(two.heads), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1), removal(2))) }]);
+  const three = await answerQueue(context, entryWith(two.heads), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1), removal(2))) }]);
   assert.match(three.feedback ?? "", /^middleware failed at step "The Dependabot config is what the toolchain generates":\n  npm error code ETARGET$/m, "the third removal starts a worker round, which is shown the install's lines");
   assert.match(three.feedback ?? "", /Every job that failed did so before your code ran, and the pull request was removed again after the board asked the arm bot to arm it 2 times\./);
   assert.doesNotMatch(three.feedback ?? "", /push nothing/, "and the pull request is held, so it is not told the board will arm it again");
@@ -152,16 +152,16 @@ test("A11-295: a round that ends with the pull request not armed again says why 
 });
 
 test("A11-295: an arm bot that refuses does not stop the hold at the third removal, and a person's removal is not armed", async () => {
-  const { ctx, host } = world({ logs: { [MIDDLEWARE]: ETARGET }, runs: [lost(), lost(), lost()] });
+  const { ctx: context, host } = world({ logs: { [MIDDLEWARE]: ETARGET }, runs: [lost(), lost(), lost()] });
   host.stackMerges.requestRefusal = "workflow not found (HTTP 404)";
-  const one = await answerQueue(ctx, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
+  const one = await answerQueue(context, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
   assert.equal(one.heads[URL]?.refused, "workflow not found (HTTP 404)");
-  const retried = await answerQueue(ctx, entryWith(one.heads), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
+  const retried = await answerQueue(context, entryWith(one.heads), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
   assert.equal(host.stackMerges.requests.length, 0, "refused every time");
   assert.equal(host.calls.filter((call) => call.startsWith("requestStackMerge")).length, 2, "and asked again by the next watch");
-  const manual = await answerQueue(ctx, entryWith(retried.heads), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1, { reason: "manual", actor: "a-person", groupCommit: null }))) }]);
+  const manual = await answerQueue(context, entryWith(retried.heads), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1, { reason: "manual", actor: "a-person", groupCommit: null }))) }]);
   assert.equal(host.calls.filter((call) => call.startsWith("requestStackMerge")).length, 2, "a person's removal is not asked of the arm bot");
-  const two = await answerQueue(ctx, entryWith(retried.heads), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1), removal(2))) }]);
+  const two = await answerQueue(context, entryWith(retried.heads), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1), removal(2))) }]);
   assert.match(two.feedback ?? "", /^middleware failed at step /m, "the third removal starts the round whatever the arm bot said");
   assert.deepEqual([two.heads[URL]?.step, host.queues.holds, manual.heads[URL]?.refused], ["held", [{ url: URL, on: true }], "workflow not found (HTTP 404)"]);
 });
@@ -188,17 +188,17 @@ test("A11-295: a code host that cannot ask the arm bot keeps the round for a reg
 });
 
 test("A11-295: a pull request back in the queue drops the card's note, and pnpm's registry errors are the registry's", async () => {
-  const { ctx } = world({ logs: { [MIDDLEWARE]: ETARGET }, runs: [lost()] });
-  const one = await answerQueue(ctx, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
-  const queued = await answerQueue(ctx, entryWith(one.heads), [{ url: URL, read: feedback({ queued: true, removals: [removal(0)] }) }]);
+  const { ctx: context } = world({ logs: { [MIDDLEWARE]: ETARGET }, runs: [lost()] });
+  const one = await answerQueue(context, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
+  const queued = await answerQueue(context, entryWith(one.heads), [{ url: URL, read: feedback({ queued: true, removals: [removal(0)] }) }]);
   assert.deepEqual(queued.heads[URL], { head: HEAD, step: "rearmed", removals: 1, jobs: ["middleware"], rearms: 1 });
   assert.equal(registryCause(" ERR_PNPM_NO_MATCHING_VERSION  No matching version found for @typescript-eslint/types@8.72.1 while fetching it from https://registry.npmjs.org/"), "the package registry did not serve a version the install asked for");
   assert.equal(registryCause(" ERR_PNPM_FETCH_503  GET https://registry.npmjs.org/x: Service Unavailable - 503"), "the package registry did not serve a version the install asked for");
 });
 
 async function assertRemovalRearmed(what: string, log: string, step: string): Promise<void> {
-  const { ctx, host } = world({ logs: { [MIDDLEWARE]: log }, runs: [lost(step)] });
-  const answer = await answerQueue(ctx, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
+  const { ctx: context, host } = world({ logs: { [MIDDLEWARE]: log }, runs: [lost(step)] });
+  const answer = await answerQueue(context, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
   assert.deepEqual([answer.feedback, answer.heads[URL]?.step, host.stackMerges.requests], [null, "rearmed", [ARMED]], what);
 }
 

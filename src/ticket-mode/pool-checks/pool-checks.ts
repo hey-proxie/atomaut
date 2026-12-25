@@ -6,7 +6,8 @@ import { callsUnrelated, saysUnrelated } from "../pr-state-machine/failure-words
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type CheckHead } from "../board-view/view-types-and-filters.ts";
-import { NO_FOREIGN_REDS, type ForeignReds, type ForeignRedsRead } from "./pool-foreign-checks.ts";
+import { NO_FOREIGN_REDS } from "./pool-foreign-checks.ts";
+import type { ForeignReds, ForeignRedsRead } from "./pool-foreign-checks.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { answerOverrun } from "../overrun/answer-overrun.ts";
@@ -15,27 +16,16 @@ import { carryOverrun, overrunAt, withoutAnotherRerun, withoutHold } from "../ov
 import { NO_RERUN_ADVICE } from "../overrun/overrun-words.ts";
 import { checkNames, checkStep, shortHead, takenRerun, type CheckStep, type ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
 import { QUOTED_LINES, readCheck } from "./check-log-reading.ts";
-import { askUpdate, checksToAnswer, updateHeld, updateOnFix } from "./held-pull-update.ts";
+import { checksToAnswer, updateHeld, updateOnFix } from "./held-pull-update.ts";
 import { notOursAnswer } from "./held-check-owners.ts";
+import type { AnswerChecksGiven, CheckAnswer, FinishInput, FlakeWrite, LogsRead, OpenPull, PassAnswers, PerformInput, PullAnswer, RedsWatch } from "./pool-checks.types.ts";
 
-export { QUOTED_LINES, readCheck };
-export { askUpdate };
+export { QUOTED_LINES, readCheck } from "./check-log-reading.ts";
+export { askUpdate } from "./held-pull-update.ts";
 export { infrastructureCause, registryCause } from "./check-log-reading.ts";
 
 /** A failing check with what its job's log says of it, as `pr-state-machine.ts` defines it: exported here too, where the log is read. */
-export type { ReadCheck };
-
-/** What a pass over a run's red checks found: the feedback a round answers, or null, and the heads the checks were answered at. */
-export type CheckAnswer = Readonly<{
-  /** The failing checks and their log lines for the round that answers them, or null when no check needs a worker. */
-  feedback: string | null;
-  /** Everything the board has answered, for the pull requests still open, with this pass's answers added: the whole record, as the entry should hold it. */
-  heads: Readonly<Record<string, CheckHead>>;
-  /** The same without the answers that are a round: what is recorded when no round is queued, so a rerun already made is not made again. */
-  withoutRound: Readonly<Record<string, CheckHead>>;
-  /** Whether every round this pass starts answers only checks that count toward no cap (A11-343): the ticket's Decisions call them unrelated, or a rerun already found them red again. False when no round starts. */
-  uncounted: boolean;
-}>;
+export type { ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
 
 /**
  * The line that names the checks a round is not about because they fail where the run's files are not (A11-179). PURE.
@@ -59,12 +49,6 @@ const infrastructureLine = (url: string, check: ReadCheck): string =>
  */
 const unrelatedAdvice = (url: string): string =>
   `If a check above failed for a reason that is not your change (it fails without your change too), push nothing for it, and reply on ${url} saying the failure is unrelated to your change and why: the board then reruns the failed jobs once.`;
-
-/** An open pull request and what the board read of it. */
-type OpenPull = Readonly<{ url: string; read: PullFeedback }>;
-
-/** What the board does about one pull request's red checks: the lines a round answers, and the record for its head, or null. */
-type PullAnswer = { lines: string[]; answer: CheckHead | null };
 
 const UNANSWERED: PullAnswer = { lines: [], answer: null };
 
@@ -96,21 +80,18 @@ const isKept = (known: CheckHead | undefined, read: PullFeedback): known is Chec
  * Answer the red checks of a finished run's open pull requests (A11-154): each pull request whose head has checks failing that the board has not answered at that head. The pull
  * requests that are no longer open, and the heads a pull request has moved off, are dropped from the record. The effects are the rerun of a check that is red at a head, the flakes written when a rerun passes, the reads of the replies of a round that ended with its checks red, and the reads of the
  * logs of the checks that failed; the record is returned, for the caller to write with the round it queues. `foreign` says which checks fail where the run's files are not (A11-179).
- * @param ctx the pool's context: the code host, the clock and the log
+ * @param context the pool's context: the code host, the clock and the log
  * @param entry the run whose pull requests are answered
  * @param given the open pull requests and the checks that fail where the run's files are not
  * @param given.open the open pull requests, with what the board read of each
  * @param given.foreign the checks that fail where the run's files are not
  */
-export async function answerChecks(ctx: PoolContext, entry: Entry, given: Readonly<{ open: readonly Readonly<{ url: string; read: PullFeedback }>[]; foreign?: ForeignReds }>): Promise<CheckAnswer> {
+export async function answerChecks(context: PoolContext, entry: Entry, given: AnswerChecksGiven): Promise<CheckAnswer> {
   const { open, foreign = NO_FOREIGN_REDS } = given;
   let answers: PassAnswers = { lines: [], heads: {}, withoutRound: {}, rounds: [] };
-  for (const pull of open) answers = await addPullAnswer(answers, { ctx, entry, pull, foreign });
+  for (const pull of open) answers = await addPullAnswer(answers, { ctx: context, entry, pull, foreign });
   return { feedback: answers.lines.length === 0 ? null : answers.lines.join("\n"), heads: answers.heads, withoutRound: answers.withoutRound, uncounted: answers.rounds.length > 0 && answers.rounds.every(({ uncounted }) => uncounted === true) };
 }
-
-/** What one pass over the open pull requests has answered so far, as {@link answerChecks} returns it. */
-type PassAnswers = { lines: string[]; heads: Record<string, CheckHead>; withoutRound: Record<string, CheckHead>; rounds: CheckHead[]; };
 
 /**
  * Adds the answer of one open pull request to the pass: its lines, its rounds, and its record in both the whole record and the one without rounds. The
@@ -122,11 +103,11 @@ type PassAnswers = { lines: string[]; heads: Record<string, CheckHead>; withoutR
  * @param given.pull the open pull request, with what the board read of it
  * @param given.foreign the checks that fail where the run's files are not
  */
-async function addPullAnswer(answers: PassAnswers, given: { ctx: PoolContext; entry: Entry; pull: Readonly<{ url: string; read: PullFeedback }>; foreign: ForeignReds; }): Promise<PassAnswers> {
-  const { ctx, entry, pull, foreign } = given;
+async function addPullAnswer(answers: PassAnswers, given: { ctx: PoolContext; entry: Entry; pull: OpenPull; foreign: ForeignReds; }): Promise<PassAnswers> {
+  const { ctx: context, entry, pull, foreign } = given;
   const known = entry.checkHeads?.[pull.url];
   const stays = isKept(known, pull.read) ? { [pull.url]: keptRecord(known, pull.read) } : {};
-  const { lines: found, answer: answered } = await answerPull({ ctx, entry, ...pull }, known, foreign);
+  const { lines: found, answer: answered } = await answerPull({ ctx: context, entry, ...pull }, known, foreign);
   const answer = withRedAgain(answered, known);
   answers.lines.push(...found);
   if (answer?.step === "round") answers.rounds.push(answer);
@@ -153,9 +134,9 @@ function keptRecord(known: CheckHead, read: PullFeedback): CheckHead {
 async function answerPull(watched: WatchedPull, known: CheckHead | undefined, foreign: ForeignReds): Promise<PullAnswer> {
   const overrun = await answerOverrun(watched, known);
   if ("answer" in overrun) return overrun;
-  const { ctx, entry, url, read } = watched;
-  const { lines, answer } = await answerReds({ ctx, entry, pull: { url, read }, known: overrun.known, foreign });
-  return { lines, answer: carryOverrun(answer, known, ctx.now()) };
+  const { ctx: context, entry, url, read } = watched;
+  const { lines, answer } = await answerReds({ ctx: context, entry, pull: { url, read }, known: overrun.known, foreign });
+  return { lines, answer: carryOverrun(answer, known, context.now()) };
 }
 
 /**
@@ -168,46 +149,44 @@ async function answerPull(watched: WatchedPull, known: CheckHead | undefined, fo
  * @param watch the pool's context, the run, the open pull request with what the board read of it, the record the board holds for it at its head, and the checks that fail where the run's files are not
  */
 async function answerReds(watch: RedsWatch): Promise<PullAnswer> {
-  const { ctx, entry, pull, known } = watch;
-  const step = checkStep(known, { on: "watch", read: pull.read, now: ctx.now() });
-  if (step.do === "record-pass" && wroteFlakes({ ctx, entry, url: pull.url, step })) return { lines: [], answer: step.record };
+  const { ctx: context, entry, pull, known } = watch;
+  const step = checkStep(known, { on: "watch", read: pull.read, now: context.now() });
+  if (step.do === "record-pass" && wroteFlakes({ ctx: context, entry, url: pull.url, step })) return { lines: [], answer: step.record };
   const next = step.do === "record-pass" ? step.otherwise : step;
   if (next.do !== "read-logs" && next.do !== "read-replies") return UNANSWERED;
-  if ((await readBodyRed(ctx, pull.url, pull.read)).state === "waiting") return UNANSWERED;
+  const body = await readBodyRed(context, pull.url, pull.read);
+  if (body.state === "waiting") return UNANSWERED;
   return next.do === "read-replies" ? answerUnrelatedReply(watch) : answerRedLogs(watch);
 }
 
-/** What a watch of one open pull request's red checks reads from: the pool, the run, the pull request, its record at this head and the foreign reds. */
-type RedsWatch = { ctx: PoolContext; entry: Entry; pull: OpenPull; known: CheckHead | undefined; foreign: ForeignReds; };
-type LogsRead = RedsWatch & { reds: ForeignRedsRead; heldRecord: CheckHead | undefined; why?: string; };
 
 async function answerRedLogs(watch: RedsWatch): Promise<PullAnswer> {
-  const { ctx, entry, pull, known, foreign } = watch;
+  const { ctx: context, entry, pull, known, foreign } = watch;
   const reds = await foreign(entry, pull.url);
-  const fixed = await updateOnFix({ ctx, entry, pull, known, reds });
+  const fixed = await updateOnFix({ ctx: context, entry, pull, known, reds });
   if (fixed !== null && "answer" in fixed) return fixed;
-  const mended = await updateHeld({ ctx, entry, pull, known, reds });
+  const mended = await updateHeld({ ctx: context, entry, pull, known, reds });
   if (mended !== null) return mended;
   const heldRecord = fixed?.applied === undefined ? known : { ...known!, applied: fixed.applied };
   return answerFromLogs({ ...watch, reds, heldRecord, why: fixed?.why });
 }
 
 async function answerFromLogs(given: LogsRead): Promise<PullAnswer> {
-  const { ctx, entry, pull, known, reds, heldRecord, why } = given;
+  const { ctx: context, entry, pull, known, reds, heldRecord, why } = given;
   const { url, read } = pull;
   const answered = checksToAnswer(read);
   const outside = answered.filter(({ name }) => reds.names.has(name));
-  const checks = await readChecksNotOutside(ctx, answered, reds);
+  const checks = await readChecksNotOutside(context, answered, reds);
   const own = checks.filter((check) => check.infrastructure === null);
   const infrastructure = checks.filter((check) => check.infrastructure !== null);
-  const next = withoutAnotherRerun(checkStep(known, { on: "logs", head: read.head!, reds: { own, infrastructure, outside: outside.length }, now: ctx.now() }), known, read.head!);
-  if (next.do === "hold") return { lines: [], answer: withWhy(await notOursAnswer({ ctx, entry, pull, outside, known: heldRecord, reds }), why) };
-  return finish({ entry, url, outside, step: await perform({ ctx, entry, known, step: next }), previous: known });
+  const next = withoutAnotherRerun(checkStep(known, { on: "logs", head: read.head!, reds: { own, infrastructure, outside: outside.length }, now: context.now() }), known, read.head!);
+  if (next.do === "hold") return { lines: [], answer: withWhy(await notOursAnswer({ ctx: context, entry, pull, outside, known: heldRecord, reds }), why) };
+  return finish({ entry, url, outside, step: await perform({ ctx: context, entry, known, step: next }), previous: known });
 }
 
-async function readChecksNotOutside(ctx: PoolContext, answered: readonly FailingCheck[], reds: ForeignRedsRead): Promise<ReadCheck[]> {
+async function readChecksNotOutside(context: PoolContext, answered: readonly FailingCheck[], reds: ForeignRedsRead): Promise<ReadCheck[]> {
   const checks: ReadCheck[] = [];
-  for (const check of answered.filter(({ name }) => !reds.names.has(name))) checks.push(await readCheck(ctx, check));
+  for (const check of answered) if (!reds.names.has(check.name)) checks.push(await readCheck(context, check));
   return checks;
 }
 
@@ -221,7 +200,7 @@ async function readChecksNotOutside(ctx: PoolContext, answered: readonly Failing
  * @param given.step the step the board takes for the pull request
  * @param given.previous the record the board held for the pull request at its head, if any
  */
-function finish({ entry, url, outside, step, previous }: { entry: Entry; url: string; outside: readonly FailingCheck[]; step: CheckStep; previous?: CheckHead; }): PullAnswer {
+function finish({ entry, url, outside, step, previous }: FinishInput): PullAnswer {
   if (step.do === "rerun" || step.do === "name") {
     log(`${entry.ticket.key}: ${step.record.note}`);
     return { lines: [], answer: step.record };
@@ -255,8 +234,8 @@ function ownLines(url: string, checks: readonly ReadCheck[]): string[] {
   const share = Math.max(1, Math.floor(QUOTED_LINES / checks.length));
   return checks.flatMap((check) => {
     const quoted = check.lines.slice(-share);
-    if (!check.readable) return [`${check.name} failed on the head commit of ${url}; its log could not be read.`];
-    if (quoted.length === 0) return [`${check.name} failed on the head commit of ${url}; its log names no error.`];
+    if (!check.readable) return `${check.name} failed on the head commit of ${url}; its log could not be read.`;
+    if (quoted.length === 0) return `${check.name} failed on the head commit of ${url}; its log names no error.`;
     return [`${check.name} failed on the head commit of ${url}:`, ...quoted.map((line) => `  ${line}`)];
   });
 }
@@ -269,10 +248,10 @@ function ownLines(url: string, checks: readonly ReadCheck[]): string[] {
  * @param given.known the record the board holds for the pull request at its head, if any
  * @param given.step the step the board takes for the pull request
  */
-async function perform({ ctx, entry, known, step }: { ctx: PoolContext; entry: Entry; known: CheckHead | undefined; step: CheckStep; }): Promise<CheckStep> {
+async function perform({ ctx: context, entry, known, step }: PerformInput): Promise<CheckStep> {
   if (step.do !== "rerun") return step;
-  const refused = await rerun(ctx, step.checks);
-  if (refused === null) return takenRerun(step, ctx.now());
+  const refused = await rerun(context, step.checks);
+  if (refused === null) return takenRerun(step, context.now());
   const { head } = step.record;
   if (step.for === "code") log(`${entry.ticket.key}: ${checkNames(step.own)} failed on ${shortHead(head)} and could not be rerun (${refused}): a worker is asked`);
   return checkStep(known, { on: "refused", head, rerun: step, why: refused });
@@ -280,11 +259,11 @@ async function perform({ ctx, entry, known, step }: { ctx: PoolContext; entry: E
 
 /**
  * Rerun the failed jobs of the runs behind `checks`. Returns why the code host refused, or null once they are rerun.
- * @param ctx the pool's context: the code host
+ * @param context the pool's context: the code host
  * @param checks the checks whose runs are rerun
  */
-function rerun(ctx: PoolContext, checks: readonly ReadCheck[]): Promise<string | null> {
-  return ctx.codeHost.rerunFailedChecks(checks.flatMap(({ detailsUrl }) => (detailsUrl === null ? [] : [detailsUrl])));
+function rerun(context: PoolContext, checks: readonly ReadCheck[]): Promise<string | null> {
+  return context.codeHost.rerunFailedChecks(checks.flatMap(({ detailsUrl }) => (detailsUrl === null ? [] : [detailsUrl])));
 }
 
 /**
@@ -293,36 +272,36 @@ function rerun(ctx: PoolContext, checks: readonly ReadCheck[]): Promise<string |
  * @param watch the pool's context, the run, the open pull request with what the board read of it, the record the board holds for it at its head, and the checks that fail where the run's files are not
  */
 async function answerUnrelatedReply(watch: RedsWatch): Promise<PullAnswer> {
-  const { ctx, entry, pull, known, foreign } = watch;
+  const { ctx: context, entry, pull, known, foreign } = watch;
   const { url, read } = pull;
   if (overrunAt(known, read.head) !== undefined) return UNANSWERED;
-  if (!(await repliesSayUnrelated(ctx, entry, pull))) return UNANSWERED;
+  if (!(await areRepliesSayingUnrelated(context, entry, pull))) return UNANSWERED;
   const reds = await foreign(entry, url);
   const checks: ReadCheck[] = [];
-  for (const check of checksToAnswer(read).filter(({ name }) => !reds.names.has(name))) checks.push(await readCheck(ctx, check));
-  const step = checkStep(known, { on: "unrelated-reply", head: read.head!, checks, now: ctx.now() });
-  return finish({ entry, url, outside: [], step: await perform({ ctx, entry, known, step }) });
+  for (const check of checksToAnswer(read)) if (!reds.names.has(check.name)) checks.push(await readCheck(context, check));
+  const step = checkStep(known, { on: "unrelated-reply", head: read.head!, checks, now: context.now() });
+  return finish({ entry, url, outside: [], step: await perform({ ctx: context, entry, known, step }) });
 }
 
 /**
  * Whether the worker's replies at the end of a round say the failure is not its change's (A11-300). A round's replies are read once: afresh, since a reply the worker posted just before it ended must not be missed for good (A11-365).
  * The replies that count are the board's own login's and, on a host that declares one, the workers' App's ({@link replyingAccounts}).
  * False when no reply says so, they could not be read, they were read already, or the round's start is unknown, without which there is no telling which replies are the round's.
- * @param ctx the pool's context: the code host, the board's own login and the replies read
+ * @param context the pool's context: the code host, the board's own login and the replies read
  * @param entry the run of the pull request
  * @param pull the open pull request, with what the board read of it
  * @param pull.url the pull request's address
  * @param pull.read what the board read of the pull request
  */
-async function repliesSayUnrelated(ctx: PoolContext, entry: Entry, { url, read }: OpenPull): Promise<boolean> {
-  const self = ctx.ownLogin.value;
+async function areRepliesSayingUnrelated(context: PoolContext, entry: Entry, { url, read }: OpenPull): Promise<boolean> {
+  const self = context.ownLogin.value;
   const asked = `${url}@${read.head}`;
   if (self === null || entry.startedAt === undefined) return false;
-  if (ctx.repliesRead.has(asked) || typeof ctx.codeHost.readReplies !== "function") return false;
-  ctx.codeHost.refreshPull?.(url);
-  const replies = await ctx.codeHost.readReplies(url, { since: entry.startedAt, authors: await replyingAccounts(self) });
+  if (context.repliesRead.has(asked) || typeof context.codeHost.readReplies !== "function") return false;
+  context.codeHost.refreshPull?.(url);
+  const replies = await context.codeHost.readReplies(url, { since: entry.startedAt, authors: await replyingAccounts(self) });
   if (replies === null) return false;
-  ctx.repliesRead.add(asked);
+  context.repliesRead.add(asked);
   return replies.some(({ text }) => saysUnrelated(text));
 }
 
@@ -331,13 +310,19 @@ async function repliesSayUnrelated(ctx: PoolContext, entry: Entry, { url, read }
  * declaration, or one with no `primary`, it throws as it loads, which would stop such a board from starting. A host like that declares no role Apps, so the board's own login is the whole answer.
  * @param self the board's own login
  */
+async function reviewTrustOrNull() {
+  try {
+    return await import("../../review/review-trust.ts");
+  } catch {
+    return null;
+  }
+}
+
 async function replyingAccounts(self: string): Promise<string[]> {
-  const trust = await import("../../review/review-trust.ts").catch(() => null);
+  const trust = await reviewTrustOrNull();
   const workers = trust?.workersAppLogin() ?? null;
   return workers === null ? [self] : [self, workers];
 }
-
-type FlakeWrite = { ctx: PoolContext; entry: Entry; url: string; step: Extract<CheckStep, { do: "record-pass" }>; };
 
 /**
  * Writes the flakes of a rerun that came out green (A11-300). False when the flake log cannot be written: the record is not marked passed, and the next watch writes it again (an unreadable log is mended by hand, never written over).
@@ -348,18 +333,18 @@ type FlakeWrite = { ctx: PoolContext; entry: Entry; url: string; step: Extract<C
  * @param given.step the record-pass step whose flakes are written
  */
 function wroteFlakes(given: FlakeWrite): boolean {
-  const recorded = recordFlakes(given);
-  if (recorded) log(`${given.entry.ticket.key}: ${given.step.record.note}`);
-  return recorded;
+  const isRecorded = recordFlakes(given);
+  if (isRecorded) log(`${given.entry.ticket.key}: ${given.step.record.note}`);
+  return isRecorded;
 }
 
-function recordFlakes({ ctx, entry, url, step }: FlakeWrite): boolean {
-  const at = ctx.now();
+function recordFlakes({ ctx: context, entry, url, step }: FlakeWrite): boolean {
+  const at = context.now();
   try {
-    ctx.flakes.record(step.flakes.map((candidate): Flake => ({ ...candidate, head: step.record.head, pull: url, at })));
+    context.flakes.record(step.flakes.map((candidate): Flake => ({ ...candidate, head: step.record.head, pull: url, at })));
     return true;
-  } catch (err) {
-    log(`${entry.ticket.key}: the flakes of ${url} could not be recorded: ${messageOf(err)}`);
+  } catch (error) {
+    log(`${entry.ticket.key}: the flakes of ${url} could not be recorded: ${messageOf(error)}`);
     return false;
   }
 }

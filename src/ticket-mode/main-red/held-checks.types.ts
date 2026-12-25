@@ -1,7 +1,7 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
-import type { ForeignReds } from "../pool-checks/pool-foreign-checks.ts";
+import type { ForeignReds } from "../pool-checks/pool-foreign-checks.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /** One held pull request to read on the watch: the run that holds it, its address, and what is read of it. */

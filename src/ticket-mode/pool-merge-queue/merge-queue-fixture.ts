@@ -131,7 +131,7 @@ function seedFinishedRun(host: ReturnType<typeof createFakeCodeHost>): void {
   host.seedPull(REPO, 18, { head: HEAD, feedback: { approvedAtHead: true } });
   host.checksAndClaims.logs.set(MIDDLEWARE, DRIFT);
   host.checksAndClaims.logs.set(GATE, stamped(["a job reported 'failure', not success"]));
-  GROUPS.forEach((group) => host.queues.failures.set(queueFailureKey(URL, group), failure()));
+  for (const group of GROUPS) host.queues.failures.set(queueFailureKey(URL, group), failure());
 }
 
 export const noRound = (run: ReturnType<typeof finishedRun>) => assert.deepEqual([run.entry().phase, run.entry().rounds, run.entry().feedback], ["finished", undefined, undefined], "no round is started");

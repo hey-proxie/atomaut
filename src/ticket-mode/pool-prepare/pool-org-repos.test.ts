@@ -36,11 +36,11 @@ const POLL_MS = 5;
 /** How many times the test waits for the reads and passes a move woke: each wait is several turns of the event loop. */
 const SETTLE_TURNS = 20;
 
-async function assertWrongRepoNeedsYou(where: string): Promise<void> {
+async function assertWrongRepositoryNeedsYou(where: string): Promise<void> {
   const run = await working();
-  await run.ends(wrongRepo(where));
+  await run.ends(wrongRepository(where));
   assert.deepEqual(run.calls, [], `${JSON.stringify(where)}: nothing was cloned`);
-  assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).outcome, run.entry(KEY).workspace], ["finished", wrongRepo(where), "w1"], JSON.stringify(where));
+  assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).outcome, run.entry(KEY).workspace], ["finished", wrongRepository(where), "w1"], JSON.stringify(where));
   assert.equal(runStatus(run.entry(KEY)), "needs-you", JSON.stringify(where));
   assert.equal(run.closes(), 0, "the person can still answer the worker");
   assert.deepEqual(run.recorded(), run.clones, "the host file is as it was");
@@ -71,8 +71,8 @@ async function working(max = 1) {
     await settled();
   };
   const moveFinished = async () => {
-    const busy = () => workstation.cloneState.inFlight > 0 || made.entry(KEY).phase === "starting";
-    for (const deadline = Date.now() + START_BUDGET_MS; busy() && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    const isBusy = () => workstation.cloneState.inFlight > 0 || made.entry(KEY).phase === "starting";
+    for (const deadline = Date.now() + START_BUDGET_MS; isBusy() && Date.now() < deadline;) await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   };
   const starts = async () => {
     await pool.tick();
@@ -80,7 +80,7 @@ async function working(max = 1) {
     made.status.set(herdrName(KEY), "working");
     await pool.tick();
   };
-  const closes = () => made.herdr.calls.filter((args) => args.includes("workspace") && args.includes("close")).length;
+  const closes = () => made.herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("close")).length;
   const log = () => logOf(made.store.get(), KEY);
   return { ...made, ...workstation, pool, dir, ends, starts, closes, log };
 }
@@ -107,14 +107,14 @@ function machine() {
       cloneState.inFlight -= 1;
     }
   };
-  const git: Git = async (cwd, args) => {
-    if (args[0] !== "clone") return "";
+  const git: Git = async (cwd, arguments_) => {
+    if (arguments_[0] !== "clone") return "";
     cloneState.inFlight += 1;
     await waitOutClone();
-    const fullName = /github\.com\/(.+?)\.git$/.exec(args[args.length - 2])![1];
-    calls.push([cwd, ...args]);
+    const fullName = /github\.com\/(.+?)\.git$/.exec(arguments_[arguments_.length - 2])![1];
+    calls.push([cwd, ...arguments_]);
     if (refuses.has(fullName)) throw new Error(`fatal: repository 'https://github.com/${fullName}.git/' not found`);
-    checkout(args[args.length - 1], fullName);
+    checkout(arguments_[arguments_.length - 1], fullName);
     return "";
   };
   return { root, clones, codeHost, hostFile, choose, git, calls, refuses, cloneState, recorded: () => (JSON.parse(readFileSync(hostFile, "utf8")) as { clones: Record<string, string> }).clones };
@@ -127,12 +127,12 @@ function checkout(path: string, fullName: string): string {
   return path;
 }
 
-const wrongRepo = (where: string): Outcome => ({ kind: "wrong-repo", where });
+const wrongRepository = (where: string): Outcome => ({ kind: "wrong-repo", where });
 const needsYou = (run: { log: () => ReturnType<typeof logOf> }) => run.log().filter((event) => event.kind === "needs-you").length;
 
 test("a worker's wrong-repo naming an organisation repository the host has not cloned: the board clones it, records it, moves the run there and starts it again, and no person is asked", async () => {
   const run = await working();
-  await run.ends(wrongRepo("acme/corpus: the backups code lives there, not in this repository"));
+  await run.ends(wrongRepository("acme/corpus: the backups code lives there, not in this repository"));
   assert.deepEqual(run.calls, [[join(run.root, "repos"), "clone", "--quiet", "https://github.com/acme/corpus.git", join(run.root, "repos", ".corpus.cloning")]], "git cloned it, once");
   assert.equal(run.recorded().corpus, join(run.root, "repos", "corpus"), "the host file's clones hold it");
   assert.equal(run.settings.clones.corpus, join(run.root, "repos", "corpus"), "and so do the board's own settings, which need no restart");
@@ -150,25 +150,25 @@ test("a worker's wrong-repo naming an organisation repository the host has not c
 test("a wrong-repo whose clone takes longer than the test's turns of the event loop still ends with the run moved and started, as a loaded runner makes it (A11-401)", async () => {
   const run = await working();
   run.cloneState.delayMs = 150;
-  await run.ends(wrongRepo("acme/corpus: the backups code lives there, not in this repository"));
+  await run.ends(wrongRepository("acme/corpus: the backups code lives there, not in this repository"));
   assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).plannedRepo, run.calls.length], ["running", "corpus", 1]);
 });
 
 test("a wrong-repo naming an organisation repository the host already has is moved there with no clone, whichever key holds it", async () => {
   const run = await working();
-  await run.ends(wrongRepo("acme/web"));
+  await run.ends(wrongRepository("acme/web"));
   assert.deepEqual(run.calls, [], "nothing was cloned");
   assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).plannedRepo], ["running", "main-app"], "acme/web is held as main-app, which is the key the run is planned for");
 });
 
 test("a wrong-repo that names a repository outside the organisation, an archived one, or none in particular still reads Needs you, with the worker's words and its workspace kept", async () => {
-  for (const where of ["other-org/service: a backend service", "acme/old-archive: archived, so not in the listing", "a backend service nobody here owns"]) await assertWrongRepoNeedsYou(where);
+  for (const where of ["other-org/service: a backend service", "acme/old-archive: archived, so not in the listing", "a backend service nobody here owns"]) await assertWrongRepositoryNeedsYou(where);
 });
 
 test("a wrong-repo whose organisation cannot be listed reads Needs you: the board moves nothing on a guess", async () => {
   const run = await working();
   run.codeHost.repositoriesWorld.byOwner.clear();
-  await run.ends(wrongRepo("acme/corpus"));
+  await run.ends(wrongRepository("acme/corpus"));
   assert.deepEqual(run.calls, []);
   assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).outcome?.kind], ["finished", "wrong-repo"]);
 });
@@ -176,8 +176,8 @@ test("a wrong-repo whose organisation cannot be listed reads Needs you: the boar
 test("a repository the clone of which git refuses stays a person's, with the worker's outcome and nothing recorded", async () => {
   const run = await working();
   run.refuses.add("acme/corpus");
-  await run.ends(wrongRepo("acme/corpus"));
-  assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).outcome, run.entry(KEY).workspace], ["finished", wrongRepo("acme/corpus"), "w1"]);
+  await run.ends(wrongRepository("acme/corpus"));
+  assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).outcome, run.entry(KEY).workspace], ["finished", wrongRepository("acme/corpus"), "w1"]);
   assert.equal(run.settings.clones.corpus, undefined);
   assert.deepEqual(run.recorded(), run.clones);
   await assert.rejects(run.pool.retry(KEY), /acme\/corpus is in the organisation but could not be cloned \(fatal: repository .* not found\), so NBF-1 was not retried/, "Retry says the clone failed, and does not queue the run where it was");
@@ -195,7 +195,7 @@ test("Retry on a run parked on a question, which an agent may still answer, is r
   assert.equal(asked.closes(), 0);
   const twice = await working();
   twice.codeHost.repositoriesWorld.byOwner.clear();
-  await twice.ends(wrongRepo("acme/corpus"));
+  await twice.ends(wrongRepository("acme/corpus"));
   twice.codeHost.seedRepositories("acme", ["acme/web", "acme/tools", "acme/corpus"]);
   const [first, second] = await Promise.allSettled([twice.pool.retry(KEY), twice.pool.retry(KEY)]);
   assert.deepEqual([first.status, second.status], ["fulfilled", "fulfilled"]);
@@ -206,17 +206,17 @@ test("Retry on a run parked on a question, which an agent may still answer, is r
 test("a worker sent back to the repository it was in is a person's, and the board moves a run at most twice", async () => {
   assert.equal(REROUTE_LIMIT, 2);
   const run = await working();
-  await run.ends(wrongRepo("acme/corpus"));
+  await run.ends(wrongRepository("acme/corpus"));
   assert.equal(run.entry(KEY).plannedRepo, "corpus", "the first move");
   await run.starts();
-  await run.ends(wrongRepo("acme/corpus"));
+  await run.ends(wrongRepository("acme/corpus"));
   assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).outcome?.kind], ["finished", "wrong-repo"], "naming the repository it is already in moves nothing");
   await run.pool.retry(KEY);
   await run.starts();
-  await run.ends(wrongRepo("acme/tools"));
+  await run.ends(wrongRepository("acme/tools"));
   assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).plannedRepo], ["running", "tools"], "the second move");
   await run.starts();
-  await run.ends(wrongRepo("acme/corpus"));
+  await run.ends(wrongRepository("acme/corpus"));
   assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).outcome?.kind], ["finished", "wrong-repo"], "a third is a person's");
   assert.deepEqual(run.log().filter((event) => event.kind === "requeued").map((event) => (event as { why: string }).why), ["rerouted", "retry", "rerouted"], "Retry is a person's and counts none of the board's moves");
 });
@@ -224,7 +224,7 @@ test("a worker sent back to the repository it was in is a person's, and the boar
 test("Retry on a wrong-repo run closes its workspace, queues it in the organisation repository it named, and clones that first", async () => {
   const run = await working();
   run.codeHost.repositoriesWorld.byOwner.clear();
-  await run.ends(wrongRepo("acme/corpus"));
+  await run.ends(wrongRepository("acme/corpus"));
   assert.equal(run.entry(KEY).phase, "finished", "the board could not list the organisation, so the run is parked");
   run.codeHost.seedRepositories("acme", ["acme/web", "acme/tools", "acme/corpus"]);
   await run.pool.retry(KEY);
@@ -236,7 +236,7 @@ test("Retry on a wrong-repo run closes its workspace, queues it in the organisat
 
 test("Retry on a wrong-repo run that names no organisation repository queues it as any retry does, and clones nothing", async () => {
   const run = await working();
-  await run.ends(wrongRepo("other-org/service"));
+  await run.ends(wrongRepository("other-org/service"));
   await run.pool.retry(KEY);
   assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).plannedRepo, run.entry(KEY).workspace], ["queued", undefined, undefined]);
   assert.deepEqual(run.calls, []);
@@ -268,7 +268,7 @@ test("the board's sweep clones every live repository of the organisation it has 
 test("a sweep and a worker that name the same repository together clone it once", async () => {
   const run = await working();
   const sweep = run.pool.cloneMissing();
-  await run.ends(wrongRepo("acme/corpus"));
+  await run.ends(wrongRepository("acme/corpus"));
   await sweep;
   assert.equal(run.calls.filter((call) => call[3].endsWith("acme/corpus.git")).length, 1);
 });
@@ -300,7 +300,7 @@ async function planning(chosen: object = ON) {
       mkdirSync(join(dir, "plan", key), { recursive: true });
       writeFileSync(join(dir, "plan", key, `${key}-0001-plan-fit.md`), plan);
     }
-    writeFileSync(join(dir, "plan", "order.json"), JSON.stringify(Object.fromEntries(Object.entries(order).map(([key, repo]) => [key, { repo, after: [] }]))));
+    writeFileSync(join(dir, "plan", "order.json"), JSON.stringify(Object.fromEntries(Object.entries(order).map(([key, repository]) => [key, { repo: repository, after: [] }]))));
     const file = join(dir, "outcome.json");
     writeFileSync(file, JSON.stringify({ kind: "planned" }));
     written += 1000;
@@ -354,13 +354,13 @@ test("a plan naming a repository outside the organisation, or one the board cann
 test("the clone sweep lists the organisation once in ORGANISATION_SWEEP_MS, not with a `gh repo list` every few minutes (A11-377)", async () => {
   const workstation = machine();
   const clock = { now: START };
-  const ctx = { settings: { clones: workstation.clones }, codeHost: workstation.codeHost, git: workstation.git, hostFile: workstation.hostFile, now: () => clock.now, cloning: new Map(), cloneSweep: new SweepGate() } as unknown as PoolContext;
+  const context = { settings: { clones: workstation.clones }, codeHost: workstation.codeHost, git: workstation.git, hostFile: workstation.hostFile, now: () => clock.now, cloning: new Map(), cloneSweep: new SweepGate() } as unknown as PoolContext;
   const listed = () => workstation.codeHost.calls.filter((call) => call.startsWith("readRepositories")).length;
-  assert.equal(await cloneMissing(ctx), 2, "corpus and .github are cloned");
-  assert.equal(await cloneMissing(ctx), 0);
+  assert.equal(await cloneMissing(context), 2, "corpus and .github are cloned");
+  assert.equal(await cloneMissing(context), 0);
   assert.equal(listed(), 1, "the second sweep uses the list the first read");
   clock.now += ORGANISATION_SWEEP_MS;
-  await cloneMissing(ctx);
+  await cloneMissing(context);
   assert.equal(listed(), 2, "and the list is read again once it is that old");
 });
 
@@ -370,8 +370,8 @@ test("A11-282: the clone sweep lists the organisation through the code host's as
   const asked: string[] = [];
   const codeHost = { ...workstation.codeHost, repositories: { ...listing, readRepositories: () => { throw new Error("the synchronous read holds the process still"); },
     readRepositoriesAsync: async (owner: { login: string }) => { asked.push(owner.login); return listing.readRepositories({ login: owner.login, kind: "organisation" }); } } };
-  const ctx = { settings: { clones: workstation.clones }, codeHost, git: workstation.git, hostFile: workstation.hostFile, now: () => START, cloning: new Map(), cloneSweep: new SweepGate() } as unknown as PoolContext;
-  assert.equal(await cloneMissing(ctx), 2, "corpus and .github are cloned from the list the asynchronous read gave");
+  const context = { settings: { clones: workstation.clones }, codeHost, git: workstation.git, hostFile: workstation.hostFile, now: () => START, cloning: new Map(), cloneSweep: new SweepGate() } as unknown as PoolContext;
+  assert.equal(await cloneMissing(context), 2, "corpus and .github are cloned from the list the asynchronous read gave");
   assert.deepEqual(asked, ["acme"]);
 });
 
@@ -381,7 +381,7 @@ test("A11-282: a run stopped while the organisation is listed for its wrong-repo
     const repositories = run.codeHost.repositories!;
     const listed = repositories.readRepositories.bind(repositories);
     repositories.readRepositories = (owner) => { if (stopsIt) run.pool.stop(KEY); return listed(owner); };
-    await run.ends(wrongRepo("acme/corpus: the backups code lives there, not in this repository"));
+    await run.ends(wrongRepository("acme/corpus: the backups code lives there, not in this repository"));
     return { cloned: run.calls.length, plannedRepo: run.entry(KEY).plannedRepo, phase: run.entry(KEY).phase };
   };
   assert.deepEqual(await movedWhen({ stopsIt: false }), { cloned: 1, plannedRepo: "corpus", phase: "running" }, "CONTROL: the board clones the named repository and moves the run there");
@@ -409,17 +409,17 @@ test("with tickets.cloneOrganisation off, as when it is absent, the sweep asks t
 
 test("the setting is read as the host file says it now: turned on while the board runs, the next sweep clones", async () => {
   const workstation = machine();
-  const ctx = sweeping(workstation);
+  const context = sweeping(workstation);
   workstation.choose({});
-  assert.equal(await cloneMissing(ctx), 0);
+  assert.equal(await cloneMissing(context), 0);
   workstation.choose(ON);
-  assert.equal(await cloneMissing(ctx), 2);
+  assert.equal(await cloneMissing(context), 2);
 });
 
 test("with the setting off, a worker's wrong-repo naming a repository with no clone clones nothing and goes to a person, naming it and how to allow it; Retry clones nothing either", async () => {
   const run = await working();
   run.choose({});
-  await run.ends(wrongRepo("acme/corpus: the backups code lives there"));
+  await run.ends(wrongRepository("acme/corpus: the backups code lives there"));
   assert.deepEqual(run.calls, []);
   const outcome = run.entry(KEY).outcome;
   assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).workspace, runStatus(run.entry(KEY))], ["finished", "w1", "needs-you"]);

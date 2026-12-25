@@ -17,7 +17,7 @@ function boardReplyScript(): string {
 }
 
 test("HEY-256: with no readable host declaration the board's own login still counts, and answering the checks does not throw", () => {
-  const env = { ...process.env, ATOMAUT_HOST: join(tmpDir("no-host-"), "absent.json") };
-  const printed = execFileSync(process.execPath, ["--input-type=module", "-e", boardReplyScript()], { env, encoding: "utf8" });
+  const environment = { ...process.env, ATOMAUT_HOST: join(tmpDir("no-host-"), "absent.json") };
+  const printed = execFileSync(process.execPath, ["--input-type=module", "-e", boardReplyScript()], { env: environment, encoding: "utf8" });
   assert.deepEqual(JSON.parse(printed.trim().split("\n").at(-1)!), { threw: true, reruns: 1 });
 });

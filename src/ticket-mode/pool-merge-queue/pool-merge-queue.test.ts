@@ -10,8 +10,8 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { URL, HEAD, PUSHED, GROUPS, RUN_URL, MIDDLEWARE, GATE, STEP, DRIFT, RUNNER_LOST, removal, failure, feedback, removedFrom, entryWith, asked, world } from "./merge-queue-fixture.ts";
 
 test("A11-264: a failed_checks removal starts a round with the merge_group run's errors", async () => {
-  const { ctx, host } = world();
-  const answer = await answerQueue(ctx, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
+  const { ctx: context, host } = world();
+  const answer = await answerQueue(context, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
   assert.equal(answer.feedback, [
     `${URL} was removed from the merge queue at 2026-10-25T11:59:08Z because its merge_group run failed (${RUN_URL}). The failure is on the result of merging it with main, not on its own head, whose checks are green.`,
     `middleware failed at step "${STEP}":`,
@@ -41,9 +41,9 @@ test("A11-264: the round is briefed with the roll-up gate alone when no other jo
 });
 
 test("A11-264: the brief says its own head is red too when it is, and leaves the head's checks to the red-check round", async () => {
-  const { ctx } = world();
+  const { ctx: context } = world();
   const red = feedback(removedFrom(removal(0)), { failing: ["test"], failures: [{ name: "test", detailsUrl: null }] });
-  const brief = (await answerQueue(ctx, entryWith(), [{ url: URL, read: red }])).feedback ?? "";
+  const brief = (await answerQueue(context, entryWith(), [{ url: URL, read: red }])).feedback ?? "";
   assert.match(brief, /not on its own head\.\n/, "it does not claim the head's checks are green");
 });
 
@@ -58,40 +58,40 @@ test("A11-264: every failed job failing for an infrastructure reason starts no r
 });
 
 test("A11-264: a job the code failed gets the round, and a job the infrastructure failed beside it is named in it", async () => {
-  const { ctx } = world({ logs: { [MIDDLEWARE]: DRIFT, [GATE]: RUNNER_LOST }, runs: [failure([{ name: "middleware", step: STEP, detailsUrl: MIDDLEWARE }, { name: "lint", step: null, detailsUrl: GATE }])] });
-  const brief = (await answerQueue(ctx, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }])).feedback ?? "";
+  const { ctx: context } = world({ logs: { [MIDDLEWARE]: DRIFT, [GATE]: RUNNER_LOST }, runs: [failure([{ name: "middleware", step: STEP, detailsUrl: MIDDLEWARE }, { name: "lint", step: null, detailsUrl: GATE }])] });
+  const brief = (await answerQueue(context, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }])).feedback ?? "";
   assert.match(brief, /^middleware failed at step /m);
   assert.match(brief, /^lint also failed in the merge group for an infrastructure reason \(a runner was lost or a rate limit was hit\): that is not a fault in your change, so leave it\.$/m);
 });
 
 test("A11-264: a repeat without a new push does not re-arm", async () => {
-  const { ctx, host } = world();
+  const { ctx: context, host } = world();
   const read = feedback(removedFrom(removal(0), removal(1), removal(2)));
   const answered: Record<string, QueueHead> = { [URL]: { head: HEAD, step: "round", removals: 1, jobs: ["middleware"] } };
-  const third = await answerQueue(ctx, entryWith(answered), [{ url: URL, read }]);
+  const third = await answerQueue(context, entryWith(answered), [{ url: URL, read }]);
   assert.deepEqual([third.feedback, third.conflict], [null, null], "no second round for a head the board answered");
   assert.deepEqual(host.queues.holds, [{ url: URL, on: true }], "the pull request is held from the arm bot");
   assert.deepEqual(third.heads[URL], { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], held: true, note: "removed from the merge queue 3 times: middleware", roundStarted: true, roundEnded: true });
   assert.deepEqual(host.stackMerges.requests, [], "a pull request held from the arm bot is not given to it");
   assert.deepEqual(third.withoutRound, third.heads);
   assert.deepEqual(asked(host, "readQueueFailure"), [`readQueueFailure ${URL} ${GROUPS[2]}`], "the jobs are those of the newest removal's run");
-  const again = await answerQueue(ctx, entryWith(third.heads), [{ url: URL, read }]);
+  const again = await answerQueue(context, entryWith(third.heads), [{ url: URL, read }]);
   assert.deepEqual([again.heads, host.queues.holds.length, asked(host, "readQueueFailure").length], [third.heads, 1, 1], "the next watch asks nothing more and holds nothing twice");
   assert.equal(HOLD_AFTER, 3, "more than twice is the third");
 });
 
 test("A11-264: two removals hold nothing, and the count on the record follows the removals", async () => {
-  const { ctx, host } = world();
+  const { ctx: context, host } = world();
   const answered: Record<string, QueueHead> = { [URL]: { head: HEAD, step: "round", removals: 1, jobs: ["middleware"] } };
-  const second = await answerQueue(ctx, entryWith(answered), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1))) }]);
+  const second = await answerQueue(context, entryWith(answered), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1))) }]);
   assert.deepEqual([second.feedback, host.queues.holds], [null, []]);
   assert.deepEqual(second.heads[URL], { head: HEAD, step: "rearmed", removals: 2, jobs: ["middleware"], roundStarted: true, roundEnded: true, rearms: 1, rearmAskedAt: 1_000_000,
     note: "removed from the merge queue: its round ended with no push and it is still out of the queue; the arm bot was asked to arm it again (1 of 2)" }, "a record written before A11-295 is a round the board started: its end is handled once, here");
 });
 
 test("A11-264: a third removal found at the first look starts the round and holds the pull request", async () => {
-  const { ctx, host } = world();
-  const answer = await answerQueue(ctx, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1), removal(2))) }]);
+  const { ctx: context, host } = world();
+  const answer = await answerQueue(context, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1), removal(2))) }]);
   assert.match(answer.feedback ?? "", /^middleware failed at step /m, "the newest removal's run is the round's");
   assert.deepEqual(host.queues.holds, [{ url: URL, on: true }]);
   assert.deepEqual(answer.heads[URL], { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], held: true, note: "removed from the merge queue 3 times: middleware", roundStarted: true });
@@ -99,59 +99,59 @@ test("A11-264: a third removal found at the first look starts the round and hold
 });
 
 test("A11-264: a hold the code host refuses is said on the card and asked for again on the next watch", async () => {
-  const { ctx, host } = world();
+  const { ctx: context, host } = world();
   host.queues.holdRefusal = "Resource not accessible by integration (HTTP 403)";
   const answered: Record<string, QueueHead> = { [URL]: { head: HEAD, step: "round", removals: 1, jobs: ["middleware"] } };
   const read = feedback(removedFrom(removal(0), removal(1), removal(2)));
-  const refused = await answerQueue(ctx, entryWith(answered), [{ url: URL, read }]);
+  const refused = await answerQueue(context, entryWith(answered), [{ url: URL, read }]);
   assert.deepEqual(refused.heads[URL], { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], held: false, roundStarted: true, roundEnded: true,
     note: "removed from the merge queue 3 times: middleware, and could not be held from the queue (Resource not accessible by integration (HTTP 403))" });
   assert.deepEqual(host.stackMerges.requests, [], "a pull request that is to be held is not given to the arm bot while the label is off");
   host.queues.holdRefusal = null;
-  const retried = await answerQueue(ctx, entryWith(refused.heads), [{ url: URL, read }]);
+  const retried = await answerQueue(context, entryWith(refused.heads), [{ url: URL, read }]);
   assert.deepEqual([retried.heads[URL]?.held, retried.heads[URL]?.note, host.queues.holds], [true, "removed from the merge queue 3 times: middleware", [{ url: URL, on: true }]]);
   const plain = { ...host, holdFromQueue: undefined } as unknown as PoolContext["codeHost"];
   assert.match((await answerQueue({ codeHost: plain, now: () => 0, settings: { stateDir: tmpDir("merge-queue-") } } as unknown as PoolContext, entryWith(answered), [{ url: URL, read }])).heads[URL]?.note ?? "", /could not be held from the queue \(the code host cannot hold a pull request\)/, "a code host that cannot hold says so");
 });
 
 test("A11-264: the hold lifts when the head changes", async () => {
-  const { ctx, host } = world();
+  const { ctx: context, host } = world();
   const held: Record<string, QueueHead> = { [URL]: { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], held: true, note: "removed from the merge queue 3 times: middleware" } };
   host.queues.held.add(URL);
-  const same = await answerQueue(ctx, entryWith(held), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1), removal(2))) }]);
+  const same = await answerQueue(context, entryWith(held), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1), removal(2))) }]);
   assert.deepEqual([same.heads, host.queues.holds], [held, []], "the same head keeps the hold, and asks nothing");
-  const moved = await answerQueue(ctx, entryWith(held), [{ url: URL, read: feedback(removedFrom(), { head: PUSHED }) }]);
+  const moved = await answerQueue(context, entryWith(held), [{ url: URL, read: feedback(removedFrom(), { head: PUSHED }) }]);
   assert.deepEqual(host.queues.holds, [{ url: URL, on: false }], "the label is taken off");
   assert.deepEqual([moved.heads, moved.feedback, moved.conflict], [{}, null, null], "and the record is dropped");
   assert.deepEqual([...host.queues.held], [], "the pull request is no longer held");
 });
 
 test("A11-264: a hold that cannot be lifted keeps the record, says so on the card, and is asked for again on the next watch", async () => {
-  const { ctx, host } = world();
+  const { ctx: context, host } = world();
   const held: Record<string, QueueHead> = { [URL]: { head: HEAD, step: "held", removals: 3, jobs: ["middleware"], held: true, note: "removed from the merge queue 3 times: middleware" } };
   host.queues.holdRefusal = "Resource not accessible by integration (HTTP 403)";
-  const stuck = await answerQueue(ctx, entryWith(held), [{ url: URL, read: feedback(removedFrom(), { head: PUSHED }) }]);
+  const stuck = await answerQueue(context, entryWith(held), [{ url: URL, read: feedback(removedFrom(), { head: PUSHED }) }]);
   assert.deepEqual(stuck.heads[URL], { ...held[URL], note: "removed from the merge queue 3 times: middleware, and the hold could not be lifted after the push (Resource not accessible by integration (HTTP 403))" });
   host.queues.holdRefusal = null;
-  const lifted = await answerQueue(ctx, entryWith(stuck.heads), [{ url: URL, read: feedback(removedFrom(), { head: PUSHED }) }]);
+  const lifted = await answerQueue(context, entryWith(stuck.heads), [{ url: URL, read: feedback(removedFrom(), { head: PUSHED }) }]);
   assert.deepEqual([lifted.heads, host.queues.holds], [{}, [{ url: URL, on: false }]]);
 });
 
 test("A11-264: a head that moved off a record that held nothing drops it without touching the label, and answers a removal at the new head afresh", async () => {
-  const { ctx, host } = world();
+  const { ctx: context, host } = world();
   const answered: Record<string, QueueHead> = { [URL]: { head: HEAD, step: "round", removals: 1, jobs: ["middleware"] } };
-  const quiet = await answerQueue(ctx, entryWith(answered), [{ url: URL, read: feedback(removedFrom(), { head: PUSHED }) }]);
+  const quiet = await answerQueue(context, entryWith(answered), [{ url: URL, read: feedback(removedFrom(), { head: PUSHED }) }]);
   assert.deepEqual([quiet.heads, host.queues.holds], [{}, []]);
-  const removedAgain = await answerQueue(ctx, entryWith(answered), [{ url: URL, read: feedback(removedFrom(removal(2)), { head: PUSHED }) }]);
+  const removedAgain = await answerQueue(context, entryWith(answered), [{ url: URL, read: feedback(removedFrom(removal(2)), { head: PUSHED }) }]);
   assert.match(removedAgain.feedback ?? "", /^middleware failed at step /m, "a removal after the push is a new head's, and starts a round");
   assert.equal(removedAgain.heads[URL]?.head, PUSHED);
 });
 
 test("A11-264: a head only named for another reason is still owed the round a removal for failed checks gets", async () => {
-  const { ctx } = world();
-  const manual = await answerQueue(ctx, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0, { reason: "manual", actor: "a-person", groupCommit: null }))) }]);
+  const { ctx: context } = world();
+  const manual = await answerQueue(context, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0, { reason: "manual", actor: "a-person", groupCommit: null }))) }]);
   assert.equal(manual.feedback, null);
-  const then = await answerQueue(ctx, entryWith(manual.heads), [{ url: URL, read: feedback(removedFrom(removal(0, { reason: "manual", actor: "a-person", groupCommit: null }), removal(1))) }]);
+  const then = await answerQueue(context, entryWith(manual.heads), [{ url: URL, read: feedback(removedFrom(removal(0, { reason: "manual", actor: "a-person", groupCommit: null }), removal(1))) }]);
   assert.match(then.feedback ?? "", /^middleware failed at step /m, "the failed removal after it starts the round");
   assert.deepEqual(then.heads[URL], { head: HEAD, step: "round", removals: 1, jobs: ["middleware"], roundStarted: true });
   const lost = failure([{ name: "middleware", step: STEP, detailsUrl: MIDDLEWARE }]);
@@ -161,41 +161,41 @@ test("A11-264: a head only named for another reason is still owed the round a re
 });
 
 test("A11-264: a conflict removal starts a conflict round", async () => {
-  const { ctx, host } = world();
+  const { ctx: context, host } = world();
   const conflicting = removal(0, { reason: "merge_conflict", groupCommit: null });
-  const answer = await answerQueue(ctx, entryWith(), [{ url: URL, read: feedback(removedFrom(conflicting)) }]);
+  const answer = await answerQueue(context, entryWith(), [{ url: URL, read: feedback(removedFrom(conflicting)) }]);
   assert.equal(answer.feedback, null, "it is a conflict, not red checks");
   assert.equal(answer.conflict, [`${URL} conflicts with its base branch main.`, "The merge queue removed it at 2026-10-25T11:59:08Z because of it (merge_conflict). Merge main in, resolve the conflict, and push."].join("\n"),
     "the sentence a conflict round is recognised by, then why the queue named it");
   assert.deepEqual(answer.heads[URL], { head: HEAD, step: "round", removals: 0 });
   assert.deepEqual(answer.withoutRound, {});
   assert.deepEqual([asked(host, "readQueueFailure"), host.queues.holds], [[], []], "no run is read for a conflict");
-  const repeat = await answerQueue(ctx, entryWith(answer.heads), [{ url: URL, read: feedback(removedFrom(conflicting)) }]);
+  const repeat = await answerQueue(context, entryWith(answer.heads), [{ url: URL, read: feedback(removedFrom(conflicting)) }]);
   assert.deepEqual([repeat.conflict, repeat.heads], [null, answer.heads], "and once for the head");
 });
 
 test("A11-264: another reason is named on the card", async () => {
-  const { ctx, host } = world();
+  const { ctx: context, host } = world();
   for (const [reason, actor, note] of [
     ["timeout", "github-merge-queue", "removed from the merge queue: timeout"],
     ["a_new_reason", null, "removed from the merge queue: a_new_reason"],
     ["manual", "a-person", "removed from the merge queue by a-person: manual"],
-  ] as const) await assertReasonNamedOnCard({ ctx, reason, actor, note });
+  ] as const) await assertReasonNamedOnCard({ ctx: context, reason, actor, note });
   assert.deepEqual([asked(host, "readQueueFailure"), host.queues.holds], [[], []]);
 });
 
-async function assertReasonNamedOnCard({ ctx, reason, actor, note }: { ctx: PoolContext; reason: QueueRemoval["reason"]; actor: QueueRemoval["actor"]; note: string }): Promise<void> {
-  const answer = await answerQueue(ctx, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0, { reason, actor, groupCommit: null }))) }]);
+async function assertReasonNamedOnCard({ ctx: context, reason, actor, note }: { ctx: PoolContext; reason: QueueRemoval["reason"]; actor: QueueRemoval["actor"]; note: string }): Promise<void> {
+  const answer = await answerQueue(context, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0, { reason, actor, groupCommit: null }))) }]);
   assert.deepEqual([answer.feedback, answer.conflict], [null, null], `${reason}: no round`);
   assert.deepEqual(answer.heads[URL], { head: HEAD, step: "named", removals: 0, note }, reason);
   assert.deepEqual(answer.withoutRound, answer.heads, `${reason}: the record is kept without a round`);
 }
 
 test("A11-264: a host that does not say what the queue did, a pull request in the queue, and one no longer open change nothing the entry holds", async () => {
-  const { ctx, host } = world();
+  const { ctx: context, host } = world();
   const kept: Record<string, QueueHead> = { [URL]: { head: HEAD, step: "held", removals: 3, held: true, note: "removed from the merge queue 3 times" } };
-  assert.deepEqual((await answerQueue(ctx, entryWith(kept), [{ url: URL, read: feedback(undefined, { head: PUSHED }) }])).heads, kept, "no timeline is not no removals: the hold stays, and nothing is lifted");
-  assert.deepEqual((await answerQueue(ctx, entryWith(kept), [{ url: URL, read: feedback({ queued: true, removals: [removal(0)] }) }])).heads, kept, "in the queue now: nothing to answer");
-  assert.deepEqual((await answerQueue(ctx, entryWith(kept), [])).heads, {}, "a pull request that is no longer open is dropped");
+  assert.deepEqual((await answerQueue(context, entryWith(kept), [{ url: URL, read: feedback(undefined, { head: PUSHED }) }])).heads, kept, "no timeline is not no removals: the hold stays, and nothing is lifted");
+  assert.deepEqual((await answerQueue(context, entryWith(kept), [{ url: URL, read: feedback({ queued: true, removals: [removal(0)] }) }])).heads, kept, "in the queue now: nothing to answer");
+  assert.deepEqual((await answerQueue(context, entryWith(kept), [])).heads, {}, "a pull request that is no longer open is dropped");
   assert.deepEqual([asked(host, "readQueueFailure"), host.queues.holds], [[], []]);
 });

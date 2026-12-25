@@ -17,7 +17,7 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { freshAgentOnce } from "../pool-resume/pool-fresh-agent.ts";
 import { unmovedOutcome } from "../worktree-ready/clone-organisation.ts";
-import { cloneOrNull, movable, wrongRepoTarget } from "../pool-prepare/pool-org-repos.ts";
+import { cloneOrNull, isMovable, wrongRepositoryTarget } from "../pool-prepare/pool-org-repos.ts";
 import { mergedPullOf, openPullOf } from "../repo-holds/merged-pull.ts";
 import { checkoutsOf, checkPush, claimsLostPush, isPullQueuedRefusal, isWorkersOwnRun, pullSettledPrompt, reasonWithGitError, wakeWith, wakeWorker, type PullSettled, type PushCheck } from "./pool-push-check.ts";
 import { recordPushCheck } from "../repo-holds/push-hold.ts";
@@ -153,12 +153,12 @@ export function recordWrittenStep(ctx: PoolContext, entry: Entry): void {
  */
 function settleWrongRepo(ctx: PoolContext, entry: Entry, outcome: Extract<Outcome, { kind: "wrong-repo" }>): void {
   if (ctx.attaching.has(runPlace(ctx, entry).name)) return;
-  if (!movable(ctx, entry)) return end(ctx, entry, outcome);
+  if (!isMovable(ctx, entry)) return end(ctx, entry, outcome);
   void whileHolding(ctx, entry, () => moveToRepo(ctx, entry, outcome)).catch(settleFailed(entry));
 }
 
 async function moveToRepo(ctx: PoolContext, entry: Entry, outcome: Extract<Outcome, { kind: "wrong-repo" }>): Promise<void> {
-  const target = await wrongRepoTarget(ctx, entry, outcome.where);
+  const target = await wrongRepositoryTarget(ctx, entry, outcome.where);
   if (!isSameRun(ctx, entry)) return;
   if (target === null) return end(ctx, entry, outcome);
   const repo = await cloneOrNull(ctx, target);
