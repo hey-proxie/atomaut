@@ -15,26 +15,25 @@ import { join } from "node:path";
 import { defaultRun, holdReadMemo, releaseReadMemo } from "./work-gate/reads/read-memo-and-exit.ts";
 import { releaseHoldViaModule } from "./work-gate/org-health.ts";
 
-let dir: string;
-let log: string;
+const scratch = { dir: "", log: "" };
 const savedPath = process.env.PATH;
 const savedLog = process.env.GH_STUB_LOG;
 const savedUnreadable = process.env.GH_STUB_UNREADABLE_LABELS;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "release-forgets-reads-"));
-  log = join(dir, "calls.log");
-  writeFileSync(log, "");
-  writeFileSync(join(dir, "gh"), `#!/bin/sh
+  scratch.dir = mkdtempSync(join(tmpdir(), "release-forgets-reads-"));
+  scratch.log = join(scratch.dir, "calls.log");
+  writeFileSync(scratch.log, "");
+  writeFileSync(join(scratch.dir, "gh"), `#!/bin/sh
 echo "$GH_REPO|$*" >> "$GH_STUB_LOG"
 case "$*" in
   *"--json labels"*) if [ -n "$GH_STUB_UNREADABLE_LABELS" ]; then echo "not json"; else echo '{"labels":[]}'; fi ;;
   *) echo "answer-$(wc -l < "$GH_STUB_LOG" | tr -d ' ')" ;;
 esac
 `);
-  chmodSync(join(dir, "gh"), 0o755);
-  process.env.PATH = `${dir}:${savedPath}`;
-  process.env.GH_STUB_LOG = log;
+  chmodSync(join(scratch.dir, "gh"), 0o755);
+  process.env.PATH = `${scratch.dir}:${savedPath}`;
+  process.env.GH_STUB_LOG = scratch.log;
   delete process.env.GH_REPO;
   delete process.env.GH_STUB_UNREADABLE_LABELS;
 });
@@ -44,13 +43,13 @@ afterEach(() => {
   process.env.PATH = savedPath;
   if (savedLog === undefined) delete process.env.GH_STUB_LOG; else process.env.GH_STUB_LOG = savedLog;
   if (savedUnreadable === undefined) delete process.env.GH_STUB_UNREADABLE_LABELS; else process.env.GH_STUB_UNREADABLE_LABELS = savedUnreadable;
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(scratch.dir, { recursive: true, force: true });
 });
 
 const PR = 4242;
 const READ = ["pr", "view", String(PR), "--json", "number,title"];
 /** How many of the calls the stub logged are THIS read: the child's `pr view ... --json labels` is not, and nor is any other call of the release. */
-const readsOfPr = () => readFileSync(log, "utf8").split("\n").filter((line) => line.endsWith(READ.join(" "))).length;
+const readsOfPr = () => readFileSync(scratch.log, "utf8").split("\n").filter((line) => line.endsWith(READ.join(" "))).length;
 
 test("a read after a hold is released in a child process is asked of GitHub again (control: with no release between the reads, one)", () => {
   holdReadMemo();

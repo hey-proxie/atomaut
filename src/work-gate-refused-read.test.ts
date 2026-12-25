@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inRepo } from "./work-gate/reads/read-memo-and-exit.ts";
+import type { EnrichedPr, InDirectoryBody, ReadBody } from "./work-gate-refused-read.types.ts";
 import { readCommitShas, readFailingChecks, withPatchIds } from "./work-gate/causes/pr-reviews.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
@@ -74,13 +75,13 @@ function hostWhere(refusal: Error) {
 }
 
 /** What `read` wrote to this process's stderr, line by line. */
-function toldDuring(read: () => void): string[] {
+function toldDuring(read: ReadBody): string[] {
   const told: string[] = [];
   readTelling(read, told);
   return told;
 }
 
-function readTelling(read: () => void, told: string[]) {
+function readTelling(read: ReadBody, told: string[]) {
   const restore = redirectStderr(told);
   try {
     read();
@@ -91,37 +92,37 @@ function readTelling(read: () => void, told: string[]) {
 
 function redirectStderr(told: string[]) {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { told.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { told.push(chunk); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
-function inTempDir(body: (dir: string) => void) {
-  const dir = mkdtempSync(join(tmpdir(), "refused-read-"));
+function inTempDir(body: InDirectoryBody) {
+  const directory = mkdtempSync(join(tmpdir(), "refused-read-"));
   try {
-    body(dir);
+    body(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-const enriched = (pr: object) => (pr as { patchIds?: Record<string, string> }).patchIds;
+const enriched = (pr: object) => (pr as EnrichedPr).patchIds;
 
 test("(1) the REAL `defaultRun`: a refused compare of a stale head prints nothing, and a refused list of commits is told", () => {
-  inTempDir((dir) => {
-    writeFileSync(join(dir, "gh"), `#!/bin/sh\ncase "$*" in\n  *"...${HEAD}") cat <<'EOF'\n${DIFF}EOF\n;;\n`
+  inTempDir((directory) => {
+    writeFileSync(join(directory, "gh"), `#!/bin/sh\ncase "$*" in\n  *"...${HEAD}") cat <<'EOF'\n${DIFF}EOF\n;;\n`
       + "  *) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;\nesac\n");
-    chmodSync(join(dir, "gh"), 0o755);
-    const script = `import { withPatchIds, readCommitShas } from ${JSON.stringify(PR_REVIEWS)};
+    chmodSync(join(directory, "gh"), 0o755);
+    const script = String.raw`import { withPatchIds, readCommitShas } from ${JSON.stringify(PR_REVIEWS)};
 import { defaultRun, inRepo } from ${JSON.stringify(READS)};
       const pr = ${JSON.stringify(reviewedAtStaleHeads())};
       inRepo("o/r", () => {
         const [read] = withPatchIds([pr], defaultRun, null);
-        process.stdout.write(JSON.stringify(Object.keys(read.patchIds ?? {})) + "\\n");
+        process.stdout.write(JSON.stringify(Object.keys(read.patchIds ?? {})) + "\n");
         readCommitShas(4, defaultRun);
         try { defaultRun(["api", "repos/o/r/labels/nope"]); } catch { /* the caller of a read that is not of a sha handles it */ }
       });`;
     const child = spawnSync(process.execPath, ["--input-type=module", "-e", script],
-      { encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, GH_REPO: "o/r" } });
+      { encoding: "utf8", env: { ...process.env, PATH: `${directory}:${process.env.PATH}`, GH_REPO: "o/r" } });
     assert.equal(child.status, 0, child.stderr);
     assert.equal(child.stdout.trim(), JSON.stringify([HEAD]), "the pull request is enriched at its head alone");
     const lines = child.stderr.split("\n").filter(Boolean);

@@ -16,7 +16,8 @@ import assert from "node:assert/strict";
 import { repeatingLinesTick } from "./ticks/repeating-lines.ts";
 import { CITE_MIN_CHARS, REPEATING_LINE_SWITCH_ENV, isCountMilestone, settleCitedRepeatingLines } from "./work-gate/tick.ts";
 import { repoNow } from "./work-gate/reads/read-memo-and-exit.ts";
-import type { Decision, ItemRef, TicketItem, TicketPort } from "./ticket-port/port.ts";
+import type { ItemRef, TicketItem, TicketPort } from "./ticket-port/port.ts";
+import type { Held, HeldItem, ItemOptions, LinesOfJournal, Row, TickOptions, WrittenDecision } from "./work-gate-repeating-log-line-port.types.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 
 const HOME = "a11ign/a11ign";
@@ -30,7 +31,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
  * @param count how many complete ticks the journal holds
  * @param make the lines one tick logs, given its index
  */
-const journalOf = (count: number, make: (i: number) => string[]) =>
+const journalOf = (count: number, make: LinesOfJournal) =>
   Array.from({ length: count + 1 }, (_, i) => tickText(i, make(i))).join("\n").replace(/\n[^\n]*Finished a11ign-work-tick[^\n]*$/, "");
 function tickText(index: number, lines: string[]) {
   const at = `2026-10-01T${pad(Math.floor((index * 2) / 60))}:${pad((index * 2) % 60)}:00+01:00`;
@@ -40,15 +41,24 @@ function tickText(index: number, lines: string[]) {
     row("systemd", "Finished a11ign-work-tick.service - a11ign: ask work-gate whether there is work.")].join("\n");
 }
 
-type Row = { number: number; title?: string; body?: string; repo?: string; };
 /** What the fake tracker holds, by `scope#id`; an id it does not hold reads `null`, which is "could not ask". */
-type Held = Map<string, { item: Partial<TicketItem> & { title: string; body: string; }; }>;
+/**
+ * The key a held item is stored under, as `scope#id`.
+ * @param scope the repository the item is held in
+ * @param id the number of the item
+ */
 const keyOf = (scope: string, id: number) => `${scope}#${id}`;
 
 /** A row that cites LINE with different numbers, as a row filed by `orchestrator` quotes it. */
 const CITING_BODY = `The gate repeats this line:\n\n    ${LINE(2500)}\n\nFix: the flag guard rejects the gate's own flag.`;
-const heldRow = (id: number, item: { title?: string; body?: string; state?: TicketItem["state"]; } = {}, scope = HOME): [string, { item: any; }] =>
+const heldRow = (id: number, item: ItemOptions = {}, scope = HOME): [string, HeldItem] =>
   [keyOf(scope, id), { item: { title: `a row about #${id}`, body: CITING_BODY, ...item } }];
+
+/**
+ * One tick of the detector over the cited rows, with the count of the journal given.
+ * @param count how many complete ticks the journal holds
+ */
+const wrote = (count: number) => tick({ count, rows: CITING, held: new Map([heldRow(4001)]) });
 
 /**
  * One tick of the detector: the journal has `count` complete ticks of `lines`, the open rows are `openRows`, and the port is the fake.
@@ -57,14 +67,14 @@ const heldRow = (id: number, item: { title?: string; body?: string; state?: Tick
  * @param given.lines the line each tick logs, given the line's number
  * @param given.rows the open rows the detector checks for a cite
  * @param given.held what the fake tracker holds
- * @param given.env the environment the switch is read from
+ * @param given.environment the environment the switch is read from
  */
-function tick({ count = 30, lines = LINE, rows, held, env = {} }: { count?: number; lines?: (n: number) => string; rows: Row[]; held: Held; env?: Record<string, string | undefined>; }) {
+function tick({ count = 30, lines = LINE, rows, held, environment = {} }: TickOptions) {
   const ports = fakePorts(held);
   const said: string[] = [];
   const orders = repeatingLinesTick({
-    run: () => journalOf(count, (i) => [lines(2600 + i)]), allow: [], log: (line) => said.push(line),
-    settle: (groups) => settleCitedRepeatingLines(groups, { openRows: rows, portFor: ports.portFor, env, log: (line) => said.push(line), now: 1_790_000_000_000 }),
+    run: () => journalOf(count, (i) => [lines(2600 + i)]), allow: [], log: (line) => { said.push(line); },
+    settle: (groups) => settleCitedRepeatingLines(groups, { openRows: rows, portFor: ports.portFor, env: environment, log: (line) => { said.push(line); }, now: 1_790_000_000_000 }),
   });
   return { orders, said, ...ports };
 }
@@ -75,7 +85,7 @@ function tick({ count = 30, lines = LINE, rows, held, env = {} }: { count?: numb
  */
 function fakePorts(held: Held) {
   const reads: ItemRef[] = [];
-  const writes: { ref: ItemRef; decision: Decision; }[] = [];
+  const writes: WrittenDecision[] = [];
   const scopesAsked: string[] = [];
   const portFor = (scope: string): TicketPort => {
     scopesAsked.push(scope);
@@ -92,6 +102,12 @@ function fakePorts(held: Held) {
   };
   return { portFor, reads, writes, scopesAsked };
 }
+
+/**
+ * Whether a text spawns a process, or reaches `gh` through one of the spawning helpers.
+ * @param text the source text to scan
+ */
+const isSpawning = (text: string) => /execFileSync|execSync|spawnSync|spawn\(|defaultRun|runBatch|\bgh\b/.test(text);
 
 const CITING: Row[] = [{ number: 4001, title: "a row about #4001", body: CITING_BODY, repo: HOME }];
 const NOT_CITING: Row[] = [{ number: 4002, title: "an unrelated row", body: "Nothing about any log line.", repo: HOME }];
@@ -128,7 +144,8 @@ test("the lookup goes through a fake port, not a direct gh spawn", () => {
   const keyed = tick({ count: 30, rows: [{ ...CITING[0], number: 4003, repo: KEYED }], held: new Map([heldRow(4003, {}, KEYED)]) });
   assert.deepEqual(keyed.orders, []);
   assert.deepEqual(keyed.reads, [{ tracker: "github", scope: KEYED, id: 4003 }]);
-  const bare = tick({ count: 30, rows: [{ number: 4004, title: "t", body: CITING_BODY }], held: new Map([heldRow(4004, {}, repoNow())]) });
+  const bareHeld = new Map([heldRow(4004, {}, repoNow())]);
+  const bare = tick({ count: 30, rows: [{ number: 4004, title: "t", body: CITING_BODY }], held: bareHeld });
   assert.deepEqual(bare.orders, []);
   assert.equal(bare.reads[0].scope, repoNow());
 });
@@ -137,21 +154,20 @@ test("the function that looks up a cite spawns nothing, and the scan that says s
   const source = workGateSource();
   const start = source.indexOf("export function settleCitedRepeatingLines");
   const body = source.slice(start, source.indexOf("\n}\n", start));
-  const spawns = (text: string) => /execFileSync|execSync|spawnSync|spawn\(|defaultRun|runBatch|\bgh\b/.test(text);
   assert.ok(start > 0 && body.length > 500, "the scan found the function it is about");
-  assert.equal(spawns(body), false, "the lookup reaches a tracker only through the `portFor` it is handed");
+  assert.equal(isSpawning(body), false, "the lookup reaches a tracker only through the `portFor` it is handed");
   const spawner = ["exec", "File", "Sync"].join("");
-  assert.equal(spawns(`${body}\n  ${spawner}("gh", ["issue", "view"]);`), true, "the scan notices a direct spawn");
+  assert.equal(isSpawning(`${body}\n  ${spawner}("gh", ["issue", "view"]);`), true, "the scan notices a direct spawn");
 });
 
 test("negative control: with the switch off, the cited line produces today's order", () => {
-  const off = tick({ count: 30, rows: CITING, held: new Map([heldRow(4001)]), env: { [REPEATING_LINE_SWITCH_ENV]: "off" } });
+  const off = tick({ count: 30, rows: CITING, held: new Map([heldRow(4001)]), environment: { [REPEATING_LINE_SWITCH_ENV]: "off" } });
   assert.equal(off.orders.length, 1, "the same line, the same row, and now the seat is woken");
   assert.equal(off.orders[0].cause, "repeating-log-line");
   assert.deepEqual([off.reads.length, off.writes.length, off.scopesAsked.length], [0, 0, 0], "off is off: no read, no write, no port");
-  const on = tick({ count: 30, rows: CITING, held: new Map([heldRow(4001)]), env: {} });
+  const on = tick({ count: 30, rows: CITING, held: new Map([heldRow(4001)]), environment: {} });
   assert.deepEqual(on.orders, [], "and the switch is the only difference");
-  const unrelated = tick({ count: 30, rows: CITING, held: new Map([heldRow(4001)]), env: { [REPEATING_LINE_SWITCH_ENV]: "on" } });
+  const unrelated = tick({ count: 30, rows: CITING, held: new Map([heldRow(4001)]), environment: { [REPEATING_LINE_SWITCH_ENV]: "on" } });
   assert.deepEqual(unrelated.orders, [], "only `off` turns it off");
 });
 
@@ -175,7 +191,6 @@ test("a line whose normalised prefix is too short to be a citation is never matc
 
 test("the count is written at 30, 60 and 120 and at no tick between them", () => {
   assert.deepEqual([29, 30, 31, 45, 59, 60, 61, 90, 120, 240, 480, 360].map(isCountMilestone), [false, true, false, false, false, true, false, false, true, true, true, false]);
-  const wrote = (count: number) => tick({ count, rows: CITING, held: new Map([heldRow(4001)]) });
   assert.deepEqual([wrote(30), wrote(31), wrote(59), wrote(60)].map((t) => [t.orders.length, t.writes.length]), [[0, 1], [0, 0], [0, 0], [0, 1]],
     "suppressed at every count, written at the milestones only");
   assert.match(wrote(60).writes[0].decision.text, /repeated at least 60 consecutive ticks/);
@@ -186,12 +201,12 @@ test("a write that fails is said and the cite still holds; a lookup that throws 
   const ports = fakePorts(held);
   const failing = (scope: string): TicketPort => ({ ...ports.portFor(scope), postDecision() { throw new Error("HTTP 502\nbad gateway"); } });
   const said: string[] = [];
-  const orders = repeatingLinesTick({ run: () => journalOf(30, (i) => [LINE(2600 + i)]), allow: [], log: (line) => said.push(line),
-    settle: (groups) => settleCitedRepeatingLines(groups, { openRows: CITING, portFor: failing, env: {}, log: (line) => said.push(line) }) });
+  const orders = repeatingLinesTick({ run: () => journalOf(30, (i) => [LINE(2600 + i)]), allow: [], log: (line) => { said.push(line); },
+    settle: (groups) => settleCitedRepeatingLines(groups, { openRows: CITING, portFor: failing, env: {}, log: (line) => { said.push(line); } }) });
   assert.deepEqual(orders, []);
   assert.ok(said.some((line) => /cited by open row a11ign\/a11ign#4001 -- no order, COULD NOT WRITE THE COUNT \(HTTP 502\)/.test(line)), said.join(""));
   const thrown: string[] = [];
-  const offered = repeatingLinesTick({ run: () => journalOf(30, (i) => [LINE(2600 + i)]), allow: [], log: (line) => thrown.push(line),
+  const offered = repeatingLinesTick({ run: () => journalOf(30, (i) => [LINE(2600 + i)]), allow: [], log: (line) => { thrown.push(line); },
     settle: () => { throw new Error("port exploded"); } });
   assert.equal(offered.length, 1);
   assert.ok(thrown.some((line) => /^repeating-lines: could not look for rows citing these lines \(port exploded\) -- every line is offered\./.test(line)), thrown.join(""));

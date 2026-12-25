@@ -13,8 +13,8 @@ import assert from "node:assert/strict";
 import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { withClosingRowOwners } from "./work-gate/pr-owners.ts";
 import { testEach } from "./lib/test-each.ts";
+import type { BranchRoute, ClosedRowRoute, Fixture, SuffixCheck } from "./work-gate-unlabelled-pr-owner.types.ts";
 
-type Fixture = Record<string, unknown>;
 
 const RED = [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-10-01T14:40:00Z" }];
 
@@ -66,7 +66,7 @@ const FALLS_BACK_NOBODY_NAMED = (order: Order) => {
   assert.match(order.prompt, /NOBODY COULD BE NAMED/);
 };
 
-const CLOSED_ROW_ROUTES: { name: string; openRows: Fixture[]; closes?: number[]; check: (order: Order) => void }[] = [
+const CLOSED_ROW_ROUTES: ClosedRowRoute<Order>[] = [
   { name: "an open row claimed by nobody is owner-gone (#5201)", openRows: [row(2875, "in-progress")], check: OWNER_GONE },
   {
     name: "a released claim is owner-gone (#5201)",
@@ -107,12 +107,6 @@ test("a PR WITH its own label keeps it, whatever the row says", () => {
 });
 
 test("the NOT CONVINCED order takes the row's session too, and keeps ceo when the row names nobody", () => {
-  const convinced = (closes: number[]) => ({
-    ...pr(closes), statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }],
-    comments: [{ author: { login: "reviewer-2880" }, createdAt: "2026-10-01T15:00:00Z", body: "Re-read of `24b0e94f` -- **not convinced**." }],
-  });
-  const verdictOrders = (rows: Fixture[]) => decide({ prs: withClosingRowOwners([convinced([2875])], rows), readyRows: [], openRows: rows })
-    .filter((order) => order.cause === "verdict-not-convinced");
   const [owned] = verdictOrders([claimed(2875, "worker-2875")]);
   assert.equal(owned?.session, "worker-2875");
   assert.match(owned.prompt, /row it closes \(#2875\) is held by you/);
@@ -127,8 +121,27 @@ test("the NOT CONVINCED order takes the row's session too, and keeps ceo when th
  * @param labels the pull request's label names, if any
  */
 const onBranch = (headRefName: string, ...labels: string[]) => ({ ...pr([], ...labels), headRefName });
+/**
+ * A pull request that closes the given rows, and is green with an unanswered `not convinced` review.
+ * @param closes the numbers of the rows it closes
+ */
+const convinced = (closes: number[]) => ({
+  ...pr(closes), statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }],
+  comments: [{ author: { login: "reviewer-2880" }, createdAt: "2026-10-01T15:00:00Z", body: "Re-read of `24b0e94f` -- **not convinced**." }],
+});
+/**
+ * A pull request that closes the given rows, on the branch of the move to #2892.
+ * @param closes the numbers of the rows it closes
+ */
+const withCloses = (closes: number[]) => ({ ...pr(closes), headRefName: "agent/finish-the-move-to-2892" });
+/**
+ * The orders of a tick over the rows given that say the NOT CONVINCED verdict.
+ * @param rows the open rows the tick reads
+ */
+const verdictOrders = (rows: Fixture[]) => decide({ prs: withClosingRowOwners([convinced([2875])], rows), readyRows: [], openRows: rows })
+  .filter((order) => order.cause === "verdict-not-convinced");
 
-const SUFFIX_ROW_CHECKS: { name: string; check: (order: Order, rest: Order[]) => void }[] = [
+const SUFFIX_ROW_CHECKS: SuffixCheck<Order>[] = [
   { name: "one order", check: (_order, rest) => assert.equal(rest.length, 0) },
   { name: "to the row's session", check: (order) => assert.equal(order.session, "worker-2892") },
   {
@@ -147,7 +160,7 @@ testEach("a PR with no label and no closing row, on a branch whose suffix names 
 });
 
 /** #5201: a suffix naming a row nobody holds (open, or closed and absent from the open list) is owner-gone, `product-manager`, as above. */
-const BRANCH_ROUTES: { name: string; headRefName: string; openRows: Fixture[]; check: (order: Order) => void }[] = [
+const BRANCH_ROUTES: BranchRoute<Order>[] = [
   {
     name: "a held row that is not the suffix's is owner-gone",
     headRefName: "agent/finish-the-move-to-2892",
@@ -194,7 +207,6 @@ testEach("a branch whose suffix names a row nobody holds is owner-gone to produc
 
 test("a closing row naming a different session than the suffix keeps the closing row's; a closing split stays a question", () => {
   const rows = [claimed(2875, "worker-2875"), claimed(2892, "worker-2892"), claimed(2893, "worker-2893")];
-  const withCloses = (closes: number[]) => ({ ...pr(closes), headRefName: "agent/finish-the-move-to-2892" });
   const [closing] = failingOrders([withCloses([2875])], rows);
   assert.equal(closing.session, "worker-2875");
   assert.match(closing.prompt, /row it closes \(#2875\) is held by you/);
@@ -219,7 +231,7 @@ test("the suffix is read when GitHub's closing references were not, and the NOT 
     comments: [{ author: { login: "reviewer-2880" }, createdAt: "2026-10-01T15:00:00Z", body: "Re-read of `24b0e94f` -- **not convinced**." }],
   };
   const rows = [claimed(2892, "worker-2892")];
-  const [verdict] = decide({ prs: withClosingRowOwners([convinced], rows), readyRows: [], openRows: rows })
-    .filter((o) => o.cause === "verdict-not-convinced");
+  const verdict = decide({ prs: withClosingRowOwners([convinced], rows), readyRows: [], openRows: rows })
+    .find((o) => o.cause === "verdict-not-convinced");
   assert.equal(verdict?.session, "worker-2892");
 });

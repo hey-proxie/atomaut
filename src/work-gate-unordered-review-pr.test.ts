@@ -7,8 +7,7 @@ import { reviewBlockedOrders } from "./work-gate/pr-orders/pr-gate-readings.ts";
 import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { reviewBlocked } from "./work-gate/causes/pr-reviews.ts";
 
-type Order = { session: string, fallback?: string, fallbackPrompt?: string, cause: string, causeKey: string, discriminator: string, prompt: string };
-type Pr = Record<string, unknown>;
+import type { Order, Pr } from "./work-gate-unordered-review-pr.types.ts";
 
 const NOW = Date.parse("2026-10-07T16:00:00Z");
 const MINUTE = 60_000;
@@ -47,7 +46,8 @@ test("(2) #3997's shape: `gate` ABSENT from a settled rollup -> no reviewer orde
   const justBefore = NOW - 1;
   assert.deepEqual(unordered(prOf(), justBefore), [], "29:59.999 is not old enough");
   assert.equal(unordered(prOf(), NOW).length, 1, "30:00.000 is");
-  assert.deepEqual(unordered(prOf({ updatedAt: quietFor(5) })), [], "a recently touched pull request is not asked");
+  const recentlyTouched = prOf({ updatedAt: quietFor(5) });
+  assert.deepEqual(unordered(recentlyTouched), [], "a recently touched pull request is not asked");
 });
 
 test("(2b) the order names the reading it could and could not make, and the remedy", () => {
@@ -71,7 +71,8 @@ test("(2d) every required check present in a rollup that still raised no order s
 test("(2e) a check STARTED inside the window keeps the pull request quiet-not: a re-run from the Actions page moves no `updatedAt`", () => {
   const rerun = prOf({ updatedAt: quietFor(120), statusCheckRollup: [...WITHOUT_GATE, { ...SETTLED("gate"), status: "IN_PROGRESS", conclusion: "", startedAt: quietFor(2), completedAt: "" }] });
   assert.deepEqual(unordered(rerun), []);
-  assert.equal(unordered(prOf({ updatedAt: quietFor(120) })).length, 1, "the same pull request with nothing started recently IS asked");
+  const idle = prOf({ updatedAt: quietFor(120) });
+  assert.equal(unordered(idle).length, 1, "the same pull request with nothing started recently IS asked");
 });
 
 test("(3) controls: an awaiting-evidence, a conflicting, a held and a draft pull request raise none -- each is (2) with ONE fact changed", () => {
@@ -127,5 +128,5 @@ test("(6) one per head: a new head is a new key, the same head the same key; asc
   assert.equal(key("ab698778cafe0000"), key("ab698778deadbeef"));
   assert.notEqual(key("ab698778cafe0000"), key("fedc4321cafe0000"));
   const two = perPullRequestOrders([prOf({ number: 9 }), prOf({ number: 3 })], REQUIRED, { baseTip: null, now: NOW }) as Order[];
-  assert.deepEqual(two.filter((o) => o.causeKey.includes("/unordered/")).map((o) => o.causeKey.split("/")[2]), ["pr-3", "pr-9"]);
+  assert.deepEqual(two.filter((o) => o.causeKey.includes("/unordered/")).map((o) => o.causeKey.split("/", 3)[2]), ["pr-3", "pr-9"]);
 });
