@@ -33,7 +33,7 @@ export function unaskedSlots(source: Record<string, unknown>, kept: Record<strin
  * @param key the tracker's key
  * @param repo the tracker's `owner/repo`
  */
-export function namespacedOrder(order: import("../../claims/claim-stall.ts").StallOrder, key: string, repo: string): import("../../claims/claim-stall.ts").StallOrder {
+export function namespacedOrder(order: import("../../claims/claim-stall.types.ts").StallOrder, key: string, repo: string): import("../../claims/claim-stall.types.ts").StallOrder {
   const row = /^row-(\d+)$/.exec(order.subject)?.[1];
   if (row === undefined) return order;
   const ref = subjectRef(key, Number(row));

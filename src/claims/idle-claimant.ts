@@ -8,6 +8,7 @@ import { ANSWER_PREFIX, NEEDS_CHAIRMAN_LABEL } from "../project/project-vocabula
 import { reviewerSeat, subjectMention } from "../review/review-attribution.ts";
 import { DEFAULT_ANSWERER, decidedBy } from "../decisions/decided-by.ts";
 import type { DeclarationReading } from "../agents/worker-state.ts";
+import type { Agent, ClockAt, DeclareNudgeGiven, ExcusedInput, IdleClaimantClock, IdleClaimantFacts, IdleClockInput, IdleLimitFacts, IdlePr, IdleReading, NudgeGiven, RedCheckNudgeGiven, RedPr, StoppedHolder, UnreadyInput, VerifiedCloseFacts, VerifiedCloseOrder, WaitField, WaitingInput } from "./idle-claimant.types.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -77,7 +78,7 @@ export const HOLD_LABEL_PREFIX = "hold:";
  * MANUAL_WAIT_HOURS, so counting the label cannot hide one for long. A background run has no kind, because nothing the gate reads can see one.
  * @type {Readonly<Record<string, { on: "row" | "pr", spelling: string }>>}
  */
-export const WAIT_FIELDS: Readonly<Record<string, { on: "row" | "pr"; spelling: string; }>> = Object.freeze({
+export const WAIT_FIELDS: Readonly<Record<string, WaitField>> = Object.freeze({
   "blocked-by": { on: "row", spelling: "gh issue edit <n> --add-blocked-by <m>" },
   "not-before": { on: "row", spelling: "Not-before: YYYY-MM-DDTHH:MM:SSZ" },
   "answer": { on: "row", spelling: `${ANSWER_PREFIX}<session>` },
@@ -98,11 +99,6 @@ export const WAIT_FIELDS: Readonly<Record<string, { on: "row" | "pr"; spelling: 
  */
 export const MAX_UNANSWERED_NUDGES = 3;
 
-export type Agent = { label: string, status: string };
-/**
- * a `gh pr list --json` object, as `readPrs` returns it, plus `checksPending`, which THE GATE derives: the rollup is read only where `stillRunning` and `newestPerName` live, so this leaf neither re-decides what a running check is nor reads a rollup unnarrowed
- */
-export type IdlePr = { number?: number, repoKey?: string, reviewDecision?: string | null, labels?: ({ name?: string } | string)[], checksPending?: boolean, failingChecks?: string[] };
 
 /** @param pr @returns {string[]} */
 const labelNames = (pr: IdlePr): string[] => (pr.labels ?? []).map((label) => String(typeof label === "string" ? label : label?.name));
@@ -110,9 +106,6 @@ const labelNames = (pr: IdlePr): string[] => (pr.labels ?? []).map((label) => St
 /** @param pr @returns {boolean} */
 const hasEvidenceLabel = (pr: IdlePr): boolean => labelNames(pr).includes(EVIDENCE_LABEL);
 
-export type RedPr = { number?: number, repoKey?: string, checks: string[] };
-
-export type IdleReading = { kind: "unknown", why: string } | { kind: "not-idle", status: string | null } | { kind: "waiting", fields: string[] } | { kind: "watching", since: number, idleMs: number } | { kind: "stall", since: number, idleMs: number, declared?: DeclarationReading };
 
 /**
  * THE PULL-REQUEST KINDS THAT ARE INFERENCES, which a declared state replaces (#460, class `worker-state-ambiguous`). A pending check, a reviewer pane and
@@ -149,13 +142,13 @@ const RED_VOIDS = Object.freeze(["waiting-ci", "waiting-review"]);
  * @param facts.prs the list of IdlePr
  * @param facts.built `built` turns the stopped clock on ({@link isStoppedHolder}) and is OFF for a caller that does not say, so a reading made without it is N's, as it was
  * @param facts.declared THE DECLARATION REGIME (#460) is ON only when the caller passes `declared` (the gate does, for a claim that names a branch
- * @param ctx the clock, the whole-org listing and the start of the idle run
- * @param ctx.now the time, in ms
- * @param ctx.agents the whole-org listing, or null when herdr could not be asked
- * @param ctx.idleSince the first tick of the unbroken idle run, or null
+ * @param context the clock, the whole-org listing and the start of the idle run
+ * @param context.now the time, in ms
+ * @param context.agents the whole-org listing, or null when herdr could not be asked
+ * @param context.idleSince the first tick of the unbroken idle run, or null
  */
-export function idleClaimantReading(facts: { session: string | null; waitKinds?: string[]; prs?: IdlePr[]; built?: boolean; declared?: DeclarationReading; }, ctx: { now: number; agents?: Agent[] | null; idleSince?: number | null; }): IdleReading {
-  const agents = ctx.agents ?? null;
+export function idleClaimantReading(facts: IdleClaimantFacts, context: IdleClaimantClock): IdleReading {
+  const agents = context.agents ?? null;
   if (agents === null) return { kind: "unknown", why: "herdr could not be asked" };
   const unready = unreadyReading({ session: facts.session, agents });
   if (unready !== null) return unready;
@@ -163,18 +156,18 @@ export function idleClaimantReading(facts: { session: string | null; waitKinds?:
   const isRed = facts.built === true && redOwnPrs(facts.prs).length > 0;
   const excused = declaredExcusedReading({ regime: isRegime, red: isRed, declared: facts.declared });
   if (excused !== null) return excused;
-  return waitingReading({ facts, agents, ignoreInferred: isRegime || isRed }) ?? idleClockReading({ facts, ctx, regime: isRegime });
+  return waitingReading({ facts, agents, ignoreInferred: isRegime || isRed }) ?? idleClockReading({ facts, context, regime: isRegime });
 }
 
-function waitingReading({ facts, agents, ignoreInferred }: { facts: { waitKinds?: string[]; prs?: IdlePr[] }; agents: Agent[]; ignoreInferred: boolean; }): IdleReading | null {
+function waitingReading({ facts, agents, ignoreInferred }: WaitingInput): IdleReading | null {
   const prKinds = (facts.prs ?? []).flatMap((pr) => prWaitKinds(pr, agents)).filter((kind) => !ignoreInferred || !INFERRED_PR_KINDS.includes(kind));
   const fields = [...(facts.waitKinds ?? []), ...prKinds];
   return fields.length > 0 ? { kind: "waiting", fields: [...new Set(fields)] } : null;
 }
 
-function idleClockReading({ facts, ctx, regime }: { facts: Parameters<typeof idleLimitMs>[0] & { declared?: DeclarationReading }; ctx: { now: number; idleSince?: number | null }; regime: boolean; }): IdleReading {
-  const since = ctx.idleSince ?? ctx.now;
-  const idleMs = ctx.now - since;
+function idleClockReading({ facts, context, regime }: IdleClockInput): IdleReading {
+  const since = context.idleSince ?? context.now;
+  const idleMs = context.now - since;
   const limit = idleLimitMs(facts);
   if (idleMs < limit) return { kind: "watching", since, idleMs };
   return regime ? { kind: "stall", since, idleMs, declared: facts.declared } : { kind: "stall", since, idleMs };
@@ -188,7 +181,7 @@ function idleClockReading({ facts, ctx, regime }: { facts: Parameters<typeof idl
  * @param need.agents the whole-org listing
  * @returns the reading, or null
  */
-function unreadyReading({ session, agents }: { session: string | null; agents: Agent[]; }): IdleReading | null {
+function unreadyReading({ session, agents }: UnreadyInput): IdleReading | null {
   if (!listingIsComplete(agents)) return { kind: "unknown", why: "the listing lacks a standing pane, so it is not the whole org" };
   const status = agents.find((a) => a.label === session)?.status ?? null;
   if (status === null || !IDLE_STATUSES.includes(status)) return { kind: "not-idle", status };
@@ -204,7 +197,7 @@ function unreadyReading({ session, agents }: { session: string | null; agents: A
  * @param need.declared the declaration reading, if any
  * @returns the reading, or null
  */
-function declaredExcusedReading({ regime, red, declared }: { regime: boolean; red: boolean; declared: DeclarationReading | undefined; }): IdleReading | null {
+function declaredExcusedReading({ regime, red, declared }: ExcusedInput): IdleReading | null {
   if (!regime || declared === undefined || declared.kind !== "excused") return null;
   if (red && RED_VOIDS.includes(declared.state)) return null;
   return { kind: "waiting", fields: [`declared:${declared.state}`] };
@@ -220,11 +213,13 @@ function declaredExcusedReading({ regime, red, declared }: { regime: boolean; re
  * other, so a red job is a red `gate`.
  * @param prs @returns {RedPr[]}
  */
-export function redOwnPrs(prs: IdlePr[] | undefined): RedPr[] {
-  return (prs ?? []).flatMap((pr) => {
+export function redOwnPrs(prs: IdlePr[] = []): RedPr[] {
+  const reds: RedPr[] = [];
+  for (const pr of prs) {
     const checks = [...new Set(pr?.failingChecks)];
-    return checks.length === 0 ? [] : [{ number: pr?.number, repoKey: pr?.repoKey, checks }];
-  });
+    if (checks.length > 0) reds.push({ number: pr?.number, repoKey: pr?.repoKey, checks });
+  }
+  return reds;
 }
 
 /**
@@ -236,7 +231,7 @@ export function redOwnPrs(prs: IdlePr[] | undefined): RedPr[] {
  * @param facts.prs the list of IdlePr
  * @param facts.declared the DeclarationReading
  */
-export function idleLimitMs(facts: { built?: boolean; prs?: IdlePr[]; declared?: DeclarationReading; }): number {
+export function idleLimitMs(facts: IdleLimitFacts): number {
   const isRegime = facts.declared !== undefined && facts.built === true;
   const isRed = facts.built === true && redOwnPrs(facts.prs).length > 0;
   return isRegime || isRed || isStoppedHolder({ built: facts.built, prs: facts.prs }) ? STOPPED_CLAIMANT_MS : IDLE_CLAIMANT_MS;
@@ -250,8 +245,8 @@ export function idleLimitMs(facts: { built?: boolean; prs?: IdlePr[]; declared?:
  * @param holder.built IS THIS HOLDER ONE THE STOPPED CLOCK APPLIES TO: its claim names a git object (`built`: a `Claimed-nothing:` claim is a host act or a reading, which is idle at its prompt by design) and it holds NO open pull request.
  * @param holder.prs the list of IdlePr
  */
-export function isStoppedHolder({ built, prs }: { built?: boolean; prs?: IdlePr[]; }): boolean {
-  return built === true && (prs ?? []).length === 0;
+export function isStoppedHolder({ built, prs = [] }: StoppedHolder): boolean {
+  return built === true && prs.length === 0;
 }
 
 /**
@@ -287,7 +282,8 @@ const rowSpellings = (): string => Object.values(WAIT_FIELDS).filter((f) => f.on
  * @param given.releaseMinutes how long after the nudge the claim is released, in minutes
  * @param given.canRelease whether the claim can be released
  */
-export function idleNudgePrompt({ row, branch, idleMinutes, releaseMinutes, canRelease }: { row: number; branch: string | null; idleMinutes: number; releaseMinutes: number; canRelease: boolean; }): string {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- branch is null for a row with no branch, and a default parameter would only cover undefined
+export function idleNudgePrompt({ row, branch, idleMinutes, releaseMinutes, canRelease }: NudgeGiven): string {
   const spellings = rowSpellings();
   return `#${row} IS YOURS AND IDLE FOR ${idleMinutes} MINUTES WITH NO WAIT THE ORG CAN READ (the terminal is not one).\n`
     + `NAME WHAT YOU WAIT FOR AS A FIELD, OR CONTINUE. Each clears itself: ${spellings} | an open PR awaiting review, checks or the queue | `
@@ -308,7 +304,8 @@ export function idleNudgePrompt({ row, branch, idleMinutes, releaseMinutes, canR
  * @param given.releaseMinutes how long after the nudge the claim is released, in minutes
  * @param given.canRelease whether the claim can be released
  */
-export function stoppedNudgePrompt({ row, branch, idleMinutes, releaseMinutes, canRelease }: { row: number; branch: string | null; idleMinutes: number; releaseMinutes: number; canRelease: boolean; }): string {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- branch is null for a row with no branch, and a default parameter would only cover undefined
+export function stoppedNudgePrompt({ row, branch, idleMinutes, releaseMinutes, canRelease }: NudgeGiven): string {
   return `#${row} IS YOURS AND YOUR SESSION HAS BEEN IDLE FOR ${idleMinutes} MINUTES with no open pull request, no check pending and no wait the org can read: `
     + "YOU STOPPED MID-TASK.\n"
     + `CONTINUE NOW. Re-read the row, \`${branch ?? "your branch"}\` and what you last ran, and do the next step you were about to take. A background task you `
@@ -332,7 +329,8 @@ export function stoppedNudgePrompt({ row, branch, idleMinutes, releaseMinutes, c
  * @param given.canRelease whether the claim can be released
  * @param given.declared the holder's declared state, if it declared one
  */
-export function declareNudgePrompt({ row, branch, idleMinutes, releaseMinutes, canRelease, declared }: { row: number; branch: string | null; idleMinutes: number; releaseMinutes: number; canRelease: boolean; declared?: DeclarationReading; }): string {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- branch is null for a row with no branch, and a default parameter would only cover undefined
+export function declareNudgePrompt({ row, branch, idleMinutes, releaseMinutes, canRelease, declared }: DeclareNudgeGiven): string {
   const said = declarationOpening(declared);
   return `#${row} IS YOURS AND YOUR SESSION HAS BEEN IDLE FOR ${idleMinutes} MINUTES. EVERY TURN ENDS WITH A DECLARED STATE, AND ${said}\n`
     + `IF YOU STOPPED MID-TASK, CONTINUE NOW: re-read the row, \`${branch ?? "your branch"}\` and what you last ran, and do the next step. A background task you `
@@ -364,7 +362,8 @@ function declarationOpening(declared: DeclarationReading | undefined): string {
  * @param given.red the holder's red pull requests, with their failing checks
  * @param given.nudge which nudge this is, from 1
  */
-export function redCheckNudgePrompt({ row, branch, idleMinutes, red, nudge }: { row: number; branch: string | null; idleMinutes: number; red: RedPr[]; nudge: number; }): string {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- branch is null for a row with no branch, and a default parameter would only cover undefined
+export function redCheckNudgePrompt({ row, branch, idleMinutes, red, nudge }: RedCheckNudgeGiven): string {
   return `#${row} IS YOURS, YOU HAVE BEEN IDLE FOR ${idleMinutes} MINUTES AND ITS PULL REQUEST IS RED: ${redSummary(red)}.\n`
     + `FIX THE RED CHECK NOW. Read the failing run, fix the cause, commit and push \`${branch ?? "your branch"}\`. Run what CI runs before you push. `
     + "`waiting-ci` and `waiting-review` do NOT excuse you while a check is red: a failed check is yours to fix and nothing you wait for will fix it.\n"
@@ -401,8 +400,6 @@ const VERIFIED_NOTE = /\bVERIFIED\b|Done-when[^\n]*\bmet\b/i;
 /** A note that refuses the close, whatever else it says: `NOT closing`, or an item `not met`. Matched anywhere in the body, so the refusal wins on a doubt. */
 const REFUSAL_NOTE = /\bNOT closing\b|\bnot met\b/i;
 
-export type VerifiedCloseOrder = { kind: "close"; row: number; claimant: string; to: string; note: string; verifiedAt: number; idleMs: number };
-
 /**
  * PURE. IS THIS ROW ONE THE GATE ORDERS CLOSED. Every condition must hold: the row is `in-progress`; its claimant is idle (`idleSince` is the start of
  * the idle run, `null` when the claimant is not idle); and a comment by the claimant's account, made since the claim, is the claimant's VERIFIED note
@@ -416,10 +413,10 @@ export type VerifiedCloseOrder = { kind: "close"; row: number; claimant: string;
  * @param facts.claim the claim and its author, or null
  * @param facts.comments the row's comments
  * @param facts.idleSince the start of the idle run, or null when the claimant is not idle
- * @param ctx the clock
- * @param ctx.now the time, in ms
+ * @param context the clock
+ * @param context.now the time, in ms
  */
-export function verifiedCloseOrder(facts: { row: number; labels: string[]; claimant: string; claim: { at: number; author: string | null } | null; comments: { url?: string; id?: string; body: string; createdAt: string; author?: { login?: string } | null }[]; idleSince: number | null }, ctx: { now: number }): VerifiedCloseOrder | null {
+export function verifiedCloseOrder(facts: VerifiedCloseFacts, context: ClockAt): VerifiedCloseOrder | null {
   const { claim, idleSince } = facts;
   const isIncompleteClaim = !facts.labels.includes(CLAIM_LABEL) || claim === null || claim.author === null || idleSince === null;
   if (isIncompleteClaim) return null;
@@ -427,8 +424,8 @@ export function verifiedCloseOrder(facts: { row: number; labels: string[]; claim
   const newest = notes.at(-1);
   if (newest === undefined) return null;
   const verifiedAt = Date.parse(newest.createdAt);
-  if (ctx.now - verifiedAt < VERIFIED_CLOSE_MINUTES * MINUTE_MS) return null;
-  return { kind: "close", row: facts.row, claimant: facts.claimant, to: VERIFIED_CLOSER, note: newest.url ?? newest.id ?? "", verifiedAt, idleMs: ctx.now - idleSince };
+  if (context.now - verifiedAt < VERIFIED_CLOSE_MINUTES * MINUTE_MS) return null;
+  return { kind: "close", row: facts.row, claimant: facts.claimant, to: VERIFIED_CLOSER, note: newest.url ?? newest.id ?? "", verifiedAt, idleMs: context.now - idleSince };
 }
 
 /**

@@ -4,7 +4,8 @@
  * pull request, and the tracker list a pull request can close a row of. A read that fails is `null` and never an empty list.
  */
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
-import { claimRecordOf, type RowComment } from "../claims/claim-record.ts";
+import { claimRecordOf } from "../claims/claim-record.ts";
+import type { RowComment } from "../claims/claim-record.types.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";

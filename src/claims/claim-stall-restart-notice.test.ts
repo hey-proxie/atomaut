@@ -16,23 +16,23 @@ const MIN = 60_000;
 const T0 = Date.parse("2026-10-10T09:00:00Z");
 const MOVING: Reading = { kind: "moving", lastMoveAt: T0 } as Reading;
 const facts = (over: Partial<ClaimFacts> = {}) => ({ row: 4001, session: "worker-9", branch: "agent/x-4001", title: "row 4001", ...over }) as ClaimFacts;
-const seen = (over: Partial<ClaimFacts> = {}, reading: Reading = MOVING) => ({ facts: facts(over), reading });
-const none = () => false;
+const seen = ({ over = {}, reading = MOVING }: SeenOptions = {}) => ({ facts: facts(over), reading });
+const isNone = () => false;
 
 test("a first sighting is remembered and told nothing (a fresh start, or the first tick after this ships, is not a restart)", () => {
   const sessions = new Map([["worker-9", "aaa"]]);
-  const first = restartNotices({ readings: [seen()], sessions, acked: {}, delivered: none });
+  const first = restartNotices({ readings: [seen()], sessions, acked: {}, delivered: isNone });
   assert.deepEqual(first.orders, []);
   assert.deepEqual(first.after, { "worker-9/4001": "aaa" });
-  const again = restartNotices({ readings: [seen()], sessions, acked: first.after, delivered: none });
+  const again = restartNotices({ readings: [seen()], sessions, acked: first.after, delivered: isNone });
   assert.deepEqual(again.orders, [], "the same id on the next tick");
-  assert.equal(restartNotices({ readings: [seen()], sessions: new Map([["worker-9", "bbb"]]), acked: first.after, delivered: none }).orders.length, 1, "the twin: a new id");
+  assert.equal(restartNotices({ readings: [seen()], sessions: new Map([["worker-9", "bbb"]]), acked: first.after, delivered: isNone }).orders.length, 1, "the twin: a new id");
 });
 
 test("a new id is ONE order: the claim-stalled cause, keyed per restart, saying the tasks are lost; re-offered until delivered, then never", () => {
   const acked = { "worker-9/4001": "aaa" };
   const restarted = new Map([["worker-9", "bbb"]]);
-  const first = restartNotices({ readings: [seen()], sessions: restarted, acked, delivered: none });
+  const first = restartNotices({ readings: [seen()], sessions: restarted, acked, delivered: isNone });
   assert.equal(first.orders.length, 1);
   const [order] = first.orders;
   assert.equal(order.cause, "claim-stalled");
@@ -52,29 +52,29 @@ test("a new id is ONE order: the claim-stalled cause, keyed per restart, saying 
 
 test("a listing that failed is never read as a restart, and a session herdr does not list keeps its memory (twin: a listed new id)", () => {
   const acked = { "worker-9/4001": "aaa" };
-  const failed = restartNotices({ readings: [seen()], sessions: null, acked, delivered: none });
+  const failed = restartNotices({ readings: [seen()], sessions: null, acked, delivered: isNone });
   assert.deepEqual(failed.orders, []);
   assert.deepEqual(failed.after, acked);
-  const absent = restartNotices({ readings: [seen()], sessions: new Map([["worker-1", "zzz"]]), acked, delivered: none });
+  const absent = restartNotices({ readings: [seen()], sessions: new Map([["worker-1", "zzz"]]), acked, delivered: isNone });
   assert.deepEqual(absent.orders, []);
   assert.deepEqual(absent.after, acked, "`goneReading` owns an absent session");
-  assert.equal(restartNotices({ readings: [seen()], sessions: new Map([["worker-9", "bbb"]]), acked, delivered: none }).orders.length, 1);
+  assert.equal(restartNotices({ readings: [seen()], sessions: new Map([["worker-9", "bbb"]]), acked, delivered: isNone }).orders.length, 1);
 });
 
 test("a `Claimed-nothing:` claim is never told; a row nudged or released this tick is not told twice (twin: moving)", () => {
   const acked = { "worker-9/4001": "aaa" };
   const restarted = new Map([["worker-9", "bbb"]]);
-  assert.deepEqual(restartNotices({ readings: [seen({ nothing: true })], sessions: restarted, acked, delivered: none }).orders, []);
+  assert.deepEqual(restartNotices({ readings: [seen({ over: { nothing: true } })], sessions: restarted, acked, delivered: isNone }).orders, []);
   for (const kind of ["nudge", "nudged", "release", "vacating"]) {
-    assert.deepEqual(restartNotices({ readings: [seen({}, { kind } as Reading)], sessions: restarted, acked, delivered: none }).orders, [], kind);
+    assert.deepEqual(restartNotices({ readings: [seen({ reading: { kind } as Reading })], sessions: restarted, acked, delivered: isNone }).orders, [], kind);
   }
-  assert.equal(restartNotices({ readings: [seen({}, { kind: "idle-watch" } as Reading)], sessions: restarted, acked, delivered: none }).orders.length, 1,
+  assert.equal(restartNotices({ readings: [seen({ reading: { kind: "idle-watch" } as Reading })], sessions: restarted, acked, delivered: isNone }).orders.length, 1,
     "an idle holder not yet at the figure IS told: it restarted and is waiting for a notice that cannot come");
 });
 
 test("the memory carries only the rows still claimed, so it cannot grow", () => {
   const acked = { "worker-9/4001": "aaa", "worker-9/3999": "old", "worker-3/12": "zzz" };
-  const after = restartNotices({ readings: [seen()], sessions: new Map([["worker-9", "aaa"]]), acked, delivered: none }).after;
+  const after = restartNotices({ readings: [seen()], sessions: new Map([["worker-9", "aaa"]]), acked, delivered: isNone }).after;
   assert.deepEqual(after, { "worker-9/4001": "aaa" });
 });
 
@@ -84,80 +84,79 @@ const row = { number: 4001, title: "row 4001", body: "", blockedBy: { nodes: [] 
 const LISTING = (status: string) => [{ label: "ceo", status: "done" }, { label: "orchestrator", status: "done" }, { label: "worker-9", status }];
 const noGit = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
 
-type Order = { cause: string; causeKey: string; prompt: string; release?: unknown };
+import type { DirectoryBody, Order, SeenOptions, TickOptions } from "./claim-stall-restart-notice.types.ts";
 /**
- * One tick `minutes` after T0 in `dir`, with the holder's agent-session id `id` (`null`: herdr could not be asked).
+ * One tick `minutes` after T0 in `directory`, with the holder's agent-session id `id` (`null`: herdr could not be asked).
  * The restart signal is the holder's agent-session id changing, not the session starting after its claim: a dispatch claims first and starts the process after, so every fresh start would read as a restart.
  *
- * @param dir the state directory
+ * @param directory the state directory
  * @param minutes the minutes after T0 the tick runs at
  * @param request the tick's options
  * @param request.id the holder's agent-session id, or null when herdr could not be asked
  * @param request.wakeLedger the wake ledger's text
  * @param request.status herdr's status of the holder, `working` or `idle`
  * @param request.nothing whether the claim is a nothing-claim
- * @param request.memory the memory the tick reads back, as the state file holds it
  */
-function tick(dir: string, minutes: number, { id, wakeLedger = "", status = "working", nothing = false, memory = {} as Record<string, unknown> }: { id: string | null; wakeLedger?: string; status?: string; nothing?: boolean; memory?: Record<string, unknown> }): Order[] {
+function tick(directory: string, minutes: number, { id, wakeLedger = "", status = "working", nothing = false }: TickOptions): Order[] {
   const comments = [nothing ? { ...claimed, comments: [{ ...claimed.comments[0], body: claimRecordComment({ session: "worker-9", nothing: "reading" }) }] } : claimed];
   return claimStallTick({ rows: [row], claimedComments: comments, openPrs: [], mergedPrs: null, io: noGit, repo: "/repo", now: T0 + minutes * MIN, restartAt: null,
-    agents: LISTING(status), agentSessions: id === null ? null : new Map([["worker-9", id]]), stateDir: dir, ledger: () => wakeLedger, log: () => undefined,
-    read: () => JSON.parse(JSON.stringify(memory)), write: () => undefined } as never) as unknown as Order[];
+    agents: LISTING(status), agentSessions: id === null ? null : new Map([["worker-9", id]]), stateDir: directory, ledger: () => wakeLedger, log: () => undefined,
+    read: () => ({}), write: () => undefined } as never) as unknown as Order[];
 }
-const withDir = <T>(body: (dir: string) => T): T => {
-  const dir = mkdtempSync(join(tmpdir(), "claim-stall-restart-"));
-  try { return body(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+const withDirectory = <T>(body: DirectoryBody<T>): T => {
+  const directory = mkdtempSync(join(tmpdir(), "claim-stall-restart-"));
+  try { return body(directory); } finally { rmSync(directory, { recursive: true, force: true }); }
 };
-const remembered = (dir: string) => JSON.parse(readFileSync(join(dir, AGENT_SESSIONS_FILE), "utf8"));
+const remembered = (directory: string) => JSON.parse(readFileSync(join(directory, AGENT_SESSIONS_FILE), "utf8"));
 
-test("a restarted holder gets the notice ONCE and a second tick sends none; a fresh start gets none", () => withDir((dir) => {
-  assert.deepEqual(tick(dir, 0, { id: "aaa" }), [], "the first sighting: a fresh start, whatever order the claim and the process came in");
-  assert.deepEqual(remembered(dir), { "worker-9/4001": "aaa" });
-  assert.deepEqual(tick(dir, 1, { id: "aaa" }), [], "the same session, the next tick");
+test("a restarted holder gets the notice ONCE and a second tick sends none; a fresh start gets none", () => withDirectory((directory) => {
+  assert.deepEqual(tick(directory, 0, { id: "aaa" }), [], "the first sighting: a fresh start, whatever order the claim and the process came in");
+  assert.deepEqual(remembered(directory), { "worker-9/4001": "aaa" });
+  assert.deepEqual(tick(directory, 1, { id: "aaa" }), [], "the same session, the next tick");
 
-  const [notice, ...rest] = tick(dir, 2, { id: "bbb" });
+  const [notice, ...rest] = tick(directory, 2, { id: "bbb" });
   assert.deepEqual(rest, []);
   assert.equal(notice.cause, "claim-stalled");
   assert.equal(notice.causeKey, restartNoticeKey("worker-9", 4001, "bbb"));
   assert.match(notice.prompt, /LOST/);
-  assert.deepEqual(remembered(dir), { "worker-9/4001": "aaa" }, "held until the wake ledger shows it delivered");
+  assert.deepEqual(remembered(directory), { "worker-9/4001": "aaa" }, "held until the wake ledger shows it delivered");
 
   const delivered = ledgerLine(T0 + 3 * MIN, notice.causeKey);
-  assert.deepEqual(tick(dir, 3, { id: "bbb", wakeLedger: delivered }), [], "delivered: the second tick sends none");
-  assert.deepEqual(remembered(dir), { "worker-9/4001": "bbb" });
-  for (let m = 4; m < 10; m++) assert.deepEqual(tick(dir, m, { id: "bbb", wakeLedger: delivered }), [], `tick ${m}: never repeated`);
-  assert.equal(tick(dir, 10, { id: "ccc", wakeLedger: delivered }).length, 1, "the twin: a second restart is told once more");
+  assert.deepEqual(tick(directory, 3, { id: "bbb", wakeLedger: delivered }), [], "delivered: the second tick sends none");
+  assert.deepEqual(remembered(directory), { "worker-9/4001": "bbb" });
+  for (let m = 4; m < 10; m++) assert.deepEqual(tick(directory, m, { id: "bbb", wakeLedger: delivered }), [], `tick ${m}: never repeated`);
+  assert.equal(tick(directory, 10, { id: "ccc", wakeLedger: delivered }).length, 1, "the twin: a second restart is told once more");
 }));
 
-test("a notice not yet delivered is offered again under the SAME key (the wake machinery dedupes by it); an unreadable herdr changes nothing", () => withDir((dir) => {
-  tick(dir, 0, { id: "aaa" });
-  const first = tick(dir, 1, { id: "bbb" });
-  const second = tick(dir, 2, { id: "bbb" });
+test("a notice not yet delivered is offered again under the SAME key (the wake machinery dedupes by it); an unreadable herdr changes nothing", () => withDirectory((directory) => {
+  tick(directory, 0, { id: "aaa" });
+  const first = tick(directory, 1, { id: "bbb" });
+  const second = tick(directory, 2, { id: "bbb" });
   assert.deepEqual([first.length, second.length], [1, 1]);
   assert.equal(first[0].causeKey, second[0].causeKey);
-  assert.deepEqual(tick(dir, 3, { id: null }), [], "herdr could not be asked: neither a restart nor a delivery");
-  assert.deepEqual(remembered(dir), { "worker-9/4001": "aaa" });
+  assert.deepEqual(tick(directory, 3, { id: null }), [], "herdr could not be asked: neither a restart nor a delivery");
+  assert.deepEqual(remembered(directory), { "worker-9/4001": "aaa" });
 }));
 
-test("an idle holder after a restart is told too, once; a nothing-claim never (twin: the same restart on a built claim)", () => withDir((dir) => {
-  tick(dir, 0, { id: "aaa", status: "idle" });
-  assert.equal(tick(dir, 1, { id: "bbb", status: "idle" }).length, 1, "idle, not yet at the stopped figure: the notice is the only order");
-  withDir((other) => {
+test("an idle holder after a restart is told too, once; a nothing-claim never (twin: the same restart on a built claim)", () => withDirectory((directory) => {
+  tick(directory, 0, { id: "aaa", status: "idle" });
+  assert.equal(tick(directory, 1, { id: "bbb", status: "idle" }).length, 1, "idle, not yet at the stopped figure: the notice is the only order");
+  withDirectory((other) => {
     tick(other, 0, { id: "aaa", nothing: true });
     assert.deepEqual(tick(other, 1, { id: "bbb", nothing: true }), []);
   });
 }));
 
-test("an unreadable memory only ever MISSES a notice: it reads as a first sighting, never as a restart", () => withDir((dir) => {
-  tick(dir, 0, { id: "aaa" });
-  writeFileSync(join(dir, AGENT_SESSIONS_FILE), "{ not json");
-  assert.deepEqual(tick(dir, 1, { id: "bbb" }), []);
-  assert.deepEqual(remembered(dir), { "worker-9/4001": "bbb" }, "and is rewritten from this tick's reading");
+test("an unreadable memory only ever MISSES a notice: it reads as a first sighting, never as a restart", () => withDirectory((directory) => {
+  tick(directory, 0, { id: "aaa" });
+  writeFileSync(join(directory, AGENT_SESSIONS_FILE), "{ not json");
+  assert.deepEqual(tick(directory, 1, { id: "bbb" }), []);
+  assert.deepEqual(remembered(directory), { "worker-9/4001": "bbb" }, "and is rewritten from this tick's reading");
 }));
 
 test("a fixture tick with no state directory writes nowhere and makes no herdr call (the hermetic default every existing test relies on)", () => {
   const orders = claimStallTick({ rows: [row], claimedComments: [claimed], openPrs: [], mergedPrs: null, io: noGit, repo: "/repo", now: T0, restartAt: null,
-    agents: LISTING("working"), stateDir: "/nonexistent-state-dir-458", ledger: () => "", log: () => undefined, read: () => ({}), write: () => undefined } as never);
+    agents: LISTING("working"), stateDir: "/nonexistent-state-directory-458", ledger: () => "", log: () => undefined, read: () => ({}), write: () => undefined } as never);
   assert.deepEqual(orders, []);
 });
 

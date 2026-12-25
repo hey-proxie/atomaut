@@ -1,5 +1,5 @@
 // @ts-check
-import type { RowComment } from "../../claims/claim-record.ts";
+import type { RowComment } from "../../claims/claim-record.types.ts";
 import type { RowsRun } from "./code-host-rows.ts";
 
 /** A row a pull request declares it closes, as the closing decision weighs it: its state, the names of its labels, and when it was last reopened (`null` if never). */

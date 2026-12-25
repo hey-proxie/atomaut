@@ -38,8 +38,8 @@ export function scopeHash(body: string): string {
  * @param comments comment bodies, oldest first
  */
 export function claimedScopeOf(comments: string[]): string | null {
-  const newest = comments.filter((c) => c.includes(CLAIM_RECORD_MARKER)).at(-1);
+  const newest = comments.findLast((c) => c.includes(CLAIM_RECORD_MARKER));
   if (newest === undefined) return null;
-  const match = new RegExp(`^${CLAIM_RECORD_SCOPE}\\s*(.+)$`, "m").exec(newest);
+  const match = new RegExp(String.raw`^${CLAIM_RECORD_SCOPE}\s*(.+)$`, "m").exec(newest);
   return match ? match[1].trim() : null;
 }

@@ -1,7 +1,7 @@
 import type { Claim } from "../../pulls/pr-ownership.ts";
-import type { ClaimRecord } from "../../claims/claim-record.ts";
+import type { ClaimRecord } from "../../claims/claim-record.types.ts";
 import type { landedWork } from "./claim-dating.ts";
-import type { HostReads } from "./git-reads.ts";
+import type { HostReads } from "./git-reads.types.ts";
 import type { ClaimFacts, ClaimInput, PullRequestLists } from "./claim-types.ts";
 
 /** A claim whose facts are not evaluated this tick, with the reason said to the caller. */

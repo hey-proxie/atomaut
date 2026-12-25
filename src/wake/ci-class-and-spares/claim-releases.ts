@@ -6,7 +6,7 @@ import { dirname } from "node:path";
 import { REPO } from "../../project/project-identity.ts";
 import { SESSION_PREFIX, READY_LABEL } from "../../project/project-vocabulary.ts";
 import { holderWorkAtRisk, workAtRisk, gitRun, KEPT_CLAIMS_FILE, readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-import { pathExists, statMtime, writeJsonObject } from "../../claims/claim-stall.ts";
+import { doesPathExist, statMtime, writeJsonObject } from "../../claims/claim-stall.ts";
 import { firstLine, herdrAgentName } from "../../agents/herdr-agents.ts";
 import { guardedGh, rowMention, type SpareInstance } from "../exit-and-limits.ts";
 import { CLAIM_LANDED, ROW_CLAIM, defaultExec, type Exec } from "../release-line-and-seats/claim-spawner.ts";
@@ -27,7 +27,7 @@ import { releaseComment } from "./release-row-comments.ts";
  * Everything a release needs from the host, every one a seam so the whole of it is tested without one.
  * `trackerRepo` and `cloneOf` are seams for a keyed request: the repository a tracker key declares, and the host's clone of it, defaulting to the live declaration and `host.json`.
  */
-export type ReleaseDeps = { run: (args: string[]) => string, exec: Exec, io: import("../../claim-stall/stall-causes-and-claim-readings.ts").HostReads, now: number, agents: { label: string, status: string }[], isSpare: (label: string) => boolean, host: { worktreesDir: string, primary: string, exists: (path: string) => boolean }, env: Record<string, string>, gh: (args: string[]) => string, warn: (line: string) => void, cycle: (cycle: SpareCycle) => void, dropInstance: (role: string) => SpareInstance | undefined, keepInstance: (role: string, row: number) => SpareInstance, remember: (row: number, kept: KeptClaim | null) => void,
+export type ReleaseDeps = { run: (args: string[]) => string, exec: Exec, io: import("../../claim-stall/stall-causes-and-claim-readings/git-reads.types.ts").HostReads, now: number, agents: { label: string, status: string }[], isSpare: (label: string) => boolean, host: { worktreesDir: string, primary: string, exists: (path: string) => boolean }, env: Record<string, string>, gh: (args: string[]) => string, warn: (line: string) => void, cycle: (cycle: SpareCycle) => void, dropInstance: (role: string) => SpareInstance | undefined, keepInstance: (role: string, row: number) => SpareInstance, remember: (row: number, kept: KeptClaim | null) => void,
   trackerRepo?: (key: string) => string | null, cloneOf?: (key: string) => { clone: string } | { refusal: string }, };
 
 export type ReleaseRequest = import("../../claims/claim-stall.ts").ReleaseRequest;
@@ -105,7 +105,7 @@ function releaseRunnersOf(): Pick<ReleaseDeps, "run" | "exec" | "io" | "isSpare"
   return {
     run: defaultRun,
     exec: defaultExec,
-    io: { git: gitRun, exists: pathExists, mtime: statMtime },
+    io: { git: gitRun, exists: doesPathExist, mtime: statMtime },
     isSpare: (label) => isSpareRole(label),
     env: spawnEnvironment(),
     gh: guardedGh,

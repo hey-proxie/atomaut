@@ -6,6 +6,7 @@ import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { Attribution, ClosedRowEvents, ClosedRowListingEntry, ClosedRowReadOptions, ClosingPr, Claim, LabelEvent, OpenIssue, ParsedJson, SinceOption, RunOption } from "./claim-provenance.types.ts";
 
 /**
  * The timeout for each read the audit makes. A bound meant for one read would cut a complete read short as the repository grows, and a check that dies as its population grows stops running when it matters most.
@@ -19,13 +20,6 @@ const defaultRun: RowsRun = (commandArguments) => rows().gateRun({ timeoutMs: CA
  */
 const CLOSED_ROW_LIMIT = 1000;
 
-export type LabelEvent = { event: "labeled" | "unlabeled", label: string, at: string };
-export type ClosedRowEvents = { number: number, title: string, closedAt: string, stateReason?: string, events: LabelEvent[] };
-export type Claim = { session: string, from: string, to: string | null };
-
-type ParsedJson = ReturnType<typeof JSON.parse>;
-type Attribution = { verdict: "worker" | "work" | "undeclared"; line: string; };
-
 /**
  * Pure: render one row's claim windows as a sentence, or say plainly that no session ever claimed it.
  * "Nobody claimed this" and "the record is missing" are different states, so they must not produce the identical blank.
@@ -33,6 +27,7 @@ type Attribution = { verdict: "worker" | "work" | "undeclared"; line: string; };
  */
 export function describeClaims(claims: Claim[]): string {
   if (claims.length === 0) return "no session ever claimed this row -- UNATTRIBUTABLE";
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- an empty from means "unrecorded", and a destructuring default only fills undefined
   return claims.map(({ session, from, to }) =>
     `claimed by ${session} from ${from || "an unrecorded time"} to ${to ?? "still labelled"}`).join("; ");
 }
@@ -51,7 +46,7 @@ export const PROVENANCE_REQUIRED_FROM = "2026-09-09T13:00:00Z";
  * @param opts the options
  * @param opts.since when given, only rows closed after this ISO time count
  */
-export function reportableUnattributable(rows: ClosedRowEvents[], { since }: { since?: string; } = {}): ClosedRowEvents[] {
+export function reportableUnattributable(rows: ClosedRowEvents[], { since }: SinceOption = {}): ClosedRowEvents[] {
   return unattributableClosedRows(rows, { since }).filter((r) => r.stateReason !== "NOT_PLANNED");
 }
 
@@ -61,7 +56,7 @@ export function reportableUnattributable(rows: ClosedRowEvents[], { since }: { s
  * @param opts the options
  * @param opts.since when given, only rows closed after this ISO time are returned
  */
-export function unattributableClosedRows(rows: ClosedRowEvents[], { since }: { since?: string; } = {}): ClosedRowEvents[] {
+export function unattributableClosedRows(rows: ClosedRowEvents[], { since }: SinceOption = {}): ClosedRowEvents[] {
   return rows.filter((r) => claimsFromEvents(r.events).length === 0
     && (since === undefined || r.closedAt > since));
 }
@@ -74,8 +69,8 @@ export function unattributableClosedRows(rows: ClosedRowEvents[], { since }: { s
  * @param events the row's label events
  */
 export function claimsFromEvents(events: LabelEvent[]): Claim[] {
-  const sorted = [...events].filter((e) => e.label.startsWith(SESSION_PREFIX))
-    .sort((a, b) => a.at.localeCompare(b.at));
+  const sorted = [...events].filter((event) => event.label.startsWith(SESSION_PREFIX))
+    .toSorted((a, b) => a.at.localeCompare(b.at));
   const claims: Claim[] = [];
   for (const entry of sorted) applyLabelEvent(claims, entry);
   return claims;
@@ -103,7 +98,7 @@ function applyLabelEvent(claims: Claim[], { event, label, at }: LabelEvent): voi
  * The date is compared with the PR's createdAt rather than when its label was applied, which under-attributes a PR opened before the cutoff and armed after it; that is deliberate, since a missed attribution is a row a person looks at.
  * @param pr the closing pull request, or null when nothing closed the row
  */
-export function attributionFor(pr: ClosingPr | null): { verdict: "worker" | "work" | "undeclared"; line: string; } {
+export function attributionFor(pr: ClosingPr | null): Attribution {
   if (pr === null || !pr.merged) return unmergedAttribution();
   if (pr.createdAt < ARM_LABELS_FROM) return beforeArmAttribution(pr);
   if (pr.sessionLabels.length === 0) return unlabelledAttribution(pr);
@@ -130,8 +125,6 @@ function armedAttribution(pr: ClosingPr): Attribution {
     + `(${pr.headRefName}), armed with ${pr.sessionLabels.join(", ")}` };
 }
 
-export type ClosingPr = { number: number, headRefName: string, merged: boolean, createdAt: string, sessionLabels: string[] };
-
 /**
  * One row's closing pull request, read one row at a time. The batched timeline narrows each row's history to a budget shared across the request and reports a totalCount within that window,
  * so a check can pass while history is missing; asking per row is the only shape whose bound is knowable.
@@ -140,7 +133,7 @@ export type ClosingPr = { number: number, headRefName: string, merged: boolean, 
  * @param deps the read's options, optional
  * @param deps.run the runner the read goes through
  */
-export function fetchClosingPullRequest(number: number, { run = defaultRun }: { run?: RowsRun; } = {}): ClosingPr | null {
+export function fetchClosingPullRequest(number: number, { run = defaultRun }: RunOption = {}): ClosingPr | null {
   return closingPrFromResponse(closingTimelineText(number, run), number);
 }
 
@@ -221,7 +214,7 @@ export const ARM_LABELS_FROM = "2026-09-09T17:11:53Z";
  * @param deps.run the runner the reads go through
  * @param deps.openIssues the open rows, with their labels, which the log is checked against
  */
-export function fetchClosedRowEvents({ run = defaultRun, openIssues }: { run?: RowsRun; openIssues?: { number: number; labels: string[]; }[]; } = {}): ClosedRowEvents[] {
+export function fetchClosedRowEvents({ run = defaultRun, openIssues }: ClosedRowReadOptions = {}): ClosedRowEvents[] {
   const closed = parseClosedRows(closedRowListingText(run), CLOSED_ROW_LIMIT);
   const byNumber = labelEventsByIssue(parseEventLines(labelEventLogText(run)));
   if (openIssues) refuseShortLog(openIssues, byNumber);
@@ -248,7 +241,7 @@ function labelEventLogText(run: RowsRun): string {
   }
 }
 
-function refuseShortLog(openIssues: { number: number; labels: string[]; }[], byNumber: Map<number, LabelEvent[]>): void {
+function refuseShortLog(openIssues: OpenIssue[], byNumber: Map<number, LabelEvent[]>): void {
   const missing = claimsWithNoEvent(openIssues, byNumber);
   if (missing.length > 0) {
     throw new Error(`claim-provenance: ${missing.length} row(s) carry a \`${SESSION_PREFIX}\` label right now `
@@ -265,7 +258,7 @@ function refuseShortLog(openIssues: { number: number; labels: string[]; }[], byN
  * @param byNumber the label events of each issue, from the log
  * @returns rows whose live claim label has no event -- empty is the passing answer
  */
-export function claimsWithNoEvent(openIssues: { number: number; labels: string[]; }[], byNumber: Map<number, LabelEvent[]>): number[] {
+export function claimsWithNoEvent(openIssues: OpenIssue[], byNumber: Map<number, LabelEvent[]>): number[] {
   const missing = [];
   for (const { number, labels } of openIssues) {
     if (hasUnseenClaim(labels, byNumber.get(number) ?? [])) missing.push(number);
@@ -275,7 +268,7 @@ export function claimsWithNoEvent(openIssues: { number: number; labels: string[]
 
 function hasUnseenClaim(labels: string[], events: LabelEvent[]): boolean {
   const live = labels.filter((label) => label.startsWith(SESSION_PREFIX));
-  const seen = new Set(events.filter((e) => e.event === "labeled").map((e) => e.label));
+  const seen = new Set(events.filter((event) => event.event === "labeled").map((event) => event.label));
   return live.some((label) => !seen.has(label));
 }
 
@@ -286,7 +279,7 @@ function hasUnseenClaim(labels: string[], events: LabelEvent[]): boolean {
  * @param raw the listing's text, as gh printed it
  * @param limit the most rows the listing asked for
  */
-export function parseClosedRows(raw: string, limit: number): { number: number; title: string; closedAt: string; stateReason?: string; }[] {
+export function parseClosedRows(raw: string, limit: number): ClosedRowListingEntry[] {
   const parsed = parseListingJson(raw);
   if (!Array.isArray(parsed)) {
     throw new TypeError(`claim-provenance: gh's closed-row listing was not a list -- refusing to guess. `

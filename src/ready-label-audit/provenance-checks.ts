@@ -2,7 +2,7 @@
  * The check for closed rows whose claimant cannot be recovered, and the verdict each one is printed with.
  */
 import { attributionFor, fetchClosedRowEvents, fetchClosingPullRequest, PROVENANCE_REQUIRED_FROM, reportableUnattributable, unattributableClosedRows } from "../claims/claim-provenance.ts";
-import type { ClosingPr } from "../claims/claim-provenance.ts";
+import type { ClosingPr } from "../claims/claim-provenance.types.ts";
 import { fetchOpenIssues } from "./tracker-walk.ts";
 
 /**

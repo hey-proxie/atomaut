@@ -58,7 +58,7 @@ function refusalOf(error: unknown): string {
 }
 
 /** A closed claimed row as `readClosedClaimedRows` returns it; `tracker` is set for a row of a tracker other than the home one (agent-org#757). */
-export type KeyedClosedClaimedRow = import("../../claims/claim-stall.ts").ClosedClaimedRow & { tracker?: { key: string; repo: string; }; };
+export type KeyedClosedClaimedRow = import("../../claims/claim-stall.types.ts").ClosedClaimedRow & { tracker?: { key: string; repo: string; }; };
 
 /**
  * How many closed rows carrying the claim label one read asks for, and the most `readRowsByLabel` holds (five pages of 100): a read for more would THROW when the label

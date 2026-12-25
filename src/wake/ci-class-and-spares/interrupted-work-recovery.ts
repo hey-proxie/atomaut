@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { RESTART_STATE_FILE, RESTART_RESEND_WINDOW_MS, readJsonObject, INTERRUPTED_TEXT, INTERRUPTED_SETTLE_MS, THRASH_TEXT } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-import { readHerdrRestart, paneInterrupted, paneThrashed, killedDeliveries, writeJsonObject } from "../../claims/claim-stall.ts";
+import { readHerdrRestart, isPaneInterrupted, isPaneThrashed, killedDeliveries, writeJsonObject } from "../../claims/claim-stall.ts";
 import { firstLine, herdrAgentName } from "../../agents/herdr-agents.ts";
 import { SESSION_ID, WAKEABLE, paneReader, transcriptOf } from "../exit-and-limits.ts";
 import { VOIDED, declaresDecision, deliveredId, handoffQueuePath, queueHandoff } from "../seat-reset.ts";
@@ -128,8 +128,8 @@ export function recoverableWork<D extends { session: string, at: number }>({ now
 function pausesOf({ agents, now, resentAt, lastActive, paneText }: { agents: { label: string; status: string; }[]; now: number; resentAt: Record<string, number>; lastActive: (label: string) => number | null; paneText: (label: string) => string | null; }): { interrupted: string[]; thrashed: string[]; } {
   const wakeable = wakeableSessions({ agents, now, resentAt, lastActive });
   const texts = new Map(wakeable.map((a) => ([a.label, paneText(a.label)] as [string, string | null])));
-  const interrupted = wakeable.filter((a) => paneInterrupted(texts.get(a.label))).map((a) => a.label);
-  const thrashed = wakeable.filter((a) => paneThrashed(texts.get(a.label))).map((a) => a.label);
+  const interrupted = wakeable.filter((a) => isPaneInterrupted(texts.get(a.label))).map((a) => a.label);
+  const thrashed = wakeable.filter((a) => isPaneThrashed(texts.get(a.label))).map((a) => a.label);
   return { interrupted, thrashed };
 }
 

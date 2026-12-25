@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { sessionClaim, type ClaimDeps as ClaimDependencies } from "./session-claim.ts";
+import { sessionClaim } from "./session-claim.ts";
+import type { ClaimDependencies } from "./session-claim.types.ts";
 import { INTERACTIVE_SESSION } from "../worktree/worktree-owner.ts";
 import { withEndedLabels } from "../work-gate/pr-owners.ts";
 import { labelAfterCreate, unstampableRefusal } from "../pulls/pr-open.ts";

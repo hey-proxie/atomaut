@@ -2,8 +2,9 @@
 // no-token: gh -- every fact here is a fixture; nothing imported reaches `gh`, `git`, the network or a corpus
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claimReading, WAIT_RELEASE_KINDS, type ClaimFacts, type Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import { claimReading, WAIT_RELEASE_KINDS, type ClaimFacts } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { claimStalledOrders } from "./claim-stall.ts";
+import type { ReleaseOf } from "./claim-wait-release.types.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
 const MIN = 60_000;
@@ -37,7 +38,7 @@ test("each wait the holder cannot finish through releases a holder holding nothi
 });
 
 test("the kinds that release are exactly the four, so a new kind of wait must be added here on purpose", () => {
-  assert.deepEqual([...WAIT_RELEASE_KINDS].sort(), WAITS.map(([k]) => k).sort());
+  assert.deepEqual([...WAIT_RELEASE_KINDS].toSorted((a, b) => (a < b ? -1 : Number(a > b))), WAITS.map(([k]) => k).toSorted((a, b) => (a < b ? -1 : Number(a > b))));
 });
 
 test("NEGATIVE: a holder with unmerged work keeps today's `waiting` reading, whatever the wait (dirty, unpushed, unreadable)", () => {
@@ -77,7 +78,7 @@ test("NEGATIVE: a claim that names no branch or worktree is held, never released
 
 test("the open `blockedBy` edge is still release (8)'s `blocked`, not `wait` (it is read first)", () => {
   const reading = claimReading(facts({ blockedBy: [4000], waitKind: "blocked-by", waiting: "waiting for #4000" }), CTX);
-  assert.equal((reading as Extract<Reading, { kind: "release" }>).why, "blocked");
+  assert.equal((reading as ReleaseOf).why, "blocked");
 });
 
 test("the release order carries the wait, names it in what the log says, and is the one order for the row", () => {
@@ -91,5 +92,6 @@ test("the release order carries the wait, names it in what the log says, and is 
   assert.equal(order.release?.idleMinutes, null);
   assert.equal(order.causeKey, "worker-3870/claim-stalled/row-3870/release-wait");
   assert.match(order.prompt, /^RELEASE the claim on #3870 held by worker-3870: waiting until 2026-10-10T19:00:00Z, and the holder holds nothing\.$/);
-  assert.deepEqual(claimStalledOrders([{ facts: claimFacts, reading: claimReading(facts({ work: () => ({ state: "at-risk", dirty: 1, unpushed: 0 }) }), CTX) }], NOW), []);
+  const atRisk = claimReading(facts({ work: () => ({ state: "at-risk", dirty: 1, unpushed: 0 }) }), CTX);
+  assert.deepEqual(claimStalledOrders([{ facts: claimFacts, reading: atRisk }], NOW), []);
 });

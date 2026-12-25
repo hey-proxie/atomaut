@@ -171,7 +171,7 @@ type BareClosesDeps = {
  * @param deps the caller's arguments, the rows the body closes, and the readers the repository's name asks
  */
 function bareClosesRefusal(deps: BareClosesDeps): { refusal: string; note: null; } | null {
-  const bareRepo = flagAfter(deps.rest, "--repo") ?? originRepoOf(deps.git, deps.code ?? homeProjectDeclaration().code) ?? REPO;
+  const bareRepo = flagAfter(deps.rest, "--repo") ?? originRepositoryOf(deps.git, deps.code ?? homeProjectDeclaration().code) ?? REPO;
   const bare = bareRepo === REPO ? undefined : deps.references.find((reference) => reference.repo === null);
   if (bare) return { refusal: `pr-open: REFUSED -- \`Closes #${bare.number}\` names an issue of ${bareRepo}, not a row of ${REPO}. Write \`Closes ${REPO}#${bare.number}\`. Nothing was sent (#2995).`, note: null };
   return null;
@@ -342,7 +342,7 @@ function treeKeyOf(rest: string[], code: readonly { key: string; repo: string; }
  * @param git runs one git command
  * @param code the project's code repositories
  */
-export function originRepoOf(git: (args: string[]) => string, code: readonly { key: string; repo: string; }[]): string | undefined {
+export function originRepositoryOf(git: (args: string[]) => string, code: readonly { key: string; repo: string; }[]): string | undefined {
   const remote = remoteSlugOf(git);
   return code.some((entry) => entry.repo === remote) ? remote : undefined;
 }
@@ -370,7 +370,7 @@ export function remoteSlugOf(git: (args: string[]) => string): string | undefine
  */
 function repoFlagHint(rest: string[], prRepo: string, { git, code = homeProjectDeclaration().code }: { git: (args: string[]) => string; code?: readonly { key: string; repo: string; }[]; }): string {
   if (flagAfter(rest, "--repo") !== null) return "";
-  const remote = originRepoOf(git, code);
+  const remote = originRepositoryOf(git, code);
   if (remote === undefined || remote === prRepo) return "";
   return `\nThis checkout's origin is ${remote}, a repository of the project, and \`--repo\` was not passed, so these paths were read as ${prRepo}'s tree. `
     + `If the PR is for ${remote}, pass \`--repo ${remote}\` BEFORE writing any Outside-Region line (#3149).`;
@@ -406,7 +406,7 @@ export function claimedRowStep(body: string, rest: string[], { git = defaultGit,
   if (declaration.kind !== "none") return null;
   const branch = branchOfHead(rest, git);
   const head = branch ? { branch, fork: false } : null;
-  const prRepo = flagAfter(rest, "--repo") ?? originRepoOf(git, code ?? homeProjectDeclaration().code) ?? REPO;
+  const prRepo = flagAfter(rest, "--repo") ?? originRepositoryOf(git, code ?? homeProjectDeclaration().code) ?? REPO;
   return claimedReportStep(claimedBranchReport(declaration, head, { rows: claimedRows(prRepo), prRepo: prRepo }), { out, err });
 }
 

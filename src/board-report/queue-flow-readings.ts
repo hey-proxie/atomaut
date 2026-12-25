@@ -3,7 +3,8 @@
  */
 import { REPO, HOURS_MS, gh, countable } from "../board/board-data.ts";
 import { editionDay } from "../board/board-discussion.ts";
-import { claimsFromEvents, labelEventsByIssue, parseEventLines, type LabelEvent } from "../claims/claim-provenance.ts";
+import { claimsFromEvents, labelEventsByIssue, parseEventLines } from "../claims/claim-provenance.ts";
+import type { LabelEvent } from "../claims/claim-provenance.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { BACKLOG_LABEL, READY_LABEL } from "../project/project-vocabulary.ts";
 import type { DayCount, FlowIssueRow, FlowReadingsInput, IssueCloseState, MeasureClaimInput, NumberedRow, OpenRowAgeInput, ReadyToClaimWaits } from "./queue-flow-readings.types.ts";

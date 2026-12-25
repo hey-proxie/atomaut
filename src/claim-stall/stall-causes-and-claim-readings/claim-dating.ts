@@ -1,8 +1,8 @@
 /** When a claim's stall clock starts and which merged pull request counts as its holder's landed work: the claim record, the session label's date and the holder's comments. */
 
 import { CLAIM_RECORD_MARKER } from "../../claims/claim-labels.ts";
-import type { ClaimRecord, RowComment } from "../../claims/claim-record.ts";
-import type { LabelEvent } from "../../claims/claim-provenance.ts";
+import type { ClaimRecord, RowComment } from "../../claims/claim-record.types.ts";
+import type { LabelEvent } from "../../claims/claim-provenance.types.ts";
 import { decidedBy } from "../../decisions/decided-by.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { subjectMention } from "../../review/review-attribution.ts";

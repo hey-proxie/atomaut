@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { IDLE_STATUSES, type Agent } from "../claims/idle-claimant.ts";
+import { IDLE_STATUSES } from "../claims/idle-claimant.ts";
+import type { Agent } from "../claims/idle-claimant.types.ts";
 import { headMatches, verdictAtHead, verdictBearers } from "../review/review-verdict.ts";
 import { conflictStateOf, CONFLICT_STATE } from "../work-gate/pr-state.ts";
 import { pullRequestFieldsOf } from "../ticket-port/pull-request-fields.ts";

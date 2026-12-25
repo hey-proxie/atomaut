@@ -44,7 +44,7 @@ type DecideInput = {
         primaryDrift?: import("../../../update-primary.ts").PrimaryDrift | null;
         closings?: Map<number, number> | null; claimFacts?: import("../../claim-stall-tick.ts").ClaimFactsOfTick | null; trunkRed?: ReturnType<typeof readTrunkRed>;
         baseTip?: { sha: string; date: string; } | null;
-        claimStalls?: import("../../../claims/claim-stall.ts").StallOrder[]; offBoard?: BoardFacts[] | null;
+        claimStalls?: import("../../../claims/claim-stall.types.ts").StallOrder[]; offBoard?: BoardFacts[] | null;
         callCountSignals?: { row: number; session: string; calls: number; }[];
         bareAnswerLabels?: ReturnType<typeof bareAnswerLabelOrders>; answerGiven?: ReturnType<typeof answerGivenOrders>;
         labJobs?: NonNullable<ReturnType<typeof import("../../lab-job-orders.ts").recordOf>>[] | null;

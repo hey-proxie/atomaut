@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claimRecordComment } from "./row-claim.ts";
 import { performRelease } from "./wake/ci-class-and-spares.ts";
-import { claimFactsFrom, readClaim, holderWorkAtRisk, workAtRiskInPrRepo, cloneOfKey } from "./claim-stall/stall-causes-and-claim-readings.ts";
+import { claimFactsFrom, readClaim, holderWorkAtRisk, workAtRiskInPrRepository, cloneOfKey } from "./claim-stall/stall-causes-and-claim-readings.ts";
 import { claimStalledOrders } from "./claims/claim-stall.ts";
 
 const CLAIMED_AT = Date.parse("2026-10-04T10:37:40Z");
@@ -146,7 +146,7 @@ test("#3453 (1) the holder's other branches in the clone are read by the SAME te
   const trees = [...BYSTANDERS, HOLDER_TREE, { path: "/home/agent/repos/agent-org-wt-3390b", branch: "agent/a-second-change-3390", dirty: 1 },
     { path: "/home/agent/repos/agent-org-wt-3390c", branch: CLAIMED_BRANCH, unpushed: 1 }];
   const { fakeHost } = readingOf({ trees });
-  const work = workAtRiskInPrRepo(fakeHost.io, { repoKey: "agent-org", head: PR_HEAD, claimant: { row: 3390, branch: CLAIMED_BRANCH, session: "worker-3390" } });
+  const work = workAtRiskInPrRepository(fakeHost.io, { repoKey: "agent-org", head: PR_HEAD, claimant: { row: 3390, branch: CLAIMED_BRANCH, session: "worker-3390" } });
   assert.deepEqual([work.state, work.dirty, work.unpushed, work.trees!.length], ["at-risk", 1, 1, 3]);
 });
 

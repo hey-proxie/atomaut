@@ -3,8 +3,9 @@ import { brokenChecks, redChecks as redChecksOf, isBrokenRed, isHeldRed, holdsOn
 import { attempt } from "../lib/attempt.ts";
 import { gatherChanges, readLedger as readHandFixLedger } from "../failures/hand-fix-ledger.ts";
 import { FAILURE_LEDGER_FILE } from "../failures/failure-ledger.ts";
-import { incidentSummary, type IdleClaimIncident } from "../claims/idle-claim-incident.ts";
-import type { Agent } from "../claims/idle-claimant.ts";
+import { incidentSummary } from "../claims/idle-claim-incident.ts";
+import type { IdleClaimIncident } from "../claims/idle-claim-incident.types.ts";
+import type { Agent } from "../claims/idle-claimant.types.ts";
 import { safetyCheckDenialSummary, type SafetyCheckDenialReading } from "../failures/safety-check-denial-incident.ts";
 import { CLOSED_ON_MERGE_NOT_OUTCOME, inertOptionSummary, type InertOptionReading } from "../failures/inert-option-incident.ts";
 import { mergedRowOpenSummary, type MergedRowOpenIncident } from "../failures/merged-row-open-incident.ts";

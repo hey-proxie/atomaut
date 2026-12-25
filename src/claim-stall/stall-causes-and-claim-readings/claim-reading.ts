@@ -1,6 +1,7 @@
 /** The reading of one claim, or why it is left alone: the clock, the idle-claimant overlay, the answers to a nudge, the wait a holder declared, and the release of a claim that names no git object. */
 
-import { redOwnPrs, idleClaimantReading, idleLimitMs, MAX_UNANSWERED_NUDGES, type IdleReading } from "../../claims/idle-claimant.ts";
+import { redOwnPrs, idleClaimantReading, idleLimitMs, MAX_UNANSWERED_NUDGES } from "../../claims/idle-claimant.ts";
+import type { IdleReading } from "../../claims/idle-claimant.types.ts";
 import { brokenChecks } from "../../pulls/red-pr.ts";
 import { Unreadable } from "./git-reads.ts";
 import { STALL_INTERVAL_MS } from "./stall-constants.ts";

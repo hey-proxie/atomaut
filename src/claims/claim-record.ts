@@ -3,17 +3,12 @@
  * `claim-stall.ts` re-exports every name here, so renaming one breaks its importers.
  */
 import { CLAIM_RECORD_MARKER } from "./claim-labels.ts";
+import type { ClaimRecord, RowComment } from "./claim-record.types.ts";
 
 const CLAIMED_BRANCH = /^Claimed-branch:\s*(.+)$/m;
 const CLAIMED_WORKTREE = /^Claimed-worktree:\s*(.+)$/m;
 const CLAIMED_NOTHING = /^Claimed-nothing:\s*(.+)$/m;
 const CLAIMED_BY = /-- claimed by `/;
-
-export type RowComment = { body?: string, createdAt?: string, author?: { login?: string } | null, id?: string };
-/**
- * `nothing` is #3407's `Claimed-nothing:` claim: a claim that names no git object on purpose, which is evaluated by the clock and never released
- */
-export type ClaimRecord = { at: number, author: string | null, branch: string | null, worktree: string | null, nothing: boolean };
 
 /**
  * The newest claim record on a row, or `null` when none is a CLAIM: no record at all (a dispatch, or a claim that named
@@ -28,7 +23,7 @@ export type ClaimRecord = { at: number, author: string | null, branch: string | 
  * @param comments oldest first, the order `gh issue list --json comments` returns
  */
 export function claimRecordOf(comments: RowComment[]): ClaimRecord | null {
-  const newest = comments.filter((c) => String(c.body ?? "").includes(CLAIM_RECORD_MARKER)).at(-1);
+  const newest = comments.findLast((c) => String(c.body ?? "").includes(CLAIM_RECORD_MARKER));
   if (newest === undefined || !CLAIMED_BY.test(String(newest.body))) return null;
   const body = String(newest.body);
   const at = Date.parse(String(newest.createdAt ?? ""));

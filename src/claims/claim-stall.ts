@@ -9,9 +9,10 @@ import { idleLimitMs, idleNudgePrompt, stoppedNudgePrompt, declareNudgePrompt, i
 import { herdrAgentName } from "../agents/herdr-agents.ts";
 import { ownsPr, type Claim } from "../pulls/pr-ownership.ts";
 import { pausedNow } from "../accounts/account-limit.ts";
-import { claimRecordOf, type RowComment } from "./claim-record.ts";
+import { claimRecordOf } from "./claim-record.ts";
+import type { AccountPausedOption, ClosedClaimedRow, ClosedClaims, ClosedClaimsInput, ClosedReleaseDependencies, ClosedRowOrder, ClosedRowSeams, IdleNudgeInput, IdleNudgePromptInput, LogSink, MergedPrMemory, MergedPrNamed, OpenPrMemory, OpenPrsNamed, OwnCloseOf, ReadingOfClaim, ReleaseReading, RestartNotices, RestartNoticesInput, RestartStep, RestartStepResult, StallOrder, StallOrderInput } from "./claim-stall.types.ts";
 import { CLAIM_STALLED, MINUTE_MS, STALL_INTERVAL_MS, prMention, type ClaimFacts, type Reading, withRedChecks } from "../claim-stall/stall-causes-and-claim-readings.ts";
-export { killedDeliveries, paneInterrupted, paneThrashed, pathExists, readHerdrRestart, statMtime } from "./pane-and-restart-reads.ts";
+export { killedDeliveries, isPaneInterrupted, isPaneThrashed, doesPathExist, readHerdrRestart, statMtime } from "./pane-and-restart-reads.ts";
 export { CLAIMED_WORKER_STALLED, recordStalledNudges, stalledNudgeEvents } from "./stalled-nudge-events.ts";
 export { nextStallState, readStallState, writeJsonObject, writeStallState } from "./nudge-memory.ts";
 
@@ -24,8 +25,6 @@ const minutes = (ms: number) => Math.round(ms / MINUTE_MS);
  * `tracker` (agent-org#834) is the declared key of the tracker the row is in, and ABSENT for the home tracker's: `row` is a number in THAT tracker's
  * repository, so the performer reads its labels, posts its comment and declines it there. The tick that read the row fills it (`claim-stall-tick.ts`).
  */
-export type ReleaseRequest = { row: number, tracker?: string, session: string, why: "stalled" | "blocked" | "merged" | "gone" | "closed" | "wait", branch: string | null, worktree: string | null, idleMinutes: number | null, nudgedAt: number | null, edges?: number[], waiting?: string, mergedPr?: number, mergedPrRepoKey?: string, mergedPrHead?: string, openPrs?: number[], openPrRepoKeys?: (string | undefined)[], answer?: string, interrupt?: boolean, nudges?: number };
-export type StallOrder = { session: string, cause: string, subject: string, discriminator: string, prompt: string, causeKey: string, title?: string, release?: ReleaseRequest, resume?: boolean };
 
 /**
  * When the wake ledger last recorded `key` as DELIVERED, or `null`: the line `<epochMs>\t<causeKey>[...]` the tick writes once herdr has accepted the
@@ -62,21 +61,30 @@ function applyLedgerLine(times: number[], line: string, key: string): void {
  * @param given the optional settings
  * @param given.accountPaused whether the account is limited, so no release is ordered; by default read from the account at `now`
  */
-export function claimStalledOrders(readings: { facts: ClaimFacts; reading: Reading; }[] | undefined, now: number, { accountPaused = pausedNow(now) !== null }: { accountPaused?: boolean; } = {}): StallOrder[] {
+/** Why and for what a claim is released, carried by a stall order so the performer can act. */
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- held packaging test project-vocabulary.test.ts pins the "blocked" literal of this why enum to claims/claim-stall.ts
+export type ReleaseRequest = { row: number, tracker?: string, session: string, why: "stalled" | "blocked" | "merged" | "gone" | "closed" | "wait", branch: string | null, worktree: string | null, idleMinutes: number | null, nudgedAt: number | null, edges?: number[], waiting?: string, mergedPr?: number, mergedPrRepoKey?: string, mergedPrHead?: string, openPrs?: number[], openPrRepoKeys?: (string | undefined)[], answer?: string, interrupt?: boolean, nudges?: number };
+
+export function claimStalledOrders(readings: ReadingOfClaim[] | undefined, now: number, { accountPaused = pausedNow(now) !== null }: AccountPausedOption = {}): StallOrder[] {
   const orders: StallOrder[] = [];
-  for (const { facts, reading } of readings ?? []) {
-    if (reading.kind === "nudge" && reading.idle) orders.push(idleNudgeOrder({ facts, nudgedAt: now, idleMs: reading.idleMs, nudge: reading.count }));
-    else if (reading.kind === "nudge") orders.push(nudgeOrder(facts, now, reading.lastMoveAt));
-    else if (reading.kind === "nudged" && reading.deliveredAt === null) {
-      const floor = idleLimitMs({ built: facts.nothing !== true, prs: withRedChecks(facts.ownPrs), ...(facts.declared === undefined ? {} : { declared: facts.declared }) });
-      orders.push(reading.idle ? idleNudgeOrder({ facts, nudgedAt: reading.nudgedAt, idleMs: floor, nudge: reading.count }) : nudgeOrder(facts, reading.nudgedAt, reading.lastMoveAt));
-    } else if (reading.kind === "release" && !accountPaused) orders.push(releaseOrder(facts, reading));
+  const pairs = readings ?? [];
+  for (const { facts, reading } of pairs) {
+    const order = stallOrderOf({ facts, reading, now, accountPaused });
+    if (order !== null) orders.push(order);
   }
   return orders;
 }
 
-/** The reading of a release: the `release` member of {@link Reading}, whose `why` says what was released and why. */
-type ReleaseReading = Extract<Reading, { kind: "release"; }>;
+function stallOrderOf({ facts, reading, now, accountPaused }: StallOrderInput): StallOrder | null {
+  if (reading.kind === "nudge" && reading.idle) return idleNudgeOrder({ facts, nudgedAt: now, idleMs: reading.idleMs, nudge: reading.count });
+  if (reading.kind === "nudge") return nudgeOrder(facts, now, reading.lastMoveAt);
+  if (reading.kind === "nudged" && reading.deliveredAt === null) {
+    const floor = idleLimitMs({ built: facts.nothing !== true, prs: withRedChecks(facts.ownPrs), ...(facts.declared === undefined ? {} : { declared: facts.declared }) });
+    return reading.idle ? idleNudgeOrder({ facts, nudgedAt: reading.nudgedAt, idleMs: floor, nudge: reading.count }) : nudgeOrder(facts, reading.nudgedAt, reading.lastMoveAt);
+  }
+  return !accountPaused && reading.kind === "release" ? releaseOrder(facts, reading) : null;
+}
+
 
 /**
  * The release, as an order `wake.ts` PERFORMS. It carries every fact the performer needs and the prompt is only what a
@@ -115,7 +123,7 @@ function releaseRequestOf(facts: Pick<ClaimFacts, "row" | "session" | "branch" |
  * and its repository and head when the reading named them.
  * @param reading the release reading
  */
-function mergedPrMemoryOf(reading: ReleaseReading): { mergedPr: number; answer: string; mergedPrRepoKey?: string; mergedPrHead?: string; } | {} {
+function mergedPrMemoryOf(reading: ReleaseReading): MergedPrMemory {
   return reading.mergedPr === undefined ? {} : { mergedPr: reading.mergedPr, answer: "product-manager",
     ...(reading.mergedPrRepoKey === undefined ? {} : { mergedPrRepoKey: reading.mergedPrRepoKey }),
     ...(reading.mergedPrHead === undefined ? {} : { mergedPrHead: reading.mergedPrHead }) };
@@ -126,7 +134,7 @@ function mergedPrMemoryOf(reading: ReleaseReading): { mergedPr: number; answer: 
  * for, and their repositories. HELD, NOT POOLED: a gone holder's open PR is the work, so the row goes to `product-manager` and `ready` is not restored.
  * @param reading the release reading
  */
-function openPrMemoryOf(reading: ReleaseReading): { openPrs: number[]; answer: string; openPrRepoKeys?: (string | undefined)[]; } | {} {
+function openPrMemoryOf(reading: ReleaseReading): OpenPrMemory {
   return reading.openPrs === undefined || reading.openPrs.length === 0 ? {} : { openPrs: reading.openPrs, answer: "product-manager",
     ...(reading.openPrRepoKeys === undefined ? {} : { openPrRepoKeys: reading.openPrRepoKeys }) };
 }
@@ -163,7 +171,7 @@ function stalledReleaseSaid(reading: ReleaseReading, release: ReleaseRequest): s
  * @param release.mergedPr the number
  * @param release.mergedPrRepoKey the string
  */
-export function mergedPrMention(release: { mergedPr?: number; mergedPrRepoKey?: string; }): string {
+export function mergedPrMention(release: MergedPrNamed): string {
   return prMention(Number(release.mergedPr), release.mergedPrRepoKey);
 }
 
@@ -172,7 +180,7 @@ export function mergedPrMention(release: { mergedPr?: number; mergedPrRepoKey?: 
  * @param release.openPrs the list of number
  * @param release.openPrRepoKeys the list of string
  */
-export function openPrMentions(release: { openPrs?: number[]; openPrRepoKeys?: (string | undefined)[]; }): string {
+export function openPrMentions(release: OpenPrsNamed): string {
   return (release.openPrs ?? []).map((n, i) => prMention(n, release.openPrRepoKeys?.[i])).join(", ");
 }
 
@@ -240,7 +248,7 @@ export function nudgeKey(session: string, row: number, nudgedAt: number) {
  * @param given.idleMs how long the row has been idle, in ms
  * @param given.nudge the nudge's number in this stall, 1 for the first
  */
-function idleNudgeOrder({ facts, nudgedAt, idleMs, nudge = 1 }: { facts: ClaimFacts; nudgedAt: number; idleMs: number; nudge?: number; }): StallOrder {
+function idleNudgeOrder({ facts, nudgedAt, idleMs, nudge = 1 }: IdleNudgeInput): StallOrder {
   const isBuilt = facts.nothing !== true;
   const red = isBuilt ? redOwnPrs(withRedChecks(facts.ownPrs)) : [];
   const isCounted = isBuilt && facts.openPrs > 0;
@@ -252,11 +260,10 @@ function idleNudgeOrder({ facts, nudgedAt, idleMs, nudge = 1 }: { facts: ClaimFa
   };
 }
 
-function idleNudgePromptOf({ facts, idleMs, nudge, built, red, counted }: { facts: ClaimFacts; idleMs: number; nudge: number; built: boolean;
-  red: ReturnType<typeof redOwnPrs>; counted: boolean; }): string {
+function idleNudgePromptOf({ facts, idleMs, nudge, built, red, counted }: IdleNudgePromptInput): string {
   const what = { row: facts.row, branch: facts.branch, idleMinutes: minutes(idleMs), releaseMinutes: minutes(STALL_INTERVAL_MS), canRelease: facts.openPrs === 0 };
   if (red.length > 0) return redCheckNudgePrompt({ row: facts.row, branch: facts.branch, idleMinutes: what.idleMinutes, red, nudge });
-  const text = facts.declared !== undefined && built ? declareNudgePrompt({ ...what, declared: facts.declared })
+  const text = built && facts.declared !== undefined ? declareNudgePrompt({ ...what, declared: facts.declared })
     : (isStoppedHolder({ built, prs: facts.ownPrs }) ? stoppedNudgePrompt(what) : idleNudgePrompt(what));
   return text + (counted ? `\n${unansweredNudgeNote(nudge)}` : "");
 }
@@ -283,9 +290,7 @@ export const AGENT_SESSIONS_FILE = "agent-sessions.json";
  * @param given.acked the agent session id each slot was last told about
  * @param given.delivered whether the wake ledger shows a key as delivered
  */
-export function restartNotices({ readings, sessions, acked, delivered }: {
-        readings: { facts: ClaimFacts; reading: Reading; }[]; sessions: Map<string, string> | null; acked: Record<string, string>; delivered: (key: string) => boolean;
-    }): { orders: StallOrder[]; after: Record<string, string>; } {
+export function restartNotices({ readings, sessions, acked, delivered }: RestartNoticesInput): RestartNotices {
   const orders: StallOrder[] = [];
   const after: Record<string, string> = {};
   for (const { facts, reading } of readings) {
@@ -295,16 +300,13 @@ export function restartNotices({ readings, sessions, acked, delivered }: {
   return { orders, after };
 }
 
-type RestartStep = { facts: ClaimFacts; reading: Reading; sessions: Map<string, string> | null; acked: Record<string, string>;
-  delivered: (key: string) => boolean; orders: StallOrder[]; };
-
 const RESTART_SKIPPED_KINDS: Set<Reading["kind"]> = new Set(["nudge", "nudged", "release", "vacating"]);
 
-function restartStep({ facts, reading, sessions, acked, delivered, orders }: RestartStep): { slot: string; kept: string | undefined; } {
+function restartStep({ facts, reading, sessions, acked, delivered, orders }: RestartStep): RestartStepResult {
   const slot = `${facts.session}/${facts.row}`;
   const remembered = typeof acked[slot] === "string" ? acked[slot] : undefined;
   const current = sessions?.get(herdrAgentName(facts.session));
-  if (current === undefined || facts.nothing === true || remembered === current) return { slot, kept: remembered };
+  if (current === undefined || remembered === current || facts.nothing === true) return { slot, kept: remembered };
   if (remembered === undefined || delivered(restartNoticeKey(facts.session, facts.row, current))) return { slot, kept: current };
   if (!RESTART_SKIPPED_KINDS.has(reading.kind)) orders.push(restartNoticeOrder(facts, current));
   return { slot, kept: remembered };
@@ -340,11 +342,6 @@ function restartNoticeOrder(facts: ClaimFacts, agentSession: string): StallOrder
 
 
 /** a pull request GitHub says closed the row: ANY of them, in any tracked repository */
-export type ClosingPr = { number: number, headRefName?: string, title?: string };
-/**
- * a CLOSED row that still carries the claim label, as `gh issue list --state closed --label in-progress` returns it
- */
-export type ClosedClaimedRow = { number: number, title?: string, labels?: ({ name?: string } | string)[], comments?: RowComment[], closedByPullRequestsReferences?: ClosingPr[] };
 
 /**
  * THE ORDERS FOR CLAIMS THAT OUTLIVED THEIR ROW: a row CLOSED (not planned, or superseded by hand) while it still carries `in-progress` and a
@@ -377,11 +374,7 @@ export type ClosedClaimedRow = { number: number, title?: string, labels?: ({ nam
  * @param args.said `said` is the own-pull-request memory: what the last tick said (keyed `tracker#row`, valued by the stand: the session and the pull request).
  * @returns
  */
-export function closedClaimOrders({ rows, agents, repo, isInstance, log = () => {}, trackerRepo, said }: {
-        rows: ClosedClaimedRow[] | null; agents: { label: string; status: string; }[] | null; repo: string;
-        isInstance: (session: string) => boolean; log?: (line: string) => void; trackerRepo?: string;
-        said?: Record<string, string>;
-    }): ClosedClaims {
+export function closedClaimOrders({ rows, agents, repo, isInstance, log = () => {}, trackerRepo, said }: ClosedClaimsInput): ClosedClaims {
   if (rows === null) {
     log(`claim-stall: the closed rows still carrying a claim were NOT read this tick${agents === null ? " (herdr could not be asked, so whether a per-row instance exists is unknown)" : ""} -- a closed row's claim was NOT evaluated.\n`);
     return { orders: [], stands: {} };
@@ -403,8 +396,6 @@ function addClosedRow(claims: ClosedClaims, row: ClosedClaimedRow, dependencies:
   if (ownClose !== null) Object.assign(claims.stands, { [ownClose.key]: ownClose.stand });
 }
 
-/** The closed rows' release orders, and the own-pull-request stands this tick said (`tracker#row` -> `session#pull request`). */
-export type ClosedClaims = { orders: StallOrder[]; stands: Record<string, string> };
 
 /**
  * ONE closed row's release order, or `null` with the reason said on `log`, and `ownClose`: the row's key and the own-pull-request stand it said, or `null` when no pull request of the claimant closed it.
@@ -417,7 +408,7 @@ export type ClosedClaims = { orders: StallOrder[]; stands: Record<string, string
  * @param given.trackerRepo the tracker's repository key, when it is not the home tracker
  * @param given.said the own-pull-request memory of the last tick
  */
-function closedClaimOrder(row: ClosedClaimedRow, { agents, repo, isInstance, log, trackerRepo, said }: { agents: { label: string; status: string; }[] | null; repo: string; isInstance: (session: string) => boolean; log: (line: string) => void; trackerRepo?: string; said?: Record<string, string>; }): { order: StallOrder | null; ownClose: { key: string; stand: string } | null } {
+function closedClaimOrder(row: ClosedClaimedRow, { agents, repo, isInstance, log, trackerRepo, said }: ClosedRowSeams): ClosedRowOrder {
   const session = sessionLabelOf(row, log);
   if (session === null) return { order: null, ownClose: null };
   const record = claimRecordOf(row.comments ?? []);
@@ -435,7 +426,7 @@ function closedClaimOrder(row: ClosedClaimedRow, { agents, repo, isInstance, log
  * @param row the closed row
  * @param log where the not-exactly-one reason is said
  */
-function sessionLabelOf(row: ClosedClaimedRow, log: (line: string) => void): string | null {
+function sessionLabelOf(row: ClosedClaimedRow, log: LogSink): string | null {
   const names = (row.labels ?? []).map((label) => (typeof label === "string" ? label : String(label.name ?? "")));
   const sessions = names.filter((name) => name.startsWith(SESSION_PREFIX));
   if (sessions.length !== 1) {
@@ -452,28 +443,22 @@ function sessionLabelOf(row: ClosedClaimedRow, log: (line: string) => void): str
  * @param session the row's session
  * @param claimant the claim the row's label and comment carry
  */
-function ownCloseOf(row: ClosedClaimedRow, session: string, claimant: Claim): { own: ClosingPr | undefined; ownClose: { key: string; stand: string } | null } {
+function ownCloseOf(row: ClosedClaimedRow, session: string, claimant: Claim): OwnCloseOf {
   const own = (row.closedByPullRequestsReferences ?? []).find((pr) => ownsPr(claimant, pr) !== null);
   const ownClose = own === undefined ? null : { key: `${claimant.trackerRepo ?? ""}#${row.number}`, stand: `${session}#${own.number}` };
   return { own, ownClose };
 }
 
-/** The closed row's release's seams: the row, its session, branch and worktree, herdr's state of the session, the repository, the instance test, and where the not-read reason is said. */
-type ClosedReleaseDependencies = {
-  row: ClosedClaimedRow; session: string; branch: string | null; worktree: string | null;
-  agents: { label: string; status: string; }[] | null; repo: string; isInstance: (session: string) => boolean; log: (line: string) => void;
-};
-
 /**
  * The closed row's release order: the row released as `closed`, with the interrupt (#3535) when the row's per-row
  * instance is caught mid-turn and herdr's state of it was read.
- * @param deps the closed row's seams
+ * @param dependencies the closed row's seams
  */
-function closedReleaseOrder(deps: ClosedReleaseDependencies): StallOrder {
-  const holder = deps.agents?.find((agent) => agent.label === deps.session);
-  if (deps.agents === null) deps.log(`claim-stall: closed #${deps.row.number}: herdr's state of ${deps.session} was not read, so no interrupt is ordered.\n`);
-  return releaseOrder({ row: deps.row.number, session: deps.session, branch: deps.branch,
-    worktree: deps.worktree === null ? null : resolve(deps.repo, deps.worktree) },
+function closedReleaseOrder(dependencies: ClosedReleaseDependencies): StallOrder {
+  const holder = dependencies.agents?.find((agent) => agent.label === dependencies.session);
+  if (dependencies.agents === null) dependencies.log(`claim-stall: closed #${dependencies.row.number}: herdr's state of ${dependencies.session} was not read, so no interrupt is ordered.\n`);
+  return releaseOrder({ row: dependencies.row.number, session: dependencies.session, branch: dependencies.branch,
+    worktree: dependencies.worktree === null ? null : resolve(dependencies.repo, dependencies.worktree) },
   { kind: "release", why: "closed", lastMoveAt: null, idleMs: null, nudgedAt: null,
-    ...(deps.isInstance(deps.session) && holder?.status === "working" ? { interrupt: true } : {}) });
+    ...(dependencies.isInstance(dependencies.session) && holder?.status === "working" ? { interrupt: true } : {}) });
 }

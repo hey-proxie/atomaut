@@ -1,4 +1,4 @@
-import type { IdleReading } from "../../claims/idle-claimant.ts";
+import type { IdleReading } from "../../claims/idle-claimant.types.ts";
 import type { ClaimFacts, Reading, ReadingContext } from "./claim-types.ts";
 
 /** A row's pull requests with their failing checks named, for the reads that need the red ones. */

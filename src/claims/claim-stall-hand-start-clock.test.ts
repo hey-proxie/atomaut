@@ -3,9 +3,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { claimRecordComment } from "../row-claim.ts";
-import { claimFactsFrom, readClaim, STALL_INTERVAL_MS, type HostReads, type Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import { claimFactsFrom, readClaim, STALL_INTERVAL_MS, type Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import type { HostReads } from "../claim-stall/stall-causes-and-claim-readings/git-reads.types.ts";
+import type { ReadOptions } from "./claim-stall-hand-start-clock.types.ts";
 import { claimStallTick } from "../work-gate/claim-stall-tick.ts";
-import type { LabelEvent } from "./claim-provenance.ts";
+import type { LabelEvent } from "./claim-provenance.types.ts";
 
 const ROW = 4524;
 const SESSION = "worker-4524";
@@ -51,7 +53,7 @@ function assertClockHeld(name: string, labelEvents: HostReads["labelEvents"], un
  * @param opts.now the moment the pass reads the row at
  * @param opts.withNow whether the facts are given `now`; false is a caller that gives none
  */
-function read({ comments = PREVIOUS, labelEvents, now = NOW, withNow = true }: { comments?: object[]; labelEvents?: HostReads["labelEvents"]; now?: number; withNow?: boolean } = {}) {
+function read({ comments = PREVIOUS, labelEvents, now = NOW, withNow = true }: ReadOptions = {}) {
   const io: HostReads = labelEvents === undefined ? base : { ...base, labelEvents };
   const facts = claimFactsFrom({ row: ROW, session: SESSION, waiting: null, blockedBy: [], comments, openPrs: [], mergedPrs: [], repo: REPO,
     trackerRepo: "a11ign/a11ign", sessionRows: 1, ...(withNow ? { now } : {}) }, io);
@@ -117,7 +119,7 @@ test("the live tick passes its own `now`, so the clock is dated in production (a
   const row = { number: ROW, title: "a row", labels: [{ name: "in-progress" }, { name: `session:${SESSION}` }], body: "", blockedBy: { nodes: [] } };
   const tick = (labelEvents: HostReads["labelEvents"]) => claimStallTick({ rows: [row], claimedComments: [{ number: ROW, comments: PREVIOUS }], openPrs: [], mergedPrs: [],
     io: { ...base, ...(labelEvents === undefined ? {} : { labelEvents }) }, repo: REPO, now: NOW, restartAt: null, agents: null, stateDir: "/state", ledger: () => "",
-    log: (line: string) => log.push(line), read: () => ({}), write: () => {} });
+    log: (line: string) => { log.push(line); }, read: () => ({}), write: () => {} });
   assert.deepEqual(tick(() => [labelled(0), labelled(START)]), [], "dated: moving, so no order");
   assert.equal(log.filter((line) => /clock kept/.test(line)).length, 0);
   const unfixed = tick(() => [labelled(0, "worker-9")]);
