@@ -19,7 +19,6 @@ import { NOT_QUEUED_PREFIX, queueDepthNote, queueDepth, deepQueueRefusal } from 
 import { attributed, resolveSender } from "../prompt-session/sender-identity.ts";
 import { PROMPT_REFUSED_PREFIX, promptWithContext, typePrompt, deliveredText } from "../prompt-session/terminal-prompt.ts";
 import { DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, STANCE, stanceNote, parseStance } from "../prompt-session/stance-declaration.ts";
-import type { Stance } from "../prompt-session/stance-declaration.types.ts";
 import type { RosterListing, AllowanceRead, CommandOrder, ParsedArguments, LedgerAndClock, PromptOrder, TypingRefusalInput, QueueOrderInput, AppendOrderInput, QueueWrite, WriteQueuedInput, QueueRefusalInput, QueuedWarningInput, HoldFyiInput } from "./prompt-session.types.ts";
 export { promptable } from "../ticket-mode/seat-prompt/seat-delivery.ts";
 export { DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, STANCE, parseStance, stanceNote } from "../prompt-session/stance-declaration.ts";

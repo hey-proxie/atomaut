@@ -68,7 +68,6 @@ function isRecord(value: unknown): value is LaneStandIn {
  * @param who.owner the lane owner the row belongs to
  * @param who.now the time now, in epoch milliseconds
  */
-// eslint-disable-next-line unicorn/consistent-boolean-name -- The exported name standsIn is called by name from the sha256 text pinned by serve-by-run.test.ts (standingInFor), and that test expectation must not change.
 export function standsIn(records: readonly LaneStandIn[], who: StandInQuery): boolean {
   return records.some((r) => r.seat === who.seat && r.row === who.row && r.owner === who.owner
     && r.writtenAt <= who.now && who.now <= r.writtenAt + STAND_IN_MAX_AGE_MS);

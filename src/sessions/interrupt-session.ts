@@ -17,12 +17,7 @@ import { attempt } from "../lib/attempt.ts";
 import { RECIPIENT } from "../messaging/converse.ts";
 import { describeError } from "../messaging/ledger/ledger.ts";
 import { homeSeatSession } from "../seat/seat-session.ts";
-import type { Roster, InterruptDependencies, Streams, InterruptLabel, EscapeSender } from "./interrupt-session.types.ts";
-
-/** What interrupting a seat came to. */
-type InterruptOutcome = "interrupted" | "not-working" | "blocked" | "absent" | "refused" | "failed";
-/** The outcome of one interrupt, with the reason when it failed or was refused. */
-type Interrupted = { outcome: InterruptOutcome; error?: string };
+import type { Roster, InterruptDependencies, Streams, InterruptLabel, EscapeSender, Interrupted, InterruptOutcome } from "./interrupt-session.types.ts";
 
 /** The listener calls herdr synchronously inside the provider's loop, so it does not wait long for it. */
 const HERDR_TIMEOUT_MS = 5_000;

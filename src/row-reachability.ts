@@ -51,6 +51,7 @@ const provedRefs = new Set<string>();
  * @param dependencies the git runner, injected by a test
  * @param dependencies.run the git runner, injected by a test
  */
+// eslint-disable-next-line unicorn/consistent-boolean-name -- onMain is a function, which needs no question word, and its callers and tests use this name
 export const onMain = (path: string, dependencies?: GitDependencies): boolean => {
   assertOriginMainReadable(dependencies);
   return isBlobOnMain(path, dependencies);

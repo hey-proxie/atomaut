@@ -16,7 +16,7 @@ import { OUTSIDE } from "../review/review-trust.ts";
 import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { agents, ROSTER, reviewOrder, world, REVIEW_ROOT } from "./reviewer-instance-fixture.ts";
 import type { StubMinterOptions } from "./app-tokens.types.ts";
-import type { MintSpawn } from "../reviewer/reviewer-gate-sync.ts";
+import type { MintSpawn } from "../reviewer/reviewer-gate-sync.types.ts";
 import { APP, APP_KEY, NOW_MS } from "./app-tokens.test.support.ts";
 
 const EXPIRES_IN = (seconds: number) => `${NOW_MS / 1000 + seconds} old-token\n`;

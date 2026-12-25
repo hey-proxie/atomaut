@@ -110,7 +110,6 @@ function reservingOwners(labels: string[], mySession: string, deps: LaneDeps & {
     .filter((owner) => !standingInFor(owner, mySession, deps));
 }
 
-// eslint-disable-next-line unicorn/consistent-boolean-name -- The name standingInFor is part of the sha256 text pinned by serve-by-run.test.ts (reservingOwners calls it), and that test expectation must not change.
 function standingInFor(owner: string, seat: string, { row, standIns = [], now = Date.now() }: LaneDeps): boolean {
   return row !== undefined && standsIn(standIns, { seat, row, owner, now });
 }

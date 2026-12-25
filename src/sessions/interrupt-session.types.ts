@@ -22,3 +22,8 @@ export type LiaisonCommandOptions = CommandOptions & { status?: string | null; }
 
 /** What one run of the command as its own process came to: its exit code, the herdr calls it made, and its error text. */
 export type HostCommandRun = { code: number | null; calls: string[]; stderr: string; };
+
+/** What interrupting a seat came to. */
+export type InterruptOutcome = "interrupted" | "not-working" | "blocked" | "absent" | "refused" | "failed";
+/** The outcome of one interrupt, with the reason when it failed or was refused. */
+export type Interrupted = { outcome: InterruptOutcome; error?: string };

@@ -103,9 +103,9 @@ export const statedRepository = (body: string): string | undefined => STATED_REP
  * @param deps.present whether a clone is on this disk
  * @param deps.act the command the refusal names: `promote` when a backlog row is promoted to Ready
  */
-export function absentRegionTopDirectoryReason(body: string, { code = homeProjectDeclaration().code, trackerRepo = homeProjectDeclaration().repo,
+export function absentRegionTopDirectoryReason(body: string, { code = homeProjectDeclaration().code, trackerRepo: trackerRepository = homeProjectDeclaration().repo,
   checkoutOf = checkoutOfKey, hasTopLevel = repositoryHasTopLevelDirectory, present = existsSync, act = "file --ready" }: AbsentRegionTopDirectoryDependencies = {}): string | null {
-  const reads = { code, trackerRepo, checkoutOf, hasTopLevel, present, act };
+  const reads = { code, trackerRepo: trackerRepository, checkoutOf, hasTopLevel, present, act };
   for (const token of regionPathTokens(body)) {
     const reason = absentTopDirectoryOfToken(token, reads);
     if (reason !== null) return reason;
