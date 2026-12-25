@@ -5,6 +5,7 @@
  * This file spawns nothing, so a test that imports it needs no token and the acceptance command runs without one.
  */
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import type { BranchFactsInput, BranchOwner, OwnerInput, ReconcileCounts, RowOfBranch, TimelineEvent } from "./branch-inventory.types.ts";
 
 /**
  * Roles that no longer run, so a branch carrying one has no owner who can answer for it today. Such a branch is ranked below every live owner.
@@ -35,15 +36,20 @@ const RETIRED_PREFIXES = new Set(["lead", "dispatcher", "pm", "measure", "market
  * @param end.merged the ones whose pull request merged, at the second read
  * @param end.unmerged the ones whose pull request did not merge, at the second read
  */
-export function reconcile(start: { candidates: number; noOpenPR: number; merged: number; unmerged: number; }, end: { candidates: number; noOpenPR: number; merged: number; unmerged: number; }) {
-  const balanced = (c: any) => c.merged + c.unmerged === c.noOpenPR;
+export function reconcile(start: ReconcileCounts, end: ReconcileCounts) {
   return {
-    startBalanced: balanced(start),
-    endBalanced: balanced(end),
+    startBalanced: isBalanced(start),
+    endBalanced: isBalanced(end),
     drift: { candidates: end.candidates - start.candidates, noOpenPR: end.noOpenPR - start.noOpenPR,
       merged: end.merged - start.merged, unmerged: end.unmerged - start.unmerged },
   };
 }
+
+/**
+ * Whether the two buckets of one read cover its population: the merged and the unmerged add up to the branches with no open pull request.
+ * @param counts the counts of one read
+ */
+const isBalanced = (counts: ReconcileCounts): boolean => counts.merged + counts.unmerged === counts.noOpenPR;
 
 /**
  * One markdown table per owner, every branch on its own line with all four facts.
@@ -61,7 +67,8 @@ function ownerSectionLines(owner: string, rows: ReturnType<typeof branchFacts>[]
   const commits = rows.reduce((n, r) => n + r.ahead, 0);
   const lines = [`### ${owner} — ${rows.length} branch(es), ${commits} commit(s) on no other ref`, "",
     "| branch | commits | last commit | row | owner known from |", "|---|---|---|---|---|"];
-  for (const row of [...rows].sort((a, b) => b.ahead - a.ahead)) {
+  const byAhead = [...rows].toSorted((a, b) => b.ahead - a.ahead);
+  for (const row of byAhead) {
     lines.push(`| \`${row.branch}\` | ${row.ahead} | \`${row.lastCommit.sha}\` ${row.lastCommit.at} `
       + `| ${row.rowState} | ${row.source} |`);
   }
@@ -83,7 +90,7 @@ export function groupByOwner(facts: ReturnType<typeof branchFacts>[]) {
   const RANK = { "row-label": 0, "claim-history": 0, "retired-role": 1, unknown: 2 };
   const rankOf = (rows: any[]) => Math.min(...rows.map((r) => (RANK as Record<string, number>)[r.source] ?? RANK.unknown));
   return [...groups]
-    .sort((a, b) => rankOf(a[1]) - rankOf(b[1]) || b[1].length - a[1].length);
+    .toSorted((a, b) => rankOf(a[1]) - rankOf(b[1]) || b[1].length - a[1].length);
 }
 
 function addToOwnerGroup(groups: Map<string, ReturnType<typeof branchFacts>[]>, fact: ReturnType<typeof branchFacts>) {
@@ -102,22 +109,25 @@ function addToOwnerGroup(groups: Map<string, ReturnType<typeof branchFacts>[]>, 
  * @param input.branch the branch name
  * @param input.ahead the commits it has on no other ref
  * @param input.lastCommit its last commit, by sha and time
- * @param input.lastCommit.sha the commit's sha
- * @param input.lastCommit.at when the commit was made
  * @param input.row the row its name gives, or null when none was read
  * @param input.timeline the row's timeline events, which carry its claim history
  */
-export function branchFacts({ branch, ahead, lastCommit, row, timeline = [] }: {
-        branch: string; ahead: number; lastCommit: { sha: string; at: string; };
-        row: { number: number; state: string; labels: string[]; isPullRequest?: boolean; } | null;
-        timeline?: { event: string; label?: { name: string; }; }[];
-    }) {
+export function branchFacts({ branch, ahead, lastCommit, row, timeline = [] }: BranchFactsInput) {
   const rowNumber = rowNumberFromBranch(branch);
-  const rowState = rowNumber === null ? "no row number in the name"
-    : row === null ? `#${rowNumber} does not exist`
-    : row.isPullRequest ? `#${rowNumber} is a PULL REQUEST, not a row`
-    : `#${rowNumber} ${row.state}`;
+  const rowState = rowStateOf(rowNumber, row);
   return { branch, ahead, lastCommit, rowState, ...ownerOfBranch({ branch, row, timeline }) };
+}
+
+/**
+ * The state of the row a branch names, as a reader can tell the three cases apart.
+ * @param rowNumber the row number the branch name gives, or null when it gives none
+ * @param row the row read for that number, or null when none exists
+ */
+function rowStateOf(rowNumber: number | null, row: RowOfBranch | null): string {
+  if (rowNumber === null) return "no row number in the name";
+  if (row === null) return `#${rowNumber} does not exist`;
+  if (row.isPullRequest) return `#${rowNumber} is a PULL REQUEST, not a row`;
+  return `#${rowNumber} ${row.state}`;
 }
 
 /**
@@ -134,15 +144,12 @@ export function branchFacts({ branch, ahead, lastCommit, row, timeline = [] }: {
  * @param input.row the row its name gives, or null or undefined when none was read
  * @param input.timeline the row's timeline events, oldest first
  */
-export function ownerOfBranch({ branch, row, timeline = [] }: {
-        branch: string; row: { number: number; state: string; labels: string[]; isPullRequest?: boolean; } | null | undefined;
-        timeline?: { event: string; label?: { name: string; }; }[];
-    }): { owner: string | null; source: "row-label" | "claim-history" | "retired-role" | "unknown"; } {
+export function ownerOfBranch({ branch, row, timeline = [] }: OwnerInput): BranchOwner {
   const fromRow = row === null || row === undefined || row.isPullRequest ? null : sessionFromLabels(row.labels);
   if (fromRow !== null) return { owner: fromRow, source: "row-label" };
   const fromHistory = sessionFromTimeline(timeline);
   if (fromHistory !== null) return { owner: fromHistory, source: "claim-history" };
-  const prefix = branch.split("/")[0];
+  const prefix = branch.split("/", 1)[0];
   if (RETIRED_PREFIXES.has(prefix)) return { owner: `${prefix} (retired role)`, source: "retired-role" };
   return { owner: null, source: "unknown" };
 }
@@ -173,9 +180,9 @@ export function sessionFromLabels(labels: string[] = []) {
  * reading it as "no owner" would throw away exactly the population this is for.
  * @param timeline the row's timeline events, oldest first
  */
-export function sessionFromTimeline(timeline: { event: string; label?: { name: string; }; }[] = []) {
-  const claims = timeline.filter((e) => e.event === "labeled" && (e.label?.name ?? "").startsWith(SESSION_PREFIX));
-  const last = claims[claims.length - 1];
+export function sessionFromTimeline(timeline: TimelineEvent[] = []) {
+  const claims = timeline.filter((timelineEvent) => timelineEvent.event === "labeled" && (timelineEvent.label?.name ?? "").startsWith(SESSION_PREFIX));
+  const last = claims.at(-1);
   return last === undefined ? null : last.label!.name.slice(SESSION_PREFIX.length);
 }
 

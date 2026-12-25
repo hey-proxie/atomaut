@@ -11,9 +11,9 @@ import { StallMemory } from "../claim-stall/stall-memory.test.support.ts";
 import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { COMMANDS } from "../commands.ts";
 import { STOPPED_CLAIMANT_MINUTES } from "../claims/idle-claimant.ts";
-import { DECLARED_STATES, DEFAULT_ANSWERER, WORKER_STATE_DIR, applyBlocked, declarationReading, lastDeliveredTo, parseDeclaration, readDeclarations, splitArgs, writeDeclaration, type Declaration } from "./worker-state.ts";
+import { DECLARED_STATES, DEFAULT_ANSWERER, WORKER_STATE_DIR, applyBlocked, declarationReading, lastDeliveredTo, parseDeclaration, readDeclarations, splitArguments, writeDeclaration, type Declaration } from "./worker-state.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { MIN, NO_RUN, STANDING, T0, claimed, ctx, decl, declared, fakeWriter, opsOf, parse, runMain, scratch, writableHost } from "../worker-state/worker-state.test.support.ts";
+import { MIN, NO_RUN, STANDING, T0, claimed, claimContextOf, declarationOf, declared, fakeWriter, opsOf, parse, runMain, scratch, writableHost } from "../worker-state/worker-state.test.support.ts";
 
 afterEach(() => forgetActivation());
 
@@ -65,12 +65,12 @@ test("each malformed call is REFUSED BY NAME (twin: the well-formed call beside 
 });
 
 test("the flags are `--session`, `--to` and `--on` and nothing else (twin: both spellings of a value)", () => {
-  assert.deepEqual(splitArgs(["blocked", "460", "why", "--session=worker-9", "--to", "ceo"]), { words: ["blocked", "460", "why"], flags: { session: "worker-9", to: "ceo" }, unknown: [] });
-  assert.deepEqual(splitArgs(["blocked", "12", "why", "--on=7"]), { words: ["blocked", "12", "why"], flags: { on: "7" }, unknown: [] });
-  assert.deepEqual(splitArgs(["blocked", "12", "why", "--on", "agent-org#7"]), { words: ["blocked", "12", "why"], flags: { on: "agent-org#7" }, unknown: [] });
-  assert.deepEqual(splitArgs(["done", "--force"]).unknown, ["--force"]);
-  assert.deepEqual(splitArgs(["done", "--session"]).unknown, ["--session"], "a flag with no value is refused, not read as empty");
-  assert.deepEqual(splitArgs(["blocked", "12", "why", "--on"]).unknown, ["--on"], "`--on` with no value is refused too");
+  assert.deepEqual(splitArguments(["blocked", "460", "why", "--session=worker-9", "--to", "ceo"]), { words: ["blocked", "460", "why"], flags: { session: "worker-9", to: "ceo" }, unknown: [] });
+  assert.deepEqual(splitArguments(["blocked", "12", "why", "--on=7"]), { words: ["blocked", "12", "why"], flags: { on: "7" }, unknown: [] });
+  assert.deepEqual(splitArguments(["blocked", "12", "why", "--on", "agent-org#7"]), { words: ["blocked", "12", "why"], flags: { on: "agent-org#7" }, unknown: [] });
+  assert.deepEqual(splitArguments(["done", "--force"]).unknown, ["--force"]);
+  assert.deepEqual(splitArguments(["done", "--session"]).unknown, ["--session"], "a flag with no value is refused, not read as empty");
+  assert.deepEqual(splitArguments(["blocked", "12", "why", "--on"]).unknown, ["--on"], "`--on` with no value is refused too");
 });
 
 test("`--on` is `blocked` only, is read as a row, owes no answer so carries no `to`, and cannot come with `--to` (twin: without it, the same call is as before)", () => {
@@ -139,42 +139,42 @@ function assertDeclarationStoreRoundTrips(dir: string): void {
 }
 
 test("a declaration is FRESH while newer than the turn began: the last delivery to the session, else the claim (twin: the older one is stale)", () => {
-  const open = ctx({ ownPrs: [{ number: 9001, checksPending: true }] });
-  assert.equal(declarationReading(decl({}), open).kind, "excused");
-  const delivered = ctx({ ...open, turnStartedAt: T0 - 2 * MIN });
-  const stale = declarationReading(decl({ at: T0 - 5 * MIN }), delivered);
+  const open = claimContextOf({ ownPrs: [{ number: 9001, checksPending: true }] });
+  assert.equal(declarationReading(declarationOf({}), open).kind, "excused");
+  const delivered = claimContextOf({ ...open, turnStartedAt: T0 - 2 * MIN });
+  const stale = declarationReading(declarationOf({ at: T0 - 5 * MIN }), delivered);
   assert.equal(stale.kind, "stale", "a prompt arrived after the declaration: it belongs to a turn that ended before it");
-  assert.equal(declarationReading(decl({ at: T0 - MIN }), delivered).kind, "excused", "the control: declared after the prompt");
-  assert.equal(declarationReading(decl({ at: T0 - 90 * MIN }), open).kind, "stale", "and one older than the claim is another claim's");
+  assert.equal(declarationReading(declarationOf({ at: T0 - MIN }), delivered).kind, "excused", "the control: declared after the prompt");
+  assert.equal(declarationReading(declarationOf({ at: T0 - 90 * MIN }), open).kind, "stale", "and one older than the claim is another claim's");
   assert.equal(declarationReading(undefined, open).kind, "none");
 });
 
 test("each state is excused ONLY while the thing it names is true (twin: the same declaration once it is not)", () => {
   const pending = { number: 9001, checksPending: true, reviewDecision: "REVIEW_REQUIRED" };
-  assert.equal(declarationReading(decl({}), ctx({ ownPrs: [pending] })).kind, "excused", "waiting-ci: a check is running");
-  assert.equal(declarationReading(decl({}), ctx({ ownPrs: [{ ...pending, checksPending: false }] })).kind, "lapsed", "waiting-ci: the checks finished");
-  assert.equal(declarationReading(decl({}), ctx({ ownPrs: [], mergedPr: { number: 9001 } })).kind, "lapsed", "waiting-ci: the pull request merged");
-  assert.equal(declarationReading(decl({}), ctx({ ownPrs: [{ ...pending, number: 9002 }] })).kind, "lapsed", "waiting-ci: it is ANOTHER pull request that is open");
-  assert.equal(declarationReading(decl({ state: "waiting-review" }), ctx({ ownPrs: [{ ...pending, checksPending: false }] })).kind, "excused", "waiting-review: open, review asked");
-  assert.equal(declarationReading(decl({ state: "waiting-review" }), ctx({ ownPrs: [{ ...pending, reviewDecision: "CHANGES_REQUESTED" }] })).kind, "lapsed", "waiting-review: changes requested");
-  assert.equal(declarationReading(decl({ state: "waiting-review" }), ctx({ ownPrs: [], mergedPr: { number: 9001 } })).kind, "lapsed", "waiting-review: merged");
-  assert.equal(declarationReading(decl({ state: "done", pr: undefined }), ctx({ mergedPr: { number: 9001 } })).kind, "excused", "done: the pull request merged");
-  assert.equal(declarationReading(decl({ state: "done", pr: undefined }), ctx({ rowClosed: true })).kind, "excused", "done: the row is closed");
-  assert.equal(declarationReading(decl({ state: "done", pr: undefined }), ctx({})).kind, "lapsed", "done: the row is open and nothing merged");
-  const blocked = decl({ state: "blocked", pr: undefined, row: 460 });
-  assert.equal(declarationReading(blocked, ctx({ answersOwed: [DEFAULT_ANSWERER] })).kind, "excused", "blocked: the row carries the answer label");
-  assert.equal(declarationReading(blocked, ctx({ answersOwed: [] })).kind, "lapsed", "blocked: the label came off");
-  assert.equal(declarationReading({ ...blocked, row: 461 }, ctx({ answersOwed: [DEFAULT_ANSWERER] })).kind, "lapsed", "blocked: on a row the worker does not hold");
+  assert.equal(declarationReading(declarationOf({}), claimContextOf({ ownPrs: [pending] })).kind, "excused", "waiting-ci: a check is running");
+  assert.equal(declarationReading(declarationOf({}), claimContextOf({ ownPrs: [{ ...pending, checksPending: false }] })).kind, "lapsed", "waiting-ci: the checks finished");
+  assert.equal(declarationReading(declarationOf({}), claimContextOf({ ownPrs: [], mergedPr: { number: 9001 } })).kind, "lapsed", "waiting-ci: the pull request merged");
+  assert.equal(declarationReading(declarationOf({}), claimContextOf({ ownPrs: [{ ...pending, number: 9002 }] })).kind, "lapsed", "waiting-ci: it is ANOTHER pull request that is open");
+  assert.equal(declarationReading(declarationOf({ state: "waiting-review" }), claimContextOf({ ownPrs: [{ ...pending, checksPending: false }] })).kind, "excused", "waiting-review: open, review asked");
+  assert.equal(declarationReading(declarationOf({ state: "waiting-review" }), claimContextOf({ ownPrs: [{ ...pending, reviewDecision: "CHANGES_REQUESTED" }] })).kind, "lapsed", "waiting-review: changes requested");
+  assert.equal(declarationReading(declarationOf({ state: "waiting-review" }), claimContextOf({ ownPrs: [], mergedPr: { number: 9001 } })).kind, "lapsed", "waiting-review: merged");
+  assert.equal(declarationReading(declarationOf({ state: "done", pr: undefined }), claimContextOf({ mergedPr: { number: 9001 } })).kind, "excused", "done: the pull request merged");
+  assert.equal(declarationReading(declarationOf({ state: "done", pr: undefined }), claimContextOf({ rowClosed: true })).kind, "excused", "done: the row is closed");
+  assert.equal(declarationReading(declarationOf({ state: "done", pr: undefined }), claimContextOf({})).kind, "lapsed", "done: the row is open and nothing merged");
+  const blocked = declarationOf({ state: "blocked", pr: undefined, row: 460 });
+  assert.equal(declarationReading(blocked, claimContextOf({ answersOwed: [DEFAULT_ANSWERER] })).kind, "excused", "blocked: the row carries the answer label");
+  assert.equal(declarationReading(blocked, claimContextOf({ answersOwed: [] })).kind, "lapsed", "blocked: the label came off");
+  assert.equal(declarationReading({ ...blocked, row: 461 }, claimContextOf({ answersOwed: [DEFAULT_ANSWERER] })).kind, "lapsed", "blocked: on a row the worker does not hold");
 });
 
 test("`blocked` is excused by the label of the session it NAMES, and an answer label owed by anyone else does not excuse it (twin: the named one does)", () => {
-  const toCeo = decl({ state: "blocked", pr: undefined, row: 460, to: "ceo" });
-  assert.equal(declarationReading(toCeo, ctx({ answersOwed: ["ceo"] })).kind, "excused", "--to=ceo and the row carries ceo's label");
-  assert.equal(declarationReading(toCeo, ctx({ answersOwed: [DEFAULT_ANSWERER] })).kind, "lapsed", "--to=ceo, and only product-manager's label is on the row");
-  assert.equal(declarationReading(toCeo, ctx({ answersOwed: [DEFAULT_ANSWERER, "ceo"] })).kind, "excused", "both labels: the named one is there");
-  const unnamed = decl({ state: "blocked", pr: undefined, row: 460 });
-  assert.equal(declarationReading(unnamed, ctx({ answersOwed: ["ceo"] })).kind, "lapsed", "no --to means product-manager, so ceo's label is another wait");
-  const reading = declarationReading(toCeo, ctx({ answersOwed: [DEFAULT_ANSWERER] }));
+  const toCeo = declarationOf({ state: "blocked", pr: undefined, row: 460, to: "ceo" });
+  assert.equal(declarationReading(toCeo, claimContextOf({ answersOwed: ["ceo"] })).kind, "excused", "--to=ceo and the row carries ceo's label");
+  assert.equal(declarationReading(toCeo, claimContextOf({ answersOwed: [DEFAULT_ANSWERER] })).kind, "lapsed", "--to=ceo, and only product-manager's label is on the row");
+  assert.equal(declarationReading(toCeo, claimContextOf({ answersOwed: [DEFAULT_ANSWERER, "ceo"] })).kind, "excused", "both labels: the named one is there");
+  const unnamed = declarationOf({ state: "blocked", pr: undefined, row: 460 });
+  assert.equal(declarationReading(unnamed, claimContextOf({ answersOwed: ["ceo"] })).kind, "lapsed", "no --to means product-manager, so ceo's label is another wait");
+  const reading = declarationReading(toCeo, claimContextOf({ answersOwed: [DEFAULT_ANSWERER] }));
   assert.ok(reading.kind === "lapsed" && reading.why.includes("ceo") && reading.why.includes(DEFAULT_ANSWERER), "the order names who it was declared on and what the row carries");
 });
 
