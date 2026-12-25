@@ -7,7 +7,7 @@ import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { createReply } from "./reply.ts";
 import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
-import type { CountedReader, HarnessSettings } from "./reply-fixture.types.ts";
+import type { CountedReader, HarnessOptions } from "./reply-fixture.types.ts";
 import type { SendOutcome } from "./reply.types.ts";
 
 export const NOW = Date.parse("2026-10-02T14:05:30Z");
@@ -29,16 +29,16 @@ const ledgerNumbers = (function* countFrom() {
  * @param text the reply to send
  */
 export async function replyOver(overrides: Partial<import("../placeholders.ts").Readers>, text: string) {
-  const { reply, provider } = harness(overrides);
+  const { reply, provider } = harness({ overrides });
   return { provider, result: (await reply.send(text)) };
 }
 
 /**
- * @param overrides the readers that replace the fixture's own
- * @param options the settings of the reply
+ * @param options the settings of the harness
+ * @param options.overrides the readers that replace the fixture's own
  * @param options.maxText the most characters the reply may hold
  */
-export function harness(overrides: Partial<import("../placeholders.ts").Readers> = {}, { maxText }: HarnessSettings = {}) {
+export function harness({ overrides = {}, maxText }: HarnessOptions = {}) {
   const provider = createFakeProvider();
   const ledger = freshLedger();
   const { readers, calls } = fixtureReaders(overrides);

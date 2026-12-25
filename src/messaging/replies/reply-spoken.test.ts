@@ -56,7 +56,8 @@ describe("HEY-68: a spoken reply", () => {
   test("may say a count, a number in words and a state word in its own words, which a written reply may not, but a row number still comes from a placeholder", async () => {
     const words = "Fifteen of the 26 tickets are still in triage, and two look approved.";
     const spoken = said({ spoken: true });
-    assert.equal((await spoken.reply.send(words)).outcome, "sent");
+    const spokenOutcome = await spoken.reply.send(words);
+    assert.equal(spokenOutcome.outcome, "sent");
     assert.equal(spoken.provider.sent[0].text, words);
     const written = await said({}).reply.send(words);
     assert.ok(written.outcome === "refused");

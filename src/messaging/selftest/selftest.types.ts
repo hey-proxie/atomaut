@@ -90,3 +90,6 @@ export type TypedLine = { label: string; text: string; };
 
 /** A seat, known by its label. */
 export type SeatLabel = { label: string; };
+
+/** The outcome of loading the project declaration at import: the module, or the reason it could not load. */
+export type WakeLoad = { module?: unknown; reason?: string; };

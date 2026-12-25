@@ -1,4 +1,5 @@
 import type { MessagingOn } from "../config.ts";
+import type { run } from "./reply-cli-fixture.ts";
 import type { PrepareOptions, Prepared, SendOutcome } from "./reply.types.ts";
 
 /** The dependencies a provider is built with: the fetch function it uses, when a test replaces it. */
@@ -54,3 +55,9 @@ export type CheckedOutcome = Extract<Prepared, { outcome: "checked"; }>;
 
 /** The arguments of the command line once parsed. */
 export type CommandLine = { text: string | undefined; replyTo: string | undefined; dryRun: boolean; };
+
+/** What one run of the command returned: its exit code, its output, the fake provider, the ledger and its path. */
+export type CliRun = Awaited<ReturnType<typeof run>>;
+
+/** Which of the host files a test writes into the project: the fleet-watch files, and the tick completion record. */
+export type HostFileOptions = { files?: boolean; gate?: boolean; };

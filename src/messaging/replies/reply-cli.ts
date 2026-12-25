@@ -231,7 +231,9 @@ function replyLimits({ spoken, maxText }: ReplyLimits): ReplyLimits {
  * @param dependencies the command's dependencies
  */
 async function dryRunLimits(config: MessagingOn, dependencies: CommandDependencies): Promise<ReplyLimits> {
-  return dependencies.isSpoken(config.provider) ? replyLimits((await configuredProvider(config, dependencies)).capabilities) : {};
+  if (!dependencies.isSpoken(config.provider)) return {};
+  const { capabilities } = await configuredProvider(config, dependencies);
+  return replyLimits(capabilities);
 }
 
 /**
@@ -301,7 +303,7 @@ function report(result: SendOutcome, { out, err }: OutputStreams): number {
  * @param refusal.corrected the corrected text, when the readers' values make it pass
  */
 function refusalLines({ problems, sendable, corrected }: RefusedOutcome): string[] {
-  const lines = problems.map(({ placeholder, reason }) => `chairman:reply: REFUSED ${placeholder ?? "(free text)"}: ${reason}`);
+  const lines = problems.map(({ placeholder, reason }) => `chairman:reply: REFUSED ${placeholder === null ? "(free text)" : placeholder}: ${reason}`);
   if (corrected !== undefined) lines.push(`chairman:reply: corrected, send this instead (every fact in it is re-read when it goes): ${corrected}`);
   if (sendable !== undefined) lines.push(`chairman:reply: sendable instead: ${sendable}`);
   return lines;

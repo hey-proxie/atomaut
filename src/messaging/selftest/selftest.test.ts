@@ -2,10 +2,8 @@
 // no-token: clearBeforeOrder -- nothing here sends to any chat or prompts a seat: the queue is a fake port over a temp file, the seats are a list, and the tick step's spawn is injected
 // @ts-check
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -15,44 +13,19 @@ import { readLedgerLines } from "../ledger/ledger.ts";
 import { measure } from "./measure.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { RETRY_AFTER_MS, TAKEN_WITHIN_MS, createRecorder, judge, judgeWaiting, main, readState, selftestDue, selftestPaths, sendSelftest, tickSelftest, isMessagingChange, worthAChild } from "./selftest.ts";
-import type { FakePortOptions, SeatLabel, TypedLine } from "./selftest.types.ts";
+import type { FakePortOptions, SeatLabel, TypedLine, WakeLoad } from "./selftest.types.ts";
 import { hostFileWithoutStateDir } from "../../lib/undeclared-host-fixture.ts";
+import { attributed, DEEP, entries, EXIT, fillQueue, freshHome, handoffId, IDLE, NOT_QUEUED_PREFIX, scratch, START, take, WORKING } from "./selftest.test.support.ts";
 
-const START = Date.parse("2026-10-05T10:00:00Z");
-const DEEP = 10;
-const EXIT = { OK: 0, REFUSED: 1, QUEUED: 2 };
-const NOT_QUEUED_PREFIX = "NOT PROMPTED, AND NOT QUEUED: ";
-const WORKING = [{ label: "liaison", status: "working" }, { label: "ceo", status: "working" }];
-const IDLE = WORKING.map((agent) => ({ ...agent, status: "idle" }));
-
-const scratch = mkdtempSync(join(tmpdir(), "messaging-selftest-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-const directoryNumbers = (function* countFrom() {
-  let count = 1;
-  while (true) yield count++;
-})();
-
-/** @param path @returns {Record<string, any>[]} */
-const entries = (path: string): Record<string, any>[] => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);
-const handoffId = (session: string, prompt: string) =>`handoff/${session}/${createHash("sha256").update(prompt).digest("hex").slice(0, 8)}`;
-const attributed = (text: string, sender: string | null) =>`Sent to you by \`${sender}\`:\n\n${text}`;
-
-/**
- * The queue as the tick leaves it once a seat has taken an entry: the entry is gone.
- * @param path the queue file the entry is taken from
- * @param id the handoff id of the entry the seat took
- */
-function take(path: string, id: string) {
-  writeFileSync(path, entries(path).filter((entry) => entry.id !== id).map((entry) => `${JSON.stringify(entry)}\n`).join(""));
-}
 
 /** A fresh harness built with `options`, the self-test sent through it, and the verdict once the seat has had its wait. */
-async function judgeHarness(options?: Parameters<typeof harness>[0]) {
+export async function judgeHarness(options?: Parameters<typeof harness>[0]) {
   const rig = harness(options);
   return judgeWaiting(await sendSelftest(rig.deps), { now: rig.now, sleep: rig.sleep });
 }
 
-function harness({ roster = WORKING, port = fakePort(), recorder = createRecorder(), prefill = {} }: { roster?: { label: string; status: string; }[] | null; port?: ReturnType<typeof fakePort>; recorder?: ReturnType<typeof createRecorder>; prefill?: Record<string, number>; } = {}) {
+export function harness({ roster = WORKING, port = fakePort(), recorder = createRecorder(), prefill = {} }: { roster?: { label: string; status: string; }[] | null; port?: ReturnType<typeof fakePort>; recorder?: ReturnType<typeof createRecorder>; prefill?: Record<string, number>; } = {}) {
   const home = freshHome("home");
   const queuePath = join(home, "queue");
   mkdirSync(home, { recursive: true });
@@ -72,7 +45,7 @@ function harness({ roster = WORKING, port = fakePort(), recorder = createRecorde
  * @param [options]
  * @param options.lies `lies` makes it print QUEUED and write nothing, which is the "queue says it held the message and holds nothing" case.
  */
-function fakePort({ lies = false }: FakePortOptions = {}) {
+export function fakePort({ lies = false }: FakePortOptions = {}) {
   const typed: TypedLine[] = [];
   const port = (({
     EXIT, NOT_QUEUED_PREFIX, run: () => "", STANCE: { DECISION: "decision", FYI: "fyi", UNDECLARED: "undeclared", ORDER: "order" }, attributed, handoffId,
@@ -92,22 +65,15 @@ function fakePort({ lies = false }: FakePortOptions = {}) {
         process.stderr.write(`${NOT_QUEUED_PREFIX}"${label}" already has ${waiting} order(s) waiting.\n`);
         return EXIT.REFUSED;
       }
-      if (!lies) appendFileSync(path, `${JSON.stringify({ id: handoffId(label, attributed(text, sender)), session: label, prompt: attributed(text, sender), queuedAt: START })}\n`);
+      if (!lies) {
+        const prompt = attributed(text, sender);
+        appendFileSync(path, `${JSON.stringify({ id: handoffId(label, prompt), session: label, prompt, queuedAt: START })}\n`);
+      }
       process.stderr.write("QUEUED\n");
       return EXIT.QUEUED;
     },
   }));
   return { port, typed, useQueue: (path: string) => { port.defaultQueuePath = () => path; } };
-}
-
-/**
- * An inbox already holding `count` orders for `session`.
- * @param path the queue file the orders are appended to
- * @param count how many orders the inbox already holds
- * @param session the session whose inbox is filled
- */
-function fillQueue(path: string, count: number, session: string) {
-  for (let index = 0; index < count; index += 1) appendFileSync(path, `${JSON.stringify({ id: handoffId(session, `earlier ${index}`), session, prompt: `earlier ${index}`, queuedAt: START })}\n`);
 }
 
 describe("done-when 1: a green path is read, from the ledger file", () => {
@@ -400,7 +366,7 @@ describe("the command", () => {
 });
 
 /** Reads the project's declaration at import, so it loads only where `ATOMAUT_HOST` finds one. */
-let wake: { module?: unknown; reason?: string; };
+let wake: WakeLoad;
 try {
   wake = { module: await import("../../wake.ts") };
 } catch (error) {
@@ -516,5 +482,3 @@ describe("the entry run as a process, which is how the tick starts it", () => {
   });
 });
 
-/** @param stem the name's start @returns a home directory path in the scratch directory that no other test has used: `<stem>-<n>` */
-function freshHome(stem: string): string { return join(scratch, `${stem}-${directoryNumbers.next().value}`); }

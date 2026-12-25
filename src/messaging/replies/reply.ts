@@ -183,7 +183,7 @@ function unsendableReason(sent: string, { maxText, spoken }: UnsendableCheck): s
  * @param readers the readers the rows are read with
  */
 async function readReferencedRows(masked: string, readers: Readers): Promise<Map<string, RowReading>> {
-  const numbers = [...new Set([...masked.matchAll(ROW_REFERENCE)].map((found) => found[1]))].slice(0, MAX_ROWS_READ);
+  const numbers = [...new Set(masked.matchAll(ROW_REFERENCE).map((found) => found[1]))].slice(0, MAX_ROWS_READ);
   const readings = await Promise.all(numbers.map((number) => readRow(number, readers)));
   return new Map(numbers.map((number, at) => [number, readings[at]]));
 }
@@ -227,7 +227,7 @@ function freeTextProblems(masked: string, { rows, rules }: FreeTextChecks): Prob
  */
 function correctionOf({ facts, opinion }: OpinionSplit, stated: ReturnType<typeof parsePlaceholders>, { rows, rules }: FreeTextChecks): string | undefined {
   const corrected = correctedFacts(stated.segments, rows);
-  if (rows.size === 0 || corrected === facts) return undefined;
+  if (corrected === facts || rows.size === 0) return undefined;
   const again = parsePlaceholders(corrected);
   const isStands = again.problems.length === 0 && freeTextProblems(again.masked, { rows, rules }).length === 0;
   return isStands ? `${corrected}${opinion}` : undefined;
