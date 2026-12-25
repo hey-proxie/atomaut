@@ -200,11 +200,12 @@ export function markRunning(queue: Queue, key: string, { workspace, pane }: { wo
  * @param key the ticket of the run
  * @param options the status herdr reports for the agent, the first line of the dialog the pane shows when there is one, and the time of the observation
  * @param options.status the status herdr reports for the agent
+ * @param options.held whether the run waits for a person whatever its status, as on a resume menu the board could not answer (HEY-398)
  * @param options.prompt the first line of the dialog the pane shows, when there is one
  * @param options.now the time of the observation
  */
-export function observe(queue: Queue, key: string, { status, prompt, now }: { status: string; prompt?: string; now?: number }): Queue {
-  const waiting = !["working", "idle", "done", "unknown"].includes(status);
+export function observe(queue: Queue, key: string, { status, held = false, prompt, now }: { status: string; held?: boolean; prompt?: string; now?: number }): Queue {
+  const waiting = held || !["working", "idle", "done", "unknown"].includes(status);
   const before = find(queue, key);
   const was = before?.waiting === true;
   const observed = replace(queue, key, ({ prompt: _earlier, ...entry }) =>

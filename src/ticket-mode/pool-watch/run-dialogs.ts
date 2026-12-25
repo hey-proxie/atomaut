@@ -4,18 +4,19 @@
 import { justLooked, runPlace } from "../pool/pool-state.ts";
 import { type RunPlace } from "../pool/pool-paths.ts";
 import { answerStartDialog } from "../pool-start/pool-start.ts";
+import { answerResumeMenu, noResumeMenu, watchesResumeMenu } from "../pool-resume/resume-menu.ts";
 import { declineSafetyPrompt, readPane, type PaneRead } from "../pool-resume/pool-decline.ts";
 import { dialogGone, heldForPass, restartOnDialog } from "../pool-resume/pool-dialog-restart.ts";
 import { type PanePrompt } from "../pane-screen/safety-prompt.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { type RunWatch, stillRunning } from "./run-state.ts";
 
-/** What a running run's pane read: the read itself or null, and the dialog in it or null. */
-export type RunDialogs = { read: PaneRead | null; prompt: PanePrompt | null };
+/** What a running run's pane read: the read itself or null, and the dialog in it or null. `lane` is set on a resume menu the board could not answer, which waits for a person. */
+export type RunDialogs = { read: PaneRead | null; prompt: PanePrompt | null; lane?: true };
 
 /**
  * A running run's dialogs, answered without holding the loop: a start dialog for a sitting agent, then a Claude Code safety prompt is answered No and the agent
- * told why, any other is left for a person, with its first line (A11-174). Null when the run is answered, ended or left.
+ * told why, Claude Code's resume menu is answered with its summary (HEY-398), any other is left for a person, with its first line (A11-174). Null when the run is answered, ended or left.
  * @param ctx the pool
  * @param run the run as the queue holds it
  * @param seen the pane's status as it was read
@@ -24,12 +25,28 @@ export type RunDialogs = { read: PaneRead | null; prompt: PanePrompt | null };
 export async function answerRunDialogs(ctx: PoolContext, run: RunWatch, seen: string): Promise<RunDialogs | null> {
   const sitting = !["working", "idle", "done"].includes(seen);
   if (sitting && await answerStartDialog(ctx, runPlace(ctx, run.entry))) { dialogGone(ctx, run.entry); return null; }
-  const read = sitting ? await readPane(ctx, runPlace(ctx, run.entry)) : null;
-  const prompt = read?.read === "shown" ? read.prompt : null;
+  const { read, shown } = await dialogPane(ctx, run, { seen, sitting });
+  if (shown?.kind === "resume-menu" && run.entry.talk !== true) return onMenu(ctx, run, { read, prompt: shown });
+  if (read?.read === "shown") noResumeMenu(ctx, run.name);
+  const prompt = sitting ? shown : null;
   if (prompt !== null && await declineOnce(ctx, run, prompt)) { dialogGone(ctx, run.entry); return null; }
   const onDialog = run.quick ? heldForPass : restartOnDialog;
   if (!stillRunning(ctx, run.entry.ticket.key) || onDialog(ctx, run.entry, prompt)) return null;
   return { read, prompt };
+}
+
+/** The pane of `run` in the pool `ctx` as `how` it was seen, read when it may sit on a dialog or is watched for the resume menu: the read, and the dialog in it. */
+async function dialogPane(ctx: PoolContext, run: RunWatch, how: Readonly<{ seen: string; sitting: boolean }>): Promise<{ read: PaneRead | null; shown: PanePrompt | null }> {
+  const watched = how.seen !== "working" && watchesResumeMenu(ctx, run.name);
+  const read = how.sitting || watched ? await readPane(ctx, runPlace(ctx, run.entry)) : null;
+  return { read, shown: read?.read === "shown" ? read.prompt : null };
+}
+
+/** A `run` of the pool `ctx` whose pane shows the resume menu, as `dialogs` read it: answered, so the watch ends here for this pass, or left for a person with what was read. */
+async function onMenu(ctx: PoolContext, run: RunWatch, dialogs: RunDialogs): Promise<RunDialogs | null> {
+  dialogGone(ctx, run.entry);
+  const answer = await answerResumeMenu(ctx, run.entry);
+  return answer === "lane" && stillRunning(ctx, run.entry.ticket.key) ? { ...dialogs, lane: true } : null;
 }
 
 /**

@@ -42,6 +42,17 @@ test("latest says when each live run last did something: an idle one when it wen
   assert.equal(latest["K-3"], undefined);
 });
 
+test("HEY-398: latest says a waiting run last did something when it went idle, and a run at a dialog when it stopped there", () => {
+  const { latest } = readSince(20, {
+    entries: [
+      { ticket: { key: "K-1" }, phase: "running", working: { reason: "shell", at: NOW - 40 * MINUTE, idleSince: NOW - 25 * MINUTE, waiting: true } },
+      { ticket: { key: "K-2" }, phase: "running", waiting: true },
+    ],
+    runLog: { "K-2": [{ kind: "needs-you", reason: "a menu", at: NOW - 15 * MINUTE }] },
+  } as unknown as Queue);
+  assert.deepEqual([latest["K-1"]!.at, latest["K-2"]!.at], [NOW - 25 * MINUTE, NOW - 15 * MINUTE]);
+});
+
 test("only the newest changes are answered", () => {
   const log = Array.from({ length: CHANGES_MAX + 5 }, (_, n) => ({ kind: "started", at: NOW - CHANGES_MAX - 5 + n }));
   const { changes } = readSince(1, { entries: [], runLog: { "K-1": log } } as unknown as Queue);

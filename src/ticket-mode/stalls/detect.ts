@@ -10,6 +10,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import { awaitsNextPass } from "../board-view/plan-steps.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
+import { deadlineOf } from "../board-view/wait-deadline.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes.ts";
 import { heldRepoOf } from "../repo-holds/holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
@@ -176,8 +177,15 @@ const newest = (events: readonly LastEvent[]): LastEvent | null => events.reduce
  * @param reads the queue, the pull requests' last events, the time now and the timeouts
  */
 function isOwned(entry: Entry, reads: StallReads): boolean {
-  if (entry.working?.until !== undefined && entry.working.until > reads.now) return true;
+  if (isOnWait(entry, reads.now)) return true;
   return entry.phase === "queued" && (entry.fitWait !== undefined || isHeldOnPurpose(reads.queue) || isHeldByWait(entry, reads.queue) || heldRepoOf(entry, reads.queue) !== undefined);
+}
+
+/** Whether the run's wait is still ahead at `now`: the `until` its `working` note gave, or for a waiting note without one, the board's own deadline for it. PURE. */
+function isOnWait({ working }: Entry, now: number): boolean {
+  if (working === undefined) return false;
+  if (working.until !== undefined) return working.until > now;
+  return working.waiting === true && deadlineOf(working) > now;
 }
 
 /**
@@ -227,9 +235,21 @@ function stampsOf(entry: Entry, logged: RunEvent | undefined, now: number): Last
     entry.startedAt === undefined ? null : { at: entry.startedAt, what: "start" },
     entry.working === undefined ? null : { at: entry.working.at, what: "working note" },
     entry.resume === undefined ? null : { at: entry.resume.at, what: "resume prompt" },
-    entry.phase === "running" ? { at: entry.idleSince ?? now, what: "pane active" } : null,
+    paneStamp(entry, now),
   ];
   return stamps.filter((stamp): stamp is LastEvent => stamp !== null);
+}
+
+/**
+ * When a running run's pane last did something, or null when it cannot say: none for a run not running, and none for one at a dialog, whose `needs-you` event has the time. Else when it went idle, as the idle
+ * watch or, for a waiting run whose idle clock that watch cleared, its note has it, else now. PURE.
+ * @param entry the run
+ * @param now the time now
+ */
+function paneStamp(entry: Entry, now: number): LastEvent | null {
+  if (entry.phase !== "running" || entry.waiting === true) return null;
+  const waitingSince = entry.working?.waiting === true ? entry.working.idleSince : undefined;
+  return { at: entry.idleSince ?? waitingSince ?? now, what: "pane active" };
 }
 
 /**

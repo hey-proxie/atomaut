@@ -55,6 +55,13 @@ export const resumedSince = (resume: ResumeNote | undefined, owed: OwedRun): res
 export const refusedSince = (resume: ResumeNote | undefined, owed: OwedRun): boolean => resumedSince(resume, owed) && resume.refused !== undefined;
 
 /**
+ * Whether a refused prompt is one the restart's own pass tries again: every one a boot owes, and after a herdr restart the wake of a background wait, which the idle watch leaves alone inside its `until`.
+ * @param resume The run's newest resume note, when it has one.
+ * @param owed What the run is owed.
+ */
+export const triedAgain = (resume: ResumeNote | undefined, owed: OwedRun): boolean => refusedSince(resume, owed) && (owed.restart === "boot" || resume?.restart !== undefined);
+
+/**
  * The owed runs after `restart`: a boot owes every restartable run and replaces the list, a herdr start adds them, and one already owed for a boot stays owed for it. An instance's own start kills no pane, so it owes nothing new.
  * @param before The owed runs as the record held them.
  * @param read The restart this pass read, the queue's entries and the pass's clock.
