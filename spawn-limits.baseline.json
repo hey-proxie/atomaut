@@ -72,7 +72,7 @@
     "src/packaging/wake-drain/drain-claim.test.ts": 89,
     "src/packaging/wake-escalation-answered.test.ts": 62,
     "src/packaging/wake-one-row.test.ts": 62,
-    "src/packaging/wake-spare-teardown.test.ts": 231,
+    "src/packaging/wake-spare-teardown.test.ts": 189,
     "src/packaging/work-tick-completion-record.test.ts": 72,
     "src/plugins/cli-install-commands.test.ts": 59,
     "src/reviewer/reviewer-auth-detector.test.ts": 174,
