@@ -9,6 +9,7 @@ import { versionNameOf } from "../../lib/version-folder-name.ts";
 import { knownHostFile } from "../../ticket-mode/settings/unknown-settings.ts";
 import { hostFileRefusal } from "../host/host-file-paths.ts";
 import { nameStamp, replaceKeepingCopy } from "../write-atomic.ts";
+import { moveToolToLink } from "./host-tool-migration.ts";
 import { migrateHost, planHostFix } from "./migrate-host.ts";
 
 /** A key a migration takes out of the file, and the key that replaces it. */
@@ -25,7 +26,7 @@ export type HostMigration = Readonly<{
   readableFrom: string;
   /** Each old key this release's readers no longer read. */
   removes: readonly Rename[];
-  change: (text: string) => Promise<FormatChange>;
+  change: (text: string, toolLink: string | null) => Promise<FormatChange>;
 }>;
 
 /** Migration 2: the old keys of a host file's `text` that `tickets.providers` replaced (A11-144) move into their blocks. They are still read, so it removes none. With nothing to move, `planHostFix` is not asked, since it also refuses a shape for its own reasons. Whether anything moves is judged on the settings this version knows, so an unknown one holds back no file that has nothing to move. */
@@ -38,15 +39,17 @@ async function moveIntoProviderBlocks(text: string): Promise<FormatChange> {
 
 export const HOST_MIGRATIONS: readonly HostMigration[] = [
   { to: 2, says: "old keys are in their tickets.providers blocks", readableFrom: "v0.263.0", removes: [], change: moveIntoProviderBlocks },
+  { to: 3, says: "a `tool` outside the installed version is its link", readableFrom: "v0.263.0", removes: [], change: moveToolToLink },
 ];
 
 /** The number this release writes. */
 export const FORMAT_VERSION = HOST_MIGRATIONS[HOST_MIGRATIONS.length - 1].to;
 
-/** What a run of the migrations is given: the file, the version folders the runs hold (null when the queue cannot be read), the clock and where warnings go. */
+/** What a run of the migrations is given: the file, the version folders the runs hold (null when the queue cannot be read), the installed tool's `current` link (null when there is none), the clock and where warnings go. */
 export type HostFormatMove = Readonly<{
   hostPath: string;
   heldRoots: () => readonly string[] | null;
+  toolLink: () => string | null;
   now: () => Date;
   warn: (line: string) => void;
   migrations?: readonly HostMigration[];
@@ -106,7 +109,7 @@ async function applied(pending: Pending, move: HostFormatMove): Promise<Applied>
   const held = attempt(move.heldRoots);
   const roots = held.ok ? held.value : null;
   const done: Applied = { text: pending.text, ran: [] };
-  return afterEntries(pending.entries, { done, roots, warn: move.warn });
+  return afterEntries(pending.entries, { done, roots, link: move.toolLink(), warn: move.warn });
 }
 
 /** What is done once each of `entries` ran in order after what `run` had done, stopping at the first that cannot. */
@@ -117,11 +120,11 @@ async function afterEntries(entries: readonly HostMigration[], run: EntryRun): P
   return done === null ? run.done : afterEntries(later, { ...run, done });
 }
 
-type EntryRun = Readonly<{ done: Applied; roots: readonly string[] | null; warn: HostFormatMove["warn"] }>;
+type EntryRun = Readonly<{ done: Applied; roots: readonly string[] | null; link: string | null; warn: HostFormatMove["warn"] }>;
 
-/** What is done once `migration` ran after what was `done`, or null when its change has to wait for the held `roots` or is refused, which `warn` is told. An entry that changes nothing in the file waits for no run. */
-async function afterEntry(migration: HostMigration, { done, roots, warn }: EntryRun): Promise<Applied | null> {
-  const planned = await migration.change(done.text);
+/** What is done once `migration` ran after what was `done`, with the installed tool at `link`, or null when its change has to wait for the held `roots` or is refused, which `warn` is told. An entry that changes nothing in the file waits for no run. */
+async function afterEntry(migration: HostMigration, { done, roots, link, warn }: EntryRun): Promise<Applied | null> {
+  const planned = await migration.change(done.text, link);
   const wait = planned.kind === "changed" ? waitFor(migration, roots) : null;
   const change: FormatChange = wait === null ? planned : { kind: "refused", reason: wait };
   if (change.kind === "refused") {

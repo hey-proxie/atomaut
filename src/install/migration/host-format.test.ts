@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { FORMAT_VERSION, formatOf, migrateHostFormat, type HostFormatMove, type HostMigration } from "./host-format.ts";
+import { installedHome } from "../tool-copy/host-tool.test.support.ts";
+import { FORMAT_VERSION, formatOf, HOST_MIGRATIONS, migrateHostFormat, type HostFormatMove, type HostMigration } from "./host-format.ts";
 import { planHostFix } from "./migrate-host.ts";
 import { WORK_HOST } from "./host-shapes.test.support.ts";
 
@@ -26,7 +27,7 @@ function hostOf(content: unknown, move: Partial<HostFormatMove> = {}) {
   const text = typeof content === "string" ? content : `${JSON.stringify(content, null, 2)}\n`;
   writeFileSync(path, text);
   const warned: string[] = [];
-  const run = () => migrateHostFormat({ hostPath: path, heldRoots: () => [], now: () => NOW, warn: (line) => warned.push(line), ...move });
+  const run = () => migrateHostFormat({ hostPath: path, heldRoots: () => [], toolLink: () => null, now: () => NOW, warn: (line) => warned.push(line), ...move });
   const read = () => readFileSync(path, "utf8");
   return { folder, path, text, warned, run, read, files: () => readdirSync(folder).sort() };
 }
@@ -44,7 +45,7 @@ test("a file with no number and old keys gets both changes and a kept copy, and 
   const [, copy] = host.files();
   assert.equal(copy, "host.json.bak-format-1-2026-12-25T10-00-00-000Z");
   assert.equal(readFileSync(join(host.folder, copy), "utf8"), host.text);
-  assert.match(line ?? "", /moved .*host\.json to format 2.*bak-format-1/);
+  assert.match(line ?? "", /moved .*host\.json to format 3.*bak-format-1/);
   assert.deepEqual(await host.run(), []);
   assert.equal(host.files().length, 2);
 });
@@ -99,7 +100,7 @@ test("writes nothing for a link, and says nothing for a file that is not there",
   const link = join(real.folder, "link.json");
   symlinkSync(real.path, link);
   const warned: string[] = [];
-  const move = { heldRoots: () => [], now: () => NOW, warn: (line: string) => warned.push(line) };
+  const move = { heldRoots: () => [], toolLink: () => null, now: () => NOW, warn: (line: string) => warned.push(line) };
   assert.deepEqual(await migrateHostFormat({ ...move, hostPath: link }), []);
   assert.match(warned[0] ?? "", /symbolic link/);
   assert.equal(real.read(), real.text);
@@ -146,4 +147,13 @@ test("a file with nothing to move gets the number even in a shape `doctor --fix`
   const host = hostOf({ projects: [{ id: "app", checkout: "/p/app" }], clones: { app: "/r/app" } });
   assert.equal((await host.run()).length, 1);
   assert.equal(JSON.parse(host.read()).formatVersion, FORMAT_VERSION);
+});
+
+test("migration 3 moves an old checkout's `tool` to the installed link (HEY-400)", async () => {
+  const { checkout, link } = installedHome();
+  const host = hostOf({ formatVersion: 2, tool: checkout }, { toolLink: () => link });
+  const [line] = await host.run();
+  assert.deepEqual(JSON.parse(host.read()), { formatVersion: 3, tool: link });
+  assert.match(line ?? "", /to format 3: a `tool` outside the installed version is its link/);
+  assert.deepEqual(HOST_MIGRATIONS.map(({ to }) => to), [2, 3]);
 });

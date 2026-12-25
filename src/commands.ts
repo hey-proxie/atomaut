@@ -97,6 +97,7 @@ export const COMMANDS = {
   "ticket:ui-served": "ticket-mode/ui-served-command.ts",
   "ticket:watchdog": "ticket-mode/watchdog.ts",
   "ticket:worktree": "ticket-mode/worktree-command.ts",
+  "tool:check": "install/host-tool-cli.ts",
   "trace": "trace/trace.ts",
   "tracker:comment": "tracker-comment.ts",
   "update": "install/update.ts",

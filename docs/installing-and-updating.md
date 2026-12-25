@@ -54,6 +54,16 @@ Name the checkout in the host file, as an absolute path:
 
 Doctor then passes an `atomaut` that runs that checkout while it is at least as new as the installed tool, and fails it as soon as it is older.
 
+### The `host file tool` row
+
+The `gh` wrapper mints App tokens with the copy host.json's `tool` names, while every unit and the launcher run `~/.atomaut/tool/current`. Moving the link does not change `tool`, so on a host with an installed version the row fails when `tool` is anything else, a version folder included, and names both versions.
+
+```
+atomaut tool:check --fix
+```
+
+It sets `tool` to the link, keeping the old host file beside it, and rewrites the installed `gh` wrapper, keeping a copy of the old one. It changes nothing else: it installs no unit and enables no timer, and it creates no wrapper where there is none. Without `--fix` it prints the row and exits 1 when it fails. An update also moves `tool` to the link, as migration 3 of the host file ([ADR 0032](adr/0032-the-host-file-only-gains-settings.md)). `doctor --fix` and the update run the command for a row that still fails.
+
 ## The check at the end of every install
 
 `install.sh` and `onboard` end by running the same check: `atomaut command:check --fix --ask`, from the release just installed. If the shell's `atomaut` is an alias, a function or a file on `PATH` that is not the installed tool, they say so, show the file and line, and offer to fix it:

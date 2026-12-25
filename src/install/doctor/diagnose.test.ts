@@ -91,3 +91,10 @@ test("HEY-74: doctor's report carries a warning, right after the host file row, 
   assert.deepEqual([checks[at].ok, checks[at].warning, checks[at].detail], [true, true, "settings changed and not committed: review with git diff"]);
   assert.deepEqual([...new Set(asked)], ["/settings/p"]);
 });
+
+test("doctor's report has the `host file tool` row for a host that names a `tool`, after the host file's (HEY-400)", async () => {
+  const fake = deps();
+  const readFile = (path: string) => (path.endsWith("/host.json") ? JSON.stringify({ ...JSON.parse(fake.readFile(path)), tool: "/home/me/repos/agent-org" }) : fake.readFile(path));
+  const names = (await diagnose({ ...fake, readFile })).map(({ name }) => name);
+  assert.equal(names[names.indexOf("host file") + 1], "host file tool");
+});

@@ -1,0 +1,46 @@
+// @ts-check
+/**
+ * THE `host file tool` ROW (HEY-400): a `tool` that is not the installed version fails, with both versions and the command that mends it.
+ */
+import { realpathSync } from "node:fs";
+import type { DoctorDeps } from "../doctor-deps.ts";
+import { toolRepair } from "../atomaut-repairs.ts";
+import { installedToolLink, toolDir } from "../../tool-copy/tool-versions.ts";
+import { type HostTool, judgeHostTool } from "../../tool-copy/host-tool.ts";
+import { type Check, failed, ok, withRepair } from "./check-row.ts";
+import { hostText, textOrNull } from "./host-file-rows.ts";
+
+const NAME = "host file tool";
+const FIX = "run `atomaut tool:check --fix`, which sets `tool` to the link and rewrites the gh wrapper, and nothing else";
+
+/**
+ * The row for this machine, with its repair; no row when the host file cannot be read or parsed, which the `host file` row says.
+ * @param deps the doctor's readings
+ */
+export function hostToolChecks(deps: DoctorDeps): Check[] {
+  const host = parsedOrNull(hostText(deps));
+  const reads = { readFile: (path: string) => textOrNull(deps, path) ?? "", realpath: deps.realpath ?? realpathSync };
+  const check = hostToolCheck(judgeHostTool(host, installedToolLink(toolDir(deps.env, deps.home)), reads));
+  return check === null ? [] : [withRepair(check, toolRepair(deps, ["tool:check", "--fix"]))];
+}
+
+/**
+ * The row for a judged `tool`, or none for a host file that names no `tool`.
+ * @param judged where `tool` stands against the installed link
+ */
+export function hostToolCheck(judged: HostTool): Check | null {
+  if (judged.kind === "unnamed") return null;
+  if (judged.kind === "no-link") return ok(NAME, `this host has no installed version, so \`tool\` (${judged.tool}) has none to differ from`);
+  if (judged.kind === "link") return ok(NAME, `\`tool\` is the installed version's link, ${judged.link}`);
+  const which = (version: string | null): string => version ?? "a version that cannot be read";
+  const own = judged.toolVersion === null ? "whose version cannot be read" : `which is ${judged.toolVersion}`;
+  return failed(NAME, `host.json's \`tool\` is ${judged.tool}, ${own}, and the installed version is ${which(judged.linkVersion)} at ${judged.link}: the gh wrapper mints App tokens with the copy \`tool\` names`, FIX);
+}
+
+function parsedOrNull(text: string | null): unknown {
+  try {
+    return text === null ? null : JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
