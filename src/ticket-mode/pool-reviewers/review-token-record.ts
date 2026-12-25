@@ -12,6 +12,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { levelLine } from "../../lib/level-line.ts";
+import type { UnreadLogOptions } from "./review-token-record.types.ts";
 
 /** The reviews whose sessions are being read, by pool: a look that comes meanwhile does not read them again. */
 const recordingReviews = new WeakMap<PoolContext, Set<string>>();
@@ -76,7 +77,7 @@ export async function recordReview(context: PoolContext, seen: SeenReview): Prom
  * Logs `words`, why a review's tokens are unknown. With `noTurns` there was none to find (a person's review, another host's), which is no error, so the line states level info (HEY-407); sessions
  * that cannot be read keep the line as it is.
  */
-function logUnread(words: string, { noTurns }: { noTurns?: boolean }): void {
+function logUnread(words: string, { noTurns }: UnreadLogOptions): void {
   log(noTurns === true ? levelLine(words, "info") : words);
 }
 

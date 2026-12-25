@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { EXIT } from "../work-tick.ts";
 import { withQuietSides } from "./work-tick-copy.test.support.ts";
+import type { EntryRunOptions, TickStubs } from "./work-tick-crash-exit.e2e.types.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const PRELOAD = join(SRC, "lib", "crash-exit.ts");
@@ -21,13 +22,13 @@ const PRELOAD = join(SRC, "lib", "crash-exit.ts");
  * @param options how the entry runs
  * @param options.preload true to load the crash-exit preload before the entry
  */
-function runEntry(body: string, { preload }: { preload: boolean }) {
+function runEntry(body: string, { preload }: EntryRunOptions) {
   const entry = writeEntryModule(temporaryDirectory("crash-exit-"), body);
   return spawnSync(process.execPath, [...(preload ? [`--import=${PRELOAD}`] : []), entry], { encoding: "utf8" });
 }
 
-function writeEntryModule(dir: string, body: string) {
-  const entry = join(dir, "entry.mjs");
+function writeEntryModule(directory: string, body: string) {
+  const entry = join(directory, "entry.mjs");
   writeFileSync(entry, body);
   return entry;
 }
@@ -56,40 +57,42 @@ test("#3038 layer 1: the preload changes no exit that was not a crash, and catch
  * @param options.gate the source written as the work-gate stub
  * @param options.wake the statements the wake stub runs when it runs as the child
  */
-function tickWith({ gate, wake }: { gate: string; wake: string }) {
-  const dir = temporaryDirectory("tick-crash-");
-  const marker = writeTickTree(dir, gate, wake);
-  return { ran: runTick(dir), wakeRan: existsSync(marker) };
+function tickWith({ gate, wake }: TickStubs) {
+  const directory = temporaryDirectory("tick-crash-");
+  const marker = writeTickTree(directory, gate, wake);
+  return { ran: runTick(directory), wakeRan: existsSync(marker) };
 }
 
-function writeTickTree(dir: string, gate: string, wake: string) {
-  const src = join(dir, "src");
-  mkdirSync(src);
-  writeFileSync(join(src, "package.json"), '{"type":"module"}');
-  linkTickSources(src);
-  writeFileSync(join(src, "work-gate.ts"), gate);
-  const marker = join(dir, "wake-ran");
-  writeWakeStub(src, marker, wake);
-  mkdirSync(join(dir, "empty"));
+function writeTickTree(directory: string, gate: string, wake: string) {
+  const source = join(directory, "src");
+  mkdirSync(source);
+  writeFileSync(join(source, "package.json"), '{"type":"module"}');
+  linkTickSources(source);
+  writeFileSync(join(source, "work-gate.ts"), gate);
+  const marker = join(directory, "wake-ran");
+  writeWakeStub(source, marker, wake);
+  mkdirSync(join(directory, "empty"));
   return marker;
 }
 
-function linkTickSources(src: string) {
+function linkTickSources(source: string) {
   const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
-  for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
-  writeFileSync(join(src, "work-tick.ts"), withQuietSides(readFileSync(join(SRC, "work-tick.ts"), "utf8")));
+  const shared = readdirSync(SRC).filter((entry) => !own.has(entry));
+  for (const name of shared) symlinkSync(join(SRC, name), join(source, name));
+  const original = readFileSync(join(SRC, "work-tick.ts"), "utf8");
+  writeFileSync(join(source, "work-tick.ts"), withQuietSides(original));
 }
 
-function writeWakeStub(src: string, marker: string, wake: string) {
-  writeFileSync(join(src, "wake.ts"),
+function writeWakeStub(source: string, marker: string, wake: string) {
+  writeFileSync(join(source, "wake.ts"),
     `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
     + `import { writeFileSync } from "node:fs";\nimport { fileURLToPath } from "node:url";\n`
     + `if (process.argv[1] === fileURLToPath(import.meta.url)) {\n  writeFileSync(${JSON.stringify(marker)}, "ran");\n  ${wake}\n}\n`);
 }
 
-function runTick(dir: string) {
-  return spawnSync(process.execPath, [join(dir, "src", "work-tick.ts"), `--ledger=${join(dir, "ledger.jsonl")}`], {
-    encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "", INVOCATION_ID: undefined },
+function runTick(directory: string) {
+  return spawnSync(process.execPath, [join(directory, "src", "work-tick.ts"), `--ledger=${join(directory, "ledger.jsonl")}`], {
+    encoding: "utf8", cwd: directory, env: { ...process.env, PATH: join(directory, "empty"), GH_CONFIG_DIR: "", INVOCATION_ID: undefined },
 
   });
 }

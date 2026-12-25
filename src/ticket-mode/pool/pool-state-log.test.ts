@@ -15,12 +15,13 @@ import { log } from "./pool-state.ts";
 async function assertWithheld(name: string, secret: string): Promise<void> {
   const line = await written(`the pane could not be read:\n${lineWith(name, secret)}\nthe run waits`);
   assert.equal(line, "ticket:serve: the pane could not be read: [withheld: a line holding a secret] the run waits\n", name);
-  assert.equal(holdsSecret(line), false, name);
+  assert.equal(hasSecret(line), false, name);
 }
 
 /** What `log` writes to standard error for `message`, as one string. */
 async function written(message: string): Promise<string> {
-  return (await boardLogOf(async () => log(message))).join("");
+  const lines = await boardLogOf(async () => log(message));
+  return lines.join("");
 }
 
 const levelOf = (line: string) => shapeOf({ _SYSTEMD_USER_UNIT: "atomaut-instance.service" }, line.trimEnd()).level;
@@ -44,7 +45,7 @@ test("HEY-413: while the board stops, a message of several lines is one line tha
   });
 });
 
-const holdsSecret = (line: string): boolean => compiledPatterns(secretPatterns()).some(([, pattern]) => pattern.test(line));
+const hasSecret = (line: string): boolean => compiledPatterns(secretPatterns()).some(([, pattern]) => pattern.test(line));
 
 test("HEY-413: a line of a message that holds a secret is withheld, so joining neither sends it nor loses the rest", async () => {
   for (const [name, secret] of Object.entries(MADE_UP_SECRETS)) await assertWithheld(name, secret);
@@ -53,5 +54,5 @@ test("HEY-413: a line of a message that holds a secret is withheld, so joining n
 test("HEY-413: a secret that only the joined line shows is withheld, and the rest is kept", async () => {
   const line = await written(["the sign-in failed, bad to", "ken:\n", "abcdefgh12345678"].join(""));
   assert.equal(line, "ticket:serve: the sign-in failed, bad [withheld: a secret]\n");
-  assert.equal(holdsSecret(line), false);
+  assert.equal(hasSecret(line), false);
 });

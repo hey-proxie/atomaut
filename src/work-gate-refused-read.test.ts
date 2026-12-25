@@ -21,6 +21,7 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import type { FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
 import { answeringPrograms, type StandIn } from "./lib/stand-in-programs.test.support.ts";
 import { inProcess } from "./lib/in-process-command.test.support.ts";
+import type { EnrichedPr, ReadBody } from "./work-gate-refused-read.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -69,13 +70,13 @@ function hostWhere(refusal: Error) {
 }
 
 /** What `read` wrote to this process's stderr, line by line. */
-function toldDuring(read: () => void): string[] {
+function toldDuring(read: ReadBody): string[] {
   const told: string[] = [];
   readTelling(read, told);
   return told;
 }
 
-function readTelling(read: () => void, told: string[]) {
+function readTelling(read: ReadBody, told: string[]) {
   const restore = redirectStderr(told);
   try {
     read();
@@ -86,12 +87,12 @@ function readTelling(read: () => void, told: string[]) {
 
 function redirectStderr(told: string[]) {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { told.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { told.push(chunk); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
 
-const enriched = (pr: object) => (pr as { patchIds?: Record<string, string> }).patchIds;
+const enriched = (pr: object) => (pr as EnrichedPr).patchIds;
 
 /** A `gh`, the `file` asked for, that answers the head's compare by its `args` and 404s everything else. */
 const onlyTheHeadCompares: StandIn = ({ file, args }) => {
@@ -104,7 +105,7 @@ function readWithTheRealRunner(): void {
   forgetActivation();
   inRepository("o/r", () => {
     const [read] = withPatchIds([reviewedAtStaleHeads()], defaultRun, null);
-    process.stdout.write(`${JSON.stringify(Object.keys((read as { patchIds?: Record<string, string> }).patchIds ?? {}))}\n`);
+    process.stdout.write(`${JSON.stringify(Object.keys((read as EnrichedPr).patchIds ?? {}))}\n`);
     readCommitShas(4, defaultRun);
     readALabelThatIsNotThere();
   });

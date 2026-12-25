@@ -46,7 +46,8 @@ function assertCrashIsNotSuccess(form: string, unit: string) {
 
 test("#3038 layer 1: the crash code is in NEITHER form's SuccessExitStatus, and the contract's 0 1 2 still are", () => {
   const { shipped, tool } = renderedUnits();
-  for (const [form, unit] of Object.entries({ shipped, tool })) {
+  const units = { shipped, tool };
+  for (const [form, unit] of Object.entries(units)) {
     assertCrashIsNotSuccess(form, unit);
   }
 });
@@ -75,12 +76,17 @@ test("#3038 layer 2 (positive controls): a gate that found work reaches wake, an
   assert.equal(ran.status, EXIT.ATTENTION, "the ATTENTION contract is unchanged, and is still a success to the unit");
 });
 
+/**
+ * Answers `git` as a checkout with no release tag, and answers no other program.
+ * @param request the program that is run
+ */
+const noTag: StandIn = (request) => (request.file === "git" ? { status: 128, stderr: "fatal: no names found\n" } : undefined);
+
 test("#3038 (positive control): a quiet tick still exits 0 and wakes nobody", () => {
-  const noTag: StandIn = ({ file }) => (file === "git" ? { status: 128, stderr: "fatal: no names found\n" } : undefined);
   const ran = answeringProgramsSync(noTag, () => tickHere(temporaryDirectory("tick-crash-"), { gate: () => ({ status: GATE.QUIET }), hands: { versionLine: toolVersionLine } }));
   assert.equal(ran.status, EXIT.QUIET, ran.stderr);
   assert.deepEqual(ran.delivered, [], ran.stderr);
-  assert.match(ran.stdout.split("\n")[0]!, /^atomaut (v\d+\.\d+\.\d+|\(at no release tag: \w+\)|\(version unreadable: .+\))$/, ran.stdout);
+  assert.match(ran.stdout.split("\n", 1)[0]!, /^atomaut (v\d+\.\d+\.\d+|\(at no release tag: \w+\)|\(version unreadable: .+\))$/, ran.stdout);
 });
 
 test("#3038: `afterGate` reads the crash code before the WORK branch, and every other code as it did", () => {

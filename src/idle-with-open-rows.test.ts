@@ -28,7 +28,7 @@ process.env.ATOMAUT_HOST = HOST_FILE;
  */
 const GH_LOG = join(SCRATCH, "gh-calls.log");
 after(standInForFile(({ file, args }) => {
-  if (file === "git" && args.includes("ls-files")) return { stdout: readdirSync(PROJECT, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => `${join(e.parentPath, e.name).slice(PROJECT.length + 1)}\0`).join("") };
+  if (file === "git" && args.includes("ls-files")) return { stdout: readdirSync(PROJECT, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => `${join(entry.parentPath, entry.name).slice(PROJECT.length + 1)}\0`).join("") };
   if (file === "git") return { status: 128 };
   if (file !== "gh") return undefined;
   appendFileSync(GH_LOG, `${args.join(" ")}\n`);

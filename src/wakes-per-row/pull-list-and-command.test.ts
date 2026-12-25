@@ -55,13 +55,18 @@ test("readMergedPulls lets any other failure through as it came, with no flag ad
   await assert.rejects(readMergedPulls("a11ign/a11ign", WINDOW, broken), (error: any) => error.message === "gh api repos/a11ign/a11ign/pulls: HTTP 403 rate limit exceeded");
 });
 
+/**
+ * A `gh` that is refused by the rate limit, and answers no other program.
+ * @param request the program that is run
+ */
+const refused: StandIn = (request) => (request.file === "gh" ? { status: 1, stderr: "HTTP 403 rate limit exceeded\n" } : undefined);
+
 test("run as a command a failed read exits 1 with the error on stderr, never 0 and never silent", async () => {
   const home = temporaryDirectory("wakes-per-row-");
   mkdirSync(join(home, ".claude", "projects"), { recursive: true });
   mkdirSync(join(home, ".cache", "atomaut"), { recursive: true });
   for (const file of ["wake-ledger", "spare-cycles"]) writeFileSync(join(home, ".cache", "atomaut", file), "");
   writeFileSync(join(home, ".cache", "atomaut", "spare-instances.json"), "{}");
-  const refused: StandIn = ({ file }) => (file === "gh" ? { status: 1, stderr: "HTTP 403 rate limit exceeded\n" } : undefined);
   const argv = ["--from", "2026-10-04T00:00:00Z", "--to", "2026-10-04T13:00:00Z", "--repos", "a11ign/a11ign"];
   const script = new URL("../readings/wakes-per-row.ts", import.meta.url);
   const run = await answeringPrograms(refused, () => inProcess(asProgram(script, argv, () => crashingAsNode(main)()), { HOME: home, ATOMAUT_HOST: hostFileWithoutStateDirectory() }));

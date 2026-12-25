@@ -8,13 +8,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
 import { runnerWith } from "./runners.ts";
+import type { RecordedExecCall } from "./runners-inherit.types.ts";
 
 test("a runner with `inherit` and `env` hands the process the terminal and the variables, and nothing else it was not asked for", () => {
-  const called: { args: readonly string[]; options: ExecOptions }[] = [];
-  const exec = (_file: string, args: readonly string[], options: ExecOptions = {}): ExecResult => { called.push({ args, options }); return { status: 0, stdout: "", stderr: "", signal: null }; };
-  const deps = { exec, execAsync: () => Promise.reject(new Error("not asked")), log: () => undefined, env: {} };
-  runnerWith(deps, { inherit: true, env: { A11Y_PR_OPEN: "1" } })(["pr", "create"]);
+  const called: RecordedExecCall[] = [];
+  const exec = (_file: string, arguments_: readonly string[], options: ExecOptions = {}): ExecResult => { called.push({ args: arguments_, options }); return { status: 0, stdout: "", stderr: "", signal: null }; };
+  const dependencies = { exec, execAsync: () => Promise.reject(new Error("not asked")), log: () => undefined, env: {} };
+  runnerWith(dependencies, { inherit: true, env: { A11Y_PR_OPEN: "1" } })(["pr", "create"]);
   assert.deepEqual(called, [{ args: ["pr", "create"], options: { inherit: true, env: { A11Y_PR_OPEN: "1" } } }]);
-  runnerWith(deps)(["pr", "list"]);
+  runnerWith(dependencies)(["pr", "list"]);
   assert.deepEqual(called[1].options, {}, "a runner that asks for neither inherits nothing");
 });
