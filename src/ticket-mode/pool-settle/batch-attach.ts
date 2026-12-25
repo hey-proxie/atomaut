@@ -7,7 +7,8 @@ import { forgetRun, log, messageOf, runMembers, runPlace, sameRun, updateEach } 
 import { ORDER_FILE, PLAN_DIR, QUESTION_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { closedWorkOf } from "../brief-text/closed-work-account.ts";
-import { type FormatRefusal, sendBack, toSendBack } from "../pool-ticket-text/pool-plan-send-back.ts";
+import { sendBack, toSendBack } from "../pool-ticket-text/pool-plan-send-back.ts";
+import type { FormatRefusal } from "../pool-ticket-text/pool-plan-send-back.types.ts";
 import { batchPlanDone, finish, park } from "../queue/queue-transitions.ts";
 import { QUESTION_CHARS } from "./pool-outcome.ts";
 import { escalationItem, escalationReason, questionEscalation, questionText } from "../decisions/escalation.ts";

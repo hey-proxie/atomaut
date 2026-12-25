@@ -8,7 +8,7 @@ import { OUTCOME_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { closedWorkOf } from "../brief-text/closed-work-account.ts";
 
-import { sendBacksLeft } from "../pool-ticket-text/pool-plan-send-back.ts";
+import { hasSendBacksLeft } from "../pool-ticket-text/pool-plan-send-back.ts";
 import { unpark } from "../queue/queue-transitions.ts";
 import { parseOutcome } from "./pool-outcome.ts";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
@@ -116,7 +116,7 @@ async function resettle(context: PoolContext, entry: Entry, release: string): Pr
     const found = planFiles(planDirectoryOf(context, key), checksFor(runPlace(context, entry).dir, key, { given: entry.findingsGiven, read: entry.briefedAgainst, ticket: entry.ticket, closed }));
 
     if (!("refusal" in found)) return attachParked(context, entry, found);
-    if (sentBackRefusal(entry, found) === null || !sendBacksLeft(context, entry)) return log(`${key}'s parked plan is still refused on ${release} (${found.refusal}), so its card stays as it is`);
+    if (sentBackRefusal(entry, found) === null || !hasSendBacksLeft(context, entry)) return log(`${key}'s parked plan is still refused on ${release} (${found.refusal}), so its card stays as it is`);
     replanRefused(context, entry, { refusal: found.refusal, release });
   });
 }

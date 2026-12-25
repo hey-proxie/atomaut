@@ -3,7 +3,7 @@
 import { type Entry, type Outcome, type PublishRun, type Queue, type RunChoice, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { batchDirectory, batchFolder, publishDir, publishFolder, type RunPlace } from "./pool-paths.ts";
 import { herdrName } from "./pool-herdr.ts";
-import { ticketDir, ticketFolder, writerDir, writerFolder } from "../ticket-source/ticket-paths.ts";
+import { ticketDir, ticketFolder, writerDirectory, writerFolder } from "../ticket-source/ticket-paths.ts";
 import { writerOf } from "../queue-store/queue.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { causeCodeOf } from "../outside-calls/crash-retry.ts";
@@ -180,7 +180,7 @@ export const phaseOf = (ctx: PoolContext, key: string) => {
  */
 export const writerPlace = (ctx: PoolContext, run: WriterRun): RunPlace => {
   const { settings } = ctx;
-  return { name: herdrName(`writer-${run.id}`), dir: writerDir(settings, run.id), folder: writerFolder(settings, run.id), ...paneOf(run) };
+  return { name: herdrName(`writer-${run.id}`), dir: writerDirectory(settings, run.id), folder: writerFolder(settings, run.id), ...paneOf(run) };
 };
 
 /**

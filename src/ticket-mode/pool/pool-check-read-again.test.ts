@@ -6,7 +6,7 @@ import { afterMergeChecksPath, loadChecks, saveChecks } from "../after-merge/sto
 import type { CheckRecord } from "../after-merge/checks.ts";
 import { herdrName } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { writerDir } from "../ticket-source/ticket-paths.ts";
+import { writerDirectory } from "../ticket-source/ticket-paths.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 
 const HOUR = 60 * 60_000;
@@ -40,7 +40,7 @@ function world(checks: readonly CheckRecord[], { writer = true, merged = {} }: {
   const run = (id: string) => writers().find((one) => one.id === id)!;
   const sweep = async () => { await made.pool.refreshTracker(); await settledAll(); };
   const tick = async () => { await made.pool.tick(); await settledAll(); };
-  const dirOf = (id: string) => writerDir(made.settings, id);
+  const dirOf = (id: string) => writerDirectory(made.settings, id);
   const answers = async (id: string, outcome: Record<string, unknown>) => {
     writeFileSync(join(dirOf(id), "outcome.json"), JSON.stringify(outcome));
     made.status.set(herdrName(`writer-${id}`), "working");

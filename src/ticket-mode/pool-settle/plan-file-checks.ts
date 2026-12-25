@@ -13,7 +13,8 @@ import { accountRefusal } from "../brief-text/closed-work-account.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, parseClaimsGiven, planClaimPaths } from "../plan-claims/path-claims.ts";
 import { plannedMoves } from "../pool-ticket-text/after-merge-move.ts";
 import { afterMergeChecksRefusal } from "../after-merge/plan-section.ts";
-import { type FormatRefusal, formatRefusalOf } from "../pool-ticket-text/pool-plan-send-back.ts";
+import { formatRefusalOf } from "../pool-ticket-text/pool-plan-send-back.ts";
+import type { FormatRefusal } from "../pool-ticket-text/pool-plan-send-back.types.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 
 import { missingBehaviour } from "../ticket-source/open-decisions.ts";

@@ -23,7 +23,7 @@ export const ticketFolder = (settings: TicketSettings, key: string): string => j
  * @param settings the settings whose state folder holds the tickets
  * @param id the new-ticket request's id
  */
-export const writerDir = (settings: TicketSettings, id: string): string => join(settings.stateDir, "tickets", "writer", id);
+export const writerDirectory = (settings: TicketSettings, id: string): string => join(settings.stateDir, "tickets", "writer", id);
 
 /**
  * The folder a new-ticket run starts in, one per run: it reads the repositories and changes none, but its settings file names its own hooks, so runs

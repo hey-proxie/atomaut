@@ -10,7 +10,10 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
+import type { AsyncStep } from "./index.types.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { WorldOverrides } from "./pool-closed-work.types.ts";
 import { CLOSED_PULLS_DIR, COMMENT_FILES, closedWorkComment, closedWorkMarkdown, recordName, type ClosedWorkRecord } from "../brief-text/closed-work.ts";
 
 const REPOSITORY = "a11ign/announcement-emulator";
@@ -31,16 +34,16 @@ async function refreshedWithPullIn(state: PullState): Promise<World> {
 
 /**
  * NBF-1 over the in-memory tracker and code host, with what the sweep reads.
- * @param over the ticket source's fields that replace the fake ones
- * @param hostOver the code host's fields that replace the fake ones
+ * @param options the fake world's overrides
+ * @param options.over the ticket source's fields that replace the fake ones
  */
-function world(over: Partial<TicketSource> = {}, hostOver: Partial<CodeHost> = {}) {
+function world({ over = {} }: WorldOverrides = {}) {
   const tracker = createFakeTracker([fakeTicket("NBF-1", { status: "In Progress", statusType: "started" })]);
   const { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState } = tracker;
   const source: TicketSource = { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState, ...over };
   const made = poolFixture({ keys: ["NBF-1"] });
   const codeHost = createFakeCodeHost();
-  return { ...made, tracker, codeHost, pool: made.restart({ source, codeHost: Object.assign(codeHost, hostOver) }) };
+  return { ...made, tracker, codeHost, pool: made.restart({ source, codeHost }) };
 }
 
 type World = ReturnType<typeof world>;
@@ -74,7 +77,7 @@ const folderOf = ({ settings }: World): string => join(settings.stateDir, "ticke
  * @param made.tracker the fake tracker that holds the comments
  */
 const listed = ({ tracker }: World) => tracker.comments.filter(({ text }) => text.startsWith("Closed pull request"));
-const recordOf = (made: World): ClosedWorkRecord => JSON.parse(readFileSync(join(folderOf(made), "a11ign-announcement-emulator-14.json"), "utf8"));
+const recordOf = (made: World): ClosedWorkRecord => { const file = join(folderOf(made), "a11ign-announcement-emulator-14.json"); return JSON.parse(readFileSync(file, "utf8")); };
 
 test("A11-249: a pull request closed without merging, with two commits not on its base, is listed in the ticket's folder, posted on the ticket with its branch and both SHAs, and its branch is kept", async () => {
   const made = world();
@@ -100,7 +103,7 @@ test("A11-249: a second refresh posts nothing more and writes no second record",
   await made.pool.refreshTracker();
   await made.pool.refreshTracker();
   assert.equal(made.tracker.comments.length, 1);
-  assert.deepEqual(readdirSync(folderOf(made)).sort(), ["a11ign-announcement-emulator-14.json", "a11ign-announcement-emulator-14.md"]);
+  assert.deepEqual(readdirSync(folderOf(made)).toSorted(compareCodeUnits), ["a11ign-announcement-emulator-14.json", "a11ign-announcement-emulator-14.md"]);
   assert.equal(made.codeHost.calls.filter((call) => call.startsWith("readClosedWork")).length, 1, "a pull request with a posted record is not read again");
 });
 
@@ -131,28 +134,28 @@ test("A11-249: a pull request that is open or merged is not read, and nothing is
 });
 
 test("A11-249: a pull request the code host cannot read writes nothing, and is asked again at the next refresh", async () => {
-  let readable = false;
-  const made = world({}, {});
+  let isReadable = false;
+  const made = world();
   holding(made, { closedWork: { commits: COMMITS, files: FILES } });
   const reads = made.codeHost.readClosedWork!;
-  made.codeHost.readClosedWork = async (url) => (readable ? reads(url) : null);
+  made.codeHost.readClosedWork = async (url) => (isReadable ? reads(url) : null);
   await made.pool.refreshTracker();
   assert.deepEqual([made.tracker.comments, existsSync(folderOf(made))], [[], false]);
-  readable = true;
+  isReadable = true;
   await made.pool.refreshTracker();
   assert.deepEqual([made.tracker.comments.length, recordOf(made).kind], [1, "unique"]);
 });
 
 test("A11-249: a comment that fails to post is posted at the next refresh, with no second record and no second read", async () => {
-  let refusing = true;
+  let isRefusing = true;
   const made = world();
   const post = made.tracker.comment!;
-  const source: TicketSource = { ...made.tracker, comment: async (key, body) => { if (refusing) throw new Error("the tracker refused"); return post(key, body); } };
+  const source: TicketSource = { ...made.tracker, comment: async (key, body) => { if (isRefusing) throw new Error("the tracker refused"); return post(key, body); } };
   const pool = made.restart({ source, codeHost: made.codeHost });
   holding(made, { closedWork: { commits: COMMITS, files: FILES } });
   await pool.refreshTracker();
   assert.deepEqual([made.tracker.comments.length, recordOf(made).posted, recordOf(made).kind], [0, undefined, "unique"], "the record is kept though the comment was refused");
-  refusing = false;
+  isRefusing = false;
   await pool.refreshTracker();
   assert.deepEqual([made.tracker.comments.length, recordOf(made).posted], [1, true]);
   assert.deepEqual(readdirSync(folderOf(made)).length, 2, "one record, not two");
@@ -160,11 +163,11 @@ test("A11-249: a comment that fails to post is posted at the next refresh, with 
 });
 
 test("A11-249: a tracker that cannot comment still gets the record in the ticket's folder, and a tracker that cannot be asked about pull requests records nothing", async () => {
-  const quiet = world({ comment: undefined });
+  const quiet = world({ over: { comment: undefined } });
   holding(quiet, { closedWork: { commits: COMMITS, files: FILES } });
   await quiet.pool.refreshTracker();
   assert.deepEqual([quiet.tracker.comments, recordOf(quiet).kind, recordOf(quiet).posted], [[], "unique", undefined]);
-  const deaf = world({ pullStates: async () => { throw new Error("the tracker is down"); } });
+  const deaf = world({ over: { pullStates: async () => { throw new Error("the tracker is down"); } } });
   holding(deaf, { closedWork: { commits: COMMITS, files: FILES } });
   await deaf.pool.refreshTracker();
   assert.deepEqual([deaf.tracker.comments, existsSync(folderOf(deaf))], [[], false]);
@@ -228,7 +231,7 @@ test("A11-249: a ticket the tracker finished (canceled) is not listed: no next r
 test("A11-249: at most ten closed pull requests are read and posted in one refresh, and the rest at the next", async () => {
   const made = world();
   const urls = Array.from({ length: 12 }, (_, at) => `https://github.com/${REPOSITORY}/pull/${100 + at}`);
-  urls.forEach((url, at) => { made.codeHost.seedPull(REPOSITORY, 100 + at, { state: "closed", closedWork: { commits: COMMITS, files: FILES } }); made.tracker.linkPull("NBF-1", url, "closed"); });
+  for (const [at, url] of urls.entries()) { made.codeHost.seedPull(REPOSITORY, 100 + at, { state: "closed", closedWork: { commits: COMMITS, files: FILES } }); made.tracker.linkPull("NBF-1", url, "closed"); }
   const [entry] = made.store.get().entries;
   made.store.set({ ...made.store.get(), entries: [{ ...entry, phase: "running", review: urls.map((url) => ({ repo: "announcement-emulator", url })) }] });
   await made.pool.refreshTracker();
@@ -247,7 +250,7 @@ test("A11-249: a record file that is not a record is read again from the code ho
   assert.ok(!listed(made)[0]!.text.includes("undefined"));
 });
 
-async function runWithStderrSaidTo(said: string[], run: () => Promise<void>): Promise<void> {
+async function runWithStderrSaidTo(said: string[], run: AsyncStep): Promise<void> {
   const write = captureStderrInto(said);
   try {
     await run();
@@ -259,6 +262,7 @@ async function runWithStderrSaidTo(said: string[], run: () => Promise<void>): Pr
 /** Makes the process's stderr write into `said`, and returns the write it replaced. */
 function captureStderrInto(said: string[]): typeof process.stderr.write {
   const write = process.stderr.write.bind(process.stderr);
+  // eslint-disable-next-line unicorn/no-useless-coercion -- a write to stderr may be a Buffer, which String turns into the text the test reads
   process.stderr.write = ((text: string) => { said.push(String(text)); return true; }) as typeof process.stderr.write;
   return write;
 }
@@ -277,7 +281,7 @@ test("A11-249: a pull request that cannot be read is said once, not at every ref
 
 test("HEY-272: the work of a closed pull request of a ticket the tracker does not have is posted three times over five refreshes, and stays unposted", async () => {
   const gone = refusingWrite();
-  const made = world({ comment: gone.write });
+  const made = world({ over: { comment: gone.write } });
   holding(made, { closedWork: { commits: COMMITS, files: FILES } });
   for (let at = 0; at < 5; at += 1) await made.pool.refreshTracker();
   assert.equal(gone.calls.length, 3);
@@ -288,17 +292,17 @@ test("HEY-272: pull requests of tickets that count as gone take no place among t
   const keys = Array.from({ length: 11 }, (_, at) => `NBF-${at + 1}`);
   const posted: string[] = [];
   const gone = refusingWrite();
-  let lost = true;
+  let isLost = true;
   const comment = async (key: string): Promise<void> => {
     if (key !== "NBF-11") return gone.write(key);
-    if (lost) { lost = false; throw new Error("Linear did not answer"); }
+    if (isLost) { isLost = false; throw new Error("Linear did not answer"); }
     posted.push(key);
   };
   const tracker = createFakeTracker(keys.map((key) => fakeTicket(key)));
   const made = poolFixture({ keys, max: 11 });
   const codeHost = createFakeCodeHost();
   const pool = made.restart({ source: { assigned: tracker.assigned, read: tracker.read, download: tracker.download, keywords: tracker.keywords, comment }, codeHost });
-  keys.forEach((_, at) => codeHost.seedPull(REPOSITORY, at + 1, { state: "closed", base: "main", head: SECOND, closedWork: { branch: BRANCH, commits: COMMITS, files: FILES } }));
+  for (const at of keys.keys()) codeHost.seedPull(REPOSITORY, at + 1, { state: "closed", base: "main", head: SECOND, closedWork: { branch: BRANCH, commits: COMMITS, files: FILES } });
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry, at) => {
     const url = `https://github.com/${REPOSITORY}/pull/${at + 1}`;
     return { ...entry, phase: "finished" as const, finishedAt: 100, outcome: { kind: "ready-pr" as const, prs: [{ repo: "announcement-emulator", url }] }, pullStates: { [url]: "closed" as const } };
