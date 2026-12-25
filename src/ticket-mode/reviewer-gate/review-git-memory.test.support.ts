@@ -18,8 +18,7 @@ export function memoryReview() {
   mkdirSync(clone.dir);
   copyCommit(origin, clone, first);
   clone.refs.set("refs/remotes/origin/main", first);
-  const trees = new Map<string, string>();
-  const world = { origin, clone, trees };
+  const world = { origin, clone, trees: new Map<string, string>() };
   return { dir, ...world, ...seamsOf(world) };
 }
 
