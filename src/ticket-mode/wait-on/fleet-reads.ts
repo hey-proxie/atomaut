@@ -1,6 +1,6 @@
 /**
  * The reads of the fleet's job service that every run's declared wait shares (HEY-401). Each client process opens its own connection to the control host, whose sshd drops new ones above its limit, so only
- * {@link FLEET_READ_SLOTS} run at once; a question already asked and not yet answered is not asked again; and a dropped connection is tried once more before the caller hears of it.
+ * {@link FLEET_READ_SLOTS} run at once; a question still waiting for a slot is not queued twice; and a dropped connection is tried once more before the caller hears of it.
  */
 import type { WaitSeams } from "./wait-read.ts";
 
@@ -22,7 +22,7 @@ type InSlot = (task: () => Promise<string>) => Promise<string>;
 const pauseFor = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /**
- * `raw`'s reads behind the shared slots, the shared pending read and the single retry of a dropped connection. One is made for the whole board.
+ * `raw`'s reads behind the shared slots, the shared queued read and the single retry of a dropped connection. One is made for the whole board.
  * @param raw the reads that run the client
  * @param pause waits before a retry; a test gives one that does not sleep
  * @returns reads of the same shape as `raw`
@@ -36,17 +36,21 @@ export function sharedFleetReads(raw: FleetReads, pause: (ms: number) => Promise
 }
 
 /**
- * Asks each question once while it is pending: a second caller is given the same answer, and a settled question is forgotten.
+ * Queues each question once: a caller that asks while it waits for a slot is given the same answer. A read whose client has started is not shared, because it may have looked before the caller's wait was declared, and a
+ * lease list taken before a lease was would end a wait on it.
  * @param inSlot the limit the reads run under
  * @param pause waits before a retry
  */
 function askerOf(inSlot: InSlot, pause: (ms: number) => Promise<void>): (question: string, read: () => Promise<string>) => Promise<string> {
-  const pending = new Map<string, Promise<string>>();
+  const queued = new Map<string, Promise<string>>();
   return (question, read) => {
-    const held = pending.get(question);
+    const held = queued.get(question);
     if (held !== undefined) return held;
-    const asked = inSlot(() => retriedOnce(read, pause)).finally(() => pending.delete(question));
-    pending.set(question, asked);
+    const asked = inSlot(() => {
+      queued.delete(question);
+      return retriedOnce(read, pause);
+    });
+    queued.set(question, asked);
     return asked;
   };
 }

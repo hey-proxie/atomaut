@@ -109,7 +109,7 @@ test("HEY-401: a run waiting on 32 jobs has 3 reads started at once, and is woke
   assert.equal(run.prompts(), 1);
 });
 
-test("HEY-401: two runs share the 3 slots, and a job both wait on is read once while its read is pending", async () => {
+test("HEY-401: two runs share the 3 slots, and a job both wait on is read once while its read is queued", async () => {
   const service = jobService();
   await waitingRuns(service, { "NBF-1": jobs(0, 32), "NBF-2": jobs(16, 32) });
   await answerAll(service);

@@ -58,7 +58,19 @@ test("HEY-401: the lease list takes one of the same slots", async () => {
   assert.equal(held.most(), 3);
 });
 
-test("HEY-401: a question still pending is not asked again, and is asked afresh once answered", async () => {
+test("HEY-401: an ask made after a read has started gets a read of its own, so no answer is older than its ask", async () => {
+  const held = openReads();
+  const reads = sharedFleetReads(held.raw);
+  const before = reads.fleetLeases();
+  await turn();
+  const after = reads.fleetLeases();
+  await turn();
+  assert.deepEqual(held.asked, ["leases", "leases"]);
+  await answerAll(held);
+  await Promise.all([before, after]);
+});
+
+test("HEY-401: a question still queued is not asked again, and is asked afresh once answered", async () => {
   const held = openReads();
   const reads = sharedFleetReads(held.raw);
   const both = Promise.all([reads.fleetJobStatus("fj-1"), reads.fleetJobStatus("fj-1"), reads.fleetLeases(), reads.fleetLeases()]);
