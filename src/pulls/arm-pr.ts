@@ -10,7 +10,7 @@ import { authorshipVerdict } from "../ownership/lane-ownership.ts";
 import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
 import { trimmedRunOrOwn } from "../plugins/rows.ts";
 import { EXIT } from "../arm-pr/exit-codes.ts";
-import type { Run } from "../arm-pr/code-host-reads.ts";
+import type { Run } from "../arm-pr/code-host-reads.types.ts";
 import { outsideArmOn } from "../arm-pr/outside-arm.ts";
 import { readPr, settledReason } from "../arm-pr/pr-reads.ts";
 import { refusalScopeFor } from "../arm-pr/refusal-scope.ts";

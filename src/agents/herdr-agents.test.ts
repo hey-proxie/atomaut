@@ -6,8 +6,9 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { closedNote, closedNoteAsync, herdrRun, herdrRunAsync, openPane, openPaneAsync, readAgents, readAgentsAsync } from "./herdr-agents.ts";
+import type { Call, HerdrRun, ListingWorkspace, OnTick, PaneReadFaults, StringAnswer, StubHerdr, Undo } from "./herdr-agents.types.ts";
 
-const cleanups: (() => void)[] = [];
+const cleanups: Undo[] = [];
 afterEach(() => { while (cleanups.length > 0) cleanups.pop()?.(); });
 
 /**
@@ -15,13 +16,13 @@ afterEach(() => { while (cleanups.length > 0) cleanups.pop()?.(); });
  *
  * @param body the shell script the stub runs after logging its arguments
  */
-function stubHerdr(body: string): { log: string; calls: () => string[] } {
-  const dir = tmpDir("herdr-async-");
-  const log = join(dir, "calls.log");
-  writeFileSync(join(dir, "herdr"), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\n${body}\n`);
-  chmodSync(join(dir, "herdr"), 0o755);
+function stubHerdr(body: string): StubHerdr {
+  const directory = tmpDir("herdr-async-");
+  const log = join(directory, "calls.log");
+  writeFileSync(join(directory, "herdr"), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\n${body}\n`);
+  chmodSync(join(directory, "herdr"), 0o755);
   const before = process.env.PATH;
-  process.env.PATH = `${dir}:${before ?? ""}`;
+  process.env.PATH = `${directory}:${before ?? ""}`;
   cleanups.push(() => { process.env.PATH = before; });
   return { log, calls: () => { try { return readFileSync(log, "utf8").split("\n").filter(Boolean); } catch { return []; } } };
 }
@@ -29,20 +30,20 @@ function stubHerdr(body: string): { log: string; calls: () => string[] } {
 /**
  * What `fn` writes to this process's stderr while it runs.
  *
- * @param fn the call whose stderr is collected
+ * @param function_ the call whose stderr is collected
  */
-async function stderrOf(fn: () => Promise<unknown>): Promise<string> {
+async function stderrOf(function_: Call): Promise<string> {
   const written: string[] = [];
-  await runCapturingStderr(fn, written);
+  await runCapturingStderr(function_, written);
   return written.join("");
 }
 
-async function runCapturingStderr(fn: () => Promise<unknown>, written: string[]): Promise<void> {
+async function runCapturingStderr(function_: Call, written: string[]): Promise<void> {
   const restore = captureStderr(written);
-  try { await fn().catch(() => undefined); } finally { restore(); }
+  try { await function_(); } catch { return; } finally { restore(); }
 }
 
-function captureStderr(written: string[]): () => void {
+function captureStderr(written: string[]): Undo {
   const original = process.stderr.write;
   process.stderr.write = ((chunk: unknown) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = original; };
@@ -55,10 +56,10 @@ test("herdrRunAsync resolves what herdr printed, called with the arguments it wa
 });
 
 test("herdrRunAsync rejects as herdrRun throws: status, stdout and stderr on the error, and a refusal is written to stderr", async () => {
-  stubHerdr(`printf 'out' ; printf '{"error":{"code":"bad_flag"}}\\n' >&2; exit 3`);
-  const sync = (() => { try { herdrRun(["x"]); } catch (err) { return err as any; } })();
+  stubHerdr(String.raw`printf 'out' ; printf '{"error":{"code":"bad_flag"}}\n' >&2; exit 3`);
+  const sync = (() => { try { herdrRun(["x"]); } catch (error) { return error as any; } })();
   let thrown: any;
-  const written = await stderrOf(() => herdrRunAsync(["x"]).catch((err) => { thrown = err; throw err; }));
+  const written = await stderrOf(async () => { try { return await herdrRunAsync(["x"]); } catch (error) { thrown = error; throw error; } });
   assert.equal(thrown.status, 3);
   assert.equal(thrown.stdout, "out");
   assert.equal(thrown.stderr, sync.stderr);
@@ -67,24 +68,24 @@ test("herdrRunAsync rejects as herdrRun throws: status, stdout and stderr on the
 });
 
 test("herdrRunAsync keeps the answers of an ended seat out of stderr, as herdrRun does", async () => {
-  stubHerdr(`printf '{"error":{"code":"agent_not_found"}}\\n' >&2; exit 1`);
+  stubHerdr(String.raw`printf '{"error":{"code":"agent_not_found"}}\n' >&2; exit 1`);
   let thrown: any;
-  const written = await stderrOf(() => herdrRunAsync(["agent", "get", "worker-1"]).catch((err) => { thrown = err; throw err; }));
+  const written = await stderrOf(async () => { try { return await herdrRunAsync(["agent", "get", "worker-1"]); } catch (error) { thrown = error; throw error; } });
   assert.equal(written, "");
   assert.match(thrown.stderr, /agent_not_found/);
 });
 
 test("herdrRunAsync rejects with no status when herdr cannot start", async () => {
-  const dir = tmpDir("herdr-none-");
+  const directory = tmpDir("herdr-none-");
   const before = process.env.PATH;
-  process.env.PATH = dir;
+  process.env.PATH = directory;
   cleanups.push(() => { process.env.PATH = before; });
-  await assert.rejects(herdrRunAsync(["x"]), (err: any) => err.status === null && err.stderr === undefined && /^spawn herdr ENOENT/.test(err.message));
+  await assert.rejects(herdrRunAsync(["x"]), (error: any) => error.status === null && error.stderr === undefined && error.message.startsWith("spawn herdr ENOENT"));
 });
 
 test("herdrRunAsync rejects with no status when herdr outlives its bound", async () => {
   stubHerdr("sleep 5");
-  await assert.rejects(herdrRunAsync(["x"], 100), (err: any) => err.status === null && err.stderr === undefined && /^spawn herdr ETIMEDOUT/.test(err.message));
+  await assert.rejects(herdrRunAsync(["x"], 100), (error: any) => error.status === null && error.stderr === undefined && error.message.startsWith("spawn herdr ETIMEDOUT"));
 });
 
 test("A11-379: the event loop goes on while herdr answers", async () => {
@@ -93,13 +94,13 @@ test("A11-379: the event loop goes on while herdr answers", async () => {
   assert.ok(ticks >= 5, `the loop ran ${ticks} times in the 400 ms herdr took`);
 });
 
-async function countTicksWhile(run: () => Promise<unknown>): Promise<number> {
+async function countTicksWhile(run: Call): Promise<number> {
   let ticks = 0;
   await runWithTicker(run, () => { ticks += 1; });
   return ticks;
 }
 
-async function runWithTicker(run: () => Promise<unknown>, onTick: () => void): Promise<void> {
+async function runWithTicker(run: Call, onTick: OnTick): Promise<void> {
   const timer = setInterval(onTick, 20);
   try { await run(); } finally { clearInterval(timer); }
 }
@@ -109,16 +110,22 @@ async function runWithTicker(run: () => Promise<unknown>, onTick: () => void): P
  *
  * @param answer what a call gets: a string, or an error to throw
  */
-function scripted(answer: (args: string[]) => string) {
+function scripted(answer: HerdrRun) {
   const calls: string[][] = [];
-  const sync = (args: string[]): string => { calls.push(args); return answer(args); };
-  const later = async (args: string[]): Promise<string> => { calls.push(args); return answer(args); };
+  const sync = (arguments_: string[]): string => { calls.push(arguments_); return answer(arguments_); };
+  const later = async (arguments_: string[]): Promise<string> => { calls.push(arguments_); return answer(arguments_); };
   return { calls, sync, later };
 }
 
 const PANE_GONE = Object.assign(new Error("Command failed: herdr pane read"), { stderr: '{"error":{"code":"pane_not_found"}}\n' });
 
-const listing = (...workspaces: { label: string; status: string; id?: string }[]) => JSON.stringify({ result: { workspaces: workspaces.map((w) => ({ label: w.label, agent_status: w.status, ...(w.id === undefined ? {} : { workspace_id: w.id }) })) } });
+const listing = (...workspaces: ListingWorkspace[]) => JSON.stringify({ result: { workspaces: workspaces.map((w) => ({ label: w.label, agent_status: w.status, ...(w.id === undefined ? {} : { workspace_id: w.id }) })) } });
+
+/**
+ * The org's listing with `worker-2` unknown and its pane refused, as the paneless line test reads it.
+ * @param commandArguments the arguments of the herdr call
+ */
+const goneRun = async (commandArguments: string[]) => herdrOf([{ label: "worker-2", status: "unknown", id: "w4" }], { gone: ["w4:p1"] })(commandArguments);
 
 /**
  * The org's listing: the standing panes and `others`, with the panes in `gone` refused by `pane read` and those in `broken` failing for another reason.
@@ -128,21 +135,21 @@ const listing = (...workspaces: { label: string; status: string; id?: string }[]
  * @param options.gone the pane ids that `pane read` refuses as no longer existing
  * @param options.broken the pane ids whose read fails for another reason
  */
-function herdrOf(others: { label: string; status: string; id: string }[], { gone = [] as string[], broken = [] as string[] } = {}) {
-  return (args: string[]): string => {
-    if (args[2] === "workspace" && args[3] === "list") return listing({ label: "ceo", status: "idle", id: "w1" }, { label: "orchestrator", status: "idle", id: "w2" }, ...others);
-    if (args[2] === "pane" && args[3] === "read") return paneReadScreen(args[4], { gone, broken });
-    throw new Error(`unexpected herdr call: ${args.join(" ")}`);
+function herdrOf(others: ListingWorkspace[], { gone = [] as string[], broken = [] as string[] } = {}) {
+  return (arguments_: string[]): string => {
+    if (arguments_[2] === "workspace" && arguments_[3] === "list") return listing({ label: "ceo", status: "idle", id: "w1" }, { label: "orchestrator", status: "idle", id: "w2" }, ...others);
+    if (arguments_[2] === "pane" && arguments_[3] === "read") return paneReadScreen(arguments_[4], { gone, broken });
+    throw new Error(`unexpected herdr call: ${arguments_.join(" ")}`);
   };
 }
 
-function paneReadScreen(pane: string, { gone, broken }: { gone: string[]; broken: string[] }): string {
+function paneReadScreen(pane: string, { gone, broken }: PaneReadFaults): string {
   if (gone.includes(pane)) throw PANE_GONE;
   if (broken.includes(pane)) throw new Error("herdr did not answer");
   return "a screen";
 }
 
-const READ_CASES: [string, (args: string[]) => string][] = [
+const READ_CASES: [string, HerdrRun][] = [
   ["a listing of working agents", herdrOf([{ label: "worker-1", status: "working", id: "w3" }])],
   ["an org with no workspaces", () => listing()],
   ["a pane herdr no longer has", herdrOf([{ label: "worker-2", status: "unknown", id: "w4" }, { label: "worker-3", status: "unknown", id: "w5" }], { gone: ["w4:p1"] })],
@@ -159,8 +166,8 @@ for (const [name, answer] of READ_CASES) {
     const later = scripted(answer);
     const saidSync: string[] = [];
     const saidAsync: string[] = [];
-    const expected = readAgents(sync.sync, { say: (line) => saidSync.push(line) });
-    const actual = await readAgentsAsync(later.later, { say: (line) => saidAsync.push(line) });
+    const expected = readAgents(sync.sync, { say: (line) => { saidSync.push(line); } });
+    const actual = await readAgentsAsync(later.later, { say: (line) => { saidAsync.push(line); } });
     assert.deepEqual(actual, expected);
     assert.deepEqual(later.calls, sync.calls);
     assert.deepEqual(saidAsync, saidSync);
@@ -174,43 +181,42 @@ test("readAgentsAsync keeps null (herdr did not answer) apart from [] (the org h
 
 test("readAgentsAsync marks a pane herdr no longer has as paneless, and only then", async () => {
   const run = herdrOf([{ label: "worker-2", status: "unknown", id: "w4" }, { label: "worker-3", status: "unknown", id: "w5" }], { gone: ["w4:p1"], broken: ["w5:p1"] });
-  const agents = await readAgentsAsync(async (args) => run(args), { say: () => {} });
+  const agents = await readAgentsAsync(async (arguments_) => run(arguments_), { say: () => {} });
   assert.equal(agents?.find((a) => a.label === "worker-2")?.paneless, true);
   assert.equal(agents?.find((a) => a.label === "worker-3")?.paneless, undefined);
 });
 
 test("readAgentsAsync says the paneless line once per change in the set, through one sink", async () => {
-  const run = async (args: string[]) => herdrOf([{ label: "worker-2", status: "unknown", id: "w4" }], { gone: ["w4:p1"] })(args);
   const said: string[] = [];
-  const say = (line: string) => said.push(line);
-  await readAgentsAsync(run, { say });
-  await readAgentsAsync(run, { say });
+  const say = (line: string) => { said.push(line); };
+  await readAgentsAsync(goneRun, { say });
+  await readAgentsAsync(goneRun, { say });
   assert.deepEqual(said, ["treated 1 listed agents with no pane as ended: worker-2"]);
 });
 
 const OPEN_ANSWER = (workspace: string | undefined, pane: string | undefined) => JSON.stringify({ result: { ...(pane === undefined ? {} : { root_pane: { pane_id: pane } }), ...(workspace === undefined ? {} : { workspace: { workspace_id: workspace } }) } });
 
-const OPEN_CASES: [string, (args: string[]) => string][] = [
+const OPEN_CASES: [string, HerdrRun][] = [
   ["a pane opened", () => OPEN_ANSWER("w7", "w7:p1")],
   ["herdr refusing to create", () => { throw Object.assign(new Error("Command failed"), { stderr: "no room\n" }); }],
-  ["a workspace with no pane id, which is closed", (args) => (args.includes("close") ? '{"type":"ok"}' : OPEN_ANSWER("w7", undefined))],
-  ["a workspace with no pane id that will not close", (args) => { if (args.includes("close")) throw new Error("close refused"); return OPEN_ANSWER("w7", undefined); }],
-  ["an answer naming neither", (args) => (args.includes("close") ? "{}" : OPEN_ANSWER(undefined, undefined))],
+  ["a workspace with no pane id, which is closed", (arguments_) => (arguments_.includes("close") ? '{"type":"ok"}' : OPEN_ANSWER("w7", undefined))],
+  ["a workspace with no pane id that will not close", (arguments_) => { if (arguments_.includes("close")) throw new Error("close refused"); return OPEN_ANSWER("w7", undefined); }],
+  ["an answer naming neither", (arguments_) => (arguments_.includes("close") ? "{}" : OPEN_ANSWER(undefined, undefined))],
 ];
 
 for (const [name, answer] of OPEN_CASES) {
   test(`openPaneAsync answers as openPane does for ${name}, with the same calls`, async () => {
     const sync = scripted(answer);
     const later = scripted(answer);
-    const env = { A11Y_REVIEWER_SESSION: "reviewer-1" };
-    const expected = openPane(sync.sync, "reviewer-1", { env: env, cwd: "/tree", session: "tickets" });
-    const actual = await openPaneAsync(later.later, "reviewer-1", { env: env, cwd: "/tree", session: "tickets" });
+    const environment = { A11Y_REVIEWER_SESSION: "reviewer-1" };
+    const expected = openPane(sync.sync, "reviewer-1", { env: environment, cwd: "/tree", session: "tickets" });
+    const actual = await openPaneAsync(later.later, "reviewer-1", { env: environment, cwd: "/tree", session: "tickets" });
     assert.deepEqual(actual, expected);
     assert.deepEqual(later.calls, sync.calls);
   });
 }
 
-for (const [name, answer] of [["a workspace that closes", () => "{}"], ["a workspace that will not close", () => { throw new Error("busy"); }]] as [string, () => string][]) {
+for (const [name, answer] of [["a workspace that closes", () => "{}"], ["a workspace that will not close", () => { throw new Error("busy"); }]] as [string, StringAnswer][]) {
   test(`closedNoteAsync words ${name} as closedNote does`, async () => {
     const sync = scripted(answer);
     const later = scripted(answer);

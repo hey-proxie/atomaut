@@ -2,7 +2,7 @@
  * Opening a run's herdr workspace and starting Claude in its pane, and making sure the session's herdr server answers before a start.
  */
 import { closesOut, closesSettled } from "../pool/pool-close.ts";
-import { agentStartArgs, closedNoteAsync, openPaneAsync, readAgentsAsync } from "../../agents/herdr-agents.ts";
+import { agentStartArguments, closedNoteAsync, openPaneAsync, readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { defaultStartServer, herdrRefusal, herdrServiceOf } from "../pool/pool-herdr.ts";
 import { defaultServiceDeps } from "../../install/service.ts";
 import { refuseUnreadableHostFile } from "../run-environment/host-file-check.ts";
@@ -53,7 +53,7 @@ async function launchClaude({ ctx, place, opened, tail, what }: Readonly<{ ctx: 
   const { session } = ctx;
   const run = readRunner(ctx);
   try {
-    await startOnceShellReady(ctx, agentStartArgs(place.name, "claude", { pane: opened.pane, agentTail: [...tail], ...session }));
+    await startOnceShellReady(ctx, agentStartArguments(place.name, "claude", { pane: opened.pane, agentTail: [...tail], ...session }));
   } catch (err) {
     const listed = (await readAgentsAsync(run, session))?.find((agent) => agent.label === place.name);
     if (listed === undefined || listed.status === "unknown") {

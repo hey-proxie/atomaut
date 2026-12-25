@@ -1,11 +1,12 @@
-import { reads, type Run } from "./code-host-reads.ts";
+import { reads } from "./code-host-reads.ts";
+import type { Run } from "./code-host-reads.types.ts";
 import { enqueueAtFront, readRedStreak } from "./trunk-fix-jump.ts";
 import { extractTrunkFixDeclaration, jumpDecision, TRUNK_FIX_POLICY, type JumpResult } from "./trunk-fix-policy.ts";
+import type { ArmMergeDependencies, ArmOutcome, ArmVerdict, JumpDecisionInput, PullRef, PullWithBody } from "./arm-merge.types.ts";
 
 export const defaultSleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 export type JumpSeams = { run?: Run; sleep: typeof defaultSleep; log: (line: string) => void; error: (line: string) => void; };
-type ArmOutcome = { outcome: { armed: boolean; reason: string; }; jumpFailure: string | null; };
 
 /**
  * THE ARM STEP WITH THE JUMP IN FRONT OF IT: a PR whose body carries the marker and is GRANTED gets the front seat
@@ -22,7 +23,7 @@ type ArmOutcome = { outcome: { armed: boolean; reason: string; }; jumpFailure: s
  * @param seams.log the seam a line is said through
  * @param seams.error the seam a refused line is said through
  */
-export function armOrJump({ number, repo, prBody }: { number: string; repo: string; prBody: string | null; }, seams: JumpSeams): ArmOutcome {
+export function armOrJump({ number, repo, prBody }: PullWithBody, seams: JumpSeams): ArmOutcome {
   const decision = jumpDecisionFor({ repo, prBody, run: seams.run, error: seams.error });
   if (!decision.marked) return armOrdinary({ number, repo }, seams);
   seams.log(`arm-pr: #${number} declares ${TRUNK_FIX_POLICY.marker} -- jump ${decision.grant ? "GRANTED" : "REFUSED"}: ${decision.reason}`);
@@ -30,11 +31,11 @@ export function armOrJump({ number, repo, prBody }: { number: string; repo: stri
   return armAfterJump({ number, repo }, seams);
 }
 
-function armOrdinary(target: { number: string; repo: string; }, seams: JumpSeams): ArmOutcome {
+function armOrdinary(target: PullRef, seams: JumpSeams): ArmOutcome {
   return { outcome: armMerge(target, { run: seams.run, sleep: seams.sleep, error: seams.error }), jumpFailure: null };
 }
 
-function armAfterJump({ number, repo }: { number: string; repo: string; }, seams: JumpSeams): ArmOutcome {
+function armAfterJump({ number, repo }: PullRef, seams: JumpSeams): ArmOutcome {
   const jump = enqueueAtFront({ number, repo, run: seams.run });
   seams.log(`arm-pr: jump for #${number} -- ${jump.kind}: ${jump.why}`);
   if (jump.kind === "not-jumped") return armOrdinary({ number, repo }, seams);
@@ -42,12 +43,12 @@ function armAfterJump({ number, repo }: { number: string; repo: string; }, seams
 }
 
 function jumpedOutcome(number: string, jump: JumpResult): ArmOutcome {
-  const front = jump.kind === "front";
-  return { outcome: { armed: true, reason: `${front ? "enqueued at the front of the merge queue" : "queued, front seat NOT confirmed"} (${jump.why})` },
-    jumpFailure: front ? null : `JUMP NOT CONFIRMED for #${number}: ${jump.why}. The PR may be queued; it is not known to be first.` };
+  const isFront = jump.kind === "front";
+  return { outcome: { armed: true, reason: `${isFront ? "enqueued at the front of the merge queue" : "queued, front seat NOT confirmed"} (${jump.why})` },
+    jumpFailure: isFront ? null : `JUMP NOT CONFIRMED for #${number}: ${jump.why}. The PR may be queued; it is not known to be first.` };
 }
 
-function jumpDecisionFor({ repo, prBody, run, error }: { repo: string; prBody: string | null; run?: Run; error: (line: string) => void; }): ReturnType<typeof jumpDecision> {
+function jumpDecisionFor({ repo, prBody, run, error }: JumpDecisionInput): ReturnType<typeof jumpDecision> {
   const declaration = extractTrunkFixDeclaration(prBody);
   const streak = declaration.kind === "fixes-trunk" ? readRedStreak({ repo, shas: declaration.shas, run, error }) : null;
   return jumpDecision(declaration, streak);
@@ -79,17 +80,14 @@ function jumpDecisionFor({ repo, prBody, run, error }: { repo: string; prBody: s
  * @param target the pull request
  * @param target.number its number
  * @param target.repo the repository it lives in
- * @param deps the seams a test replaces
- * @param deps.run the caller's `gh` runner, or absent when the code host runs it
- * @param deps.sleep the wait between attempts
- * @param deps.attempts how many times the state is read
- * @param deps.intervalMs the wait between those reads
- * @param deps.error the seam a failure is said through
+ * @param dependencies the seams a test replaces
+ * @param dependencies.run the caller's `gh` runner, or absent when the code host runs it
+ * @param dependencies.sleep the wait between attempts
+ * @param dependencies.attempts how many times the state is read
+ * @param dependencies.intervalMs the wait between those reads
+ * @param dependencies.error the seam a failure is said through
  */
-export function armMerge({ number, repo }: { number: string; repo: string; }, deps: {
-    run?: Run; sleep?: typeof defaultSleep; attempts?: number; intervalMs?: number;
-    error?: (line: string) => void;
-} = {}): { armed: boolean; reason: string; } {
-  const { run, ...seams } = deps;
+export function armMerge({ number, repo }: PullRef, dependencies: ArmMergeDependencies = {}): ArmVerdict {
+  const { run, ...seams } = dependencies;
   return reads.armMergeOf({ number, repo, run }, seams);
 }

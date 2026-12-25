@@ -2,7 +2,8 @@ import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { roleBriefPath } from "../project/project-roles.ts";
 import { isLiveSession, LIVE_SESSIONS, SPARE_FAMILIES, RETIRED_SESSIONS } from "./session-roster.ts";
 import { closedRowReferences } from "./closed-rows.ts";
-import { reads, type Run } from "./code-host-reads.ts";
+import { reads } from "./code-host-reads.ts";
+import type { Run } from "./code-host-reads.types.ts";
 
 /**
  * IMPURE: reads the label set of every row this PR closes and, in the SAME act as arming, puts each

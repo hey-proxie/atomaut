@@ -2,7 +2,7 @@
  * The tick's first step for persistent seats: starts each seat the roster marks persistent that herdr does not list, within the tick's start budget.
  */
 import { HOME_CHECKOUT, settingsFileFromCheckout } from "../../project/project-config.ts";
-import { readAgents, listingIsComplete, absentSeats, herdrReason, agentStartArgs, openPane, closedNote } from "../../agents/herdr-agents.ts";
+import { readAgents, listingIsComplete, absentSeats, herdrReason, agentStartArguments, openPane, closedNote } from "../../agents/herdr-agents.ts";
 import { persistentEntries, type PersistentEntry } from "../../project/project-roles.ts";
 import { sessionsFile } from "../seat-reset.ts";
 import { defaultRun } from "../exit-and-limits.ts";
@@ -117,7 +117,7 @@ function presentRefusal({ run, name }: { run: (args: string[]) => string; name: 
 
 function startAgentOf({ run, name, brief, launch, paneId, workspace }: { run: (args: string[]) => string; name: string; brief: string; launch: Parameters<typeof seatStartFlags>[0]; paneId: string; workspace: string; }): string | null {
   try {
-    run(agentStartArgs(name, "claude", { pane: paneId, agentTail: [seatFirstPrompt(name, settingsFileFromCheckout(brief)), ...seatStartFlags(launch)] }));
+    run(agentStartArguments(name, "claude", { pane: paneId, agentTail: [seatFirstPrompt(name, settingsFileFromCheckout(brief)), ...seatStartFlags(launch)] }));
     return null;
   } catch (err) {
     return `SEAT NOT STARTED ${name}: herdr refused to start it (${herdrReason(err)})${closedNote(run, workspace)}`;

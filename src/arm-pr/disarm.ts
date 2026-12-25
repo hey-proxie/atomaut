@@ -1,6 +1,7 @@
 import { dequeuePullRequestOf } from "../ticket-port/queue-entry-reads.ts";
 import { disableAutoMergeOf, readDisarmSeat } from "../ticket-port/auto-merge-disarm.ts";
-import { reads, type Run } from "./code-host-reads.ts";
+import { reads } from "./code-host-reads.ts";
+import type { Run } from "./code-host-reads.types.ts";
 
 /**
  * The dequeue, by hand, for the comment: the same mutation `dequeuePullRequestOf` sends, with the pull request's node id.

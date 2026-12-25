@@ -4,7 +4,8 @@
  * @module
  */
 
-import { herdrAgentName, herdrReason, ORG_SESSION, type SessionOption } from "../../agents/herdr-agents.ts";
+import { herdrAgentName, herdrReason, ORG_SESSION } from "../../agents/herdr-agents.ts";
+import type { SessionOption } from "../../agents/herdr-agents.types.ts";
 import { CONTEXT_ACTION, keepsContext, overThreshold, recentOrderAction } from "./context-window.ts";
 import { sessionsFile } from "./handoff-queue.ts";
 import { NO_CLOCK, type OrderClock } from "./order-clock.ts";

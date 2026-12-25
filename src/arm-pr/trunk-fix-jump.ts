@@ -1,5 +1,6 @@
 import { TRUNK_WORKFLOW } from "../trunk/trunk-red.ts";
-import { reads, type Run } from "./code-host-reads.ts";
+import { reads } from "./code-host-reads.ts";
+import type { Run } from "./code-host-reads.types.ts";
 import { type JumpResult, redStreakReading, redStreak, streakNames, RED_STREAK_MAX_PAGES, RED_STREAK_PAGE_SIZE } from "./trunk-fix-policy.ts";
 
 /**

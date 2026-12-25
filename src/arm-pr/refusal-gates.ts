@@ -2,7 +2,7 @@ import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
 import { crossRepoRedVerdict } from "../pulls/cross-repo-red.ts";
 import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
 import { trimmedRunOrOwn } from "../plugins/rows.ts";
-import { type Run } from "./code-host-reads.ts";
+import type { Run } from "./code-host-reads.types.ts";
 import { EXIT } from "./exit-codes.ts";
 import { blockerVerdict } from "./blocker-verdict.ts";
 import { announceBlocked } from "./announce.ts";

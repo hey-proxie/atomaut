@@ -5,7 +5,7 @@
  */
 
 import { type TierProfile, profileFor, agentArgs } from "../../worker-profile.ts";
-import { agentStartArgs, herdrStartRefusal, herdrReason } from "../../agents/herdr-agents.ts";
+import { agentStartArguments, herdrStartRefusal, herdrReason } from "../../agents/herdr-agents.ts";
 import { type ReviewTrust, OUTSIDE, outsideReviewerEnvironment, outsideReviewArgs, INSIDE } from "../../review/review-trust.ts";
 import type { Depth } from "../../review/review-depth.ts";
 import { reviewedRepositoryOf, reviewerEnvironment } from "./reviewer-environment.ts";
@@ -183,7 +183,7 @@ export function spawnInvocation(order: { cause: string; }, name: string, options
   const profile = tier ?? base;
   return {
     profile,
-    args: agentStartArgs(name, profile.kind, { pane: pane, agentTail: agentArgs(profile, claimedWorktree === undefined ? {} : { claimedWorktree }) }),
+    args: agentStartArguments(name, profile.kind, { pane: pane, agentTail: agentArgs(profile, claimedWorktree === undefined ? {} : { claimedWorktree }) }),
   };
 }
 

@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HERDR_AGENT_NAME, agentStartArgs, herdrAgentName } from "./agents/herdr-agents.ts";
+import { HERDR_AGENT_NAME, agentStartArguments, herdrAgentName } from "./agents/herdr-agents.ts";
 import { reviewerInstance, reviewerSeat, seatName } from "./review/review-attribution.ts";
 import { dialogOrder } from "./sessions/pane-dialog.ts";
 import { herdrName } from "./ticket-mode/pool/pool-herdr.ts";
@@ -83,7 +83,7 @@ test("A11-241: the number the hash replaces the rest of is kept readable, and a 
 test("A11-241: the seat label stays parseable by its own reader, and the agent start names the shortened agent", () => {
   const label = reviewerSeat({ repoKey: "announcement-emulator", number: 11 });
   assert.deepEqual(reviewerInstance(label), { key: "announcement-emulator", number: 11 });
-  const args = agentStartArgs(label, "codex", { pane: "w1:p1", agentTail: ["--flag"], session: "tickets" });
+  const args = agentStartArguments(label, "codex", { pane: "w1:p1", agentTail: ["--flag"], session: "tickets" });
   assert.deepEqual(args, ["--session", "tickets", "agent", "start", herdrAgentName(label), "--kind", "codex", "--pane", "w1:p1", "--", "--flag"]);
   assert.ok(args[4].length <= 32);
 });

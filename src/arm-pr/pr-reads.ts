@@ -1,4 +1,5 @@
-import { reads, type Run } from "./code-host-reads.ts";
+import { reads } from "./code-host-reads.ts";
+import type { Run } from "./code-host-reads.types.ts";
 
 /**
  * Pure: is there anything left to arm on a PR in this state?
