@@ -1,6 +1,6 @@
 // @ts-check
 import type { SinceRead } from "../contracts/code-host-rows.ts";
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import { WindowCutShort } from "../../ticket-port/window-cut-short.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";

@@ -1,4 +1,4 @@
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 
 /** What the chairman's watch and answers read beyond the world's rows and pull requests. */
 export type FakeMessaging = {

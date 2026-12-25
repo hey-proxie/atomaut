@@ -250,7 +250,7 @@ function planSwitch(target: Target, context: PlanContext, given: GivenSettings =
   const { plugin, place, report } = target;
   const declared = carriedSettings(plugin);
   const held = heldSettings(report);
-  const kept = held.filter(([name]) => declared.includes(name) && !(name in given));
+  const kept = held.filter(([name]) => declared.includes(name) && !Object.hasOwn(given, name));
   const dropped = held.filter(([name]) => !declared.includes(name)).map(([name]) => name);
   const changes: Change[] = [{ key: keyOf(place), remove: true }, { key: keyOf(place, "provider"), value: plugin.name }, { key: keyOf(place, "enabled"), value: true },
     ...kept.map(([name, value]): Change => ({ key: keyOf(place, name), value })), ...givenChanges(place, given)];

@@ -11,7 +11,7 @@ import { declineRow } from "./claim-release-and-decline.ts";
 import { trackerFor } from "./claim-status-report.ts";
 import { adoptFor, claimCloneFor, worktreeFlagsReason } from "./claim-worktree-creation.ts";
 import type { ClaimOutcome, Tracker } from "./claim-runners-and-vocabulary.types.ts";
-import type { AcceptedClaim, ClaimAsk, ClaimedClaimOutcome, ClaimFlags, ClaimInTrackerArguments, ClaimWrite, CloneOption, DeclineAttempt, DeclineReport, DeclineRequest, DispatchOrClaimCommand, ModeAndSession, TrackerRefusalArguments, UsageError } from "./claim-cli-commands.types.ts";
+import type { AcceptedClaim, ClaimAsk, ClaimedClaimOutcome, ClaimLineOutcome, ClaimFlags, ClaimInTrackerArguments, ClaimWrite, CloneOption, DeclineAttempt, DeclineReport, DeclineRequest, DispatchOrClaimCommand, ModeAndSession, TrackerRefusalArguments, UsageError } from "./claim-cli-commands.types.ts";
 
 /**
  * Claims, dispatches or declines a row for a session. A row of another tracker is refused before any write when its key is not declared.
@@ -82,7 +82,7 @@ function reportClaim(claim: AcceptedClaim, result: ClaimOutcome) {
 function claimedOutcome(claim: AcceptedClaim, result: ClaimedClaimOutcome): void {
   const { ask: { mode, issueNumber, mySession }, flags: { branch, worktree, adopt }, key } = claim;
   if (mode === "claim") recordHeldRow(mySession, issueNumber);
-  const claimLine = claimLineFor(mode, { issueNumber, mySession }, { branch, worktree, adopt, replacedTip: (result as { replacedTip?: string }).replacedTip, install: (result as { install?: string }).install, ...(key === "" ? {} : { key }) });
+  const claimLine = claimLineFor(mode, { issueNumber, mySession }, { branch, worktree, adopt, replacedTip: (result as ClaimLineOutcome).replacedTip, install: (result as ClaimLineOutcome).install, ...(key === "" ? {} : { key }) });
   printClaimLine(claimLine, result);
 }
 

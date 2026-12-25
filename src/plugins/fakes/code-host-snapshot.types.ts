@@ -1,4 +1,4 @@
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 
 /** What the board's snapshot reads of the world beyond its rows. */
 export type FakeSnapshot = {

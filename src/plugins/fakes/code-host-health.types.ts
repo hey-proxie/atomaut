@@ -1,4 +1,4 @@
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows-world/index.types.ts";
 
 /** A job of a release run as the health reading reads it: its conclusion, and the names of its steps that failed. */

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkReleaseAge, excludeListOf, isExcluded, lockEntriesOf, newEntries, RELEASE_AGE_MINUTES, registryPublishedAt, verdictLines } from "./release-age.ts";
+import { checkReleaseAge, excludeListOf, exemptingPattern, lockEntriesOf, newEntries, RELEASE_AGE_MINUTES, registryPublishedAt, verdictLines } from "./release-age.ts";
 import { runCli } from "./release-age-cli.ts";
 import type { CliRun, FakeRegistry, PublishedAt, WorkspaceAt } from "./release-age.types.ts";
 
@@ -167,15 +167,15 @@ test("without an exclude list the same fresh own entry is held", async () => {
 const registryEntry = (name: string, version = "1.2.3") => ({ key: `${name}@${version}`, name, version, source: "registry" as const });
 
 test("isExcluded understands a bare name, a scope glob, one version and a version list, and nothing else", () => {
-  assert.equal(isExcluded(registryEntry("minimatch"), ["minimatch"]), "minimatch");
-  assert.equal(isExcluded(registryEntry("@hey-proxie/x"), ["@hey-proxie/*"]), "@hey-proxie/*");
-  assert.equal(isExcluded(registryEntry("@scope/pkg"), ["@scope/pkg@1.2.3"]), "@scope/pkg@1.2.3");
-  assert.equal(isExcluded(registryEntry("pkg"), ["pkg@1.2.2 || 1.2.3"]), "pkg@1.2.2 || 1.2.3");
-  assert.equal(isExcluded(registryEntry("pkg", "1.2.4"), ["pkg@1.2.2 || 1.2.3"]), undefined);
-  assert.equal(isExcluded(registryEntry("@hey-proxie-evil/x"), ["@hey-proxie/*"]), undefined);
-  assert.equal(isExcluded(registryEntry("@hey-proxie/x/y"), ["@hey-proxie/*"]), "@hey-proxie/*", "a glob's * is any run of characters, as in pnpm's own matcher");
-  assert.equal(isExcluded(registryEntry("minimatch"), ["minimatch2", "mini", "(minimatch)", "", "^minimatch$"]), undefined);
-  assert.equal(isExcluded(registryEntry("x"), ["*"]), "*");
+  assert.equal(exemptingPattern(registryEntry("minimatch"), ["minimatch"]), "minimatch");
+  assert.equal(exemptingPattern(registryEntry("@hey-proxie/x"), ["@hey-proxie/*"]), "@hey-proxie/*");
+  assert.equal(exemptingPattern(registryEntry("@scope/pkg"), ["@scope/pkg@1.2.3"]), "@scope/pkg@1.2.3");
+  assert.equal(exemptingPattern(registryEntry("pkg"), ["pkg@1.2.2 || 1.2.3"]), "pkg@1.2.2 || 1.2.3");
+  assert.equal(exemptingPattern(registryEntry("pkg", "1.2.4"), ["pkg@1.2.2 || 1.2.3"]), undefined);
+  assert.equal(exemptingPattern(registryEntry("@hey-proxie-evil/x"), ["@hey-proxie/*"]), undefined);
+  assert.equal(exemptingPattern(registryEntry("@hey-proxie/x/y"), ["@hey-proxie/*"]), "@hey-proxie/*", "a glob's * is any run of characters, as in pnpm's own matcher");
+  assert.equal(exemptingPattern(registryEntry("minimatch"), ["minimatch2", "mini", "(minimatch)", "", "^minimatch$"]), undefined);
+  assert.equal(exemptingPattern(registryEntry("x"), ["*"]), "*");
 });
 
 test("excludeListOf reads the list, and an absent file, an absent key, another shape or a mixed list exempts nothing", () => {

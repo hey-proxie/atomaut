@@ -7,7 +7,7 @@ import { CLAIM_LABEL, STARTED_LABEL, CLAIM_RECORD_MARKER } from "../claims/claim
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import { PluginActivationRefusal } from "../plugins/code-host-slot.ts";
-import type { CodeHostRows } from "../plugins/contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../plugins/contracts/code-host-rows.types.ts";
 import { CLAIM_RECORD_BRANCH, CLAIM_RECORD_WORKTREE, CLAIM_RECORD_NOTHING, BRANCH_LABEL_PREFIX, WORKTREE_LABEL_PREFIX, claimGh } from "./claim-runners-and-vocabulary.ts";
 import type { ClaimCommentsWhere, ClaimedObjects, ClaimReadInputs, ClaimRecord, ClaimStatus, GhFailure } from "./claim-record-reading.types.ts";
 

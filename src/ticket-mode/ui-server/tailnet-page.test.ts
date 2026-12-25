@@ -18,7 +18,7 @@ type Paged = Awaited<ReturnType<typeof pageOver>>;
 
 /** The page on the tailnet: its MagicDNS name is what `name` answers through the exposure, on the tailnet's port 9443, in front of no connections. */
 async function tailnetPage(name: MachineNameRead) {
-  const named = Object.assign(createFakeExposure("placeholder", { ui: 9443, terminal: 9444 }), { machineName: name, hosts: ({ name: machine, port }: MachineAddress) => [`${machine}:${port}`], origins: ({ name: machine, port }: MachineAddress) => [`https://${machine}:${port}`] });
+  const named = Object.assign(createFakeExposure({ name: "placeholder", ports: { ui: 9443, terminal: 9444 } }), { machineName: name, hosts: ({ name: machine, port }: MachineAddress) => [`${machine}:${port}`], origins: ({ name: machine, port }: MachineAddress) => [`https://${machine}:${port}`] });
   return pageOver(named);
 }
 

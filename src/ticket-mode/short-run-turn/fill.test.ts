@@ -23,7 +23,7 @@ const MINUTE = 60_000;
 const WAITED = NOW - 5 * MINUTE;
 const WRITER = { writer: { run: "Run the create-ticket skill for this request: {request}, in {dir}." } };
 const PUBLISH = { publish: { run: "Post these pull requests: {prs}, then write {dir}/published.json", connectors: ["^mcp__slack__send$"] } };
-const publisher = createFakePublisher(PUBLISH.publish.connectors, { model: "haiku", effort: "low" });
+const publisher = createFakePublisher({ connectors: PUBLISH.publish.connectors, agent: { model: "haiku", effort: "low" } });
 const CHECK: CheckRecord = { id: "NBF-9#1", key: "NBF-9", url: "https://linear.app/x/NBF-9", line: "Agent: the doctor passes.", owner: "Agent", runner: "agent", listedAt: 0, state: "open" };
 
 /** Add the new-ticket run `run`, queued at `queuedAt`, to `made`: a person's request unless it names an `agent`. */

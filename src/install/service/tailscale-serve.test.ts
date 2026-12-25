@@ -181,7 +181,7 @@ test("A11-162: a tailnetPorts that names two equal ports refuses the start by na
 });
 
 test("A11-162: an exposure handed in serves the port it names, with the readiness and claim it gives, and the address is its own origin", async () => {
-  const exposure = createFakeExposure("board.example.net", { ui: 8443, terminal: 8444 });
+  const exposure = createFakeExposure({ name: "board.example.net", ports: { ui: 8443, terminal: 8444 } });
   const tailnet = onTailnet({ uiPort: 4748 });
   const served = { ...tailnet.deps, exposure: async () => exposure };
   const { address } = await startService("ui", served);
@@ -191,7 +191,7 @@ test("A11-162: an exposure handed in serves the port it names, with the readines
   tailnet.files.set(unitFor("ui", tailnet.deps).path, "");
   await stopService("ui", served);
   assert.equal(exposure.entries.size, 0, "stop removed the one entry that was this service's");
-  const refusing = Object.assign(createFakeExposure("board.example.net"), { readiness: () => "the fake is not ready: run the fake" });
+  const refusing = Object.assign(createFakeExposure({ name: "board.example.net" }), { readiness: () => "the fake is not ready: run the fake" });
   await assert.rejects(startService("ui", { ...tailnet.deps, exposure: async () => refusing }), (error: unknown) => error instanceof ServiceRefusal && error.message === "the fake is not ready: run the fake");
   assert.deepEqual(refusing.calls, [], "and nothing was claimed or served");
 });

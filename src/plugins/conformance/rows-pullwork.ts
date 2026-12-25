@@ -1,5 +1,5 @@
 // @ts-check
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import { expect } from "./suite.ts";
 import { refused, withRunRows, doesThrow } from "./rows-support.ts";
 import type { RowsPullwork } from "../contracts/code-host-rows-pullwork.types.ts";

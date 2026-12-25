@@ -1,6 +1,6 @@
 // @ts-check
 import type { Address, Exposure, PortState, ServedPorts, ServeResult } from "../contracts/exposure.types.ts";
-import type { ClaimRequest, FakeExposureState, PortRequest, ServeRequest, UnserveRequest } from "./exposure.types.ts";
+import type { ClaimRequest, FakeExposureOptions, FakeExposureState, PortRequest, ServeRequest, UnserveRequest } from "./exposure.types.ts";
 
 const OK: ServeResult = { status: 0, stdout: "", stderr: "" };
 
@@ -9,7 +9,7 @@ export const FAKE_PORTS: ServedPorts = Object.freeze({ ui: 9443, terminal: 9444 
 
 const keyOf = (port: number, path = ""): string => `${port}${path}`;
 
-export function createFakeExposure(name: string | null = null, ports: ServedPorts = FAKE_PORTS) {
+export function createFakeExposure({ name = null, ports = FAKE_PORTS }: FakeExposureOptions = {}) {
   const fake: FakeExposureState = { name, ports, entries: new Map(), calls: [] };
   const exposure: Exposure = { ...addressSeams(fake), ...serveSeams(fake), ...machineSeams(fake) };
   return Object.assign(exposure, { entries: fake.entries, calls: fake.calls });

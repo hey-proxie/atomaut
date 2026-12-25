@@ -1,5 +1,5 @@
 import type { ArmedNode } from "../contracts/code-host-rows.ts";
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 
 /** The fields of a pull request's timeline and hold events that the queue's ejection reads. */
 export type PullTimeline = { mergeQueueEntry?: unknown; timelineItems?: { nodes?: unknown }; headRefOid?: unknown; holdEvents?: { nodes?: unknown } };

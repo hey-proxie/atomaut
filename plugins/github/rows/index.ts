@@ -1,4 +1,5 @@
-import type { CodeHostRows, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../../../src/plugins/contracts/code-host-rows.types.ts";
 import type { RowsHelpersOf, RowsRunners } from "./index.types.ts";
 import { githubTicketAdapter, OPEN_ITEMS_QUERY, TRACKER } from "./adapter.ts";
 import { closedClaimedRowsOf, closedRowsCarryingLabels } from "./gate/gate-closed-reads.ts";

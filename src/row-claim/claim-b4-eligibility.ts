@@ -51,7 +51,7 @@ export function sessionEligibility(issueNumber: number, mySession: string, { ghR
 
 function heldBeforeB4(issueNumber: number, mySession: string, { run, repo }: HeldBeforeB4Reads): string | null {
   const heldRows = lookupHeldRows(mySession, issueNumber, { run, repo });
-  const inBuild = heldRows === null ? null : inBuildReason(heldRows, Date.now(), { repo });
+  const inBuild = heldRows === null ? null : inBuildReason(heldRows, { repo });
   if (inBuild) return inBuild;
   const blockedRow = lookupBlockedByEdge(issueNumber, { run, repo });
   return blockedByEdgeReason(blockedRow, repo === REPO ? {} : { repo });

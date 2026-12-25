@@ -106,10 +106,10 @@ test("the flag is exactly `true`: a string, a number and a malformed file are al
 
 test("the model is asked before the flag, so a Sonnet seat never reads the host file", () => {
   let reads = 0;
-  assert.equal(haikuBriefTail(SONNET, { enabled: () => (reads += 1, true) }), "");
-  assert.equal(haikuBriefTail(null, { enabled: () => (reads += 1, true) }), "");
+  assert.equal(haikuBriefTail({ model: SONNET, enabled: () => (reads += 1, true) }), "");
+  assert.equal(haikuBriefTail({ model: null, enabled: () => (reads += 1, true) }), "");
   assert.equal(reads, 0);
-  assert.ok(hasPublishedText(haikuBriefTail(HAIKU, { enabled: () => true })));
+  assert.ok(hasPublishedText(haikuBriefTail({ model: HAIKU, enabled: () => true })));
 });
 
 test("a host declaration that carries `workers` still parses as a host (the flag is invisible to host-config.ts)", () => {
@@ -191,7 +191,7 @@ test("deliver: a STARTED Haiku seat's first order carries the text with the flag
   const sonnet = firstOrder(null, flagOn);
   assert.match(sonnet.sent[0], /STARTED sonnet\//);
   assert.ok(hasNoPublishedText(sonnet.text), "NEGATIVE CONTROL: the Sonnet start's order carries none of them");
-  assert.equal(haiku.text, `${sonnet.text}${haikuBriefTail(HAIKU, { enabled: () => true })}`, "the Haiku order is the Sonnet order plus the tail and nothing else");
+  assert.equal(haiku.text, `${sonnet.text}${haikuBriefTail({ model: HAIKU, enabled: () => true })}`, "the Haiku order is the Sonnet order plus the tail and nothing else");
 });
 
 test("deliver: a STARTED Haiku seat's first order with the flag off is byte-identical to the start before the flag existed", () => {

@@ -68,7 +68,7 @@ export async function runFromCli(environment: NodeJS.ProcessEnv): Promise<number
   const ticket = await readTicketOrRefuse(environment);
   if (typeof ticket === "number") return ticket;
   const write = HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? undefined : writeAcceptanceFile;
-  return main(undefined, { ticket, verifyStamp: defaultVerifyStamp, branchHead: defaultBranchHead, write });
+  return main(process.argv.slice(2), { ticket, verifyStamp: defaultVerifyStamp, branchHead: defaultBranchHead, write });
 }
 
 /**
@@ -80,7 +80,7 @@ function runRowFromCli(): number {
       + "Open it from the ticket's run, where the board sets ATOMAUT_TICKET. Nothing was sent to GitHub.\n");
     return EXIT_USAGE;
   }
-  return main(undefined, { rowBody: defaultRowBody, verifyStamp: defaultVerifyStamp,
+  return main(process.argv.slice(2), { rowBody: defaultRowBody, verifyStamp: defaultVerifyStamp,
     claimedRows: (prRepository) => lookupClaimedRowsOfTrackers(trackerReposFor(prRepository)), branchHead: defaultBranchHead,
     rowLabels: defaultRowLabels, openPulls: (repository) => openPullsOf(repository, ghRead), labelExists: defaultLabelExists, write: writeAcceptanceFile });
 }
@@ -128,7 +128,7 @@ async function readTicketOrRefuse(environment: NodeJS.ProcessEnv): Promise<Ticke
  * @param dependencies.out the function
  * @param dependencies.err the function
  */
-export function main(argv: string[] = process.argv.slice(2), dependencies: MainSeams = {}): number {
+export function main(argv: string[], dependencies: MainSeams = {}): number {
   const invocation = invocationOf(argv, dependencies);
   const seams = withDefaults(dependencies);
   if ("refusal" in invocation) {

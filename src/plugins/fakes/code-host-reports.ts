@@ -1,5 +1,5 @@
 // @ts-check
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import { boardOperations, emptyBoard } from "./code-host-board.ts";
 import { doraOperations, emptyDora } from "./code-host-dora.ts";
 import { emptyHealth, healthOperations } from "./code-host-health.ts";

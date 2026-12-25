@@ -44,7 +44,7 @@ const newTicketRun = (fixture: HostFileFixture, mode: "quick" | "verify" = "quic
 const publishRun = (fixture: HostFileFixture): void => {
   fixture.store.set({ ...fixture.store.get(), publish: { id: "p1", keys: [], prs: [], phase: "queued", queuedAt: 0 } });
 };
-const publisher = createFakePublisher(TICKETS.publish.connectors, { model: "haiku", effort: "low" });
+const publisher = createFakePublisher({ connectors: TICKETS.publish.connectors, agent: { model: "haiku", effort: "low" } });
 
 test("a ticket run starts Claude with the pool's host file in its settings", async () => {
   const fixture = poolFixture({ keys: ["NBF-1"] });

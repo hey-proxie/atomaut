@@ -1,6 +1,6 @@
 // @ts-check
 import type { ClosedRowPage, DeclaredRow, PullHeadRead, RowsClosing } from "../contracts/code-host-rows-closing.types.ts";
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
 import type { FakeClosing } from "./code-host-closing.types.ts";
 

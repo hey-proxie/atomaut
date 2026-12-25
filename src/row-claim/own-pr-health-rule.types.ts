@@ -8,8 +8,8 @@ export type RowsLookupSeams = { run?: GhRunner; repo?: string; };
 /** The seams a lookup runs through, with the log its failures are reported to. */
 export type LookupSeams = { run?: GhRunner; log?: LogLine; repo?: string; };
 
-/** The options of `inBuildReason`: the tracker's repository, named in the sub-issue remedy. */
-export type InBuildOptions = { repo?: string; };
+/** The options of `inBuildReason`: the clock the waiting conditions are judged against, and the tracker's repository, named in the sub-issue remedy. */
+export type InBuildOptions = { nowMs?: number; repo?: string; };
 
 /** A pull request by its number and its state, as far as the rule reads it. */
 export type PullRequestRef = { number: number; state: string; };

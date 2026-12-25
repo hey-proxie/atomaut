@@ -27,7 +27,7 @@ const PACKUMENT_TTL_MS = 5 * MINUTE_MS;
 /**
  * Check `head`'s lockfile against `base`'s at `now`: every new registry entry published less than `windowMinutes` ago is held. `base` and `head` are the lockfiles' texts, and `published` answers for the registry.
  * An entry the registry names no time for is not checked and never held, as pnpm reads no publish time for it either.
- * A new entry that `exclude` matches (see {@link isExcluded}) is not asked about and never held: pnpm does not date it either. It is reported under `excluded`.
+ * A new entry that `exclude` matches (see {@link exemptingPattern}) is not asked about and never held: pnpm does not date it either. It is reported under `excluded`.
  * @param arguments_ the lockfile texts, the registry, the clock in milliseconds, the exclude list, and the window in minutes (the hosts' rule when absent)
  * @param arguments_.base the base lockfile's text
  * @param arguments_.head the head lockfile's text
@@ -52,7 +52,7 @@ export async function checkReleaseAge(arguments_: CheckReleaseAgeArguments): Pro
 
 /** The exemption of `entry` when `exclude` matches it and the registry would date it, as a one-item list; none otherwise. */
 function excludedOf(entry: LockEntry, exclude: readonly string[]): Excluded[] {
-  const pattern = entry.source === "registry" ? isExcluded(entry, exclude) : undefined;
+  const pattern = entry.source === "registry" ? exemptingPattern(entry, exclude) : undefined;
   return pattern === undefined ? [] : [{ key: entry.key, pattern }];
 }
 
@@ -82,7 +82,7 @@ function parsedOrNull(text: string | null): Record<string, unknown> | null {
  * @param entry the lockfile entry
  * @param patterns the `minimumReleaseAgeExclude` patterns
  */
-export function isExcluded(entry: LockEntry, patterns: readonly string[]): string | undefined {
+export function exemptingPattern(entry: LockEntry, patterns: readonly string[]): string | undefined {
   return patterns.find((pattern) => isExemptedBy(entry, pattern));
 }
 

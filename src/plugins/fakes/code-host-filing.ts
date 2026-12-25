@@ -1,5 +1,5 @@
 // @ts-check
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import type { MilestoneRead, RoadmapFieldRead, RoadmapItemRead } from "../contracts/code-host-rows-facts.types.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
 import type { FakeFiling } from "./code-host-filing.types.ts";

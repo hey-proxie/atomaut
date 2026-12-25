@@ -1,5 +1,8 @@
 /** The seams of the tail: whether the brief is on. */
 export type HaikuBriefSeams = { enabled?: () => boolean };
+
+/** The options of `haikuBriefTail`: the model the seat was started with, and the flag reader a test hands in. */
+export type HaikuBriefTailOptions = HaikuBriefSeams & { model?: string | null | undefined };
 /** The host declaration's path, and how it is read and a line is logged. */
 export type HaikuBriefFileSeams = { path?: string; read?: (path: string) => string; log?: (line: string) => void };
 /** Writes one line of diagnostic text. */

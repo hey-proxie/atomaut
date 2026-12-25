@@ -1,4 +1,4 @@
-import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.types.ts";
 import type { FakeRowPull } from "./code-host-rows.ts";
 
 /** A Discussion of the edition's category; `categoryId` is the category a created one was filed in. */

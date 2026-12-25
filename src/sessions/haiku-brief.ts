@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { isHaiku } from "../routes/engineer-escalation.ts";
 import { hostConfigPath } from "../host/host-config.ts";
 import type { HostWorkersSection } from "./haiku-brief.types.ts";
-import type { HaikuBriefFileSeams, HaikuBriefSeams, DeclarationReader, LogLine, HostHaikuBriefSection } from "./haiku-brief.types.ts";
+import type { HaikuBriefFileSeams, HaikuBriefTailOptions, DeclarationReader, LogLine, HostHaikuBriefSection } from "./haiku-brief.types.ts";
 
 /** The flag's key in the host declaration, as `workers.haikuBrief`. */
 export const HAIKU_BRIEF_FLAG = "workers.haikuBrief";
@@ -25,12 +25,12 @@ const said = new Set<string>();
  * and the escalation use); a seat with no profile (a resume into its worktree) has none and gets nothing, as does a Sonnet seat. The model is asked before the flag, so a Sonnet
  * seat never reads the host file. `enabled` is the seam a test hands.
  * The placement is the page's own caveat, new conversations only and never a mid-session system change, which is why it sits in the first-contact preamble: a follow-up never carries it, because `addressed` returns before the tail.
- * @param model the id the seat was started with, or null when it has none
- * @param options the optional flag reader a test hands in
+ * @param options the seat's model and the optional flag reader a test hands in
+ * @param options.model the id the seat was started with, or null when it has none
  * @param options.enabled reads whether the brief is on, by default from the host declaration
  * @returns the tail to append to the first order, or an empty string
  */
-export function haikuBriefTail(model: string | null | undefined = null, { enabled = haikuBriefEnabled }: HaikuBriefSeams = {}): string {
+export function haikuBriefTail({ model = null, enabled = haikuBriefEnabled }: HaikuBriefTailOptions = {}): string {
   if (!isHaiku(model) || !enabled()) return "";
   return `\n\nTwo things Anthropic's guidance for Claude Haiku 5.5 says this model gets wrong, so they are said here once:\n\n${STOP_EARLY_TEXT}\n\n${VERIFY_TEXT}\n\n${QUOTE_LINE}`;
 }
