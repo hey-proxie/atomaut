@@ -223,7 +223,7 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
     run: async ({ host, probe }) => {
       const answered = await host.readApprovedUnqueued!([probe.repository, "not a repository"]);
       if (answered === null) return;
-      expect(answered.map(({ repository }) => repository).join() === `${probe.repository},not a repository`, "readApprovedUnqueued must answer each repository asked, in order");
+      expect(answered.map(({ repository }) => repository).join(",") === `${probe.repository},not a repository`, "readApprovedUnqueued must answer each repository asked, in order");
       expect(answered[1].pulls === null, "readApprovedUnqueued must answer pulls: null for a repository it cannot read: never an empty list");
       expect(answered[0].pulls === null || answered[0].pulls.every((pull) => isString(pull.url) && Number.isInteger(pull.number) && isString(pull.title) && isString(pull.author) && typeof pull.draft === "boolean" && Array.isArray(pull.holds)),
         `readApprovedUnqueued(${probe.repository}) must read { url, repository, number, title, author, draft, holds, removal }`);
