@@ -82,7 +82,18 @@ function slotRefused(cause: unknown): number {
 }
 
 /** Where a run leaves the line that says how long each stage took (`check-changed.log`): the directory, and the label that names the run's ticket. A caller that gives none leaves no line. */
-export interface RunOptions { record?: { dir: string; label: string } }
+export interface RunOptions { record?: { dir: string; label: string }; acts?: RunActs }
+
+/** What a run does that starts a program, which a test of what the run keeps replaces. */
+export interface RunActs {
+  plan: typeof planInChild;
+  tree: typeof treeOfWorkingCopy;
+  execute: typeof executePlan;
+  seed: typeof seedCaches;
+  publish: typeof publishCaches;
+}
+
+const liveActs = (): RunActs => ({ plan: planInChild, tree: treeOfWorkingCopy, execute: executePlan, seed: seedCaches, publish: publishCaches });
 
 /** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. Lint and typecheck run beside the changeset check and the tests (`check-stages.ts`).
  *
@@ -91,17 +102,18 @@ export interface RunOptions { record?: { dir: string; label: string } }
  * CI runs every suite on every push and remains the gate; this run is for a worker, so that it does not re-run everything after each edit.
  * @param argv the arguments after the script's name
  * @param root the checkout to check
- * @param runOptions where to record the run, when it is to be recorded
+ * @param runOptions where to record the run, when it is to be recorded, and the acts that stand for the real ones
  * @returns the exit code: 0 when every stage passed, 1 when one failed, 2 for a usage error
  */
 export async function main(argv: readonly string[], root: string, runOptions: RunOptions = {}): Promise<number> {
   const options = parseArguments(argv);
   if (options === null) return usageError();
-  const plan = planAndShow(root, options);
+  const acts = runOptions.acts ?? liveActs();
+  const plan = planAndShow(root, options, acts);
   if (options.plan) return 0;
-  const tree = treeToStamp(root);
+  const tree = treeToStamp(root, acts);
   const at = Date.now();
-  return runChecks({ root, plan, stamp: { tree, base: options.base }, at, runOptions });
+  return runChecks({ root, plan, stamp: { tree, base: options.base }, at, runOptions, acts });
 }
 
 function usageError(): number {
@@ -109,8 +121,8 @@ function usageError(): number {
   return 2;
 }
 
-function planAndShow(root: string, options: { base?: string; fresh?: true }): CheckPlan {
-  const plan = planInChild(root, options);
+function planAndShow(root: string, options: { base?: string; fresh?: true }, acts: RunActs): CheckPlan {
+  const plan = acts.plan(root, options);
   console.log(describePlan(plan, root).join("\n"));
   return plan;
 }
@@ -143,19 +155,19 @@ function parsePlan(stdout: string, stderr: string): CheckPlan {
   }
 }
 
-async function runChecks(input: { root: string; plan: CheckPlan; stamp: CheckedRun; at: number; runOptions: RunOptions }): Promise<number> {
-  const { root, plan, stamp, at, runOptions } = input;
-  seedCaches(root);
-  const run = await executeOrUnstamp(root, plan, stamp);
+async function runChecks(input: { root: string; plan: CheckPlan; stamp: CheckedRun; at: number; runOptions: RunOptions; acts: RunActs }): Promise<number> {
+  const { root, plan, stamp, at, runOptions, acts } = input;
+  acts.seed(root);
+  const run = await executeOrUnstamp(root, plan, { stamp, execute: acts.execute });
   const failed = failedStages(run);
-  settleRun({ root, plan, stamp, run, failed });
+  settleRun({ root, plan, stamp, run, failed, publish: acts.publish });
   if (runOptions.record !== undefined) recordRun(runOptions.record.dir, { at, label: runOptions.record.label, run, testFiles: testFilesRun(plan), mode: plan.tests.kind });
   return failed.length === 0 ? 0 : 1;
 }
 
-function settleRun({ root, plan, stamp, run, failed }: { root: string; plan: CheckPlan; stamp: CheckedRun; run: StagedRun; failed: string[] }): void {
+function settleRun({ root, plan, stamp, run, failed, publish }: { root: string; plan: CheckPlan; stamp: CheckedRun; run: StagedRun; failed: string[]; publish: RunActs["publish"] }): void {
   settleStamp(root, failed, stamp);
-  publishCaches(root, { typecheck: !failed.includes("typecheck"), wholeTreeLint: plan.lint.kind === "fallback" && !failed.includes("lint") });
+  publish(root, { typecheck: !failed.includes("typecheck"), wholeTreeLint: plan.lint.kind === "fallback" && !failed.includes("lint") });
   console.log(`\n${describeRun(run)}`);
 }
 
@@ -164,22 +176,25 @@ function settleRun({ root, plan, stamp, run, failed }: { root: string; plan: Che
  * before the error goes on.
  * @param root the checkout to check
  * @param plan what to run
- * @param stamp what the run settles the stamp with: the tree it started on, and the base it was run against
+ * @param by the plan's runner and the stamp
+ * @param by.stamp what the run settles the stamp with: the tree it started on, and the base it was run against
+ * @param by.execute runs the plan
  * @returns how each stage ended
  */
-async function executeOrUnstamp(root: string, plan: CheckPlan, stamp: CheckedRun): Promise<StagedRun> {
+async function executeOrUnstamp(root: string, plan: CheckPlan, by: { stamp: CheckedRun; execute: RunActs["execute"] }): Promise<StagedRun> {
+  const { stamp, execute } = by;
   try {
-    return await executePlan(root, plan);
+    return await execute(root, plan);
   } catch (cause) {
     settleStamp(root, ["check:changed"], stamp);
     throw cause;
   }
 }
 
-/** The tree a pass in the checkout at `root` would be stamped with, or null when git cannot make one: the checks run all the same, and no stamp is left. */
-function treeToStamp(root: string): string | null {
+/** The tree a pass in the checkout at `root` would be stamped with, made by `acts`, or null when git cannot make one: the checks run all the same, and no stamp is left. */
+function treeToStamp(root: string, acts: RunActs): string | null {
   try {
-    return treeOfWorkingCopy(root);
+    return acts.tree(root);
   } catch (err) {
     console.error(`check:changed: no stamp will be written, so a ticket worker's push will be refused: ${(err as Error).message}`);
     return null;
