@@ -13,11 +13,11 @@ const SETTLED_TRACKER_STATES: ReadonlySet<string> = new Set(["completed", "cance
 export const awaitsDeclaration = (entry: ViewEntry): boolean => isDeclarationUnread(entry) && entry.declarationUnread === undefined && !hasOwnReason(entry);
 
 /**
- * Whether the run has merged with a `partial` whose merged bodies are not read yet, and the tracker has not settled its ticket, so nothing is acted on until they are. PURE.
+ * Whether the run has merged with a `partial` whose merged bodies are not read yet, and the tracker has not settled its ticket, so nothing is acted on until they are. A run whose ticket a person completed is never read, so it is not one. PURE.
  * @param entry the run
  */
 export function isDeclarationUnread(entry: ViewEntry): boolean {
-  if (entry.phase !== "finished" || SETTLED_TRACKER_STATES.has(entry.trackerState ?? "")) return false;
+  if (entry.phase !== "finished" || entry.completedBy === "person" || SETTLED_TRACKER_STATES.has(entry.trackerState ?? "")) return false;
   return entry.partial !== undefined && entry.declared === undefined && settledByPulls(entry) === "completed";
 }
 

@@ -174,3 +174,18 @@ for (const [name, finished, reason] of OWN_REASONS) {
     assert.ok(checkIn.includes(reason), checkIn);
   });
 }
+
+test("HEY-408: a merge older than 10 minutes when the board first looks is read before anyone is told", async () => {
+  const made = world({ finished: { pullStates: { [PR]: "merged" } }, body: `Refs NBF-1\n\nPartial: ${STEP_ONE}\n` });
+  made.store.set({ ...made.store.get(), runLog: { "NBF-1": [{ kind: "merged", url: PR, at: MERGED_AT - HOUR }] } });
+  await made.pool.refreshTracker();
+  assert.deepEqual([run(made).steps?.map(({ step }) => step), needsYouEvents(made)], [[1], []]);
+});
+
+test("HEY-408: a run whose ticket a person completed is never read, so it does not wait and no failed read is claimed", async () => {
+  const made = world({ finished: { completedBy: "person", pullStates: { [PR]: "merged" } } });
+  await made.pool.refreshTracker();
+  made.clock.now = MERGED_AT + 10 * MINUTE;
+  await made.pool.refreshTracker();
+  assert.deepEqual([seen(made).status, run(made).declarationUnread, needsYouEvents(made)], ["needs-you", undefined, []]);
+});
