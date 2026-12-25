@@ -99,7 +99,7 @@ type Order = { cause: string; causeKey: string; prompt: string; release?: unknow
  * @param request.memory the memory the tick reads back, as the state file holds it
  */
 function tick(dir: string, minutes: number, { id, wakeLedger = "", status = "working", nothing = false, memory = {} as Record<string, unknown> }: { id: string | null; wakeLedger?: string; status?: string; nothing?: boolean; memory?: Record<string, unknown> }): Order[] {
-  const comments = nothing ? [{ ...claimed, comments: [{ ...claimed.comments[0], body: claimRecordComment({ session: "worker-9", nothing: "reading" }) }] }] : [claimed];
+  const comments = [nothing ? { ...claimed, comments: [{ ...claimed.comments[0], body: claimRecordComment({ session: "worker-9", nothing: "reading" }) }] } : claimed];
   return claimStallTick({ rows: [row], claimedComments: comments, openPrs: [], mergedPrs: null, io: noGit, repo: "/repo", now: T0 + minutes * MIN, restartAt: null,
     agents: LISTING(status), agentSessions: id === null ? null : new Map([["worker-9", id]]), stateDir: dir, ledger: () => wakeLedger, log: () => undefined,
     read: () => JSON.parse(JSON.stringify(memory)), write: () => undefined } as never) as unknown as Order[];

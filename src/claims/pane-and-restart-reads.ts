@@ -14,7 +14,7 @@ import { DONE_FOOTER, INTERRUPTED_TEXT, RESTART_RESEND_WINDOW_MS, THRASH_TEXT } 
  * @param run `systemctl`'s stdout
  * @returns
  */
-export function readHerdrRestart(run: (args: string[]) => string): number | null {
+export function readHerdrRestart(run: (commandArguments: string[]) => string): number | null {
   try {
     return herdrRestartIn(run(["--user", "show", "herdr.service", "-p", "ActiveEnterTimestamp", "--timestamp=utc"]));
   } catch {
@@ -41,7 +41,7 @@ const INPUT_BOX_RULE = /^─{8,}$/;
 export function paneInterrupted(text: string | null | undefined): boolean {
   const lines = String(text ?? "").split("\n").map((line) => line.trimEnd());
   const rules = lines.flatMap((line, i) => (INPUT_BOX_RULE.test(line.trim()) ? [i] : []));
-  const content = rules.length >= 2 ? lines.slice(0, rules[rules.length - 2]) : lines;
+  const content = rules.length >= 2 ? lines.slice(0, rules.at(-2)) : lines;
   const last = content.findLast((line) => line.trim() !== "");
   return last !== undefined && last.includes(INTERRUPTED_TEXT);
 }
@@ -59,7 +59,7 @@ export function paneInterrupted(text: string | null | undefined): boolean {
 export function paneThrashed(text: string | null | undefined): boolean {
   const lines = String(text ?? "").split("\n").map((line) => line.trimEnd());
   const rules = lines.flatMap((line, i) => (INPUT_BOX_RULE.test(line.trim()) ? [i] : []));
-  const content = rules.length >= 2 ? lines.slice(0, rules[rules.length - 2]) : lines;
+  const content = rules.length >= 2 ? lines.slice(0, rules.at(-2)) : lines;
   return lastParagraphOf(content).includes(THRASH_TEXT);
 }
 
@@ -98,9 +98,9 @@ export function killedDeliveries<D extends { at: number; session: string }>({ de
 export function statMtime(path: string): number | null {
   try {
     return statSync(path).mtimeMs;
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT" || (err as any)?.code === "ENOTDIR") return null;
-    throw err;
+  } catch (error) {
+    if ((error as any)?.code === "ENOENT" || (error as any)?.code === "ENOTDIR") return null;
+    throw error;
   }
 }
 

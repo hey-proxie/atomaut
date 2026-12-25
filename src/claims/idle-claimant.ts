@@ -159,11 +159,11 @@ export function idleClaimantReading(facts: { session: string | null; waitKinds?:
   if (agents === null) return { kind: "unknown", why: "herdr could not be asked" };
   const unready = unreadyReading({ session: facts.session, agents });
   if (unready !== null) return unready;
-  const regime = facts.declared !== undefined && facts.built === true;
-  const red = facts.built === true && redOwnPrs(facts.prs).length > 0;
-  const excused = declaredExcusedReading({ regime, red, declared: facts.declared });
+  const isRegime = facts.declared !== undefined && facts.built === true;
+  const isRed = facts.built === true && redOwnPrs(facts.prs).length > 0;
+  const excused = declaredExcusedReading({ regime: isRegime, red: isRed, declared: facts.declared });
   if (excused !== null) return excused;
-  return waitingReading({ facts, agents, ignoreInferred: regime || red }) ?? idleClockReading({ facts, ctx, regime });
+  return waitingReading({ facts, agents, ignoreInferred: isRegime || isRed }) ?? idleClockReading({ facts, ctx, regime: isRegime });
 }
 
 function waitingReading({ facts, agents, ignoreInferred }: { facts: { waitKinds?: string[]; prs?: IdlePr[] }; agents: Agent[]; ignoreInferred: boolean; }): IdleReading | null {
@@ -237,9 +237,9 @@ export function redOwnPrs(prs: IdlePr[] | undefined): RedPr[] {
  * @param facts.declared the DeclarationReading
  */
 export function idleLimitMs(facts: { built?: boolean; prs?: IdlePr[]; declared?: DeclarationReading; }): number {
-  const regime = facts.declared !== undefined && facts.built === true;
-  const red = facts.built === true && redOwnPrs(facts.prs).length > 0;
-  return regime || red || isStoppedHolder({ built: facts.built, prs: facts.prs }) ? STOPPED_CLAIMANT_MS : IDLE_CLAIMANT_MS;
+  const isRegime = facts.declared !== undefined && facts.built === true;
+  const isRed = facts.built === true && redOwnPrs(facts.prs).length > 0;
+  return isRegime || isRed || isStoppedHolder({ built: facts.built, prs: facts.prs }) ? STOPPED_CLAIMANT_MS : IDLE_CLAIMANT_MS;
 }
 
 /**
@@ -348,9 +348,9 @@ export function declareNudgePrompt({ row, branch, idleMinutes, releaseMinutes, c
 function declarationOpening(declared: DeclarationReading | undefined): string {
   return declared?.kind === "stale"
     ? `YOU DECLARED \`${declared.state}\` BEFORE YOUR LAST TURN BEGAN, so it describes an earlier turn and the gate does not read it.`
-    : declared?.kind === "lapsed"
+    : (declared?.kind === "lapsed"
       ? `YOU DECLARED \`${declared.state}\` AND IT IS NO LONGER TRUE: ${declared.why}.`
-      : "YOU DECLARED NOTHING.";
+      : "YOU DECLARED NOTHING.");
 }
 
 /**

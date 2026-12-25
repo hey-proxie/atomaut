@@ -57,8 +57,7 @@ export function goneWithOpenPrReading(facts: ClaimFacts, ctx: ReadingContext): R
  */
 export function goneReading(facts: ClaimFacts, ctx: { now: number; agents?: { label: string; status: string; }[] | null; goneSince?: number | null; }): Reading | null {
   const agents = ctx.agents ?? null;
-  if (agents === null) return null;
-  if (agents.some((a) => a.label === facts.session && !holdsNoAgent(a))) return null;
+  if ((agents === null) || agents.some((a) => a.label === facts.session && !holdsNoAgent(a))) return null;
   const goneSince = ctx.goneSince ?? null;
   if (!listingIsComplete(agents)) return goneSince === null ? null : { kind: "vacating", since: goneSince };
   const since = goneSince ?? ctx.now;

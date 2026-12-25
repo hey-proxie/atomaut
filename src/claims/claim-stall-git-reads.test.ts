@@ -36,12 +36,12 @@ const MERGED = [{ number: 77, headRefName: BRANCH, mergedAt: new Date(NOW - 100 
  */
 function host({ dirty = [] as string[], broken = null as string | null } = {}) {
   const calls: string[] = [];
-  const git: HostReads["git"] = (_dir, args) => {
-    calls.push(args[0]);
-    if (broken !== null && args[0] === broken) return { status: null, out: "" };
-    if (args[0] === "status") return { status: 0, out: dirty.map((d) => ` M ${d}\0`).join("") };
-    if (args[0] === "rev-list") return { status: 0, out: "0\n" };
-    if (args[0] === "worktree") return { status: 0, out: "" };
+  const git: HostReads["git"] = (_dir, commandArguments) => {
+    calls.push(commandArguments[0]);
+    if (broken !== null && commandArguments[0] === broken) return { status: null, out: "" };
+    if (commandArguments[0] === "status") return { status: 0, out: dirty.map((d) => ` M ${d}\0`).join("") };
+    if (commandArguments[0] === "rev-list") return { status: 0, out: "0\n" };
+    if (commandArguments[0] === "worktree") return { status: 0, out: "" };
     return { status: 0, out: "" };
   };
   const io: HostReads = { git, exists: (p) => p === WT, mtime: () => NOW - MIN, cloneOf: (key) => ({ clone: `/home/agent/repos/${key}` }) };

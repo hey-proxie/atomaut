@@ -58,7 +58,7 @@ function releasesOnThreeTicks(closed: object, said: string[]): (string | undefin
 
 function captureStderrInto(said: string[]): () => void {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { said.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { said.push(chunk); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 

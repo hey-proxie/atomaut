@@ -25,7 +25,7 @@ export const SCOPE_HASH_LENGTH = 12;
  * @returns hex, `SCOPE_HASH_LENGTH` characters
  */
 export function scopeHash(body: string): string {
-  const sections = SCOPE_SECTIONS.map((field) => extractLabeledSection(body, field)?.replace(/\s+/g, " ").trim() ?? null);
+  const sections = SCOPE_SECTIONS.map((field) => extractLabeledSection(body, field)?.replaceAll(/\s+/g, " ").trim() ?? null);
   return createHash("sha256").update(JSON.stringify(sections)).digest("hex").slice(0, SCOPE_HASH_LENGTH);
 }
 

@@ -71,8 +71,8 @@ function isBeingFiled(row: { createdAt?: string; }, now: number | undefined) {
  * @returns the held state labels, in `STATE_LABELS` order
  */
 function heldStatesOf(row: { labels?: (string | { name?: string; })[]; }): string[] {
-  const names = (row.labels ?? []).map((label) => (typeof label === "string" ? label : String(label?.name)));
-  return STATE_LABELS.filter((state) => names.includes(state));
+  const names = new Set((row.labels ?? []).map((label) => (typeof label === "string" ? label : String(label?.name))));
+  return STATE_LABELS.filter((state) => names.has(state));
 }
 
 /**

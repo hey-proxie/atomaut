@@ -25,13 +25,13 @@ export function recordStalledNudges({ readings, now, logPath, record = recordFai
     }): RecordResult {
   try {
     return record({ logPath, events: stalledNudgeEvents(readings, now), now, report });
-  } catch (cause) {
-    return notRecorded(cause, report);
+  } catch (error) {
+    return notRecorded(error, report);
   }
 }
 
 function notRecorded(cause: unknown, report: (line: string) => void): RecordResult {
-  const refused = String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160);
+  const refused = String((cause as Error)?.message ?? cause).split("\n", 1)[0].slice(0, 160);
   report(`${CLAIMED_WORKER_STALLED}: NOT RECORDED: ${refused}`);
   return { appended: 0, skipped: 0, refused };
 }

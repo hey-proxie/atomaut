@@ -6,10 +6,10 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { originRepoOf } from "../pulls/pr-open.ts";
+import { originRepoOf as originRepositoryOf } from "../pulls/pr-open.ts";
 import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
 import { INTERACTIVE_SESSION, OWNER_FILE, stampWorktree, worktreeOwner } from "../worktree/worktree-owner.ts";
 
@@ -17,7 +17,7 @@ import { INTERACTIVE_SESSION, OWNER_FILE, stampWorktree, worktreeOwner } from ".
 export type ClaimDeps = Readonly<{
   env: Readonly<Record<string, string | undefined>>;
   tree: string;
-  git: (args: string[]) => string;
+  git: (commandArguments: string[]) => string;
   code: readonly { key: string; repo: string }[];
   owner: (tree: string) => string | null;
   stamp: (tree: string, session: string) => void;
@@ -44,20 +44,20 @@ export function sessionClaim(deps: ClaimDeps): ClaimResult {
   const refused = (why: string): ClaimResult => ({ ok: false, message: `session:claim: REFUSED -- ${why} Nothing was stamped.` });
   const otherSession = otherSessionReason(deps.env);
   if (otherSession !== null) return refused(otherSession);
-  const repo = originRepoOf(deps.git, deps.code);
-  if (repo === undefined) return refused("this checkout's `origin` is no repository the project declares, so there is no pull request to own.");
+  const repository = originRepositoryOf(deps.git, deps.code);
+  if (repository === undefined) return refused("this checkout's `origin` is no repository the project declares, so there is no pull request to own.");
   const taken = takenTreeReason(deps);
   if (taken !== null) return refused(taken);
   deps.stamp(deps.tree, INTERACTIVE_SESSION);
-  return { ok: true, message: `session:claim: ${deps.tree} is the interactive session's (${INTERACTIVE_SESSION}) in ${repo}; \`pr:open\` labels its pull request \`${SESSION_PREFIX}${INTERACTIVE_SESSION}\`.` };
+  return { ok: true, message: `session:claim: ${deps.tree} is the interactive session's (${INTERACTIVE_SESSION}) in ${repository}; \`pr:open\` labels its pull request \`${SESSION_PREFIX}${INTERACTIVE_SESSION}\`.` };
 }
 
-function otherSessionReason(env: ClaimDeps["env"]): string | null {
-  if (env[TICKET_ENV.key]) {
-    return `this is a ticket run (${env[TICKET_ENV.key]}), which owns its pull request already; only the person's own interactive session claims a tree.`;
+function otherSessionReason(environment: ClaimDeps["env"]): string | null {
+  if (environment[TICKET_ENV.key]) {
+    return `this is a ticket run (${environment[TICKET_ENV.key]}), which owns its pull request already; only the person's own interactive session claims a tree.`;
   }
-  if (env.A11Y_SESSION) {
-    return `\`A11Y_SESSION\` names \`${env.A11Y_SESSION}\`, so this is a named session of the org, not the person's own interactive one.`;
+  if (environment.A11Y_SESSION) {
+    return `\`A11Y_SESSION\` names \`${environment.A11Y_SESSION}\`, so this is a named session of the org, not the person's own interactive one.`;
   }
   return null;
 }
@@ -70,6 +70,6 @@ function takenTreeReason({ owner, tree }: ClaimDeps): string | null {
   return null;
 }
 
-const gitIn = (cwd: string) => (args: string[]): string => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() }).trim();
+const gitIn = (cwd: string) => (commandArguments: string[]): string => execFileSync("git", commandArguments, { cwd, encoding: "utf8", env: sandboxGitEnvironment() }).trim();
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

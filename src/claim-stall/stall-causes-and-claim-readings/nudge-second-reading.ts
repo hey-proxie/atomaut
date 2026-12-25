@@ -30,11 +30,11 @@ export function secondReading(facts: ClaimFacts, ctx: ReadingContext, lastMoveAt
   if (ctx.nudge === null || ctx.nudge.nudgedAt <= lastMoveAt) return null;
   const interval = ctx.intervalMs ?? STALL_INTERVAL_MS;
   const { nudgedAt, deliveredAt } = ctx.nudge;
-  const idle = ctx.nudge.idle === true;
-  const told = deliveredAt !== null && ctx.now - deliveredAt >= interval;
-  const isStalled = facts.openPrs === 0 && (told || (deliveredAt === null && ctx.now - nudgedAt >= STALL_UNTOLD_RELEASE_MS));
+  const isIdle = ctx.nudge.idle === true;
+  const isTold = deliveredAt !== null && ctx.now - deliveredAt >= interval;
+  const isStalled = facts.openPrs === 0 && (isTold || (deliveredAt === null && ctx.now - nudgedAt >= STALL_UNTOLD_RELEASE_MS));
   if (isStalled) {
-    return { kind: "release", why: "stalled", lastMoveAt, idleMs: ctx.now - lastMoveAt, nudgedAt, ...(idle ? { idle } : {}) };
+    return { kind: "release", why: "stalled", lastMoveAt, idleMs: ctx.now - lastMoveAt, nudgedAt, ...(isIdle ? { idle: isIdle } : {}) };
   }
-  return { kind: "nudged", nudgedAt, deliveredAt, lastMoveAt, ...(idle ? { idle } : {}) };
+  return { kind: "nudged", nudgedAt, deliveredAt, lastMoveAt, ...(isIdle ? { idle: isIdle } : {}) };
 }

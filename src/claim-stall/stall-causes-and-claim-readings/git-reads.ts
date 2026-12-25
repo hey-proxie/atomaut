@@ -1,14 +1,14 @@
 /** The git and filesystem reads the claim-stall readings are made from: one git command that never throws, the error that marks an unreadable answer, and the readers of a worktree's changes and commits. */
 
 import { spawnSync } from "node:child_process";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
 import type { LabelEvent } from "../../claims/claim-provenance.ts";
 import type { CloneAnswer } from "../../project/clone-of-key.ts";
 
 /**
  * One process run, WITHOUT a throw: the status decides what an answer MEANS (`rev-parse --verify` exits 1 for "no such ref", which is an answer, and anything else is "could not ask", which is not one).
  */
-export type GitRun = (dir: string, args: string[]) => { status: number | null, out: string };
+export type GitRun = (dir: string, commandArguments: string[]) => { status: number | null, out: string };
 /**
  * `cloneOf` (#3453) is the seam for WHERE A KEYED REPOSITORY'S CLONE LIVES; absent, it is `host.json`'s declaration ({@link cloneOfKey}).
  * `labelEvents` (#4789) is the row's `labeled`/`unlabeled` history, `null` for a read that could not be made; absent, the caller does not
@@ -27,7 +27,7 @@ export class Unreadable extends Error {}
  * @param args the git subcommand and its arguments
  */
 export const gitRun: GitRun = (dir, args) => {
-  const ran = spawnSync("git", gitInvocation(dir, args), { encoding: "utf8", env: sandboxGitEnv(), timeout: GIT_TIMEOUT_MS,
+  const ran = spawnSync("git", gitInvocation(dir, args), { encoding: "utf8", env: sandboxGitEnvironment(), timeout: GIT_TIMEOUT_MS,
     maxBuffer: GIT_MAX_BUFFER });
   return { status: ran.status, out: ran.stdout ?? "" };
 };
@@ -75,8 +75,8 @@ export function fileMove({ git, mtime }: HostReads, dir: string): number | null 
  * @returns the newer of the two
  */
 function newerOf(newest: number | null, at: number | null): number | null {
-  const newer = at !== null && (newest === null || at > newest);
-  return newer ? at : newest;
+  const isNewer = at !== null && (newest === null || at > newest);
+  return isNewer ? at : newest;
 }
 
 /**

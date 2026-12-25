@@ -12,7 +12,7 @@ import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
  */
 const CALL_MS = 10 * 60_000;
 
-const defaultRun: RowsRun = (args) => rows().gateRun({ timeoutMs: CALL_MS, capture: false })(args);
+const defaultRun: RowsRun = (commandArguments) => rows().gateRun({ timeoutMs: CALL_MS, capture: false })(commandArguments);
 
 /**
  * The most closed rows the listing asks for: a listing of exactly this many is refused, since a truncated one looks the same.
@@ -147,9 +147,9 @@ export function fetchClosingPullRequest(number: number, { run = defaultRun }: { 
 function closingTimelineText(number: number, run: RowsRun): string {
   try {
     return rows().closingTimelineTextOf({ repo: REPO, number, run });
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`claim-provenance: could not read #${number}'s closing pull request -- refusing to `
-      + `report it as undeclared on a failed read. ${(cause as Error).message}`, { cause });
+      + `report it as undeclared on a failed read. ${(error as Error).message}`, { cause: error });
   }
 }
 
@@ -163,7 +163,7 @@ function closingTimelineText(number: number, run: RowsRun): string {
 export function closingPrFromResponse(raw: string, number: number): ClosingPr | null {
   const nodes = timelineNodesOf(parseClosingResponse(raw, number), number);
   const pr = nodes.map((n: ParsedJson) => n?.closer)
-    .filter((c: ParsedJson) => typeof c?.number === "number").pop();
+    .findLast((c: ParsedJson) => typeof c?.number === "number");
   if (!pr) return null;
   refuseWithoutCreatedAt(pr, number);
   return closingPrRecord(pr);
@@ -172,16 +172,16 @@ export function closingPrFromResponse(raw: string, number: number): ClosingPr | 
 function parseClosingResponse(raw: string, number: number): ParsedJson {
   try {
     return JSON.parse(raw);
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`claim-provenance: #${number}'s closing-PR response was not JSON -- refusing to `
-      + `guess. First 200 chars: ${raw.slice(0, 200)}`, { cause });
+      + `guess. First 200 chars: ${raw.slice(0, 200)}`, { cause: error });
   }
 }
 
 function timelineNodesOf(parsed: ParsedJson, number: number): ParsedJson[] {
   const nodes = parsed?.data?.repository?.issue?.timelineItems?.nodes;
   if (!Array.isArray(nodes)) {
-    throw new Error(`claim-provenance: #${number}'s closing-PR response had no timeline -- refusing to `
+    throw new TypeError(`claim-provenance: #${number}'s closing-PR response had no timeline -- refusing to `
       + `guess. Got: ${JSON.stringify(parsed ?? null).slice(0, 200)}`);
   }
   return nodes;
@@ -232,19 +232,19 @@ export function fetchClosedRowEvents({ run = defaultRun, openIssues }: { run?: R
 function closedRowListingText(run: RowsRun): string {
   try {
     return rows().closedRowListingTextOf({ repo: REPO, limit: CLOSED_ROW_LIMIT, run });
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`claim-provenance: could not list closed rows from ${REPO} -- refusing to audit a `
-      + `population it could not read. ${(cause as Error).message}`, { cause });
+      + `population it could not read. ${(error as Error).message}`, { cause: error });
   }
 }
 
 function labelEventLogText(run: RowsRun): string {
   try {
     return rows().labelEventLogTextOf({ repo: REPO, run });
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`claim-provenance: could not read ${REPO}'s issue-event log -- refusing to report `
-      + `every closed row as unattributable on a failed read. ${(cause as Error).message}`,
-    { cause });
+      + `every closed row as unattributable on a failed read. ${(error as Error).message}`,
+    { cause: error });
   }
 }
 
@@ -289,7 +289,7 @@ function hasUnseenClaim(labels: string[], events: LabelEvent[]): boolean {
 export function parseClosedRows(raw: string, limit: number): { number: number; title: string; closedAt: string; stateReason?: string; }[] {
   const parsed = parseListingJson(raw);
   if (!Array.isArray(parsed)) {
-    throw new Error(`claim-provenance: gh's closed-row listing was not a list -- refusing to guess. `
+    throw new TypeError(`claim-provenance: gh's closed-row listing was not a list -- refusing to guess. `
       + `Got: ${JSON.stringify(parsed).slice(0, 200)}`);
   }
   if (parsed.length === limit) {
@@ -302,16 +302,16 @@ export function parseClosedRows(raw: string, limit: number): { number: number; t
 function parseListingJson(raw: string): unknown {
   try {
     return JSON.parse(raw);
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`claim-provenance: gh's closed-row listing was not JSON -- refusing to guess. `
-      + `First 200 chars: ${raw.slice(0, 200)}`, { cause });
+      + `First 200 chars: ${raw.slice(0, 200)}`, { cause: error });
   }
 }
 
 function closedRowFromEntry(entry: unknown) {
   const row = (entry as ParsedJson);
   if (typeof row?.number !== "number" || typeof row?.title !== "string" || typeof row?.closedAt !== "string") {
-    throw new Error(`claim-provenance: a closed row is missing number/title/closedAt -- refusing to `
+    throw new TypeError(`claim-provenance: a closed row is missing number/title/closedAt -- refusing to `
       + `guess. Got: ${JSON.stringify(entry).slice(0, 200)}`);
   }
   return {
@@ -351,9 +351,9 @@ export function parseEventLines(raw: string): unknown[] {
   return raw.split("\n").filter((line) => line.trim().length > 0).map((line, index) => {
     try {
       return JSON.parse(line);
-    } catch (cause) {
+    } catch (error) {
       throw new Error(`claim-provenance: line ${index + 1} of the event log was not JSON -- refusing to `
-        + `guess. First 200 chars: ${line.slice(0, 200)}`, { cause });
+        + `guess. First 200 chars: ${line.slice(0, 200)}`, { cause: error });
     }
   });
 }

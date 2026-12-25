@@ -136,13 +136,13 @@ function assertOpenPrNeverNudged(pr: ReturnType<typeof prOf>, waiting: string): 
   assert.deepEqual(nudgedAt(fixture({ prs: [prOf(4001)], stateDir: waiting }), 60), [], "agent-org#805: the declaration outliving its condition does not change that an open pull request is never nudged");
 }
 
-function assertCanaryTwinsWithDirs(flag: string, named: ReturnType<typeof rowOf>[]): void {
-  const dirs: string[] = [];
-  const canary = (over?: Parameters<typeof canaryIn>[1]) => { const dir = canaryIn(flag, over); dirs.push(dir); return dir; };
+function assertCanaryTwinsWithDirectories(flag: string, named: ReturnType<typeof rowOf>[]): void {
+  const directories: string[] = [];
+  const canary = (over?: Parameters<typeof canaryIn>[1]) => { const dir = canaryIn(flag, over); directories.push(dir); return dir; };
   try {
     assertCanaryTwins(named, canary);
   } finally {
-    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+    for (const dir of directories) rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -197,7 +197,7 @@ function canaryIn(flag: string, { on = true, onAt = T0 - 10 * MIN, verdict = "wa
 test("CANARY HOUR (agent-org#1389): a claimed holder idle while the canary is still watching the flag its row names is WAITING and not nudged; its twins -- the hour decided, the hour over, the flag off, the row silent, an unreadable file -- are nudged at M", () => {
   const FLAG = FLAG_REGISTRY[0];
   const named = [rowOf(4001, "worker-9", { body: `Flips \`${FLAG}\` on for the canary.` })];
-  assertCanaryTwinsWithDirs(FLAG, named);
+  assertCanaryTwinsWithDirectories(FLAG, named);
 });
 
 test("`canary-hour` is a field the idle reading names: a holder whose wait kind is the canary's reads waiting with that field", () => {

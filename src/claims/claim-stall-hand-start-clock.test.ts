@@ -30,8 +30,8 @@ const labelled = (minutes: number, session = SESSION): LabelEvent => ({ event: "
 const base: Pick<HostReads, "git" | "exists" | "mtime"> = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
 const PREVIOUS = [record(0)];
 
-function assertNudged(name: string, args: Parameters<typeof read>[0]) {
-  const { facts, reading } = read(args);
+function assertNudged(name: string, commandArguments: Parameters<typeof read>[0]) {
+  const { facts, reading } = read(commandArguments);
   assert.equal(facts.claimedAt, T0, name);
   assert.equal(reading.kind, "nudge", `${name}: ${JSON.stringify(reading)}`);
 }
@@ -68,7 +68,7 @@ test("a hand start ten hours after the previous record reads `moving` at its fir
 });
 
 test("negative control: the unfixed reading (no label dating) nudges the same row at its first tick", () => {
-  for (const [name, args] of [["no seam", {}], ["a caller that gives no `now`", { labelEvents: () => [labelled(START)], withNow: false }]] as const) assertNudged(name, args);
+  for (const [name, commandArguments] of [["no seam", {}], ["a caller that gives no `now`", { labelEvents: () => [labelled(START)], withNow: false }]] as const) assertNudged(name, commandArguments);
 });
 
 test("a row-claim claim (a fresh record beside its label) reads exactly as before", () => {

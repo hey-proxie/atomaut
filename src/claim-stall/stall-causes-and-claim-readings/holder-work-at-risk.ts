@@ -54,9 +54,9 @@ export function workAtRisk(io: HostReads, { worktree, branch, repo }: { worktree
   try {
     if (worktree !== null && io.exists(worktree)) return worktreeAtRisk(io, worktree);
     return branchAtRisk(io, { branch, repo });
-  } catch (err) {
-    if (!(err instanceof Unreadable)) throw err;
-    return { state: "unknown", dirty: 0, unpushed: 0, why: err.message };
+  } catch (error) {
+    if (!(error instanceof Unreadable)) throw error;
+    return { state: "unknown", dirty: 0, unpushed: 0, why: error.message };
   }
 }
 
