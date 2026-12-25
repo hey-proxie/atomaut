@@ -6,34 +6,36 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
-import { tagGitCli, type TagGit } from "../../scripts/ui-asset.ts";
+import { tagGitCli } from "../../scripts/ui-asset.ts";
 import { gitHistory, memoryHistory, releaseOnTopOf, type History } from "./ui-asset-releases.test.support.ts";
+import type { ContractWorld, WorldMaker } from "./ui-asset-git.e2e.types.ts";
 
-type World = { dir: string; asked: TagGit; first: string; merge: string; release: string };
+const real = copiedRepository("ui-asset-contract-", (directory) => ({ dir: directory, ...build(gitHistory(directory)) }));
 
-const real = copiedRepository("ui-asset-contract-", (dir) => ({ dir, ...build(gitHistory(dir)) }));
-
-function memory(): World {
-  const repo = memoryHistory();
-  return { dir: repo.dir, asked: repo.asked, ...build(repo) };
+function memory(): ContractWorld {
+  const repository = memoryHistory();
+  return { dir: repository.dir, asked: repository.asked, ...build(repository) };
 }
 
-/** In `repo`, a first commit, a merge, and a release on the merge with a lightweight, an annotated and a tag that is no version. */
-function build(repo: History): Omit<World, "dir" | "asked"> {
-  const first = repo.commit("first");
-  repo.tag("not-a-version", first);
-  const merge = repo.commit("the merge");
-  const release = releaseOnTopOf({ repo, merge, tag: "v0.1.0", annotated: true });
-  repo.tag("v0.1.1", release);
-  repo.tag("also", release);
+/**
+ * In `repository`, a first commit, a merge, and a release on the merge with a lightweight, an annotated and a tag that is no version.
+ * @param repository the history to build in
+ */
+function build(repository: History): Omit<ContractWorld, "dir" | "asked"> {
+  const first = repository.commit("first");
+  repository.tag("not-a-version", first);
+  const merge = repository.commit("the merge");
+  const release = releaseOnTopOf({ repo: repository, merge, tag: "v0.1.0", annotated: true });
+  repository.tag("v0.1.1", release);
+  repository.tag("also", release);
   return { first, merge, release };
 }
 
-const worlds: [string, () => World][] = [["git", () => ({ ...real(), asked: tagGitCli })], ["memory", memory]];
+const worlds: [string, WorldMaker][] = [["git", () => ({ ...real(), asked: tagGitCli })], ["memory", memory]];
 
 for (const [name, world] of worlds) contractCases(name, world);
 
-function contractCases(name: string, world: () => World): void {
+function contractCases(name: string, world: WorldMaker): void {
   test(`${name}: a sha names its commit, and one that is not held is an error`, () => {
     const { dir, asked, merge } = world();
     assert.equal(asked.commitOf(merge, dir), merge);

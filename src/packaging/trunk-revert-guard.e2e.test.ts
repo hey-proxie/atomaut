@@ -38,6 +38,8 @@ import {
 } from "../trunk/trunk-revert-guard.ts";
 import { trunkRedOrders } from "../trunk/trunk-red.ts";
 import { thrownBy } from "../lib/thrown-by.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { ScriptFailure, ScriptOutput, ScriptRun, ScriptRunner } from "./trunk-revert-guard.e2e.types.ts";
 
 const SCRIPT = fileURLToPath(new URL("../trunk/trunk-revert-guard.ts", import.meta.url));
 
@@ -89,11 +91,11 @@ function fixtureHistory(root: string): void {
 /**
  * Run `git` in `cwd`, `GIT_*` scrubbed and identity passed per command, so nothing can write config anywhere.
  * @param cwd the directory to run `git` in
- * @param args the `git` arguments
+ * @param arguments_ the `git` arguments
  */
-function git(cwd: string, ...args: string[]): string {
+function git(cwd: string, ...arguments_: string[]): string {
   return execFileSync("git", ["-c", "user.name=Guard Fixture", "-c", "user.email=guard-fixture@example.invalid",
-    "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8", stdio: "pipe", env: sandboxGitEnvironment() }).trim();
+    "-c", "commit.gpgsign=false", ...arguments_], { cwd, encoding: "utf8", stdio: "pipe", env: sandboxGitEnvironment() }).trim();
 }
 
 /**
@@ -108,9 +110,9 @@ function mergeIntoMain(root: string, branch: string, message: string): string {
   return git(root, "rev-parse", "HEAD");
 }
 
-function writeFile(root: string, path: string, text = `${path}\n`): void {
+function writeFile(root: string, path: string): void {
   mkdirSync(dirname(join(root, path)), { recursive: true });
-  writeFileSync(join(root, path), text);
+  writeFileSync(join(root, path), `${path}\n`);
 }
 
 /**
@@ -150,10 +152,10 @@ const INCIDENT_ARG = `--merge=${MERGES.incident}`;
 const LEGIT_ARG = `--merge=${MERGES.legit}`;
 
 test("POSITIVE CONTROL: the fixture really holds the shapes the two verdicts below depend on", () => {
-  const inFixture = (args: string[]) => git(FIXTURE, ...args);
+  const inFixture = (arguments_: string[]) => git(FIXTURE, ...arguments_);
   const incident = mergeParents(MERGES.incident, inFixture);
   assert.ok(incident, "the incident merge has two parents");
-  assert.deepEqual(deletedPaths(incident.p1, MERGES.incident, inFixture).sort(), [...INCIDENT_PATHS].sort());
+  assert.deepEqual(deletedPaths(incident.p1, MERGES.incident, inFixture).toSorted(compareCodeUnits), INCIDENT_PATHS.toSorted(compareCodeUnits));
   assert.equal(git(FIXTURE, "log", "--no-merges", "--oneline", `${incident.p1}..${incident.p2}`, "--", INCIDENT_PATHS[0]), "",
     "no real commit on the incident branch touches what it lost");
   assert.notEqual(git(FIXTURE, "log", "--oneline", `${incident.p1}..${incident.p2}`, "--", INCIDENT_PATHS[0]), "",
@@ -181,22 +183,20 @@ function assertIncidentRefusalStderr(): string {
   return run.stderr;
 }
 
-type Run = Readonly<{ status: number | undefined; stdout: string; stderr: string }>;
-
 /** Each merge is judged once, and every test of it reads what `run` did that time. */
-const once = (run: () => Run): (() => Run) => {
-  let ran: Run | undefined;
+const once = (run: ScriptRunner): ScriptRunner => {
+  let ran: ScriptRun | undefined;
   return () => (ran ??= run());
 };
 
 const incidentRun = once(() => ranToEnd(() => execFileSync("node", [SCRIPT, INCIDENT_ARG], { cwd: FIXTURE, encoding: "utf8", stdio: "pipe" })));
 const legitRun = once(() => ranToEnd(() => execFileSync("node", [SCRIPT, LEGIT_ARG], { cwd: FIXTURE, encoding: "utf8", stdio: "pipe" })));
 
-function ranToEnd(run: () => string): Run {
+function ranToEnd(run: ScriptOutput): ScriptRun {
   try {
     return { status: EXIT.PASS, stdout: run(), stderr: "" };
-  } catch (cause) {
-    const { status, stdout = "", stderr = "" } = cause as { status?: number, stdout?: string, stderr?: string };
+  } catch (error) {
+    const { status, stdout = "", stderr = "" } = error as ScriptFailure;
     return { status, stdout, stderr };
   }
 }
@@ -210,18 +210,18 @@ test("ACCEPTANCE (#411, criterion 3): a legitimate deletion (the #354 shape) is 
 });
 
 test("trunk-revert-guard.ts refuses an unknown flag rather than silently ignoring it", () => {
-  const err = thrownBy(() => execFileSync("node", [SCRIPT, "--merge=abc", "--bogus"],
+  const error = thrownBy(() => execFileSync("node", [SCRIPT, "--merge=abc", "--bogus"],
     { cwd: FIXTURE, encoding: "utf8", stdio: "pipe" }));
-  assert.ok(err);
-  assert.equal(err.status, 2);
-  assert.match(String(err.stderr), /unknown flag --bogus/);
+  assert.ok(error);
+  assert.equal(error.status, 2);
+  assert.match(String(error.stderr), /unknown flag --bogus/);
 });
 
 test("trunk-revert-guard.ts refuses to run without --merge", () => {
-  const err = thrownBy(() => execFileSync("node", [SCRIPT], { cwd: FIXTURE, encoding: "utf8", stdio: "pipe" }));
-  assert.ok(err);
-  assert.equal(err.status, 2);
-  assert.match(String(err.stderr), /need --merge/);
+  const error = thrownBy(() => execFileSync("node", [SCRIPT], { cwd: FIXTURE, encoding: "utf8", stdio: "pipe" }));
+  assert.ok(error);
+  assert.equal(error.status, 2);
+  assert.match(String(error.stderr), /need --merge/);
 });
 
 test("C3 ACCEPTANCE, COMPOSED: the incident REFUSAL, once trunkGate fails on it, WAKES A FIXER", () => {
@@ -250,8 +250,8 @@ test("C3 ACCEPTANCE, COMPOSED, POSITIVE CONTROL: an ordinary merge's PASS never 
 });
 
 test("#890 every spawn runs against the FIXTURE repository, never the real checkout", () => {
-  const src = readFileSync(fileURLToPath(import.meta.url), "utf8");
-  const spawns = [...src.matchAll(/execFileSync\(\s*"node",[^)]*?\{([^}]*)\}/gs)].map((m) => m[1]);
+  const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
+  const spawns = source.matchAll(/execFileSync\(\s*"node",[^)]*?\{([^}]*)\}/gs).map((m) => m[1]).toArray();
   assert.ok(spawns.length >= 4,
     `only ${spawns.length} node spawn(s) found; this file had four when the guard was written, and a `
     + "check that examines fewer than it should reports cleanly about a population it never walked");

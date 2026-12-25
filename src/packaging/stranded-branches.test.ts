@@ -10,20 +10,25 @@ import {
   PR_LIST_LIMIT, PR_PAGE_SIZE, MAX_PR_PAGES } from "../worktree/stranded-branches.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { BRANCHES, currentHost, recordedRun, resetHost, runCli, seedPulls, world } from "./stranded-branches-fixture.ts";
 
 beforeEach(resetHost);
 afterEach(() => forgetActivation());
 
+/** A `run` that fails the way git does when it cannot list the pushed branches. */
+const failingListRun = () => { throw new Error("git: not a repository"); };
+/** A `run` that fails the way git does when it cannot say how far a branch is ahead. */
+const unknownRevisionRun = () => { throw new Error("git: unknown revision"); };
+
 test("fetchPushedBranches lists agent/* and lead/* branches, origin/ prefix stripped, main excluded", () => {
   const branches = fetchPushedBranches({ run: recordedRun });
-  assert.deepEqual(branches.sort(), [BRANCHES.empty, BRANCHES.squash, BRANCHES.stranded].sort());
+  assert.deepEqual(branches.toSorted(compareCodeUnits), [BRANCHES.empty, BRANCHES.squash, BRANCHES.stranded].toSorted(compareCodeUnits));
   assert.ok(!branches.includes("main"), "main itself must never be reported as a pushed feature branch");
 });
 
 test("MUTATION: git itself failing is a thrown error, never an empty (= nothing-pushed-reading) list", () => {
-  const run = () => { throw new Error("git: not a repository"); };
-  assert.throws(() => fetchPushedBranches({ run }), /could not list pushed branches/);
+  assert.throws(() => fetchPushedBranches({ run: failingListRun }), /could not list pushed branches/);
 });
 
 test("fetchAllPRHeadRefs reads the head refs of the pull requests the code host holds into a Set", () => {
@@ -41,7 +46,7 @@ test("a pull request in ANY state has a head ref: open, merged and closed alike 
   fakePull(world(), 1, { headRefName: "agent/open" });
   fakePull(world(), 2, { headRefName: "agent/merged", merged: true, mergedAt: "2026-09-09T10:00:00Z" });
   fakePull(world(), 3, { headRefName: "agent/closed", closedAt: "2026-09-09T11:00:00Z" });
-  assert.deepEqual([...fetchAllPRHeadRefs().refs].sort(), ["agent/closed", "agent/merged", "agent/open"]);
+  assert.deepEqual([...fetchAllPRHeadRefs().refs].toSorted(compareCodeUnits), ["agent/closed", "agent/merged", "agent/open"]);
 });
 
 test("ROWS AND REFS ARE DIFFERENT NUMBERS -- a branch reused across two PRs is two rows, one ref", () => {
@@ -144,8 +149,7 @@ test("aheadCount reads ZERO for a pushed branch whose tip already equals main's"
 });
 
 test("MUTATION: aheadCount throws rather than guessing when git cannot answer", () => {
-  const run = () => { throw new Error("git: unknown revision"); };
-  assert.throws(() => aheadCount("agent/does-not-exist", { run }), /could not compute how far/);
+  assert.throws(() => aheadCount("agent/does-not-exist", { run: unknownRevisionRun }), /could not compute how far/);
 });
 
 test("strandedCandidates keeps only branches with a POSITIVE ahead-count", () => {
@@ -191,7 +195,7 @@ test("the CLI exits 1 and NAMES the one branch that is ahead of main with no PR 
   assert.deepEqual(cli.pages, [1], "one short page is the end of the walk");
   assert.equal(cli.status, 1, cli.stderr);
   assert.match(cli.stdout, /PR listing: 1 PR\(s\), 1 distinct head ref\(s\), over 1 REST call\(s\)/);
-  assert.match(cli.stdout, new RegExp(`^CANDIDATE  ${strandedBranch}  \\+1 commit\\(s\\) ahead of main`, "m"));
+  assert.match(cli.stdout, new RegExp(String.raw`^CANDIDATE  ${strandedBranch}  \+1 commit\(s\) ahead of main`, "m"));
   assert.doesNotMatch(cli.stdout, new RegExp(`CANDIDATE  (${emptyBranch}|${squashBranch})`),
     "the empty-tip branch and the branch with a PR are never candidates");
 });
@@ -207,14 +211,14 @@ test("the CLI exits 0 when every pushed branch has a PR or nothing main lacks", 
 
 test("the pushed branches asked for are the agent and the lead refs on origin, each by its short name", () => {
   const asked: string[] = [];
-  fetchPushedBranches({ run: (cmd, args) => { asked.push([cmd, ...args].join(" ")); return ""; } });
+  fetchPushedBranches({ run: (command, arguments_) => { asked.push([command, ...arguments_].join(" ")); return ""; } });
   assert.deepEqual(asked, ["git for-each-ref --format=%(refname:short) refs/remotes/origin/agent refs/remotes/origin/lead"]);
 });
 
 test("the CLI exits 2 when git cannot say how far a branch is ahead: a count not read is never zero", () => {
-  const cli = runCli((cmd, args) => {
-    if (args[0] === "rev-list") throw new Error("git: unknown revision");
-    return recordedRun(cmd, args);
+  const cli = runCli((command, arguments_) => {
+    if (arguments_[0] === "rev-list") throw new Error("git: unknown revision");
+    return recordedRun(command, arguments_);
   });
   assert.equal(cli.status, 2, cli.stdout);
   assert.match(cli.stderr, /COULD NOT AUDIT: stranded-branches: could not compute how far/);

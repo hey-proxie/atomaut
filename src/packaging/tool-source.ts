@@ -11,18 +11,16 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { ToolFile } from "./tool-source.types.ts";
 
 /** The tool's `src/`, absolute and with a trailing slash. */
 export const TOOL_SRC = fileURLToPath(new URL("../", import.meta.url));
-
-/** `path` is relative to the tool's root and starts `src/`, the same spelling in both layouts. */
-export type ToolFile = { path: string; text: string };
 
 const SOURCE = /\.(mjs|cjs|js|ts)$/;
 const TEST = /\.test\.(mjs|ts)$/;
 
 const read = (absolute: string): ToolFile => ({
-  path: `src/${relative(TOOL_SRC, absolute).split("\\").join("/")}`,
+  path: `src/${relative(TOOL_SRC, absolute).replaceAll("\\", "/")}`,
   text: readFileSync(absolute, "utf8"),
 });
 
@@ -32,10 +30,13 @@ export function toolSources(): ToolFile[] {
     .filter((path) => !relative(TOOL_SRC, path).startsWith("packaging/")).map(read);
 }
 
-/** Every `.mjs`/`.cjs`/`.js`/`.ts` file under `dir`, recursively and sorted, never `node_modules`. */
-function filesUnder(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap((entry) => {
-    const path = join(dir, entry.name);
+/**
+ * Every `.mjs`/`.cjs`/`.js`/`.ts` file under `directory`, recursively and sorted, never `node_modules`.
+ * @param directory the folder to walk
+ */
+function filesUnder(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).toSorted((a, b) => a.name.localeCompare(b.name)).flatMap((entry) => {
+    const path = join(directory, entry.name);
     if (entry.isDirectory()) return entry.name === "node_modules" ? [] : filesUnder(path);
     return SOURCE.test(entry.name) ? [path] : [];
   });
@@ -51,7 +52,7 @@ const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 export function pluginSources(): ToolFile[] {
   const plugins = join(TOOL_ROOT, "plugins");
   try {
-    return filesUnder(plugins).filter((path) => !TEST.test(path)).map((absolute) => ({ path: `plugins/${relative(plugins, absolute).split("\\").join("/")}`, text: readFileSync(absolute, "utf8") }));
+    return filesUnder(plugins).filter((path) => !TEST.test(path)).map((absolute) => ({ path: `plugins/${relative(plugins, absolute).replaceAll("\\", "/")}`, text: readFileSync(absolute, "utf8") }));
   } catch {
     return [];
   }

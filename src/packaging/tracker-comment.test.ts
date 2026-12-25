@@ -9,6 +9,7 @@ import {
   readComment, editComment, editRefusal, bodyOfCommentRead, digest,
 } from "../tracker-comment.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import type { RefusedEdit } from "./tracker-comment.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
@@ -100,8 +101,8 @@ test("an edit whose expected digest does not match refuses and writes nothing", 
   const { comment, written } = commentOn(546, "somebody else's correction");
   const result = editComment(546, { next: "mine", expect: digest("what I read"), run: NO_RUN });
   assert.equal(result.written, false);
-  assert.match((result as { reason: string }).reason, /has changed since you read it/);
-  assert.match((result as { reason: string }).reason, /the digest is the check/,
+  assert.match((result as RefusedEdit).reason, /has changed since you read it/);
+  assert.match((result as RefusedEdit).reason, /the digest is the check/,
     "a reader must not be told to pass the new digest without re-reading");
   assert.deepEqual(written(), []);
   assert.equal(comment.body, "somebody else's correction");
@@ -121,7 +122,7 @@ test("a no-op edit refuses rather than appearing in the timeline as a change", (
 });
 
 test("an EMPTY replacement refuses — it is what a failed transformation looks like", () => {
-  assert.match(editRefusal({ current: "text", expect: digest("text"), next: "   " })!,
+  assert.match(editRefusal({ current: "text", expect: digest("text"), next: " ".repeat(3) })!,
     /new body is empty/);
 });
 

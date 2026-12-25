@@ -6,20 +6,21 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fetchPushedBranches, aheadCount } from "../worktree/stranded-branches.ts";
 import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
-import { RECORDED_AHEAD, recordedRun, resetHost, runCli, withFixtureRepo, world } from "./stranded-branches-fixture.ts";
+import { RECORDED_AHEAD, recordedRun, resetHost, runCli, withFixtureRepository, world } from "./stranded-branches-fixture.ts";
 
 beforeEach(resetHost);
 afterEach(() => forgetActivation());
 
-const gitIn = (cwd: string) => (cmd: string, args: string[]) => execFileSync(cmd, args, { cwd, env: sandboxGitEnvironment(), encoding: "utf8" });
+const gitIn = (cwd: string) => (command: string, arguments_: string[]) => execFileSync(command, arguments_, { cwd, env: sandboxGitEnvironment(), encoding: "utf8" });
 
 test("CONTRACT: real git and the recording give this module the SAME answers", () => {
-  withFixtureRepo(({ root }) => {
+  withFixtureRepository(({ root }) => {
     const realRun = gitIn(root);
-    assert.deepEqual(fetchPushedBranches({ run: recordedRun }).sort(),
-      fetchPushedBranches({ run: realRun }).sort(),
+    assert.deepEqual(fetchPushedBranches({ run: recordedRun }).toSorted(compareCodeUnits),
+      fetchPushedBranches({ run: realRun }).toSorted(compareCodeUnits),
       "the recorded for-each-ref output has drifted from what git prints -- every fake below is now stale");
     for (const branch of Object.keys(RECORDED_AHEAD)) {
       assert.equal(aheadCount(branch, { run: recordedRun }), aheadCount(branch, { run: realRun }),

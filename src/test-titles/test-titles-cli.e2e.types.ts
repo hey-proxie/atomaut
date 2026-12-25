@@ -1,4 +1,4 @@
-import type { Files } from "../packaging/titles-git-memory.test.support.ts";
+import type { Files } from "../packaging/titles-git-memory.test.support.types.ts";
 import type { TitlesGit } from "./test-titles-cli.types.ts";
 
 /** The two sides of the contract's repository: the files of `main`, the files of the branch, and the files `main` gains after the branch left. */

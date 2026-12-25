@@ -2,7 +2,8 @@
  * The census of the git spawns in the tool's own source and tests: which files can spawn git, what command each spawn names, and which files
  * scrub `GIT_*` from it or are exempted with a reason. The tests that hold it are in `git-spawn-classification.test.ts`.
  */
-import { toolSources, toolTests, type ToolFile } from "../tool-source.ts";
+import { toolSources, toolTests } from "../tool-source.ts";
+import type { ToolFile } from "../tool-source.types.ts";
 
 /**
  * The two modules a git-shelling file may import to be classified SAFE, matched by the specifier's LAST SEGMENT rather than its full path: every

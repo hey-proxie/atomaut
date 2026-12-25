@@ -14,18 +14,13 @@ import { fileURLToPath } from "node:url";
 import { holdSuiteSlot, main, slotReport } from "../suite-slots/suite-slot-hold.ts";
 import { HOLDER_NAME, labelWithTicket, OVERRUNS_LOG, RUNS_LOG, runsOutsideSlot, WAITS_LOG } from "../suite-slots/suite-slot-record.ts";
 import { describeSlot, SLOT_DIR_ENV, SLOT_ENV, SuiteSlotRefusal } from "../suite-slots/suite-slots.ts";
+import type { CaseBody, CliOutcome, FakeProcess, Restore, TextKeeper } from "./suite-slot-hold.types.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const CONFIGS = ["scripts/rstest/rstest.config.ts", "ui/rstest.config.ts"];
 const scratch = mkdtempSync(join(tmpdir(), "suite-slot-hold-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let counter = 0;
-const fresh = (name: string): string => {
-  counter += 1;
-  const dir = join(scratch, `${name}-${counter}`);
-  mkdirSync(dir, { recursive: true });
-  return dir;
-};
+const fresh = (name: string): string => mkdtempSync(join(scratch, `${name}-`));
 
 /** Where a case's taking of a slot would fail: a `PATH` with no `flock`, so a run that does not skip is refused and starts nothing. `extra` is set over it. */
 const noTools = (extra: Record<string, string> = {}): Record<string, string | undefined> => ({ PATH: fresh("empty-path"), ...extra });
@@ -34,7 +29,7 @@ const noTools = (extra: Record<string, string> = {}): Record<string, string | un
  * Run `work` with `list` as the first argument of this process, as `rstest list` has it.
  * @param work what runs
  */
-async function asList(work: () => Promise<void>): Promise<void> {
+async function asList(work: CaseBody): Promise<void> {
   const before = process.argv;
   await restoring(() => { process.argv = before; }, () => {
     process.argv = [before[0], before[1], "list"];
@@ -47,7 +42,7 @@ async function asList(work: () => Promise<void>): Promise<void> {
  * @param restore what puts back what `work` changed
  * @param work what runs
  */
-async function restoring<T>(restore: () => void, work: () => Promise<T>): Promise<T> {
+async function restoring<T>(restore: Restore, work: CaseBody<T>): Promise<T> {
   try {
     return await work();
   } finally {
@@ -63,19 +58,19 @@ describe("what takes no slot", () => {
   ] as const) {
     test(`${name} proceeds with both slots held`, async () => {
       const environment = noTools(extra);
-      const dir = join(fresh("skipped"), "slots");
+      const directory = join(fresh("skipped"), "slots");
       const said: string[] = [];
-      const hold = () => holdSuiteSlot({ label: "skipped", env: environment, dir, platform: "linux", write: (text) => said.push(text) });
+      const hold = () => holdSuiteSlot({ label: "skipped", env: environment, dir: directory, platform: "linux", write: (text) => { said.push(text); } });
       await (listed ? asList(hold) : hold());
       assert.equal(environment[SLOT_ENV] ?? "none", slot);
-      assert.deepEqual([said, existsSync(dir)], [[], false]);
+      assert.deepEqual([said, existsSync(directory)], [[], false]);
     });
   }
 
   test("off Linux it says so and holds nothing", async () => {
     const said: string[] = [];
     const environment: Record<string, string | undefined> = {};
-    await holdSuiteSlot({ label: "mac", env: environment, platform: "darwin", write: (text) => said.push(text) });
+    await holdSuiteSlot({ label: "mac", env: environment, platform: "darwin", write: (text) => { said.push(text); } });
     assert.deepEqual([said.length, environment[SLOT_ENV]], [1, undefined]);
     assert.match(said[0], /not on Linux, so no host suite slot is taken/);
   });
@@ -95,10 +90,10 @@ describe("what a run that cannot take a slot is told", () => {
   });
 
   test("a holder whose process cannot be seen from here (another pid namespace) is still named by its ticket", () => {
-    const dir = fresh("unseen");
-    writeFileSync(join(dir, "slot-0.lock"), "999999999\t0\tticket HEY-FAR · rstest\n");
-    assert.match(describeSlot(dir, 0, 61_000), /^slot 0: held, last recorded 1m01s ago for `ticket HEY-FAR · rstest` \(pid 999999999 is not visible from here\)$/);
-    assert.equal(describeSlot(dir, 1, 0), "slot 1: held (no live record of by whom)");
+    const directory = fresh("unseen");
+    writeFileSync(join(directory, "slot-0.lock"), "999999999\t0\tticket HEY-FAR · rstest\n");
+    assert.match(describeSlot(directory, 0, 61_000), /^slot 0: held, last recorded 1m01s ago for `ticket HEY-FAR · rstest` \(pid 999999999 is not visible from here\)$/);
+    assert.equal(describeSlot(directory, 1, 0), "slot 1: held (no live record of by whom)");
   });
 
 });
@@ -112,91 +107,100 @@ describe("the typecheck runs at low priority and takes no slot", () => {
 });
 
 /**
- * The command line in this process, on the slot directory `dir`: its status and what it wrote.
- * @param dir the slot directory its environment names
- * @param args the command line's arguments
+ * The command line in this process, on the slot directory `directory`: its status and what it wrote.
+ * @param directory the slot directory its environment names
+ * @param commandArguments the command line's arguments
  */
-async function cli(dir: string, ...args: string[]): Promise<{ status: number; stdout: string; stderr: string }> {
+async function cli(directory: string, ...commandArguments: string[]): Promise<CliOutcome> {
   const said = { stdout: "", stderr: "" };
-  const restore = [keeping(process.stdout, (text) => { said.stdout += text; }), keeping(process.stderr, (text) => { said.stderr += text; }), slotDirectoryNamed(dir)];
-  const status = await restoring(() => restore.forEach((undo) => undo()), () => main(args));
+  const restore = [keeping(process.stdout, (text) => { said.stdout += text; }), keeping(process.stderr, (text) => { said.stderr += text; }), slotDirectoryNamed(directory)];
+  const status = await restoring(() => { for (const undo of restore) undo(); }, () => main(commandArguments));
   return { status, ...said };
 }
 
 /** Hand what `stream` is written to `keep`, until the answer is called. */
-function keeping(stream: NodeJS.WriteStream, keep: (text: string) => void): () => void {
+function keeping(stream: NodeJS.WriteStream, keep: TextKeeper): Restore {
   const write = stream.write;
-  Object.assign(stream, { write: (text: string) => { keep(String(text)); return true; } });
+  Object.assign(stream, { write: (text: string) => { keep(text); return true; } });
   return () => void Object.assign(stream, { write });
 }
 
-/** Name `dir` as this process's slot directory, until the answer is called. */
-function slotDirectoryNamed(dir: string): () => void {
+/** Name `directory` as this process's slot directory, until the answer is called. */
+function slotDirectoryNamed(directory: string): Restore {
   const before = process.env[SLOT_DIR_ENV];
-  process.env[SLOT_DIR_ENV] = dir;
+  process.env[SLOT_DIR_ENV] = directory;
   return () => {
     if (before === undefined) delete process.env[SLOT_DIR_ENV];
     else process.env[SLOT_DIR_ENV] = before;
   };
 }
 
+/** The time `hoursAgo` hours before now, as an ISO string. */
+const at = (hoursAgo: number): string => new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
+
+/** A line of the waits log for a wait of `ms` that ended now. */
+const waited = (ms: number): string => `${new Date().toISOString()}\t1\t/w\t${ms}\t0\tb\n`;
+
 describe("every acquire is recorded, and `report` reads it", () => {
   test("the report reads only its window, and counts a suite that ran outside a slot into the most at one moment", () => {
-    const dir = fresh("report");
-    const at = (hoursAgo: number): string => new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
-    writeFileSync(join(dir, RUNS_LOG), `${at(30)}\t0\t1\t2\t5\told\n${at(2)}\t0\t2\t2\t1\ta\n${at(1)}\t1\t3\t1\t0\tb\n`);
-    writeFileSync(join(dir, WAITS_LOG), `${at(30)}\t1\t/w\t999000\t0\told\n${at(1)}\t3\t/w\t65000\t1\tb\n`);
-    const report = slotReport({ dir, hours: 24 });
+    const directory = fresh("report");
+    writeFileSync(join(directory, RUNS_LOG), `${at(30)}\t0\t1\t2\t5\told\n${at(2)}\t0\t2\t2\t1\ta\n${at(1)}\t1\t3\t1\t0\tb\n`);
+    writeFileSync(join(directory, WAITS_LOG), `${at(30)}\t1\t/w\t999000\t0\told\n${at(1)}\t3\t/w\t65000\t1\tb\n`);
+    const report = slotReport({ dir: directory, hours: 24 });
     assert.match(report, /slotted runs: 2\nmost slots held at one moment: 2\nmost suites at one moment, with those outside a slot: 3 /);
     assert.match(report, /runs that waited: 1, the longest 1m05s\n/);
   });
 
   test("the longest wait the report names is the longest, wherever it stands in the log", () => {
-    const dir = fresh("longest");
-    const waited = (ms: number): string => `${new Date().toISOString()}\t1\t/w\t${ms}\t0\tb\n`;
-    writeFileSync(join(dir, WAITS_LOG), [5000, 65_000, 9000].map(waited).join(""));
-    assert.match(slotReport({ dir, hours: 1 }), /runs that waited: 3, the longest 1m05s\n/);
+    const directory = fresh("longest");
+    writeFileSync(join(directory, WAITS_LOG), [5000, 65_000, 9000].map(waited).join(""));
+    assert.match(slotReport({ dir: directory, hours: 1 }), /runs that waited: 3, the longest 1m05s\n/);
   });
 
   test("the report counts and lists the runs ended at the ceiling in its window", () => {
-    const dir = fresh("ended-report");
-    const at = (hoursAgo: number): string => new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
+    const directory = fresh("ended-report");
     const recent = at(1);
-    writeFileSync(join(dir, OVERRUNS_LOG), `${at(30)}\t1\t3600000\t0\told\n${recent}\t42\t3600000\t1\tticket HEY-1 · rstest\n`);
-    const report = slotReport({ dir, hours: 24 });
+    writeFileSync(join(directory, OVERRUNS_LOG), `${at(30)}\t1\t3600000\t0\told\n${recent}\t42\t3600000\t1\tticket HEY-1 · rstest\n`);
+    const report = slotReport({ dir: directory, hours: 24 });
     assert.ok(report.includes(`runs ended at the ceiling: 1\nended at the ceiling: ${recent}, pid 42, slot 1, \`ticket HEY-1 · rstest\`\n`), report);
   });
 
   test("a directory nothing was recorded in reports no runs, and the CLI refuses what it does not know", async () => {
-    const dir = fresh("empty-report");
-    assert.match((await cli(dir, "report", "--hours", "1")).stdout, /slotted runs: 0\nmost slots held at one moment: 0\n/);
-    assert.equal((await cli(dir, "report", "--hours", "x")).status, 2);
-    assert.match((await cli(dir, "nothing")).stderr, /usage:/);
+    const directory = fresh("empty-report");
+    const reported = await cli(directory, "report", "--hours", "1");
+    assert.match(reported.stdout, /slotted runs: 0\nmost slots held at one moment: 0\n/);
+    const badHours = await cli(directory, "report", "--hours", "x");
+    assert.equal(badHours.status, 2);
+    const unknown = await cli(directory, "nothing");
+    assert.match(unknown.stderr, /usage:/);
   });
 });
+
+/** The pids that `runsOutsideSlot` finds in a fake `/proc` of `processes`. */
+const outside = (processes: FakeProcess[]): number[] => runsOutsideSlot(procOf(processes)).map(({ pid }) => pid);
+
+/** A fake `/proc` in a new directory, holding each of `processes`; the directory is returned. */
+function procOf(processes: FakeProcess[]): string {
+  const directory = fresh("proc");
+  for (const fake of processes) addProcess(directory, fake);
+  return directory;
+}
+
+/**
+ * Write the `stat`, `cmdline` and `environ` of one fake process into `directory`, as a `/proc` entry: its `pid`, its `ppid`, its `argv` and its `environ`.
+ */
+function addProcess(directory: string, [pid, ppid, argv, environ = "PATH=/bin"]: FakeProcess): void {
+  const entry = join(directory, String(pid));
+  mkdirSync(entry);
+  writeFileSync(join(entry, "stat"), `${pid} (a b) S ${ppid} ${"0 ".repeat(14)}5`);
+  writeFileSync(join(entry, "cmdline"), `${argv.join("\0")}\0`);
+  writeFileSync(join(entry, "environ"), `${environ}\0`);
+}
 
 describe("the runs that hold no slot", () => {
   const WORKER = ["/usr/bin/node", "/x/dist/worker.js"];
   const HOLDER = ["/bin/sh", "-c", "script", HOLDER_NAME];
   const RSTEST = ["node", "/x/node_modules/@rstest/core/bin/rstest.js", "run"];
-
-  type FakeProcess = [pid: number, ppid: number, argv: string[], environ?: string];
-
-  const outside = (processes: FakeProcess[]): number[] => runsOutsideSlot(procOf(processes)).map(({ pid }) => pid);
-
-  function procOf(processes: FakeProcess[]): string {
-    const dir = fresh("proc");
-    for (const fake of processes) addProcess(dir, fake);
-    return dir;
-  }
-
-  function addProcess(dir: string, [pid, ppid, argv, environ = "PATH=/bin"]: FakeProcess): void {
-    const entry = join(dir, String(pid));
-    mkdirSync(entry);
-    writeFileSync(join(entry, "stat"), `${pid} (a b) S ${ppid} ${"0 ".repeat(14)}5`);
-    writeFileSync(join(entry, "cmdline"), `${argv.join("\0")}\0`);
-    writeFileSync(join(entry, "environ"), `${environ}\0`);
-  }
 
   test("an rstest run with workers and no slot is one, with its niceness", () => {
     const [run, ...more] = runsOutsideSlot(procOf([[10, 1, RSTEST], [11, 10, WORKER]]));

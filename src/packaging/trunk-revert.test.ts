@@ -36,6 +36,7 @@ import { routeWithFallback } from "../wake/exit-and-limits.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { trunkRunsKey } from "../plugins/fakes/code-host-queue.ts";
+import type { CausedOrder, FakeGhState, RoutingRefusal, RunFactsSeed, TrunkRedFacts } from "./trunk-revert.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -45,8 +46,7 @@ const SHA = "a1b2c3d4e5f6789012345678901234567890abcd";
 const TEST = "the README's quickstart workflow is one a stranger can actually paste";
 const RUN_URL = "https://github.com/a11ign/a11ign/actions/runs/34767797651";
 
-type Red = NonNullable<ReturnType<typeof readTrunkRed>>;
-const red = (over: Partial<Red> = {}): Red => ({
+const red = (over: Partial<TrunkRedFacts> = {}): TrunkRedFacts => ({
   runId: 34767797651, url: RUN_URL, sha: SHA, failedJobs: ["trunkBuildTest / run"], failingTests: [TEST],
   recheck: "pass", parentFailingTests: null,
   originPr: { number: 2372, title: "a change that broke the quickstart", session: "worker-tooling" },
@@ -59,7 +59,7 @@ test("OWN failure: one order naming the test, the run and the merge, saying FIX 
   const [order] = orders;
   assert.equal(order.cause, "trunk-red");
   assert.ok(CAUSES.includes(order.cause), "an order whose cause the gate cannot emit is rejected by wake");
-  assert.match(order.prompt, new RegExp(TEST.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), "the failing test");
+  assert.match(order.prompt, new RegExp(RegExp.escape(TEST)), "the failing test");
   assert.ok(order.prompt.includes(RUN_URL), "the run");
   assert.ok(order.prompt.includes("#2372") && order.prompt.includes(SHA.slice(0, 8)), "the merge, by PR and by sha");
   assert.match(order.prompt, /FIX FORWARD -- DO NOT REVERT/);
@@ -140,23 +140,23 @@ test("nobody at all: the refusal names BOTH the session and the fallback, and no
   const [order] = trunkRedOrders(red());
   const routed = routeWithFallback(order, [{ label: "worker-tooling", status: "working" }], { roster: ["worker-tooling"] });
   assert.ok("refusal" in routed);
-  assert.match(String((routed as { refusal: string }).refusal), /worker-tooling.*fallback "engineers"/s);
+  assert.match(String((routed as RoutingRefusal).refusal), /worker-tooling.*fallback "engineers"/s);
 });
 
 test("an order with NO fallback behaves exactly as `route` always did", () => {
   const routed = routeWithFallback({ session: "ceo" }, [], { roster: ["worker-judge"] });
   assert.ok("refusal" in routed);
-  assert.doesNotMatch(String((routed as { refusal: string }).refusal), /fallback/);
+  assert.doesNotMatch(String((routed as RoutingRefusal).refusal), /fallback/);
 });
 
 test("the red-trunk order is the FIRST order decide() emits, ahead of even `answer-owed`, which was first before it", () => {
   const owed = { number: 914, labels: [{ name: "backlog" }, { name: "answer:product-manager" }] };
   const withRed = decide({ prs: [], readyRows: [], answerOwed: [owed], trunkRed: red() });
-  assert.deepEqual(withRed.map((o: { cause: string }) => o.cause).slice(0, 2), ["trunk-red", "answer-owed"]);
+  assert.deepEqual(withRed.map((o: CausedOrder) => o.cause).slice(0, 2), ["trunk-red", "answer-owed"]);
   const without = decide({ prs: [], readyRows: [], answerOwed: [owed] });
   assert.equal(without[0].cause, "answer-owed",
     "POSITIVE CONTROL: without a red main the order that used to be first still is, so the swap is what is being seen");
-  assert.deepEqual(withRed.slice(1).map((o: { cause: string }) => o.cause), without.map((o: { cause: string }) => o.cause));
+  assert.deepEqual(withRed.slice(1).map((o: CausedOrder) => o.cause), without.map((o: CausedOrder) => o.cause));
 });
 
 test("a drain does not withhold it: fixing main is finishing work, not taking on new", () => {
@@ -177,7 +177,7 @@ test("newestVerdictRun looks THROUGH a cancelled or running run, so neither hide
     { id: 1, head_sha: "a", status: "completed", conclusion: "success", html_url: "u1", created_at: "2026-09-24T01:00:00Z" },
   ] };
   assert.equal(newestVerdictRun(runs)?.id, 2);
-  assert.equal(newestVerdictRun({ workflow_runs: [...runs.workflow_runs].reverse() })?.id, 2,
+  assert.equal(newestVerdictRun({ workflow_runs: runs.workflow_runs.toReversed() })?.id, 2,
     "and not in whatever order the API happened to return them");
   assert.equal(newestVerdictRun({ workflow_runs: [] }), null);
   assert.equal(newestVerdictRun(null), null);
@@ -202,8 +202,7 @@ const NO_RUN = (): string => {
  * @param state.pulls the pull requests the head came from
  * @param state.refuse the reads that answer a 403
  */
-function fakeGh(state: { runs: { workflow_runs: { id: number; head_sha: string; [field: string]: unknown }[] }; jobs?: { jobs: { id: number; name: string; conclusion: string }[] }; annotations?: unknown[]; log?: string;
-  pulls?: { number: number; title: string; labels: { name: string }[] }[]; refuse?: "runs" | "side-reads" }) {
+function fakeGh(state: FakeGhState) {
   const host = createFakeCodeHost();
   const { ci, tail } = host.rowsWorld;
   const refusal = new Error("HTTP 403");
@@ -220,15 +219,12 @@ function fakeGh(state: { runs: { workflow_runs: { id: number; head_sha: string; 
   return { read, calls: host.rowsWorld.calls };
 }
 
-type FakeWorld = ReturnType<typeof createFakeCodeHost>["rowsWorld"];
-type FakeGhState = Parameters<typeof fakeGh>[0];
-
-function seedRunFacts(seed: { ci: FakeWorld["ci"]; tail: FakeWorld["tail"]; run: FakeGhState["runs"]["workflow_runs"][number]; state: FakeGhState; refusal: Error }): void {
+function seedRunFacts(seed: RunFactsSeed): void {
   const { ci, tail, run, state, refusal } = seed;
   ci.jobs.set(String(run.id), state.refuse === "side-reads" ? refusal : state.jobs?.jobs ?? []);
   if (state.log !== undefined) ci.logs.set(String(run.id), state.log);
   const pull = state.pulls?.[0];
-  tail.queue.originPulls.set(run.head_sha, state.refuse === "side-reads" ? refusal : pull === undefined ? null : { number: pull.number, title: pull.title, labels: pull.labels.map((label) => label.name) });
+  tail.queue.originPulls.set(run.head_sha, state.refuse === "side-reads" ? refusal : (pull === undefined ? null : { number: pull.number, title: pull.title, labels: pull.labels.map((label) => label.name) }));
 }
 
 test("a HEALTHY main costs exactly ONE call, and reports nothing", () => {
@@ -322,8 +318,8 @@ test("the revert script is GONE from the tool, and the guard that reverts nothin
 
 function assertOrderDoesNotRevert(scenario: Parameters<typeof trunkRedOrders>[0]): void {
   const [order] = trunkRedOrders(scenario);
-  const stripped = order.prompt.replace(/DO NOT REVERT|Nothing reverts a merge[^\n]*\n/g, "");
-  assert.doesNotMatch(stripped.replace(/not `git revert`[^.]*\./g, ""), /\brevert (the|this) (merge|push)\b/i);
+  const stripped = order.prompt.replaceAll(/DO NOT REVERT|Nothing reverts a merge[^\n]*\n/g, "");
+  assert.doesNotMatch(stripped.replaceAll(/not `git revert`[^.]*\./g, ""), /\brevert (the|this) (merge|push)\b/i);
 }
 
 test("no order a session can be handed tells it to revert -- only to NOT revert", () => {

@@ -72,53 +72,53 @@ test("#4148: a probe sends the held tag and reads 304 as unchanged, 200 with a n
   assert.equal(send("absent", unreadable(404)).asked.etag, undefined, "and `absent` is never sent as a tag");
 });
 
-const configDir = () => temporaryDirectory("tick-snapshot-cfg-");
-const gen = (dir: string, repo: string) => {
-  const path = join(dir, "read-cache", "gen", slugOf(repo));
+const configDirectory = () => temporaryDirectory("tick-snapshot-cfg-");
+const gen = (directory: string, repository: string) => {
+  const path = join(directory, "read-cache", "gen", slugOf(repository));
   return existsSync(path) ? readFileSync(path, "utf8").trim().split(" ").map(Number) : null;
 };
 
 test("#4148: a refresh moves a repository's generation only when a probe says it changed (or the re-read is due), and always writes the verification time", () => {
-  const dir = configDir();
+  const directory = configDirectory();
   const answers = { [ISSUES]: ok("i1"), [RUNS]: ok("r1") };
   host(answers);
-  const first = refreshTickSnapshot({ repos: [REPO], homeRepo: "a11ign/a11ign", configDir: dir, nowMs: T0 });
+  const first = refreshTickSnapshot({ repos: [REPO], homeRepo: "a11ign/a11ign", configDir: directory, nowMs: T0 });
   assert.match(first[0], /CHANGED/);
-  assert.deepEqual(gen(dir, REPO), [1, T0 / SEC], "the first refresh starts a generation");
+  assert.deepEqual(gen(directory, REPO), [1, T0 / SEC], "the first refresh starts a generation");
   const quiet = { [ISSUES]: notModified, [RUNS]: notModified };
   host(quiet);
-  refreshTickSnapshot({ repos: [REPO], homeRepo: "a11ign/a11ign", configDir: dir, nowMs: T0 + 60 * SEC });
-  assert.deepEqual(gen(dir, REPO), [1, T0 / SEC + 60], "nothing changed: the counter holds and the verification moves");
+  refreshTickSnapshot({ repos: [REPO], homeRepo: "a11ign/a11ign", configDir: directory, nowMs: T0 + 60 * SEC });
+  assert.deepEqual(gen(directory, REPO), [1, T0 / SEC + 60], "nothing changed: the counter holds and the verification moves");
   host({ [ISSUES]: ok("i2"), [RUNS]: notModified });
-  refreshTickSnapshot({ repos: [REPO], homeRepo: "a11ign/a11ign", configDir: dir, nowMs: T0 + 120 * SEC });
-  assert.deepEqual(gen(dir, REPO), [2, T0 / SEC + 120], "POSITIVE CONTROL: a new tag on one probe moves it");
+  refreshTickSnapshot({ repos: [REPO], homeRepo: "a11ign/a11ign", configDir: directory, nowMs: T0 + 120 * SEC });
+  assert.deepEqual(gen(directory, REPO), [2, T0 / SEC + 120], "POSITIVE CONTROL: a new tag on one probe moves it");
   host(quiet);
-  refreshTickSnapshot({ repos: [REPO], homeRepo: "a11ign/a11ign", configDir: dir, nowMs: T0 + (120 + MAX_UNCHANGED_SECONDS) * SEC });
-  assert.equal(gen(dir, REPO)?.[0], 3, "unchanged for MAX_UNCHANGED_SECONDS: re-read anyway, what a probe cannot see is bounded");
+  refreshTickSnapshot({ repos: [REPO], homeRepo: "a11ign/a11ign", configDir: directory, nowMs: T0 + (120 + MAX_UNCHANGED_SECONDS) * SEC });
+  assert.equal(gen(directory, REPO)?.[0], 3, "unchanged for MAX_UNCHANGED_SECONDS: re-read anyway, what a probe cannot see is bounded");
 });
 
 test("#4148: the home repository's generation is also written under `default`, the name of a call that names no repository", () => {
-  const dir = configDir();
+  const directory = configDirectory();
   const answers = { [probePaths("a11ign/a11ign")[0]]: ok("a"), [probePaths("a11ign/a11ign")[1]]: ok("b"), [ISSUES]: ok("c"), [RUNS]: ok("d") };
   host(answers);
-  refreshTickSnapshot({ repos: ["a11ign/a11ign", REPO], homeRepo: "a11ign/a11ign", configDir: dir, nowMs: T0 });
-  assert.ok(gen(dir, "a11ign/a11ign") && gen(dir, ""), "home: its own name and `default`");
-  assert.ok(gen(dir, REPO) && !existsSync(join(dir, "read-cache", "gen", "default.other")), "another repository: its own name only");
+  refreshTickSnapshot({ repos: ["a11ign/a11ign", REPO], homeRepo: "a11ign/a11ign", configDir: directory, nowMs: T0 });
+  assert.ok(gen(directory, "a11ign/a11ign") && gen(directory, ""), "home: its own name and `default`");
+  assert.ok(gen(directory, REPO) && !existsSync(join(directory, "read-cache", "gen", "default.other")), "another repository: its own name only");
   assert.equal(slugOf("a11ign/agent-org"), "a11ign_agent-org", "the wrapper's `tr` makes the same name from `-R a11ign/agent-org`");
 });
 
 test("#4148: the tick sets A11Y_TICK_SNAPSHOT only when the refresh RAN, and says so in one line", () => {
   const project = { tracker: [{ repo: "a11ign/a11ign" }], code: [{ repo: "a11ign/a11ign" }, { repo: REPO }], repo: "a11ign/a11ign" } as never;
-  const env = new HandedVariables({ A11Y_TICK_SNAPSHOT: "stale" });
+  const environment = new HandedVariables({ A11Y_TICK_SNAPSHOT: "stale" });
   const seen: string[][] = [];
-  const said = refreshSnapshotOrSay({ declaration: () => project, configDir: "/cfg", env, refresh: ({ repos }) => { seen.push(repos); return [`${repos[0]}: unchanged (304) generation 1`, `${repos[1]}: CHANGED (200 new tag) generation 2`]; } });
+  const said = refreshSnapshotOrSay({ declaration: () => project, configDir: "/cfg", env: environment, refresh: ({ repos }) => { seen.push(repos); return [`${repos[0]}: unchanged (304) generation 1`, `${repos[1]}: CHANGED (200 new tag) generation 2`]; } });
   assert.deepEqual(seen, [["a11ign/a11ign", REPO]], "the declared repositories, each once");
-  assert.equal(env.get("A11Y_TICK_SNAPSHOT"), "1");
+  assert.equal(environment.get("A11Y_TICK_SNAPSHOT"), "1");
   assert.match(said, /^SNAPSHOT 2 repositories, 1 changed \(a11ign\/agent-org\)$/);
-  const failed = refreshSnapshotOrSay({ declaration: () => project, configDir: "/cfg", env, refresh: () => { throw new Error("EACCES"); } });
-  assert.equal(env.get("A11Y_TICK_SNAPSHOT"), undefined, "a refresh that threw leaves no snapshot to believe");
+  const failed = refreshSnapshotOrSay({ declaration: () => project, configDir: "/cfg", env: environment, refresh: () => { throw new Error("EACCES"); } });
+  assert.equal(environment.get("A11Y_TICK_SNAPSHOT"), undefined, "a refresh that threw leaves no snapshot to believe");
   assert.match(failed, /NOT REFRESHED \(EACCES\): every read goes to GitHub/);
-  env.set("A11Y_TICK_SNAPSHOT", "1");
-  assert.match(refreshSnapshotOrSay({ declaration: () => project, configDir: "", env }), /SNAPSHOT OFF: GH_CONFIG_DIR is unset/);
-  assert.equal(env.get("A11Y_TICK_SNAPSHOT"), undefined);
+  environment.set("A11Y_TICK_SNAPSHOT", "1");
+  assert.match(refreshSnapshotOrSay({ declaration: () => project, configDir: "", env: environment }), /SNAPSHOT OFF: GH_CONFIG_DIR is unset/);
+  assert.equal(environment.get("A11Y_TICK_SNAPSHOT"), undefined);
 });

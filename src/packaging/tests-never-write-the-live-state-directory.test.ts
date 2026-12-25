@@ -21,7 +21,7 @@ const BUILDS_LIVE_STATE = /(?:\bhomedir\s*\(|process\.env\.(?:HOME|USERPROFILE)\
 /** The test that builds the live path to see the tripwire refuse it. */
 const TRIPWIRE_TEST = "src/ticket-mode/pull-reading/opened-record.test.ts";
 /** This file, whose fixture sources name the live path inside strings. */
-const THIS_FILE = "src/packaging/tests-never-write-the-live-state-dir.test.ts";
+const THIS_FILE = "src/packaging/tests-never-write-the-live-state-directory.test.ts";
 
 /**
  * Whether a test file's code builds the live state directory from the machine's home. Comments are not code. PURE.
@@ -33,11 +33,11 @@ export function reachesLiveState(source: string): boolean {
 
 /**
  * Every test file under `dir`, as a path relative to the tool's root.
- * @param dir the folder to walk
+ * @param directory the folder to walk
  */
-function testFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((entry) => {
-    const path = join(dir, entry);
+function testFiles(directory: string): string[] {
+  return readdirSync(directory).flatMap((entry) => {
+    const path = join(directory, entry);
     if (entry === "node_modules") return [];
     if (statSync(path).isDirectory()) return testFiles(path);
     return /\.test\.(?:ts|mjs)$/.test(entry) ? [relative(TOOL_ROOT, path)] : [];

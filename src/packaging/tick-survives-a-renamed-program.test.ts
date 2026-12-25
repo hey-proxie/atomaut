@@ -12,7 +12,8 @@ import { dirname, join } from "node:path";
 import { PROJECT_ROOT } from "./host-units-project.ts";
 import { installPendingFindings, programsLostByMove, programsNamedBy, updateTool } from "../update-tool.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
-import { memoryToolGit, shaOf, type ToolGit, type ToolRepository } from "./update-tool-git-memory.test.support.ts";
+import { memoryToolGit, shaOf, type ToolRepository } from "./update-tool-git-memory.test.support.ts";
+import type { Host, HostCase, Release } from "./tick-survives-a-renamed-program.types.ts";
 
 /**
  * The gate's own `hostDriftOrders`, loaded AFTER the fixture project is given the one declaration key the gate reads at import and the fixture (made for `host-units.ts`) lacks:
@@ -24,15 +25,13 @@ async function gateOrders() {
   writeFileSync(declaration, JSON.stringify({ roles: { dir: ".agent-org/roles" }, ...parsed }));
   mkdirSync(join(PROJECT_ROOT, ".agent-org", "roles"), { recursive: true });
   writeFileSync(join(PROJECT_ROOT, ".agent-org", "roles", "sessions.json"), JSON.stringify({ live: [], retired: [] }));
-  return (await import("../work-gate.ts")).hostDriftOrders;
+  const gate = await import("../work-gate.ts");
+  return gate.hostDriftOrders;
 }
 
 const PREFIX = "a11ign-";
 const UNIT = `${PREFIX}work-tick.service`;
 const LAUNCHER = "the atomaut launcher";
-
-/** A host with the tool's checkout, the installed units and the launcher laid out under one temp directory. */
-type Host = { tool: string; installedDir: string; binDir: string; git: ToolGit; repository: ToolRepository };
 
 const write = (path: string, text: string) => {
   mkdirSync(dirname(path), { recursive: true });
@@ -57,18 +56,16 @@ const launcherNaming = (tool: string, bin: string) => `#!/bin/sh\n# exec src/gho
 
 const OLD_PROGRAMS = ["work-tick.mjs", "update-tool.mjs", "update-primary.mjs", "bin.mjs", "lib/crash-exit.mjs"].map((file) => `src/${file}`);
 
-/** The files of the release under test, made from the old ones. */
-type Release = (files: string[]) => string[];
-
 /**
  * The tool's checkout detached at v1.0.0 (every program under its old name), holding v1.0.1 made by `release`. Installed units and the launcher name the old programs.
  * @param release makes the release under test from the old programs
- * @param fn runs one case with the host it is given
+ * @param runCase runs one case with the host it is given
  */
-function withHost(release: Release, fn: (host: Host) => void) {
-  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "tick-renamed-4392-")));
+function withHost(release: Release, runCase: HostCase) {
+  const prefix = join(tmpdir(), "tick-renamed-4392-");
+  const scratch = realpathSync(mkdtempSync(prefix));
   try {
-    fn(layOutHost(scratch, release));
+    runCase(layOutHost(scratch, release));
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -78,11 +75,11 @@ function layOutHost(scratch: string, release: Release): Host {
   const tool = join(scratch, "tool");
   mkdirSync(join(tool, ".git"), { recursive: true });
   const repository: ToolRepository = { releases: { "v1.0.0": OLD_PROGRAMS, "v1.0.1": release(OLD_PROGRAMS) }, fetched: ["v1.0.0", "v1.0.1"], head: "v1.0.0" };
-  const installedDir = join(scratch, "units");
-  const binDir = join(scratch, "bin");
-  write(join(installedDir, UNIT), unitNaming(tool, "src/work-tick.mjs"));
-  write(join(binDir, "atomaut"), launcherNaming(tool, "src/bin.mjs"));
-  return { tool, installedDir, binDir, git: memoryToolGit(repository), repository };
+  const installedDirectory = join(scratch, "units");
+  const binDirectory = join(scratch, "bin");
+  write(join(installedDirectory, UNIT), unitNaming(tool, "src/work-tick.mjs"));
+  write(join(binDirectory, "atomaut"), launcherNaming(tool, "src/bin.mjs"));
+  return { tool, installedDir: installedDirectory, binDir: binDirectory, git: memoryToolGit(repository), repository };
 }
 
 /**
@@ -115,7 +112,7 @@ test("#4392 (1) the incident: a release that renames the tick's programs is HELD
     const said = updateTool(host.tool, { run: host.git, toolVersion: "latest", lostByMove: lostBy(host) });
     assert.equal(head(host), before, "the checkout did NOT move under the installed unit: the tick that wakes the installer still runs");
     assert.match(said, /HELD .*NOT moved to v1\.0\.1.*host-install-pending/);
-    assert.match(said, new RegExp(`${UNIT} runs .*src/work-tick\\.mjs`));
+    assert.match(said, new RegExp(String.raw`${UNIT} runs .*src/work-tick\.mjs`));
     assert.doesNotMatch(said, /ghost/, "a comment in the launcher is not a program it runs");
 
     const findings = findingsOf(host);
@@ -175,7 +172,7 @@ test("#4392 (5) what is NOT lost: a program already absent, an untracked loader,
   withHost(renameTickPrograms, (host) => {
     const text = [unitNaming(host.tool, "src/never-existed.mjs"), `ExecStartPre=/usr/bin/node /usr/lib/elsewhere/tool.mjs`].join("\n");
     const lost = programsLostByMove({ tag: "v1.0.1", root: host.tool, run: host.git, holders: [{ holder: UNIT, text }] });
-    assert.deepEqual(lost.flatMap((loss) => loss.programs).sort(), ["src/update-primary.mjs", "src/update-tool.mjs"],
+    assert.deepEqual(lost.flatMap((loss) => loss.programs).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["src/update-primary.mjs", "src/update-tool.mjs"],
       "never-existed.mjs is not lost (the move cannot make it worse), node_modules/... is untracked, /usr/lib/... is not the checkout's; the two renamed programs ARE");
   });
 });

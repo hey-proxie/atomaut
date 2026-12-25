@@ -23,10 +23,7 @@ import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { assetName, checksumLine, refusePack, releasedTag, releasedTags, taggedCommitOf } from "../../scripts/ui-asset.ts";
 import { builtUi } from "./ui-asset-build.test.support.ts";
 import { memoryHistory, releaseOnTopOf, tagsThatAreNoRelease, type History } from "./ui-asset-releases.test.support.ts";
-
-interface Step { name?: string; id?: string; if?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown>; "working-directory"?: string }
-interface Job { needs?: string | string[]; if?: string; permissions?: Record<string, string>; env?: Record<string, string>; outputs?: Record<string, string>; steps?: Step[] }
-interface Workflow { jobs: Record<string, Job> }
+import type { Job, Step, StepPredicate, StepsEdit, Workflow, WorkflowEdit, WorkflowMutant } from "./ui-asset.types.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const read = (path: string): string => readFileSync(`${REPO}${path}`, "utf8");
@@ -34,30 +31,30 @@ const CI = parse(read(".github/workflows/ci.yml")) as Workflow;
 const RELEASE = parse(read(".github/workflows/release.yml")) as Workflow;
 
 test("released-tag finds the release tag cut on top of the push, whether the tag is lightweight or annotated, and nothing for a push that released nothing", () => {
-  const repo = memoryHistory();
-  const first = repo.commit("first merge");
-  releaseOnTopOf({ repo, merge: first, tag: "v0.1.0" });
-  const second = repo.commit("second merge");
-  releaseOnTopOf({ repo, merge: second, tag: "v0.2.0", annotated: true });
-  const third = repo.commit("a merge that releases nothing");
-  assert.equal(releasedTag(first, repo.dir, repo.asked), "v0.1.0");
-  assert.equal(releasedTag(second, repo.dir, repo.asked), "v0.2.0");
-  assert.equal(releasedTag(third, repo.dir, repo.asked), null);
-  assert.deepEqual(releasedTags(third, repo.dir, repo.asked), []);
+  const repository = memoryHistory();
+  const first = repository.commit("first merge");
+  releaseOnTopOf({ repo: repository, merge: first, tag: "v0.1.0" });
+  const second = repository.commit("second merge");
+  releaseOnTopOf({ repo: repository, merge: second, tag: "v0.2.0", annotated: true });
+  const third = repository.commit("a merge that releases nothing");
+  assert.equal(releasedTag(first, repository.dir, repository.asked), "v0.1.0");
+  assert.equal(releasedTag(second, repository.dir, repository.asked), "v0.2.0");
+  assert.equal(releasedTag(third, repository.dir, repository.asked), null);
+  assert.deepEqual(releasedTags(third, repository.dir, repository.asked), []);
 });
 
 test("released-tag takes no tag that is not a release cut on this exact merge: not a tag on another parent, not a pre-release or another name, not a tag on the merge itself", () => {
-  const repo = memoryHistory();
-  const { merge, other } = tagsThatAreNoRelease(repo);
-  assert.equal(releasedTag(merge, repo.dir, repo.asked), null, "v1.0.0 is on the merge, v7.0.0 is on another parent, and the rest are not release tags");
-  assert.equal(releasedTag(other, repo.dir, repo.asked), "v7.0.0");
+  const repository = memoryHistory();
+  const { merge, other } = tagsThatAreNoRelease(repository);
+  assert.equal(releasedTag(merge, repository.dir, repository.asked), null, "v1.0.0 is on the merge, v7.0.0 is on another parent, and the rest are not release tags");
+  assert.equal(releasedTag(other, repository.dir, repository.asked), "v7.0.0");
 });
 
 test("released-tag refuses two release tags on top of one push: the Release the build belongs to would be a guess", () => {
-  const repo = memoryHistory();
-  const merge = mergeReleasedAsV010(repo);
-  releaseOnTopOf({ repo, merge, tag: "v0.1.1" });
-  assert.throws(() => releasedTag(merge, repo.dir, repo.asked), /more than one release tag on top of it \(v0\.1\.0, v0\.1\.1\)/);
+  const repository = memoryHistory();
+  const merge = mergeReleasedAsV010(repository);
+  releaseOnTopOf({ repo: repository, merge, tag: "v0.1.1" });
+  assert.throws(() => releasedTag(merge, repository.dir, repository.asked), /more than one release tag on top of it \(v0\.1\.0, v0\.1\.1\)/);
 });
 
 test("a merge's first parent is the one a release is found by, and a first commit has none", () => {
@@ -80,10 +77,13 @@ test("a release's tarball is atomaut-ui-<tag>.tar.gz, and its checksum line is t
   assert.equal(checksumLine(Buffer.from("x"), "a.tar.gz"), `${createHash("sha256").update("x").digest("hex")}  a.tar.gz\n`);
 });
 
-/** A merge in `repo` with one release cut on top of it, v0.1.0. */
-function mergeReleasedAsV010(repo: History): string {
-  const merge = repo.commit("the merge");
-  releaseOnTopOf({ repo, merge, tag: "v0.1.0" });
+/**
+ * A merge in `repository` with one release cut on top of it, v0.1.0.
+ * @param repository the history the merge is made in
+ */
+function mergeReleasedAsV010(repository: History): string {
+  const merge = repository.commit("the merge");
+  releaseOnTopOf({ repo: repository, merge, tag: "v0.1.0" });
   return merge;
 }
 
@@ -92,7 +92,15 @@ const INSTALL = "pnpm --dir ui install --frozen-lockfile --ignore-scripts";
 const BUILD = "pnpm ui:build";
 const PACK = 'node scripts/ui-asset.ts pack ui/dist "$ASSET_TAG" "$RUNNER_TEMP/ui-asset"';
 
-function assertDryRunRefuses(what: string, broken: "ci" | "release", mutate: (w: Workflow) => Workflow) {
+const withSteps = (w: Workflow, job: string, edit: StepsEdit): Workflow => withFieldAt(w, `jobs.${job}.steps`, edit(w.jobs[job].steps ?? []));
+const replacing = (isMatch: StepPredicate, change: Partial<Step>): StepsEdit => (steps) => steps.map((step) => (isMatch(step) ? { ...step, ...change } : step));
+const packBeforeBuild: StepsEdit = (steps) => {
+  const build = steps.findIndex((s) => s.run === BUILD);
+  const pack = steps.findIndex((s) => s.run === PACK);
+  return steps.map((step, at) => (at === build ? steps[pack] : (at === pack ? steps[build] : step)));
+};
+
+function assertDryRunRefuses(what: string, broken: "ci" | "release", mutate: WorkflowEdit) {
   const ci = broken === "ci" ? mutate(structuredClone(CI)) : structuredClone(CI);
   const release = broken === "release" ? mutate(structuredClone(RELEASE)) : structuredClone(RELEASE);
   assert.notDeepEqual(dryRunProblems(ci, release), [], `${what}: not refused`);
@@ -149,8 +157,8 @@ function dryRunOrderProblems(dry: Job, real: Job): string[] {
  */
 function dryRunToolingProblems(dry: Job, real: Job): string[] {
   const problems: string[] = [];
-  const packStep = (job: Job): Step | undefined => job.steps?.find((step) => step.run === PACK);
-  if (packStep(dry)?.env?.ASSET_TAG !== "dry-run") problems.push(`ci.yml's pack step packs for ${packStep(dry)?.env?.ASSET_TAG}, not the tag \`dry-run\``);
+  const packStep: Step | undefined = dry.steps?.find((step) => step.run === PACK);
+  if (packStep?.env?.ASSET_TAG !== "dry-run") problems.push(`ci.yml's pack step packs for ${packStep?.env?.ASSET_TAG}, not the tag \`dry-run\``);
   if (dry.env?.PNPM_VERSION !== real.env?.PNPM_VERSION) problems.push(`the two jobs install different pnpm versions (${dry.env?.PNPM_VERSION} and ${real.env?.PNPM_VERSION})`);
   const node = (job: Job): unknown => job.steps?.find((step) => step.uses?.startsWith("actions/setup-node@"))?.with?.["node-version"];
   if (node(dry) !== node(real)) problems.push(`the two jobs run different Node versions (${node(dry)} and ${node(real)})`);
@@ -164,7 +172,7 @@ function dryRunToolingProblems(dry: Job, real: Job): string[] {
  */
 function dryRunArtifactProblems(dry: Job): string[] {
   const problems: string[] = [];
-  if (!(dry.steps ?? []).some((step) => step.uses?.startsWith("actions/upload-artifact@") && step.with?.name === "atomaut-ui-dry-run")) problems.push("ci.yml's ui job archives no `atomaut-ui-dry-run` artifact");
+  if ((dry.steps ?? []).every((step) => !(step.uses?.startsWith("actions/upload-artifact@") && step.with?.name === "atomaut-ui-dry-run"))) problems.push("ci.yml's ui job archives no `atomaut-ui-dry-run` artifact");
   if (JSON.stringify(dry).includes("gh release") || JSON.stringify(dry).includes("contents\":\"write")) problems.push("ci.yml's ui job writes to a Release");
   return problems;
 }
@@ -174,14 +182,7 @@ test("the pull request's ui job is the release's build step: the same install, b
 });
 
 test("positive control: each copy with ONE thing broken is refused by the dry-run property", () => {
-  const withSteps = (w: Workflow, job: string, edit: (steps: Step[]) => Step[]): Workflow => withFieldAt(w, `jobs.${job}.steps`, edit(w.jobs[job].steps ?? []));
-  const replacing = (match: (step: Step) => boolean, change: Partial<Step>) => (steps: Step[]) => steps.map((step) => (match(step) ? { ...step, ...change } : step));
-  const packBeforeBuild = (steps: Step[]) => {
-    const build = steps.findIndex((s) => s.run === BUILD);
-    const pack = steps.findIndex((s) => s.run === PACK);
-    return steps.map((step, at) => (at === build ? steps[pack] : at === pack ? steps[build] : step));
-  };
-  const mutants: Array<[string, "ci" | "release", (w: Workflow) => Workflow]> = [
+  const mutants: WorkflowMutant[] = [
     ["a different build command in the pull request", "ci", (ci) => withSteps(ci, "ui", replacing((step) => step.run === BUILD, { run: "pnpm --dir ui exec astro build" }))],
     ["a different install in the release", "release", (release) => withSteps(release, "ui-build", replacing((step) => step.run === INSTALL, { run: "pnpm --dir ui install" }))],
     ["no pack in the pull request", "ci", (ci) => withSteps(ci, "ui", (steps) => steps.filter((step) => step.run !== PACK))],

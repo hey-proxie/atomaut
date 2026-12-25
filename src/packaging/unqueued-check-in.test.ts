@@ -17,22 +17,21 @@ import type { Routes } from "../mcp/fake-board.test.support.types.ts";
 import { fakePluginDependencies } from "../plugins/fakes/deps.ts";
 import type { ExecResult } from "../plugins/manifest.ts";
 import { unqueuedRoute } from "../ticket-mode/pull-routes/unqueued-route.ts";
+import type { LaterRecording, OlderBoardReading, PullRecord, UnqueuedReading } from "./unqueued-check-in.types.ts";
 
-type Node = Record<string, unknown>;
-
-const RECORDED = JSON.parse(readFileSync(new URL("../../plugins/github/pulls/unqueued/recorded-2777.json", import.meta.url), "utf8")) as Node;
+const RECORDED = JSON.parse(readFileSync(new URL("../../plugins/github/pulls/unqueued/recorded-2777.json", import.meta.url), "utf8")) as PullRecord;
 /** #2777 as it stood at 06:12Z. */
-const EJECTED: Node = { ...RECORDED, mergeQueueEntry: null, autoMergeRequest: null, reviewDecision: "APPROVED", since: { nodes: [{ __typename: "RemovedFromMergeQueueEvent" }] } };
+const EJECTED: PullRecord = { ...RECORDED, mergeQueueEntry: null, autoMergeRequest: null, reviewDecision: "APPROVED", since: { nodes: [{ __typename: "RemovedFromMergeQueueEvent" }] } };
 
 const REPOSITORIES = ["hey-proxie/atomaut", "hey-proxie/plugin", "hey-proxie/toolchain"];
 const HEAD = "a".repeat(40);
 
 /** #2777 at 06:31Z, recorded: its head 57901891 with no check run, and the removal whose merge group was built from 9e91300. */
-const LATER = JSON.parse(readFileSync(new URL("../../plugins/github/pulls/unqueued/recorded-2777-0631.json", import.meta.url), "utf8")) as { headCommit: Node; removal: Node };
-const UNCHECKED: Node = { ...EJECTED, commits: { nodes: [{ commit: LATER.headCommit }] }, removals: { nodes: [LATER.removal] } };
+const LATER = JSON.parse(readFileSync(new URL("../../plugins/github/pulls/unqueued/recorded-2777-0631.json", import.meta.url), "utf8")) as LaterRecording;
+const UNCHECKED: PullRecord = { ...EJECTED, commits: { nodes: [{ commit: LATER.headCommit }] }, removals: { nodes: [LATER.removal] } };
 
 /** An approved pull request the queue never saw, numbered `number`, with `over` laid on it. */
-const approved = (number: number, over: Node = {}): Node => ({
+const approved = (number: number, over: PullRecord = {}): PullRecord => ({
   number, url: `https://github.com/hey-proxie/atomaut/pull/${number}`, title: `pull ${number}`, isDraft: false, headRefOid: HEAD, reviewDecision: "APPROVED", autoMergeRequest: null, mergeQueueEntry: null, author: { login: "someone" },
   labels: { nodes: [] }, latestOpinionatedReviews: { nodes: [{ state: "APPROVED", commit: { oid: HEAD } }] }, removals: { nodes: [] }, since: { nodes: [{ __typename: "PullRequestCommit" }] }, ...over,
 });
@@ -47,12 +46,21 @@ const NOT_NAMED = [
   approved(6, { reviewDecision: null, latestOpinionatedReviews: { nodes: [{ state: "APPROVED", commit: { oid: HEAD } }, { state: "CHANGES_REQUESTED", commit: { oid: HEAD } }] } }),
 ];
 
-const listOf = (nodes: readonly Node[], { hasNextPage } = { hasNextPage: false }) => ({ pullRequests: { pageInfo: { hasNextPage }, nodes } });
-const answered = (data: Node, over: Partial<ExecResult> = {}): ExecResult => ({ status: 0, stderr: "", stdout: JSON.stringify({ data }), ...over });
+const listOf = (nodes: readonly PullRecord[], { hasNextPage = false } = {}) => ({ pullRequests: { pageInfo: { hasNextPage }, nodes } });
+const many = (from: number, count: number) => listOf(Array.from({ length: count }, (_, at) => approved(from + at)));
+const answered = (data: PullRecord, over: Partial<ExecResult> = {}): ExecResult => ({ status: 0, stderr: "", stdout: JSON.stringify({ data }), ...over });
 const ALL_READ = answered({ r0: listOf([EJECTED, ...NOT_NAMED]), r1: listOf([]), r2: listOf([]) });
 
-/** `check_in`'s answer, called with `args` at `at`, on a board of `repositories` (or an `older` one without the route) whose `gh` answers `answer`, with the `gh` calls it made. */
-async function checkIn(answer: ExecResult, { repositories = REPOSITORIES, args = {} as Record<string, unknown>, older = false, at = NOW } = {}) {
+/**
+ * `check_in`'s answer, called with `arguments_` at `at`, on a board of `repositories` (or an `older` one without the route) whose `gh` answers `answer`, with the `gh` calls it made.
+ * @param answer what the fake `gh` answers
+ * @param options the board and the call for this answer
+ * @param options.repositories the repositories the board reads
+ * @param options.args the arguments `check_in` is called with
+ * @param options.older whether the board is an older one without the route
+ * @param options.at the time the board reads
+ */
+async function checkIn(answer: ExecResult, { repositories = REPOSITORIES, args: arguments_ = {} as Record<string, unknown>, older = false, at = NOW } = {}) {
   const calls: string[][] = [];
   const codeHost = createCodeHost(fakePluginDependencies({ execAsync: (_file, given) => { calls.push([...given]); return Promise.resolve(answer); } }));
   const routes: Routes = {
@@ -60,7 +68,7 @@ async function checkIn(answer: ExecResult, { repositories = REPOSITORIES, args =
     "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
     ...(older ? {} : { "GET /api/pulls/unqueued": () => unqueuedRoute({ codeHost, repositories: async () => repositories, now: () => at }) }),
   };
-  const { text } = await checkInTools({ board: fakeBoard(routes), now: () => at })[0]!.call(args);
+  const { text } = await checkInTools({ board: fakeBoard(routes), now: () => at })[0]!.call(arguments_);
   return { text, calls };
 }
 
@@ -78,14 +86,15 @@ test("HEY-396: a pull request that is queued, armed, waiting for its first revie
 });
 
 test("HEY-396: each line says whether it was never queued, the head moved, a person removed it, its jobs are unread, and whether it is a draft or held; with no review required an approval at the head counts", async () => {
-  const removed = (number: number, event: Node, since: string) => approved(number, { removals: { nodes: [{ createdAt: "2026-12-25T05:00:00Z", actor: { login: "github-merge-queue" }, ...event }] }, since: { nodes: [{ __typename: since }] } });
-  const { text } = await checkIn(answered({ r0: listOf([
+  const removed = (number: number, event: PullRecord, since: string) => approved(number, { removals: { nodes: [{ createdAt: "2026-12-25T05:00:00Z", actor: { login: "github-merge-queue" }, ...event }] }, since: { nodes: [{ __typename: since }] } });
+  const rows = [
     approved(10, { isDraft: true, labels: { nodes: [{ name: "hold:board" }, { name: "bug" }] } }),
     removed(11, { reason: "failed_checks", beforeCommit: null }, "PullRequestCommit"),
     removed(12, { reason: "manual", actor: { login: "a-person" } }, "RemovedFromMergeQueueEvent"),
     removed(13, { reason: "merged" }, "RemovedFromMergeQueueEvent"),
     approved(14, { reviewDecision: null }),
-  ]), r1: listOf([]), r2: listOf([]) }));
+  ];
+  const { text } = await checkIn(answered({ r0: listOf(rows), r1: listOf([]), r2: listOf([]) }));
   assert.deepEqual(text.split("\n").filter((line) => line.startsWith("- hey-proxie")), [
     "- hey-proxie/atomaut#10 \"pull 10\" by someone: never in the merge queue; draft; held (hold:board)",
     "- hey-proxie/atomaut#11 \"pull 11\" by someone: taken out of the merge queue 05:00Z: failed_checks (failed jobs not read); the head moved since",
@@ -96,7 +105,6 @@ test("HEY-396: each line says whether it was never queued, the head moved, a per
 });
 
 test("HEY-396: one gh call reads three repositories and 250 pull requests", async () => {
-  const many = (from: number, count: number) => listOf(Array.from({ length: count }, (_, at) => approved(from + at)));
   const { text, calls } = await checkIn(answered({ r0: many(100, 100), r1: many(200, 100), r2: many(300, 50) }));
   assert.match(text, /Approved, but neither armed nor queued \(250\):/);
   assert.equal(calls.length, 1);
@@ -133,9 +141,11 @@ test("HEY-396: a repository GitHub cannot resolve is named as not read beside th
 });
 
 test("HEY-396: detail: true carries the list under unqueued, and null when it is unread", async () => {
-  const read = JSON.parse((await checkIn(ALL_READ, { args: { detail: true } })).text) as { unqueued: { pulls: { removal: { failedJobs: string[] } }[] }[] };
+  const detailed = await checkIn(ALL_READ, { args: { detail: true } });
+  const read = JSON.parse(detailed.text) as UnqueuedReading;
   assert.deepEqual(read.unqueued[0]!.pulls[0]!.removal.failedJobs, ["lint"]);
-  const unread = JSON.parse((await checkIn(ALL_READ, { args: { detail: true }, older: true })).text) as { unqueued: unknown };
+  const unreadDetailed = await checkIn(ALL_READ, { args: { detail: true }, older: true });
+  const unread = JSON.parse(unreadDetailed.text) as OlderBoardReading;
   assert.equal(unread.unqueued, null);
 });
 

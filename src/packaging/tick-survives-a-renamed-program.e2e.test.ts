@@ -17,7 +17,8 @@ const OLD_FILES = ["src/bin.mjs", "src/work-tick.mjs"];
 const NEW_FILES = ["src/bin.mjs", "src/work-tick.ts"];
 const UNIT = "a11ign-work-tick.service";
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), "tool-git-contract-")));
+const scratchPrefix = join(tmpdir(), "tool-git-contract-");
+const scratch = realpathSync(mkdtempSync(scratchPrefix));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 const write = (path: string, text: string) => {
@@ -48,7 +49,7 @@ function releaseOld(sandbox: GitSandbox): void {
   sandbox.run(["tag", "v1.0.0"]);
 }
 
-const gitAt = (dir: string): ToolGit => (args) => execFileSync("git", args, { cwd: dir, env: sandboxGitEnvironment(), encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+const gitAt = (directory: string): ToolGit => (arguments_) => execFileSync("git", arguments_, { cwd: directory, env: sandboxGitEnvironment(), encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
 
 const memory = () => memoryToolGit({ releases: { "v1.0.0": OLD_FILES, "v1.0.1": NEW_FILES }, fetched: ["v1.0.0"], head: "v1.0.0" });
 

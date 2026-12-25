@@ -216,7 +216,7 @@
     "src/packaging/spawn-limits-ratchet.test.ts": 30,
     "src/packaging/standalone-candidate.test.ts": 12,
     "src/packaging/standalone-roots.test.ts": 44,
-    "src/packaging/state-dir-spelled.test.ts": 8,
+    "src/packaging/state-directory-spelled.test.ts": 8,
     "src/packaging/suite-slot-refused.test.ts": 45,
     "src/packaging/suite-slot-waiting.test.ts": 8,
     "src/packaging/survey-helper.test.ts": 16,

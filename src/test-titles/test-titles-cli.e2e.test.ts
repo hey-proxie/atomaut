@@ -13,7 +13,8 @@ import { fixtureGit } from "../lib/git-fixture.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { titlesGitOf } from "./test-titles-cli.ts";
 import type { TitlesGit } from "./test-titles-cli.types.ts";
-import { memoryTitles, type Files } from "../packaging/titles-git-memory.test.support.ts";
+import { memoryTitles } from "../packaging/titles-git-memory.test.support.ts";
+import type { Files } from "../packaging/titles-git-memory.test.support.types.ts";
 import type { Contract, TitlesWorld, WorldMaker } from "./test-titles-cli.e2e.types.ts";
 import type { CheckResult } from "./index.types.ts";
 

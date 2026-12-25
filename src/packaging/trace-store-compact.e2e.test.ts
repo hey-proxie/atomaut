@@ -16,25 +16,26 @@ const ENV_HOST = "ATOMAUT_HOST";
 
 /**
  * `node src/trace/trace.ts compact-store ...`, as the host runs it.
- * @param dir the scratch directory the host file is read from
- * @param args the compact-store arguments, such as `--store` and `--dry-run`
+ * @param directory the scratch directory the host file is read from
+ * @param arguments_ the compact-store arguments, such as `--store` and `--dry-run`
  */
-function cli(dir: string, ...args: string[]) {
-  const run = spawnSync(process.execPath, ["src/trace/trace.ts", "compact-store", ...args], { cwd: ROOT, env: hostEnv(dir), encoding: "utf8" });
+function cli(directory: string, ...arguments_: string[]) {
+  const run = spawnSync(process.execPath, ["src/trace/trace.ts", "compact-store", ...arguments_], { cwd: ROOT, env: hostEnvironment(directory), encoding: "utf8" });
   return { status: run.status, out: run.stdout, err: run.stderr };
 }
 
 /**
  * What `trace.ts` refuses to import without: a declared project, which the caller's own wins over (`tmp-fixtures-are-removed.test.ts` does the same).
- * @param dir the scratch directory the fixture project and host file are written into
+ * @param directory the scratch directory the fixture project and host file are written into
  */
-function hostEnv(dir: string): NodeJS.ProcessEnv {
-  if (process.env[ENV_HOST]) return process.env;
-  const project = join(dir, "project");
+function hostEnvironment(directory: string): NodeJS.ProcessEnv {
+  const hostValue = process.env[ENV_HOST];
+  if (hostValue) return process.env;
+  const project = join(directory, "project");
   cpSync(join(ROOT, "src/packaging/fixtures/org-health/project"), project, { recursive: true });
-  const hostFile = join(dir, "host.json");
-  writeFileSync(hostFile, JSON.stringify({ schema: 1, home: dir, binDir: join(dir, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: project }],
-    gh: { workers: join(dir, "workers"), leads: join(dir, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
+  const hostFile = join(directory, "host.json");
+  writeFileSync(hostFile, JSON.stringify({ schema: 1, home: directory, binDir: join(directory, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: project }],
+    gh: { workers: join(directory, "workers"), leads: join(directory, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
   return { ...process.env, [ENV_HOST]: hostFile };
 }
 
