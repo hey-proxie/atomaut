@@ -9,7 +9,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { join } from "node:path";
 import { describeSpawn } from "../lib/spawn-census.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { RUN_ROOT_ENV, testFileOf } from "./private-tmp.ts";
+import { RUN_ROOT_ENV, testFileOf } from "./private-temporary.ts";
 import { countsDirectory, SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
 import type { FileSpawns, SpawnList, Teardown } from "./test-spawn-limit.types.ts";
 
@@ -59,7 +59,7 @@ function commandOf(line: string): string {
   return cmd === "git" && sub !== undefined ? `${cmd} ${sub}` : cmd;
 }
 
-/** rstest's globalSetup entry, after `private-tmp.ts`, which names the run root; the teardown judges the run, and rstest fails a run whose teardown throws. */
+/** rstest's globalSetup entry, after `private-temporary.ts`, which names the run root; the teardown judges the run, and rstest fails a run whose teardown throws. */
 export default function setup(): Teardown | undefined {
   const runRoot = process.env[RUN_ROOT_ENV];
   if (!runRoot || process.env[SPAWN_LIMIT_ENV] !== "1") return undefined;

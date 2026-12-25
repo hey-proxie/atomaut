@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import type { HerdrAsync } from "../pool/pool-herdr.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { COMPILE_CACHE_ENV, runTemporaryDirectory, sessionTemporaryEnvironment, TMPDIR_ENV } from "../../test-host/session-tmp.ts";
+import { COMPILE_CACHE_ENV, runTemporaryDirectory, sessionTemporaryEnvironment, TMPDIR_ENV } from "../../test-host/session-temporary.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
 import type { PaneEnvironment, ProcessEnvironRead, RunEnvironmentOptions } from "./run-environment.types.ts";
-export { TMPDIR_ENV } from "../../test-host/session-tmp.ts";
+export { TMPDIR_ENV } from "../../test-host/session-temporary.ts";
 
 
 /**

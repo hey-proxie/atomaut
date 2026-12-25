@@ -183,7 +183,7 @@
     "src/specs/spec-lint-promotion.test.ts": 11,
     "src/specs/spec-lint.test.ts": 3,
     "src/temporary-fixtures-are-removed.test.ts": 37,
-    "src/test-host/private-tmp.test.ts": 18,
+    "src/test-host/private-temporary.test.ts": 18,
     "src/test-host/test-host-gh.test.ts": 7,
     "src/ticket-mode/after-merge/installed.test.ts": 34,
     "src/ticket-mode/after-merge/sweep.test.ts": 40,

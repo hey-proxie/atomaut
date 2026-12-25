@@ -11,7 +11,7 @@ import { newPoolContext } from "./pool/pool-context.ts";
 import type { PoolContext } from "./pool/pool-context.types.ts";
 import { readPane } from "./pool-resume/pool-decline.ts";
 import { readScreen } from "./pool-resume/pool-resume.ts";
-import { runTemporaryName } from "../test-host/session-tmp.ts";
+import { runTemporaryName } from "../test-host/session-temporary.ts";
 import { ticketDirectory } from "./ticket-source/ticket-paths.ts";
 import { SWEEP_GRACE_MS } from "./run-environment/run-isolation.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";

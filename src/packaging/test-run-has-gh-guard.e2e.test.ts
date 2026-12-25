@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { RUN_ROOT_ENV } from "../test-host/private-tmp.ts";
+import { RUN_ROOT_ENV } from "../test-host/private-temporary.ts";
 import { TEST_GH_GUARD_ENV } from "../test-host/test-run-gh.ts";
 
 const runRoot = process.env[RUN_ROOT_ENV];

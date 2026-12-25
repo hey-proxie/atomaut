@@ -22,7 +22,7 @@ import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import type { WorkingDirectoryRead } from "./region-paths-checkout.types.ts";
 
 /**
- * #1400: this file's git sandboxes are made in a directory of its own, and the `after` removes it. The run's private TMPDIR (`private-tmp.ts`) is
+ * #1400: this file's git sandboxes are made in a directory of its own, and the `after` removes it. The run's private TMPDIR (`private-temporary.ts`) is
  * then never asked to remove anything this file made: a sandbox left behind here (CI named one, `region-paths-checkout.test.ts left 1 in its
  * TMPDIR`, on 2026-10-11 and 2026-10-13) is removed by this file's own cleanup. The run's TMPDIR is put back first; nothing outside `temporaries.own` is touched.
  */

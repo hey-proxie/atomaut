@@ -1,4 +1,3 @@
-// eslint-disable-line unicorn/name-replacements -- the file name is the path the acceptance records name, so it stays
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every read and write goes through the fake code host's world (lab#81 and its seat in the merge queue); nothing here reaches GitHub
 /**
@@ -7,10 +6,10 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { runArmPr, EXIT } from "../pulls/arm-pr.ts";
-import { crossRepositoryRedMarker } from "../pulls/cross-repo-red.ts";
+import { crossRepositoryRedMarker } from "../pulls/cross-repository-red.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { BODY, DECLARED_BODY, FILES, LAB, labWorld } from "./fixtures/cross-repository-red-world.ts";
-import type { DriveOptions, PullSeat } from "./cross-repo-red-disarms.types.ts";
+import type { DriveOptions, PullSeat } from "./cross-repository-red-disarms.types.ts";
 
 afterEach(() => forgetActivation());
 

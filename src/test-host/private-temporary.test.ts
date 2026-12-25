@@ -1,4 +1,3 @@
-/* eslint-disable-line unicorn/name-replacements -- the file name is kept: its path is stored in spawn-limits.baseline.json and the rstest config, so it changes in one step with them */
 /**
  * The children run under this file's own private TMPDIR through `A11Y_PRIVATE_TMP_BASE`, so the test never touches `~/.cache/atomaut/tmp`.
  * The directory names stay in host-config's UNIT_SAFE_PATH alphabet (no %), because they go into file: URLs and systemd unit lines.
@@ -26,12 +25,12 @@ import {
   removeRunRoot,
   requirePrivate,
   testFileOf,
-} from "./private-tmp.ts";
-import type { LeakerDirectory, LiveSkipInput, RunnerSetupConfig, SpawnedRun } from "./private-tmp.types.ts";
+} from "./private-temporary.ts";
+import type { LeakerDirectory, LiveSkipInput, RunnerSetupConfig, SpawnedRun } from "./private-temporary.types.ts";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
-const SETUP = fileURLToPath(new URL("./private-tmp.ts", import.meta.url));
-const FILE_SETUP = fileURLToPath(new URL("./private-tmp-setup.ts", import.meta.url));
+const SETUP = fileURLToPath(new URL("./private-temporary.ts", import.meta.url));
+const FILE_SETUP = fileURLToPath(new URL("./private-temporary-setup.ts", import.meta.url));
 
 /**
  * The nearest node_modules/.bin/rstest above the package: CI checks the tool out inside a monorepo whose node_modules is at the root, not beside src/.
@@ -338,9 +337,9 @@ test(
   "LIVE: the real config wires both entries, and this very file is running in its own directory inside a run root",
   { skip: liveSkipReason({ config, env: process.env }) },
   () => {
-    assert.equal(config?.globalSetup?.[0], "src/test-host/private-tmp.ts");
-    assert.equal(config?.setupFiles?.[3], "src/test-host/private-tmp-setup.ts", "behind only the spawn count's, the program stand's and the fixture host's (HEY-74), so a later setup file already has the private TMPDIR");
-    assert.ok(existsSync(join(REPO, "src/test-host/private-tmp.ts")) && existsSync(join(REPO, "src/test-host/private-tmp-setup.ts")), "both entries exist");
+    assert.equal(config?.globalSetup?.[0], "src/test-host/private-temporary.ts");
+    assert.equal(config?.setupFiles?.[3], "src/test-host/private-temporary-setup.ts", "behind only the spawn count's, the program stand's and the fixture host's (HEY-74), so a later setup file already has the private TMPDIR");
+    assert.ok(existsSync(join(REPO, "src/test-host/private-temporary.ts")) && existsSync(join(REPO, "src/test-host/private-temporary-setup.ts")), "both entries exist");
     const runRoot = process.env[RUN_ROOT_ENV];
     assert.ok(runRoot, `${RUN_ROOT_ENV} is published to the worker, so the globalSetup ran`);
     assert.equal(requirePrivate(runRoot, privateBase()), runRoot);

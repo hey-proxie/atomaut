@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { ListingRecord } from "../region-paths/recorded-listings.types.ts";
-import { RUN_ROOT_ENV } from "./private-tmp.ts";
+import { RUN_ROOT_ENV } from "./private-temporary.ts";
 import { SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
 import type { GitReading, Listings } from "./tree-listing.types.ts";
 
@@ -25,7 +25,7 @@ const LISTINGS = [["ls-files"], ["ls-tree", "origin/main", "--"], ["ls-tree", "H
 /** A folder git reads as written: no magic of a pathspec, and no `.` or `..` segment. */
 const PLAIN_FOLDER = /^(?:(?!\.{1,2}\/)[A-Za-z0-9_.@-]+\/)+$/;
 
-/** rstest's globalSetup entry, after `private-tmp.ts`, which names the run root, and `test-host.ts`, which lays the project checkout. */
+/** rstest's globalSetup entry, after `private-temporary.ts`, which names the run root, and `test-host.ts`, which lays the project checkout. */
 export default async function setup(): Promise<void> {
   const runRoot = process.env[RUN_ROOT_ENV];
   if (!runRoot || isCountedByAnother(process.env[SPAWN_LIMIT_ENV], runRoot)) return;

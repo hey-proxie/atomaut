@@ -128,7 +128,7 @@ const DECLARED_HISTORY_POPULATION: Declaration[] = [
   { name: "host-units-event-receiver.test.ts", reason: "#980: imports `host-units.ts` for `shippedUnits` and the installer, the same edge `host-units.test.ts` has; its pull request declares `History: full`" },
   { name: "host-units.test.ts", reason: "tests `host-units.ts`, which calls `git log --all`: the edge every other entry here shares" },
   { name: "persistent-seat-running.test.ts", reason: "#3539: imports `host-units.ts` for `persistentSeatDrift` and the report, the same edge `host-units.test.ts` has; its pull request declares `History: full`" },
-  { name: "prune-temporary.test.ts", reason: "its folder holds the tests split from `src/prune-tmp-janitor.test.ts`, which import `host-units.ts` for the shipped timer, the same edge `host-units.test.ts` has" },
+  { name: "prune-temporary.test.ts", reason: "its folder holds the tests split from `src/prune-temporary-janitor.test.ts`, which import `host-units.ts` for the shipped timer, the same edge `host-units.test.ts` has" },
   { name: "reviewer-door-install.test.ts", reason: "#3316: imports `host-units.ts` for `hostUnitDrift` and the door install, the same edge `host-units.test.ts` has; its pull request declares `History: full`" },
   { name: "shadow-window-arm.test.ts", reason: "#2867: imports `host-units.ts` for the rendered shadow-window unit texts and the installer, the same edge; declares `History: full`" },
   { name: "shadow-window.test.ts", reason: "its folder holds the unit tests split from `shadow-window-arm.test.ts`, with the edge that file is declared for" },

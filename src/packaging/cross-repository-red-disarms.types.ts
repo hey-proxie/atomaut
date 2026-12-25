@@ -1,4 +1,3 @@
-// eslint-disable-line unicorn/name-replacements -- the file name matches its test file, whose name is the path the acceptance records name, so it stays
 /** The state a pull request starts from in the disarm test: whether auto-merge is armed, whether it is queued, and whether it is merged. */
 export type PullSeat = { armed: boolean; queued: boolean; merged: boolean };
 

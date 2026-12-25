@@ -9,7 +9,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { crossRepositoryRedMarker } from "../../../src/pulls/cross-repo-red.ts";
+import { crossRepositoryRedMarker } from "../../../src/pulls/cross-repository-red.ts";
 import { FILES, LAB } from "../../../src/packaging/fixtures/cross-repository-red-world.ts";
 import { answeringPrograms } from "../../../src/lib/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../../src/lib/stand-in-programs.test.support.types.ts";

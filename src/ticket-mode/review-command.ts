@@ -10,7 +10,7 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { herdrRun } from "../agents/herdr-agents.ts";
-import { privateBase } from "../test-host/private-tmp.ts";
+import { privateBase } from "../test-host/private-temporary.ts";
 import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
 import { reviewingBeforeActivation } from "../plugins/reviewing-helpers.ts";
 import type { Catalog } from "../plugins/manifest.types.ts";

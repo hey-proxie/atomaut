@@ -8,7 +8,7 @@
  * real `gh`, authenticated when the environment carries a token. Nothing recorded what the suite asks of it, and nothing failed the next test that writes through it.
  *
  * WHAT THE SHIM DOES:
- *   - it RECORDS every call in the run's ledger: the verdict, a tab, the calling process's `TMPDIR` (`private-tmp.ts` names it after the test file), a tab, the arguments;
+ *   - it RECORDS every call in the run's ledger: the verdict, a tab, the calling process's `TMPDIR` (`private-temporary.ts` names it after the test file), a tab, the arguments;
  *   - it PASSES `--version`, `version`, `help` and `extension list` to the next `gh` on `PATH`, with `GH_CONFIG_DIR` naming an empty directory of the run's: none of the four
  *     reaches the network or a repository, and passing them keeps what CI's `gh` answers them today;
  *   - it REFUSES everything else, with exit 1 and one line on stderr. No real `gh` starts. It does not fake a success: a refused call sends the code under test down its own
@@ -26,7 +26,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, relative } from "node:path";
-import { RUN_ROOT_ENV } from "./private-tmp.ts";
+import { RUN_ROOT_ENV } from "./private-temporary.ts";
 import { GH_GUARD_DIR_PREFIX, TEST_GH_GUARD_ENV } from "./test-run-markers.ts";
 import type { FileCalls, LaidGuard, LayFiles, RemoveGuard, Teardown } from "./test-run-gh.types.ts";
 export { TEST_GH_GUARD_ENV } from "./test-run-markers.ts";
@@ -162,7 +162,7 @@ function summaryLine({ file, refused, passed, shapes }: FileCalls): string {
 
 /**
  * Group the ledger's lines (`text`) by calling `TMPDIR`, sorted by test file. `runRoot` is the run's private temporary root: a `TMPDIR` inside it is named by its directory
- * name there, which is the test file's path (`private-tmp.ts`, `fileDirectoryName`). A call from a `TMPDIR` outside it is named by that `TMPDIR`.
+ * name there, which is the test file's path (`private-temporary.ts`, `fileDirectoryName`). A call from a `TMPDIR` outside it is named by that `TMPDIR`.
  */
 export function readLedger(text: string, runRoot?: string): FileCalls[] {
   const byFile = new Map<string, FileCalls>();

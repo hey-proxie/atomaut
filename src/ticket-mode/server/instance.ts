@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { activatePlugins, realPluginDependencies } from "../../plugins/active.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { reviewingBeforeActivation } from "../../plugins/reviewing-helpers.ts";
-import { privateBase } from "../../test-host/private-tmp.ts";
+import { privateBase } from "../../test-host/private-temporary.ts";
 import { liveAutoUpdateSeams } from "../auto-update-watch/reads.ts";
 import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
 import { liveClaudeLoginReads } from "../claude-account/claude-login.ts";

@@ -8,7 +8,7 @@ import { SESSION_PREFIX, BLOCKED_LABEL } from "../project/project-vocabulary.ts"
 import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
 import { announceBlocked, blockerVerdict } from "../pulls/arm-pr.ts";
 import { runOrOwn } from "../plugins/rows.ts";
-import { crossRepositoryRedVerdict } from "../pulls/cross-repo-red.ts";
+import { crossRepositoryRedVerdict } from "../pulls/cross-repository-red.ts";
 import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
 import type { Armability } from "./arm-verdicts.types.ts";
 import type { AfterAuthorshipInput, DecideAndWarnInput, DecideWarnSeams, ParityViolationInput, Refusal, RefusalBeforeArmingInput, ReportRefusalInput, SkipIfHeldInput, SweepDecisionInput } from "./sweep-decision.types.ts";

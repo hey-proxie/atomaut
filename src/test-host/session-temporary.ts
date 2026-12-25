@@ -1,9 +1,8 @@
-/* eslint-disable-line unicorn/name-replacements -- the file name is kept: its path is stored in spawn-limits.baseline.json and the rstest config, so it changes in one step with them */
 // @ts-check
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { requirePrivate } from "./private-tmp.ts";
-import type { PrivateTemporary } from "./session-tmp.types.ts";
+import { requirePrivate } from "./private-temporary.ts";
+import type { PrivateTemporary } from "./session-temporary.types.ts";
 
 /** The variable that points a process's temporary files at a directory. */
 export const TMPDIR_ENV = "TMPDIR";

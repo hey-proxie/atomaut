@@ -2,7 +2,7 @@ import type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
 /** Which herdr session a call is made in. Absent means {@link ORG_SESSION}. */
 export type SessionOption = { session?: string };
 
-/** The options of {@link openPane}: the session, and the base the pane's private `TMPDIR` is made under (`session-tmp.ts`), when the caller gives its panes one. */
+/** The options of {@link openPane}: the session, and the base the pane's private `TMPDIR` is made under (`session-temporary.ts`), when the caller gives its panes one. */
 export type PaneOption = SessionOption & { tmpBase?: string };
 
 /** The options of {@link agentStartArguments}: the pane it starts in, what reaches the agent, and the session. */

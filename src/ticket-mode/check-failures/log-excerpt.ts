@@ -24,7 +24,7 @@ const FAIL_LINE = /^\s*FAIL\s+(\S.* > .+)$/;
 const REPORT_MESSAGE = /^\s*"message": (".*"),?$/;
 const END_OF_FAILURE = /^(?:##|VERDICT\b|\s*FAIL\s|\s*Test Files\b)/;
 const ERROR_LINE = /^##\[error\]|::error\b/;
-/** What `private-tmp.ts` prints when test files left something in their temporary directory, which fails a run whose tests all passed. */
+/** What `private-temporary.ts` prints when test files left something in their temporary directory, which fails a run whose tests all passed. */
 const LEFTOVER_LINE = /^private-tmp: \d+ test file|^\s+\S.* left \d+ in its TMPDIR: /;
 const EXIT_LINE = /^##\[error\]Process completed with exit code/;
 

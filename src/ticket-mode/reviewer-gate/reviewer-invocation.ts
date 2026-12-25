@@ -15,9 +15,9 @@ import { homedir } from "node:os";
 import { reviewerInstance } from "../../review/review-attribution.ts";
 import { reviewCloneOf } from "./review-checkout.ts";
 import { readFileSync } from "node:fs";
-import { BASE_ENV } from "../../test-host/private-tmp.ts";
+import { BASE_ENV } from "../../test-host/private-temporary.ts";
 import { CLAUDE_REVIEWER_EFFORT, claudeReviewerArguments } from "./claude-reviewer.ts";
-import { runTemporaryDirectory } from "../../test-host/session-tmp.ts";
+import { runTemporaryDirectory } from "../../test-host/session-temporary.ts";
 import type { AgentStatusHolder, CauseOrder, CodexConfigRead, InvocationResult, LabelledWorkspaceAgent, PaneEnvironmentOptions, ReviewerEntry, ReviewerInstanceOrder, ReviewerStartAnswer, ReviewerStartOrder, SessionCauseOrder, SpawnInvocationOptions, StartedReviewer, StartOrder, WorkspaceAgent } from "./reviewer-invocation.types.ts";
 
 /**

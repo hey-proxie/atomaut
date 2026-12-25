@@ -10,7 +10,7 @@ import { appendFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fileDirectoryName, RUN_ROOT_ENV } from "./private-tmp.ts";
+import { fileDirectoryName, RUN_ROOT_ENV } from "./private-temporary.ts";
 import type { Counter } from "./test-spawn-count-setup.types.ts";
 
 /** An earlier file of this worker left its own preload in `NODE_OPTIONS`; only one may count. */

@@ -1,4 +1,3 @@
-/* eslint-disable-line unicorn/name-replacements -- the file name is kept: its path is stored in spawn-limits.baseline.json and the rstest config, so it changes in one step with them */
 /**
  * Every removal goes through `requirePrivate`, since with `TMPDIR` unset a cleanup would otherwise resolve to the shared `/tmp`.
  */
@@ -6,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { lstat, mkdir, readdir, rmdir, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { DirectoryDetail, EntryDetail, FileDirectoryOptions, FindLeaksOptions, FinishRun, FinishRunOptions, Leak, LeakReportRequest, RunRootOptions } from "./private-tmp.types.ts";
+import type { DirectoryDetail, EntryDetail, FileDirectoryOptions, FindLeaksOptions, FinishRun, FinishRunOptions, Leak, LeakReportRequest, RunRootOptions } from "./private-temporary.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 /** The env var the globalSetup publishes the run root in, and the workers read it from. */

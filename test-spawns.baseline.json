@@ -95,7 +95,7 @@
     "src/specs/acceptance-commands.test.ts",
     "src/specs/spec-lint-promotion.test.ts",
     "src/temporary-fixtures-are-removed.test.ts",
-    "src/test-host/private-tmp.test.ts",
+    "src/test-host/private-temporary.test.ts",
     "src/test-host/test-host-gh.test.ts",
     "src/ticket-mode/auto-update-watch/reads.test.ts",
     "src/ticket-mode/generated-files/read.test.ts",

@@ -1,4 +1,3 @@
-/* eslint-disable-line unicorn/name-replacements -- the file name is kept: its path is stored in spawn-limits.baseline.json and the rstest config, so it changes in one step with them */
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr is a fake that records the workspaces it is asked to open; the directories are a test's own and nothing is spawned
 /**
@@ -14,10 +13,10 @@ import { createFakePublisher } from "../plugins/fakes/publisher.ts";
 import { reviewingHelpers } from "../plugins/reviewing-helpers.ts";
 import { INSIDE, OUTSIDE } from "../review/review-trust.ts";
 import type { ReviewClaimEntry } from "../plugins/contracts/code-host.types.ts";
-import type { ReviewerOpensCase, SpawnRecord } from "./session-tmp.types.ts";
-import { BASE_ENV } from "./private-tmp.ts";
+import type { ReviewerOpensCase, SpawnRecord } from "./session-temporary.types.ts";
+import { BASE_ENV } from "./private-temporary.ts";
 import { spawnReviewerAsync } from "../ticket-mode/reviewer-gate/reviewer-start-async.ts";
-import { privateTemporaryEnvironment, runTemporaryDirectory } from "./session-tmp.ts";
+import { privateTemporaryEnvironment, runTemporaryDirectory } from "./session-temporary.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { poolFixture } from "../ticket-mode/pool/pool-fixture.ts";
 import { herdrName } from "../ticket-mode/pool/pool.ts";

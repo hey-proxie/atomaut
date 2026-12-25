@@ -1,5 +1,4 @@
-/* eslint-disable-line unicorn/name-replacements -- the file name is kept: its path is stored in spawn-limits.baseline.json and the rstest config, so it changes in one step with them */
-import type { describeEntry } from "./private-tmp.ts";
+import type { describeEntry } from "./private-temporary.ts";
 /**
  * What one leaked entry is, read with `lstat` and at most one `readdir` of the entry itself, never a walk. `ageMs` is how long before the teardown read it was
  * last modified. A directory's mtime moves when something is added to or removed from it, which is what tells a late writer from a removal that never ran.

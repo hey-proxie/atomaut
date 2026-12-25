@@ -1,4 +1,3 @@
-// eslint-disable-line unicorn/name-replacements -- the file name is the module path that the acceptance records and six importers name, so it stays
 import type { CiJob } from "../ticket-port/ci-reads.ts";
 import type { newestVerdictRun } from "../trunk/trunk-red.ts";
 import type { TrunkSource } from "../trunk/trunk-red.types.ts";

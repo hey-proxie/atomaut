@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
+import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
 import { tree, writeSpy } from "../../lib/spy-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { toolVerdict } from "../../ticket-mode/hook.ts";

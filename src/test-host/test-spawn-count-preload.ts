@@ -13,7 +13,7 @@ import type { SpawningPrototype, Start, State, Told } from "./test-spawn-count-p
 /** `1` asks for the count; the globalSetup replaces it with the run root it counts, so that no run started from inside this one counts again. */
 export const SPAWN_LIMIT_ENV = "ATOMAUT_SPAWN_LIMIT";
 
-/** The directory of the counts of the run at `runRoot`: beside it and not in it, where `private-tmp.ts` would report it as a test's leak. */
+/** The directory of the counts of the run at `runRoot`: beside it and not in it, where `private-temporary.ts` would report it as a test's leak. */
 export const countsDirectory = (runRoot: string): string => `${runRoot}.spawns`;
 
 /** On `globalThis`, since this file is loaded twice under two URLs (required by a test's setup, and preloaded): one patch, and the newest file to count into. */

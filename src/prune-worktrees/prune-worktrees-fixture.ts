@@ -12,7 +12,7 @@ import type { Primary } from "./prune-worktrees-fixture.types.ts";
 const base = mkdtempSync(join(tmpdir(), "prune-commits-only-"));
 export const BASE = realpathSync(base);
 
-/** The smallest declaration the tool's modules read at import: a project of nobody's, so nothing here is a11ign's (`prune-tmp-janitor.test.ts`'s). */
+/** The smallest declaration the tool's modules read at import: a project of nobody's, so nothing here is a11ign's (`prune-temporary-janitor.test.ts`'s). */
 const DECLARATION = {
   schema: 1,
   tracker: [{ key: "", repo: "acme/widgets", board: { owner: "acme", number: 1 } }],

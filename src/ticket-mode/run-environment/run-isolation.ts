@@ -3,9 +3,9 @@
 import { lstatSync, readdirSync, unlinkSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
-import { requirePrivate } from "../../test-host/private-tmp.ts";
+import { requirePrivate } from "../../test-host/private-temporary.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { makeRunTemporary, RUN_TMP_PREFIX, runTemporaryName } from "../../test-host/session-tmp.ts";
+import { makeRunTemporary, RUN_TMP_PREFIX, runTemporaryName } from "../../test-host/session-temporary.ts";
 import { Budget, isRemovedWithin } from "./bounded-removal.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
@@ -13,7 +13,7 @@ import { log } from "../pool/pool-state.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { sweepLegacyTemporary } from "./legacy-temporary.ts";
 import type { UnownedRunsOptions, RunDirectoryOptions, RunEndedOptions, NoteRemovalFailureOptions, Fate } from "./run-isolation.types.ts";
-export { makeRunTemporary, RUN_TMP_PREFIX, runTemporaryDirectory, runTemporaryName } from "../../test-host/session-tmp.ts";
+export { makeRunTemporary, RUN_TMP_PREFIX, runTemporaryDirectory, runTemporaryName } from "../../test-host/session-temporary.ts";
 
 
 /**

@@ -9,7 +9,7 @@ import { answerListingsFrom, recordedListing } from "../region-paths/recorded-li
 import { rootFilesOnMain } from "../region-paths/root-file-reading.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { directoryReservations, slashlessDirectoryEntries, standInTrackedListing, trackedTopLevelDirectories } from "../specs/region-paths.ts";
-import { RUN_ROOT_ENV } from "./private-tmp.ts";
+import { RUN_ROOT_ENV } from "./private-temporary.ts";
 import { SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
 import setup, { answerFrom, recordIn } from "./tree-listing.ts";
 import type { Listings } from "./tree-listing.types.ts";

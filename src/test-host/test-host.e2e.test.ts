@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { withEnvironment } from "../lib/env-fixture.ts";
+import { withEnvironment } from "../lib/environment-fixture.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";

@@ -1,4 +1,3 @@
-// eslint-disable-line unicorn/name-replacements -- three test files in held folders import this path and may not be edited, so the file keeps its name
 /**
  * library: this process's environment changed for one test case, and put back as it was
  */

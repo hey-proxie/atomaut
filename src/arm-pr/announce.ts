@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { crossRepositoryRedMarker } from "../pulls/cross-repo-red.ts";
+import { crossRepositoryRedMarker } from "../pulls/cross-repository-red.ts";
 import { reads } from "./code-host-reads.ts";
 import type { AnnounceBlockedOptions, PostRefusalOptions, RefusalPosting, RefusalVerdict } from "./announce.types.ts";
 

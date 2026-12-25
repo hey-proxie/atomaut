@@ -5,7 +5,7 @@
  */
 import { lstatSync, type Stats } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { COMPILE_CACHE_DIR_NAME, COMPILE_CACHE_ENV, RUN_TMP_PREFIX } from "../test-host/session-tmp.ts";
+import { COMPILE_CACHE_DIR_NAME, COMPILE_CACHE_ENV, RUN_TMP_PREFIX } from "../test-host/session-temporary.ts";
 import type { CacheFolder } from "./cache-root.types.ts";
 
 /** A folder whose removal has begun is renamed to this prefix and its own name, so the next run finds it by name and finishes it. */

@@ -25,7 +25,7 @@ import { homeProjectDeclaration } from "../project/project-config.ts";
 import { readTrunkRed, trunkOfCodeRepository } from "../trunk/trunk-red.ts";
 import { runArmPr, EXIT } from "../pulls/arm-pr.ts";
 import { refusalBeforeArming } from "../pulls/auto-arm-sweep.ts";
-import { CROSS_REPO_LEG, crossRepositoryRedMarker, crossRepositoryRedVerdict, declaredTickets, failingFilesFromRstestLog } from "../pulls/cross-repo-red.ts";
+import { CROSS_REPO_LEG, crossRepositoryRedMarker, crossRepositoryRedVerdict, declaredTickets, failingFilesFromRstestLog } from "../pulls/cross-repository-red.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

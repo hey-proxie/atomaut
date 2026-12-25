@@ -13,7 +13,7 @@ import { toolVerdict } from "../../ticket-mode/hook.ts";
 import { main, writeHerdrMoveTranscripts } from "./herdr-move-transcript.ts";
 import type { MainRun } from "./herdr-move-transcript.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
+import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 const SUCCESS = "herdr-move-macos.txt";

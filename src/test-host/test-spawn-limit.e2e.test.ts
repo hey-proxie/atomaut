@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { canaryUnderRstest, entriesUnder, NO_ROOT_CONFIG } from "../lib/canary-run-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { BASE_ENV } from "./private-tmp.ts";
+import { BASE_ENV } from "./private-temporary.ts";
 import { SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
 import { SPAWN_COUNTS_FILE, SPAWN_LIST_FILE, TEST_SPAWN_LIMIT } from "./test-spawn-limit.ts";
 import type { CountedOptions, CountedRun } from "./test-spawn-limit.types.ts";
@@ -17,7 +17,7 @@ import type { CountedOptions, CountedRun } from "./test-spawn-limit.types.ts";
 const CANARY = "canary.fixture.test.ts";
 const RUN_TIMEOUT_MS = 120_000;
 const ROOT = new URL("../../", import.meta.url).pathname;
-const ENTRIES = { globalSetup: ["src/test-host/private-tmp.ts", "src/test-host/test-host.ts", "src/test-host/test-spawn-limit.ts"], setupFiles: ["src/test-host/test-spawn-count-setup.ts", "src/test-host/test-host-setup.ts", "src/test-host/private-tmp-setup.ts"] };
+const ENTRIES = { globalSetup: ["src/test-host/private-temporary.ts", "src/test-host/test-host.ts", "src/test-host/test-spawn-limit.ts"], setupFiles: ["src/test-host/test-spawn-count-setup.ts", "src/test-host/test-host-setup.ts", "src/test-host/private-temporary-setup.ts"] };
 
 /** Start `count` programs from a canary, each a `node` that starts one of its own. */
 const starts = (count: number): string => `const { execFileSync } = process.getBuiltinModule("node:child_process");

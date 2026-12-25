@@ -1,4 +1,3 @@
-/* eslint-disable-line unicorn/name-replacements -- the file name is kept: its path is stored in spawn-limits.baseline.json and the rstest config, so it changes in one step with them */
 import type { ReviewTrust } from "../review/review-trust.ts";
 
 /** What {@link privateTemporaryEnvironment} answers: the variable to start the session with, or why it starts without one. */
