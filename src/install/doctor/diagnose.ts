@@ -6,6 +6,7 @@
 import type { DoctorDeps } from "./doctor-deps.ts";
 import { type Check, withRepair, ok } from "./rows/check-row.ts";
 import { hostCheck, hostText, aliasChecks } from "./rows/host-file-rows.ts";
+import { hostFormatChecks } from "./rows/host-format-rows.ts";
 import { unknownSettingChecks } from "./rows/unknown-setting-rows.ts";
 import { serviceChecks, autoUpdateCheck, watchdogCheck } from "./rows/service-rows.ts";
 import { restartChecks } from "../restart-watch/row.ts";
@@ -85,7 +86,7 @@ async function hostRows({ host, settings, launcher }: Services, deps: DoctorDeps
 }
 
 async function hostFileRows(host: Check, deps: DoctorDeps): Promise<Check[]> {
-  return [host, ...(await unknownSettingChecks(deps))];
+  return [host, ...hostFormatChecks(deps), ...(await unknownSettingChecks(deps))];
 }
 
 async function cloneRows({ settings, noProject }: Services, deps: DoctorDeps): Promise<Check[]> {

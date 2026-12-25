@@ -60,6 +60,15 @@ systemctl --user start <unit>
 
 Where the monitoring store is installed (`docs/guide/monitoring.md`), Grafana's **Stays failed** alert, which the board configured to read it also lists in `needs_attention`, names the host and the unit: it failed twice or more, or refused to run, and nothing has started it for 15 minutes. It ends when the unit starts or succeeds, and after 3 days for a unit that was removed. The board drops the item of a unit the auto-update service removed at its next refresh, where `tickets.monitoring.logs` is set. Run the store's install again after an update, so that the rule is loaded.
 
+## The host file's format
+
+`formatVersion` in `host.json` counts the shapes of the file (absent means 1). An update moves an older file, running each numbered migration once, and keeps the file as it was beside it, as `host.json.bak-format-<old number>-<time>`. The `host file format` row of `atomaut doctor` says the number.
+
+- **The update says it did not migrate the file.** It waits while a run holds a version that cannot read the new form, or when the queue cannot be read, and the next update tries again. It also leaves a file that is a link, is not JSON, cannot be written, or that the ticket settings refuse, and says which.
+- **The row warns of a newer format.** The host was rolled back. The commands and the board read the file and ignore what they do not know; nothing lowers the number or undoes a migration. Update again.
+
+The rule a release is held to is [ADR 0032](../adr/0032-the-host-file-only-gains-settings.md).
+
 ## A review is blocked
 
 A run's card says ``review blocked: the reviewer could not run `<command>`: <reason>`` when its reviewer could give no verdict. The reviewer wrote why to `review-blocked.json`

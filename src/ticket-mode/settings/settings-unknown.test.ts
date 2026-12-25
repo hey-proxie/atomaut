@@ -48,3 +48,9 @@ test("the quiet readers keep what the file names beside an unknown setting", () 
   assert.deepEqual(codeHostSettingSaying(unknownSettingSayer((line) => lines.push(line), () => "v1.0.0"))(host, "gh", "/h.json").value, gh);
   assert.equal(lines.length, 1);
 });
+
+test("a roll-back reads a file of a newer format, ignoring what it does not know", () => {
+  const lines: string[] = [];
+  assert.equal(read({ formatVersion: 99, clones: { app: "/r/app" }, tickets: { max: 2, fromTheFuture: true } }, lines).max, 2);
+  assert.match(lines.join(), /tickets\.fromTheFuture/);
+});
