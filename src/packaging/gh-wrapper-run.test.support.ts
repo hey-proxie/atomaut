@@ -29,13 +29,15 @@ type Where = { env: NodeJS.ProcessEnv; cwd?: string; input?: string };
  * @param where how it runs
  * @param where.env its whole environment
  * @param where.cwd the folder it runs in
- * @param where.input what it reads on stdin
+ * @param where.input what it is given on stdin; a script that ends without reading it breaks the pipe, which is no failure of the run
  */
 export function runSh(argv: string[], { env, cwd, input = "" }: Where): Promise<Ran> {
   const child = spawn("sh", argv, { env, cwd });
   const out = { stdout: "", stderr: "" };
   child.stdout.setEncoding("utf8").on("data", (text) => (out.stdout += text));
   child.stderr.setEncoding("utf8").on("data", (text) => (out.stderr += text));
-  child.stdin.end(input);
-  return new Promise((done, failed) => child.on("error", failed).on("close", (status) => done({ status, ...out })));
+  return new Promise((done, failed) => {
+    child.on("error", failed).on("close", (status) => done({ status, ...out }));
+    child.stdin.on("error", (err: NodeJS.ErrnoException) => err.code === "EPIPE" || failed(err)).end(input);
+  });
 }
