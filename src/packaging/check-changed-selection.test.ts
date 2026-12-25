@@ -1,21 +1,20 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads and writes files in temporary directories and runs `git` in repositories this file builds; nothing reaches `gh`, `herdr` or the network
+// no-token: none -- reads and writes files in temporary directories; git is answered from memory, and no program is started
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import { testEach } from "../lib/test-each.ts";
 import { closureOf } from "../lib/import-closure-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
 import rstestConfig from "../../scripts/rstest/rstest.config.ts";
 import { buildImporterMap, loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
 import { fallbackReasonFor, readsRepositoryTree, RUNNER_SETUP_FILES, selectLintScope, SUITE_TEST_FILES, selectTests, suiteTestFiles, type TestSelection } from "../../scripts/rstest/select-tests.ts";
 import { describePlan, needsSlot, parseArguments, spawnLimitEnvironment, suiteEnvironment } from "../../scripts/check-changed.ts";
-import { changedSince, mergeBaseOf, planChecks } from "../../scripts/check-plan.ts";
-
-type Tree = Record<string, string>;
+import { changedSince, mergeBaseOf } from "../../scripts/check-plan.ts";
+import type { PlanGit } from "../../scripts/plan-git.ts";
+import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
+import { planSinceMain, repository, writeTree, type Checkout, type Tree } from "./check-changed-checkout.test.support.ts";
 
 function assertSelectsNoTest(path: string): void {
   const selection = select(CHAIN, [path]);
@@ -29,16 +28,6 @@ function select(files: Tree, changed: string[]): TestSelection {
   const paths = Object.keys(files).filter((path) => /\.(ts|tsx|mjs)$/.test(path));
   const sources = loadSources(root, paths);
   return selectTests({ changed, testFiles: suiteTestFiles(paths), importers: buildImporterMap(root, sources), sources });
-}
-
-/** Write `files` under a new temporary directory and return it. */
-function writeTree(files: Tree): string {
-  const root = tmpDir("check-changed-tree-");
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), text);
-  }
-  return root;
 }
 
 const selectedFiles = (selection: TestSelection): string[] => {
@@ -198,9 +187,12 @@ test("notes select no tree reader, and a module that only mentions a note in pro
   assert.deepEqual(selectedFiles(select(files, ["AGENTS.md"])), ["src/names-note.test.ts"]);
 });
 
-const IMPORTS = 'import { readdirSync } from "node:fs";\nimport { fileURLToPath } from "node:url";\nimport { dirname, join } from "node:path";\n';
+const IMPORTS = 'import { readdirSync } from "node:fs";\nimport { fileURLToPath } from "node:url";\nimport { join } from "node:path";\n';
 const HERE = "const HERE = dirname(fileURLToPath(import.meta.url));\n";
 const TEMPORARY = 'import { tmpDir } from "../lib/tmp-fixture.ts";\n';
+
+/** The program the tracked-file case names, held apart so that the case's text is not read as a start of git by this file (`git-spawn-classification.test.ts`). */
+const TRACKING_PROGRAM = '"git"';
 
 /** Does a test file at `path` with this `body` count as one that reads the repository's tree? */
 const reads = (body: string, path = "src/x.test.ts"): boolean => {
@@ -230,7 +222,7 @@ testEach("a test that lists the repository, or may, is a tree reader (HEY-54)", 
   { name: "what a function of the file answers", body: `function root() { return fileURLToPath(new URL("..", import.meta.url)); }\nreaddirSync(root());\n` },
   { name: "a name a let may have moved", body: `${TEMPORARY}${HERE}let at = tmpDir("x-");\nat = HERE;\nreaddirSync(at);\n` },
   { name: "a listing on the line of a URL in a string", body: `${HERE}const url = "https://example.invalid/x"; readdirSync(HERE);\n` },
-  { name: "the tracked-file list", body: 'execFileSync("git", ["ls-files"]);\n' },
+  { name: "the tracked-file list", body: `execFileSync(${TRACKING_PROGRAM}, ["ls-files"]);\n` },
   { name: "a literal handed to a walker's parameter", body: 'const walk = (dir: string) => readdirSync(dir);\nwalk("src");\n' },
   { name: "a literal handed to a declared walker", body: 'function walk(dir: string) { return readdirSync(dir); }\nwalk("plugins");\n' },
   { name: "the literals a callback runs over", body: '["src", "plugins"].flatMap((dir) => readdirSync(dir));\n' },
@@ -353,45 +345,19 @@ testEach("a change to a lint input lints the whole tree", [{ name: "the config",
   assert.deepEqual(scope.kind === "fallback" ? scope.fallbacks.map((fallback) => fallback.path) : [], [path]);
 });
 
-/** A git repository holding `files` on `main`, with a `feature` branch checked out. */
-function repository(files: Tree): { root: string; git: (...args: string[]) => string } {
-  const root = writeTree(files);
-  const env = sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
-  const git = (...args: string[]): string => execFileSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", ...args], { cwd: root, env, encoding: "utf8" }).trim();
-  git("init", "--quiet", "--initial-branch=main");
-  git("add", "-A");
-  git("commit", "--quiet", "-m", "base");
-  git("checkout", "--quiet", "-b", "feature");
-  return { root, git };
-}
-
-test("the changed files are every path since the merge base: committed, staged, unstaged, untracked and deleted", () => {
-  const { root, git } = repository({ ...CHAIN, "src/gone.ts": "export const gone = 1;\n", "src/staged.ts": "export const s = 1;\n", "src/loose.ts": "export const l = 1;\n" });
-  writeFileSync(join(root, "src/leaf.ts"), "export const leaf = 2;\n");
-  git("commit", "--quiet", "-am", "committed");
-  writeFileSync(join(root, "src/staged.ts"), "export const s = 2;\n");
-  git("add", "src/staged.ts");
-  writeFileSync(join(root, "src/loose.ts"), "export const l = 2;\n");
-  writeFileSync(join(root, "src/new.ts"), "export const n = 1;\n");
-  rmSync(join(root, "src/gone.ts"));
-  assert.deepEqual(changedSince(root, mergeBaseOf(root, "main")), ["src/gone.ts", "src/leaf.ts", "src/loose.ts", "src/new.ts", "src/staged.ts"]);
-});
-
 test("a base that is not a commit is refused with the flag that fixes it", () => {
-  const { root } = repository(CHAIN);
-  assert.throws(() => mergeBaseOf(root, "no-such-branch"), /Pass --base <ref>/);
+  const { root, git } = repository(CHAIN);
+  assert.throws(() => mergeBaseOf(root, "no-such-branch", { git }), /Pass --base <ref>/);
 });
 
-/** The lines `describePlan` prints for the change in `root` since `main`. */
-function planLines(root: string): string[] {
-  const base = mergeBaseOf(root, "main");
-  return describePlan(planChecks(root, base, changedSince(root, base)), root);
-}
+/** The lines `describePlan` prints for the change in `checkout` since `main`. */
+const planLines = (checkout: Checkout): string[] => describePlan(planSinceMain(checkout), checkout.root);
 
 test("the plan for a leaf change lists the tests it will run and why, the lint scope, and the whole-program typecheck", () => {
-  const { root } = repository(CHAIN);
+  const checkout = repository(CHAIN);
+  const { root } = checkout;
   writeFileSync(join(root, "src/leaf.ts"), "export const leaf = 2;\n");
-  const lines = planLines(root);
+  const lines = planLines(checkout);
   assert.match(lines[1], /^lint: 1 changed file, cache node_modules\/\.cache\/eslint\/[0-9a-f]{16}$/);
   assert.deepEqual(lines.slice(2), [
     "typecheck: the whole program (tsc --noEmit, incremental in node_modules/.cache/tsc)",
@@ -411,38 +377,42 @@ const FALLBACK_PLANS = [
 ];
 
 testEach("the plan for a fallback says the whole suite and the whole tree run, and names the path that did it", FALLBACK_PLANS, ({ path }) => {
-  const { root } = repository({ ...CHAIN, [path]: "base\n" });
+  const checkout = repository({ ...CHAIN, [path]: "base\n" });
+  const { root } = checkout;
   writeFileSync(join(root, path), "changed\n");
-  const lines = planLines(root);
+  const lines = planLines(checkout);
   assert.ok(lines.includes("lint: FALLBACK, the whole tree"), lines.join("\n"));
   assert.ok(lines.includes(`tests: 3 of 3: FALLBACK, ${path}: ${fallbackReasonFor(path)}`), lines.join("\n"));
   assert.ok(lines.includes(`  ${path}: ${fallbackReasonFor(path)}`), lines.join("\n"));
 });
 
 test("a fallback with more than one path names the first on its line and counts the others", () => {
-  const { root } = repository({ ...CHAIN, "package.json": "{}\n", "pnpm-lock.yaml": "base\n", "tsconfig.json": "{}\n" });
+  const checkout = repository({ ...CHAIN, "package.json": "{}\n", "pnpm-lock.yaml": "base\n", "tsconfig.json": "{}\n" });
+  const { root } = checkout;
   for (const path of ["package.json", "pnpm-lock.yaml", "tsconfig.json"]) writeFileSync(join(root, path), "changed\n");
-  assert.ok(planLines(root).includes(`tests: 3 of 3: FALLBACK, package.json: ${fallbackReasonFor("package.json")} (+2 more)`));
+  assert.ok(planLines(checkout).includes(`tests: 3 of 3: FALLBACK, package.json: ${fallbackReasonFor("package.json")} (+2 more)`));
 });
 
 test("the plan counts the tests the tree-reader rule added apart from the ones that import the change", () => {
-  const { root } = repository(TREE_READERS);
+  const checkout = repository(TREE_READERS);
+  const { root } = checkout;
   writeFileSync(join(root, "src/leaf.ts"), "export const leaf = 2;\n");
-  assert.ok(planLines(root).includes("tests: 3 of 4: the tests that import or name a changed file (1), and the tests that read the source tree (2)"), planLines(root).join("\n"));
+  assert.ok(planLines(checkout).includes("tests: 3 of 4: the tests that import or name a changed file (1), and the tests that read the source tree (2)"), planLines(checkout).join("\n"));
 });
 
 test("the plan for a change no test imports or names says 0 of the suite", () => {
-  const { root } = repository(CHAIN);
+  const checkout = repository(CHAIN);
+  const { root } = checkout;
   writeFileSync(join(root, "AGENTS.md"), "notes\n");
-  assert.ok(planLines(root).includes("tests: 0 of 3: no test imports or names a changed file"), planLines(root).join("\n"));
+  assert.ok(planLines(checkout).includes("tests: 0 of 3: no test imports or names a changed file"), planLines(checkout).join("\n"));
 });
 
 test("a file deleted but not committed is neither a test to run nor a file to lint, and the tests that imported it still run (HEY-54)", () => {
-  const { root } = repository(CHAIN);
+  const checkout = repository(CHAIN);
+  const { root } = checkout;
   rmSync(join(root, "src/unrelated.test.ts"));
   rmSync(join(root, "src/leaf.ts"));
-  const base = mergeBaseOf(root, "main");
-  const plan = planChecks(root, base, changedSince(root, base));
+  const plan = planSinceMain(checkout);
   assert.equal(plan.suite, 2);
   assert.deepEqual(plan.lint, { kind: "files", files: [] });
   assert.deepEqual(selectedFiles(plan.tests), ["src/deep.test.ts", "src/direct.test.ts"]);
@@ -493,4 +463,20 @@ test("the process that waits for the tests loads no TypeScript and not the plann
   assert.deepEqual(loadingTypeScript("scripts/check-changed.ts"), []);
   assert.equal(closureOf("scripts/check-changed.ts").has("scripts/check-plan.ts"), false);
   assert.notDeepEqual(loadingTypeScript("scripts/check-plan.ts"), [], "the same walk from the planner finds TypeScript");
+});
+
+test("a named base is the one the merge base is taken with, though the default branch would answer", () => {
+  const root = writeTree(CHAIN);
+  const held = new MemoryRepository(root);
+  const first = held.commit("base");
+  held.branch("older");
+  held.checkout("main");
+  writeFileSync(join(root, "src/leaf.ts"), "export const leaf = 2;\n");
+  held.commit("second");
+  assert.equal(mergeBaseOf(root, "older", { git: memoryPlanGit(held) }), first);
+});
+
+test("the changed files are what git names as changed and what it does not track, sorted and once each", () => {
+  const git: PlanGit = { ...repository(CHAIN).git, changedNames: () => ["src/z.ts", "src/a.ts"], untracked: () => ["src/m.ts", "src/a.ts"] };
+  assert.deepEqual(changedSince("/checkout", "base", git), ["src/a.ts", "src/m.ts", "src/z.ts"]);
 });
