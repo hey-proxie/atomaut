@@ -25,11 +25,12 @@ test("A11-245: a pull request is one item per thing waited for, so merged and re
   assert.equal((parseWaits([{ pullRequest: PULL, until: "merged" }, { pullRequest: PULL, until: "reviewed" }]) as unknown[]).length, 2);
 });
 
-test("A11-245: a list of 1 to 20 items is accepted, and nothing else is", () => {
+test("A11-245: a list of 1 to 40 items is accepted, and nothing else is", () => {
   assert.equal(typeof parseWaits([]), "string");
   assert.match(parseWaits([]) as string, /at least one/);
   assert.equal(Array.isArray(parseWaits(Array.from({ length: MAX_WAITS }, (_, index) => ({ fleetJob: `j${index}` })))), true);
-  assert.match(parseWaits(Array.from({ length: MAX_WAITS + 1 }, (_, index) => ({ fleetJob: `j${index}` }))) as string, /up to 20/);
+  assert.match(parseWaits(Array.from({ length: MAX_WAITS + 1 }, (_, index) => ({ fleetJob: `j${index}` }))) as string, /up to 40/);
+  assert.equal((parseWaits(Array.from({ length: 32 }, (_, index) => ({ fleetJob: `j${index}` }))) as unknown[]).length, 32, "the jobs of one comparison (HEY-401)");
   assert.match(parseWaits("two capture shells") as string, /needs a list of events.*you wrote "two capture shells"/);
   assert.match(parseWaits({ fleetJob: "a" }) as string, /you wrote an object/);
   assert.match(parseWaits(undefined) as string, /you wrote nothing/);

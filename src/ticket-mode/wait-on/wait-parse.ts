@@ -2,7 +2,7 @@
 import { type CiRunWait, type SessionWait, type Wait, waitKey } from "./wait-types.ts";
 
 /** The most items one wait may declare. */
-export const MAX_WAITS = 20;
+export const MAX_WAITS = 40;
 
 /** The item keys a declaration may carry, and the keys that go with each subject: a subject is exactly one of them, and `until` goes with `pullRequest` and `ticket` only. */
 const SUBJECTS = ["fleetJob", "ciRun", "pullRequest", "ticket", "session", "fleetLease", "fleet"] as const;

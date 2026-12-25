@@ -113,8 +113,8 @@ export type PoolDeps = Readonly<{
   drain?: DrainStore;
   /** Starts the auto-update service now, once a drain's runs have been stopped (A11-169). */
   startUpdate?: () => void;
-  /** How the board reads a fleet job a worker declared it waits on (A11-245): `tickets.fleetCommand` followed by `job status <id> --json` for a job and `lease list --json` for a lease (a bare `fleet` by default), and how long the tracker may take to answer. A test injects both. */
-  waitSeams?: Partial<Pick<WaitSeams, "fleetJobStatus" | "fleetLeases" | "readTimeoutMs">>;
+  /** How the board reads a fleet job a worker declared it waits on (A11-245): `tickets.fleetCommand` followed by `job status <id> --json` for a job and `lease list --json` for a lease (a bare `fleet` by default), and how long the tracker may take to answer. A test injects both, and may give the pause before a dropped read is tried again. */
+  waitSeams?: Partial<Pick<WaitSeams, "fleetJobStatus" | "fleetLeases" | "readTimeoutMs">> & { fleetRetryPause?: (ms: number) => Promise<void> };
   /** What the board reads a restart from (A11-279): this boot's id and when herdr's service last started. Absent: the kernel's and the service manager's, which are only read. */
   restartReads?: RestartReads;
   /** The environment of the Claude process in a pane (A11-279): `herdr pane process-info` and `/proc/<pid>/environ` by default, which only read. A test gives the panes' recorded environments. */
