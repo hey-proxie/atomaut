@@ -8,7 +8,7 @@ import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Exposure } from "./plugins/contracts/exposure.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
-import { hostFilePath } from "./install/paths.ts";
+import { hostFilePath, instanceHostFilePath } from "./install/paths.ts";
 import { REFUSED_EXIT } from "./install/refused-exit.ts";
 import { PluginActivationRefusal } from "./plugins/code-host-slot.ts";
 import { TicketSettingsRefusal } from "./ticket-mode/settings/settings-refusal.ts";
@@ -291,7 +291,7 @@ async function pollReadiness(exposure: Pick<Exposure, "readiness">, deps: { out:
  */
 function loopbackOnly(env: NodeJS.ProcessEnv, home: string): EventTunnelFailure {
   const mine = hostFilePath(env, home);
-  const instance = hostFilePath({ ...env, ATOMAUT_HOST: undefined }, home);
+  const instance = instanceHostFilePath(env, home);
   const files = mine === instance ? mine : `${mine} and the instance's ${instance}`;
   return refusal(`the events tunnel needs an exposure that serves to the internet: ${files} name no exposure but local, which serves on loopback only. Set tickets.providers.exposure.provider to tailscale in the instance's host file`);
 }

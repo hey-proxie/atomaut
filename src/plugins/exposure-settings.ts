@@ -9,7 +9,7 @@
  * host file its own way: the install's does not load ticket mode's settings, which row mode must not reach.
  */
 import { existsSync } from "node:fs";
-import { hostFilePath } from "../install/paths.ts";
+import { hostFilePath, instanceHostFilePath } from "../install/paths.ts";
 import type { Providers } from "../ticket-mode/providers/providers.ts";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -32,7 +32,7 @@ export function exposureSettings<Settings extends Named>(read: (env: Env) => Set
  * is not valid REFUSES, as the project's does: it would otherwise read as "the instance names no exposure", and the tunnel would fail as `local` for a reason it does not say.
  */
 function instanceSettings<Settings extends Named>(read: (env: Env) => Settings, env: Env, home: string): Settings | null {
-  const path = hostFilePath({ ...env, ATOMAUT_HOST: undefined }, home);
+  const path = instanceHostFilePath(env, home);
   if (path === hostFilePath(env, home) || !existsSync(path)) return null;
   const settings = read({ ...env, ATOMAUT_HOST: path });
   return namesExposure(settings) ? settings : null;

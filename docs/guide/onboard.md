@@ -49,7 +49,9 @@ Onboard also prints the Codex checklist when the reviewer is `atomic`: Codex is 
 Onboard does not do either for you, since each needs your account. It starts the herdr service first. Running onboard again changes no file, and it ends by printing the same checks as `atomaut doctor`.
 
 **The host file without `ATOMAUT_HOST`.** Every command finds the host file in this order: `$ATOMAUT_HOST`, then the path in
-`~/.atomaut/host-file` (which onboard writes), then the `ATOMAUT_HOST` in the instance service's unit, then `~/.atomaut/host.json`.
+`~/.atomaut/host-file` (which onboard writes), then the `ATOMAUT_HOST` in the instance service's unit, then the one the services `host:install` installed name (the
+`work-tick` service first; services that name different files are passed over), then `~/.atomaut/host.json`. The `atomaut` command sets
+`ATOMAUT_HOST=~/.atomaut/host.json` itself when that file exists, except for `ticket:*` and `state:path`, which follow this order.
 A `ticket:*` command started with no `ATOMAUT_HOST` gets that path. With no `GH_CONFIG_DIR`, it also gets the workers' `gh` account the host
 file declares (`<gh.workers>/gh`). The instance, ui and auto-update units carry the same account. So `ssh <machine> atomaut ticket:remote-info`
 and a `ticket:*` command from a plain shell read what the services read.
