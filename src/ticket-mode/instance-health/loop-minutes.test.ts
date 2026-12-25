@@ -166,7 +166,7 @@ const freePort = (): Promise<number> => new Promise((done) => {
 });
 
 test("the request thread writes each minute the reads it answered itself, by path: no /api/health, forwarded request, write or refused caller", async () => {
-  const thread = await startedThread();
+  const thread = await startedThread(null, QUIET_PLUGINS);
   try {
     await assertRecordsItsOwnReads(thread);
   } finally {
@@ -175,7 +175,7 @@ test("the request thread writes each minute the reads it answered itself, by pat
 });
 
 test("HEY-42: a forced re-check of the plugins is timed apart from the read a page opens with", async () => {
-  const thread = await startedThread();
+  const thread = await startedThread(null, QUIET_PLUGINS);
   try {
     await assertTimesAReCheckApart(thread);
   } finally {
@@ -194,7 +194,7 @@ async function endMinuteAndStop(thread: Awaited<ReturnType<typeof startedThread>
 }
 
 test("HEY-42: a minute records the hour figure of the board thread's latest snapshot", async () => {
-  const thread = await startedThread({ loop: { lastHour: { p99Ms: 62 } } });
+  const thread = await startedThread({ loop: { lastHour: { p99Ms: 62 } } }, QUIET_PLUGINS);
   await endMinuteAndStop(thread);
   assert.equal(read(thread.path)[0].boardHourP99Ms, 62);
 });
@@ -247,7 +247,9 @@ async function written(path: string): Promise<void> {
  * A started request thread on a free port whose board thread sent `figures`, whose Plugins section is `plugins`, its minutes ended by hand. Its Plugins section is a stand-in's: the plugins'
  * own checks run programs, and more of them the longer the server lives.
  */
-async function startedThread(figures: unknown = null, plugins = { read: async () => ({}) as never }) {
+const QUIET_PLUGINS = { read: async () => ({}) as never };
+
+async function startedThread(figures: unknown, plugins: NonNullable<Parameters<typeof serveRequests>[2]>["plugins"]) {
   const port = await freePort();
   const data = requestData(port, figures);
   const board = standInBoard();

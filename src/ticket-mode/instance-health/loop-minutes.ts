@@ -20,7 +20,7 @@ import type { Callback } from "./index.types.ts";
 
 export type { LoopMinute, ReadDurations } from "./loop-minute.types.ts";
 import type { LoopMinute, ReadDurations } from "./loop-minute.types.ts";
-import type { CauseSink, FailureSays, LineSink, MinuteAppend, ReadTally, Writer, LoopRecorder, LoopRecorderDependencies, SplitReads } from "./loop-minutes.types.ts";
+import type { CauseSink, FailureSays, LineSink, MinuteAppend, ReadTally, Writer, LoopRecorder, LoopRecorderDependencies, SplitTally } from "./loop-minutes.types.ts";
 
 /** The most durations a minute keeps of one path: past it the longest are kept, so a percentile over them is never lower than over all. */
 export const READS_A_ROUTE = 2000;
@@ -86,7 +86,7 @@ export function createLoopRecorder({ path, live, boardHourP99Ms = () => null, er
 }
 
 /** The reads this thread answered since the last `take`: each whole duration, the board's own time of it, and each wait on the tracker above zero. */
-function splitTally(): Readonly<{ add: LoopRecorder["read"]; take: () => SplitReads }> {
+function splitTally(): SplitTally {
   const [reads, own, waits] = [readTally(), readTally(), readTally()];
   return {
     add: (route, ms, ownMs = ms) => {

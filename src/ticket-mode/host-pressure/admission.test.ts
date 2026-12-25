@@ -128,7 +128,8 @@ test("a round and a talk are the one start beside a full lease as a worker is, a
 
 test("the one worker beside a full lease leaves the floor and the reserve alone", () => {
   const host = (over: number) => view({ peaks: LIGHT, sample: hostSample({ load: 3, availableBytes: FLOOR + over }), ledger: [reading(7, 40 * GB)] });
-  assert.match(waitOf(admit(WORKER, host(3 * GB), IDLE)), /^waits for memory/, "1 GB is unused beyond the 2 GB kept for short work, and the worker's 1 GB comes with a margin");
+  const waited = waitOf(admit(WORKER, host(3 * GB), IDLE));
+  assert.match(waited, /^waits for memory/, "1 GB is unused beyond the 2 GB kept for short work, and the worker's 1 GB comes with a margin");
   assert.ok("start" in admit(WORKER, host(3.5 * GB), IDLE));
 });
 

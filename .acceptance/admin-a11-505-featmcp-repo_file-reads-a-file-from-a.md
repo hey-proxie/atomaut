@@ -7,7 +7,7 @@
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts plugins/github/repo-file.test.ts plugins/github/conformance.test.ts src/plugins/fakes/code-host.test.ts src/ticket-mode/repo-file-route.test.ts src/ticket-mode/hook-repo-file-route.test.ts src/mcp/repo-file-tool.test.ts src/mcp/server.test.ts src/ticket-mode/loop-load-routes.test.ts src/plugins/built-in.test.ts plugins/github/index.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts plugins/github/repo-file.test.ts plugins/github/conformance.test.ts src/plugins/fakes/code-host.test.ts src/ticket-mode/repo-file-route.test.ts src/ticket-mode/hook-repository-file-route.test.ts src/mcp/repo-file-tool.test.ts src/mcp/server.test.ts src/ticket-mode/loop-load-routes.test.ts src/plugins/built-in.test.ts plugins/github/index.test.ts
 ```
 
 Live check (After merge, by a person with their own board key once the release is installed): `repo_file {repo: "agent-org", path: "docs/human-waits.md"}` answers a head line `a11ign/agent-org:docs/human-waits.md at the default branch (<sha7>): lines 1-<n> of <n>, <size> bytes` and the file's lines below it. Quote it on A11-505.

@@ -11,24 +11,24 @@ import { MAX_STOP_REFUSALS } from "./stop-types.ts";
 import type { OutcomeRead, StopIo, StopRun } from "./stop-types.types.ts";
 import type { RefusedStop } from "./stop-run.types.ts";
 
-export function markStopActive(ticketDir: string, io: StopIo): StopIo {
-  io.write(join(ticketDir, STOP_ACTIVE_FILE), String(Date.now()));
+export function markStopActive(ticketDirectory: string, io: StopIo): StopIo {
+  io.write(join(ticketDirectory, STOP_ACTIVE_FILE), String(Date.now()));
   return io;
 }
 
 export function stopOutcome(run: StopRun): HookResult {
-  const { ticketDir, outcome, counter, io } = run;
-  const found = currentOutcome(ticketDir, run.readOutcome(outcome), io);
-  if (found === null && isInteractiveWriter(ticketDir, io)) return waitForPerson(run);
-  const judged = stopJudgment({ ticketDir, outcome, found, io, lastMessage: run.lastMessage, transcriptPath: run.transcriptPath, read: io.read });
-  if ("verdict" in judged) return allowedStopVerdict({ ticketDir, counter, found, io, verdict: judged.verdict });
+  const { ticketDir: ticketDirectory, outcome, counter, io } = run;
+  const found = currentOutcome(ticketDirectory, run.readOutcome(outcome), io);
+  if (found === null && isInteractiveWriter(ticketDirectory, io)) return waitForPerson(run);
+  const judged = stopJudgment({ ticketDir: ticketDirectory, outcome, found, io, lastMessage: run.lastMessage, transcriptPath: run.transcriptPath, read: io.read });
+  if ("verdict" in judged) return allowedStopVerdict({ ticketDir: ticketDirectory, counter, found, io, verdict: judged.verdict });
   return refusedStop(run, judged);
 }
 
 function waitForPerson(run: StopRun): HookResult {
-  const { ticketDir, io } = run;
+  const { ticketDir: ticketDirectory, io } = run;
   io.write(run.counter, "0");
-  io.write(join(ticketDir, WAITING_FILE), `${JSON.stringify({ question: questionAsked(run.lastMessage, run.transcriptPath, io.read), at: Date.now() })}\n`);
+  io.write(join(ticketDirectory, WAITING_FILE), `${JSON.stringify({ question: questionAsked(run.lastMessage, run.transcriptPath, io.read), at: Date.now() })}\n`);
   return ALLOW;
 }
 

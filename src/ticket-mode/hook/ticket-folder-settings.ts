@@ -11,10 +11,10 @@ import type { DenyRule } from "../settings/index.types.ts";
 /**
  * The connector tool names a publish run may call, from the board's publish mark beside the outcome file, or null when there is no mark, or
  * none it can read: then the run is no publish run.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  */
-export function publishConnectors(ticketDir: string): RegExp[] | null {
-  const file = join(ticketDir, PUBLISH_FILE);
+export function publishConnectors(ticketDirectory: string): RegExp[] | null {
+  const file = join(ticketDirectory, PUBLISH_FILE);
   return existsSync(file) ? readPublishConnectors(file) : null;
 }
 
@@ -29,10 +29,10 @@ function readPublishConnectors(file: string): RegExp[] | null {
 
 /**
  * The pull requests a review run may mark ready, from the board's review mark beside the outcome file. None when there is no mark, or none it can read.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  */
-export function approvedPulls(ticketDir: string): string[] {
-  const file = join(ticketDir, REVIEW_FILE);
+export function approvedPulls(ticketDirectory: string): string[] {
+  const file = join(ticketDirectory, REVIEW_FILE);
   return existsSync(file) ? readApprovedPulls(file) : [];
 }
 
@@ -48,10 +48,10 @@ function readApprovedPulls(file: string): string[] {
 /**
  * The host's own programs a worker may not write, from the pool's copy beside the outcome file. Without a readable copy, the default bin directory's two programs are protected
  * all the same, and the note says so. The hook cannot see a test that writes these files, so this is defence in depth: the guarded writer (`writeGhWrapper`) is what keeps a test from writing them.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  */
-export function protectedFiles(ticketDir: string): ProtectedPaths {
-  const file = join(ticketDir, PROTECTED_FILE);
+export function protectedFiles(ticketDirectory: string): ProtectedPaths {
+  const file = join(ticketDirectory, PROTECTED_FILE);
   const fallback = protectedPaths(defaultBinDirectory(homedir()));
   try {
     return protectedFromCopy(JSON.parse(readFileSync(file, "utf8")) as unknown, file, fallback);
@@ -92,11 +92,11 @@ export function resolveWritePath(path: string, real: FileText = realpathSync): s
  * The connector tool names this machine allows, from the copy of `tickets.connectors` beside the outcome file. None when there is no copy, so
  * every connector is refused. A copy it cannot read is reported and allows none. A connector is refused unless `tickets.connectors` names it: a machine whose tickets live in Linear names
  * Linear's reads, so its worker can read a ticket's parent and blockers there.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param read reads the text of the connectors' copy at a path
  */
-export function machineConnectors(ticketDir: string, read: FileText = (p) => readFileSync(p, "utf8")): ConnectorsRead {
-  const file = join(ticketDir, CONNECTORS_FILE);
+export function machineConnectors(ticketDirectory: string, read: FileText = (p) => readFileSync(p, "utf8")): ConnectorsRead {
+  const file = join(ticketDirectory, CONNECTORS_FILE);
   try {
     return { connectors: (JSON.parse(read(file)) as string[]).map((pattern) => new RegExp(pattern)) };
   } catch (error) {
@@ -108,11 +108,11 @@ export function machineConnectors(ticketDir: string, read: FileText = (p) => rea
 /**
  * This machine's refusals, from the copy of `tickets.deny` beside the outcome file. None when there is no copy. A copy it cannot read is
  * reported and skipped, so the built-in refusals still apply.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param read reads the text of the refusals' copy at a path
  */
-export function machineRefusals(ticketDir: string, read: FileText = (p) => readFileSync(p, "utf8")): RefusalsRead {
-  const file = join(ticketDir, DENY_FILE);
+export function machineRefusals(ticketDirectory: string, read: FileText = (p) => readFileSync(p, "utf8")): RefusalsRead {
+  const file = join(ticketDirectory, DENY_FILE);
   try {
     const rules = JSON.parse(read(file)) as DenyRule[];
     return { refusals: rules.map(({ pattern, reason, readsCalls }) => ({ pattern: new RegExp(pattern), why: reason, ...(readsCalls && { readsCalls }) })) };
