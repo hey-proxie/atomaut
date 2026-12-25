@@ -20,7 +20,8 @@ const NOT_A_RATE_LIMIT = ["gh: Could not resolve to a PullRequest with the numbe
 /** One write refused for no rate limit, run once for the two tests that read it; the four replies take the same arm of `rate_limit_kind`, so one is run. */
 const otherFailure = oncePerInput(() => {
   const other = host({ reply: NOT_A_RATE_LIMIT[0], status: 1 });
-  return { status: other.run({}, "", "issue", "comment", "12", "--body", "x").status, held: readQueue(other.queue).length };
+  const { status } = other.run({}, "", "issue", "comment", "12", "--body", "x");
+  return { status, held: readQueue(other.queue).length, reached: other.calls().includes("ARGS<issue><comment><12>") };
 });
 
 test("#4898: a primary rate-limit refusal of a WRITE exits 75, says QUEUED, keeps the refusal text, and holds the call whole", () => {
@@ -57,7 +58,7 @@ test("#4898: POSITIVE CONTROLS -- the same write that succeeds, a refused READ, 
   assert.doesNotMatch(readResult.stderr, /QUEUED/);
   assert.equal(readQueue(read.queue).length, 0);
 
-  assert.deepEqual(otherFailure(), { status: 1, held: 0 }, `"${NOT_A_RATE_LIMIT[0]}" is a failure and stays one`);
+  assert.deepEqual(otherFailure(), { status: 1, held: 0, reached: true }, `"${NOT_A_RATE_LIMIT[0]}" is a failure and stays one`);
 });
 
 test("#4898 (review): a GraphQL MUTATION in an input file is a write and is queued; a QUERY in one, beside it, is not", () => {
@@ -67,7 +68,7 @@ test("#4898 (review): a GraphQL MUTATION in an input file is a write and is queu
     const rig = host({ reply: GRAPHQL_REFUSAL, status: 1, headers: `X-Ratelimit-Reset: ${inOneHour()}\n` });
     for (const [name, text] of Object.entries(files)) writeFileSync(join(rig.root, name), text);
     const result = rig.run({}, stdin, "api", "graphql", ...args);
-    return { status: result.status, held: readQueue(rig.queue) };
+    return { status: result.status, held: readQueue(rig.queue), calls: rig.calls() };
   };
   const input = attempt(["--input", "mutation.json"], { "mutation.json": MUTATION });
   assert.equal(input.status, QUEUED_EXIT, "`--input mutation.json` is a write, which the argument list alone does not show");
@@ -83,6 +84,7 @@ test("#4898 (review): a GraphQL MUTATION in an input file is a write and is queu
   const query = attempt(["--input", "query.json"], { "query.json": QUERY });
   assert.equal(query.status, 1, "CONTROL: a query in an input file is a read, passed through and not held");
   assert.equal(query.held.length, 0);
+  assert.ok(query.calls.includes("ARGS<api><graphql><-i><--input><query.json>"), `the query reached the stub: ${query.calls}`);
 });
 
 test("#4898: the wrapper and `refusalKind` agree on every fixture -- one list of phrases in two languages cannot drift unseen", () => {
@@ -90,6 +92,8 @@ test("#4898: the wrapper and `refusalKind` agree on every fixture -- one list of
   assert.deepEqual(phrases, [SECONDARY_REFUSAL.source, PRIMARY_REFUSAL.source].map((source) => source.replaceAll("(?:", "(")), "the script's two lists are the module's, secondary first");
   const fixtures = [GRAPHQL_REFUSAL, REST_REFUSAL, SECONDARY_REFUSAL_REPLY, "gh: HTTP 429: Too Many Requests", "You have triggered an abuse detection mechanism",
     "was submitted too quickly", ...NOT_A_RATE_LIMIT];
+  const [secondary, primary] = phrases.map((phrase) => new RegExp(phrase, "i"));
+  for (const reply of fixtures) assert.equal(secondary.test(reply) || primary.test(reply), refusalKind(reply) !== null, `the script's lists and refusalKind disagree on: ${reply}`);
   assert.equal(fixtures.filter((reply) => refusalKind(reply) !== null).length, 6, "POSITIVE CONTROL: six of the fixtures are refusals");
   assert.equal(otherFailure().status === QUEUED_EXIT, refusalKind(NOT_A_RATE_LIMIT[0]) !== null, "and the script, run, decides as `refusalKind` does");
   assert.equal(refusalKind(SECONDARY_REFUSAL_REPLY), "secondary");

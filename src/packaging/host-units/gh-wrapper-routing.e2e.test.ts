@@ -2,7 +2,6 @@
 // no-token: gh
 /**
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
- * The script reads the list by whole line and treats each alike, so the three are read off the list and one is run.
  * `w` is inside the list's `w6`: a match that was not of the whole line would find it.
  */
 import { test } from "node:test";
@@ -87,12 +86,14 @@ test("#2332: an agent workspace that is NOT on the leads list gets the workers a
 
 test("#2332: the three decision-holders get the LEADS account -- an explicit config, never the person's default", () => {
   inWrapperHost({}, ({ leadsDir, run }) => {
-    assert.deepEqual(LEADS_LIST_TEXT.split("\n").filter((entry) => /^w[0-9]+$/.test(entry)).sort(), ["w2", "w5", "w6"]);
-    const result = run({ HERDR_WORKSPACE_ID: "w6" });
-    assert.match(result.stdout, new RegExp(`CONFIG=<${leadsDir}/gh>`), "w6 is on the leads list, so it acts as a11ign-ai-leads");
-    assert.doesNotMatch(result.stdout, /CONFIG=<UNSET>/,
-      "UNSET is what the human account looks like from here, and no agent workspace may be it");
-    assert.ok(result.reached, "POSITIVE CONTROL: the stub ran, so the config it printed is the one it was started with");
+    const assertLeadsAccount = (id: string) => {
+      const result = run({ HERDR_WORKSPACE_ID: id });
+      assert.match(result.stdout, new RegExp(`CONFIG=<${leadsDir}/gh>`), `${id} is on the leads list, so it acts as a11ign-ai-leads`);
+      assert.doesNotMatch(result.stdout, /CONFIG=<UNSET>/,
+        "UNSET is what the human account looks like from here, and no agent workspace may be it");
+      assert.ok(result.reached, "POSITIVE CONTROL: the stub ran, so the config it printed is the one it was started with");
+    };
+    for (const id of ["w6", "w2", "w5"]) assertLeadsAccount(id);
   });
 });
 

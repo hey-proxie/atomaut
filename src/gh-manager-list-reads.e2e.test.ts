@@ -152,6 +152,8 @@ const assertListRefusedBeforeCall = (args: string[]) => {
 test("(c) a manager's pr list or issue list with no --limit, or with --limit 51, is refused before any call", () => {
   const refused: string[][] = [
     listArgs("pr", "--json", "number,title"),
+    listArgs("pr", "--json", "number,title", "--limit", "51"),
+    listArgs("issue", "--json", "number,title"),
     listArgs("issue", "--json", "number,title", "--limit", "51"),
   ];
   for (const args of refused) assertListRefusedBeforeCall(args);

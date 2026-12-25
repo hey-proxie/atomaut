@@ -163,7 +163,7 @@ test("#2127: the door writes `reviewer-2`'s own name, not a constant -- the muta
 });
 
 test("#2127: with no session declared the review STILL POSTS, and the door says it is unattributed", () => {
-  const { result, calls } = runDoor(null, TSV);
+  const { result, calls } = runDoor(null, TSV, { cwd: "elsewhere" });
   assert.equal(result.status, 0, "an attribution that cannot be made must never cost a verdict");
   assert.ok(calls.some((c) => c.startsWith("pr review 2105 ")), "the review is the thing that must happen");
   assert.ok(!calls.some((c) => c.includes("statuses/")), "nothing to attribute it to");
@@ -191,7 +191,6 @@ test("#2528 (1): a SUBDIRECTORY of that tree derives the same name -- the pane m
 test("#2528 (1): NOT derivable -> the #2127 behaviour is unchanged: posts, no status, UNATTRIBUTED", () => {
   for (const cwd of [
     "elsewhere",
-    "reviews/reviewer-2126",
     "reviews/reviewer-21050",
     "work/reviewer-2105",
     "reviews/reviewer-2105-old/x",

@@ -96,8 +96,9 @@ test("#791: each role is answered with ITS OWN App's login: the gate's scheduler
   const asked = (extra: Record<string, string>) => rig.run(extra, "api", "user", "--jq", ".login").stdout;
   assert.deepEqual([
     asked({ GH_CONFIG_DIR: join(rig.root, "workers", "gh") }), workerAsked().answered.stdout, asked({ HERDR_WORKSPACE_ID: "w6" }),
+    asked({ HERDR_WORKSPACE_ID: "w9", GH_CONFIG_DIR: join(rig.root, "leads", "gh") }),
     asked({ ...WORKER, ATOMAUT_GH_ROLE: "scheduler" }),
-  ], ["a11ign-scheduler[bot]\n", "a11ign-workers[bot]\n", "a11ign-managers[bot]\n", "a11ign-scheduler[bot]\n"]);
+  ], ["a11ign-scheduler[bot]\n", "a11ign-workers[bot]\n", "a11ign-managers[bot]\n", "a11ign-managers[bot]\n", "a11ign-scheduler[bot]\n"]);
   assert.equal(rig.calls().length, 0);
 });
 
@@ -113,7 +114,7 @@ test("#791: UNCHANGED: a question this cannot answer exactly is sent through: an
   const rig = host();
   rig.seed("workers", "ghs_workers");
   const sent = [
-    ["api", "user", "--jq", ".id"], ["api", "user", "--jq", ".login", "-i"], ["api", "user", "-i"], ["api", "user/emails"], ["pr", "view", "user"],
+    ["api", "user", "--jq", ".id"], ["api", "user", "--jq", ".login", "-i"], ["api", "user", "-i"], ["api", "user", "-H", "Accept: x"], ["api", "user", "--hostname", "ghe.example"], ["api", "user", "--method", "PATCH"], ["api", "user/emails"], ["pr", "view", "user"],
   ];
   for (const args of sent) {
     const result = rig.run(WORKER, ...args);

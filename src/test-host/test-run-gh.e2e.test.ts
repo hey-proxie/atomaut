@@ -32,7 +32,8 @@ test("every other subcommand is refused too, and a call that only starts like an
   const next = recordingGh();
   withGuard(next.dir, {}, (env) => {
     for (const args of ["pr create --title x", "extension install owner/gh-x", "version --json"]) {
-      assert.equal(sh(`gh ${args}`, env).status, 1, `gh ${args}`);
+      const refused = sh(`gh ${args}`, env);
+      assert.deepEqual([refused.status, refused.stderr.split(". A test")[0]], [1, `gh: refused by the test run (HEY-178): ${args}`], `gh ${args}`);
     }
     assert.deepEqual(next.calls(), []);
   });
@@ -41,7 +42,7 @@ test("every other subcommand is refused too, and a call that only starts like an
 test("`--version`, `version`, `help` and `extension list` reach the next gh, whose GH_CONFIG_DIR is the run's empty directory", () => {
   const next = recordingGh();
   withGuard(next.dir, { GH_CONFIG_DIR: "/the/callers/own" }, (env, guard) => {
-    const allowed = ["--version", "version", "help api", "extension list"];
+    const allowed = ["--version", "version", "help", "help api", "extension list"];
     for (const args of allowed) assert.equal(sh(`gh ${args}`, env).status, 0, `gh ${args}`);
     const config = join(guard.dir, "config");
     assert.deepEqual(next.calls(), allowed.map((args) => `${config}|none|${args}`));

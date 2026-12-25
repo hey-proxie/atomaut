@@ -10,6 +10,7 @@ import { parseLine } from "../../src/gh-ledger/parse-ledger.ts";
 import { tmpDir, tmpDirForFile } from "../../src/lib/tmp-fixture.ts";
 import { REFRESH_MARGIN_SECONDS } from "./app-token.ts";
 import { textFor, HOUR } from "./app-token.test.support.ts";
+import { oncePerInput } from "../../src/lib/once-per-input.test.support.ts";
 
 /**
  * The wrapper is rendered by the plugin, so the table the minter is handed is the one the installed wrapper would carry.
@@ -89,17 +90,6 @@ const WORKERS_CFG = (h: { root: string }) => join(h.root, "workers", "gh");
 
 const LEADS_CFG = (h: { root: string }) => join(h.root, "leads", "gh");
 
-test("#4900: ROUTING BY ROLE: no workspace is the scheduler, a workspace is a worker, the leads list is a manager, each on its own app's token", () => {
-  const ghHost = host();
-  ghHost.seed("scheduler", "ghs_scheduler"); ghHost.seed("workers", "ghs_workers"); ghHost.seed("managers", "ghs_managers");
-  const gate = ghHost.run({ GH_CONFIG_DIR: WORKERS_CFG(ghHost) }, "pr", "list");
-  const worker = ghHost.run({ HERDR_WORKSPACE_ID: "w3" }, "pr", "list");
-  const manager = ghHost.run({ HERDR_WORKSPACE_ID: "w6" }, "pr", "list", "--json", "number", "--limit", "30");
-  const spawned = ghHost.run({ HERDR_WORKSPACE_ID: "w9", GH_CONFIG_DIR: LEADS_CFG(ghHost) }, "pr", "list", "--json", "number", "--limit", "30");
-  assert.deepEqual([gate, worker, manager, spawned].map((r) => tokenOf(r.stdout)), ["ghs_scheduler", "ghs_workers", "ghs_managers", "ghs_managers"]);
-  assert.equal(ghHost.mints(), 0, "every token was served from the file: no process was started");
-});
-
 /**
  * A third config directory standing for the reviewer's own (`/home/agent/reviewer/gh`): its account is `a11ign-bot`, its ledger is its own.
  * @param ghHost the test host
@@ -112,18 +102,35 @@ function reviewerConfig(ghHost: { root: string }) {
   return dir;
 }
 
-test("#817: an explicit GH_CONFIG_DIR that is neither the workers' nor the leads' gets NO app: a reviewer acts as its own account", () => {
-  const ghHost = host();
-  ghHost.seed("workers", "ghs_workers"); ghHost.seed("managers", "ghs_managers");
+/**
+ * One call from each seat on one host with all three tokens seeded, which the routing, the reviewer and the ledger tests each read their part of. A workspace is routed to its account's directory before the role is asked, so
+ * the worker here is the state of a call that names the workers' directory, and the spawned seat is that of any workspace given the leads'.
+ */
+const seats = oncePerInput(() => {
+  const ghHost = seededHost(["scheduler", "ghs_scheduler"], ["workers", "ghs_workers"], ["managers", "ghs_managers"]);
   const reviewer = reviewerConfig(ghHost);
-  const asWorkers = ghHost.run({ HERDR_WORKSPACE_ID: "w3", GH_CONFIG_DIR: WORKERS_CFG(ghHost) }, "pr", "view");
-  const asLeads = ghHost.run({ HERDR_WORKSPACE_ID: "w3", GH_CONFIG_DIR: LEADS_CFG(ghHost) }, "pr", "view");
+  const gate = ghHost.run({ GH_CONFIG_DIR: WORKERS_CFG(ghHost) }, "pr", "list");
+  const worker = ghHost.run({ HERDR_WORKSPACE_ID: "w3" }, "pr", "list");
+  const workerAccount = parseLine(ghHost.lines()[1])?.account;
+  const manager = ghHost.run({ HERDR_WORKSPACE_ID: "w6" }, "pr", "list", "--json", "number", "--limit", "30");
+  const spawned = ghHost.run({ HERDR_WORKSPACE_ID: "w9", GH_CONFIG_DIR: LEADS_CFG(ghHost) }, "pr", "list", "--json", "number", "--limit", "30");
   const asReviewer = ghHost.run({ HERDR_WORKSPACE_ID: "w3", GH_CONFIG_DIR: reviewer }, "pr", "view");
-  assert.deepEqual([asWorkers, asLeads].map((r) => tokenOf(r.stdout)), ["ghs_workers", "ghs_managers"],
+  const reviewerLines = readFileSync(join(reviewer, "gh-calls.tsv"), "utf8").split("\n").filter(Boolean);
+  return { gate, worker, workerAccount, manager, spawned, asReviewer, reviewerLines, mints: ghHost.mints() };
+});
+
+test("#4900: ROUTING BY ROLE: no workspace is the scheduler, a workspace is a worker, the leads list is a manager, each on its own app's token", () => {
+  const { gate, worker, manager, spawned, mints } = seats();
+  assert.deepEqual([gate, worker, manager, spawned].map((r) => tokenOf(r.stdout)), ["ghs_scheduler", "ghs_workers", "ghs_managers", "ghs_managers"]);
+  assert.equal(mints, 0, "every token was served from the file: no process was started");
+});
+
+test("#817: an explicit GH_CONFIG_DIR that is neither the workers' nor the leads' gets NO app: a reviewer acts as its own account", () => {
+  const { worker, spawned, asReviewer, reviewerLines, mints } = seats();
+  assert.deepEqual([worker, spawned].map((r) => tokenOf(r.stdout)), ["ghs_workers", "ghs_managers"],
     "POSITIVE CONTROL: the two directories the wrapper names still get their app, so the third's `none` is the rule and not a dead app");
   assert.equal(tokenOf(asReviewer.stdout), "none", "a reviewer given the workers' token is the author of the PR it reviews, and GitHub refuses its approval");
-  assert.equal(ghHost.mints(), 0, "no process was started for any of the three");
-  const reviewerLines = readFileSync(join(reviewer, "gh-calls.tsv"), "utf8").split("\n").filter(Boolean);
+  assert.equal(mints, 0, "no process was started for any of the three");
   assert.deepEqual(reviewerLines.map((line) => parseLine(line)?.account), ["a11ign-bot"], "the ledger names the account the call went out as, and no `app:` role");
 });
 
@@ -133,7 +140,7 @@ test("#817: `ATOMAUT_GH_ROLE` still wins over a config of its own, and a unit's 
   assert.equal(tokenOf(ghHost.run({ HERDR_WORKSPACE_ID: "w3", GH_CONFIG_DIR: own, ATOMAUT_GH_ROLE: "scheduler" }, "pr", "list").stdout), "ghs_scheduler",
     "a caller that declares its role is not second-guessed by its directory");
   assert.equal(tokenOf(ghHost.run({ GH_CONFIG_DIR: own }, "pr", "list").stdout), "none", "no workspace and a directory of its own: the account the directory names");
-  assert.equal(tokenOf(ghHost.run({ GH_CONFIG_DIR: WORKERS_CFG(ghHost) }, "pr", "list").stdout), "ghs_scheduler", "no workspace and the workers' directory is still the scheduler");
+  assert.equal(tokenOf(seats().gate.stdout), "ghs_scheduler", "no workspace and the workers' directory is still the scheduler");
 });
 
 test("#4900: a role a caller declares (`ATOMAUT_GH_ROLE`) outranks the workspace, and an unknown value is ignored", () => {
@@ -159,8 +166,7 @@ test("#4900: an explicit GH_TOKEN or GITHUB_TOKEN is not re-routed, and the ledg
   ghHost.seed("workers", "ghs_workers");
   assert.equal(tokenOf(ghHost.run({ HERDR_WORKSPACE_ID: "w3", GH_TOKEN: "ghp_explicit" }, "pr", "list").stdout), "ghp_explicit");
   assert.equal(tokenOf(ghHost.run({ HERDR_WORKSPACE_ID: "w3", GITHUB_TOKEN: "ghp_other" }, "pr", "list").stdout), "none", "GITHUB_TOKEN is the runner's: gh-real reads it, the wrapper stays out");
-  ghHost.run({ HERDR_WORKSPACE_ID: "w3" }, "pr", "list");
-  assert.equal(parseLine(ghHost.lines()[2])?.account, "app:workers", "the pool is charged to the app that spent it");
+  assert.equal(seats().workerAccount, "app:workers", "the pool is charged to the app that spent it");
 });
 
 test("#4900: a stale token (under the margin) is replaced by ONE mint and the next call is served from the file", () => {

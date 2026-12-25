@@ -1,7 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the wrapper is RUN here against a stub `gh-real` the test writes (`A11Y_GH_REAL`), and `defaultGh` against the fake code host; no real `gh` starts and nothing reaches the network or any account's config.
 /**
- * The wrapper's one question is whether the call is `pr create`, so one other verb stands for the four.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -79,11 +78,13 @@ test("#4397: an empty A11Y_PR_OPEN is absent, and the refusal holds for another 
 });
 
 test("#4397: `pr list`, `pr view`, `pr edit` and `pr merge` are untouched without the variable", () => {
-  inHost((sandbox) => {
-    const outcome = sandbox.run({}, "pr", "merge", "12");
-    assert.equal(outcome.status, STUB_EXIT, "pr merge must reach gh-real");
-    assert.equal(outcome.reached, "pr merge 12");
-  });
+  for (const verb of ["list", "view", "edit", "merge"]) {
+    inHost((sandbox) => {
+      const outcome = sandbox.run({}, "pr", verb, "12");
+      assert.equal(outcome.status, STUB_EXIT, `pr ${verb} must reach gh-real`);
+      assert.equal(outcome.reached, `pr ${verb} 12`);
+    });
+  }
 });
 
 test("A11-75: a ticket-mode worker (ATOMAUT_TICKET set) may `gh pr create`: its own ticket hook decides, and the create reaches gh-real", () => {

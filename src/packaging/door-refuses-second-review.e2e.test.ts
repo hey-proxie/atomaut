@@ -11,7 +11,6 @@
  *
  * THE CONTROLS ARE THE POINT. A door that refuses everything passes every refusal case, and one that refuses nothing passes every posting
  * case, so each refusal has a posting case beside it that differs by exactly one fact (the patch, the state, the word).
- * The standing review here is an approval, so `not-convinced` is the changed verdict.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -74,7 +73,7 @@ function assertSecondReviewRefused(scenario: Scenario): void {
 
 test("1: a CHANGED verdict is refused as a repeated one is", { skip: NEEDS_JQ }, () => {
   const reviews = [reviewAt({ commit: FIRST, state: "APPROVED", when: "2026-10-02T18:12:56Z" })];
-  assertSecondReviewRefused({ head: AFTER_MERGE_OF_MAIN, reviews, verdict: "not-convinced" });
+  for (const verdict of ["convinced", "not-convinced"] as const) assertSecondReviewRefused({ head: AFTER_MERGE_OF_MAIN, reviews, verdict });
 });
 
 test("2(b) CONTROL: a review at an older head whose patch DIFFERS from the current head's posts normally", { skip: NEEDS_JQ }, () => {
