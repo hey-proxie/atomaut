@@ -21,8 +21,8 @@ export const TICKET_ENV = Object.freeze({ key: "ATOMAUT_TICKET", branch: "ATOMAU
 /** The settings of the host file the variables `env` of a run name: the pool gives it as `ATOMAUT_TICKET_HOST`, else the host's own `ATOMAUT_HOST`. */
 export const hostSettingsOf = (env: Readonly<Record<string, string | undefined>>): TicketSettings => readTicketSettings({ [HOST_FILE_ENV]: env[TICKET_ENV.host] ?? env[HOST_FILE_ENV] });
 
-/** What {@link main} reaches the machine through: the host's settings, and how a worktree's dependencies are installed. */
-export type Seams = Readonly<{ settings?: () => TicketSettings; install?: (worktree: string) => Promise<string | null> }>;
+/** What {@link main} reaches the machine through: the host's settings, how a worktree's dependencies are installed, and git. */
+export type Seams = Readonly<{ settings?: () => TicketSettings; install?: (worktree: string) => Promise<string | null>; git?: Git }>;
 
 /** A branch name `--from` takes: no leading `-`, which git would read as an option, and no characters a branch name never has. */
 const BRANCH = /^[\w.][\w./-]*$/;
@@ -32,12 +32,13 @@ const BRANCH = /^[\w.][\w./-]*$/;
  * the environment the pool starts the worker with, so the worker names only the repository. A worktree made from a stacked branch records the branch it was branched from, so it can be rebased onto that branch later.
  * @param argv the arguments after the command, the repository first
  * @param env the environment the worker runs in
- * @param seams the host's settings and the install of a made worktree's dependencies, each optional
+ * @param seams the host's settings, the install of a made worktree's dependencies and git, each optional
  * @param seams.settings the host's settings
  * @param seams.install installs the dependencies of a made worktree
+ * @param seams.git runs git in a checkout
  */
 export async function main(argv: string[], env: Record<string, string | undefined>,
-  { settings = () => hostSettingsOf(env), install = installDependencies }: Seams = {}): Promise<CommandResult> {
+  { settings = () => hostSettingsOf(env), install = installDependencies, git = defaultGit }: Seams = {}): Promise<CommandResult> {
   const [repo, ...rest] = argv;
   const key = env[TICKET_ENV.key];
   const own = env[TICKET_ENV.branch];
@@ -46,7 +47,7 @@ export async function main(argv: string[], env: Record<string, string | undefine
     return { code: 2, out: "usage: ticket:worktree <repo> [--from <branch> [--step <n>]]" };
   }
   if (!key || !own) return { code: 2, out: `ticket:worktree: ${TICKET_ENV.key} and ${TICKET_ENV.branch} are unset; it runs inside a ticket-mode worker` };
-  return reportWorktree({ settings, install, repo, key, own, options });
+  return reportWorktree({ settings, install, git, repo, key, own, options });
 }
 
 /** The result of the command: the exit code and the line the worker reads. */
@@ -64,10 +65,10 @@ async function reportWorktree(run: WorktreeRun): Promise<CommandResult> {
   }
 }
 
-async function makeInstallReport({ settings, install, repo, key, options }: WorktreeRun, branch: string): Promise<CommandResult> {
+async function makeInstallReport({ settings, install, git, repo, key, options }: WorktreeRun, branch: string): Promise<CommandResult> {
   const { from } = options;
   const current = settings();
-  const made = await makeWorktree(repo, { settings: current, key, branch, ...(from ? { from } : {}) });
+  const made = await makeWorktree(repo, { settings: current, key, branch, git, ...(from ? { from } : {}) });
   if (from !== undefined && made.sha !== undefined) writeStackBase(stackBaseFile(current, key), { repo, branch: from, sha: made.sha });
   const installed = await install(made.path);
   return { code: 0, out: [reportOf(made, branch), ...(installed === null ? [] : [installed])].join("\n") };
