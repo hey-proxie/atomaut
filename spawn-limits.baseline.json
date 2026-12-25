@@ -55,7 +55,6 @@
     "src/host-units/launcher-render.test.ts": 3,
     "src/host-units/unit-node.test.ts": 11,
     "src/host/node-strips-types.test.ts": 19,
-    "src/host/spawn-memory-floor.test.ts": 13,
     "src/install/doctor/tailnet-rows.test.ts": 10,
     "src/install/herdr-upkeep/herdr-upkeep-rows.test.ts": 5,
     "src/install/herdr/herdr-copies.test.ts": 5,

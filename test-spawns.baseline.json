@@ -28,7 +28,6 @@
     "src/host-units/host-install-unattended.test.ts",
     "src/host-units/launcher-render.test.ts",
     "src/host-units/unit-node.test.ts",
-    "src/host/spawn-memory-floor.test.ts",
     "src/install/doctor/tailnet-rows.test.ts",
     "src/install/herdr-upkeep/herdr-upkeep-rows.test.ts",
     "src/install/herdr/herdr-move-transcript.test.ts",
