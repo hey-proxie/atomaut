@@ -463,14 +463,14 @@ test("a readings file that could not be read does not stop the offer, and says s
 
 test("a manual run of the CLI reads the previous line and writes nothing", () => {
   const home = temporaryDirectory("org-retro-home-");
-  const stateDir = join(home, ".cache", "atomaut");
-  mkdirSync(stateDir, { recursive: true });
-  const path = join(stateDir, READINGS_FILE);
+  const stateDirectory = join(home, ".cache", "atomaut");
+  mkdirSync(stateDirectory, { recursive: true });
+  const path = join(stateDirectory, READINGS_FILE);
   writeFileSync(path, readingsText(YESTERDAY));
   const out = execFileSync(process.execPath, [new URL("../org-retro.ts", import.meta.url).pathname, "--now=2026-10-02T00:00:00Z"],
     { encoding: "utf8", env: { HOME: home, PATH: "", ATOMAUT_HOST: hostFileWithoutStateDirectory() } });
   assert.match(out, /Against the previous reading, 2026-10-01:/, "it compared against the line");
   assert.equal(readFileSync(path, "utf8"), readingsText(YESTERDAY), "and wrote nothing");
-  assert.deepEqual(readdirSync(stateDir), [READINGS_FILE], "not even another file");
+  assert.deepEqual(readdirSync(stateDirectory), [READINGS_FILE], "not even another file");
 });
 

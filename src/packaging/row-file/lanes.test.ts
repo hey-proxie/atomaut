@@ -12,7 +12,7 @@ import { labelRefusal, labelValuesFromArgv, withoutLabels } from "../../row-file
 import { forgetActivation } from "../../plugins/active.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { DerivedFiling } from "./lanes.types.ts";
-import { COMPLETE_BODY, FILED_URL, FILER, READ_BACK_OUT_OF_RELEASE, RELEASE, SKIP_NO_PACKAGES, capturingWrites, fileWatching, filed, happyDeps, lanesIn } from "./row-file-fixture.ts";
+import { COMPLETE_BODY, FILED_URL, FILER, READ_BACK_OUT_OF_RELEASE, RELEASE, SKIP_NO_PACKAGES, capturingWrites, fileWatching, filed, happyDependencies, lanesIn } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -156,7 +156,7 @@ function lanesAppliedBy(cell: (typeof LANE_CELLS)[number], typed: string[]) {
   const argv = ["--title", "a real row", "--body", body, "--session=worker-contracts", ...RELEASE, ...typed];
   let created: string[] = [];
   const { result: code } = capturingWrites("stderr", () => createIssue(argv, {
-    ...happyDeps("worker-contracts", "backlog", {
+    ...happyDependencies("worker-contracts", "backlog", {
       loadLanesConfig: () => cell.lanes,
       fetchLabels: () => ({ number: 900, title: "a real row", labels: ["backlog", ...cell.derived] }),
       readBackBody: appendFiledBy(body, "worker-contracts"),

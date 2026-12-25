@@ -106,7 +106,7 @@ export const MILESTONES = () => ["CI reset", "Road to version one"];
 /** A happy-path filing through the fake code host, with `overrides` and, where `failure` names one, the operation that fails with its message: the exit code, and what was said on stderr. */
 export function filingReportingStderr(overrides: Record<string, unknown> = {}, failure?: FilingFailure) {
   const argv = ["--title", "x", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
-  const dependencies = happyDeps("worker-contracts", "backlog", overrides);
+  const dependencies = happyDependencies("worker-contracts", "backlog", overrides);
   if (failure !== undefined) filed.world.failures.set(failure.operation, new Error(failure.message));
   const { result: code, text: stderr } = capturingWrites("stderr", () => createIssue(argv, { ...dependencies, ...overrides }));
   return { code, stderr };
@@ -120,7 +120,7 @@ export function filingReportingStderr(overrides: Record<string, unknown> = {}, f
  * @param given.readBackBody the body the row reads back with, when not the filed one
  * @param given.readBackMilestone the milestone the row reads back with, when not the default
  */
-export function happyDeps(session: string, label: string, { readBackBody, readBackMilestone, ...overrides }: Record<string, unknown> & ReadBackOverrides = {}) {
+export function happyDependencies(session: string, label: string, { readBackBody, readBackMilestone, ...overrides }: Record<string, unknown> & ReadBackOverrides = {}) {
   return {
     spawnGh: () => FILED_URL,
     run: filingRun({ session, overrides, readBackBody, readBackMilestone }),
@@ -248,7 +248,7 @@ export function fileCapturingStderr(body: string, labels: string[]) {
   const argv = ["--title", "a real row", "--body", body, "--session=worker-contracts", ...RELEASE];
   const ensured: string[][] = [];
   const { result: code, text: stderr } = capturingWrites("stderr", () => createIssue(argv, {
-    ...happyDeps("worker-contracts", "backlog", {
+    ...happyDependencies("worker-contracts", "backlog", {
       fetchLabels: () => ({ number: 900, title: "a real row", labels }),
     }),
     run: afterRun(appendFiledBy(body, "worker-contracts")),
@@ -285,7 +285,7 @@ export function fileWatching(argv: string[], overrides: Record<string, unknown> 
 export function fileWith(argv: string[], overrides: Record<string, unknown> = {}) {
   let created: string[] | null = null;
   const code = createIssue(argv, {
-    ...happyDeps("worker-contracts", "backlog", overrides),
+    ...happyDependencies("worker-contracts", "backlog", overrides),
     spawnGh: (a: string[]) => { created = a; return FILED_URL; },
     ...overrides,
   });

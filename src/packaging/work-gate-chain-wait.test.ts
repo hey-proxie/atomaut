@@ -84,8 +84,8 @@ function tick({ prs, stateDir, minutes, state = ON }: ChainWaitTickInput) {
 const ordersOf = (byMinute: Record<number, ReturnType<typeof tick>["orders"]>) => Object.entries(byMinute).flatMap(([minute, orders]) => orders.map((order) => ({ minute: Number(minute), order })));
 
 test("the #1016 -> #1014 chain wakes #1016's holder after 30 minutes, once, and a second period escalates to orchestrator (a11ign/a11ign#5126)", () => {
-  const stateDir = directory();
-  const sent = ordersOf(run({ prs: [BLOCKED_1014, HOLDER_1016], stateDir, through: 90 }));
+  const stateDirectory = directory();
+  const sent = ordersOf(run({ prs: [BLOCKED_1014, HOLDER_1016], stateDir: stateDirectory, through: 90 }));
   assert.equal(sent.length, 2, "one wake and one escalation across ninety minutes of standing ticks, not one per tick");
 
   const [wake, escalation] = sent;
@@ -105,10 +105,10 @@ test("the #1016 -> #1014 chain wakes #1016's holder after 30 minutes, once, and 
 });
 
 test("nothing is sent before the period has run: every tick of the first thirty minutes is silent", () => {
-  const stateDir = directory();
-  const early = run({ prs: [BLOCKED_1014, HOLDER_1016], stateDir, through: CHAIN_WAIT_MINUTES - 5 });
+  const stateDirectory = directory();
+  const early = run({ prs: [BLOCKED_1014, HOLDER_1016], stateDir: stateDirectory, through: CHAIN_WAIT_MINUTES - 5 });
   assert.deepEqual(ordersOf(early), []);
-  const written = JSON.parse(readFileSync(join(stateDir, CHAIN_WAIT_FILE), "utf8"));
+  const written = JSON.parse(readFileSync(join(stateDirectory, CHAIN_WAIT_FILE), "utf8"));
   assert.equal(Object.keys(written.episodes).length, 1, "the clock IS running: the chain is on record, so the silence is the period and not a miss");
 });
 
@@ -190,23 +190,23 @@ test("a holder no session is known for goes straight to the escalation, because 
 });
 
 test("a chain that clears is forgotten and logged; when it stands again it starts a NEW clock and wakes once that has run", () => {
-  const stateDir = directory();
-  assert.equal(ordersOf(run({ prs: [BLOCKED_1014, HOLDER_1016], stateDir, through: 30 })).length, 1, "the first standing woke its holder");
-  const cleared = tick({ prs: [clean(1014), HOLDER_1016], stateDir, minutes: 35 });
+  const stateDirectory = directory();
+  assert.equal(ordersOf(run({ prs: [BLOCKED_1014, HOLDER_1016], stateDir: stateDirectory, through: 30 })).length, 1, "the first standing woke its holder");
+  const cleared = tick({ prs: [clean(1014), HOLDER_1016], stateDir: stateDirectory, minutes: 35 });
   assert.deepEqual(cleared.orders, []);
   assert.match(cleared.lines.join(""), /no longer standing/);
-  assert.deepEqual(ordersOf(run({ prs: [BLOCKED_1014, HOLDER_1016], stateDir, from: 40, through: 65 })), [], "twenty-five minutes into the new standing: the old wake does not carry");
-  const again = ordersOf(run({ prs: [BLOCKED_1014, HOLDER_1016], stateDir, from: 70, through: 70 }));
+  assert.deepEqual(ordersOf(run({ prs: [BLOCKED_1014, HOLDER_1016], stateDir: stateDirectory, from: 40, through: 65 })), [], "twenty-five minutes into the new standing: the old wake does not carry");
+  const again = ordersOf(run({ prs: [BLOCKED_1014, HOLDER_1016], stateDir: stateDirectory, from: 70, through: 70 }));
   assert.equal(again.length, 1, "thirty minutes after the new first reading, the holder is woken again");
   assert.equal(again[0].order.session, "worker-5117");
 });
 
 test("a gap in observation starts the clock again: minutes nobody observed are not counted", () => {
-  const stateDir = directory();
-  tick({ prs: [BLOCKED_1014, HOLDER_1016], stateDir, minutes: 0 });
-  const afterGap = tick({ prs: [BLOCKED_1014, HOLDER_1016], stateDir, minutes: 120 });
+  const stateDirectory = directory();
+  tick({ prs: [BLOCKED_1014, HOLDER_1016], stateDir: stateDirectory, minutes: 0 });
+  const afterGap = tick({ prs: [BLOCKED_1014, HOLDER_1016], stateDir: stateDirectory, minutes: 120 });
   assert.deepEqual(afterGap.orders, [], "two hours later is not thirty minutes of standing: the gate was not looking");
-  const resumed = ordersOf(run({ prs: [BLOCKED_1014, HOLDER_1016], stateDir, from: 125, through: 150 }));
+  const resumed = ordersOf(run({ prs: [BLOCKED_1014, HOLDER_1016], stateDir: stateDirectory, from: 125, through: 150 }));
   assert.deepEqual(resumed.map(({ minute }) => minute), [150], "thirty minutes after the new first reading, at minute 150 and not at 30");
 });
 
@@ -220,9 +220,9 @@ test("the wake's discriminator carries the episode's start, so two chains of the
 });
 
 test("flag OFF is today's gate: no order, and nothing read or written", () => {
-  const stateDir = directory();
-  assert.deepEqual(ordersOf(run({ prs: [BLOCKED_1014, HOLDER_1016], stateDir, through: 90, state: OFF })), []);
-  assert.throws(() => readFileSync(join(stateDir, CHAIN_WAIT_FILE)), /ENOENT/, "off writes no state either, so turning it on starts from nothing, not from a stale clock");
+  const stateDirectory = directory();
+  assert.deepEqual(ordersOf(run({ prs: [BLOCKED_1014, HOLDER_1016], stateDir: stateDirectory, through: 90, state: OFF })), []);
+  assert.throws(() => readFileSync(join(stateDirectory, CHAIN_WAIT_FILE)), /ENOENT/, "off writes no state either, so turning it on starts from nothing, not from a stale clock");
 });
 
 test("the OFF case's control: the identical world and clock with the flag ON sends, so the silence above is the flag", () => {
@@ -231,21 +231,21 @@ test("the OFF case's control: the identical world and clock with the flag ON sen
 });
 
 test("a record that cannot be written sends NO order, and says so: a wake whose memory was lost would be sent again on the next tick", { skip: process.getuid?.() === 0 && "root can write a read-only file" }, () => {
-  const stateDir = directory();
-  const file = join(stateDir, CHAIN_WAIT_FILE);
+  const stateDirectory = directory();
+  const file = join(stateDirectory, CHAIN_WAIT_FILE);
   const episode = { since: T0, woke: null, escalated: false };
   writeFileSync(file, JSON.stringify({ at: T0 + 25 * MINUTE, episodes: { "worker-5117->#1014": episode } }));
-  chmodSync(stateDir, 0o500);
-  const result = tick({ prs: [BLOCKED_1014, HOLDER_1016], stateDir, minutes: 30 });
+  chmodSync(stateDirectory, 0o500);
+  const result = tick({ prs: [BLOCKED_1014, HOLDER_1016], stateDir: stateDirectory, minutes: 30 });
   assert.deepEqual(result.orders, [], "the thirty minutes HAVE run, so the order was owed, and is withheld because it could not be remembered");
   assert.match(result.lines.join(""), /the record was not kept/);
-  chmodSync(stateDir, 0o700);
-  assert.equal(tick({ prs: [BLOCKED_1014, HOLDER_1016], stateDir, minutes: 30 }).orders.length, 1, "control: the same record, writable, sends it");
+  chmodSync(stateDirectory, 0o700);
+  assert.equal(tick({ prs: [BLOCKED_1014, HOLDER_1016], stateDir: stateDirectory, minutes: 30 }).orders.length, 1, "control: the same record, writable, sends it");
 });
 
 test("the chain wait neither changes nor reads another pull request's order: a world with no chain returns nothing and writes an empty record", () => {
-  const stateDir = directory();
-  assert.deepEqual(tick({ prs: [clean(1), clean(2)], stateDir, minutes: 0 }).orders, []);
-  const written = JSON.parse(readFileSync(join(stateDir, CHAIN_WAIT_FILE), "utf8"));
+  const stateDirectory = directory();
+  assert.deepEqual(tick({ prs: [clean(1), clean(2)], stateDir: stateDirectory, minutes: 0 }).orders, []);
+  const written = JSON.parse(readFileSync(join(stateDirectory, CHAIN_WAIT_FILE), "utf8"));
   assert.deepEqual(written.episodes, {});
 });

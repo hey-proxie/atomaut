@@ -67,8 +67,8 @@ function seededCopyDirectory(): string {
   return directory;
 }
 
-function ledgerSizeGate(_reads: unknown, stateDir: string) {
-  const ledger = readFileSync(join(stateDir, "wake-ledger"), "utf8");
+function ledgerSizeGate(_reads: unknown, stateDirectory: string) {
+  const ledger = readFileSync(join(stateDirectory, "wake-ledger"), "utf8");
   return [order(`ledger-bytes-${ledger.length}`)];
 }
 
@@ -201,8 +201,8 @@ test("a simulated cut-over on a copy with a VOIDED marker and a queued handoff i
 
   const ticks = [1, 2, 3, 4, 5].map((tick) => ({ tick, reads: { tick } }));
   const cutAtTick = 3;
-  const newGate = (reads: unknown, stateDir: string) => {
-    const queued = readHandoffs(join(stateDir, HANDOFF_QUEUE_FILE));
+  const newGate = (reads: unknown, stateDirectory: string) => {
+    const queued = readHandoffs(join(stateDirectory, HANDOFF_QUEUE_FILE));
     const crossing = queued.map((h) => order(h.id));
     return [order(`new-tick-${(reads as TickNumberReads).tick}`), ...crossing];
   };

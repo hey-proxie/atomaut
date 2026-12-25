@@ -94,14 +94,14 @@ function tickAt(fixture: TickFixture, nowMs: number, { env, configDir, heartbeat
  * @param source "webhook" or "poll", the event source the host declares
  */
 function webhookHost(source: "webhook" | "poll" = "webhook") {
-  const stateDir = temporaryDirectory("work-tick-scopes-and-due-state-");
-  mkdirSync(join(stateDir, "events"), { recursive: true });
+  const stateDirectory = temporaryDirectory("work-tick-scopes-and-due-state-");
+  mkdirSync(join(stateDirectory, "events"), { recursive: true });
   const events = source === "webhook"
     ? { source, receiver: { port: 8787, secretPath: "/abs/path/to/webhook-secret", tunnel: "cloudflare" }, reconcileMinutes: RECONCILE_MINUTES }
     : { source };
-  const host = parseHostConfig(JSON.stringify({ ...HOST_BASE, stateDir, events }), "host.json");
-  const queue = join(stateDir, EVENT_QUEUE_ENTRY);
-  return { host, stateDir, queue, alive: `${queue}.alive` };
+  const host = parseHostConfig(JSON.stringify({ ...HOST_BASE, stateDir: stateDirectory, events }), "host.json");
+  const queue = join(stateDirectory, EVENT_QUEUE_ENTRY);
+  return { host, stateDir: stateDirectory, queue, alive: `${queue}.alive` };
 }
 
 /** A cache directory that has had one poll refresh at `T0`, so every repository holds generation 1. */

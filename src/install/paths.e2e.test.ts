@@ -20,11 +20,11 @@ const remoteInfo = (home: string) => spawnSync(process.execPath, [BIN, "ticket:r
 
 test("ticket:remote-info with an empty environment reads the host file onboard recorded, not ~/.atomaut/host.json", () => {
   const home = temporaryDirectory("host-file-");
-  const stateDir = join(home, "state");
+  const stateDirectory = join(home, "state");
   const hostFile = join(home, "repos", "witness", ".agent-org", "host.json");
   mkdirSync(dirname(hostFile), { recursive: true });
-  writeFileSync(hostFile, JSON.stringify({ clones: { a: home }, stateDir, tickets: { port: 4999 } }));
-  boardKey(boardKeyPath(stateDir));
+  writeFileSync(hostFile, JSON.stringify({ clones: { a: home }, stateDir: stateDirectory, tickets: { port: 4999 } }));
+  boardKey(boardKeyPath(stateDirectory));
   const before = remoteInfo(home);
   assert.equal(before.status, 1, "positive control: with no record, it reads the default and refuses");
   assert.match(before.stderr, /\.atomaut\/host\.json, which cannot be read/);

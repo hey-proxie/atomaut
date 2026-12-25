@@ -80,11 +80,11 @@ test("#992 (4) failingFilesFromRstestLog: distinct and sorted, a file that faile
 
 test("#992 the leg-name rule agrees with `readTrunkRed`'s, name by name (the copy here is held to the original by driving it)", () => {
   const names = ["cross-repo", "checks (cross-repo)", "ci / cross-repo", "cross-repo-copies", "checks (cross-repo-copies)", "gate", "not-cross-repo", "xcross-repo"];
-  const stateDir = mkdtempSync(join(tmpdir(), "cross-repo-red-parity-"));
+  const stateDirectory = mkdtempSync(join(tmpdir(), "cross-repo-red-parity-"));
   try {
-    assertLegNameAgreement(legNameVerdicts(names, stateDir));
+    assertLegNameAgreement(legNameVerdicts(names, stateDirectory));
   } finally {
-    rmSync(stateDir, { recursive: true, force: true });
+    rmSync(stateDirectory, { recursive: true, force: true });
   }
 });
 
@@ -94,7 +94,7 @@ test("#992 the leg-name rule agrees with `readTrunkRed`'s, name by name (the cop
  * @param names the job names to try as the cross-repo leg
  * @param stateDir the directory the trunk reader keeps its state in
  */
-function legNameVerdicts(names: string[], stateDir: string): LegNameVerdict[] {
+function legNameVerdicts(names: string[], stateDirectory: string): LegNameVerdict[] {
   return names.map((name) => {
     const host = createFakeCodeHost();
     const lab = trunkOfCodeRepository("lab", LAB);
@@ -102,7 +102,7 @@ function legNameVerdicts(names: string[], stateDir: string): LegNameVerdict[] {
     for (const filter of lab.eventFilters) host.rowsWorld.tail.queue.trunkRuns.set(trunkRunsKey(LAB, lab.workflow, filter), [green]);
     host.rowsWorld.ci.jobs.set("1", [{ name, conclusion: "failure" }]);
     substituteCodeHost(host);
-    const red = readTrunkRed(() => { throw new Error("the fake code host acts on its own state: no run is made"); }, lab, { stateDir, report: () => {} });
+    const red = readTrunkRed(() => { throw new Error("the fake code host acts on its own state: no run is made"); }, lab, { stateDir: stateDirectory, report: () => {} });
     return { name, theirs: red?.leg === name, ours: CROSS_REPO_LEG.test(name) };
   });
 }

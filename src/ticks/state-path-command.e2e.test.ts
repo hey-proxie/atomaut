@@ -17,10 +17,10 @@ const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
 const RUN_LIMIT_MS = 60_000;
 
 test("HEY-267: state:path prints the entry under the host's stateDir", async () => {
-  const stateDir = join(temporaryDirectory("state-path-declared-"), "state");
-  const run = await inProcess(() => main(["lab-jobs"], { host: parseHostConfig(projectHost(stateDir)), env: {} }));
-  assert.deepEqual([run.status, run.stdout], [0, `${stateDir}/lab-jobs\n`], run.stderr);
-  assert.equal(existsSync(stateDir), false, "it creates nothing");
+  const stateDirectory = join(temporaryDirectory("state-path-declared-"), "state");
+  const run = await inProcess(() => main(["lab-jobs"], { host: parseHostConfig(projectHost(stateDirectory)), env: {} }));
+  assert.deepEqual([run.status, run.stdout], [0, `${stateDirectory}/lab-jobs\n`], run.stderr);
+  assert.equal(existsSync(stateDirectory), false, "it creates nothing");
 });
 
 test("HEY-267: state:path prints the default when the host declares no stateDir", async () => {
@@ -45,9 +45,9 @@ test("HEY-267: state:path never answers the default for a host file it cannot re
 });
 
 /** The run's laid host, which has a project, with `stateDir` in place of its own, or with none. */
-function projectHost(stateDir?: string): string {
+function projectHost(stateDirectory?: string): string {
   const host = withoutStateDirectory(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8"));
-  return JSON.stringify(stateDir === undefined ? host : { ...host, stateDir });
+  return JSON.stringify(stateDirectory === undefined ? host : { ...host, stateDir: stateDirectory });
 }
 
 /** The state command with `commandArguments`, from `cwd`, with `ATOMAUT_HOST` unset so the host file is the one under `home`. */

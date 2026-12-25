@@ -447,9 +447,9 @@ function declaredTick(row: object, declaration: Omit<Declaration, "session" | "a
   }
 }
 
-function gateTick(row: object, { prs = [] as object[], agents = listing("idle"), memory = { 2999: { session: "worker-9", idleSince: ago(50) } } as Record<string, unknown>, stateDir = "/state" } = {}) {
+function gateTick(row: object, { prs = [] as object[], agents = listing("idle"), memory = { 2999: { session: "worker-9", idleSince: ago(50) } } as Record<string, unknown>, stateDir: stateDirectory = "/state" } = {}) {
   return claimStallTick({ rows: [row], claimedComments: [{ number: 2999, comments: [claimComment] }], openPrs: prs, mergedPrs: null, io: noGit,
-    repo: "/repo", now: NOW, restartAt: null, agents, stateDir, ledger: () => "", log: () => undefined,
+    repo: "/repo", now: NOW, restartAt: null, agents, stateDir: stateDirectory, ledger: () => "", log: () => undefined,
     read: () => structuredClone(memory), write: () => undefined } as never) as GateTickOrder[];
 }
 

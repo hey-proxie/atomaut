@@ -70,15 +70,15 @@ test("ONE entry under adopterDocs is enough, and the key is the repository's: a 
   assert.equal(adopterRowKind(null, WITH).unreadable, true, "an unreadable Region stays unreadable");
 });
 
-const parseDocsOnTooling = () => parseProjectDeclaration(withDora({ repo: "a11ign/lab", adopterFacing: false, adopterDocs: ["README.md"] }), "fixture");
+const parseDocumentationOnTooling = () => parseProjectDeclaration(withDora({ repo: "a11ign/lab", adopterFacing: false, adopterDocs: ["README.md"] }), "fixture");
 
 test("the same Region under an adopterFacing: false repository stays org, and declaring adopterDocs on that entry is refused", () => {
   const onTooling = declared(["README.md"], "a11ign/lab");
   assert.deepEqual(adopterRowKind(["lab:README.md"], onTooling).kind, "org", "the list on a tooling repository is not read");
   assert.match(String(adopterRowKind(["lab:README.md"], onTooling).because), /lies under no releasable path of an adopter-facing repository|adopterFacing: false/);
   assert.equal(adopterRowKind(["atomaut:README.md"], declared(["README.md"], "a11ign/agent-org")).kind, "org", "the tool's own entry is no adopter's either");
-  assert.throws(parseDocsOnTooling, ProjectDeclarationRefusal);
-  assert.throws(parseDocsOnTooling, /dora\[0\]\.adopterDocs.*adopterFacing: false/);
+  assert.throws(parseDocumentationOnTooling, ProjectDeclarationRefusal);
+  assert.throws(parseDocumentationOnTooling, /dora\[0\]\.adopterDocs.*adopterFacing: false/);
   assert.doesNotThrow(() => parseProjectDeclaration(withDora({ repo: "a11ign/lab", adopterFacing: true, adopterDocs: ["README.md"] }), "fixture"), "CONTROL: the same list on an adopter-facing entry parses");
 });
 

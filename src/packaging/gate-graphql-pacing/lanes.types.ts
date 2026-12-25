@@ -20,4 +20,4 @@ export type StderrRead = () => string | void;
 export type SweepRepository = { name: string; readAtMs?: number };
 
 /** A test body that runs with a scratch state directory, given its path. */
-export type StateDirectoryBody = (stateDir: string) => void;
+export type StateDirectoryBody = (stateDirectory: string) => void;

@@ -72,10 +72,10 @@ export function sweepMergeHolds(context: PoolContext): Promise<void> | null {
 }
 
 /** The session's answers of the board at `stateDir`, or null, said on the log, when they cannot be read: then no hold is placed or lifted. */
-function readAnswers(stateDir: string): AnswersFile | null {
-  const read = attempt(() => loadAnswers(sessionAnswersPath(stateDir)));
+function readAnswers(stateDirectory: string): AnswersFile | null {
+  const read = attempt(() => loadAnswers(sessionAnswersPath(stateDirectory)));
   if (read.ok) return read.value;
-  log(`the session's answers, ${sessionAnswersPath(stateDir)}, could not be read, so no hold was placed or lifted: ${messageOf(read.error)}`);
+  log(`the session's answers, ${sessionAnswersPath(stateDirectory)}, could not be read, so no hold was placed or lifted: ${messageOf(read.error)}`);
   return null;
 }
 

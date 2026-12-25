@@ -8,10 +8,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 test("the voice:enrol command, run as a program, gets as far as fetching the model: every constant it needs is set before it runs (it once stopped at once on RECORDERS)", () => {
-  const stateDir = mkdtempSync(joinPath(tmpdir(), "voice-enrol-command-"));
+  const stateDirectory = mkdtempSync(joinPath(tmpdir(), "voice-enrol-command-"));
   const offline = "data:text/javascript,globalThis.fetch=()=>Promise.reject(new Error('offline in this test'))";
-  const run = spawnSync(process.execPath, ["--import", offline, new URL("./enrol-command.ts", import.meta.url).pathname, "--helper", "--state-dir", stateDir], { encoding: "utf8", timeout: 30_000 });
-  rmSync(stateDir, { recursive: true, force: true });
+  const run = spawnSync(process.execPath, ["--import", offline, new URL("./enrol-command.ts", import.meta.url).pathname, "--helper", "--state-dir", stateDirectory], { encoding: "utf8", timeout: 30_000 });
+  rmSync(stateDirectory, { recursive: true, force: true });
   assert.doesNotMatch(run.stderr, /before initialization/);
   assert.match(run.stderr, /offline in this test/);
   assert.equal(run.status, 1);

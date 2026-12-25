@@ -232,7 +232,7 @@ test("HEY-86: the #914 comment, posted before the seat is asked, does not claim 
 });
 
 /** One firing with the production allowance read, over the state directory `directory` and an idle seat whose `agent get` answers `got`. */
-function firingByDefault({ directory = stateDir(), got = "" }: DefaultFiringOptions = {}) {
+function firingByDefault({ directory = stateDirectory(), got = "" }: DefaultFiringOptions = {}) {
   worldWith([1768]);
   const herdrCalls: string[][] = [];
   const idle = herdrStub("idle", herdrCalls);
@@ -245,7 +245,7 @@ function firingByDefault({ directory = stateDir(), got = "" }: DefaultFiringOpti
 }
 
 /** A state directory of its own, holding a pause on this account with the pause flag on when `paused`. */
-function stateDir({ paused = false }: StateDirectoryOptions = {}): string {
+function stateDirectory({ paused = false }: StateDirectoryOptions = {}): string {
   const directory = temporaryDirectory("fleet-gated-nightly-state-");
   if (paused) writePause(directory);
   return directory;
@@ -259,7 +259,7 @@ test("HEY-86: by default the seat's own `agent get` is asked of the injected her
 });
 
 test("HEY-86: by default the pause recorded in the state directory refuses the wake", () => {
-  const { herdrCalls, result } = firingByDefault({ directory: stateDir({ paused: true }) });
+  const { herdrCalls, result } = firingByDefault({ directory: stateDirectory({ paused: true }) });
   if (result.kind !== "not-woken") throw new Error(`expected "not-woken", got "${result.kind}"`);
   assert.equal(result.why, pauseRefusal(PAUSE));
   assertNothingTyped(herdrCalls, "a paused account's seat is sent neither a clear nor the order");

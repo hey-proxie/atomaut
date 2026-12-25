@@ -44,10 +44,10 @@ test("atomaut mcp starts, lists its tools, and answers board_status and needs_at
   const routes = { "GET /api/queue": queueOf(REAL_CASES), "GET /api/config": { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0" },
     "GET /api/health": healthOf({}), "GET /api/session-asks": { at: NOW, asks: [A11_256_ASK] }, "GET /api/board-signals": { at: NOW, signals: [] },
     "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] } };
-  const stateDir = temporaryDirectory("mcp-key-");
-  const key = boardKey(boardKeyPath(stateDir));
+  const stateDirectory = temporaryDirectory("mcp-key-");
+  const key = boardKey(boardKeyPath(stateDirectory));
   const board = await serveFakeBoard(routes, key);
-  const { code, stdout, stderr } = await closingAfter(board, () => runMcp(childEnvironment(hostFileOn(board.port, stateDir)), [
+  const { code, stdout, stderr } = await closingAfter(board, () => runMcp(childEnvironment(hostFileOn(board.port, stateDirectory)), [
     rpc(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } }),
     { jsonrpc: "2.0", method: "notifications/initialized" },
     rpc(2, "tools/list"),

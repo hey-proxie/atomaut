@@ -33,11 +33,11 @@ const starts = (product: number) => [
 
 /** A temporary state directory, and a pass of the offer over `rows` at `share` product starts, `at` a time, that returns what was written. */
 function harness() {
-  const stateDir = mkdtempSync(join(tmpdir(), "product-share-once-"));
+  const stateDirectory = mkdtempSync(join(tmpdir(), "product-share-once-"));
   const lines: string[] = [];
   const pass = (rows: unknown[], share: number, now: number) =>
-    offeredByShare(rows, { starts: starts(share), declaration: DECLARATION, shareLog: (line: string) => { lines.push(line); }, shareMemory: { stateDir, now } });
-  return { stateDir, lines, pass, done: () => rmSync(stateDir, { recursive: true, force: true }) };
+    offeredByShare(rows, { starts: starts(share), declaration: DECLARATION, shareLog: (line: string) => { lines.push(line); }, shareMemory: { stateDir: stateDirectory, now } });
+  return { stateDir: stateDirectory, lines, pass, done: () => rmSync(stateDirectory, { recursive: true, force: true }) };
 }
 
 type Harness = ReturnType<typeof harness>;
@@ -234,7 +234,7 @@ test("a gate handed no memory prints every time it is reached, as it always did"
   assert.equal(lines.length, 2);
 });
 
-function assertMemoryIsTheLine(stateDir: string) {
-  const memory = JSON.parse(readFileSync(join(stateDir, SHARE_LINE_FILE), "utf8"));
+function assertMemoryIsTheLine(stateDirectory: string) {
+  const memory = JSON.parse(readFileSync(join(stateDirectory, SHARE_LINE_FILE), "utf8"));
   assert.deepEqual(memory, { line: "NO PRODUCT ROW OFFERABLE (share 1/10)\n", at: 5 });
 }

@@ -35,11 +35,11 @@ process.env.HOME = temporaryDirectoryForFile("retro-budget-home-");
  * DORA is complete at once (no repositories), so the rest of the read is the whole question. `budgetMs` is the tick's budget (the constant, unless a test says otherwise).
  */
 const MERGED_COST_MS = 70 * 1000;
-function tickWith(stateDir: string, now: number, { budgetMs, clock }: TickBudgetOptions) {
+function tickWith(stateDirectory: string, now: number, { budgetMs, clock }: TickBudgetOptions) {
   const said: string[] = [];
   const merged = { reads: 0 };
   const orders = retro_0.retrospectiveTick({
-    now, stateDir, log: (line) => { said.push(line); }, readLedger: () => "", readUntiered: () => null,
+    now, stateDir: stateDirectory, log: (line) => { said.push(line); }, readLedger: () => "", readUntiered: () => null,
     read: (where) => retro_0.readWhenDoraIsRead(where, {
       dora: { repositories: [] },
       readRest: (rest) => retro_0.readRetroClasses({
@@ -57,21 +57,21 @@ function tickWith(stateDir: string, now: number, { budgetMs, clock }: TickBudget
 }
 
 test("THE CONTROL: with a budget no tick reaches, the first tick offers the day's retrospective", () => {
-  const stateDir = temporaryDirectory("retro-budget-control-");
+  const stateDirectory = temporaryDirectory("retro-budget-control-");
   const clock = new FakeClock(NOW);
-  const { orders, said } = tickWith(stateDir, NOW, { budgetMs: 10 * 60 * 1000, clock });
+  const { orders, said } = tickWith(stateDirectory, NOW, { budgetMs: 10 * 60 * 1000, clock });
   assert.equal(orders.length, 1);
   assert.equal(said.some((line) => line.includes("read stopped at")), false);
 });
 
 test("THE CUT: a class that starts past the budget waits for the next tick, nothing is offered, and the log names it", () => {
-  const stateDir = temporaryDirectory("retro-budget-cut-");
+  const stateDirectory = temporaryDirectory("retro-budget-cut-");
   const clock = new FakeClock(NOW);
-  const first = tickWith(stateDir, NOW, { budgetMs: retro_0.RETRO_TICK_BUDGET_MS, clock });
+  const first = tickWith(stateDirectory, NOW, { budgetMs: retro_0.RETRO_TICK_BUDGET_MS, clock });
   assert.equal(first.orders.length, 0);
   const stop = first.said.find((line) => line.startsWith("org-retro: read stopped at "));
   assert.equal(stop, "org-retro: read stopped at open pull requests after 70 s (1 of 15 classes read); no org-retrospective order until every class is read.\n");
-  assert.equal(existsSync(join(stateDir, retro_0.RETRO_CLASSES_FILE)), true);
+  assert.equal(existsSync(join(stateDirectory, retro_0.RETRO_CLASSES_FILE)), true);
 });
 
 test("THE DEFAULT: a tick handed no budget cuts at the constant", () => {
@@ -81,10 +81,10 @@ test("THE DEFAULT: a tick handed no budget cuts at the constant", () => {
 });
 
 test("THE RESUME: the next tick reads the classes the first left, not the merged lists again, and offers exactly one order", () => {
-  const stateDir = temporaryDirectory("retro-budget-resume-");
+  const stateDirectory = temporaryDirectory("retro-budget-resume-");
   const clock = new FakeClock(NOW);
-  tickWith(stateDir, NOW, { budgetMs: retro_0.RETRO_TICK_BUDGET_MS, clock });
-  const second = tickWith(stateDir, NEXT_TICK, { clock: new FakeClock(NEXT_TICK) });
+  tickWith(stateDirectory, NOW, { budgetMs: retro_0.RETRO_TICK_BUDGET_MS, clock });
+  const second = tickWith(stateDirectory, NEXT_TICK, { clock: new FakeClock(NEXT_TICK) });
   assert.equal(second.merged.reads, 0);
   assert.equal(second.orders.length, 1);
   assert.equal(second.said.some((line) => line.includes("read stopped at")), false);

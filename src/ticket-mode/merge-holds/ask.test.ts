@@ -48,22 +48,22 @@ function world(entry: Entry) {
   const host = createFakeCodeHost();
   host.seedPull(REPO, 2830);
   let queue = { entries: [entry] } as unknown as Queue;
-  const stateDir = temporaryDirectory("ask-holds-");
-  const context = { codeHost: host, store: { get: () => queue }, settings: { stateDir }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
+  const stateDirectory = temporaryDirectory("ask-holds-");
+  const context = { codeHost: host, store: { get: () => queue }, settings: { stateDir: stateDirectory }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
   const taken = () => host.queues.holds.splice(0).map(({ on }) => on);
   return {
-    host, ctx: context, stateDir,
+    host, ctx: context, stateDir: stateDirectory,
     set: (next: Entry | null) => { queue = { entries: next === null ? [] : [next] } as unknown as Queue; },
     pass: async () => { await sweepMergeHolds(context); return taken(); },
     read: async (head: string) => { await reconcileAskHold(context, URL, head); return taken(); },
-    answer: (at = AT) => writeAnswers(stateDir, JSON.stringify({ answers: [{ key: "HEY-403", ask: ASK, at, result: "done", answeredAt: 8 }] })),
-    note: () => holdNoteOf(stateDir, URL),
+    answer: (at = AT) => writeAnswers(stateDirectory, JSON.stringify({ answers: [{ key: "HEY-403", ask: ASK, at, result: "done", answeredAt: 8 }] })),
+    note: () => holdNoteOf(stateDirectory, URL),
   };
 }
 
-function writeAnswers(stateDir: string, text: string): void {
-  mkdirSync(dirname(sessionAnswersPath(stateDir)), { recursive: true });
-  writeFileSync(sessionAnswersPath(stateDir), text);
+function writeAnswers(stateDirectory: string, text: string): void {
+  mkdirSync(dirname(sessionAnswersPath(stateDirectory)), { recursive: true });
+  writeFileSync(sessionAnswersPath(stateDirectory), text);
 }
 
 test("HEY-404: a parked first run holds the pull request it opened, once, and says which ask", async () => {

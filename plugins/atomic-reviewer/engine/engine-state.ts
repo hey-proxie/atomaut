@@ -13,7 +13,7 @@ const NOTHING: EngineState = { holds: {}, seats: {}, counted: {} };
  * The file's path in `stateDir`.
  * @param stateDir the plugin's state folder
  */
-export const enginesPath = (stateDir: string): string => join(stateDir, "reviewer-engines.json");
+export const enginesPath = (stateDirectory: string): string => join(stateDirectory, "reviewer-engines.json");
 
 /**
  * Holds `engine` until `until`, keeping a longer hold it already has. A `seat` whose message was counted holds nothing again: its pane goes on showing the line, and each look would else renew the hold for ever.

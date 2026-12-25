@@ -97,20 +97,20 @@ test("a gate not given the starts or the declaration offers as it always did", (
 });
 
 test("recording starts: a worker's in-progress row once, never a seat's, and only the last ten kept", () => {
-  const stateDir = mkdtempSync(join(tmpdir(), "product-share-"));
+  const stateDirectory = mkdtempSync(join(tmpdir(), "product-share-"));
   try {
-    const open = assertFirstStartsRecorded(stateDir);
-    assertLastTenKept(stateDir, open);
+    const open = assertFirstStartsRecorded(stateDirectory);
+    assertLastTenKept(stateDirectory, open);
   } finally {
-    rmSync(stateDir, { recursive: true, force: true });
+    rmSync(stateDirectory, { recursive: true, force: true });
   }
 });
 
-function assertFirstStartsRecorded(stateDir: string) {
+function assertFirstStartsRecorded(stateDirectory: string) {
   const open = openStartRows();
-  const first = recordEngineerStarts(open, { stateDir, declaration: DECLARATION, now: 1000, log });
+  const first = recordEngineerStarts(open, { stateDir: stateDirectory, declaration: DECLARATION, now: 1000, log });
   assert.deepEqual(first.map((s: RecordedStart) => [s.row, s.kind]), [["1", "product"], ["2", "org"]], "ceo holds a row and starts nothing; an unclaimed row is not a start, even one still carrying a worker label");
-  const again = recordEngineerStarts(open, { stateDir, declaration: DECLARATION, now: 2000, log });
+  const again = recordEngineerStarts(open, { stateDir: stateDirectory, declaration: DECLARATION, now: 2000, log });
   assert.deepEqual(again, first, "a row already recorded is not a second start, and keeps its first time");
   return open;
 }
@@ -120,11 +120,11 @@ function openStartRows() {
     ready(4, "packages/judge/c.ts"), { ...ready(5, "packages/judge/d.ts"), labels: [{ name: "session:worker-5" }] }];
 }
 
-function assertLastTenKept(stateDir: string, open: ReturnType<typeof openStartRows>) {
+function assertLastTenKept(stateDirectory: string, open: ReturnType<typeof openStartRows>) {
   const many = Array.from({ length: 12 }, (_, i) => claimedRow(10 + i, `worker-${10 + i}`, "packages/cli/a.ts"));
-  const last = recordEngineerStarts([...open, ...many], { stateDir, declaration: DECLARATION, now: 3000, log });
+  const last = recordEngineerStarts([...open, ...many], { stateDir: stateDirectory, declaration: DECLARATION, now: 3000, log });
   assert.equal(last.length, PRODUCT_SHARE_WINDOW);
-  const kept = JSON.parse(readFileSync(join(stateDir, ENGINEER_STARTS_FILE), "utf8"));
+  const kept = JSON.parse(readFileSync(join(stateDirectory, ENGINEER_STARTS_FILE), "utf8"));
   assert.equal(Object.keys(kept).length, PRODUCT_SHARE_WINDOW, "and what is kept on disk is the same ten");
 }
 

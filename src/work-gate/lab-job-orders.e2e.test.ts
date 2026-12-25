@@ -27,9 +27,9 @@ const STDERR_EXCERPT = 400;
 const NOW_MS = Date.parse(FINISHED_AT) + 60_000;
 
 /** A record written where `state:path` points on a host declaring `stateDir` is read, and wakes the row's holder. */
-async function assertAskedRecordWakes(stateDir: string | undefined): Promise<void> {
-  const { directory, read } = await readUnder(stateDir);
-  assert.equal(directory, `${stateDir ?? `${homeOf(stateDir)}/.cache/atomaut`}/lab-jobs`);
+async function assertAskedRecordWakes(stateDirectory: string | undefined): Promise<void> {
+  const { directory, read } = await readUnder(stateDirectory);
+  assert.equal(directory, `${stateDirectory ?? `${homeOf(stateDirectory)}/.cache/atomaut`}/lab-jobs`);
   assert.deepEqual(read.map((r) => r.invocation), ["inv-a"]);
   const row = { number: 7, labels: [{ name: "in-progress" }, { name: "session:s1" }] };
   const orders = labJobFinishedOrders([row], read, NOW_MS);
@@ -38,26 +38,26 @@ async function assertAskedRecordWakes(stateDir: string | undefined): Promise<voi
 }
 
 /** A record only under the old cache path is not read on a host declaring `stateDir`. */
-async function assertOldPathUnread(stateDir: string | undefined): Promise<void> {
-  const { read } = await readUnder(stateDir);
+async function assertOldPathUnread(stateDirectory: string | undefined): Promise<void> {
+  const { read } = await readUnder(stateDirectory);
   assert.ok(read.every((r) => r.invocation !== "inv-old"));
 }
 
 const readings = new Map<string | undefined, Promise<LabJobReading>>();
 const homes = new Map<string | undefined, string>();
-const homeOf = (stateDir: string | undefined): string => homes.get(stateDir) ?? homes.set(stateDir, temporaryDirectory("lab-job-home-")).get(stateDir)!;
+const homeOf = (stateDirectory: string | undefined): string => homes.get(stateDirectory) ?? homes.set(stateDirectory, temporaryDirectory("lab-job-home-")).get(stateDirectory)!;
 
 /** What one real start of the gate's reader reads on a host declaring `stateDir`, started once for each host. */
-function readUnder(stateDir: string | undefined): Promise<LabJobReading> {
-  const known = readings.get(stateDir) ?? firstReading(stateDir);
-  readings.set(stateDir, known);
+function readUnder(stateDirectory: string | undefined): Promise<LabJobReading> {
+  const known = readings.get(stateDirectory) ?? firstReading(stateDirectory);
+  readings.set(stateDirectory, known);
   return known;
 }
 
 /** Lays a record where `state:path` says and one under the old cache path, then reads, on a host declaring `stateDir`. */
-async function firstReading(stateDir: string | undefined): Promise<LabJobReading> {
-  const home = homeOf(stateDir);
-  const host = hostFile(stateDir);
+async function firstReading(stateDirectory: string | undefined): Promise<LabJobReading> {
+  const home = homeOf(stateDirectory);
+  const host = hostFile(stateDirectory);
   const directory = await askedRecordDirectory(host, home);
   writeRecords(directory, [record("inv-a")]);
   writeRecords(`${home}/.cache/a11ign/lab-jobs`, [record("inv-old")]);
@@ -65,11 +65,11 @@ async function firstReading(stateDir: string | undefined): Promise<LabJobReading
 }
 
 /** A copy of the host file this run uses, declaring `stateDir` when given and none when not. */
-function hostFile(stateDir?: string): string {
+function hostFile(stateDirectory?: string): string {
   const path = hostFileWithoutStateDirectory();
-  if (stateDir === undefined) return path;
+  if (stateDirectory === undefined) return path;
   const declared = JSON.parse(readFileSync(path, "utf8"));
-  writeFileSync(path, JSON.stringify({ ...declared, stateDir }));
+  writeFileSync(path, JSON.stringify({ ...declared, stateDir: stateDirectory }));
   return path;
 }
 

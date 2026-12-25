@@ -135,8 +135,8 @@ test("agent-org#1401: the offer says `PRODUCT ROW OFFER NOT READ` for rows the p
   const org = { number: 20, title: "row 20", labels: [{ name: "ready" }], body: "## Region\n\n```\npackages/guards/src/rule.ts\n```\n\n## Acceptance\n\nA command.\n\n## Open-check\n\nA check.\n" };
   const lineFor = ({ paced }: OfferLineOptions) => {
     const lines: string[] = [];
-    withOfferStateDirectory((stateDir) => {
-      offeredByShare([org], { starts, declaration, paced, shareLog: (line: string) => { lines.push(line); }, shareMemory: { stateDir, now: NOW } });
+    withOfferStateDirectory((stateDirectory) => {
+      offeredByShare([org], { starts, declaration, paced, shareLog: (line: string) => { lines.push(line); }, shareMemory: { stateDir: stateDirectory, now: NOW } });
     });
     return lines.join("");
   };
@@ -211,10 +211,10 @@ test("agent-org#1418: the production readings carry the sweep reading when the c
 });
 
 function withOfferStateDirectory(run: StateDirectoryBody): void {
-  const stateDir = mkdtempSync(join(tmpdir(), "offer-paced-"));
+  const stateDirectory = mkdtempSync(join(tmpdir(), "offer-paced-"));
   try {
-    run(stateDir);
+    run(stateDirectory);
   } finally {
-    rmSync(stateDir, { recursive: true, force: true });
+    rmSync(stateDirectory, { recursive: true, force: true });
   }
 }

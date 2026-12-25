@@ -48,7 +48,7 @@ async function port({ limits, settings = { fallbackEngine: "claude" }, head = "h
   const statuses: Status[] = [];
   const listed = new Map<string, string>();
   const herd = herdr(listed);
-  const stateDir = temporaryDirectory("engine-state-");
+  const stateDirectory = temporaryDirectory("engine-state-");
   const clock = { now };
   const stamped = (): CodeHost => ({ ...ghFor({ head, statuses }).codeHost,
     writeReviewClaim: async ({ description }) => { statuses.push({ id: statuses.length + 1, context: "agent-org/review", created_at: at(clock.now), description }); return null; } });
@@ -60,11 +60,11 @@ async function port({ limits, settings = { fallbackEngine: "claude" }, head = "h
     checkout: async () => ({ path: "/work/pr-7", head }),
     codexTrust: { rootOf: async (tree) => tree, ensure: (root) => { trusted.push(root); return { kind: "present", file: "c", root, level: "trusted" }; }, log: () => {} },
     spawn: async (order) => { orders.push(order as Order); return { label: order.session, workspace: "w7", profile: { kind: order.engine ?? "codex", model: order.model ?? "gpt-5.6-luna", effort: "e" } }; },
-    engines: { readLimits: async () => limits, file: { stateDir, log: () => {} } },
+    engines: { readLimits: async () => limits, file: { stateDir: stateDirectory, log: () => {} } },
     ...seams,
   }, settings);
   const prompted = (): string => herd.calls.filter((commandArguments) => commandArguments.includes("prompt")).map((commandArguments) => commandArguments.at(-1)!).at(-1) ?? "";
-  return { port: made, orders, trusted, herd, listed, stateDir, clock, prompted };
+  return { port: made, orders, trusted, herd, listed, stateDir: stateDirectory, clock, prompted };
 }
 
 for (const name of ["under-the-limit", "old"] as const) {

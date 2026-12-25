@@ -13,7 +13,7 @@ import { createIssue } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import type { CliFailure } from "./filing.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { CLI, CLI_ENV, COMPLETE_BODY, DOCS_LANE, FILED_URL, PIPELINE_LANE, RELEASE, SKIP_NO_PACKAGES, afterRun, capturingWrites, filed, filingReportingStderr, happyDeps } from "./row-file-fixture.ts";
+import { CLI, CLI_ENV, COMPLETE_BODY, DOCS_LANE, FILED_URL, PIPELINE_LANE, RELEASE, SKIP_NO_PACKAGES, afterRun, capturingWrites, filed, filingReportingStderr, happyDependencies } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -24,7 +24,7 @@ test("ACCEPTANCE: a complete body with --session= files -- spawnGh receives the 
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
   let called: string[] | null = null;
   const code = createIssue(argv, {
-    ...happyDeps("worker-contracts", "backlog"),
+    ...happyDependencies("worker-contracts", "backlog"),
     spawnGh: (a) => { called = a; return FILED_URL; },
   });
   assert.equal(code, 0);
@@ -37,7 +37,7 @@ test("#844 ACCEPTANCE, MUTATION TARGET: the board label is added via a SEPARATE 
   + "proved necessary: a `ready` label present before the item has a Status makes the row itself the "
   + "shape #747's board-safety floor refuses, on its own snapshot, every time", { skip: SKIP_NO_PACKAGES }, () => {
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE, "--ready"];
-  const dependencies = happyDeps("worker-contracts", "ready");
+  const dependencies = happyDependencies("worker-contracts", "ready");
   const order = filed.log.order;
   const code = createIssue(argv, {
     ...dependencies,
@@ -53,7 +53,7 @@ test("ACCEPTANCE: the issue is added to Project 2 and its Status is moved to mat
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
   const moveCalls: [number, string][] = [];
   const code = createIssue(argv, {
-    ...happyDeps("worker-contracts", "backlog"),
+    ...happyDependencies("worker-contracts", "backlog"),
     moveStatus: (n: number, s: string) => { moveCalls.push([n, s]); return { moved: true }; },
   });
   assert.equal(code, 0);
@@ -64,7 +64,7 @@ test("ACCEPTANCE: the issue is added to Project 2 and its Status is moved to mat
 test("ACCEPTANCE, MUTATION TARGET: the issue number and https URL are read back and printed only after "
   + "every check confirms -- prints exactly the issue's own URL", { skip: SKIP_NO_PACKAGES }, () => {
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
-  const { result: code, text: printed } = capturingWrites("stdout", () => createIssue(argv, happyDeps("worker-contracts", "backlog")));
+  const { result: code, text: printed } = capturingWrites("stdout", () => createIssue(argv, happyDependencies("worker-contracts", "backlog")));
   assert.equal(code, 0);
   assert.equal(printed, `${FILED_URL}\n`);
 });
@@ -77,7 +77,7 @@ test("#883 ACCEPTANCE: a MULTI-LANE Region derives and applies BOTH lane labels 
   const narrowLane = { ...DOCS_LANE, lane: "narrow", owner: "worker-b", paths: ["packages/lab/src/packaging/"] };
   const ensured: string[][] = [];
   const code = createIssue(argv, {
-    ...happyDeps("worker-contracts", "backlog", {
+    ...happyDependencies("worker-contracts", "backlog", {
       fetchLabels: () => ({ number: 900, title: "a real row",
         labels: ["backlog", "lane:worker-a", "lane:worker-b"] }),
       loadLanesConfig: () => ({ lanes: [wideLane, narrowLane] }),
@@ -150,7 +150,7 @@ test("#844 ACCEPTANCE, MUTATION TARGET: a Status move that does not succeed is r
   + "(exit 2), never reported as filed cleanly", { skip: SKIP_NO_PACKAGES }, () => {
   const argv = ["--title", "x", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
   const code = createIssue(argv, {
-    ...happyDeps("worker-contracts", "backlog"),
+    ...happyDependencies("worker-contracts", "backlog"),
     moveStatus: () => ({ moved: false, reason: "gh: rate limited", notOnBoard: false }),
   });
   assert.equal(code, 2);
