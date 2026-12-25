@@ -1,6 +1,7 @@
 // @ts-check
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { readBodyRed } from "../body-checks/read.ts";
+import { levelLine } from "../../lib/level-line.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
@@ -17,7 +18,7 @@ import type { CheckStep, ReadCheck } from "../pr-state-machine/pr-state-machine.
 import { QUOTED_LINES, readCheck } from "./check-log-reading.ts";
 import { checksToAnswer, updateHeld, updateOnFix } from "./held-pull-update.ts";
 import { notOursAnswer } from "./held-check-owners.ts";
-import type { AnswerChecksGiven, CheckAnswer, FinishInput, FlakeWrite, LogsRead, OpenPull, PassAnswers, PerformInput, PullAnswer, PullAnswerInput, RedsWatch } from "./pool-checks.types.ts";
+import type { AnswerChecksGiven, CheckAnswer, FinishInput, FlakeWrite, LoggedStep, LogsRead, OpenPull, PassAnswers, PerformInput, PullAnswer, PullAnswerInput, RedsWatch } from "./pool-checks.types.ts";
 import type { Flake } from "../pull-reading/flakes.types.ts";
 import { isCallingUnrelated, hasSaidUnrelated } from "../pr-state-machine/failure-words.ts";
 export { QUOTED_LINES, readCheck, infrastructureCause, registryCause } from "./check-log-reading.ts";
@@ -202,7 +203,7 @@ async function readChecksNotOutside(context: PoolContext, answered: readonly Fai
  */
 function finish({ entry, url, outside, step, previous }: FinishInput): PullAnswer {
   if (step.do === "rerun" || step.do === "name") {
-    log(`${entry.ticket.key}: ${step.record.note}`);
+    logAnswer(entry, step);
     return { lines: [], answer: step.record };
   }
   if (step.do !== "round") return UNANSWERED;
@@ -327,6 +328,12 @@ async function reviewTrustOrNull() {
   }
 }
 
+/** Logs the note of `step`, the board's answer for the run `entry`: a rerun is the board's own work and no error, a name for a person keeps its words' level. */
+function logAnswer(entry: Entry, step: LoggedStep): void {
+  const said = `${entry.ticket.key}: ${step.record.note}`;
+  log(step.do === "rerun" ? levelLine(said, "info") : said);
+}
+
 /**
  * Writes the flakes of a rerun that came out green (A11-300). False when the flake log cannot be written: the record is not marked passed, and the next watch writes it again (an unreadable log is mended by hand, never written over).
  * @param given the pool, the run, the pull request and the record-pass step whose flakes are written
@@ -337,7 +344,7 @@ async function reviewTrustOrNull() {
  */
 function wroteFlakes(given: FlakeWrite): boolean {
   const isRecorded = recordFlakes(given);
-  if (isRecorded) log(`${given.entry.ticket.key}: ${given.step.record.note}`);
+  if (isRecorded) log(levelLine(`${given.entry.ticket.key}: ${given.step.record.note}`, "info"));
   return isRecorded;
 }
 

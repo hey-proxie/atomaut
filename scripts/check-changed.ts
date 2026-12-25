@@ -2,9 +2,10 @@
 // command: `npm run check:changed` -- one check of the change a worker is making: lint on the changed files, typecheck of the whole program, and the tests that cover it (A11-307)
 import { spawnSync } from "node:child_process";
 import type { SpawnSyncReturns } from "node:child_process";
-import { writeSync } from "node:fs";
+import { statSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { scanFiles } from "../.github/scripts/leak-scan.ts";
 import { changesetPackageProblems } from "../src/lib/changeset-packages.ts";
 import { settleStamp, treeOfWorkingCopy } from "../src/lib/check-stamp.ts";
 import { insideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots/suite-slots.ts";
@@ -203,7 +204,7 @@ function treeToStamp(root: string, acts: RunActs): string | null {
 }
 
 /**
- * Run lint, typecheck, the changeset check and the tests, the child processes beside the others, every one whatever another does, so a single run reports every failure.
+ * Run lint, typecheck, the changeset check, the leak scan and the tests, the child processes beside the others, every one whatever another does, so a single run reports every failure.
  * The typecheck covers the whole program, because a type error is in the file that uses the changed one.
  * @param root the checkout to check
  * @param plan what to run
@@ -214,6 +215,7 @@ export function executePlan(root: string, plan: CheckPlan): Promise<StagedRun> {
     lintStage(root, plan.lint),
     { kind: "child", name: "typecheck", command: "npm", args: ["run", "--silent", "typecheck"], cwd: root },
     { kind: "inline", name: "changesets", run: (out) => checkChangesets(root, out) },
+    { kind: "inline", name: "leaks", run: (out) => checkLeaks(root, plan.changed, out) },
     { kind: "inline", name: "tests", run: (out) => runTests(root, plan, out) },
   ];
   return runStages(stages);
@@ -224,6 +226,20 @@ export function checkChangesets(root: string, out: number): number {
   const problems = changesetPackageProblems(root);
   for (const problem of problems) writeSync(out, `${problem}\n`);
   return problems.length === 0 ? 0 : 1;
+}
+
+/**
+ * The `leaks` stage: CI's leak scan over the changed files, before they are pushed to a public repository. The whole tree is CI's, because a checkout also holds ignored files that are never pushed.
+ * @param root the checkout to read
+ * @param changed the files the change touches, relative to `root`; one it removed is passed over
+ * @param out the file each refusal line goes to
+ * @returns 0 when no changed file holds a leak, else 1
+ */
+export function checkLeaks(root: string, changed: readonly string[], out: number): number {
+  const present = changed.filter((file) => statSync(join(root, file), { throwIfNoEntry: false })?.isFile() === true);
+  const { leaks } = scanFiles(root, present);
+  for (const leak of leaks) writeSync(out, `${leak}\n`);
+  return leaks.length === 0 ? 0 : 1;
 }
 
 /**
@@ -292,6 +308,7 @@ export function describePlan(plan: CheckPlan, root: string): string[] {
     ...lintLinesOf(plan, root),
     "typecheck: the whole program (tsc --noEmit, incremental in node_modules/.cache/tsc)",
     "changesets: every file in .changeset/ names this package",
+    "leaks: no changed file holds a private address or a named SSH key file",
     describeSelection(plan.tests, plan.suite),
     ...(plan.reuse === undefined ? [] : [describeReuse(plan.reuse)]),
     ...testLinesOf(plan),

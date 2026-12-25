@@ -1,4 +1,4 @@
-import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import type { Rail } from "./index.types.ts";
 
 /** The props of the Run status rail: the status shown, and what choosing one does. */

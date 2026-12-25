@@ -8,8 +8,9 @@ import { dirname, join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import type { HealthFigures } from "./instance-health/health-figures.types.ts";
 import { noStartForMs } from "./instance-health/no-start.ts";
+import { shapeOf } from "../monitoring/own-journal/rules.ts";
 import { ACTIVE_GRACE_MS, decide, main, NO_ANSWER_MS, NO_FILL_MS, NO_START_MS, probeHealth, runWatchdog, STARTING_GRACE_MS } from "./watchdog.ts";
-import type { ActRun, FigureOverrides, HealthAnswer, Observation, Probe, WatchdogDependencies, WatchdogOverOptions } from "./watchdog.types.ts";
+import type { ActRun, FigureOverrides, HealthAnswer, Observation, Probe, WatchdogDependencies, WatchdogOverOptions, NotedVerdict } from "./watchdog.types.ts";
 import { TicketSettingsRefusal } from "./settings/settings-refusal.ts";
 import { readRecord, watchdogPath } from "./instance-health/watchdog-record.ts";
 
@@ -115,6 +116,11 @@ test("an instance that became active less than 2 minutes ago is still starting, 
   const refused: Probe = { kind: "unanswered", why: "ECONNREFUSED" };
   assert.equal(decide(seen(refused, { activeForMs: ACTIVE_GRACE_MS - 1_000, unansweredSince: NOON - 5 * MINUTE })).act, "none");
   assert.equal(decide(seen(refused, { activeForMs: ACTIVE_GRACE_MS + 1_000, unansweredSince: NOON - 5 * MINUTE })).act, "restart");
+});
+
+test("the note on an instance that is still starting is no error in the log, whatever its probe says", () => {
+  const { note } = decide(seen({ kind: "unanswered", why: "connection refused" }, { activeForMs: ACTIVE_GRACE_MS - 1_000 })) as NotedVerdict;
+  assert.equal(shapeOf({ _SYSTEMD_USER_UNIT: "atomaut-watchdog.service" }, `watchdog: no restart: ${note}`).level, "info", note);
 });
 
 test("an instance that is not running is not restarted: a person stopped it", () => {

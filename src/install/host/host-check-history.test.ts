@@ -1,9 +1,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a temporary directory holds the history, and the one program run is a script this file writes there
+// no-token: none -- a temporary directory holds the history, and no program is started
 /** HEY-37: what is kept of `host:check` after an update: the reading of its answer, the history file, and the step the update runs. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { appendHistory, hostCheckHistoryPath, parseHistory, readingOf, recordHostCheck, TRIM_ABOVE_LINES, TRIM_TO_LINES } from "./host-check-history.ts";
@@ -68,27 +68,17 @@ test("a file past the limit is cut to its newest lines, and one at the limit is 
   assert.deepEqual([kept(path).length, kept(path)[0]?.at, kept(path).at(-1)?.at], [TRIM_TO_LINES, TRIM_ABOVE_LINES + 1 - TRIM_TO_LINES, TRIM_ABOVE_LINES]);
 });
 
-/** A tool, in a directory named from `prefix`, whose `current` release has a `host:check` that reports the arguments and host file it was given, as findings. */
-function toolThatReports(prefix: string): string {
-  const tool = join(tmpDir(prefix), "tool");
-  mkdirSync(join(tool, "current", "src"), { recursive: true });
-  writeFileSync(join(tool, "current", "src", "bin.ts"), "process.stdout.write(JSON.stringify({ asked: true, findings: [{ unit: process.argv.slice(2).join(' '), problem: String(process.env.ATOMAUT_HOST) }], notes: [] }));\n");
-  return tool;
-}
-
-test("the step runs `host:check --json` of the release `current` names as a program, with the host file, and keeps what it said", () => {
-  const tool = toolThatReports("history-step-");
-  const path = historyIn("history-step-file-");
-  const said = recordHostCheck({ tool, path, move: { from: "v0.1.0", to: "v0.2.0" } }, { now: () => 7, env: { ATOMAUT_HOST: "/h/host.json" } });
-  assert.deepEqual(kept(path), [{ at: 7, from: "v0.1.0", to: "v0.2.0", reading: { ok: true, findings: [{ unit: "host:check --json", problem: "/h/host.json" }] } }]);
-  assert.deepEqual(said, { said: [`host check history: kept 1 finding for v0.2.0 in ${path}`], failed: [] });
-});
-
 test("a release with no host:check to run is kept as a failed reading", () => {
   const path = historyIn("history-nothing-");
-  const said = recordHostCheck({ tool: join(tmpDir("history-no-tool-"), "tool"), path, move: { from: null, to: "v0.2.0" } });
+  const tool = join(tmpDir("history-no-tool-"), "tool");
+  const ran: unknown[] = [];
+  const said = recordHostCheck({ tool, path, move: { from: null, to: "v0.2.0" } }, { run: (_node, args) => {
+    ran.push(args);
+    return { status: 1, stdout: "", stderr: "Error: Cannot find module (from the stand-in)\n" };
+  } });
+  assert.deepEqual(ran, [[join(tool, "current", "src", "bin.ts"), "host:check", "--json"]]);
   assert.equal(kept(path)[0]?.reading.ok, false);
-  assert.match(said.said.join("\n"), /kept a failed reading \(host:check exited 1 without a report: /);
+  assert.match(said.said.join("\n"), /kept a failed reading \(host:check exited 1 without a report: Error: Cannot find module \(from the stand-in\)/);
 });
 
 test("a history that cannot be written is one failed line, and nothing is thrown", () => {

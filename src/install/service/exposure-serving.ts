@@ -5,7 +5,6 @@ import { loadActive, realPluginDeps as realPluginDependencies } from "../../plug
 import type { PluginDeps as PluginDependencies } from "../../plugins/manifest.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
-import { resolveProviders } from "../../ticket-mode/providers/providers.ts";
 import { uiPortOf } from "../../ticket-mode/settings/settings.ts";
 import { hostFilePath } from "../paths.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
@@ -16,6 +15,7 @@ import type { ServiceName } from "./service-types.ts";
 import type { ServiceDeps as ServiceDependencies } from "./index.types.ts";
 import type { ServeCheck, Served } from "./exposure-serving.types.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
+import { resolveKnownProviders } from "../../ticket-mode/providers/providers.ts";
 
 /** A served service that started on loopback, and whose entry on the network was then refused: it runs, and the exposure does not reach it. */
 export class TailnetRefusal extends ServiceRefusal {}
@@ -119,7 +119,7 @@ function loadExposurePlugin(host: Record<string, unknown>, dependencies: Service
   const stateDirectory = typeof host.stateDir === "string" ? host.stateDir : join(dependencies.home, ".local", "state", "atomaut");
   const exec: PluginDependencies["exec"] = (file, arguments_) => dependencies.run(file, [...arguments_]);
   const environment = { ...dependencies.env, USER: dependencies.user };
-  return loadActive(resolveProviders(host), defaultCatalog(), { deps: { ...realPluginDependencies({ reviewing: gateHelpers(), env: environment, stateDir: stateDirectory, pick: "assigned" }), exec }, blocks: ["exposure"] });
+  return loadActive(resolveKnownProviders(host), defaultCatalog(), { deps: { ...realPluginDependencies({ reviewing: gateHelpers(), env: environment, stateDir: stateDirectory, pick: "assigned" }), exec }, blocks: ["exposure"] });
 }
 
 /**

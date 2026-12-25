@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { hostInstallHostFile } from "./host-file/host-install-units.ts";
 import type { DeclaredGhSettings, Env, ReadOrNull } from "./paths.types.ts";
+import { resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
 
 /**
  * The checkout this module runs from: `update` moves it, and the services run its `src/bin.ts`.
@@ -124,12 +124,12 @@ export function hostGhConfigDir(hostText: string | null): string | null {
 }
 
 /**
- * `resolveProviders` reads `gh` from the code host's block, or from where it lived before, which is the same account.
+ * `resolveKnownProviders` reads `gh` from the code host's block, or from where it lived before, which is the same account.
  * @param hostText the host file's text
  */
 function declaredGhConfigDirectory(hostText: string): string | null {
   try {
-    const workers = (resolveProviders(JSON.parse(hostText)).blocks.codeHost.settings.gh?.value as DeclaredGhSettings | undefined)?.workers;
+    const workers = (resolveKnownProviders(JSON.parse(hostText)).blocks.codeHost.settings.gh?.value as DeclaredGhSettings | undefined)?.workers;
     return typeof workers === "string" && isAbsolute(workers) ? join(workers, "gh") : null;
   } catch {
     return null;

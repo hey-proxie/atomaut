@@ -13,6 +13,9 @@ export type PluginCopy = Readonly<{ plugin: string; path: string; commit: string
 /** Set on a run the board stopped and re-queued for a breaking update: when, and the release it waits for. Dropped when its round starts. */
 export type StoppedForUpdate = Readonly<{ at: number; target: string }>;
 
+/** A run that holds a version folder, by the name a person knows it by. */
+export type HeldRun = Readonly<{ run: string; toolVersion: string | null; toolRoot: string }>;
+
 /** A run `doctor` lists with the copy of atomaut it was started on. */
 export type RunVersion = Readonly<{ key: string; toolVersion: string | null; toolRoot: string | null; pluginCopy: readonly PluginCopy[] }>;
 

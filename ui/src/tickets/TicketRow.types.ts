@@ -1,8 +1,8 @@
-import type { TicketNode } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { TicketNode } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import type { QueueView, TicketView } from "../api/types.ts";
 import type { ReadinessScores } from "./use-readiness.types.ts";
 import type { ScoredReadiness } from "./readiness-model.types.ts";
-import type { ReadinessView } from "../../../src/ticket-mode/readiness/readiness.ts";
+import type { ReadinessView } from "../../../src/ticket-mode/readiness/readiness.types.ts";
 
 /** What a row needs of the page: the queue, the selection, which parents are open, whether rows name their owner, and what the row's buttons do. */
 export type RowContext = Readonly<{

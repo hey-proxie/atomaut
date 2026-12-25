@@ -1,4 +1,4 @@
-import type { SettingsPage as Section } from "../../../src/ticket-mode/settings-view/settings-view.ts";
+import type { SettingsPage as Section } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
 import type { SettingsView, ViewConnection } from "../api/types.ts";
 import type { usePoll } from "../api/use-poll.ts";
 import type { editableRows } from "./settings-model.ts";

@@ -20,6 +20,12 @@ import type { OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/o
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { View } from "../settings-view/settings-view.types.ts";
 import type { Board, BoardDeps } from "./board-types.types.ts";
+import { heldRuns } from "../queue/queue-pins.ts";
+import { hostTreeOf } from "../settings/unknown-settings.ts";
+import { runKnowledge } from "../settings-view/run-knowledge.ts";
+import { TOOL_ROOT } from "../../install/paths.ts";
+import { versionSettingsOf } from "../../install/tool-copy/version-settings.ts";
+import { reviewLimitsReaderOf } from "../review-limits/board-reader.ts";
 
 /**
  * What the MCP routes act on (A11-476, A11-477): the tracker, the clock, the code host, and the repositories a bare `repo#n` is resolved against, the dependency sweep's when a test names them, else the reviewer gate's;
@@ -49,9 +55,10 @@ function releaseUnlinked(board: Board, blocker: string, waiter: string): void {
   wake();
 }
 
-/** The host's health as this board reads it, with its `pressure` when the board has a jobserver (HEY-143). */
-function hostReaderOf({ pressure }: BoardDeps): Pick<McpRouteDependencies, "host"> {
-  return pressure === undefined ? {} : { host: () => readHost(defaultHostDependencies(pressure)) };
+/** The host's health as this board reads it, with its `pressure` when the board has a jobserver (HEY-143), and its reviewer's Codex limits when the reviewer its `settings` name is the atomic one (HEY-397). */
+function hostReaderOf({ pressure, settings }: BoardDeps): Pick<McpRouteDependencies, "host"> {
+  const limits = reviewLimitsReaderOf(settings.providers.blocks.reviewer);
+  return pressure === undefined && limits === undefined ? {} : { host: () => readHost(defaultHostDependencies(pressure, limits)) };
 }
 
 /**
@@ -99,6 +106,6 @@ async function gateRepositories(clones: TicketSettings["clones"]): Promise<reado
  */
 function settingKeysOf(board: Board): NonNullable<McpRouteDependencies["settings"]> {
   const { paths } = board;
-  return { hostPath: paths.hostPath ?? hostFilePath(), ...(paths.queuePath === undefined ? {} : { queuePath: paths.queuePath }), exists: existsSync,
+  return { hostPath: paths.hostPath ?? hostFilePath(), ...(paths.queuePath === undefined ? {} : { queuePath: paths.queuePath }), exists: existsSync, runKnowledge: (key, value) => runKnowledge({ runs: heldRuns(board.store.get()), ownRoot: TOOL_ROOT, known: hostTreeOf(), settingsOf: versionSettingsOf }, key, value),
     view: async () => ((await readRoute(board, { method: "GET", path: "/api/settings", query: new URLSearchParams() })) as [number, View])[1] };
 }

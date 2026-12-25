@@ -49,7 +49,7 @@ const BYTES_PER_KB = 1024;
 export const REKEY_EVERY_MS = MS_PER_HOUR;
 
 /** A stop of the run (the budget, the floor, a GitHub error that outlasted its tries) is a report: its message, exit 1, no stack. */
-async function mainOrReportStop() {
+export async function mainOrReportStop() {
   try {
     await main();
     keepPeak(process.argv.slice(2));

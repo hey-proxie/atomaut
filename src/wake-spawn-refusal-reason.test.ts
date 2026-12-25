@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `herdr` and `git` call here is an injected seam; the one real process is `node`, run to produce a genuine `execFileSync` failure
+// no-token: gh -- every `herdr` and `git` call here is an injected seam, and no program is started
 /**
  * `packages/agent-org/src/wake.ts`, #3032: A `herdr agent start` THAT HERDR REFUSES IS REFUSED WITH HERDR'S REASON.
  *
@@ -8,43 +8,19 @@
  * the first line of an `execFileSync` error is Node's own `Command failed: <argv>` echo: herdr's stderr, the part
  * that says WHY, is on `err.stderr` and never reached the journal.
  *
- * THE FAILURE IS A REAL `execFileSync` ONE, not a hand-built `Error`: a plain `new Error("herdr: refused")` has no
+ * THE FAILURE HAS THE SHAPE OF A REAL `execFileSync` ONE, not of a hand-built `Error`: a plain `new Error("herdr: refused")` has no
  * `stderr` and no argv echo, which is exactly the shape that hid this -- the old tests passed on it. The positive
- * control below pins that the fixture HAS the argv echo first, so the assertions that the refusal does not carry it
- * could not pass on a fixture that never had one.
+ * control in `wake-spawn-refusal-reason.e2e.test.ts` makes a real one and pins that it HAS the argv echo first and that the shape used here is its shape,
+ * so the assertions that the refusal does not carry it could not pass on a fixture that never had one.
  */
 import { test } from "node:test";
-import type { CommandFailure } from "./wake-spawn-refusal-reason.types.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { deliver } from "./wake/fyi-queue.ts";
 import { INSIDE } from "./review/review-trust.ts";
+import { failedCommand, REASON } from "./wake-spawn-refusal-reason.test.support.ts";
 
-const REASON = "unknown model \"gpt-5.6-luna\" for kind codex";
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 const ROSTER: string[] = [];
-
-/**
- * The error `execFileSync` throws when a child exits non-zero having written `stderr`, as `defaultRun` would.
- * The reason travels in the environment, so it is not in the argv Node echoes, as herdr's is not.
- * @param stderr what the child writes to its stderr before it exits
- */
-function failedCommand(stderr: string) {
-  const argv = ["--session", "org", "agent", "start"];
-  const failure = execExpectingFailure(stderr, argv);
-  if (failure === undefined) throw new Error("the child was meant to fail");
-  return failure;
-}
-
-function execExpectingFailure(stderr: string, argv: string[]) {
-  try {
-    execFileSync(process.execPath, ["-e", "process.stderr.write(process.env.REASON); process.exit(3)", "--", ...argv],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, REASON: stderr } });
-    return undefined;
-  } catch (error) {
-    return error as CommandFailure;
-  }
-}
 
 /** A herdr that opens a workspace and then refuses `agent start` with `failure`, recording every call. */
 function herdrRefusingStart(failure: unknown) {
@@ -81,14 +57,6 @@ const checkoutSeams = {
   root: "/reviews-root",
   repoRoot: "/primary",
 };
-
-test("#3032 POSITIVE CONTROL: the fixture's error opens with the argv echo and keeps the reason on `stderr`", () => {
-  const error = failedCommand(REASON);
-  assert.match(error.message.split("\n", 1)[0], /^Command failed: /, "the line the old refusal quoted");
-  assert.ok(error.message.split("\n", 1)[0].includes("agent start"), "and it is the argv, not the reason");
-  assert.ok(!error.message.split("\n", 1)[0].includes(REASON));
-  assert.equal(error.stderr, REASON, "herdr's own words are on `stderr`");
-});
 
 test("#3032 REVIEWER: a refused `agent start` is refused WITH herdr's reason, and without the argv", () => {
   const herdr = herdrRefusingStart(failedCommand(`${REASON}\nusage: herdr agent start ...`));

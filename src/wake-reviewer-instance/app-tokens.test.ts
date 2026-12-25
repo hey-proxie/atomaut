@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the minter is a stand-in script that reads no key; nothing reaches gh
+// no-token: none -- the minter is a stand-in that answers in this process and reads no key; nothing reaches gh
 /**
  * #1348: the reviewer's GitHub App token, minted into its checkout before the pane opens and refreshed on every tick.
  */
@@ -16,28 +16,29 @@ import { OUTSIDE } from "../review/review-trust.ts";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { agents, ROSTER, reviewOrder, world, REVIEW_ROOT } from "./reviewer-instance-fixture.ts";
 import type { StubMinterOptions } from "./app-tokens.types.ts";
+import type { MintSpawn } from "../reviewer/reviewer-gate-sync.ts";
+import { APP, APP_KEY, NOW_MS } from "./app-tokens.test.support.ts";
 
-const APP_KEY = "/home/h/.config/agent-org/apps/a11ign-reviewer.pem";
-const APP = { appId: "5289999", keyPath: APP_KEY, installationId: "170704524", slug: "a11ign-reviewer" };
-const NOW_MS = 1_000_000_000_000;
 const EXPIRES_IN = (seconds: number) => `${NOW_MS / 1000 + seconds} old-token\n`;
 
 /**
- * A minter stand-in: records the key PATH it was handed (never a key), and writes a one-hour token into the directory it is given.
- * @param directory the directory the stand-in script and its log are written into
+ * A minter stand-in that answers in this process: records the key PATH it was handed (never a key), and writes a one-hour token into the directory it is given.
+ * Its `script` is never written, so a mint that ignored `spawn` would start `node` on a file that is not there and fail.
+ * @param directory the directory the script path is in
  * @param options the stand-in's behaviour
  * @param options.fail make the stand-in refuse to mint
  */
 function stubMinter(directory: string, { fail = false }: StubMinterOptions = {}) {
   const script = join(directory, "mint.mjs");
-  const log = join(directory, "minter.log");
-  writeFileSync(script, `import { appendFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-appendFileSync(${JSON.stringify(log)}, process.env.A11Y_APP_KEY_PATH + "\\n");
-if (${fail}) { console.error("app token: key: stub refusal"); process.exit(1); }
-writeFileSync(join(process.env.A11Y_APP_TOKEN_DIR, "reviewer.token"), \`\${Math.floor(${NOW_MS} / 1000) + 3600} minted-token\\n\`);
-`);
-  return { script, calls: () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean) : []) };
+  const keys: string[] = [];
+  const spawn: MintSpawn = (_node, [asked], { env }) => {
+    assert.equal(asked, script);
+    keys.push(String(env?.A11Y_APP_KEY_PATH));
+    if (fail) return { status: 1, stderr: "app token: key: stub refusal\n" };
+    writeFileSync(join(String(env?.A11Y_APP_TOKEN_DIR), "reviewer.token"), `${NOW_MS / 1000 + 3600} minted-token\n`);
+    return { status: 0, stderr: "" };
+  };
+  return { seam: { now: NOW_MS, script, spawn }, calls: () => keys };
 }
 
 test("#1348 (1): a reviewer's spawn gets its token BEFORE the pane opens, and its environment names the token directory and NOT the key", () => {
@@ -62,16 +63,6 @@ test("#1348 (1b): a refused token refuses the spawn -- no pane, no prompt, the r
   assert.equal(scene.herdr.said("agent prompt reviewer-2398").length, 0, "and no prompt was typed");
 });
 
-test("#1348 (2): `ensureReviewerToken` MINTS into the tree's token directory through the minter, with the KEY PATH given to the minter alone", () => {
-  const directory = tmpDirForFile("reviewer-token-mint-");
-  const tree = join(directory, "tree");
-  const stub = stubMinter(directory);
-  assert.equal(ensureReviewerToken(tree, APP, { now: NOW_MS, script: stub.script }), null);
-  assert.equal(readFileSync(join(tree, "node_modules/.cache/app-tokens/reviewer.token"), "utf8"), `${NOW_MS / 1000 + 3600} minted-token\n`);
-  assert.deepEqual(stub.calls(), [APP_KEY], "the minter was handed the key's path");
-  assert.deepEqual(readdirSync(join(tree, "node_modules/.cache/app-tokens")), ["reviewer.token"], "the scratch directory is gone");
-});
-
 /**
  * A scratch directory holding a checkout whose app-token cache directory exists: the arrange of the token cases.
  * @param prefix the prefix of the scratch directory's name
@@ -88,11 +79,11 @@ test("#1348 (2b): a token with more than the refresh margin left is KEPT -- no m
   const { directory, tree, tokens } = tokenCacheIn("reviewer-token-keep-");
   const stub = stubMinter(directory);
   writeFileSync(join(tokens, "reviewer.token"), EXPIRES_IN(REVIEWER_TOKEN_REFRESH_SECONDS + 60));
-  assert.equal(ensureReviewerToken(tree, APP, { now: NOW_MS, script: stub.script }), null);
+  assert.equal(ensureReviewerToken(tree, APP, stub.seam), null);
   assert.equal(readFileSync(join(tokens, "reviewer.token"), "utf8"), EXPIRES_IN(REVIEWER_TOKEN_REFRESH_SECONDS + 60));
   assert.deepEqual(stub.calls(), [], "no mint for a token that is good");
   writeFileSync(join(tokens, "reviewer.token"), EXPIRES_IN(REVIEWER_TOKEN_REFRESH_SECONDS - 60));
-  assert.equal(ensureReviewerToken(tree, APP, { now: NOW_MS, script: stub.script }), null);
+  assert.equal(ensureReviewerToken(tree, APP, stub.seam), null);
   assert.equal(readFileSync(join(tokens, "reviewer.token"), "utf8"), `${NOW_MS / 1000 + 3600} minted-token\n`, "a stale token is replaced");
   assert.equal(stub.calls().length, 1);
 });
@@ -100,7 +91,7 @@ test("#1348 (2b): a token with more than the refresh margin left is KEPT -- no m
 test("#1348 (2c): a FAILED refresh keeps the token that is there, and says why", () => {
   const { directory, tree, tokens } = tokenCacheIn("reviewer-token-fail-");
   writeFileSync(join(tokens, "reviewer.token"), EXPIRES_IN(10));
-  const why = ensureReviewerToken(tree, APP, { now: NOW_MS, script: stubMinter(directory, { fail: true }).script });
+  const why = ensureReviewerToken(tree, APP, stubMinter(directory, { fail: true }).seam);
   assert.match(why ?? "", /could not be minted: .*stub refusal/);
   assert.equal(readFileSync(join(tokens, "reviewer.token"), "utf8"), EXPIRES_IN(10), "the old token is not overwritten by a failure");
   assert.deepEqual(readdirSync(tokens), ["reviewer.token"], "and the scratch directory is removed");
@@ -111,7 +102,7 @@ test("#1348 (2e): a cache that cannot be written is a NAMED refusal, not a throw
   const tree = join(directory, "tree");
   writeFileSync(tree, "not a checkout\n");
   const stub = stubMinter(directory);
-  const why = ensureReviewerToken(tree, APP, { now: NOW_MS, script: stub.script });
+  const why = ensureReviewerToken(tree, APP, stub.seam);
   assert.match(why ?? "", /could not be refreshed: .*ENOTDIR/);
   assert.deepEqual(stub.calls(), [], "the minter is never asked when the cache cannot be made");
   assert.equal(readFileSync(tree, "utf8"), "not a checkout\n", "and the checkout file is left as it was");
@@ -121,7 +112,7 @@ test("#1348 (2d): a host that does not declare the reviewer as an app mints NOTH
   const directory = tmpDirForFile("reviewer-token-none-");
   const tree = join(directory, "tree");
   const stub = stubMinter(directory);
-  assert.equal(ensureReviewerToken(tree, null, { now: NOW_MS, script: stub.script }), null);
+  assert.equal(ensureReviewerToken(tree, null, stub.seam), null);
   assert.deepEqual(stub.calls(), []);
   assert.equal(existsSync(tree), false);
 });
@@ -136,7 +127,7 @@ test("#1348 (3): the per-tick refresh mints for a live INSIDE reviewer with a ch
   const agents = [{ label: "reviewer-1" }, { label: "reviewer-2" }, { label: "reviewer-3" }, { label: "reviewer-4" }, { label: "worker-1" }];
   const registry = { "reviewer-2": { spawnedAt: 0, trust: OUTSIDE } };
   const stub = stubMinter(directory);
-  const failures = refreshLiveReviewerTokens(agents, registry, { mint: (t) => ensureReviewerToken(t, APP, { now: NOW_MS, script: stub.script }), seams: { tree } });
+  const failures = refreshLiveReviewerTokens(agents, registry, { mint: (t) => ensureReviewerToken(t, APP, stub.seam), seams: { tree } });
   assert.deepEqual(failures, []);
   assert.deepEqual(stub.calls(), [APP_KEY], "one mint, for reviewer-1 alone");
   assert.equal(readFileSync(tokenPath("reviewer-1"), "utf8"), `${NOW_MS / 1000 + 3600} minted-token\n`);
@@ -149,7 +140,7 @@ test("#1348 (3a): a failed refresh is RETURNED, labelled, so `main` can say whic
   const directory = tmpDirForFile("reviewer-token-tick-fail-");
   const tree = (label: string) => join(directory, label);
   mkdirSync(tree("reviewer-1"));
-  const failures = refreshLiveReviewerTokens([{ label: "reviewer-1" }], {}, { mint: (t) => ensureReviewerToken(t, APP, { now: NOW_MS, script: stubMinter(directory, { fail: true }).script }), seams: { tree } });
+  const failures = refreshLiveReviewerTokens([{ label: "reviewer-1" }], {}, { mint: (t) => ensureReviewerToken(t, APP, stubMinter(directory, { fail: true }).seam), seams: { tree } });
   assert.equal(failures.length, 1);
   assert.match(failures[0], /^reviewer-1: the reviewer's app token could not be minted: .*stub refusal/);
 });

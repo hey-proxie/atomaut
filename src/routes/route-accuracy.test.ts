@@ -4,22 +4,11 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads lines this file builds and, for the CLI, one temporary file; nothing here reaches `gh`, `herdr` or `git`
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import {
-  criteriaOf, formatRouteAccuracy, isMechanicalDiff, MECHANICAL_MAX_FILES, MECHANICAL_MAX_LINES, mergesOf, MIN_SAMPLE, rowOfMergeSubject, routeAccuracy, routingDecisionsIn, truthScore,
-} from "./route-accuracy.ts";
+import { criteriaOf, formatRouteAccuracy, isMechanicalDiff, MECHANICAL_MAX_FILES, MECHANICAL_MAX_LINES, mergesOf, MIN_SAMPLE, rowOfMergeSubject, routeAccuracy, routingDecisionsIn, truthScore } from "./route-accuracy.ts";
 import type { AccuracyReading, Criteria, CriteriaExample, Level3Options, Level3Rows, MergedDiff, RoutingDecision } from "./route-accuracy.types.ts";
-// eslint-disable-next-line unicorn/name-replacements -- tmpDirForFile is exported by lib/tmp-fixture.ts and used by many tests, so its name is changed in one repository-wide step, not in this folder
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
-
-/**
- * The CLI, run as a process by absolute path, because the suite runs from the project's root and not from this package.
- */
-const CLI = fileURLToPath(new URL("./route-accuracy.ts", import.meta.url));
+// eslint-disable-next-line unicorn/name-replacements -- tmpDirForFile is exported by lib/tmp-fixture.ts and used by many tests, so its name is changed in one repository-wide step, not in this folder
 
 /**
  * The criteria's examples as sizes, level 1 first. `SCORE_LEVEL_DATA` carries them as text such as "2 files, +3 -3", which is 2 files and 6 lines.
@@ -270,18 +259,6 @@ test("mergesOf reads `git diff --numstat <merge>^1 <merge>` less .acceptance/ an
   assert.equal(wanted.has(4999), false);
   assert.deepEqual(calls.filter((call) => call[1] === "diff").map((call) => call[3]), ["aaa^1", "bbb^1"]);
   assert.equal(mergesOf(new Set([4785]), ["/r/one", "/r/two"], { run }).get(4785)?.files, 6);
-});
-
-test("the CLI with no provider decisions says so, and a log it cannot read is not that", () => {
-  const directory = tmpDirForFile("route-accuracy-");
-  const empty = join(directory, "empty-decisions");
-  writeFileSync(empty, "");
-  const ran = spawnSync(process.execPath, [CLI, `--log=${empty}`], { encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: "" } });
-  assert.equal(ran.status, 0, ran.stderr);
-  assert.equal(ran.stdout.trim(), "no provider decisions in the log");
-  const unreadable = spawnSync(process.execPath, [CLI, `--log=${directory}`], { encoding: "utf8" });
-  assert.equal(unreadable.status, 2);
-  assert.match(unreadable.stderr, /CANNOT READ: the decision log could not be read/);
 });
 
 test("the real criteria give five levels of two examples each, and the held-out rows the row names", { skip: process.env.ATOMAUT_HOST ? false : "ATOMAUT_HOST is unset: engineer-route.ts cannot be imported" }, async () => {

@@ -7,8 +7,8 @@ import type { TraceEvent } from "./store.ts";
 import type { Args, Bar, BarVerdict, ClassCounts, CostText, FlagsAndCauses, Figures, KeyOf, LabelRow, LabelSheet, ProvenanceOptions, RandomStep, SampleInput, ScoredInput, TriageSample, WakeCost, WakeWindow, WindowTimes } from "./triage-sample.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { allocate } from "./triage-allocation.ts";
-
 export { allocate } from "./triage-allocation.ts";
+
 
 /** The seats whose wakes would be routed through a small model. */
 export const MANAGERS = ["ceo", "product-manager", "orchestrator"];
@@ -51,9 +51,9 @@ const USAGE = `usage: node src/trace/triage-sample.ts --seed <text> [--size 100]
        node src/trace/triage-sample.ts --prompt   (what a model is shown)
 `;
 
-async function main() {
+export async function main(argv: string[] = process.argv.slice(2)) {
   try {
-    const commandArguments = parseArguments(process.argv.slice(2));
+    const commandArguments = parseArguments(argv);
     if (commandArguments.prompt) process.stdout.write(renderPrompt(loadLabels()));
     else process.stdout.write(commandArguments.score === null ? sampled(commandArguments) : scored({ predictionsPath: commandArguments.score, labelsPath: commandArguments.labels, json: commandArguments.json }));
   } catch (error) {

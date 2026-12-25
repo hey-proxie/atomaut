@@ -7,6 +7,7 @@ import type { Runnable } from "../../../src/install/doctor/doctor-repair.types.t
 import { stackChecks } from "./checks.ts";
 import type { AskedCommand, AskedWithEnvironment, Stacks } from "./checks.types.ts";
 import type { ExecResult, ExecOptions } from "../../../src/plugins/manifest.types.ts";
+import type { PluginDeps } from "../../../src/plugins/manifest.ts";
 import assert from "node:assert/strict";
 
 const LISTING = "gh stack  github/gh-stack  v0.2.1\n";
@@ -130,4 +131,21 @@ test("A11-145: a host that sets stack to false is asked nothing: no row, and gh 
   assert.deepEqual(asked, []);
   const found = await stackChecks({ stack: true }, deps);
   assert.equal(found.length > 0, true, "CONTROL: true, and an absent setting, require it");
+});
+
+/** `deps` over one clone of each of `names`, whose origin is the `a11ign` repository of its folder's name. */
+function cloning(deps: PluginDeps, names: readonly string[]) {
+  const execAsync: typeof deps.execAsync = (file, arguments_, options) => {
+    if (file !== "git") return deps.execAsync(file, arguments_, options);
+    const folder = String(options?.cwd ?? arguments_[1]).split("/").at(-1);
+    return Promise.resolve({ status: 0, stdout: `git@github.com:a11ign/${folder}.git\n`, stderr: "" });
+  };
+  return { ...deps, execAsync, clones: Object.fromEntries(names.map((name) => [name, `/src/${name}`])) };
+}
+
+test("HEY-75: a repository unread for another reason keeps the stacked row a failure beside one a rate limit left unread, which it does not name", async () => {
+  const stacks: Stacks = (repository) => ({ status: 1, stdout: "", stderr: repository === "a11ign/limited" ? "rate limited, retry after 2027-01-15T08:00:00Z" : "gh: Bad credentials" });
+  const rows = await stackChecks({ gh: WORKERS }, cloning(machine({ stacks }).deps, ["limited", "refused"]));
+  assert.equal(rows[1].ok, false);
+  assert.equal(rows[1].detail, "GitHub's answer could not be read for a11ign/refused: gh: Bad credentials");
 });

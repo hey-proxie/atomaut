@@ -8,6 +8,9 @@
  * THE `loop-hour` CHECK READS TWO MORE FIELDS (HEY-42): the board thread's rolling hour figure as of the minute, and the reads forwarded to that thread. A forwarded read waits on the board thread, which the
  * doctor's 200 ms bound does not cover, so those are kept apart from `reads`.
  *
+ * A READ'S TIME IS SPLIT (HEY-402). `reads` is how long a person waited. `own` is what of it the board itself spent, which the doctor judges, and `trackerWaits` is the rest, a wait on Linear
+ * (`outside-calls/tracker-wait.ts`). The two are separate lists by path: nothing pairs them with `reads` by position.
+ *
  * ONLY THE REQUEST THREAD WRITES IT, so every call here is `node:fs/promises`: that thread holds no request on a synchronous one (`request-thread-guard.test.ts`).
  */
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -15,9 +18,9 @@ import { dirname, join } from "node:path";
 
 import type { Callback } from "./index.types.ts";
 
-export type { LoopMinute } from "./loop-minute.types.ts";
+export type { LoopMinute, ReadDurations } from "./loop-minute.types.ts";
 import type { LoopMinute, ReadDurations } from "./loop-minute.types.ts";
-import type { CauseSink, FailureSays, LineSink, MinuteAppend, ReadTally, Writer, LoopRecorder, LoopRecorderDependencies } from "./loop-minutes.types.ts";
+import type { CauseSink, FailureSays, LineSink, MinuteAppend, ReadTally, Writer, LoopRecorder, LoopRecorderDependencies, SplitReads } from "./loop-minutes.types.ts";
 
 /** The most durations a minute keeps of one path: past it the longest are kept, so a percentile over them is never lower than over all. */
 export const READS_A_ROUTE = 2000;
@@ -49,11 +52,12 @@ function minuteOfLine(line: string): LoopMinute[] {
 /** Whether a parsed `value` is a minute. PURE. */
 function isMinute(value: unknown): value is LoopMinute {
   const minute = value as Partial<LoopMinute> | null;
-  return [minute?.at, minute?.p99Ms, minute?.live].every(Number.isFinite) && isReads(minute?.reads) && hasCheckFields(minute as Partial<LoopMinute>);
+  return [minute?.at, minute?.p99Ms, minute?.live].every(Number.isFinite) && isReads(minute?.reads) && hasLaterFields(minute as Partial<LoopMinute>);
 }
 
-/** Whether the two fields the `loop-hour` check reads, `boardHourP99Ms` and `forwarded`, are each absent or of their type. PURE. */
-const hasCheckFields = ({ boardHourP99Ms = null, forwarded = {} }: Partial<LoopMinute>): boolean => (boardHourP99Ms === null || Number.isFinite(boardHourP99Ms)) && isReads(forwarded);
+/** Whether the fields an older line lacks, `boardHourP99Ms`, `forwarded`, `own` and `trackerWaits`, are each absent or of their type. PURE. */
+const hasLaterFields = ({ boardHourP99Ms = null, forwarded = {}, own = {}, trackerWaits = {} }: Partial<LoopMinute>): boolean =>
+  (boardHourP99Ms === null || Number.isFinite(boardHourP99Ms)) && [forwarded, own, trackerWaits].every((reads) => isReads(reads));
 
 /** Whether a parsed `reads` is durations by path. PURE. */
 const isReads = (reads: unknown): boolean => typeof reads === "object" && reads !== null && Object.values(reads).every(isDurations);
@@ -71,14 +75,32 @@ export const routeOf = (name: string): string => name.split("?", 1)[0];
 
 /** Keeps the reads of the minute under way, and appends each finished minute to the file at `path`, saying a failed write to `error`. `live` counts the runs live as a minute ends, and `boardHourP99Ms` gives the board's hour figure. */
 export function createLoopRecorder({ path, live, boardHourP99Ms = () => null, err: error = (line) => process.stderr.write(line) }: LoopRecorderDependencies): LoopRecorder {
-  const reads = readTally();
+  const reads = splitTally();
   const forwarded = readTally();
   const write = minuteWriter(path, error);
   return {
     read: reads.add,
     forwarded: forwarded.add,
-    minute: ({ at, p99Ms }) => write({ at, p99Ms, live: live(), reads: reads.take(), boardHourP99Ms: boardHourP99Ms(), forwarded: forwarded.take() }),
+    minute: ({ at, p99Ms }) => write({ at, p99Ms, live: live(), ...reads.take(), boardHourP99Ms: boardHourP99Ms(), forwarded: forwarded.take() }),
   };
+}
+
+/** The reads this thread answered since the last `take`: each whole duration, the board's own time of it, and each wait on the tracker above zero. */
+function splitTally(): Readonly<{ add: LoopRecorder["read"]; take: () => SplitReads }> {
+  const [reads, own, waits] = [readTally(), readTally(), readTally()];
+  return {
+    add: (route, ms, ownMs = ms) => {
+      reads.add(route, ms);
+      own.add(route, ownMs);
+      addWait(waits, route, ms - ownMs);
+    },
+    take: () => ({ reads: reads.take(), own: own.take(), trackerWaits: waits.take() }),
+  };
+}
+
+/** Counts in `waits` a read of `route` that waited `ms` on the tracker, unless it did not wait 0.1 ms. */
+function addWait(waits: ReadTally, route: string, ms: number): void {
+  if (tenths(ms) > 0) waits.add(route, ms);
 }
 
 /** The reads counted since the last `take`, which answers each path's longest and starts again. */
@@ -97,9 +119,12 @@ function readTally(): ReadTally {
 /** Adds a read of `route` that took `ms`, to 0.1 ms, to `reads`. */
 function addRead(reads: Map<string, number[]>, route: string, ms: number): void {
   const durations = reads.get(route) ?? [];
-  durations.push(Math.round(ms * 10) / 10);
+  durations.push(tenths(ms));
   reads.set(route, durations);
 }
+
+/** `ms` to 0.1 ms. PURE. */
+const tenths = (ms: number): number => Math.round(ms * 10) / 10;
 
 /** The minute's `reads`, each path's cut to its longest {@link READS_A_ROUTE}. PURE. */
 const longestByRoute = (reads: ReadonlyMap<string, number[]>): ReadDurations => Object.fromEntries([...reads].map(([route, durations]) => [route, longest(durations)]));

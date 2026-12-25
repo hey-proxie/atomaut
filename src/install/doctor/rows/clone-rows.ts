@@ -4,7 +4,7 @@
  */
 
 import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { withRepair, warned, ok, failed } from "./check-row.ts";
+import { withRepair, warned, ok, failed, rateLimitedRow } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import type { CloneCheckInput, CloneListing, CloneListingReader, DeclaredOrWhy, MissingClone } from "./clone-rows.types.ts";
 import { messageOf } from "../doctor-repair.ts";
@@ -15,6 +15,8 @@ import { isAbsolute } from "node:path";
 import type { DeclaredRepository } from "../../../project/declared-clone.types.ts";
 import type { Repair } from "../../../plugins/manifest.types.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
+import type { CurrentName } from "../../../plugins/contracts/code-host.types.ts";
+import { isRateLimited } from "../../../ticket-mode/worktree-ready/org-repos.ts";
 
 /**
  * The repair of a declared repository with no clone (A11-500): cloned beside the others and recorded in `clones`, as the board clones one a plan names when it may. A clone the code host refuses is the account's to grant, so that
@@ -52,12 +54,13 @@ function clonesToComeRow(name: string, uncloned: readonly string[]): Check {
 }
 
 /**
- * The failing row for a listing the code host would not give. The listing runs as the code host's account: a refusal is its login's to mend (A11-500).
+ * The warning row for a listing the code host would not give. The listing runs as the code host's account: a refusal is its login's to mend (A11-500), but for a rate limit, which passes by itself (HEY-75).
  * @param name The row's name.
  * @param unreadable Why the listing could not be read.
  */
 function unreadableListingRow(name: string, unreadable: string): Check {
-  return withRepair(warned(name, `the organisation's repositories could not be listed (${unreadable}), so doctor cannot say which have no clone`, "run `gh auth status`, and check the code host plugin in the host file"),
+  if (isRateLimited(unreadable)) return rateLimitedRow(name, unreadable);
+  return withRepair(warned(name, `could not check: ${unreadable}`, "run `gh auth status`, and check the code host plugin in the host file"),
     { item: "access", says: "run `gh auth status`, and mend the code host account's login" });
 }
 
@@ -155,7 +158,7 @@ async function missingCloneCheck(missing: Readonly<MissingClone>, clones: Ticket
   const answer = await answerOrUndefined(dependencies.currentRepositoryName, repository);
   const why = answer === undefined ? null : notClonedBecause(repository, answer);
   if (why === null) return plain;
-  const fix = answer === null ? plain.fix : `remove or rename ${repository} in \`code\` of project.json (it is ${answer} now)`;
+  const fix = typeof answer !== "string" ? plain.fix : `remove or rename ${repository} in \`code\` of project.json (it is ${answer} now)`;
   return withRepair({ ...plain, detail: `${plain.detail}; ${why}`, fix }, repairs === undefined ? undefined : refusedClone(repository, why));
 }
 
@@ -173,10 +176,11 @@ function missingCloneRow(missing: Readonly<MissingClone>): Check {
 /**
  * Why `repository` is not cloned when the code host names it `answer`, or `null` when it is to be: the same name in other letters is the transfer check's own comparison.
  * @param repository the declared repository
- * @param answer what the code host calls it now, or `null` when it did not answer
+ * @param answer what the code host calls it now, when a rate limit lets it be asked, or `null` when it did not answer
  * @returns the reason, or `null`
  */
-function notClonedBecause(repository: string, answer: string | null): string | null {
+function notClonedBecause(repository: string, answer: CurrentName): string | null {
+  if (answer !== null && typeof answer !== "string") return `could not check what ${repository} is called now: rate limited, retry after ${answer.rateLimitedUntil}, so it is not cloned on this pass and the next pass asks again`;
   if (answer === null) return `the code host did not answer about ${repository} (it may be unreachable, or closed to this account), so it is not cloned on this pass and the next pass asks again`;
   return answer.toLowerCase() === repository.toLowerCase() ? null : `${repository} is now ${answer}, so it is not cloned from its old name (the transfer check would hold it again)`;
 }
@@ -186,7 +190,7 @@ function notClonedBecause(repository: string, answer: string | null): string | n
  * @param reader the code host's reader of a repository's current name, when there is one
  * @param repository the repository whose current name is asked
  */
-async function answerOrUndefined(reader: DoctorDependencies["currentRepositoryName"], repository: string): Promise<string | null | undefined> {
+async function answerOrUndefined(reader: DoctorDependencies["currentRepositoryName"], repository: string): Promise<CurrentName | undefined> {
   try {
     return await reader?.(repository);
   } catch {

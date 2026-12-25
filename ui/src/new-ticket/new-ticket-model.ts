@@ -1,7 +1,8 @@
 /**
  * Every function here is pure.
  */
-import { goalNames, projectNames, safeHref, WRITER_PRIORITY_LABEL, writerBody, writerChoiceLabel, type WriterRunView, type WriterTicketView } from "../../../src/ticket-mode/queue-view/board-view.ts";
+import { goalNames, projectNames, safeHref, WRITER_PRIORITY_LABEL, writerBody, writerChoiceLabel } from "../../../src/ticket-mode/queue-view/board-view.ts";
+import type { WriterRunView, WriterTicketView } from "../../../src/ticket-mode/queue-view/board-view.types.ts";
 import type { ConfigView, QueueView, TicketView, WritersView } from "../api/types.ts";
 import type { AfterWriting, ManualOptions, NewTicketForm, QueueChoice, QueuePillWords, WriterPillWords } from "./new-ticket-model.types.ts";
 

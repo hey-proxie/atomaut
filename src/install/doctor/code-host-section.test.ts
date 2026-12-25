@@ -116,9 +116,9 @@ test("A11-160: the plugin's rows come from the host's clones and the workers' ac
   };
   await diagnose(dependencies({ readFile: () => WORKERS_HOST, exec }));
   const said = asked.map(({ args }) => args.join(" "));
-  assert.deepEqual(said.slice(0, 2), ["extension list", "api repos/a11ign/nbl-ui-netbox/stacks"]);
-  assert.equal(said.length, 3);
-  assert.match(said[2], /^api graphql -f query=query \{ organization\(login: "a11ign"\) \{ repositories\(first: 100\) \{ pageInfo \{ hasNextPage endCursor \} nodes \{ name isArchived autoMergeAllowed isPrivate defaultBranchRef \{ name \} object\(expression: "HEAD:\.github\/workflows\/auto-arm\.yml"\)/);
+  assert.deepEqual(said.slice(0, 3), ["extension list", "auth token", "api repos/a11ign/nbl-ui-netbox/stacks"]);
+  assert.equal(said.length, 4);
+  assert.match(said[3], /^api graphql -f query=query \{ organization\(login: "a11ign"\) \{ repositories\(first: 100\) \{ pageInfo \{ hasNextPage endCursor \} nodes \{ name isArchived autoMergeAllowed isPrivate defaultBranchRef \{ name \} object\(expression: "HEAD:\.github\/workflows\/auto-arm\.yml"\)/);
   assert.ok(asked.every(({ env }) => JSON.stringify(env) === JSON.stringify({ GH_CONFIG_DIR: "/home/agent/workers/gh" })), "every call acts as the workers' account");
 });
 
@@ -154,4 +154,21 @@ test("A11-172: doctor hands the code host the review claim's identities (reviewe
   assert.deepEqual(await claimed(withReviewer({ drafts: false })), ["reviewer:write", "scheduler:read"]);
   assert.deepEqual(await claimed(withReviewer({ drafts: true })), [], "drafts are not reviewed, so nothing is claimed");
   assert.deepEqual(await claimed(HOST), [], "a machine with no reviewer has no claim to check");
+});
+
+test("HEY-75: a rate-limited gh makes the board's row a WARN that says when to ask again, and no failure of the code host's row", async () => {
+  const declared = { tracker: [{ key: "", repo: "a11ign/nbl-ui-netbox", board: { owner: "a11ign", number: 1 } }], code: [{ key: "", repo: "a11ign/nbl-ui-netbox" }] };
+  const healthy = execOf({ origin: GITHUB_ORIGIN });
+  const exec: DoctorDeps["exec"] = (file, args, options) => {
+    if (file !== "gh" || args[0] === "extension") return healthy(file, args, options);
+    if (args[0] === "auth") return { status: 0, stdout: "ghs_token\n", stderr: "" };
+    if (args[1] === "rate_limit") return { status: 0, stdout: JSON.stringify({ resources: { core: { remaining: 0, reset: 1_800_000_000 } } }), stderr: "" };
+    if (args.some((arg) => arg.includes("repositoryOwner"))) return { status: 1, stdout: "", stderr: "gh: API rate limit exceeded for 203.0.113.7" };
+    return healthy(file, args, options);
+  };
+  const host = JSON.stringify({ ...JSON.parse(HOST_WITH_PROJECT), gh: { workers: "/home/agent/workers" }, clones: { netbox: "/src/netbox" } });
+  const row = byName(await diagnose(dependencies({ readFile: () => host, exec, hostPlace: async () => ({ kind: "place", place: PLACE }), declaredProject: async () => declared as Awaited<ReturnType<NonNullable<DoctorDeps["declaredProject"]>>> })));
+  const board = row["project board a11ign#1"];
+  assert.deepEqual([board.ok, board.warning, board.detail], [true, true, "could not check: rate limited, retry after 2027-01-15T08:00:00Z"]);
+  assert.equal(row["code host (github)"].ok, true);
 });

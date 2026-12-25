@@ -8,12 +8,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { LABEL, NOT_A_RUNNER, UNLOAD_POLLS, UNLOAD_POLL_MS, runLaunchdCheck, type CheckDeps, type RunResult } from "../../.github/scripts/launchd-macos-check.ts";
+import { LABEL, UNLOAD_POLLS, UNLOAD_POLL_MS, runLaunchdCheck, type CheckDeps, type RunResult } from "../../.github/scripts/launchd-macos-check.ts";
 
 const UID = 501;
 const GUI = `gui/${UID}`;
@@ -269,37 +264,3 @@ test("HEY-21: the first failure is the verdict, and a later one does not replace
   assert.equal(mac.said.at(-1), "launchd-macos: failed: run 1 of 3 (first registration): atomaut start instance exited 2");
   assert.ok(mac.said.some((line) => line.startsWith("launchd-macos: cleanup: atomaut stop instance exited 1")));
 });
-
-/** Runs `fn` with an empty scratch folder, and removes the folder after. */
-function withScratch<T>(fn: (scratch: string) => T): T {
-  const scratch = mkdtempSync(join(tmpdir(), "launchd-macos-entry-"));
-  try {
-    return fn(scratch);
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
-}
-
-/** An environment whose PATH is the empty folder `scratch`, so `launchctl` is unreachable on every platform and the script never touches a real launchd. */
-const withoutLaunchctl = (scratch: string) => ({ PATH: scratch, HOME: scratch, RUNNER_TEMP: scratch, GITHUB_ACTIONS: "true" });
-
-/** The names under `scratch` that hold something: what the script made there. */
-const madeUnder = (scratch: string) => readdirSync(scratch).filter((name) => readdirSync(join(scratch, name)).length > 0);
-
-test("HEY-21: the script itself, run by plain node with no launchctl to find, fails naming the gui domain and runs no registration", () => withScratch((scratch) => {
-  const script = fileURLToPath(new URL("../../.github/scripts/launchd-macos-check.ts", import.meta.url));
-  const result = spawnSync(process.execPath, [script], { encoding: "utf8", env: withoutLaunchctl(scratch) });
-  assert.equal(result.status, 1, result.stderr);
-  assert.equal(result.stdout.trim().split("\n").length, 1, result.stdout);
-  assert.match(result.stdout.trim(), /^launchd-macos: failed: user .* \(uid \d+\) has no gui domain gui\/\d+: .*; no registration was run$/);
-  assert.deepEqual(madeUnder(scratch), [], "no host file, home or copy was made");
-}));
-
-test("HEY-21: the script refuses to run outside a GitHub Actions job, so it cannot replace a person's own instance service", () => withScratch((scratch) => {
-  const script = fileURLToPath(new URL("../../.github/scripts/launchd-macos-check.ts", import.meta.url));
-  const result = spawnSync(process.execPath, [script], { encoding: "utf8", env: { ...withoutLaunchctl(scratch), GITHUB_ACTIONS: "false" } });
-  assert.equal(result.status, 1, result.stderr);
-  assert.equal(result.stdout.trim(), NOT_A_RUNNER);
-  assert.match(NOT_A_RUNNER, /no registration was run$/);
-  assert.deepEqual(madeUnder(scratch), []);
-}));

@@ -1,15 +1,14 @@
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { GOOD } from "./reading.test.support.ts";
 import { parseReadingText } from "./reading.ts";
-import { putReading } from "./put-command.ts";
+import { putReading, main } from "./put-command.ts";
 import type { MemoryFiles } from "./put-command.types.ts";
+import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
+import assert from "node:assert/strict";
 
 const STATE = "/state";
 
@@ -64,26 +63,27 @@ test("A11-548: a newer reading of the same name replaces the older, and a readin
   assert.match(files.written["/state/readings/ci-health.json"], /2026-12-07/);
 });
 
-test("A11-548: run as `atomaut reading:put`, a good file lands in the host's state directory, and a bad one exits 2 naming the reason", () => {
+
+test("A11-548: run as `atomaut reading:put`, a good file lands in the host's state directory, and a bad one exits 2 naming the reason", async () => {
   const home = tmpDir("reading-put-home-");
   const stateDirectory = join(home, "state");
   const hostFile = join(home, "host.json");
   writeFileSync(hostFile, JSON.stringify({ clones: { "a11ign": home }, stateDir: stateDirectory }));
   const file = join(home, "reading.json");
   writeFileSync(file, JSON.stringify(GOOD));
-  const bin = fileURLToPath(new URL("../../bin.ts", import.meta.url));
-  const run = (...arguments_: string[]) => spawnSync(process.execPath, [bin, "reading:put", ...arguments_], { encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: hostFile } });
-  const good = run(`--file=${file}`);
+  const command = new URL("./put-command.ts", import.meta.url);
+  const run = (...arguments_: string[]) => inProcess(asProgram(command, arguments_, () => main()), { ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: hostFile });
+  const good = await run(`--file=${file}`);
   assert.equal(good.status, 0, good.stderr);
   assert.equal(good.stdout, "reading ci-health 2026-11-30 queued for the board\n");
   const landed = readFileSync(join(stateDirectory, "readings", "ci-health.json"), "utf8");
   assert.deepEqual(JSON.parse(landed).period, "2026-11-30");
   writeFileSync(file, JSON.stringify({ ...GOOD, name: "Bad Name" }));
-  const bad = run(`--file=${file}`);
+  const bad = await run(`--file=${file}`);
   assert.equal(bad.status, 2);
   assert.match(bad.stderr, /name must be lower-case words/);
   assert.equal(existsSync(join(stateDirectory, "readings", "Bad Name.json")), false);
   mkdirSync(join(home, "unused"), { recursive: true });
-  assert.equal(run().status, 2, "no --file");
-  assert.equal(run("--fiel=x").status !== 0, true, "a flag the command does not read is refused");
+  assert.equal((await run()).status, 2, "no --file");
+  assert.equal((await run("--fiel=x")).status !== 0, true, "a flag the command does not read is refused");
 });

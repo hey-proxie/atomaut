@@ -40,7 +40,9 @@ const ROUTES_WORDS = "haiku/high, sonnet/medium, sonnet/high";
 /** Every key the readers named in the header accept, in the order the page shows them. Children follow their parent. */
 export const SCHEMA: readonly SchemaEntry[] = [
   { key: "schema", file: HOST, group: "Machine", type: "the number 1", absent: "unset", default: null,
-    explanation: "The version of the host file's format. The only one this tool reads is 1.", breaks: "The host file is refused by name, and nothing on the machine starts.", edit: { editable: false, why: "the format version: a change refuses the whole file" } },
+    explanation: "Always 1, and it never changes: every installed version refuses any other value. `formatVersion` counts the shapes of the file.", breaks: "The host file is refused by name, and nothing on the machine starts.", edit: { editable: false, why: "the format version: a change refuses the whole file" } },
+  { key: "formatVersion", file: HOST, group: "Machine", type: "a whole number, 1 or more", absent: "unset", default: null,
+    explanation: "The shape the host file has, which an update raises as it migrates it. Absent means 1.", breaks: "No migration runs on a value that is not a whole number of 1 or more, and `doctor` fails it.", edit: { editable: false, why: "the format number: only a migration raises it" } },
   { key: "home", file: HOST, group: "Machine", type: "absolute path", absent: "unset", default: null,
     explanation: "The home directory the tool serves.", breaks: "Refused by name when the host file is read as a whole, which the readers do for every command.", edit: { editable: true, input: "text", applies: "unit", unit: "the units this machine installs for its host file", dangerous: "The home directory the tool serves: moving it points every reader at another machine's state." } },
   { key: "binDir", file: HOST, group: "Machine", type: "absolute path", absent: "default", default: "~/.local/bin",

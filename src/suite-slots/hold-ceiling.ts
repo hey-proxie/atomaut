@@ -7,7 +7,8 @@ import { signalEach } from "./suite-slot-end.ts";
 import { OVERRUNS_LOG, descendantsOf, recordOverrun } from "./suite-slot-record.ts";
 import { span } from "./suite-slot-wait-report.ts";
 import type { TextWriter } from "./index.types.ts";
-import type { CeilingEnd, CeilingOptions, KillStep, Watched } from "./hold-ceiling.types.ts";
+import type { CeilingEnd, CeilingOptions, KillStep, Start, Watched } from "./hold-ceiling.types.ts";
+export type { Start } from "./hold-ceiling.types.ts";
 
 const MS_PER_SECOND = 1000;
 
@@ -61,10 +62,10 @@ done`;
  * left of the tree, and says whether the run was ended.
  *
  * A {@link WATCH_SCRIPT} of its own stands behind this timer, writing to `output`, because the command keeps the lock when this process is killed, and the timer goes with this process.
- * It is ended with the command: it holds this process's stderr, so a reader of that would otherwise wait for its next look.
+ * It is ended with the command: it holds this process's stderr, so a reader of that would otherwise wait for its next look. `start` starts it.
  */
-export function endAtCeiling(run: Watched, { output, write }: CeilingOptions): CeilingEnd {
-  const backstop = startBackstop(run, output);
+export function endAtCeiling(run: Watched, { output, write, start = spawn }: CeilingOptions): CeilingEnd {
+  const backstop = startBackstop(run, output, start);
   let killRest: KillStep | null = null;
   const ceiling = setTimeout(() => { killRest = endTree(run, write); }, run.maxHoldMs);
   return () => {
@@ -75,10 +76,10 @@ export function endAtCeiling(run: Watched, { output, write }: CeilingOptions): C
   };
 }
 
-/** Watch the command of `run` from a process that outlives this one, writing to `output`. It acts a grace period after this process's own timer would have been done. */
-function startBackstop(run: Watched, output: "inherit" | "ignore"): ChildProcess {
+/** Watch the command of `run` from a process that outlives this one, started by `start` and writing to `output`. It acts a grace period after this process's own timer would have been done. */
+function startBackstop(run: Watched, output: "inherit" | "ignore", start: Start): ChildProcess {
   const positional = watchArguments({ ...run, maxHoldMs: run.maxHoldMs + 2 * run.graceMs });
-  const watcher = spawn("/bin/sh", ["-c", WATCH_SCRIPT, "suite-slot-watch", ...positional], { detached: true, stdio: ["ignore", "ignore", output] });
+  const watcher = start("/bin/sh", ["-c", WATCH_SCRIPT, "suite-slot-watch", ...positional], { detached: true, stdio: ["ignore", "ignore", output] });
   watcher.unref();
   return watcher;
 }

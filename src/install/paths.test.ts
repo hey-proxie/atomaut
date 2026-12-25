@@ -2,14 +2,9 @@
 // no-token: none -- every file is in a temporary HOME, and the one child process is `node` running `ticket:remote-info` with an empty environment
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { programEnv as programEnvironment } from "../bin.ts";
 import { COMMANDS } from "../commands.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { boardKey, boardKeyPath } from "../ticket-mode/remote-access/board-key.ts";
 import { hostFilePath, hostGhConfigDir, unitHostFile } from "./paths.ts";
 import { unitFor, type ServiceDeps as ServiceDependencies } from "./service.ts";
 
@@ -52,32 +47,6 @@ test("a ticket:* program is handed the resolved host file when ATOMAUT_HOST is u
   assert.equal(programEnvironment("ticket:serve", { ATOMAUT_HOST: "" }, { hostFile: resolve }).ATOMAUT_HOST, "/srv/pointer.json");
   assert.equal(programEnvironment("ticket:serve", { ATOMAUT_HOST: "/srv/env.json" }, { hostFile: resolve }).ATOMAUT_HOST, "/srv/env.json");
   assert.equal(programEnvironment("row-claim", {}, { hostFile: resolve }).ATOMAUT_HOST, undefined, "a project command resolves its project from that variable");
-});
-
-const BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin.ts");
-/**
- * `atomaut ticket:remote-info` as a non-interactive ssh runs it: HOME and nothing else that names atomaut.
- * @param home the temporary home folder the program runs in
- */
-const remoteInfo = (home: string) => spawnSync(process.execPath, [BIN, "ticket:remote-info"], {
-  encoding: "utf8", env: { HOME: home, PATH: dirname(process.execPath) }, stdio: ["ignore", "pipe", "pipe"],
-});
-
-test("ticket:remote-info with an empty environment reads the host file onboard recorded, not ~/.atomaut/host.json", () => {
-  const home = tmpDir("host-file-");
-  const stateDirectory = join(home, "state");
-  const hostFile = join(home, "repos", "witness", ".agent-org", "host.json");
-  mkdirSync(dirname(hostFile), { recursive: true });
-  writeFileSync(hostFile, JSON.stringify({ clones: { a: home }, stateDir: stateDirectory, tickets: { port: 4999 } }));
-  boardKey(boardKeyPath(stateDirectory));
-  const before = remoteInfo(home);
-  assert.equal(before.status, 1, "positive control: with no record, it reads the default and refuses");
-  assert.match(before.stderr, /\.atomaut\/host\.json, which cannot be read/);
-  mkdirSync(join(home, ".atomaut"), { recursive: true });
-  writeFileSync(join(home, ".atomaut", "host-file"), `${hostFile}\n`);
-  const after = remoteInfo(home);
-  assert.equal(after.status, 0, after.stderr);
-  assert.equal(JSON.parse(after.stdout).port, 4999);
 });
 
 test("a ticket:* program gets the workers' GH_CONFIG_DIR the host file declares, unless the caller named one", () => {

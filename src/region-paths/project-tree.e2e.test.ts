@@ -2,7 +2,6 @@
  * THE CONTRACT OF `project-tree.test.support.ts`: one list of cases, asked of a real repository and of the in-memory tree, so the stand-in cannot drift from git.
  */
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,9 +9,10 @@ import { dirname, join } from "node:path";
 import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { rootFilesOnMain } from "./root-file-reading.ts";
-import { trackedTopLevelDirs as trackedTopLevelDirectories } from "../specs/region-paths.ts";
+import { trackedTopLevelDirs as trackedTopLevelDirectories, directoryReservations, slashlessDirectoryEntries } from "../specs/region-paths.ts";
 import { standInProjectTree } from "./project-tree.test.support.ts";
 import type { ProjectTree } from "./project-tree.test.support.types.ts";
+import assert from "node:assert/strict";
 
 const TRACKED = ["README.md", "package.json", "docs/a.md", "src/deep/b.ts"];
 const SCRATCH = mkdtempSync(join(tmpdir(), "project-tree-contract-"));
@@ -74,6 +74,33 @@ function assertCase(checkout: string, { name, want }: (typeof CASES)[number], so
   assert.deepEqual({ ...got, source: null }, want, name);
   assert.equal(got.source, source, name);
 }
+
+/**
+ * Runs `read` with the process in `directory`, which is where the files beneath an entry are counted.
+ * @param directory the directory to stand in
+ * @param read what to ask from there
+ */
+function standingIn<Answer>(directory: string, read: () => Answer): Answer {
+  const before = process.cwd();
+  process.chdir(directory);
+  return readThenReturn(before, read);
+}
+
+function readThenReturn<Answer>(directory: string, read: () => Answer): Answer {
+  try {
+    return read();
+  } finally {
+    process.chdir(directory);
+  }
+}
+
+test("real git counts the files beneath a Region's folder in the process's directory, and answers 0 where it cannot", () => {
+  const body = "## Region\n\n```\ndocs/\nsrc/deep\n```\n";
+  const inside = realRepository("counted", { tracked: TRACKED, committed: false });
+  assert.deepEqual(standingIn(inside, () => directoryReservations(body)), [{ entry: "docs/", files: 1 }]);
+  assert.deepEqual(standingIn(inside, () => slashlessDirectoryEntries(body)), ["src/deep"]);
+  assert.deepEqual(standingIn(SCRATCH, () => directoryReservations(body)), [{ entry: "docs/", files: 0 }]);
+});
 
 test("the in-memory tree answers the same cases", () => {
   for (const one of CASES) assertInMemory(one);

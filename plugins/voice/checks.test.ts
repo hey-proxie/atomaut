@@ -1,10 +1,7 @@
 // @ts-check
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { NO_SOUND_DEVICE } from "./capture.ts";
 import { FakeHelper, shortDirectory } from "./fake-helper.ts";
@@ -13,6 +10,7 @@ import { doctorChecks } from "./index.ts";
 import type { MicrophoneState } from "./microphone-state.types.ts";
 import type { DoctorWorld, WithHelperOptions } from "./checks.types.ts";
 import type { FakeHelperOptions } from "./fake-helper.types.ts";
+import assert from "node:assert/strict";
 
 /** A recorded byte with sound in it, where a silent recording has only zeros. */
 const SOUND_BYTE = "\u{1}";
@@ -110,12 +108,8 @@ test("a recording with one sample of sound is a microphone that hears, and an em
   assert.deepEqual(await failing({ microphone: false }), ["the microphone input :default could not be opened"], "no output is not silence: it is a microphone that did not open");
 });
 
-/** The pid of a process that has ended: no pid a test makes up is certain to be free. */
-function endedPid(): number {
-  const child = spawnSync(process.execPath, ["-e", ""]);
-  assert.ok(child.pid !== undefined);
-  return child.pid;
-}
+/** The pid of no process: it is above the largest pid Linux or macOS gives, so no test run can find it alive. */
+const ENDED_PID = 2 ** 30;
 
 test("a listener that hears only silence, and is still running, fails the doctor row naming its node and the grant", async () => {
   const checks = await doctorChecks({}, dependencies({ listener: stateFile("silent", process.pid) }).deps);
@@ -135,9 +129,9 @@ const listenerRow = async (listener?: MicrophoneState) => {
 test("a listener that hears passes, one that heard only silence and is gone passes with that said, and none yet passes", async () => {
   const hearing = await listenerRow(stateFile("hearing", process.pid));
   assert.deepEqual([hearing?.ok, hearing?.detail], [true, `the listener (${LISTENER}) hears the microphone`]);
-  const gone = await listenerRow(stateFile("silent", endedPid()));
+  const gone = await listenerRow(stateFile("silent", ENDED_PID));
   assert.deepEqual([gone?.ok, gone?.detail], [true, "the last listener heard only silence; it is not running"]);
-  const goneHearing = await listenerRow(stateFile("hearing", endedPid()));
+  const goneHearing = await listenerRow(stateFile("hearing", ENDED_PID));
   assert.equal(goneHearing?.detail, `the last listener (${LISTENER}) heard the microphone; it is not running`);
   const none = await listenerRow();
   assert.deepEqual([none?.ok, none?.detail, none?.fix], [true, "the listener service has not opened the microphone yet", null]);

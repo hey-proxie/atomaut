@@ -16,6 +16,7 @@ import { describeMoves, writeHostFix, planHostFix } from "../../migration/migrat
 import type { HostFix } from "../../migration/migrate-host.types.ts";
 import { statSync } from "node:fs";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
+import { knownHostFile } from "../../../ticket-mode/settings/unknown-settings.ts";
 
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -98,6 +99,7 @@ export function hostCheck(dependencies: DoctorDependencies): HostReading {
 }
 
 /**
+ * The known part is parsed, so a wrong value fails here and an unknown setting has its own row (`unknown-setting-rows.ts`).
  * A file the reader refuses may still hold old keys, which the move plans from the raw JSON.
  * @param dependencies the doctor's readings
  * @param path the host file's path
@@ -114,7 +116,8 @@ function parsedHostCheck(dependencies: DoctorDependencies, path: string, text: s
 }
 
 function acceptedHost(dependencies: DoctorDependencies, path: string, parsed: unknown): HostReading {
-  const settings = parseTicketSettings(parsed, { home: dependencies.home, machine: undefined, catalog: dependencies.agentOrgPlugins.catalog() });
+  const catalog = dependencies.agentOrgPlugins.catalog();
+  const settings = parseTicketSettings(knownHostFile(parsed, catalog).host, { home: dependencies.home, machine: undefined, catalog });
   return { check: ok("host file", `${path}: ${Object.keys(settings.clones).length} repositories`), settings, noProject: hasTicketOnlyShape(parsed) };
 }
 

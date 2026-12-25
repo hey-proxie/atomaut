@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from "playwright-core";
-import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.ts";
+import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.types.ts";
 
 /** A loop the Tickets board is drawn with: the board's reading, the line it shows, whether it warns, and its title. */
 export type Loop = Readonly<{ name: string; board: LoopReading | null; text: string | null; warn: boolean; title: string | null }>;

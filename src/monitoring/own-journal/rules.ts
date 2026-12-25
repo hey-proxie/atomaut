@@ -20,8 +20,8 @@ export const SHAPE_RULES = {
   saysError: /(error|fail(ed|ure|s)?\b|exception|refused|denied|not found|cannot|could not|timed out|unreachable|in use)/i,
   accessLine: /^\S+ - - \[/,
   serverError: /(" |\] code )5\d\d\b/,
-  browserSandbox: /apparmor="DENIED" .*profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"/,
-  keptReport: /^refused \d+ (path\(s\), each with its reason|HELD worktree)/,
+  innerSandbox: /apparmor="DENIED" .*(profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"|profile="unpriv_bwrap" .*comm="bwrap")/,
+  keptReport: /^refused \d+ (path\(s\), each with its reason|(HELD |DIRTY )?worktree\(s\))/,
   pruneUnit: /-(tmp|worktree)-prune\.service$/,
   keptPath: /^  (\/|\.\.\.and \d)/,
   testUnit: /-frozen-pages-test-\d+/,
@@ -99,8 +99,8 @@ function levelByWords({ unit, line, isFailure }: WordsLine): "info" | "error" {
   return isFailure || SHAPE_RULES.saysError.test(line) ? "error" : "info";
 }
 
-/** Whether the `line` of `unit` is the kernel refusing a test's headless browser a sandbox Ubuntu does not give it: the browser goes on without one (HEY-364). */
-const isSandboxRefusal = (unit: string, line: string): boolean => unit === "kernel" && SHAPE_RULES.browserSandbox.test(line);
+/** Whether the `line` of `unit` is the kernel refusing a sandbox Ubuntu does not give: to a test's headless browser, which goes on without one (HEY-364), or to a `bwrap` that a program inside a `bwrap` sandbox starts, whose rights Ubuntu's `unpriv_bwrap` profile takes away on purpose. */
+const isSandboxRefusal = (unit: string, line: string): boolean => unit === "kernel" && SHAPE_RULES.innerSandbox.test(line);
 
 /** The unit whose terminal writes a failed episode and its recovery as events, which are judged as a pair and not line by line (HEY-364). */
 export const TERMINAL_UNIT = "atomaut-terminal.service";

@@ -18,7 +18,7 @@
  */
 import { test, after, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -406,4 +406,18 @@ test("(10)(6) A LABEL NOT ON THE CLAIMED ROW CHANGES NOTHING: on a ready row, or
   assert.equal(lookupClaimedRegions({ run: () => { throw new Error("gh: 502"); }, repo: TRACKER }), null, "a failed read is still null, never []");
   const body = connection([claimedRow(3418, TELEGRAM_REGION, { labels: ["in-progress", NO_CODE_LEFT_LABEL] })]);
   assert.deepEqual(lookupClaimedRegions({ run: () => body, repo: TRACKER }), [], "control: a successful read of a labelled row is [] -- a different value from null");
+});
+
+test("a body with no Region section reads no root files of `origin/main`, and one with a section and no tree of its own does", () => {
+  let reads = 0;
+  const readRootFiles = () => { reads += 1; return new Set(["LICENSE"]); };
+  assert.equal(declaredRegionFiles("## Acceptance\n\nLICENSE is named here.\n", { readRootFiles }), null);
+  assert.equal(reads, 0, "there is no section to read the files for");
+  assert.deepEqual(declaredRegionFiles("## Region\n\n- LICENSE\n", { readRootFiles }), ["LICENSE"]);
+  assert.equal(reads, 1, "CONTROL: the reader handed in is the one asked");
+});
+
+test("the root files read by default are `origin/main`'s", () => {
+  const source = readFileSync(fileURLToPath(new URL("./specs/region-paths.ts", import.meta.url)), "utf8");
+  assert.match(source, /readRootFiles = \(\) => rootFilesOnMain\(\)\.files/);
 });

@@ -1,3 +1,4 @@
+import type { ReviewLimits } from "../review-limits/limit-words.ts";
 import type { CompileCacheRead } from "../../compile-cache/status.types.ts";
 import type { RunResult, ServiceName, ServiceState } from "../../install/service.ts";
 import type { StatusFile } from "../../install/update/update-safety.types.ts";
@@ -36,11 +37,14 @@ export type PressureFigures = Readonly<{
 /** The host's pressure: its figures and heavy services, or why it cannot be read; with the starts that wait to fit it and the runs frozen for it. */
 export type PressureRead = Readonly<{ held: readonly HeldStart[]; frozen: readonly FrozenHost[] }> & (Readonly<{ unavailable: string }> | PressureFigures);
 
-/** What `GET /api/host` answers: the 1, 5 and 15 minute load, the cores `fill` counts, every service of `SERVICE_NAMES`, the update status file as read, the compile cache's status file as read (an older board serves none), and the pressure. A board with no jobserver serves no `pressure`. */
-export type HostRead = Readonly<{ load: readonly number[]; cores: number; services: readonly ServiceRow[]; update: StatusFile; compileCache?: CompileCacheRead; pressure?: PressureRead }>;
+/** What `GET /api/host` answers: the 1, 5 and 15 minute load, the cores `fill` counts, every service of `SERVICE_NAMES`, the update status file as read, the compile cache's status file as read (an older board serves none), the limits of the reviewer's Codex plan (none from an older board, or one with no atomic reviewer), and the pressure. A board with no jobserver serves no `pressure`. */
+export type HostRead = Readonly<{ load: readonly number[]; cores: number; services: readonly ServiceRow[]; update: StatusFile; compileCache?: CompileCacheRead; pressure?: PressureRead; reviewLimits?: ReviewLimits }>;
 
 /** What the read reads through. `pressure` is absent on a board with no jobserver. */
-export type HostDependencies = Readonly<{ load: () => readonly number[]; cores: () => number; state: (name: ServiceName) => Promise<ServiceState>; update: () => StatusFile; compileCache: () => Promise<CompileCacheRead>; pressure?: PressureReader }>;
+export type HostDependencies = Readonly<{ load: () => readonly number[]; cores: () => number; state: (name: ServiceName) => Promise<ServiceState>; update: () => StatusFile; compileCache: () => Promise<CompileCacheRead>; pressure?: PressureReader; reviewLimits?: ReviewLimitsReader }>;
+
+/** A reader of the limits of the reviewer's Codex plan. */
+export type ReviewLimitsReader = () => Promise<ReviewLimits>;
 
 /** A reader of the host's pressure, as the jobserver gives it. */
 export type PressureReader = () => PressureRead;

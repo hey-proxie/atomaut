@@ -12,6 +12,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { logEvent, shortReason } from "../queue/run-log.ts";
 import type { WakeWorkerInput, SentWake } from "./run-wake.types.ts";
 import type { Woke } from "../wait-on/index.types.ts";
+import { levelLine } from "../../lib/level-line.ts";
 
 /** What the board tells a worker whose run is idle with no background work to wake it, once (A11-85). */
 const BACKGROUND_GONE_PROMPT = "your background work is gone; check it and carry on";
@@ -39,7 +40,7 @@ export async function wakeWorker(context: PoolContext, { entry, note, woke, judg
   const text = wakePrompt(woke, note.waits === undefined ? null : judged?.verdict ?? null, deadlineOf(note));
   const refusal = await sendToAgentAsync(context, runPlace(context, entry), text);
   recordWake(context, entry, { note, woke, refusal });
-  log(refusal === null ? wakeLine(who, woke) : `${who} could not be prompted for its wait: ${refusal}`);
+  log(refusal === null ? levelLine(wakeLine(who, woke), "info") : `${who} could not be prompted for its wait: ${refusal}`);
 }
 
 

@@ -21,7 +21,9 @@ import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../../holds/hold-label.ts"
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { isPending, isRed } from "../../mcp/check-state.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
+import { askHoldLine, withAsks } from "../merge-holds/ask.ts";
 import { holdChanges } from "../merge-holds/decide.ts";
+import { loadAnswers, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import type { Holds } from "../merge-holds/decide.types.ts";
 import { wordsOf } from "../merge-holds/person.ts";
 import { amendHolds, recordedHolds, without } from "../merge-holds/store.ts";
@@ -79,9 +81,27 @@ async function armRead(dependencies: PullArmDependencies, named: NamedPull, body
   const byHand = handHeldOf(dependencies, pull.url);
   const already = alreadyOf(record);
   if (already !== null) return alreadyAnswer(dependencies.codeHost, { key, pull, already, byHand, head: record.head });
-  const checked = await conditionsOf(dependencies.codeHost, pull, { record, byHand });
+  const checked = await conditionsOf(dependencies.codeHost, pull, { record, byHand, asked: askRefusalOf(dependencies, pull.url) });
   if ("status" in checked) return refuse(checked.status, checked.error);
   return recordThenAsk(dependencies, { key, pull, record, byHand, ...checked }, body);
+}
+
+/** Why an ask holds the pull request at `url`, by the queue and the record now, so one declared since the last pass counts too; null when none does, or the board serves no `queue` and `stateDir`, or its `codeHost` can hold nothing. */
+function askRefusalOf({ stateDir, queue, codeHost }: PullArmDependencies, url: string): string | null {
+  if (stateDir === undefined || queue === undefined || codeHost.holdFromQueue === undefined) return null;
+  const held = recordedHolds(stateDir);
+  return held === null ? null : askLineOf({ stateDir, queue, held }, url);
+}
+
+/** {@link askRefusalOf} of `url` over the record `held` of `stateDir` and `queue`: the ask's line, or that the session's answers cannot be read. */
+function askLineOf({ stateDir, queue, held }: HandHeld, url: string): string | null {
+  const answersPath = sessionAnswersPath(stateDir);
+  try {
+    const hold = withAsks(held, queue(), loadAnswers(answersPath))[url];
+    return hold?.ask === undefined ? null : askHoldLine(hold.key, hold.ask);
+  } catch (error) {
+    return `whether an ask holds it is not known: ${answersPath} cannot be read (${firstLine(error)})`;
+  }
 }
 
 /** The hand hold on the pull request at `url` that can be ended: null when there is none, or the board has no `stateDir`, `queue` or `codeHost` operation to end one with. */
@@ -126,12 +146,12 @@ function lifted(holds: Holds, url: string, seen: Holds): Holds {
 
 /**
  * What else wants `hold:board` on the pull request at `url` than the hand hold, in words, or null when nothing does: the record without `byHand` is asked whether the sweep would then lift it, so this is no second rule.
- * The record is `held`, and the runs are what `queue` says. The hold after three removals is of the head it was made at: a push since, to `head`, has lifted it, though the card under a hand hold still says held.
+ * The record is `held`, the runs are what `queue` says, and the session's answers are those in `stateDir`. The hold after three removals is of the head it was made at: a push since, to `head`, has lifted it, though the card under a hand hold still says held.
  */
-function otherHolderOf({ queue, held }: HandHeld, url: string, head: string): string | null {
+function otherHolderOf({ queue, held, stateDir }: HandHeld, url: string, head: string): string | null {
   const other = withoutKeys(held[url], "byHand");
   const current = queue();
-  const changes = holdChanges(current, { ...held, [url]: other });
+  const changes = holdChanges(current, { ...held, [url]: other }, loadAnswers(sessionAnswersPath(stateDir)));
   if (changes.lift.includes(url)) return null;
   const person = wordsOf(other);
   if (person !== null) return person;
@@ -203,14 +223,14 @@ export function alreadyOf(record: PullRecord): AlreadyArmed["already"] | null {
 }
 
 /**
- * Every condition the arm of `pull` needs, read through `codeHost` with its `record` and the hand hold `byHand`, if any: the stack facts and how the head is approved when all are met; else the refusal, which names every one that is not (409), or a stack read the host
+ * Every condition the arm of `pull` needs, read through `codeHost` with its `record`, the hand hold `byHand` and why an ask holds it (`asked`), if either does: the stack facts and how the head is approved when all are met; else the refusal, which names every one that is not (409), or a stack read the host
  * could not make (503). Nothing is written.
  */
-async function conditionsOf(codeHost: CodeHost, pull: PullRef, { record, byHand }: ConditionsInput): Promise<ConditionsMet | ConditionsRefused> {
+async function conditionsOf(codeHost: CodeHost, pull: PullRef, { record, byHand, asked }: ConditionsInput): Promise<ConditionsMet | ConditionsRefused> {
   const facts = await codeHost.stackMergeFactsOf!(pull.url);
   if (facts === null) return { status: 503, error: `could not read whether ${pull.short} is stacked: ${NOTHING_DONE}` };
   const approval = await approvalOf(codeHost, record);
-  const reasons = [openReason(record), baseReason(facts), "reason" in approval ? approval.reason : null, ...checksReasons(record), holdReason(record, byHand, pull.url)].filter((reason): reason is string => reason !== null);
+  const reasons = [openReason(record), baseReason(facts), "reason" in approval ? approval.reason : null, ...checksReasons(record), holdReason(record, byHand, pull.url), asked].filter((reason): reason is string => reason !== null);
   if (reasons.length > 0 || "reason" in approval) return { status: 409, error: `refused: ${pull.short} is not armed, because ${reasons.join("; ")}: ${NOTHING_DONE}` };
   return { facts, approval };
 }

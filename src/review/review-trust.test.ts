@@ -146,8 +146,7 @@ test("#1311: an outside reviewer's pane carries no account: no GH_CONFIG_DIR, no
 
 test("#1311: the door the gate posts through is the door the host installs -- one reviewerDoorPath, re-exported by host-units", () => {
   const hostUnits = moduleSource("host-units.ts");
-  assert.match(hostUnits, /import \{ reviewerDoorPath \} from "\.\.\/reviewer\/reviewer-door-path\.ts";/);
-  assert.match(hostUnits, /export \{ reviewerDoorPath \};/);
+  assert.match(hostUnits, /export \{ reviewerDoorPath \} from "\.\/reviewer\/reviewer-door-path\.ts";/);
   assert.doesNotMatch(hostUnits, /export function reviewerDoorPath/);
   assert.equal(reviewerDoorPath({ reviewerBin: "/x/bin" }), "/x/bin/pr-review-verdict");
 });

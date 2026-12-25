@@ -3,8 +3,8 @@ import type { ToRequests } from "../thread-messages.types.ts";
 import type { LoopMinute, ReadDurations } from "./loop-minute.types.ts";
 
 export type LoopRecorder = Readonly<{
-  /** A page read of `route` that took `ms`, counted in the minute under way. */
-  read: (route: string, ms: number) => void;
+  /** A page read of `route` that took `ms`, of which the board itself spent `ownMs` (all of it unless said), the rest a wait on the tracker, counted in the minute under way. */
+  read: (route: string, ms: number, ownMs?: number) => void;
   /** A read of `route` the board thread answered, which took `ms`, counted in the minute under way. */
   forwarded: (route: string, ms: number) => void;
   /** Ends the minute under way with the loop's reading of it, and writes it. Never rejects. */
@@ -33,7 +33,10 @@ export type FailureSays = Readonly<{ failed: CauseSink; over: () => void }>;
 export type MinuteAppend = (minute: LoopMinute) => Promise<void>;
 
 /** The reads counted since the last take, and how the take is answered. */
-export type ReadTally = Readonly<{ add: LoopRecorder["read"]; take: () => ReadDurations }>;
+export type ReadTally = Readonly<{ add: LoopRecorder["forwarded"]; take: () => ReadDurations }>;
+
+/** The reads this thread answered: each whole duration, the board's own time of it, and each wait on the tracker. */
+export type SplitReads = Readonly<{ reads: ReadDurations; own: ReadDurations; trackerWaits: ReadDurations }>;
 
 /** The appender and the failure record a minute is written with. */
 export type Writer = Readonly<{ append: MinuteAppend; failures: FailureSays }>;

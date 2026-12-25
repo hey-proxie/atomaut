@@ -222,7 +222,7 @@ export function isReadBackOwed(record: RebootRecord | null, bootedAt: number): b
   return record !== null && record.readBackAt === undefined && bootedAt >= record.at;
 }
 
-async function main() {
+export async function main() {
   refuseUnknownFlags(["--reboot", "--read-back", "--hang-conf", "--row", "--self"], { entry: import.meta.url, command: "node src/host-kernel.ts" });
   const flags = process.argv.slice(2);
   if (flags.includes("--hang-conf")) return printHangConfig(flags);

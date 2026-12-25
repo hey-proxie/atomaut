@@ -73,7 +73,7 @@ const gitIn: Run = (repository, commandArguments) => execFileSync("git", ["-C", 
 
 const EXIT = { REPORTED: 0, CANNOT_READ: 2 };
 
-async function main(): Promise<void> {
+export async function main(): Promise<void> {
   refuseUnknownFlags(["--log=", "--repos=", "--ref="], { entry: import.meta.url, command: "node src/routes/route-accuracy.ts" });
   const logPath = flagValue(process.argv, "log") ?? await decisionLogPathOrExit();
   const repos = (flagValue(process.argv, "repos") ?? "").split(",").filter((repository) => repository !== "");

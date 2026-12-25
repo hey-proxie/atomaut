@@ -1,3 +1,4 @@
+import type { SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns } from "node:child_process";
 import type { gapBetween } from "./shadow-window/gap-reading.ts";
 import type { buildRecord } from "./shadow-window.ts";
 
@@ -44,7 +45,7 @@ export type ClosureCheck = { candidate: string; toolRoot: string; };
 export type ClosureReport = { files: number; differing: string[]; };
 
 /** One tick's inputs: the job, the time it is stamped with, and the windowed run's fields when it is one. */
-export type TickInput = LiveJob & { now?: Date; windowed?: WindowedRun; };
+export type TickInput = LiveJob & { now?: Date; windowed?: WindowedRun; spawn?: CandidateSpawn; };
 
 /** The windowed run's fields: the host's boot id and the window's T0 in milliseconds. */
 export type WindowedRun = { bootId: string | null; t0Ms: number; };
@@ -59,16 +60,19 @@ export type TickFile = { tickMs: number; path: string; };
 export type LastTick = { tickMs: number; bootId: string | null; };
 
 /** The inputs that record one tick. */
-export type RecordTickInput = RecordedJob & { liveDir: string; now: Date; windowed: WindowedRun | undefined; last: LastTick | null; next: TickFile; };
+export type RecordTickInput = RecordedJob & { liveDir: string; now: Date; windowed: WindowedRun | undefined; last: LastTick | null; next: TickFile; spawn: CandidateSpawn; };
 
 /** The inputs that run the candidate over one tick. */
-export type RunTickInput = Pick<RecordTickInput, "copyDir" | "candidate" | "last" | "now" | "windowed"> & { next: TickFile; };
+export type RunTickInput = Pick<RecordTickInput, "copyDir" | "candidate" | "last" | "now" | "windowed" | "spawn"> & { next: TickFile; };
 
 /** The result of one candidate run: its exit, its orders, and what went wrong. */
 export type CandidateAnswer = { exit: number | null; orders: any[] | null; error: string | null; };
 
 /** The inputs of one candidate run: its module, the arguments of the tick, and the copy it may read. */
-export type CandidateRun = { module: string; args: unknown; copyDir: string; };
+export type CandidateRun = { module: string; args: unknown; copyDir: string; spawn?: CandidateSpawn; };
+
+/** What the runner asks of `spawnSync` to run the candidate's child: a test hands one that answers in its own process. */
+export type CandidateSpawn = (file: string, args: string[], options: SpawnSyncOptionsWithStringEncoding) => Pick<SpawnSyncReturns<string>, "status" | "stdout" | "stderr" | "signal" | "error">;
 
 /** The inputs that make the record of one tick. */
 export type BuildRecordInput = { tickMs: number; tick: number | null; live: any[]; candidate: CandidateAnswer; gapBefore: GapBefore; now: Date; bootId?: string | null; };

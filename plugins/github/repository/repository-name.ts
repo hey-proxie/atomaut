@@ -6,6 +6,9 @@
  * (`ticket-mode/repo-holds/transfer-check.ts`). Null is "could not ask": a refused or failed call, an answer that is no `owner/name`, and a repository GitHub does not know are all null, never "it has not moved".
  */
 import type { AsyncGh } from "../index.types.ts";
+import type { CurrentName } from "../../../src/plugins/contracts/code-host.types.ts";
+import { rateLimitedUntilIn } from "../app-token.ts";
+import { GhFailure } from "../gh.ts";
 
 /** An `owner/name` as GitHub spells it: both halves are non-empty and hold only the characters GitHub allows. */
 const FULL_NAME = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
@@ -23,8 +26,10 @@ export const repositoryNameArguments = (repository: string): string[] => ["api",
  * @param repository the `owner/name` a clone's origin names
  * @param gh the plugin's `gh`
  */
-export const currentRepositoryName = (repository: string, gh: AsyncGh): Promise<string | null> =>
-  (FULL_NAME.test(repository) ? readName(repository, gh) : Promise.resolve(null));
+export async function currentRepositoryName(repository: string, gh: AsyncGh): Promise<string | null> {
+  const name = await readRepositoryName(repository, gh);
+  return typeof name === "string" ? name : null;
+}
 
 /** The full name `printed` says, when it is one; null otherwise. */
 const nameOf = (printed: string): string | null => {
@@ -33,15 +38,31 @@ const nameOf = (printed: string): string | null => {
 };
 
 /**
- * What `gh` prints for the repository's full name, when it is one; null when the call fails or prints something else.
+ * {@link currentRepositoryName} that says when a rate limit stopped it: what `gh` prints for the repository's full name when it is one, and `null` when the call fails for another reason or prints something else.
  *
  * @param repository the `owner/name` a clone's origin names
  * @param gh the plugin's `gh`
  */
-async function readName(repository: string, gh: AsyncGh): Promise<string | null> {
+export async function readRepositoryName(repository: string, gh: AsyncGh): Promise<CurrentName> {
+  return FULL_NAME.test(repository) ? readName(repository, gh) : null;
+}
+
+/**
+ * {@link readRepositoryName} of a `repository` whose name can be asked about.
+ *
+ * @param repository the `owner/name` a clone's origin names
+ * @param gh the plugin's `gh`
+ */
+async function readName(repository: string, gh: AsyncGh): Promise<CurrentName> {
   try {
     return nameOf(await gh(repositoryNameArguments(repository)));
-  } catch {
-    return null;
+  } catch (error) {
+    return limitedOnly(error);
   }
+}
+
+/** When the rate limit that the `error` of a name read names is over, or null where it names none. */
+function limitedOnly(error: unknown): CurrentName {
+  const until = error instanceof GhFailure ? rateLimitedUntilIn(error.stderr) : null;
+  return until === null ? null : { rateLimitedUntil: until };
 }

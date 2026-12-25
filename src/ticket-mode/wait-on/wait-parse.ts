@@ -5,7 +5,7 @@ import type { ItemRead } from "./wait-parse.types.ts";
 import type { WaitParser } from "./wait-parse.types.ts";
 
 /** The most items one wait may declare. */
-export const MAX_WAITS = 20;
+export const MAX_WAITS = 40;
 
 /** The item keys a declaration may carry, and the keys that go with each subject: a subject is exactly one of them, and `until` goes with `pullRequest` and `ticket` only. */
 const SUBJECTS = ["fleetJob", "ciRun", "pullRequest", "ticket", "session", "fleetLease", "fleet"] as const;
@@ -101,7 +101,20 @@ function hasKnownUntil(until: unknown, values: readonly string[]): boolean {
  */
 function withExtraKeys(wait: Wait, item: Record<string, unknown>, at: string): Wait | string {
   if (wait.kind === "ciRun") return narrowedRun(wait, item, at);
-  return wait.kind !== "session" || item.escalation === undefined ? wait : sessionEscalation(wait, item.escalation, at);
+  return wait.kind === "session" ? sessionExtras(wait, item, at) : wait;
+}
+
+/**
+ * A `session` wait with what its item's `escalation` and `holdsMerge` add to it; `holdsMerge: true` is the default and adds nothing.
+ * @param wait the session wait
+ * @param item the declared item
+ * @param at where the item sits in the declaration, for a refusal
+ */
+function sessionExtras(wait: SessionWait, item: Record<string, unknown>, at: string): Wait | string {
+  const { escalation, holdsMerge } = item;
+  if (holdsMerge !== undefined && typeof holdsMerge !== "boolean") return `${at} session holdsMerge needs true or false, you wrote ${wrote(holdsMerge)}`;
+  const marked: SessionWait = holdsMerge === false ? { ...wait, holdsMerge } : wait;
+  return escalation === undefined ? marked : sessionEscalation(marked, escalation, at);
 }
 
 /**
@@ -131,7 +144,7 @@ function narrowedRun(wait: CiRunWait, item: Record<string, unknown>, at: string)
 }
 
 /** The keys a subject takes besides itself. */
-const EXTRA_KEYS: Readonly<Record<string, readonly string[]>> = { pullRequest: ["until"], ticket: ["until"], session: ["escalation"], ciRun: ["job", "artifact"] };
+const EXTRA_KEYS: Readonly<Record<string, readonly string[]>> = { pullRequest: ["until"], ticket: ["until"], session: ["escalation", "holdsMerge"], ciRun: ["job", "artifact"] };
 
 /**
  * The subject key an item names (exactly one of {@link SUBJECTS}, and no key it does not take), or why it names none.

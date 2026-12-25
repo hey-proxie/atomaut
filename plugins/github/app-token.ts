@@ -42,6 +42,14 @@ const SECRET_DIR_MODE = 0o700;
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
 const HTTP_NOT_FOUND = 404;
+const HTTP_FORBIDDEN = 403;
+const HTTP_TOO_MANY = 429;
+/** The shortest wait GitHub documents for a refusal that names no time (a secondary limit). */
+export const UNTIMED_WAIT_MS = 60_000;
+/** How a refusal for a rate limit is said, wherever one is met, until `untilMs` (epoch ms); {@link rateLimitedUntilIn} reads the time back. */
+export const rateLimitedWords = (untilMs: number): string => `rate limited, retry after ${new Date(untilMs).toISOString().replace(/\.\d{3}Z$/, "Z")}`;
+/** The time {@link rateLimitedWords} put in `text`, or null when it holds none. */
+export const rateLimitedUntilIn = (text: string): string | null => /rate limited, retry after (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)/.exec(text)?.[1] ?? null;
 
 /**
  * The four callers of `gh` that may each hold their own GitHub App: the gate and scripts, the engineer sessions, the decision-holders and the
@@ -254,9 +262,21 @@ async function callGithub(fetch: Fetch, request: GithubRequest) {
   const body = await reply.text();
   if (reply.status === request.absent) return null;
   if (reply.status !== expect) {
-    throw new AppTokenFailure(stage, `${method} ${new URL(url).pathname} answered ${reply.status}: ${body.slice(0, 200)}`);
+    const when = isRateLimited(reply, body) ? `${rateLimitedWords(retryTime(reply))}: ` : "";
+    throw new AppTokenFailure(stage, `${when}${method} ${new URL(url).pathname} answered ${reply.status}: ${body.slice(0, 200)}`);
   }
   return parseJson(body, request);
+}
+
+/** Whether the refused `reply` of `body` is a rate limit: a 429, any status that says so, or a 403 with nothing left. The failure keeps GitHub's own words beside the time, since the wrapper's retry queue reads them. */
+const isRateLimited = (reply: Reply, body: string): boolean =>
+  reply.status === HTTP_TOO_MANY || /rate limit/i.test(body) || (reply.status === HTTP_FORBIDDEN && reply.headers?.get("x-ratelimit-remaining") === "0");
+
+/** When a rate-limited `reply` says to ask again, in epoch ms: after its `retry-after` seconds, else at its `x-ratelimit-reset`, else in {@link UNTIMED_WAIT_MS}. */
+function retryTime(reply: Reply): number {
+  const [after, reset] = ["retry-after", "x-ratelimit-reset"].map((name) => Number(reply.headers?.get(name) ?? Number.NaN) * 1000);
+  if (Number.isFinite(after)) return Date.now() + after;
+  return Number.isFinite(reset) ? reset : Date.now() + UNTIMED_WAIT_MS;
 }
 
 /** The reply `fetch` gets for the `url` and `method` of a request signed with `jwt`, or a failure at its `stage` when nothing answers. */

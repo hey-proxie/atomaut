@@ -194,6 +194,8 @@ test("HEY-2: a crash recovery repairs the settings folder a host keeps apart fro
     ["/repos/w", "/home/a/.agent-org/projects/w", "/t"], "the settings folder holds project.json, the file a crash truncated");
   assert.deepEqual(recoveredFolders({ tool: "/t", projects: [{ checkout: "/repos/w" }] }), ["/repos/w", "/t"], "CONTROL: one folder, as before");
   assert.deepEqual(recoveredFolders({}), [], "a host that names neither has nothing to repair");
+  assert.deepEqual(recoveredFolders({ tool: "/installed/current", clones: { app: "/repos/w", old: "/repos/agent-org" }, projects: [{ checkout: "/repos/w" }] }),
+    ["/repos/w", "/installed/current", "/repos/agent-org"], "HEY-400: an old tool checkout the host clones is still repaired");
 });
 
 test("an empty git file is moved aside, not deleted, everything is refetched and the connectivity is read back", () => {

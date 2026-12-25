@@ -46,6 +46,7 @@ import type { PoolDeps as PoolDependencies } from "./pool-seams.types.ts";
 import type { PoolContext, QueueStore } from "./pool-context.types.ts";
 import type { PassDone, ReviewHow } from "./pool.types.ts";
 import type { StalledNotice } from "../stalled-commands/watch.types.ts";
+import { readAskHeads } from "../merge-holds/sweep.ts";
 export { MAX_REPOST_ATTEMPTS } from "../pool-reviewers/pool-reviewers.ts";
 export { AnswerNotDelivered } from "./pool-answer.ts";
 export { herdrName, herdrServerCommand } from "./pool-herdr.ts";
@@ -185,12 +186,13 @@ function runTells(context: PoolContext) {
 }
 
 /**
- * The board's look for green heads, and then its look at the pull requests a person handed it, which reads what the first has just read. The second is made when the first throws too.
+ * The board's look for green heads, then its read of the pull requests an ask holds, and its look at the pull requests a person handed it, which reads what the first has just read. The second is made when the first throws too.
  * @param context the board
  */
 async function startGreenThenFollowed(context: PoolContext): Promise<void> {
   try {
     await startGreenReviewers(context);
+    await readAskHeads(context);
   } finally {
     await lookAtFollowed(context);
   }

@@ -35,6 +35,8 @@ import type { EndedPull } from "./feedback-flags.types.ts";
 import type { ReadRunPass } from "./feedback-rounds.types.ts";
 import type { FeedbackReads, FeedbackRead, CheckedRun, ReviewedRun, BlocksToAsk, ReadsOfRun, MergeBasePullInput, MergeSettling } from "./feedback-watch.types.ts";
 import type { UrlRead } from "./index.types.ts";
+import { withoutHeldJobs } from "../merge-holds/ask.ts";
+import { recordedHolds } from "../merge-holds/store.ts";
 
 /**
  * Read the open pull requests of each finished run, and queue a review round for each run whose pull requests got new feedback since its last
@@ -287,7 +289,7 @@ async function readFeedback(context: PoolContext, finished: readonly Entry[], se
   const pulls = finished.flatMap((entry) => openPulls(entry).map(({ url }) => ({ entry, url })));
   const answers = await readEach(pulls, async ({ url }) => {
     const read = await readFeedbackOf(context, url, self);
-    return read === null ? null : await withoutUnacquired(context, url, read);
+    return read === null ? null : await withoutUnacquired(context, url, withoutHeldJobs(recordedHolds(context.settings.stateDir)?.[url], read));
   });
   return finished.flatMap((entry) => {
     const current = finishedNow(context, entry);

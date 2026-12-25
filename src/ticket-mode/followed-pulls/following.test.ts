@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
+import type { HostView } from "../host-pressure/admission.types.ts";
+import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { syncTicketlessPulls } from "../ticketless-pulls/sweep.ts";
 import { changesAt, followBoard } from "./fixture.ts";
 import { RETRY_MS } from "./look.ts";
@@ -112,6 +114,22 @@ test("a refused start is said in the list, and asked again only later or at a ne
   run.clock.now += RETRY_MS;
   await run.sweep();
   assert.deepEqual(run.startedOn(), ["h1"]);
+});
+
+/** A host with half a GB free and one lease held, so that it is not a host with nothing under way, which always starts a reviewer. */
+const fullHost = (): HostView => ({
+  sample: hostSample({ at: 1000, availableBytes: 0.5 * GB + FLOOR }), state: { state: "calm", why: "nothing stalls", quiet: 0 }, peaks: {},
+  ledger: [{ id: "l", unit: null, name: "shell", jobs: 0, memoryBytes: 0, pid: 1, at: 0, baselineBytes: 0 }],
+});
+
+test("a review the host has no room for yet is logged as information, not as an error", async () => {
+  const run = await followBoard({ settled: true, dependencies: { hostView: fullHost } });
+  const lines = await boardLogOf(async () => {
+    await run.follow();
+    await run.sweep();
+  });
+  assert.deepEqual(run.startedOn(), []);
+  assert.match(lines.join(""), /#12 at h1: .+no reviewer was started, since the host cannot take one now; .+ level=info$/m);
 });
 
 test("a read that fails keeps the item", async () => {

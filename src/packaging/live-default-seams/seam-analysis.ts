@@ -41,7 +41,7 @@ const passesKeyByName = (arg: ts.Expression, key: string) => ts.isObjectLiteralE
     || ((ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && p.name.getText() === key));
 
 /** The names a function gives the object of seams its own caller handed it: passing one on injects whatever that caller injected. */
-const HANDED_ON = /^(deps|options|opts|collaborators)$/;
+const HANDED_ON = /^(deps|dependencies|options|opts|collaborators)$/;
 
 /** What a default named `name` reaches: the machine through a live root, `gh` (or any program) through a module function that spawns, or nothing (null). */
 type ReachOf = (name: string) => Seam["reach"] | null;

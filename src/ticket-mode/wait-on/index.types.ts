@@ -18,8 +18,8 @@ export type FleetLeaseWait = Readonly<{ kind: "fleetLease"; name: string }>;
 /** The fleet as a whole, until no `capture` or `maintain` lease is held: `read` leases are shared with captures and do not count. */
 export type FleetFreeWait = Readonly<{ kind: "fleetFree" }>;
 
-/** Something only the person's own session can do (run a command on their machine, read the board): the exact ask, and the session answers it through the board's API. */
-export type SessionWait = Readonly<{ kind: "session"; ask: string; escalation?: string }>;
+/** Something only the person's own session can do (run a command on their machine, read the board): the exact ask, and the session answers it through the board's API. `holdsMerge: false` says the ask does not concern the run's pull request, which is then not held (HEY-404). */
+export type SessionWait = Readonly<{ kind: "session"; ask: string; escalation?: string; holdsMerge?: false }>;
 
 /** One event a worker declared it waits on. */
 export type Wait = FleetJobWait | CiRunWait | PullRequestWait | TicketWait | SessionWait | FleetLeaseWait | FleetFreeWait;

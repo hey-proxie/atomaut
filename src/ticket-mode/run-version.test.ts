@@ -2,7 +2,6 @@
 // no-token: gh -- herdr, git, the tracker and the clock are all injected; the only process spawned is `node`, to read the path a script runs from
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
@@ -13,8 +12,32 @@ import { approve } from "./queue/queue-transitions.ts";
 import { runVersions, toolRootsInUse } from "./queue/queue-pins.ts";
 import { reasonOf, updateLines } from "./board-view/run-reason.ts";
 
+test("A11-169: a start records the conventions plugin's install path and commit, and none when the record cannot be read", async () => {
+  const directory = tmpDir("ticket-plugin-");
+  const install = join(directory, "cache", "a11ign", "0.1.0");
+  mkdirSync(install, { recursive: true });
+  const record = join(directory, "installed_plugins.json");
+  writeFileSync(record, JSON.stringify({ version: 2, plugins: { "a11ign@m": [{ scope: "user", installPath: install, gitCommitSha: "abc123" }] } }));
+  assert.deepEqual(pluginCopiesOf(["a11ign@m"], "/work/t", record), [{ plugin: "a11ign@m", path: install, commit: "abc123" }]);
+  assert.deepEqual(pluginCopiesOf(["a11ign@m"], "/work/t", join(directory, "missing.json")), []);
+  const made = poolFixture({ tickets: { plugins: ["a11ign@m"] }, pluginRecord: record });
+  await made.pool.tick();
+  assert.deepEqual(made.entry("NBF-1").pluginCopy, [{ plugin: "a11ign@m", path: install, commit: "abc123" }]);
+});
+
+test("A11-169: a run shows its version only when it is not the instance's", () => {
+  const run = { ticket: { key: "NBF-1" }, phase: "running", workspace: "w1", toolVersion: "v0.273.0" };
+  assert.deepEqual(updateLines(run, { note: null, instanceVersion: "v0.280.0" }), ["on v0.273 (instance v0.280)"]);
+  assert.deepEqual(updateLines(run, { note: null, instanceVersion: "v0.273.0" }), [], "a run on the instance's version says nothing extra");
+  assert.deepEqual(updateLines(run, undefined), []);
+  assert.deepEqual(updateLines({ ...run, toolVersion: "v0.273.1" }, { note: null, instanceVersion: "v0.273.2" }), ["on v0.273.1 (instance v0.273.2)"], "versions that differ only by patch are told apart");
+  assert.deepEqual(updateLines({ ...run, phase: "finished", workspace: undefined }, { note: null, instanceVersion: "v0.280.0" }), [], "a finished run holds no copy");
+  assert.deepEqual(reasonOf(run), { line: null, question: null });
+});
+
+
 /**
- * A tool directory with two version folders and a `current` link to the first, each holding a `src/bin.ts` that prints the path node runs it from. The `binNow` it returns is the `hook.bin` an instance started through the launcher gets (`server.ts`).
+ * A tool directory with two version folders and a `current` link to the first, each holding a `src/bin.ts` that prints the path node runs it from. The `binNow` it returns is the `hook.bin` an instance started through the launcher gets (`server.ts`): the path `current` leads to, which `run-version.e2e.test.ts` shows is the one node runs.
  */
 function toolWithVersions() {
   const tool = join(tmpDir("ticket-tool-"), "tool");
@@ -27,7 +50,7 @@ function toolWithVersions() {
     symlinkSync(join("versions", version), join(tool, "current"));
   };
   point("v0.273.0");
-  const binNow = () => execFileSync(process.execPath, [join(tool, "current", "src", "bin.ts")], { encoding: "utf8" }).trim();
+  const binNow = () => realpathSync(join(tool, "current", "src", "bin.ts"));
   return { tool, point, binNow };
 }
 
@@ -48,13 +71,6 @@ async function talkAfterRestart(made: ReturnType<typeof poolFixture>, bin: strin
 }
 
 const settingsOf = (root: string, settings: Parameters<typeof ticketFolder>[0], key: string) => readFileSync(join(ticketFolder(settings, key), ".claude", "settings.local.json"), "utf8");
-
-test("A11-169: node run through `current` runs the version folder, so a hook written from it names that folder", () => {
-  const { tool, point, binNow } = toolWithVersions();
-  assert.equal(binNow(), realpathSync(join(tool, "versions", "v0.273.0", "src", "bin.ts")));
-  point("v0.280.0");
-  assert.equal(binNow(), realpathSync(join(tool, "versions", "v0.280.0", "src", "bin.ts")), "the link moved, and so did the path a new process runs from");
-});
 
 test("A11-169: a start writes hooks and brief commands naming its version folder, and records the folder and the version", async () => {
   const { binNow } = toolWithVersions();
@@ -170,27 +186,4 @@ test("A11-169: a talk session whose version folder is still there keeps the vers
   assert.equal(made.entry("NBF-1").phase, "running", "the talk session started");
   assert.equal(made.entry("NBF-1").toolVersion, "v0.273.0");
   assert.equal(settingsOf(made.root, made.settings, "NBF-1"), before);
-});
-
-test("A11-169: a start records the conventions plugin's install path and commit, and none when the record cannot be read", async () => {
-  const directory = tmpDir("ticket-plugin-");
-  const install = join(directory, "cache", "a11ign", "0.1.0");
-  mkdirSync(install, { recursive: true });
-  const record = join(directory, "installed_plugins.json");
-  writeFileSync(record, JSON.stringify({ version: 2, plugins: { "a11ign@m": [{ scope: "user", installPath: install, gitCommitSha: "abc123" }] } }));
-  assert.deepEqual(pluginCopiesOf(["a11ign@m"], "/work/t", record), [{ plugin: "a11ign@m", path: install, commit: "abc123" }]);
-  assert.deepEqual(pluginCopiesOf(["a11ign@m"], "/work/t", join(directory, "missing.json")), []);
-  const made = poolFixture({ tickets: { plugins: ["a11ign@m"] }, pluginRecord: record });
-  await made.pool.tick();
-  assert.deepEqual(made.entry("NBF-1").pluginCopy, [{ plugin: "a11ign@m", path: install, commit: "abc123" }]);
-});
-
-test("A11-169: a run shows its version only when it is not the instance's", () => {
-  const run = { ticket: { key: "NBF-1" }, phase: "running", workspace: "w1", toolVersion: "v0.273.0" };
-  assert.deepEqual(updateLines(run, { note: null, instanceVersion: "v0.280.0" }), ["on v0.273 (instance v0.280)"]);
-  assert.deepEqual(updateLines(run, { note: null, instanceVersion: "v0.273.0" }), [], "a run on the instance's version says nothing extra");
-  assert.deepEqual(updateLines(run, undefined), []);
-  assert.deepEqual(updateLines({ ...run, toolVersion: "v0.273.1" }, { note: null, instanceVersion: "v0.273.2" }), ["on v0.273.1 (instance v0.273.2)"], "versions that differ only by patch are told apart");
-  assert.deepEqual(updateLines({ ...run, phase: "finished", workspace: undefined }, { note: null, instanceVersion: "v0.280.0" }), [], "a finished run holds no copy");
-  assert.deepEqual(reasonOf(run), { line: null, question: null });
 });

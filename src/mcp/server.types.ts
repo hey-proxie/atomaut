@@ -15,15 +15,3 @@ export type ToolReply = Readonly<{ isError: boolean; content: readonly TextBlock
 
 /** A reply line that carries a tool's answer under result. */
 export type RpcToolResult = { result: ToolReply };
-
-/** What a child server printed and how it ended. */
-export type ChildRun = Readonly<{ code: number | null; stdout: string; stderr: string }>;
-
-/** A reply line with its id and result, as the server answers a call. */
-export type RpcReply = { id: number; result: Record<string, unknown> };
-
-/** A named item of a reply, such as a server or a tool. */
-export type NamedItem = { name: string };
-
-/** A board that can be closed once a test is done with it. */
-export type ClosableBoard = Readonly<{ close: () => Promise<void> }>;

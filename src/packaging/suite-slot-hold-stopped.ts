@@ -1,5 +1,5 @@
 /**
- * Stopping a slot holder in a test without leaving it stopped (HEY-235). Test support for `suite-slot-hold.test.ts`.
+ * Stopping a slot holder in a test without leaving it stopped (HEY-235). Test support for `suite-slot-hold.e2e.test.ts`.
  */
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";

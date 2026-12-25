@@ -26,3 +26,10 @@ test("HEY-392: doctor warns of a clone whose origin redirects, with the new name
 test("HEY-392: a name that cannot be read gives no row", async () => {
   assert.deepEqual(await originChecks(SETTINGS, { cloneRemotes: originReader, currentRepositoryName: failingNameReader }), []);
 });
+
+test("HEY-75: a name read that a rate limit refused is a warning that says when to ask again", async () => {
+  const rows = await originChecks(SETTINGS, { cloneRemotes: async () => (path) => ORIGINS[path], currentRepositoryName: async (repository) => (repository === "x/unread" ? { rateLimitedUntil: "2026-12-25T10:32:00Z" } : null) });
+  assert.deepEqual(rows.map(({ name, ok, warning, detail, fix }) => ({ name, ok, warning, detail, fix })), [{
+    name: "origin of unread", ok: true, warning: true, detail: "could not check: rate limited, retry after 2026-12-25T10:32:00Z", fix: "run `atomaut doctor` again after that time",
+  }]);
+});

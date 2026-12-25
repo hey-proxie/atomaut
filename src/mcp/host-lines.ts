@@ -9,11 +9,12 @@ import { agoWords } from "./cap.ts";
 import type { StatusFile, UpdateStatus } from "../install/update/update-safety.types.ts";
 import type { CompileCacheRead, CompileCacheStatus } from "../compile-cache/status.types.ts";
 import type { FinishedRun, HostLinesOptions, ReadPressure } from "./host-lines.types.ts";
+import { limitsSaid } from "../ticket-mode/review-limits/limit-words.ts";
 
 /** `board_status`'s host lines from `host`, or the one line that says `/api/host` could not be read and why (`failure`), as at `now`. PURE. */
 export function hostLines(host: HostRead | null, failure: string | null, { now }: HostLinesOptions): string[] {
   if (host === null) return [`Host: unknown (/api/host: ${failure ?? "not served"})`];
-  return [loadLine(host), ...pressureLines(host, now), ...compileCacheLines(host, now), servicesLine(host.services), versionLine(host.update, now), autoUpdateLine(host.update, now)];
+  return [loadLine(host, now), ...pressureLines(host, now), ...compileCacheLines(host, now), servicesLine(host.services), versionLine(host.update, now), autoUpdateLine(host.update, now)];
 }
 
 /** The pressure line of a host read: its `pressure` as the state with what stalls, the memory and swap free and the load, with what waits to fit and what is frozen, as at `now`. None from a board that serves none. PURE. */
@@ -175,9 +176,10 @@ function serviceWords({ name, state, why }: ServiceRow): string {
 /** Whether the load past the cores was set aside as the board's own (HEY-274), as `pressure` says. PURE. */
 const isLoadOwn = (pressure: PressureRead | undefined): boolean => pressure !== undefined && "state" in pressure && pressure.board?.setAside.includes("load") === true;
 
-/** The load line of `host`: the 1-minute load of the cores, and that the board starts nothing while the load is past them, unless it causes that load itself. PURE. */
-export function loadLine(host: HostRead): string {
-  const { load, cores, pressure } = host;
+/** The load line of `host`: the 1-minute load of the cores, and that the board starts nothing while the load is past them, unless it causes that load itself. Under it, as at `now`, what the board says of the reviewer's Codex limits (HEY-397), when it says anything: `check_in` and `board_status` both print this. PURE. */
+export function loadLine(host: HostRead, now: number): string {
+  const { load, cores, pressure, reviewLimits } = host;
+  const limits = reviewLimits === undefined ? "" : `\n${limitsSaid(reviewLimits, now).line}`;
   const minute = load[0] ?? 0;
-  return `Host: load ${minute.toFixed(1)} (1 min) of ${cores} cores${minute > cores ? `, past them${isLoadOwn(pressure) ? ", which the board causes itself, so that holds no start" : ": the board starts nothing"}` : ""}`;
+  return `Host: load ${minute.toFixed(1)} (1 min) of ${cores} cores${minute > cores ? `, past them${isLoadOwn(pressure) ? ", which the board causes itself, so that holds no start" : ": the board starts nothing"}` : ""}${limits}`;
 }

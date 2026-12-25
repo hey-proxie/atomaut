@@ -16,6 +16,7 @@ import { DEFECT_RESTARTS, hourOf, readRecord, restartsInHour, setUnreadableAside
 import type { AnsweredHealth, CommandSeams, FillBody, FiguresBody, ErrorWithCause, HealthBody, LineLog, NoneVerdict, Observation, Probe, ProbeOptions, ReadKey, ReadSettings, RestartVerdict, RunVerdict, UnansweredContext, UnansweredProbe, Verdict, WatchdogDependencies } from "./watchdog.types.ts";
 import type { HealthFigures } from "./instance-health/health-figures.types.ts";
 import type { WatchdogRecord } from "./instance-health/watchdog-record.types.ts";
+import { levelLine } from "../lib/level-line.ts";
 export { NO_START_MS } from "./instance-health/no-start.ts";
 
 /** Queued runs could start and nothing has started for this long, in ms. Defined with the stall (`no-start.ts`), and still exported from here. */
@@ -273,7 +274,7 @@ export function decide({ probe, probedAt, now, unansweredSince, activeForMs }: O
 }
 
 function unansweredVerdict(probe: UnansweredProbe, { probedAt, now, unansweredSince, activeForMs }: UnansweredContext): Verdict {
-  if (activeForMs < ACTIVE_GRACE_MS) return leave(`the instance became active ${seconds(activeForMs)} ago and is still starting (${probe.why})`);
+  if (activeForMs < ACTIVE_GRACE_MS) return leave(levelLine(`the instance became active ${seconds(activeForMs)} ago and is still starting (${probe.why})`, "info"));
   const since = unansweredSince === null ? probedAt : unansweredSince;
   if (now - since < NO_ANSWER_MS) return leave(`/api/health did not answer (${probe.why}); asked again next time`, since);
   return { act: "restart", reason: "no-answer", detail: `/api/health has not answered for ${seconds(now - since)} (${probe.why})` };

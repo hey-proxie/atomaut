@@ -12,6 +12,8 @@ import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { ServiceName, ServiceState } from "../service.ts";
 import type { StatusFile } from "../update/update-safety.types.ts";
+import type { CurrentName } from "../../plugins/contracts/code-host.types.ts";
+import { currentNameOf } from "./machine-dependencies.ts";
 import assert from "node:assert/strict";
 
 const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
@@ -23,7 +25,7 @@ async function callsWhenHostAnswers(answer: string | null | undefined): Promise<
 }
 
 /** What `doctor --fix` does on that project when the code host says `repo` is now called `answer` (`undefined`: it has no such operation). Each repository asked about is in `asked`. */
-async function cloneWhenHostAnswers(answer: string | null | undefined): Promise<CloneAnswerRun> {
+async function cloneWhenHostAnswers(answer: CurrentName | undefined): Promise<CloneAnswerRun> {
   const asked: string[] = [];
   const over = { ...DECLARES_WIDGETS, currentRepositoryName: async (repository: string) => { asked.push(repository); return answer; } };
   const { calls, lines } = await repairedOn(over);
@@ -177,6 +179,21 @@ test("HEY-247: a code host that does not answer clones nothing and says the next
 test("HEY-247: the same name in other letters, and a code host without the operation, clone as before", async () => {
   assert.deepEqual(await callsWhenHostAnswers("A11ign/Widgets"), ["clone a11ign/widgets"]);
   assert.deepEqual(await callsWhenHostAnswers(undefined), ["clone a11ign/widgets"]);
+});
+
+test("HEY-75: a name read that a rate limit refused is said with the time, and nothing is cloned", async () => {
+  const { calls, row } = await cloneWhenHostAnswers({ rateLimitedUntil: "2026-12-25T10:32:00Z" });
+  assert.deepEqual(calls, []);
+  assert.match(row.detail, /; could not check what a11ign\/widgets is called now: rate limited, retry after 2026-12-25T10:32:00Z, so it is not cloned/);
+  assert.match(row.fix ?? "", /^add `/);
+});
+
+test("HEY-75: doctor reads a name with the operation that says a rate limit, else with the one it had", async () => {
+  const limited = { rateLimitedUntil: "2026-12-25T10:32:00Z" };
+  const currentRepositoryName = async () => "acme/old";
+  assert.deepEqual(await currentNameOf("acme/web", { currentRepositoryName, readRepositoryName: async () => limited }), limited);
+  assert.equal(await currentNameOf("acme/web", { currentRepositoryName }), "acme/old");
+  assert.equal(await currentNameOf("acme/web", {}), undefined);
 });
 
 test("HEY-247: a repository that already has a clone is never asked about", async () => {

@@ -16,7 +16,7 @@ import { closedClaimLabelsWhenListed, closedClaimDebris } from "../work-gate/cau
 import { labelsToStrip as labelsToStripOfLeaf, stripClaimLabelsVia } from "../claims/claim-label-strip.ts";
 import { labelsToStrip as labelsToStripOfCloser } from "../close-rows-for-merged-pr.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
-import { Agent, noGh, org } from "./closed-row-ends-instance-fixture.ts";
+import { type Agent, noGh, org } from "./closed-row-ends-instance-fixture.ts";
 
 afterEach(() => forgetActivation());
 

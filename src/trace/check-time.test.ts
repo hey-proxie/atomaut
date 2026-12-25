@@ -1,14 +1,14 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: declaredGhAccount -- the one process started is this report on a store in a temporary directory; no case asks which GitHub account
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { checkKindOf } from "./check-kind.ts";
-import { checkTime, renderCheckTime } from "./check-time.ts";
+import { checkTime, renderCheckTime, main } from "./check-time.ts";
 import type { TraceEvent } from "./store.ts";
+import { inProcess } from "../lib/in-process-command.test.support.ts";
 
 const AT = Date.parse("2026-10-04T10:00:00Z");
 const turnCount = { value: 0 };
@@ -65,20 +65,18 @@ test("with no run measured, no median and no total is given", () => {
   assert.match(renderCheckTime(checkTime([])), /\| all \| 0 \| not derivable \| not derivable \| not derivable \|/);
 });
 
-const command = (...flags: string[]) => spawnSync(process.execPath, [new URL("./check-time.ts", import.meta.url).pathname, ...flags], { encoding: "utf8" });
+const command = (...flags: string[]) => inProcess(() => main(flags));
 
-test("run as a command it reads `--store`, prints the figures as text or `--json`, and names the unmeasured run", () => {
+test("run as a command it reads `--store`, prints the figures as text or `--json`, and names the unmeasured run", async () => {
   const store = join(tmpDir("check-time-"), "events.ndjson");
   writeFileSync(store, STORE.map((event) => `${JSON.stringify(event)}\n`).join(""));
-  assert.deepEqual(JSON.parse(command("--store", store, "--json").stdout), checkTime(STORE));
-  const text = command("--store", store).stdout;
+  assert.deepEqual(JSON.parse((await command("--store", store, "--json")).stdout), checkTime(STORE));
+  const text = (await command("--store", store)).stdout;
   assert.match(text, /Runs unmeasured \(stored before the field, or Codex\): 1: worker-3\./);
   assert.match(text, /\| all \| 2 \| 55\.0 s \| 70\.0 s \| 125\.0 s \|/);
 });
 
-test("run as a command it refuses a store that is not there and a time it cannot read", () => {
-  const missing = command("--store", join(tmpDir("check-time-"), "none.ndjson"));
-  assert.match(missing.stderr, /no trace store at/);
-  assert.notEqual(missing.status, 0);
-  assert.match(command("--store", import.meta.filename, "--since", "tuesday").stderr, /--since is not an ISO time/);
+test("run as a command it refuses a store that is not there and a time it cannot read", async () => {
+  await assert.rejects(command("--store", join(tmpDir("check-time-"), "none.ndjson")), /no trace store at/);
+  await assert.rejects(command("--store", import.meta.filename, "--since", "tuesday"), /--since is not an ISO time/);
 });

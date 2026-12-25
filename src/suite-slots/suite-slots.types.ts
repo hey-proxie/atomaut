@@ -1,3 +1,4 @@
+import type { Start } from "./hold-ceiling.ts";
 import type { ChildProcess } from "node:child_process";
 import type { CeilingEnd } from "./hold-ceiling.types.ts";
 import type { Interrupts } from "./suite-slot-interrupts.ts";
@@ -7,7 +8,7 @@ import type { TextWriter, Clock } from "./index.types.ts";
 import type { WaitReport } from "./suite-slot-wait-report.types.ts";
 
 /** The options of a run under a slot: the command and its arguments, its environment and folder, its label, and the seams a test gives. */
-export type RunUnderSlotOptions = { command: string; args?: string[]; env?: Record<string, string | undefined>; cwd?: string; label?: string; slots?: number; dir?: string; write?: TextWriter; output?: "inherit" | "ignore"; now?: Clock; sleep?: (ms: number) => Promise<void>; pollMs?: number; reportMs?: number; maxHoldMs?: number; graceMs?: number; };
+export type RunUnderSlotOptions = { command: string; args?: string[]; env?: Record<string, string | undefined>; cwd?: string; label?: string; slots?: number; dir?: string; write?: TextWriter; output?: "inherit" | "ignore"; now?: Clock; sleep?: (ms: number) => Promise<void>; pollMs?: number; reportMs?: number; maxHoldMs?: number; graceMs?: number; start?: Start; };
 
 /** The options a waiting run is set up with: its command, environment, folder, label and the slots and seams it waits with. */
 export type WaitSetup = { command: string; args: string[]; env: Record<string, string | undefined>; dir?: string; label?: string; slots: number; write: TextWriter; reportMs: number; now: Clock };
@@ -22,7 +23,7 @@ export type SlotWork = (interrupts: Interrupts) => Promise<number>;
 export type SlotTools = { flock: string; nice: string; ionice: string; };
 
 /** What a wait for the slots is made of: the tools, the folder, the command and its name, the seams a test gives, and the report of the wait. */
-export type SlotTries = Readonly<{ tools: SlotTools; slotDir: string; slots: number; command: string; args: string[]; named: string; env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; write: TextWriter; now: Clock; sleep: (ms: number) => Promise<void>; pollMs: number; maxHoldMs: number; graceMs: number; wait: WaitReport; interrupts: Interrupts }>;
+export type SlotTries = Readonly<{ tools: SlotTools; slotDir: string; slots: number; command: string; args: string[]; named: string; env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; write: TextWriter; now: Clock; sleep: (ms: number) => Promise<void>; pollMs: number; maxHoldMs: number; graceMs: number; wait: WaitReport; interrupts: Interrupts; start: Start }>;
 
 /** Called once a command has started in a slot with its process id, and answers what is called when it has closed. */
 export type OnStart = (pid: number) => CeilingEnd;
@@ -39,11 +40,11 @@ export type TryOutcome = { held: false; } | { held: true; status: number; };
 /** One try at a slot: its number, the tools, the folder, the command and its name, the seams a test gives, and what is called when it starts. */
 export type TryOnceOptions = {
   index: number; tools: SlotTools; dir: string; command: string; args: string[]; label: string; since: number;
-  env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; onStart: OnStart; interrupts: Interrupts; write: TextWriter;
+  env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; onStart: OnStart; interrupts: Interrupts; write: TextWriter; start: Start;
 };
 
 /** A try at a slot, as the holder of the slot starts it: its lock file, when it began, its label, tools, command, environment, number, and how it is settled. */
-export type SlotAttempt = Readonly<{ lockFile: string; since: number; label: string; tools: SlotTools; command: string; args: string[]; env: Record<string, string | undefined>; index: number; cwd?: string; output: "inherit" | "ignore"; onStart: OnStart; interrupts: Interrupts; write: TextWriter; settle: (outcome: TryOutcome) => void; fail: (cause: unknown) => void }>;
+export type SlotAttempt = Readonly<{ lockFile: string; since: number; label: string; tools: SlotTools; command: string; args: string[]; env: Record<string, string | undefined>; index: number; cwd?: string; output: "inherit" | "ignore"; onStart: OnStart; interrupts: Interrupts; write: TextWriter; start: Start; settle: (outcome: TryOutcome) => void; fail: (cause: unknown) => void }>;
 
 /** The run a holder has started, once it has said it is started: the function that answers whether it was ended at the ceiling. */
 export type StartedHolder = { close?: CeilingEnd };

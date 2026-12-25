@@ -1,4 +1,4 @@
-import type { Placement } from "../../../src/ticket-mode/run-filing/writer-placement.ts";
+import type { Placement } from "../../../src/ticket-mode/run-filing/writer-placement.types.ts";
 import type { ManualOptions, NewTicketForm, Option } from "./new-ticket-model.types.ts";
 
 /** Takes the fields of the form that changed. */

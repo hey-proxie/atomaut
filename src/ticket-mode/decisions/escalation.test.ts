@@ -68,6 +68,10 @@ test("A11-275: the rule tells a run that an ask only the person's session can do
   assert.ok(offListRefusal("a needs-human outcome that names no item").includes(ESCALATION_RULE), "a stop that names no item is refused with those words");
 });
 
+test("HEY-404: the rule tells a run that an open ask keeps its pull request out of the merge queue, and how to say the ask does not concern it", () => {
+  assert.ok(ESCALATION_RULE.includes("While the ask is open the board keeps your pull request out of the merge queue; if the ask does not concern that pull request (an after-merge step, say), add `\"holdsMerge\": false` beside `session`."));
+});
+
 test("A11-533: the rule tells planners and workers that a session ask is never a watch over time, which is an After-merge check the Stop hook sends back", () => {
   const sentence = "A session ask is for something the session does now, never a watch over hours or days: that is an After-merge check, and the Stop hook sends back a session ask that asks for one.";
   assert.ok(ESCALATION_RULE.includes(sentence));

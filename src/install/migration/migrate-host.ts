@@ -1,4 +1,5 @@
-import { resolveProviders, type ProviderBlock } from "../../ticket-mode/providers/providers.ts";
+import { resolveProviders } from "../../ticket-mode/providers/providers.ts";
+import type { ProviderBlock } from "../../ticket-mode/providers/providers.ts";
 import type { AliasRead } from "../../ticket-mode/providers/setting-reads.types.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
 import type { Catalog } from "../../plugins/manifest.types.ts";
@@ -98,11 +99,12 @@ async function hostConfigOf(text: string): Promise<string> {
 
 /**
  * The host file with every alias moved to its place (A11-144). `connectors` moves only its tracker plugins' patterns, and a stale alias, whose block already holds
- * the same value, is removed and not copied. The file it returns is not checked here: `planHostFix` checks it.
+ * the same value, is removed and not copied. A file with no `tickets` block is moved nowhere, since a block created for it would make a bare host a ticket-only one (HEY-399). The file it returns is not checked here: `planHostFix` checks it.
  * @param host the host file, as read
  * @param catalog the plugin catalog; the default one unless one is given
  */
 export function migrateHost(host: Host, catalog: Catalog = defaultCatalog()): MigratedHost {
+  if (host.tickets === undefined) return Object.freeze({ host, moves: [] });
   const draft = new HostDraft(host);
   const resolved = resolveProviders(host, catalog);
   for (const alias of resolved.aliases) moveAlias(draft, alias, { blocks: resolved.blocks, catalog });

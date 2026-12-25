@@ -59,7 +59,7 @@ export type CheckDeps = Readonly<{
   pause: (ms: number) => void;
 }>;
 
-function main(): void {
+export function main(): void {
   if (process.env.GITHUB_ACTIONS !== "true") {
     console.log(NOT_A_RUNNER);
     process.exit(1);

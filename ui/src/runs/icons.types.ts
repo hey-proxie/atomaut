@@ -1,5 +1,5 @@
 import type { RunAction } from "../api/types.ts";
-import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 
 /** The props of a status icon: the status it draws. */
 export type StatusIconProps = Readonly<{ status: RunStatus }>;

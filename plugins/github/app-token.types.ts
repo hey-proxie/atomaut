@@ -11,7 +11,7 @@ export type AppIdentity = { appId: string, keyPath: string, installationId?: str
 export type InstallationToken = { token: string, expiresAt: number };
 
 /** The reply `fetch` gives: its status, and the text of its body. */
-export type Reply = { status: number, text: () => Promise<string> };
+export type Reply = { status: number, text: () => Promise<string>, headers?: { get: (name: string) => string | null } };
 
 /** `fetch`, narrowed to what is used, so a test hands in a recorder and nothing reaches the network. */
 export type Fetch = (url: string, init: { method: string, headers: Record<string, string> }) => Promise<Reply>;

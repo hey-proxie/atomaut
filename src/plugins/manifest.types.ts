@@ -1,3 +1,4 @@
+import type { CodexLimitHelpers } from "../ticket-mode/review-limits/review-limits.ts";
 import type { TrackerWriting } from "./contracts/tracker.ts";
 import type { RenamedTools } from "./renamed-tools.types.ts";
 import type { CallOptions } from "../ticket-mode/outside-calls/outside-client.types.ts";
@@ -407,6 +408,8 @@ export type ReviewerHelpers = Readonly<{
   gateRefusal(): string | null;
   gate(): ReviewerGate;
   board(): ReviewerBoard;
+  /** Codex's limits (HEY-397): the reading a start is chosen by, when a window is spent, and the line `doctor` says. */
+  codex: CodexLimitHelpers;
 }>;
 
 /**

@@ -29,7 +29,7 @@ export const realPutFiles: PutFiles = {
 };
 
 /** Run the command on this process's arguments and host: print its line and exit with its code. */
-function main(): never {
+export function main(): never {
   refuseUnknownFlags(["--file="], { entry: import.meta.url, command: "atomaut reading:put" });
   const { code, out } = putReading(flagValue(process.argv, "file"), readTicketSettings(process.env).stateDir);
   (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);

@@ -3,26 +3,17 @@
  * `finishTick` is the gate's one caller, and it hands the ledger over. The quiet-tick test asks no herdr, since the quiet exit comes before the roster is read.
  */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { DEFERRAL_LOG_FILE, deferralLogText, endedDeferrals, parseDeferralLog, recordEndedDeferrals } from "./deferral-log.ts";
-import type { DeliveryRead, TemporaryBody } from "./deferral-log.types.ts";
+import type { DeliveryRead } from "./deferral-log.types.ts";
 import { deferralAges } from "../wake/merge-queue-wait.ts";
 import { ledgerLine } from "../wake/session-endings.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { T0, KEY, inTmp as inTemporary, logOf } from "./deferral-log.test.support.ts";
 
-const T0 = 1_000_000_000_000;
 const MINUTE = 60_000;
-const KEY = "orchestrator/pr-review-blocked/pr-3406";
-
-function inTemporary(body: TemporaryBody): void {
-  const directory = mkdtempSync(join(tmpdir(), "deferral-log-"));
-  try { body(directory); } finally { rmSync(directory, { recursive: true, force: true }); }
-}
 
 const noDeliveries = () => [];
 const failing = () => { throw new Error("disk full"); };
@@ -65,8 +56,6 @@ test("the ledger is read only when something ended", () => {
 function tick(directory: string, keys: string[], now: number) {
   return deferralAges(join(directory, "wake-deferred"), { keys, now }, { ledgerPath: join(directory, "wake-ledger") });
 }
-
-const logOf = (directory: string) => { try { return readFileSync(join(directory, DEFERRAL_LOG_FILE), "utf8"); } catch (error) { if ((error as any).code === "ENOENT") return ""; throw error; } };
 
 test("through the gate's own writer: a deferral is logged by the tick that ENDS it, once, with how it ended", () => {
   inTemporary((directory) => {
@@ -129,18 +118,5 @@ test("the default append creates the log's directory and writes the line", () =>
     const logPath = join(directory, "nested", DEFERRAL_LOG_FILE);
     recordEndedDeferrals({ logPath, previous: new Map([[KEY, T0]]), current: new Map(), deliveries: noDeliveries, now: T0 + MINUTE });
     assert.equal(readFileSync(logPath, "utf8"), `${KEY}\t${T0}\t${T0 + MINUTE}\tgone\n`);
-  });
-});
-
-test("the QUIET tick (nothing offered, nothing queued) ends a deferral that went away: `finishTick` is never reached from there, so the entry itself must", () => {
-  inTemporary((directory) => {
-    const wake = join(dirname(fileURLToPath(import.meta.url)), "..", "wake.ts");
-    writeFileSync(join(directory, "wake-deferred"), `${KEY}\t${T0}\n`);
-    const ran = spawnSync(process.execPath, [wake, `--ledger=${join(directory, "wake-ledger")}`], { input: "", encoding: "utf8", env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDir() } });
-    assert.equal(ran.status, 0, ran.stderr);
-    const [span, ...rest] = parseDeferralLog(logOf(directory));
-    assert.deepEqual([span.key, span.startMs, span.how, rest.length], [KEY, T0, "gone", 0]);
-    assert.ok(span.endMs > T0, "ended by the tick's own clock");
-    assert.equal(readFileSync(join(directory, "wake-deferred"), "utf8"), "", "nothing is deferred when nothing is offered, so the stale key is not left to give a later re-deferral the old start");
   });
 });

@@ -1,3 +1,4 @@
+import type { RunKnowledge } from "./run-knowledge.ts";
 import type { Applies } from "../config-schema/config-schema.types.ts";
 import type { DecisionDependencies } from "../decisions/decision-route.types.ts";
 import type { FileSystem } from "./settings-edit.types.ts";
@@ -12,6 +13,8 @@ export type SettingsKeyDependencies = Readonly<{
   exists: PathExists;
   decision: DecisionDependencies;
   fs?: FileSystem;
+  /** The runs on a version that does not know a key being set (HEY-399). Absent, none is named. */
+  runKnowledge?: (key: string, value: unknown) => Promise<RunKnowledge>;
 }>;
 
 /** One setting as the read answers it: the page's words for its value, masked for a secret, where it comes from, and when a change to it is in force (null for a key the page does not change). */
@@ -21,7 +24,7 @@ export type KeyRow = Readonly<{ key: string; file: string; value: string; source
 export type KeysRead = Readonly<{ path: string | null; rows: readonly KeyRow[]; near: readonly string[] }>;
 
 /** What `POST /api/settings/set` answers: the change as previewed, and whether it was written, with its backup and the Decisions heading when it was. */
-export type KeySet = Readonly<{ key: string; old: string; new: string; changed: boolean; applies: Applies; inForce: string; dangerous: string | null; written: boolean; ticket: string; heading?: string; backup?: string }>;
+export type KeySet = Readonly<{ key: string; old: string; new: string; changed: boolean; applies: Applies; inForce: string; dangerous: string | null; written: boolean; ticket: string; heading?: string; backup?: string }> & RunKnowledge;
 
 /** The answer of a set before it is written: the change as previewed, without whether it was written. */
 export type KeyAnswer = Omit<KeySet, "written">;

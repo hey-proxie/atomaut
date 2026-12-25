@@ -30,11 +30,24 @@ const doorWordOf = (verdict: string): DoorWord | null => DOOR_WORDS.find((word) 
 /** The verdict file at `path` for pull request `number` at `head`, read through `verdict`, or null when it is not one, or has been removed since it was listed (not a file to post). */
 function verdictFileOf(path: string, { number, head, verdict }: WantedVerdict): VerdictFile | null {
   const line = firstLineOfFile(path);
-  if (line === null || !line.startsWith(`**Review of #${number} at `)) return null;
+  if (line === null || !opensVerdictFor(line, number)) return null;
   const read = verdict.reviewVerdict(line);
   if (doorWordOf(read.verdict) === null || !verdict.headMatches(read.head, head)) return null;
   const at = modifiedAt(path);
   return at === null ? null : { path, at };
+}
+
+/** Whether `line` is the opening of a verdict for pull request `number`, whatever its head and its word. */
+const opensVerdictFor = (line: string, number: number): boolean => line.startsWith(`**Review of #${number} at `);
+
+/**
+ * Whether the file at `path` is a verdict a reviewer wrote for pull request `number`, by its first line: the one it posted, a draft of it, or the copy the door keeps of one it refused.
+ * @param path the file's path
+ * @param number the pull request's number
+ */
+export function isVerdictFileFor(path: string, number: number): boolean {
+  const line = firstLineOfFile(path);
+  return line !== null && opensVerdictFor(line, number);
 }
 
 /** The newer of the verdict files `known` and `candidate`, either of which may be null: `known` when they are as new. */

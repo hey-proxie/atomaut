@@ -5,11 +5,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on text; the one real process is `node` running `bin.ts ticket:hook`, to prove the command a settings file names works
 import { test } from "node:test";
-import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { main, toolVerdict } from "../hook.ts";
 import { PROTECTED_FILE, defaultBinDirectory, protectedPaths } from "../worker-files/worker-files.ts";
@@ -138,15 +136,6 @@ test("an unreadable payload or a bad call fails open, out loud", () => {
   assert.equal(unreadable.code, 0);
   assert.match(unreadable.say[0], /ALLOWED/);
   assert.equal(main("{}", ["wrong", "/x"]).code, 0);
-});
-
-test("the command a settings file names runs: `node bin.ts ticket:hook pre-tool-use` exits 2 for `gh pr ready`, with the reason on stderr", () => {
-  const bin = fileURLToPath(new URL("../../bin.ts", import.meta.url));
-  const result = spawnSync(process.execPath, [bin, "ticket:hook", "pre-tool-use", "/x"], {
-    input: JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr ready 5" } }), encoding: "utf8",
-  });
-  assert.equal(result.status, 2, result.stderr);
-  assert.match(result.stderr, /the person's/);
 });
 
 test("HEY-184: no gh stack command is a worker's, `gh stack link` included, since a stack is what GitHub will not auto-merge", () => {

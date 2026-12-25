@@ -40,7 +40,7 @@ const WINDOW_UNITS: Readonly<Record<string, number>> = { m: MS_PER_MINUTE, h: MS
 
 const EXIT = { REPORTED: 0, CANNOT_ASK: 2 };
 
-async function main(): Promise<void> {
+export async function main(): Promise<void> {
   refuseUnknownFlags(["--since", "--since=", "--log="], { entry: import.meta.url, command: "node src/decisions/provider-confidence.ts" });
   const windowMs = windowMsFromArgv(process.argv);
   const logPath = flagValue(process.argv, "log") ?? await hostLogPath();

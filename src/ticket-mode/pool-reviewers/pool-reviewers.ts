@@ -13,7 +13,7 @@ import { repositorySlugOf, isSamePull as samePull } from "../board-view/pull-url
 import { hasDecisionsSection } from "../decisions/ticket-decisions.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { endReviewHolds, reconcileReviewHold, retryReviewHolds, withReviewHolds, didSettleClosedReviewHold } from "../merge-holds/review.ts";
+import { endReviewHolds, retryReviewHolds, didSettleClosedReviewHold, reconcileHolds, withBoardHolds } from "../merge-holds/review.ts";
 import { reviewHeldPulls } from "../merge-holds/review-told.ts";
 import { acceptanceRoundLine } from "../review-blocks/block.ts";
 import { isReviewBlocked, rememberReviewers, decisionsChangeSince, adoptRememberedReviewers, rereviewKey } from "./reviewer-start-attempts.ts";
@@ -284,7 +284,7 @@ async function reviewGreenHead(context: PoolContext, url: string): Promise<void>
     leaveIfTaken(context, url, url);
     await reviewPull({ ctx: context, reviewer, url, given: { state, early: true } });
   }
-  await reconcileReviewHold(context, url, state);
+  await reconcileHolds(context, url, state);
 }
 
 /**
@@ -396,7 +396,7 @@ const queueLines = (context: PoolContext, text: string): [string, string][] => b
  */
 export function pullReviewsOf(context: PoolContext): Record<string, string> {
   switch (context.reviewerState) {
-    case "on": return Object.fromEntries(withReviewHolds(context, [...queueLines(context, NOT_READ_LINE), ...[...context.pullReads].map(([url, read]): [string, string] => [url, pullReviewText(read)])]));
+    case "on": return Object.fromEntries(withBoardHolds(context, [...queueLines(context, NOT_READ_LINE), ...[...context.pullReads].map(([url, read]): [string, string] => [url, pullReviewText(read)])]));
     case "off-required": return Object.fromEntries([...[...context.offPulls].map((url): [string, string] => [url, REVIEWER_OFF_LINE]), ...queueLines(context, REVIEWER_OFF_LINE)]);
     case "none": return Object.fromEntries(queueLines(context, AWAITING_PERSON_LINE));
   }

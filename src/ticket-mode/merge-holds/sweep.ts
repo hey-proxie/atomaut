@@ -8,12 +8,15 @@ import type { PersonHold } from "../../holds/person-hold.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { joinRunning } from "../pool-settle/pool-reads.ts";
-import { attemptAsync } from "../../lib/attempt.ts";
+import { attempt, attemptAsync } from "../../lib/attempt.ts";
+import { loadAnswers, sessionAnswersPath } from "../session-asks/session-answers.ts";
+import type { AnswersFile } from "../session-asks/session-answers.types.ts";
+import { askAtHead, withAsks, type AskHold } from "./ask.ts";
 import { holdChanges } from "./decide.ts";
 import type { HoldChanges, Holds } from "./decide.types.ts";
 import { readPersonHold } from "./person-read.ts";
 import type { PersonHoldRead } from "./person-read.types.ts";
-import type { Ask } from "./sweep.types.ts";
+import type { Ask, AskRead } from "./sweep.types.ts";
 import type { Watched } from "./person.types.ts";
 import { didTellIfMergedSentBack } from "./review-told.ts";
 import { amendHolds, recordedHolds, without } from "./store.ts";
@@ -29,6 +32,25 @@ const SWEEPING = new WeakMap<object, Promise<void>>();
 /** The pull requests the code host has said are merged, by pool context, for the life of the process: a merge is not undone. */
 const MERGED = new WeakMap<object, Set<string>>();
 
+/** Read the head of each pull request an ask holds on `context`, so a push is seen with no reviewer, and in a repository nobody reviews. */
+export async function readAskHeads(context: PoolContext): Promise<void> {
+  const asked = Object.entries(recordedHolds(context.settings.stateDir) ?? {}).filter(([, hold]) => hold.ask !== undefined);
+  for (const [url] of asked) {
+    const record = await context.codeHost.readPullRecord?.(url);
+    if (record?.state === "open") await reconcileAskHold(context, url, record.head);
+  }
+}
+
+/** Record the pull request at `url`, read at `head`, against the ask that holds it on `context`: a push since the ask was answered ends that reason, and the code host follows at once. */
+export async function reconcileAskHold(context: PoolContext, url: string, head: string): Promise<void> {
+  if (context.codeHost.holdFromQueue === undefined) return;
+  const held = recordedHolds(context.settings.stateDir);
+  const answers = readAnswers(context.settings.stateDir);
+  if (held?.[url]?.ask === undefined || answers === null) return;
+  const ask = withAsks(held, context.store.get(), answers)[url]?.ask;
+  if (ask === undefined || recordHead(context, url, { ask, head }) === null) await sweepAfterRunning(context);
+}
+
 /** {@link sweepMergeHolds} of `context` after any sweep already under way, which was worked out before what the caller has just recorded. */
 export async function sweepAfterRunning(context: PoolContext): Promise<void> {
   await SWEEPING.get(context);
@@ -39,36 +61,69 @@ export async function sweepAfterRunning(context: PoolContext): Promise<void> {
 export function sweepMergeHolds(context: PoolContext): Promise<void> | null {
   if (context.codeHost.holdFromQueue === undefined) return null;
   const held = recordedHolds(context.settings.stateDir);
-  if (held === null) return null;
-  const wanted = holdChanges(context.store.get(), held);
-  const changes = { ...wanted, place: wanted.place.filter(({ url }) => MERGED.get(context)?.has(url) !== true) };
-  const count = changes.place.length + changes.lift.length + changes.forget.length + changes.claim.length;
-  return count === 0 ? null : joinRunning(SWEEPING, context, () => applyLogged(context, changes));
+  const answers = readAnswers(context.settings.stateDir);
+  if (held === null || answers === null) return null;
+  const wanted = holdChanges(context.store.get(), held, answers);
+  const isOpen = (url: string): boolean => MERGED.get(context)?.has(url) !== true;
+  const changes = { ...wanted, place: wanted.place.filter(({ url }) => isOpen(url)), asks: wanted.asks.filter(isOpen) };
+  const count = changes.place.length + changes.lift.length + changes.forget.length + changes.claim.length + changes.asks.length;
+  return count === 0 ? null : joinRunning(SWEEPING, context, () => applyLogged(context, changes, answers));
+}
+
+/** The session's answers of the board at `stateDir`, or null, said on the log, when they cannot be read: then no hold is placed or lifted. */
+function readAnswers(stateDir: string): AnswersFile | null {
+  const read = attempt(() => loadAnswers(sessionAnswersPath(stateDir)));
+  if (read.ok) return read.value;
+  log(`the session's answers, ${sessionAnswersPath(stateDir)}, could not be read, so no hold was placed or lifted: ${messageOf(read.error)}`);
+  return null;
+}
+
+/** Write on the record of `context` what the `ask` holding `url` is once it is read at `head`, and answer it: null once a push has ended it. */
+function recordHead(context: PoolContext, url: string, { ask, head }: AskRead): AskHold | null {
+  const hold = recordedHolds(context.settings.stateDir)?.[url];
+  const isRunning = context.store.get().entries.some((entry) => entry.ticket.key === hold?.key && entry.phase === "running");
+  const next = askAtHead(ask, head, { isRunning });
+  if (JSON.stringify(next) !== JSON.stringify(hold?.ask)) amendHolds(context.settings.stateDir, (holds) => withAsk(holds, url, next));
+  if (next === null) log(`${url}: it was pushed after its run's ask was answered, so the ask holds it from the merge queue no more`);
+  return next;
+}
+
+/** `holds` with the `ask` of the record of `url` replaced, or taken off when null. */
+function withAsk(holds: Holds, url: string, ask: AskHold | null): Holds {
+  if (holds[url] === undefined) return holds;
+  return { ...holds, [url]: ask === null ? withoutKeys(holds[url], "ask") : { ...holds[url], ask } };
 }
 
 /**
  * {@link apply}, and a change the record cannot take said in the log: the pass goes on, and the next one tries again.
  * @param context the board's pool context
  * @param changes what the pass changes
+ * @param answers the session's answers, as the changes were worked out from them
  */
-async function applyLogged(context: PoolContext, changes: HoldChanges): Promise<void> {
-  const written = await attemptAsync(() => apply(context, changes));
+async function applyLogged(context: PoolContext, changes: HoldChanges, answers: AnswersFile): Promise<void> {
+  const written = await attemptAsync(() => apply(context, changes, answers));
   if (!written.ok) log(`the record of held pull requests could not be written: ${messageOf(written.error)}`);
 }
 
 /**
- * Make the changes (`place`, `lift`, `forget`, `claim`) through `context`, writing the record after each one, a refused hold included.
+ * Make the changes (`place`, `lift`, `forget`, `claim`, and `asks` as the session's `answers` leave them) through `context`, writing the record after each one, a refused hold included.
  * @param context the board's pool context
  * @param changes what the pass changes
+ * @param answers the session's answers
  */
-async function apply(context: PoolContext, changes: HoldChanges): Promise<void> {
-  const { place, lift, forget, claim } = changes;
+async function apply(context: PoolContext, changes: HoldChanges, answers: AnswersFile): Promise<void> {
+  const { place, lift, forget, claim, asks } = changes;
+  if (asks.length > 0) amendHolds(context.settings.stateDir, (holds) => asksRecorded(holds, withAsks(holds, context.store.get(), answers), asks));
   if (forget.length + claim.length > 0) {
     amendHolds(context.settings.stateDir, (holds) => withoutHolds(holds, forget, claim));
   }
   for (const each of place) await placed(context, each);
   for (const url of lift) await lifted(context, url);
 }
+
+/** `holds` with the records of `urls` as `asked` has them. */
+const asksRecorded = (holds: Holds, asked: Holds, urls: readonly string[]): Holds =>
+  urls.reduce((all, url) => (asked[url] === undefined ? all : { ...all, [url]: asked[url] }), holds);
 
 /** `holds` without the holds of `forget`, and without the person's hold of each of `claim`, which stays a round's. PURE. */
 function withoutHolds(holds: Holds, forget: readonly string[], claim: readonly string[]): Holds {
@@ -115,7 +170,7 @@ async function hasMerged(context: PoolContext, url: string): Promise<boolean> {
  */
 async function canHaveLetGo(context: PoolContext, url: string): Promise<boolean> {
   const hold = recordedHolds(context.settings.stateDir)?.[url];
-  if (hold?.forPerson !== true || hold.byHand !== undefined || hold.review !== undefined) return false;
+  if (hold?.forPerson !== true || isHeldBeyondRounds(context, url)) return false;
   context.codeHost.refreshPull?.(url);
   const read = await readPersonHold(context, url);
   return read === "unread" || (read !== "untold" && (read.state !== "open" || read.hold === null));
@@ -134,14 +189,14 @@ async function lifted(context: PoolContext, url: string): Promise<void> {
   else {leftToPerson(context, url, hold);}
 }
 
-/** Whether `disarm` or a review recorded a hold on `url`, by the record of `context`, while the host was asked: then an open pull request, as `read` has it, keeps its label (HEY-368). */
+/** Whether `disarm`, a review or an ask recorded a hold on `url`, by the record of `context`, while the host was asked: then an open pull request, as `read` has it, keeps its label (HEY-368). */
 const isKeepingItsLabel = (context: PoolContext, url: string, read: Exclude<PersonHoldRead, "unread">): boolean =>
   isHeldBeyondRounds(context, url) && (read === "untold" || read.state === "open");
 
-/** Whether the record of `context` has a hold on `url` that no round ends: `disarm`'s or a review's. */
+/** Whether the record of `context` has a hold on `url` that no round ends: `disarm`'s, a review's or an ask's. */
 function isHeldBeyondRounds(context: PoolContext, url: string): boolean {
   const hold = recordedHolds(context.settings.stateDir)?.[url];
-  return hold?.byHand !== undefined || hold?.review !== undefined;
+  return hold?.byHand !== undefined || hold?.review !== undefined || hold?.ask !== undefined;
 }
 
 /** The person's hold `context` has on record for `url`, as text to compare. */

@@ -80,7 +80,7 @@ const TOP_SESSIONS = 15;
 const TOP_COMMANDS = 30;
 const OTHER_COMMANDS = "(other commands)";
 
-function main() {
+export function main() {
   refuseUnknownFlags(["--from", "--to", "--root", "--sessions", "--by-command"], { entry: import.meta.url, command: "node src/trace/growth.ts" });
   const query = parseArguments(process.argv.slice(2));
   const { requests, transcripts } = readGrowth(query);

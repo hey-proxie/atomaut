@@ -8,13 +8,13 @@
  *
  * THE VERDICT WAKES THE RUN THROUGH WHAT IS THERE: a block is the wait watch's `changes` trouble on its next read, and an approval arms the merge that ends the wait.
  */
-import { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HandReviewRefusal, reviewByHand } from "./pool-review-by-hand.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { OwedReview, Ask } from "./pool-wait-own-review.types.ts";
 
 

@@ -1,4 +1,4 @@
-import type { SourceName } from "../../../src/ticket-mode/change-hints/event-source.ts";
+import type { SourceName } from "../../../src/ticket-mode/change-hints/event-source.types.ts";
 import { usePoll } from "../api/use-poll.ts";
 import type { EventSourceRowProps, EventSourceRowsProps, EventSourcesRead, SentenceProps } from "./EventSources.types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";

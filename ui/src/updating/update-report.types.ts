@@ -1,4 +1,4 @@
-import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.ts";
+import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.types.ts";
 import type { Page } from "../shell/routes.types.ts";
 
 /** An Updating the page is watching: its id, the move it shows, when it began, and when it became Slow (null while it has not). */

@@ -27,6 +27,15 @@ const asText: CardPrinter = ({ key, label, line }) => `${key}: ${label}\n${line 
 const asJson: CardPrinter = (card) => JSON.stringify(card);
 
 /**
+ * The command as `atomaut ticket:card` runs it, on the words `argv`: an unknown flag is refused, then its result is printed.
+ * @param argv the command line's arguments, after the command's name
+ */
+export function runCommand(argv: string[]): void {
+  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "atomaut ticket:card" });
+  print(main(argv));
+}
+
+/**
  * Run the command on its arguments, for the board the environment names, at the time given.
  * @param argv the command line's arguments, after the command's name
  * @param environment the environment the board's host file is named in
@@ -85,7 +94,4 @@ function print(result: CardResult): void {
   process.exitCode = result.code;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "atomaut ticket:card" });
-  print(main(process.argv.slice(2)));
-}
+if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) runCommand(process.argv.slice(2));

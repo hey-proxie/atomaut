@@ -6,13 +6,14 @@
  * Every git call here runs with `sandboxGitEnv`: an inherited `GIT_DIR` would make this module list another repository's root files as ours.
  */
 import type {
-  CountUnder, DirectoryReservation, EntryTest, ExclusionState, ExclusionStep, LabeledLineAt, LabelPatterns, LineAt, RegionEntry,
+  CountUnder, DeclaredRegionOptions, DirectoryReservation, EntryTest, ExclusionState, ExclusionStep, LabeledLineAt, LabelPatterns, LineAt, RegionEntry,
   TopLevelWhere, TrackedListingReader, TrackedListingSeam, UnreadRegionItem,
 } from "./region-paths.types.ts";
 import { execFileSync } from "node:child_process";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
+import { recordedListing } from "../region-paths/recorded-listings.ts";
 import { affirmedItems, regionItems, shapedPaths, shortFolders } from "../region-paths/region-items.ts";
 import { defaultTree, rootFilesOnMain } from "../region-paths/root-file-reading.ts";
 import type { TreeRoot } from "../region-paths/tree-root.types.ts";
@@ -70,9 +71,7 @@ export function directoryReservations(body: string, countUnder: CountUnder = tra
  * @returns declared entries that name a directory but do not end in `/`
  */
 export function slashlessDirectoryEntries(body: string, isDirectory: EntryTest = isTrackedDirectoryEntry): string[] {
-  return (declaredRegionFiles(body) ?? []).filter(
-    (entry) => !entry.endsWith("/") && splitRegionEntry(entry).key === "" && isDirectory(entry),
-  );
+  return (declaredRegionFiles(body) ?? []).filter((entry) => !entry.endsWith("/") && splitRegionEntry(entry).key === "" && isDirectory(entry));
 }
 
 /**
@@ -90,7 +89,7 @@ function isTrackedDirectoryEntry(entry: string): boolean {
  */
 function trackedFilesUnder(prefix: string): number {
   try {
-    const out = execFileSync("git", ["ls-files", "--", prefix],
+    const out = recordedListing(process.cwd(), ["ls-files", "--", prefix]) ?? execFileSync("git", ["ls-files", "--", prefix],
       { encoding: "utf8", env: sandboxGitEnv() });
     return out.split("\n").filter(Boolean).length;
   } catch {
@@ -308,19 +307,19 @@ export function regionCovers(entry: string, file: string) {
  *
  * #999: and so is a standalone path on a line inside a FENCED block, extension or no extension -- see
  * `FENCED_PATH_ITEM`. That is how `scripts/git-hooks/pre-push` declares; prose still needs an extension.
- *
  * #2707: and so is a bare root-level file with neither a dot nor a slash (`CODEOWNERS`, `LICENSE`), fenced
  * or not -- see `BARE_ROOT_ITEM`, anchored to `known` the same way `ROOT_FILE_CANDIDATE` is.
  * @param body the string
  * @param [options] the root of the tree the paths are of: a pull request's own (HEY-393). Each half defaults to the project's, and a test
  *   passes its own so the rule can be checked without the repository it runs in
- * @param options.rootFiles the files at the root
+ * @param options.rootFiles the files at the root, read from `origin/main` only for a body with a Region section
  * @param options.rootDirs the folders at the root, which a file named in prose lies under
- * @returns
+ * @param options.readRootFiles how the root's files are read when `rootFiles` names none
  */
-export function declaredRegionFiles(body: string, { rootFiles: known = rootFilesOnMain().files, rootDirs: rootDirectories }: Partial<TreeRoot> = {}): string[] | null {
+export function declaredRegionFiles(body: string, { rootFiles, rootDirs: rootDirectories, readRootFiles = () => rootFilesOnMain().files }: DeclaredRegionOptions = {}): string[] | null {
   const section = extractRegionSection(body);
   if (section === null) return null;
+  const known = rootFiles ?? readRootFiles();
   const roots = section.matchAll(ROOT_FILE_CANDIDATE).map((m) => m[1]).filter((name) => known.has(name)).toArray();
   const directories = standaloneDirectoryEntries(section);
   const bareRoots = bareRootEntries(section, known);
@@ -398,7 +397,7 @@ export function pathInProse(rootDirectories: readonly string[] = trackedTopLevel
   return new RegExp(`(?:^|[\\s\`"'(])((?:${alts})\\/[A-Za-z0-9/_.-]+\\.[A-Za-z][A-Za-z0-9]+(?![A-Za-z0-9_]))`, "g");
 }
 
-const gitTrackedListing = (checkout: string): string => execFileSync("git", ["ls-files"], { encoding: "utf8", cwd: checkout, env: sandboxGitEnv() });
+const gitTrackedListing = (checkout: string): string => recordedListing(checkout, ["ls-files"]) ?? execFileSync("git", ["ls-files"], { encoding: "utf8", cwd: checkout, env: sandboxGitEnv() });
 const listingSeam: TrackedListingSeam = { read: gitTrackedListing };
 
 /**

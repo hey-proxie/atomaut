@@ -1,7 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, BrowserContext } from "playwright-core";
-import { captureName, pngSize, type Size } from "../../src/ticket-mode/ui-server/capture.ts";
+import { captureName, pngSize } from "../../src/ticket-mode/ui-server/capture.ts";
+import type { Size } from "../../src/ticket-mode/ui-server/capture.types.ts";
 import { UI_ROOT } from "./site.ts";
 import type { Fit, LookOptions, LookResult, Page, ScreenTarget, Target } from "./screenshots.types.ts";
 

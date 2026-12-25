@@ -17,7 +17,7 @@ export type ProposedEdit = Readonly<{ title?: string; description?: string; why:
  * A `ready-pr` is what a worker writes when it opened its pull requests ready for review on a machine with `tickets.drafts: false`, so there is nothing to approve.
  * A `checked` run found nothing to change; nothing is asked of a person, so the run is not Needs you, and it is not retried: a second worker would check the same thing again. `finished` says whether anything is left to do on the ticket: the board closes a finished one, and lists `left`, which `who` acts on, for one that is not. All three are absent from a run that did not say.
  * A `done` run verified every Done-when item of a ticket that needs no code or pull request, and `evidence` says, per item, what it ran or read and what it showed. The board completes the ticket on the tracker, posts the reason and the evidence on it, and the run is Completed.
- * On `needs-human`, `unreadable` is set when the worker's outcome file failed its contract, so the reason names the field and the run is read again once the file changes; it is optional, so a queue stored before it still reads. `escalation` is the id of the escalation-list item the stop names. `refused` is set only as the file is read, on a kind the board cannot end the run on, with the refusal's words: the pool sends it back to the worker once and records the outcome without it.
+ * On `needs-human`, `unreadable` is set when the worker's outcome file failed its contract, so the reason names the field and the run is read again once the file changes; it is optional, so a queue stored before it still reads. `escalation` is the id of the escalation-list item the stop names. `holdsMerge: false` says the stop does not concern the run's pull request (HEY-404). `refused` is set only as the file is read, on a kind the board cannot end the run on, with the refusal's words: the pool sends it back to the worker once and records the outcome without it.
  */
 export type Outcome =
   | Readonly<{ kind: "draft-pr"; prs: readonly PullRequest[]; partial?: string }>
@@ -27,7 +27,7 @@ export type Outcome =
   | Readonly<{ kind: "checked"; reason: string; edit?: ProposedEdit; finished?: boolean; left?: string; who?: string }>
   | Readonly<{ kind: "done"; reason: string; evidence: readonly string[]; edit?: ProposedEdit }>
   | Readonly<{ kind: "wrong-repo"; where: string }>
-  | Readonly<{ kind: "needs-human"; reason: string; edit?: ProposedEdit; unreadable?: true; escalation?: string; refused?: string }>
+  | Readonly<{ kind: "needs-human"; reason: string; edit?: ProposedEdit; unreadable?: true; escalation?: string; refused?: string; holdsMerge?: false }>
   | Readonly<{ kind: "no-outcome" }>
   | Readonly<{ kind: "crashed"; reason: string }>
   | Readonly<{ kind: "stopped" }>;

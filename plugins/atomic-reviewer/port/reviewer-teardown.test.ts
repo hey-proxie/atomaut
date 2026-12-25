@@ -1,10 +1,13 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, git and the clock are all injected; nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { PR_URL, claiming, ghFor, herdr, atomicReviewerPort } from "./port-fixture.ts";
 import type { RemovedCheckout } from "./reviewer-teardown.types.ts";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
+import assert from "node:assert/strict";
 
 /**
  * A port over a herdr that lists `status`, for the close and the teardown. Its checkout's uncommitted paths are `paths`, or the read fails, and its
@@ -14,14 +17,15 @@ import type { RemovedCheckout } from "./reviewer-teardown.types.ts";
  * @param options.paths the uncommitted paths of the checkout
  * @param options.pathsFail whether reading those paths fails
  * @param options.removal what the removal answers, or null for none
+ * @param options.tree the checkout's folder, or undefined for the gate's own path
  */
-function teardownPort(status: Map<string, string>, { paths = [] as string[], pathsFail = false, removal = null as string | null } = {}) {
+function teardownPort(status: Map<string, string>, { paths = [] as string[], pathsFail = false, removal = null as string | null, tree = undefined as string | undefined } = {}) {
   const herd = herdr(status);
   const events: string[] = [];
   const removed: RemovedCheckout[] = [];
   const heads = new Map([["reviewer-7", "h1"]]);
   const port = atomicReviewerPort({ session: "tickets", instance: "work", run: (arguments_) => { if (arguments_.includes("close")) events.push("close"); return herd.run(arguments_); },
-    ...claiming(ghFor({ head: "h1" })), heads, exists: () => true,
+    ...claiming(ghFor({ head: "h1" })), heads, exists: () => true, ...(tree === undefined ? {} : { checkoutOf: () => tree }),
     uncommittedPaths: async () => { events.push("read"); if (pathsFail) throw new Error("fatal: not a git repository"); return paths; },
     removeCheckout: async ({ pr, session, key }) => { events.push("removed"); removed.push({ pr, session: String(session), key: String(key) }); return removal; } });
   return { port, herd, events, removed, heads };
@@ -92,6 +96,22 @@ test("a checkout with uncommitted changes is reported, naming the seat, the head
   assert.ok("retired" in answer, "the pull request is retired");
   assert.match(answer.report ?? "", /^reviewer teardown: reviewer-7 for https:\/\/github\.com\/[^ ]+\/pull\/7 at h1 had 2 uncommitted change\(s\) in .+\/reviewer-7, discarded with the checkout: src\/a\.ts, node_modules\/x$/);
   assert.equal(made.removed.length, 1, "and the checkout is removed with them");
+});
+
+test("the reviewer's own verdict files are not reported: the one it posted and the copy the door kept, by what they say and not by their names", async () => {
+  await loadReviewerGate();
+  const tree = tmpDir("reviewer-teardown-");
+  mkdirSync(join(tree, "review"));
+  const verdict = "**Review of #7 at `h1`, by reviewer: convinced.**\n\nbody\n";
+  writeFileSync(join(tree, "refused-verdict.md"), verdict);
+  writeFileSync(join(tree, "review/answer.txt"), verdict);
+  writeFileSync(join(tree, "verdict.md"), "**Review of #8 at `h1`, by reviewer: convinced.**\n");
+  const own = ["refused-verdict.md", "review/answer.txt"];
+  const only = teardownPort(new Map([["reviewer-7", "idle"]]), { paths: own, tree });
+  assert.deepEqual(await only.port.retire(PR_URL), { retired: true, report: null });
+  const mixed = teardownPort(new Map([["reviewer-7", "idle"]]), { paths: [...own, "verdict.md", "src/gone.ts"], tree });
+  const answer = await mixed.port.retire(PR_URL);
+  assert.match("retired" in answer ? answer.report ?? "" : "", /had 2 uncommitted change\(s\) in .+: verdict\.md, src\/gone\.ts$/, "another pull request's verdict and a changed file are still named");
 });
 
 test("a report of uncommitted changes names the first 20 paths and how many more there were", async () => {

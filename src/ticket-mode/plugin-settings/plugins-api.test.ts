@@ -350,3 +350,11 @@ test("HEY-374: a listener that does not start is refused after the save, and the
   assert.equal(gate.runs, 2, "the refusal started the checks");
   await finish(gate);
 });
+
+test("HEY-399: a host file with a setting this version does not know is read as the board runs on it, with no refusal note", async () => {
+  const { api, write } = apiOver({}, { record: USER_INSTALL, manifest: declared() }, {});
+  write({ plugins: ["a11ign@m"], providers: { ...BLOCKS, codeHost: { ...BLOCKS.codeHost, newSetting: 1 } } });
+  const answer = await api.read();
+  assert.equal(answer.note, null);
+  assert.deepEqual(answer.claude.plugins.map(({ entry }) => entry), ["a11ign@m"]);
+});

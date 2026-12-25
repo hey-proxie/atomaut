@@ -31,6 +31,7 @@ import type { AnswerHandler, AnswerTimedOptions, RequestListener, BoardPort, Com
 import type { LoopRecorder } from "./instance-health/loop-minutes.types.ts";
 import type { ProblemOptions } from "./plugin-settings/plugins.types.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
+import { timedApartFromTracker } from "./outside-calls/tracker-wait.ts";
 
 /**
  * What a read is given for the Claude Code plugins' contracts in place of running a program: the release read on the board thread, and the PATH read from the disk.
@@ -131,14 +132,15 @@ function listenAndAnnounce({ server, boardPort, portNumber, listening }: ListenA
 /**
  * Answers one `request` with `response`, letting in the callers of `port` that hold `key`, by `routes`, and hands `recorder` how long it took when it was a page read, a GET, a refusal of the route's own included:
  * one this thread answered itself apart from one it forwarded, which waits on the board thread and which the doctor's 200 ms bound does not cover. `/api/health` is polled by the status line and the watchdog and is
- * no page's read.
+ * no page's read. A read this thread answered is handed over with the time the board itself spent on it, apart from its wait on the tracker (HEY-402).
  */
 async function answerTimed(request: IncomingMessage, response: ServerResponse,
   { port, key, routes, recorder }: AnswerTimedOptions): Promise<void> {
-  const started = performance.now();
   let pageRead: PageRead | undefined;
-  await answerKeyed(request, response, { port, key, api: notingPageRead(routes, (read) => { pageRead = read; }) });
-  if (pageRead !== undefined) recorder[pageRead.by](pageRead.name, performance.now() - started);
+  const api = notingPageRead(routes, (read) => { pageRead = read; });
+  const { ms, ownMs } = await timedApartFromTracker(() => answerKeyed(request, response, { port, key, api }));
+  if (pageRead?.by === "read") recorder.read(pageRead.name, ms, ownMs);
+  if (pageRead?.by === "forwarded") recorder.forwarded(pageRead.name, ms);
 }
 
 /**

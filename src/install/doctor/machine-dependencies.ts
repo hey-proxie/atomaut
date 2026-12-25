@@ -57,6 +57,9 @@ import { isReleaseTag } from "../../lib/release-tag.ts";
 import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { doesDeclareUiBuild } from "../update/ui-asset.ts";
 import type { Watch } from "../../ticket-mode/reliability/watch.types.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { CurrentName } from "../../plugins/contracts/code-host.types.ts";
+import { newerVersionSettings } from "../tool-copy/version-settings.ts";
 
 const ANSWER_TIMEOUT_MS = 2000;
 
@@ -108,9 +111,9 @@ function installReadings(): Pick<DoctorDependencies, "updateStatus" | "drain" | 
   };
 }
 
-function boardReadings(): Pick<DoctorDependencies, "runs" | "longWaits" | "waitDays" | "spans" | "flakes" | "reviewerRefusals" | "eventTunnel" | "chromium" | "reliabilityWatches" | "boardFigures" | "watchdog"> {
+function boardReadings(): Pick<DoctorDependencies, "runs" | "longWaits" | "waitDays" | "spans" | "flakes" | "reviewerRefusals" | "eventTunnel" | "chromium" | "reliabilityWatches" | "boardFigures" | "watchdog" | "newerVersions"> {
   return {
-    runs: runsReading, longWaits: longWaitsReading, waitDays: () => readWaitDays(), spans: () => readSpans(),
+    runs: runsReading, newerVersions: () => newerVersionSettings(toolDirectory(process.env, homedir()), runningToolVersion()), longWaits: longWaitsReading, waitDays: () => readWaitDays(), spans: () => readSpans(),
     flakes: (stateDirectory) => flakesViewOf(flakesPath(stateDirectory), Date.now()),
     reviewerRefusals: (stateDirectory) => [...readReviewerMemory(reviewerMemoryPath(stateDirectory)).memory.refusals].map(([key, { count, reason }]) => ({ ...splitHeadKey(key), count, reason })),
     eventTunnel: readEventTunnel, chromium: () => chromiumReport(), reliabilityWatches: reliabilityWatchesOf,
@@ -190,9 +193,13 @@ function unclonedRepositoriesOf(clones: Readonly<Record<string, string>>) {
   return "unreadable" in organisation ? organisation : { uncloned: unclonedOf(organisation.repositories, clones, codeHost).map(({ fullName }) => fullName) };
 }
 
-/** What the live code host calls `repository` now, or `undefined` when it cannot be asked (contract 4.9 or older). */
-async function currentNameOf(repository: string): Promise<string | null | undefined> {
-  const codeHost = loadedCodeHost();
+/**
+ * What `codeHost`, the live one, calls `repository` now, read with the operation that says a rate limit where it has one; `undefined` when it cannot be asked (contract 4.9 or older).
+ * @param repository the `owner/name` asked about
+ * @param codeHost the code host asked
+ */
+export async function currentNameOf(repository: string, codeHost: Pick<CodeHost, "currentRepositoryName" | "readRepositoryName"> = loadedCodeHost()): Promise<CurrentName | undefined> {
+  if (codeHost.readRepositoryName !== undefined) return codeHost.readRepositoryName(repository);
   return codeHost.currentRepositoryName?.(repository);
 }
 

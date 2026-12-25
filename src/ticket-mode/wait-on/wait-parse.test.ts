@@ -1,8 +1,8 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the shape check is pure
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { MAX_WAITS, parseUntil, parseWaits } from "./wait-parse.ts";
+import assert from "node:assert/strict";
 
 const fleetJobItems = (count: number) => Array.from({ length: count }, (_, index) => ({ fleetJob: `j${index}` }));
 
@@ -27,12 +27,13 @@ test("A11-245: a pull request is one item per thing waited for, so merged and re
   assert.equal((parseWaits([{ pullRequest: PULL, until: "merged" }, { pullRequest: PULL, until: "reviewed" }]) as unknown[]).length, 2);
 });
 
-test("A11-245: a list of 1 to 20 items is accepted, and nothing else is", () => {
+test("A11-245: a list of 1 to 40 items is accepted, and nothing else is", () => {
   assert.equal(typeof parseWaits([]), "string");
   assert.match(parseWaits([]) as string, /at least one/);
   const accepted = parseWaits(fleetJobItems(MAX_WAITS));
   assert.equal(Array.isArray(accepted), true);
-  assert.match(parseWaits(fleetJobItems(MAX_WAITS + 1)) as string, /up to 20/);
+  assert.match(parseWaits(fleetJobItems(MAX_WAITS + 1)) as string, /up to 40/);
+  assert.equal((parseWaits(Array.from({ length: 32 }, (_, index) => ({ fleetJob: `j${index}` }))) as unknown[]).length, 32, "the jobs of one comparison (HEY-401)");
   assert.match(parseWaits("two capture shells") as string, /needs a list of events.*you wrote "two capture shells"/);
   assert.match(parseWaits({ fleetJob: "a" }) as string, /you wrote an object/);
   assert.match(parseWaits(undefined) as string, /you wrote nothing/);
@@ -88,6 +89,12 @@ test("A11-460: a session item may name the escalation id it needs, trimmed, as a
   assert.equal(parseWaits([{ session: "run it", escalation: 7 }]), "waitingOn[0] session escalation needs the id of an item of the escalation list, a string, you wrote a number");
   assert.equal(parseWaits([{ session: "run it", escalation: "" }]), "waitingOn[0] session escalation needs the id of an item of the escalation list, a string, you wrote an empty string");
   assert.match(parseWaits([{ fleetJob: "fj-1", escalation: "access" }]) as string, /^waitingOn\[0\] \(fleetJob\) has escalation, which it does not take/);
+});
+
+test("HEY-404: a session item may say it does not concern the pull request; only false is kept, and a value that is not a boolean is refused by name", () => {
+  assert.deepEqual(parseWaits([{ session: "run it", holdsMerge: false }]), [{ kind: "session", ask: "run it", holdsMerge: false }]);
+  assert.deepEqual(parseWaits([{ session: "run it", holdsMerge: true, escalation: "access" }]), [{ kind: "session", ask: "run it", escalation: "access" }]);
+  assert.equal(parseWaits([{ session: "run it", holdsMerge: "no" }]), "waitingOn[0] session holdsMerge needs true or false, you wrote \"no\"");
 });
 
 test("A11-275: a session item is read as the ask it names, trimmed, and an empty, overlong, non-string or until-bearing one is refused by name", () => {

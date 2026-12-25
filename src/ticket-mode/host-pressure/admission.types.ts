@@ -29,7 +29,7 @@ export type Free = Readonly<{ memoryBytes: number; tokens: number }>;
 /** A host that can be read. */
 export type ReadHost = HostView & Readonly<{ sample: HostSample }>;
 
-/** Where a start stands on the host: what it needs and claims, what is free to it, what a short one may borrow (null when none may), and whether it is short work or the idle board's one. */
+/** Where a start stands on the host: what it needs and claims, what is free to it, what it may borrow (null when nothing), and whether it is short work or the idle board's one. */
 export type Standing = Readonly<{ need: Need; claim: Free; free: Free; room: Free | null; short: boolean; idle: boolean }>;
 
 /** What a test sets on a host view; the rest of the view takes its defaults. */

@@ -6,12 +6,12 @@
 import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
 import { atomicChecks } from "./checks.ts";
 import { codexTrustSeam } from "./codex-trust.ts";
-import { codexSessionsDirOf, readCodexLimits } from "./limits/codex-limits.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";
 import { atomicReviewerPort, portWhereGateLoads } from "./port.ts";
 import type { FallbackModelOption } from "./index.types.ts";
 import type { Reviewer } from "../../src/plugins/contracts/reviewer.types.ts";
 import type { PluginSettings, PluginCheck } from "../../src/plugins/manifest.types.ts";
+import { namesClaude } from "./engine/engine-choice.ts";
 
 /**
  * The host file's `fallbackModel`, when it names one.
@@ -25,7 +25,7 @@ export const fallbackOf = ({ fallbackModel }: PluginSettings): FallbackModelOpti
  * @param settings the reviewer block of the host file
  * @param settings.fallbackEngine the engine that reviews while Codex's limit is spent
  */
-export const fallbackEngineOf = ({ fallbackEngine }: PluginSettings): { fallbackEngine?: "claude" } => (typeof fallbackEngine === "string" && fallbackEngine.trim() === "claude" ? { fallbackEngine: "claude" } : {});
+export const fallbackEngineOf = ({ fallbackEngine }: PluginSettings): { fallbackEngine?: "claude" } => (namesClaude(fallbackEngine) ? { fallbackEngine: "claude" } : {});
 
 /**
  * The atomic reviewer. `load` reads the gate's modules and keeps a refusal rather than throwing it, and `refusal` says it: a host with no `primary` cannot load the gate, so the reviewer starts
@@ -36,7 +36,7 @@ export const fallbackEngineOf = ({ fallbackEngine }: PluginSettings): { fallback
  */
 export function create(settings: PluginSettings, dependencies: PluginDependencies): Reviewer {
   const { reviewing } = dependencies;
-  const engines = { readLimits: () => readCodexLimits(codexSessionsDirOf(dependencies.env)), file: { stateDir: dependencies.stateDir, log: dependencies.log } };
+  const engines = { readLimits: () => reviewing.codex.read(dependencies.env), file: { stateDir: dependencies.stateDir, log: dependencies.log } };
   const port = portWhereGateLoads(atomicReviewerPort(reviewing, { codexTrust: codexTrustSeam(dependencies), engines }, { ...fallbackOf(settings), ...fallbackEngineOf(settings) }), reviewing.gateRefusal);
   return { ...port, load: reviewing.loadGate, refusal: reviewing.gateRefusal };
 }

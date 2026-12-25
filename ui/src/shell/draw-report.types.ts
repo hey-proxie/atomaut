@@ -1,4 +1,4 @@
-import type { DrawKind } from "../../../src/ticket-mode/page-reports/page-draws.ts";
+import type { DrawKind } from "../../../src/ticket-mode/page-reports/page-draws.types.ts";
 
 /** What the script of `Shell.astro` keeps of this page load, on `globalThis.__atomautDraw`. */
 export type DrawWatch = {

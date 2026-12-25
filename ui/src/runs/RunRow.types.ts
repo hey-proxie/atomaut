@@ -1,4 +1,5 @@
-import type { PullRef, RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { PullRef } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import type { AutoAnswerLine, RowContext, RunEntry, Ticks } from "./index.types.ts";
 
 /** The props of a part of one run: the run it draws. */

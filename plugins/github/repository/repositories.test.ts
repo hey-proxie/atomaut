@@ -1,11 +1,13 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `exec` is a recorder that answers each `gh` call from a table: no GitHub CLI runs
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import type { ExecResult } from "../../../src/plugins/manifest.types.ts";
 import { CLONE_TIMEOUT_MS, REPOSITORY_LIST_LIMIT, cloneCommand, createRepositories, repositoryOfRemote } from "./repositories.ts";
 import { fakePluginDeps as fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import type { ExecAnswer, RecordedCallOptions, RecordedExecCall } from "./repositories.types.ts";
+import type { ExecOptions } from "../../../src/plugins/manifest.ts";
+import { create } from "../index.ts";
+import assert from "node:assert/strict";
 
 const ok = (stdout: string): ExecResult => ({ status: 0, stdout, stderr: "" });
 
@@ -126,4 +128,34 @@ test("A11-282: an asynchronous list is null for a failing call, an answer of ano
   assert.equal(await listing(ok('{"not":"a list"}')), null);
   const atLimit = ok(JSON.stringify(Array.from({ length: REPOSITORY_LIST_LIMIT }, (_, at) => ({ name: `r${at}`, nameWithOwner: `acme/r${at}` }))));
   assert.equal(await listing(atLimit), null);
+});
+
+test("HEY-75: listRepositories names the workers' folder it is given, checks it holds a token, and says why it could not list", () => {
+  const owner = { login: "acme", kind: "organisation" } as const;
+  const asked: { said: string; env: unknown }[] = [];
+  const answering = (listed: ExecResult) => (file: string, arguments_: readonly string[], options?: ExecOptions): ExecResult => {
+    asked.push({ said: `${file} ${arguments_.slice(0, 2).join(" ")}`, env: options?.env });
+    if (arguments_[0] === "auth") return ok("ghs_token\n");
+    return arguments_[1] === "rate_limit" ? ok(JSON.stringify({ resources: { core: { remaining: 0, reset: 1_800_000_000 } } })) : listed;
+  };
+  const list = (listed: ExecResult) => createRepositories({ exec: answering(listed), env: {} }, "/home/agent/workers/gh").listRepositories!(owner);
+  assert.deepEqual(list(ok(JSON.stringify([{ name: "web", nameWithOwner: "acme/web" }]))), [{ name: "web", fullName: "acme/web" }]);
+  assert.deepEqual(asked, ["gh auth token", "gh repo list"].map((said) => ({ said, env: { GH_CONFIG_DIR: "/home/agent/workers/gh" } })));
+  assert.deepEqual(list({ status: 1, stdout: "", stderr: "HTTP 403: API rate limit exceeded" }), { rateLimitedUntil: "2027-01-15T08:00:00Z" });
+  assert.deepEqual(list({ status: 1, stdout: "", stderr: "HTTP 500: broken\nmore" }), { unreadable: "HTTP 500: broken" });
+  assert.deepEqual(list(ok("{}")), { unreadable: `\`gh repo list\` answered another shape, or a list cut off at ${REPOSITORY_LIST_LIMIT}` });
+});
+
+test("HEY-75: the code host lists as the environment's GH_CONFIG_DIR, else as the host file's workers' folder", () => {
+  const folderOf = (env: Record<string, string>) => {
+    const seen: unknown[] = [];
+    const exec = (_file: string, arguments_: readonly string[], options?: ExecOptions): ExecResult => {
+      seen.push(options?.env?.GH_CONFIG_DIR);
+      return arguments_[0] === "auth" ? ok("ghs_token\n") : ok("[]");
+    };
+    create({ gh: { workers: "/home/agent/workers" } }, fakePluginDependencies({ exec, env })).repositories!.listRepositories!({ login: "acme", kind: "organisation" });
+    return seen;
+  };
+  assert.deepEqual(folderOf({}), ["/home/agent/workers/gh", "/home/agent/workers/gh"]);
+  assert.deepEqual(folderOf({ GH_CONFIG_DIR: "/mine" }), ["/mine", "/mine"]);
 });

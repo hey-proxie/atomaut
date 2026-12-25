@@ -38,7 +38,7 @@ export type Report = {
 };
 
 /** The host declaration as the crash recovery reads it: the tool, the state folder, the projects and whether to recover. */
-export type HostFile = { tool?: string; stateDir?: string; projects?: { checkout: string; settings?: string }[]; crashRecover?: boolean };
+export type HostFile = { tool?: string; stateDir?: string; projects?: { checkout: string; settings?: string }[]; clones?: Readonly<Record<string, string>>; crashRecover?: boolean };
 
 /** A seen record: the id of a crash and the instant it was seen. */
 export type SeenEntry = { id: string; at: number };

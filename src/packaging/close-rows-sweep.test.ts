@@ -4,9 +4,8 @@
 import { afterEach, test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { mergedPrsInWindow, DEFAULT_WINDOW_MINUTES, closeOnePr, sweepExit, EXIT } from "../close-rows-sweep.ts";
+import { mergedPrsInWindow, DEFAULT_WINDOW_MINUTES, closeOnePr, sweepExit, EXIT, main } from "../close-rows-sweep.ts";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import { closurePlan } from "../close-rows-for-merged-pr.ts";
 import { refusalCause } from "../settle-closed-status.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
@@ -33,7 +32,7 @@ const refusal = (row: number, message: string) => ({ row, cause: refusalCause(me
 const refuseOnly = (row: number, message: string) => (n: number) =>
   (n === row ? { settled: false, refused: [refusal(n, message)] } : { settled: true, refused: [] });
 
-const SCRIPT = fileURLToPath(new URL("../close-rows-sweep.ts", import.meta.url));
+const SCRIPT = new URL("../close-rows-sweep.ts", import.meta.url);
 
 /**
  * A merged pull request of the world.
@@ -85,29 +84,22 @@ test("ACCEPTANCE (#394, criterion 2): the sweep is idempotent -- a second closur
   assert.deepEqual(secondPass, { close: [], already: [{ number: 10, labels: [] }], skip: [], none: false, owed: [] });
 });
 
-function sweepRefusalOf(invocation: { argv: readonly string[], unset: readonly string[] }): { status?: number, stderr?: string } | undefined {
-  try {
-    execFileSync("node", [SCRIPT, ...invocation.argv], { encoding: "utf8", stdio: "pipe", env: envWithout(invocation.unset) });
-    return undefined;
-  } catch (cause) {
-    return cause as { status?: number, stderr?: string };
-  }
-}
-
-function envWithout(unset: readonly string[]) {
-  const env = { ...process.env };
-  for (const name of unset) delete env[name];
-  return env;
-}
+/**
+ * `close-rows-sweep.ts` run with `argv` in this process, with the variables of `unset` removed. It is started as a program once, in `close-rows-sweep.e2e.test.ts`.
+ * @param invocation the flags, and the variables to unset
+ * @param invocation.argv the flags
+ * @param invocation.unset the variables to unset
+ */
+const sweepRefusalOf = ({ argv, unset }: { argv: readonly string[], unset: readonly string[] }) =>
+  inProcess(asProgram(SCRIPT, [...argv], main), Object.fromEntries(unset.map((name) => [name, undefined])));
 
 testEach("close-rows-sweep.ts refuses what it cannot run", [
   { name: "an unknown flag rather than silently ignoring it", argv: ["--bogus"], unset: [], stderr: /unknown flag --bogus/, message: "an unknown flag must exit non-zero, not silently run the default window" },
   { name: "without GITHUB_REPOSITORY -- CANNOT ASK, never a guessed repo", argv: [], unset: ["GITHUB_REPOSITORY"], stderr: /GITHUB_REPOSITORY is unset/, message: "with no repo to sweep, the script must refuse rather than guess one" },
-] as const, (invocation) => {
-  const err = sweepRefusalOf(invocation);
-  assert.ok(err !== undefined, invocation.message);
-  assert.equal(err.status, 2);
-  assert.match(String(err.stderr), invocation.stderr);
+] as const, async (invocation) => {
+  const ran = await sweepRefusalOf(invocation);
+  assert.equal(ran.status, 2, `${invocation.message}: ${ran.stderr}`);
+  assert.match(ran.stderr, invocation.stderr);
 });
 
 /**

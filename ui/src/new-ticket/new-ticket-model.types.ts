@@ -1,4 +1,4 @@
-import type { Placement } from "../../../src/ticket-mode/run-filing/writer-placement.ts";
+import type { Placement } from "../../../src/ticket-mode/run-filing/writer-placement.types.ts";
 
 /** The form as the dialog holds it. A Manual choice left on "Not set" is "", which sends nothing, so the writer chooses it. */
 export type NewTicketForm = Readonly<{

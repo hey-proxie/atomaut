@@ -3,15 +3,16 @@
  */
 import { execFileSync } from "node:child_process";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
-
 import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import type { RefReading, RootFileReading, RootFilesOptions, RootListing, RootReaders, RootRef } from "./root-file-reading.types.ts";
+import { recordedListing } from "./recorded-listings.ts";
+
 
 /** The tree a region is read against by default: the project's checkout, or the worker's own tree when the host declares no project (`isTicketOnlyHost`). */
 export const defaultTree = (): string => (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? process.cwd() : HOME_CHECKOUT);
 
 const gitRootListing: RootListing = (repository, ref) =>
-  execFileSync("git", ["ls-tree", ref, "--"], { cwd: repository, env: sandboxGitEnvironment(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  recordedListing(repository, ["ls-tree", ref, "--"]) ?? execFileSync("git", ["ls-tree", ref, "--"], { cwd: repository, env: sandboxGitEnvironment(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 const rootReaders: RootReaders = { listing: gitRootListing, reading: null };
 
 /**

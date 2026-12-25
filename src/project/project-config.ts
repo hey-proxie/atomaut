@@ -78,7 +78,7 @@ export const HOST_DECLARATION = ".agent-org/host.json";
  *     15:23Z to about 17:40Z: 63 ticks died on `ENOENT: open '<home>/.agent-org/project.json'`, a file nobody wrote, with the variable that was
  *     missing nowhere in the message). The same rule the set-but-unusable case already keeps (chairman, 2026-09-24: no fallback): only a
  *     repository that HOLDS the declaration answers, and nothing is guessed from where the tool sits.
- * `packaging/installed-layout.test.ts` carries one table: which layout answers what. `where` is `resolveHomeProject`'s, and the answer is that project's checkout.
+ * `packaging/installed-layout.e2e.test.ts` carries one table: which layout answers what. `where` is `resolveHomeProject`'s, and the answer is that project's checkout.
  */
 export function resolveHomeCheckout(where: HomeWhere = {}): string {
   return resolveHomeProject(where).checkout;
@@ -312,8 +312,16 @@ export function toolRepositoryIn(entries: readonly CodeRepository[]): string | n
   return repository === undefined || repository === "" ? null : repository;
 }
 
+let substituted: Readonly<ProjectDeclaration> | null = null;
+
+/** Puts `declaration` where {@link homeProjectDeclaration} answers it, for a test that runs a command over another project in this process; `null` puts the read one back. */
+export function substituteProjectDeclaration(declaration: Readonly<ProjectDeclaration> | null): void {
+  substituted = declaration;
+}
+
 /** The declaration of the project this tool is running in, read once. @returns {Readonly<ProjectDeclaration>} */
 export function homeProjectDeclaration(): Readonly<ProjectDeclaration> {
+  if (substituted !== null) return substituted;
   if (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT) return TICKET_ONLY_DECLARATION;
   homeCache.declaration ??= readProjectDeclaration(HOME_SETTINGS);
   return homeCache.declaration;

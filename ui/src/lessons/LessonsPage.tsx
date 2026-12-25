@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Lesson } from "../../../src/ticket-mode/retro/lessons-store.ts";
-import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.ts";
+import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.types.ts";
 import type { Client } from "../api/client.ts";
 import { usePoll } from "../api/use-poll.ts";
 import type { Poll } from "../api/use-poll.types.ts";

@@ -5,6 +5,7 @@ import { boardWrites } from "./person-writes.ts";
 import { callOutcomes } from "./call-outcomes.ts";
 import type { CallLedger } from "./call-outcomes.types.ts";
 import type { FailureKind, ProgramExit, OutsideService, CallOptions, OutsideClient, OutsideClientDependencies, Breaker, Outage, Tried, CallEnvironment, FirstFailure, Round, AttemptState, CallRequest, AttemptedTo, AttemptFunction, Settled, AttemptTold, OnceRequest, ErrorCause, ErrorFields, ExitFields, Admission, RetryDecision, BreakerSettings, AdmissionCheck, Clock, BreakerOf, OutageOf } from "./outside-client.types.ts";
+import { trackerCall } from "./tracker-wait.ts";
 
 const NETWORK_ERROR_NAMES = new Set(["AbortError", "TimeoutError"]);
 const NETWORK_ERROR_CODES = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EAI_AGAIN", "ENOTFOUND", "EPIPE"]);
@@ -176,10 +177,12 @@ export function createOutsideClient(dependencies: OutsideClientDependencies = {}
 
 async function callService<T>(environment: CallEnvironment, request: CallRequest<T>): Promise<T> {
   const watch = watchCall(request.service);
+  const answered = request.service === "linear" ? trackerCall() : undefined;
   try {
     return await attemptedUntilSettled({ env: environment, watch, service: request.service }, request.attempt, request.options);
   } finally {
     watch.ended();
+    answered?.();
   }
 }
 

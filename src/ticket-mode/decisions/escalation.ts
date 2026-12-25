@@ -110,6 +110,7 @@ export const SESSION_WAIT_SENTENCE = "An ask that only the person's session can 
   + "Declare it as a `session` wait, `{ \"kind\": \"working\", \"reason\": \"...\", \"waitingOn\": [ { \"session\": \"<the exact command, where it runs, and what a pass looks like>\", \"escalation\": \"<id>\" } ], \"until\": \"<ISO time>\" }`, and end the turn: "
   + "a `session` wait waits on a person, so it names the item of the list above it needs in `escalation`, as a `needs-human` does, and the Stop hook sends back one that names none or one that is not on the list; "
   + "the board lists it in the session's queue (`GET /api/session-asks`, as `kind: \"waiting-run\"`), the session answers it there (`POST /api/session-asks/<KEY>/answer` with `{ \"ask\": \"<the ask>\", \"result\": \"<what it saw>\" }`), and the board wakes you with the result. "
+  + "While the ask is open the board keeps your pull request out of the merge queue; if the ask does not concern that pull request (an after-merge step, say), add `\"holdsMerge\": false` beside `session`. "
   + "If you are woken at `until` with the ask unanswered, declare it again with a new `until`; never stop on it. "
   + "A session ask is for something the session does now, never a watch over hours or days: that is an After-merge check, and the Stop hook sends back a session ask that asks for one. "
   + "A run whose outcomes include no `working` (a plan, say) declares nothing: it names the ask in its plan or pull request body, as a command for the person's session to run, and goes on. "

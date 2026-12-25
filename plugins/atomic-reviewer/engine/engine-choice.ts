@@ -1,7 +1,7 @@
 /**
- * Which engine a review starts on (HEY-397), and which model Claude Code reviews with. PURE: of the reading of Codex's limits, the holds a limit message put on an engine, the setting and the time.
+ * Which engine a review starts on (HEY-397), and which model Claude Code reviews with. PURE: of the windows Codex has spent, the holds a limit message put on an engine, the setting and the time.
  */
-import type { CodexLimits, LimitWindow } from "../limits/codex-limits.ts";
+import type { SpentWindow } from "../../../src/ticket-mode/review-limits/limit-rules.ts";
 
 /** The product a review runs on. A model is what an engine runs. */
 export type Engine = "codex" | "claude";
@@ -11,46 +11,42 @@ export type Holds = Readonly<Partial<Record<Engine, number>>>;
 
 export const ENGINE_NAMES: Readonly<Record<Engine, string>> = { codex: "Codex", claude: "Claude Code" };
 
-/** A window used above this has under 3% left, and counts as spent. */
-export const SPENT_ABOVE_PERCENT = 97;
-
 /** How long a limit message holds an engine when no spent window is on record. */
 export const UNKNOWN_HOLD_MS = 60 * 60_000;
 
 /**
  * Until when a limit message seen at `now` holds Codex: the later reset of the spent windows on record, or {@link UNKNOWN_HOLD_MS} from now when none is.
- * @param limits the newest reading
+ * @param spent the windows the newest reading has spent
  * @param now the time the message is seen
  */
-export function codexHoldUntil(limits: CodexLimits, now: number): number {
-  const resets = spentWindows(limits, now).map(({ window }) => window.resetsAt);
+export function codexHoldUntil(spent: readonly SpentWindow[], now: number): number {
+  const resets = spent.map(({ window }) => window.resetsAt);
   return resets.length === 0 ? now + UNKNOWN_HOLD_MS : Math.max(...resets);
 }
 
-/** The spent windows of `limits` at `now`: each above the line and not yet reset. A reading that is missing or unreadable has none. */
-function spentWindows(limits: CodexLimits, now: number): { name: string; window: LimitWindow }[] {
-  if (limits.kind !== "read") return [];
-  const windows = [{ name: "5-hour", window: limits.fiveHour }, { name: "weekly", window: limits.week }];
-  return windows.filter(({ window }) => window.usedPercent > SPENT_ABOVE_PERCENT && window.resetsAt > now);
-}
+/**
+ * Whether the host file's `fallbackEngine` names Claude Code, the one second engine.
+ * @param value the setting as the file holds it
+ */
+export const namesClaude = (value: unknown): boolean => typeof value === "string" && value.trim() === "claude";
 
 /** `at` (epoch ms) as `2026-12-26 22:02Z`. */
 export const utcOf = (at: number): string => `${new Date(at).toISOString().slice(0, 16).replace("T", " ")}Z`;
 
 /** What the choice is made from. */
-export type EngineFacts = Readonly<{ limits: CodexLimits; holds: Holds; fallback: boolean; now: number }>;
+export type EngineFacts = Readonly<{ spent: readonly SpentWindow[]; holds: Holds; fallback: boolean; now: number }>;
 
 /**
  * The engine a review starts on at `now`, or why none does: Codex until it is spent, then Claude Code when `fallback` is set and Claude is not held by a limit of its own. A reading or hold past its
  * reset no longer counts, so the return to Codex needs no timer.
  * @param facts what the choice is made from
- * @param facts.limits the newest reading of Codex's limits
+ * @param facts.spent the windows the newest reading of Codex's limits has spent
  * @param facts.holds what limit messages hold
  * @param facts.fallback whether Claude Code is set as the second engine
  * @param facts.now the time of the choice
  */
-export function chooseEngine({ limits, holds, fallback, now }: EngineFacts): Readonly<{ engine: Engine }> | Readonly<{ refusal: string }> {
-  const codex = codexSpent(limits, holds, now);
+export function chooseEngine({ spent: windows, holds, fallback, now }: EngineFacts): Readonly<{ engine: Engine }> | Readonly<{ refusal: string }> {
+  const codex = codexSpent(windows, holds, now);
   if (codex === null) return { engine: "codex" };
   const spent = `${codex.what} is spent until ${utcOf(codex.until)}`;
   if (!fallback) return { refusal: `${spent}, and no tickets.providers.reviewer.fallbackEngine is set, so a review starts after that` };
@@ -59,9 +55,8 @@ export function chooseEngine({ limits, holds, fallback, now }: EngineFacts): Rea
   return { refusal: `${spent}, and Claude Code's limit is spent until ${utcOf(claude)}, so a review starts again at ${utcOf(Math.min(codex.until, claude))}` };
 }
 
-/** When Codex can review again by the reading `limits` and the `holds`, with what is spent, or null while it can at `now`. */
-function codexSpent(limits: CodexLimits, holds: Holds, now: number): { until: number; what: string } | null {
-  const windows = spentWindows(limits, now);
+/** When Codex can review again by its spent `windows` and the `holds`, with what is spent, or null while it can at `now`. */
+function codexSpent(windows: readonly SpentWindow[], holds: Holds, now: number): { until: number; what: string } | null {
   const held = holds.codex !== undefined && holds.codex > now ? holds.codex : null;
   if (windows.length === 0 && held === null) return null;
   const until = Math.max(...windows.map(({ window }) => window.resetsAt), ...(held === null ? [] : [held]));

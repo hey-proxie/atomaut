@@ -21,6 +21,7 @@ import { QueueDatabase } from "../queue-store/database.ts";
 import { recordRun, runsAfter } from "../queue-store/operator-runs.ts";
 import type { Entry, RunRecord } from "./index.types.ts";
 import type { AskedPrompt, ExecOutcome, OperatorDependencies, Setup } from "./sweep.types.ts";
+import { shapeOf } from "../../monitoring/own-journal/rules.ts";
 
 const directories: string[] = [];
 afterEach(() => { for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true }); });
@@ -176,9 +177,11 @@ test("a filed, unqueued ticket is queued on the saved choice", async () => {
   const lines: string[] = [];
   const asked: string[] = [];
   const own = operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, board, now: () => NOW, log: (line) => { lines.push(line); },
-    ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: JSON.stringify({ result: JSON.stringify({ actions: [run(1, "queue")] }), total_cost_usd: 0.01 }), stderr: "" }; } });
+    ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: JSON.stringify({ result: JSON.stringify({ actions: [{ ...run(1, "queue"), why: "the check failed" }] }), total_cost_usd: 0.01 }), stderr: "" }; } });
   void sweep;
   await own();
+  const taken = lines.filter((line) => line.startsWith("operator: A11-9: queue: "));
+  assert.deepEqual(taken.map((line) => shapeOf({ _SYSTEMD_USER_UNIT: "atomaut-instance.service" }, `ticket:serve: ${line}`).level), ["info"], lines.join("\n"));
   assert.match(asked[0], /\[filed-unqueued\] A11-9/);
   assert.deepEqual(sent, [{ keys: ["A11-9"], model: "sonnet", effort: "medium", plan: true, keepExisting: true, by: "operator" }]);
 });

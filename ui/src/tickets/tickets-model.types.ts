@@ -1,5 +1,5 @@
-import type { Held } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
-import type { PlanChoice, TicketNode } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { Held } from "../../../src/ticket-mode/ticket-picking/assignee-filter.types.ts";
+import type { PlanChoice, TicketNode } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import type { ConfigView, TicketView } from "../api/types.ts";
 
 /** What the person has chosen to narrow the list by. An empty set, an empty search or no plan choice keeps every ticket. */

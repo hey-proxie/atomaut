@@ -1,4 +1,4 @@
-import type { Person } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
+import type { Person } from "../../../src/ticket-mode/ticket-picking/assignee-filter.types.ts";
 import type { Match } from "./search-model.types.ts";
 
 /** A ticket opened from the palette, and where the person was before: what the Tickets page ticks, says in its banner, and goes back to. */

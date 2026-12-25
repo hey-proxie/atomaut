@@ -11,6 +11,3 @@ export type EndedDeferralsInput = { previous: Map<string, number>; current: Map<
 
 /** The inputs of recording the spans that ended: the log file, the two readings, the ledger's deliveries, the tick's time, and the writer. */
 export type RecordEndedDeferralsInput = EndedDeferralsInput & { logPath: string; append?: typeof appendFileSync; };
-
-/** The body of a test that runs in its own scratch directory. */
-export type TemporaryBody = (directory: string) => void;

@@ -9,10 +9,9 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BASE, HOST, CLI, HOUR_MS, NOW, fresh, run, procHolding, fixture, FIXTURE_PREFIXES, FIXTURE_WINDOW_MS, MAX_REMOVALS_PER_RUN, classifyEntry, familyOf, fixturePaths, formatDryRunReport, formatAppliedReport } from "./packaging/prune-tmp/janitor-fixture.ts";
+import { BASE, HOUR_MS, NOW, fresh, run, procHolding, fixture, FIXTURE_PREFIXES, FIXTURE_WINDOW_MS, MAX_REMOVALS_PER_RUN, classifyEntry, familyOf, fixturePaths, formatDryRunReport, formatAppliedReport } from "./packaging/prune-tmp/janitor-fixture.ts";
 import { testEach } from "./lib/test-each.ts";
 
 test("#3849: a directory carrying a fixture prefix is the `fixture` family, and a near miss is not", () => {
@@ -182,14 +181,4 @@ test("#3868: a run over an empty directory reads `tmp-entries: 0`, and one that 
   assert.match(appliedText(fresh("zero")), /^tmp-entries: 0\n/);
   const missing = join(BASE, "no-such-root");
   assert.match(appliedText(missing), /^tmp-entries: unknown\n/);
-});
-
-test("#3868: the CLI prints the count on its first line", () => {
-  const root = fresh("cli-count");
-  fixture(root, "watch-cli-cnt1", { hoursOld: 6 });
-  mkdirSync(join(root, "other"));
-  const environment = { ...process.env, ATOMAUT_HOST: HOST };
-  const listed = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--fixtures-only"], { encoding: "utf8", env: environment });
-  assert.equal(listed.status, 0, listed.stderr);
-  assert.equal(listed.stdout.split("\n", 1)[0], "tmp-entries: 2");
 });

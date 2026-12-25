@@ -1,5 +1,5 @@
 import type { Change, EditFile } from "../api/types.ts";
-import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.ts";
+import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
 
 /** One group of rows as a page draws it. */
 export type RowGroup = Readonly<{ group: string; rows: readonly Row[] }>;

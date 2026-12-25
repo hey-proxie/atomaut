@@ -21,6 +21,9 @@ import { attempt } from "../../lib/attempt.ts";
 import type { StackMergeAsk } from "../stacked-pulls/stack-merge.types.ts";
 import type { RestackDone } from "../stacked-pulls/stack-restack.types.ts";
 import { livePaneClaudeStart } from "../run-environment/claude-process-start.ts";
+import { sharedFleetReads } from "../wait-on/fleet-reads.ts";
+import type { FleetReads } from "../wait-on/fleet-reads.ts";
+import { fleetJobStatusVia, fleetLeasesVia } from "../wait-on/wait-read.ts";
 import { FillLog } from "../instance-health/fill-log.ts";
 import { FirstPass } from "./first-pass.ts";
 import { IdleReason } from "../background-work/idle-reason.ts";
@@ -114,10 +117,21 @@ function boardStateOf(dependencies: PoolDependencies, store: QueueStore, seams: 
   const { settings, herdrCall } = seams;
   return {
     calls: dependencies.calls ?? callOutcomes,
+    fleetReads: fleetReadsOf(dependencies, settings),
     paneEnv: dependencies.paneEnv ?? livePaneEnvironment(herdrCall, settings.herdrSession),
     paneClaudeStart: dependencies.paneClaudeStart ?? livePaneClaudeStart(herdrCall, settings.herdrSession),
     fixes: settings.fixRedMain === true ? fixReadsOf(join(settings.stateDir, "tickets", DEPENDENCY_TICKETS_FILE), store.get, log) : undefined,
   };
+}
+
+/**
+ * The one set of fleet reads the board shares: the client `tickets.fleetCommand` names, or the reads a test gave, so those go through the limit too.
+ * @param dependencies the pool's injected dependencies
+ * @param settings the project's settings, which name the client
+ */
+function fleetReadsOf(dependencies: PoolDependencies, settings: TicketSettings): FleetReads {
+  const { fleetJobStatus = fleetJobStatusVia({ command: settings.fleetCommand }), fleetLeases = fleetLeasesVia({ command: settings.fleetCommand }), fleetRetryPause } = dependencies.waitSeams ?? {};
+  return sharedFleetReads({ fleetJobStatus, fleetLeases }, fleetRetryPause);
 }
 
 /**

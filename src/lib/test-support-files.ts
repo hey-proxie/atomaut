@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 
 const TEST_SUPPORT_NAME = /(?:-(?:fixture|fake|fixtures)|\/fixture|\.test\.support)(?:\.types)?\.ts$/;
 const RELATIVE_IMPORT = /(?:from|import)\s*\(?\s*"(\.[^"]+)"/g;
+const TYPE_ONLY_IMPORT = /^(?:import|export) type [^;"]*from "[^"]+";$/gm;
 
 /**
  * The files a scan of the product reads: `files` without the fixtures and fakes that only tests load. A fixture a product file imports,
@@ -24,7 +25,7 @@ function nextFrontier(frontier: string[], support: Set<string>, reached: Set<str
   return [...new Set(found)];
 }
 
-/** The paths the file at `path` imports by a relative specifier, statically or not. */
+/** The paths the file at `path` loads by a relative specifier, statically or not. An import of types alone loads nothing, so it is not one. */
 function importsOf(path: string): string[] {
-  return readFileSync(path, "utf8").matchAll(RELATIVE_IMPORT).map(([, specifier]) => join(dirname(path), specifier)).toArray();
+  return readFileSync(path, "utf8").replaceAll(TYPE_ONLY_IMPORT, "").matchAll(RELATIVE_IMPORT).map(([, specifier]) => join(dirname(path), specifier)).toArray();
 }

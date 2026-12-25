@@ -7,6 +7,7 @@ import type { ConfigDependencies } from "./config-tools.types.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import type { KeyRow, KeySet, KeysRead } from "../ticket-mode/settings-view/settings-key-route.types.ts";
+import type { NamedRun } from "../ticket-mode/settings-view/run-knowledge.ts";
 
 /** What a key read only when the board starts needs, as the concise answer says it. */
 export const BOARD_START = "read only when the board starts: restart_board puts a change in force";
@@ -66,9 +67,18 @@ async function setKey(dependencies: ConfigDependencies, toolArguments: Args): Pr
 function conciseSet(set: KeySet): string {
   if (!set.changed) return `${set.key} is already ${set.new}: nothing was written, and no decision was recorded`;
   const change = `${set.key} in host.json from ${set.old} to ${set.new}`;
-  if (set.written) return [`set ${change}`, `recorded the decision in ${set.ticket}'s Decisions under "${set.heading ?? ""}"; the old file is kept at ${set.backup ?? "host.json.bak"}`, afterSet(set)].join("\n");
-  return [`would set ${change}`, ...(set.dangerous === null ? [] : [`dangerous: ${set.dangerous}`]), set.inForce,
+  if (set.written) return [`set ${change}`, `recorded the decision in ${set.ticket}'s Decisions under "${set.heading ?? ""}"; the old file is kept at ${set.backup ?? "host.json.bak"}`, afterSet(set), ...runLines(set)].join("\n");
+  return [`would set ${change}`, ...(set.dangerous === null ? [] : [`dangerous: ${set.dangerous}`]), set.inForce, ...runLines(set),
     `nothing written: call again with confirm: true, which records the change in ${set.ticket}'s Decisions first`].join("\n");
+}
+
+/** One line for each list of runs the set names, `runsWithoutIt` and `runsNotRead` (HEY-399), none when it names none. PURE. */
+function runLines({ runsWithoutIt, runsNotRead }: KeySet): string[] {
+  const named = (runs: readonly NamedRun[]) => runs.map(({ run, version }) => `${run} (${version})`).join(", ");
+  return [
+    ...(runsWithoutIt === undefined ? [] : [`not known to the version of these live runs: ${named(runsWithoutIt)}. A version from before unknown settings were ignored may refuse the whole host file in the run's ticket:* and pr:* commands`]),
+    ...(runsNotRead === undefined ? [] : [`could not tell whether these live runs know it: ${named(runsNotRead)}`]),
+  ];
 }
 
 /**

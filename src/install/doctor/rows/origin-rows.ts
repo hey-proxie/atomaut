@@ -2,15 +2,16 @@
 /**
  * HEY-392: a clone whose `origin` redirects is named, with the new name. A read through the old name works and a push does not, so nothing else notices until a run's push is refused.
  */
+import type { CurrentName } from "../../../plugins/contracts/code-host.types.ts";
 import { repositoryOfRemoteUrl } from "../../../project/declared-clone.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
-import { warned } from "./check-row.ts";
+import { warned, rateLimitedRow } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import type { CloneOrigin } from "./origin-rows.types.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 
 /**
- * One warning for each clone whose origin names a repository the code host now calls something else. A name that could not be read gives no row. There is no automatic repair: whether this board works the repository is a person's to say.
+ * One warning for each clone whose origin names a repository the code host now calls something else. A name that could not be read gives no row, but for a rate limit, which its row says (HEY-75). There is no automatic repair: whether this board works the repository is a person's to say.
  *
  * @param settings the host file's ticket settings, or null when there are none
  * @param dependencies the reader of the clones' origins and of a repository's current name
@@ -33,6 +34,7 @@ async function originCheck(clone: Readonly<CloneOrigin>, dependencies: Pick<Doct
   const configured = origin === undefined ? undefined : repositoryOfRemoteUrl(origin);
   if (origin === undefined || configured === undefined) return null;
   const current = await currentNameOrNull(dependencies.currentRepositoryName, configured);
+  if (typeof current === "object" && current !== null) return rateLimitedRow(`origin of ${key}`, `rate limited, retry after ${current.rateLimitedUntil}`);
   if (typeof current !== "string" || current.toLowerCase() === configured.toLowerCase()) return null;
   return warned(`origin of ${key}`, `the origin of ${path} names ${configured}, which is now ${current}`,
     `if this board works that repository, run \`git -C ${path} remote set-url origin ${origin.replace(configured, () => current)}\`; else remove the clone from the host file`);
@@ -44,7 +46,7 @@ async function originCheck(clone: Readonly<CloneOrigin>, dependencies: Pick<Doct
  * @param currentRepositoryName the reader of a repository's current name, when there is one
  * @param configured the repository name the clone's origin names
  */
-async function currentNameOrNull(currentRepositoryName: DoctorDependencies["currentRepositoryName"], configured: string): Promise<string | null> {
+async function currentNameOrNull(currentRepositoryName: DoctorDependencies["currentRepositoryName"], configured: string): Promise<CurrentName> {
   try {
     return (await currentRepositoryName?.(configured)) ?? null;
   } catch {

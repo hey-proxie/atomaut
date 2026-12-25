@@ -4,6 +4,7 @@
 import type { Assignee, TicketSource } from "../ticket-source/source.ts";
 import type { PeopleCache, PeopleRead, TimedPeople, TrackerReads } from "./tracker-reads.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
+import { joinedReading } from "../outside-calls/tracker-wait.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 
 /** How long a reading of who holds the open tickets stands. */
@@ -36,6 +37,7 @@ function whoAmIReads(source: TicketSource): Pick<TrackerReads, "whoAmI"> {
 
 /**
  * Who holds the open tickets, read from `source`'s `people` once in a while: it takes about 12 s on a workspace of 7,000 tickets. Asked again after PEOPLE_FRESH_MS, and never twice at once.
+ * A caller that joins a reading under way waits on the tracker too, though the call was made for the first (HEY-402).
  */
 function peopleReadsOf(source: TicketSource): Pick<TrackerReads, "whoHolds"> {
   return { whoHolds: cachedPeopleRead(source) };
@@ -46,7 +48,8 @@ function cachedPeopleRead(source: TicketSource): PeopleRead {
   const cache: PeopleCache = { people: null, reading: null };
   return async () => {
     if (cache.people !== null && Date.now() - cache.people.at < PEOPLE_FRESH_MS) return cache.people.value;
-    const pending = (cache.reading ??= readPeople(source));
+    if (cache.reading !== null) return (await joinedReading(cache.reading)).value;
+    const pending = (cache.reading = readPeople(source));
     const read = await attemptAsync(() => pending);
     if (cache.reading === pending) cache.reading = null;
     if (!read.ok) throw read.error;

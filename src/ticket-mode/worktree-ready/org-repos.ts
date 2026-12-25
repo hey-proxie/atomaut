@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { spliceJson } from "../settings-view/json-edit.ts";
 import type { CloneKeyLookup, CloneRun, CloneSeams, CloneSlot, CloneStart, CloneWait, Clones, NamedInOptions, OrganisationListing, OrgReading, StagingPlan } from "./org-repos.types.ts";
 import type { CodeHost, HostRepository } from "../../plugins/contracts/code-host.types.ts";
+import type { RepositoryListing } from "../../plugins/contracts/code-host.types.ts";
 
 /** A repository name a folder can be made from: no path separators, and not a name that starts with a dot (the folder of `.github` is `github`). */
 const FOLDER = /^[A-Za-z0-9][\w.-]*$/;
@@ -46,8 +47,19 @@ const isSame = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerC
 export function readOrganisation(clones: Clones, codeHost: CodeHost): OrgReading {
   const found = listingOf(clones, codeHost);
   if ("unreadable" in found) return found;
-  return organisationFrom(found.owners, found.owners.map((login) => found.listing.readRepositories({ login, kind: "organisation" })));
+  const { listing, owners } = found;
+  if (listing.listRepositories === undefined) return organisationFrom(owners, owners.map((login) => listing.readRepositories({ login, kind: "organisation" })));
+  return organisationListed(owners, owners.map((login) => listing.listRepositories!({ login, kind: "organisation" })));
 }
+
+/** How a reading that a rate limit stopped starts, so the doctor's row tells it from one a person has to mend. */
+const RATE_LIMITED = "rate limited, retry after ";
+
+/**
+ * Whether the reason a reading gave is a rate limit, which passes by itself.
+ * @param unreadable why the organisation could not be read
+ */
+export const isRateLimited = (unreadable: string): boolean => unreadable.startsWith(RATE_LIMITED);
 
 /**
  * The organisation from its owners' lists, `null` where a list could not be read: unreadable naming the first such owner.
@@ -58,6 +70,21 @@ function organisationFrom(owners: readonly string[], lists: readonly (readonly H
   const failed = owners.find((_owner, at) => lists[at] === null);
   return failed === undefined ? { repositories: lists.flatMap((list) => (list === null ? [] : list)) } : { unreadable: `the repositories of ${failed} could not be listed` };
 }
+
+/**
+ * The organisation from what `listRepositories` answered of its owners: unreadable for the first one it could not list, with its reason.
+ * @param owners the owners of the machine's clones, in order
+ * @param listings the answer for each owner, in the order of `owners`
+ */
+function organisationListed(owners: readonly string[], listings: readonly RepositoryListing[]): OrgReading {
+  const at = listings.findIndex((listed) => !Array.isArray(listed));
+  if (at !== -1) return { unreadable: unlistedWords(owners[at], listings[at] as Exclude<RepositoryListing, readonly HostRepository[]>) };
+  return { repositories: (listings as readonly (readonly HostRepository[])[]).flat() };
+}
+
+/** Why the repositories of `owner` were not `listed`, as the reading says it. */
+const unlistedWords = (owner: string, listed: Exclude<RepositoryListing, readonly HostRepository[]>): string =>
+  "rateLimitedUntil" in listed ? `${RATE_LIMITED}${listed.rateLimitedUntil}` : `the repositories of ${owner} could not be listed: ${listed.unreadable}`;
 
 /**
  * What listing the organisation starts from: the code host's `repositories` group and the owners of the machine's clones, or why neither can be had.

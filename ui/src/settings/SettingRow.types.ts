@@ -1,4 +1,4 @@
-import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.ts";
+import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
 
 /** How a row is edited in place: its draft, what typing does, and whether the input is read-only. */
 export type Edit = Readonly<{ draft: string | undefined; onType: (text: string) => void; readOnly: boolean }>;

@@ -1,3 +1,4 @@
+import type { SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns } from "node:child_process";
 import type { AppIdentity } from "../host/host-config.ts";
 import type { Depth } from "../review/review-depth.ts";
 import type { ReviewTrust } from "../review/review-trust.ts";
@@ -11,17 +12,20 @@ import type { recordRemoval } from "../worktree/worktree-removal-log.ts";
 /** The minter of a reviewer's token: given the tree, the reason the token is not there, or `null` when it is. */
 export type TokenMinter = (tree: string) => string | null;
 
-/** The options of `ensureReviewerToken`: the time the token's age is measured at, and the minter script. */
-export type TokenOptions = { now?: number; script?: string; };
+/** What the mint asks of `spawnSync` to run the minter: a test hands one that answers in its own process. */
+export type MintSpawn = (file: string, args: string[], options: SpawnSyncOptionsWithStringEncoding) => Pick<SpawnSyncReturns<string>, "status" | "stderr" | "error">;
+
+/** The options of `ensureReviewerToken`: the time the token's age is measured at, the minter script and how it is started. */
+export type TokenOptions = { now?: number; script?: string; spawn?: MintSpawn; };
 
 /** The inputs of minting a reviewer's token into a tree. */
-export type TokenRequest = { tree: string; app: AppIdentity; now: number; script: string; };
+export type TokenRequest = { tree: string; app: AppIdentity; now: number; script: string; spawn: MintSpawn; };
 
 /** The inputs of minting a token into its token directory. */
-export type MintRequest = { app: AppIdentity; dir: string; now: number; script: string; };
+export type MintRequest = { app: AppIdentity; dir: string; now: number; script: string; spawn: MintSpawn; };
 
 /** The inputs of minting a token through a scratch folder, which is renamed over the token only when the mint succeeds. */
-export type ScratchMintRequest = { app: AppIdentity; dir: string; scratch: string; script: string; };
+export type ScratchMintRequest = { app: AppIdentity; dir: string; scratch: string; script: string; spawn: MintSpawn; };
 
 /** The inputs of removing a review checkout: the instance it belongs to, and its key. */
 export type RemoveCheckoutInputs = { pr: number; session: string; key?: string; };

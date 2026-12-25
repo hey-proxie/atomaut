@@ -21,6 +21,15 @@ import type { PageReport, ReportedUpdate } from "./page-reports/page-reports.typ
 const USAGE = "usage: atomaut ticket:page-reports [--json]";
 
 /**
+ * The command as `atomaut ticket:page-reports` runs it, on the words `argv`: an unknown flag is refused, then its result is printed.
+ * @param argv the command's arguments
+ */
+export function runCommand(argv: string[]): void {
+  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "atomaut ticket:page-reports" });
+  print(main(argv));
+}
+
+/**
  * Run the command on its arguments `argv`, for the board `environment` names and the tool folder `root`.
  * @param argv the command's arguments
  * @param environment the variables the board's state folder is read from
@@ -89,7 +98,4 @@ function print(result: PageReportsResult): void {
   process.exitCode = result.code;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "atomaut ticket:page-reports" });
-  print(main(process.argv.slice(2)));
-}
+if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) runCommand(process.argv.slice(2));

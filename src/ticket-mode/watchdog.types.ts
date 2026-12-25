@@ -85,3 +85,5 @@ export type FigureOverrides = Readonly<{ uptimeMs?: number; sinceFill?: number |
 /** The options of a watchdog run over a throwaway record in a test. */
 export type WatchdogOverOptions = Readonly<{ activeForMs?: number | null; restartFails?: boolean }>;
 
+/** A verdict that carries a note, as a test reads it. */
+export type NotedVerdict = { note: string };

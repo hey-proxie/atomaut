@@ -1,4 +1,4 @@
-import type { EventSourceRow } from "../../../src/ticket-mode/change-hints/event-source.ts";
+import type { EventSourceRow } from "../../../src/ticket-mode/change-hints/event-source.types.ts";
 import type { Answer } from "./answer.types.ts";
 import type { Fetch } from "./request.types.ts";
 import type { Change, EditFile, PluginActionRequest, RunChoice } from "./types.ts";

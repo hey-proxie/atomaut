@@ -81,7 +81,7 @@ const KNOWN_FLAGS = ["--session=", "--release", "--steal", "--until=", "--repo-k
 /**
  * Reads the holders with `holdersOf`, never `claimStatus(...).sessions`: the two read different label prefixes, so the row reading would report every PR its author labelled as held.
  */
-function main() {
+export function main() {
   refuseUnknownFlags(KNOWN_FLAGS, { entry: import.meta.url, command: "pnpm run pr:hold" });
   const pr = pullRequestOf(process.argv);
   const until = untilOf(process.argv);

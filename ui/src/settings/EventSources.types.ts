@@ -1,4 +1,4 @@
-import type { EventSourceRow } from "../../../src/ticket-mode/change-hints/event-source.ts";
+import type { EventSourceRow } from "../../../src/ticket-mode/change-hints/event-source.types.ts";
 import type { PollView } from "../api/use-poll.types.ts";
 
 /** What the health read gives the GitHub changes section: the event source of each repository, if the instance sends them. */

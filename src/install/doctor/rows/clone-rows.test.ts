@@ -50,9 +50,14 @@ test("A11-355: doctor says one repository in the singular, passes when none lack
   assert.deepEqual([none.ok, none.warning, none.detail], [true, undefined, "every live repository of the organisation has a clone"]);
   const unreadable = await row({ unreadable: "the repositories of acme could not be listed" });
   assert.deepEqual([unreadable.ok, unreadable.warning], [true, true]);
-  assert.match(unreadable.detail, /could not be listed \(the repositories of acme could not be listed\), so doctor cannot say which have no clone/);
+  assert.equal(unreadable.detail, "could not check: the repositories of acme could not be listed");
+  assert.match(unreadable.fix ?? "", /gh auth status/);
+  assert.equal(unreadable.repair?.item, "access");
   const thrownRow = await row(new Error("gh is not signed in\nsecond line"));
-  assert.match(thrownRow.detail, /could not be listed \(gh is not signed in\)/, "a throw is said by its first line");
+  assert.equal(thrownRow.detail, "could not check: gh is not signed in", "a throw is said by its first line");
+  const limited = await row({ unreadable: "rate limited, retry after 2026-12-25T10:32:00Z" });
+  assert.deepEqual([limited.ok, limited.warning, limited.detail, limited.fix, limited.repair],
+    [true, true, "could not check: rate limited, retry after 2026-12-25T10:32:00Z", "run `atomaut doctor` again after that time", undefined]);
   const organisationClonesChecks = await checksOf();
   assert.equal(organisationClonesChecks["organisation clones"], undefined, "a doctor given no reading asks nothing of the organisation");
 });

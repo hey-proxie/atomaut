@@ -5,8 +5,7 @@ import { rowReviewSkillInstall } from "./row-review-skill.ts";
 import { projectUnitsLine } from "./host-check-report.ts";
 import { projectUnitsDirectoryOf, writeAllShippedUnits } from "./unit-writes.ts";
 import { reloadAndStart, startUnits } from "./unit-startup-and-undo.ts";
-import type { UpkeepStep } from "./unit-install-types.types.ts";
-import type { UnitsInstallDependencies } from "./unit-install-types.types.ts";
+import type { UpkeepStep, UnitsInstallDependencies } from "./unit-install-types.types.ts";
 import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { INSTALLED_DIR, SHIPPED_DIR, shippedContext, startedByEnable, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
@@ -15,11 +14,11 @@ import type { RestartDependencies } from "./long-running-restart.types.ts";
 import { removeUnaskedUnits } from "./unit-removal.ts";
 import { installUnitNode } from "./unit-node.ts";
 import { hostIdentityInstall, reviewerDoorInstall } from "./gh-wrapper-and-notes.ts";
-import { refreshRules } from "../monitoring/refresh.ts";
-import { defaultGit, defaultSystemctl, orphanedUnits, type Finding } from "./host-drift-findings-and-notes.ts";
-import type { InstallStepsOptions, InstallWithNodeOptions, InstallWithNodeResult, RestartPassSeams } from "./unit-install-passes.types.ts";
+import { refreshRules, refreshReleaseScript } from "../monitoring/refresh.ts";
+import { defaultGit, defaultSystemctl, orphanedUnits } from "./host-drift-findings-and-notes.ts";
+import type { Finding } from "./host-drift-findings-and-notes.ts";
+import type { InstallStepsOptions, InstallWithNodeOptions, InstallWithNodeResult, RestartPassSeams, OrphanPlace } from "./unit-install-passes.types.ts";
 import type { LineSink } from "./unit-node.types.ts";
-import type { OrphanPlace } from "./unit-install-passes.types.ts";
 
 /**
  * THE INSTALL THE ORG RUNS ITSELF AFTER AN UPDATE (A11-354). `host:install` was refused inside a ticket run and nothing else ran it, so a unit a release shipped (A11-348's `tmp-prune` pair,
@@ -91,6 +90,7 @@ export function upkeepSteps(dependencies: UnitsInstallDependencies = {}): Upkeep
     { name: "the reviewers' door", run: () => reviewerDoorInstall({ onlyChanged: true }) },
     { name: "the row-review skill", run: () => rowReviewSkillInstall({ onlyChanged: true }) },
     { name: "the monitoring rules", run: () => refreshRules(dependencies.monitoring?.place, dependencies.monitoring?.seams) },
+    { name: "the monitoring tunnel's release script", run: () => refreshReleaseScript(dependencies.monitoring?.place, dependencies.monitoring?.seams) },
   ];
 }
 

@@ -1,4 +1,4 @@
-import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import type { ConfigView, QueueView } from "../api/types.ts";
 import type { Pool } from "../settings/use-pool.types.ts";
 import type { PageState } from "./RunsPage.tsx";

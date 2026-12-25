@@ -11,7 +11,6 @@ import assert from "node:assert/strict";
 import { defaultDoctorDependencies } from "./machine-dependencies.ts";
 import { realExecAsync } from "../../plugins/active.ts";
 import { report } from "./report.ts";
-import { spawnSync } from "node:child_process";
 
 /** The doctor's own asynchronous exec, which the test hands the plugins. */
 const execAsync: NonNullable<DoctorDeps["execAsync"]> = async () => ({ status: 0, stdout: "", stderr: "" });
@@ -32,7 +31,7 @@ test("the doctor's real deps run a plugin's programs without holding the event l
 test("doctor passes every check on a working install, and never prints the key", async () => {
   const checks = await diagnose(dependencies());
   assert.deepEqual(checks.map(({ name, ok }) => [name, ok]), [
-    ["node", true], ["pnpm", true], ["launcher", true], ["atomaut command", true], ["host file", true], ["herdr", true], ["herdr claude integration", true], ["herdr codex integration", true], ["herdr opencode integration", true], ["herdr version", true], ["claude login", true], ["claude token", true], ["ticket writer", true], ["instance service", true],
+    ["node", true], ["pnpm", true], ["launcher", true], ["atomaut command", true], ["host file", true], ["host file format", true], ["herdr", true], ["herdr claude integration", true], ["herdr codex integration", true], ["herdr opencode integration", true], ["herdr version", true], ["claude login", true], ["claude token", true], ["ticket writer", true], ["instance service", true],
     ["instance answering", true], ["live-run hour", true], ["update readings", true], ["draw-report hour", true], ["herdr service", true], ["herdr scope", true], ["ui service", true], ["ui answering", true], ["ui build", true], ["terminal address", true], ["terminal service", true],
     ["terminal answering", true], ["tracker key", true], ["linear mcp", true], ["linear calls", true], ["tracker states", true], ["ticket label", true], ["dependency epic", true], ["tracker (linear)", true], ["gh wrapper", true], ["gh stack", true], ["code host (github)", true],
     ["publisher (none)", true], ["reviewer (none)", true], ["local ports", true], ["local terminal", true], ["exposure (local)", true], ["messaging (none)", true], ["pairing", true],
@@ -70,17 +69,6 @@ test("doctor names the fix for a missing launcher, herdr, host file and service"
   assert.equal(checks["instance answering"].ok, false);
 });
 
-test("A11-292: the doctor and onboard import on a machine where no project resolves, so the doctor can still say so", () => {
-  for (const file of ["doctor.ts", "onboard.ts"]) assertImportsWithNoProject(file);
-});
-
-function assertImportsWithNoProject(file: string): void {
-  const url = new URL(`../${file}`, import.meta.url).href;
-  const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(url)});`],
-    { env: { PATH: process.env.PATH ?? "", HOME: "/nonexistent", ATOMAUT_HOST: "/nonexistent/host.json" }, encoding: "utf8", cwd: "/" });
-  assert.equal(imported.status, 0, `${file}: ${imported.stderr.split("\n").find((line) => /Error|REFUSED/.test(line)) ?? imported.stderr}`);
-}
-
 test("HEY-74: doctor's report carries a warning, right after the host file row, for a settings folder whose project.json is not committed", async () => {
   const host = JSON.stringify({ ...JSON.parse(HOST_WITH_PROJECT), projects: [{ id: "p", checkout: "/src/p", settings: "/settings/p" }] });
   const asked: string[] = [];
@@ -92,4 +80,11 @@ test("HEY-74: doctor's report carries a warning, right after the host file row, 
   assert.equal(checks[at - 1].name, "host file");
   assert.deepEqual([checks[at].ok, checks[at].warning, checks[at].detail], [true, true, "settings changed and not committed: review with git diff"]);
   assert.deepEqual([...new Set(asked)], ["/settings/p"]);
+});
+
+test("doctor's report has the `host file tool` row for a host that names a `tool`, after the host file's (HEY-400)", async () => {
+  const fake = dependencies();
+  const readFile = (path: string) => (path.endsWith("/host.json") ? JSON.stringify({ ...JSON.parse(fake.readFile(path)), tool: "/home/me/repos/agent-org" }) : fake.readFile(path));
+  const names = (await diagnose({ ...fake, readFile })).map(({ name }) => name);
+  assert.equal(names[names.indexOf("host file") + 1], "host file tool");
 });

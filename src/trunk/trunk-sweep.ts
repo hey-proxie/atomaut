@@ -19,7 +19,7 @@ export const EXIT = { DONE: 0, COULD_NOT_TRIGGER: 1, CANNOT_ASK: 2 };
  */
 const run: RowsRun = (commandArguments) => rows().runnerWith({})(commandArguments);
 
-function main() {
+export function main() {
   refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/trunk/trunk-sweep.ts" });
 
   const repository = process.env.GITHUB_REPOSITORY;

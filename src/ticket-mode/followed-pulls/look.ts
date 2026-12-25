@@ -41,6 +41,7 @@ import type { Asked, AskedBody, FoundOf, HeldBody, RefusalInput, ReviewAsk, Sayi
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isWaitingOnlyForReview } from "../pool-reviewers/pool-approval-coverage.ts";
 import { isBodyChangedSinceReview, isStillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
+import { levelLine } from "../../lib/level-line.ts";
 
 /** How long after a refused start the same head is asked for again: 15 minutes. */
 export const RETRY_MS = 15 * 60_000;
@@ -233,10 +234,10 @@ function heldBodyOf(context: PoolContext, url: string, head: string): HeldBody {
   return body === undefined ? {} : { body };
 }
 
-/** Ask for the review as `review` does on `context`, with its `restart` for a re-review, and say what came of it for `head` of the pull request at `url` in the board's log. THROWS {@link HandReviewRefusal} as it does. */
+/** Ask for the review as `review` does on `context`, with its `restart` for a re-review, and say what came of it for `head` of the pull request at `url` in the board's log: no error, also when the host has no room yet and the start waits. THROWS {@link HandReviewRefusal} as it does. */
 async function askSaying(context: PoolContext, url: string, { head, restart }: SayingAsk): Promise<void> {
   const { said } = await reviewByHand(context, url, { restart });
-  log(`followed: ${pullLabel(url)} at ${head.slice(0, 8)}: ${said}`);
+  log(levelLine(`followed: ${pullLabel(url)} at ${head.slice(0, 8)}: ${said}`, "info"));
 }
 
 /** Since when the problem of `now` has stood: the time the last `look` recorded when it had the same words at the same head, else undefined. PURE. */

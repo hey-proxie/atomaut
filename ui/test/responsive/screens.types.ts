@@ -1,5 +1,5 @@
 import type { Page } from "playwright-core";
-import type { Size } from "../../../src/ticket-mode/ui-server/capture.ts";
+import type { Size } from "../../../src/ticket-mode/ui-server/capture.types.ts";
 
 /**
  * A screen the checks capture: the page, what is done on it before the capture, what it has drawn once it is ready, and where its taps are checked: a screen with a dialog open checks the dialog's,

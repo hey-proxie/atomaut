@@ -1,3 +1,6 @@
+import type { CodeHost } from "../contracts/code-host.types.ts";
+import type { createFakeCodeHost } from "./code-host.ts";
+
 /** A pull request one repository holds. `closes` are the rows it closes: by number in its own repository (`1300`), or as `owner/repo#number` in another. */
 export type HoldPull = { labels?: string[]; comments?: string[]; armed?: boolean; body?: string; closes?: (number | string)[] };
 
@@ -22,11 +25,23 @@ export type HoldSpec = { home: string; repos: Record<string, HoldRepoSpec> };
 /** The project the command reads its declared repositories from: the first, and each other repository by its key. */
 export type HoldProject = { first: string; keyed: Record<string, string> };
 
-/** The project and the fake world a held command runs over. */
-export type HoldWorld = { project: HoldProject; spec: HoldSpec };
-
-/** What the child left of one repository after the command: its pulls, its labels and what was written to it. */
+/** What a held command left of one repository after the command: its pulls, its labels and what was written to it. */
 export type HoldRepositoryAfter = { pulls: Record<number, { labels: string[]; comments: string[]; armed: boolean }>; repoLabels: string[] | null; written: string[] };
 
 /** What a held command returned: its exit status and output, what it asked of each repository, and each repository after it ran. */
 export type HoldRun = { status: number | null; stdout: string; stderr: string; asked: string[]; repos: Record<string, HoldRepositoryAfter> };
+
+/** The fake code host of one repository. */
+export type FakeHost = ReturnType<typeof createFakeCodeHost>;
+
+/** The code host that sends each call to its repository's world, what was asked of it, and each world as it is afterwards. */
+export type EnteredWorld = { codeHost: CodeHost; asked: string[]; after: () => Record<string, HoldRepositoryAfter> };
+
+/** What the rows are routed with: each repository's host, the home repository, and where each call is noted. */
+export type RoutedRowsInput = { hosts: Map<string, FakeHost>; home: string; asked: string[] };
+
+/** A row a pull request closes, as the fake code host takes it: its number, its labels and the repository it is in when that is not the pull request's own. */
+export type ClosedRow = { number: number; labels: string[]; repo?: string };
+
+/** The request an operation of the fake rows is called with, when it names a repository. */
+export type RowRequest = { repo?: unknown } | null;

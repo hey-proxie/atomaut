@@ -15,7 +15,7 @@ import type { CheckPlace, CheckPorts, CheckUid, Judged, MessagingCheckInput, Ver
  * Exit 0 is off, or on with every file judged safe; exit 1 is a malformed key, or an unsafe or missing secret file; exit 2 is a flag it does not read.
  * @param argv the arguments after the program's own name
  */
-function printCheck(argv: string[]): number {
+export function printCheck(argv: string[]): number {
   refuseUnknownFlags(["--root="], { entry: import.meta.url, argv, command: "atomaut messaging:check" });
   const { exitCode, lines } = runMessagingCheck(checkedPlace(argv));
   process.stdout.write(`${lines.join("\n")}\n`);

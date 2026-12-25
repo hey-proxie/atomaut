@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkChangesets, main, type RunActs } from "../../scripts/check-changed.ts";
+import { checkChangesets, checkLeaks, main, type RunActs } from "../../scripts/check-changed.ts";
 import type { CheckPlan } from "../../scripts/check-plan.ts";
 import { CHECK_LOG, describeRun, failedStages, recordRun, runStages, type Stage } from "../../scripts/check-stages.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
@@ -22,13 +22,13 @@ const PLAN: CheckPlan = { base: "0".repeat(40), changed: [], lint: { kind: "file
 const inline = (name: string, run: (out: number) => number): Stage => ({ kind: "inline", name, run });
 
 /**
- * The command's acts with no program: the plan is {@link PLAN}, and the stages are inline ones, the changesets stage being the command's own.
+ * The command's acts with no program: the plan is {@link PLAN}, and the stages are inline ones, the changesets and leaks stages being the command's own.
  * @param typecheckExit the exit status of the typecheck stage
  */
 const standIns = (typecheckExit = 0): RunActs => ({
   plan: () => PLAN,
   tree: () => "a-tree",
-  execute: (root) => runStages([inline("lint", () => 0), inline("typecheck", () => typecheckExit), inline("changesets", (out) => checkChangesets(root, out)), inline("tests", () => 0)]),
+  execute: (root, plan) => runStages([inline("lint", () => 0), inline("typecheck", () => typecheckExit), inline("changesets", (out) => checkChangesets(root, out)), inline("leaks", (out) => checkLeaks(root, plan.changed, out)), inline("tests", () => 0)]),
   seed: () => {},
   publish: () => {},
 });
@@ -51,7 +51,7 @@ test("a run that executes appends one line of nine tab-separated fields to check
   const root = repository();
   const { printed, answer } = await capture(() => main([], root, { acts: standIns(), record: { dir: slotDir, label: "ticket HEY-1 · check:changed (x)" } }));
   assert.equal(answer, 0);
-  assert.match(printed, /check:changed: passed in \d+ s \(lint 0 s, typecheck \d+ s, changesets 0 s, tests 0 s\)/);
+  assert.match(printed, /check:changed: passed in \d+ s \(lint 0 s, typecheck \d+ s, changesets 0 s, leaks 0 s, tests 0 s\)/);
   const lines = readFileSync(join(slotDir, CHECK_LOG), "utf8").trimEnd().split("\n");
   assert.equal(lines.length, 1);
   const fields = lines[0].split("\t");
@@ -79,6 +79,27 @@ test("a changeset that names another package fails the run, which says the right
   assert.equal(answer, 1);
   assert.match(printed, /== changesets ==[^]*names "agent-org", which is not a package of this workspace: write "fixture"/);
   assert.match(printed, /check:changed: FAILED: changesets in /);
+});
+
+/** A private address, built from parts: the leak scan reads this file too. */
+const PRIVATE_ADDRESS = ["10", "0", "0", "1"].join(".");
+
+test("a private address in a changed file fails the run, which names the file and the address, and the last line names `leaks`", async () => {
+  const root = repository();
+  writeFileSync(join(root, "changed.ts"), `const host = "${PRIVATE_ADDRESS}";\n`);
+  const acts: RunActs = { ...standIns(), plan: () => ({ ...PLAN, changed: ["changed.ts"] }) };
+  const { printed, answer } = await capture(() => main([], root, { acts }));
+  assert.equal(answer, 1);
+  assert.ok(printed.includes(`LEAK: changed.ts: private LAN IPv4 address: ${PRIVATE_ADDRESS} -- `), printed);
+  assert.match(printed, /check:changed: FAILED: leaks in /);
+});
+
+test("the leak check reads the changed files alone, and passes over one the change removed", async () => {
+  const root = repository();
+  writeFileSync(join(root, "ignored.log"), `worker at ${PRIVATE_ADDRESS}\n`);
+  writeFileSync(join(root, "changed.ts"), "const host = '192.0.2.7';\n");
+  const acts: RunActs = { ...standIns(), plan: () => ({ ...PLAN, changed: ["changed.ts", "removed.ts"] }) };
+  assert.equal((await capture(() => main([], root, { acts }))).answer, 0);
 });
 
 test("the plan says the changesets are checked", async () => {

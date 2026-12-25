@@ -1,6 +1,6 @@
 /**
  * The review's hold (HEY-371): a pull request a trusted review sent back, or one whose changed patch is being reviewed again, is kept out of the merge queue, since an approval of an earlier head leaves it armed and GitHub removes nothing for a later review.
- * It is one more reason on the record of `merge-holds.json`, placed and lifted by the sweep like any other. The pass of green heads calls {@link reconcileReviewHold} for every open pull request it reads.
+ * It is one more reason on the record of `merge-holds.json`, placed and lifted by the sweep like any other. The pass of green heads calls {@link reconcileHolds} for every open pull request it reads.
  *
  * @module
  */
@@ -18,10 +18,17 @@ import type { ReviewEnding, ReviewRecording, ReviewStanding } from "./review.typ
 import { reviewHeldPulls, sentBackBy, didTellIfMergedSentBack, trustedVerdictsAt, writeReviewHoldSignals } from "./review-told.ts";
 import { noteOf } from "./person.ts";
 import { amendHolds, recordedHolds } from "./store.ts";
-import { sweepAfterRunning } from "./sweep.ts";
+import { sweepAfterRunning, reconcileAskHold } from "./sweep.ts";
+import { askHoldLine } from "./ask.ts";
+
+/** Bring what holds the open pull request at `url`, read as `state`, up to date on `context`: its review's reason ({@link reconcileReviewHold}) and a parked run's ask (`reconcileAskHold`). */
+export async function reconcileHolds(context: PoolContext, url: string, state: ReviewState): Promise<void> {
+  await reconcileReviewHold(context, url, state);
+  await reconcileAskHold(context, url, state.head);
+}
 
 /** Record or end, on the board `context`, the review's hold on the open pull request at `url`, read as `state`, and have the code host follow at once. */
-export async function reconcileReviewHold(context: PoolContext, url: string, state: ReviewState): Promise<void> {
+async function reconcileReviewHold(context: PoolContext, url: string, state: ReviewState): Promise<void> {
   if (context.codeHost.holdFromQueue === undefined) return;
   const held = recordedHolds(context.settings.stateDir);
   if (held === null) return;
@@ -100,14 +107,19 @@ export async function didSettleClosedReviewHold(context: PoolContext, url: strin
   return true;
 }
 
-/** The review `lines` of the pull requests, by address, with a review's hold said after the line of each one whose run on `context` is not finished: a finished run's card says it by its queue note, and one a round is due for does not show that. */
-export function withReviewHolds(context: PoolContext, lines: readonly (readonly [string, string])[]): (readonly [string, string])[] {
+/** The review `lines` of the pull requests, by address, with a review's or an ask's hold said after the line of each one whose run on `context` is not finished: a finished run's card says it by its queue note, and one a round is due for does not show that. */
+export function withBoardHolds(context: PoolContext, lines: readonly (readonly [string, string])[]): (readonly [string, string])[] {
   const holds = recordedHolds(context.settings.stateDir) ?? {};
   return lines.map(([url, line]) => {
-    const hold = holds[url];
-    const note = hold?.review === undefined || heldBy(context, url)?.phase === "finished" ? null : noteOf(hold, reviewHoldLine(hold.review));
+    const note = heldBy(context, url)?.phase === "finished" ? null : boardNoteOf(holds[url]);
     return [url, note === null ? line : `${line}; ${note}`];
   });
+}
+
+/** The note of the review's hold of `hold`, else of its ask's, or null when it has neither. */
+function boardNoteOf(hold: Hold | undefined): string | null {
+  if (hold?.review !== undefined) return noteOf(hold, reviewHoldLine(hold.review));
+  return hold?.ask === undefined ? null : noteOf(hold, askHoldLine(hold.key, hold.ask));
 }
 
 /** Once a pass on `context`: ask again for any review's hold the code host refused, and bring the items a person sees up to date. */

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { TraceEvent } from "./store.ts";
+import { type TraceEvent } from "./store.ts";
 import { aggregate } from "./aggregate.ts";
 import { budgetedGh, githubEventsOfNamed, githubSummary, meteredGhApi } from "./trace.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";

@@ -17,9 +17,9 @@
 import { isAbsolute, join } from "node:path";
 import type { Env as Environment } from "./paths.types.ts";
 import type { TerminalFromSource, TerminalOptions, TerminalProgram, TerminalTarget } from "./terminal.types.ts";
-import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { DEFAULT_HERDR_SESSION, HERDR_SESSION_NAME } from "../seat/seat-session.ts";
 import { pluginEntries } from "./herdr/herdr-plugins.ts";
+import { resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
 
 /** The plugin, as `herdr plugin install` takes it: its GitHub repository. `plugins.json` is read by that source, never by the manifest id, which a release can rename (A11-287). */
 export const TERMINAL_PLUGIN = "devswha/herdr-web-ui";
@@ -112,7 +112,7 @@ export function terminalTarget(host: unknown): TerminalTarget {
  */
 function exposureTerminal(host: unknown): unknown {
   try {
-    return resolveProviders(host).blocks.exposure.settings.terminal?.value;
+    return resolveKnownProviders(host).blocks.exposure.settings.terminal?.value;
   } catch {
     return undefined;
   }

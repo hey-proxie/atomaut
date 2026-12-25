@@ -248,10 +248,10 @@ describe("the monitoring tunnel", () => {
     const login = loginWith(made.store);
     const marker = join(made.store, "ran");
     const ran = spawnSync("ssh", login("tunnel", `touch ${marker}`), { encoding: "utf8" });
-    assert.equal(ran.status, 0, ran.stderr);
+    assert.equal(ran.status, 1, ran.stderr);
     assert.ok(!existsSync(marker), "the forced command ran in its place");
     const afterHold = spawnSync("ssh", login("tunnel", `hold; touch ${marker}`), { encoding: "utf8", timeout: 30 * SECOND_MS });
-    assert.equal(afterHold.stdout, "atomaut-monitoring:hold\n", "only the exact word holds: anything else releases");
+    assert.deepEqual([afterHold.status, afterHold.stdout], [1, ""], "only the exact word holds: anything else is refused");
     assert.ok(!existsSync(marker), "and none of its text is run");
 
     const other = spawnSync("ssh", login("-N", "-o", "ExitOnForwardFailure=yes", "-R", `127.0.0.1:${await freePort()}:127.0.0.1:1`, "tunnel"), { encoding: "utf8", timeout: 30 * SECOND_MS });
@@ -334,7 +334,7 @@ describe("the monitoring tunnel", () => {
     const otherProgram = running("/bin/sleep", startedAt);
     const ended = new Promise((resolve) => session.once("exit", (_code, signal) => resolve(signal)));
 
-    execFileSync("sh", [join(made.shipper.dir, "release-tunnel.sh")]);
+    execFileSync("sh", [join(made.shipper.dir, "release-tunnel.sh")], { env: { ...process.env, SSH_ORIGINAL_COMMAND: "release" } });
 
     assert.equal(await ended, "SIGKILL");
     await sleep(200);
@@ -345,7 +345,7 @@ describe("the monitoring tunnel", () => {
     const bin = join(made.shipper.dir, "bin");
     execFileSync("mkdir", ["-p", bin]);
     writeFileSync(join(bin, "id"), "#!/bin/sh\necho 4242\n", { mode: 0o755 });
-    execFileSync("sh", [join(made.shipper.dir, "release-tunnel.sh")], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+    execFileSync("sh", [join(made.shipper.dir, "release-tunnel.sh")], { env: { ...process.env, SSH_ORIGINAL_COMMAND: "release", PATH: `${bin}:${process.env.PATH}` } });
     await sleep(200);
     assert.deepEqual([anotherUsers.exitCode, anotherUsers.signalCode], [null, null], "the script's user is not the process's");
   });

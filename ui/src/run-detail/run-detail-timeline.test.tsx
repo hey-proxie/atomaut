@@ -3,7 +3,7 @@ import { detailStand, RUNS_OF, STATES } from "../../test/run-detail/run-detail-s
 import type { State } from "../../test/run-detail/run-detail-stand.ts";
 import { pageFor, screen, textOf, within } from "./run-detail-harness.tsx";
 import { timelineOf } from "./run-timeline-model.ts";
-import type { TicketProcessStep } from "../../../src/ticket-mode/queue/run-log.ts";
+import type { TicketProcessStep } from "../../../src/ticket-mode/queue/run-log.types.ts";
 import type { RunFields } from "../../test/run-detail/run-detail-stand.types.ts";
 import type { RunEntry } from "../runs/index.types.ts";
 import type { WakeEvent } from "./run-timeline-model.types.ts";

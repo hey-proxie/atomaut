@@ -397,8 +397,8 @@ function queuedOrderCount(path: string): number {
   }
 }
 
-/** The real hands of a tick: its programs, its roster and the way it ends. */
-const PROCESS_HANDS: TickHands = {
+/** The real hands of a tick: its programs, its roster and the way it ends. Exported for a test that answers the gate and keeps the rest. */
+export const PROCESS_HANDS: TickHands = {
   versionLine: toolVersionLine,
   seats: () => startAbsentSeats(),
   chairmanPath: () => checkChairmanPath(),

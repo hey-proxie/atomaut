@@ -1,7 +1,7 @@
-import type { BoardLoadView } from "../../../src/ticket-mode/board-load/board-load.ts";
+import type { BoardLoadView } from "../../../src/ticket-mode/board-load/board-load.types.ts";
 import type { HealthFigures } from "../../../src/ticket-mode/instance-health/health-figures.ts";
-import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.ts";
-import type { WatchdogView } from "../../../src/ticket-mode/instance-health/watchdog-record.ts";
+import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.types.ts";
+import type { WatchdogView } from "../../../src/ticket-mode/instance-health/watchdog-record.types.ts";
 import type { Fetch } from "../api/request.types.ts";
 import type { ViewConnection } from "../api/types.ts";
 import type { LoopHealth } from "./loop-line.types.ts";

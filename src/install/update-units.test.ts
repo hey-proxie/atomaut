@@ -1,12 +1,18 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- every host file and service is a stand-in or in a temporary folder, and nothing asks GitHub or which gh account acts
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { COMMANDS } from "../commands.ts";
 import { REFUSED_EXIT_ENV } from "./refused-exit.ts";
-import { unitFor, type RunResult, type ServiceDeps as ServiceDependencies } from "./service.ts";
+import { unitFor } from "./service.ts";
+import type { RunResult, ServiceDeps as ServiceDependencies } from "./service.ts";
 import { currentLink } from "./tool-copy/tool-versions.ts";
 import { main, migrateThroughCurrent } from "./update-units.ts";
 import type { RanProgram, ThroughCase } from "./update-units.types.ts";
+import { readFileSync, writeFileSync } from "node:fs";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { installedHome } from "./tool-copy/host-tool.test.support.ts";
+import assert from "node:assert/strict";
 
 const TOOL = "/home/alice/.agent-org/tool";
 const OLD_ROOT = join(TOOL, "versions", "v1.0.0");
@@ -66,9 +72,13 @@ test("HEY-179: a unit migration that fails is said and the older code writes not
 /**
  * A machine whose `instance` unit lacks the new release's variable, as one registered before it does.
  * @param platform darwin or linux
+ * @param machine where the person's home and host file are, for a case that writes one
+ * @param machine.home the person's home
+ * @param machine.hostPath the host file
+ * @param machine.env the update's environment
+ * @param machine.tool the tool's install folder
  */
-function stale(platform: "darwin" | "linux") {
-  const home = "/home/alice";
+function stale(platform: "darwin" | "linux", { home = "/home/alice", hostPath = join(home, ".agent-org", "host.json"), env = {}, tool = TOOL } = {}) {
   const files = new Map<string, string>([["/opt/bin/herdr", ""], [join(home, ".agent-org", "host.json"), "{}"]]);
   const calls: string[] = [];
   const loaded = new Set<string>(["io.github.atomaut.instance"]);
@@ -90,31 +100,31 @@ function stale(platform: "darwin" | "linux") {
   const error: string[] = [];
   const code = () => main(["--from", OLD_ROOT], {
     out: { log: (line: string) => { out.push(line); }, error: (line: string) => { error.push(line); } },
-    overrides: { tool: TOOL, home, env: {}, services, hostPath: join(home, ".agent-org", "host.json"), binDir: join(home, ".local", "bin") },
+    overrides: { tool, home, env, services, hostPath, binDir: join(home, ".local", "bin") },
   });
   return { unit, files, calls, out, err: error, code };
 }
 
-test("HEY-179: the program rewrites an instance plist that lacks the release's variable, loads it again, and says so (launchd)", () => {
+test("HEY-179: the program rewrites an instance plist that lacks the release's variable, loads it again, and says so (launchd)", async () => {
   const mac = stale("darwin");
-  assert.equal(mac.code(), 0);
+  assert.equal(await mac.code(), 0);
   assert.ok(mac.files.get(mac.unit.path)?.includes(REFUSED_EXIT_ENV));
   assert.ok(mac.calls.some((call) => call.startsWith("launchctl bootout") && call.endsWith("io.github.atomaut.instance")));
   assert.ok(mac.calls.some((call) => call.startsWith("launchctl bootstrap") && call.endsWith("io.github.atomaut.instance.plist")));
   assert.ok(mac.out.includes("loaded io.github.atomaut.instance again from its new plist"));
 });
 
-test("HEY-179: the program rewrites a systemd unit that lacks the release's line and reloads the manager (systemd)", () => {
+test("HEY-179: the program rewrites a systemd unit that lacks the release's line and reloads the manager (systemd)", async () => {
   const box = stale("linux");
-  assert.equal(box.code(), 0);
+  assert.equal(await box.code(), 0);
   assert.ok(box.files.get(box.unit.path)?.includes("EnvironmentFile=-%h/.config/agent-org/claude.env"));
   assert.ok(box.calls.includes("systemctl --user daemon-reload"));
   assert.match(box.out.join("\n"), /rewrote .*atomaut-instance.service/);
 });
 
-test("HEY-179: the program exits 1 with the reason on stderr when it is not told where the update came from", () => {
+test("HEY-179: the program exits 1 with the reason on stderr when it is not told where the update came from", async () => {
   const error: string[] = [];
-  assert.equal(main([], { out: { log: () => undefined, error: (line: string) => { error.push(line); } } }), 1);
+  assert.equal(await main([], { out: { log: () => undefined, error: (line: string) => { error.push(line); } } }), 1);
   assert.match(error[0] ?? "", /--from/);
 });
 
@@ -123,4 +133,23 @@ test("HEY-364: a warning of the unit migration reaches warn as the line alone, s
   const line = "atomaut update: /h/.local/state/agent-org and /h/.local/state/atomaut are both there, so the state directory was not moved level=info";
   migrateThroughCurrent({ tool: TOOL, oldRoot: OLD_ROOT, inProcess: () => [], node: "/opt/node", env: {}, run: () => ok("", `${line}\nboom\n`), exists: () => true, warn: (...arguments_: unknown[]) => { said.push(arguments_); } });
   assert.deepEqual(said, [[line], ["boom"]]);
+});
+
+test("HEY-399: the program runs the host file's migrations after the units, at the path the home move left", async () => {
+  const home = tmpDir("update-format-");
+  const hostPath = join(home, "host.json");
+  writeFileSync(hostPath, JSON.stringify({ clones: { app: "/r/app" }, stateDir: join(home, "state") }));
+  const box = stale("linux", { home, hostPath, env: { HOME: home, ATOMAUT_HOST: hostPath, ATOMAUT_TICKET_HOST: hostPath } });
+  assert.equal(await box.code(), 0);
+  assert.equal(JSON.parse(readFileSync(hostPath, "utf8")).formatVersion, 3);
+  assert.match(box.out.at(-1) ?? "", /moved .*host\.json to format 3/);
+});
+
+test("HEY-400: an update moves an old checkout's `tool` to the installed link", async () => {
+  const { home, checkout, link } = installedHome();
+  const hostPath = join(home, "host.json");
+  writeFileSync(hostPath, JSON.stringify({ tool: checkout, stateDir: join(home, "state"), tickets: { max: 1 }, clones: { app: "/r/app" } }));
+  const box = stale("linux", { home, hostPath, tool: dirname(link), env: { HOME: home, ATOMAUT_HOST: hostPath, ATOMAUT_TICKET_HOST: hostPath } });
+  assert.equal(await box.code(), 0, box.err.join("\n"));
+  assert.equal(JSON.parse(readFileSync(hostPath, "utf8")).tool, link);
 });

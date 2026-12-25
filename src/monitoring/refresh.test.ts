@@ -1,15 +1,16 @@
 /** HEY-372: an update brings the installed collector's rules up to date. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { defaultPlace } from "./install.ts";
 import type { Place } from "./install.types.ts";
 import type { CommandRecord, InstalledOptions, RefusalRule } from "./refresh.types.ts";
 import { secretPatterns } from "./journal.ts";
-import { refreshRules } from "./refresh.ts";
+import { refreshReleaseScript, refreshRules } from "./refresh.ts";
 import { receiveConfig, serviceText, vectorConfig } from "./render.ts";
+import { installReleaseScript, RELEASE_SCRIPT } from "./tunnel.ts";
 
 const STATED_INFO = "r' level=info$'";
 
@@ -126,3 +127,25 @@ for (const [name, fails] of Object.entries(FAILED_RESTARTS)) {
     assert.equal(read(), current);
   });
 }
+
+test("an old release script is replaced by a new file and said once, and a session that runs the old one keeps it", () => {
+  const { place } = installed();
+  const script = join(place.dir, RELEASE_SCRIPT);
+  installReleaseScript(place.dir);
+  const current = readFileSync(script, "utf8");
+  writeFileSync(script, "#!/bin/sh\necho old\n");
+  const { ino } = statSync(script);
+  const { ran, said, seams } = standIn(place.dir);
+  refreshReleaseScript(place, seams);
+  refreshReleaseScript(place, seams);
+  assert.deepEqual([readFileSync(script, "utf8"), statSync(script).mode & 0o111, ran], [current, 0o111, []]);
+  assert.notEqual(statSync(script).ino, ino, "moved into place, never written over: a shell reads its script as it goes");
+  assert.deepEqual(said, [`${RELEASE_SCRIPT} in ${place.dir} was replaced with this release's`]);
+});
+
+test("a host with no release script gets none", () => {
+  const { place } = installed();
+  const { said, seams } = standIn(place.dir);
+  refreshReleaseScript(place, seams);
+  assert.deepEqual([existsSync(join(place.dir, RELEASE_SCRIPT)), said], [false, []]);
+});

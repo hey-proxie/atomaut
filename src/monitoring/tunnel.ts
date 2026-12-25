@@ -3,7 +3,7 @@
  * The installer never edits `~/.ssh/config` or `authorized_keys`. See `docs/guide/monitoring.md`.
  * @module
  */
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { MONITORING_DIR } from "./journal.ts";
@@ -23,12 +23,22 @@ const NOWHERE = "127.0.0.1:1";
 const PLAIN_USER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 const SOCKET_SETTINGS_FILE = "/etc/ssh/sshd_config.d/60-atomaut-monitoring.conf";
 
-/** Puts the release script in `directory`. */
+const SHIPPED_RELEASE_SCRIPT = join(MONITORING_DIR, "tunnel", RELEASE_SCRIPT);
+
+/** Puts the release script in `directory`: written beside and moved into place, because the tunnel's session runs the old one for as long as it lasts and a shell reads its script as it goes. */
 export function installReleaseScript(directory: string): void {
   mkdirSync(directory, { recursive: true });
   const script = join(directory, RELEASE_SCRIPT);
-  cpSync(join(MONITORING_DIR, "tunnel", RELEASE_SCRIPT), script);
-  chmodSync(script, 0o755);
+  const beside = `${script}.new`;
+  copyFileSync(SHIPPED_RELEASE_SCRIPT, beside);
+  chmodSync(beside, 0o755);
+  renameSync(beside, script);
+}
+
+/** Whether `directory` holds a release script that is not this release's. A host that ships through no tunnel has none, and gets none. */
+export function hasOldReleaseScript(directory: string): boolean {
+  const script = join(directory, RELEASE_SCRIPT);
+  return existsSync(script) && readFileSync(script, "utf8") !== readFileSync(SHIPPED_RELEASE_SCRIPT, "utf8");
 }
 
 /**

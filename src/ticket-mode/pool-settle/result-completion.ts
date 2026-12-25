@@ -247,7 +247,7 @@ async function pullStatesOf(context: PoolContext, entry: Entry): Promise<Readonl
  */
 export function handBackOfEdit(outcome: EditOutcome): typeof handedBackForWrite {
   if (outcome.kind !== "needs-human") return handedBackForWrite;
-  return (reason) => ({ kind: "needs-human", reason, ...(outcome.escalation === undefined ? {} : { escalation: outcome.escalation }) });
+  return (reason) => ({ kind: "needs-human", reason, ...(outcome.escalation === undefined ? {} : { escalation: outcome.escalation }), ...(outcome.holdsMerge === undefined ? {} : { holdsMerge: outcome.holdsMerge }) });
 }
 
 /**

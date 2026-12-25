@@ -1,4 +1,4 @@
-import type { ReadinessView } from "../../../src/ticket-mode/readiness/readiness.ts";
+import type { ReadinessView } from "../../../src/ticket-mode/readiness/readiness.types.ts";
 import type { Client } from "../api/client.ts";
 
 /** Each listed ticket's readiness, by key: empty while the feature is off, before the instance answers, or on an instance from before the route. */

@@ -6,8 +6,9 @@
  * `tracker[]` entry of the declaration names, and its repair creates one and writes the number GitHub gave into `project.json`. `app <role> on <owner>` asks, as the App, whether it is installed on each `code[]`
  * repository; installing one takes a person in the browser, so that row only reports.
  *
- * WHO ASKS ABOUT A BOARD. An organisation's board is read and created as the scheduler App, where the host declares one. A person's board never is: GitHub gives an App no access to a user's projects. Without
- * an App, both are asked as the workers' `gh` account. THE APP'S KEY IS READ BY THE MINTER ALONE (`app-token.ts`, run as a program), never in this process.
+ * WHO ASKS ABOUT A BOARD. An organisation's board is read and created as the scheduler App, where the host declares one, and so is who the owner is (HEY-75): the App is asked first, so the workers' account need
+ * not be signed in. A person's board never is asked as the App: GitHub gives an App no access to a user's projects. That board, and every board on a host with no App, is asked as the workers' `gh` account.
+ * THE APP'S KEY IS READ BY THE MINTER ALONE (`app-token.ts`, run as a program), never in this process.
  *
  * THE HOST'S `gh` MAY BE THE ROUTING WRAPPER. It hands a call that names no token to a role's App, so the account's calls turn that off (`A11Y_APP_ROLES` empty), and it refuses a call that names no config
  * folder, token or not, so the App's calls name the workers' folder too.
@@ -23,8 +24,10 @@ import type { OwnerInstallation, RepositoryInstallations } from "../app-token.ty
 import { asyncGhRunner, GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
+import { NOT_SIGNED_IN } from "./doctor-gh.ts";
+import { attemptAsync } from "../../../src/lib/attempt.ts";
 import { appsOfSettings, identityOfRole, MINTER } from "../wrapper.ts";
-import type { AbsentRowContext, Access, AccessContext, App, Asking, Attempt, Board, BoardAnswer, BoardRepairContext, ListedProject, MinterQuestion, Numbered, OwnedRepos, Owner, Reach, RoleApp, TrackerEntry } from "./preflight-checks.types.ts";
+import type { AbsentRowContext, Access, App, AppInstallation, Asking, Attempt, Board, BoardAnswer, BoardRepairContext, ListedProject, MinterQuestion, Numbered, OwnedRepos, Owner, Reach, Refusal, RoleApp, TrackerEntry, UninstalledApp } from "./preflight-checks.types.ts";
 import type { Repair, PluginSettings, PluginRepairs, PluginCheck } from "../../../src/plugins/manifest.types.ts";
 import type { Edit } from "../../../src/ticket-mode/settings-view/json-edit.types.ts";
 
@@ -93,9 +96,7 @@ function reasonOf(error: unknown): string {
 
 /** The row `name` of `board` as GitHub answers it, with the repair that creates one where there is none. THROWS when it cannot be asked through `asking`. */
 async function readBoard(name: string, board: Board, asking: Asking): Promise<PluginCheck> {
-  const account = accountRunnerOf(asking);
-  const owner = await ownerNamed(account, board.owner);
-  const access = await accessTo(board.owner, { owner, account }, asking);
+  const { owner, access } = await reachOf(board.owner, asking);
   const held = await refusalIsAPersons(access, () => hasBoard({ owner, access }, board));
   return held ? ok(name, `${board.owner} has it`) : absentRow(name, board, { reach: { owner, access }, deps: asking.deps });
 }
@@ -122,20 +123,6 @@ async function refusalIsAPersons<T>(access: Access, work: Attempt<T>): Promise<T
 /** The `gh` of the workers' account that `settings` name, run through `deps` and kept from a routing wrapper's App. */
 const accountRunnerOf = ({ settings, deps }: Asking): AsyncGh => asyncGhRunner(deps, { ...workerAccount(settings.gh, deps.env), A11Y_APP_ROLES: "" });
 
-/** The owner `login` names, asked through `gh`. THROWS when GitHub has none. */
-async function ownerNamed(gh: AsyncGh, login: string): Promise<Owner> {
-  const response = await graphql(gh, "query($login:String!){ repositoryOwner(login:$login){ __typename id } }", { login });
-  const found = response.repositoryOwner;
-  if (found === null) throw new Error(`GitHub has no organisation or user named ${login}`);
-  return { id: found.id, kind: found.__typename };
-}
-
-/** The `data` of one GraphQL document `query` with its `variables` (a number is sent typed), asked through `gh`. */
-async function graphql(gh: AsyncGh, query: string, variables: Readonly<Record<string, string | number>>): Promise<any> {
-  const fields = Object.entries(variables).flatMap(([name, value]) => [typeof value === "number" ? "-F" : "-f", `${name}=${value}`]);
-  return JSON.parse(await gh(["api", "graphql", "-f", `query=${query}`, ...fields])).data;
-}
-
 /** The field a query reaches an owner of this `kind` by. */
 const rootOf = ({ kind }: Owner): "organization" | "user" => (kind === "User" ? "user" : "organization");
 
@@ -150,14 +137,60 @@ async function hasBoard({ owner, access }: Reach, { owner: login, number }: Boar
   }
 }
 
+/** The `data` of one GraphQL document `query` with its `variables` (a number is sent typed), asked through `gh`. */
+async function graphql(gh: AsyncGh, query: string, variables: Readonly<Record<string, string | number>>): Promise<any> {
+  const fields = Object.entries(variables).flatMap(([name, value]) => [typeof value === "number" ? "-F" : "-f", `${name}=${value}`]);
+  return JSON.parse(await gh(["api", "graphql", "-f", `query=${query}`, ...fields])).data;
+}
+
 /**
- * How the boards of `login` are reached: as the scheduler App that `settings` declare for an organisation, else as `account`. `owner` is who `login` is, and `deps` run the minter. THROWS a
+ * Who `login` is and how its boards are reached, `asking` with the settings: as the scheduler App they declare where it is installed on the organisation, else as the workers' account. THROWS a
  * {@link NeedsPerson} when the App cannot see them.
  */
-async function accessTo(login: string, { owner, account }: AccessContext, { settings, deps }: Asking): Promise<Access> {
-  const identity = identityOfRole(settings, SCHEDULER);
-  if (owner.kind === "User" || identity.mode !== "github-apps") return { gh: account, mayCreate: true, grant: accountGrant(login, settings, deps) };
-  return appAccess(login, identity, { settings, deps });
+async function reachOf(login: string, asking: Asking): Promise<Reach> {
+  const identity = identityOfRole(asking.settings, SCHEDULER);
+  if (identity.mode !== "github-apps") return accountReach(login, asking);
+  const asked = await attemptAsync(() => installationOn(login, identity, asking.deps));
+  if (!asked.ok) return personsReach(login, asking, () => asked.error);
+  const { appSlug, installation } = asked.value;
+  if (installation !== null) return appReach(login, { app: identity, installation }, asking);
+  return personsReach(login, asking, (accountError) => notInstalled({ login, slug: identity.slug ?? appSlug }, accountError, asking));
+}
+
+/** {@link reachOf} `login` as the account the `settings` name for the workers, asked through `deps`. */
+async function accountReach(login: string, { settings, deps }: Asking): Promise<Reach> {
+  const account = accountRunnerOf({ settings, deps });
+  const owner = await ownerNamed(account, login);
+  return { owner, access: { gh: account, mayCreate: true, grant: accountGrant(login, settings, deps) } };
+}
+
+/** The owner `login` names, asked through `gh`. THROWS when GitHub has none. */
+async function ownerNamed(gh: AsyncGh, login: string): Promise<Owner> {
+  const response = await graphql(gh, "query($login:String!){ repositoryOwner(login:$login){ __typename id } }", { login });
+  const found = response.repositoryOwner;
+  if (found === null) throw new Error(`GitHub has no organisation or user named ${login}`);
+  return { id: found.id, kind: found.__typename };
+}
+
+/**
+ * {@link accountReach} of `login`, `asking` as it does, for an owner the App does not reach, which only a person's board may still be read for: THROWS what `why` answers for an organisation, and for an owner the account could not read
+ * (given why it could not).
+ */
+async function personsReach(login: string, asking: Asking, why: Refusal): Promise<Reach> {
+  const reach = await attemptAsync(() => accountReach(login, asking));
+  if (!reach.ok) throw why(reach.error);
+  if (reach.value.owner.kind === "User") return reach.value;
+  throw why(null);
+}
+
+/** Why the boards of `login` are not read with the App `slug`, which is not installed there: the `accountError`, unless the account the `settings` and `deps` name is signed out, which is a person's to mend either way. */
+function notInstalled({ login, slug }: UninstalledApp, accountError: unknown, { settings, deps }: Asking): unknown {
+  const missing = `the scheduler App is not installed on ${login}, so its boards cannot be read`;
+  if (accountError === null) return new NeedsPerson(missing, installWords(slug, login));
+  if (!NOT_SIGNED_IN.test(reasonOf(accountError))) return accountError;
+  const { GH_CONFIG_DIR: directory } = workerAccount(settings.gh, deps.env);
+  const signIn = `${directory === undefined ? "" : `GH_CONFIG_DIR=${directory} `}gh auth login`;
+  return new NeedsPerson(`${missing}, and ${reasonOf(accountError)}`, `${installWords(slug, login)}, or, if ${login} is your own account, sign it in (\`${signIn}\`)`);
 }
 
 /** What a person grants the workers' account of `settings` (in the environment of `dependencies`) to reach the projects of `login`. */
@@ -167,15 +200,19 @@ function accountGrant(login: string, settings: PluginSettings, dependencies: Plu
   return `give the gh account access to the projects of ${login} (\`${command}\`), then run \`atomaut doctor --fix\``;
 }
 
-/** {@link accessTo} as the scheduler App `app`, with a token of its installation on `login`, minted through `deps` and sent from the folder `settings` name for the workers. */
-async function appAccess(login: string, app: App, { settings, deps }: Asking): Promise<Access> {
-  const { appSlug, installation } = JSON.parse(await askMinter(deps, { app, args: ["installation", SCHEDULER, login] })) as OwnerInstallation;
-  if (installation === null) throw new NeedsPerson(`the scheduler App is not installed on ${login}, so its boards cannot be read`, installWords(app.slug ?? appSlug, login));
+/** Where the scheduler App `app` is installed on the organisation `login`, asked of the minter run through `dependencies`. */
+async function installationOn(login: string, app: App, dependencies: PluginDependencies): Promise<OwnerInstallation> {
+  return JSON.parse(await askMinter(dependencies, { app, args: ["installation", SCHEDULER, login] })) as OwnerInstallation;
+}
+
+/** {@link reachOf} as the scheduler App `app`, with a token of its `installation` on `login`, minted through `deps` and sent from the folder `settings` name for the workers. */
+async function appReach(login: string, { app, installation }: AppInstallation, { settings, deps }: Asking): Promise<Reach> {
   const grant = `grant the scheduler App Projects: read and write on ${login}, then run \`atomaut doctor --fix\``;
   const level = installation.permissions.organization_projects;
   if (level === undefined) throw new NeedsPerson(`the scheduler App has no permission on the projects of ${login}, so its boards cannot be read`, grant);
   const token = await installationToken(deps, app, installation.id);
-  return { gh: asyncGhRunner(deps, { ...workerAccount(settings.gh, deps.env), GH_TOKEN: token }), mayCreate: level !== "read", grant };
+  const gh = asyncGhRunner(deps, { ...workerAccount(settings.gh, deps.env), GH_TOKEN: token });
+  return { owner: await ownerNamed(gh, login), access: { gh, mayCreate: level !== "read", grant } };
 }
 
 /** Where a person installs the App `slug` on `owner`. */

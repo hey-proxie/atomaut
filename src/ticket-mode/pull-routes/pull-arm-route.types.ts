@@ -29,8 +29,8 @@ export type HandHeld = Readonly<{ stateDir: string; queue: () => Queue; held: Ho
 /** Everything the arm has read and checked: the ticket, the pull request, its record, its stack facts and how its head is approved. */
 export type Arming = Readonly<{ key: string; pull: PullRef; record: PullRecord; facts: StackMergeFacts; approval: Approval; byHand: HandHeld | null }>;
 
-/** What the conditions of an arm are checked against: the pull request's record, and the hand hold on it, if any. */
-export type ConditionsInput = Readonly<{ record: PullRecord; byHand: HandHeld | null }>;
+/** What the conditions of an arm are checked against: the pull request's record, the hand hold on it, and why an ask holds it, if either does. */
+export type ConditionsInput = Readonly<{ record: PullRecord; byHand: HandHeld | null; asked: string | null }>;
 
 /** The conditions of an arm, when all are met: the stack facts, and how the head is approved. */
 export type ConditionsMet = Readonly<{ facts: StackMergeFacts; approval: Approval }>;

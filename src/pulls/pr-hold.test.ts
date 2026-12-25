@@ -4,13 +4,10 @@
  * Nothing here removes a hold's label.
  */
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  escalationSeatFor, holdHolderKey, holderOrdersOf, holderStep, HOLD_HOLDER_CAUSE, HOLDER_ESCALATE_MINUTES, HOLDER_IDLE_MINUTES, isDeclarationExcusingHold,
-} from "./pr-hold-state.ts";
+import { escalationSeatFor, holdHolderKey, holderOrdersOf, holderStep, HOLD_HOLDER_CAUSE, HOLDER_ESCALATE_MINUTES, HOLDER_IDLE_MINUTES, isDeclarationExcusingHold } from "./pr-hold-state.ts";
 import type { HolderAgent, HolderDeclaration } from "./pr-hold-state.types.ts";
 import type { CycleShape, DeclaredPullRequest, HeldPrFixture, HeldPrOver, MemoryByHold, TickOver, TicksOver } from "./pr-hold.types.ts";
 import { WAIT_MARKER } from "../holds/wait-condition.ts";
@@ -18,6 +15,7 @@ import { HOLD_HOLDERS_FILE, holdHolderOrdersNow } from "../work-gate/causes/pr-h
 import { workGateSource } from "../lib/work-gate-source.ts";
 import { holdOverFake } from "../plugins/fakes/pr-hold-cli.test.support.ts";
 import type { HoldPull } from "../plugins/fakes/pr-hold-cli.types.ts";
+import assert from "node:assert/strict";
 
 const MINUTE = 60_000;
 const HELD_AT = Date.parse("2026-10-11T08:00:00Z");
@@ -270,11 +268,11 @@ const HELD_REF = `${REPO}#${HELD_PR}`;
  * @param shape.closer whether the closing pull request can be read
  * @param argv the arguments of the take, after the held pull request's number
  */
-function cycleTake(shape: CycleShape, ...argv: string[]) {
+async function cycleTake(shape: CycleShape, ...argv: string[]) {
   const { closerBody = "", heldBody = "", closer = true } = shape;
   const pulls: Record<number, HoldPull> = { [HELD_PR]: { labels: ["ready"], body: heldBody, armed: true } };
   if (closer) pulls[CLOSER_PR] = { body: closerBody, closes: [TARGET_ROW] };
-  const run = holdOverFake(PROJECT, { home: REPO, repos: { [REPO]: {
+  const run = await holdOverFake(PROJECT, { home: REPO, repos: { [REPO]: {
     pulls,
     rows: { [TARGET_ROW]: { labels: ["ready"] } },
     closingUnread: closer ? {} : { [`${REPO}#${TARGET_ROW}`]: [{ number: CLOSER_PR, repo: REPO }] },
@@ -283,8 +281,8 @@ function cycleTake(shape: CycleShape, ...argv: string[]) {
   return { ...run, written: held.written, held: held.pulls[HELD_PR] };
 }
 
-test("REFUSED (#1396): `closed #1325` where #1325's open pull request #1378 waits `merged #1365` is refused, the cycle named, and nothing written", () => {
-  const refused = cycleTake({ closerBody: "Closes #1325\n\nWaiting-for: merged #1365" }, "--until=closed #1325");
+test("REFUSED (#1396): `closed #1325` where #1325's open pull request #1378 waits `merged #1365` is refused, the cycle named, and nothing written", async () => {
+  const refused = await cycleTake({ closerBody: "Closes #1325\n\nWaiting-for: merged #1365" }, "--until=closed #1325");
   assert.equal(refused.status, 1, refused.stderr);
   assert.match(refused.stderr, /^REFUSING --until="closed #1325": the hold would close a cycle, a11ign\/agent-org#1365, which waits on a11ign\/agent-org#1325, which waits on a11ign\/agent-org#1378, which waits on a11ign\/agent-org#1365: each waits on the next/m);
   assert.match(refused.stderr, /--until=manual/);
@@ -299,20 +297,20 @@ test("REFUSED (#1396): `closed #1325` where #1325's open pull request #1378 wait
   ], "the reads the decision needs, and nothing after the refusal");
 });
 
-test("REFUSED (#1396): the same cycle through the row the held pull request closes: #1365 closes #1300, and #1378 waits `closed #1300`", () => {
-  const refused = cycleTake({ closerBody: "Closes #1325\n\nWaiting-for: closed #1300", heldBody: "Closes #1300" }, "--until=closed #1325");
+test("REFUSED (#1396): the same cycle through the row the held pull request closes: #1365 closes #1300, and #1378 waits `closed #1300`", async () => {
+  const refused = await cycleTake({ closerBody: "Closes #1325\n\nWaiting-for: closed #1300", heldBody: "Closes #1300" }, "--until=closed #1325");
   assert.equal(refused.status, 1, refused.stderr);
   assert.match(refused.stderr, /would close a cycle, a11ign\/agent-org#1365, which waits on a11ign\/agent-org#1325, which waits on a11ign\/agent-org#1378, which waits on a11ign\/agent-org#1300, which waits on a11ign\/agent-org#1365/);
   assert.deepEqual(refused.written, []);
 });
 
-test("CONTROL (#1396): the same hold is TAKEN when #1378 waits on a third row, and when #1378 cannot be read (a NOTE, not a refusal)", () => {
-  const third = cycleTake({ closerBody: "Closes #1325\n\nWaiting-for: merged #1300" }, "--until=closed #1325");
+test("CONTROL (#1396): the same hold is TAKEN when #1378 waits on a third row, and when #1378 cannot be read (a NOTE, not a refusal)", async () => {
+  const third = await cycleTake({ closerBody: "Closes #1325\n\nWaiting-for: merged #1300" }, "--until=closed #1325");
   assert.equal(third.status, 0, third.stderr);
   assert.deepEqual(third.held.labels, ["ready", "hold:product-manager", "rearm-on-release"]);
   assert.deepEqual(third.held.comments, [`${WAIT_MARKER}\nHeld by \`product-manager\`.\nWaiting-for: closed #1325`]);
 
-  const unreadable = cycleTake({ closer: false }, "--until=closed #1325");
+  const unreadable = await cycleTake({ closer: false }, "--until=closed #1325");
   assert.equal(unreadable.status, 0, unreadable.stderr);
   assert.match(unreadable.stderr, /^NOTE: could not read a11ign\/agent-org#1378, a pull request that closes a11ign\/agent-org#1325/m);
   assert.deepEqual(unreadable.held.labels, ["ready", "hold:product-manager", "rearm-on-release"], "the hold is taken as asked");

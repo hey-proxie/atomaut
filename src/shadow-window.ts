@@ -21,7 +21,8 @@ import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { lastRecorded, readRecordRows, ticksRecorded } from "./shadow-window/diff-record.ts";
 import { HARD_STOP_MS, TICK_INTERVAL_MS, WINDOW_TICKS, disableTimerNow, endWindow, stopReason } from "./shadow-window/window-end.ts";
 import { gapBetween, gapRow } from "./shadow-window/gap-reading.ts";
-import type { ArmChecked, ArmCheck, ArmWindowInput, CandidateAnswer, CandidateRun, ClosureCheck, ClosureReport, CommitPair, CommitsCheck, CopyRefresh, EndedOutcome, EndedWindow, InvokeJob, MarkerInput, MarkerWrite, NextTickInput, RecordedJob, RecordedOutcome, RecordTickInput, RefusableTick, RefusalRow, RunTickInput, StopWindowInput, StoppedOutcome, TickFile, TickInput, TickOutcome, TickRun, TickUnlessStopped, WindowOutcome, WindowPaths, WindowTickInput, BuildRecordInput } from "./shadow-window.types.ts";
+import type { ArmChecked, ArmCheck, ArmWindowInput, CandidateAnswer, CandidateRun, ClosureCheck, ClosureReport, CommitPair, CommitsCheck, CopyRefresh, EndedOutcome, EndedWindow, InvokeJob, MarkerInput, MarkerWrite, NextTickInput, RecordedJob, RecordedOutcome, RecordTickInput, RefusableTick, RefusalRow, RunTickInput, StopWindowInput, StoppedOutcome, TickFile, TickInput, TickOutcome, TickRun, TickUnlessStopped, WindowOutcome, WindowPaths, WindowTickInput, BuildRecordInput, CandidateSpawn } from "./shadow-window.types.ts";
+export type { CandidateSpawn } from "./shadow-window.types.ts";
 export { HARD_STOP_HOURS, HARD_STOP_MS, TICK_INTERVAL_MS, WINDOW_TICKS, disableTimerNow, endWindow, stopReason } from "./shadow-window/window-end.ts";
 export { gapBetween, gapRow } from "./shadow-window/gap-reading.ts";
 import { readWindowMarker, refuseBeforeReading } from "./shadow-window/window-marker.ts";
@@ -57,7 +58,7 @@ const KNOWN_FLAGS = ["--live-dir=", "--copy-dir=", "--record=", "--candidate=", 
 /**
  * One invocation is one tick. Running it every two minutes for 1,440 ticks is a host arrangement, and this file does not start it.
  */
-async function main() {
+export async function main() {
   refuseUnknownFlags(KNOWN_FLAGS, { entry: import.meta.url, command: "node packages/agent-org/src/shadow-window.ts" });
   const argv = process.argv.slice(2);
   if (argv.includes("--candidate-child")) return runAsCandidateChild(String(flagValue(argv, "module")));
@@ -233,18 +234,19 @@ function armReport({ t0, tEnd, hardStop, candidate, tool, files }: ReturnType<ty
  * @param given.candidate the candidate's module, exporting decide
  * @param given.now the time the row is stamped with
  * @param given.windowed the unit's run, absent for a plain tick
+ * @param given.spawn starts the candidate's child, the real `spawnSync` unless a test hands another
  */
-export function shadowTick({ liveDir: liveDirectory = LIVE_STATE_DIR, copyDir, recordPath, candidate, now = new Date(), windowed }: TickInput): TickOutcome {
+export function shadowTick({ liveDir: liveDirectory = LIVE_STATE_DIR, copyDir, recordPath, candidate, now = new Date(), windowed, spawn = spawnSync }: TickInput): TickOutcome {
   refuseBeforeReading({ liveDir: liveDirectory, copyDir, recordPath });
   const last = lastRecorded(recordPath, windowed?.t0Ms);
   const next = nextTickFile({ liveDir: liveDirectory, after: last?.tickMs ?? null, notBefore: windowed?.t0Ms });
   if (next === null) return { status: "QUIET" };
-  return recordTick({ liveDir: liveDirectory, copyDir, recordPath, candidate, now, windowed, last, next });
+  return recordTick({ liveDir: liveDirectory, copyDir, recordPath, candidate, now, windowed, last, next, spawn });
 }
 
-function recordTick({ liveDir: liveDirectory, copyDir: copyDirectory, recordPath, candidate, now, windowed, last, next }: RecordTickInput): RecordedOutcome {
+function recordTick({ liveDir: liveDirectory, copyDir: copyDirectory, recordPath, candidate, now, windowed, last, next, spawn }: RecordTickInput): RecordedOutcome {
   refreshCopy({ liveDir: liveDirectory, copyDir: copyDirectory });
-  const { record, gapBefore } = runTick({ next, candidate, copyDir: copyDirectory, last, now, windowed });
+  const { record, gapBefore } = runTick({ next, candidate, copyDir: copyDirectory, last, now, windowed, spawn });
   mkdirSync(dirname(recordPath), { recursive: true });
   if (windowed !== undefined && gapBefore !== null && last !== null) {
     appendRow(recordPath, gapRow({ gap: gapBefore, tickMs: next.tickMs, last, rows: readRecordRows(recordPath), now, bootId: windowed.bootId }));
@@ -253,9 +255,9 @@ function recordTick({ liveDir: liveDirectory, copyDir: copyDirectory, recordPath
   return { status: "RECORDED", record };
 }
 
-function runTick({ next, candidate, copyDir: copyDirectory, last, now, windowed }: RunTickInput): TickRun {
+function runTick({ next, candidate, copyDir: copyDirectory, last, now, windowed, spawn }: RunTickInput): TickRun {
   const { tick, args, orders } = JSON.parse(readFileSync(next.path, "utf8"));
-  const answer = runCandidate({ module: candidate, args, copyDir: copyDirectory });
+  const answer = runCandidate({ module: candidate, args, copyDir: copyDirectory, spawn });
   const gapBefore = gapBetween(last?.tickMs ?? null, next.tickMs);
   const record = buildRecord({ tickMs: next.tickMs, tick: Number.isSafeInteger(tick) ? tick : null, live: orders, candidate: answer, gapBefore, now,
     ...(windowed === undefined ? {} : { bootId: windowed.bootId }) });
@@ -324,9 +326,10 @@ export function nextTickFile({ liveDir: liveDirectory, after, notBefore = 0 }: N
  * @param given.module the candidate's module path
  * @param given.args the tick's args, as recorded
  * @param given.copyDir the copy the candidate may read
+ * @param given.spawn starts the child, the real `spawnSync` unless a test hands another
  */
-export function runCandidate({ module, args, copyDir: copyDirectory }: CandidateRun): CandidateAnswer {
-  const run = spawnSync(process.execPath, [SELF, "--candidate-child", `--module=${module}`], {
+export function runCandidate({ module, args, copyDir: copyDirectory, spawn = spawnSync }: CandidateRun): CandidateAnswer {
+  const run = spawn(process.execPath, [SELF, "--candidate-child", `--module=${module}`], {
     input: JSON.stringify(args), encoding: "utf8", timeout: CANDIDATE_TIMEOUT_MS, maxBuffer: CANDIDATE_MAX_BUFFER, env: { ...process.env, [STATE_DIR_ENV]: copyDirectory } });
   if (run.status !== 0) {
     const how = run.error?.message ?? (run.signal ? `killed by ${run.signal}` : "");

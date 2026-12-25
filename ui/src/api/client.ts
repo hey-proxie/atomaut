@@ -3,11 +3,11 @@ import { send } from "./request.ts";
 import type { Change, CheckAnswer, ChoiceView, CiWeeksView, CloseRequest, ConfigView, OutcomesView, ConnectionsView, EditFile, FilingsView, FlakesView, InterventionsView, People, PickView, ProjectView, PluginActionDone, PluginsAnswer, SecretDone, QueueChildrenView, QueueEntryView, QueueView, RunAction, RunChoice, SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView, SuggestionView, Ticket, TicketsPageView, TicketView, ViewConnection, WritersView } from "./types.ts";
 import type { PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.types.ts";
 import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.types.ts";
-import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.ts";
+import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.types.ts";
 import type { ReadinessAnswer } from "../../../src/ticket-mode/readiness/readiness.types.ts";
 import type { ClientOptions, HealthView, PluginRequest, QueueRequest, Read, SecretRequest, SettingsSave, StoredAck, WriterRequest } from "./client.types.ts";
 import type { Target } from "./request.types.ts";
-import type { Answer } from "./answer.ts";
+import type { Answer } from "./answer.types.ts";
 
 /**
  * One typed method per route the board calls on an instance: what `remote-proxy.ts` passes on, and `ticket:ui`'s own `/api/connections`. `connection` is the

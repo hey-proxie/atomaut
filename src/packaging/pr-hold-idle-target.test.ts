@@ -92,15 +92,15 @@ const PROJECT = { first: FIRST, keyed: { "agent-org": KEYED } };
 const AGENT_ORG_550 = "550";
 const UNTIL_4524 = `closed ${FIRST}#4524`;
 
-function assertTakenWithMarker(name: string, facts: Record<string, TargetRow>) {
-  const taken = take(facts, `--until=${UNTIL_4524}`);
+async function assertTakenWithMarker(name: string, facts: Record<string, TargetRow>) {
+  const taken = await take(facts, `--until=${UNTIL_4524}`);
   assert.equal(taken.status, 0, `${name}: ${taken.stderr}`);
   assert.deepEqual(taken.pr.labels, ["hold:ceo", "rearm-on-release"], `${name}: the hold landed`);
   assert.deepEqual(taken.pr.comments, [`${WAIT_MARKER}\nHeld by \`ceo\`.\nWaiting-for: ${UNTIL_4524}`], `${name}: and its marker`);
 }
 
-function assertTakenWithoutRowRead(until: string) {
-  const taken = take(row(["ready"]), `--until=${until}`);
+async function assertTakenWithoutRowRead(until: string) {
+  const taken = await take(row(["ready"]), `--until=${until}`);
   assert.equal(taken.status, 0, `${until}: ${taken.stderr}`);
   assert.deepEqual(taken.pr.labels, ["hold:ceo", "rearm-on-release"]);
   assert.deepEqual(rowReads(taken.asked), [], `${until}: nothing about a claimant was asked`);
@@ -112,9 +112,9 @@ function assertTakenWithoutRowRead(until: string) {
  * @param rows the code host's rows, keyed by `repo#n` (`n` alone for agent-org's own)
  * @param argv the command-line words after the pull request number
  */
-function take(rows: Record<string, TargetRow>, ...argv: string[]) {
+async function take(rows: Record<string, TargetRow>, ...argv: string[]) {
   const closing = Object.fromEntries(Object.values(rows).flatMap((row) => row.closedBy ?? []).map((number) => [number, { closes: [`${FIRST}#4524`] }]));
-  const run = holdOverFake(PROJECT, { home: KEYED, repos: { [KEYED]: {
+  const run = await holdOverFake(PROJECT, { home: KEYED, repos: { [KEYED]: {
     pulls: { [AGENT_ORG_550]: { armed: true }, ...closing },
     rows: Object.fromEntries(Object.entries(rows).map(([key, row]) => [key, { state: row.state, labels: row.labels }])),
   } } }, AGENT_ORG_550, "--repo-key=agent-org", "--session=ceo", ...argv);
@@ -125,8 +125,8 @@ function take(rows: Record<string, TargetRow>, ...argv: string[]) {
 const row = (labels: string[], closedBy: number[] = [], state: "OPEN" | "CLOSED" = "OPEN"): Record<string, TargetRow> => ({ [`${FIRST}#4524`]: { state, labels, closedBy } });
 const rowReads = (asked: string[]) => asked.filter((call) => call.startsWith("holdTargetRowOf"));
 
-test("REFUSED: `--until=closed #4524` on an open, unclaimed row with no pull request exits 1, names the way out, and makes no write at all", () => {
-  const refused = take(row(["ready", "lane:any"]), `--until=${UNTIL_4524}`);
+test("REFUSED: `--until=closed #4524` on an open, unclaimed row with no pull request exits 1, names the way out, and makes no write at all", async () => {
+  const refused = await take(row(["ready", "lane:any"]), `--until=${UNTIL_4524}`);
   assert.equal(refused.status, 1, `${refused.stderr}\n${refused.asked.join("\n")}`);
   assert.match(refused.stderr, /^REFUSING --until="closed a11ign\/a11ign#4524": a11ign\/a11ign#4524 is OPEN, nobody holds it/m);
   assert.match(refused.stderr, /no open pull request closes it/);
@@ -139,37 +139,37 @@ test("REFUSED: `--until=closed #4524` on an open, unclaimed row with no pull req
   assert.deepEqual(refused.asked, [`holdTargetRowOf ${FIRST}#4524`], "the one read the decision needs, and nothing after it");
 });
 
-test("CONTROL: the same hold is TAKEN when the row carries `in-progress`, or a `session:` label, or has an open pull request that closes it", () => {
+test("CONTROL: the same hold is TAKEN when the row carries `in-progress`, or a `session:` label, or has an open pull request that closes it", async () => {
   for (const [name, facts] of [
     ["in-progress", row(["in-progress", "started"])],
     ["a session label", row(["session:worker-4524"])],
     ["an open closing pull request", row(["ready"], [518])],
   ] as const) {
-    assertTakenWithMarker(name, facts);
+    await assertTakenWithMarker(name, facts);
   }
 });
 
-test("CONTROL: a `manual` hold and a `merged` hold are not refused by this rule, and read no row", () => {
+test("CONTROL: a `manual` hold and a `merged` hold are not refused by this rule, and read no row", async () => {
   for (const until of ["manual", `merged ${KEYED}#518`]) {
-    assertTakenWithoutRowRead(until);
+    await assertTakenWithoutRowRead(until);
   }
 });
 
-test("a target that cannot be read is NOT refused: the hold is taken as asked, with a note, because absence is not proof it is idle", () => {
-  const taken = take({}, `--until=${UNTIL_4524}`);
+test("a target that cannot be read is NOT refused: the hold is taken as asked, with a note, because absence is not proof it is idle", async () => {
+  const taken = await take({}, `--until=${UNTIL_4524}`);
   assert.equal(taken.status, 0, taken.stderr);
   assert.match(taken.stderr, /NOTE: could not read a11ign\/a11ign#4524, so whether anybody is working it was not checked/);
   assert.deepEqual(taken.pr.labels, ["hold:ceo", "rearm-on-release"]);
 });
 
-test("a bare `#4524` names the held pull request's OWN repository, and is read there", () => {
-  const taken = take({ "4524": { labels: ["ready"] } }, "--until=closed #4524");
+test("a bare `#4524` names the held pull request's OWN repository, and is read there", async () => {
+  const taken = await take({ "4524": { labels: ["ready"] } }, "--until=closed #4524");
   assert.equal(taken.status, 1, taken.stderr);
   assert.match(taken.stderr, /a11ign\/agent-org#4524 is OPEN, nobody holds it/);
   assert.equal(rowReads(taken.asked)[0], `holdTargetRowOf ${KEYED}#4524`);
 });
 
-test("a release is untouched: it does not read a row", () => {
-  const released = take(row(["ready"]), "--release", `--until=${UNTIL_4524}`);
+test("a release is untouched: it does not read a row", async () => {
+  const released = await take(row(["ready"]), "--release", `--until=${UNTIL_4524}`);
   assert.deepEqual(rowReads(released.asked), [], "a release does not ask who is working the target");
 });

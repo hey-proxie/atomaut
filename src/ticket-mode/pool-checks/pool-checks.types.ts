@@ -53,3 +53,6 @@ export type FinishInput = { entry: Entry; url: string; outside: readonly Failing
 
 /** The pool's context, the run, the record held for the pull request at its head, and the step the board takes for it. */
 export type PerformInput = { ctx: PoolContext; entry: Entry; known: CheckHead | undefined; step: CheckStep };
+
+/** A step the board takes that is logged and recorded: a rerun, or a name for a person. */
+export type LoggedStep = Extract<CheckStep, { do: "rerun" | "name" }>;

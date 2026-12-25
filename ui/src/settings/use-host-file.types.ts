@@ -2,7 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { Answer } from "../api/answer.types.ts";
 import type { Client } from "../api/client.ts";
 import type { EditFile, SettingsPreview, SettingsSaved } from "../api/types.ts";
-import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.ts";
+import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
 import type { Drafts, Staged, Staging } from "./settings-model.types.ts";
 
 /** A review that is open: the file, what the instance says a save of the staged changes would do, and the staged changes it was asked about. */

@@ -1,5 +1,5 @@
 import type { BrowserContext } from "playwright-core";
-import type { Size } from "../../src/ticket-mode/ui-server/capture.ts";
+import type { Size } from "../../src/ticket-mode/ui-server/capture.types.ts";
 
 /** What a page measured at a width: the document's `scrollWidth` and the viewport's `clientWidth`. */
 export type Fit = Readonly<{ route: string; width: number; scrollWidth: number; clientWidth: number }>;

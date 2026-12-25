@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from "playwright-core";
-import type { Size } from "../../../src/ticket-mode/ui-server/capture.ts";
+import type { Size } from "../../../src/ticket-mode/ui-server/capture.types.ts";
 import type { Options } from "./responsive-stand.types.ts";
 
 /** A page of the responsive stand and the browser context it is open in. */

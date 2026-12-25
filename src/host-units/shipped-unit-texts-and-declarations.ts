@@ -5,9 +5,10 @@ import { HOME_CHECKOUT, HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../proje
 import { hostModeOf } from "./host-mode.ts";
 import { UNIT_MODES } from "./unit-asks.ts";
 import { exposureSettings } from "../plugins/exposure-settings.ts";
-import { isActive, resolveProviders } from "../ticket-mode/providers/providers.ts";
+import { isActive, resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
 import { agentOrgHome, hostFilePath } from "../install/paths.ts";
 import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-versions.ts";
+import { toolDirectory as toolDir } from "../install/tool-copy/tool-versions.ts";
 import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host/host-config.ts";
 import { HOST_OPTIONAL_UNITS, OPTIONAL_UNITS, TUNNEL_TEMPLATE } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
 import { HOST_ENV, WORK_TICK_TEMPLATE, toolForm, withoutWorkTickUpdate, isToolCommand } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
@@ -189,7 +190,7 @@ function exposureProviderOf(host: HostConfig, environment: NodeJS.ProcessEnv): s
  * @param environment the environment the host file is told by
  */
 function exposureProviderNamed(host: HostConfig, environment: NodeJS.ProcessEnv): string {
-  const read = (named: Readonly<Record<string, string | undefined>>) => ({ providers: resolveProviders(readJsonFile(hostFilePath(named, host.home))) });
+  const read = (named: Readonly<Record<string, string | undefined>>) => ({ providers: resolveKnownProviders(readJsonFile(hostFilePath(named, host.home))) });
   const hostFile = hostFileTold(host, hostConfigPath({ env: environment }));
   const { exposure } = exposureSettings(read, { ...environment, ATOMAUT_HOST: hostFile }, host.home).providers.blocks;
   return isActive(exposure) ? exposure.provider : "local";
@@ -305,7 +306,7 @@ export function hostFileTold(host: HostConfig, installers: string): string {
  * WHERE THE TOOL RUNS, the one answer the launcher's `@@tool@@` and every service's `WorkingDirectory` give (HEY-110, A11-588): the installed tool's `current` link when this machine has one
  * (A11-285), else host.json's `tool`, else `undefined` for a `host` that names neither. host.json's `tool` is a checkout that `update-tool` stopped moving (v0.277.0 on the host that logged
  * 129,000 restarts of its event tunnel, whose `host-exposure.ts` refuses a host file it has no fallback for), so a service that ran it ran other code than the launcher did. host.json's `tool`
- * itself does not change: it is also `clones["agent-org"]`, which reviews fetch from. `environment` names the agent-org home the link is looked for in.
+ * itself does not change here: the `gh` wrapper is rendered from it, host.json's migration 3 moves it to the link at update, and the doctor's `host file tool` row fails while it is not (HEY-400). `environment` names the agent-org home the link is looked for in.
  */
 export function runningToolOf(host: HostConfig, environment: NodeJS.ProcessEnv): string | undefined {
   return installedToolLink(toolDirectory(environment, host.home)) ?? host.tool;

@@ -1,4 +1,4 @@
-import type { SchemaEntry } from "../../../src/ticket-mode/config-schema/config-schema.ts";
+import type { SchemaEntry } from "../../../src/ticket-mode/config-schema/config-schema.types.ts";
 import type { Fetch } from "../../src/api/request.types.ts";
 import type { Change, ChoiceView, QueueView, SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView } from "../../src/api/types.ts";
 import type { Failure, Request, Stand } from "../fixtures.types.ts";

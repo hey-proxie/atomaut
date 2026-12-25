@@ -22,7 +22,7 @@ export class DecisionClassError extends Error {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isClassFile = (name: string): boolean => name.endsWith(".ts") && !name.endsWith(".test.ts") && !name.endsWith(".d.ts");
+const isClassFile = (name: string): boolean => name.endsWith(".ts") && !name.endsWith(".test.ts") && !name.endsWith(".types.ts") && !name.endsWith(".d.ts");
 
 /**
  * Every class in `directory`, by cause. An absent directory is no classes. Files are imported in name order, so which file a duplicate is reported against

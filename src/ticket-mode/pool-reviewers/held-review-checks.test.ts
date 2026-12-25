@@ -117,6 +117,12 @@ const NOT_STARTING_CASES: readonly (readonly [string, World])[] = [
   ["a log that cannot be read", { rollup: FAILED, log: null }],
 ];
 
+test("HEY-404: under an ask's hold the reviewer starts too, and under a person's hold beside it it does not", async () => {
+  const hold: Hold = { key: "A11-955", since: NOW, forPerson: true, ask: { text: "run it", at: NOW } };
+  assert.deepEqual(await startedByEach({ hold }), [1, 1, 1]);
+  assert.deepEqual(await startedByEach({ hold: { ...hold, byHand: { who: null, at: "2026-12-25T01:00:00Z" } } }), [0, 0, 0]);
+});
+
 test("HEY-391: under the board's own review hold, a head whose deliberateRefusals is running, failed or cancelled gets its reviewer from the early pass, the full sweep and review", async () => {
   for (const [why, options] of STARTS) assert.deepEqual(await startedByEach(options), [1, 1, 1], why);
 });

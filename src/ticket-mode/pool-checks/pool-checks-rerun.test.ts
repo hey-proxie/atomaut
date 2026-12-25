@@ -1,8 +1,8 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- A11-300: the board reruns a red job once before it asks a worker, records a pass on rerun as a flake, and reruns once more when a worker's reply says the failure is not its change's
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { answerChecks, type ReadCheck } from "./pool-checks.ts";
+import { answerChecks } from "./pool-checks.ts";
+import type { ReadCheck } from "./pool-checks.ts";
 import { isCallingUnrelated, failedTestOf, hasSaidUnrelated } from "../pr-state-machine/failure-words.ts";
 import { flakesView } from "../pull-reading/flakes.ts";
 import type { Flake } from "../pull-reading/flakes.types.ts";
@@ -13,6 +13,9 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ReplyFields } from "./pool-checks-rerun.types.ts";
+import { captureStderr } from "../pool/run-setup-fixture.test.support.ts";
+import { shapeOf } from "../../monitoring/own-journal/rules.ts";
+import assert from "node:assert/strict";
 
 const URL_1 = "https://github.com/a11ign/agent-org/pull/1946";
 const HEAD = "fc707690".padEnd(40, "0");
@@ -60,6 +63,21 @@ test("A11-300: a job that is green on rerun starts no round, and the pass is rec
   assert.match(passed.heads[URL_1]?.note ?? "", /^suite \(2\) failed on fc707690 and passed on rerun: recorded as a flake/);
   await watch(GREEN, passed.record);
   assert.deepEqual([recorded.length, host.checksAndClaims.reruns.length], [1, 1], "a later watch of the same head records it once and reruns nothing");
+});
+
+/** The level the monitoring store gives `line` of the board's service. */
+const levelIn = (line: string): string => shapeOf({ _SYSTEMD_USER_UNIT: "atomaut-instance.service" }, line.trimEnd()).level;
+
+test("the board's own rerun, and its pass, are not errors in the log; a check that a person must decide on is", async () => {
+  const { watch, clock } = world();
+  let first = await watch(GREEN);
+  const reran = await captureStderr(async () => { first = await watch(RED); });
+  clock.at += 6 * MINUTE;
+  const passed = await captureStderr(async () => { await watch(GREEN, first.record); });
+  assert.match(reran.join(""), /Reran suite \(2\) .* only if it fails again/);
+  assert.match(passed.join(""), /failed on fc707690 and passed on rerun/);
+  assert.deepEqual([...reran, ...passed].map(levelIn), ["info", "info"]);
+  assert.equal(levelIn("ticket:serve: A11-1: suite (2) failed again on fc707690 after a rerun: a person decides"), "error");
 });
 
 test("A11-300: a pass whose flake cannot be written is not marked recorded: the next watch writes it, and nothing is lost", async () => {

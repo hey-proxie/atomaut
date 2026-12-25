@@ -1,4 +1,4 @@
-import { type TimelineEvent } from "../../../src/ticket-mode/board-view/run-timeline.ts";
+import type { TimelineEvent } from "../../../src/ticket-mode/board-view/run-timeline.types.ts";
 import type { RunEvent } from "../../../src/ticket-mode/queue/run-log.ts";
 /** The colour of a row's dot, as the boards give them: amber for what is under way or waits on a person, green for an approval, violet for a pull request and a publish, red for a failure, grey for the rest. */
 export type DotTone = "amber" | "green" | "violet" | "red" | "grey";

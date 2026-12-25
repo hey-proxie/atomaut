@@ -63,6 +63,13 @@ test("A11-275: a worker that declares an ask for the person's session is waiting
   assert.deepEqual(run.prompts(), [], "nobody is prompted while the ask is open");
 });
 
+test("HEY-404: the session's queue names the pull request a first run opened", async () => {
+  const run = await askingRun();
+  const url = "https://github.com/x/nbl-ui-netbox/pull/1";
+  run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => ({ ...entry, opened: [{ repo: "nbl-ui-netbox", url }] })) });
+  assert.deepEqual(run.asks().map((ask) => "pullRequests" in ask && ask.pullRequests), [[url]]);
+});
+
 test("A11-275: the session's answer finishes the wait and the worker is prompted once, with the result in the prompt", async () => {
   const run = await askingRun();
   await run.passes(2);

@@ -1,5 +1,5 @@
 import type { EditFile, SettingsView } from "../api/types.ts";
-import type { SettingsPage } from "../../../src/ticket-mode/settings-view/settings-view.ts";
+import type { SettingsPage } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
 import type { Drafts, RowGroup, Staged } from "./settings-model.types.ts";
 
 /** What the rows of the page need to draw and to stage a change on. */

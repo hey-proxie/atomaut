@@ -1,9 +1,10 @@
 import type { BrowserContext, Route } from "playwright-core";
-import { attentionOf, type ClaudePlugin, type ClaudePlugins } from "../../../src/plugins/attention.ts";
+import { attentionOf } from "../../../src/plugins/attention.ts";
+import type { ClaudePlugin, ClaudePlugins } from "../../../src/plugins/attention.types.ts";
 import { pluginHealth } from "../../../src/plugins/health.ts";
-import type { PluginCheck } from "../../../src/plugins/manifest.ts";
+import type { PluginCheck } from "../../../src/plugins/manifest.types.ts";
 import { defaultCatalog } from "../../../src/plugins/registry.ts";
-import type { MessagingState } from "../../../src/plugins/view.ts";
+import type { MessagingState } from "../../../src/plugins/view.types.ts";
 import { defaultSchema } from "../../../src/plugins/schema.ts";
 import { resolveProviders } from "../../../src/ticket-mode/providers/providers.ts";
 import type { Fetch } from "../../src/api/request.types.ts";

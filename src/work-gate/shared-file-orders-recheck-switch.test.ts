@@ -17,19 +17,14 @@
  *   (3) `machinery:flag on|off holds.recheck` is what writes that state, so the switch and the reader are one record.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
 import { main as machineryFlag } from "../flags/machinery-flag.ts";
 import { perPullRequestOrders } from "./pr-orders.ts";
 import { readReenqueueState } from "./causes/pr-ejected.ts";
 import { RECHECK_FLAG, sharedFileOrders } from "./shared-file-orders.ts";
 import { decide, recheckFlagOn } from "./tick/tick-decisions-and-flags.ts";
 import type { RecheckOptions, RecheckOrder, RecheckSwitch } from "./shared-file-orders-recheck-switch.types.ts";
+import assert from "node:assert/strict";
 
 
 const NOW = Date.parse("2026-10-12T12:00:00Z");
@@ -108,39 +103,6 @@ test("(2) recheckFlagOn: a caller's reading wins, and absent it the flag is read
   assert.equal(machineryFlag(["off", RECHECK_FLAG, `--session=${SESSION}`], { dir: directory, now: NOW, out: quiet, err: quiet }), 0);
   assert.equal(recheckFlagOn({ asked: undefined }, read), false, "after `off`, the reader says OFF again");
   assert.equal(recheckFlagOn({ asked: true }, read), true, "and a caller that passes `true` is not overridden by it");
-});
-
-/**
- * The state directory a child `node` is given as its own: the shadow runner's way (`SHADOW_STATE_DIR_ENV`), the only one `decide` has.
- * @param stateDirectory the state directory the child process is given through `SHADOW_STATE_DIR_ENV`
- * @param scratch the directory the child script and its pull requests file are written in
- */
-function releasesFromChild(stateDirectory: string, scratch: string): number {
-  const prsFile = join(scratch, "prs.json");
-  const script = join(scratch, "tick-child.mjs");
-  writeFileSync(prsFile, JSON.stringify(HELD()));
-  writeFileSync(script, [
-    `import { readFileSync } from "node:fs";`,
-    `const [tick, prsFile] = process.argv.slice(2);`,
-    `const { decide } = await import(tick);`,
-    `const prs = JSON.parse(readFileSync(prsFile, "utf8"));`,
-    `process.stdout.write(JSON.stringify(decide({ prs, readyRows: [], nowMs: ${NOW} }).map((order) => order.prompt)));`,
-  ].join("\n"));
-  const out = execFileSync(process.execPath, [script, pathToFileURL(join(import.meta.dirname, "tick", "tick-decisions-and-flags.ts")).href, prsFile], {
-    encoding: "utf8", env: { ...process.env, [SHADOW_STATE_DIR_ENV]: stateDirectory }, stdio: ["ignore", "pipe", "pipe"], timeout: 120_000 });
-  return (JSON.parse(out) as string[]).filter((prompt) => RELEASE.test(prompt)).length;
-}
-
-test("(2) decide READS THE FLAG ITSELF when the caller passes none: the state directory's record is what turns the release on", () => {
-  const scratch = tmpDir("recheck-switch-child-");
-  const stateDirectory = join(scratch, "state");
-  mkdirSync(stateDirectory);
-  writeFileSync(join(stateDirectory, SHADOW_COPY_MARKER), "");
-  assert.equal(releasesFromChild(stateDirectory, scratch), 0, "no state file: the flag is OFF, and nothing is released (today's tick)");
-  assert.equal(machineryFlag(["on", RECHECK_FLAG, `--session=${SESSION}`], { dir: stateDirectory, now: NOW, out: quiet, err: quiet }), 0);
-  assert.equal(releasesFromChild(stateDirectory, scratch), 1, "after `machinery:flag on holds.recheck` the same tick releases the hold");
-  assert.equal(machineryFlag(["off", RECHECK_FLAG, `--session=${SESSION}`], { dir: stateDirectory, now: NOW, out: quiet, err: quiet }), 0);
-  assert.equal(releasesFromChild(stateDirectory, scratch), 0, "after `off` it does not");
 });
 
 test("(3) `machinery:flag on holds.recheck` is accepted: the flag is in the registry the command checks, and `list` names it", () => {

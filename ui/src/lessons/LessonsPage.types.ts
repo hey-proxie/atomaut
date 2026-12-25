@@ -1,5 +1,5 @@
 import type { Lesson } from "../../../src/ticket-mode/retro/lessons-store.ts";
-import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.ts";
+import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.types.ts";
 import type { Poll } from "../api/use-poll.types.ts";
 
 /** A person's edit or delete of a lesson, sent to the instance: null once it is taken, or the instance's refusal sentence. */

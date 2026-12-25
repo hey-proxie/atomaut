@@ -34,6 +34,7 @@ import { choose, defaultNamed, found, ownOf, plain, reportOf, sourceOf, isSameLi
 import type { Named } from "./provider-naming.types.ts";
 import type { AliasRead, BlockReport, Found, Setting } from "./setting-reads.types.ts";
 import type { CodeHostInputs, ExposureNamingInputs, NoPublisherInputs, OwnReader, Providers, PublishAliasInputs, ReadInputs, ReportsInputs, TailnetInputs, TrackerKeyInputs, UnnamedPublishInputs, UnnamedReviewerInputs } from "./providers.types.ts";
+import { knownHostFile } from "../settings/unknown-settings.ts";
 export { choosable, concernSettingsOf, DEFAULT_PROVIDER } from "./provider-naming.ts";
 export type { ProviderBlock } from "../../plugins/concerns.ts";
 export { PROVIDER_BLOCKS } from "../../plugins/concerns.ts";
@@ -65,10 +66,19 @@ export const PUBLISHER_SHAPE = "must be { \"run\": \"<the publish run's instruct
  */
 export function providersOfText(text: string | null, catalog: Catalog = defaultCatalog()): Providers {
   try {
-    return resolveProviders(text === null ? {} : JSON.parse(text), catalog);
+    return resolveKnownProviders(text === null ? {} : JSON.parse(text), catalog);
   } catch {
     return resolveProviders({}, catalog);
   }
+}
+
+/**
+ * {@link resolveProviders} of the host file without the settings this version does not know (HEY-399): what a command or the board runs on. `doctor` and `config` read strictly.
+ * @param host the parsed host file
+ * @param catalog the registry the plugins are named in
+ */
+export function resolveKnownProviders(host: unknown, catalog: Catalog = defaultCatalog()): Providers {
+  return resolveProviders(knownHostFile(host, catalog).host, catalog);
 }
 
 /**

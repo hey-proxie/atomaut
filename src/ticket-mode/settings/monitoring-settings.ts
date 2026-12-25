@@ -8,7 +8,8 @@ import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import type { MonitoringSettings } from "./monitoring-settings.types.ts";
 
 const FIELD = "tickets.monitoring";
-const KEYS: ReadonlySet<string> = new Set(["grafana", "tokenFile", "logs", "metrics"]);
+/** The parts of the block. It has one row in the schema, so what a version knows of it is read from here. */
+export const KEYS: ReadonlySet<string> = new Set(["grafana", "tokenFile", "logs", "metrics"]);
 const SHAPE = "{ \"grafana\": \"<url>\", \"tokenFile\": \"<absolute path>\", \"logs\": \"<url>\", \"metrics\": \"<url>\" }";
 
 /**

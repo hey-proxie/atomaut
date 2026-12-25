@@ -7,8 +7,7 @@
  * `host` is the host file's `tickets.messaging`; `session` is `tickets.herdrSession`.
  */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -22,7 +21,6 @@ import { ASSISTANT_TOOLS_FIRST, ASSISTANT_WRITES_ASK_FIRST, TERMINAL_LINE_BYTES,
 import type { AsyncBody, BriefTools, HostShape, ShippedRoster } from "./seat.types.ts";
 
 const BRIEF = fileURLToPath(new URL("./brief.md", import.meta.url));
-const INTERRUPT = fileURLToPath(new URL("../../sessions/interrupt-session.ts", import.meta.url));
 
 /**
  * The order of two strings by their code units, which is the order a plain `sort()` gives them.
@@ -252,22 +250,6 @@ test("scenario 1: the pool's pass starts the seat, beside the pass and not await
   assert.deepEqual(startOf(board.calls()).slice(0, 5), ["--session", SESSION, "agent", "start", LIAISON_SEAT]);
 });
 
-test("scenario 3: the stop intent, `interrupt:session liaison`, reaches the seat the board started and sends it Escape", async () => {
-  const board = boardSeat();
-  await board.sweep();
-  board.status.set(LIAISON_SEAT, "working");
-  const listing = board.herdr.run(["--session", SESSION, "workspace", "list"]);
-  const directory = tmpDir("liaison-stop-");
-  const log = join(directory, "calls");
-  writeFileSync(join(directory, "herdr"), `#!/bin/sh\necho "$@" >> "${log}"\ncase "$*" in *"workspace list"*) echo '${listing}';; esac\n`);
-  chmodSync(join(directory, "herdr"), 0o755);
-  const environment = { PATH: `${directory}:${process.env.PATH ?? ""}`, HOME: directory, ATOMAUT_HOST: board.hostFile };
-  const ran = spawnSync(process.execPath, [INTERRUPT, LIAISON_SEAT], { env: environment, encoding: "utf8" });
-  assert.equal(ran.status, 0, ran.stderr);
-  assert.equal(ran.stdout.trim(), "interrupt:session liaison: interrupted");
-  assert.deepEqual(readFileSync(log, "utf8").split("\n").filter(Boolean), [`--session ${SESSION} workspace list`, `--session ${SESSION} agent send-keys liaison esc`]);
-});
-
 test("scenario 4: with messaging absent, or switched off, no seat is started and nothing is written", async () => {
   for (const shape of [{}, { messaging: { provider: "voice", enabled: false } }]) assert.deepEqual(await writesWhenHostIs(shape), [], JSON.stringify(shape));
 });
@@ -480,4 +462,3 @@ test("the assistant brief quotes the start prompt's write rule word for word, so
   assert.ok(brief.includes(`\n${ASSISTANT_WRITES_ASK_FIRST}\n`), "the rule is the constant's, on a line of its own, not a copy that drifts");
   assert.doesNotMatch(brief, /next message says yes to it|Do not read it back and wait/, "no second rule beside it asks for a yes the request already gave");
 });
-

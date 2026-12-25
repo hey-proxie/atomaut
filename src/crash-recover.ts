@@ -242,11 +242,11 @@ function runToolVerb(tool: string, cwd: string, arguments_: string[]): void {
 
 /**
  * The git folders a crash recovery repairs, from `host`: the primary checkout, its settings folder when the host keeps it apart (HEY-2: it holds
- * `project.json`, the file the 2026-10-11 crash left at 0 bytes), and the tool, each once.
+ * `project.json`, the file the 2026-10-11 crash left at 0 bytes), the tool, and the declared clones (HEY-400: an old tool checkout stays one after `tool` moves to the installed link), each once.
  */
 export function recoveredFolders(host: HostFile): string[] {
   const project = host.projects?.[0];
-  return [...new Set([project?.checkout, project?.settings, host.tool])].filter((folder): folder is string => Boolean(folder));
+  return [...new Set([project?.checkout, project?.settings, host.tool, ...Object.values(host.clones ?? {})])].filter((folder): folder is string => Boolean(folder));
 }
 
 /**

@@ -11,7 +11,7 @@ import type { Ledger } from "../jobserver/index.types.ts";
 import { freeTokens } from "../jobserver/ledger.ts";
 import { runLabel } from "../host-memory/words.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
-import type { ExecCallback, ExecFailure, HostDependencies, HostRead, HostRouteDependencies, PressureReader, PressureRead, PressureSource, RunReject, RunResolve, ServiceRow, TokenRead } from "./host-route.types.ts";
+import type { ExecCallback, ExecFailure, HostDependencies, HostRead, HostRouteDependencies, PressureReader, ReviewLimitsReader, PressureRead, PressureSource, RunReject, RunResolve, ServiceRow, TokenRead } from "./host-route.types.ts";
 
 /** The longest one service's state call may take before it is answered as failed. */
 const STATE_MS = 5_000;
@@ -62,8 +62,8 @@ export async function hostRoute(dependencies: HostRouteDependencies, method: str
  * @param dependencies what the host is read through
  */
 export async function readHost(dependencies: HostDependencies = defaultHostDependencies()): Promise<HostRead> {
-  const [services, compileCache] = await Promise.all([Promise.all(SERVICE_NAMES.map((name) => serviceRow(dependencies, name))), dependencies.compileCache()]);
-  return { load: dependencies.load(), cores: dependencies.cores(), services, update: dependencies.update(), compileCache, ...(dependencies.pressure === undefined ? {} : { pressure: dependencies.pressure() }) };
+  const [services, compileCache, reviewLimits] = await Promise.all([Promise.all(SERVICE_NAMES.map((name) => serviceRow(dependencies, name))), dependencies.compileCache(), dependencies.reviewLimits?.()]);
+  return { load: dependencies.load(), cores: dependencies.cores(), services, update: dependencies.update(), compileCache, ...(reviewLimits === undefined ? {} : { reviewLimits }), ...(dependencies.pressure === undefined ? {} : { pressure: dependencies.pressure() }) };
 }
 
 /**
@@ -82,10 +82,11 @@ async function serviceRow(dependencies: HostDependencies, name: ServiceName): Pr
 /**
  * This machine's load, cores, services, update and compile cache status files, with the `pressure` the board's jobserver reads.
  * @param pressure the board's pressure reader, absent on a board with no jobserver
+ * @param reviewLimits the reader of the reviewer's limits, absent on a board with no atomic reviewer
  */
-export function defaultHostDependencies(pressure?: PressureReader): HostDependencies {
+export function defaultHostDependencies(pressure?: PressureReader, reviewLimits?: ReviewLimitsReader): HostDependencies {
   const service = defaultServiceDependencies();
-  return { load: loadavg, cores: availableParallelism, state: (name) => serviceStateAsync(name, service, stateCall), update: () => readUpdateStatus(updateStatusPath(process.env, homedir())), compileCache: () => readCompileCache(process.env, homedir()), ...(pressure === undefined ? {} : { pressure }) };
+  return { load: loadavg, cores: availableParallelism, state: (name) => serviceStateAsync(name, service, stateCall), update: () => readUpdateStatus(updateStatusPath(process.env, homedir())), compileCache: () => readCompileCache(process.env, homedir()), ...(pressure === undefined ? {} : { pressure }), ...(reviewLimits === undefined ? {} : { reviewLimits }) };
 }
 
 /**

@@ -32,8 +32,8 @@ const heldPr = (): FakePr => ({ labels: ["hold:ceo", "rearm-on-release"], commen
 const BOTH_HELD = (): Repos => ({ [FIRST]: { prs: { [PR]: heldPr() } }, [KEYED]: { prs: { [PR]: heldPr() } } });
 const BOTH_FREE = (): Repos => ({ [FIRST]: { prs: { [PR]: { labels: [], comments: [], armed: true } } }, [KEYED]: { prs: { [PR]: { labels: [], comments: [], armed: true } } } });
 
-function assertRefusedWritesNothing(name: string, argv: string[]): void {
-  const refused = hold(BOTH_FREE(), ...argv);
+async function assertRefusedWritesNothing(name: string, argv: string[]) {
+  const refused = await hold(BOTH_FREE(), ...argv);
   assert.equal(refused.status, 2, `${name}: ${refused.stdout}${refused.stderr}`);
   assert.match(refused.stderr, /REFUSING/, name);
   assert.deepEqual(refused.asked, [], `${name}: nothing was asked of the code host`);
@@ -45,8 +45,8 @@ function assertRefusedWritesNothing(name: string, argv: string[]): void {
  * @param repos the repositories, each with its pull requests, as the fake holds them before the run
  * @param argv the command's arguments, as the operator typed them
  */
-function hold(repos: Repos, ...argv: string[]) {
-  const run = holdOverFake(PROJECT, { home: FIRST, repos: Object.fromEntries(Object.entries(repos).map(([repo, { prs }]) => [repo, { pulls: prs }])) }, ...argv);
+async function hold(repos: Repos, ...argv: string[]) {
+  const run = await holdOverFake(PROJECT, { home: FIRST, repos: Object.fromEntries(Object.entries(repos).map(([repo, { prs }]) => [repo, { pulls: prs }])) }, ...argv);
   return { status: run.status, stdout: run.stdout, stderr: run.stderr, asked: run.asked,
     repos: Object.fromEntries(Object.entries(run.repos).map(([repo, { pulls }]) => [repo, { prs: pulls }])) as Repos };
 }
@@ -55,8 +55,8 @@ const UNTIL = "merged a11ign/agent-org#148";
 const markerBody = (until: string) => `${WAIT_MARKER}\nHeld by \`ceo\`.\nWaiting-for: ${until}`;
 const MADE_WITH = '(made with "This PR is HELD by ceo and must not merge.")';
 
-test("POSITIVE CONTROL (1) TAKE: `--repo-key=agent-org` writes the label and the marker on `a11ign/agent-org`, on no other repository, and every call is aimed there", () => {
-  const taken = hold(BOTH_FREE(), PR, "--repo-key=agent-org", "--session=ceo", `--until=${UNTIL}`);
+test("POSITIVE CONTROL (1) TAKE: `--repo-key=agent-org` writes the label and the marker on `a11ign/agent-org`, on no other repository, and every call is aimed there", async () => {
+  const taken = await hold(BOTH_FREE(), PR, "--repo-key=agent-org", "--session=ceo", `--until=${UNTIL}`);
   assert.equal(taken.status, 0, `${taken.stderr}\n${taken.asked.join("\n")}`);
   assert.deepEqual(taken.repos[KEYED].prs[PR].labels, ["hold:ceo", "rearm-on-release"], "the hold, and the mark that makes the release re-arm what the take disarmed");
   assert.deepEqual(taken.repos[KEYED].prs[PR].comments, [markerBody(UNTIL)], "the marker, in the exact shape the gate reads");
@@ -67,17 +67,17 @@ test("POSITIVE CONTROL (1) TAKE: `--repo-key=agent-org` writes the label and the
   assert.deepEqual(taken.asked.filter((call) => !call.endsWith(`${KEYED}#${PR}`)), [], "no call falls back to the first repository, the merge and the auto-merge read included");
 });
 
-test("`owner/repo#n` names the same pull request as the key, and a report with no session reads the keyed one", () => {
-  const taken = hold(BOTH_FREE(), `${KEYED}#${PR}`, "--session=ceo");
+test("`owner/repo#n` names the same pull request as the key, and a report with no session reads the keyed one", async () => {
+  const taken = await hold(BOTH_FREE(), `${KEYED}#${PR}`, "--session=ceo");
   assert.equal(taken.status, 0, taken.stderr);
   assert.deepEqual(taken.repos[KEYED].prs[PR].labels, ["hold:ceo", "rearm-on-release"]);
   assert.deepEqual(taken.repos[FIRST].prs[PR].labels, []);
-  const report = hold(BOTH_HELD(), "--repo-key=agent-org", PR);
+  const report = await hold(BOTH_HELD(), "--repo-key=agent-org", PR);
   assert.equal(report.stdout, "agent-org#149 is held by ceo.\n");
   assert.equal(report.asked.length, 1, "a report writes nothing");
 });
 
-test("(2) THE FIRST REPOSITORY IS UNCHANGED: no key writes on `a11ign/a11ign` with exactly the calls it made before", () => {
+test("(2) THE FIRST REPOSITORY IS UNCHANGED: no key writes on `a11ign/a11ign` with exactly the calls it made before", async () => {
   const expected = [
     `holdTargetRowOf ${FIRST}#148`,
     `heldPullLabelsOf ${FIRST}#${PR}`,
@@ -91,7 +91,7 @@ test("(2) THE FIRST REPOSITORY IS UNCHANGED: no key writes on `a11ign/a11ign` wi
     `editHeldPullLabel add rearm-on-release ${FIRST}#${PR}`,
     `heldPullLabelsOf ${FIRST}#${PR}`,
   ];
-  const taken = hold(BOTH_FREE(), PR, "--session=ceo", "--until=closed #148");
+  const taken = await hold(BOTH_FREE(), PR, "--session=ceo", "--until=closed #148");
   assert.equal(taken.status, 0, taken.stderr);
   assert.deepEqual(taken.asked, expected);
   assert.deepEqual(taken.repos[FIRST].prs[PR].labels, ["hold:ceo", "rearm-on-release"]);
@@ -99,28 +99,28 @@ test("(2) THE FIRST REPOSITORY IS UNCHANGED: no key writes on `a11ign/a11ign` wi
   assert.match(taken.stdout, /^#149: it was unheld$/m, "a first-repository message still says `#149`");
 });
 
-test("(2) the empty key IS the first repository: `--repo-key=` makes exactly the calls no key makes", () => {
-  const plain = hold(BOTH_FREE(), PR, "--session=ceo", "--until=closed #148");
-  const spelled = hold(BOTH_FREE(), PR, "--repo-key=", "--session=ceo", "--until=closed #148");
+test("(2) the empty key IS the first repository: `--repo-key=` makes exactly the calls no key makes", async () => {
+  const plain = await hold(BOTH_FREE(), PR, "--session=ceo", "--until=closed #148");
+  const spelled = await hold(BOTH_FREE(), PR, "--repo-key=", "--session=ceo", "--until=closed #148");
   assert.equal(spelled.status, 0, spelled.stderr);
   assert.deepEqual(spelled.asked, plain.asked);
 });
 
-test("(3) REFUSAL: a key or a repository the project does not declare is refused naming the declared ones, with nothing written and nothing asked of the code host", () => {
+test("(3) REFUSAL: a key or a repository the project does not declare is refused naming the declared ones, with nothing written and nothing asked of the code host", async () => {
   const refusals: [string, string[]][] = [
     ["a key", [PR, "--repo-key=nowhere", "--session=ceo"]],
     ["an `owner/repo#n` form", ["someone/else#149", "--session=ceo"]],
     ["a key and a repository that are two repositories", [`${FIRST}#${PR}`, "--repo-key=agent-org", "--session=ceo"]],
   ];
-  const control = hold(BOTH_FREE(), PR, "--repo-key=agent-org", "--session=ceo");
+  const control = await hold(BOTH_FREE(), PR, "--repo-key=agent-org", "--session=ceo");
   assert.equal(control.status, 0, "the same line with a declared key writes, so the refusals below are not a command that cannot write");
-  for (const [name, argv] of refusals) assertRefusedWritesNothing(name, argv);
-  const unknown = hold(BOTH_FREE(), PR, "--repo-key=nowhere", "--session=ceo");
+  for (const [name, argv] of refusals) await assertRefusedWritesNothing(name, argv);
+  const unknown = await hold(BOTH_FREE(), PR, "--repo-key=nowhere", "--session=ceo");
   assert.match(unknown.stderr, /Declared: \(none: the first\) = a11ign\/a11ign, agent-org = a11ign\/agent-org\./, "it names the declared keys");
 });
 
-test("(4) RELEASE with the key removes the label and re-arms in `a11ign/agent-org` only", () => {
-  const released = hold(BOTH_HELD(), PR, "--repo-key=agent-org", "--session=ceo", "--release");
+test("(4) RELEASE with the key removes the label and re-arms in `a11ign/agent-org` only", async () => {
+  const released = await hold(BOTH_HELD(), PR, "--repo-key=agent-org", "--session=ceo", "--release");
   assert.equal(released.status, 0, `${released.stderr}\n${released.asked.join("\n")}`);
   assert.deepEqual(released.repos[KEYED].prs[PR], { labels: [], comments: [], armed: true }, "released, re-armed, and the mark spent");
   assert.deepEqual(released.repos[FIRST].prs[PR], heldPr(), "the first repository's pull request keeps its hold and its mark");

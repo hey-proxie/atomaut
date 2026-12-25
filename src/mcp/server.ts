@@ -3,6 +3,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: mcp -- a stdio MCP server over this machine's board: its status, what needs attention, and its actions, as tools for any AI agent (A11-467)
 import { realpathSync } from "node:fs";
+import type { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { runningToolVersion } from "../install/tool-copy/tool-versions.ts";
@@ -55,13 +56,15 @@ export const boardTools = (board: BoardClient, { now = Date.now, page = NO_PAGE,
 /**
  * `atomaut mcp` itself: the board's tools served on stdin and stdout, unless the arguments, the environment or the board's key refuse the start.
  * It acts as the person, so a run must never reach it. Three locks keep runs out: it refuses to start under `ATOMAUT_TICKET`, the ticket hook refuses a Bash command that starts it, and the hook refuses its tool names (`tool-names.ts`) whatever `tickets.connectors` allows.
+ *
+ * @param input what the messages are read from, this process's stdin unless a test hands another
  */
-async function serveFromCommandLine(): Promise<void> {
+export async function serveFromCommandLine(input: Readable = process.stdin): Promise<void> {
   refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut mcp" });
   const refusal = startRefusal(process.env);
   if (refusal !== null) exitSaying(refusal);
   const clients = boardClientsOrExit();
-  await serveStdio({ input: process.stdin, output: process.stdout, tools: boardTools(clients.board, { now: Date.now, page: clients.page }), info: { name: MCP_SERVER_NAME, version: versionWords() } });
+  await serveStdio({ input, output: process.stdout, tools: boardTools(clients.board, { now: Date.now, page: clients.page }), info: { name: MCP_SERVER_NAME, version: versionWords() } });
 }
 
 /**

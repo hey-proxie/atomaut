@@ -29,7 +29,7 @@ function helpersOver({ refusal = null }: GateRefusalOption = {}): HelpersOver {
   const real = reviewingHelpers({ session: "tickets", run, runAsync: async (arguments_) => run(arguments_), codeHost: () => host, clones: {}, instance: "work", heads: new Map<string, string>() });
   const loaded = { current: false };
   return { listed, reviewing: { loadGate: async () => { loaded.current = true; }, gateRefusal: () => { if (!loaded.current) throw new Error("the gate is not loaded"); return refusal; }, gate: () => fakeGate(listed),
-    board: () => real.board() } };
+    board: () => real.board(), codex: { ...real.codex, read: async () => ({ kind: "missing" as const }) } } };
 }
 
 const noToken = (): null => null;

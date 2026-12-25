@@ -18,7 +18,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.arg
  * Reads `arguments_`, and sets the exit code: 0 when the live check passed, 1 when it did not, and `REFUSED` for `arguments_` the command does not read.
  * @param arguments_ the command-line arguments
  */
-async function runCommand(arguments_: string[]): Promise<void> {
+export async function runCommand(arguments_: string[]): Promise<void> {
   const unknown = arguments_.filter((argument, index) => argument.startsWith("-") && argument !== "--repo" && !(index > 0 && arguments_[index - 1] === "--repo"));
   if (unknown.length > 0) refuse(`${USAGE}: ${unknown[0]} is not a flag this command reads`);
   else await checkRepositoryOf(arguments_);

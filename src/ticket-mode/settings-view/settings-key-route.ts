@@ -100,7 +100,8 @@ async function setKey(dependencies: SettingsKeyDependencies, body: Body): Promis
   const change = { key: body.key as string, value: body.value };
   const previewed = await previewOrRefusal(dependencies, change);
   if (typeof previewed === "string") return refuse(400, previewed);
-  const answer = answerOf(previewed.changes[0], body.ticket as string, dependencies.exists);
+  const shown = answerOf(previewed.changes[0], body.ticket as string, dependencies.exists);
+  const answer = shown.changed ? { ...shown, ...(await dependencies.runKnowledge?.(change.key, change.value)) } : shown;
   if (body.confirm !== true || !answer.changed) return [200, { ...answer, written: false } satisfies KeySet];
   return recordThenSave({ dependencies, body, change, base: previewed.base, answer });
 }

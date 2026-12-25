@@ -1,5 +1,5 @@
 /** Pure: nothing here has an effect. */
-import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.ts";
+import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.types.ts";
 import { runHref } from "../shell/routes.ts";
 
 /**

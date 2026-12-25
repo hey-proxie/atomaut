@@ -7,7 +7,7 @@ import { useShell } from "../shell/ShellProvider.tsx";
 import { ofPicked } from "../shell/shell-model.ts";
 import { ALL_ITEM, groupOfMenu, labelMenus, planMenu, planPatternOf, priorityMenu, sectionsOf, shownTickets } from "./tickets-model.ts";
 import { LABELS_MEMORY, PLAN_MEMORY, PRIORITIES_MEMORY, useRemembered } from "./use-remembered.ts";
-import { isShowingOwner, showsOwner } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
+import { isShowingOwner } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import type { Filters, Menu, SegmentSource } from "./tickets-model.types.ts";
 import type { FilterMemories, FilterState, ListView } from "./use-tickets-page.types.ts";
 

@@ -1,6 +1,6 @@
 /**
  * Brings the installed collector's rules up to date, as one of the upkeep steps `atomaut update` runs (HEY-372): the installer copies what it runs, so without this a release's rules reach no host
- * until somebody runs it again. Only Vector's configuration files are written. The containers, the dashboards, the tunnel, the units and Vector itself stay the installer's.
+ * until somebody runs it again. Only Vector's configuration files and the tunnel's release script are written. The containers, the dashboards, the rest of the tunnel, the units and Vector itself stay the installer's.
  * @module
  */
 import { execFileSync } from "node:child_process";
@@ -12,6 +12,7 @@ import type { Place, Spawner } from "./install.types.ts";
 import type { ConfigFile, ProcessFailure, RecoverInput, RefreshSeams, Validation, ValidationTarget } from "./refresh.types.ts";
 import { secretPatterns } from "./journal.ts";
 import { receiveConfig, vectorConfig } from "./render.ts";
+import { hasOldReleaseScript, installReleaseScript, RELEASE_SCRIPT } from "./tunnel.ts";
 
 const UNIT = "monitoring-vector.service";
 /** Left in the collector's folder from the moment its files are replaced until it has restarted on them, so that an update cut off in between restarts it the next time. */
@@ -40,6 +41,13 @@ export function refreshRules(place: Place = defaultPlace(), seams: RefreshSeams 
   restartOrPutBack(replaced, owed, seams);
   rmSync(owed, { force: true });
   seams.say(`the monitoring rules in ${place.dir} were replaced with this release's, and ${UNIT} was restarted if it was running`);
+}
+
+/** Replaces the tunnel's release script in the collector's folder `dir`, when it is there and is not this release's, and tells `say`. A session that runs the old one keeps it, and nothing restarts. */
+export function refreshReleaseScript({ dir }: Place = defaultPlace(), { say }: Pick<RefreshSeams, "say"> = liveSeams): void {
+  if (!hasOldReleaseScript(dir)) return;
+  installReleaseScript(dir);
+  say(`${RELEASE_SCRIPT} in ${dir} was replaced with this release's`);
 }
 
 /** The configurations of the collector in `directory`, whose unit's text is `unit`: the door for a shipping host only where the unit names it. */

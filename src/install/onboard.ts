@@ -36,6 +36,7 @@ import { onboardServices, sayServices } from "./onboard/service-starts.ts";
 import type { ServiceOutcome } from "./onboard/service-starts.types.ts";
 import { conventionSettings, conventionsSetup } from "./onboard/conventions-setup.ts";
 import { consentOf, offerRepairs } from "./onboard/repair-offers.ts";
+import { FORMAT_VERSION } from "./migration/host-format.ts";
 import { currentHost, heldClones, readHostText, ticketsOf } from "./onboard/host-file.ts";
 import { askRepositories, cloneOrganisationAnswer, clonesOf, pickedRepositories, parseRepository } from "./onboard/repository-clones.ts";
 import { inHome } from "./onboard/home-paths.ts";
@@ -111,8 +112,11 @@ function writtenSettings({ host, clones, cloneOrganisation, tickets, planned, te
   const providers = providersWith(tickets, blocksOf({ planned, terminal }));
   for (const [block, set] of Object.entries(stepped)) if (Object.keys(set).length > 0) providers[block] = { ...fill(providers[block], {}), ...set };
   const { pluginKeys, prReview } = conventionSettings(profile, plugin, contract);
-  return { ...host, clones, tickets: fill({ ...tickets, providers }, { pick: planned?.pick, ...pluginKeys, prReview, ...notes?.keys, capture: capture || undefined, cloneOrganisation }) };
+  return { ...formatOfNewFile(host), ...host, clones, tickets: fill({ ...tickets, providers }, { pick: planned?.pick, ...pluginKeys, prReview, ...notes?.keys, capture: capture || undefined, cloneOrganisation }) };
 }
+
+/** A `host` file onboard creates has this release's format number; an existing one keeps what it has, since only a migration raises it. */
+const formatOfNewFile = (host: Readonly<Record<string, unknown>>): Record<string, unknown> => (Object.keys(host).length === 0 ? { formatVersion: FORMAT_VERSION } : {});
 
 /**
  * What the house notes come to for `profile`: reads them for the tickets `tickets` holds, says the line they are ready on when there is one, and writes

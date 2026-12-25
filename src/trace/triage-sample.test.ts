@@ -1,14 +1,13 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every source is an injected fixture; `drawTriageSample` is a pure function and calls no `gh`
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { allocate, COST, drawTriageSample, MANAGERS, NO_CAUSE, parseArguments, renderProvenance, renderSheet, SHOWN } from "./triage-sample.ts";
+import { allocate, COST, drawTriageSample, MANAGERS, NO_CAUSE, parseArguments, renderProvenance, renderSheet, SHOWN, BAR, loadLabels, renderPrompt, renderScore, scoreTriage, WEEK2_BAR, main, parseArgs } from "./triage-sample.ts";
 import type { LabelRow, SampleLike, ScoreLike } from "./triage-sample.types.ts";
+import { inProcess } from "../lib/in-process-command.test.support.ts";
 
 /**
  * The marker count alone would pass on an empty sheet, so the facts on the rows are pinned too. The CLI reads the last seven days from now when given no `--from` or `--to`, which holds none of the fixture's events once the clock has moved past them.
@@ -23,6 +22,9 @@ const MINUTE = 60_000;
  * @param b the second value
  */
 const inOrder = (a: unknown, b: unknown) => (String(a) < String(b) ? -1 : (String(a) > String(b) ? 1 : 0));
+
+/** The command on `commandArguments`, as the program runs it; a word left `undefined` is not one. */
+const command = (...commandArguments: (string | undefined)[]) => inProcess(() => main(commandArguments.filter((arg) => arg !== undefined)));
 
 const made: string[] = [];
 after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
@@ -183,23 +185,20 @@ test("it refuses what it cannot do honestly", () => {
   assert.equal(drawTriageSample({ ...BASE, seed: "1", size: 6 }).rows.length, 6);
 });
 
-test("the command prints a sheet from a store file, the same twice, and refuses without a seed", () => {
+test("the command prints a sheet from a store file, the same twice, and refuses without a seed", async () => {
   const store = storeWith("triage-sample-");
-  const script = join(dirname(fileURLToPath(import.meta.url)), "triage-sample.ts");
-  const run = (...commandArguments: (string|undefined)[]) => spawnSync(process.execPath, [script, "--store", store, "--from", new Date(FROM).toISOString(), "--to", new Date(TO).toISOString(), "--size", "20", ...commandArguments], { encoding: "utf8" });
-  const first = run("--seed", "4074");
+  const run = (...commandArguments: (string|undefined)[]) => command("--store", store, "--from", new Date(FROM).toISOString(), "--to", new Date(TO).toISOString(), "--size", "20", ...commandArguments);
+  const first = await run("--seed", "4074");
   assert.equal(first.status, 0, first.stderr);
-  assert.equal(run("--seed", "4074").stdout, first.stdout, "reproducible through the command");
-  assert.notEqual(run("--seed", "4075").stdout, first.stdout);
-  assert.equal(JSON.parse(run("--seed", "4074", "--json").stdout).rows.length, 20);
-  const unseeded = run();
+  assert.equal((await run("--seed", "4074")).stdout, first.stdout, "reproducible through the command");
+  assert.notEqual((await run("--seed", "4075")).stdout, first.stdout);
+  assert.equal(JSON.parse((await run("--seed", "4074", "--json")).stdout).rows.length, 20);
+  const unseeded = await run();
   assert.equal(unseeded.status, 1);
   assert.match(unseeded.stderr, /seed is required/);
   assert.equal(parseArguments(["--seed", "s", "--to", "2026-10-08T00:00:00Z"]).from, TO - 7 * 86_400_000, "the default window is the seven days before `--to`");
 });
 
-import { readFileSync } from "node:fs";
-import { BAR, loadLabels, renderPrompt, renderScore, scoreTriage, WEEK2_BAR } from "./triage-sample.ts";
 
 const { rows: SHEET, definitions: DEFINITIONS } = loadLabels();
 const UNREADABLE = [3, 44, 45, 57, 88, 98];
@@ -309,28 +308,27 @@ test("the model is shown the three definitions and the five printed columns, and
   assert.ok(renderPrompt({ definitions: DEFINITIONS, rows: SHEET.map((row) => ({ ...row, causeKey: `${row.causeKey} CHANGED` })) }).includes("CHANGED"), "control: the lines are built from the rows given");
 });
 
-test("--score reads the frozen labels and the predictions file, and never the store or the sampler", () => {
+test("--score reads the frozen labels and the predictions file, and never the store or the sampler", async () => {
   const directory = mkdtempSync(join(tmpdir(), "triage-score-"));
   made.push(directory);
   const [store, good, bad] = ["events.ndjson", "good.json", "bad.json"].map((name) => join(directory, name));
   writeFileSync(store, "this is not json\n");
   writeFileSync(good, JSON.stringify(answering(A_WAKE.position, "digest")));
   writeFileSync(bad, JSON.stringify(asPredictions().slice(1)));
-  const script = join(dirname(fileURLToPath(import.meta.url)), "triage-sample.ts");
-  const run = (...commandArguments: string[]) => spawnSync(process.execPath, [script, ...commandArguments], { encoding: "utf8" });
-  const sampler = run("--seed", "4074", "--store", store);
+  const run = (...commandArguments: string[]) => command(...commandArguments);
+  const sampler = await run("--seed", "4074", "--store", store);
   assert.equal(sampler.status, 1, "positive control: the sampler DOES read this store, and it cannot");
   assert.match(sampler.stderr, /JSON/);
-  const scored = run("--score", good, "--store", store);
+  const scored = await run("--score", good, "--store", store);
   assert.equal(scored.status, 0, scored.stderr);
   assert.match(scored.stdout, /WITHOUT them .*missed wakes 1 \(positions /);
-  assert.equal(JSON.parse(run("--score", good, "--json").stdout).withoutExcluded.missedWakes.length, 1);
-  const refused = run("--score", bad);
+  assert.equal(JSON.parse((await run("--score", good, "--json")).stdout).withoutExcluded.missedWakes.length, 1);
+  const refused = await run("--score", bad);
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /99 predictions for 100 rows/);
   assert.equal(refused.stdout, "", "a refused file prints no score");
-  assert.equal(run("--score").status, 1, "--score without a file is refused");
-  assert.equal(run("--prompt").stdout, renderPrompt(loadLabels()));
+  assert.equal((await run("--score")).status, 1, "--score without a file is refused");
+  assert.equal((await run("--prompt")).stdout, renderPrompt(loadLabels()));
   assert.equal(readFileSync(new URL("./triage-labels-4074.json", import.meta.url), "utf8").includes('"label":"wake"'), true);
 });
 
@@ -392,7 +390,7 @@ test("parseArgs: --cause repeats, a cause with no name is refused, and --labels 
   assert.equal(parseArguments(["--score", "p.json"]).labels, null);
 });
 
-test("the CLI: --labels scores a week-2 sheet against WEEK2_BAR and never reads the store; --labels without --score and --cause with --score are refused", () => {
+test("the CLI: --labels scores a week-2 sheet against WEEK2_BAR and never reads the store; --labels without --score and --cause with --score are refused", async () => {
   const directory = mkdtempSync(join(tmpdir(), "triage-week2-"));
   made.push(directory);
   const rows = sheetOf(20);
@@ -400,35 +398,33 @@ test("the CLI: --labels scores a week-2 sheet against WEEK2_BAR and never reads 
   writeFileSync(labels, JSON.stringify({ definitions: DEFINITIONS, rows }));
   writeFileSync(predictions, JSON.stringify(asAnswered(rows)));
   writeFileSync(store, "this is not json\n");
-  const script = join(dirname(fileURLToPath(import.meta.url)), "triage-sample.ts");
-  const run = (...commandArguments: string[]) => spawnSync(process.execPath, [script, ...commandArguments], { encoding: "utf8" });
-  const scored = run("--score", predictions, "--labels", labels, "--store", store);
+  const run = (...commandArguments: string[]) => command(...commandArguments);
+  const scored = await run("--score", predictions, "--labels", labels, "--store", store);
   assert.equal(scored.status, 0, scored.stderr);
   assert.match(scored.stdout, /per cause class \(>= 20 wake rows and no missed wake/);
   assert.match(scored.stdout, /answer-owed\s+n 20\s+wake rows 20\s+missed 0\s+candidate/);
-  const frozen = run("--score", predictions, "--store", store);
+  const frozen = await run("--score", predictions, "--store", store);
   assert.equal(frozen.status, 1, "control: without --labels the frozen 100-row sheet is read, and 20 predictions do not answer it");
   assert.match(frozen.stderr, /20 predictions for 100 rows/);
-  const orphan = run("--labels", labels, "--seed", "4187", "--store", store);
+  const orphan = await run("--labels", labels, "--seed", "4187", "--store", store);
   assert.equal(orphan.status, 1);
   assert.match(orphan.stderr, /--labels reads the labels a score is read against: it needs --score/);
-  const mixed = run("--score", predictions, "--cause", "answer-owed");
+  const mixed = await run("--score", predictions, "--cause", "answer-owed");
   assert.equal(mixed.status, 1);
   assert.match(mixed.stderr, /--cause restricts the draw: it has no meaning with --score/);
 });
 
-test("the CLI draws only the named classes and says so in its provenance; an unknown name exits 1 with the usage", () => {
+test("the CLI draws only the named classes and says so in its provenance; an unknown name exits 1 with the usage", async () => {
   const store = storeWith("triage-cause-");
-  const script = join(dirname(fileURLToPath(import.meta.url)), "triage-sample.ts");
-  const run = (...commandArguments: string[]) => spawnSync(process.execPath, [script, ...commandArguments], { encoding: "utf8" });
+  const run = (...commandArguments: string[]) => command(...commandArguments);
   const draw = ["--seed", "4074", "--store", store, "--from", "2026-10-07T00:00:00Z", "--to", "2026-10-08T00:00:00Z", "--size", "20", "--cause", "answer-owed", "--cause", "org-health"];
-  const json = run(...draw, "--json");
+  const json = await run(...draw, "--json");
   assert.equal(json.status, 0, json.stderr);
   const sample = JSON.parse(json.stdout);
   assert.equal(sample.rows.length, 20);
   assert.ok(sample.rows.every((row) => ["answer-owed", "org-health"].includes(row.cause)));
-  assert.match(run(...draw).stdout, /manager wakes of cause answer-owed, org-health/);
-  const typo = run("--seed", "4074", "--store", store, "--from", "2026-10-07T00:00:00Z", "--to", "2026-10-08T00:00:00Z", "--cause", "answer-owd");
+  assert.match((await run(...draw)).stdout, /manager wakes of cause answer-owed, org-health/);
+  const typo = await run("--seed", "4074", "--store", store, "--from", "2026-10-07T00:00:00Z", "--to", "2026-10-08T00:00:00Z", "--cause", "answer-owd");
   assert.equal(typo.status, 1);
   assert.match(typo.stderr, /no manager wake in the window has cause answer-owd/);
   assert.match(typo.stderr, /usage: node src\/trace\/triage-sample\.ts --seed/);

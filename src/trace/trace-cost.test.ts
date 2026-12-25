@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { costOf, eventsForRow, PRICES, repriceEvents, subjectOf, subjectsOf, tokensOf, touchesOf, TraceEvent } from "./store.ts";
+import { costOf, eventsForRow, PRICES, repriceEvents, subjectOf, subjectsOf, tokensOf, touchesOf, type TraceEvent } from "./store.ts";
 import { render, waterfallsOf } from "./trace.ts";
 import { testEach } from "../lib/test-each.ts";
 import { ROW_REPO, at, readPm, usage } from "./trace-fixture.ts";

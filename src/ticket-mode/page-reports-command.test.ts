@@ -3,21 +3,19 @@
 /** HEY-22: a run without the board key reads what the pages left open showed through the last update, `atomaut ticket:page-reports`, so A11-217's After-merge check can be verified. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessionsPath } from "./remote-access/browser-sessions.ts";
 import { EMPTY_REPORTS, withReport } from "./page-reports/page-reports.ts";
 import type { PageReport, PageReportsFile } from "./page-reports/page-reports.types.ts";
 import { pageReportsPath } from "./page-reports/page-reports-file.ts";
-import { answerOf, main } from "./page-reports-command.ts";
+import { answerOf, main, runCommand } from "./page-reports-command.ts";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import type { PackageManifest, PageReportsAnswer } from "./page-reports-command.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
-const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
 const T0 = Date.UTC(2026, 9, 27, 0, 11, 20);
 
 const report = (over: Partial<PageReport> = {}): PageReport => ({
@@ -126,18 +124,6 @@ test("HEY-22: an argument other than --json is refused with the usage, exit 2", 
   for (const argv of [["HEY-1"], ["--jsn"], ["--json", "now"]]) assert.deepEqual(main(argv, env, release("v0.324.0")), { code: 2, out: "usage: atomaut ticket:page-reports [--json]", refused: true });
 });
 
-test("HEY-22: a real `atomaut ticket:page-reports`, with the host's file and no key or code in its environment, prints the update and exits 0", () => {
-  const version = `v${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as PackageManifest).version}`;
-  const { env, state } = board(filed(report({ to: version })));
-  const ran = spawnSync(process.execPath, [BIN, "ticket:page-reports"], { encoding: "utf8", env: { ...process.env, ...env } });
-  assert.deepEqual([ran.status, ran.stderr], [0, ""]);
-  assert.match(ran.stdout, new RegExp(String.raw`^Tickets \(connection local\): Updating 2026-10-27T00:11:20Z, Slow 2026-10-27T00:12:21Z, Back 2026-10-27T00:12:40Z, v0\.323\.0 -> ${RegExp.escape(version)}\n$`));
-  assert.equal(listing(state).includes("tickets/board-key"), false);
-  const refused = spawnSync(process.execPath, [BIN, "ticket:page-reports", "--jsn"], { encoding: "utf8", env: { ...process.env, ...env } });
-  assert.deepEqual([refused.status, refused.stdout], [2, ""]);
-  assert.match(refused.stderr, /unknown flag --jsn/);
-});
-
 /** Every file and folder under `directory`, as a path from it. */
 const listing = (directory: string): string[] => readdirSync(directory, { recursive: true, encoding: "utf8" }).toSorted(compareCodeUnits);
 
@@ -145,4 +131,19 @@ const listing = (directory: string): string[] => readdirSync(directory, { recurs
 const snapshot = (directory: string): string[] => listing(directory).flatMap((name) => {
   const stat = statSync(join(directory, name));
   return [stat.isFile() ? `${name} ${stat.mtimeMs} ${readFileSync(join(directory, name), "utf8")}` : name];
+});
+
+
+const PAGE_REPORTS = new URL("./page-reports-command.ts", import.meta.url);
+
+test("HEY-22: a real `atomaut ticket:page-reports`, with the host's file and no key or code in its environment, prints the update and exits 0", async () => {
+  const version = `v${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as PackageManifest).version}`;
+  const { env, state } = board(filed(report({ to: version })));
+  const ran = await inProcess(asProgram(PAGE_REPORTS, [], runCommand), env);
+  assert.deepEqual([ran.status, ran.stderr], [0, ""]);
+  assert.match(ran.stdout, new RegExp(String.raw`^Tickets \(connection local\): Updating 2026-10-27T00:11:20Z, Slow 2026-10-27T00:12:21Z, Back 2026-10-27T00:12:40Z, v0\.323\.0 -> ${RegExp.escape(version)}\n$`));
+  assert.equal(listing(state).includes("tickets/board-key"), false);
+  const refused = await inProcess(asProgram(PAGE_REPORTS, ["--jsn"], runCommand), env);
+  assert.deepEqual([refused.status, refused.stdout], [2, ""]);
+  assert.match(refused.stderr, /unknown flag --jsn/);
 });

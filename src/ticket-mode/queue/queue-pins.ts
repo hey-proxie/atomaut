@@ -3,7 +3,8 @@
 import { find, isLive, LIVE, isWriterLive, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent } from "./run-log.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import type { ToolPin, PluginCopy, RunVersion, Stop, UpdateRequeue } from "./queue-pins.types.ts";
+import type { ToolPin, PluginCopy, HeldRun, RunVersion, Stop, UpdateRequeue } from "./queue-pins.types.ts";
+export type { HeldRun } from "./queue-pins.types.ts";
 
 /**
  * The version folders the queue's runs hold: those of every entry that is live or still has a workspace (a parked run is answered in its old settings), of the live publish run, and of the live
@@ -24,6 +25,17 @@ export function toolRootsInUse(queue: Queue): string[] {
  */
 function doesKeepToolRoot(publish: NonNullable<Queue["publish"]>): boolean {
   return LIVE.has(publish.phase) || publish.workspace !== undefined;
+}
+
+/**
+ * Every run that reads the host file on the version it holds: the live and parked ticket runs ({@link runVersions}), and the publish run and new-ticket runs that hold a folder. PURE.
+ * @param queue the queue whose runs are listed
+ */
+export function heldRuns(queue: Queue): HeldRun[] {
+  const publish = queue.publish !== undefined && doesKeepToolRoot(queue.publish) ? [{ run: `publish ${queue.publish.id}`, ...queue.publish }] : [];
+  const writers = (queue.writers ?? []).filter((run) => isWriterLive(run) || run.workspace !== undefined).map((writer) => ({ run: `new ticket ${writer.id}`, ...writer }));
+  const tickets = runVersions(queue).map((entry) => ({ run: entry.key, ...entry }));
+  return [...tickets, ...publish, ...writers].flatMap(({ run, toolVersion, toolRoot }) => (toolRoot === null || toolRoot === undefined ? [] : [{ run, toolVersion: toolVersion ?? null, toolRoot }]));
 }
 
 /**

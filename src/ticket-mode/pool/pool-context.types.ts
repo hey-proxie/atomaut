@@ -1,3 +1,4 @@
+import type { FleetReads } from "../wait-on/fleet-reads.ts";
 import type { createGate } from "./preflight.ts";
 import type { HookCommand } from "../worker-files/worker-files.ts";
 import type { TicketSettings } from "../settings/settings.ts";
@@ -162,6 +163,8 @@ export type PoolContext = Readonly<{
   repliesRead: Set<string>;
   /** What the board last read of each run's declared wait, by herdr name (A11-245). Kept in memory: a restart reads afresh, and the note's own `woke` says the worker was already told. */
   waitPolls: WaitPolls;
+  /** The fleet reads of every run's declared wait, behind one limit (HEY-401). */
+  fleetReads: FleetReads;
   /** When the pull requests an idle run waits on or opened were last read, by herdr name (A11-358). Kept in memory: a restart reads them at once, and the note's `fed` says what the worker was told. */
   pullReadAt: Map<string, number>;
   /** When the code host was last asked which pull requests name a ticket's key, for a finished run that holds none (HEY-108), by key. Kept in memory: a restart asks at once, and asking again changes nothing already adopted. */

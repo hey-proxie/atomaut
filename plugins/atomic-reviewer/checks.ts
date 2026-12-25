@@ -3,6 +3,7 @@ import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifes
 import { hostRepositories, untrustedHostRepositories } from "./codex-trust.ts";
 import type { UntrustedRepository } from "./codex-trust.types.ts";
 import type { PluginSettings, PluginDeps, PluginCheck } from "../../src/plugins/manifest.types.ts";
+import { namesClaude } from "./engine/engine-choice.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });
@@ -23,7 +24,7 @@ export const codexStatus = (dependencies: Pick<PluginDependencies, "exec">): num
 const entryOf = (root: string): string => `\`[projects."${root}"]\``;
 
 /**
- * The gate's check (its modules must load, or no reviewer starts a run), Codex's checks and Codex's trust of the host file's repositories. They are asked only of an enabled atomic reviewer, since a disabled one needs neither the gate nor Codex.
+ * The gate's check (its modules must load, or no reviewer starts a run), Codex's checks, Codex's trust of the host file's repositories and what is left of its limits. They are asked only of an enabled atomic reviewer, since a disabled one needs neither the gate nor Codex.
  * @param settings the plugin's settings: `fallbackEngine`, when set, asks for its row
  * @param dependencies the reviewer's gate, the process runner and the environment
  */
@@ -31,7 +32,24 @@ export async function atomicChecks(settings: PluginSettings, dependencies: Plugi
   await dependencies.reviewing.loadGate();
   const refusal = dependencies.reviewing.gateRefusal();
   const gate = refusal === null ? ok("reviewer gate", "the gate's modules load") : failed("reviewer gate", refusal, "fix what it names: no reviewer starts while the gate does not load");
-  return [gate, ...codexChecks(dependencies), ...trustChecks(dependencies), ...secondEngineChecks(settings, dependencies)];
+  return [gate, ...codexChecks(dependencies), ...trustChecks(dependencies), await limitsCheck(settings, dependencies), ...secondEngineChecks(settings, dependencies)];
+}
+
+const LIMITS_ROW = "codex limits";
+
+/**
+ * What Codex's session files say of the plan's limits (HEY-397), in the words `check_in` says them. It fails only when a limit is spent or runs out before its reset with no second engine set; with one
+ * set that is a warning, since reviews go on. A reading that is old, missing or unreadable passes with a warning, so it never fails a host that has not reviewed yet.
+ * @param settings the plugin's settings: `fallbackEngine`
+ * @param dependencies the reading of the limits and the environment it is read from
+ */
+export async function limitsCheck(settings: PluginSettings, dependencies: Pick<PluginDependencies, "reviewing" | "env">): Promise<PluginCheck> {
+  const fallback = namesClaude(settings.fallbackEngine);
+  const { line, state } = await dependencies.reviewing.codex.said(dependencies.env, { fallback });
+  if (state === "read") return ok(LIMITS_ROW, line);
+  if (state === "unknown") return { ...ok(LIMITS_ROW, line), warning: true, fix: "nothing to do: the next Codex session writes a new reading" };
+  if (fallback) return { ...ok(LIMITS_ROW, line), warning: true, fix: "nothing to do: reviews run on Claude Code until the reset" };
+  return failed(LIMITS_ROW, line, "set tickets.providers.reviewer.fallbackEngine to \"claude\", or wait for the reset");
 }
 
 const SECOND_ENGINE_ROW = "second review engine";
@@ -39,14 +57,14 @@ const SECOND_ENGINE_ROW = "second review engine";
 /**
  * The row of the second engine, asked only when `fallbackEngine` is set: `claude` is on the path and `bwrap` can make its sandbox.
  * @param settings the plugin's settings
- * @param deps the process runner, as `exec`
+ * @param dependencies the process runner, as `exec`
  */
-export function secondEngineChecks(settings: PluginSettings, deps: Pick<PluginDeps, "exec">): PluginCheck[] {
-  const { fallbackEngine } = settings;
+export function secondEngineChecks(settings: PluginSettings, dependencies: Pick<PluginDependencies, "exec">): PluginCheck[] {
+  const fallbackEngine = typeof settings.fallbackEngine === "string" ? settings.fallbackEngine.trim() : settings.fallbackEngine;
   if (fallbackEngine === undefined || fallbackEngine === "") return [];
   if (fallbackEngine !== "claude") return [failed(SECOND_ENGINE_ROW, `tickets.providers.reviewer.fallbackEngine is ${JSON.stringify(fallbackEngine)}, which names no engine`, "set it to \"claude\", or unset it")];
-  if (deps.exec("which", ["claude"]).status !== 0) return [failed(SECOND_ENGINE_ROW, "`claude` is not on PATH, so no review can run on Claude Code", "install Claude Code, then run `atomaut doctor` again")];
-  const sandbox = deps.exec("bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-pid", "true"]);
+  if (dependencies.exec("which", ["claude"]).status !== 0) return [failed(SECOND_ENGINE_ROW, "`claude` is not on PATH, so no review can run on Claude Code", "install Claude Code, then run `atomaut doctor` again")];
+  const sandbox = dependencies.exec("bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-pid", "true"]);
   if (sandbox.status !== 0) return [failed(SECOND_ENGINE_ROW, `\`bwrap\` cannot make a sandbox here (${sandbox.stderr.trim().split("\n")[0] || "it did not run"}), so no Claude reviewer starts`, "install bubblewrap and let it make user namespaces, then run `atomaut doctor` again")];
   return [ok(SECOND_ENGINE_ROW, "Claude Code reviews while Codex's limit is spent: `claude` is on PATH and `bwrap` works")];
 }

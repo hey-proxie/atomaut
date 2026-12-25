@@ -7,7 +7,6 @@ import { BACKGROUND_GONE, BACKGROUND_GONE_MS } from "../queue/queue-entries-and-
 import type { Entry, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { deadlineOf } from "../wait-on/wait-note.ts";
 import { sessionResultsFrom } from "../session-asks/session-answers.ts";
-import { fleetJobStatusVia, fleetLeasesVia } from "../wait-on/wait-read.ts";
 import { judgedWait, pollWhenDue } from "../wait-on/wait-watch.ts";
 import { FLEET_COMMAND_HINT, isSpawnFailure } from "../wait-on/wait-text.ts";
 import { subjectOf, isReadingFleetClient } from "../wait-on/wait-types.ts";
@@ -104,11 +103,11 @@ function stallLine(who: string, note: WorkingNote, stallMinutes: number): string
  * @param note the run's working note
  */
 function waitSeamsOf(context: PoolContext, entry: Entry, note: WorkingNote): WaitSeams {
-  const { codeHost, source, deps, settings } = context;
+  const { codeHost, source, deps, settings, fleetReads } = context;
   const keys = runMembers(context, entry).map((member) => member.ticket.key);
   return {
-    codeHost, source, now: context.now, stuckTold: (key) => note.stuckTold?.includes(key) === true, fleetJobStatus: deps.waitSeams?.fleetJobStatus ?? fleetJobStatusVia({ command: settings.fleetCommand }),
-    fleetLeases: deps.waitSeams?.fleetLeases ?? fleetLeasesVia({ command: settings.fleetCommand }), sessionResult: sessionResultsFrom(settings.stateDir, keys, note.at),
+    codeHost, source, now: context.now, stuckTold: (key) => note.stuckTold?.includes(key) === true, ...fleetReads,
+    sessionResult: sessionResultsFrom(settings.stateDir, keys, note.at),
     ...(deps.waitSeams?.readTimeoutMs === undefined ? {} : { readTimeoutMs: deps.waitSeams.readTimeoutMs }),
   };
 }

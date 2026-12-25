@@ -25,7 +25,7 @@ const wakeWith = ({ row, outcome, reason, rest = {} }: WakeWithInput): Reading =
  */
 export const thresholdFor = (flag: number | null, host: JevHostTriage): number => flag ?? host.minConfidence;
 
-async function main() {
+export async function main() {
   try {
     await scoreAndWrite(parseArguments(process.argv.slice(2)));
   } catch (error) {

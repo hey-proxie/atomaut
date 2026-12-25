@@ -24,18 +24,18 @@ import { defaultCatalog } from "../../plugins/registry.ts";
 import { hostFactsOf, pluginName } from "./plugin-contract.ts";
 import { sayRowChanges } from "./plugin-row-changes.ts";
 import { pluginProblems } from "./plugins.ts";
-import { PROVIDER_BLOCKS, providersOfText, resolveProviders } from "../providers/providers.ts";
+import { PROVIDER_BLOCKS, providersOfText, resolveKnownProviders } from "../providers/providers.ts";
 import { baseOf } from "../settings-view/settings-edit.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { ticketFolder } from "../ticket-source/ticket-paths.ts";
 import { SecretRefusal, secretRequestOf, storeSecret, withoutValue } from "../settings-view/secrets.ts";
-import type { SecretDependencies } from "../settings-view/secrets.types.ts";
+import type { SecretDependencies, SecretRequest, Stored } from "../settings-view/secrets.types.ts";
 import type { PluginProblems } from "./plugins.types.ts";
 import type { BaseOptions, Held, PluginsAnswer, PluginsOptions, PluginsSeam, ReachOptions, ReadOptions, ScrubText, SecretDone } from "./plugins-api.types.ts";
 import type { EditFile } from "../settings-view/settings-edit.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import type { SecretRequest, Stored } from "../settings-view/secrets.types.ts";
+import { knownHostFile } from "../settings/unknown-settings.ts";
 export type { PluginsAnswer } from "./plugins-api.types.ts";
 
 
@@ -276,7 +276,7 @@ export function claudePluginsOf({ states, contracts, rows }: PluginProblems): Cl
  */
 function settingsOfText(text: string | null, started: TicketSettings, catalog: Catalog): TicketSettings {
   try {
-    return text === null ? started : parseTicketSettings(JSON.parse(text), { home: undefined, machine: undefined, catalog });
+    return text === null ? started : parseTicketSettings(knownHostFile(JSON.parse(text), catalog).host, { home: undefined, machine: undefined, catalog });
   } catch {
     return started;
   }
@@ -312,7 +312,7 @@ function hostNote(text: string | null, catalog: Catalog): string | null {
 
 function refusalOf(text: string, catalog: Catalog): string | null {
   try {
-    resolveProviders(JSON.parse(text), catalog);
+    resolveKnownProviders(JSON.parse(text), catalog);
     return null;
   } catch (error) {
     return `the host file is refused, so the plugins are shown as their defaults: ${messageOf(error)}`;

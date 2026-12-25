@@ -33,6 +33,8 @@ import type { RunVersion, PluginCopy } from "../../ticket-mode/queue/queue-pins.
 import type { FlakesView } from "../../ticket-mode/pull-reading/flakes.types.ts";
 import type { Providers } from "../../ticket-mode/providers/providers.types.ts";
 import type { Watch } from "../../ticket-mode/reliability/watch.types.ts";
+import type { CurrentName } from "../../plugins/contracts/code-host.types.ts";
+import type { InstalledSettings } from "../tool-copy/version-settings.ts";
 
 /** The board UI's build as this machine has it (A11-191): the folder `/` is served from, or null; whether the running version's release ships one; and where it is looked for. */
 export type UiBuildReading = Readonly<{ found: string | null; declared: boolean; looked: string; version: string | null }>;
@@ -105,6 +107,8 @@ export type DoctorDeps = Readonly<{
   drain: () => Drain;
   /** Each live or parked run with the version of atomaut it started on, or null when the queue cannot be read (A11-169). */
   runs: () => readonly RunVersion[] | null;
+  /** The installed versions newer than this one and what each knows of the host file (HEY-399). Absent, none is read. */
+  newerVersions?: () => Promise<readonly InstalledSettings[]>;
   /** The queued runs that have waited more than two hours on the same ticket, read from the queue now, or null when the queue cannot be read (A11-298). */
   longWaits: () => readonly LongWait[] | null;
   /** The board's day record of queued waits (HEY-33), read from the state folder now. Absent: doctor says nothing of it. A test injects one, so no file is read. */
@@ -172,9 +176,9 @@ export type DoctorDeps = Readonly<{
   repairs?: RepairSeams;
   /**
    * The name (`owner/name`) the code host now knows a declared repository by (HEY-247): asked only for a declared repository that has no clone, so that a repository that has moved is not cloned again from its old name. `null`: the host
-   * did not answer. `undefined`: the code host has no such operation (contract 4.9 or older). Absent, no one is asked and a missing clone is cloned as ever (a test).
+   * did not answer, or a rate limit refused and it says until when. `undefined`: the code host has no such operation (contract 4.9 or older). Absent, no one is asked and a missing clone is cloned as ever (a test).
    */
-  currentRepositoryName?: (repository: string) => Promise<string | null | undefined>;
+  currentRepositoryName?: (repository: string) => Promise<CurrentName | undefined>;
 }>;
 
 /** A pull request's reviewer that herdr refused to start for `count` starts in a row, with herdr's reason for the last (A11-241). */

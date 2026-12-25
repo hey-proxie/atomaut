@@ -4,7 +4,7 @@ import type { Gh } from "../index.types.ts";
 import type { GhAnswer } from "../conformance.types.ts";
 
 /** What `armMerge` may settle with: the arm's seams, and the spawn that starts a listener's `gh`, when a test gives one. */
-export type CodeHostSettle = ArmMergeSeams & Readonly<{ listenSpawn?: ListenSpawn }>;
+export type CodeHostSettle = ArmMergeSeams & Readonly<{ listenSpawn?: ListenSpawn; listingDir?: string | undefined }>;
 
 /** The address of a change and the `gh` that arms it. */
 export type ArmTarget = { repo: string; number: string; run: Gh };

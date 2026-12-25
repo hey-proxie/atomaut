@@ -30,6 +30,9 @@ import { updateLagCheck, drainChecks, runVersionChecks } from "./rows/installed-
 import { longWaitChecks, waitDayRowsOf, spanRowsOf } from "./rows/queue-wait-rows.ts";
 import { testProgramChecks } from "./doctor-test-programs.ts";
 import { eventTunnelRows } from "./doctor-event-tunnel.ts";
+import { hostFormatChecks } from "./rows/host-format-rows.ts";
+import { unknownSettingChecks } from "./rows/unknown-setting-rows.ts";
+import { hostToolChecks } from "./rows/host-tool-row.ts";
 
 /**
  * Every check, in the order a person fixes them.
@@ -77,8 +80,7 @@ async function hostRows({ host, settings, launcher }: Services, dependencies: Do
     pnpmCheck(dependencies),
     launcherCheck(launcher),
     shellRow(dependencies),
-    host,
-    ...(await uncommittedSettingsChecks(hostText(dependencies), dependencies.git ?? realGit)),
+    ...(await hostFileRows(host, dependencies)),
     ...aliasChecks(settings, dependencies),
     ...standingFolderChecks(dependencies),
   ];
@@ -87,6 +89,10 @@ async function hostRows({ host, settings, launcher }: Services, dependencies: Do
 function shellRow(dependencies: DoctorDeps): Check {
   const readings = shellContext(dependencies.env, dependencies.home, hostText(dependencies));
   return withRepair(judgeShellCommand(dependencies.shellCommand(), readings), toolRepair(dependencies, ["command:check", "--fix"]));
+}
+
+async function hostFileRows(host: Check, dependencies: DoctorDeps): Promise<Check[]> {
+  return [host, ...hostToolChecks(dependencies), ...(await unknownSettingChecks(dependencies)), ...(await uncommittedSettingsChecks(hostText(dependencies), dependencies.git ?? realGit)), ...hostFormatChecks(dependencies)];
 }
 
 async function cloneRows({ settings, noProject }: Services, dependencies: DoctorDeps): Promise<Check[]> {

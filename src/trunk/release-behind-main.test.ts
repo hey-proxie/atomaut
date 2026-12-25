@@ -343,6 +343,6 @@ test("the gate's own path carries it: orgHealthNow with the fact orders it, and 
 test("the gate's call site passes the real, cached reader through the identity the tick reads as (#2980's lesson)", () => {
   const gate = workGateSource();
   assert.match(gate, /readReleaseBehind: releaseBehindNow/);
-  assert.match(gate, /cachedReleaseBehind\(\{ stateDir, now: Date\.now\(\), read: \(\) => readReleaseBehind\(\{ gh: defaultRun, registry: npmRegistryRead, repositories \}\) \}\)/);
+  assert.match(gate, /cachedReleaseBehind\(\{ stateDir: stateDirectory, now: Date\.now\(\), read: \(\) => readReleaseBehind\(\{ gh: defaultRun, registry: npmRegistryRead, repositories \}\) \}\)/);
   assert.ok(!/releaseBehind[^\n]*GH_CONFIG_DIR/.test(gate), "it never picks another account's config (.claude/rules/gh-api-budget.md)");
 });
