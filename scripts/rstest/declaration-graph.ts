@@ -12,8 +12,9 @@
  * @module
  */
 import { dirname, join } from "node:path";
-import type { Builder } from "./built-paths.ts";
-import { type ChangedDeclarations, changedDeclarations } from "./changed-declarations.ts";
+import type { Builder } from "./built-paths.types.ts";
+import { changedDeclarations } from "./changed-declarations.ts";
+import type { ChangedDeclarations } from "./changed-declarations.types.ts";
 import { type Binding, type FileUnits, MAIN_GUARD, readUnits, type Reexport, type Unit } from "./declaration-units.ts";
 import { type ImporterMap, resolveSpecifier, type SourceText, sourcesNaming } from "./import-graph.ts";
 

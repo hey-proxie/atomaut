@@ -8,8 +8,9 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
-import { sandboxGitEnv } from "../src/lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../src/lib/git-env.ts";
 import { lintCacheFile, lintCacheKey } from "./lint-cache.ts";
+import type { Say, Passed, CommonDirectoryOf, CacheAct, WarmCacheSeams } from "./warm-caches.types.ts";
 
 /** Where `npm run typecheck` keeps its build info, from a checkout's root. */
 export const TSC_CACHE = join("node_modules", ".cache", "tsc", "typecheck.tsbuildinfo");
@@ -20,11 +21,6 @@ const LINT_SEED_PREFIX = "eslint-";
 const LINT_SEED = /^eslint-[0-9a-f]+$/;
 /** How many lint seeds are kept: a branch that changes a lint input publishes under a key of its own, and must not take the seed of the others with it. */
 export const KEPT_LINT_SEEDS = 5;
-
-type Say = (line: string) => void;
-
-/** What a run proved, which decides what it may publish. */
-export interface Passed { typecheck: boolean; wholeTreeLint: boolean }
 
 /**
  * Copy into the checkout at `root` each cache it lacks. A cache that is there is never replaced.
@@ -39,14 +35,16 @@ export function seedCaches(root: string, say: Say = console.log): void {
 /** Copy the clone's build info into the checkout at `root` when it has none. */
 function seedTypecheck(root: string): void {
   const target = join(root, TSC_CACHE);
-  if (!existsSync(target)) writeWhole(target, readFileSync(join(seedDirectory(root), TSC_SEED), "utf8"));
+  const seedFile = join(seedDirectory(root), TSC_SEED);
+  if (!existsSync(target)) writeWhole(target, readFileSync(seedFile, "utf8"));
 }
 
 /** Copy the clone's ESLint cache of this checkout's key into the checkout at `root` when it has none, with its paths moved here. */
 function seedLint(root: string): void {
   const key = lintCacheKey(root);
   const target = lintCacheFile(root, key);
-  if (!existsSync(target)) writeWhole(target, movedTo(realpathSync(root), readFileSync(join(seedDirectory(root), `${LINT_SEED_PREFIX}${key}`), "utf8")));
+  const seedFile = join(seedDirectory(root), `${LINT_SEED_PREFIX}${key}`);
+  if (!existsSync(target)) writeWhole(target, movedTo(realpathSync(root), readFileSync(seedFile, "utf8")));
 }
 
 /**
@@ -73,36 +71,42 @@ function publishLint(root: string): void {
 /** Remove every lint seed in `directory` but the {@link KEPT_LINT_SEEDS} published last. */
 function removeOldLintSeeds(directory: string): void {
   const writtenAt = (name: string): number => statSync(join(directory, name), { throwIfNoEntry: false })?.mtimeMs ?? 0;
-  const seeds = readdirSync(directory).filter((name) => LINT_SEED.test(name)).sort((a, b) => writtenAt(b) - writtenAt(a));
+  const seeds = readdirSync(directory).filter((name) => LINT_SEED.test(name)).toSorted((a, b) => writtenAt(b) - writtenAt(a));
   for (const old of seeds.slice(KEPT_LINT_SEEDS)) rmSync(join(directory, old), { force: true });
 }
 
 /** The cache in the lint `seed` with the publisher's root rewritten to `root` in every path it holds as a whole string. PURE. */
 function movedTo(root: string, seed: string): string {
   const end = seed.indexOf("\n");
-  const quotedStart = (folder: string): string => JSON.stringify(`${folder}${sep}`).slice(0, -1);
   return seed.slice(end + 1).replaceAll(quotedStart(seed.slice(0, end)), () => quotedStart(root));
 }
 
+/**
+ * The folder as it is quoted at the start of a path in a cache: JSON of the folder and its separator, without the closing quote.
+ * @param folder the folder, as a path
+ */
+const quotedStart = (folder: string): string => JSON.stringify(`${folder}${sep}`).slice(0, -1);
+
 /** The git directory every checkout of `root`'s repository shares, or null when git cannot name it. */
 export function gitCommonDirectory(root: string): string | null {
-  const result = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, env: sandboxGitEnv(), encoding: "utf8" });
+  const result = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, env: sandboxGitEnvironment(), encoding: "utf8" });
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
-let commonDirectoryOf = gitCommonDirectory;
+/** The answers this module asks for: a test swaps `commonDirectoryOf` for a stand-in. */
+const seams: WarmCacheSeams = { commonDirectoryOf: gitCommonDirectory };
 
 /**
  * A test's stand-in for {@link gitCommonDirectory}, so a unit test starts no program.
  * @param ask what git would answer for a checkout
  */
-export function standInGitCommonDirectory(ask: (root: string) => string | null): void {
-  commonDirectoryOf = ask;
+export function standInGitCommonDirectory(ask: CommonDirectoryOf): void {
+  seams.commonDirectoryOf = ask;
 }
 
 /** The seed folder of the main clone that `root` is a checkout of. */
 function seedDirectory(root: string): string {
-  const common = commonDirectoryOf(root) ?? "";
+  const common = seams.commonDirectoryOf(root) ?? "";
   if (basename(common) !== ".git") throw new Error("this checkout has no main clone");
   return join(dirname(common), SEED_DIRECTORY);
 }
@@ -116,10 +120,10 @@ function writeWhole(file: string, text: string): void {
 }
 
 /** Run `act` for the `name` cache, and `say` in one line why it could not be done. */
-function attempt(name: string, say: Say, act: () => void): void {
+function attempt(name: string, say: Say, act: CacheAct): void {
   try {
     act();
-  } catch (cause) {
-    say(`check:changed: no ${name} cache seed: ${(cause as Error).message.split("\n")[0]}`);
+  } catch (error) {
+    say(`check:changed: no ${name} cache seed: ${(error as Error).message.split("\n", 1)[0]}`);
   }
 }

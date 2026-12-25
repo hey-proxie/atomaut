@@ -3,7 +3,7 @@
  */
 import { builtUsers, withBuiltImporters } from "./built-paths.ts";
 import { type Declarations, filesReachingDeclarations, type Origin, seedsOf, unitsOfSource } from "./declaration-graph.ts";
-import type { ChangedDeclarations } from "./changed-declarations.ts";
+import type { ChangedDeclarations } from "./changed-declarations.types.ts";
 import { filesReaching, type ImporterMap, type Reach, type SourceText } from "./import-graph.ts";
 import type { Place } from "./path-places.ts";
 import { listedPlaces, type SourceAt } from "./repository-listings.ts";

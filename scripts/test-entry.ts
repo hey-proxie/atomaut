@@ -10,9 +10,9 @@ const TOOL_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /**
  * The runner lays the fixture project itself whatever `ATOMAUT_HOST` holds, yet this entry still refuses a bare checkout: relaxing that is a separate change.
  */
-const laid = Boolean(process.env.ATOMAUT_HOST) || Boolean(process.env.ATOMAUT_TOOL_REPO) || (basename(TOOL_ROOT) === "agent-org" && basename(dirname(TOOL_ROOT)) === "packages");
+const isLaid = Boolean(process.env.ATOMAUT_HOST) || Boolean(process.env.ATOMAUT_TOOL_REPO) || (basename(TOOL_ROOT) === "agent-org" && basename(dirname(TOOL_ROOT)) === "packages");
 
-if (!laid) {
+if (!isLaid) {
   console.error([
     "pnpm test: this checkout is not a laid project, and the suite cannot run from here (its files need the project around them).",
     "CI runs it from this checkout's root against a copy of the fixture project: node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts",

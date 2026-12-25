@@ -10,15 +10,7 @@ import { roundsOf } from "../src/ticket-mode/page-reads/page-reads.ts";
 import { PAGE_NAMES } from "../src/ticket-mode/page-reports/page-reports.ts";
 import { proxy } from "../src/ticket-mode/remote-access/remote-proxy.ts";
 import { readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
-
-/** A page's rounds of reads before its first draw, as `page-reads.ts` holds them. */
-type Rounds = ReturnType<typeof roundsOf>;
-
-/** Reads one path of the instance: its status and its answer. */
-type ReadOf = (path: string) => Promise<readonly [number, unknown]>;
-
-type PageTimes = Readonly<{ times: readonly number[]; failed: ReadonlySet<string> }>;
-type Timing = Readonly<{ runs: number; pages: Readonly<Record<string, PageTimes>>; sizes: ReadonlyMap<string, number> }>;
+import type { Connection, MutablePageTimes, PageTimes, QueueAnswer, ReadOf, Rounds, SizedRead, Timing } from "./page-timing.types.ts";
 
 /**
  * The nearest-rank percentile of `sorted`.
@@ -45,11 +37,9 @@ async function main(): Promise<void> {
 
 function wholeRuns(text: string): number {
   const runs = Number(text);
-  if (!Number.isInteger(runs) || runs < 1) throw new Error(`--runs must be a whole number of 1 or more, not ${text}`);
+  if (!Number.isSafeInteger(runs) || runs < 1) throw new Error(`--runs must be a whole number of 1 or more, not ${text}`);
   return runs;
 }
-
-type Connection = ReturnType<typeof readConnections>["connections"][number];
 
 /** The connection `wanted` names, or the first one, and all of them. */
 function chosenConnection(wanted: string | undefined) {
@@ -78,7 +68,7 @@ async function timeThenClose(connections: ReturnType<typeof createConnections>, 
 
 async function printTiming(readOf: ReadOf, connection: Connection, runs: number): Promise<void> {
   const [, queue] = await readOf("/api/queue");
-  const key = (queue as { entries?: readonly { ticket: { key: string } }[] })?.entries?.at(-1)?.ticket.key;
+  const key = (queue as QueueAnswer)?.entries?.at(-1)?.ticket.key;
   const timing = await timePages(readOf, runs, pagesOf(key));
   console.log(reportOf(timing, `connection ${connection.name} (${connection.kind})`));
 }
@@ -106,7 +96,7 @@ function reportOf(timing: Timing, heading: string): string {
 }
 
 function pageLine(page: string, { times, failed }: PageTimes): string {
-  const sorted = [...times].sort((a, b) => a - b);
+  const sorted = times.toSorted((a, b) => a - b);
   const failures = failed.size === 0 ? "" : `  not 200: ${[...failed].join(", ")}`;
   return `${page.padEnd(PAGE_COLUMN)}${ms(times[0])}${ms(percentile(sorted, 50))}${ms(percentile(sorted, 95))}${failures}`;
 }
@@ -127,11 +117,11 @@ async function timePages(readOf: ReadOf, runs: number, pages: Readonly<Record<st
   return { runs, pages: timed, sizes };
 }
 
-function recordPage(page: { times: number[]; failed: Set<string> }, sizes: Map<string, number>, { ms, reads }: Awaited<ReturnType<typeof timePage>>): void {
+function recordPage(page: MutablePageTimes, sizes: Map<string, number>, { ms, reads }: Awaited<ReturnType<typeof timePage>>): void {
   page.times.push(ms);
   for (const { path, status, bytes } of reads) {
-    if (status !== 200) page.failed.add(`${path} ${status}`);
-    else sizes.set(path, bytes);
+    if (status === 200) {sizes.set(path, bytes);}
+    else {page.failed.add(`${path} ${status}`);}
   }
 }
 
@@ -143,7 +133,7 @@ function recordPage(page: { times: number[]; failed: Set<string> }, sizes: Map<s
  */
 async function timePage(readOf: ReadOf, rounds: Rounds) {
   const started = performance.now();
-  const reads: Readonly<{ path: string; status: number; bytes: number }>[] = [];
+  const reads: SizedRead[] = [];
   for (const round of rounds) reads.push(...(await Promise.all(round.map((path) => sizedRead(readOf, path)))));
   return { ms: performance.now() - started, reads };
 }
@@ -154,8 +144,11 @@ async function sizedRead(readOf: ReadOf, path: string) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  main().then(() => process.exit(0), (error: unknown) => {
-    console.error(error instanceof Error ? error.message : String(error));
+  try {
+    await main();
+    process.exit(0);
+  } catch (error: unknown) {
+    console.error(Error.isError(error) ? error.message : String(error));
     process.exit(1);
-  });
+  }
 }

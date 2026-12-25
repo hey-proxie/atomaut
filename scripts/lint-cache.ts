@@ -4,6 +4,8 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { startedAs } from "../src/suite-slots/suite-slots.ts";
+import { byCodeUnit } from "./code-unit-order.ts";
+import type { DeclaredManifest, InstalledManifest, LintResult, LintRun } from "./lint-cache.types.ts";
 
 /** Whether the module at `metaUrl` is the script node was started on. */
 export const isEntryScript = startedAs;
@@ -27,7 +29,10 @@ const CONFIG_INPUTS = ["eslint.config.ts", "pnpm-lock.yaml", "blocking-calls.bas
 const readTextOrMissing = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "<missing>");
 
 /** The ESLint entry script installed for `root`, which `node` runs. */
-export const eslintEntryOf = (root: string): string => join(dirname(createRequire(join(root, "package.json")).resolve("eslint/package.json")), "bin", "eslint.js");
+export const eslintEntryOf = (root: string): string => {
+  const requireFrom = createRequire(join(root, "package.json"));
+  return join(dirname(requireFrom.resolve("eslint/package.json")), "bin", "eslint.js");
+};
 
 /** The directory, under the checkout at `root`, of the cache of `key`. */
 export const lintCacheDirectory = (root: string, key: string): string => join(root, CACHE_ROOT, key);
@@ -37,12 +42,6 @@ export const lintCacheDirectory = (root: string, key: string): string => join(ro
  */
 export const lintCacheFile = (root: string, key: string): string => join(lintCacheDirectory(root, key), "results");
 
-/** What a lint run needs: the repository, the ESLint to run, what to lint, and anything else to pass ESLint. */
-export interface LintRun { root: string; eslintEntry: string; targets: readonly string[]; extraArgs?: readonly string[]; output?: "terminal" | "captured"; env?: NodeJS.ProcessEnv }
-
-/** How a lint run ended: ESLint's exit status, and what it printed when the run asked for it to be captured instead of shown. */
-export interface LintResult { status: number; output: string }
-
 /**
  * Run ESLint over `targets` with the cache keyed by the current inputs. Its output goes to the caller's terminal unless the run asks for it captured.
  * @param run what to lint and how: the checkout, the ESLint to run, its targets and any extra arguments
@@ -50,9 +49,9 @@ export interface LintResult { status: number; output: string }
 export function runKeyedEslint(run: LintRun): LintResult {
   const key = lintCacheKey(run.root);
   removeStaleLintCaches(run.root, key);
-  const captured = run.output === "captured";
-  const result = spawnSync(process.execPath, eslintArguments(run, key), { cwd: run.root, env: run.env ?? process.env, stdio: captured ? "pipe" : "inherit", encoding: "utf8" });
-  return { status: result.status ?? 1, output: captured ? `${result.stdout}${result.stderr}` : "" };
+  const isCaptured = run.output === "captured";
+  const result = spawnSync(process.execPath, eslintArguments(run, key), { cwd: run.root, env: run.env ?? process.env, stdio: isCaptured ? "pipe" : "inherit", encoding: "utf8" });
+  return { status: result.status ?? 1, output: isCaptured ? `${result.stdout}${result.stderr}` : "" };
 }
 
 /**
@@ -94,7 +93,7 @@ export function lintCacheKey(root: string): string {
  * @param root the checkout whose inputs are read
  */
 export function lintCacheInputs(root: string): string[] {
-  const versions = declaredPackages(root).filter((name) => KEYED_PACKAGE.test(name)).sort().map((name) => `${name}@${installedVersion(root, name)}`);
+  const versions = declaredPackages(root).filter((name) => KEYED_PACKAGE.test(name)).toSorted(byCodeUnit).map((name) => `${name}@${installedVersion(root, name)}`);
   const files = CONFIG_INPUTS.map((path) => `${path}\n${readTextOrMissing(join(root, path))}`);
   return [...files, ...versions];
 }
@@ -102,7 +101,7 @@ export function lintCacheInputs(root: string): string[] {
 /** The installed version of `name` under `root`'s `node_modules`, or `<missing>`. */
 function installedVersion(root: string, name: string): string {
   try {
-    return (JSON.parse(readTextOrMissing(join(root, "node_modules", name, "package.json"))) as { version?: string }).version ?? "<no version>";
+    return (JSON.parse(readTextOrMissing(join(root, "node_modules", name, "package.json"))) as InstalledManifest).version ?? "<no version>";
   } catch {
     return "<unreadable>";
   }
@@ -115,6 +114,6 @@ function installedVersion(root: string, name: string): string {
 function declaredPackages(root: string): string[] {
   const manifestPath = join(root, "package.json");
   if (!existsSync(manifestPath)) return [];
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { dependencies?: object; devDependencies?: object };
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as DeclaredManifest;
   return [...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.devDependencies ?? {})];
 }

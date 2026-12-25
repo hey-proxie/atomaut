@@ -22,20 +22,21 @@ const option = (name: string, fallback: string): string => {
 };
 
 
-let spentTokens = 0;
+const spent = { tokens: 0 };
 
 /**
- * Ask `model` through `claude -p`, as `askClaude` does, and add the tokens it reports to {@link spentTokens}.
+ * Ask `model` through `claude -p`, as `askClaude` does, and add the tokens it reports to `spent.tokens`.
  * It runs with no tools and no MCP server, in an empty folder of its own: the set holds the sources as they stood before the person answered, so nothing may read the tracker, the code host or a run.
  * @param prompt the text sent on stdin
  * @param model the model to ask
  */
 const claude = (prompt: string, model: string): Promise<string> => new Promise((resolve, reject) => {
+  const cwd = mkdtempSync(join(tmpdir(), "auto-answer-replay-"));
   const child = execFile("claude", ["-p", "--model", model, "--output-format", "json", "--strict-mcp-config", "--no-session-persistence", "--tools", ""],
-    { cwd: mkdtempSync(join(tmpdir(), "auto-answer-replay-")), timeout: ANSWER_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
-    (err, stdout) => {
-      spentTokens += tokensOfResult(stdout) ?? 0;
-      return err === null ? resolve(resultOf(stdout)) : reject(err);
+    { cwd, timeout: ANSWER_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
+    (error, stdout) => {
+      spent.tokens += tokensOfResult(stdout) ?? 0;
+      return error === null ? resolve(resultOf(stdout)) : reject(error);
     });
   child.stdin?.end(prompt);
 });
@@ -62,13 +63,13 @@ const judge = async (question: string, personAnswer: string, autoAnswer: string)
   return read;
 };
 
-const results = await replay(cases, { ask: claude, model, judge, threshold }, () => spentTokens >= cap);
+const results = await replay(cases, { ask: claude, model, judge, threshold }, () => spent.tokens >= cap);
 const score = scoreOf(results);
-const capped = results.length < cases.length;
-const verdict = `${verdictOf(score)}${capped ? ` Capped at ${cap} tokens after ${results.length} of ${cases.length} questions.` : ""}`;
+const isCapped = results.length < cases.length;
+const verdict = `${verdictOf(score)}${isCapped ? ` Capped at ${cap} tokens after ${results.length} of ${cases.length} questions.` : ""}`;
 const sha = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
-const stored: ReplayResult = { ranAt: new Date().toISOString(), sha, model, judgeModel, threshold, capped, score, verdict, results };
+const stored: ReplayResult = { ranAt: new Date().toISOString(), sha, model, judgeModel, threshold, capped: isCapped, score, verdict, results };
 mkdirSync(dirname(setFile), { recursive: true });
 writeFileSync(join(dirname(setFile), "result.json"), `${JSON.stringify(stored, null, 2)}\n`);
 writeFileSync(join(root, "evals", "auto-answer", "result.json"), `${JSON.stringify(publicResultOf(stored), null, 2)}\n`);
-process.stdout.write(`${verdict}\nTokens spent: ${spentTokens}.\n`);
+process.stdout.write(`${verdict}\nTokens spent: ${spent.tokens}.\n`);
