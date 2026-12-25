@@ -1,0 +1,96 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- files in a home of the test's own; no program, service manager or network
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createWrapper } from "../../plugins/github/wrapper.ts";
+import { type ToolCheckIo, toolCheck } from "./host-tool-cli.ts";
+import { installedHome } from "./tool-copy/host-tool.test.support.ts";
+
+const wrapper = createWrapper({ exec: () => ({ status: null, stdout: "", stderr: "no program" }), readFile: (path) => readFileSync(path, "utf8"), env: {} });
+
+/** A host with a wrapper rendered for the old checkout, beside a launcher, a unit, a timer and an account file. */
+function oldHost({ appId = "1" }: { appId?: string } = {}) {
+  const installed = installedHome();
+  const { home, checkout, link } = installed;
+  const binDir = join(home, "bin");
+  const hostPath = join(home, "host.json");
+  const hostText = `${JSON.stringify({
+    schema: 1, home, binDir, primary: "app", projects: [{ id: "app", checkout: join(home, "app") }],
+    gh: { workers: join(home, "workers"), leads: join(home, "leads"), leadsHeader: [], leadsWorkspaces: [] },
+    github: { identity: { workers: { mode: "github-apps", appId, keyPath: join(home, "key.pem") } } }, tool: checkout,
+  }, null, 2)}\n`;
+  writeFileSync(hostPath, hostText);
+  const gh = join(binDir, "gh");
+  for (const [path, text] of [[gh, `#!/bin/sh\n# minted by ${checkout}\n`], [join(binDir, "atomaut"), "launcher"], [join(home, ".config/systemd/user/a.service"), "unit"], [join(home, ".config/systemd/user/a.timer"), "timer"], [join(home, "workers/README.md"), "account"]]) {
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, text);
+  }
+  const io: ToolCheckIo = { hostPath, link, wrapper: async () => wrapper, now: new Date("2026-12-25T00:00:00Z") };
+  return { ...installed, io, hostPath, hostText, gh };
+}
+
+/** Every file under `folder` with its text, and every link with where it points. */
+function snapshot(folder: string, into: Record<string, string> = {}): Record<string, string> {
+  for (const name of readdirSync(folder)) {
+    const path = join(folder, name);
+    const stat = lstatSync(path);
+    if (stat.isDirectory()) snapshot(path, into);
+    else into[path] = stat.isSymbolicLink() ? readlinkSync(path) : readFileSync(path, "utf8");
+  }
+  return into;
+}
+
+const changed = (before: Record<string, string>, after: Record<string, string>) => [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((path) => before[path] !== after[path]).sort();
+
+test("`--fix` sets `tool` to the link and rewrites the gh wrapper, and nothing else (HEY-400)", async () => {
+  const { home, io, hostPath, hostText, gh, checkout, link } = oldHost();
+  const before = snapshot(home);
+  const outcome = await toolCheck(true, io);
+  assert.equal(outcome.code, 0, outcome.lines.join("\n"));
+  const backup = `${hostPath}.before-repair-2026-12-25T00-00-00-000Z`;
+  assert.deepEqual(changed(before, snapshot(home)), [gh, hostPath, backup].sort());
+  assert.equal(readFileSync(hostPath, "utf8"), hostText.replace(JSON.stringify(checkout), JSON.stringify(link)));
+  assert.equal(readFileSync(backup, "utf8"), hostText);
+  assert.ok(readFileSync(gh, "utf8").includes(join(link, "plugins/github/app-token.ts")), "the wrapper mints with the link's copy");
+});
+
+test("without `--fix` it prints the failing row, exits 1 and writes nothing (HEY-400)", async () => {
+  const { home, io } = oldHost();
+  const before = snapshot(home);
+  const outcome = await toolCheck(false, io);
+  assert.equal(outcome.code, 1);
+  assert.match(outcome.lines.join("\n"), /✗ host file tool: .*\n {4}fix: run `atomaut tool:check --fix`/);
+  assert.deepEqual(changed(before, snapshot(home)), []);
+});
+
+test("a refused wrapper leaves the host file and the wrapper as they were (HEY-400)", async () => {
+  const { home, io } = oldHost();
+  const before = snapshot(home);
+  await assert.rejects(toolCheck(true, { ...io, wrapper: async () => ({ ...wrapper, refusal: () => "no" }) }), /no, so nothing is written/);
+  assert.deepEqual(changed(before, snapshot(home)), []);
+});
+
+test("a second run mends a wrapper left behind, and a third changes nothing (HEY-400)", async () => {
+  const { home, io, gh } = oldHost();
+  await toolCheck(true, io);
+  const rendered = readFileSync(gh, "utf8");
+  writeFileSync(gh, `${rendered}# stale\n`);
+  const before = snapshot(home);
+  await toolCheck(true, io);
+  assert.deepEqual(changed(before, snapshot(home)), [gh]);
+  const mended = snapshot(home);
+  await toolCheck(true, io);
+  assert.deepEqual(changed(mended, snapshot(home)), []);
+});
+
+test("with no wrapper installed it changes `tool` and creates none (HEY-400)", async () => {
+  const { io, gh, hostPath, link } = oldHost();
+  const bare = join(gh, "..", "..", "empty-bin");
+  writeFileSync(hostPath, readFileSync(hostPath, "utf8").replace(JSON.stringify(join(gh, "..")), JSON.stringify(bare)));
+  const outcome = await toolCheck(true, io);
+  assert.match(outcome.lines.join("\n"), /there is no gh wrapper at .*does not create one/);
+  assert.equal(existsSync(join(bare, "gh")), false);
+  assert.equal(JSON.parse(readFileSync(hostPath, "utf8")).tool, link);
+});

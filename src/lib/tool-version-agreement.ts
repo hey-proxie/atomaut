@@ -25,7 +25,7 @@ import { sandboxGitEnv } from "./git-env.ts";
 import { chooseReleaseTag, LATEST } from "./release-tag.ts";
 import { agreement, agreementReport, MINUTES_PER_HOUR, MS_PER_MINUTE, type RunnerFact } from "./runner-comparison.ts";
 import { liveToolVersion, gitIn } from "./tool-version.ts";
-import { installedToolLink, toolDir, UPDATE_INTERVAL_SECONDS, versionNameOf } from "../install/tool-copy/tool-versions.ts";
+import { installedToolLink, mirrorPath, toolDir, UPDATE_INTERVAL_SECONDS, versionNameOf } from "../install/tool-copy/tool-versions.ts";
 
 export { agreement, agreementReport, type Agreement, type RunnerFact, type RunnerReading } from "./runner-comparison.ts";
 
@@ -147,6 +147,7 @@ async function main() {
 /**
  * EVERY FACT, FROM THE MACHINE: the host's tool, each worktree of each declared project, and the last CI run of the PRIMARY project. A project's repository that cannot be named is
  * an unread CI reading, never an omitted one. On a host with an installed `current` the tool is that release ({@link readInstalledTool}), not the checkout, and the cycle is {@link installedReleaseCycleMs}.
+ * The tags and the tool's history are then read from the install's own mirror, since a release folder is no git checkout and `tool` may be the link to one (HEY-400).
  * @param host the host's declaration
  * @param host.tool the tool checkout
  * @param host.home the agent-org home the install lives under
@@ -159,11 +160,12 @@ async function main() {
  * @param options.memo the memo of finished CI runs' logs
  */
 export function readFacts(host: { tool: string; home?: string; primary?: string; projects: { id: string; checkout: string; }[]; }, { now = Date.now(), cycle, installed = installedLinkOf(host.home), memo }: { now?: number; cycle?: () => number; installed?: string | null; memo?: RunMemo; } = {}): { now: number; tags: string[] | null; newestCutAt: number | null; runners: RunnerFact[]; cycleMs: number; } {
-  const { tags, newestCutAt } = readRemoteTags(host);
+  const history = installed === null ? host.tool : mirrorPath(dirname(installed));
+  const { tags, newestCutAt } = readRemoteTags({ tool: history });
   const toolRunner = installed !== null ? readInstalledTool(installed) : readToolCheckout(host);
   const runners = [toolRunner, ...host.projects.flatMap((project) => worktreeFacts(project.checkout))];
   const primary = host.projects.find((project) => project.id === host.primary) ?? host.projects[0];
-  if (primary !== undefined) runners.push(ciFact(primary.checkout, host.tool, memo));
+  if (primary !== undefined) runners.push(ciFact(primary.checkout, history, memo));
   const cycleMs = cycle !== undefined ? cycle() : installed !== null ? installedReleaseCycleMs() : shippedReleaseCycleMs();
   return { now, tags, newestCutAt, runners, cycleMs };
 }

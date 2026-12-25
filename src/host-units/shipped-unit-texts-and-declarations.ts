@@ -293,7 +293,7 @@ export function hostFileTold(host: HostConfig, installers: string): string {
  * WHERE THE TOOL RUNS, the one answer the launcher's `@@tool@@` and every service's `WorkingDirectory` give (HEY-110, A11-588): the installed tool's `current` link when this machine has one
  * (A11-285), else host.json's `tool`, else `undefined` for a `host` that names neither. host.json's `tool` is a checkout that `update-tool` stopped moving (v0.277.0 on the host that logged
  * 129,000 restarts of its event tunnel, whose `host-exposure.ts` refuses a host file it has no fallback for), so a service that ran it ran other code than the launcher did. host.json's `tool`
- * itself does not change: it is also `clones["agent-org"]`, which reviews fetch from. `env` names the agent-org home the link is looked for in.
+ * itself does not change here: the `gh` wrapper is rendered from it, and the doctor's `host file tool` row fails while it is not the link (HEY-400). `env` names the agent-org home the link is looked for in.
  */
 export function runningToolOf(host: HostConfig, env: NodeJS.ProcessEnv): string | undefined {
   return installedToolLink(toolDir(env, host.home)) ?? host.tool;

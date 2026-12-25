@@ -1,0 +1,53 @@
+// @ts-check
+/**
+ * WHETHER host.json's `tool` IS THE INSTALLED VERSION (HEY-400). The `gh` wrapper runs its App token minter from the folder `tool` names, while every unit and the launcher run `current`, and an update
+ * moves the link and never `tool`. The doctor's row and `tool:check` judge it here.
+ */
+import { basename, dirname } from "node:path";
+import { toolVersionAt } from "../../lib/version-folder-name.ts";
+
+export type HostTool =
+  | Readonly<{ kind: "unnamed" }>
+  | Readonly<{ kind: "no-link"; tool: string }>
+  | Readonly<{ kind: "link"; tool: string; link: string }>
+  | Readonly<{ kind: "elsewhere"; tool: string; toolVersion: string | null; link: string; linkVersion: string | null }>;
+
+export type HostToolReads = Readonly<{ readFile: (path: string) => string; realpath: (path: string) => string }>;
+
+/**
+ * Where host.json's `tool` stands against the installed `current` link.
+ * @param host the parsed host file
+ * @param link the installed tool's `current` link, or null when there is none
+ * @param reads how a version is read and a path resolved
+ */
+export function judgeHostTool(host: unknown, link: string | null, reads: HostToolReads): HostTool {
+  const tool = (host as { tool?: unknown } | null)?.tool;
+  if (typeof tool !== "string") return { kind: "unnamed" };
+  if (link === null) return { kind: "no-link", tool };
+  if (isLink(tool, link, reads)) return { kind: "link", tool, link };
+  return { kind: "elsewhere", tool, toolVersion: versionOf(tool, reads), link, linkVersion: versionOf(link, reads) };
+}
+
+/**
+ * Whether `tool` is the link: its own path, or the `current` of the same folder reached another way (a linked home). A version folder is not, since the next update leaves it behind.
+ */
+function isLink(tool: string, link: string, { realpath }: HostToolReads): boolean {
+  if (tool === link) return true;
+  if (basename(tool) !== basename(link)) return false;
+  const folder = resolved(dirname(tool), realpath);
+  return folder !== null && folder === resolved(dirname(link), realpath);
+}
+
+function resolved(path: string, realpath: HostToolReads["realpath"]): string | null {
+  try {
+    return realpath(path);
+  } catch {
+    return null;
+  }
+}
+
+/** The version of the code at `folder`, or null when the folder is gone or says none. */
+function versionOf(folder: string, { readFile, realpath }: HostToolReads): string | null {
+  const real = resolved(folder, realpath);
+  return real === null ? null : toolVersionAt(real, readFile);
+}

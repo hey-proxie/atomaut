@@ -77,7 +77,7 @@ function renameUnits({ install, after, warn }: { install: Install; after: Return
 
 /**
  * Point the launcher in `binDir` and the `tool` of the host file at `hostPath`, which name the checkout `oldRoot` this process runs from, at `entry`. From a version folder there is nothing to do: install.sh
- * wrote the launcher already. Nor on an org host, one that declares a project: its `tool` is the git checkout `update-tool` moves, and stays one. @returns one line per file rewritten
+ * wrote the launcher already. Nor on an org host, one that declares a project: its `tool` is left as it is here, and `tool:check --fix` points it at the link (HEY-400). @returns one line per file rewritten
  */
 function leaveCheckout({ oldRoot, entry, binDir, hostPath }: Readonly<{ oldRoot: string; entry: string; binDir: string; hostPath: string }>): string[] {
   const lines: string[] = [];
