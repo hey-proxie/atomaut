@@ -22,10 +22,10 @@ import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import type { Exposure } from "../plugins/contracts/exposure.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { readTicketSettings } from "./settings/settings.ts";
-import type { TicketSettings } from "./settings/settings.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import type { PluginRelease } from "../install/terminal-holder/index.types.ts";
 import type { Exposed, ExposedReader, PairDependencies, PairingCode, PairMode, TerminalCodeOptions, TerminalDependencies, TextWriter, UnservedStatusOptions } from "./pair-command.types.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
 
 /** How long a terminal pairing code lasts, as herdr web ui's `pair` says: ten minutes, for one device. */
 const TERMINAL_MINUTES = 10;

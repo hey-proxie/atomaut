@@ -1,6 +1,6 @@
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { DueShortRuns } from "../short-run-turn/start.ts";
+import type { DueShortRuns } from "../short-run-turn/start.types.ts";
 import type { Wait } from "../host-pressure/pool-fit.types.ts";
 
 /** The load and cores of the host, and the time, of one pass that starts runs. */

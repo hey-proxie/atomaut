@@ -1,4 +1,4 @@
-import type { ReviewerFigures } from "../reviewer-port/reviewer-restarts.ts";
+import type { ReviewerFigures } from "../reviewer-port/reviewer-restarts.types.ts";
 import type { CallFigures, CallFigure } from "../outside-calls/call-outcomes.types.ts";
 import type { LoopReading, LoopSpan } from "./loop-delay.types.ts";
 

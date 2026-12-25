@@ -2,7 +2,7 @@
 // no-token: gh -- pure functions over the text of tickets and plans, handed in as strings; nothing here reads a tracker or spawns anything
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BEHAVIOUR_BY_PLANNER, behaviourOpen, changesScreen, missingBehaviour, openDecisionOf, sectionsNeeded, settledDescription } from "./open-decisions.ts";
+import { BEHAVIOUR_BY_PLANNER, isBehaviourOpen, doesChangeScreen, missingBehaviour, openDecisionOf, sectionsNeeded, settledDescription } from "./open-decisions.ts";
 
 /** A11-125's item 4, as it was queued: a decision left open inside a numbered acceptance item. */
 const A11_125 = `## Acceptance
@@ -62,11 +62,11 @@ test("A11-134: a `**Decisions:** settled` line settles every open line", () => {
 
 test("A11-134: a screen ticket's behaviour is open until its behaviour grill is recorded", () => {
   const screen = { description: "## Acceptance\n\n- The board shows the pill.\n\n**Screen:** yes\n", labels: [] };
-  assert.equal(changesScreen(screen), true);
-  assert.equal(behaviourOpen(screen), true);
-  assert.equal(behaviourOpen({ ...screen, description: `${screen.description}\n**Behaviour:** settled\n` }), false);
-  assert.equal(behaviourOpen({ description: "**Screen:** yes\n", labels: [{ name: "ui", group: null }] }), true, "a ui label is a screen too");
-  assert.equal(behaviourOpen({ description: "## Acceptance\n\n- The copy changes.\n", labels: [] }), false, "an ordinary ticket has no behaviour to grill");
+  assert.equal(doesChangeScreen(screen), true);
+  assert.equal(isBehaviourOpen(screen), true);
+  assert.equal(isBehaviourOpen({ ...screen, description: `${screen.description}\n**Behaviour:** settled\n` }), false);
+  assert.equal(isBehaviourOpen({ description: "**Screen:** yes\n", labels: [{ name: "ui", group: null }] }), true, "a ui label is a screen too");
+  assert.equal(isBehaviourOpen({ description: "## Acceptance\n\n- The copy changes.\n", labels: [] }), false, "an ordinary ticket has no behaviour to grill");
 });
 
 test("A11-134: a screen ticket with its decisions settled still has its behaviour to settle: each marker is separate", () => {

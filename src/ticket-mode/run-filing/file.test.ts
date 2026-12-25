@@ -13,7 +13,9 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { readCreatedKeys } from "./writer.ts";
 import { fileRunTickets } from "./file.ts";
-import { writtenTicketsOf, type WrittenTicket } from "./tickets.ts";
+import { writtenTicketsOf } from "./tickets.ts";
+import type { WrittenTicket } from "./tickets.types.ts";
+import type { TrackerOptions, FiledTicket, FileRunOptions } from "./file.types.ts";
 
 /**
  * Checks that a second ticket given `over` files nothing, not even the first, and says why.
@@ -22,14 +24,14 @@ import { writtenTicketsOf, type WrittenTicket } from "./tickets.ts";
  */
 async function assertNothingFiled(over: Record<string, unknown>, reason: string): Promise<void> {
   const { source, writes } = tracker();
-  const filed = await file(source, runDir(), { tickets: [ticket("a"), ticket("b", over)] });
+  const filed = await file(source, runDirectory(), { tickets: [ticket("a"), ticket("b", over)] });
   assert.deepEqual([filed, writes], [{ keys: [], problem: `the board could not file its tickets: ${reason}` }, []]);
 }
 
 /** A tracker that records each write in order, and files each id once, as the contract says. `failAt` makes the create of that title throw once. */
-function tracker({ failAt }: Readonly<{ failAt?: string }> = {}) {
+function tracker({ failAt }: TrackerOptions = {}) {
   const writes: unknown[][] = [];
-  const filed = new Map<string, { key: string; url: string }>();
+  const filed = new Map<string, FiledTicket>();
   let failing = failAt;
   const runFiling: RunFiling = {
     async resolve(ticket) {
@@ -66,19 +68,19 @@ const ticket = (ref: string, over: Record<string, unknown> = {}) => ({ ref, titl
 const EPIC_AND_CHILD = [ticket("child", { parent: "epic", blockedBy: ["epic", "A11-90"], relatedTo: ["A11-90"] }), ticket("epic", { labels: ["Goal: speed"], attach: ["plan.md"] })];
 
 /** A run's folder holding `plan.md` to attach. */
-function runDir(): string {
-  const dir = tmpDir("run-filing-");
-  mkdirSync(join(dir, "attach"));
-  writeFileSync(join(dir, "attach", "plan.md"), "# Plan\n");
-  return dir;
+function runDirectory(): string {
+  const directory = tmpDir("run-filing-");
+  mkdirSync(join(directory, "attach"));
+  writeFileSync(join(directory, "attach", "plan.md"), "# Plan\n");
+  return directory;
 }
 
-const file = (source: TicketSource, dir: string, { tickets, stopped = () => false }: Readonly<{ tickets: unknown[]; stopped?: () => boolean }>) => fileRunTickets({ source, dir, tickets: written(tickets), team: null, stopped });
+const file = (source: TicketSource, directory: string, { tickets, stopped = () => false }: FileRunOptions) => fileRunTickets({ source, dir: directory, tickets: written(tickets), team: null, stopped });
 
 test("HEY-285: an epic with a child, a blocker and a plan is filed in order, the parent first, each key recorded", async () => {
   const { source, writes } = tracker();
-  const dir = runDir();
-  assert.deepEqual(await file(source, dir, { tickets: EPIC_AND_CHILD }), { keys: ["A11-1", "A11-2"], problem: null });
+  const directory = runDirectory();
+  assert.deepEqual(await file(source, directory, { tickets: EPIC_AND_CHILD }), { keys: ["A11-1", "A11-2"], problem: null });
   assert.deepEqual(writes, [
     ["create", "A11-1", "Title epic", "A11", null],
     ["create", "A11-2", "Title child", "A11", "A11-1"],
@@ -86,7 +88,7 @@ test("HEY-285: an epic with a child, a blocker and a plan is filed in order, the
     ["related", "A11-2", "A11-90"],
     ["attach", "A11-1", ["A11-1-plan.md"], null],
   ]);
-  assert.deepEqual(readCreatedKeys(dir), ["A11-1", "A11-2"]);
+  assert.deepEqual(readCreatedKeys(directory), ["A11-1", "A11-2"]);
 });
 
 test("HEY-285: a label the tracker lacks, or a named ticket it does not hold, files nothing", async () => {
@@ -96,64 +98,72 @@ test("HEY-285: a label the tracker lacks, or a named ticket it does not hold, fi
 
 test("HEY-285: a board that stopped between two creates files each ticket once", async () => {
   const { source, writes, filed } = tracker({ failAt: "Title child" });
-  const dir = runDir();
-  const first = await file(source, dir, { tickets: EPIC_AND_CHILD });
+  const directory = runDirectory();
+  const first = await file(source, directory, { tickets: EPIC_AND_CHILD });
   assert.deepEqual(first, { keys: ["A11-1"], problem: "the board could not file its tickets: fetch failed. Filed A11-1; not filed: \"Title child\"" });
-  const again = await file(source, dir, { tickets: EPIC_AND_CHILD });
+  const again = await file(source, directory, { tickets: EPIC_AND_CHILD });
   assert.deepEqual([again.keys, again.problem, filed.size], [["A11-1", "A11-2"], null, 2]);
   assert.deepEqual(writes.filter(([kind]) => kind === "create").map(([, key]) => key), ["A11-1", "A11-2"]);
-  assert.deepEqual(readCreatedKeys(dir), ["A11-1", "A11-2"]);
+  assert.deepEqual(readCreatedKeys(directory), ["A11-1", "A11-2"]);
 });
 
 test("HEY-285: a run stopped while its tickets are filed files no more", async () => {
   const { source, filed } = tracker();
   let asked = 0;
-  assert.deepEqual((await file(source, runDir(), { tickets: EPIC_AND_CHILD, stopped: () => (asked += 1) > 1 })).keys, ["A11-1"]);
+  const stoppedRun = await file(source, runDirectory(), { tickets: EPIC_AND_CHILD, stopped: () => (asked += 1) > 1 });
+  assert.deepEqual(stoppedRun.keys, ["A11-1"]);
   assert.equal(filed.size, 1);
 });
 
 test("HEY-285: an attachment that is a link, or is not there, files nothing; a tracker with no runFiling files nothing", async () => {
   const { source, writes } = tracker();
-  const linked = runDir();
+  const linked = runDirectory();
   symlinkSync("/etc/hostname", join(linked, "attach", "link.md"));
-  assert.match((await file(source, linked, { tickets: [ticket("a", { attach: ["link.md"] })] })).problem ?? "", /attach\/link\.md is not there as a plain file$/);
-  assert.match((await file(source, runDir(), { tickets: [ticket("a", { attach: ["gone.md"] })] })).problem ?? "", /attach\/gone\.md is not there/);
-  assert.match((await file(createFakeTracker([]), runDir(), { tickets: [ticket("a")] })).problem ?? "", /cannot file a run's tickets$/);
+  const linkedRun = await file(source, linked, { tickets: [ticket("a", { attach: ["link.md"] })] });
+  assert.match(linkedRun.problem ?? "", /attach\/link\.md is not there as a plain file$/);
+  const goneRun = await file(source, runDirectory(), { tickets: [ticket("a", { attach: ["gone.md"] })] });
+  assert.match(goneRun.problem ?? "", /attach\/gone\.md is not there/);
+  const unfiledRun = await file(createFakeTracker([]), runDirectory(), { tickets: [ticket("a")] });
+  assert.match(unfiledRun.problem ?? "", /cannot file a run's tickets$/);
   assert.deepEqual(writes, []);
 });
 
 test("HEY-285: a record of the ids that cannot be read files nothing, and a link left where the record is written is not followed", async () => {
   const { source, writes } = tracker();
-  const broken = runDir();
+  const broken = runDirectory();
   writeFileSync(join(broken, "filing.json"), "[]");
-  assert.match((await file(source, broken, { tickets: [ticket("a")] })).problem ?? "", /filing\.json is not the record of the ids$/);
+  const brokenRun = await file(source, broken, { tickets: [ticket("a")] });
+  assert.match(brokenRun.problem ?? "", /filing\.json is not the record of the ids$/);
   assert.deepEqual(writes, []);
-  const planted = runDir();
+  const planted = runDirectory();
   const target = join(planted, "elsewhere");
   writeFileSync(target, "kept");
   symlinkSync(target, join(planted, "filing.json.tmp"));
-  assert.equal((await file(source, planted, { tickets: [ticket("a")] })).problem, null);
+  const plantedRun = await file(source, planted, { tickets: [ticket("a")] });
+  assert.equal(plantedRun.problem, null);
   assert.equal(readFileSync(target, "utf8"), "kept");
 });
 
 test("HEY-285: the written tickets are read strictly", () => {
-  const refused = (tickets: unknown, reason: RegExp) => assert.match(String(writtenTicketsOf(tickets)), reason);
-  refused([], /at least one ticket/);
-  refused(Array.from({ length: 26 }, (_, index) => ticket(`t${index}`)), /at most/);
-  refused([ticket("a", { parentId: "A11-1" })], /the field "parentId"/);
-  refused([ticket("A11-1")], /no ref/);
-  refused([ticket("a"), ticket("a")], /two tickets have the ref a/);
-  refused([ticket("a", { priority: 2 })], /priority 2/);
-  refused([ticket("a", { parent: "nobody" })], /neither a ticket key nor the ref/);
-  refused([ticket("a", { parent: "b" }), ticket("b", { parent: "a" })], /parent in a ring/);
-  refused([ticket("a", { blockedBy: ["b"] }), ticket("b", { blockedBy: ["a"] })], /block each other/);
-  refused([ticket("a", { attach: ["../x.md"] })], /not the name of a \.md file/);
-  refused([ticket("a", { labels: "Goal" })], /labels is not a list/);
+  const refusals: Array<[unknown, RegExp]> = [
+    [[], /at least one ticket/],
+    [Array.from({ length: 26 }, (_, index) => ticket(`t${index}`)), /at most/],
+    [[ticket("a", { parentId: "A11-1" })], /the field "parentId"/],
+    [[ticket("A11-1")], /no ref/],
+    [[ticket("a"), ticket("a")], /two tickets have the ref a/],
+    [[ticket("a", { priority: 2 })], /priority 2/],
+    [[ticket("a", { parent: "nobody" })], /neither a ticket key nor the ref/],
+    [[ticket("a", { parent: "b" }), ticket("b", { parent: "a" })], /parent in a ring/],
+    [[ticket("a", { blockedBy: ["b"] }), ticket("b", { blockedBy: ["a"] })], /block each other/],
+    [[ticket("a", { attach: ["../x.md"] })], /not the name of a \.md file/],
+    [[ticket("a", { labels: "Goal" })], /labels is not a list/],
+  ];
+  for (const [tickets, reason] of refusals) assert.match(String(writtenTicketsOf(tickets)), reason);
 });
 
 test("HEY-285: a file named twice in one ticket's attach is attached once", async () => {
   const { source, writes } = tracker();
-  const filed = await file(source, runDir(), { tickets: [ticket("a", { attach: ["plan.md", "plan.md"] })] });
+  const filed = await file(source, runDirectory(), { tickets: [ticket("a", { attach: ["plan.md", "plan.md"] })] });
   assert.equal(filed.problem, null);
   assert.deepEqual(writes.filter(([write]) => write === "attach"), [["attach", "A11-1", ["A11-1-plan.md"], null]]);
 });

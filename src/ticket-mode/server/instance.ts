@@ -4,54 +4,40 @@
 import { paperworkViaCommand } from "../paperwork/command-read.ts";
 import { availableParallelism, loadavg } from "node:os";
 import { join } from "node:path";
-import { activatePlugins, realPluginDeps } from "../../plugins/active.ts";
+import { activatePlugins, realPluginDeps as realPluginDependencies } from "../../plugins/active.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { reviewingBeforeActivation } from "../../plugins/reviewing-helpers.ts";
 import { privateBase } from "../../test-host/private-tmp.ts";
 import { liveAutoUpdateSeams } from "../auto-update-watch/reads.ts";
-import type { BoardLoad } from "../board-load/board-load.ts";
 import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
 import { liveClaudeLoginReads } from "../claude-account/claude-login.ts";
-import type { startBoardThread } from "../board-thread.ts";
-import type { startHealth } from "../health-route.ts";
 import { liveHostAlertReads } from "../run-environment/host-alerts.ts";
-import { hostFileReadable } from "../run-environment/host-file-check.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { heldLoad } from "../host-pressure/state.ts";
 import { pressureRead } from "../board-routes/host-route.ts";
 import type { PressureRead } from "../board-routes/host-route.types.ts";
-import type { Jobserver } from "../jobserver/service.ts";
-import { LEGACY_TMP_ROOT } from "../run-environment/legacy-tmp.ts";
 import { liveServeCheck } from "../pool/pool-exposure.ts";
 import { defaultHerdr } from "../pool/pool-herdr.ts";
 import { log } from "../pool/pool-state.ts";
-import { startsReviewers } from "../pool/pool.ts";
-import { type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
+import type { RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { flushAtExit } from "../queue-store/store.ts";
 import { readChoice } from "../read-routes.ts";
 import { servedFigures } from "../reliability/served.ts";
 import { gateReviewJudge, realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import { fleetStatusVia } from "../fleet-boxes/read.ts";
 import { liveProcessSeams, liveScopeSeams } from "../run-scope/live.ts";
-import { claimantOf, type TicketSettings } from "../settings/settings.ts";
+import { claimantOf } from "../settings/settings.ts";
 import { liveUnitsDownSeams } from "../units-down/live.ts";
-import type { BoardDeps, PoolDepsRest } from "./board-types.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { createBoard } from "./create-board.ts";
 import { pressureGuardOf } from "./pressure-guard.ts";
-
-type Board = ReturnType<typeof createBoard>;
-type Health = ReturnType<typeof startHealth>;
-type Served = ReturnType<typeof servedFigures>;
-
-/** What the instance sets only once it is serving, and what is read of it before then. */
-export type Live = { thread: ReturnType<typeof startBoardThread> | null; stopHints: () => void; isStopping: boolean };
-
-/** A made instance, not yet serving. */
-export type Instance = Readonly<{ settings: TicketSettings; health: Health; board: Board; boardDeps: BoardDeps; jobserver: Jobserver; live: Live }>;
-
-/** What the board is made with besides its settings and plugins: its load, the figures `/api/health` serves, what is set later, and the board once made. */
-type Around = Readonly<{ load: BoardLoad; served: Served; live: Live; board: () => Board }>;
+import { isHostFileReadable } from "../run-environment/host-file-check.ts";
+import { isHostFileReadable as hostFileReadable } from "../run-environment/host-file-check.ts";
+import { LEGACY_TMP_ROOT } from "../run-environment/legacy-temporary.ts";
+import { doesStartReviewers } from "../reviewer-port/concern-states.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
+import type { BoardDeps, PoolDependenciesRest } from "./board-types.types.ts";
+import type { Around, Board, BoardPaths, GuardedBoard, Instance, InstanceMonitors, Live, MadeBoardDependencies, PoolInputs } from "./instance.types.ts";
 
 type Plugins = Awaited<ReturnType<typeof activateForBoard>>;
 
@@ -63,11 +49,11 @@ type Plugins = Awaited<ReturnType<typeof activateForBoard>>;
  * @param monitors.load the board's own load
  * @param monitors.health what `/api/health` serves
  */
-export async function makeInstance(settings: TicketSettings, { load, health }: Readonly<{ load: BoardLoad; health: Health }>): Promise<Instance> {
+export async function makeInstance(settings: TicketSettings, { load, health }: InstanceMonitors): Promise<Instance> {
   const plugins = await activateForBoard(settings);
   const live: Live = { thread: null, stopHints: () => undefined, isStopping: false };
   const served = servedFigures();
-  const { boardDeps, jobserver } = boardDepsOf(settings, plugins, { load, served, live, board: () => board });
+  const { boardDeps, jobserver } = boardDependenciesOf(settings, plugins, { load, served, live, board: () => board });
   const board: Board = createBoard(boardDeps);
   flushAtExit(board.store, log);
   served.pointAt(board, health.view, Date.now() - process.uptime() * 1000);
@@ -87,15 +73,15 @@ async function activateForBoard(settings: TicketSettings) {
   const codeHost = active.codeHost();
   const publisher = active.publisher() ?? undefined;
   const reviewer = active.reviewer() ?? undefined;
-  if (reviewer !== undefined && startsReviewers(settings)) await reviewer.load();
+  if (reviewer !== undefined && doesStartReviewers(settings)) await reviewer.load();
   return { active, source, codeHost, publisher, reviewer, reviewerHeads, reviewerSeen };
 }
 
 async function activeWithReviewing(settings: TicketSettings, heads: Map<string, string>, seen: Map<string, number>): Promise<Awaited<ReturnType<typeof activatePlugins>>> {
   const { reviewing, activated } = reviewingBeforeActivation({ session: settings.herdrSession, run: defaultHerdr, clones: settings.clones, instance: claimantOf(settings), heads, seen, tmpBase: privateBase() });
   const { stateDir, pick, clones } = settings;
-  const deps = realPluginDeps({ env: process.env, stateDir, pick, clones, review: gateReviewJudge, reviewing, recordCalls: true });
-  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps });
+  const dependencies = realPluginDependencies({ env: process.env, stateDir, pick, clones, review: gateReviewJudge, reviewing, recordCalls: true });
+  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: dependencies });
   activated(active);
   return active;
 }
@@ -107,24 +93,24 @@ async function activeWithReviewing(settings: TicketSettings, heads: Map<string, 
  * @param plugins what was activated for the board
  * @param around what the board is made with besides them
  */
-function boardDepsOf(settings: TicketSettings, plugins: Plugins, around: Around): Readonly<{ boardDeps: BoardDeps; jobserver: Jobserver }> {
+function boardDependenciesOf(settings: TicketSettings, plugins: Plugins, around: Around): MadeBoardDependencies {
   const { source, codeHost, active } = plugins;
   const key = boardKey(boardKeyPath(settings.stateDir));
   const paths = boardPaths(settings.stateDir);
   const { jobserver, pressure } = guardedBy(settings, around);
-  const boardDeps: BoardDeps = {
+  const boardDependencies: BoardDeps = {
     settings, source, codeHost, key, ...paths, exposure: active.exposure(), queueChanged: () => around.live.thread?.queueChanged(), budget: () => jobserver.view(), pressure,
-    poolDeps: poolDepsOf(plugins, { jobserver, around, choicePath: paths.choicePath, fleetCommand: settings.fleetCommand }),
+    poolDeps: poolDependenciesOf(plugins, { jobserver, around, choicePath: paths.choicePath, fleetCommand: settings.fleetCommand }),
   };
-  return { boardDeps, jobserver };
+  return { boardDeps: boardDependencies, jobserver };
 }
 
-function boardPaths(stateDir: string): Readonly<{ queuePath: string; choicePath: string }> {
-  const dir = join(stateDir, "tickets");
-  return { queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json") };
+function boardPaths(stateDirectory: string): BoardPaths {
+  const directory = join(stateDirectory, "tickets");
+  return { queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json") };
 }
 
-function guardedBy(settings: TicketSettings, { load, board }: Around): Readonly<{ jobserver: Jobserver; pressure: () => PressureRead }> {
+function guardedBy(settings: TicketSettings, { load, board }: Around): GuardedBoard {
   const { jobserver, relief } = pressureGuardOf(settings.stateDir, board, {
     keys: () => ({ queue: board().store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }), fleetCommand: () => settings.fleetCommand, load,
   });
@@ -132,9 +118,7 @@ function guardedBy(settings: TicketSettings, { load, board }: Around): Readonly<
   return { jobserver, pressure };
 }
 
-type PoolInputs = Readonly<{ jobserver: Jobserver; around: Around; choicePath: string; fleetCommand: readonly string[] }>;
-
-function poolDepsOf({ publisher, reviewer, reviewerHeads, reviewerSeen }: Plugins, inputs: PoolInputs): PoolDepsRest {
+function poolDependenciesOf({ publisher, reviewer, reviewerHeads, reviewerSeen }: Plugins, inputs: PoolInputs): PoolDependenciesRest {
   return {
     git: defaultGit, originRun: realOriginRun, fleetStatus: fleetStatusVia({ command: inputs.fleetCommand }),
     ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen,
@@ -146,7 +130,7 @@ function poolDepsOf({ publisher, reviewer, reviewerHeads, reviewerSeen }: Plugin
 function hostSeams() {
   return {
     serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(),
-    privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable, strayProcesses: liveProcessSeams(),
+    privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable: isHostFileReadable, strayProcesses: liveProcessSeams(),
   };
 }
 

@@ -2,7 +2,7 @@ import type { KeptClosedWork } from "../brief-text/closed-work-account.types.ts"
 import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
 import type { Move } from "../pool-ticket-text/after-merge-move.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 
 /**
  * What a plan is checked against besides its files being plain markdown: the pull requests its brief listed and the addresses the stop hook's one automatic retry named for them (A11-207), and the paths other

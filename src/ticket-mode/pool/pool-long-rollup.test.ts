@@ -12,7 +12,7 @@ import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { corePolicy } from "../../plugins/policy.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
-import { settledGreenOf, unrequiredRedOf } from "../reviewer-gate/verdict-orders.ts";
+import { unrequiredRedOf, isSettledGreenOf } from "../reviewer-gate/verdict-orders.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";
 
 const run = (name: string, conclusion: string, minute: number) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion, startedAt: `2026-12-23T05:${minute}:00Z`, completedAt: `2026-12-23T05:${minute}:30Z`, detailsUrl: null });
@@ -35,7 +35,7 @@ function hostOver(repository: string, pages: ReturnType<typeof pagesOf>) {
     const repository = isLater ? { object: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: pages[1] } } } } : { isPrivate: false, bot: null, pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [structuredClone(node)] } };
     return { status: 0, stdout: JSON.stringify({ data: { repository } }), stderr: "" };
   };
-  const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author,statusCheckRollup", trustOf: () => "inside", settledOf: settledGreenOf, unrequiredRedOf }));
+  const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author,statusCheckRollup", trustOf: () => "inside", settledOf: isSettledGreenOf, unrequiredRedOf }));
   const plugin = createGithubCodeHost(fakePluginDependencies({ policy, exec, execAsync: async (file, arguments_) => exec(file, arguments_) }));
   return { url, codeHost: { ...host, readReviewState: plugin.readReviewState, peekReviewState: plugin.peekReviewState } };
 }

@@ -1,6 +1,6 @@
 import type { PlanStamp } from "../plan-claims/plan-stamp.types.ts";
 import type { BlockerPullDeclared } from "../board-view/pull-declared.types.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import type { RunChoice } from "./queue-entries-and-outcomes.ts";
 
 /** A change to a ticket's description the board noticed: when, the description before and the description after. */

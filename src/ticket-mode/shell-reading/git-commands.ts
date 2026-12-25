@@ -10,8 +10,11 @@
  */
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
-import { fedScripts, GIT, gitScripts, handedScripts, OPENERS, pipedReaderAt, type Given } from "./shell-handoffs.ts";
-import { parseShell, type ShellCommand, type ShellScript } from "./shell-syntax.ts";
+import { fedScripts, GIT, gitScripts, handedScripts, OPENERS, pipedReaderAt } from "./shell-handoffs.ts";
+import { parseShell } from "./shell-syntax.ts";
+import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
+import type { Given } from "./shell-handoffs.types.ts";
+import type { Call, Follower, Place, Push, ReadyCall, Scope, Budget } from "./git-commands.types.ts";
 
 /** The git subcommands that make a commit, or bring one in: a push after one of them would send what no review and no check has seen. */
 export const COMMIT_SUBCOMMANDS: ReadonlySet<string> = new Set(["commit", "merge", "rebase", "cherry-pick", "am", "revert", "pull"]);
@@ -24,28 +27,13 @@ const SENDS_NOTHING: ReadonlySet<string> = new Set(["--delete", "-d", "--dry-run
 const GH = /^(?:\S*\/)?gh$/;
 const PR_OPEN = /^(?:\S*\/)?pr:open$/;
 
-/** One `git`, `gh` or `pr:open` call: its subcommand, the words after it, and the directory changes it runs under, each `cd` before it and then its own `-C`s. A `remote` one runs on another machine. */
-type Call = Readonly<{ program: "git" | "gh" | "pr:open"; subcommand: string; args: readonly string[]; options?: readonly string[]; moves: readonly string[]; remote: boolean; fed?: boolean }>;
-
-/** One `gh pr ready` call: the pull requests its words name, every option it is given, and whether `xargs` or `parallel` may give it more words. */
-export type ReadyCall = Readonly<{ operands: readonly string[]; options: readonly string[]; fed: boolean }>;
-
 /** A program that runs another with words this command's text does not hold in the call. */
 const SUPPLIES_ARGUMENTS = /^(?:\S*\/)?(?:xargs|parallel)$/;
-
-/** Where a script runs: the directory changes before it, which a `cd` in it adds to, and whether that is another machine. */
-type Scope = { moves: string[]; remote: boolean; fed: boolean; mayRead: () => boolean; follower: Follower };
-
-/** What is told as the reader goes: each command it comes to, with those before it in its pipe, each text it reads as a script, and that it gave up on one. */
-export type Follower = Readonly<{ command: (command: ShellCommand, upstream: () => readonly ShellCommand[]) => void; script: (text: string) => void; gaveUp: () => void }>;
 
 const UNFOLLOWED: Follower = { command: () => {}, script: () => {}, gaveUp: () => {} };
 
 /** How many handed-on scripts of one command are read: scripts nested in one another are read over and over, more times with each level, and no real command comes near this. */
 const MAX_HANDED_SCRIPTS = 500;
-
-/** One push a command makes: the directory it runs in, undefined when that cannot be told, and whether the command commits before it. */
-export type Push = Readonly<{ directory: string | undefined; afterCommit: boolean }>;
 
 /**
  * The calls `command` makes of `git`, `gh` and `pr:open`, each as the program and its subcommand alone (`git push`, `gh pr create`, `pr:open create`): no path, no options and no arguments, so a rule
@@ -67,9 +55,9 @@ export function gitSubcommands(command: string): string[] {
 export function pushesOf(command: string, cwd: string | undefined): Push[] {
   const calls = gitCalls(command);
   return calls.flatMap((call, at) => {
-    if (call.subcommand !== "push" || sendsNothing(call.args)) return [];
+    if (call.subcommand !== "push" || doesSendNothing(call.args)) return [];
     const directory = call.remote ? undefined : directoryAfter(call.moves, cwd);
-    return [{ directory, afterCommit: calls.slice(0, at).some(({ subcommand }) => COMMIT_SUBCOMMANDS.has(subcommand)) }];
+    return { directory, afterCommit: calls.slice(0, at).some(({ subcommand }) => COMMIT_SUBCOMMANDS.has(subcommand)) };
   });
 }
 
@@ -86,7 +74,7 @@ export const followCommands = (command: string, follower: Follower): string[] =>
 const named = ({ program, subcommand }: Call): string => `${program} ${subcommand}`;
 
 /** A function that answers true `size` times, and false from then on. */
-function budgetOf(size: number): () => boolean {
+function budgetOf(size: number): Budget {
   let left = size;
   return () => left-- > 0;
 }
@@ -110,22 +98,22 @@ const GROUP_OPENERS: ReadonlySet<string> = new Set(["{", "if", "for", "while", "
 /** The commands whose output reaches the one at `at` of `script` through pipes: all before it, once one of them is a compound command. */
 function upstreamOf(script: ShellScript, at: number): readonly ShellCommand[] {
   if ((script[at] as ShellCommand).piped === true) return writersBefore(script, at);
-  return followsPipedGroup(script, at) ? commandsIn(script.slice(0, at)) : [];
+  return doesFollowPipedGroup(script, at) ? commandsIn(script.slice(0, at)) : [];
 }
 
 /** Whether a compound command before the step at `at` of `script` is piped to, so the step may stand in it. */
-const followsPipedGroup = (script: ShellScript, at: number): boolean =>
+const doesFollowPipedGroup = (script: ShellScript, at: number): boolean =>
   script.slice(0, at).some((step, index) => typeof step !== "string" && step.piped === true && (GROUP_OPENERS.has(step.words[0]) || script[index - 1] === "("));
 
 /** The commands of `script` whose output is piped to the step at `at`, gathered in one pass back from it: a long pipeline is gathered for each of its commands. */
 function writersBefore(script: ShellScript, at: number): readonly ShellCommand[] {
   const found: ShellCommand[] = [];
   let before = at - 1;
-  while (before >= 0 && !endsCompound(script[before])) before = gather(script, before, found);
-  return [...commandsIn(script.slice(0, before + 1)), ...found.reverse()];
+  while (before >= 0 && !doesEndCompound(script[before])) before = gather(script, before, found);
+  return [...commandsIn(script.slice(0, before + 1)), ...found.toReversed()];
 }
 
-const endsCompound = (step: ShellScript[number]): boolean => step === ")" || (typeof step !== "string" && CLOSERS.has(step.words[0]));
+const doesEndCompound = (step: ShellScript[number]): boolean => step === ")" || (typeof step !== "string" && CLOSERS.has(step.words[0]));
 
 /** Add the step at `at` of `script` to `found`, and give the place of the one piped into it, or -1 when none is. */
 function gather(script: ShellScript, at: number, found: ShellCommand[]): number {
@@ -139,14 +127,12 @@ const commandsIn = (script: ShellScript): ShellCommand[] => script.filter((step)
 
 const copyOf = (scope: Scope): Scope => ({ ...scope, moves: [...scope.moves] });
 
-/** Where a step of a script stands: the scopes it is in, and the shell further down a pipe that may read what it writes. */
-type Place = Readonly<{ scopes: Scope[]; reader: ShellCommand | undefined; upstream: () => readonly ShellCommand[] }>;
-
 /** The calls of one `step` of a script at `place`, which may open or leave a scope. */
 function callsOfStep(step: ShellScript[number], place: Place): Call[] {
   const { scopes } = place;
-  if (step !== "(" && step !== ")") return callsOfCommand(step, scopes[scopes.length - 1], place);
-  if (step === "(") scopes.push(copyOf(scopes[scopes.length - 1]));
+  const [innermost] = scopes.slice(-1);
+  if (step !== "(" && step !== ")") return callsOfCommand(step, innermost, place);
+  if (step === "(") scopes.push(copyOf(innermost));
   else closeScope(scopes);
   return [];
 }
@@ -241,17 +227,25 @@ function callOf(words: readonly string[], scope: Scope): Call {
   return { program: "git", subcommand: words[next] ?? "", args: words.slice(next + 1), moves, remote: scope.remote };
 }
 
-/** Whether a push with these `args` sends no commit: it deletes, or only rehearses. */
-function sendsNothing(args: readonly string[]): boolean {
-  const refspecs = args.filter((word) => !word.startsWith("-")).slice(1);
-  return args.some((word) => SENDS_NOTHING.has(word)) || (refspecs.length > 0 && refspecs.every((word) => word.startsWith(":")));
+/**
+ * Whether a push with these `args` sends no commit: it deletes, or only rehearses.
+ * @param arguments_ the arguments of the push
+ */
+function doesSendNothing(arguments_: readonly string[]): boolean {
+  const refspecs = arguments_.filter((word) => !word.startsWith("-")).slice(1);
+  return arguments_.some((word) => SENDS_NOTHING.has(word)) || (refspecs.length > 0 && refspecs.every((word) => word.startsWith(":")));
 }
 
 /** Where `moves`, applied in order from `cwd`, end up. */
 function directoryAfter(moves: readonly string[], cwd: string | undefined): string | undefined {
-  return moves.reduce<string | undefined>((from, move) => {
-    const to = move.replace(/^~(?=$|\/)/, homedir());
-    if (isAbsolute(to)) return to;
-    return from === undefined ? undefined : resolve(from, to);
-  }, cwd);
+  let from = cwd;
+  for (const move of moves) from = stepInto(from, move);
+  return from;
+}
+
+/** Where one `cd` to `move` from `from` ends up: an absolute path as it is, else under `from`, or none when `from` is not known. */
+function stepInto(from: string | undefined, move: string): string | undefined {
+  const to = move.replace(/^~(?=$|\/)/, () => homedir());
+  if (isAbsolute(to)) return to;
+  return from === undefined ? undefined : resolve(from, to);
 }

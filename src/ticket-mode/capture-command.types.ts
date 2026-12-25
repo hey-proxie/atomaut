@@ -1,5 +1,5 @@
 import type { ChromiumReport } from "../install/programs/chromium.types.ts";
-import type { Size } from "./ui-server/capture.ts";
+import type { Size } from "./ui-server/capture.types.ts";
 
 /** One child process the capture started, and what it said. `kill` sends SIGTERM; `stop` does that too, and resolves once the child has exited. */
 export type Running = Readonly<{ stderr: () => string; exited: () => boolean; kill: () => void; stop: () => Promise<void> }>;

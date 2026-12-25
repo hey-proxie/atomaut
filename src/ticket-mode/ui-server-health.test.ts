@@ -11,7 +11,6 @@ import { browserSessions, browserSessionsPath } from "./remote-access/browser-se
 import { createConnections } from "./remote-access/connections.ts";
 import { measuredOver } from "./instance-health/health-fixture.ts";
 import type { HealthView } from "./health-route.types.ts";
-import { passedOn } from "./remote-access/remote-proxy.ts";
 import { createBoard } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import { createUi } from "./ui-server.ts";
@@ -19,6 +18,7 @@ import type { ListeningPort } from "./ui-server.types.ts";
 import type { ListenHandler, LoopReader } from "./ui-server-health.types.ts";
 import type { LoopReading } from "./instance-health/loop-delay.types.ts";
 import type { ConnectionsRead } from "./remote-access/connections.types.ts";
+import { isPassedOn } from "./remote-access/remote-proxy.ts";
 import assert from "node:assert/strict";
 
 const PAGE: LoopReading = { p50Ms: 0, p99Ms: 1.2, maxMs: 3, windowMs: 60_000, sinceStartMaxMs: 9, at: 1_761_400_000_000 };
@@ -118,6 +118,6 @@ test("a paired browser reads a connection's /api/health through the page's servi
 });
 
 function assertPassedOnOnlyReads(): void {
-  assert.equal(passedOn("GET", "/api/health"), true);
-  assert.equal(passedOn("POST", "/api/health"), false, "it is a read, and writes nothing");
+  assert.equal(isPassedOn("GET", "/api/health"), true);
+  assert.equal(isPassedOn("POST", "/api/health"), false, "it is a read, and writes nothing");
 }

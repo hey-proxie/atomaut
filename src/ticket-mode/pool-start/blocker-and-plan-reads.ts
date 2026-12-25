@@ -9,10 +9,9 @@ import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { withinTime } from "../../install/time-limit.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
-import { repositoryOfProject } from "../ticket-picking/project-repo.ts";
+import { repositoryOfProject } from "../ticket-picking/project-repository.ts";
 import { remoteHead } from "../stacked-pulls/stack-rebase.ts";
 import { repositoryOf } from "../board-view/pull-status-and-notes.ts";
-import type { TicketSettings } from "../settings/settings.ts";
 import { READ_RETRY_MS, retryTime } from "../queue/start-reads.ts";
 import { recordBlockers, recordHeads, recordPaths, recordPathsFailure, recordProjectRepos } from "../queue/queue-transitions.ts";
 import { basename } from "node:path";
@@ -21,6 +20,7 @@ import { parsePaths } from "../plan-claims/overlap.ts";
 import { stepPathsOf } from "../plan-claims/plan-step-sections.ts";
 import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
 import type { BlockerAnswer, BlockerSettlement, BlockersAsk, BranchedBlocker, HeadNote, HeadReadArguments, HeadReads, HeadReadsArguments, HeadRead, PlanPaths, ProjectRepositoryArguments, ProjectSummaries } from "./blocker-and-plan-reads.types.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 
 
 /**

@@ -28,7 +28,7 @@ import { paperworkHoldOf } from "./reviewer-start-attempts.ts";
 import { log } from "../pool/pool-state.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { isStalled, writeStall } from "../reviewer-stall/record.ts";
-import { answerableReview, earlierBlock, reviewPostedAt, reviewPostedSince, reviewVerdict, reviewWordAt, standingBlock, startOfLook, startedWords } from "../reviewer-port/reviewer-port.ts";
+import { answerableReview, earlierBlock, reviewVerdict, reviewWordAt, standingBlock, startOfLook, startedWords, isReviewPostedAt, isReviewPostedSince } from "../reviewer-port/reviewer-port.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
@@ -159,7 +159,7 @@ async function rereviewUnderWayWords(ask: Ask, state: ReviewState, { restartable
  */
 function hasRereviewPosted({ ctx: context, url }: Ask, { reviews, head }: ReviewState): boolean {
   const look = context.reviewerMemory.looks.get(`${url}@${head}`);
-  return look !== undefined && reviewPostedSince(reviews, head, startOfLook(look));
+  return look !== undefined && isReviewPostedSince(reviews, head, startOfLook(look));
 }
 
 /** What each answer to a blocked head adds to its sentence, by what is known of the ticket's Decisions since its review. */
@@ -224,7 +224,7 @@ async function openStateOf(ask: Ask): Promise<ReviewState> {
 async function reviewedWords(ask: Ask, state: ReviewState): Promise<string | null> {
   const { ctx: context, url } = ask;
   const carried = await carryEqualPatchApproval(context, url, { state, remember: () => rememberReviewers(context) });
-  if (!carried && !reviewPostedAt(state.reviews, state.head)) return null;
+  if (!carried && !isReviewPostedAt(state.reviews, state.head)) return null;
   return `already reviewed at ${shortOf(state.head)}: ${reviewWordAt(state.reviews, state.head) ?? "approved at an equal patch"}, so nothing is started for ${url}`;
 }
 

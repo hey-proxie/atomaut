@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkOutcome, OUTCOME_EXAMPLES, OUTCOME_KINDS, outcomeExamples, writtenStep } from "./outcome.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const PR = "https://github.com/a11ign/control/pull/119";
 const KINDS = "ready-pr, draft-pr, done, checked, wrong-repo, needs-human, working, planned, reviewed, published, drafted";
@@ -130,8 +131,10 @@ test("A11-245: a working outcome may declare the events it waits on, each kind i
 test("A11-275: a working outcome may declare an ask for the person's session, and the ask is held to the shape check", () => {
   const ask = "On the person's machine, run `atomaut update` and quote its last line; a pass reads 'installed 0.312.0'";
   assert.deepEqual(exact(declared([{ session: `  ${ask}  ` }], { until: "2026-10-25T12:00:00Z" })), { kind: "working", reason: "r", until: Date.parse("2026-10-25T12:00:00Z"), waits: [{ kind: "session", ask }] }, "the ask is kept trimmed");
-  assert.equal(refusal(declared([{ session: "   " }])), "working waitingOn[0] session needs the exact ask for the person's session, you wrote an empty string");
-  assert.match(refusal(declared([{ session: "x".repeat(1001) }])), /^working waitingOn\[0\] session takes an ask of up to 1000 characters, you wrote 1001$/);
+  const blank = " ".repeat(3);
+  assert.equal(refusal(declared([{ session: blank }])), "working waitingOn[0] session needs the exact ask for the person's session, you wrote an empty string");
+  const longAsk = "x".repeat(1001);
+  assert.match(refusal(declared([{ session: longAsk }])), /^working waitingOn\[0\] session takes an ask of up to 1000 characters, you wrote 1001$/);
 });
 
 test("A11-245: a declared wait is refused by name when an item is not one of the four kinds, and the example in the brief is held to the check", () => {
@@ -166,7 +169,7 @@ function assertExampleIsExact(kind: (typeof OUTCOME_KINDS)[number]): void {
 }
 
 test("A11-118: every outcome kind has one example, the example is the contract's exact shape, and the brief renders it with no placeholder", () => {
-  assert.deepEqual([...OUTCOME_KINDS].sort(), Object.keys(OUTCOME_EXAMPLES).sort(), "one example per kind");
+  assert.deepEqual(OUTCOME_KINDS.toSorted(compareCodeUnits), Object.keys(OUTCOME_EXAMPLES).toSorted(compareCodeUnits), "one example per kind");
   for (const kind of OUTCOME_KINDS) assertExampleIsExact(kind);
   const rendered = outcomeExamples(OUTCOME_KINDS);
   assert.equal(rendered.split("\n").length, OUTCOME_KINDS.length, "one line each");

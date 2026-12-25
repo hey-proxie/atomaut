@@ -1,5 +1,5 @@
 import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
-import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
+import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
 import type { Fetch } from "./index.types.ts";
 
 /** The settings of the calls a row of the board makes: the person's key, the fetch they go through, and how long each may take. */

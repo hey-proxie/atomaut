@@ -10,7 +10,6 @@ import type { FailedStepPlugin, HerdrScopeSession, PluginRowDependencies, Plugin
 import { TOOL_HERDR_VERSION, handInstallCommand } from "../../herdr/herdr-install.ts";
 import { guardedRepair, programRepair } from "../doctor-repair.ts";
 import type { Runnable } from "../doctor-repair.types.ts";
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { ServiceState } from "../../service.ts";
 import type { HerdrPlace } from "../../herdr/herdr-place.types.ts";
 import { registeredCheck } from "./service-rows.ts";
@@ -22,6 +21,7 @@ import type { HerdrIntegration, HerdrStatusFile } from "../../herdr-upkeep.ts";
 import type { InstalledPlugin } from "../../herdr/herdr-plugins.types.ts";
 import { isUnknownToHerdr } from "../../herdr/herdr-status.ts";
 import type { RepairResult, Repair } from "../../../plugins/manifest.types.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 
 /**
  * The `herdr` row and the `herdr version` row, read the way `diagnose` reads them and with no status file (HEY-19): what the rest of the report says of herdr is not asked. A herdr that is not on PATH is

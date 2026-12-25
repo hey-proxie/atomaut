@@ -6,11 +6,11 @@ import { totalOf } from "../outside-calls/call-outcomes.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
 import type { FillState, FillFigures, RunFigures, PoolFigures, HealthFigures, MeasuredFigures, RunTiming, StartedClock } from "./health-figures.types.ts";
-
 export type { HealthFigures } from "./health-figures.types.ts";
+export { HOLD_MS } from "./blocking-ledger.ts";
+
 
 /** A synchronous call that holds the loop this long, in ms, is a hold: the p99 the header warns at, so a hold is a call the warning would name. Defined beside the journal's line, which says every one (A11-282). */
-export { HOLD_MS } from "./blocking-ledger.ts";
 /** How far back the hold count looks, in ms. */
 export const HOLD_WINDOW_MS = 3_600_000;
 

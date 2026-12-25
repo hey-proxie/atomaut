@@ -5,7 +5,6 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
 import { HandReviewRefusal, requireReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { handedOffTo } from "../ticketless-pulls/hand-off-ledger.ts";
 import { lookAtFollowed, writeFollowedSignals } from "./look.ts";
 import { addFollowed, dropFollowed, isFollowedPull, loadFollowed } from "./store.ts";
 import { followedWords } from "./words.ts";
@@ -13,6 +12,7 @@ import type { Following } from "./following.types.ts";
 import type { FollowedLine } from "./words.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { HandReview } from "../pool-reviewers/pool-review-by-hand.types.ts";
+import { isHandedOffTo } from "../ticketless-pulls/hand-off-ledger.ts";
 
 const UNREAD = "not read yet: the next sweep looks at it";
 
@@ -44,7 +44,7 @@ async function startFollowing(context: PoolContext, url: string): Promise<HandRe
 function requireNoRun(context: PoolContext, url: string): void {
   const holder = heldBy(context, url);
   if (holder !== undefined) throw new HandReviewRefusal(409, `${pullLabel(url)} belongs to ${holder.ticket.key}'s run, so the board already follows it: nothing was changed`);
-  if (handedOffTo(context, url)) throw new HandReviewRefusal(409, `${pullLabel(url)} was handed to a ticket whose run is under way, so the board already follows it: nothing was changed`);
+  if (isHandedOffTo(context, url)) throw new HandReviewRefusal(409, `${pullLabel(url)} was handed to a ticket whose run is under way, so the board already follows it: nothing was changed`);
 }
 
 /** THROWS {@link HandReviewRefusal} when the code host of `context` cannot read the pull request at `url`, or says it is not open. */

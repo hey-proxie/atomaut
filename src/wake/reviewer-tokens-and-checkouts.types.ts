@@ -1,9 +1,9 @@
 import type { CommandRunner, RunProfile } from "./index.types.ts";
 import type { Depth } from "../review/review-depth.ts";
 import type { ReviewTrust } from "../review/review-trust.ts";
-import type { ReviewerEntry } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import type { ReviewerEntry } from "../ticket-mode/reviewer-gate/reviewer-invocation.types.ts";
 
-import type { CheckoutDeps as CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.ts";
+import type { CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";
 /** `codexConfig` reads the reviewer's codex config, a seam so a test can hold either answer */
 export type ReviewerDependencies = {run: CommandRunner, reviewerEnv?: Record<string, string>, reviewerToken?: (tree: string) => string | null, checkout?: CheckoutDependencies, registry?: () => Record<string, ReviewerEntry>, registerReviewer?: (session: string, trust?: ReviewTrust) => void, memory?: () => string | null, codexConfig?: () => string | null, startHold?: () => string | null};
 

@@ -6,36 +6,37 @@ import assert from "node:assert/strict";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { ticket, board, overHttp, keyed, epicBoard } from "./board-fixture.ts";
+import type { PickConfig, PickEmpty } from "./pick-and-children.types.ts";
 
 test("A11-69: the board says which tickets the Pick view lists, and why it is empty, naming the key's person only when it lists theirs", async () => {
-  const [, config] = await board().api("GET", "/api/config", { body: {} }) as [number, { pick: string }];
+  const [, config] = await board().api("GET", "/api/config", { body: {} }) as [number, PickConfig];
   assert.equal(config.pick, "assigned to you");
   let asked = 0;
   const named = board({ port: 4747, ticketSettings: {}, extra: { source: { assigned: async () => [], read: async () => null, download: async () => [], viewer: async () => { asked += 1; return "Dan Beck"; } } } });
-  const [status, pick] = await named.api("GET", "/api/pick", { body: {} }) as [number, { empty: string }];
+  const [status, pick] = await named.api("GET", "/api/pick", { body: {} }) as [number, PickEmpty];
   assert.equal(status, 200);
   assert.match(pick.empty, /^No open tickets are assigned to Dan Beck,.*tickets\.pick/);
   const failing = board({ port: 4747, ticketSettings: {}, extra: { source: { assigned: async () => [], read: async () => null, download: async () => [], viewer: async () => { throw new Error("Linear answered 500"); } } } });
-  assert.match((await failing.api("GET", "/api/pick", { body: {} }) as [number, { empty: string }])[1].empty, /^No open tickets are assigned to you,/, "a tracker that cannot say whose key it is reads as you");
+  assert.match((await failing.api("GET", "/api/pick", { body: {} }) as [number, PickEmpty])[1].empty, /^No open tickets are assigned to you,/, "a tracker that cannot say whose key it is reads as you");
   const team = board({ port: 4747, ticketSettings: { pick: { team: "A11" } }, extra: { source: { assigned: async () => [], read: async () => null, download: async () => [], viewer: async () => { asked += 1; return "x"; } } } });
-  const [, teamConfig] = await team.api("GET", "/api/config", { body: {} }) as [number, { pick: string }];
+  const [, teamConfig] = await team.api("GET", "/api/config", { body: {} }) as [number, PickConfig];
   assert.equal(teamConfig.pick, "open in team A11");
-  assert.match((await team.api("GET", "/api/pick", { body: {} }) as [number, { empty: string }])[1].empty, /^Team A11 has no open tickets/);
+  assert.match((await team.api("GET", "/api/pick", { body: {} }) as [number, PickEmpty])[1].empty, /^Team A11 has no open tickets/);
   assert.equal(asked, 1, "a team's list names no person, so none is asked for");
 });
 
 test("A11-108: the config names the Assignee filter's default and the key's person, read once and kept; a failed read is null and is asked again", async () => {
   let asked = 0;
-  let down = true;
+  let isDown = true;
   const tracker: TicketSource = {
     assigned: async () => [{ ...ticket("NBF-1"), assignee: { id: "dan", name: "Dan Beck" } }, { ...ticket("NBF-2"), assignee: null }], read: async () => null, download: async () => [],
-    me: async () => { asked += 1; if (down) throw new Error("Linear answered 500"); return { id: "dan", name: "Dan Beck" }; },
+    me: async () => { asked += 1; if (isDown) throw new Error("Linear answered 500"); return { id: "dan", name: "Dan Beck" }; },
   };
   const served = board({ port: 4747, ticketSettings: {}, extra: {}, tracker });
   const [, failed] = await served.api("GET", "/api/config", { body: {} }) as [number, any];
   assert.equal(failed.viewer, null, "a tracker that cannot say whose key it is gives null, and the page lists every ticket");
   assert.deepEqual([failed.pickDefault, failed.pickOpen], ["you", "open"]);
-  down = false;
+  isDown = false;
   const [, config] = await served.api("GET", "/api/config", { body: {} }) as [number, any];
   assert.deepEqual(config.viewer, { id: "dan", name: "Dan Beck" });
   await served.api("GET", "/api/config", { body: {} });
@@ -54,23 +55,23 @@ test("A11-108: a team or a project names Anyone as the default and its own words
 test("HEY-274: one ticket sent to /api/queue under two keys the tracker knows it by is queued once", async () => {
   const source: TicketSource = { assigned: async () => [ticket("A11-50")], read: async () => ticket("A11-50"), download: async () => [] };
   const [status, queue] = await board({ port: 4747, ticketSettings: {}, extra: { source } }).api("POST", "/api/queue", { body: { keys: ["A11-50", "OLD-7"], model: "opus", effort: "high" } }) as [number, any];
-  assert.deepEqual([status, queue.entries.map((e: any) => e.ticket.key)], [200, ["A11-50"]]);
+  assert.deepEqual([status, queue.entries.map((entry: any) => entry.ticket.key)], [200, ["A11-50"]]);
 });
 
 test("A11-429: a parent sent to /api/queue is queued as its open sub-issues, never itself, beside the ordinary tickets with it, and an epic of epics down to its leaves", async () => {
   const served = epicBoard(null);
   await served.api("GET", "/api/tickets", { body: {} });
   const [, queue] = await served.api("POST", "/api/queue", { body: { keys: ["A11-30", "A11-24", "A11-25"], model: "opus", effort: "high" } }) as [number, any];
-  assert.deepEqual(queue.entries.map((e: any) => e.ticket.key), ["A11-30", "A11-25", "A11-26", "A11-27"],
+  assert.deepEqual(queue.entries.map((entry: any) => entry.ticket.key), ["A11-30", "A11-25", "A11-26", "A11-27"],
     "the ordinary ticket, then A11-24's sub-issues in identifier order; A11-25, named twice, is queued once, and A11-24 is not queued");
   const nested = epicBoard(null);
   const [, deep] = await nested.api("POST", "/api/queue", { body: { keys: ["A11-40"], model: "opus", effort: "high" } }) as [number, any];
-  assert.deepEqual(deep.entries.map((e: any) => e.ticket.key), ["A11-25", "A11-26", "A11-27", "A11-41"], "A11-40's sub-issue A11-24 is itself a parent, so its own sub-issues are queued");
+  assert.deepEqual(deep.entries.map((entry: any) => entry.ticket.key), ["A11-25", "A11-26", "A11-27", "A11-41"], "A11-40's sub-issue A11-24 is itself a parent, so its own sub-issues are queued");
   const source: TicketSource = createFakeTracker([{ ...ticket("A11-24"), children: ["A11-25"] }, ticket("A11-25")]);
   await overHttp(async (base) => {
     const answer = await fetch(`${base}/api/queue`, { method: "POST", headers: keyed, body: JSON.stringify({ keys: ["A11-24"], model: "opus", effort: "high" }) });
     assert.equal(answer.status, 200, "not the 400 that queued nothing (A11-429)");
-    assert.deepEqual(((await answer.json()) as any).entries.map((e: any) => e.ticket.key), ["A11-25"]);
+    assert.deepEqual(((await answer.json()) as any).entries.map((entry: any) => entry.ticket.key), ["A11-25"]);
   }, { source });
 });
 
@@ -85,7 +86,7 @@ test("A11-76: Queue its children queues a parent's open sub-issues in their bloc
   assert.equal(status, 200);
   assert.deepEqual(answer.keys, ["A11-26", "A11-27", "A11-25"]);
   assert.equal(answer.note, null, "the order is the tracker's, so nothing needs saying");
-  assert.deepEqual(answer.queue.entries.map((e: any) => [e.ticket.key, e.model, e.effort]), [["A11-26", "sonnet", "max"], ["A11-27", "sonnet", "max"], ["A11-25", "sonnet", "max"]]);
+  assert.deepEqual(answer.queue.entries.map((entry: any) => [entry.ticket.key, entry.model, entry.effort]), [["A11-26", "sonnet", "max"], ["A11-27", "sonnet", "max"], ["A11-25", "sonnet", "max"]]);
   assert.deepEqual(asked, [["A11-27", "A11-25", "A11-26"]], "the blockers of every child, in one read");
   assert.deepEqual(served.reads, ["A11-24", "A11-26", "A11-27"], "the parent is read afresh, and a child the list holds (A11-25) is not read again");
   assert.deepEqual(served.ticks, ["tick"]);

@@ -2,13 +2,13 @@
  * The lists of tickets the board reads: the Pick view's list, a person's or a label's, and the search, each with the query text it is read with.
  */
 import type { ScopePage, SearchOptions, Ticket } from "../../src/plugins/contracts/tracker.ts";
-import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
 import type { Client } from "./index.types.ts";
 import { issue, PAGE, query, TICKET_KEY } from "./graphql-requests.ts";
 import { OPEN } from "./setup.ts";
 import { ISSUE_FIELDS, pageOf, toTicket } from "./ticket-fields.ts";
 import type { IssueNode } from "./ticket-fields.types.ts";
 import type { AssignedIssuesData, IssuesData, PickPageRequest, PickQuery, ScopedQuery, SearchData } from "./ticket-lists.types.ts";
+import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
 
 export async function assignedTickets(client: Client, pick: PickScope): Promise<Ticket[]> {
   const list = pickQuery(pick);

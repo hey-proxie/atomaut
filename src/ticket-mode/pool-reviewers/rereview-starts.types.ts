@@ -2,7 +2,8 @@ import type { Review } from "../../plugins/contracts/code-host.types.ts";
 import type { ReviewerReply } from "../../plugins/contracts/reviewer.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { Look, ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
+import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { AnsweredBy, ReviewedHead, StartAnswer } from "./reviewer-start-attempts.types.ts";
 
 /** How a re-review of a run's head stands to the round cap: whether the run may be asked, whether a spent cap stops it, and what the run keeps of a started one (HEY-100). */

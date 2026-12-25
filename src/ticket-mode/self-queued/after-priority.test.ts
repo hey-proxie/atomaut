@@ -20,7 +20,7 @@ function queueOfTwo({ self = true, finding = 0, unread = false, blocked = false 
   const both = enqueue(marked, [fakeTicket("P-1", { priority: LOW })], { choice: CHOICE, now: NOW - 60_000 });
   const read = { paths: [] as string[], blockers: [], blockersReadAt: NOW };
   const blockers = blocked ? [{ key: "B-1", state: "started", status: "In Progress", pulls: {} }] : [];
-  return { ...both, entries: both.entries.map((entry) => (entry.ticket.key === "F-1" ? { ...entry, ...read, paths: ["a:f"] } : unread ? entry : { ...entry, ...read, paths: ["a:p"], blockers })) };
+  return { ...both, entries: both.entries.map((entry) => (entry.ticket.key === "F-1" ? { ...entry, ...read, paths: ["a:f"] } : (unread ? entry : { ...entry, ...read, paths: ["a:p"], blockers }))) };
 }
 
 const starts = (queue: Queue): string[] => nextStarts(queue, { load: 0, cores: 8, now: NOW }).map(({ ticket }) => ticket.key);

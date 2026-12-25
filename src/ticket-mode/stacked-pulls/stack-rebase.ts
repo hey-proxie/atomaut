@@ -6,7 +6,7 @@ import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 import { find } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
 import { regenerationWords } from "../generated-files/conflict-words.ts";
 import type { Git } from "../worktree-ready/index.types.ts";

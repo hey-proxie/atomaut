@@ -14,8 +14,9 @@ import { isDecidingRound, writerRole } from "./roles.ts";
 import { isAllowanceHolding, walkStarts, writerToStart } from "../queue-store/queue.ts";
 import type { Entry, PublishRun, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { startReadHold } from "../queue/start-reads.ts";
-import { repoHoldReason } from "../repo-holds/holds.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { ShortRunTurn, Waiting } from "./turn.types.ts";
+import { repositoryHoldReason } from "../repo-holds/holds.ts";
 
 /** How long a short run that no person asked for waits before it takes the next free slot ahead of the ticket runs. */
 export const DUE_AFTER_MS = 5 * 60_000;
@@ -23,20 +24,11 @@ export const DUE_AFTER_MS = 5 * 60_000;
 /** What holds a short run on a paused board. */
 export const PAUSED_HOLD = "the board is paused";
 
-/**
- * A queued short run: its kind, what it is called (the name the host read gives its wait, but for a deciding round, whose wait is under its ticket's key), its run id (a ticket's key for a deciding round), the ticket it is for when it has one,
- * when it was queued, who asked (`person`, an agent's name, or `board`), what holds it (null when nothing does) and whether it is due.
- */
-export type ShortRunTurn = Readonly<{ kind: "writer" | "check" | "publish" | "decide"; name: string; id: string; key?: string; queuedAt: number; by: string; hold: string | null; due: boolean }>;
-
 /** What the wait of a run of the board's own is called: the publish run, or the `role` run `id`. PURE. */
 export const boardRunLabel = (role: string, id?: string): string => (id === undefined ? `the ${role} run` : `the ${role} run ${id}`);
 
 /** A ticket's key, as a run's `writer-request.json` records who asked. */
 const TICKET_KEY = /^[A-Z][A-Z0-9]*-\d+$/;
-
-/** A short run before its place is worked out: {@link ShortRunTurn} without whether it is due. */
-type Waiting = Omit<ShortRunTurn, "due">;
 
 /** The queued short runs of `queue` at `now`, in the order they are offered a free slot: a person's requests, then the runs that have waited {@link DUE_AFTER_MS}, then the rest, each oldest first. PURE. */
 export function shortRunTurns(queue: Queue, now: number): ShortRunTurn[] {
@@ -45,7 +37,7 @@ export function shortRunTurns(queue: Queue, now: number): ShortRunTurn[] {
     return now - queuedAt >= DUE_AFTER_MS ? 1 : 2;
   };
   const waiting = [...publishWaiting(queue.publish), ...writersWaiting(queue, now), ...decidingWaiting(queue, now)];
-  return waiting.sort((a, b) => rank(a) - rank(b) || a.queuedAt - b.queuedAt).map((run) => ({ ...run, due: run.hold === null && rank(run) < 2 }));
+  return waiting.toSorted((a, b) => rank(a) - rank(b) || a.queuedAt - b.queuedAt).map((run) => ({ ...run, due: run.hold === null && rank(run) < 2 }));
 }
 
 /** The `publish` run when it is queued. Only the Publish button queues one, so it is a person's. PURE. */
@@ -72,13 +64,13 @@ function isPersons(run: WriterRun): boolean {
 /** The ticket a run is for: the `ticket` it grills, the one whose check of `checks` its `mode` verifies, or the `agent` that is the ticket whose run asked for it. PURE. */
 function ticketOf({ ticket, mode, checks, agent }: WriterRun): string | undefined {
   if (ticket !== undefined) return ticket;
-  if (mode === "verify") return checks?.[0]?.split("#")[0];
+  if (mode === "verify") return checks?.[0]?.split("#", 1)[0];
   return agent !== undefined && TICKET_KEY.test(agent) ? agent : undefined;
 }
 
 /** What holds `run` on `queue` at `now`, asked of {@link writerToStart} about that run alone, with no limit on slots; null when nothing does. PURE. */
 function writerHold(queue: Queue, run: WriterRun, now: number): string | null {
-  return writerToStart({ ...queue, writers: [run], max: Number.POSITIVE_INFINITY }, now) === undefined ? boardHold(queue, now) : null;
+  return writerToStart({ ...queue, writers: [run], max: Infinity }, now) === undefined ? boardHold(queue, now) : null;
 }
 
 /** What holds starts across the board of `queue` at `now`: its pause, the spent Claude allowance or the host's expired login; null when none does. PURE. */
@@ -104,13 +96,13 @@ function decidingWaiting(queue: Queue, now: number): Waiting[] {
  */
 export function readyDecidingRound(queue: Queue, key: string, now: number): Entry | null {
   const entry = queue.entries.find((each) => each.ticket.key === key);
-  if (queue.paused || entry === undefined) return null;
-  const { walked, stacks } = walkStarts(queue, { free: Number.POSITIVE_INFINITY, now, fits: (each) => each === entry });
+  if (entry === undefined || queue.paused) return null;
+  const { walked, stacks } = walkStarts(queue, { free: Infinity, now, fits: (each) => each === entry });
   if (!walked.includes(entry)) return null;
   return stacks.has(key) ? { ...entry, overlapStack: stacks.get(key) } : entry;
 }
 
 /** What holds the queued `entry` of `queue` at `now` for a reason of its own, in the words its card uses. A wait for room on the host is left out, since the host read says it. PURE. */
 function cardHold(queue: Queue, entry: Entry, now: number): string {
-  return startReadHold(entry, { now }) ?? repoHoldReason(entry, queue) ?? waitNote(withoutKeys(entry, "fitWait"), queue.entries) ?? stepPausedLine(entry) ?? "another run holds the files it works on";
+  return startReadHold(entry, { now }) ?? repositoryHoldReason(entry, queue) ?? waitNote(withoutKeys(entry, "fitWait"), queue.entries) ?? stepPausedLine(entry) ?? "another run holds the files it works on";
 }

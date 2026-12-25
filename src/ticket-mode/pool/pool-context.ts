@@ -4,18 +4,16 @@ import { createGate, shellPreflight } from "./preflight.ts";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSettings } from "../settings/settings.ts";
-import { HOST_FILE_ENV, plansInBatches } from "../settings/settings.ts";
+import { HOST_FILE_ENV, hasPlansInBatches } from "../settings/settings.ts";
 import { OwnLogin } from "./own-login.ts";
 import { SweepGate } from "../operator/sweep-gate.ts";
-import { reviewerStateOf, startsReviewers } from "../reviewer-port/concern-states.ts";
+import { reviewerStateOf, doesStartReviewers } from "../reviewer-port/concern-states.ts";
 import { defaultHerdr, defaultHerdrAsync, defaultHerdrCall, defaultHerdrProbe, defaultWait } from "./pool-herdr.ts";
 import { log } from "./pool-state.ts";
 import { looksOf } from "../herdr-events/looks.ts";
 import { newFitState } from "../host-pressure/pool-fit.ts";
 import { newHostAlertState } from "../run-environment/host-alerts.ts";
 import { newClaudeLoginState } from "../claude-account/claude-login-hold.ts";
-import { newLegacySweepState } from "../run-environment/legacy-tmp.ts";
 import { noReviewerMemory, reviewerMemoryPath, readReviewerMemory, reviewerLogin } from "../reviewer-port/reviewer-port.ts";
 import type { ReviewerPort, ReviewerRef } from "../reviewer-port/reviewer-port.ts";
 import { moveReviewerFile, moveReviewerMemory } from "../repo-moves/rewrite.ts";
@@ -31,19 +29,20 @@ import { READ_TIMEOUT_MS } from "../queue/start-reads.ts";
 import { callOutcomes } from "../outside-calls/call-outcomes.ts";
 import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { fixReadsOf } from "../main-red/fix-owners.ts";
-import { trustRoots, defaultTrustDirs as defaultTrustDirectories } from "../run-environment/claude-trust.ts";
+import { trustRoots, defaultTrustDirectories } from "../run-environment/claude-trust.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import type { HerdrAsync, Herdr } from "./pool-herdr.types.ts";
 import type { Miss } from "./pool-state.types.ts";
 import { codexSessionsDirectory } from "../outcomes/reviewer-tokens.ts";
-import { livePaneEnv as livePaneEnvironment } from "../run-environment/run-env.ts";
+import { livePaneEnvironment } from "../run-environment/run-environment.ts";
 import type { WriteRetry } from "../outside-calls/result-write-retry.types.ts";
 import type { AttachRetry, PoolDeps as PoolDependencies } from "./pool-seams.types.ts";
 import type { Reseat, Clock, QueueStore, PoolContext } from "./pool-context.types.ts";
 import type { BaseMerge } from "../pool-settle/pool-outcome.types.ts";
 import type { FlakeLog } from "../pull-reading/flakes.types.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
+import { newLegacySweepState } from "../run-environment/legacy-temporary.ts";
 export type { PoolContext } from "./pool-context.types.ts";
-export { startsReviewers } from "../reviewer-port/concern-states.ts";
 
 
 /**
@@ -94,7 +93,7 @@ function reviewersOf(dependencies: PoolDependencies, store: QueueStore, settings
 
 function stateOf(dependencies: PoolDependencies, seams: ReturnType<typeof seamsOf>) {
   return {
-    stallMs: seams.settings.stallMinutes * 60_000, session: { session: seams.settings.herdrSession }, batches: plansInBatches(seams.settings.planner), reviewerOn: startsReviewers(seams.settings),
+    stallMs: seams.settings.stallMinutes * 60_000, session: { session: seams.settings.herdrSession }, batches: hasPlansInBatches(seams.settings.planner), reviewerOn: doesStartReviewers(seams.settings),
     misses: new Map<string, Miss>(), answered: new Map<string, number>(), rebasing: new Set<string>(), startedHere: new Set<string>(), attaching: new Set<string>(), cloning: new Map<string, Promise<string>>(),
     cloneSweep: new SweepGate(), attachRetries: new Map<string, AttachRetry>(), writeRetries: new Map<string, WriteRetry>(), telling: new Set<string>(), answering: new Set<string>(), pendingMoves: new Map<string, Promise<void>>(), removing: new Set<string>(),
     offPulls: new Set<string>(), publisher: dependencies.publisher, closing: new Map<string, ReviewerRef>(), pullReads: new Map<string, PullRead>(), refusedHeads: new Set<string>(), greenSeen: new Map<string, number>(), reviewerDropped: new Set<string>(),
@@ -164,7 +163,7 @@ function herdrSeamsOf(dependencies: PoolDependencies) {
  */
 function reviewerMemoryOf(dependencies: PoolDependencies, store: QueueStore) {
   const settings = dependencies.settings;
-  const reviewerOn = startsReviewers(settings);
+  const reviewerOn = doesStartReviewers(settings);
   const reviewerFile = reviewerMemoryPath(settings.stateDir);
   const remembered = reviewerOn ? readReviewerMemory(reviewerFile) : undefined;
   if (remembered?.unreadable) log(`${reviewerFile} cannot be read, so the reviewers started before this restart are not remembered`);
@@ -184,7 +183,7 @@ function reviewerMemoryOf(dependencies: PoolDependencies, store: QueueStore) {
  */
 function reviewerGateOf(dependencies: PoolDependencies) {
   const settings = dependencies.settings;
-  const reviewerOn = startsReviewers(settings);
+  const reviewerOn = doesStartReviewers(settings);
   const gateRefusal = reviewerOn ? dependencies.reviewer?.refusal() ?? null : null;
   if (gateRefusal !== null) log(`tickets.reviewer is set, but no reviewer starts: ${gateRefusal}`);
   const reviewer: ReviewerPort | undefined = reviewerOn && gateRefusal === null ? dependencies.reviewer : undefined;

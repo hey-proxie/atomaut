@@ -11,24 +11,24 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { prepareReviewCheckout } from "../../reviewer/reviewer-gate-sync.ts";
 import { prepareReviewCheckoutAsync } from "./reviewer-start-async.ts";
+import type { Form, CheckoutPair, FormBody, FormSessionBody, Restore, StubLog, WorkspaceManifest } from "./review-dependency-shape.types.ts";
 
-const restores: (() => void)[] = [];
+const restores: Restore[] = [];
 afterEach(() => { while (restores.length > 0) restores.pop()?.(); });
 
 /** The main repository's instance and a keyed repository's: what a test must hold true of both is run for each. */
 const SESSIONS = ["reviewer-7", "reviewer-plugin-7"];
-
-type Form = "sync" | "async";
 const FORMS: Form[] = ["sync", "async"];
 
 /** A `pnpm` that logs `<directory> <arguments>` and, for an install, writes what the manifest declares the way pnpm does: THROUGH whatever link is at `.bin` or a scope. */
-const PNPM_STUB = `#!/usr/bin/env node
+const PNPM_STUB = String.raw`#!/usr/bin/env node
 const { appendFileSync, existsSync, readFileSync, mkdirSync, writeFileSync, symlinkSync } = require("node:fs");
 const { dirname, relative } = require("node:path");
-appendFileSync(process.env.PNPM_STUB_LOG, process.cwd() + " " + process.argv.slice(2).join(" ") + "\\n");
+appendFileSync(process.env.PNPM_STUB_LOG, process.cwd() + " " + process.argv.slice(2).join(" ") + "\n");
 if (process.argv[2] !== "install") process.exit(0);
 if (process.env.PNPM_STUB_UNPUBLISHED) {
   console.log("ERR_PNPM_FETCH_404  " + process.env.PNPM_STUB_UNPUBLISHED + " is not in the npm registry");
@@ -48,31 +48,35 @@ for (const name of Object.keys({ ...manifest.devDependencies, ...manifest.depend
 
 const PNPM_STUB_VARIABLES = ["PATH", "npm_execpath", "PNPM_STUB_LOG", "PNPM_STUB_UNPUBLISHED"];
 
+const git = (_command: string, arguments_: string[]): string => (arguments_.includes("rev-parse") ? "abc12345abc12345\n" : "");
+
 /** A clone and the review tree of `session`, both empty, with a stub `pnpm`; `link` runs the whole checkout in `form`. */
 function world(session = "reviewer-7") {
-  const dir = tmpDir("review-shape-");
-  const clone = join(dir, "clone");
-  const root = join(dir, "reviews");
+  const directory = tmpDir("review-shape-");
+  const clone = join(directory, "clone");
+  const root = join(directory, "reviews");
   const tree = join(root, session);
   for (const made of [clone, tree]) mkdirSync(made, { recursive: true });
-  const calls = stubPnpm(dir);
-  const git = (_cmd: string, args: string[]): string => (args.includes("rev-parse") ? "abc12345abc12345\n" : "");
+  const calls = stubPnpm(directory);
   const where = { pr: 7, session, root, repoRoot: clone };
   const link = async (form: Form) => {
-    const answer = form === "sync" ? prepareReviewCheckout({ ...where, git }) : await prepareReviewCheckoutAsync({ ...where, git: async (cmd, args) => git(cmd, args) });
+    const answer = form === "sync" ? prepareReviewCheckout({ ...where, git }) : await prepareReviewCheckoutAsync({ ...where, git: async (command, arguments_) => git(command, arguments_) });
     return "refusal" in answer ? answer.refusal : null;
   };
   return { clone, tree, calls, link };
 }
 
-/** Puts {@link PNPM_STUB}, written into `dir`, first on PATH until the test ends, and answers the calls it was given. */
-function stubPnpm(dir: string): () => string[] {
-  const log = join(dir, "pnpm.log");
-  writeFileSync(join(dir, "pnpm"), PNPM_STUB);
-  chmodSync(join(dir, "pnpm"), 0o755);
+/**
+ * Puts {@link PNPM_STUB}, written into `dir`, first on PATH until the test ends, and answers the calls it was given.
+ * @param directory the directory the stub is written into
+ */
+function stubPnpm(directory: string): StubLog {
+  const log = join(directory, "pnpm.log");
+  writeFileSync(join(directory, "pnpm"), PNPM_STUB);
+  chmodSync(join(directory, "pnpm"), 0o755);
   const before = PNPM_STUB_VARIABLES.map((name): [string, string | undefined] => [name, process.env[name]]);
-  restores.push(() => before.forEach(restoreVariable));
-  Object.assign(process.env, { PATH: `${dir}${delimiter}${process.env.PATH}`, PNPM_STUB_LOG: log });
+  restores.push(() => { for (const variable of before) restoreVariable(variable); });
+  Object.assign(process.env, { PATH: `${directory}${delimiter}${process.env.PATH}`, PNPM_STUB_LOG: log });
   delete process.env.npm_execpath;
   delete process.env.PNPM_STUB_UNPUBLISHED;
   return () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []);
@@ -83,27 +87,47 @@ function restoreVariable([name, value]: [string, string | undefined]): void {
   else process.env[name] = value;
 }
 
-/** The package `name` at `dir` in both checkouts of `at`, linked at the clone's root: the shape of an installed workspace. */
-function inBothCheckouts(at: { clone: string; tree: string; }, dir: string, name: string): void {
-  for (const root of [at.clone, at.tree]) workspacePackage(root, dir, { name });
-  cloneLinksOwn(at.clone, dir, name);
+/**
+ * The package `name` at `dir` in both checkouts of `at`, linked at the clone's root: the shape of an installed workspace.
+ * @param at the clone and the tree
+ * @param at.clone the clone
+ * @param at.tree the review tree
+ * @param directory the package's directory
+ * @param name the package's name
+ */
+function inBothCheckouts(at: CheckoutPair, directory: string, name: string): void {
+  for (const root of [at.clone, at.tree]) workspacePackage(root, directory, { name });
+  cloneLinksOwn(at.clone, directory, name);
 }
 
-/** A workspace package in the checkout `root` at its directory `dir`: the manifest's `name` and `fields`, and a source file saying which checkout it is in. */
-function workspacePackage(root: string, dir: string, { name, ...fields }: { name: string; dependencies?: object; }): void {
-  manifest(join(root, dir), { name, ...fields });
-  write(join(root, dir, "marker"), root);
+/**
+ * A workspace package in the checkout `root` at its directory `dir`: the manifest's `name` and `fields`, and a source file saying which checkout it is in.
+ * @param root the checkout
+ * @param directory the package's directory in the checkout
+ * @param options the manifest's fields, the `name` included
+ * @param options.name the package's name
+ * @param options.dependencies the package's dependencies, when it has any
+ */
+function workspacePackage(root: string, directory: string, options: WorkspaceManifest): void {
+  const { name, ...fields } = options;
+  manifest(join(root, directory), { name, ...fields });
+  write(join(root, directory, "marker"), root);
 }
 
 function manifest(root: string, fields: object): void {
   write(join(root, "package.json"), JSON.stringify(fields));
 }
 
-/** What pnpm does at the root of the `clone` for its own workspace package `name` at `dir`. */
-function cloneLinksOwn(clone: string, dir: string, name: string): void {
+/**
+ * What pnpm does at the root of the `clone` for its own workspace package `name` at `dir`.
+ * @param clone the checkout whose root links the package
+ * @param directory the package's directory
+ * @param name the package's name
+ */
+function cloneLinksOwn(clone: string, directory: string, name: string): void {
   const link = join(clone, "node_modules", name);
   mkdirSync(dirname(link), { recursive: true });
-  symlinkSync(join(clone, dir), link);
+  symlinkSync(join(clone, directory), link);
 }
 
 /** A package `name` of the store, installed at the root of the `clone`'s `node_modules`. */
@@ -119,15 +143,15 @@ function write(file: string, text = ""): void {
 /** Which checkout's source `name` resolves to in the `tree`. */
 const sourceOf = (tree: string, name: string): string => readFileSync(join(tree, "node_modules", name, "marker"), "utf8");
 
-const listing = (dir: string): string[] => readdirSync(dir, { recursive: true }).map(String).sort();
+const listing = (directory: string): string[] => readdirSync(directory, { recursive: true }).map(String).toSorted(compareCodeUnits);
 
 /** One test of `name` for each form and each kind of instance, each running `body`. */
-function inBothFormsAndKeys(name: string, body: (form: Form, session: string) => Promise<void>): void {
+function inBothFormsAndKeys(name: string, body: FormSessionBody): void {
   for (const session of SESSIONS) inBothForms(`${session}: ${name}`, (form) => body(form, session));
 }
 
 /** One test of `name` for each form of the checkout, each running `body`. */
-function inBothForms(name: string, body: (form: Form) => Promise<void>): void {
+function inBothForms(name: string, body: FormBody): void {
   for (const form of FORMS) test(`${form}: ${name}`, body.bind(null, form));
 }
 
@@ -246,7 +270,7 @@ inBothFormsAndKeys("a workspace outside packages/ resolves to the TREE's source,
   for (const name of ["@acme/web", "core"]) assert.equal(sourceOf(at.tree, name), at.tree, name);
   assert.ok(existsSync(join(at.tree, "node_modules", "@acme", "registry", "index.js")));
   assert.equal(lstatSync(join(at.tree, "node_modules", "@acme", "gone"), { throwIfNoEntry: false }), undefined);
-  assert.deepEqual(readdirSync(join(at.clone, "node_modules", "@acme")).sort(), ["gone", "registry", "web"], "nothing was removed from the clone");
+  assert.deepEqual(readdirSync(join(at.clone, "node_modules", "@acme")).toSorted(compareCodeUnits), ["gone", "registry", "web"], "nothing was removed from the clone");
 });
 
 inBothFormsAndKeys("a workspace package the pull request moves to the registry keeps the copy the install gave it", async (form, session) => {
@@ -309,7 +333,7 @@ inBothFormsAndKeys("a node_modules the pull request committed as a link to the c
   const at = world(session);
   inBothCheckouts(at, "packages/x", "@acme/x");
   installed(at.clone, "yaml");
-  for (const dir of ["", "packages/x"]) symlinkSync(join(at.clone, "node_modules"), join(at.tree, dir, "node_modules"));
+  for (const directory of ["", "packages/x"]) symlinkSync(join(at.clone, "node_modules"), join(at.tree, directory, "node_modules"));
   const before = listing(join(at.clone, "node_modules"));
   assert.equal(await at.link(form), null);
   assert.deepEqual(listing(join(at.clone, "node_modules")), before, "the clone is as it was");

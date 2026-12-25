@@ -8,8 +8,8 @@ import { join } from "node:path";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { reposOfEntry } from "../repo-holds/holds.ts";
-import { movedRepoOf as movedRepositoryOf, ownerWanted } from "../repo-holds/owning-board.ts";
-import { type Elsewhere, namedRepositories, repositoryOwner } from "../repo-holds/repository-owner.ts";
+import { movedRepositoryOf, ownerWanted } from "../repo-holds/owning-board.ts";
+import { namedRepositories, repositoryOwner } from "../repo-holds/repository-owner.ts";
 import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
@@ -32,6 +32,7 @@ import { relateOrRetry } from "./settle-group.ts";
 import { readWriterRequests, requestTitle, WRITER_REQUEST_FILE, writerRequestId } from "./writer-requests.ts";
 import type { Asked } from "./writer-requests.types.ts";
 import type { Run, Read, Named, ReleasedDrop, NameOf, Settle } from "./gather.types.ts";
+import type { Elsewhere } from "../repo-holds/repository-owner.types.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 

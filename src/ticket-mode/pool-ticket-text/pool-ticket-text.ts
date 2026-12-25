@@ -22,7 +22,6 @@ import { isPlanning, log, messageOf, runPlace, update } from "../pool/pool-state
 import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
 import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import { noteRegion } from "../pool-start/pool-overlap.ts";
 import { diffText, PREVIOUS_PLAN_DIR } from "../brief-text/brief-ticket-text.ts";
 import type { Finding } from "../brief-text/brief-ticket-text.types.ts";
@@ -38,12 +37,13 @@ import { isAskingForWork, decisionsChange, isPlanKept } from "../decisions/decis
 import { withoutDecisions } from "../decisions/ticket-decisions.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { textsFollowingPriorities } from "../start-order/follow-priority.ts";
-import type { TextsRead } from "../start-order/follow-priority.ts";
 import { planFiles, titleOfDownload } from "./plan-file-reading.ts";
 import { saveFindings } from "./findings-file.ts";
 import type { Learned, PlannedAgainst, TicketChange } from "../queue/queue-ticket-text.types.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import type { Answer, DeclarationRequest, MergedBlockerPull, PassReader, PromptChange, UndeclaredPull } from "./pool-ticket-text.types.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
+import type { TextsRead } from "../start-order/follow-priority.types.ts";
 export { isPlanUnreadable, planDecisions, planFiles, planStepSection, planTexts, planUnreadableWords, plannedAgainstIn } from "./plan-file-reading.ts";
 
 /**

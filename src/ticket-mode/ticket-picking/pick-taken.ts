@@ -1,3 +1,5 @@
+import type { TakenOptions, TakenTicket } from "./pick-taken.types.ts";
+
 /** The tracker's type for a state work has started in: In Progress and the states like it. */
 const STARTED = "started";
 
@@ -6,7 +8,7 @@ const STARTED = "started";
  * @param ticket the ticket as the tracker shows it, with its state and the type of that state
  * @param takenStates the state names that hold a ticket
  */
-export const inWork = (ticket: Readonly<{ status: string; statusType?: string }>, takenStates: readonly string[]): boolean =>
+export const isInWork = (ticket: TakenTicket, takenStates: readonly string[]): boolean =>
   takenStates.includes(ticket.status) || ticket.statusType === STARTED;
 
 /**
@@ -21,9 +23,9 @@ export const inWork = (ticket: Readonly<{ status: string; statusType?: string }>
  * @param options.claimant the name a run writes on its ticket as it starts, undefined when the ticket has no claim
  * @param options.self this instance's own claimant name
  */
-export function takenState(ticket: Readonly<{ status: string; statusType?: string }>, options: { takenStates: readonly string[]; claimant: string | undefined; self: string }): string | null {
+export function takenState(ticket: TakenTicket, options: TakenOptions): string | null {
   const { takenStates, claimant, self } = options;
-  return inWork(ticket, takenStates) && claimant !== undefined && claimant !== self ? ticket.status : null;
+  return claimant !== undefined && claimant !== self && isInWork(ticket, takenStates) ? ticket.status : null;
 }
 
 /**

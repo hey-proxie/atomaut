@@ -2,17 +2,18 @@
 // no-token: declaredGhAccount -- Grafana and the metrics store are a local server, and the sweep reads nothing of GitHub
 /** HEY-289: a firing alert is one item of needs_attention, raised once while it fires and gone when it ends; the replay's seven alerts are seven items */
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingMessage } from "node:http";
+import { createServer } from "node:http";
+import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
-import type { MonitoringSettings } from "../settings/monitoring-settings.ts";
 import type { Alert } from "./grafana.types.ts";
 import type { BoardDependenciesHolder, ClosableServer, ListeningAddress, StandInState } from "./sweep.types.ts";
 import { syncFailureAlerts, UNREAD_AFTER_MS } from "./sweep.ts";
+import type { MonitoringSettings } from "../settings/monitoring-settings.types.ts";
+import assert from "node:assert/strict";
 
 const servers: ClosableServer[] = [];
 after(() => { for (const server of servers) server.close() });

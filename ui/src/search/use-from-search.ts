@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { ANYONE, type Person } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
+import { ANYONE } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
+import type { Person } from "../../../src/ticket-mode/ticket-picking/assignee-filter.types.ts";
 import type { ShellValue } from "../shell/ShellProvider.tsx";
 import { browserStorage } from "../shell/storage.ts";
 import type { BatchState, Selection } from "../tickets/use-queue-state.ts";

@@ -3,10 +3,8 @@
  *
  * @module
  */
-import type { ShellCommand, ShellScript } from "./shell-syntax.ts";
-
-/** Text a program is given to run as a script, and whether it runs it on another machine. */
-export type Given = Readonly<{ text: string; remote: boolean }>;
+import type { ShellCommand, ShellScript } from "./shell-script.types.ts";
+import type { Given, RunnerScript } from "./shell-handoffs.types.ts";
 
 /** A shell that runs its next argument, and the option that hands it one (`-c`, `-lc`, `-ce`). */
 export const SHELL = /^(?:(?:\S*\/)?(?:ba|z|da|k|fi)?sh|\$\{?SHELL\}?)$/;
@@ -38,25 +36,28 @@ const SSH_VALUE_OPTIONS = /^-[bcDEeFIiJLlmOopQRSWw]$/;
 const COMMAND_OPTION = /^(?:-\w*c|--command)$/;
 
 /** The script each program that runs what it is given runs out of its arguments, or an empty string when it runs none. */
-const RUNNERS: Readonly<Record<string, (args: readonly string[]) => string>> = {
-  eval: (args) => args.join(" "),
-  trap: (args) => operands(args)[0] ?? "",
-  ssh: (args) => operands(args, SSH_VALUE_OPTIONS).slice(1).join(" "),
-  watch: (args) => operands(args, /^(?:-n|--interval)$/).join(" "),
-  parallel: (args) => operands(args).join(" ").split(":::")[0],
-  su: (args) => optionValue(args, COMMAND_OPTION),
-  runuser: (args) => optionValue(args, COMMAND_OPTION),
-  script: (args) => optionValue(args, COMMAND_OPTION),
-  flock: (args) => optionValue(args, COMMAND_OPTION),
-  env: (args) => optionValue(args, /^(?:-\w*S|--split-string)$/),
-  "nix-shell": (args) => optionValue(args, /^(?:--run|--command)$/),
-  tmux: (args) => phrases(args),
-  herdr: (args) => phrases(args),
-  xterm: (args) => phrases(args),
+const RUNNERS: Readonly<Record<string, RunnerScript>> = {
+  eval: (arguments_) => arguments_.join(" "),
+  trap: (arguments_) => operands(arguments_)[0] ?? "",
+  ssh: (arguments_) => operands(arguments_, SSH_VALUE_OPTIONS).slice(1).join(" "),
+  watch: (arguments_) => operands(arguments_, /^(?:-n|--interval)$/).join(" "),
+  parallel: (arguments_) => operands(arguments_).join(" ").split(":::", 1)[0],
+  su: (arguments_) => optionValue(arguments_, COMMAND_OPTION),
+  runuser: (arguments_) => optionValue(arguments_, COMMAND_OPTION),
+  script: (arguments_) => optionValue(arguments_, COMMAND_OPTION),
+  flock: (arguments_) => optionValue(arguments_, COMMAND_OPTION),
+  env: (arguments_) => optionValue(arguments_, /^(?:-\w*S|--split-string)$/),
+  "nix-shell": (arguments_) => optionValue(arguments_, /^(?:--run|--command)$/),
+  tmux: (arguments_) => phrases(arguments_),
+  herdr: (arguments_) => phrases(arguments_),
+  xterm: (arguments_) => phrases(arguments_),
 };
 
-/** Those of `args` that are phrases, one to a line; a call written as separate words is read where it stands. */
-const phrases = (args: readonly string[]): string => args.filter((arg) => /\s/.test(arg)).join("\n");
+/**
+ * Those of `args` that are phrases, one to a line; a call written as separate words is read where it stands.
+ * @param arguments_ the arguments a program is given
+ */
+const phrases = (arguments_: readonly string[]): string => arguments_.filter((argument) => /\s/.test(argument)).join("\n");
 
 /** The scripts `words` hands a shell, or a program that runs what it is given, as arguments. */
 export function handedScripts(words: readonly string[]): Given[] {
@@ -73,32 +74,36 @@ function shellScriptOption(words: readonly string[]): string | null {
   return option < 0 ? null : (operands(words.slice(option + 1), /^[-+][oO]$/)[0] ?? "");
 }
 
-function runnerScripts([program, ...args]: readonly string[]): Given[] {
+function runnerScripts([program, ...arguments_]: readonly string[]): Given[] {
   const name = baseName(program);
-  const text = Object.hasOwn(RUNNERS, name) ? RUNNERS[name](args) : "";
+  const text = Object.hasOwn(RUNNERS, name) ? RUNNERS[name](arguments_) : "";
   return text === "" ? [] : [{ text, remote: name === "ssh" }];
 }
 
-/** `args` from the first that is neither an option nor the value of one `takesValue` matches. */
-function operands(args: readonly string[], takesValue?: RegExp): readonly string[] {
+/**
+ * `args` from the first that is neither an option nor the value of one `takesValue` matches.
+ * @param arguments_ the arguments, the options among them first
+ * @param takesValue the options that take the next word as their value
+ */
+function operands(arguments_: readonly string[], takesValue?: RegExp): readonly string[] {
   let next = 0;
-  while (next < args.length && args[next].startsWith("-")) next += takesValue?.test(args[next]) === true ? 2 : 1;
-  return args.slice(next);
+  while (next < arguments_.length && arguments_[next].startsWith("-")) next += takesValue?.test(arguments_[next]) === true ? 2 : 1;
+  return arguments_.slice(next);
 }
 
 /** The places in `words` where a program may be run: each opener, assignment and wrapper with its options, up to and including the program they lead to. */
 export function runPositions(words: readonly string[]): number[] {
   const end = programAt(words);
-  return [...words.keys()].slice(0, end < 0 ? words.length : end + 1);
+  return words.keys().toArray().slice(0, end < 0 ? words.length : end + 1);
 }
 
 /** Where the program `words` run stands, after its openers, assignments and wrappers with their options, or -1 when none does. */
 export function programAt(words: readonly string[]): number {
-  return words.findIndex((word, at) => !leadsOn(word) && !isWrapperArgument(words, at));
+  return words.findIndex((word, at) => !doesLeadOn(word) && !isWrapperArgument(words, at));
 }
 
 /** Whether `word` is one a command may hold before the program it runs. */
-const leadsOn = (word: string): boolean => WRAPPERS.has(baseName(word)) || OPENERS.has(word) || /^\w+\+?=/.test(word);
+const doesLeadOn = (word: string): boolean => WRAPPERS.has(baseName(word)) || OPENERS.has(word) || /^\w+\+?=/.test(word);
 
 /** Whether the word at `at` of `words` is the nearest wrapper's before it: an option, its value, a duration or the file `flock` locks. */
 function isWrapperArgument(words: readonly string[], at: number): boolean {
@@ -117,7 +122,7 @@ const runsAt = (words: readonly string[], named: RegExp): number => runPositions
 
 /** The command of `script` furthest on that runs what is piped to it: every command before it may be what writes that. */
 export function pipedReaderAt(script: ShellScript): number {
-  return script.findLastIndex((step) => typeof step !== "string" && step.piped === true && readsInput(step.words));
+  return script.findLastIndex((step) => typeof step !== "string" && step.piped === true && doesReadInput(step.words));
 }
 
 /** The scripts `command`'s input gives a shell to run; `reader` is the shell further down a pipe, when there is one. */
@@ -127,40 +132,40 @@ export const fedScripts = (command: ShellCommand, reader: ShellCommand | undefin
   ...(reader === undefined ? [] : asScripts(printedBy(command), reader)),
 ];
 
-const asScripts = (texts: readonly string[], reader: ShellCommand): Given[] => texts.map((text) => ({ text, remote: runsSsh(reader.words) }));
+const asScripts = (texts: readonly string[], reader: ShellCommand): Given[] => texts.map((text) => ({ text, remote: doesRunSsh(reader.words) }));
 
 /** The bodies of `command`'s heredocs that a shell on their line reads. */
 function heredocScripts(command: ShellCommand): Given[] {
   return command.heredocs.flatMap(({ body, line }) => {
-    const shells = line.filter(({ words }) => readsInput(words));
-    return shells.length === 0 ? [] : [{ text: body, remote: shells.some(({ words }) => runsSsh(words)) }];
+    const shells = line.filter(({ words }) => doesReadInput(words));
+    return shells.length === 0 ? [] : { text: body, remote: shells.some(({ words }) => doesRunSsh(words)) };
   });
 }
 
 /** What `command` runs of its here-strings, and of what its substitutions print: `bash -c "$(cat <<EOF ...)"`, `source <(echo ...)`. */
 function givenInput(command: ShellCommand): Given[] {
-  if (!runsItsText(command.words)) return [];
+  if (!doesRunItsText(command.words)) return [];
   const printed = command.substituted.flatMap(commandsOf).flatMap(printedBy);
   return asScripts([...command.hereStrings, ...printed], command);
 }
 
 /** Whether a command of `words` runs text it is given: its input, what `eval` joins, or a substitution in the place of the program. */
-const runsItsText = (words: readonly string[]): boolean =>
-  readsInput(words) || runsAt(words, /^eval$/) >= 0 || runPositions(words).some((at) => /^(?:\$\(|`)/.test(words[at]));
+const doesRunItsText = (words: readonly string[]): boolean =>
+  doesReadInput(words) || runsAt(words, /^eval$/) >= 0 || runPositions(words).some((at) => /^(?:\$\(|`)/.test(words[at]));
 
 /** Whether a command of `words` runs what it reads as input. */
-const readsInput = (words: readonly string[]): boolean => words.some((word) => SHELL.test(word)) || runsAt(words, READS_INPUT) >= 0 || isRootShell(words);
+const doesReadInput = (words: readonly string[]): boolean => words.some((word) => SHELL.test(word)) || runsAt(words, READS_INPUT) >= 0 || isRootShell(words);
 
 /** Whether `words` start a shell with `sudo -s` or `sudo -i`. */
 const isRootShell = (words: readonly string[]): boolean => runsAt(words, /^sudo$/) >= 0 && words.some((word) => /^-[is]$/.test(word));
 
-const runsSsh = (words: readonly string[]): boolean => runsAt(words, /^ssh$/) >= 0;
+const doesRunSsh = (words: readonly string[]): boolean => runsAt(words, /^ssh$/) >= 0;
 
 const commandsOf = (script: ShellScript): ShellCommand[] => script.filter((step): step is ShellCommand => typeof step !== "string");
 
 /** What a command writes out, near enough to read as a script: what the `words` of an `echo` or a `printf` name, and the `heredocs` and `hereStrings` a `cat` is fed. */
 function printedBy({ words, heredocs, hereStrings }: ShellCommand): string[] {
-  const unread = heredocs.filter(({ line }) => !line.some((command) => readsInput(command.words)));
+  const unread = heredocs.filter(({ line }) => line.every((command) => !doesReadInput(command.words)));
   const fed = runsAt(words, /^cat$/) < 0 ? [] : [...unread.map(({ body }) => body), ...hereStrings];
   return [...printedText(words), ...fed];
 }
@@ -170,32 +175,45 @@ function printedText(words: readonly string[]): string[] {
   const at = runsAt(words, /^(?:echo|printf)$/);
   if (at < 0) return [];
   const between = baseName(words[at]) === "printf" ? "\n" : " ";
-  return [words.slice(at + 1).join(between).replaceAll("\\n", "\n")];
+  return [words.slice(at + 1).join(between).replaceAll(String.raw`\n`, "\n")];
 }
 
-/** The scripts a `git` call of these `words` has git run: what its `subcommand` takes from its `args` (`submodule foreach`, `rebase --exec`, `bisect run`), and an alias that starts with `!`. */
-export function gitScripts(subcommand: string, args: readonly string[], words: readonly string[]): Given[] {
+/**
+ * The scripts a `git` call of these `words` has git run: what its `subcommand` takes from its `args` (`submodule foreach`, `rebase --exec`, `bisect run`), and an alias that starts with `!`.
+ * @param subcommand the git subcommand
+ * @param arguments_ the arguments after it
+ * @param words all the words of the git call
+ */
+export function gitScripts(subcommand: string, arguments_: readonly string[], words: readonly string[]): Given[] {
   const aliases = words.flatMap((word) => /^alias\.[\w.-]+=!([\s\S]*)$/.exec(word)?.[1] ?? []);
-  return [...aliases, subcommandScript(subcommand, args)].filter((text) => text !== "").map((text) => ({ text, remote: false }));
+  return [...aliases, subcommandScript(subcommand, arguments_)].filter((text) => text !== "").map((text) => ({ text, remote: false }));
 }
 
-function subcommandScript(subcommand: string, args: readonly string[]): string {
-  if (subcommand === "rebase") return optionValue(args, /^(?:-x|--exec)$/);
-  if (subcommand === "submodule") return argumentsAfter(args, "foreach");
-  return subcommand === "bisect" ? argumentsAfter(args, "run") : "";
+function subcommandScript(subcommand: string, arguments_: readonly string[]): string {
+  if (subcommand === "rebase") return optionValue(arguments_, /^(?:-x|--exec)$/);
+  if (subcommand === "submodule") return argumentsAfter(arguments_, "foreach");
+  return subcommand === "bisect" ? argumentsAfter(arguments_, "run") : "";
 }
 
-/** The script the words after `verb` in `args` make: one word is shell text, and several are a program and its arguments. */
-function argumentsAfter(args: readonly string[], verb: string): string {
-  const at = args.indexOf(verb);
-  const given = at === -1 ? [] : operands(args.slice(at + 1));
-  return given.length < 2 ? (given[0] ?? "") : given.map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(" ");
+/**
+ * The script the words after `verb` in `args` make: one word is shell text, and several are a program and its arguments.
+ * @param arguments_ the words after the verb, as the program is given them
+ * @param verb the word the script follows
+ */
+function argumentsAfter(arguments_: readonly string[], verb: string): string {
+  const at = arguments_.indexOf(verb);
+  const given = at === -1 ? [] : operands(arguments_.slice(at + 1));
+  return given.length < 2 ? (given[0] ?? "") : given.map((word) => `'${word.replaceAll("'", String.raw`'\''`)}'`).join(" ");
 }
 
-/** The value of the option of `args` that `option` matches, as the next word or after its `=`. */
-function optionValue(args: readonly string[], option: RegExp): string {
-  const at = args.findIndex((arg) => option.test(arg.split("=")[0]));
+/**
+ * The value of the option of `args` that `option` matches, as the next word or after its `=`.
+ * @param arguments_ the words of the program, options among them
+ * @param option the option to find
+ */
+function optionValue(arguments_: readonly string[], option: RegExp): string {
+  const at = arguments_.findIndex((argument) => option.test(argument.split("=", 1)[0]));
   if (at === -1) return "";
-  const equals = args[at].indexOf("=");
-  return equals === -1 ? (args[at + 1] ?? "") : args[at].slice(equals + 1);
+  const equals = arguments_[at].indexOf("=");
+  return equals === -1 ? (arguments_[at + 1] ?? "") : arguments_[at].slice(equals + 1);
 }

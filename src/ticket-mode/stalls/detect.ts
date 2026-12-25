@@ -4,7 +4,7 @@
  *
  * On 2026-12-05 four stalls each sat for 10 hours or more (an approval deadlock, a fixture pull request in live state, #5755 and a session ask), and each needed a detector of its own. This asks the one general question those share: how
  * long since anything happened? It keys on the time since the last event and on nothing else, so a stall of a shape no detector knows is listed too. Specific detectors keep priority: what another item already explains is left out
- * (`explainedBy`), so one stall is listed once. A queued run held by a ticket or by files is waiting its turn, not stalled (HEY-113): what holds it is a target of its own, so the stall is reported once, at the root.
+ * (`isExplainedBy`), so one stall is listed once. A queued run held by a ticket or by files is waiting its turn, not stalled (HEY-113): what holds it is a target of its own, so the stall is reported once, at the root.
  */
 import { pullLabel } from "../board-view/pull-label.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
@@ -19,39 +19,10 @@ import { blockersFailureNote } from "../queue/start-reads.ts";
 import { logOf } from "../queue/run-log.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
+import type { LastEvent, Limit, Named, PullTarget, RunReading, StallReads } from "./detect.types.ts";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
-
-/** The kinds of target a stall is found on, each with a timeout of its own: a run of the queue, and an open pull request. */
-export type StallKind = "run" | "pull";
-
-/** The hours with no new event after which each kind of target is stalled: `tickets.stallTimeoutHours`. */
-export type StallTimeouts = Readonly<Record<StallKind, number>>;
-
-/** The newest thing that happened to a target: when, and in words what it was. */
-export type LastEvent = Readonly<{ at: number; what: string }>;
-
-/**
- * The last event of each open pull request a run holds, by its address. A pull request the map does not hold is not counted (a board with no reviewer reads none); one it holds as null could not be read, which says nothing of it
- * (a stated unknown, never "nothing happened").
- */
-export type PullEvents = ReadonlyMap<string, LastEvent | null>;
-
-/** What a run's stall is read from: the queue, the pull requests' last events, the time now and each kind's timeout. */
-export type StallReads = Readonly<{ queue: Queue; pulls: PullEvents; now: number; timeouts: StallTimeouts }>;
-
-/** The time now and the timeout in hours that a last event is held against. */
-export type Limit = Readonly<{ now: number; hours: number }>;
-
-/** A pull request a stall is looked for on: its address, the ticket whose run holds it (null for none), and its last event. */
-export type PullTarget = Readonly<{ url: string; key: string | null; last: LastEvent }>;
-
-/** What another item says of what it is about, which is enough to tell whether it explains a stall: a board signal and an item of `needs_attention` both have this shape. */
-export type Named = Readonly<{ kind: string; key: string | null; reason: string; target?: string }>;
-
-/** What one run came to: its signal (null when it is not stalled), or unknown when a pull request of it could not be read. */
-export type RunReading = Readonly<{ signal: BoardSignal | null }> | "unknown";
 
 /** The kinds of item that name a run or a pull request and say nothing of why it went quiet. */
 const EXPLAINS_NO_STALL: ReadonlySet<string> = new Set(["stalled", "run-frozen"]);
@@ -62,9 +33,9 @@ const EXPLAINS_NO_STALL: ReadonlySet<string> = new Set(["stalled", "run-frozen"]
  * @param target the address of a pull request, or the key of a run's ticket
  * @param others the items of the list, or the board's other signals
  */
-export function explainedBy(target: string, others: readonly Named[]): boolean {
+export function isExplainedBy(target: string, others: readonly Named[]): boolean {
   const isPull = target.startsWith("https://");
-  return others.some((other) => !EXPLAINS_NO_STALL.has(other.kind) && (isPull ? other.target === target || namesPull(other.reason, target) : other.key === target));
+  return others.some((other) => !EXPLAINS_NO_STALL.has(other.kind) && (isPull ? other.target === target || isNamedIn(other.reason, target) : other.key === target));
 }
 
 /**
@@ -87,7 +58,7 @@ export function pullLastEvent(view: Readonly<Record<string, unknown>>): LastEven
   const updated = timeOf(view.updatedAt);
   if (updated === null) return null;
   const checks = Array.isArray(view.checkEvents) ? (view.checkEvents as readonly Record<string, unknown>[]) : [];
-  const events = checks.flatMap(({ name, event, at }) => (typeof at === "number" ? [{ at, what: `check ${String(name)} ${String(event)}` }] : []));
+  const events = checks.flatMap(({ name, event, at }) => (typeof at === "number" ? { at, what: `check ${String(name)} ${String(event)}` } : []));
   return newest([{ at: updated, what: "pull request updated" }, ...events]);
 }
 
@@ -127,7 +98,7 @@ export function runLastEvent(entry: Entry, reads: StallReads): LastEvent | null 
  * @param reason the words of an item
  * @param url the pull request's address
  */
-function namesPull(reason: string, url: string): boolean {
+function isNamedIn(reason: string, url: string): boolean {
   const label = pullLabel(url);
   for (let from = reason.indexOf(label); from !== -1; from = reason.indexOf(label, from + 1)) {
     if (!/[0-9]/.test(reason[from + label.length] ?? "")) return true;
@@ -162,13 +133,19 @@ const pullAct = (pull: PullTarget): string => (pull.key === null
  * The time the host printed, in ms, or null when it is no time: the host prints year 1 for a check that has not started or finished, which is no event. PURE.
  * @param value what the host printed
  */
-const timeOf = (value: unknown): number | null => {
-  const at = Date.parse(String(value ?? ""));
+const timeOf = (value: unknown = ""): number | null => {
+  const at = Date.parse(String(value));
   return Number.isFinite(at) && at > 0 ? at : null;
 };
 
 /** The newest of `events`, the first of those that tie; null for none. PURE. */
-const newest = (events: readonly LastEvent[]): LastEvent | null => events.reduce<LastEvent | null>((last, event) => (last === null || event.at > last.at ? event : last), null);
+const newest = (events: readonly LastEvent[]): LastEvent | null => {
+  let last: LastEvent | null = null;
+  for (const event of events) {
+    if (last === null || event.at > last.at) last = event;
+  }
+  return last;
+};
 
 /**
  * Whether the board itself will act on a run before it is stalled: a run on a wait still ahead ({@link isOnWait}), which the board wakes when it ends, or a queued run that waits its turn: held by a ticket or by files

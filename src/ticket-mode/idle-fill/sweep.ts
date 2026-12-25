@@ -6,7 +6,7 @@
  */
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { firstLine } from "../dependency-updates/context.ts";
-import { inWork, takenState } from "../ticket-picking/pick-taken.ts";
+import { takenState, isInWork } from "../ticket-picking/pick-taken.ts";
 import { find } from "../queue/queue-entries-and-outcomes.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { chooseFill, IDLE_AFTER_MS, idleSlots, inFillOrder, isOpenBlocker, notReadyReason } from "./detect.ts";
@@ -126,7 +126,7 @@ async function readyTickets(dependencies: IdleFillDependencies, read: ReadyRead)
  * @param tickets the tickets to check
  */
 async function notTaken(dependencies: IdleFillDependencies, tickets: readonly Ticket[]): Promise<Ticket[]> {
-  const inProgress = tickets.filter((ticket) => inWork(ticket, dependencies.takenStates));
+  const inProgress = tickets.filter((ticket) => isInWork(ticket, dependencies.takenStates));
   const claims = dependencies.source.claims === undefined || inProgress.length === 0 ? new Map<string, string>() : await dependencies.source.claims(inProgress.map(({ key }) => key));
   return tickets.filter((ticket) => takenState(ticket, { takenStates: dependencies.takenStates, claimant: claims.get(ticket.key), self: dependencies.claimant() }) === null);
 }

@@ -2,9 +2,10 @@
  * The refusals of marking a pull request ready: the person's, except a review run's own approved pull requests, or a run's own, by URL.
  */
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
-import { readyCallsOf, type ReadyCall } from "../shell-reading/git-commands.ts";
+import { readyCallsOf } from "../shell-reading/git-commands.ts";
 import type { ReadyAllowance } from "./ready-refusals.types.ts";
 import type { Refusal } from "./refusal.types.ts";
+import type { ReadyCall } from "../shell-reading/git-commands.types.ts";
 
 /** The end of a `gh pr ready` that names no pull request: only white space follows it up to the end of the command or the next one. */
 const NO_ARGUMENT = String.raw`(?!\s*(?:$|[\n;&|]))`;

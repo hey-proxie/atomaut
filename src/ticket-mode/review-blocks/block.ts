@@ -5,7 +5,7 @@
 import type { ReviewBlock } from "../../plugins/contracts/reviewer.types.ts";
 import { redactForLog, stripAnsi } from "../pane-screen/pane-redact.ts";
 import { missList } from "../paperwork/list.ts";
-import type { Blocked } from "../reviewer-port/reviewer-port.ts";
+import type { Blocked } from "../reviewer-port/reviewer-memory-file.types.ts";
 
 /** How every line about a blocked review starts on a run: the signal for a wait nobody answers leaves such a line out, since the block is routed by itself. */
 export const REVIEW_BLOCKED_PREFIX = "review blocked: ";
@@ -19,7 +19,7 @@ export const blockedFrom = (wrote: ReviewBlock): Blocked =>
 
 /** `text` on one line, redacted, and cut at `limit` characters. PURE. */
 function said(text: string, limit: number): string {
-  const line = redactForLog(stripAnsi(text)).replace(/\s+/g, " ").trim();
+  const line = redactForLog(stripAnsi(text)).replaceAll(/\s+/g, " ").trim();
   return line.length > limit ? `${line.slice(0, limit - 1)}…` : line;
 }
 
@@ -36,6 +36,6 @@ const NEXT: Readonly<Record<Blocked["fault"], string>> = {
 export const blockedLine = (blocked: Blocked): string => `${REVIEW_BLOCKED_PREFIX}${couldNotRun(blocked)}; ${blocked.misses === undefined ? NEXT[blocked.fault] : "the worker is asked to add it"}`;
 
 /** What the worker's round is asked for the pull request at `url`, whose acceptance stops its review, as `blocked` says. PURE. */
-export const acceptanceRoundLine = (url: string, blocked: Blocked): string => (blocked.misses !== undefined
-  ? `No reviewer started. ${missList(url, blocked.misses)}\nAdd all of it: edit the description, and push only for what is in a file. The review starts by itself.`
-  : `The review of ${url} could not be done: ${couldNotRun(blocked)}. Change the acceptance so that it runs in a review checkout, then push.`);
+export const acceptanceRoundLine = (url: string, blocked: Blocked): string => (blocked.misses === undefined
+  ? `The review of ${url} could not be done: ${couldNotRun(blocked)}. Change the acceptance so that it runs in a review checkout, then push.`
+  : `No reviewer started. ${missList(url, blocked.misses)}\nAdd all of it: edit the description, and push only for what is in a file. The review starts by itself.`);

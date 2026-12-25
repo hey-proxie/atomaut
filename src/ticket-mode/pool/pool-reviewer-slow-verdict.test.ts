@@ -16,9 +16,9 @@ import { VERDICT_RETRY_MS } from "../pool-reviewers/pool-reviewers.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { loadReviewerGate, noReviewerMemory, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { RESTART_WINDOW_MS } from "../reviewer-port/reviewer-restarts.ts";
-import type { ReviewerStart } from "../reviewer-port/reviewer-restarts.ts";
 import type { AnyAct, RetryRun, SeatStatus, SlowReviewScenario, SweepRun, TestClock } from "./pool-reviewer-slow-verdict.types.ts";
 import type { Release } from "./index.types.ts";
+import type { ReviewerStart } from "../reviewer-port/reviewer-restarts.types.ts";
 import assert from "node:assert/strict";
 
 const MINUTE = 60_000;

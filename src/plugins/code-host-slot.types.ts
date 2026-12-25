@@ -1,4 +1,4 @@
-import type { PickScope } from "../ticket-mode/settings/settings.ts";
+import type { PickScope } from "../ticket-mode/settings/index.types.ts";
 import type { RowsProjectHelpers, RowsReadHelpers } from "./contracts/code-host-rows.ts";
 import type { CodeHostPolicy } from "./manifest.types.ts";
 import type { CodeHost } from "./contracts/code-host.types.ts";

@@ -2,8 +2,7 @@
 /** Pure apart from the read the caller makes. */
 import { isTicketKey } from "../queue/queue-cap.ts";
 import type { CapDecision } from "../queue/queue-cap.types.ts";
-
-type CapFileFields = { decision?: unknown; reason?: unknown; ticket?: unknown };
+import type { CapFileFields, CapFileRead } from "./cap-decision.types.ts";
 
 /**
  * The decision in `text`, the content of `cap-decision.json`, or the words that say why it is none. PURE.
@@ -16,7 +15,7 @@ export function parseCapDecision(text: string, file: string): CapDecision | stri
   return capDecisionOf(read.value, file);
 }
 
-function readCapJson(text: string): { value: CapFileFields } | undefined {
+function readCapJson(text: string): CapFileRead | undefined {
   try {
     return { value: JSON.parse(text) as CapFileFields };
   } catch {

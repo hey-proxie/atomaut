@@ -7,8 +7,8 @@ import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { REVIEW_BLOCKED_PREFIX } from "../review-blocks/block.ts";
-import type { WaitingRun } from "../session-asks/session-answers.ts";
 import type { FiringWait, WaitCase } from "./detect.types.ts";
+import type { WaitingRun } from "../session-asks/session-answers.types.ts";
 
 /** The health signal's name: one name, so the pool bar and the health page show the same thing. */
 export const UNROUTED_WAIT_SIGNAL = "unrouted-human-wait";

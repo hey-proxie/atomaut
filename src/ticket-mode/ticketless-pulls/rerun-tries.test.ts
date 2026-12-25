@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { entryAt, loadRerunTries, rerunTriesPath, saveRerunTries, type RerunTries } from "./rerun-tries.ts";
+import { entryAt, loadRerunTries, rerunTriesPath, saveRerunTries } from "./rerun-tries.ts";
+import type { RerunTries } from "./index.types.ts";
 
 const URL = "https://github.com/a11ign/a11ign/pull/5771";
 const HEAD = "7a671e0f00775dd1dcb9862f577c387de16f7ef5";
@@ -17,26 +18,26 @@ test("A11-618: tries are kept per pull request and head, and an entry about an o
 });
 
 test("A11-618: tries survive a reload from disk, are written by rename and leave no temporary file", () => {
-  const stateDir = tmpDir("rerun-tries-");
-  assert.deepEqual(loadRerunTries(stateDir), {}, "no file is no tries");
-  saveRerunTries(stateDir, TRIES);
-  assert.deepEqual(loadRerunTries(stateDir), TRIES);
-  assert.deepEqual(readdirSync(stateDir), ["ticketless-reruns.json"]);
+  const stateDirectory = tmpDir("rerun-tries-");
+  assert.deepEqual(loadRerunTries(stateDirectory), {}, "no file is no tries");
+  saveRerunTries(stateDirectory, TRIES);
+  assert.deepEqual(loadRerunTries(stateDirectory), TRIES);
+  assert.deepEqual(readdirSync(stateDirectory), ["ticketless-reruns.json"]);
 });
 
 test("A11-618: no tries and no file writes no file, and a pull request that is gone is dropped when the tries are saved without it", () => {
-  const stateDir = tmpDir("rerun-tries-");
-  saveRerunTries(stateDir, {});
-  assert.equal(existsSync(rerunTriesPath(stateDir)), false);
-  saveRerunTries(stateDir, TRIES);
-  saveRerunTries(stateDir, {});
-  assert.deepEqual(loadRerunTries(stateDir), {});
+  const stateDirectory = tmpDir("rerun-tries-");
+  saveRerunTries(stateDirectory, {});
+  assert.equal(existsSync(rerunTriesPath(stateDirectory)), false);
+  saveRerunTries(stateDirectory, TRIES);
+  saveRerunTries(stateDirectory, {});
+  assert.deepEqual(loadRerunTries(stateDirectory), {});
 });
 
 test("A11-618: a file that is not a record of tries THROWS rather than read as none, since none would let the board rerun without a bound", () => {
-  const stateDir = tmpDir("rerun-tries-");
-  writeFileSync(rerunTriesPath(stateDir), JSON.stringify({ [URL]: { head: HEAD, taken: "two" } }));
-  assert.throws(() => loadRerunTries(stateDir), /is not a record of the board's reruns/);
-  writeFileSync(rerunTriesPath(stateDir), "{");
-  assert.throws(() => loadRerunTries(stateDir));
+  const stateDirectory = tmpDir("rerun-tries-");
+  writeFileSync(rerunTriesPath(stateDirectory), JSON.stringify({ [URL]: { head: HEAD, taken: "two" } }));
+  assert.throws(() => loadRerunTries(stateDirectory), /is not a record of the board's reruns/);
+  writeFileSync(rerunTriesPath(stateDirectory), "{");
+  assert.throws(() => loadRerunTries(stateDirectory));
 });

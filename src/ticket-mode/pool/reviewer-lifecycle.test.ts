@@ -13,17 +13,18 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { REVIEWER_LOGIN, loadReviewerGate, readReviewerMemory, reviewerMemoryPath, type ReviewerPort, type ReviewerRef, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import { REVIEWER_LOGIN, loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewerPort, ReviewerRef } from "../reviewer-port/reviewer-port.ts";
 import { corePolicy } from "../../plugins/policy.ts";
 import { createCodeHost as createGithubCodeHost } from "../../../plugins/github/code-host/code-host.ts";
 import { fakePluginDeps } from "../../plugins/fakes/deps.ts";
-import { settledGreenOf, unrequiredRedOf } from "../reviewer-gate/verdict-orders.ts";
+import { unrequiredRedOf, isSettledGreenOf } from "../reviewer-gate/verdict-orders.ts";
 import { approvedPr, setup, sweptPr, endedOn, at, SWEPT_REPO, SWEPT_OTHER_PR, captureStderr } from "./run-setup-fixture.test.support.ts";
 import type { World } from "./run-setup-fixture.types.ts";
 import type { CheckRunTiming, ReviewStatePull } from "./reviewer-lifecycle.types.ts";
 import { reviewerWith, reviewOn } from "./tracker-and-writer-fixture.test.support.ts";
 import { feedbackPull, readyRun, ghFor, REVIEWING, roundStarted, startedFor, watchRound, fakeReviewer } from "./pull-and-reviewer-fixture.test.support.ts";
+import assert from "node:assert/strict";
 
 test("a reviewer is closed once its verdict on its head is posted, and is not started again for that head", async () => {
   const { port, starts, closes } = reviewerWith();
@@ -112,7 +113,7 @@ test("A11-119: a new head after requested changes gets a reviewer, though its ru
  * @param pull the pull request as `gh pr view` reports it, scripted for the plugin to read
  */
 function withPluginReviewState(world: World, pull: Record<string, unknown>): World {
-  const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author,statusCheckRollup", trustOf: () => "inside", settledOf: settledGreenOf, unrequiredRedOf }));
+  const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author,statusCheckRollup", trustOf: () => "inside", settledOf: isSettledGreenOf, unrequiredRedOf }));
   const { headRefOid, author, statusCheckRollup, reviews } = pull as ReviewStatePull;
   const node = { number: 1, state: "OPEN", headRefOid, author, isCrossRepository: false, reviews: { nodes: reviews }, baseRef: null,
     commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: statusCheckRollup.map((check) => ({ __typename: "CheckRun", ...check })) } } } }] } };

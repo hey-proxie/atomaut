@@ -2,9 +2,9 @@
 /**
  * What `GET /api/queue` carries of the idle fill (A11-559): its count of the day beside the cap, read from the ledger each time, as the After-merge count is. The pool bar and `board_status` word it (`board-view/idle-fill-text.ts`).
  */
-import type { TicketSettings } from "../settings/settings.ts";
 import { fileLedger, queuedToday } from "./ledger.ts";
 import type { IdleFillView } from "./figures.types.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 
 /**
  * The idle fill's field of the queue view: none when its ledger cannot be read, since a wrong 0 would look like a fill that has not run.

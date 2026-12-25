@@ -17,11 +17,11 @@ import type { Catalog } from "../plugins/manifest.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import type { Providers } from "./providers/providers.types.ts";
 import { enableReviewerCommand } from "./reviewer-port/concern-states.ts";
-import { gateReviewJudge, readReviewerMemory, reviewerMemoryPath, reviewPostedAt, reviewWordAt, startedWords, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
-import type { ReviewerMemory } from "./reviewer-port/reviewer-port.ts";
+import { gateReviewJudge, readReviewerMemory, reviewerMemoryPath, reviewWordAt, startedWords, writeReviewerMemory, isReviewPostedAt } from "./reviewer-port/reviewer-port.ts";
 import { claimantOf, readTicketSettings } from "./settings/settings.ts";
-import type { TicketSettings } from "./settings/settings.ts";
 import type { HeldGiven, OnDemandGiven, PostedReviewGiven, ReviewAnswer, ReviewCommandArguments, ReviewerChoice, StartGiven } from "./review-command.types.ts";
+import type { ReviewerMemory } from "./reviewer-port/reviewer-memory-file.types.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
 
 /** A pull request's address as GitHub prints it: `https://github.com/<owner>/<repo>/pull/<number>`. */
 const PULL_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
@@ -123,7 +123,7 @@ export async function reviewOnDemand({ url, head, port, readState, started, reco
  */
 // eslint-disable-next-line unicorn/prefer-default-parameters -- word is null, not undefined, when no review was read, and a default would keep that null in the answer
 function postedReviewAnswer({ url, state, at, word }: PostedReviewGiven): ReviewAnswer | null {
-  if (state === null || !reviewPostedAt(state.reviews, at)) return null;
+  if (state === null || !isReviewPostedAt(state.reviews, at)) return null;
   return { code: 0, out: `ticket:review: already reviewed at ${at.slice(0, 8)}: ${word ?? "dismissed"}, so nothing is started for ${url}` };
 }
 

@@ -4,28 +4,26 @@
  * Refused serves are asked again every fifth check (pool-exposure.ts), so the pass that finds them back is that far on.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { chmodSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, prefixOf, softLockupInJournal, TMP_ENTRY_LIMIT, liveHostAlertReads, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, tmpWritersIn, topPrefixes, withinMs, type HostAlertReads, type TmpWriter } from "./host-alerts.ts";
-import { TMP_READINGS_FILE } from "./tmp-entry-readings.ts";
+import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, prefixOf, softLockupInJournal, TMP_ENTRY_LIMIT, liveHostAlertReads, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, topPrefixes, withinMs, temporaryWritersIn } from "./host-alerts.ts";
 import type { HostReads } from "../../host/hang-settings.types.ts";
-import type { ServeCheck } from "../../install/service.ts";
+import type { HostAlertReads, HostFixture, WatchedOptions, HostAnswer, PoolWithAlerts } from "./host-alerts.types.ts";
+import { TMP_READINGS_FILE } from "./temporary-entry-readings.ts";
+import assert from "node:assert/strict";
 
 const T0 = Date.UTC(2026, 9, 25, 16, 0, 0);
 const LOCKUP_AT = Date.UTC(2026, 9, 25, 15, 20, 0);
 const HANG_DIFFERS = "kernel.softlockup_panic is 1 now, wanted 0. The chairman applies the text host-kernel.ts holds.";
 
-/** What the host's reads answer now; a test changes it between passes. */
-type Host = { tmp: number; writers: readonly TmpWriter[]; writersSince: number[]; lockup: number | undefined; hang: string | undefined; failing: Set<string>; hanging: Set<string>; gate: Promise<void> | null; asked: number; serves: readonly ServeCheck[]; checkouts: readonly { id: string; sentence: string }[] };
 
 /** A pool over a clock the test moves, whose host reads and serve check answer what `host` holds now, `over` being how it starts. A false `withReads` is a pool made without host reads, as every other test makes one; a null `unitPrefix` is a project with no units. */
-function watched({ withReads = true, unitPrefix = "atomaut-", ...over }: Partial<Host> & { withReads?: boolean; unitPrefix?: string | null } = {}) {
+function watched({ withReads = true, unitPrefix = "atomaut-", ...over }: WatchedOptions = {}) {
   let clock = T0;
-  const host: Host = { tmp: 100, writers: [], writersSince: [], lockup: undefined, hang: undefined, failing: new Set(), hanging: new Set(), gate: null, asked: 0, serves: [], checkouts: [], ...over };
-  const read = <T>(name: string, answer: () => T) => async () => { host.asked += 1; if (host.failing.has(name)) throw new Error(`${name} refused`); if (host.hanging.has(name)) await new Promise<never>(() => {}); if (host.gate !== null) await host.gate; return answer(); };
+  const host: HostFixture = { tmp: 100, writers: [], writersSince: [], lockup: undefined, hang: undefined, failing: new Set(), hanging: new Set(), gate: null, asked: 0, serves: [], checkouts: [], ...over };
+  const read = <T>(name: string, answer: HostAnswer<T>) => async () => { host.asked += 1; if (host.failing.has(name)) throw new Error(`${name} refused`); if (host.hanging.has(name)) await new Promise<never>(() => {}); if (host.gate !== null) await host.gate; return answer(); };
   const reads: HostAlertReads = { unitPrefix: unitPrefix ?? undefined, tmpEntries: read("tmp", () => host.tmp), tmpWriters: (since) => read("writers", () => { host.writersSince.push(since); return host.writers; })(), softLockupAt: read("lockup", () => host.lockup), hangSettings: () => { if (host.failing.has("hang")) throw new Error("hang refused"); return host.hang; }, projectCheckouts: read("checkouts", () => host.checkouts) };
   const made = poolFixture({ keys: [], now: () => clock });
   const pool = made.restart({ hostReadMs: 20, serveCheck: async () => host.serves, ...(withReads ? { hostAlertReads: reads } : {}) });
@@ -34,7 +32,7 @@ function watched({ withReads = true, unitPrefix = "atomaut-", ...over }: Partial
   return { host, pool, history, advance: async (ms: number) => { clock += ms; await pool.tick(); await pool.hostAlertsSettled(); } };
 }
 
-const ids = (pool: { hostAlerts: () => readonly { id: string }[] }): string[] => pool.hostAlerts().map(({ id }) => id);
+const ids = (pool: PoolWithAlerts): string[] => pool.hostAlerts().map(({ id }) => id);
 
 test("A11-279: a /tmp over the limit is an alert with its count, and /tmp at the limit is not", async () => {
   const run = watched({ tmp: TMP_ENTRY_LIMIT });
@@ -168,11 +166,11 @@ test("A11-279: firstLogTime reads the first line's time out of journalctl's shor
 
 /** An environment whose PATH holds a stand-in for `journalctl` alone: a script that prints `stdout`, then `stderr`, and exits with `code`. */
 function journalctl(stdout: string, code: number, stderr = ""): NodeJS.ProcessEnv {
-  const dir = tmpDir("host-alerts-journal-");
-  const path = join(dir, "journalctl");
+  const directory = tmpDir("host-alerts-journal-");
+  const path = join(directory, "journalctl");
   writeFileSync(path, `#!/bin/sh\nprintf '%s' '${stdout}'\nprintf '%s' '${stderr}' >&2\nexit ${code}\n`);
   chmodSync(path, 0o755);
-  return { ...process.env, PATH: `${dir}:/usr/bin:/bin` };
+  return { ...process.env, PATH: `${directory}:/usr/bin:/bin` };
 }
 
 test("A11-279: the kernel log read answers the first soft lockup's time, none when journalctl finds no line, and an error when it fails", async () => {
@@ -201,20 +199,21 @@ function hangHost(file: string | null, live: string): HostReads {
 const WANTED = "kernel.softlockup_panic = 0\nkernel.panic_on_rcu_stall = 1\nkernel.panic_on_oops = 1\nkernel.panic = 10\n";
 
 test("A11-279: the hang settings alert says what differs on a host that has the file, and is silent on one that has none (a laptop, a CI runner)", () => {
-  assert.match(hangDifference(hangHost(WANTED.replace("softlockup_panic = 0", "softlockup_panic = 1"), "0")) ?? "", /softlockup_panic = 1, wanted 0/);
+  const hungHost = hangHost(WANTED.replace("softlockup_panic = 0", "softlockup_panic = 1"), "0");
+  assert.match(hangDifference(hungHost) ?? "", /softlockup_panic = 1, wanted 0/);
   assert.equal(hangDifference(hangHost(null, "1")), undefined, "no file: not set up for it, so not drifted");
 });
 
 test("A11-279: the tick does not wait for the host's reads: a slow listing of /tmp leaves the pass to run on, and the alert appears when the read answers", async () => {
-  let open = () => {};
-  const run = watched({ tmp: 5_000, gate: new Promise<void>((resolve) => { open = resolve; }) });
+  const gate = Promise.withResolvers<void>();
+  const run = watched({ tmp: 5_000, gate: gate.promise });
   await run.pool.tick();
   assert.deepEqual(run.pool.hostAlerts(), [], "the pass ended with the read still out");
   assert.ok(run.host.asked > 0, "and the read was started");
   const asked = run.host.asked;
   await run.pool.tick();
   assert.equal(run.host.asked, asked, "a read is not started again while one is out");
-  open();
+  gate.resolve();
   await run.pool.hostAlertsSettled();
   assert.deepEqual(ids(run.pool), ["tmp-entries"]);
 });
@@ -273,8 +272,8 @@ test("A11-303: tmpWritersIn reads a real directory: the entries modified since t
   mkdirSync(join(root, "ae-tar-ddd444"));
   stamp(join(root, "ae-tar-ddd444"), since + 1);
   for (const name of ["ae-pw-old111", "a11-290-old222"]) { writeFileSync(join(root, name), ""); stamp(join(root, name), since - 60_000); }
-  assert.deepEqual(await tmpWritersIn(root, since), [{ prefix: "ae-pw-*", count: 2 }, { prefix: "ae-tar-*", count: 1 }, { prefix: "tmp.*", count: 1 }]);
-  assert.deepEqual(await tmpWritersIn(root, Date.now() + 60_000), [], "nothing is newer than the future");
+  assert.deepEqual(await temporaryWritersIn(root, since), [{ prefix: "ae-pw-*", count: 2 }, { prefix: "ae-tar-*", count: 1 }, { prefix: "tmp.*", count: 1 }]);
+  assert.deepEqual(await temporaryWritersIn(root, Date.now() + 60_000), [], "nothing is newer than the future");
 });
 
 test("HEY-45: the history does not depend on tmp-prune.service: the board's own read adds a line with its count, under the limit too, and raises no alert", async () => {

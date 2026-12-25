@@ -1,7 +1,6 @@
 // @ts-check
 import { dirname, join } from "node:path";
 import { cloneKeyForRepository, reviewedRepositoriesOf, warmOrigins, realOriginRun } from "../reviewer-port/reviewer-port.ts";
-import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
 import { dependencyUpdateSweep } from "./sweep.ts";
 import { defectRequests } from "../instance-health/watchdog-defect.ts";
 import { readRecord, watchdogPath } from "../instance-health/watchdog-record.ts";
@@ -11,6 +10,7 @@ import { scheduledRunsPath } from "../scheduled-runs/state.ts";
 import type { BoardDependencies, ReadRemote } from "./board.types.ts";
 import type { DependencySweep } from "./sweep.types.ts";
 import type { DependencySweepDependencies } from "./context.types.ts";
+import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 
 /** The origin reader before the first sweep has read the clones: it finds none. */
 const noRemote: OriginReader = () => undefined;

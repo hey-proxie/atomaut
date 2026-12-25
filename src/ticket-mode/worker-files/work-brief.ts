@@ -9,13 +9,11 @@ import type { Blocker, Keywords, Ticket } from "../ticket-source/source.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes.ts";
 import type { Continues } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReleasedWait } from "../queue/queue-blocker-wait.types.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
-import type { CommentsRead } from "../ticket-source/ticket-comments.ts";
 import { CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "../ci-spend/rules.ts";
 import { lostText, openedText, readLine } from "../brief-text/brief-ticket-text.ts";
 import { closedWorkText } from "../brief-text/closed-work-account.ts";
 import { lessonsText } from "../retro/lessons-brief.ts";
-import type { RepositoryLessons } from "../retro/lessons-brief.ts";
+import type { RepositoryLessons } from "../retro/lessons-brief.types.ts";
 import { connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { LIVE_CHECK_RULE, SCOPE_RULE } from "../brief-text/brief-scope.ts";
@@ -33,6 +31,8 @@ import type { OverlapStackRecord } from "../board-view/overlap-stack.types.ts";
 import type { MergedStep, StepBase } from "../board-view/plan-steps.types.ts";
 import type { OpenedPull, Finding } from "../brief-text/brief-ticket-text.types.ts";
 import type { KeptClosedWork } from "../brief-text/closed-work-account.types.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
+import type { CommentsRead } from "../ticket-source/ticket-comments.types.ts";
 
 export type WorkBriefInputs = {
   ticket: Ticket; folder: string; ticketDir: string; attachments: readonly string[]; parent?: ParentTicket | null; blockers?: readonly Blocker[];

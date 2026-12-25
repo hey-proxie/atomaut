@@ -2,7 +2,8 @@ import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
 import type { Verdict } from "../../../review/review-verdict.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { Decided } from "../../queue/queue-standoff.types.ts";
-import type { Look, ReviewerPort, ReviewState } from "../../reviewer-port/reviewer-port.ts";
+import type { ReviewerPort, ReviewState } from "../../reviewer-port/reviewer-port.ts";
+import type { Look } from "../../reviewer-port/reviewer-memory-file.types.ts";
 import type { PoolContext } from "../pool-context.ts";
 
 /** A re-review of `url` at `head` that began at `since`. */

@@ -1,5 +1,5 @@
 import type { CommandRunner, LiveAgent, RunProfile } from "./index.types.ts";
-import type { ClaimedRow } from "../ticket-mode/seat-prompt/delivered-text.ts";
+import type { ClaimedRow } from "../ticket-mode/seat-prompt/delivered-text.types.ts";
 import type { TierProfile } from "../worker-profile.ts";
 import type { ClaimRefused, SpawnClaimer, ToolchainGate } from "./pull-request-spawn-orders/spawn-seams.types.ts";
 

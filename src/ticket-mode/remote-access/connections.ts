@@ -4,10 +4,11 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { readBoardKey } from "./board-key.ts";
 import type { KeyRemedies } from "./board-key.types.ts";
-import { createRemotes, localTerminal, redact, Unreachable, type Link } from "./remote.ts";
+import { createRemotes, localTerminal, redact, Unreachable } from "./remote.ts";
 import type { Connection, ConnectionFileSource, ConnectionsOptions, ConnectionsRead, FileReader, HttpsConnection, KeyIn, LocalConnection, OwnedRepos, ParsedConnectionsFile, Reaching, SshConnection, Target, UnknownFieldsRefusal } from "./connections.types.ts";
-
+import type { Link } from "./remote.types.ts";
 export type { Connection } from "./connections.types.ts";
+
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
 const SSH_TARGET = /^[A-Za-z0-9_.@:/[\]%][A-Za-z0-9_.@:/[\]%-]*$/;

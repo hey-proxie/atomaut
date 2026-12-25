@@ -17,7 +17,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { openPullsFound } from "../pull-reading/opened-pulls.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "./pool-context.types.ts";
-import { syncRepoMoves as syncRepositoryMoves } from "../repo-holds/moved-signals.ts";
+import { syncRepositoryMoves } from "../repo-holds/moved-signals.ts";
 import type { Release } from "./index.types.ts";
 
 /**

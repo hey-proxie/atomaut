@@ -1,20 +1,20 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board's dependency sweep over the fake code host, an in-memory queue, a stub tracker and a state directory that is temporary
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSettings } from "../settings/settings.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { boardDependencySweep, DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { RETRY_MS } from "../dependency-updates/sweep.ts";
 import { loadState } from "../dependency-updates/filed.ts";
 import { fixKey } from "./fix-record.ts";
 import type { BoardOptions, QueuedCall } from "./sweep.types.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
+import assert from "node:assert/strict";
 
 const REPO = "a11ign/agent-org";
 /** The epic the board's settings name (`tickets.dependencyEpic`) in these tests. */

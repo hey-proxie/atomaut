@@ -1,5 +1,6 @@
 import type { Reviewer } from "../plugins/contracts/reviewer.types.ts";
-import type { Look, ReviewerPort, ReviewState } from "./reviewer-port/reviewer-port.ts";
+import type { ReviewerPort, ReviewState } from "./reviewer-port/reviewer-port.ts";
+import type { Look } from "./reviewer-port/reviewer-memory-file.types.ts";
 
 /** The arguments of `ticket:review`: the pull request's address, and the head to review when one is given. */
 export type ReviewCommandArguments = { url: string; head: string | undefined };

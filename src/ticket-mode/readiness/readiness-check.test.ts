@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import { checkPaths, historiesOf, LINK_RATIO, linkOf, MAX_SET, MIN_PER_GROUP, pickSet, publicResultOf, verdictOf } from "./readiness-check.ts";
 import { SCHEMA } from "../config-schema/config-schema.ts";
-import { DEFAULT_READINESS, parseTicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings, IS_READINESS_ON_BY_DEFAULT } from "../settings/settings.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import type { CheckedTicket, CheckResult, PublicResult, RecordOptions, TicketOptions } from "./readiness-check.types.ts";
 import assert from "node:assert/strict";
@@ -104,7 +104,7 @@ test("A11-443: the key is on by default exactly when the stored check meets the 
   assert.deepEqual(stored.score, linkOf(stored.tickets), "the stored score is its tickets' score");
   assert.ok(stored.verdict.startsWith(verdictOf(stored.score)), "the stored verdict is its score's");
   assert.ok(stored.tickets.length <= MAX_SET, "the set is within the grill's cap");
-  assert.equal(DEFAULT_READINESS, stored.score.meetsBar, "the default follows the check");
+  assert.equal(IS_READINESS_ON_BY_DEFAULT, stored.score.meetsBar, "the default follows the check");
   assert.equal(parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" } }, { home: "/home/me" }).readiness, stored.score.meetsBar, "a host file with no tickets.readiness reads the default");
   assert.equal(SCHEMA.find(({ key }) => key === "tickets.readiness")?.default, String(stored.score.meetsBar), "the Settings page shows the same default");
 });

@@ -8,64 +8,58 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { Records, Refiled } from "./move-record.types.ts";
 
 /** The record's file name. */
 export const MOVED_TICKETS_FILE = "moved-tickets.json";
 
-/** What the owning board filed for a ticket, and the steps done here since. */
-export type Refiled = NonNullable<Entry["refiled"]>;
-
-/** The moves under way, by the ticket's key here. */
-type Records = Readonly<Record<string, Refiled>>;
-
 /**
- * The move of `key` under way in `stateDir`, or undefined when there is none.
+ * The move of `key` under way in `stateDirectory`, or undefined when there is none.
  *
- * @param stateDir the board's state directory
+ * @param stateDirectory the board's state directory
  * @param key the ticket's key
  */
-export function moveRecordOf(stateDir: string, key: string): Refiled | undefined {
-  const records = loadRecords(stateDir);
+export function moveRecordOf(stateDirectory: string, key: string): Refiled | undefined {
+  const records = loadRecords(stateDirectory);
   return Object.hasOwn(records, key) ? records[key] : undefined;
 }
 
 /**
- * Every move under way in `stateDir`, with the ticket's key here.
+ * Every move under way in `stateDirectory`, with the ticket's key here.
  *
- * @param stateDir the board's state directory
+ * @param stateDirectory the board's state directory
  */
-export const moveRecords = (stateDir: string): readonly (readonly [string, Refiled])[] => Object.entries(loadRecords(stateDir));
+export const moveRecords = (stateDirectory: string): readonly (readonly [string, Refiled])[] => Object.entries(loadRecords(stateDirectory));
 
 /**
  * Write the move of `key` under way.
  *
- * @param stateDir the board's state directory
+ * @param stateDirectory the board's state directory
  * @param key the ticket's key
  * @param refiled what the owning board filed, and the steps done
  */
-export function saveMoveRecord(stateDir: string, key: string, refiled: Refiled): void {
-  saveRecords(stateDir, { ...loadRecords(stateDir), [key]: refiled });
+export function saveMoveRecord(stateDirectory: string, key: string, refiled: Refiled): void {
+  saveRecords(stateDirectory, { ...loadRecords(stateDirectory), [key]: refiled });
 }
 
 /**
  * Forget the move of `key`, once it is complete. Nothing is written when there is no record of it.
  *
- * @param stateDir the board's state directory
+ * @param stateDirectory the board's state directory
  * @param key the ticket's key
  */
-export function dropMoveRecord(stateDir: string, key: string): void {
-  const records = loadRecords(stateDir);
-  if (Object.hasOwn(records, key)) saveRecords(stateDir, withoutKeys(records, key));
+export function dropMoveRecord(stateDirectory: string, key: string): void {
+  const records = loadRecords(stateDirectory);
+  if (Object.hasOwn(records, key)) saveRecords(stateDirectory, withoutKeys(records, key));
 }
 
 /**
  * Every move under way, none for a missing file.
  *
- * @param stateDir the board's state directory
+ * @param stateDirectory the board's state directory
  */
-function loadRecords(stateDir: string): Records {
-  const path = join(stateDir, MOVED_TICKETS_FILE);
+function loadRecords(stateDirectory: string): Records {
+  const path = join(stateDirectory, MOVED_TICKETS_FILE);
   if (!existsSync(path)) return {};
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isRecords(parsed)) throw new Error(`${path} is not the board's record of moved tickets`);
@@ -75,11 +69,11 @@ function loadRecords(stateDir: string): Records {
 /**
  * Write the records: to a temporary file beside the file, then renamed over it.
  *
- * @param stateDir the board's state directory
+ * @param stateDirectory the board's state directory
  * @param records the moves under way
  */
-function saveRecords(stateDir: string, records: Records): void {
-  const path = join(stateDir, MOVED_TICKETS_FILE);
+function saveRecords(stateDirectory: string, records: Records): void {
+  const path = join(stateDirectory, MOVED_TICKETS_FILE);
   const next = `${path}.next`;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(next, `${JSON.stringify(records, null, 2)}\n`);

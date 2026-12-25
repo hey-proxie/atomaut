@@ -21,7 +21,6 @@ import { pluginsApi } from "./plugin-settings/plugins-api.ts";
 import { answerKeyed, readinessAnswer, readRoute, terminalRunFor, trackerReads, doesPlan } from "./read-routes.ts";
 import { instanceReadiness } from "./readiness/readiness.ts";
 import { hostFilePath } from "./settings/settings.ts";
-import type { TicketSettings } from "./settings/settings.ts";
 import type { TicketSource } from "./ticket-source/source.ts";
 import { onListenFailure } from "./server/start-exit.ts";
 import { applyCopies, copiesOf, LISTEN_FAILED, namedKeys, REQUEST_THREAD } from "./thread-messages.ts";
@@ -31,6 +30,7 @@ import type { Api, ReadBoard } from "./read-routes.types.ts";
 import type { AnswerHandler, AnswerTimedOptions, RequestListener, BoardPort, CommandOnPath, LatestReadParts, LatestSnapshot, ListenAnnounceOptions, PageRead, PageReadNoter, ReadBoardParts, Routes, Sender, SnapshotHandler, TerminalAddressParts, TerminalAddressRead, ServeSeams } from "./request-thread.types.ts";
 import type { LoopRecorder } from "./instance-health/loop-minutes.types.ts";
 import type { ProblemOptions } from "./plugin-settings/plugins.types.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
 
 /**
  * What a read is given for the Claude Code plugins' contracts in place of running a program: the release read on the board thread, and the PATH read from the disk.

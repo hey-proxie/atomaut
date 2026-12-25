@@ -1,4 +1,4 @@
-import type { ClaimedRow } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import type { ClaimedRow } from "../../ticket-mode/seat-prompt/delivered-text.types.ts";
 import type { TierProfile } from "../../worker-profile.ts";
 
 /** An order a spawn is made for: its cause key, and whether it starts fresh rather than resuming. */

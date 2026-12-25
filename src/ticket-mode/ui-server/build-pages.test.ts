@@ -1,14 +1,22 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the instance is a real `createBoard` on 127.0.0.1 with Linear and the pool injected; ssh is a fake runner
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { request as httpRequest, type IncomingMessage } from "node:http";
+import { request as httpRequest } from "node:http";
 import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { builtUi, pairedCookie, PERSONAL, REMOTE_KEY, ui, WORK, type Served } from "./ui-server-fixture.ts";
+import { builtUi, pairedCookie, PERSONAL, REMOTE_KEY, ui, WORK } from "./ui-server-fixture.ts";
+import type { Served } from "./ui-server-fixture.ts";
 import { missingBuildPage, noBuildOf, updatingPage } from "../ui-server.ts";
 import type { Connection } from "../remote-access/connections.types.ts";
+import type { Closable, RawRequestOptions, RawResponse, ConnectionList, MissingBuildCase } from "./build-pages.types.ts";
+import assert from "node:assert/strict";
+
+/**
+ * A fixture that is closed when its scope ends: `await using` awaits its `close`.
+ * @param served the fixture, which must have `close`
+ */
+const disposable = <T extends Closable>(served: T): T & AsyncDisposable => Object.assign(served, { [Symbol.asyncDispose]: () => served.close() });
 
 /**
  * What a served file's headers say of its type and how long it is kept.
@@ -40,7 +48,7 @@ function builtUiUnreadable() {
   return { base, root };
 }
 
-function tmpWithEmptyBuild() {
+function temporaryWithEmptyBuild() {
   const empty = tmpDir("ui-next-empty-");
   mkdirSync(join(empty, "ui-build"));
   return empty;
@@ -62,7 +70,8 @@ async function assertBuiltPageServed(served: Served, cookie: string) {
   assert.deepEqual(typeAndCache(page), { type: "text/html; charset=utf-8", cache: "no-cache", sniff: "nosniff" });
   assert.match(String(page.headers.get("content-security-policy")), /script-src 'self' 'unsafe-inline'/);
   for (const [path, title] of [["/settings/", "Next settings"], ["/settings", "Next settings"], ["/settings/deep/route", "Next settings"], ["/runs/A11-1", "Next runs"], ["/boards/12", "Next root"]]) {
-    assert.match(await (await fetch(`${served.base}${path}`, { headers: { cookie } })).text(), new RegExp(`<title>${title}</title>`), path);
+    const fetchResult = await fetch(`${served.base}${path}`, { headers: { cookie } });
+    assert.match(await fetchResult.text(), new RegExp(`<title>${title}</title>`), path);
   }
   const head = await rawRequest(served.base, "/", { method: "HEAD", headers: { cookie } });
   assert.equal(head.status, 200);
@@ -79,15 +88,15 @@ async function assertBuiltPageServed(served: Served, cookie: string) {
  * @param given.method the HTTP method, GET by default
  * @param given.headers the headers sent with the request
  */
-function rawRequest(base: string, path: string, { method = "GET", headers = {} }: { method?: string; headers?: Record<string, string> } = {}) {
-  return new Promise<{ status: number; headers: IncomingMessage["headers"]; body: string }>((resolve, reject) => {
-    const req = httpRequest(`${base}${path}`, { method, headers }, (res) => {
+function rawRequest(base: string, path: string, { method = "GET", headers = {} }: RawRequestOptions = {}) {
+  return new Promise<RawResponse>((resolve, reject) => {
+    const request = httpRequest(`${base}${path}`, { method, headers }, (response) => {
       let body = "";
-      res.on("data", (chunk) => { body += chunk; });
-      res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
+      response.on("data", (chunk) => { body += chunk; });
+      response.on("end", () => resolve({ status: response.statusCode ?? 0, headers: response.headers, body }));
     });
-    req.on("error", reject);
-    req.end();
+    request.on("error", reject);
+    request.end();
   });
 }
 
@@ -105,7 +114,8 @@ async function assertNextRedirections(served: Served, cookie: string) {
     ["/next/settings/plugins", "/settings/plugins"], ["/next//evil.example", "/evil.example"], ["/next/%5Cevil.example", "/%5Cevil.example"]]) await assertNextRedirect(served, cookie, [from, to]);
   const head = await rawRequest(served.base, "/next/runs", { method: "HEAD", headers: { cookie } });
   assert.deepEqual([head.status, head.headers.location], [302, "/runs"]);
-  assert.equal((await fetch(`${served.base}/nextfoo`, { headers: { cookie }, redirect: "manual" })).status, 200, "/nextfoo is not under /next: it is a route like any other, answered with the root page");
+  const fetchResult = await fetch(`${served.base}/nextfoo`, { headers: { cookie }, redirect: "manual" });
+  assert.equal(fetchResult.status, 200, "/nextfoo is not under /next: it is a route like any other, answered with the root page");
   const post = await fetch(`${served.base}/next/tickets`, { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: "{}" });
   assert.equal(post.status, 404, "only a read moves");
 }
@@ -119,17 +129,14 @@ async function assertNextRedirect(served: Served, cookie: string, [from, to]: re
 
 test("A11-202: /next is redirected with no build too, and a call is never redirected or answered with a page", async () => {
   const empty = tmpDir("ui-next-empty-");
-  const served = await ui([WORK], { uiBuilds: [join(empty, "ui-build")] });
-  try {
-    await assertNoRoutesUnderNext(served);
-  } finally {
-    await served.close();
-  }
+  await using served = disposable(await ui([WORK], { uiBuilds: [join(empty, "ui-build")] }));
+  await assertNoRoutesUnderNext(served);
 });
 
 async function assertNoRoutesUnderNext(served: Served) {
   const cookie = await pairedCookie(served.base, served.local.key);
-  assert.equal((await fetch(`${served.base}/next/runs`, { headers: { cookie }, redirect: "manual" })).headers.get("location"), "/runs");
+  const fetchResult = await fetch(`${served.base}/next/runs`, { headers: { cookie }, redirect: "manual" });
+  assert.equal(fetchResult.headers.get("location"), "/runs");
   for (const path of ["/api/next", "/api/nothing", "/c/work/nothing", "/c/work/api"]) await assertNoRouteAnswer(served, cookie, path);
 }
 
@@ -168,13 +175,9 @@ async function assertGoneAsset(served: Served, cookie: string, path: string) {
 
 test("A11-190: a path out of the build, plain or encoded, and a link out of it, is a 404 that holds none of the file", async () => {
   const { root } = builtUiWithLink();
-  const served = await ui([WORK], { uiBuilds: [root] });
-  try {
-    const cookie = await pairedCookie(served.base, served.local.key);
-    for (const path of ["/%2e%2e/package.json", "/..%2fpackage.json", "/..%2f..%2fpackage.json", "/_astro/..%2f..%2fpackage.json", "/link.json", "/a%00b"]) await assertNoLinkedFileHeld(served, cookie, path);
-  } finally {
-    await served.close();
-  }
+  await using served = disposable(await ui([WORK], { uiBuilds: [root] }));
+  const cookie = await pairedCookie(served.base, served.local.key);
+  for (const path of ["/%2e%2e/package.json", "/..%2fpackage.json", "/..%2f..%2fpackage.json", "/_astro/..%2f..%2fpackage.json", "/link.json", "/a%00b"]) await assertNoLinkedFileHeld(served, cookie, path);
 });
 
 async function assertNoLinkedFileHeld(served: Served, cookie: string, path: string) {
@@ -185,26 +188,27 @@ async function assertNoLinkedFileHeld(served: Served, cookie: string, path: stri
 
 test("A11-202: the pairing guards every page: an unpaired browser gets the pairing page, an unpaired asset or call gets 401, the key and a paired session are served, another Host is refused", async () => {
   const { root } = builtUi();
-  const served = await ui([WORK], { uiBuilds: [root] });
-  try {
-    await assertGuardsEveryPage(served);
-  } finally {
-    await served.close();
-  }
+  await using served = disposable(await ui([WORK], { uiBuilds: [root] }));
+  await assertGuardsEveryPage(served);
 });
 
 async function assertGuardsEveryPage(served: Served) {
   for (const path of ["/", "/tickets", "/runs/A11-1", "/settings/plugins", "/next/tickets"]) await assertPairingPageFor(served, path);
   for (const path of ["/_astro/app.abc123.js", "/favicon.svg", "/board-view.js", "/api/connections", "/c/work/api/queue", "/api/nothing"]) {
-    assert.equal((await fetch(`${served.base}${path}`)).status, 401, `${path}: nothing but a page is shown before pairing`);
+    const fetchResult = await fetch(`${served.base}${path}`);
+    assert.equal(fetchResult.status, 401, `${path}: nothing but a page is shown before pairing`);
   }
-  assert.equal((await fetch(`${served.base}/_astro/app.abc123.js`, { headers: { cookie: "ticket_session=nope" } })).status, 401);
-  assert.match(await (await fetch(`${served.base}/`, { headers: { "x-ticket-token": "wrong" } })).text(), /<title>Pair this browser<\/title>/, "a wrong key is not paired");
-  assert.equal((await rawRequest(served.base, "/", { method: "HEAD" })).status, 401, "a HEAD is not a pairing page");
+  const fetchResultNext = await fetch(`${served.base}/_astro/app.abc123.js`, { headers: { cookie: "ticket_session=nope" } });
+  assert.equal(fetchResultNext.status, 401);
+  const fetchResultLater = await fetch(`${served.base}/`, { headers: { "x-ticket-token": "wrong" } });
+  assert.match(await fetchResultLater.text(), /<title>Pair this browser<\/title>/, "a wrong key is not paired");
+  const rawRequestResult = await rawRequest(served.base, "/", { method: "HEAD" });
+  assert.equal(rawRequestResult.status, 401, "a HEAD is not a pairing page");
   const keyed = await fetch(`${served.base}/`, { headers: { "x-ticket-token": served.local.key } });
   assert.match(await keyed.text(), /<title>Next root<\/title>/, "the board key is served the page");
   const cookie = await pairedCookie(served.base, served.local.key);
-  assert.match(await (await fetch(`${served.base}/`, { headers: { cookie } })).text(), /<title>Next root<\/title>/);
+  const fetchResultLast = await fetch(`${served.base}/`, { headers: { cookie } });
+  assert.match(await fetchResultLast.text(), /<title>Next root<\/title>/);
   const rebound = await rawRequest(served.base, "/", { headers: { cookie, host: "evil.example" } });
   assert.equal(rebound.status, 403);
   assert.equal(rebound.body.includes("Next root"), false);
@@ -228,37 +232,39 @@ test("A11-202: with the same paired session, the page and a remote instance's ca
 });
 
 async function assertBuildAndInstanceCallsTogether(served: Served, cookie: string) {
-  assert.match(await (await fetch(`${served.base}/`, { headers: { cookie } })).text(), /<title>Next root<\/title>/);
-  const list = await (await fetch(`${served.base}/api/connections`, { headers: { cookie } })).json() as { connections: { name: string }[] };
+  const fetchResultAgain = await fetch(`${served.base}/`, { headers: { cookie } });
+  assert.match(await fetchResultAgain.text(), /<title>Next root<\/title>/);
+  const fetchResultFinal = await fetch(`${served.base}/api/connections`, { headers: { cookie } });
+  const list = await fetchResultFinal.json() as ConnectionList;
   assert.deepEqual(list.connections.map(({ name }) => name), ["work", "personal"]);
   const remote = await fetch(`${served.base}/c/personal/api/queue`, { headers: { cookie } });
   assert.equal(remote.status, 200);
   assert.deepEqual(served.forwarded, [{ path: "/api/queue", key: REMOTE_KEY, host: "127.0.0.1:4747" }], "the remote instance's own key went on, not the browser's session");
-  assert.equal((await fetch(`${served.base}/_astro/app.abc123.js`, { headers: { cookie } })).status, 200);
+  const assetResponse = await fetch(`${served.base}/_astro/app.abc123.js`, { headers: { cookie } });
+  assert.equal(assetResponse.status, 200);
   assert.equal(served.ssh.ran.flat().join(" ").includes(REMOTE_KEY), false);
 }
 
 test("A11-202: with no build, every page answers a plain 503 page that says the build is missing and how to get it, and the instance calls still answer", async () => {
-  const empty = tmpWithEmptyBuild();
+  const empty = temporaryWithEmptyBuild();
   const candidates = [join(empty, "ui-build"), join(empty, "ui", "dist")];
-  const served = await ui([WORK], { uiBuilds: candidates, noBuild: "missing" });
-  try {
-    await assertNoBuildAnswers(served, candidates);
-  } finally {
-    await served.close();
-  }
+  await using served = disposable(await ui([WORK], { uiBuilds: candidates, noBuild: "missing" }));
+  await assertNoBuildAnswers(served, candidates);
 });
 
 async function assertNoBuildAnswers(served: Served, candidates: string[]) {
   const cookie = await pairedCookie(served.base, served.local.key);
   for (const path of ["/", "/tickets", "/settings/", "/runs/A11-1", "/_astro/app.abc123.js"]) await assertMissingBuildAnswer(served, cookie, { path, build: candidates[0] });
-  const list = await (await fetch(`${served.base}/api/connections`, { headers: { cookie } })).json() as { connections: { name: string }[] };
+  const connectionsResponse = await fetch(`${served.base}/api/connections`, { headers: { cookie } });
+  const list = await connectionsResponse.json() as ConnectionList;
   assert.deepEqual(list.connections.map(({ name }) => name), ["work"], "the connections are answered with no build");
-  assert.equal((await fetch(`${served.base}/c/work/api/tickets`, { headers: { cookie } })).status, 200, "so is a call to an instance");
-  assert.match(await (await fetch(`${served.base}/`)).text(), /<title>Pair this browser<\/title>/, "an unpaired browser is still asked to pair first");
+  const instanceResponse = await fetch(`${served.base}/c/work/api/tickets`, { headers: { cookie } });
+  assert.equal(instanceResponse.status, 200, "so is a call to an instance");
+  const pairingResponse = await fetch(`${served.base}/`);
+  assert.match(await pairingResponse.text(), /<title>Pair this browser<\/title>/, "an unpaired browser is still asked to pair first");
 }
 
-async function assertMissingBuildAnswer(served: Served, cookie: string, { path, build }: { path: string; build: string }) {
+async function assertMissingBuildAnswer(served: Served, cookie: string, { path, build }: MissingBuildCase) {
   const answer = await fetch(`${served.base}${path}`, { headers: { cookie }, redirect: "manual" });
   assert.equal(answer.status, 503, path);
   assert.equal(answer.headers.get("content-type"), "text/html; charset=utf-8", path);
@@ -279,24 +285,17 @@ test("2026-10-26: each Updating answer asks the board to fetch its build, and a 
 
 async function assertUpdatingAsksHeal() {
   let asked = 0;
-  const unbuilt = await ui([WORK], { uiBuilds: [join(tmpDir("ui-heal-"), "ui-build")], noBuild: "updating", healBuild: () => { asked += 1; } });
-  try {
-    await answersFor(unbuilt, ["/", "/tickets"]);
-    assert.equal(asked, 2, "both Updating answers asked (the real heal throttles itself to once a minute)");
-  } finally {
-    await unbuilt.close();
-  }
+  const uiBuild = join(tmpDir("ui-heal-"), "ui-build");
+  await using unbuilt = disposable(await ui([WORK], { uiBuilds: [uiBuild], noBuild: "updating", healBuild: () => { asked += 1; } }));
+  await answersFor(unbuilt, ["/", "/tickets"]);
+  assert.equal(asked, 2, "both Updating answers asked (the real heal throttles itself to once a minute)");
 }
 
 async function assertServedBuildAsksNothing() {
   let served = 0;
-  const built = await ui([WORK], { uiBuilds: [builtUi().root], noBuild: "updating", healBuild: () => { served += 1; } });
-  try {
-    await answersFor(built, ["/"]);
-    assert.equal(served, 0);
-  } finally {
-    await built.close();
-  }
+  await using built = disposable(await ui([WORK], { uiBuilds: [builtUi().root], noBuild: "updating", healBuild: () => { served += 1; } }));
+  await answersFor(built, ["/"]);
+  assert.equal(served, 0);
 }
 
 /**
@@ -314,18 +313,16 @@ async function answersFor(served: Awaited<ReturnType<typeof ui>>, paths: readonl
 }
 
 test("A11-284: a release install with no build answers the Updating page, a 503 that reloads itself, and never the missing-build page; the instance calls still answer", async () => {
-  const served = await ui([WORK], { uiBuilds: [join(tmpDir("ui-updating-"), "ui-build")], noBuild: "updating" });
-  try {
-    await assertUpdatingPages(served);
-  } finally {
-    await served.close();
-  }
+  const uiBuild = join(tmpDir("ui-updating-"), "ui-build");
+  await using served = disposable(await ui([WORK], { uiBuilds: [uiBuild], noBuild: "updating" }));
+  await assertUpdatingPages(served);
 });
 
 async function assertUpdatingPages(served: Served) {
   const answers = await answersFor(served, ["/", "/tickets", "/runs/A11-1", "/_astro/app.abc123.js"]);
   for (const { path, answer, text } of answers) assertUpdatingAnswer(path, answer, text);
-  assert.equal((await fetch(`${served.base}/c/work/api/tickets`, { headers: { cookie: answers[0].cookie } })).status, 200, "a call to an instance is answered");
+  const fetchResult = await fetch(`${served.base}/c/work/api/tickets`, { headers: { cookie: answers[0].cookie } });
+  assert.equal(fetchResult.status, 200, "a call to an instance is answered");
 }
 
 function assertUpdatingAnswer(path: string, answer: Response, text: string) {

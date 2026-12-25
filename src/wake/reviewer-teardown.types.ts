@@ -1,5 +1,5 @@
 import type { CommandRunner, LiveAgent, SeatStatus } from "./index.types.ts";
-import type { RowRef } from "../ticket-mode/seat-prompt/delivered-text.ts";
+import type { RowRef } from "../ticket-mode/seat-prompt/delivered-text.types.ts";
 
 /**
  * `absentTicks` counts complete listings that lacked it; `absentNoted` is the last thing written to the absences ledger about it, so a state that does not change writes one line and not one per tick. `duplicateNoted` is how many agentless duplicates the ledger last said it saw (#3482).

@@ -7,7 +7,6 @@ import { CREATED_FILE, DECISIONS_FILE, parseWriterOutcome, readCreatedKeys } fro
 import { fileRunTickets, FILING_FILE } from "../run-filing/file.ts";
 import { sectionsNeeded, settledDescription } from "../ticket-source/open-decisions.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { inPickScope } from "../ticket-picking/pick-scope.ts";
 import { joined, writerOf, writerEnded, writerFiled, writerWaiting } from "../queue-store/queue.ts";
 import { forgetRun, log, messageOf, publishPlace, update, writerPlace, isWriterAgentRunning } from "../pool/pool-state.ts";
 import { QUESTION_CHARS } from "../pool-settle/pool-outcome.ts";
@@ -24,6 +23,7 @@ import { errorLine } from "../failure-alerts/error-line.ts";
 import type { AfterWriting } from "../queue/queue-after-writing.types.ts";
 import type { AddTicketsRequest, AskPerson, EndWithTickets, FiledOf, FiledTickets, FoundTicket, GrillAnswers, GrillSettle, Made, MadeTicket, PublishResult, QueueAfterWritingRequest, QueueKeysRequest, WriterFinish, WriterOutcome } from "./pool-board-runs.types.ts";
 import type { PoolDeps as PoolDependencies } from "../pool/pool-seams.types.ts";
+import { isInPickScope } from "../ticket-picking/pick-scope.ts";
 
 /**
  * The run's outcome, read once its agent is idle (A11-135). The run filed its own tickets, so the outcome names the keys it made: each is checked against
@@ -213,7 +213,7 @@ async function madeTicket(context: PoolContext, key: string): Promise<MadeTicket
   if (read === null) return { ticket: unread, problem: null };
   if (read.found === null) return { ticket: unread, problem: `${key} is not in the tracker` };
   const found = read.found;
-  const ticket: WriterTicket = { key, url: found.url, inPick: inPickScope(settings.pick, found), title: found.title, priority: found.priority, project: found.project };
+  const ticket: WriterTicket = { key, url: found.url, inPick: isInPickScope(settings.pick, found), title: found.title, priority: found.priority, project: found.project };
   if (settings.plan !== null && !hasPlan(found, new RegExp(settings.plan))) return { ticket, problem: `${key} has no plan attached` };
   return { ticket, problem: null };
 }

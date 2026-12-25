@@ -11,30 +11,15 @@ import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
+import type { FailedHandOff } from "./index.types.ts";
+import type { TicketlessPull, Block, ViewReview, HeadReview, PullFailedAt } from "./detect.types.ts";
 
 const MINUTE_MS = 60_000;
 
 /** How much of the head's commit a reason names. */
 const SHORT_HEAD = 7;
-
-/** That the board stopped rerunning the cancelled runs that block a pull request at its head (A11-618): when it did (ms), and its words, which follow the pull request's label. */
-export type GateStop = Readonly<{ at: number; words: string }>;
-
-/** What one pull request was read as: its address, its review state, its feedback (null when it was not read), and the stop of the board's reruns of its cancelled runs, when it stopped. */
-export type TicketlessPull = Readonly<{ url: string; state: ReviewState; feedback: PullFeedback | null; stop?: GateStop; failedHandOff?: FailedHandOff }>;
-
-/** Why the board could not hand a pull request off to a ticket (HEY-157): its words, which start the signal's act, and since when an approved pull request has conflicted (null when it has not), which lists the conflict case. */
-export type FailedHandOff = Readonly<{ words: string; conflictSince: number | null }>;
-
-/** One thing that blocks a pull request at its head: since when, and the words that say what it is. */
-type Block = Readonly<{ since: number; words: string }>;
-
 /** The review states that take a side on a head: the newest of them at the head is its verdict. */
 const VERDICT_STATES: ReadonlySet<string> = new Set(["APPROVED", "CHANGES_REQUESTED"]);
-
-/** One review as the host's view of the pull request (`ReviewState.view.reviews`) carries it, where its body is. */
-type ViewReview = Readonly<{ body?: unknown; commit?: Readonly<{ oid?: unknown }> | null; submittedAt?: unknown }>;
-
 /**
  * The `ticketless-pull` signal for `pull` (its `url`, its review `state` and its `feedback`) at `now`, or null when it is not blocked, or blocked for {@link STUCK_MINUTES} or less. Changes requested and red at the head
  * together are one signal, with both reasons and the earlier `since`; so is the board's stop of its reruns of a cancelled run (A11-618), which is listed once the board stopped more than {@link STUCK_MINUTES} ago. PURE.
@@ -47,10 +32,6 @@ export function ticketlessSignal(pull: TicketlessPull, now: number): BoardSignal
   if (now - since <= STUCK_MINUTES * MINUTE_MS) return null;
   return { kind: "ticketless-pull", key: null, reason: `${ticketlessLead(pull.url)}${blocks.map(({ words }) => words).join("; ")}`, since, act: actOf(pull, blocks, stopped), target: pull.url };
 }
-
-/** One review of a pull request's head as {@link ReviewState.reviews} lists it. */
-type HeadReview = ReviewState["reviews"][number];
-
 /** The changes requested by the newest review at `state`'s head that takes a side, or null when that review approves or there is none. PURE. */
 function changesRequested(state: ReviewState): Block | null {
   const newest = verdictAtHead(state);
@@ -63,12 +44,14 @@ function changesRequested(state: ReviewState): Block | null {
 /** The newest review at `state`'s head that takes a side (approves or requests changes), or null when there is none. PURE. */
 export function verdictAtHead(state: ReviewState): HeadReview | null {
   const verdicts = state.reviews.filter((review) => review.commit === state.head && VERDICT_STATES.has(review.state));
-  return verdicts.reduce<HeadReview | null>((last, review) => (last === null || review.at >= last.at ? review : last), null);
+  let latest: HeadReview | null = null;
+  for (const review of verdicts) if (latest === null || review.at >= latest.at) latest = review;
+  return latest;
 }
 
 /** The first line of the body of the review in `state`'s view that was posted at `at` on `commit`, trimmed, or null when the view carries none. PURE. */
 function reviewLine(state: ReviewState, commit: string, at: number): string | null {
-  return reviewBody(state, commit, at)?.split("\n")[0]?.trim() ?? null;
+  return reviewBody(state, commit, at)?.split("\n", 1)[0]?.trim() ?? null;
 }
 
 /** The whole body of the review in `state`'s view that was posted at `at` on `commit`, trimmed, or null when the view carries none or it is empty. PURE. */
@@ -96,12 +79,12 @@ function conflictAtHead({ state, feedback, failedHandOff }: TicketlessPull): Blo
 
 /** The red checks of the pull request's `feedback` at its `state`'s head, or null when none failed there or `feedback` was not read. PURE. */
 function redAtHead({ state, feedback }: TicketlessPull): Block | null {
-  if (!failedAt(feedback, state.head)) return null;
+  if (!isFailedAt(feedback, state.head)) return null;
   return { since: feedback.failedAt, words: `is red at ${state.head.slice(0, SHORT_HEAD)}: ${feedback.failing.join(", ")}` };
 }
 
 /** Whether `feedback` was read at `head` and names a check that failed there, with when it did. PURE. */
-const failedAt = (feedback: PullFeedback | null, head: string): feedback is PullFeedback & Readonly<{ failedAt: number }> =>
+const isFailedAt = (feedback: PullFeedback | null, head: string): feedback is PullFeedback & Readonly<PullFailedAt> =>
   feedback !== null && feedback.head === head && feedback.failing.length > 0 && feedback.failedAt !== null;
 
 /** The words a signal about the pull request at `url` begins with, so the sweep can find the last one it wrote for it. PURE. */

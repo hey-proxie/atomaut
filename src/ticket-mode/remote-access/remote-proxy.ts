@@ -1,22 +1,17 @@
 // @ts-check
-import { request as httpRequest, type ClientRequest, type IncomingMessage, type RequestOptions } from "node:http";
+import { request as httpRequest } from "node:http";
+import type { ClientRequest, IncomingMessage, RequestOptions } from "node:http";
 import { request as httpsRequest } from "node:https";
 import type { Readable } from "node:stream";
 import { createGunzip } from "node:zlib";
-import { via, type Connections } from "./connections.ts";
-import type { LastKnown } from "./last-known.ts";
+import { via } from "./connections.ts";
+import type { Connections } from "./connections.ts";
 import { redact, Unreachable } from "./remote.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import type { Connection, Target } from "./connections.types.ts";
+import type { AnswerHandler, AnsweredBy, Call, FailHandler, Forward, ForwardRequest, ProxyOptions, ResponseHandler, TerminalShape } from "./remote-proxy.types.ts";
+export type { ForwardAnswer, ForwardRequest } from "./remote-proxy.types.ts";
 
-/** A call to pass on: its method, its path from `/api` on with any query, and its JSON body, or null. */
-export type ForwardRequest = Readonly<{ method: string; path: string; body: string | null }>;
-
-/** What the instance answered. */
-export type ForwardAnswer = Readonly<{ status: number; body: string }>;
-
-/** Send a request to an instance. */
-export type Forward = (target: Target, request: ForwardRequest) => Promise<ForwardAnswer>;
 
 const FORWARD_MS = 30_000;
 /** The most an instance's answer may hold. The largest is a list of tickets. */
@@ -56,7 +51,7 @@ export const httpForward: Forward = (target, { method, path, body }) => new Prom
   outgoing.end(body ?? undefined);
 });
 
-function requestTo(target: Target, { method, path, body }: ForwardRequest, answered: (response: IncomingMessage) => void): ClientRequest {
+function requestTo(target: Target, { method, path, body }: ForwardRequest, answered: ResponseHandler): ClientRequest {
   const options: RequestOptions = { method, headers: forwardHeaders(target, body), timeout: FORWARD_MS };
   if ("socket" in target.address) {
     return httpRequest({ ...options, socketPath: target.address.socket, path }, answered);
@@ -65,7 +60,7 @@ function requestTo(target: Target, { method, path, body }: ForwardRequest, answe
   return (url.protocol === "https:" ? httpsRequest : httpRequest)(url, options, answered);
 }
 
-function receive(response: IncomingMessage, done: (answer: ForwardAnswer) => void, fail: (err: unknown) => void): void {
+function receive(response: IncomingMessage, done: AnswerHandler, fail: FailHandler): void {
   const unpacked: Readable = response.headers["content-encoding"] === "gzip" ? response.pipe(createGunzip()) : response;
   const chunks = keptChunks(unpacked, response);
   unpacked.on("end", () => done({ status: response.statusCode ?? 502, body: Buffer.concat(chunks).toString("utf8") }));
@@ -112,7 +107,7 @@ export function forwardHeaders(target: Pick<Target, "host" | "key">, body: strin
  * @param options.forward how the call is sent to the instance
  * @param options.lastKnown the last known answers kept for the page's reads, when given
  */
-export async function proxy(connections: Connections, name: string, options: Readonly<{ request: ForwardRequest; forward?: Forward; lastKnown?: LastKnown }>): Promise<[number, unknown]> {
+export async function proxy(connections: Connections, name: string, options: ProxyOptions): Promise<[number, unknown]> {
   const { request, forward = httpForward, lastKnown } = options;
   const connection = connections.get(name);
   if (connection === undefined) return [404, { error: `no connection ${name}` }];
@@ -121,12 +116,9 @@ export async function proxy(connections: Connections, name: string, options: Rea
   return answerOf({ connections, name, connection, request, forward, lastKnown });
 }
 
-/** A paired browser's call to one of its connections, with what passing it on needs. */
-type Call = Readonly<{ connections: Connections; name: string; connection: Connection; request: ForwardRequest; forward: Forward; lastKnown: LastKnown | undefined }>;
-
 function refusalOf(connection: Connection, name: string, request: ForwardRequest): [number, unknown] | undefined {
-  const pathname = request.path.split("?")[0];
-  if (!passedOn(request.method, pathname)) return [403, { error: `${request.method} ${pathname} is not passed on to an instance` }];
+  const pathname = request.path.split("?", 1)[0];
+  if (!isPassedOn(request.method, pathname)) return [403, { error: `${request.method} ${pathname} is not passed on to an instance` }];
   if (SETTINGS_EDITS.has(pathname) && connection.kind !== "local") return [403, { error: `${name}'s settings are not changed from here: its files are edited on that machine, and this connection is ${via(connection)}` }];
   return undefined;
 }
@@ -139,7 +131,7 @@ async function answerOf(call: Call): Promise<[number, unknown]> {
   return answeredBy(call, sent.value);
 }
 
-async function answeredBy(call: Call, { answer, target }: { answer: ForwardAnswer; target: Target }): Promise<[number, unknown]> {
+async function answeredBy(call: Call, { answer, target }: AnsweredBy): Promise<[number, unknown]> {
   call.connections.answered(call.name, target);
   if (answer.status === 401) {
     call.connections.forget(call.name);
@@ -147,27 +139,27 @@ async function answeredBy(call: Call, { answer, target }: { answer: ForwardAnswe
   }
   const parsed = attempt<unknown>(() => JSON.parse(answer.body));
   if (!parsed.ok) return [502, { error: `${call.name}'s instance answered with something that is not JSON` }];
-  const value = withTerminal({ pathname: call.request.path.split("?")[0], status: answer.status, target, value: parsed.value });
-  if (remembersOf(call) && answer.status === 200) call.lastKnown?.remember(call.name, identityOf(call.connection), { path: call.request.path, value });
+  const value = withTerminal({ pathname: call.request.path.split("?", 1)[0], status: answer.status, target, value: parsed.value });
+  if (isRemembered(call) && answer.status === 200) call.lastKnown?.remember(call.name, identityOf(call.connection), { path: call.request.path, value });
   return [answer.status, value];
 }
 
-function unreachable(call: Call, err: unknown): [number, unknown] {
-  return cannotReach(call, `cannot reach ${call.name} ${via(call.connection)}: ${err instanceof Unreachable ? err.message : redact(String(err))}`);
+function unreachable(call: Call, error: unknown): [number, unknown] {
+  return cannotReach(call, `cannot reach ${call.name} ${via(call.connection)}: ${error instanceof Unreachable ? error.message : redact(String(error))}`);
 }
 
-function sendFailure(call: Call, err: unknown): [number, unknown] {
-  if (err instanceof Unreachable) return unreachable(call, err);
-  return cannotReach(call, `cannot reach ${call.name}'s instance ${via(call.connection)}: ${redact(String((err as Error)?.message ?? err))}. Is atomaut ticket:serve running there?`);
+function sendFailure(call: Call, error: unknown): [number, unknown] {
+  if (error instanceof Unreachable) return unreachable(call, error);
+  return cannotReach(call, `cannot reach ${call.name}'s instance ${via(call.connection)}: ${redact(String((error as Error)?.message ?? error))}. Is atomaut ticket:serve running there?`);
 }
 
 function cannotReach(call: Call, error: string): [number, unknown] {
-  const kept = remembersOf(call) ? call.lastKnown?.recall(call.name, identityOf(call.connection), call.request.path) : undefined;
+  const kept = isRemembered(call) ? call.lastKnown?.recall(call.name, identityOf(call.connection), call.request.path) : undefined;
   return [502, kept === undefined ? { error } : { error, lastKnown: kept }];
 }
 
-function remembersOf(call: Call): boolean {
-  const pathname = call.request.path.split("?")[0];
+function isRemembered(call: Call): boolean {
+  const pathname = call.request.path.split("?", 1)[0];
   return call.lastKnown !== undefined && call.connection.kind === "ssh" && call.request.method === "GET" && !call.request.path.includes("?") && !NEVER_KEPT.has(pathname) && !RUN_READ.test(pathname);
 }
 
@@ -175,7 +167,7 @@ function identityOf(connection: Connection): string {
   return connection.kind === "ssh" ? connection.ssh : "";
 }
 
-function withTerminal({ pathname, status, target, value }: { pathname: string; status: number; target: Target; value: unknown }): unknown {
+function withTerminal({ pathname, status, target, value }: TerminalShape): unknown {
   const isConfigAnswer = pathname === "/api/config" && status === 200 && value !== null && typeof value === "object";
   if (!isConfigAnswer) return value;
   const config = value as Record<string, unknown>;
@@ -190,20 +182,20 @@ function withTerminal({ pathname, status, target, value }: { pathname: string; s
  * @param call the page's call: its connections, which open a dead tunnel again, its connection name, its request and how it is sent
  * @param target the instance the call is first sent to
  */
-async function sendOn(call: Call, target: Target): Promise<{ answer: ForwardAnswer; target: Target }> {
+async function sendOn(call: Call, target: Target): Promise<AnsweredBy> {
   try {
     return { answer: await call.forward(target, call.request), target };
-  } catch (err) {
-    return resendAfterLinkLoss(call, target, err);
+  } catch (error) {
+    return resendAfterLinkLoss(call, target, error);
   }
 }
 
-async function resendAfterLinkLoss(call: Call, target: Target, err: unknown): Promise<{ answer: ForwardAnswer; target: Target }> {
-  if (call.connections.get(call.name)?.kind !== "ssh" || !linkLost(err)) throw err;
+async function resendAfterLinkLoss(call: Call, target: Target, error: unknown): Promise<AnsweredBy> {
+  if (call.connections.get(call.name)?.kind !== "ssh" || !isLinkLost(error)) throw error;
   const reopening = call.connections.restart(call.name, target);
   if (call.request.method !== "GET") {
     void reopening.catch(() => {});
-    throw err;
+    throw error;
   }
   const reopened = await reopening;
   return { answer: await call.forward(reopened, call.request), target: reopened };
@@ -212,10 +204,10 @@ async function resendAfterLinkLoss(call: Call, target: Target, err: unknown): Pr
 /**
  * Whether a forward failed because the link under it is gone, rather than because the instance was slow or answered too much.
  *
- * @param err what the forward threw
+ * @param error what the forward threw
  */
-export function linkLost(err: unknown): boolean {
-  return LINK_LOST.test(`${(err as NodeJS.ErrnoException)?.code ?? ""} ${String((err as Error)?.message ?? err)}`);
+export function isLinkLost(error: unknown): boolean {
+  return LINK_LOST.test(`${(error as NodeJS.ErrnoException)?.code ?? ""} ${String((error as Error)?.message ?? error)}`);
 }
 
 /**
@@ -225,7 +217,7 @@ export function linkLost(err: unknown): boolean {
  * @param method the HTTP method the page calls the instance with
  * @param pathname the path, without its query
  */
-export function passedOn(method: string, pathname: string): boolean {
+export function isPassedOn(method: string, pathname: string): boolean {
   if (method === "GET") return READS.has(pathname) || RUN_READ.test(pathname);
   if (method === "POST") return WRITES.has(pathname) || RUN_ACTION.test(pathname) || WRITER_ACTION.test(pathname);
   return false;

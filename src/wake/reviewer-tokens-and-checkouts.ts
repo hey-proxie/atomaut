@@ -1,23 +1,25 @@
-import type { RowRef } from "../ticket-mode/seat-prompt/delivered-text.ts";
+import type { RowRef } from "../ticket-mode/seat-prompt/delivered-text.types.ts";
 import type { LiveAgent, RefusalOutcome, SeatLabel } from "./index.types.ts";
 import type { PilotOrder } from "./pull-request-spawn-orders.types.ts";
 import type { OptionalCauseOrder, PromptedSession, RegisterOptions, RegistryPath, ReviewCheckout, ReviewerDependencies, ReviewerOrder, ReviewerPaths, ReviewerRefusalOrder, ReviewerTarget, TokenRefreshFailureInput, TokenRefreshOptions, TrustedPrompt, TrustedSession } from "./reviewer-tokens-and-checkouts.types.ts";
 import { writeFileSync, existsSync } from "node:fs";
 import { dirname } from "node:path";
-
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
 import { reviewerInstance, subjectMention } from "../review/review-attribution.ts";
 import { INSIDE, OUTSIDE } from "../review/review-trust.ts";
 import { route } from "./exit-and-limits.ts";
-import { type ReviewerEntry, spawnableReviewer, REVIEWER_REGISTRY_FILE } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import { spawnableReviewer, REVIEWER_REGISTRY_FILE } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { reviewCheckoutPath, reviewedRepositoryOf } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
-import { reviewRepoRootOf as reviewRepositoryRootOf } from "../ticket-mode/reviewer-gate/review-checkout.ts";
+import { reviewRepositoryRootOf } from "../ticket-mode/reviewer-gate/review-checkout.ts";
 import { prepareReviewCheckout, spawnReviewer } from "../reviewer/reviewer-gate-sync.ts";
 import { OUTSIDE_CHECKOUT_NOTE } from "../ticket-mode/reviewer-gate/reviewer-start-steps.ts";
+import type { ReviewerEntry } from "../ticket-mode/reviewer-gate/reviewer-invocation.types.ts";
 export { reviewerTokenMinter, ensureReviewerToken, removeReviewCheckout, prepareReviewCheckout, repointedForReviewer, linkKeyedDependencies, spawnReviewer, defaultGit } from "../reviewer/reviewer-gate-sync.ts";
-export { REPO_ROOT, type CheckoutDeps, reviewCloneOf } from "../ticket-mode/reviewer-gate/review-checkout.ts";
+export { REPO_ROOT, reviewCloneOf } from "../ticket-mode/reviewer-gate/review-checkout.ts";
 export { linkReviewDependencies } from "../ticket-mode/reviewer-gate/review-links.ts";
 export { spawnableReviewer, hasNoAgent, isReviewerOrder, REVIEWER_DEAD_AFTER_TICKS } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+export type { CheckoutDependencies as CheckoutDeps } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";
+
 
 /**
  * Every live INSIDE reviewer that has a checkout gets its token kept past the margin
@@ -200,7 +202,7 @@ function spawnBlockSuffix(order: PilotOrder, live: LiveAgent[], dependencies: Re
  * made by fetching `refs/pull/<n>/head` from `origin` of a repository root, and the tick's own checkout's `origin` is the primary
  * project's repository: for `reviewer-<key>-<n>` that fetch would put the primary's pull request `<n>` in front of a reviewer of
  * another repository's -- the wrong review, presented as the right one. So the root of a keyed instance is its DECLARED CLONE
- * ({@link reviewRepoRootOf}); a key the project does not declare, or one the host gives no clone, is still REFUSED, by name, and not sent.
+ * ({@link reviewRepositoryRootOf}); a key the project does not declare, or one the host gives no clone, is still REFUSED, by name, and not sent.
  * @param session the reviewer's session, `reviewer-<n>` or a keyed one
  */
 export function noReviewCheckoutFor(session: string): string | null {

@@ -7,9 +7,6 @@ import { REVIEWER_STATE_DIR } from "../work-gate/vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import { accountLimitFlag } from "../accounts/account-limit.ts";
 import type { AccountLimit } from "../accounts/account-limit-record.types.ts";
-
-/** The message and its reset are read in one leaf, which ticket mode reads too (A11-434); re-exported here so the gate's importers keep their names. */
-export { LIMIT_UNREADABLE_HOLD_MS, lastSaidIn, limitResetAt } from "../accounts/account-limit-message.ts";
 import { isLimitMenu } from "../agents/worker-state.ts";
 import { inBuildReason, isInBuild, unansweredRefusal, lookupHeldRows } from "../row-claim/own-pr-health-rule.ts";
 import { SPARE_FAMILIES, familyMember } from "../pulls/arm-pr.ts";
@@ -17,12 +14,19 @@ import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import { herdrAgentName } from "../agents/herdr-agents.ts";
 import { defaultRun } from "../reviewer/reviewer-gate-sync.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
+import { rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
+import { SESSION_ID, WAKEABLE, accountPauseTick, limitSaidBy } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+import type { LimitTickDeps as LimitTickDependencies } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+import type { RowRef } from "../ticket-mode/seat-prompt/delivered-text.types.ts";
+export { LIMIT_UNREADABLE_HOLD_MS, lastSaidIn, limitResetAt } from "../accounts/account-limit-message.ts";
 export { defaultRun } from "../reviewer/reviewer-gate-sync.ts";
 export { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
-import { type RowRef, rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
-export { type RowRef, rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
-import { SESSION_ID, WAKEABLE, accountPauseTick, limitSaidBy, type LimitTickDeps as LimitTickDependencies } from "../ticket-mode/seat-prompt/seat-allowance.ts";
-export { SESSION_ID, WAKEABLE, accountPauseTick, allowanceRefusal, sessionAllowance, transcriptOf, unavailableReason, type LimitTickDeps } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+export { rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
+export { SESSION_ID, WAKEABLE, accountPauseTick, allowanceRefusal, sessionAllowance, transcriptOf, unavailableReason } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+export type { LimitTickDeps } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+export type { RowRef } from "../ticket-mode/seat-prompt/delivered-text.types.ts";
+
+/** The message and its reset are read in one leaf, which ticket mode reads too (A11-434); re-exported here so the gate's importers keep their names. */
 
 /**
  * `0` QUIET nothing to deliver; `1` ATTENTION an order had nowhere to go; `2` CANNOT_ASK herdr did not

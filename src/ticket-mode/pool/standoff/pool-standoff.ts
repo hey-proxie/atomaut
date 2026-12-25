@@ -3,7 +3,6 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { reviewVerdict as readVerdict } from "../../../review/review-verdict.ts";
 import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
-import { samePullMoved } from "../../repo-moves/moves.ts";
 import { pullsOf } from "../../board-view/view-types-and-filters.ts";
 import { blockTextOf, REPLIES_KEPT, settleDecision } from "./pool-deciding.ts";
 import { log, messageOf, runPlace, update } from "../pool-state.ts";
@@ -25,6 +24,7 @@ import type { PlannerDecision, Decided } from "../../queue/queue-standoff.types.
 import { hasLogEvent } from "../../queue/run-log.ts";
 import type { AttachAmended, Pending, Found, RefusalGiven, RefusedBlock, RefusedBlockGiven, RefusedVerdict, ReReview, SameHeld, StandoffSettled } from "./pool-standoff.types.ts";
 import type { VerdictRef } from "./index.types.ts";
+import { isSamePullMoved } from "../../repo-moves/moves.ts";
 
 /**
  * The run of the queue that holds the pull request at `url`, under the name it was recorded with or the one its repository has since moved to (HEY-152), or undefined when none does (one a person opened, or a run since removed).
@@ -34,7 +34,7 @@ import type { VerdictRef } from "./index.types.ts";
 export const heldBy = (context: PoolContext, url: string): Entry | undefined => {
   const queue = context.store.get();
   const holding = (same: SameHeld): Entry | undefined => queue.entries.find((entry) => pullsOf(entry).some((pull) => same(pull.url)));
-  return holding((held) => isSamePull(held, url)) ?? holding((held) => samePullMoved(queue.repoMoves, held, url));
+  return holding((held) => isSamePull(held, url)) ?? holding((held) => isSamePullMoved(queue.repoMoves, held, url));
 };
 
 /** How the verdict door names the copy it keeps of a verdict it refuses (`keep_refused_verdict` in `pr-review-verdict.sh`): a verdict file with this name was refused by the door, and the reviewer's own was not. */
@@ -62,7 +62,7 @@ const memoOf = ({ url, head, since }: ReReview): string => `${url}@${head}#rerev
  * @param re the re-review
  */
 const wasRecorded = (context: PoolContext, held: Entry | undefined, re: ReReview): boolean =>
-  (held === undefined ? context.refusedHeads.has(memoOf(re)) : hasLogEvent(context.store.get(), held.ticket.key, (event) => event.kind === "rereview" && samePullMoved(context.store.get().repoMoves, event.url, re.url) && event.head === re.head && event.at >= re.since));
+  (held === undefined ? context.refusedHeads.has(memoOf(re)) : hasLogEvent(context.store.get(), held.ticket.key, (event) => event.kind === "rereview" && isSamePullMoved(context.store.get().repoMoves, event.url, re.url) && event.head === re.head && event.at >= re.since));
 
 /** Whether the refused verdict of the re-review `re` is recorded already, by the pool `context`. It looks at no checkout, so it costs a sweep nothing. */
 export const isRereviewRecorded = (context: PoolContext, re: ReReview): boolean => wasRecorded(context, heldBy(context, re.url), re);

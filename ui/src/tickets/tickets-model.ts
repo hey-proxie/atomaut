@@ -1,13 +1,15 @@
 /**
  * The rules (today's, from `ui.html`'s Pick tab) are imported from `board-view.ts`, `assignee-filter.ts` and `label-filters.ts`, never restated here.
  */
-import { inScope, scopeChips, scopeEmptyText, scopeToRead, scopeWord, YOU, type Held, type ScopeChip } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
+import { scopeChips, scopeEmptyText, scopeToRead, scopeWord, YOU, isInScope } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { PRIORITY_NAMES, isSelectable, flatten, groupByStatus, parentKeys, planCounts, priorityCounts, visibleTickets } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { TicketNode, PlanChoice } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import { batchChoice, isDefaultBatch, unplannedCount } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
-import { clearedRow, labelRows, withLabels, type LabelRow } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
+import { clearedRow, labelRows, withLabels } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
 import type { ConfigView, QueueView, TicketView } from "../api/types.ts";
 import { ticketsOfGoal } from "../shell/shell-model.ts";
+import type { Held, ScopeChip } from "../../../src/ticket-mode/ticket-picking/assignee-filter.types.ts";
+import type { LabelRow } from "../../../src/ticket-mode/ticket-picking/label-filters.types.ts";
 
 /** The label group the sidebar's Goals choose, which the label filters leave out. */
 export const GOAL_GROUP = "Goal";
@@ -136,7 +138,7 @@ export function segmentsOf(source: SegmentSource): Segment[] {
   const { ofProject, config, scopesRead } = source;
   return chipsOf(source).map(({ scope, text, pressed }) => ({
     scope, pressed, text: scope === YOU ? MINE : text,
-    count: pressed && counted(scope, config, scopesRead) ? ofProject.filter((ticket) => inScope(ticket, scope, config.viewer ?? null)).length : undefined,
+    count: pressed && counted(scope, config, scopesRead) ? ofProject.filter((ticket) => isInScope(ticket, scope, config.viewer ?? null)).length : undefined,
   }));
 }
 

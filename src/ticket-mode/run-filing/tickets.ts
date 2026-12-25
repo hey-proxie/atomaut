@@ -9,6 +9,8 @@ import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { PRIORITIES, type Priority } from "../../plugins/contracts/tracker.ts";
 import { MAX_CREATED } from "./writer-limits.ts";
+import type { WrittenTicket } from "./tickets.types.ts";
+import type { NextTickets } from "./tickets.types.ts";
 
 /** The folder in a run's folder that holds the markdown files its tickets name under `attach`. */
 export const ATTACH_DIR = "attach";
@@ -25,13 +27,6 @@ const REF = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 const ATTACHMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*\.md$/;
 
 const FIELDS: ReadonlySet<string> = new Set(["ref", "title", "description", "priority", "project", "labels", "parent", "blockedBy", "relatedTo", "attach"]);
-
-/** One ticket a run wrote. `parent`, `blockedBy` and `relatedTo` each name a ticket key or the `ref` of another ticket of the file. */
-export type WrittenTicket = Readonly<{
-  ref: string; title: string; description: string; priority: Priority; project: string | null; labels: readonly string[];
-  parent: string | null; blockedBy: readonly string[]; relatedTo: readonly string[]; attach: readonly string[];
-}>;
-
 /** Whether `name`, a `parent`, `blockedBy` or `relatedTo` entry, is an existing ticket's key and not a `ref` of the file. PURE. */
 export const isExistingKey = (name: string): boolean => TICKET_KEY.test(name);
 
@@ -118,34 +113,34 @@ function namingProblem(tickets: readonly WrittenTicket[]): string | null {
  * @param tickets the tickets read
  * @param next the refs a ticket leads to
  */
-function hasRing(tickets: readonly WrittenTicket[], next: (ticket: WrittenTicket) => readonly string[]): boolean {
+function hasRing(tickets: readonly WrittenTicket[], next: NextTickets): boolean {
   const byRef = new Map(tickets.map((ticket) => [ticket.ref, ticket]));
-  const reaches = (ref: string, seen: readonly string[]): boolean => {
+  const doesReach = (ref: string, seen: readonly string[]): boolean => {
     const ticket = byRef.get(ref);
-    return ticket !== undefined && (seen.includes(ref) || next(ticket).some((name) => reaches(name, [...seen, ref])));
+    return ticket !== undefined && (seen.includes(ref) || next(ticket).some((name) => doesReach(name, [...seen, ref])));
   };
-  return tickets.some(({ ref }) => reaches(ref, []));
+  return tickets.some(({ ref }) => doesReach(ref, []));
 }
 
 /**
  * Why a file the tickets attach cannot be, in the run's folder `dir`, or null when each is a plain file of at most 1 MB.
- * @param dir the run's folder
+ * @param directory the run's folder
  * @param tickets the tickets read
  */
-export function attachmentProblem(dir: string, tickets: readonly WrittenTicket[]): string | null {
+export function attachmentProblem(directory: string, tickets: readonly WrittenTicket[]): string | null {
   const names = [...new Set(tickets.flatMap(({ attach }) => attach))];
   if (names.length === 0) return null;
-  if (statOf(join(dir, ATTACH_DIR))?.isDirectory() !== true) return `its tickets attach files, and ${join(dir, ATTACH_DIR)} is not a folder`;
-  return names.map((name) => fileProblem(dir, name)).find((problem) => problem !== null) ?? null;
+  if (statOf(join(directory, ATTACH_DIR))?.isDirectory() !== true) return `its tickets attach files, and ${join(directory, ATTACH_DIR)} is not a folder`;
+  return names.map((name) => fileProblem(directory, name)).find((problem) => problem !== null) ?? null;
 }
 
 /**
  * What is wrong with the attached file `name`, or null.
- * @param dir the run's folder
+ * @param directory the run's folder
  * @param name the file's name
  */
-function fileProblem(dir: string, name: string): string | null {
-  const stat = statOf(join(dir, ATTACH_DIR, name));
+function fileProblem(directory: string, name: string): string | null {
+  const stat = statOf(join(directory, ATTACH_DIR, name));
   if (stat?.isFile() !== true) return `${ATTACH_DIR}/${name} is not there as a plain file`;
   return stat.size > MAX_ATTACHMENT_BYTES ? `${ATTACH_DIR}/${name} is over 1 MB` : null;
 }

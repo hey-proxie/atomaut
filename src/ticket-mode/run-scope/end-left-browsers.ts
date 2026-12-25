@@ -13,42 +13,45 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { groupBy } from "../../lib/group-by.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import type { ProcInfo } from "./end-left-processes.ts";
-import { type ScopeSeams, stopScope } from "./scope.ts";
+import type { ProcInfo } from "./end-left-processes.types.ts";
+import { stopScope } from "./scope.ts";
+import type { ScopeSeams } from "./scope.types.ts";
+import type { BrowserWorld, LeftBrowser, LineSink, OwnedBrowser } from "./end-left-browsers.types.ts";
 
 const BROWSER_SCOPE = /^app-(?:org\.chromium\.Chromium|com\.google\.Chrome)-(\d+)\.scope$/;
 
 /** `--user-data-dir` in a command line, whose arguments are separated by NULs, or by spaces once a browser rewrote its title. */
 const DATA_DIR = /--user-data-dir=(.*?)(?=\0| --|$)/;
 
-/** The folders that say which processes are this board's: its worktree root, and the base of its runs' `TMPDIR`s. */
-type BrowserWorld = Readonly<{ root: string; tmpBase: string | undefined; read: (path: string) => string }>;
-
-/** A browser scope to stop: its name, what names it between passes, how many processes it holds, and the run its path names, when one does. */
-type LeftBrowser = Readonly<{ scope: string; key: string; processes: number; run: string | null }>;
-
 const seenBy = new WeakMap<PoolContext, Set<string>>();
 
 /**
- * Stop the browser scopes a run left, over the processes of `ctx`'s machine. A pool given no `strayProcesses` or `runScopes` does nothing. It never throws.
- * @param ctx the board
+ * Stop the browser scopes a run left, over the processes of `context`'s machine. A pool given no `strayProcesses` or `runScopes` does nothing. It never throws.
+ * @param context the board
  * @param say where the line of a pass that could not read goes
  */
-export async function endLeftBrowsers(ctx: PoolContext, say: (line: string) => void = log): Promise<void> {
-  const { strayProcesses, runScopes } = ctx.deps;
+export async function endLeftBrowsers(context: PoolContext, say: LineSink = log): Promise<void> {
+  const { strayProcesses, runScopes } = context.deps;
   if (strayProcesses === undefined || runScopes === undefined) return;
   const passed = await attemptAsync(async () => {
-    const world = { root: ctx.settings.worktreeRoot, tmpBase: ctx.runTmpBase, read: runScopes.read };
-    await stopSeenTwice(ctx, runScopes, leftBrowsers(await strayProcesses.list(), world));
+    const world = { root: context.settings.worktreeRoot, tmpBase: context.runTmpBase, read: runScopes.read };
+    await stopSeenTwice(context, runScopes, leftBrowsers(await strayProcesses.list(), world));
   });
   if (!passed.ok) say(`leftover browser scopes were not checked (${messageOf(passed.error)}); none was stopped`);
 }
 
-/** Stop, through `scopes`, each of `found` that the last pass of `ctx` saw too, and remember all of them for the next. */
-async function stopSeenTwice(ctx: PoolContext, scopes: ScopeSeams, found: readonly LeftBrowser[]): Promise<void> {
-  const seen = seenBy.get(ctx) ?? new Set<string>();
-  seenBy.set(ctx, new Set(found.map(({ key }) => key)));
-  for (const browser of found.filter(({ key }) => seen.has(key))) await stopBrowser(scopes, browser);
+/**
+ * Stop, through `scopes`, each of `found` that the last pass of `context` saw too, and remember all of them for the next.
+ * @param context the board
+ * @param scopes the manager's seams
+ * @param found the browser scopes this pass saw
+ */
+async function stopSeenTwice(context: PoolContext, scopes: ScopeSeams, found: readonly LeftBrowser[]): Promise<void> {
+  const seen = seenBy.get(context) ?? new Set<string>();
+  seenBy.set(context, new Set(found.map(({ key }) => key)));
+  for (const browser of found) {
+    if (seen.has(browser.key)) await stopBrowser(scopes, browser);
+  }
 }
 
 /** Stop a browser's `scope` through `scopes`, and say so with the `processes` it held and its `run`, or why the manager did not. */
@@ -65,32 +68,47 @@ async function stopBrowser(scopes: ScopeSeams, { scope, processes, run }: LeftBr
  */
 function leftBrowsers(procs: readonly ProcInfo[], world: BrowserWorld): LeftBrowser[] {
   const scopes = groupBy(procs.filter(({ group }) => BROWSER_SCOPE.test(group)), ({ group }) => group);
-  return [...scopes].flatMap(([scope, held]) => {
-    const pids = new Set(held.map(({ pid }) => pid));
-    if (!held.every((proc) => pids.has(proc.ppid) || proc.orphan)) return [];
-    const main = mainOf(scope, held);
-    const owned = ownedBy(main, world);
-    return owned === null ? [] : [{ scope, key: `${scope}:${main.pid}:${main.started}`, processes: held.length, run: owned.run }];
-  });
+  return [...scopes].map(([scope, held]) => leftBrowserOf(scope, held, world)).filter((browser): browser is LeftBrowser => browser !== null);
+}
+
+/**
+ * The browser scope `scope`, which `held` makes up, when it is left and the board's; null otherwise. PURE.
+ * @param scope the scope's name
+ * @param held the processes the scope holds
+ * @param world the board's folders, and the read of a command line
+ */
+function leftBrowserOf(scope: string, held: readonly ProcInfo[], world: BrowserWorld): LeftBrowser | null {
+  const pids = new Set(held.map(({ pid }) => pid));
+  if (held.some((proc) => !(pids.has(proc.ppid) || proc.orphan))) return null;
+  const main = mainOf(scope, held);
+  const owned = ownedBy(main, world);
+  return owned === null ? null : { scope, key: `${scope}:${main.pid}:${main.started}`, processes: held.length, run: owned.run };
 }
 
 /** The main process of `scope` among what it `held`: the one its name has the pid of, else the oldest. PURE. */
 function mainOf(scope: string, held: readonly ProcInfo[]): ProcInfo {
   const named = Number(BROWSER_SCOPE.exec(scope)?.[1]);
-  return held.find(({ pid }) => pid === named) ?? held.reduce((oldest, proc) => (proc.started < oldest.started ? proc : oldest));
+  return held.find(({ pid }) => pid === named) ?? oldestOf(held);
+}
+
+/** The process of `held` that started first; the first of them when two started together. PURE. */
+function oldestOf(held: readonly ProcInfo[]): ProcInfo {
+  let oldest = held[0]!;
+  for (const proc of held) if (proc.started < oldest.started) oldest = proc;
+  return oldest;
 }
 
 /** The run a path of the browser's `main` process names, under the worktree `root` or the `tmpBase` of the runs' `TMPDIR`s, its command line read with `read`; null when the browser is not the board's. */
-function ownedBy(main: ProcInfo, { root, tmpBase, read }: BrowserWorld): Readonly<{ run: string | null }> | null {
+function ownedBy(main: ProcInfo, { root, tmpBase, read }: BrowserWorld): OwnedBrowser | null {
   const inTree = under(root, main.cwd);
   if (inTree !== null) return { run: inTree };
   if (tmpBase === undefined) return null;
-  const inTmp = under(tmpBase, DATA_DIR.exec(read(`/proc/${main.pid}/cmdline`))?.[1] ?? null);
-  return inTmp === null ? null : { run: /^run-t-(.+)$/.exec(inTmp)?.[1] ?? null };
+  const inTemporary = under(tmpBase, DATA_DIR.exec(read(`/proc/${main.pid}/cmdline`))?.[1] ?? null);
+  return inTemporary === null ? null : { run: /^run-t-(.+)$/.exec(inTemporary)?.[1] ?? null };
 }
 
 /** The first folder of `path` below `base`; null when it is not below it. PURE. */
 function under(base: string, path: string | null): string | null {
   if (path === null || !path.startsWith(`${base}/`) || path.split("/").includes("..")) return null;
-  return path.slice(base.length + 1).split(/[/ ]/)[0] || null;
+  return path.slice(base.length + 1).split(/[/ ]/, 1)[0] || null;
 }

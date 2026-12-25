@@ -20,7 +20,6 @@ import { isCheckRun } from "../after-merge/verify.ts";
 import { isCiHeld } from "../ci-spend/hold.ts";
 import { startReadHold, isPathsUnread } from "../queue/start-reads.ts";
 import { logOf } from "../queue/run-log.ts";
-import { awaitsReadsAfterPlanning } from "../start-order/kept-slot.ts";
 import { approvedRoundsAhead, inStartOrder, isApprovedRound } from "../start-order/order.ts";
 import { afterPriority, hasPriority, isSelfQueuedFinding } from "../self-queued/after-priority.ts";
 import { isCyclePlanner } from "../queue/queue-cycle.ts";
@@ -32,6 +31,7 @@ import { hasLoginHold } from "../claude-account/claude-login.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import type { ToolPin } from "../queue/queue-pins.types.ts";
 import type { FitCheck, LegacyDraft, LegacyRun, Offer, Offering, SavedQueue, SpentAllowance, StartGiven, StartWalk, WalkReading, WriterChange, WriterEndedGiven, WriterFailedGiven, WriterPlace, WriterStoppedGiven, WriterWaitingGiven } from "./queue.types.ts";
+import { isAwaitingReadsAfterPlanning } from "../start-order/kept-slot.ts";
 
 /**
  * Record that the board completed the ticket of the finished run `key`, so it is not completed again.
@@ -146,11 +146,11 @@ const isClearOfOverlap = (entry: Entry, queue: Queue): boolean => {
 export const keptSlots = (queue: Queue, now: number): number => (queue.paused ? 0 : queue.entries.filter((entry) => isKeepingSlot(entry, queue, now)).length);
 
 /**
- * Whether the queued run `entry` of `queue` keeps, at `now`, the slot its planner held until its first reads end ({@link awaitsReadsAfterPlanning}): nothing else that is known holds it. Overlap is asked only once its plan's paths are read, since a run whose paths are unread
+ * Whether the queued run `entry` of `queue` keeps, at `now`, the slot its planner held until its first reads end ({@link isAwaitingReadsAfterPlanning}): nothing else that is known holds it. Overlap is asked only once its plan's paths are read, since a run whose paths are unread
  * claims its whole repository. Without a clock no read is waited for, so none is kept. PURE.
  */
 const isKeepingSlot = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
-  now !== undefined && awaitsReadsAfterPlanning(entry, logOf(queue, entry.ticket.key)) && !isHeldByWhatIsKnown(entry, queue) && !isStepPaused(entry) && !isBoardHoldingStarts(queue, now)
+  now !== undefined && isAwaitingReadsAfterPlanning(entry, logOf(queue, entry.ticket.key)) && !isHeldByWhatIsKnown(entry, queue) && !isStepPaused(entry) && !isBoardHoldingStarts(queue, now)
   && isClearOfOverlap(entry, queue);
 
 /**

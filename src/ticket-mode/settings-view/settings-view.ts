@@ -10,68 +10,21 @@
  * queue's number of workers and the plugin install record. This module imports no reader, so a ticket-only machine with no project loads it.
  */
 import type { Group } from "../config-schema/config-schema.ts";
-import type { ChoicePart, File, Input, SchemaEntry } from "../config-schema/config-schema.types.ts";
+import type { ChoicePart, SchemaEntry } from "../config-schema/config-schema.types.ts";
 import { inForceOf } from "../config-schema/config-schema.ts";
+import { isObject, valueAt } from "./json-value.ts";
+import { pluginLines, wordsOf } from "./plugin-and-connector-words.ts";
+import { rawOf, showValue } from "./value-words.ts";
+import type { ParentAbsentRequest, ElementRowRequest, ElementRowsParent, InUseRequest, ReadOfRequest, RowOfKeyRequest, RowsOfKeyRequest, Row, SettingsPage, ShownOfRequest, SourceRequest, StateRequest, Section, Source, State, Unplaced, View, ViewInput } from "./settings-view.types.ts";
+export type { PluginLine } from "./plugin-and-connector-words.types.ts";
 /** The order the page draws its sections in: the three providers the chairman sees first, then the rest, with the machine's plumbing last (A11-146). */
 export const PAGE_ORDER: readonly Group[] = ["Tracker", "Exposure", "Code host", "Publisher", "Reviewer", "Conventions plugin", "Workers", "Events", "Project", "Machine"];
-import type { PluginState } from "../plugin-settings/plugins.types.ts";
-import type { ContractRow } from "../plugin-settings/plugin-contract.types.ts";
-import { isObject, valueAt } from "./json-value.ts";
-import { pluginLines, type PluginLine, wordsOf } from "./plugin-and-connector-words.ts";
-import { rawOf, showValue } from "./value-words.ts";
-
-export type { PluginLine } from "./plugin-and-connector-words.ts";
-export type Section = Readonly<{ file: string; raw: Readonly<Record<string, unknown>> | null; refusal: string | null }>;
-export type ViewInput = Readonly<{
-  entries: readonly SchemaEntry[];
-  host: Section;
-  tickets: Section;
-  project: Section;
-  /** Notes the page says plainly, not as errors: such as that the machine declares no project. */
-  notes: readonly string[];
-  choice: Readonly<{ saved: Readonly<Partial<Record<ChoicePart, string>>>; host: Readonly<{ writerModel?: string; writerEffort?: string }> }>;
-  queue: Readonly<{ max: number; source: "queue.json" | "host.json" | "built-in default" }>;
-  plugins: Readonly<{ readable: boolean; plugins: readonly PluginState[] }>;
-  /** The contract rows of the plugins and host keys, one per mismatch. Returned in the view; drawing them is not this module's. */
-  contract?: readonly ContractRow[];
-  exists: (path: string) => boolean;
-  /** The keys only a plugin the host does not name declares (A11-447), such as a second tracker's: drawn as not in use. Absent is none. */
-  otherPlugins?: ReadonlySet<string>;
-}>;
-
-export type State = "enabled" | "disabled" | "not set" | "default";
-export type Source = "host.json" | "project.json" | "choice.json" | "queue.json" | "built-in default";
-/** A row as the schema and the files make it, before `settingsPageOf` says which page it is drawn on. */
-type Unplaced = Readonly<{ key: string; file: File; group: Group; value: string; state: State; source: Source; explanation: string; breaks: string; depth: number; secret: boolean;
-  input: Input | null; raw: string | null; editable: boolean; why: string | null; alias: string | null;
-  /** What the key is when its file does not hold it, in the schema's words, or null for a key with no default; and, for a key the page changes, when a change is in force. */
-  default: string | null; inForce: string | null;
-  /** Whether the key matters to the host now: an old key matters only while it is set, and an App's field of a role that does not use an App only while the role uses one. The page hides the rest, and a search still finds them. */
-  inUse: boolean;
-  /** The row this one sits inside, for a key of a role (`identity.<role>`) or of the routing gh: the page nests it under that row. Null at the top of a section. */
-  nest: string | null }>;
-/** The three pages Settings is split into: which model and effort each kind of work runs on, how the workers run, and the machine they run on (A11-200). */
-export type SettingsPage = "models" | "workers" | "machine";
-/**
- * A row: what the key says in words, and, for a key the page may change, the kind of input that changes it (`input`) and its value as that input takes it (`raw`).
- * `editable` says the page changes the key in place; `why` says, for a key that is not, why not (null when it is editable). `alias` replaces the value text of
- * an old key that is set: where its new key is, and that `atomaut doctor --fix` moves it there. `page` is the page of the split the row is drawn on.
- */
-export type Row = Unplaced & Readonly<{ page: SettingsPage }>;
-export type View = Readonly<{
-  groups: readonly Readonly<{ group: Group; rows: readonly Row[] }>[];
-  refusals: readonly Readonly<{ file: string; message: string }>[];
-  notes: readonly string[];
-  plugins: readonly PluginLine[];
-  contract: readonly ContractRow[];
-  words: readonly string[];
-}>;
 
 /**
  * Whether the last segment of a key is `model` or `effort`.
  * @param key the key to check
  */
-const namesModelOrEffort = (key: string): boolean => ["model", "effort"].includes(key.slice(key.lastIndexOf(".") + 1));
+const doesNameModelOrEffort = (key: string): boolean => ["model", "effort"].includes(key.slice(key.lastIndexOf(".") + 1));
 
 /** The built-in value of each choice, which applies when `choice.json` names none. */
 const CHOICE_BUILT_IN: Readonly<Record<ChoicePart, string>> = { model: "opus", effort: "high", planModel: "opus", planEffort: "high", writerModel: "opus", writerEffort: "high" };
@@ -116,7 +69,7 @@ const ALIASED_VALUE = "set by aliases";
  */
 export function settingsView(input: ViewInput): View {
   const sections = [input.host, input.tickets, input.project];
-  const refusals = sections.flatMap((section) => (section.refusal === null ? [] : [{ file: section.file, message: section.refusal }]));
+  const refusals = sections.flatMap((section) => (section.refusal === null ? [] : { file: section.file, message: section.refusal }));
   const rows = rowsOfEntries(input);
   const groups = PAGE_ORDER.map((group) => ({ group, rows: rows.filter((row) => row.group === group).map((row): Row => ({ ...row, page: settingsPageOf(row) })) }));
   return { groups, refusals, notes: input.notes, plugins: pluginLines(input.plugins), contract: input.contract ?? [], words: wordsOf(input.tickets.refusal === null ? input.tickets.raw : null) };
@@ -186,23 +139,23 @@ function rowsOf(entry: SchemaEntry, input: ViewInput): Unplaced[] {
  * @param seams.key the key the rows are for
  * @returns the row of the key, then its element rows
  */
-function rowsOfKey({ entry, input, root, key }: { entry: SchemaEntry; input: ViewInput; root: Readonly<Record<string, unknown>>; key: string; }): Unplaced[] {
+function rowsOfKey({ entry, input, root, key }: RowsOfKeyRequest): Unplaced[] {
   const path = key.split(".");
   const value = valueAt(root, path);
-  const set = value !== undefined;
-  const aliased = !set && setByAliases(entry, input);
-  const parentAbsent = parentAbsentOf({ entry, input, root, path });
-  const state = stateOf({ entry, value, set, aliased, parentAbsent });
-  const read = readOf({ entry, input, set });
-  const row = rowOfKey({ entry, input, root, key, path, value, set, aliased, state, read });
+  const isSet = value !== undefined;
+  const isAliased = !isSet && isSetByAliases(entry, input);
+  const isParentAbsent = isParentAbsentOf({ entry, input, root, path });
+  const state = stateOf({ entry, value, set: isSet, aliased: isAliased, parentAbsent: isParentAbsent });
+  const isRead = isReadOf({ entry, input, set: isSet });
+  const row = rowOfKey({ entry, input, root, key, path, value, set: isSet, aliased: isAliased, state, read: isRead });
   return [row, ...(Array.isArray(value) ? elementRows({ parent: entry, key, items: value, state }, input) : [])];
 }
 
-function rowOfKey({ entry, input, root, key, path, value, set, aliased, state, read }: { entry: SchemaEntry; input: ViewInput; root: Readonly<Record<string, unknown>>; key: string; path: string[]; value: unknown; set: boolean; aliased: boolean; state: State; read: boolean; }): Unplaced {
+function rowOfKey({ entry, input, root, key, path, value, set, aliased, state, read }: RowOfKeyRequest): Unplaced {
   const source = sourceOf({ entry, set, aliased });
   const shown = shownOf({ entry, input, key, root, path, value, set, aliased, state });
   return { key, file: entry.file, group: entry.group, value: shown, state, source, explanation: entry.explanation, breaks: entry.breaks, depth: path.length - 1, secret: entry.secret !== undefined,
-    ...editOf(entry), raw: set ? rawOf(value) : null, alias: read ? aliasText(entry, key) : null, inUse: inUseOfRow({ entry, input, key, root, read }), nest: nestOf(key) };
+    ...editOf(entry), raw: set ? rawOf(value) : null, alias: read ? aliasText(entry, key) : null, inUse: isInUseOfRow({ entry, input, key, root, read }), nest: nestOf(key) };
 }
 
 /**
@@ -216,7 +169,7 @@ function rowOfKey({ entry, input, root, key, path, value, set, aliased, state, r
  * @param seams.path the key's segments in its file
  * @returns whether the parent is absent and holds no value
  */
-function parentAbsentOf({ entry, input, root, path }: { entry: SchemaEntry; input: ViewInput; root: Readonly<Record<string, unknown>>; path: string[]; }): boolean {
+function isParentAbsentOf({ entry, input, root, path }: ParentAbsentRequest): boolean {
   const parentKey = path.slice(0, -1).join(".");
   const parent = input.entries.find((candidate) => candidate.file === entry.file && candidate.key === parentKey);
   return parent !== undefined && parent.absent === "unset" && valueAt(root, path.slice(0, -1)) === undefined;
@@ -234,7 +187,7 @@ function parentAbsentOf({ entry, input, root, path }: { entry: SchemaEntry; inpu
  * @param seams.parentAbsent whether the key's parent block is absent
  * @returns the state
  */
-function stateOf({ entry, value, set, aliased, parentAbsent }: { entry: SchemaEntry; value: unknown; set: boolean; aliased: boolean; parentAbsent: boolean; }): State {
+function stateOf({ entry, value, set, aliased, parentAbsent }: StateRequest): State {
   if (set) return stateWhenSet(entry, value);
   if (aliased) return "enabled";
   if (parentAbsent) return "not set";
@@ -251,7 +204,7 @@ function stateOf({ entry, value, set, aliased, parentAbsent }: { entry: SchemaEn
  * @param seams.aliased whether the key is in force through an old one
  * @returns the source
  */
-function sourceOf({ entry, set, aliased }: { entry: SchemaEntry; set: boolean; aliased: boolean; }): Source {
+function sourceOf({ entry, set, aliased }: SourceRequest): Source {
   return set || aliased ? fileOf(entry) : "built-in default";
 }
 
@@ -271,10 +224,10 @@ function sourceOf({ entry, set, aliased }: { entry: SchemaEntry; set: boolean; a
  * @param seams.state the state the row shows
  * @returns the value the row shows
  */
-function shownOf({ entry, input, key, root, path, value, set, aliased, state }: { entry: SchemaEntry; input: ViewInput; key: string; root: Readonly<Record<string, unknown>>; path: string[]; value: unknown; set: boolean; aliased: boolean; state: State; }): string {
+function shownOf({ entry, input, key, root, path, value, set, aliased, state }: ShownOfRequest): string {
   if (!set) return aliased ? ALIASED_VALUE : absentValue(entry, state);
-  const roleRow = /^(?:tickets\.providers\.codeHost|github)\.identity\.[^.]+$/.test(key);
-  return roleRow ? roleValue(root, path) : showValue({ key, value }, entry, input.exists);
+  const isRoleRow = /^(?:tickets\.providers\.codeHost|github)\.identity\.[^.]+$/.test(key);
+  return isRoleRow ? roleValue(root, path) : showValue({ key, value }, entry, input.exists);
 }
 
 /**
@@ -288,13 +241,13 @@ function shownOf({ entry, input, key, root, path, value, set, aliased, state }: 
  * @param seams.set whether the file holds the key
  * @returns whether the key is read
  */
-function readOf({ entry, input, set }: { entry: SchemaEntry; input: ViewInput; set: boolean; }): boolean {
-  return set && !(entry.aliasOf !== undefined && (input.otherPlugins?.has(entry.aliasOf) ?? false));
+function isReadOf({ entry, input, set }: ReadOfRequest): boolean {
+  return set && (entry.aliasOf === undefined || !(input.otherPlugins?.has(entry.aliasOf) ?? false));
 }
 
 /**
  * Whether a key matters now in its row: a read key does, and so does a key no alias replaces and the host
- * names, or one `inUseOf` says matters.
+ * names, or one `isInUseOf` says matters.
  *
  * @param seams the entry, the input, the key and whether it is read
  * @param seams.entry the schema entry whose row is made
@@ -304,8 +257,8 @@ function readOf({ entry, input, set }: { entry: SchemaEntry; input: ViewInput; s
  * @param seams.read whether the key is read
  * @returns whether the key matters now
  */
-function inUseOfRow({ entry, input, key, root, read }: { entry: SchemaEntry; input: ViewInput; key: string; root: Readonly<Record<string, unknown>>; read: boolean; }): boolean {
-  return read || (entry.aliasOf === undefined && !(input.otherPlugins?.has(entry.key) ?? false) && inUseOf(entry, key, root));
+function isInUseOfRow({ entry, input, key, root, read }: InUseRequest): boolean {
+  return read || (entry.aliasOf === undefined && !(input.otherPlugins?.has(entry.key) ?? false) && isInUseOf(entry, key, root));
 }
 
 /**
@@ -343,14 +296,14 @@ function nestOf(key: string): string | null {
  * @param input the page's input
  * @returns the element rows
  */
-function elementRows({ parent, key, items, state }: Readonly<{ parent: SchemaEntry; key: string; items: readonly unknown[]; state: State }>, input: ViewInput): Unplaced[] {
+function elementRows({ parent, key, items, state }: ElementRowsParent, input: ViewInput): Unplaced[] {
   const prefix = `${parent.key}${ELEMENT}`;
   return input.entries
     .filter((entry) => entry.file === parent.file && entry.key.startsWith(prefix) && !entry.key.slice(prefix.length).includes("."))
     .map((entry) => elementRow({ entry, key, items, state, prefix }, input));
 }
 
-function elementRow({ entry, key, items, state, prefix }: { entry: SchemaEntry; key: string; items: readonly unknown[]; state: State; prefix: string; }, input: ViewInput): Unplaced {
+function elementRow({ entry, key, items, state, prefix }: ElementRowRequest, input: ViewInput): Unplaced {
   const field = entry.key.slice(prefix.length);
   const fieldKey = `${key}${ELEMENT}${field}`;
   const values = items.filter(isObject).map((item) => (item[field] === undefined ? "not set" : showValue({ key: fieldKey, value: item[field] }, entry, input.exists)));
@@ -365,7 +318,7 @@ function elementRow({ entry, key, items, state, prefix }: { entry: SchemaEntry; 
  * @param value the value the file holds
  */
 function stateWhenSet(entry: SchemaEntry, value: unknown): State {
-  return entry.switch === true && value === false ? "disabled" : "enabled";
+  return value === false && entry.switch === true ? "disabled" : "enabled";
 }
 
 /**
@@ -383,7 +336,7 @@ function stateWhenAbsent(entry: SchemaEntry): State {
  * @param key the key to check
  * @param root the object the key is read from in its file
  */
-function inUseOf(entry: SchemaEntry, key: string, root: Readonly<Record<string, unknown>>): boolean {
+function isInUseOf(entry: SchemaEntry, key: string, root: Readonly<Record<string, unknown>>): boolean {
   const names = entry.key.split(".");
   const role = names.indexOf("<role>");
   const suffix = names.slice(role + 1).join(".");
@@ -420,11 +373,11 @@ function concreteKeys(key: string, root: Readonly<Record<string, unknown>> | nul
  * @param entry the schema entry of the key
  * @param input the page's input
  */
-function setByAliases(entry: SchemaEntry, input: ViewInput): boolean {
+function isSetByAliases(entry: SchemaEntry, input: ViewInput): boolean {
   if (!entry.key.startsWith("tickets.providers.") || !entry.key.endsWith(".provider")) return false;
   const block = entry.key.slice(0, -".provider".length);
   if (valueAt(fileRoot(entry, input), block.split(".")) !== undefined) return false;
-  return input.entries.some((candidate) => candidate.aliasOf?.startsWith(`${block}.`) && anyKeySet(candidate, input));
+  return input.entries.some((candidate) => candidate.aliasOf?.startsWith(`${block}.`) && isAnyKeySet(candidate, input));
 }
 
 /**
@@ -432,7 +385,7 @@ function setByAliases(entry: SchemaEntry, input: ViewInput): boolean {
  * @param entry the schema entry to check
  * @param input the page's input
  */
-function anyKeySet(entry: SchemaEntry, input: ViewInput): boolean {
+function isAnyKeySet(entry: SchemaEntry, input: ViewInput): boolean {
   const root = fileRoot(entry, input);
   return concreteKeys(entry.key, root).some((key) => valueAt(root, key.split(".")) !== undefined);
 }
@@ -463,8 +416,8 @@ function sectionOf(entry: SchemaEntry, input: ViewInput): Section {
  * @returns the page
  */
 export function settingsPageOf({ key, file, group }: Pick<Unplaced, "key" | "file" | "group">): SettingsPage {
-  const onModelsPage = file === "choice.json" || (file === "host.json" && namesModelOrEffort(key));
-  if (onModelsPage) return "models";
+  const isOnModelsPage = file === "choice.json" || (file === "host.json" && doesNameModelOrEffort(key));
+  if (isOnModelsPage) return "models";
   return group === "Workers" ? "workers" : "machine";
 }
 

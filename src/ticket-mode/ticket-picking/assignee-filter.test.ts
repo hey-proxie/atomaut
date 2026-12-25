@@ -2,7 +2,8 @@
 // no-token: gh -- pure functions over plain tickets
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ANYONE, defaultScope, inScope, NO_VIEWER, ownerName, scopeChips, scopeEmptyText, scopeToRead, scopeWord, showsOwner, UNASSIGNED, YOU, type Owned, type Viewer } from "./assignee-filter.ts";
+import { ANYONE, defaultScope, isInScope, NO_VIEWER, ownerName, scopeChips, scopeEmptyText, scopeToRead, scopeWord, isShowingOwner, UNASSIGNED, YOU } from "./assignee-filter.ts";
+import type { Owned, Viewer } from "./assignee-filter.types.ts";
 
 const DAN: Viewer = { id: "dan", name: "Dan Beck" };
 const ANA = { id: "ana", name: "Ana Ruiz" };
@@ -17,7 +18,7 @@ const TICKETS: Owned[] = [
   { key: "A-7", assignee: null },
   { key: "A-8", assignee: ANA },
 ];
-const inChoice = (scope: string, viewer: Viewer = DAN) => TICKETS.filter((t) => inScope(t, scope, viewer)).map((t) => t.key);
+const inChoice = (scope: string, viewer: Viewer = DAN) => TICKETS.filter((t) => isInScope(t, scope, viewer)).map((t) => t.key);
 
 test("A11-108: the list starts on the signed-in person when the setting says so and the person is known, else on Anyone", () => {
   assert.equal(defaultScope("you", DAN), YOU);
@@ -71,10 +72,10 @@ test("A11-108: an empty scope says who it asked for and names the other chips an
 });
 
 test("A11-108: a row names its owner whenever the list is not the signed-in person's own, and says Unassigned for a ticket nobody has", () => {
-  assert.equal(showsOwner(YOU), false);
-  assert.equal(showsOwner(ANYONE), true);
-  assert.equal(showsOwner(UNASSIGNED), true);
-  assert.equal(showsOwner("ana"), true);
+  assert.equal(isShowingOwner(YOU), false);
+  assert.equal(isShowingOwner(ANYONE), true);
+  assert.equal(isShowingOwner(UNASSIGNED), true);
+  assert.equal(isShowingOwner("ana"), true);
   assert.equal(ownerName({ key: "A-3", assignee: null }), "Unassigned");
   assert.equal(ownerName({ key: "A-2", assignee: ANA }), "Ana Ruiz");
 });

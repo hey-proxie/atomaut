@@ -6,9 +6,10 @@
 import { narrowReservationOf } from "../board-view/overlap-reserve.ts";
 import { overlapHits } from "../board-view/overlap-hold.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
-import { repositoryOfProject } from "../ticket-picking/project-repo.ts";
+import { repositoryOfProject } from "../ticket-picking/project-repository.ts";
 import { nextStarts } from "../queue-store/queue.ts";
-import { byIdentifier, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { byIdentifier } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
 import { regionClaimsOf } from "../plan-claims/region-claims.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";

@@ -1,9 +1,9 @@
 // @ts-check
 import { declaredRemains } from "../queue/queue-entries-and-outcomes.ts";
-import { saysCompletesOnMerge, saysNothingRemains } from "../ticket-source/ticket-references.ts";
 import type { ReviewClosing } from "../../plugins/contracts/reviewer.types.ts";
 import type { PlanStep } from "../board-view/plan-steps.types.ts";
 import type { ClosingWordInput } from "./closing-word.types.ts";
+import { doesSayCompletesOnMerge, doesSayNothingRemain } from "../ticket-source/ticket-references.ts";
 
 /** A pull request whose body names no step is a one-step ticket's. */
 const ONE_STEP: PlanStep = { step: 1, of: 1 };
@@ -32,4 +32,4 @@ export function closingWordOf({ key, step, partial, siblings }: ClosingWordInput
  * Three lines do not say that, and are read as the board reads them after the merge: a template's placeholder, which declares nothing, one that says the ticket completes once pull requests have merged, and one that says nothing remains. PURE.
  * @param words the `Partial:` line's words, null for a body with no such line
  */
-export const isLeavingTicketOpen = (words: string | null): boolean => words !== null && declaredRemains(words) !== null && !saysCompletesOnMerge(words) && !saysNothingRemains(words);
+export const isLeavingTicketOpen = (words: string | null): boolean => words !== null && declaredRemains(words) !== null && !doesSayCompletesOnMerge(words) && !doesSayNothingRemain(words);

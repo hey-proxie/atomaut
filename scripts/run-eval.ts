@@ -20,11 +20,11 @@ import { reviewerProgram } from "../src/run-eval/local-review.ts";
 import { outcomesPath } from "../src/ticket-mode/outcomes/outcome-record.ts";
 import { readChoice } from "../src/ticket-mode/read-routes.ts";
 import { hostFilePath, readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
-import type { TicketSettings } from "../src/ticket-mode/settings/settings.ts";
 import { DEFAULT_KEYWORDS } from "../src/ticket-mode/ticket-source/source.ts";
 import { gateHelpers } from "../src/plugins/reviewing-gate.ts";
 import type { ExecFileException } from "node:child_process";
 import { sandboxGitEnv as sandboxGitEnvironment } from "../src/lib/git-env.ts";
+import type { TicketSettings } from "../src/ticket-mode/settings/index.types.ts";
 
 const HOUR = 3_600_000;
 const BIG_BUFFER = 256 * 1024 * 1024;

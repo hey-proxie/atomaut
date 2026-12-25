@@ -23,7 +23,6 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { recordPlannerDecision, recordWorkerRoundEnded, settlePlannerRound } from "../pool/standoff/pool-standoff.ts";
 import { recordCapDecision, settleCapRound } from "../pool/standoff/pool-cap.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";
-import { answersFeedback } from "../round-limits/feedback-round-end.ts";
 import { stoppedRound } from "../pool/standoff/pool-feedback-round-end.ts";
 import { recordCycleDecision, settleCycleRound } from "../pool/standoff/pool-cycle.ts";
 import { planFiles as downloadPlanFiles } from "../pool-ticket-text/pool-ticket-text.ts";
@@ -34,6 +33,7 @@ import { attachPlan, attachFiles } from "./plan-attach.ts";
 import { attachBatch } from "./batch-attach.ts";
 import { isOutcomeWritten } from "./pool-outcome.ts";
 import type { Say, CheckedPushEnd, HeldLostPush, LostPushHandBack, ProposedEditOutcome, PullSettling, PlannerSettling, SettledEdit, TicketOnce, UndecidedRound, WrongRepositoryOutcome } from "./pool-settle.types.ts";
+import { isAnsweringFeedback } from "../round-limits/feedback-round-end.ts";
 export { headCommitsOf, pullHeadsOf, blockedPullsOf, pullFilesOf } from "./pull-reads.ts";
 export { recordReplacedRound } from "./round-records.ts";
 export { end, restoreStranded, restoreWorkingState, close } from "./run-end.ts";
@@ -67,7 +67,7 @@ function settleReviewed(context: PoolContext, entry: Entry): void {
   if (entry.review === undefined) return refuseOnce(context, entry, { refusal: "the worker wrote a reviewed outcome, but its run was not a review run" });
   if (isCapPlanner(entry)) return void settleCapPlanner(context, entry).catch(settleFailed(entry));
   if (entry.standoff?.stage === "planner") return void settleStandoffPlanner(context, entry).catch(settleFailed(entry));
-  if (answersFeedback(entry)) return void settleFeedbackRound(context, entry).catch(settleFailed(entry));
+  if (isAnsweringFeedback(entry)) return void settleFeedbackRound(context, entry).catch(settleFailed(entry));
   end(context, entry, { kind: "reviewed", prs: entry.review });
   if (entry.standoff?.stage === "worker") recordWorkerRoundEnded(context, entry.ticket.key);
 }
@@ -215,7 +215,7 @@ const stateOf = (entry: Entry): string => JSON.stringify([entry.phase, entry.wor
  * @param context the pool
  * @param entry the run whose feedback round is read
  */
-export const isRoundBeingChecked = (context: PoolContext, entry: Entry): boolean => answersFeedback(entry) && context.attaching.has(runPlace(context, entry).name);
+export const isRoundBeingChecked = (context: PoolContext, entry: Entry): boolean => isAnsweringFeedback(entry) && context.attaching.has(runPlace(context, entry).name);
 
 /**
  * The planner's round for a stand-off ended `reviewed` (A11-290): its decision is read, an amended plan is attached to the ticket first, and the decision is recorded on the run.

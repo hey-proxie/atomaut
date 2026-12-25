@@ -2,9 +2,9 @@
  * The tracker's reads beyond the lists: whose key this is, who holds the open tickets, and which of the Assignee row and the Pick view the tracker can widen.
  */
 import type { Assignee, TicketSource } from "../ticket-source/source.ts";
-import type { TicketSettings } from "../settings/settings.ts";
 import type { PeopleCache, PeopleRead, TimedPeople, TrackerReads } from "./tracker-reads.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 
 /** How long a reading of who holds the open tickets stands. */
 const PEOPLE_FRESH_MS = 300_000;

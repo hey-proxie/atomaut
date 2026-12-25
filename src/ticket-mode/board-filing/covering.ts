@@ -5,10 +5,10 @@
  */
 import { messageOf } from "../pool/pool-state.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import type { ClosedAt } from "../tracker-upkeep/state.ts";
 import { doesNameTarget } from "./detectors.ts";
 import { WINDOW_MS } from "./ledger.ts";
 import type { Covering, Sought, Tracker, SayLine } from "./covering.types.ts";
+import type { ClosedAt } from "../tracker-upkeep/state.types.ts";
 
 /**
  * Whether the text of `ticket` names `text` as a whole.

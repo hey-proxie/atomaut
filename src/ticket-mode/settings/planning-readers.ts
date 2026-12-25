@@ -1,7 +1,8 @@
 /** The ticket planner's and writer's blocks, and the pattern that names a ticket's plan: each read with its shape, and refused by name when it is not that shape. */
 import type { Setting } from "../providers/setting-reads.types.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
-import type { Planner, Writer } from "./settings-types.ts";
+import type { Planner, Writer } from "./index.types.ts";
+import type { RunCandidate } from "./planning-readers.types.ts";
 import { isObject, refuseUnlessRegularExpression, stateName, word } from "./value-readers.ts";
 
 const PLANNER_SHAPE = "must be { \"run\": \"<the planning worker's instruction, naming {key} or {keys}, and {dir}>\", \"state\": \"<optional: the state a planned ticket moves to>\" }";
@@ -10,13 +11,13 @@ const PLANNER_SHAPE = "must be { \"run\": \"<the planning worker's instruction, 
  * Whether the planner plans the tickets queued together in one run: its instruction names `{keys}`. One that names only `{key}` plans each alone.
  * @param planner the planner, or null when the board plans none
  */
-export const plansInBatches = (planner: Planner | null): boolean => planner?.run.includes("{keys}") === true;
+export const hasPlansInBatches = (planner: Planner | null): boolean => planner?.run.includes("{keys}") === true;
 
 const WRITER_SHAPE = "must be { \"run\": \"<the ticket writer's instruction, naming {request} and {dir}>\", \"model\": \"<optional, opus>\", \"effort\": \"<optional, high>\" }";
 
 export function planPattern(value: unknown): string | null {
   if (value === undefined) return null;
-  const shape = "must be a regular expression that the name of a ticket's uploaded plan matches, such as \"-plan-[^/]*\\\\.md$\"";
+  const shape = String.raw`must be a regular expression that the name of a ticket's uploaded plan matches, such as "-plan-[^/]*\\.md$"`;
   if (typeof value !== "string" || value === "") throw new TicketSettingsRefusal("tickets.plan", shape);
   refuseUnlessRegularExpression(value, "tickets.plan");
   return value;
@@ -32,15 +33,16 @@ export function planPattern(value: unknown): string | null {
  */
 export function plannerOf(value: unknown, plan: string | null, state: Setting): Planner | null {
   if (value === undefined) return null;
-  const isKeysRun = (candidate: unknown): candidate is Record<string, unknown> & { run: string } => isObject(candidate) && typeof candidate.run === "string"
-    && /\{keys?\}/.test(candidate.run) && candidate.run.includes("{dir}");
   if (!isKeysRun(value)) {
     throw new TicketSettingsRefusal("tickets.planner", PLANNER_SHAPE);
   }
-  const planned = stateName(state.value, state.at);
   if (plan === null) throw new TicketSettingsRefusal("tickets.planner", "needs tickets.plan, which says which tickets have a plan already");
+  const planned = stateName(state.value, state.at);
   return Object.freeze({ run: value.run, state: planned });
 }
+
+const isKeysRun = (candidate: unknown): candidate is RunCandidate => isObject(candidate) && typeof candidate.run === "string"
+  && /\{keys?\}/.test(candidate.run) && candidate.run.includes("{dir}");
 
 /**
  * `tickets.writer`: the ticket writer's instruction names both `{request}` and `{dir}`; its model and effort are one word each. Absent is null. This is the
@@ -49,10 +51,11 @@ export function plannerOf(value: unknown, plan: string | null, state: Setting): 
  */
 export function writerOf(value: unknown): Writer | null {
   if (value === undefined) return null;
-  const isRequestRun = (candidate: unknown): candidate is Record<string, unknown> & { run: string } => isObject(candidate) && typeof candidate.run === "string"
-    && candidate.run.includes("{request}") && candidate.run.includes("{dir}");
   if (!isRequestRun(value)) {
     throw new TicketSettingsRefusal("tickets.writer", WRITER_SHAPE);
   }
   return Object.freeze({ run: value.run, model: word(value.model, "tickets.writer.model", "opus"), effort: word(value.effort, "tickets.writer.effort", "high") });
 }
+
+const isRequestRun = (candidate: unknown): candidate is RunCandidate => isObject(candidate) && typeof candidate.run === "string"
+  && candidate.run.includes("{request}") && candidate.run.includes("{dir}");

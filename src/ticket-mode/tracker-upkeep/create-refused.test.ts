@@ -14,6 +14,7 @@ import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import type { SignalsFile, ErrorBody, KeyBody, TitleInput, NoteInput } from "./create-refused.types.ts";
 
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
 const FILE = { title: "fix(board): a ticket", description: "Filed to check A11-535.", priority: "low", confirm: true };
@@ -21,16 +22,16 @@ const FILING = "/api/tracker/tickets";
 
 /** A board over a fake tracker whose create is `create`, with its state in a fresh directory, and its signals as `GET /api/board-signals` answers them. */
 function boardFiling(create: NonNullable<TicketSource["createTicket"]>) {
-  const dir = tmpDir("create-refused-");
+  const directory = tmpDir("create-refused-");
   const tracker = createFakeTracker([fakeTicket("A11-1", { team: "A11" })]);
-  const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: dir, tickets: { port: 4747 } });
-  const board = createBoard({ settings, source: { ...tracker, createTicket: create }, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), now: () => NOW, poolDeps: { ...programStandIns() } });
+  const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: directory, tickets: { port: 4747 } });
+  const board = createBoard({ settings, source: { ...tracker, createTicket: create }, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), now: () => NOW, poolDeps: { ...programStandIns() } });
   const signals = async (): Promise<readonly BoardSignal[]> => {
     const [status, view] = await board.api("GET", "/api/board-signals", { body: {} });
     assert.equal(status, 200);
-    return (view as { signals: readonly BoardSignal[] }).signals;
+    return (view as SignalsFile).signals;
   };
-  return { board, signals, dir };
+  return { board, signals, dir: directory };
 }
 
 test("A11-535: a create the tracker refuses for its limit answers the tracker's refusal, and a tracker-full signal naming it is written at once, which needs_attention lists", async () => {
@@ -48,26 +49,31 @@ test("A11-535: a create refused for another reason writes no signal, and a ticke
   const filer = createFakeTracker();
   const refusing = { words: "Linear answered 400: Argument Validation Error" };
   const { board, signals } = boardFiling((input) => (refusing.words === "" ? filer.createTicket!(input) : Promise.reject(new Error(refusing.words))));
-  assert.equal((await board.api("POST", FILING, { body: FILE }))[0], 502);
+  const awaitedValueNext = await board.api("POST", FILING, { body: FILE });
+  assert.equal(awaitedValueNext[0], 502);
   assert.deepEqual(await signals(), [], "only the limit's words are the limit");
   refusing.words = "usage limit exceeded";
   await board.api("POST", FILING, { body: FILE });
-  assert.equal((await signals()).length, 1);
+  const signalsResult = await signals();
+  assert.equal(signalsResult.length, 1);
   refusing.words = "";
-  assert.equal((await board.api("POST", FILING, { body: FILE }))[0], 200);
+  const awaitedValueLater = await board.api("POST", FILING, { body: FILE });
+  assert.equal(awaitedValueLater[0], 200);
   assert.deepEqual(await signals(), [], "the tracker takes tickets again");
 });
 
 test("HEY-273: a refused create, and a ticket filed after it, keep the checked runs' items", async () => {
   const filer = createFakeTracker();
   const refusing = { words: "usage limit exceeded" };
-  const { board, signals, dir } = boardFiling((input) => (refusing.words === "" ? filer.createTicket!(input) : Promise.reject(new Error(refusing.words))));
-  setSignals(dir, "tracker-upkeep", [{ kind: "needs-you", key: "A11-9", target: "checked-run:A11-9", reason: "r", since: NOW, act: "a" }]);
+  const { board, signals, dir: directory } = boardFiling((input) => (refusing.words === "" ? filer.createTicket!(input) : Promise.reject(new Error(refusing.words))));
+  setSignals(directory, "tracker-upkeep", [{ kind: "needs-you", key: "A11-9", target: "checked-run:A11-9", reason: "r", since: NOW, act: "a" }]);
   await board.api("POST", FILING, { body: FILE });
-  assert.deepEqual((await signals()).map(({ kind }) => kind), ["tracker-full", "needs-you"]);
+  const signalsResultNext = await signals();
+  assert.deepEqual(signalsResultNext.map(({ kind }) => kind), ["tracker-full", "needs-you"]);
   refusing.words = "";
   await board.api("POST", FILING, { body: FILE });
-  assert.deepEqual((await signals()).map(({ target }) => target), ["checked-run:A11-9"]);
+  const signalsResultLater = await signals();
+  assert.deepEqual(signalsResultLater.map(({ target }) => target), ["checked-run:A11-9"]);
 });
 
 test("A11-535: a record that cannot be written leaves the tracker's answer as it was, and says so in it", async () => {
@@ -75,12 +81,12 @@ test("A11-535: a record that cannot be written leaves the tracker's answer as it
   writeFileSync(boardSignalsPath(refused.dir), "{ not json");
   const [status, answer] = await refused.board.api("POST", FILING, { body: FILE });
   assert.equal(status, 502);
-  assert.match((answer as { error: string }).error, /^the tracker did not file the ticket: usage limit exceeded; the board could not record it in tracker-upkeep\.json: /);
+  assert.match((answer as ErrorBody).error, /^the tracker did not file the ticket: usage limit exceeded; the board could not record it in tracker-upkeep\.json: /);
   const filer = createFakeTracker();
   const filed = boardFiling((input) => filer.createTicket!(input));
   writeFileSync(join(filed.dir, "tracker-upkeep.json"), "{ not json");
   const [okStatus, okAnswer] = await filed.board.api("POST", FILING, { body: FILE });
   assert.equal(okStatus, 200, "the ticket was filed, and the answer says so");
-  assert.deepEqual([(okAnswer as { key: string }).key, (okAnswer as { title: string }).title], ["FAKE-1", FILE.title]);
-  assert.match((okAnswer as { note: string }).note, /^the board could not record it in tracker-upkeep\.json: /);
+  assert.deepEqual([(okAnswer as KeyBody).key, (okAnswer as TitleInput).title], ["FAKE-1", FILE.title]);
+  assert.match((okAnswer as NoteInput).note, /^the board could not record it in tracker-upkeep\.json: /);
 });

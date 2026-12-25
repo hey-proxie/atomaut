@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { AGREEMENT_BAR, judgementOf, judgePrompt, isAtBar, MIN_ANSWERED, publicResultOf, replay, replayCase, scoreOf, verdictOf } from "./auto-answer-replay.ts";
 import type { CaseResult, Judge, PublicResult, ReplayCase } from "./auto-answer-replay.types.ts";
 import { SCHEMA } from "../config-schema/config-schema.ts";
-import { DEFAULT_AUTO_ANSWER, parseTicketSettings } from "../settings/settings.ts";
+import { IS_AUTO_ANSWER_ON_BY_DEFAULT, parseTicketSettings } from "../settings/settings.ts";
 
 const sources = [{ label: "the parent ticket A11-429", url: "https://linear.app/x/A11-429", text: "**Repository:** agent-org" }];
 const asked = (over: Partial<ReplayCase> = {}): ReplayCase => ({ ticket: "A11-2", askedAt: "2026-11-01T00:00:00Z", question: "Which repository?", personAnswer: "agent-org", sources, ...over });
@@ -95,7 +95,7 @@ const stored = JSON.parse(readFileSync(new URL("../../../evals/auto-answer/resul
 test("A11-438: the key is on by default exactly when the stored replay meets the bar, and the stored score and verdict are the ones its results give", () => {
   assert.deepEqual(stored.score, scoreOf(stored.results), "the stored score is its results' score");
   assert.ok(stored.verdict.startsWith(verdictOf(stored.score)), "the stored verdict is its score's");
-  assert.equal(DEFAULT_AUTO_ANSWER, stored.score.meetsBar, "the default follows the replay");
+  assert.equal(IS_AUTO_ANSWER_ON_BY_DEFAULT, stored.score.meetsBar, "the default follows the replay");
   assert.equal(parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" } }, { home: "/home/me" }).autoAnswer?.on, stored.score.meetsBar, "a host file with no tickets.autoAnswer reads the default");
   assert.equal(SCHEMA.find(({ key }) => key === "tickets.autoAnswer")?.default, String(stored.score.meetsBar), "the Settings page shows the same default");
 });

@@ -28,9 +28,11 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, publishPlace, writerPlace } from "../pool/pool-state.ts";
 import { batchDirectory } from "../pool/pool-paths.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
-import { isLive, type Phase } from "../queue/queue-entries-and-outcomes.ts";
+import { isLive } from "../queue/queue-entries-and-outcomes.ts";
 import { shellOf } from "./cap-pane.ts";
-import { cgroupOf, paneIdsOf, RUN_UNIT_ENV, runUnitName, stopScope, type ScopeSeams, type SliceScope } from "./scope.ts";
+import { cgroupOf, paneIdsOf, RUN_UNIT_ENV, runUnitName, stopScope } from "./scope.ts";
+import type { ScopeSeams, SliceScope } from "./scope.types.ts";
+import type { Board, ListScopes, Memory, OpenPanes, PaneShell, PhasedRun, ScopeName } from "./end-left-scopes.types.ts";
 
 /** A run scope's name: its unit and the time (ms) it was made. */
 const RUN_SCOPE = /^(agent-org-run-[^-]+)-(\d+)\.scope$/;
@@ -40,46 +42,57 @@ const COMMAND_SCOPE = /^(agent-org-run-[^-]+)-cmd-(\d{13})\d*\.scope$/;
 /** The units of the board's runs that have no run folder: a reviewer's, a new-ticket or verifier run's and the publish run's (their herdr names start `reviewer-`, `t-writer-` and `t-publish-`). */
 const FOLDERLESS_UNIT = /^agent-org-run-(reviewer_|t_writer_|t_publish_)/;
 
-/** What the name of a scope of the runs' slice says: its unit, the time in it, and whether it is a command's. */
-export type ScopeName = Readonly<{ unit: string; time: number; command: boolean }>;
-
-/** What a board's passes keep: the lines it has said once (`said`), the run scopes it saw hold an open pane's shell (`seen`) and the scopes its last completed pass found left (`leftLast`). */
-type Memory = { said: Set<string>; seen: ReadonlySet<string>; leftLast: ReadonlySet<string> };
-
 const memories = new WeakMap<PoolContext, Memory>();
 
 /**
  * Stop each left scope of the runs' slice. A pool given no `runScopes`, or seams with no `scopes` read, does nothing. It never throws: what is not read is logged once and nothing is stopped, and a stop that is refused is logged once for the scope.
- * @param ctx the board
+ * @param context the board
  */
-export async function endLeftScopes(ctx: PoolContext): Promise<void> {
-  const seams = ctx.deps.runScopes;
+export async function endLeftScopes(context: PoolContext): Promise<void> {
+  const seams = context.deps.runScopes;
   if (seams?.scopes === undefined) return;
-  await passOver(ctx, seams, seams.scopes).catch((err: unknown) => sayOnce(ctx, "pass", `the scopes of finished runs were not checked (${messageOf(err)}); nothing was stopped`));
+  await passSafely(context, seams, seams.scopes);
+}
+
+/**
+ * One pass of `endLeftScopes`: it never throws, and a pass that fails says so once and stops nothing.
+ * @param context the board
+ * @param seams what the machine is read and called through
+ * @param listScopes the read of the runs' slice
+ */
+async function passSafely(context: PoolContext, seams: ScopeSeams, listScopes: ListScopes): Promise<void> {
+  try {
+    await passOver(context, seams, listScopes);
+  } catch (error: unknown) {
+    sayOnce(context, "pass", `the scopes of finished runs were not checked (${messageOf(error)}); nothing was stopped`);
+  }
 }
 
 /**
  * One pass: list the scopes with `listScopes` FIRST, read the open panes, then stop each left scope that is due, as the header says. THROWS when a read fails, before anything is stopped.
- * @param ctx the board
+ * @param context the board
  * @param seams what the machine is read and called through
  * @param listScopes the read of the runs' slice
  */
-async function passOver(ctx: PoolContext, seams: ScopeSeams, listScopes: () => Promise<readonly SliceScope[]>): Promise<void> {
+async function passOver(context: PoolContext, seams: ScopeSeams, listScopes: ListScopes): Promise<void> {
   const scopes = await listScopes();
-  const panes = await openPanes(ctx, seams);
-  const memory = memoryOf(ctx);
+  const panes = await openPanes(context, seams);
+  const memory = memoryOf(context);
   memory.seen = seenNow(memory.seen, scopes, panes);
-  const board = boardOf(ctx);
+  const board = boardOf(context);
   const left = leftScopes(scopes, panes, board);
   const due = dueOf(left, board, memory.leftLast);
   memory.leftLast = new Set(left.map(({ name }) => name));
-  for (const scope of due) await stopLeft(ctx, seams, scope);
+  for (const scope of due) await stopLeft(context, seams, scope);
 }
 
-/** The memory of the passes of `ctx`. */
-function memoryOf(ctx: PoolContext): Memory {
-  const memory = memories.get(ctx) ?? { said: new Set<string>(), seen: new Set<string>(), leftLast: new Set<string>() };
-  memories.set(ctx, memory);
+/**
+ * The memory of the passes of `context`.
+ * @param context the board
+ */
+function memoryOf(context: PoolContext): Memory {
+  const memory = memories.get(context) ?? { said: new Set<string>(), seen: new Set<string>(), leftLast: new Set<string>() };
+  memories.set(context, memory);
   return memory;
 }
 
@@ -94,32 +107,26 @@ function dueOf(left: readonly SliceScope[], board: Board, leftLast: ReadonlySet<
   return left.filter(({ name }) => board.units.has(nameOf(name)!.unit) || leftLast.has(name));
 }
 
-/** What the open panes show: the run scopes their shells are in, and the units their environments name that are in no run scope. */
-export type OpenPanes = Readonly<{ scopes: ReadonlySet<string>; unscopedUnits: ReadonlySet<string> }>;
-
 /**
  * Read every open pane's shell and its cgroup. THROWS when the panes cannot be listed or one shell cannot be read: the pass then stops nothing.
- * @param ctx the board
+ * @param context the board
  * @param seams what the machine is read and called through
  */
-export async function openPanes(ctx: PoolContext, seams: ScopeSeams): Promise<OpenPanes> {
-  const listed = await ctx.herdrCall(["--session", ctx.settings.herdrSession, "pane", "list"], HERDR_CALL_MS);
+export async function openPanes(context: PoolContext, seams: ScopeSeams): Promise<OpenPanes> {
+  const listed = await context.herdrCall(["--session", context.settings.herdrSession, "pane", "list"], HERDR_CALL_MS);
   const shells: PaneShell[] = [];
-  for (const pane of paneIdsOf(listed)) shells.push(await paneShell(ctx, seams, pane));
+  for (const pane of paneIdsOf(listed)) shells.push(await paneShell(context, seams, pane));
   return { scopes: new Set(shells.flatMap(({ scope }) => (scope === null ? [] : [scope]))), unscopedUnits: new Set(shells.flatMap(({ units }) => units)) };
 }
 
-/** What one open pane's shell shows: the run scope it is in, or else the units its environment names. */
-type PaneShell = Readonly<{ scope: string | null; units: readonly string[] }>;
-
 /**
  * The shell of `pane` and where it is. THROWS when herdr names no shell for it or its cgroup cannot be read.
- * @param ctx the board
+ * @param context the board
  * @param seams what the machine is read through
  * @param pane the pane herdr lists
  */
-async function paneShell(ctx: PoolContext, seams: ScopeSeams, pane: string): Promise<PaneShell> {
-  const shellPid = await shellOf(ctx, pane);
+async function paneShell(context: PoolContext, seams: ScopeSeams, pane: string): Promise<PaneShell> {
+  const shellPid = await shellOf(context, pane);
   const cgroup = cgroupOf(seams, shellPid);
   if (cgroup === null) throw new Error(`the cgroup of pane ${pane}'s shell (${shellPid}) cannot be read`);
   const name = cgroup.slice(cgroup.lastIndexOf("/") + 1);
@@ -137,25 +144,31 @@ function unitOfEnvironment(seams: ScopeSeams, pid: number): string[] {
 }
 
 /**
- * What the board knows of its runs: the units it has a run folder for, the units of the runs its queue holds as live or parked, its herdr session, and the run scopes this instance saw hold an open pane's shell.
+ * The board of `context`: the units of its run folders (a ticket's or a batch's) and of its live and parked runs, named as `runUnitName` names them, its herdr session and the scopes its passes saw in a pane.
+ * @param context the board
  */
-export type Board = Readonly<{ units: ReadonlySet<string>; live: ReadonlySet<string>; session: string; seen: ReadonlySet<string> }>;
-
-/** The board of `ctx`: the units of its run folders (a ticket's or a batch's) and of its live and parked runs, named as `runUnitName` names them, its herdr session and the scopes its passes saw in a pane. */
-export function boardOf(ctx: PoolContext): Board {
-  const tickets = join(ctx.settings.stateDir, "tickets");
-  const folders = [...foldersIn(tickets), ...foldersIn(dirname(batchDirectory(ctx.settings, "x")))];
-  return { units: new Set(folders.map(runUnitName)), live: new Set(liveRuns(ctx).map(runUnitName)), session: ctx.settings.herdrSession, seen: memoryOf(ctx).seen };
+export function boardOf(context: PoolContext): Board {
+  const tickets = join(context.settings.stateDir, "tickets");
+  const folders = [...foldersIn(tickets), ...foldersIn(dirname(batchDirectory(context.settings, "x")))];
+  return { units: new Set(folders.map(runUnitName)), live: new Set(liveRuns(context).map(runUnitName)), session: context.settings.herdrSession, seen: memoryOf(context).seen };
 }
 
-/** What the units of the live runs of `ctx` are named after: each live or parked ticket or batch, and each starting or running new-ticket and publish run. */
-function liveRuns(ctx: PoolContext): string[] {
-  const { entries, writers = [], publish } = ctx.store.get();
-  const isUnderWay = ({ phase }: Readonly<{ phase: Phase }>): boolean => phase === "starting" || phase === "running";
+/**
+ * Whether a run entry is under way: starting or running.
+ * @param run the run entry, whose phase is read
+ */
+const isUnderWay = (run: PhasedRun): boolean => run.phase === "starting" || run.phase === "running";
+
+/**
+ * What the units of the live runs of `context` are named after: each live or parked ticket or batch, and each starting or running new-ticket and publish run.
+ * @param context the board
+ */
+function liveRuns(context: PoolContext): string[] {
+  const { entries, writers = [], publish } = context.store.get();
   return [
     ...entries.filter((entry) => isLive(entry) || isParked(entry)).map((entry) => entry.batch ?? entry.ticket.key),
-    ...writers.filter(isUnderWay).map((run) => writerPlace(ctx, run).name),
-    ...(publish !== undefined && isUnderWay(publish) ? [publishPlace(ctx, publish).name] : []),
+    ...writers.filter(isUnderWay).map((run) => writerPlace(context, run).name),
+    ...(publish !== undefined && isUnderWay(publish) ? [publishPlace(context, publish).name] : []),
   ];
 }
 
@@ -203,20 +216,26 @@ function isBoards({ name, sessions = [] }: SliceScope, unit: string, board: Boar
 /** The time in the name of the newest run scope an open pane's shell is in (`panes` show them), for each unit. PURE. */
 export function currentScopeTimes(panes: OpenPanes): Map<string, number> {
   const current = new Map<string, number>();
-  for (const parsed of [...panes.scopes].map(nameOf)) {
+  for (const scopeName of panes.scopes) {
+    const parsed = nameOf(scopeName);
     if (parsed !== null && !parsed.command) current.set(parsed.unit, Math.max(parsed.time, current.get(parsed.unit) ?? 0));
   }
   return current;
 }
 
-/** Stop the left scope `scope` of the board `ctx` through `seams`, and say so once, with its run and what it held; a refusal is said once too, and the scope is tried again at the next pass. */
-async function stopLeft(ctx: PoolContext, seams: ScopeSeams, scope: SliceScope): Promise<void> {
+/**
+ * Stop the left scope `scope` of the board `context` through `seams`, and say so once, with its run and what it held; a refusal is said once too, and the scope is tried again at the next pass.
+ * @param context the board
+ * @param seams the manager's seams
+ * @param scope the left scope to stop
+ */
+async function stopLeft(context: PoolContext, seams: ScopeSeams, scope: SliceScope): Promise<void> {
   const label = labelOf(scope.name);
   try {
     await stopScope(seams, scope.name);
-    sayOnce(ctx, `ended ${scope.name}`, `${label}: ended its left scope ${scope.name}, which held ${heldBy(scope)}`);
-  } catch (err) {
-    sayOnce(ctx, scope.name, `${label}: its left scope ${scope.name} (${heldBy(scope)}) was not ended (${messageOf(err)}); tried again at the next pass`);
+    sayOnce(context, `ended ${scope.name}`, `${label}: ended its left scope ${scope.name}, which held ${heldBy(scope)}`);
+  } catch (error) {
+    sayOnce(context, scope.name, `${label}: its left scope ${scope.name} (${heldBy(scope)}) was not ended (${messageOf(error)}); tried again at the next pass`);
   }
 }
 
@@ -232,9 +251,14 @@ function labelOf(name: string): string {
   return /^([A-Z][A-Z0-9]*)_(\d+)$/.exec(unit)?.slice(1).join("-") ?? unit;
 }
 
-/** Say `line` once for `subject` while the instance of `ctx` runs. */
-function sayOnce(ctx: PoolContext, subject: string, line: string): void {
-  const { said } = memoryOf(ctx);
+/**
+ * Say `line` once for `subject` while the instance of `context` runs.
+ * @param context the board
+ * @param subject what the line is about, which says it once
+ * @param line the line to say
+ */
+function sayOnce(context: PoolContext, subject: string, line: string): void {
+  const { said } = memoryOf(context);
   if (said.has(subject)) return;
   said.add(subject);
   log(line);

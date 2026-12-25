@@ -16,56 +16,48 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { loadAnswers, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { waitingRunAsks } from "../session-asks/session-asks.ts";
 import { reviewedRepositories } from "../ticketless-pulls/sweep.ts";
-import type { WatchedRepositories } from "../ticketless-pulls/sweep.ts";
-import { handedOffTo } from "../ticketless-pulls/hand-off-ledger.ts";
-import { explainedBy, pullLastEvent, pullStall, runStall } from "./detect.ts";
-import type { PullEvents } from "./detect.ts";
+import { pullLastEvent, pullStall, runStall, isExplainedBy } from "./detect.ts";
 import { frozenMatcher } from "../host-pressure/relief.ts";
 import { isWaitingOnPerson } from "../board-view/person-wait.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-
-/** The pull requests of a sweep as read: each address to its state, null where it could not be read. */
-type Reads = ReadonlyMap<string, ReviewState | null>;
-
-/** One watched repository and its open pull requests, or null when its list could not be read. */
-type Watch = Readonly<{ repository: string; urls: readonly string[] | null }>;
-
-/** What one sweep reads: the board, the queue, the signals the last sweep wrote, the pull requests read, and the keys of the runs the queue already explains. */
-type Sweep = Readonly<{ ctx: PoolContext; queue: Queue; last: readonly BoardSignal[]; reads: Reads; explained: ReadonlySet<string> }>;
+import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
+import { isHandedOffTo } from "../ticketless-pulls/hand-off-ledger.ts";
+import type { PullEvents } from "./detect.types.ts";
+import type { CoverTest, Reads, Sweep, Watch } from "./sweep.types.ts";
 
 /**
- * Write the stalls signals of `ctx`'s board. Only a board with a reviewer reads pull requests, as the reviewer's own sweep does (`reviewNewHeads`): no other loads the reviewer's gate, which names the repositories. With none,
+ * Write the stalls signals of `context`'s board. Only a board with a reviewer reads pull requests, as the reviewer's own sweep does (`reviewNewHeads`): no other loads the reviewer's gate, which names the repositories. With none,
  * the runs are still read, and the pull request signals kept from when there was one are dropped, since nothing reads them any more.
- * @param ctx the board
+ * @param context the board
  * @param repositoriesOf the watched repositories, the reviewer's own by default
  */
-export async function syncStalls(ctx: PoolContext, repositoriesOf: WatchedRepositories = reviewedRepositories): Promise<void> {
-  const { stateDir } = ctx.settings;
+export async function syncStalls(context: PoolContext, repositoriesOf: WatchedRepositories = reviewedRepositories): Promise<void> {
+  const { stateDir } = context.settings;
   const signals = loadSignals(stateDir);
   const last = signals.filter(({ kind }) => kind === "stalled");
-  const found = await stallSignals(ctx, last, repositoriesOf);
+  const found = await stallSignals(context, last, repositoriesOf);
   const others = signals.filter(({ kind }) => kind !== "stalled");
-  const written = found.filter((signal) => !explainedBy(signal.target ?? "", others));
+  const written = found.filter((signal) => !isExplainedBy(signal.target ?? "", others));
   if (written.length > 0 || last.length > 0) setSignals(stateDir, "stalls", written);
 }
 
 /**
- * Every stall of `ctx`'s board: its runs', and, with a reviewer, its watched pull requests'.
- * @param ctx the board
+ * Every stall of `context`'s board: its runs', and, with a reviewer, its watched pull requests'.
+ * @param context the board
  * @param last the stalled signals the last sweep wrote
  * @param repositoriesOf the watched repositories
  */
-async function stallSignals(ctx: PoolContext, last: readonly BoardSignal[], repositoriesOf: WatchedRepositories): Promise<BoardSignal[]> {
-  const queue = ctx.store.get();
-  const asked = waitingRunAsks(queue, loadAnswers(sessionAnswersPath(ctx.settings.stateDir))).map(({ key }) => key);
-  const watched = ctx.reviewer === undefined ? [] : await watchedPulls(ctx, repositoriesOf);
-  const reads = await readPulls(ctx, queue.entries, (watched ?? []).flatMap(({ urls }) => urls ?? []));
-  const sweep: Sweep = { ctx, queue, last, reads, explained: new Set([...explainedKeys(queue.entries, new Set(asked)), ...queue.entries.filter(frozenMatcher(ctx.settings.stateDir)).map(({ ticket }) => ticket.key)]) };
+async function stallSignals(context: PoolContext, last: readonly BoardSignal[], repositoriesOf: WatchedRepositories): Promise<BoardSignal[]> {
+  const queue = context.store.get();
+  const asked = waitingRunAsks(queue, loadAnswers(sessionAnswersPath(context.settings.stateDir))).map(({ key }) => key);
+  const watched = context.reviewer === undefined ? [] : await watchedPulls(context, repositoriesOf);
+  const reads = await readPulls(context, queue.entries, watched === null ? [] : watched.flatMap((watch) => (watch.urls === null ? [] : watch.urls)));
+  const sweep: Sweep = { context, queue, last, reads, explained: new Set([...explainedKeys(queue.entries, new Set(asked)), ...queue.entries.filter(frozenMatcher(context.settings.stateDir)).map(({ ticket }) => ticket.key)]) };
   return [...runSignals(sweep), ...(watched === null ? keepPulls(last, () => true) : watched.flatMap((watch) => watchSignals(sweep, watch)))];
 }
 
@@ -82,42 +74,56 @@ function explainedKeys(entries: readonly Entry[], asked: ReadonlySet<string>): R
 /**
  * The open pull requests of each watched repository, or null (logged) when the repositories themselves could not be read, which keeps every last pull request signal. A repository whose own list could not be read is
  * one `Watch` with no urls, so only its signals are kept.
- * @param ctx the board
+ * @param context the board
  * @param repositoriesOf the watched repositories
  */
-async function watchedPulls(ctx: PoolContext, repositoriesOf: WatchedRepositories): Promise<readonly Watch[] | null> {
+async function watchedPulls(context: PoolContext, repositoriesOf: WatchedRepositories): Promise<readonly Watch[] | null> {
   try {
-    return await Promise.all((await repositoriesOf(ctx)).map((repository) => watchOf(ctx, repository)));
-  } catch (err) {
-    log(`board signals: stalls could not read the watched repositories: ${messageOf(err)}`);
+    const repositories = await repositoriesOf(context);
+    return await Promise.all(repositories.map((repository) => watchOf(context, repository)));
+  } catch (error) {
+    log(`board signals: stalls could not read the watched repositories: ${messageOf(error)}`);
     return null;
   }
 }
 
 /**
  * One watched repository and its open pull requests, with no urls (logged) when its list could not be read, so that the failure stays that repository's.
- * @param ctx the board
+ * @param context the board
  * @param repository the repository, as `owner/name`
  */
-async function watchOf(ctx: PoolContext, repository: string): Promise<Watch> {
+async function watchOf(context: PoolContext, repository: string): Promise<Watch> {
   try {
-    return { repository, urls: await ctx.codeHost.openPullUrlsOf(repository) };
-  } catch (err) {
-    log(`board signals: stalls could not read the open pull requests of ${repository}: ${messageOf(err)}`);
+    return { repository, urls: await context.codeHost.openPullUrlsOf(repository) };
+  } catch (error) {
+    log(`board signals: stalls could not read the open pull requests of ${repository}: ${messageOf(error)}`);
     return { repository, urls: null };
   }
 }
 
 /**
  * The review state of each of `urls` and each open pull request a run of `entries` holds, read once each. A read that fails, as one of an unloaded gate does, is null.
- * @param ctx the board
+ * @param context the board
  * @param entries the runs
  * @param urls the watched repositories' open pull requests
  */
-async function readPulls(ctx: PoolContext, entries: readonly Entry[], urls: readonly string[]): Promise<Reads> {
+async function readPulls(context: PoolContext, entries: readonly Entry[], urls: readonly string[]): Promise<Reads> {
   const wanted = [...new Set([...urls, ...entries.flatMap((entry) => openPulls(entry).map(({ url }) => url))])];
-  const states = await Promise.all(wanted.map((url) => ctx.codeHost.readReviewState(url).catch(() => null)));
+  const states = await Promise.all(wanted.map((url) => readStateOrNull(context, url)));
   return new Map(wanted.map((url, at) => [url, states[at]]));
+}
+
+/**
+ * The host's read of the pull request at `url`, or null when it cannot be read.
+ * @param context the board
+ * @param url the pull request
+ */
+async function readStateOrNull(context: PoolContext, url: string): Promise<ReviewState | null> {
+  try {
+    return await context.codeHost.readReviewState(url);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -131,8 +137,8 @@ const eventsOf = (reads: Reads): PullEvents => new Map([...reads].map(([url, sta
  * @param sweep what the sweep reads
  */
 function runSignals(sweep: Sweep): BoardSignal[] {
-  const { ctx, queue, last, reads, explained } = sweep;
-  const stalls = { queue, pulls: eventsOf(reads), now: ctx.now(), timeouts: ctx.settings.stallTimeoutHours };
+  const { context, queue, last, reads, explained } = sweep;
+  const stalls = { queue, pulls: eventsOf(reads), now: context.now(), timeouts: context.settings.stallTimeoutHours };
   return queue.entries.filter((entry) => !explained.has(entry.ticket.key)).flatMap((entry) => {
     const reading = runStall(entry, stalls);
     if (reading === "unknown") return last.filter(({ target }) => target === entry.ticket.key);
@@ -143,10 +149,10 @@ function runSignals(sweep: Sweep): BoardSignal[] {
 /**
  * The signals the last sweep wrote for the pull requests whose address `belongs`: what a read that could not be made leaves standing. PURE.
  * @param last the stalled signals the last sweep wrote
- * @param belongs whether a pull request's address is one the read covered
+ * @param isCovered whether a pull request's address is one the read covered
  */
-const keepPulls = (last: readonly BoardSignal[], belongs: (url: string) => boolean): BoardSignal[] =>
-  last.filter(({ target }) => target !== undefined && target.startsWith("https://") && belongs(target));
+const keepPulls = (last: readonly BoardSignal[], isCovered: CoverTest): BoardSignal[] =>
+  last.filter(({ target }) => target !== undefined && target.startsWith("https://") && isCovered(target));
 
 /**
  * The `stalled` signals of one watched repository's open pull requests: none for a draft, an outside author's, one the board handed off to a ticket still on the queue (HEY-157), or one whose run is itself a target; the last ones written where its list could not be read.
@@ -165,13 +171,13 @@ function watchSignals(sweep: Sweep, watch: Watch): BoardSignal[] {
  * @param url the pull request's address
  */
 function pullSignalOf(sweep: Sweep, url: string): BoardSignal[] {
-  const { ctx, last, reads } = sweep;
+  const { context, last, reads } = sweep;
   const state = reads.get(url) ?? null;
   const event = state === null ? null : pullLastEvent(state.view);
   if (state === null || event === null) return last.filter(({ target }) => target === url);
-  const holder = heldBy(ctx, url);
+  const holder = heldBy(context, url);
   if (state.trust !== "inside" || state.view.isDraft === true || isLeftToOthers(sweep, url, holder)) return [];
-  const signal = pullStall({ url, key: holder?.ticket.key ?? null, last: event }, { now: ctx.now(), hours: ctx.settings.stallTimeoutHours.pull });
+  const signal = pullStall({ url, key: holder?.ticket.key ?? null, last: event }, { now: context.now(), hours: context.settings.stallTimeoutHours.pull });
   return signal === null ? [] : [signal];
 }
 
@@ -182,7 +188,7 @@ function pullSignalOf(sweep: Sweep, url: string): BoardSignal[] {
  * @param holder the run that holds the pull request, if one does
  */
 const isLeftToOthers = (sweep: Sweep, url: string, holder: Entry | undefined): boolean =>
-  holder === undefined ? handedOffTo(sweep.ctx, url) : isCovered(sweep, holder);
+  holder === undefined ? isHandedOffTo(sweep.context, url) : isCovered(sweep, holder);
 
 /**
  * Whether the run that holds a pull request already stands for it: a run not finished is the target of the stall, its pull requests being part of it, and a run the queue explains is that item's.

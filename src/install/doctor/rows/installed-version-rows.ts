@@ -1,5 +1,4 @@
 // @ts-check
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { ok, failed, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
@@ -9,6 +8,7 @@ import { isOldCheck, lastCheckOf, HOUR_MS, checkedWords } from "../../update/upd
 import { isReleaseTag, compareReleaseTags } from "../../../lib/release-tag.ts";
 import type { UpdateStatus } from "../../update/update-safety.types.ts";
 import type { RunVersion, PluginCopy } from "../../../ticket-mode/queue/queue-pins.types.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 
 /**
  * The versions of atomaut the live and parked runs started on, beside the instance's (A11-169): one row each, or one line when they all agree. Nothing when no run holds a workspace.

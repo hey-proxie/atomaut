@@ -17,6 +17,7 @@ import { ARCHIVE_EVERY_MS, COUNT_EVERY_MS, noteFiled, noteQueued, noteRefused, s
 import { loadUpkeep, saveUpkeep } from "./state.ts";
 import { reliabilityWatchesPath, saveWatches } from "../reliability/store.ts";
 import { newWatch } from "../reliability/watch.ts";
+import type { BoardFixture, DoneHook } from "./sweep.types.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
@@ -31,7 +32,8 @@ test("A11-535: a ticket completed 8 days ago, with no open sub-issue or pull req
   await board.sweep();
   assert.equal(tracker.isArchived("A11-1"), true);
   assert.deepEqual(board.said, ["archived A11-1: closed 2026-11-27, its After-merge checks passed", "tracker upkeep: archive pass archived 1 of 1 closed tickets old enough; the tracker has not been counted, so closed tickets wait 7 days"]);
-  assert.equal((await tracker.read("A11-1"))?.key, "A11-1", "an archived ticket is still read by key");
+  const readTicket = await tracker.read("A11-1");
+  assert.equal(readTicket?.key, "A11-1", "an archived ticket is still read by key");
 });
 
 test("A11-535: an open ticket, and closed ones with an open sub-issue, an open pull request, an open After-merge check or a run on the board, or closed 3 days ago, are not archived", async () => {
@@ -154,7 +156,7 @@ test("A11-535: a tracker that cannot say whether pull requests are open archives
 test("A11-535: a refusal recorded while a count is being read is kept, though that count reads below the limit", async () => {
   const tracker = createFakeTracker([fakeTicket("A11-1")]);
   tracker.setLimit(250);
-  const holder: { dir: string; clock: { ms: number } } = { dir: "", clock: { ms: NOW } };
+  const holder: BoardFixture = { dir: "", clock: { ms: NOW } };
   const board = boardOver({ ...tracker, activeTicketCount: async () => {
     holder.clock.ms += 1;
     noteRefused(holder.dir, "usage limit exceeded", holder.clock.ms);
@@ -183,7 +185,7 @@ test("A11-535: a board-reliability ticket whose watch has not held is not archiv
 test("A11-535: a refresh that starts while the board's upkeep is still running leaves it to finish, and asks the tracker nothing", async () => {
   const tracker = createFakeTracker([fakeTicket("A11-1")]);
   const counts: number[] = [];
-  const answer: { done: () => void } = { done: () => undefined };
+  const answer: DoneHook = { done: () => undefined };
   const held = new Promise<void>((done) => { answer.done = done; });
   const board = boardOver({ ...tracker, activeTicketCount: async () => {
     counts.push(1);
@@ -277,11 +279,11 @@ function markedTracker() {
 
 /** A board over `source` with its state in a fresh directory, on a clock a test moves, and `queue` on it; every line the upkeep says is kept. */
 function boardOver(source: TicketSource, queue: Queue = emptyQueue(3)) {
-  const dir = tmpDir("tracker-upkeep-");
+  const directory = tmpDir("tracker-upkeep-");
   const clock = { ms: NOW };
   const said: string[] = [];
-  const ctx = { source, settings: { stateDir: dir }, now: () => clock.ms, store: { get: () => queue, set: () => undefined } } as unknown as PoolContext;
-  return { dir, clock, said, sweep: () => syncTrackerUpkeep(ctx, (line) => { said.push(line); }) };
+  const context = { source, settings: { stateDir: directory }, now: () => clock.ms, store: { get: () => queue, set: () => undefined } } as unknown as PoolContext;
+  return { dir: directory, clock, said, sweep: () => syncTrackerUpkeep(context, (line) => { said.push(line); }) };
 }
 
 test("HEY-273: a count reaching 225 of 250 runs one archive pass then, with the short waits, and after a pass that archived nothing the next counts run none", async () => {

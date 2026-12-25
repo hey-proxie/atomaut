@@ -11,7 +11,7 @@ import { createConnections } from "./remote-access/connections.ts";
 import type { OptionalErrorBody } from "./accepted-writes/keeper.types.ts";
 import type { ReportsOptions, Service, ServiceCheck } from "./ui-server-page-reports.types.ts";
 import { pageReportsPath, readPageReports } from "./page-reports/page-reports-file.ts";
-import type { Forward } from "./remote-access/remote-proxy.ts";
+import type { Forward } from "./remote-access/remote-proxy.types.ts";
 import { createUi } from "./ui-server.ts";
 import { listen, verdictOf } from "./board-routes/ui-server-fixture.ts";
 import type { PageReport } from "./page-reports/page-reports.types.ts";

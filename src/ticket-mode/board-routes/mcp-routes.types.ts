@@ -3,7 +3,7 @@ import type { BoardLogAsk, BoardLogRead } from "../board-log/board-log.types.ts"
 import type { PaneTail } from "../pane-screen/pool-pane-read.types.ts";
 import type { FollowRouteDependencies } from "../followed-pulls/route.types.ts";
 import type { PullRouteDependencies } from "../pull-routes/index.types.ts";
-import type { SettingsKeyDependencies } from "../settings-view/settings-key-route.ts";
+import type { SettingsKeyDependencies } from "../settings-view/settings-key-route.types.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import type { Body } from "./index.types.ts";
 import type { DoctorRead } from "./doctor-route.types.ts";

@@ -10,7 +10,6 @@ import { basename } from "node:path";
 import { stampedPlan, urlsNamedIn } from "../plan-claims/plan-stamp.ts";
 import type { PlanStamp } from "../plan-claims/plan-stamp.types.ts";
 import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import { withMoves } from "../pool-ticket-text/after-merge-move.ts";
 import { dateOf } from "../pool/pool-answer.ts";
 import { recordAnswer } from "../queue/queue-answer.ts";
@@ -24,6 +23,7 @@ import { reportedUnread, appendOutcomes } from "./round-records.ts";
 import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
 import type { AttachedRecord, Moving, MoveWrite, PlanFilesRequest, QueueChange, TakenPlanOptions, TicketWrite } from "./plan-writes.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 
 /**
  * The run's copy of ticket `key` moved on to `stamped`, the text its plan was stamped with, when that is the board's own rewrite and not the text the run was briefed with (`briefed`). What the run was briefed

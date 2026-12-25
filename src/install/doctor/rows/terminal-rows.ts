@@ -3,7 +3,6 @@
  * CHECK THE WEB TERMINAL (A11-66).
  */
 
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
 import type { TerminalAnsweringInput } from "./terminal-rows.types.ts";
 import { ok, withRepair, failed } from "./check-row.ts";
@@ -14,6 +13,7 @@ import { startRepair } from "../atomaut-repairs.ts";
 import type { Repair } from "../../../plugins/manifest.types.ts";
 import { guardedRepair } from "../doctor-repair.ts";
 import { namedBlock } from "./host-file-rows.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 
 const ONBOARD_TERMINAL = "run `atomaut onboard`, which installs herdr web ui, writes `tickets.terminal` and starts the terminal service";
 

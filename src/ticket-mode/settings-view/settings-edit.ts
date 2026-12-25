@@ -6,30 +6,13 @@ import { isDeepStrictEqual } from "node:util";
 import { inForceOf } from "../config-schema/config-schema.ts";
 import type { Applies, SchemaEntry } from "../config-schema/config-schema.types.ts";
 import { defaultSchema } from "../../plugins/schema.ts";
-import { type Edit as JsonEdit, spliceJson } from "./json-edit.ts";
+import { spliceJson } from "./json-edit.ts";
+import type { Edit as JsonEdit } from "./json-edit.types.ts";
 import { projectPathOf } from "./settings-read.ts";
-import { hostLevelRefusal, type Json, messagingRefusal, projectRefusal, ticketHostMessagingRefusal, ticketsRefusal } from "./settings-verdict.ts";
+import { hostLevelRefusal, messagingRefusal, projectRefusal, ticketHostMessagingRefusal, ticketsRefusal } from "./settings-verdict.ts";
 import { isObject, valueAt } from "./json-value.ts";
-
-/** The files a save may change: the machine's host file and the primary project's declaration. */
-export type EditFile = "host.json" | "project.json";
-
-/** One change to a key the schema describes: its value, or its removal, which returns the key to what its schema says it is when absent. */
-export type Change = Readonly<{ key: string; value: unknown }> | Readonly<{ key: string; remove: true }>;
-
-/** The file operations a save makes. The default is `node:fs`; a test gives one that fails a step, or counts the reads of a key file. */
-export type FileSystem = Readonly<{
-  readFile: (path: string) => string;
-  writeFile: (path: string, text: string, mode: number) => void;
-  fsync: (path: string) => void;
-  copyFile: (from: string, to: string) => void;
-  chmod: (path: string, mode: number) => void;
-  rename: (from: string, to: string) => void;
-  remove: (path: string) => void;
-  exists: (path: string) => boolean;
-  mode: (path: string) => number;
-  realpath: (path: string) => string;
-}>;
+import type { Json } from "./settings-verdict.types.ts";
+import type { Change, ChangeShown, CheckedBackupRequest, DeclarationEdits, EditableEdit, Editable, EditFile, EditOptions, FileSystem, KeyPattern, Located, PlanRequest, Preview, Replacement, RestoreDiff, RestoreResult, ResolvedEntry, SaveRequest, SaveResult, VerdictRequest } from "./settings-edit.types.ts";
 
 export const NODE_FS: FileSystem = {
   readFile: (path) => readFileSync(path, "utf8"),
@@ -54,39 +37,11 @@ export const NODE_FS: FileSystem = {
   realpath: (path) => realpathSync(path),
 };
 
-export type EditOptions = Readonly<{
-  /** The host file `ATOMAUT_HOST` names. */
-  hostPath: string;
-  /** The project's declaration, when it is not the primary's (a test's). */
-  projectPath?: string;
-  /** The queue file, which says whether it holds its own number of workers (`tickets.max`'s `applies`). */
-  queuePath?: string;
-  /**
-   * `atomaut plugin`'s writes (A11-158): the page leaves a plugin's block, its `provider` and its `enabled` read-only (choosing and switching a plugin may need secrets, so
-   * it goes through the CLI or onboard), and a plugin's own settings that are objects or lists. This lets the one caller that is allowed write them, and no other key.
-   */
-  plugins?: true;
-  fs?: FileSystem;
-}>;
-
-/** A change as the page shows it: the key, what it was and what it becomes, in words, and when it is in force. */
-export type ChangeShown = Readonly<{ key: string; old: string; new: string; changed: boolean; applies: Applies; inForce: string; dangerous: string | null }>;
-
-export type Preview = Readonly<{ file: EditFile; base: string; changes: readonly ChangeShown[]; note: string | null }>;
-
 /** Thrown for a change the readers, the schema or the file's state refuses. Its message is the one the page shows. */
 export class SettingsEditRefusal extends Error {}
 
 /** The note a project.json change carries: the file is part of the project's checkout, and the change is not committed. */
 export const PROJECT_NOTE = "project.json is part of the project's checkout: this change is not committed, and until it is committed or restored the primary reports a dirty tree. The backup project.json.bak is untracked, so it does not make the tree dirty.";
-
-type Editable = SchemaEntry & Readonly<{ edit: Extract<SchemaEntry["edit"], { editable: true }> }>;
-
-type Located = Readonly<{ path: string; text: string }>;
-
-type PlanRequest = Readonly<{ options: EditOptions; file: EditFile; changes: readonly Change[]; fs: FileSystem }>;
-
-type VerdictRequest = Readonly<{ file: EditFile; text: string; path: string; hostPath: string; judge?: ((text: string, path: string) => Promise<string | null>) | undefined }>;
 
 const PLACEHOLDER = /^<[a-z]+>$/;
 
@@ -100,13 +55,13 @@ const HOST_MESSAGING_KEY = /^tickets\.messaging(?:\.[A-Za-z]+)?$/;
 const MESSAGING_KEY = /^messaging(?:\.[A-Za-z]+)?$/;
 
 /** The edit a plugin key has for the CLI: its own when the page may edit it, else a JSON value read when the board starts. */
-const PLUGIN_EDIT: Extract<SchemaEntry["edit"], { editable: true }> = { editable: true, input: "json", applies: "board" };
+const PLUGIN_EDIT: EditableEdit = { editable: true, input: "json", applies: "board" };
 
 /** The edit a messaging key has: the listener and the watcher read the project's declaration when they start, and they are units. */
-const MESSAGING_EDIT: Extract<SchemaEntry["edit"], { editable: true }> = { editable: true, input: "json", applies: "unit", unit: "the units that run messaging:listen and messaging:watch" };
+const MESSAGING_EDIT: EditableEdit = { editable: true, input: "json", applies: "unit", unit: "the units that run messaging:listen and messaging:watch" };
 
 /** The edit the plugin `key` has for the CLI: a messaging key's (the project's `messaging`, or the host file's `tickets.messaging`) is read by the units, any other plugin key by the board. */
-const editOfPluginKey = (key: string): Extract<SchemaEntry["edit"], { editable: true }> => (MESSAGING_KEY.test(key) || HOST_MESSAGING_KEY.test(key) ? MESSAGING_EDIT : PLUGIN_EDIT);
+const editOfPluginKey = (key: string): EditableEdit => (MESSAGING_KEY.test(key) || HOST_MESSAGING_KEY.test(key) ? MESSAGING_EDIT : PLUGIN_EDIT);
 
 /**
  * An entry for a plugin key the schema does not describe (a bundled plugin's own setting), so the CLI can write it.
@@ -201,12 +156,12 @@ async function planned(request: PlanRequest) {
 function resolvedChange(request: PlanRequest, current: Json, change: Change) {
   const { options, file, fs } = request;
   const { entry, path } = resolve(options, file, change.key);
-  const applies: Applies = entry.key === "tickets.max" && queueOwnsMax(options, fs) ? "none" : entry.edit.applies;
+  const applies: Applies = entry.key === "tickets.max" && doesQueueOwnMax(options, fs) ? "none" : entry.edit.applies;
   const edit: JsonEdit = "remove" in change ? { path, remove: true } : { path, value: change.value };
   const was = valueAt(current, path);
-  const changed = "remove" in change ? was !== undefined : !isDeepStrictEqual(was, change.value);
+  const isChanged = "remove" in change ? was !== undefined : !isDeepStrictEqual(was, change.value);
   const shown: ChangeShown = { key: change.key, old: wordsOf(entry, was, fs), new: "remove" in change ? removedWords(entry) : wordsOf(entry, change.value, fs),
-    changed, applies, inForce: options.plugins === true && EXPOSURE_KEY.test(change.key) ? EXPOSURE_IN_FORCE : inForceOf(entry.edit, applies), dangerous: entry.edit.dangerous ?? null };
+    changed: isChanged, applies, inForce: options.plugins === true && EXPOSURE_KEY.test(change.key) ? EXPOSURE_IN_FORCE : inForceOf(entry.edit, applies), dangerous: entry.edit.dangerous ?? null };
   return { change, edit, shown };
 }
 
@@ -218,13 +173,13 @@ function resolvedChange(request: PlanRequest, current: Json, change: Change) {
  * @param file the file the key is in
  * @param key the dotted key a change names
  */
-function resolve(options: EditOptions, file: EditFile, key: string): Readonly<{ entry: Editable; path: readonly string[] }> {
+function resolve(options: EditOptions, file: EditFile, key: string): ResolvedEntry {
   const matched = matchingEntries(file, key);
-  const forPlugin = options.plugins === true && ((file === "host.json" && (PLUGIN_KEY.test(key) || HOST_MESSAGING_KEY.test(key))) || (file === "project.json" && MESSAGING_KEY.test(key)));
-  const best = matched[0] ?? (forPlugin ? { entry: pluginEntry(key, file), literal: 0, name: "" } : undefined);
+  const isForPlugin = options.plugins === true && ((file === "host.json" && (PLUGIN_KEY.test(key) || HOST_MESSAGING_KEY.test(key))) || (file === "project.json" && MESSAGING_KEY.test(key)));
+  const best = matched[0] ?? (isForPlugin ? { entry: pluginEntry(key, file), literal: 0, name: "" } : undefined);
   if (best === undefined) throw new SettingsEditRefusal(`${key} is not a key this page describes in ${file}`);
   if (!best.entry.edit.editable) {
-    if (!forPlugin) throw new SettingsEditRefusal(`${key} cannot be changed from this page: ${best.entry.edit.why}`);
+    if (!isForPlugin) throw new SettingsEditRefusal(`${key} cannot be changed from this page: ${best.entry.edit.why}`);
     return { entry: { ...best.entry, edit: editOfPluginKey(key) } as Editable, path: key.split(".") };
   }
   return { entry: best.entry as Editable, path: pathOf(best.entry.key, best.name, key) };
@@ -234,8 +189,8 @@ function matchingEntries(file: EditFile, key: string) {
   return defaultSchema().filter((entry) => entry.file === file).flatMap((entry) => {
     const { pattern, literal } = patternOf(entry.key);
     const match = pattern.exec(key);
-    return match === null ? [] : [{ entry, literal, name: match[1] }];
-  }).sort((a, b) => b.literal - a.literal);
+    return match === null ? [] : { entry, literal, name: match[1] };
+  }).toSorted((a, b) => b.literal - a.literal);
 }
 
 function pathOf(schemaKey: string, name: string, key: string): string[] {
@@ -248,9 +203,9 @@ function pathOf(schemaKey: string, name: string, key: string): string[] {
  * A schema key as a pattern over a dotted key, its `<name>` taking any text, and the length of its literal part (to prefer the more exact of two).
  * @param schemaKey the key as the schema writes it
  */
-function patternOf(schemaKey: string): Readonly<{ pattern: RegExp; literal: number }> {
+function patternOf(schemaKey: string): KeyPattern {
   const segments = schemaKey.split(".");
-  const source = segments.map((segment) => (PLACEHOLDER.test(segment) ? "(.+)" : segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join("\\.");
+  const source = segments.map((segment) => (PLACEHOLDER.test(segment) ? "(.+)" : RegExp.escape(segment))).join(String.raw`\.`);
   return { pattern: new RegExp(`^${source}$`), literal: segments.filter((segment) => !PLACEHOLDER.test(segment)).join("").length };
 }
 
@@ -262,7 +217,7 @@ function patternOf(schemaKey: string): Readonly<{ pattern: RegExp; literal: numb
  */
 function wordsOf(entry: SchemaEntry, value: unknown, fs: FileSystem): string {
   if (value === undefined) return "not set";
-  if (entry.secret === "path" && typeof value === "string") return `${value} (the file ${fs.exists(value) ? "exists" : "is missing"})`;
+  if (typeof value === "string" && entry.secret === "path") return `${value} (the file ${fs.exists(value) ? "exists" : "is missing"})`;
   if (typeof value === "string") return value;
   return JSON.stringify(value);
 }
@@ -281,12 +236,12 @@ function removedWords(entry: SchemaEntry): string {
  * @param options the file locations, including the queue file
  * @param fs the file operations to read with
  */
-function queueOwnsMax(options: EditOptions, fs: FileSystem): boolean {
+function doesQueueOwnMax(options: EditOptions, fs: FileSystem): boolean {
   if (options.queuePath === undefined || !fs.exists(options.queuePath)) return false;
-  return queueFileSetsMax(fs, options.queuePath);
+  return doesQueueFileSetMax(fs, options.queuePath);
 }
 
-function queueFileSetsMax(fs: FileSystem, queuePath: string): boolean {
+function doesQueueFileSetMax(fs: FileSystem, queuePath: string): boolean {
   try {
     return typeof objectOfText(fs.readFile(queuePath), "the queue").max === "number";
   } catch {
@@ -314,7 +269,7 @@ async function verdictOf(request: VerdictRequest): Promise<string | null> {
  * @param request.changes the changes to save
  * @param request.answer the file's base as the page read it, and the dangerous keys it confirmed
  */
-export async function saveEdit(options: EditOptions, file: EditFile, request: Readonly<{ changes: readonly Change[]; answer: Readonly<{ base: string; confirmed?: readonly string[] }> }>): Promise<Readonly<{ file: EditFile; changes: readonly ChangeShown[]; backup: string; note: string | null }>> {
+export async function saveEdit(options: EditOptions, file: EditFile, request: SaveRequest): Promise<SaveResult> {
   const { changes, answer } = request;
   const fs = options.fs ?? NODE_FS;
   const plan = await planned({ options, file, changes, fs });
@@ -331,7 +286,7 @@ export async function saveEdit(options: EditOptions, file: EditFile, request: Re
  * A doctor repair's write to the project's declaration (HEY-8), which `options` locate, of a key the Settings page describes none of: the edits `edits` asks for of the file as it reads now, checked by its
  * reader, then the backup and the replacement. Answers the backup's path, or null when `edits` asks for none. THROWS what the reader refuses, and writes nothing then.
  */
-export async function editProjectDeclaration(options: EditOptions, edits: (project: Readonly<Record<string, unknown>>) => readonly JsonEdit[]): Promise<string | null> {
+export async function editProjectDeclaration(options: EditOptions, edits: DeclarationEdits): Promise<string | null> {
   const fs = options.fs ?? NODE_FS;
   const located = await locate(options, "project.json", fs);
   const wanted = edits(objectOfText(located.text, located.path));
@@ -355,8 +310,6 @@ function replaceWhole(fs: FileSystem, path: string, text: string): string {
   writeReplacement({ fs, path, text, mode });
   return backup;
 }
-
-type Replacement = Readonly<{ fs: FileSystem; path: string; text: string; mode: number }>;
 
 function backUp(fs: FileSystem, path: string, mode: number): void {
   try {
@@ -396,7 +349,7 @@ function writeFlushed(replacement: Replacement): void {
  * @param options the file locations and the file operations
  * @param file the file to restore
  */
-export async function restoreBackup(options: EditOptions, file: EditFile): Promise<Readonly<{ file: EditFile; changes: readonly ChangeShown[] }>> {
+export async function restoreBackup(options: EditOptions, file: EditFile): Promise<RestoreResult> {
   const fs = options.fs ?? NODE_FS;
   const current = await locate(options, file, fs);
   const text = await checkedBackup({ options, file, fs, current });
@@ -407,7 +360,7 @@ export async function restoreBackup(options: EditOptions, file: EditFile): Promi
   return { file, changes };
 }
 
-async function checkedBackup(request: Readonly<{ options: EditOptions; file: EditFile; fs: FileSystem; current: Located }>): Promise<string> {
+async function checkedBackup(request: CheckedBackupRequest): Promise<string> {
   const { options, file, fs, current } = request;
   const backup = `${current.path}.bak`;
   if (!fs.exists(backup)) throw new SettingsEditRefusal(`there is no backup of ${file} to restore`);
@@ -416,8 +369,6 @@ async function checkedBackup(request: Readonly<{ options: EditOptions; file: Edi
   if (refusal !== null) throw new SettingsEditRefusal(`the backup is refused by the readers, so it is not restored: ${refusal}`);
   return text;
 }
-
-type RestoreDiff = Readonly<{ file: EditFile; before: Json; after: Json; fs: FileSystem }>;
 
 function restoredChanges(diff: RestoreDiff): ChangeShown[] {
   return changedPaths(diff.before, diff.after).map((path) => changeOfRestore(diff, path));
@@ -456,5 +407,5 @@ function changedPaths(before: unknown, after: unknown, at: string[] = []): strin
  * @param key the dotted key
  */
 export function describedEntry(file: EditFile, key: string): SchemaEntry | undefined {
-  return defaultSchema().filter((entry) => entry.file === file && patternOf(entry.key).pattern.test(key)).sort((a, b) => patternOf(b.key).literal - patternOf(a.key).literal)[0];
+  return defaultSchema().filter((entry) => entry.file === file && patternOf(entry.key).pattern.test(key)).toSorted((a, b) => patternOf(b.key).literal - patternOf(a.key).literal)[0];
 }

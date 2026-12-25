@@ -1,10 +1,10 @@
 import type { AppIdentity } from "../host/host-config.ts";
 import type { Depth } from "../review/review-depth.ts";
 import type { ReviewTrust } from "../review/review-trust.ts";
-import type { TreeInstall } from "../ticket-mode/reviewer-gate/review-install.ts";
-import type { CheckoutDeps as CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.ts";
-import type { LinkFs } from "../ticket-mode/reviewer-gate/review-links.ts";
-import type { ReviewerEntry } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import type { TreeInstall } from "../ticket-mode/reviewer-gate/review-install.types.ts";
+import type { CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";
+import type { LinkFs } from "../ticket-mode/reviewer-gate/index.types.ts";
+import type { ReviewerEntry } from "../ticket-mode/reviewer-gate/reviewer-invocation.types.ts";
 import type { removalLine } from "../ticket-mode/reviewer-gate/reviewer-start-steps.ts";
 import type { recordRemoval } from "../worktree/worktree-removal-log.ts";
 

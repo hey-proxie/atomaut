@@ -6,10 +6,10 @@
  * is created only when a person consented (`doctor --fix`, or onboarding).
  */
 import type { NewStateType } from "../../src/plugins/contracts/tracker.ts";
-import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
 import { createIssueOnce, teamKeyed, teamOfWorkspace } from "./tracker-writes.ts";
 import type { Team } from "./tracker-writes.types.ts";
 import type { Creating, EpicInput, EpicKey, EpicSearch, EpicsLookup, IssueIdentifier, LabelCreated, LabelInput, LabelsLookup, LinearSetup, Query, StateCreated, StateInput, StateSummary, WorkflowStatesLookup } from "./setup.types.ts";
+import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
 
 /** Linear requires a colour of a new state: its own grey for work not started, and its yellow for work under way. */
 const STATE_COLOURS: Readonly<Record<NewStateType, string>> = Object.freeze({ unstarted: "#e2e2e2", started: "#f2c94c" });

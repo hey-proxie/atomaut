@@ -1,6 +1,7 @@
 import type { ReviewBodyLine, ReviewBrief, ReviewerReply, ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { Look, ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
+import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 
 /**
  * What a start of a reviewer answered: the refusal that started none (null when there is none), the expired claim it took over (null when it took none), and why the head's claim could not be written

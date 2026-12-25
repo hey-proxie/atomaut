@@ -41,7 +41,7 @@ test("a finished holder is named first, with its slot, its command and each wait
 test("a holder that is parked for a person, and one that is not on the board, are told apart: the first parked, the second finished", () => {
   const parked = entry("HEY-1", { working: { kind: "working", reason: "ask", waiting: true, waits: [{ kind: "session", session: "x" }] } });
   const found = signals({ waiters: [waiter("HEY-235", 40)], holders: [holder(0, "HEY-1"), holder(1, "HEY-2")], entries: [parked] });
-  assert.deepEqual(found.map(({ key, reason }) => [key, reason.split(";")[0]]), [
+  assert.deepEqual(found.map(({ key, reason }) => [key, reason.split(";", 1)[0]]), [
     ["HEY-1", "HEY-1 is parked but still holds suite slot 0 (check:changed)"],
     ["HEY-2", "HEY-2 is finished but still holds suite slot 1 (check:changed)"],
   ]);
@@ -50,7 +50,7 @@ test("a holder that is parked for a person, and one that is not on the board, ar
 
 test("one run that holds both slots is one item", () => {
   const found = signals({ waiters: [waiter("HEY-235", 40)], holders: [holder(0, "HEY-227"), holder(1, "HEY-227")], entries: [entry("HEY-227", { phase: "finished" })] });
-  assert.deepEqual(found.map(({ reason }) => reason.split(";")[0]), ["HEY-227 is finished but still holds suite slots 0 and 1 (check:changed)"]);
+  assert.deepEqual(found.map(({ reason }) => reason.split(";", 1)[0]), ["HEY-227 is finished but still holds suite slots 0 and 1 (check:changed)"]);
 });
 
 test("a holder with no ticket has no key, and the reason gives its pid", () => {
@@ -64,17 +64,17 @@ test("no holder, no item: a slot that is not locked is not a holder", () => {
 });
 
 test("the sweep writes the items, goes on listing them while the wait lasts, and drops them when it is over; needs_attention lists one keyed to the holder", () => {
-  const stateDir = tmpDir("slot-waits-");
+  const stateDirectory = tmpDir("slot-waits-");
   const entries = [entry("HEY-227", { phase: "finished" })];
   let waiting: Waiting[] = [waiter("HEY-235", 90)];
-  const ctx = { settings: { stateDir }, store: { get: () => ({ entries }) }, now: () => NOW } as unknown as PoolContext;
+  const context = { settings: { stateDir: stateDirectory }, store: { get: () => ({ entries }) }, now: () => NOW } as unknown as PoolContext;
   const reads = { waiters: () => waiting, holders: () => [holder(0, "HEY-227")] };
-  syncSuiteSlotWaits(ctx, reads);
-  const written = loadSignals(stateDir);
+  syncSuiteSlotWaits(context, reads);
+  const written = loadSignals(stateDirectory);
   assert.deepEqual(written.map(({ kind, key }) => [kind, key]), [["long-wait", "HEY-227"]]);
   const items = attentionItems({ asks: [], queue: queueOf([]), health: healthOf({}), signals: written }, NOW);
   assert.deepEqual(items.map(({ kind, key, lane }) => [kind, key, lane]), [["long-wait", "HEY-227", "watching"]]);
   waiting = [];
-  syncSuiteSlotWaits(ctx, reads);
-  assert.deepEqual(loadSignals(stateDir), []);
+  syncSuiteSlotWaits(context, reads);
+  assert.deepEqual(loadSignals(stateDirectory), []);
 });

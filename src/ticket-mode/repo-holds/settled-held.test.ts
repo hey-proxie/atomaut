@@ -10,11 +10,11 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import type { Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { Queue, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 
-const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: 50, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };
-const ticketOf = (key: string, statusType: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: statusType, statusOrder: 0, team: "NBF", project: null, priority: 0, statusType }) as Ticket;
+const TRANSFER: RepositoryHold = { kind: "transfer", reason: "moved", since: 50, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };
+const ticketOf = (statusType: string) => ({ key: "NBF-1", title: "NBF-1", description: "", url: "https://linear.app/x/NBF-1", branch: "nbf-1", status: statusType, statusOrder: 0, team: "NBF", project: null, priority: 0, statusType }) as Ticket;
 
 /**
  * One held run, NBF-1, whose ticket the tracker reads as `statusType`; the pool is not started, so the run stays queued.
@@ -22,7 +22,7 @@ const ticketOf = (key: string, statusType: string) => ({ key, title: key, descri
  * @param statusType the state type the tracker gives the ticket
  * @param tracker the tracker the pool reads
  */
-function heldBoard(statusType: string, tracker = createFakeTracker([ticketOf("NBF-1", statusType)])) {
+function heldBoard(statusType: string, tracker = createFakeTracker([ticketOf(statusType)])) {
   const board = poolFixture({ keys: ["NBF-1"], source: tracker });
   const held: Queue = { ...board.store.get(), repoHolds: { "agent-org": TRANSFER }, entries: board.store.get().entries.map((entry) => ({ ...entry, repos: ["agent-org"] })) };
   board.store.set(held);
@@ -49,7 +49,7 @@ test("HEY-211: a held run whose ticket is still started stays queued and listed"
 });
 
 test("HEY-211: when the tracker's state read throws, every held run and its item stay", async () => {
-  const tracker = createFakeTracker([ticketOf("NBF-1", "canceled")]);
+  const tracker = createFakeTracker([ticketOf("canceled")]);
   const board = heldBoard("canceled", Object.assign(tracker, { stateTypes: async () => { throw new Error("Linear answered 500"); } }));
   await board.pool.refreshTracker();
   assert.deepEqual([board.keys(), board.items()], [["NBF-1"], ["NBF-1"]]);

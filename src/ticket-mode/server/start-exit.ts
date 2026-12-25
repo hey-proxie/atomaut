@@ -5,6 +5,7 @@ import type { Server } from "node:net";
 import { REFUSED_EXIT } from "../../install/refused-exit.ts";
 import { PluginActivationRefusal } from "../../plugins/code-host-slot.ts";
 import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
+import type { LineSay, ListenFailureHandler } from "./start-exit.types.ts";
 
 const FAILED_EXIT = 1;
 
@@ -18,7 +19,7 @@ const isRefusedForGood = (error: unknown): boolean => error instanceof TicketSet
 const isFinalActivationRefusal = (error: unknown): boolean => error instanceof PluginActivationRefusal && error.final;
 
 /** Ends the process with the refusal's status when `server` cannot listen on `port`, saying so through `say`. Call it before `listen`. */
-export function refuseOnListenFailure(server: Server, port: number, say: (line: string) => void): void {
+export function refuseOnListenFailure(server: Server, port: number, say: LineSay): void {
   onListenFailure(server, (error) => {
     say(`cannot listen on 127.0.0.1:${port}: ${error.message}`);
     process.exit(REFUSED_EXIT);
@@ -26,7 +27,7 @@ export function refuseOnListenFailure(server: Server, port: number, say: (line: 
 }
 
 /** Calls `failed` with the error that stops `server` from listening. Once `server` listens this handler is gone, so a later error of it is a crash and not a failed start. Call it before `listen`. */
-export function onListenFailure(server: Server, failed: (error: Error) => void): void {
+export function onListenFailure(server: Server, failed: ListenFailureHandler): void {
   server.once("error", failed);
   server.once("listening", () => server.off("error", failed));
 }

@@ -1,9 +1,9 @@
 // @ts-check
 
-import { type TicketSettings } from "../settings/settings.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { join } from "node:path";
 import { existsSync, readdirSync } from "node:fs";
+import type { TicketSettings } from "../settings/index.types.ts";
 
 /**
  * Where a batch's planning run keeps its brief, its outcome and its plan folder. A ticket's own files stay in its {@link ticketDir}.

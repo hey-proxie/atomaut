@@ -1,15 +1,15 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the clock, the fleet job service and the restart reads are injected; the pool is driven over fakes and nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { herdrName } from "../pool/pool.ts";
 import { resumeLine } from "../board-view/run-reason.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { RESUME_PROMPT } from "./resume-prompt.ts";
-import { runEnvOf } from "../run-environment/run-env.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE } from "../background-work/background-transcript-fixture.ts";
 import { MIN, T0, INTERRUPTED, PANES, createdWith, writeTranscript, restartIdle, stopOnIdleWatchRead, liveRuns } from "./pool-resume-fixture.ts";
 import type { StopRun } from "./pool-resume-environment.types.ts";
+import { runEnvOf } from "../run-environment/run-environment.ts";
+import assert from "node:assert/strict";
 
 /** What every pane is given so that what runs in it stays in its scope (HEY-294). */
 const BUS_OFF = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };

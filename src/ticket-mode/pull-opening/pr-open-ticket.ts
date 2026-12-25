@@ -15,7 +15,6 @@ import { activatePlugins, realPluginDeps as realPluginDependencies } from "../..
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { pathsAsRegion } from "../plan-claims/overlap.ts";
 import { refuse, ticketClosesReport } from "../ticket-source/ticket-references.ts";
-import type { TicketSettings } from "../settings/settings.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
@@ -28,6 +27,7 @@ import { afterMergeRunsOf } from "../after-merge/body-part.ts";
 import type { TicketFacts } from "../paperwork/misses.types.ts";
 import type { GitSync } from "./index.types.ts";
 import type { BodyReportsOptions, ChangesetOptions, ContextInputs, DiffNames, LocalReviewStepInputs, PreReviewReport, RegionCheckInputs, RegionFilesInputs, RegionVerdictInputs, StepCheck, StepVerdict, TicketChecks, TicketChecksInputs, TicketContext, TicketEnvironment, TicketPlaceInputs, TicketReadDependencies, TicketRegion, TrackerOpener } from "./pr-open-ticket.types.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 export { ticketClosesReport } from "../ticket-source/ticket-references.ts";
 
 /**

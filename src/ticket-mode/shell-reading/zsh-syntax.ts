@@ -4,15 +4,15 @@
  * person. `--dangerously-skip-permissions` does not skip that prompt. The Bash hook refuses the forms here first, naming a form bash and zsh both run. `mapfile` is not refused (it
  * raises no prompt), but it is never the advice: zsh has no `mapfile`.
  */
+import type { ZshForm, ZshHeredoc, ZshReadAt, ZshReading } from "./zsh-syntax.types.ts";
+
 export const BOTH_SHELLS = "Claude Code checks each command as bash and cannot parse zsh-only syntax, so it stops on a safety prompt nobody answers on an unattended run. Write plain syntax that bash and zsh both read. `mapfile` is bash-only: the Bash tool runs zsh on this host.";
 
 const READ_LINES = "read lines with `while IFS= read -r f; do …; done < file`, or pass them with `xargs -d '\\n' cmd < file`";
 
-/** A zsh-only form: what it is called, how it is found in the text it is looked for in, and what to write instead. */
-type Form = { name: string; pattern: RegExp; instead: string };
 
 /** Forms the shell expands inside double quotes and unquoted heredoc bodies too: looked for there and in the unquoted command. */
-const EXPANDED_FORMS: readonly Form[] = [
+const EXPANDED_FORMS: readonly ZshForm[] = [
   { name: "zsh parameter flags such as `${(f)…}` or `${(s:,:)…}`", pattern: /\$\{\(/, instead: `${READ_LINES}; split a string with \`tr ',' '\\n' | while IFS= read -r x; do …; done\`` },
   { name: "zsh's `${=…}`, `${~…}` or `${^…}`", pattern: /\$\{[=~^]/, instead: `${READ_LINES}, or hand the words to \`xargs\`` },
 ];
@@ -20,7 +20,7 @@ const EXPANDED_FORMS: readonly Form[] = [
 /**
  * Forms that are syntax only outside quotes: looked for in the unquoted command alone, so a `grep` pattern or a message in double quotes passes. A glob word (`*`, `?` or a `]`) that ends in a parenthesised qualifier list (`*(.)`, `*(N)`, `*.ts(.om[1])`) is a qualifier, but a command substitution's `$(` and bash's extglob groups `@(…)`, `!(…)` and `+(…)` are not, and an alternative's `|` ends the match too.
  */
-const UNQUOTED_FORMS: readonly Form[] = [
+const UNQUOTED_FORMS: readonly ZshForm[] = [
   {
     name: "a zsh glob qualifier such as `*(.)`",
     pattern: /[*?\]][^\s;&|()<>]*(?<![$@!+])\([^()\s;&|]*\)(?=$|[\s;&|)])/m,
@@ -38,10 +38,6 @@ const HEREDOC_OPEN = /^<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\([^\s;&|<>()]+)|
 /** Where a comment, a `[[ … ]]` test or a `(( … ))` arithmetic command may start: at the start, or after a blank or an operator. */
 const WORD_START = /[\s;&|()]/;
 
-type Heredoc = { delimiter: string; quoted: boolean; tabs: boolean };
-
-/** What reads the text at the cursor: a quoted string, something skipped or a substitution. */
-type ReadAt = () => void;
 
 /** How much a character changes the depth of open parentheses. */
 const PAREN_DEPTH: Readonly<Record<string, number>> = { "(": 1, ")": -1 };
@@ -51,13 +47,13 @@ const PAREN_DEPTH: Readonly<Record<string, number>> = { "(": 1, ")": -1 };
  * @param text the command being read
  * @param at the index of the character
  */
-const atWordStart = (text: string, at: number): boolean => at === 0 || WORD_START.test(text[at - 1]);
+const isAtWordStart = (text: string, at: number): boolean => at === 0 || WORD_START.test(text[at - 1]);
 
 /**
  * The body of an unquoted heredoc as the shell expands it: escaped characters are plain. PURE.
  * @param body the heredoc's body, as written
  */
-const expandedBody = (body: string): string => body.replace(/\\[\s\S]/g, ESCAPED);
+const expandedBody = (body: string): string => body.replaceAll(/\\[\s\S]/g, "_");
 
 /**
  * Why a Bash command is refused for zsh-only syntax, or null when it uses none (A11-509): parameter flags (`${(f)…}`), `${=…}`, `${~…}` and `${^…}`, glob qualifiers (`*(.)`), and
@@ -81,7 +77,7 @@ class CommandReader {
   private at = 0;
   private code = "";
   private expanded = "";
-  private pending: Heredoc[] = [];
+  private pending: ZshHeredoc[] = [];
 
   /** A reader of the command `text`, with its cursor at the start. */
   constructor(text: string) {
@@ -89,7 +85,7 @@ class CommandReader {
   }
 
   /** Read the whole command: what is syntax, and what is expanded (the syntax too, since a parameter expands there as well). */
-  read(): { code: string; expanded: string } {
+  read(): ZshReading {
     this.readCode(null);
     return { code: this.code, expanded: `${this.code}\n${this.expanded}` };
   }
@@ -141,24 +137,24 @@ class CommandReader {
   }
 
   /** The reader of the quoted string, comment, test, arithmetic command or heredoc opening that starts at the cursor, or null when none does. PURE. */
-  private quotedOrSkippedAt(): ReadAt | null {
+  private quotedOrSkippedAt(): ZshReadAt | null {
     const char = this.text[this.at];
     if (char === "'") return () => this.skipSingleQuoted();
     if (char === '"') return () => this.readDoubleQuotedString();
-    return (atWordStart(this.text, this.at) ? this.wordStartSkipAt() : null) ?? this.heredocAt();
+    return (isAtWordStart(this.text, this.at) ? this.wordStartSkipAt() : null) ?? this.heredocAt();
   }
 
   /** The reader of the comment, `[[ … ]]` test or `(( … ))` arithmetic command that starts at the cursor, or null when none does. PURE. */
-  private wordStartSkipAt(): ReadAt | null {
+  private wordStartSkipAt(): ZshReadAt | null {
     if (this.text[this.at] === "#") return () => this.skipComment();
     if (this.text.startsWith("[[", this.at)) return () => this.skipTest();
     return this.text.startsWith("((", this.at) ? () => this.skipArithmetic(this.at, "0") : null;
   }
 
   /** The reader of the heredoc opening at the cursor, or null when none does. A here-string (`<<<`) is not one. PURE. */
-  private heredocAt(): ReadAt | null {
-    const opens = this.text[this.at] === "<" && !this.text.startsWith("<<<", this.at);
-    const heredoc = opens ? HEREDOC_OPEN.exec(this.text.slice(this.at)) : null;
+  private heredocAt(): ZshReadAt | null {
+    const isOpening = this.text[this.at] === "<" && !this.text.startsWith("<<<", this.at);
+    const heredoc = isOpening ? HEREDOC_OPEN.exec(this.text.slice(this.at)) : null;
     return heredoc === null ? null : () => this.readHeredocOpening(heredoc);
   }
 
@@ -230,7 +226,7 @@ class CommandReader {
   }
 
   /** The reader of the `$(( … ))`, `$( … )` or backtick that starts at the cursor, or null when none does: arithmetic is dropped, and a command substitution is read as code. PURE. */
-  private substitutionAt(): ReadAt | null {
+  private substitutionAt(): ZshReadAt | null {
     if (this.text.startsWith("$((", this.at)) return () => this.skipArithmetic(this.at + 1, "0");
     if (this.text.startsWith("$(", this.at)) return () => this.readCommandSubstitution();
     return this.text[this.at] === "`" ? () => this.readBacktickSubstitution() : null;
@@ -261,7 +257,7 @@ class CommandReader {
    * Read the body of `heredoc`: it runs to the line that is its delimiter, and only an unquoted one is expanded. The cursor moves past the body and the delimiter's own line, and stops
    * on the newline after it.
    */
-  private readBody(heredoc: Heredoc): void {
+  private readBody(heredoc: ZshHeredoc): void {
     const lines = this.text.slice(this.at).split("\n");
     const found = lines.findIndex((line) => (heredoc.tabs ? line.replace(/^\t+/, "") : line) === heredoc.delimiter);
     const terminator = found === -1 ? lines.length - 1 : found;

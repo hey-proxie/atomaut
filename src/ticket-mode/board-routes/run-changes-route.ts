@@ -6,12 +6,12 @@
  */
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunChange, RunChangesDependencies, RunChangesRead, RunChangesRequest } from "./run-changes-route.types.ts";
-import type { LastEvent } from "../stalls/detect.ts";
 import { runLastEvent } from "../stalls/detect.ts";
 import { paperworkHoldsNow } from "../paperwork/held-now.ts";
 import { countSendBacks, loadSendBacks } from "../paperwork/send-backs.ts";
 import type { SendBackCounts } from "../paperwork/send-backs.types.ts";
 import type { RunEventKind } from "../queue/run-log.types.ts";
+import type { LastEvent } from "../stalls/detect.types.ts";
 
 /** The kinds of event that are news at a check-in: a run started or ended, a pull request merged, a run handed to a person. */
 const NEWS: ReadonlySet<RunEventKind> = new Set<RunEventKind>(["started", "finished", "merged", "needs-you"]);

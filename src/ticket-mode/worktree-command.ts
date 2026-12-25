@@ -5,7 +5,8 @@
 import { existsSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { RUN_HOST_FILE_ENV } from "./jobserver/ticket-state-directory.ts";
-import { HOST_FILE_ENV, readTicketSettings, type TicketSettings } from "./settings/settings.ts";
+import { HOST_FILE_ENV, readTicketSettings } from "./settings/settings.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
 import { stackBaseFile, writeStackBase } from "./stacked-pulls/stack-rebase.ts";
 import { installDependencies } from "./worktree-ready/install.ts";
 import { stepBranchOf } from "./board-view/plan-steps.ts";

@@ -24,13 +24,14 @@ import { remoteWithoutPullRef } from "../reviewer-gate/review-head.test.support.
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { CHECKOUT_REFUSED_MS, syncReviewCheckouts } from "./sweep.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import type { ContextOverrides } from "./sweep.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "a".repeat(40);
 const URL_1 = `https://github.com/${REPO}/pull/1`;
 const MINUTE = 60_000;
 
-const signalsOf = (ctx: PoolContext) => loadSignals(ctx.settings.stateDir);
+const signalsOf = (context: PoolContext) => loadSignals(context.settings.stateDir);
 
 test("HEY-262: a checkout that keeps failing is tried again on each sweep, is one item from 15 minutes on naming the pull request and git's error, and goes when a start succeeds", async () => {
   const world = remoteWithoutPullRef();
@@ -63,7 +64,8 @@ test("HEY-262: a checkout that keeps failing is tried again on each sweep, is on
   assert.match(item.act, /^no board action: /);
   const listed = attentionItems({ asks: [], queue: queueOf([]), health: healthOf({}), signals: signalsOf(ctx) }, clock.ms);
   assert.deepEqual(listed.map(({ kind, lane }) => [kind, lane]), [["unread-pull", "watching"]]);
-  assert.equal((await sweptAt(CHECKOUT_REFUSED_MS + MINUTE)).length, 1);
+  const refused = await sweptAt(CHECKOUT_REFUSED_MS + MINUTE);
+  assert.equal(refused.length, 1);
   branch = "feat/review-me";
   assert.deepEqual(await sweptAt(CHECKOUT_REFUSED_MS + 2 * MINUTE), []);
   assert.equal(reviewer.started.length, 1);
@@ -89,21 +91,25 @@ async function afterRead(next: PullRead | undefined) {
 }
 
 /** A pool context over a queue holding no run of the pull request, a clock the test moves, and `over`. */
-async function contextOf(over: Readonly<{ reviewer?: ReturnType<typeof createFakeReviewer>; codeHost?: ReturnType<typeof createFakeCodeHost> }> = {}) {
+async function contextOf(over: ContextOverrides = {}) {
   await loadReviewerGate();
   const clock = { ms: 0 };
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
   const tracker = createFakeTracker();
-  const ctx = newPoolContext(fixture.store, { settings: fixture.settings, source: tracker, ...programStandIns(), hook: { node: "/node", bin: "/bin.ts" }, herdr: fixture.herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.ms,
+  const context = newPoolContext(fixture.store, { settings: fixture.settings, source: tracker, ...programStandIns(), hook: { node: "/node", bin: "/bin.ts" }, herdr: fixture.herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.ms,
     codeHost: over.codeHost ?? createFakeCodeHost(), restartReads: { bootId: () => "boot-1", herdrStart: () => "1" }, ...(over.reviewer === undefined ? {} : { reviewer: over.reviewer }) });
-  return { ctx, clock, fixture };
+  return { ctx: context, clock, fixture };
 }
 
 test("HEY-262: the 15-minute clock stands while the same head is refused, whatever the words, and while no start was tried", async () => {
-  assert.equal((await afterRead(read())).length, 1);
-  assert.equal((await afterRead(read({ refusal: REFUSAL.replace("one", "two") }))).length, 1);
-  assert.equal((await afterRead(read({ refusal: null }))).length, 1);
-  assert.equal((await afterRead(read({ verdict: "changes requested" }))).length, 1, "a re-review's checkout that fails counts too");
+  const plain = await afterRead(read());
+  assert.equal(plain.length, 1);
+  const otherWords = await afterRead(read({ refusal: REFUSAL.replace("one", "two") }));
+  assert.equal(otherWords.length, 1);
+  const noRefusal = await afterRead(read({ refusal: null }));
+  assert.equal(noRefusal.length, 1);
+  const changesRequested = await afterRead(read({ verdict: "changes requested" }));
+  assert.equal(changesRequested.length, 1, "a re-review's checkout that fails counts too");
 });
 
 test("HEY-262: a new head, a live reviewer, a verdict, another refusal or a pull request no longer read ends the clock", async () => {
@@ -171,15 +177,15 @@ test("HEY-262: a fresh restart whose checkout is refused is seen as a first star
   const { url } = host.seedPull(REPO, 1, { head: HEAD, settled: true, trust: "inside" });
   const reviewer = createFakeReviewer();
   await reviewer.load();
-  let broken = false;
+  let isBroken = false;
   const checkingOut: typeof reviewer = { ...reviewer, start: async (ref, brief, how) => {
-    if (!broken) return reviewer.start(ref, brief, how);
+    if (!isBroken) return reviewer.start(ref, brief, how);
     await reviewer.close(ref);
     return { refusal: REFUSAL };
   } };
   const { ctx, clock } = await contextOf({ reviewer: checkingOut, codeHost: host });
   await reviewNewHeads(ctx);
-  broken = true;
+  isBroken = true;
   reviewer.wrote({ pr: url, head: HEAD }, null);
   const sweptAt = async (ms: number) => {
     clock.ms = ms;
@@ -189,5 +195,6 @@ test("HEY-262: a fresh restart whose checkout is refused is seen as a first star
   };
   for (const ms of [MINUTE, 4 * MINUTE, 7 * MINUTE]) await sweptAt(ms);
   assert.equal(ctx.pullReads.get(url)?.refusal, REFUSAL);
-  assert.equal((await sweptAt(7 * MINUTE + CHECKOUT_REFUSED_MS)).length, 1);
+  const refusedLater = await sweptAt(7 * MINUTE + CHECKOUT_REFUSED_MS);
+  assert.equal(refusedLater.length, 1);
 });

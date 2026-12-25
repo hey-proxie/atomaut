@@ -1,7 +1,7 @@
 /**
  * The rules are today's (`ui.html`), so they are used here, never restated.
  */
-import { defaultScope, inScope } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
+import { defaultScope, isInScope } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { inProject } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { PollState, PollView } from "../api/use-poll.ts";
 import type { ConfigView, QueueView, Ticket, TicketView, ViewConnection } from "../api/types.ts";
@@ -167,7 +167,7 @@ export function mergedTickets(first: readonly TicketView[], extra: readonly Tick
  */
 export function ticketsInScope(tickets: readonly TicketView[], config: ConfigView | null, scope: string = scopeOf(config, null)): TicketView[] {
   if (config === null || config.viewer === undefined) return [...tickets];
-  return tickets.filter((ticket) => inScope(ticket, scope, config.viewer));
+  return tickets.filter((ticket) => isInScope(ticket, scope, config.viewer));
 }
 
 /**
@@ -180,7 +180,7 @@ export function ticketsInScope(tickets: readonly TicketView[], config: ConfigVie
  * @param options.scope the Assignee scope shown.
  */
 export function contextParentsOf(all: readonly TicketView[], parents: readonly Ticket[], { config, scope }: { config: ConfigView | null; scope: string }): TicketView[] {
-  const outside = config === null || config.viewer === undefined ? [] : all.filter((ticket) => !inScope(ticket, scope, config.viewer));
+  const outside = config === null || config.viewer === undefined ? [] : all.filter((ticket) => !isInScope(ticket, scope, config.viewer));
   return [...outside, ...parents];
 }
 

@@ -1,8 +1,8 @@
 /**
  * The re-review of a head that already has a review: what a re-review is asked and what answered the review, when one is owed, and the per-pull-request look guard the sweeps share.
  */
-import { answerableReview, decisionVerdict, earlierBlock, replyAuthorsOf, reviewerLogin, mayBeAnswered, reviewVerdict, standingBlock } from "../reviewer-port/reviewer-port.ts";
-import type { Look, ReviewState } from "../reviewer-port/reviewer-port.ts";
+import { answerableReview, decisionVerdict, earlierBlock, replyAuthorsOf, reviewerLogin, reviewVerdict, standingBlock, canBeAnswered } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { claimWaitsHeardBy } from "../outside-calls/claim-retry.ts";
 import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
@@ -21,6 +21,7 @@ import { decisionsChangeSince, briefOf, rereviewBrief, startWith, rereviewKey, b
 import { hasRoundsLeft } from "../queue/queue-transitions.ts";
 import type { AnsweredBy, ReviewedHead, StartAnswer, Answers } from "./reviewer-start-attempts.types.ts";
 import type { Allowance, AnswerWords, ReviewerAtHead, RoundAnswer, ReviewAnswerState, AnsweredStart, RepliesAndAnswers, ReviewsToAnswer, RereviewRecord, AnswerAgainst, EditAgainst, RepliesAfterQuery, ReplyQuery, RereviewQuery, LookMaker } from "./rereview-starts.types.ts";
+import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 
 /** Who a re-review is told wrote what the person's session answered (HEY-100). */
 const SESSION_AUTHOR = "the person's session";
@@ -319,7 +320,7 @@ async function owedRereview(on: ReviewedHead): Promise<StartAnswer | null> {
   const brief = context.fit.owed.get(key);
   if (brief === undefined || await reviewer.live({ pr: url, head: state.head })) return null;
   const again = isSameSummons(brief, context.reviewerMemory.looks.get(key)) ? { standsIn: true as const } : {};
-  if (mayBeAnswered(reviewVerdict(state.reviews, state.head))) return startBriefedRereview({ ...on, replaces: true, ...again }, brief);
+  if (canBeAnswered(reviewVerdict(state.reviews, state.head))) return startBriefedRereview({ ...on, replaces: true, ...again }, brief);
   context.fit.owed.delete(key);
   return null;
 }

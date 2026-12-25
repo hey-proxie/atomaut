@@ -8,14 +8,12 @@
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { priorityRank } from "./order.ts";
-
-/** A run whose ticket's priority changed, with the tracker's number before and after. */
-export type PriorityChange = Readonly<{ key: string; from: number; to: number }>;
+import type { PriorityChange, PriorityResult } from "./ticket-priority.types.ts";
 
 /**
  * `queue` with each run moved to the priority `texts` gives its ticket, and the changes made. A run whose ticket is not in `texts`, or is given no priority, keeps its own. The same queue object when nothing changed. PURE.
  */
-export function withTicketPriorities(queue: Queue, texts: ReadonlyMap<string, TicketText>): Readonly<{ queue: Queue; changes: readonly PriorityChange[] }> {
+export function withTicketPriorities(queue: Queue, texts: ReadonlyMap<string, TicketText>): PriorityResult {
   const changes: PriorityChange[] = [];
   const entries = queue.entries.map((entry): Entry => {
     const { key, priority: from } = entry.ticket;

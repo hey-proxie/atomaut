@@ -28,7 +28,7 @@ export type LedgerAndClock = { ledger?: LedgerIo; now?: number };
 export type PromptOrder = {
         run: (arguments_: string[]) => string; label: string; text: string; agents: RosterListing;
         path: string; stance: Stance; sender: string | null; sleep?: (ms: number) => void;
-        checkout?: import("../ticket-mode/reviewer-gate/review-checkout.ts").CheckoutDeps; contextRoot?: string; clock?: import("../ticket-mode/seat-prompt/order-clock.ts").OrderClock;
+        checkout?: import("../ticket-mode/reviewer-gate/review-checkout.types.ts").CheckoutDependencies; contextRoot?: string; clock?: import("../ticket-mode/seat-prompt/order-clock.types.ts").OrderClock;
         /** Type the order into a working seat of {@link LIVE_SEATS}. No command-line flag sets it. */
         live?: boolean;
         /** The herdr session the seat lives in, `org` unless a caller that means this host's seats passes {@link homeSeatSession} (HEY-103): the tick's callers read an `org` roster. */

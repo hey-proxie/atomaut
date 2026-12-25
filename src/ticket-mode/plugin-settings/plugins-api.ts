@@ -26,15 +26,16 @@ import { sayRowChanges } from "./plugin-row-changes.ts";
 import { pluginProblems } from "./plugins.ts";
 import { PROVIDER_BLOCKS, providersOfText, resolveProviders } from "../providers/providers.ts";
 import { baseOf } from "../settings-view/settings-edit.ts";
-import type { EditFile } from "../settings-view/settings-edit.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import type { TicketSettings } from "../settings/settings.ts";
 import { ticketFolder } from "../ticket-source/ticket-paths.ts";
 import { SecretRefusal, secretRequestOf, storeSecret, withoutValue } from "../settings-view/secrets.ts";
-import type { SecretRequest, Stored, SecretDeps as SecretDependencies } from "../settings-view/secrets.ts";
+import type { SecretDependencies } from "../settings-view/secrets.types.ts";
 import type { PluginProblems } from "./plugins.types.ts";
 import type { BaseOptions, Held, PluginsAnswer, PluginsOptions, PluginsSeam, ReachOptions, ReadOptions, ScrubText, SecretDone } from "./plugins-api.types.ts";
+import type { EditFile } from "../settings-view/settings-edit.types.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
+import type { SecretRequest, Stored } from "../settings-view/secrets.types.ts";
 export type { PluginsAnswer } from "./plugins-api.types.ts";
 
 

@@ -6,7 +6,6 @@ import type { OverlapStackRecord } from "../../board-view/overlap-stack.types.ts
 import type { MergedStep, PlanStep, StepBase } from "../../board-view/plan-steps.types.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../../board-view/pull-declared.types.ts";
 import type { Blocker, PullState, StateMove, Ticket } from "../../ticket-source/source.ts";
-import type { TicketRead } from "../../ticket-source/ticket-read.ts";
 import type { CiHold } from "../../ci-spend/store.types.ts";
 import type { PlannedStep } from "../../plan-claims/plan-step-sections.types.ts";
 import type { CrashRetry } from "../../outside-calls/crash-retry.types.ts";
@@ -23,6 +22,7 @@ import type { CapRound, TicketWait } from "../queue-cap.types.ts";
 import type { BrokenBlocker, CycleRound } from "../queue-cycle.types.ts";
 import type { AutoAnswer } from "../auto-answer-record.types.ts";
 import type { Outcome, PullRequest, WorkingNote } from "./run-outcome.types.ts";
+import type { TicketRead } from "../../ticket-source/ticket-read.types.ts";
 
 export type Phase = "queued" | "starting" | "running" | "finished";
 

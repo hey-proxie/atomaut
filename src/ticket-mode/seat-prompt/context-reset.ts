@@ -5,10 +5,10 @@
  */
 
 import { herdrAgentName, herdrReason, ORG_SESSION } from "../../agents/herdr-agents.ts";
-import type { SessionOption } from "../../agents/herdr-agents.types.ts";
 import { CONTEXT_ACTION, keepsContext, overThreshold, recentOrderAction } from "./context-window.ts";
 import { sessionsFile } from "./handoff-queue.ts";
-import { NO_CLOCK, type OrderClock } from "./order-clock.ts";
+import { NO_CLOCK } from "./order-clock.ts";
+import type { ContextPreparation, HerdrRun, PrepareContextOptions, SettleOptions, SettleRun, Sleeper } from "./context-reset.types.ts";
 
 /** How long to wait for a busy agent to reach a settled state before giving up on the clear. */
 export const CLEAR_TIMEOUT_MS = 30_000;
@@ -42,12 +42,12 @@ export const CLEAR_SETTLE_MS = 5_000;
  * @param given.session the herdr session the seat lives in, `org` by default
  * @returns what was done ({@link CONTEXT_ACTION}), the refusal of the command that did it, and why a state file kept a clear from being chosen
  */
-export function prepareContext(run: (args: string[]) => string, label: string, { sleep, contextRoot, sessions = sessionsFile(), clock = NO_CLOCK, session }: { sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL; clock?: OrderClock; } & SessionOption = {}): { action: string; refusal: string | null; stateRefusal?: string; } {
+export function prepareContext(run: HerdrRun, label: string, { sleep = sleepSync, contextRoot, sessions = sessionsFile(), clock = NO_CLOCK, session }: PrepareContextOptions = {}): ContextPreparation {
   const { action, stateRefusal } = keepsContext(label, sessions)
     ? { action: overThreshold(label, contextRoot), stateRefusal: null } : recentOrderAction(label, clock, contextRoot);
   const why = stateRefusal === null ? {} : { stateRefusal };
-  if (action === CONTEXT_ACTION.CLEARED) return { action, refusal: settleAfter(run, label, { command: "/clear", sleep: sleep ?? sleepSync, session }), ...why };
-  if (action === CONTEXT_ACTION.COMPACTED) return { action, refusal: settleAfter(run, label, { command: "/compact", sleep: sleep ?? sleepSync, session }), ...why };
+  if (action === CONTEXT_ACTION.CLEARED) return { action, refusal: settleAfter(run, label, { command: "/clear", sleep, session }), ...why };
+  if (action === CONTEXT_ACTION.COMPACTED) return { action, refusal: settleAfter(run, label, { command: "/compact", sleep, session }), ...why };
   return { action, refusal: null };
 }
 
@@ -60,7 +60,7 @@ export function prepareContext(run: (args: string[]) => string, label: string, {
  * @param sleep blocks for `ms`; real by default
  * @returns a refusal to report, or `null` when the context was reset in the org's herdr session ({@link prepareContext} resets in the seat's own through {@link settleAfter})
  */
-export function clearContext(run: (args: string[]) => string, label: string, sleep: (ms: number) => void = sleepSync): string | null {
+export function clearContext(run: HerdrRun, label: string, sleep: Sleeper = sleepSync): string | null {
   return settleAfter(run, label, { command: "/clear", sleep });
 }
 
@@ -72,7 +72,7 @@ export function clearContext(run: (args: string[]) => string, label: string, sle
  * @param sleep blocks for `ms`; real by default
  * @returns a refusal to report, or `null` when the command landed in the org's herdr session ({@link prepareContext} compacts in the seat's own through {@link settleAfter})
  */
-export function compactContext(run: (args: string[]) => string, label: string, sleep: (ms: number) => void = sleepSync): string | null {
+export function compactContext(run: HerdrRun, label: string, sleep: Sleeper = sleepSync): string | null {
   return settleAfter(run, label, { command: "/compact", sleep });
 }
 
@@ -89,10 +89,10 @@ export function sleepSync(ms: number) {
  * The wait to actually perform for a settle of `ms`: the test clock's value when one is set to a whole number of milliseconds,
  * else `ms`. Anything that is not a plain non-negative integer is ignored, so a typo waits the real time rather than none.
  * @param ms the settle the caller asked for, in milliseconds
- * @param env the environment the test clock is read from
+ * @param environment the environment the test clock is read from
  */
-export function settleWaitMs(ms: number, env: NodeJS.ProcessEnv = process.env) {
-  const set = env[SETTLE_TEST_CLOCK_ENV];
+export function settleWaitMs(ms: number, environment: NodeJS.ProcessEnv = process.env) {
+  const set = environment[SETTLE_TEST_CLOCK_ENV];
   return set !== undefined && /^\d+$/.test(set) ? Math.min(ms, Number(set)) : ms;
 }
 
@@ -108,17 +108,17 @@ export function settleWaitMs(ms: number, env: NodeJS.ProcessEnv = process.env) {
  * @param settle.session the herdr session the seat lives in, `org` by default
  * @returns a refusal to report, or `null` when the command landed
  */
-export function settleAfter(run: (args: string[]) => string, label: string, settle: { command: string; sleep: (ms: number) => void; session?: string }): string | null {
+export function settleAfter(run: HerdrRun, label: string, settle: SettleOptions): string | null {
   const { command, sleep, session = ORG_SESSION } = settle;
   try {
     submitAndSettle({ run, label, command, sleep, session });
     return null;
-  } catch (err) {
-    return `${label}: ${command} refused (${herdrReason(err, CLEAR_REFUSAL_EXCERPT)})`;
+  } catch (error) {
+    return `${label}: ${command} refused (${herdrReason(error, CLEAR_REFUSAL_EXCERPT)})`;
   }
 }
 
-function submitAndSettle({ run, label, command, sleep, session }: { run: (args: string[]) => string; label: string; command: string; sleep: (ms: number) => void; session: string; }): void {
+function submitAndSettle({ run, label, command, sleep, session }: SettleRun): void {
   run(["--session", session, "agent", "prompt", herdrAgentName(label), command]);
   run(["--session", session, "agent", "wait", herdrAgentName(label), "--until", "idle", "--until", "done",
     "--timeout", String(CLEAR_TIMEOUT_MS)]);

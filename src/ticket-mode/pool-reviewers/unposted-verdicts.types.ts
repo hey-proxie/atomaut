@@ -1,6 +1,7 @@
 import type { ReviewBrief, ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { Repost, ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
+import type { Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
 import type { StartAnswer } from "./reviewer-start-attempts.types.ts";
 
 /**

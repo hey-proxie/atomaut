@@ -1,6 +1,6 @@
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 
 /** A ticket's text, as a case writes it: its description. */
 export type TicketText = { description: string };

@@ -6,46 +6,42 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-
-/**
- * WHEN THE SEAT'S LAST ORDER LANDED, for a decision that must read the clock and not a transcript: one file per seat in a directory the caller names, written only after a prompt landed ({@link orderClockIn}). A DIRECTORY THE CALLER NAMES, NEVER A DEFAULT: a test that delivers to `ceo` would otherwise stamp the host's real record and keep the real `ceo`'s window. Without a clock the answer is "cannot tell", which is a clear. `stateFile` is where the seat's own end-of-wake state lives, `null` when the caller names no directory for it.
- */
-export type OrderClock = { now: () => number, lastOrderAt: (label: string) => number | null, recordOrder: (label: string) => void, stateFile?: (label: string) => string | null };
+import type { ClockNow, OrderClock } from "./order-clock.types.ts";
 
 /** What a caller that has no record directory hands the decision: nothing is known, so every standing seat is cleared. */
-export const NO_CLOCK = { now: Date.now, lastOrderAt: () => null, recordOrder: () => {} };
+export const NO_CLOCK: OrderClock = { now: Date.now, lastOrderAt: () => null, recordOrder: () => {} };
 
-export const lastOrderFile = (dir: string, label: string) => join(dir, `last-order-${label.replaceAll(/[^\w.-]/g, "_")}`);
+export const lastOrderFile = (directory: string, label: string) => join(directory, `last-order-${label.replaceAll(/[^\w.-]/g, "_")}`);
 
 /**
  * An absent or unreadable record is "cannot tell", never "long ago" and never "just now".
  *
- * @param dir where the per-seat records live (the ledger's directory)
+ * @param directory where the per-seat records live (the ledger's directory)
  * @param now the clock the records are stamped with, `Date.now` by default
- * @param stateDir where `<label>.md` state files live; beside `dir`, as `state/`, unless a caller says otherwise
+ * @param stateDirectory where `<label>.md` state files live; beside `directory`, as `state/`, unless a caller says otherwise
  */
-export function orderClockIn(dir: string, now: () => number = Date.now, stateDir: string = join(dirname(dir), "state")): OrderClock {
+export function orderClockIn(directory: string, now: ClockNow = Date.now, stateDirectory: string = join(dirname(directory), "state")): OrderClock {
   return {
     now,
-    stateFile: (label) => join(stateDir, `${label.replaceAll(/[^\w.-]/g, "_")}.md`),
-    lastOrderAt: (label) => lastOrderAtIn(dir, label),
-    recordOrder: (label) => recordOrderIn(dir, now, label),
+    stateFile: (label) => join(stateDirectory, `${label.replaceAll(/[^\w.-]/g, "_")}.md`),
+    lastOrderAt: (label) => lastOrderAtIn(directory, label),
+    recordOrder: (label) => recordOrderIn(directory, now, label),
   };
 }
 
-function lastOrderAtIn(dir: string, label: string): number | null {
+function lastOrderAtIn(directory: string, label: string): number | null {
   try {
-    const at = Number(readFileSync(lastOrderFile(dir, label), "utf8").trim());
+    const at = Number(readFileSync(lastOrderFile(directory, label), "utf8").trim());
     return Number.isFinite(at) && at > 0 ? at : null;
   } catch { return null; }
 }
 
-function recordOrderIn(dir: string, now: () => number, label: string): void {
+function recordOrderIn(directory: string, now: ClockNow, label: string): void {
   try {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(lastOrderFile(dir, label), `${now()}\n`);
-  } catch (err: any) {
-    process.stderr.write(`the order to ${label} WAS delivered, but its time could not be recorded in ${dir} `
-      + `(${String(err?.message ?? err).split("\n")[0].slice(0, 120)}), so the next order clears. Do not send it again.\n`);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(lastOrderFile(directory, label), `${now()}\n`);
+  } catch (error: any) {
+    process.stderr.write(`the order to ${label} WAS delivered, but its time could not be recorded in ${directory} `
+      + `(${String(error?.message ?? error).split("\n", 1)[0].slice(0, 120)}), so the next order clears. Do not send it again.\n`);
   }
 }

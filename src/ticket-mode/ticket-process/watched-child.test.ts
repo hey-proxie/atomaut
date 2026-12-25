@@ -6,9 +6,10 @@ import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import { watched } from "./watched-child.ts";
+import type { CleanDetail } from "./watched-child.types.ts";
 
 /** A child held in memory, watched with `said` as what is said of its exit of 0. */
-function watchedFake(said: () => string) {
+function watchedFake(said: CleanDetail) {
   const child = new EventEmitter();
   return { child, seen: watched(child as ChildProcess, { drainMs: 50, endOthers: async () => {}, cleanDetail: said }) };
 }
@@ -27,7 +28,8 @@ test("HEY-387: what an exit of 0 says is read after the last output, and a failu
     last = "late line";
     clean.child.emit("close");
   });
-  assert.equal((await clean.seen.exitWithin(0))?.detail, "late line");
+  const exited = await clean.seen.exitWithin(0);
+  assert.equal(exited?.detail, "late line");
   const failed = watchedFake(() => "unused");
   failed.child.emit("exit", 3, null);
   assert.deepEqual(await failed.seen.exitWithin(0), { isClean: false, detail: "exit 3" });

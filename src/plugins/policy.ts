@@ -10,9 +10,9 @@
 import { isAtLeastAsNew } from "../ci/newest-check-run.ts";
 import { brokenChecks } from "../pulls/red-pr.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-directory.ts";
-import { startsReviewers } from "../ticket-mode/reviewer-port/concern-states.ts";
-import type { TicketSettings } from "../ticket-mode/settings/settings.ts";
 import type { CodeHostPolicy } from "./manifest.types.ts";
+import { doesStartReviewers } from "../ticket-mode/reviewer-port/concern-states.ts";
+import type { TicketSettings } from "../ticket-mode/settings/index.types.ts";
 
 /** The `review` of a process that has not loaded the reviewer's gate: it refuses, naming what is missing. */
 export const NO_REVIEW_GATE: CodeHostPolicy["review"] = () => {
@@ -25,7 +25,7 @@ export const NO_REVIEW_GATE: CodeHostPolicy["review"] = () => {
  * and read by the other is why both are checked.
  * @param settings The ticket settings of this machine: the `reviewer` and `drafts` parts.
  */
-export const reviewClaimIdentities = (settings: Pick<TicketSettings, "reviewer" | "drafts">): CodeHostPolicy["claimIdentities"] => (startsReviewers(settings) ? [
+export const reviewClaimIdentities = (settings: Pick<TicketSettings, "reviewer" | "drafts">): CodeHostPolicy["claimIdentities"] => (doesStartReviewers(settings) ? [
   { role: "reviewer", access: "write", env: { ATOMAUT_GH_ROLE: "reviewer", GH_CONFIG_DIR: REVIEWER_GH_CONFIG_DIR } },
   { role: "scheduler", access: "read", env: { ATOMAUT_GH_ROLE: "scheduler" } },
 ] : []);

@@ -1,4 +1,4 @@
-import type { Declaration } from "../ticket-source/ticket-references.ts";
+import type { Declaration } from "../ticket-source/ticket-references.types.ts";
 import type { PlanStep } from "../board-view/plan-steps.types.ts";
 import type { Keywords } from "../ticket-source/source.ts";
 import type { PullDeclared } from "../board-view/pull-declared.types.ts";

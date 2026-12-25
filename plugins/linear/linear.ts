@@ -1,5 +1,4 @@
 // @ts-check
-import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
 import type { Keywords } from "../../src/plugins/contracts/tracker.ts";
 import { upkeepOf } from "./archive.ts";
 import { callLog } from "./call-log.ts";
@@ -20,6 +19,7 @@ import { completeTicket, moveWorking, restoreStateOf, undoAutomaticCompletionOf 
 import { attachPlanTo, detachPlanOf } from "./plan-attachments.ts";
 import { downloadTicket } from "./uploads.ts";
 import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
+import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
 export { pickQuery, labelledQuery, scopedQuery, searchQuery, SEARCH_RESULTS } from "./ticket-lists.ts";
 export type { PickQuery } from "./ticket-lists.types.ts";
 export { completionOf } from "./ticket-states.ts";

@@ -7,23 +7,21 @@ import { type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { EFFORTS, MODELS } from "../settings-view/settings-read.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
 import { readChoice, type SavedChoice } from "../read-routes.ts";
-import type { Board } from "./board-types.ts";
+import type { Board } from "./board-types.types.ts";
+import type { ChoiceRule, ChoiceView } from "./saved-choice.types.ts";
 
 /**
  * A rule that also accepts "", which clears the part: the host file's value is in force again.
  *
  * @param check the rule a non-empty value is held to
  */
-const clearable = (check: (value: string) => void) => (value: string) => { if (value !== "") check(value); };
+const clearable = (check: ChoiceRule): ChoiceRule => (value: string) => { if (value !== "") check(value); };
 
 /** Each part of the saved choice, with the rule its value is held to. The writer's parts may be cleared. */
-const CHOICE_PARTS: Readonly<Record<keyof SavedChoice, (value: string) => void>> = {
+const CHOICE_PARTS: Readonly<Record<keyof SavedChoice, ChoiceRule>> = {
   model: checkModel, effort: checkEffort, planModel: checkModel, planEffort: checkEffort,
   writerModel: clearable(checkModel), writerEffort: clearable(checkEffort),
 };
-
-/** What `/api/choice` answers: the choice as saved. */
-export type ChoiceView = Readonly<{ choice: SavedChoice }>;
 
 /**
  * The saved choice with the parts the request names changed. Only the part named is changed, so two pages open at once cannot undo each other's other half.

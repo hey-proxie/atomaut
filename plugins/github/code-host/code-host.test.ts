@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { fakePluginDeps as fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import type { PluginDeps as PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { corePolicy } from "../../../src/plugins/policy.ts";
-import { REVIEW_PULL_FIELDS, settledGreenOf, unrequiredRedOf } from "../../../src/ticket-mode/reviewer-gate/verdict-orders.ts";
+import { REVIEW_PULL_FIELDS, isSettledGreenOf, unrequiredRedOf } from "../../../src/ticket-mode/reviewer-gate/verdict-orders.ts";
 import { createCodeHost } from "./code-host.ts";
 import type { GhAnswerer, GhReplying, HeadBotAnswer, MergeFlowOptions, RepositoryFlags, RepositoryMergeFlow } from "./code-host.types.ts";
 import { VIEW_FIELDS } from "../reviews/reviews.ts";
@@ -258,7 +258,7 @@ const PLAIN_FLOW: RepositoryMergeFlow = { private: false, mergeBot: false };
  */
 function hostWithChecks(rollup: unknown[], required: string[], { flow = PLAIN_FLOW, hasNextPage = false }: MergeFlowOptions = {}) {
   const asked: string[][] = [];
-  const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author,statusCheckRollup", trustOf: () => "inside", settledOf: settledGreenOf, unrequiredRedOf }));
+  const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author,statusCheckRollup", trustOf: () => "inside", settledOf: isSettledGreenOf, unrequiredRedOf }));
   const node = pullNode({ baseRef: baseRefRequiring(required), commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage }, nodes: rollup } } } }] } });
   const exec = (_file: string, arguments_: readonly string[]) => {
     asked.push([...arguments_]);

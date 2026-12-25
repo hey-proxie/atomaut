@@ -1,5 +1,5 @@
 import type { Move } from "../pool-ticket-text/after-merge-move.types.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 
 /** A plan attach that failed: the error it threw, how the failure is worded for a person, where the run's files are, and what is done when the board gives the attach up. */

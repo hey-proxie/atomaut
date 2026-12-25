@@ -3,11 +3,11 @@
  * HEY-392: a clone whose `origin` redirects is named, with the new name. A read through the old name works and a push does not, so nothing else notices until a run's push is refused.
  */
 import { repositoryOfRemoteUrl } from "../../../project/declared-clone.ts";
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { warned } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import type { CloneOrigin } from "./origin-rows.types.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 
 /**
  * One warning for each clone whose origin names a repository the code host now calls something else. A name that could not be read gives no row. There is no automatic repair: whether this board works the repository is a person's to say.

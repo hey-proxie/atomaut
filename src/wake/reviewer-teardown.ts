@@ -9,7 +9,7 @@ import { reviewerInstance, subjectMention } from "../review/review-attribution.t
 import { withoutKeys } from "../lib/without-keys.ts";
 import { hasNoAgent, REVIEWER_DEAD_AFTER_TICKS } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { closeReviewer } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
-import type { RowRef } from "../ticket-mode/seat-prompt/delivered-text.ts";
+import type { RowRef } from "../ticket-mode/seat-prompt/delivered-text.types.ts";
 import { WAKEABLE } from "./exit-and-limits.ts";
 
 /**

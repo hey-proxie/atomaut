@@ -11,36 +11,27 @@ import { join } from "node:path";
 import type { ResolvedRunTicket, RunFiling } from "../../plugins/contracts/tracker.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import { CREATED_FILE, createdLine, readCreatedKeys } from "./writer.ts";
-import { ATTACH_DIR, attachmentProblem, isExistingKey, type WrittenTicket } from "./tickets.ts";
+import { ATTACH_DIR, attachmentProblem, isExistingKey } from "./tickets.ts";
+import type { WrittenTicket } from "./tickets.types.ts";
+import type { Filing, Filed, IdsByRef, FiledKeysByRef, ReadyTicket, FilingPlan } from "./file.types.ts";
+import type { RelationsOf, KeyAndName } from "./file.types.ts";
+import type { WithIds } from "./file.types.ts";
 
 /** The board's record of the ids it files a run's tickets under, beside the outcome. Only the board writes it. */
 export const FILING_FILE = "filing.json";
 
 /** The folder the attached files are copied to under the titles they are attached by. */
-const FILED_DIR = "filed";
-
-/** What filing needs: the tracker, the run's folder, its tickets, the team its request set (or null), and whether the run was stopped. */
-export type Filing = Readonly<{ source: TicketSource; dir: string; tickets: readonly WrittenTicket[]; team: string | null; stopped: () => boolean }>;
-
-/** How filing ended: the keys it filed, in the order filed, and why it did not finish (null when it did). */
-export type Filed = Readonly<{ keys: readonly string[]; problem: string | null }>;
-
-type Ids = Readonly<Record<string, string>>;
-type Made = Map<string, string>;
-type Ready = Readonly<{ ticket: WrittenTicket; resolved: ResolvedRunTicket }>;
-type Checked = Readonly<{ tickets: readonly Ready[]; ids: Ids; filer: RunFiling }>;
-
-/**
+const FILED_DIR = "filed";/**
  * File the tickets through the tracker's {@link RunFiling}. Never throws: what went wrong is `problem`, naming what was filed and what was not.
  * @param filing what filing needs
  */
 export async function fileRunTickets(filing: Filing): Promise<Filed> {
-  const made: Made = new Map();
+  const made: FiledKeysByRef = new Map();
   try {
     await fileAll(filing, made);
-    return { keys: [...made.values()], problem: null };
-  } catch (err) {
-    return { keys: [...made.values()], problem: failureOf(err, filing.tickets, made) };
+    return { keys: made.values().toArray(), problem: null };
+  } catch (error) {
+    return { keys: made.values().toArray(), problem: failureOf(error, filing.tickets, made) };
   }
 }
 
@@ -49,7 +40,7 @@ export async function fileRunTickets(filing: Filing): Promise<Filed> {
  * @param filing what filing needs
  * @param made the keys filed, by ref, kept for the caller when this throws
  */
-async function fileAll(filing: Filing, made: Made): Promise<void> {
+async function fileAll(filing: Filing, made: FiledKeysByRef): Promise<void> {
   const { tickets, ids, filer } = await checked(filing);
   const chosen = withIds(filing.dir, ids, tickets.map(({ ticket }) => ticket.ref));
   for (const ready of tickets) {
@@ -62,34 +53,34 @@ async function fileAll(filing: Filing, made: Made): Promise<void> {
 
 /**
  * The ids with one for every ref, those missing chosen and all recorded before the first create.
- * @param dir the run's folder
+ * @param directory the run's folder
  * @param ids the ids recorded so far
  * @param refs the tickets' refs
  */
-function withIds(dir: string, ids: Ids, refs: readonly string[]): Ids {
+function withIds(directory: string, ids: IdsByRef, refs: readonly string[]): IdsByRef {
   const chosen = Object.fromEntries(refs.map((ref) => [ref, ids[ref] ?? randomUUID()]));
-  writeIds(dir, chosen);
+  writeIds(directory, chosen);
   return chosen;
 }
 
 /**
  * The words of a filing that failed: what was filed and what was not, when it got that far. PURE.
- * @param err what was thrown
+ * @param error what was thrown
  * @param tickets the run's tickets
  * @param made the keys filed, by ref
  */
-function failureOf(err: unknown, tickets: readonly WrittenTicket[], made: Made): string {
-  const reason = `the board could not file its tickets: ${String((err as Error).message ?? err).split("\n")[0]}`;
+function failureOf(error: unknown, tickets: readonly WrittenTicket[], made: FiledKeysByRef): string {
+  const reason = `the board could not file its tickets: ${String((error as Error).message ?? error).split("\n", 1)[0]}`;
   if (made.size === 0) return reason;
   const left = tickets.filter(({ ref }) => !made.has(ref)).map(({ title }) => `"${title}"`);
-  return `${reason}. Filed ${[...made.values()].join(", ")}; ${left.length === 0 ? "each ticket is filed, and a relation or a file may be missing" : `not filed: ${left.join(", ")}`}`;
+  return `${reason}. Filed ${made.values().toArray().join(", ")}; ${left.length === 0 ? "each ticket is filed, and a relation or a file may be missing" : `not filed: ${left.join(", ")}`}`;
 }
 
 /**
  * The tickets parents first, each with every name it uses found, and the ids already chosen for them. THROWS before anything is created when a name, a file or an operation the tracker needs is not there.
  * @param filing what filing needs
  */
-async function checked(filing: Filing): Promise<Checked> {
+async function checked(filing: Filing): Promise<FilingPlan> {
   const { source, dir, tickets } = filing;
   const filer = source.runFiling;
   if (filer === undefined) throw new Error("this tracker cannot file a run's tickets");
@@ -105,9 +96,12 @@ async function checked(filing: Filing): Promise<Checked> {
  * @param ordered the tickets, parents first
  * @param team the request's team, or null
  */
-async function resolvedInOrder(filer: RunFiling, ordered: readonly WrittenTicket[], team: string | null): Promise<Ready[]> {
+async function resolvedInOrder(filer: RunFiling, ordered: readonly WrittenTicket[], team: string | null): Promise<ReadyTicket[]> {
   const resolved = new Map<string, ResolvedRunTicket>();
-  for (const ticket of ordered) resolved.set(ticket.ref, await filer.resolve(asked(ticket, team ?? resolved.get(ticket.parent ?? "")?.team ?? null)));
+  for (const ticket of ordered) {
+    const parentTeam = resolved.get(ticket.parent ?? "")?.team;
+    resolved.set(ticket.ref, await filer.resolve(asked(ticket, team ?? parentTeam ?? null)));
+  }
   return ordered.map((ticket) => ({ ticket, resolved: resolved.get(ticket.ref)! }));
 }
 
@@ -151,53 +145,53 @@ async function namedTicketsExist(source: TicketSource, tickets: readonly Written
 function parentsFirst(tickets: readonly WrittenTicket[]): WrittenTicket[] {
   const byRef = new Map(tickets.map((ticket) => [ticket.ref, ticket]));
   const depth = ({ parent }: WrittenTicket): number => {
-    const above = byRef.get(parent ?? "");
+    const above = parent === null ? undefined : byRef.get(parent);
     return above === undefined ? 0 : depth(above) + 1;
   };
-  return [...tickets].sort((a, b) => depth(a) - depth(b));
+  return [...tickets].toSorted((a, b) => depth(a) - depth(b));
 }
 
 /**
  * File one ticket under its recorded id, and add its key to the run's created record.
- * @param dir the run's folder
+ * @param directory the run's folder
  * @param filer the tracker's filing
  * @param next what to file
  * @param next.ticket the ticket as the run wrote it
  * @param next.resolved the ticket with its names found
  * @param next.ids the ids chosen so far, by ref
  */
-async function filedOnce(dir: string, filer: RunFiling, { ticket, resolved, ids }: Ready & Readonly<{ ids: Ids }>): Promise<string> {
+async function filedOnce(directory: string, filer: RunFiling, { ticket, resolved, ids }: ReadyTicket & WithIds): Promise<string> {
   const id = ids[ticket.ref];
   const parentId = ticket.parent === null || isExistingKey(ticket.parent) ? null : ids[ticket.parent];
   const { key } = await filer.create(resolved, { id, parentId });
-  const recorded = readCreatedKeys(dir);
+  const recorded = readCreatedKeys(directory);
   if (recorded === null) throw new Error(`${key} was filed, and ${CREATED_FILE} cannot be read`);
-  if (!recorded.includes(key)) appendFileSync(join(dir, CREATED_FILE), createdLine(key, id));
+  if (!recorded.includes(key)) appendFileSync(join(directory, CREATED_FILE), createdLine(key, id));
   return key;
 }
 
 /**
  * The ids recorded for this run's tickets, none before the first create. THROWS when the record is there and is not one: filing again could file a ticket twice.
- * @param dir the run's folder
+ * @param directory the run's folder
  */
-function readIds(dir: string): Ids {
-  const path = join(dir, FILING_FILE);
+function readIds(directory: string): IdsByRef {
+  const path = join(directory, FILING_FILE);
   if (!existsSync(path)) return {};
   const ids: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (typeof ids !== "object" || ids === null || Array.isArray(ids)) throw new Error(`${FILING_FILE} is not the record of the ids`);
-  return ids as Ids;
+  return ids as IdsByRef;
 }
 
 /**
  * Write the record whole, so a board that stops here leaves the old one or the new one. The temporary file is made new: a link a run left there is removed, not followed.
- * @param dir the run's folder
+ * @param directory the run's folder
  * @param ids the ids by ref
  */
-function writeIds(dir: string, ids: Ids): void {
-  const temporary = join(dir, `${FILING_FILE}.tmp`);
+function writeIds(directory: string, ids: IdsByRef): void {
+  const temporary = join(directory, `${FILING_FILE}.tmp`);
   rmSync(temporary, { force: true });
   writeFileSync(temporary, `${JSON.stringify(ids)}\n`, { flag: "wx" });
-  renameSync(temporary, join(dir, FILING_FILE));
+  renameSync(temporary, join(directory, FILING_FILE));
 }
 
 /**
@@ -205,7 +199,7 @@ function writeIds(dir: string, ids: Ids): void {
  * @param names ticket keys and refs
  * @param made the keys filed, by ref
  */
-const keysFor = (names: readonly string[], made: Made): string[] => names.map((name) => (isExistingKey(name) ? name : made.get(name)!));
+const keysFor = (names: readonly string[], made: FiledKeysByRef): string[] => names.map((name) => (isExistingKey(name) ? name : made.get(name)!));
 
 /**
  * Record each ticket's blockers and related tickets. Both writes add nothing the tracker already has.
@@ -214,7 +208,7 @@ const keysFor = (names: readonly string[], made: Made): string[] => names.map((n
  * @param filing.tickets the run's tickets
  * @param made the keys filed, by ref
  */
-async function relate({ source, tickets }: Filing, made: Made): Promise<void> {
+async function relate({ source, tickets }: Filing, made: FiledKeysByRef): Promise<void> {
   for (const ticket of tickets) await relateOne(source, made.get(ticket.ref)!, { blockers: keysFor(ticket.blockedBy, made), related: keysFor(ticket.relatedTo, made) });
 }
 
@@ -226,7 +220,7 @@ async function relate({ source, tickets }: Filing, made: Made): Promise<void> {
  * @param names.blockers the keys that block it
  * @param names.related the keys it is related to
  */
-async function relateOne(source: TicketSource, key: string, { blockers, related }: Readonly<{ blockers: readonly string[]; related: readonly string[] }>): Promise<void> {
+async function relateOne(source: TicketSource, key: string, { blockers, related }: RelationsOf): Promise<void> {
   if (blockers.length > 0) await source.addBlockers!(key, blockers);
   for (const other of related) await source.link!(key, other, "related");
 }
@@ -239,11 +233,12 @@ async function relateOne(source: TicketSource, key: string, { blockers, related 
  * @param filing.tickets the run's tickets
  * @param made the keys filed, by ref
  */
-async function attach({ source, dir, tickets }: Filing, made: Made): Promise<void> {
+async function attach({ source, dir, tickets }: Filing, made: FiledKeysByRef): Promise<void> {
   const folder = join(dir, FILED_DIR);
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(folder);
-  for (const { ref, attach: names } of tickets.filter((ticket) => ticket.attach.length > 0)) {
+  const withAttachments = tickets.filter((ticket) => ticket.attach.length > 0);
+  for (const { ref, attach: names } of withAttachments) {
     const key = made.get(ref)!;
     await source.attachPlan!(key, names.map((name) => titledCopy(dir, { key, name })), null);
   }
@@ -251,13 +246,13 @@ async function attach({ source, dir, tickets }: Filing, made: Made): Promise<voi
 
 /**
  * A copy of an attached file named `<KEY>-<name>`, since the tracker takes the title from the file's name and `tickets.plan` matches on it.
- * @param dir the run's folder
+ * @param directory the run's folder
  * @param file the ticket's key and the file's name
  * @param file.key the ticket's key
  * @param file.name the file's name
  */
-function titledCopy(dir: string, { key, name }: Readonly<{ key: string; name: string }>): string {
-  const titled = join(dir, FILED_DIR, `${key}-${name}`);
-  copyFileSync(join(dir, ATTACH_DIR, name), titled, constants.COPYFILE_EXCL);
+function titledCopy(directory: string, { key, name }: KeyAndName): string {
+  const titled = join(directory, FILED_DIR, `${key}-${name}`);
+  copyFileSync(join(directory, ATTACH_DIR, name), titled, constants.COPYFILE_EXCL);
   return titled;
 }

@@ -7,24 +7,25 @@
 import { idleBlockers } from "../board-view/idle-blocker.ts";
 import { waitTarget } from "../board-view/long-waits.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Holding } from "./record.ts";
+import type { NoRunInput, PersonDecision } from "./no-run.types.ts";
+import type { Holding } from "./record.types.ts";
 
 /** How each form of the note reads in a label: the action the board takes, and `null` for the form where a person decides. */
 const FORMS = { complete: "completing it", queue: "queuing it", read: "reading its pull requests" } as const;
 
 /** The tickets with no run on the board that hold queued runs back in the `queue`, as `A11-253 (completing it), holding back A11-254, A11-256`: those the sweep acts on (`idleBlockers`), then those a person decides. PURE. */
-export function noRunHolders({ queue }: Readonly<{ queue: Queue }>): Holding[] {
+export function noRunHolders({ queue }: NoRunInput): Holding[] {
   const acted = idleBlockers(queue.entries).map(({ key, action, blocks }) => ({ key, form: FORMS[action], waiters: blocks }));
   const decided = personDecides(queue, new Set(acted.map(({ key }) => key)));
   return [...acted, ...decided].map(({ key, form, waiters }) => ({ id: key, label: `${key} (${form}), holding back ${waiters.join(", ")}` }));
 }
 
 /** The tickets with no run on the board that a queued run among `entries` (of the queue) waits on as a blocker, and that the sweep takes no action on (not among the `acted` keys): a person decides. PURE. */
-function personDecides({ entries }: Queue, acted: ReadonlySet<string>): { key: string; form: string; waiters: string[] }[] {
+function personDecides({ entries }: Queue, acted: ReadonlySet<string>): PersonDecision[] {
   const waiting = entries.flatMap((entry) => {
     const target = waitTarget(entry, entries);
-    const idle = target?.kind === "blocker" && !acted.has(target.key) && !entries.some(({ ticket }) => ticket.key === target.key);
-    return idle ? [{ key: target.key, waiter: entry.ticket.key }] : [];
+    const isIdle = target?.kind === "blocker" && !acted.has(target.key) && entries.every(({ ticket }) => ticket.key !== target.key);
+    return isIdle ? { key: target.key, waiter: entry.ticket.key } : [];
   });
   return [...new Set(waiting.map(({ key }) => key))].map((key) => ({ key, form: "a person decides", waiters: waiting.filter((each) => each.key === key).map(({ waiter }) => waiter) }));
 }

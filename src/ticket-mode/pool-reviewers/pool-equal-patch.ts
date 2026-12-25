@@ -2,14 +2,15 @@
 /** The board never merges: it only asks the arm bot to arm a pull request. */
 import { log, messageOf } from "../pool/pool-state.ts";
 import { askRefusal } from "../merge-holds/person.ts";
-import type { Carried, ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { isReviewerAuthor, reviewerLogin, reviewPostedAt } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
+import { isReviewerAuthor, reviewerLogin, isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
 import { STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
 import type { EqualPatchApproval } from "../../plugins/contracts/equal-patch.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { isHeldForReviewOnly } from "./pool-approval-coverage.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Asked, CarryRequest, StaleCarry, CarryAsk, ArmedCarry, ArmRecord, UrlHeadKey } from "./pool-equal-patch.types.ts";
+import type { Carried } from "../reviewer-port/reviewer-memory-file.types.ts";
 
 
 /** How long a head whose patch read could not answer (an empty diff, a compare that failed) waits before it is read again: the reads are a few calls, and the early pass looks every minute. */
@@ -29,7 +30,7 @@ const askedOf = (context: PoolContext): Asked => {
  * @param state the head's review state
  */
 const canCarry = (state: ReviewState): boolean =>
-  !reviewPostedAt(state.reviews, state.head) && state.reviews.some((review) => isReviewerAuthor(review.author) && review.state === "APPROVED" && review.commit !== state.head);
+  !isReviewPostedAt(state.reviews, state.head) && state.reviews.some((review) => isReviewerAuthor(review.author) && review.state === "APPROVED" && review.commit !== state.head);
 
 /**
  * Whether the head of `state` carries the reviewer's approval from an earlier commit with an equal patch, recording the carry when the code host says one stands and asking the arm bot once for it. A head

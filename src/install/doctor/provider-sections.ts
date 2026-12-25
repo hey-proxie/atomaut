@@ -1,7 +1,6 @@
 // @ts-check
 import type { ProviderBlock } from "../../ticket-mode/providers/providers.ts";
 import { providersOfText, PROVIDER_BLOCKS } from "../../ticket-mode/providers/providers.ts";
-import type { TicketSettings } from "../../ticket-mode/settings/settings.ts";
 import { failed, ok } from "./rows/check-row.ts";
 import type { Check } from "./rows/check-row.types.ts";
 import { agentOrgRepair, guardedRepair } from "./doctor-repair.ts";
@@ -23,6 +22,7 @@ import { hostText } from "./rows/host-file-rows.ts";
 import type { PluginRepairs, HostPlaceReading } from "../../plugins/manifest.types.ts";
 import type { ConcernEntry, PluginEntry, PluginHealth } from "../../plugins/health.types.ts";
 import type { MessagingState } from "../../plugins/view.types.ts";
+import type { TicketSettings } from "../../ticket-mode/settings/index.types.ts";
 
 const PROVIDER_LABEL: Readonly<Record<ProviderBlock, string>> = {
   tracker: "tracker",

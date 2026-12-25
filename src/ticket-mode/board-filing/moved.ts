@@ -10,12 +10,12 @@
  * refused, was not given the finding, and it is tried again as a tracker refusal is.
  */
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { fileOnOwningBoard, movedRepoOfRepository as movedRepositoryOfRepository, ownerWanted, owningConnection } from "../repo-holds/owning-board.ts";
-import type { Elsewhere } from "../repo-holds/repository-owner.ts";
+import { fileOnOwningBoard, movedRepositoryOfRepository, ownerWanted, owningConnection } from "../repo-holds/owning-board.ts";
 import { hasMoved } from "../repo-holds/repository-owner.ts";
 import type { HeldMeta } from "./held.types.ts";
 import { unconfirmedAs, withFiled } from "./ledger.ts";
 import type { MovedFiling, MovedPass, CoveredFiling } from "./moved.types.ts";
+import type { Elsewhere } from "../repo-holds/repository-owner.types.ts";
 
 /**
  * Settle the detector item `item` that is about a moved repository: held when an earlier send of it got no answer, else sent to the owning board or held. Nothing is done for an item whose repository did not move.

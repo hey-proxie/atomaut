@@ -2,6 +2,7 @@
 /** The browser page never imports this. */
 
 import type { Ticket } from "./source.ts";
+import type { LineReading, OpenSection, SectionLine, SectionTaking, SectionTest } from "./open-decisions.types.ts";
 
 /** The line a Grill writes into a ticket once its decisions are answered: every open line no longer counts. */
 export const DECISIONS_MARK = "**Decisions:** settled";
@@ -21,21 +22,18 @@ const DECISIONS_LINE = /^\s*\*\*Decisions:\*\*\s*settled\s*$/m;
 const BEHAVIOUR_LINE = /^\s*\*\*Behaviour:\*\*\s*settled\s*$/m;
 const SCREEN_LINE = /^\s*\*\*Screen:\*\*\s*yes\s*$/m;
 
-/** One line of a document that is not a heading, with the name of the section it is in, lowercased. */
-type SectionLine = Readonly<{ section: string; line: string }>;
-
 /**
  * Whether the ticket changes a screen: it has a `ui` label, or its description has the `**Screen:** yes` line. PURE.
  * @param ticket the ticket, with its labels and its description
  */
-export const changesScreen = (ticket: Pick<Ticket, "description" | "labels">): boolean =>
+export const doesChangeScreen = (ticket: Pick<Ticket, "description" | "labels">): boolean =>
   (ticket.labels ?? []).some((label) => label.name === "ui") || SCREEN_LINE.test(ticket.description);
 
 /**
  * Whether a screen ticket's behaviour is still to be grilled: it changes a screen, and no `**Behaviour:** settled` line records the grill. PURE.
  * @param ticket the ticket, with its labels and its description
  */
-export const behaviourOpen = (ticket: Pick<Ticket, "description" | "labels">): boolean => changesScreen(ticket) && !BEHAVIOUR_LINE.test(ticket.description);
+export const isBehaviourOpen = (ticket: Pick<Ticket, "description" | "labels">): boolean => doesChangeScreen(ticket) && !BEHAVIOUR_LINE.test(ticket.description);
 
 /** The line a plan carries for a screen ticket whose behaviour no Grill settled (A11-257): the planner settled it, and the decisions follow, each with its reason. */
 export const BEHAVIOUR_BY_PLANNER = "**Behaviour:** settled by the planner";
@@ -49,7 +47,7 @@ const BEHAVIOUR_BY_PLANNER_LINE = /^\s*(?:[-*>]\s+)?\*\*Behaviour:\*\*\s*settled
  * @param ticket the ticket the plans are for, with its labels and its description
  */
 export function missingBehaviour(plans: readonly string[], ticket: Pick<Ticket, "description" | "labels">): string | null {
-  if (!behaviourOpen(ticket) || plans.some((plan) => BEHAVIOUR_BY_PLANNER_LINE.test(plan))) return null;
+  if (!isBehaviourOpen(ticket) || plans.some((plan) => BEHAVIOUR_BY_PLANNER_LINE.test(plan))) return null;
   return `the ticket changes a screen and has no \`${BEHAVIOUR_MARK}\` line, so the plan must settle its behaviour: add the line \`${BEHAVIOUR_BY_PLANNER}\`, followed by each decision with its reason (what the person sees, what each control does, and the empty and failed states)`;
 }
 
@@ -58,7 +56,7 @@ export function missingBehaviour(plans: readonly string[], ticket: Pick<Ticket, 
  * @param ticket the ticket, with its labels and its description
  */
 export function sectionsNeeded(ticket: Pick<Ticket, "description" | "labels">): string[] {
-  return [openDecisionOf(ticket.description) === null ? null : "Decisions", behaviourOpen(ticket) ? "Behaviour" : null]
+  return [openDecisionOf(ticket.description) === null ? null : "Decisions", isBehaviourOpen(ticket) ? "Behaviour" : null]
     .filter((section): section is string => section !== null);
 }
 
@@ -67,37 +65,35 @@ export function sectionsNeeded(ticket: Pick<Ticket, "description" | "labels">): 
  * Now the planner decides every question that is not on the escalation list (`escalation.ts`), taking the option it would have recommended. The Grill stays as a person's own choice.
  * @param description the ticket's description
  */
-export function openDecisionOf(description: string): Readonly<{ section: string; line: string }> | null {
+export function openDecisionOf(description: string): SectionLine | null {
   if (DECISIONS_LINE.test(description)) return null;
-  return sectionLines(description, (name) => CHECKED.has(name)).find(({ line }) => OPEN_PHRASE.test(line.replace(QUOTED, ""))) ?? null;
+  return sectionLines(description, (name) => CHECKED.has(name)).find(({ line }) => OPEN_PHRASE.test(line.replaceAll(QUOTED, ""))) ?? null;
 }
 
 /**
- * The lines of `text` that lie in a tracked section. A section starts at a heading `tracked` names and runs to the next heading of the same or a higher
+ * The lines of `text` that lie in a tracked section. A section starts at a heading `isTracked` names and runs to the next heading of the same or a higher
  * level, so a sub-heading inside it is part of it. PURE.
  */
-function sectionLines(text: string, tracked: (name: string) => boolean): SectionLine[] {
+function sectionLines(text: string, isTracked: SectionTest): SectionLine[] {
   const lines: SectionLine[] = [];
   let open: OpenSection | null = null;
-  for (const raw of text.split("\n")) open = takeSectionLine(raw, { open, lines, tracked });
+  for (const raw of text.split("\n")) open = takeSectionLine(raw, { open, lines, isTracked });
   return lines;
 }
 
-function takeSectionLine(raw: string, { open, lines, tracked }: { open: OpenSection | null; lines: SectionLine[]; tracked: (name: string) => boolean }): OpenSection | null {
-  const read = lineOf(raw, open, tracked);
+function takeSectionLine(raw: string, { open, lines, isTracked }: SectionTaking): OpenSection | null {
+  const read = lineOf(raw, open, isTracked);
   if (read.line !== null) lines.push(read.line);
   return read.open;
 }
 
-type OpenSection = Readonly<{ name: string; level: number }>;
-
-function lineOf(raw: string, open: OpenSection | null, tracked: (name: string) => boolean): { open: OpenSection | null; line: SectionLine | null } {
+function lineOf(raw: string, open: OpenSection | null, isTracked: SectionTest): LineReading {
   const heading = HEADING.exec(raw);
   if (heading === null) return { open, line: open === null ? null : { section: open.name, line: raw.trim() } };
   const level = heading[1].length;
   const name = heading[2].replace(/:$/, "").trim().toLowerCase();
   const closed = open !== null && level <= open.level ? null : open;
-  if (closed === null) return { open: tracked(name) ? { name, level } : null, line: null };
+  if (closed === null) return { open: isTracked(name) ? { name, level } : null, line: null };
   return { open: closed, line: { section: closed.name, line: raw.trim() } };
 }
 

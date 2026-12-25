@@ -7,6 +7,7 @@ import { readRunProcesses } from "../host-pressure/run-processes.ts";
 import type { ProcSeams } from "../host-pressure/run-processes.types.ts";
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { StalledCommands } from "./watch.ts";
+import type { Planted } from "./unread.types.ts";
 
 const UNIT = "agent-org-run-HEY_1";
 const SCOPE = `${UNIT}-1.scope`;
@@ -17,9 +18,6 @@ const AGENT = 100;
 const SHELL = 101;
 const PLANTED = 102;
 const CHILD = 103;
-
-/** How one made-up process reads: under `ppid`, in `state`, with the file named by `fails` answering that error code. A `busy` one uses more CPU at every reading. */
-type Planted = Readonly<{ ppid: number; state?: string; fails?: Readonly<{ file: string; code: string }>; busy?: boolean }>;
 
 const refusedIo = { file: "io", code: "EACCES" };
 
@@ -61,7 +59,7 @@ function procOf(table: ReadonlyMap<number, Planted>): ProcSeams {
     return file === "io" ? "read_bytes: 0\nwrite_bytes: 0\n" : `program-${pid}\0`;
   };
   const read = async (path: string): Promise<string> => {
-    if (path.endsWith("cgroup.procs")) return [...table.keys()].join("\n");
+    if (path.endsWith("cgroup.procs")) return table.keys().toArray().join("\n");
     const [pid, file] = path.split("/").slice(-2);
     return textOf(Number(pid), file!);
   };

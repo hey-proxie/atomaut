@@ -1,16 +1,14 @@
 /**
  * What the plugins' installs say of a worker's session, and what the connector and deny rules of the tickets file say, in words, for the Settings page.
  */
-import type { PluginInstall, PluginState } from "../plugin-settings/plugins.types.ts";
 import { isObject } from "./json-value.ts";
-
-export type PluginLine = Readonly<{ plugin: string; installed: string; loads: string }>;
+import type { LoadsFacts, PluginLine, PluginLinesInput } from "./plugin-and-connector-words.types.ts";
 
 /**
  * Each plugin's installs and whether a worker's session loads it, in words. An unreadable record is not checked, never loaded.
  * @param plugins the plugins, and whether the install record can be read
  */
-export function pluginLines(plugins: Readonly<{ readable: boolean; plugins: readonly PluginState[] }>): PluginLine[] {
+export function pluginLines(plugins: PluginLinesInput): PluginLine[] {
   return plugins.plugins.map(({ plugin, installs, loads, why }) => {
     const installed = installs.length === 0 ? "not installed" : installs.map((install) => (install.scope === "user" ? "installed for every folder" : `installed for the folder ${install.projectPath ?? "another folder"}`)).join("; ");
     const loadsText = plugins.readable ? loadsWords(plugin, { loads, why, installs }) : "not checked: Claude Code's install record cannot be read";
@@ -28,7 +26,8 @@ export function pluginLines(plugins: Readonly<{ readable: boolean; plugins: read
  * @param seams.why the reason a session does not load it
  * @param seams.installs the installs of the plugin
  */
-function loadsWords(plugin: string, { loads, why, installs }: Readonly<{ loads: boolean | null; why: string | null; installs: readonly PluginInstall[] }>): string {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a plugin with no reason gives null, which a default parameter would not replace, so `why ?? ""` stays
+function loadsWords(plugin: string, { loads, why, installs }: LoadsFacts): string {
   if (loads === null) return "not checked: its entry in the install record is not one this page knows";
   if (loads) return "a worker's session loads it";
   const onlyFolders = installs.length > 0 && installs.every((install) => install.scope === "project");

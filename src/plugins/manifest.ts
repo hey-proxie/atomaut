@@ -12,7 +12,7 @@
 import type { Tooling } from "./manifest.types.ts";
 import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
 export type { FinalRefusal } from "./final-refusal.types.ts";
-export type { ReviewDiff } from "../ticket-mode/reviewer-gate/review-diff.ts";
+export type { ReviewDiff } from "../ticket-mode/reviewer-gate/review-diff.types.ts";
 export type { Repair, Catalog, CatalogPlugin, ExecOptions, ExecResult, OnboardStep, PluginDeps, RepairRuns } from "./manifest.types.ts";
 
 

@@ -3,8 +3,7 @@ import { config, HERE, PERSONAL, queueOf, type InstanceAnswers, type Stand } fro
 import { modelsConfig, settingsFetch, standOf as settingsOf, type SettingsStand } from "../../test/settings/settings-stand.ts";
 import type { QueueView } from "../api/types.ts";
 import { SettingsApp } from "./SettingsApp.tsx";
-import type { SettingsPage } from "../../../src/ticket-mode/settings-view/settings-view.ts";
-
+import type { SettingsPage } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();

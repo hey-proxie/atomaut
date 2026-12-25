@@ -30,7 +30,7 @@ export async function writeStandoffPlanBrief(context: PoolContext, entry: Entry,
   const { ticket, folder, dir: directory, read, notes, connectors } = files;
   await planDownloadedAgain(context, ticket, "stand-off");
   const pathsDirectory = join(directory, "paths");
-  writeFileSync(join(directory, BRIEF_FILE), standoffPlanBriefText({ ticket, folder, ticketDir: directory, planDir: emptyPlanDirectory(directory), pathsDir: pathsDirectory, planNames: planNamesIn(context, pathsDirectory), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.feedback ?? ""), notes, connectors, read, takesPlans: doesAttachPlans(context) }));
+  writeFileSync(join(directory, BRIEF_FILE), standoffPlanBriefText({ ticket, folder, ticketDir: directory, planDir: emptyPlanDirectory(directory), pathsDirectory, planNames: planNamesIn(context, pathsDirectory), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.feedback ?? ""), notes, connectors, read, takesPlans: doesAttachPlans(context) }));
 }
 
 /**
@@ -70,7 +70,7 @@ export async function writeCapPlanBrief(context: PoolContext, entry: Entry, file
   const pathsDirectory = join(directory, "paths");
   const rounds = logOf(context.store.get(), ticket.key).flatMap((event) => (event.kind === "round" ? `${event.cause}${event.reason === null ? "" : `: ${event.reason}`}` : []));
   const blockers = (entry.blockers ?? []).filter(({ state }) => !doesWaitEndIn(state)).map(({ key, state }) => `${key} (${state})`);
-  writeFileSync(join(directory, BRIEF_FILE), capPlanBriefText({ ticket, folder, ticketDir: directory, planDir: emptyPlanDirectory(directory), pathsDir: pathsDirectory, planNames: planNamesIn(context, pathsDirectory), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.capRound?.latest ?? entry.feedback ?? ""), facts: { rounds, blockers, asked: entry.capPlans ?? 1 }, notes, connectors, read, takesPlans: doesAttachPlans(context) }));
+  writeFileSync(join(directory, BRIEF_FILE), capPlanBriefText({ ticket, folder, ticketDir: directory, planDir: emptyPlanDirectory(directory), pathsDirectory, planNames: planNamesIn(context, pathsDirectory), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.capRound?.latest ?? entry.feedback ?? ""), facts: { rounds, blockers, asked: entry.capPlans ?? 1 }, notes, connectors, read, takesPlans: doesAttachPlans(context) }));
 }
 
 /**

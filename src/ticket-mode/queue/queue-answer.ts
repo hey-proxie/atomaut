@@ -1,9 +1,10 @@
 // @ts-check
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import type { AutoAnswer } from "./auto-answer-record.types.ts";
-import { replace, type Queue } from "./queue-entries-and-outcomes.ts";
+import { replace } from "./queue-entries-and-outcomes.ts";
+import type { Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent, shortReason } from "./run-log.ts";
 import type { AfterAutoOutcome } from "./queue-answer.types.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 
 /**
  * Record that ticket `key`'s description is now `read`, in the run's copy of the ticket. A key not on the queue changes nothing. The reviewer's brief reads the description, so without this a review after the answer would be briefed without the decision.

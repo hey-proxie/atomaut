@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { fixtureGit } from "../../lib/git-fixture.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { defaultGitAsync, reviewDiffAsync } from "./reviewer-start-async.ts";
@@ -42,10 +42,11 @@ test("A11-375: every name git takes as a branch is fetched, release+1 and feat/@
   fixtureGit(clone, ...REVIEW_GIT.fetch(PR, reviewRef(PR)));
   const head = fixtureGit(clone, "rev-parse", reviewRef(PR)).trim();
   for (const odd of ["release+1", "feat/@x"]) {
-    assert.deepEqual(await reviewDiffAsync({ git: defaultGitAsync, pr: PR, session: `reviewer-${PR}`, base: odd, head, repoRoot: clone }).then((diff) => ("files" in diff ? diff.files : diff)), ["a.ts"], odd);
+    const reviewed = await reviewDiffAsync({ git: defaultGitAsync, pr: PR, session: `reviewer-${PR}`, base: odd, head, repoRoot: clone });
+    assert.deepEqual("files" in reviewed ? reviewed.files : reviewed, ["a.ts"], odd);
   }
-  for (const name of ["main", "a/b", "x+y", "v1.2", "feat/@x", "émoji", "-x", ".x", "x.", "x/", "x.lock", "a//b", "a/.b", "a..b", "a@{1}", "a b", "a~1", "a^", "a:b", "a?", "a*", "a[", "a\\b"]) {
-    const gitTakes = spawnSync("git", ["check-ref-format", "--branch", name], { env: sandboxGitEnv() }).status === 0;
-    assert.equal(baseNameRefusal(PR, name) === null, gitTakes, name);
+  for (const name of ["main", "a/b", "x+y", "v1.2", "feat/@x", "émoji", "-x", ".x", "x.", "x/", "x.lock", "a//b", "a/.b", "a..b", "a@{1}", "a b", "a~1", "a^", "a:b", "a?", "a*", "a[", String.raw`a\b`]) {
+    const isGitTakes = spawnSync("git", ["check-ref-format", "--branch", name], { env: sandboxGitEnvironment() }).status === 0;
+    assert.equal(baseNameRefusal(PR, name) === null, isGitTakes, name);
   }
 });

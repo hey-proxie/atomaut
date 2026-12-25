@@ -1,4 +1,4 @@
-import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
+import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "../settings/settings.ts";

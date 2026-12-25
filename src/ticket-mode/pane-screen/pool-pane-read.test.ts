@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { PaneReadFailure, readPaneTail } from "./pool-pane-read.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
 import type { HerdrAnswer } from "./pool-pane-read.types.ts";

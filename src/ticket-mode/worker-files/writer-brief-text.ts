@@ -10,12 +10,13 @@ import type { RenamedTools } from "../../plugins/renamed-tools.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.types.ts";
-import type { Placement } from "../run-filing/writer-placement.ts";
 import { MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { OUTCOME_FILE } from "../ticket-source/outcome.ts";
-import { MAX_CREATED, PRIORITIES, type Priority } from "../run-filing/writer.ts";
+import { MAX_CREATED, PRIORITIES } from "../run-filing/writer.ts";
+import type { Priority } from "../run-filing/writer.ts";
 import { reposText } from "./brief-sections.ts";
 import { instructionText } from "../brief-text/instruction-text.ts";
+import type { Placement } from "../run-filing/writer-placement.types.ts";
 
 /**
  * The tracker tools a new-ticket run may call to file its ticket and attach its plan, which the board grants by name in the writer's mark beside the

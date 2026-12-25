@@ -24,7 +24,6 @@ import { drainNow, escalationMemory, exitCannotAsk, keptClaimsPath, memoised, pe
 import { MAX_DELIVERIES, registerSpawn, settleAbsentInstance } from "./wake/fyi-delivery-and-limits.ts";
 import { claimOrdersIn, claimOrdersPath, deferralAges, escalateStuck, orderClockIn, readDeferralHistory, readHostLoad, readLedgerDeliveries, readTextOrNull, refusalReport, startBudgetDeferrals } from "./wake/merge-queue-wait.ts";
 import { START_BUDGET_MS, reviewerAppOf, rosterFrom } from "./wake/pull-request-spawn-orders.ts";
-import type { ReviewerEntry } from "./wake/pull-request-spawn-orders.ts";
 import { EXIT, defaultGh, defaultRun, guardedGh, limitMenuTick, allowanceRefusal } from "./wake/exit-and-limits.ts";
 import { HOME_SETTINGS } from "./project/project-config.ts";
 import { HOST_REPOS, backlogReport, deliver, dropExpiredFyis, foldFyis, handoffBacklog, retireRiddenFyis, ridingGateOrders, staleReport, trackerRepositoryOf } from "./wake/fyi-queue.ts";
@@ -36,6 +35,7 @@ import { claimOrdersText, escalatedRoutes, performEscalations, isInstanceRefused
 import { orderStallOrdersNow, panePromptOrdersNow } from "./wake/org-health-tick-readings.ts";
 import type { DeliverOptions, DeliverNowInput, DeliverySpawningWiring, ClaimerInput, EscalationInput, FinishTickInput, LogLine, OrderSendOptions, QueuedWorkScope, ReadyOrdersInput, RelaneFacts, RoutedTodoInput, RouteTickInput, TickFiles, TickWiring } from "./wake.types.ts";
 import { isHaikuDefaultOn } from "./routes/engineer-route.ts";
+import type { ReviewerEntry } from "./ticket-mode/reviewer-gate/reviewer-invocation.types.ts";
 export { escalatedRoutes, escalationsNow, performEscalations, isInstanceRefused } from "./wake/haiku-escalation.ts";
 export { orderStallOrdersNow, panePromptOrdersNow, PROMPT_SCREENS, promptOnScreen, readPromptPanes } from "./wake/org-health-tick-readings.ts";
 export type { EscalationDependencies, HaikuDefaultEvidence } from "./wake/haiku-escalation.types.ts";

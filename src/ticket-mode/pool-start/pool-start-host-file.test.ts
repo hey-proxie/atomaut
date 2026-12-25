@@ -2,7 +2,6 @@
 // no-token: gh -- herdr, git, the tracker, the clock and the restart reads are all injected; nothing is spawned
 /** HEY-258: every run is started with the board's host file in its Claude settings, and a start whose host file cannot be read is refused before a workspace opens. */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
@@ -12,10 +11,12 @@ import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { EmptyHostWork } from "./pool-start-host-file.types.ts";
+import { queueWriter } from "../queue-store/queue.ts";
+import { isHostFileReadable } from "../run-environment/host-file-check.ts";
+import { isHostFileReadable as hostFileReadable } from "../run-environment/host-file-check.ts";
+import assert from "node:assert/strict";
 // eslint-disable-next-line clean-code/ts-types-in-types-file -- the fixture type stays beside the fixture import that only tests load, so the no-project-names scan keeps it out of product code
 type HostFileFixture = ReturnType<typeof poolFixture>;
-import { hostFileReadable } from "../run-environment/host-file-check.ts";
-import { queueWriter } from "../queue-store/queue.ts";
 
 const HOST_FILE = "/work/.agent-org/host.json";
 const TICKETS = { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." },
@@ -102,5 +103,5 @@ test("an empty ATOMAUT_HOST is no host file: the run starts, with no --settings"
 test("the read the instance passes is true for a file, and false for a missing path and a directory", () => {
   const directory = tmpDir("ticket-host-file-");
   writeFileSync(join(directory, "host.json"), "{}\n");
-  assert.deepEqual([hostFileReadable(join(directory, "host.json")), hostFileReadable(join(directory, "absent.json")), hostFileReadable(directory)], [true, false, false]);
+  assert.deepEqual([isHostFileReadable(join(directory, "host.json")), isHostFileReadable(join(directory, "absent.json")), isHostFileReadable(directory)], [true, false, false]);
 });

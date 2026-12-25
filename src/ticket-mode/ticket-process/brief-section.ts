@@ -2,11 +2,13 @@
 /** What a brief says of the processes its ticket already has (HEY-261), so the next session of the ticket knows of them */
 import { appendFileSync } from "node:fs";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import { type ProcessRecord, recordsOf } from "./record.ts";
+import type { ProcessesSectionOptions } from "./brief-section.types.ts";
+import { recordsOf } from "./record.ts";
+import type { ProcessRecord } from "./record.types.ts";
 import { boardsEnd, listed, recordLine } from "./words.ts";
 
 /** Add the section to the brief at `path` when the ticket `key`, whose files are in `ticketDir`, has processes, as they are at `now`. Records that cannot be read are said to be so: they must not keep the session from starting, nor pass for none. */
-export function addProcessesSection(path: string, ticketDir: string, { key, now }: Readonly<{ key: string; now: number }>): void {
+export function addProcessesSection(path: string, ticketDir: string, { key, now }: ProcessesSectionOptions): void {
   const read = attempt(() => recordsOf(ticketDir, key));
   if (!read.ok) appendFileSync(path, unreadableText(messageOf(read.error)));
   else if (read.value.length > 0) appendFileSync(path, processesText(read.value, now));

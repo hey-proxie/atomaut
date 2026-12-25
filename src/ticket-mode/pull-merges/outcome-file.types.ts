@@ -1,4 +1,4 @@
-import type { ClosedPull, MergedPull } from "../ticket-source/outcome.ts";
+import type { ClosedPull, MergedPull } from "../ticket-source/outcome.types.ts";
 
 /** The pull requests of a run that have ended, as the outcome file lists them. */
 export type SettledPulls = Readonly<{ merged: readonly MergedPull[]; closed: readonly ClosedPull[] }>;

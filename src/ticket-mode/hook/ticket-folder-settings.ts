@@ -4,9 +4,9 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import type { DenyRule } from "../settings/settings.ts";
 import { CONNECTORS_FILE, DENY_FILE, PROTECTED_FILE, PUBLISH_FILE, REVIEW_FILE, defaultBinDirectory, protectedPaths } from "../worker-files/worker-files.ts";
 import type { PublishMark, PullMark, ProtectedPaths, NamedPaths, FileText, ConnectorsRead, RefusalsRead } from "./ticket-folder-settings.types.ts";
+import type { DenyRule } from "../settings/index.types.ts";
 
 /**
  * The connector tool names a publish run may call, from the board's publish mark beside the outcome file, or null when there is no mark, or

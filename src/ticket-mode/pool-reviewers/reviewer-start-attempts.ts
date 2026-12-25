@@ -1,8 +1,8 @@
 /**
  * The first start of a reviewer for a pull request's head, and the start attempts that follow it: what a start is given as its brief, how a refusal or a claim is answered, and the pool's memory of the reviewers it started.
  */
-import type { Look, ReviewerMemory, ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { readReviewerMemory, reviewPostedAt, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
+import { readReviewerMemory, writeReviewerMemory, isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { claimWaitsHeardBy, NEXT_TRY_WORDS } from "../outside-calls/claim-retry.ts";
 import { recordStart } from "../reviewer-port/reviewer-restarts.ts";
@@ -20,15 +20,16 @@ import { herdrStartRefusalReason } from "../../agents/herdr-agents.ts";
 import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "../decisions/ticket-decisions.ts";
 import { isLinksOnly } from "../decisions/decisions-change.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { asksNothingOfReviewer } from "../round-limits/standoff-words.ts";
 import type { StartHow, ReviewBodyLine, ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { startsOnFallback } from "../reviewer-stall/record.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import { isStaleHold, paperworkHold } from "../paperwork/gate.ts";
 import { bodyOf, briefOf } from "./review-brief.ts";
 import type { StartAnswer, NoRestart, StartKind, ReviewedHead, Answers, FreshLook, StartWithRequest, UnclaimedPart, StartAgainRequest, StartAction, NoRestartQuery, StartAnswerRequest, RecordStartRequest, RecordedStart, CleanStartRequest, KeptStart, RefusedStartRequest, NextTry, GreenGapRequest } from "./reviewer-start-attempts.types.ts";
+import type { Look, ReviewerMemory } from "../reviewer-port/reviewer-memory-file.types.ts";
+import { isAskingNothingOfReviewer } from "../round-limits/standoff-words.ts";
+import { isStartingOnFallback } from "../reviewer-stall/record.ts";
 export { bodyOf, briefOf } from "./review-brief.ts";
 
 
@@ -85,7 +86,7 @@ export const isReviewBlocked = (context: PoolContext, url: string, head: string)
  * `rereview` is what the reviewer before it was told had answered a review (HEY-250), which this one is told again. `answers` is what a person answered to the ask the door refused for this head (HEY-146): the fresh reviewer is then briefed as a block's re-review, with it, though its start stays a first review's. They are read before the start, which records a look that drops the ask.
  */
 export async function startAgain({ ctx: context, port, url, state, counts, stillOwed, stuck, answers, rereview }: StartAgainRequest): Promise<StartAnswer> {
-  const isPosted = (reviews: ReviewState["reviews"]): boolean => reviewPostedAt(reviews, state.head);
+  const isPosted = (reviews: ReviewState["reviews"]): boolean => isReviewPostedAt(reviews, state.head);
   const first = await firstReviewKind(context, url, state);
   return startOnLookingAgain({ ctx: context, reviewer: port, url, state }, { posted: isPosted, stillOwed, stuck }, async () => {
     const briefed = rereview === undefined ? first.brief : { ...first.brief, rereview };
@@ -188,7 +189,7 @@ function answerOfStart(context: PoolContext, { url, head, kind, started, recorde
 /** How the reviewer of the head `key` of `url`, in the pool `context`, is started (contract 2.4 and 2.6), as the arguments after its brief: none when it starts as usual and no sweep listens for its claim's wait (HEY-337). */
 function howOf(context: PoolContext, url: string, key: string): [] | [StartHow] {
   const claimWaits = claimWaitsHeardBy(context, url);
-  const how: StartHow = { ...(startsOnFallback(context.settings.stateDir, key) ? { fallback: true as const } : {}), ...(claimWaits === undefined ? {} : { claimWaits }) };
+  const how: StartHow = { ...(isStartingOnFallback(context.settings.stateDir, key) ? { fallback: true as const } : {}), ...(claimWaits === undefined ? {} : { claimWaits }) };
   return Object.keys(how).length === 0 ? [] : [how];
 }
 
@@ -346,7 +347,7 @@ export function rereviewBrief(brief: ReviewBrief, held: Entry | undefined, { rep
 export function decisionsChangeSince(look: Look | undefined, held: Entry | undefined): ReviewBodyLine[] {
   if (held === undefined || look?.decisions === undefined) return [];
 
-  const lines = changedLines(look.decisions, decisionsOf(held.ticket.description) ?? "").filter(({ text }) => !asksNothingOfReviewer(text));
+  const lines = changedLines(look.decisions, decisionsOf(held.ticket.description) ?? "").filter(({ text }) => !isAskingNothingOfReviewer(text));
   return areLinksOnly(lines) ? [] : lines;
 }
 

@@ -1,5 +1,5 @@
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import type { ClosedAt } from "../tracker-upkeep/state.ts";
+import type { ClosedAt } from "../tracker-upkeep/state.types.ts";
 
 /** What a search says of a target: a ticket covers it (`alike` when only its title is like it, `same-defect.ts`), none does, or the tracker could not be asked, which is an unknown and files nothing. */
 export type Covering = Readonly<{ state: "covered"; key: string; alike?: true } | { state: "clear" } | { state: "unknown" }>;

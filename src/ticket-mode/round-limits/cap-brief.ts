@@ -1,7 +1,7 @@
 // @ts-check
 import type { PullRequest } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { PLANNER_TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { readLine } from "../brief-text/brief-ticket-text.ts";
@@ -10,17 +10,16 @@ import { MAX_CAP_PLANS } from "../queue/queue-cap.ts";
 import { ESCALATION_RULE } from "../decisions/escalation.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
-
-/** What the planner reads of the run's rounds and its open blockers, as the board holds them. */
-export type CapFacts = Readonly<{ rounds: readonly string[]; blockers: readonly string[]; asked: number }>;
+import type { AmendedPlanFolders, CapPlanBriefInput, WhatToDoInput } from "./cap-brief.types.ts";
+import type { CapFacts } from "./cap-brief.types.ts";
 
 /** The words a deciding agent reads on a machine whose tracker takes no plans (A11-495): its decision alone is recorded. */
 export const NO_AMENDED_PLAN = "This machine attaches no plans: decide `round` or `waiting` and write no amended plan.";
 
-/** What the brief says of an amended plan: that it copies the plan's files from `pathsDir` into `planDir` and the board attaches it, or, on a machine that attaches no plans (`takesPlans` false), that none is written (A11-495). PURE. */
-const amendedPlanText = ({ takesPlans, pathsDir, planDir }: Readonly<{ takesPlans: boolean; pathsDir: string; planDir: string }>): string =>
+/** What the brief says of an amended plan: that it copies the plan's files from `pathsDirectory` into `planDir` and the board attaches it, or, on a machine that attaches no plans (`takesPlans` false), that none is written (A11-495). PURE. */
+const amendedPlanText = ({ takesPlans, pathsDirectory, planDir }: AmendedPlanFolders): string =>
   takesPlans
-    ? `If the plan has a decision this changes, copy the plan's files from \`${pathsDir}\` into \`${planDir}\`, change the decision's line, and add a bullet under \`## Decisions made without a person\` that starts \`Technical:\` or \`Product:\` and gives its reason; the board attaches the amended plan.`
+    ? `If the plan has a decision this changes, copy the plan's files from \`${pathsDirectory}\` into \`${planDir}\`, change the decision's line, and add a bullet under \`## Decisions made without a person\` that starts \`Technical:\` or \`Product:\` and gives its reason; the board attaches the amended plan.`
     : NO_AMENDED_PLAN;
 
 /**
@@ -33,7 +32,7 @@ const amendedPlanText = ({ takesPlans, pathsDir, planDir }: Readonly<{ takesPlan
  * @param brief.folder the folder holding the worktrees the pull requests' code is in
  * @param brief.ticketDir the folder the board keeps this ticket's round files in
  * @param brief.planDir the folder the amended plan is copied into
- * @param brief.pathsDir the folder the plan's files were last downloaded into
+ * @param brief.pathsDirectory the folder the plan's files were last downloaded into
  * @param brief.planNames the names of the plan's files
  * @param brief.prs the run's pull requests
  * @param brief.feedback the feedback that reached the cap
@@ -43,15 +42,12 @@ const amendedPlanText = ({ takesPlans, pathsDir, planDir }: Readonly<{ takesPlan
  * @param brief.read how the ticket's text was read, when it was
  * @param brief.takesPlans whether the machine's tracker takes plans; defaults to true
  */
-export function capPlanBriefText({ ticket, folder, ticketDir, planDir, pathsDir, planNames, prs, feedback, facts, notes, connectors = [], read, takesPlans = true }: {
-  ticket: Ticket; folder: string; ticketDir: string; planDir: string; pathsDir: string; planNames: readonly string[]; prs: readonly PullRequest[]; feedback: string; facts: CapFacts;
-  notes?: string; connectors?: readonly string[]; read?: TicketRead; takesPlans?: boolean;
-}): string {
+export function capPlanBriefText({ ticket, folder, ticketDir, planDir, pathsDirectory, planNames, prs, feedback, facts, notes, connectors = [], read, takesPlans = true }: CapPlanBriefInput): string {
   return [
     headingAndTicketText(ticket, facts, read),
     pullsAndRoundsText(prs, facts.rounds),
-    feedbackBlockersPlanText(feedback, facts.blockers, planText(ticket, planNames, pathsDir)),
-    whatToDoText({ folder, ticketDir, pathsDir, planDir, takesPlans, asked: facts.asked }),
+    feedbackBlockersPlanText(feedback, facts.blockers, planText(ticket, planNames, pathsDirectory)),
+    whatToDoText({ folder, ticketDir, pathsDirectory, planDir, takesPlans, asked: facts.asked }),
     rulesAndNotesText(connectors, notes) + outcomeSectionText(ticketDir),
   ].join("");
 }
@@ -101,15 +97,15 @@ ${plan}
 `;
 }
 
-function planText(ticket: Ticket, planNames: readonly string[], pathsDir: string): string {
-  return planNames.length === 0 ? `The board found no plan file in \`${pathsDir}\`: read the plan on the ticket (${ticket.url}).` : `The plan's files, as the board last downloaded them, are in \`${pathsDir}\`: ${planNames.map((name) => `\`${name}\``).join(", ")}.`;
+function planText(ticket: Ticket, planNames: readonly string[], pathsDirectory: string): string {
+  return planNames.length === 0 ? `The board found no plan file in \`${pathsDirectory}\`: read the plan on the ticket (${ticket.url}).` : `The plan's files, as the board last downloaded them, are in \`${pathsDirectory}\`: ${planNames.map((name) => `\`${name}\``).join(", ")}.`;
 }
 
-function whatToDoText({ folder, ticketDir, pathsDir, planDir, takesPlans, asked }: Readonly<{ folder: string; ticketDir: string; pathsDir: string; planDir: string; takesPlans: boolean; asked: number }>): string {
+function whatToDoText({ folder, ticketDir, pathsDirectory, planDir, takesPlans, asked }: WhatToDoInput): string {
   return `## What to do
 
 1. Read the rounds, the feedback above, the ticket's Decisions (before the plan), the open blockers, the plan, the code the pull requests change (it is in the worktrees under \`${folder}\`), and the ADRs. Decide what the next step is. Where you would have recommended an option, take it.
-2. **Record a Decision and start one more round** (the board has asked you about this run ${asked} time${asked === 1 ? "" : "s"}; past ${MAX_CAP_PLANS} it refuses this answer, and the run is left to you as a failure) when the worker can answer the feedback, and the rounds so far lacked a decision to answer it by: write the Decision in words, and say why (it may be that the failing check is not this change's, or that the reviewer's request is already met). ${amendedPlanText({ takesPlans, pathsDir, planDir })} Write \`${ticketDir}/${CAP_DECISION_FILE}\`: \`{ "decision": "round", "reason": "<the Decision, in one or two sentences>" }\`. The board starts one more round of the worker, which carries your reason, and it counts toward no cap.
+2. **Record a Decision and start one more round** (the board has asked you about this run ${asked} time${asked === 1 ? "" : "s"}; past ${MAX_CAP_PLANS} it refuses this answer, and the run is left to you as a failure) when the worker can answer the feedback, and the rounds so far lacked a decision to answer it by: write the Decision in words, and say why (it may be that the failing check is not this change's, or that the reviewer's request is already met). ${amendedPlanText({ takesPlans, pathsDirectory, planDir })} Write \`${ticketDir}/${CAP_DECISION_FILE}\`: \`{ "decision": "round", "reason": "<the Decision, in one or two sentences>" }\`. The board starts one more round of the worker, which carries your reason, and it counts toward no cap.
 3. **Mark the run as waiting on a ticket** when the feedback cannot be answered until another ticket's pull request merges (a red check that ticket fixes, a change it makes that this one builds on). Name that ticket, and why. Write \`${ticketDir}/${CAP_DECISION_FILE}\`: \`{ "decision": "waiting", "ticket": "<KEY>", "reason": "<what it waits on and why>" }\`. The run reads "Waiting on <KEY>" on the board, not Needs you, and the board starts a round again when that ticket's pull request merges.
 4. **Escalate** only when the reason is an item of the escalation list below. Do not write \`${CAP_DECISION_FILE}\`: stop with a \`needs-human\` outcome whose \`escalation\` names the item. A pull request that only keeps getting feedback is not one.
 5. A decision under the ticket's own \`## Decisions\` is a person's: you neither amend it nor override it. If the feedback can be met only by contradicting one, that is the \`contradicts\` item.

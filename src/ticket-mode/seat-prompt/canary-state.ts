@@ -7,22 +7,9 @@
  */
 
 import { CANARY_STATE_NAME } from "../../host/host-config.ts";
+import type { CanaryState } from "./canary-state.types.ts";
 
 export const CANARY_STATE_FILE = CANARY_STATE_NAME;
-
-/**
- * One tick's reading of each signal over the span `from`..`to`; `null` is "not read", never zero. `held` (a11ign#5497) is set when the account pause held Claude work at
- * that tick: a stock read in a held hour is the pause's doing, not the norm, so that hour is no baseline.
- */
-export type CanarySample = { from: number, to: number, values: Record<string, number | null>, held?: true };
-
-export type SignalReading = { signal: string, status: "degraded" | "ok" | "unknown", before: number | null, after: number, detail: string };
-
-export type FlagRecord = {
-  on: boolean, signals: string[], onAt: number | null, verdict: "watching" | "passed" | "reverted" | null, decidedAt: number | null, readings: SignalReading[], incident: string | null,
-};
-
-export type CanaryState = { flags: Record<string, FlagRecord>, samples: CanarySample[], memo: Record<string, number> };
 
 export const emptyCanaryState = (): CanaryState => ({ flags: {}, samples: [], memo: {} });
 

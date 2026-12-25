@@ -1,5 +1,6 @@
-import type { SpanCheck } from "../../ticket-mode/span-record/checks.ts";
-import type { Holding, SpanRecord, Verdict } from "../../ticket-mode/span-record/record.ts";
+import type { SpanCheck } from "../../ticket-mode/span-record/checks.types.ts";
+import type { Holding, SpanRecord } from "../../ticket-mode/span-record/record.ts";
+import type { Verdict } from "../../ticket-mode/span-record/record.types.ts";
 
 /** What the doctor found of one check's record: none yet (or no host file), the record, or why the file cannot be read. */
 export type SpanFileRead = Readonly<{ kind: "none" } | { kind: "read"; record: SpanRecord } | { kind: "unreadable"; path: string; why: string }>;

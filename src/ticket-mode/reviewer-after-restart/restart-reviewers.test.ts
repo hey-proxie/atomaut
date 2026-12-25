@@ -14,7 +14,9 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
 import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand.ts";
 import { loadReviewerGate, noReviewerMemory, REVIEWER_LOGIN, type ReviewerRef } from "../reviewer-port/reviewer-port.ts";
-import { restartReviewersAfter, type RestartRead, type RestartSeams } from "./restart-reviewers.ts";
+import { restartReviewersAfter } from "./restart-reviewers.ts";
+import type { RestartRead, RestartSeams, LostPull } from "./restart-reviewers.types.ts";
+import type { Turn, Started } from "./restart-reviewers.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "c0ffee00aaaaaaaa";
@@ -30,12 +32,7 @@ const HERDR: RestartRead = { restart: "herdr", herdrStartedAt: HERDR_STARTED_US 
 const BOOT: RestartRead = { restart: "boot", herdrStartedAt: HERDR_STARTED_US };
 const INSTANCE: RestartRead = { restart: "instance", herdrStartedAt: HERDR_STARTED_US };
 
-type Turn = "working" | "ended" | "gone";
-
-/** A started reviewer as a test sets it up: how it stands (`turn`), when it was started (`at`), what herdr lists for its seat (`listed`) and the reviews on its pull request. */
-type Started = Readonly<{ turn?: Turn; at?: number; listed?: string; reviews?: readonly Review[] }>;
-
-const lostLine = ({ url, head }: Readonly<{ url: string; head: string }>, restart: string, who = "reviewer") =>
+const lostLine = ({ url, head }: LostPull, restart: string, who = "reviewer") =>
   `${url}: the ${who} for ${head.slice(0, 8)} lost its pane in the ${restart} restart, so a fresh reviewer was started at once`;
 
 const BLOCK: Review = { author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: BEFORE - 1000 };
@@ -57,10 +54,10 @@ async function world() {
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const memory = noReviewerMemory();
-  const ctx = { reviewer, reviewerStarted: memory.started, reviewerRereviewed: memory.rereviewed, reviewerReposts: memory.reposts, reviewerMemory: memory, reviewerFileHeads: new Map(), codeHost: host, now: () => NOW } as unknown as PoolContext;
+  const context = { reviewer, reviewerStarted: memory.started, reviewerRereviewed: memory.rereviewed, reviewerReposts: memory.reposts, reviewerMemory: memory, reviewerFileHeads: new Map(), codeHost: host, now: () => NOW } as unknown as PoolContext;
   const asked = recorded();
-  const pass = (read: RestartRead) => restartReviewersAfter(ctx, read, asked.seams);
-  return { ...asked, host, reviewer, memory, ctx, pass };
+  const pass = (read: RestartRead) => restartReviewersAfter(context, read, asked.seams);
+  return { ...asked, host, reviewer, memory, ctx: context, pass };
 }
 
 /** What one pass asked for and said, and the herdr it asked. */
@@ -76,7 +73,7 @@ function recorded() {
     rereview: async (url) => { rereviewed.push(url); return { said: "restarted: re-review of the block: started another" }; },
     oneAtATime: (_url, look) => look(),
     monotonicUs: () => MONOTONIC_US,
-    log: (line) => said.push(line),
+    log: (line) => { said.push(line); },
   };
   return { reviewed, rereviewed, said, agents, seams, listings };
 }
@@ -84,7 +81,7 @@ function recorded() {
 /** Starts in `run` a reviewer for a new pull request, standing as `started` says. */
 async function startedPull(run: Awaited<ReturnType<typeof world>>, started: Started = {}) {
   const number = run.memory.heads.size + 1;
-  const { url } = run.host.seedPull(REPO, number, { head: HEAD.replace("c0", `c${number}`), trust: "inside", settled: true });
+  const { url } = run.host.seedPull(REPO, number, { head: HEAD.replace("c0", () => `c${number}`), trust: "inside", settled: true });
   const head = run.host.pullAt(url)!.head;
   const ref = { pr: url, head };
   remember(run, ref, started);
@@ -236,12 +233,12 @@ test("HEY-141: a refusal to start, or a pull request that cannot be read, is one
   const unread = await startedPull(run, { turn: "gone" });
   const fine = await startedPull(run, { turn: "gone" });
   const read = run.host.readReviewState.bind(run.host);
-  const ctx = { ...run.ctx, codeHost: { ...run.host, readReviewState: async (url: string) => (url === unread.url ? null : read(url)) } } as PoolContext;
+  const context = { ...run.ctx, codeHost: { ...run.host, readReviewState: async (url: string) => (url === unread.url ? null : read(url)) } } as PoolContext;
   const review = async (url: string) => {
     if (url === closed.url) throw new HandReviewRefusal(409, `${url} is closed, so nothing reviews it`);
     return run.seams.review(url);
   };
-  await restartReviewersAfter(ctx, INSTANCE, { ...run.seams, review });
+  await restartReviewersAfter(context, INSTANCE, { ...run.seams, review });
   assert.deepEqual(run.reviewed, [fine.url]);
   assert.deepEqual(run.said, [
     `${closed.url}: its reviewer was not restarted after the instance restart, and is left to the sweep: ${closed.url} is closed, so nothing reviews it`,
@@ -269,8 +266,7 @@ test("HEY-141: a second restart is looked at after the first has ended, never be
   const run = await world();
   const { url } = await startedPull(run, { turn: "gone" });
   const order: string[] = [];
-  let release = (): void => {};
-  const released = new Promise<void>((resolve) => { release = resolve; });
+  const { promise: released, resolve: release } = Promise.withResolvers<void>();
   const review = async () => {
     order.push("start");
     await released;

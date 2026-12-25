@@ -6,11 +6,11 @@ import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { LINK_MARK, UNLINK_MARK } from "../decisions/decisions-change.ts";
 import { dateOf, nameOf, isBadName } from "../pool/pool-answer.ts";
 import { ownerWanted } from "../repo-holds/owning-board.ts";
-import type { OwnerAnswer } from "../repo-holds/owning-board.ts";
 import { LINK_KINDS, PRIORITIES } from "../ticket-source/source.ts";
 import type { LinkKind, Priority, Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { Answer, Body } from "./index.types.ts";
 import type { ActedWrite, DecidedWrite, TitledTicket, WhoField, MovedClone, RecordedDecision, RelationChange, RelationPair, RelationTarget, RelationWords, RepeatedComment, RepeatedFiling, TicketFiling, TrackerWriteDependencies, TrackerWriteRequest } from "./tracker-write-route.types.ts";
+import type { OwnerAnswer } from "../repo-holds/owning-board.types.ts";
 
 /** The words a tracker refuses a new ticket with when its plan's limit is reached: Linear's "usage limit exceeded" (2026-12-05). */
 export const LIMIT_REFUSAL = /usage limit exceeded/i;

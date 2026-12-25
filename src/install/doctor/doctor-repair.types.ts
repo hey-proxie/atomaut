@@ -1,6 +1,6 @@
 import type { ExecResult, Repair } from "../../plugins/manifest.ts";
 import type { RepairResult } from "../../plugins/manifest.types.ts";
-import { type Edit } from "../../ticket-mode/settings-view/json-edit.ts";
+import type { Edit } from "../../ticket-mode/settings-view/json-edit.types.ts";
 import type { Env } from "../paths.types.ts";
 
 /** A repair that has something to run: every one but those that name an escalation item. */

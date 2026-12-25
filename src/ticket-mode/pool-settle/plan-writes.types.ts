@@ -1,5 +1,5 @@
 import type { Move } from "../pool-ticket-text/after-merge-move.types.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RoundEnd } from "../outcomes/round-end.types.ts";

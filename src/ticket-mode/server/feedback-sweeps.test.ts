@@ -12,6 +12,7 @@ import { FEEDBACK_MS, idleBlockersOf, REVIEW_START_MS, retroOf, startFeedbackSwe
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { ticket, KEY, board, inProgress, sayingOnStderr, sayingOnStderrSync } from "./board-fixture.ts";
+import type { QueuedLogLine, ScheduledSweep, TurnRun } from "./feedback-sweeps.types.ts";
 
 test("A11-106: the feedback sweeps are each scheduled on the feedback cadence, and a sweep that throws does not stop the others", () => {
   const calls: string[] = [];
@@ -22,7 +23,7 @@ test("A11-106: the feedback sweeps are each scheduled on the feedback cadence, a
     rebaseStacked: async () => { calls.push("rebaseStacked"); },
     reviewNewHeads: () => { calls.push("reviewNewHeads"); },
   };
-  const scheduled: { run: () => void; ms: number }[] = [];
+  const scheduled: ScheduledSweep[] = [];
   startFeedbackSweeps(pool, (run, ms) => { scheduled.push({ run, ms }); });
   assert.deepEqual(scheduled.map(({ ms }) => ms), [FEEDBACK_MS, FEEDBACK_MS, FEEDBACK_MS, FEEDBACK_MS, FEEDBACK_MS], "each sweep is on the feedback cadence");
   const said: string[] = [];
@@ -35,7 +36,7 @@ test("A11-106: the feedback sweeps are each scheduled on the feedback cadence, a
 
 test("A11-106: the stacked pull requests' sweep is the one scheduled with retargetStacked, not another", () => {
   const retargeted: string[] = [];
-  const scheduled: (() => void)[] = [];
+  const scheduled: TurnRun[] = [];
   startFeedbackSweeps({ watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => { retargeted.push("retargetStacked"); }, rebaseStacked: async () => {}, reviewNewHeads: () => {} },
     (run) => { scheduled.push(run); });
   scheduled[2]();
@@ -43,7 +44,7 @@ test("A11-106: the stacked pull requests' sweep is the one scheduled with retarg
 });
 
 test("A11-116: the stacked branches' sweep is scheduled on the feedback cadence, and a rebase that fails asynchronously is said, not lost", async () => {
-  const scheduled: (() => void)[] = [];
+  const scheduled: TurnRun[] = [];
   const ms: number[] = [];
   startFeedbackSweeps({ watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: () => Promise.reject(new Error("git is gone")), reviewNewHeads: () => {} },
     (run, every) => { scheduled.push(run); ms.push(every); });
@@ -57,9 +58,9 @@ test("A11-116: the stacked branches' sweep is scheduled on the feedback cadence,
 });
 
 /** The sweeps `startFeedbackSweeps` schedules over an idle pool and the board's own sweeps `board`, in order. */
-function scheduledWith(board: Parameters<typeof startFeedbackSweeps>[2]): { run: () => void; ms: number }[] {
+function scheduledWith(board: Parameters<typeof startFeedbackSweeps>[2]): ScheduledSweep[] {
   const pool = { watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, reviewNewHeads: () => {} };
-  const scheduled: { run: () => void; ms: number }[] = [];
+  const scheduled: ScheduledSweep[] = [];
   startFeedbackSweeps(pool, (run, ms) => { scheduled.push({ run, ms }); }, board);
   return scheduled;
 }
@@ -68,7 +69,7 @@ function scheduledWith(board: Parameters<typeof startFeedbackSweeps>[2]): { run:
  * What the server writes to stderr while a scheduled sweep runs and settles.
  * @param run the scheduled sweep to run
  */
-async function saidWhileRunning(run: () => void): Promise<string[]> {
+async function saidWhileRunning(run: TurnRun): Promise<string[]> {
   const said: string[] = [];
   await sayingOnStderr(said, async () => {
     run();
@@ -123,25 +124,25 @@ test("A11-347: the board's idle-blocker sweep queues a ticket this instance clai
   const served = board({ port: 4747, ticketSettings: {}, extra: {}, tracker });
   tracker.setClaimant("NBF-9", claimantOf(served.settings));
   served.queueTickets([ticket("NBF-2")], { model: "sonnet", effort: "high" }, { plan: false });
-  served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((e) => ({ ...e, blockers: [{ key: "NBF-9", state: "started", status: "In Progress", pulls: {} }] })) });
+  served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((entry) => ({ ...entry, blockers: [{ key: "NBF-9", state: "started", status: "In Progress", pulls: {} }] })) });
   await served.api("POST", "/api/choice", { body: { model: "sonnet", effort: "low" } });
   const sweep = idleBlockersOf(served, { settings: served.settings, source: tracker, key: KEY, queuePath: join(served.dir, "queue.json"), choicePath: join(served.dir, "choice.json"), codeHost: createFakeCodeHost(), now: () => 7, pool: served.pool } as BoardDeps);
   served.ticks.length = 0;
   tracker.setClaimant("NBF-9", undefined);
   await sweep();
-  assert.equal(served.store.get().entries.some((e) => e.ticket.key === "NBF-9"), false, "nobody claimed it: a person is on it");
+  assert.equal(served.store.get().entries.some((entry) => entry.ticket.key === "NBF-9"), false, "nobody claimed it: a person is on it");
   tracker.setClaimant("NBF-9", claimantOf(served.settings));
   await sweep();
   await sweep();
-  const queued = served.store.get().entries.filter((e) => e.ticket.key === "NBF-9");
-  assert.deepEqual(queued.map((e) => [e.phase, e.model, e.effort]), [["queued", "sonnet", "low"]], "queued once, on the saved choice");
+  const queued = served.store.get().entries.filter((entry) => entry.ticket.key === "NBF-9");
+  assert.deepEqual(queued.map((entry) => [entry.phase, entry.model, entry.effort]), [["queued", "sonnet", "low"]], "queued once, on the saved choice");
   assert.ok(served.ticks.includes("tick"), "and the pool is woken");
 });
 
 test("A11-306: the first review of a green head is its own sweep, on a minute, beside the others on the feedback cadence", () => {
   const calls: string[] = [];
   const pool = { watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, reviewNewHeads: () => { calls.push("reviewNewHeads"); }, startGreenReviewers: () => { calls.push("startGreenReviewers"); } };
-  const scheduled: { run: () => void; ms: number }[] = [];
+  const scheduled: ScheduledSweep[] = [];
   startFeedbackSweeps(pool, (run, ms) => { scheduled.push({ run, ms }); });
   assert.deepEqual(scheduled.map(({ ms }) => ms), [FEEDBACK_MS, FEEDBACK_MS, FEEDBACK_MS, FEEDBACK_MS, FEEDBACK_MS, REVIEW_START_MS], "the full look at reviewers stays on the feedback cadence; the green heads' is the sixth");
   assert.ok(REVIEW_START_MS <= 60_000, "a green head is looked at at least once a minute, so a reviewer starts well within 2 minutes of the checks going green");
@@ -162,7 +163,7 @@ test("A11-559: queueTickets with an origin leaves the origin off a ticket that w
   const ticketBoard = board();
   ticketBoard.queueTickets([ticket("NBF-1")], { model: "opus", effort: "medium" }, { plan: false });
   ticketBoard.queueTickets([ticket("NBF-1")], { model: "opus", effort: "medium" }, { plan: false, origin: { by: "board", reason: "idle-fill" } });
-  assert.deepEqual(logOf(ticketBoard.store.get(), "NBF-1").filter((event) => event.kind === "queued").map((event) => (event as { by?: string }).by), [undefined]);
+  assert.deepEqual(logOf(ticketBoard.store.get(), "NBF-1").filter((event) => event.kind === "queued").map((event) => (event as QueuedLogLine).by), [undefined]);
 });
 
 test("A11-559: the idle fill is scheduled on the feedback cadence beside the others, and a failure of it is said when it settles", async () => {

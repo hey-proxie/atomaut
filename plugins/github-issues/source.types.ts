@@ -1,7 +1,7 @@
 import type { Client, IssueJson, Repository } from "./index.types.ts";
 import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 import type { fakeGitHub } from "./fake-github.ts";
-import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
+import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
 import type { scopeOf } from "./source.ts";
 
 /** The options of the GitHub Issues source: the repository, its prefix, the client and the scope of the tickets it lists. */

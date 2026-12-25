@@ -35,9 +35,9 @@ test("A11-509: the shared sentence says why, and steers away from mapfile, which
 test("A11-509: the bash forms the refusals name, and bash's own look-alikes, pass", () => {
   for (const command of [
     "while IFS= read -r f; do echo \"$f\"; done < list.txt",
-    "xargs -d '\\n' node_modules/.bin/rstest run < list.txt",
+    String.raw`xargs -d '\n' node_modules/.bin/rstest run < list.txt`,
     "mapfile -t FILES < list.txt",
-    "tr ',' '\\n' <<< \"$CSV\" | while IFS= read -r x; do echo \"$x\"; done",
+    String.raw`tr ',' '\n' <<< "$CSV" | while IFS= read -r x; do echo "$x"; done`,
     "find src -maxdepth 1 -type f -name '*.ts'",
     "ls -t *.log | head -1",
     "arr=(a b c); echo ${arr[@]}",
@@ -56,9 +56,9 @@ test("A11-509: the bash forms the refusals name, and bash's own look-alikes, pas
     "shopt -s extglob; ls @(a|b).ts !(x).md",
     "f() { echo hi; }; f",
     "[[ $a == b ]] && echo \"it's fine\"",
-    "echo 'it'\\''s' \"don't\" ok",
+    String.raw`echo 'it'\''s' "don't" ok`,
     "rm -rf \"${DIR:?}/x\"",
-    "echo $'it\\'s' ok",
+    String.raw`echo $'it\'s' ok`,
     "cat <<-EOF\n\tls *(.)\n\tEOF\necho ok",
   ]) {
     assert.equal(zshSyntaxRefusal(command), null, command);
@@ -99,8 +99,8 @@ test("A11-509: bash's own brackets and parentheses are not glob qualifiers: an a
     "[[ $v =~ ^[a-z]+(_test) ]]",
     "[[ $f == *(foo) ]]",
     "shopt -s extglob; ls *.@(ts)",
-    "node --test --test-name-pattern=a*\\(b\\) x.test.ts",
-    "case $f in *\\(x\\)) echo;; esac",
+    String.raw`node --test --test-name-pattern=a*\(b\) x.test.ts`,
+    String.raw`case $f in *\(x\)) echo;; esac`,
   ]) {
     assert.equal(zshSyntaxRefusal(command), null, command);
   }
@@ -131,7 +131,7 @@ test("A11-509: the Bash hook refuses a zsh-only command with exit 2, naming the 
   assert.match(refused.say[0], /^ticket-mode: refused, because the command uses zsh parameter flags/);
   assert.match(refused.say[0], /xargs -d '\\n' cmd < file/);
   assert.ok(refused.say[0].endsWith(`: ${A11_502}`), "names the command");
-  assert.equal(toolVerdict("Bash", { command: "xargs -d '\\n' node_modules/.bin/rstest run < list.txt" }).code, 0, "the bash form is let through");
+  assert.equal(toolVerdict("Bash", { command: String.raw`xargs -d '\n' node_modules/.bin/rstest run < list.txt` }).code, 0, "the bash form is let through");
 });
 
 /**

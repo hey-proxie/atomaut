@@ -12,11 +12,11 @@ import { reviewerPathsFrom } from "./reviewer-tokens-and-checkouts.ts";
 import { defaultGh } from "./exit-and-limits.ts";
 import { defaultRun, removeReviewCheckout } from "../reviewer/reviewer-gate-sync.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
-export { closeReviewerAsync, closeReviewer, workspaceIdsOf, workspaceIdsOfAsync } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
-export type { ReviewerInstance } from "./reviewer-teardown.types.ts";
-export { endFinishedReviewers, observeOpenReviewer, restoredReviewers } from "./reviewer-teardown.ts";
 import { endFinishedReviewers, restoredReviewers } from "./reviewer-teardown.ts";
 import { HANDOFF_STALE_MS } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+export { closeReviewer, workspaceIdsOf, workspaceIdsOfAsync, didCloseReviewerAsync } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
+export type { ReviewerInstance } from "./reviewer-teardown.types.ts";
+export { endFinishedReviewers, observeOpenReviewer, restoredReviewers } from "./reviewer-teardown.ts";
 export { FYI_STALE_MS, HANDOFF_QUEUE_FILE, HANDOFF_STALE_MS, declaresDecision, deliveredId, dropHandoffs, handoffId, handoffQueuePath, isLeadSeat, ledgerPathFrom, queueHandoff, readHandoffs, sessionsFile } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 
 /** `listingIsComplete` moved to `./herdr-agents.ts` (#2747), which `claim-stall.ts` needs too; imported above and re-exported below. */

@@ -1,7 +1,6 @@
 // @ts-check
 
 import type { ServiceState } from "../../service.ts";
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { ok, warned, withRepair, failed } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
@@ -19,6 +18,7 @@ import { drawRows } from "../doctor-draws.ts";
 import { reliabilityRows } from "../../../ticket-mode/reliability/rows.ts";
 import type { HealthFigures } from "../../../ticket-mode/instance-health/health-figures.types.ts";
 import type { HealthFlag } from "../../../ticket-mode/instance-health/health-flags.types.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 
 /**
  * The board's health rows' and the reliability rows' figures `instanceState` and `settings` name, read with `dependencies` (A11-363, A11-366): asked once, of a running instance only, else null.

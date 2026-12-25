@@ -13,7 +13,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { publisherStateOf, reviewerStateOf } from "./reviewer-port/concern-states.ts";
 import { API_BODY_BYTES, readJson, refusal, sendJson, sendJsonFor, isSameSecret as sameSecret } from "./board-routes/local-http.ts";
 import { pickEmptyText, pickLabel } from "./ticket-picking/pick-scope.ts";
-import { inWork, takenState } from "./ticket-picking/pick-taken.ts";
+import { takenState, isInWork } from "./ticket-picking/pick-taken.ts";
 import { queueEntryView, queueView, shownWriter } from "./queue-view/queue-view.ts";
 import { interventionsView } from "./queue/interventions.ts";
 import { unroutedWaitsRoute } from "./unrouted-waits/state.ts";
@@ -25,17 +25,17 @@ import { writerStatus } from "./queue/queue-entries-and-outcomes.ts";
 import { isTicketWriter } from "./queue/writer-modes.ts";
 import { EFFORTS, MODELS, readSettingsView } from "./settings-view/settings-read.ts";
 import { hostFilePath } from "./settings/settings.ts";
-import type { TicketSettings } from "./settings/settings.ts";
 import type { ScopePage, Ticket, TicketSource } from "./ticket-source/source.ts";
 import { suggestionView } from "./ticket-picking/suggest-model.ts";
 import { readinessRoute } from "./readiness/readiness.ts";
-import type { TerminalRun } from "./remote-access/terminal-pair.ts";
 import { terminalRunOf } from "./remote-access/terminal-pair.ts";
 import { PRIORITIES } from "./run-filing/writer.ts";
 import { readChoice } from "./read-routes/saved-choice.ts";
 import type { AnswerKeyedOptions, AnswerRouteOptions, BodyRouteCall, DeniedAnswer, PickView, ProjectView, QueryRouteCall, ReadBoard, ReadSeams, TakenMark, TicketsPageView } from "./read-routes.types.ts";
 import type { Json } from "./board-routes/local-http.types.ts";
 import type { TicketWriterRun } from "./queue/writer-modes.types.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
+import type { TerminalRun } from "./remote-access/terminal-pair.types.ts";
 export type { QueueListEntry, QueueView } from "./queue-view/queue-view.ts";
 export { readChoice } from "./read-routes/saved-choice.ts";
 export type { SavedChoice } from "./read-routes/saved-choice.types.ts";
@@ -404,7 +404,7 @@ async function readClaims(board: Pick<ReadBoard, "settings" | "source" | "store"
 
 /** The keys of `tickets` that a claim could matter for, whose claims `board` forgets first so that they are read again. */
 function forgetClaims(board: Pick<ReadBoard, "settings" | "store" | "known">, tickets: readonly Ticket[]): string[] {
-  const keys = tickets.filter((ticket) => !hasRun(board, ticket.key) && inWork(ticket, board.settings.takenStates)).map((ticket) => ticket.key);
+  const keys = tickets.filter((ticket) => !hasRun(board, ticket.key) && isInWork(ticket, board.settings.takenStates)).map((ticket) => ticket.key);
   for (const key of keys) board.known.claims.delete(key);
   return keys;
 }

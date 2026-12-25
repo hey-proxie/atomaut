@@ -6,7 +6,7 @@
 
 import { AFTER_MERGE_BRIEF_RULE } from "../after-merge/body-part.ts";
 import type { Keywords, Ticket } from "../ticket-source/source.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { closingWordsOf } from "../ticket-source/ticket-references.ts";
 
 export type PullRequestStepInputs = { ticket: Ticket; prOpenCommand: string; prReview: string | null; keywords: Keywords; read: TicketRead | undefined };

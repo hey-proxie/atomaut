@@ -32,8 +32,8 @@ import { startAgent } from "./agent-pane-start.ts";
 import { heldMergeOnce, mergeBeforeRound, NO_MERGE, withConflict } from "./stacked-round-merge.ts";
 import { claimTicket, takeTicket } from "./tracker-start-writes.ts";
 import type { RunWorker } from "../queue/queue-run-detail.types.ts";
-import { runEnvOf as runEnvironmentOf } from "../run-environment/run-env.ts";
-import { withRunTmpMade as withRunTemporaryMade } from "../run-environment/run-isolation.ts";
+import { runEnvOf as runEnvironmentOf } from "../run-environment/run-environment.ts";
+import { withRunTemporaryMade } from "../run-environment/run-isolation.ts";
 import type { OpenedPane } from "./index.types.ts";
 import type { MissingRunFiles, OpenRun, PoolClock, RoundToStart, RunStartOptions, TalkBatchStart, TalkPlace } from "./ticket-run-starts.types.ts";
 

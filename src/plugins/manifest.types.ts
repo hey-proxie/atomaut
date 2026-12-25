@@ -2,13 +2,13 @@ import type { TrackerWriting } from "./contracts/tracker.ts";
 import type { RenamedTools } from "./renamed-tools.types.ts";
 import type { CallOptions } from "../ticket-mode/outside-calls/outside-client.types.ts";
 import type { ReviewTrust } from "./contracts/code-host.types.ts";
-import type { ReviewDiff } from "../ticket-mode/reviewer-gate/review-diff.ts";
+import type { ReviewDiff } from "../ticket-mode/reviewer-gate/review-diff.types.ts";
 import type { CodeHost } from "./contracts/code-host.types.ts";
 import type { PublishResult } from "./contracts/publisher.types.ts";
 import type { PublishedPull } from "./contracts/publisher.types.ts";
-import type { Edit } from "../ticket-mode/settings-view/json-edit.ts";
+import type { Edit } from "../ticket-mode/settings-view/json-edit.types.ts";
 import type { MessagingPair } from "./contracts/messaging.types.ts";
-import type { PickScope } from "../ticket-mode/settings/settings.ts";
+import type { PickScope } from "../ticket-mode/settings/index.types.ts";
 import type { RowsHelpers } from "./contracts/code-host-rows.ts";
 import type { EscalationId } from "../ticket-mode/decisions/escalation.ts";
 import type { Secret } from "../messaging/providers/secret.types.ts";
@@ -380,7 +380,7 @@ export type ReviewerGate = Readonly<{
     /** The pull request's own diff (A11-375), for the `options` its pull request, seat, base and head name: its base fetched by name, and the head's files against the merge base with it, as the code host lists them; or the refusal. `repoRoot` is the checkout's. */
     reviewDiffAsync(options: Readonly<{ pr: number; session: string; base: string; head: string; repoRoot?: string }>): Promise<ReviewDiff | Readonly<{ refusal: string }>>;
     uncommittedPathsOfAsync(path: string): Promise<string[]>;
-    closeReviewerAsync(session: string, dependencies: Readonly<{ run: (commandArguments: string[]) => Promise<string>; warn: (line: string) => void }>): Promise<boolean>;
+    didCloseReviewerAsync(session: string, dependencies: Readonly<{ run: (commandArguments: string[]) => Promise<string>; warn: (line: string) => void }>): Promise<boolean>;
     reviewerTokenMinterAsync(app: unknown): (tree: string) => Promise<string | null>;
   }>;
   trust: Readonly<{ INSIDE: ReviewTrust; runDoor: DoorRun; runDoorAsync: DoorRunAsync }>;

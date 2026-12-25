@@ -20,32 +20,22 @@ import { withoutKeys } from "../../lib/without-keys.ts";
 import { isBeingPublished } from "../board-view/pull-status-and-notes.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { nameOf } from "../pool/pool-answer.ts";
-import { clearMove, type Entry, find, isLive, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { PRIORITIES, type Priority, type Ticket, type TicketSource } from "../ticket-source/source.ts";
+import { clearMove, find, isLive } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { PRIORITIES } from "../ticket-source/source.ts";
+import type { Priority, Ticket, TicketSource } from "../ticket-source/source.ts";
 import { commonRefusal, TITLE_CHARS, whoOf } from "../board-routes/tracker-write-route.ts";
 import type { Answer } from "../board-routes/index.types.ts";
-import { dropMoveRecord, moveRecordOf, type Refiled, saveMoveRecord } from "./move-record.ts";
+import { dropMoveRecord, moveRecordOf, saveMoveRecord } from "./move-record.ts";
 import { dropUnconfirmed, noteUnconfirmed } from "./unconfirmed-moves.ts";
-import { type ElsewhereFiling, fileOnOwningBoard, mayHaveFiled, movedRepoOf, type OwnerAnswer, ownerWanted, type OwningBoardDeps, owningConnection, startedWorkOf } from "./owning-board.ts";
-import { type Elsewhere, hasMoved, namedRepositories, repositoryOwner } from "./repository-owner.ts";
+import { fileOnOwningBoard, ownerWanted, owningConnection, startedWorkOf, hasMaybeFiled, movedRepositoryOf } from "./owning-board.ts";
+import { hasMoved, namedRepositories, repositoryOwner } from "./repository-owner.ts";
 import type { ConnectionsRead } from "../remote-access/connections.types.ts";
-
-/** What the route acts on: the queue, the tracker, the clock, the pool's Remove, Dismiss and hold on starts, the pool's wake, the owning board, and the state directory. */
-export type MoveRouteDeps = Readonly<{
-  store: { get: () => Queue; set: (next: Queue) => void };
-  source: TicketSource;
-  now: () => number;
-  remove: (key: string) => Promise<void>;
-  dismiss: (key: string) => Promise<void>;
-  wake: () => void;
-  /** Keeps the pool from starting a run of `key` until the answer is called. */
-  holdStart: (key: string) => () => void;
-  stateDir: string;
-  owning: OwningBoardDeps;
-}>;
-
-/** A request as the route is given it. */
-export type MoveRequest = Readonly<{ method: string; path: string; body: Readonly<Record<string, unknown>> }>;
+import type { ErrorAnswer } from "../remote-access/remote-proxy.types.ts";
+import type { Refiled } from "./move-record.types.ts";
+import type { Asked, Copy, Move, MoveAction, MoveRequest, MoveRouteDependencies, OwnerSend, Ran, Refused, Step, Told } from "./move-route.types.ts";
+import type { OwnerAnswer } from "./owning-board.types.ts";
+import type { Elsewhere } from "./repository-owner.types.ts";
 
 /** Who the board signs its own move as. */
 const BOARD = "the board";
@@ -62,46 +52,31 @@ const MOVE = /^\/api\/tracker\/([A-Za-z0-9_-]+)\/move$/;
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
 
 /** The keys being moved now, for each board's queue: a second call beside a slow first one would file a second ticket. */
-const moving = new WeakMap<MoveRouteDeps["store"], Set<string>>();
-
-/** A move under way: what it acts on, the key, the request's body and the ticket already filed elsewhere. */
-type Move = Readonly<{ deps: MoveRouteDeps; key: string; body: MoveRequest["body"]; filed: Refiled }>;
-
-/** A move before its ticket is filed elsewhere. */
-type Asked = Omit<Move, "filed">;
-
-/** Why nothing was filed, and the status it is answered with. */
-type Refused = Readonly<{ status: number; error: string }>;
-
-/** One step that closes the ticket here: its name in the answer, what it does, and for the state step the state it leaves the ticket in. */
-type Step = Readonly<{ name: string; run: () => Promise<unknown>; state?: string }>;
-
-/** The steps that were done, and why the first that failed did. */
-type Ran = Readonly<{ done: readonly string[]; failed?: string }>;
+const moving = new WeakMap<MoveRouteDependencies["store"], Set<string>>();
 
 /**
  * The route's answer, or undefined when the request is not this route's. A move answers `[200, { key, filed, state, done }]`, and once the ticket is filed elsewhere it answers 200 whatever fails after: `{ key, filed, done, failed }`.
  *
- * @param deps what the route acts on
+ * @param dependencies what the route acts on
  * @param request the request's method, path and body
  */
-export async function moveRoute(deps: MoveRouteDeps, request: MoveRequest): Promise<Answer | undefined> {
+export async function moveRoute(dependencies: MoveRouteDependencies, request: MoveRequest): Promise<Answer | undefined> {
   const { method, path, body } = request;
   const key = MOVE.exec(path)?.[1];
   if (method !== "POST" || key === undefined) return undefined;
-  const refusal = commonRefusal(body, `moving ${key} to another board`) ?? stateRefusal(body.state) ?? repoRefusal(body.repo);
-  return refusal === null ? oneAtATime(deps, key, () => move({ deps, key, body })) : [400, { error: refusal }];
+  const refusal = commonRefusal(body, `moving ${key} to another board`) ?? stateRefusal(body.state) ?? repositoryRefusal(body.repo);
+  return refusal === null ? oneAtATime(dependencies, key, () => move({ deps: dependencies, key, body })) : [400, { error: refusal }];
 }
 
 /**
  * The same move, made by the board itself for a queued ticket whose repository `repo` it cannot push to (HEY-392, `away-moves.ts`).
  *
- * @param deps what the move acts on
+ * @param dependencies what the move acts on
  * @param key the ticket's key
- * @param repo the repository it is moved for, as owner/name
+ * @param repository the repository it is moved for, as owner/name
  */
-export const moveByBoard = (deps: MoveRouteDeps, key: string, repo: string): Promise<Answer> =>
-  oneAtATime(deps, key, () => move({ deps, key, body: { repo, who: BOARD, confirm: true } }));
+export const moveByBoard = (dependencies: MoveRouteDependencies, key: string, repository: string): Promise<Answer> =>
+  oneAtATime(dependencies, key, () => move({ deps: dependencies, key, body: { repo: repository, who: BOARD, confirm: true } }));
 
 /**
  * Why `state` is no state's name, or null when it is one or is not given. PURE.
@@ -114,16 +89,16 @@ const stateRefusal = (state: unknown): string | null =>
 /**
  * Why `repo` is no repository's name, or null when it is one or is not given. PURE.
  *
- * @param repo the request's `repo`
+ * @param repository the request's `repo`
  */
-const repoRefusal = (repo: unknown): string | null => (repo === undefined || isRepository(repo) ? null : "repo must be a repository as owner/name");
+const repositoryRefusal = (repository: unknown): string | null => (repository === undefined || isRepository(repository) ? null : "repo must be a repository as owner/name");
 
 /**
  * Whether `repo` is an `owner/name`. PURE.
  *
- * @param repo the request's `repo`
+ * @param repository the request's `repo`
  */
-const isRepository = (repo: unknown): boolean => typeof repo === "string" && REPOSITORY.test(repo);
+const isRepository = (repository: unknown): boolean => typeof repository === "string" && REPOSITORY.test(repository);
 
 /**
  * Whether `state` is one line that can name a state. PURE.
@@ -135,20 +110,43 @@ const isStateName = (state: unknown): boolean => typeof state === "string" && st
 /**
  * Run `act` for `key`, unless a move of it is running, which is a 409. No run of it starts meanwhile: one could be cancelled under its worker.
  *
- * @param deps what the route acts on
+ * @param dependencies what the route acts on
  * @param key the ticket's key
  * @param act the move
  */
-async function oneAtATime(deps: MoveRouteDeps, key: string, act: () => Promise<Answer>): Promise<Answer> {
-  const busy = moving.get(deps.store) ?? new Set<string>();
-  moving.set(deps.store, busy);
+async function oneAtATime(dependencies: MoveRouteDependencies, key: string, act: MoveAction): Promise<Answer> {
+  const busy = busyOf(dependencies.store);
   if (busy.has(key)) return [409, { error: `${key} is being moved: wait for that call to answer` }];
   busy.add(key);
-  const release = deps.holdStart(key);
-  return act().finally(() => {
-    busy.delete(key);
+  return actWhileHeld(dependencies, key, act);
+}
+
+/**
+ * The keys being moved now for the queue `store`, which is made the first time it is asked for.
+ *
+ * @param store the queue's store
+ */
+const busyOf = (store: MoveRouteDependencies["store"]): Set<string> => {
+  const busy = moving.get(store) ?? new Set<string>();
+  moving.set(store, busy);
+  return busy;
+};
+
+/**
+ * Run `act` with the pool held from starting `key`, and the key no longer busy once it has answered.
+ *
+ * @param dependencies what the route acts on
+ * @param key the ticket's key
+ * @param act the move
+ */
+async function actWhileHeld(dependencies: MoveRouteDependencies, key: string, act: MoveAction): Promise<Answer> {
+  const release = dependencies.holdStart(key);
+  try {
+    return await act();
+  } finally {
+    busyOf(dependencies.store).delete(key);
     release();
-  });
+  }
 }
 
 /**
@@ -170,27 +168,27 @@ async function move(asked: Asked): Promise<Answer> {
 /**
  * What the owning board filed for `key` in an earlier call, or undefined when none did.
  *
- * @param deps what the route acts on
+ * @param dependencies what the route acts on
  * @param key the ticket's key
  */
-const earlierMove = (deps: MoveRouteDeps, key: string): Refiled | undefined => find(deps.store.get(), key)?.refiled ?? moveRecordOf(deps.stateDir, key);
+const earlierMove = (dependencies: MoveRouteDependencies, key: string): Refiled | undefined => find(dependencies.store.get(), key)?.refiled ?? moveRecordOf(dependencies.stateDir, key);
 
 /**
  * Why the ticket stays here, or undefined when it can be moved: a run that is live, a talk session or being published, work its run has done that the move would lose, or a tracker that could not then close it.
  *
- * @param deps the tracker and the queue
+ * @param dependencies the tracker and the queue
  * @param key the ticket's key
  * @param entry its run, when it has one
  */
-function keptHereRefusal(deps: MoveRouteDeps, key: string, entry: Entry | undefined): string | undefined {
-  const { source, store } = deps;
+function keptHereRefusal(dependencies: MoveRouteDependencies, key: string, entry: Entry | undefined): string | undefined {
+  const { source, store } = dependencies;
   if (entry !== undefined && isLive(entry)) return `${key} is ${entry.phase}: stop its run first`;
   if (entry?.talk === true) return `${key} has a talk session queued: remove it first`;
   if (entry !== undefined && isBeingPublished(entry, store.get().publish)) return `${key}'s pull requests are being published: move it once the publish run has ended`;
   const work = entry === undefined ? undefined : startedWorkOf(entry);
   if (work !== undefined) return `${key} has ${work}, and cancelling its ticket would drop the run that answers for that work`;
-  const closes = source.comment !== undefined && source.setState !== undefined;
-  return closes ? undefined : `this instance's tracker cannot comment on ${key} and move its state`;
+  const canClose = source.comment !== undefined && source.setState !== undefined;
+  return canClose ? undefined : `this instance's tracker cannot comment on ${key} and move its state`;
 }
 
 /**
@@ -213,9 +211,6 @@ async function fileCopy(asked: Asked, entry: Entry | undefined): Promise<Refiled
   return sendCopy(asked, { target, ticket, board: owner.name });
 }
 
-/** What says which repository a ticket is of: its run, its text and the connections. */
-type Told = Readonly<{ entry: Entry | undefined; ticket: Ticket; read: ConnectionsRead }>;
-
 /**
  * The repository the ticket is moved for: the one the call names, else where its run's transferred repository moved, else the one repository of a connection that the ticket's title and description name.
  *
@@ -227,7 +222,7 @@ function targetOf(asked: Asked, told: Told): Elsewhere | Refused {
   const { entry, ticket, read } = told;
   const queue = deps.store.get();
   if (typeof body.repo === "string") return otherBoardsOf(body.repo, queue, read);
-  const moved = entry === undefined ? undefined : movedRepoOf(entry, queue);
+  const moved = entry === undefined ? undefined : movedRepositoryOf(entry, queue);
   if (moved !== undefined) return { repo: moved.repo, movedTo: moved.movedTo };
   const named = namedRepositories(`${ticket.title}\n${ticket.description}`, read);
   if (named.length === 1) return otherBoardsOf(named[0], queue, read);
@@ -272,13 +267,10 @@ async function movableTicketOf(source: TicketSource, key: string, entry: Entry |
 async function ticketOf(source: TicketSource, key: string): Promise<Ticket | Refused> {
   try {
     return (await source.read(key)) ?? { status: 404, error: `the tracker has no ticket ${key}: nothing was moved` };
-  } catch (err) {
-    return { status: 503, error: `could not read ${key} from the tracker (${firstLine(err)}): nothing was moved` };
+  } catch (error) {
+    return { status: 503, error: `could not read ${key} from the tracker (${firstLine(error)}): nothing was moved` };
   }
 }
-
-/** What is sent to the owning board: the repository, the ticket as the tracker holds it, and the connection that names that board. */
-type Copy = Readonly<{ target: Elsewhere; ticket: Ticket; board: string }>;
 
 /**
  * Send the ticket to the owning board, and write what it answered.
@@ -302,14 +294,14 @@ async function sendCopy(asked: Asked, copy: Copy): Promise<Refiled | Refused> {
 /**
  * File on the owning board, with the send recorded until it answers, so one that got no answer, or a server error, is never repeated by the board (HEY-392).
  *
- * @param deps what the route acts on
+ * @param dependencies what the route acts on
  * @param key the ticket's key
  * @param send the repository the owner is found by, and what is filed
  */
-async function fileNoted(deps: MoveRouteDeps, key: string, send: Readonly<{ movedTo: string; filing: ElsewhereFiling }>): Promise<OwnerAnswer> {
-  noteUnconfirmed(deps.stateDir, key);
-  const answer = await fileOnOwningBoard(deps.owning, send.movedTo, send.filing);
-  if (!mayHaveFiled(answer)) dropUnconfirmed(deps.stateDir, [key]);
+async function fileNoted(dependencies: MoveRouteDependencies, key: string, send: OwnerSend): Promise<OwnerAnswer> {
+  noteUnconfirmed(dependencies.stateDir, key);
+  const answer = await fileOnOwningBoard(dependencies.owning, send.movedTo, send.filing);
+  if (!hasMaybeFiled(answer)) dropUnconfirmed(dependencies.stateDir, [key]);
   return answer;
 }
 
@@ -331,16 +323,16 @@ const isFinishedWithoutRecord = (entry: Entry): boolean => entry.phase === "fini
 /**
  * Write what the owning board filed: in the record of moves, which outlasts the run, and on the run when it has one that is queued or live, or already carries it.
  *
- * @param deps what the route acts on
+ * @param dependencies what the route acts on
  * @param key the ticket's key
  * @param refiled what was filed, and the steps done
  */
-function keepRecord(deps: MoveRouteDeps, key: string, refiled: Refiled): void {
-  saveMoveRecord(deps.stateDir, key, refiled);
-  const queue = deps.store.get();
+function keepRecord(dependencies: MoveRouteDependencies, key: string, refiled: Refiled): void {
+  saveMoveRecord(dependencies.stateDir, key, refiled);
+  const queue = dependencies.store.get();
   const entry = find(queue, key);
   if (entry === undefined || isFinishedWithoutRecord(entry)) return;
-  deps.store.set({ ...queue, entries: queue.entries.map((each) => (each.ticket.key === key ? { ...each, refiled } : each)) });
+  dependencies.store.set({ ...queue, entries: queue.entries.map((each) => (each.ticket.key === key ? { ...each, refiled } : each)) });
 }
 
 /**
@@ -422,7 +414,7 @@ async function commentMoved(move: Move): Promise<void> {
 async function recordMoved(move: Move): Promise<void> {
   const { deps, key, body, filed } = move;
   const [status, written] = await recordDecision(deps, key, { text: `Moved to ${filed.key} on ${filed.board}: ${whyMoved(filed, filed.board)}`, ...whoOf(body) });
-  if (status !== 200) throw new Error((written as { error: string }).error);
+  if (status !== 200) throw new Error((written as ErrorAnswer).error);
 }
 
 /**
@@ -495,7 +487,7 @@ async function failureOf(step: Step): Promise<string | undefined> {
   try {
     await step.run();
     return undefined;
-  } catch (err) {
-    return `${step.name}: ${firstLine(err)}`;
+  } catch (error) {
+    return `${step.name}: ${firstLine(error)}`;
   }
 }

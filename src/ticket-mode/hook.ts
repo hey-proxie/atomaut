@@ -12,7 +12,7 @@ import { ciWaitRefusal } from "./hook/ci-wait.ts";
 import { commandBaseRefusal, defaultBranchOf } from "./pull-opening/pr-base-rule.ts";
 import { createdPullOf, readOpenedRecord, recordOpenedPull, doesCreatePull } from "./pull-reading/opened-record.ts";
 import { readCreated, createdTicketOf } from "./run-filing/writer.ts";
-import { mayRun, readCommand } from "./shell-reading/unread-commands.ts";
+import { canRun, readCommand } from "./shell-reading/unread-commands.ts";
 import { zshSyntaxRefusal } from "./shell-reading/zsh-syntax.ts";
 import { isBoardMcpTool } from "../mcp/tool-names.ts";
 import { judgedName, standsFor } from "../plugins/renamed-tools.ts";
@@ -318,7 +318,7 @@ function bashVerdict(input: Record<string, unknown>, options: ToolVerdictOptions
  */
 function bashEarlyRefusal(command: string, options: ToolVerdictOptions): HookResult | null {
   const { ready = false } = options;
-  if (!ready && !/--draft\b/.test(command) && mayRun(command, readCommand(command), GH_OPEN)) return refuse("open the pull request as a draft: `gh pr create --draft`");
+  if (!ready && !/--draft\b/.test(command) && canRun(command, readCommand(command), GH_OPEN)) return refuse("open the pull request as a draft: `gh pr create --draft`");
   const stacked = /(?:--base|-B)/.test(command) ? commandBaseRefusal(command, options.defaultBranch ?? (() => "main")) : null;
   if (stacked !== null) return refuse(stacked);
   const unattendable = ciWaitRefusal(command) ?? zshSyntaxRefusal(command);

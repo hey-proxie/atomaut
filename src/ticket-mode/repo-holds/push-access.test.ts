@@ -4,22 +4,23 @@
  * HEY-392: the board asks whether it can push where a run works before it starts it, and holds what it cannot push to.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { createPool } from "../pool/pool.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
-import type { PoolDeps } from "../pool/pool-seams.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Entry, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
-import { holdRepo, heldRepositoryOf, holdWords } from "./holds.ts";
+import type { Entry, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import { heldRepositoryOf, holdWords, holdRepository } from "./holds.ts";
 import { recordPushCheck } from "./push-hold.ts";
-import { repoHoldRoute } from "./release-route.ts";
-import { movedRepoNamed } from "./owning-board.ts";
 import { isAwaitingPushAnswer, isRefusalFresh, PUSH_CHECK_EVERY_MS, PUSH_CHECK_RETRY_MS, repositoriesDueForPushCheck } from "./push-access.ts";
 import { checkTransfers } from "./transfer-check.ts";
+import type { PoolDeps as PoolDependencies } from "../pool/pool-seams.types.ts";
+import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
+import { repositoryHoldRoute } from "./release-route.ts";
+import { movedRepositoryNamed } from "./owning-board.ts";
+import type { PushQuestionAnswer } from "./push-access.types.ts";
+import assert from "node:assert/strict";
 
 const CLONE = "agent-org";
 const OLD = "a11ign/agent-org";
@@ -38,7 +39,7 @@ function context(can: boolean | null, current: string = OLD) {
   host.seedPushAccess(current, can);
   const at = { now: 1_000 };
   const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: `/repos/${CLONE}` }, now: () => at.now });
-  const ctx: PoolContext = newPoolContext(made.store, { settings: made.settings, source: {} as never, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", now: () => at.now, codeHost: host } as unknown as PoolDeps);
+  const poolContext: PoolContext = newPoolContext(made.store, { settings: made.settings, source: {} as never, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", now: () => at.now, codeHost: host } as unknown as PoolDependencies);
   const queueRun = (over: Partial<Entry>): Entry => {
     const queue = made.store.get();
     const entry = { ...queue.entries[0], plannedRepo: CLONE, ...over } as Entry;
@@ -46,7 +47,7 @@ function context(can: boolean | null, current: string = OLD) {
     return entry;
   };
   const asked = () => host.calls.filter((call) => call.startsWith("canPushTo"));
-  return { ...made, ctx, host, at, queueRun, asked, check: () => checkTransfers(ctx, ORIGIN), holds: () => made.store.get().repoHolds };
+  return { ...made, ctx: poolContext, host, at, queueRun, asked, check: () => checkTransfers(poolContext, ORIGIN), holds: () => made.store.get().repoHolds };
 }
 
 test("HEY-392: a repository the board can push to is not held, and is asked about once an hour", async () => {
@@ -94,7 +95,7 @@ test("HEY-392: a redirect is asked about under the new name, and the hold says b
   assert.deepEqual(run.asked(), [`canPushTo ${NEW}`]);
   assert.equal(run.holds()![CLONE].movedTo, NEW);
   assert.equal(holdWords(CLONE, run.holds()![CLONE]), `${CLONE} is held: this board has no push access to ${NEW} (its origin ${OLD} now redirects there)`);
-  assert.equal(movedRepoNamed(run.store.get(), CLONE)?.movedTo, NEW, "findings still go to the board that owns it");
+  assert.equal(movedRepositoryNamed(run.store.get(), CLONE)?.movedTo, NEW, "findings still go to the board that owns it");
 });
 
 test("HEY-392: a plan that names an owner/name with no clone here is asked about and held", async () => {
@@ -116,8 +117,8 @@ test("HEY-392: a failed read holds nothing, releases nothing, lets the run start
   assert.equal(run.holds(), undefined);
   assert.equal(isAwaitingPushAnswer(run.ctx, entry), false);
   run.at.now += PUSH_CHECK_RETRY_MS;
-  const held: RepoHold = { kind: "access", reason: "r", since: 1, configured: OLD };
-  run.store.set(holdRepo(run.store.get(), CLONE, held));
+  const held: RepositoryHold = { kind: "access", reason: "r", since: 1, configured: OLD };
+  run.store.set(holdRepository(run.store.get(), CLONE, held));
   await run.check();
   assert.equal(run.asked().length, 2);
   assert.deepEqual(run.holds(), { [CLONE]: held });
@@ -133,17 +134,17 @@ test("HEY-392: access that returns releases the hold, and a redirect that still 
 });
 
 test("HEY-392: no push access replaces a push and a transfer hold, and neither replaces it", () => {
-  const access: RepoHold = { kind: "access", reason: "r", since: 2 };
+  const access: RepositoryHold = { kind: "access", reason: "r", since: 2 };
   const kinds = (["push", "transfer"] as const).map((kind) => {
-    const under = holdRepo({ repoHolds: { r: { kind, reason: "u", since: 1 } } } as never, "r", access);
-    return [under.repoHolds?.r.kind, holdRepo(under, "r", { kind, reason: "u", since: 3 }).repoHolds?.r.kind];
+    const under = holdRepository({ repoHolds: { r: { kind, reason: "u", since: 1 } } } as never, "r", access);
+    return [under.repoHolds?.r.kind, holdRepository(under, "r", { kind, reason: "u", since: 3 }).repoHolds?.r.kind];
   });
   assert.deepEqual(kinds, [["access", "access"], ["access", "access"]]);
 });
 
 test("HEY-392: a true answer releases no push hold, and a push that works releases an access hold", async () => {
   const run = context(true);
-  run.store.set(holdRepo(run.store.get(), CLONE, { kind: "push", reason: "r", since: 1 }));
+  run.store.set(holdRepository(run.store.get(), CLONE, { kind: "push", reason: "r", since: 1 }));
   await run.check();
   assert.equal(run.holds()![CLONE].kind, "push");
   run.store.set({ ...run.store.get(), repoHolds: { [CLONE]: { kind: "access", reason: "r", since: 1 } } });
@@ -154,13 +155,13 @@ test("HEY-392: a true answer releases no push hold, and a push that works releas
 test("HEY-392: release_repo refuses an access hold, which the board clears itself", async () => {
   const run = context(false);
   await run.check();
-  const [status] = (await repoHoldRoute({ store: run.store, clones: run.ctx.settings.clones, origins: async () => ORIGIN, wake: () => {}, view: () => ({}) }, "POST", `/api/repo-holds/${CLONE}/release`))!;
+  const [status] = (await repositoryHoldRoute({ store: run.store, clones: run.ctx.settings.clones, origins: async () => ORIGIN, wake: () => {}, view: () => ({}) }, "POST", `/api/repo-holds/${CLONE}/release`))!;
   assert.equal(status, 409);
   assert.equal(run.holds()![CLONE].kind, "access");
 });
 
 /** A pool that starts runs, over one queued run of the clone, whose host answers the push question as `canPushTo` does. */
-function startingPool(canPushTo: () => Promise<boolean>) {
+function startingPool(canPushTo: PushQuestionAnswer) {
   const clone = tmpDir("push-access-clone-");
   const host = createFakeCodeHost();
   host.seedRepositoryName(OLD, OLD);
@@ -169,8 +170,8 @@ function startingPool(canPushTo: () => Promise<boolean>) {
   const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: clone } });
   const queue = made.store.get();
   made.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, plannedRepo: CLONE })) });
-  const deps = made.deps({ codeHost: host, originRun: async () => ({ status: 0, stdout: `https://github.com/${OLD}.git` }) });
-  return { made, deps, phase: () => made.entry("NBF-1").phase };
+  const dependencies = made.deps({ codeHost: host, originRun: async () => ({ status: 0, stdout: `https://github.com/${OLD}.git` }) });
+  return { made, deps: dependencies, phase: () => made.entry("NBF-1").phase };
 }
 
 test("HEY-392: a pass does not start a run before the host has answered, and the answer wakes the pool to start it", async () => {
@@ -193,7 +194,7 @@ test("HEY-392: a run whose repository the host answers no for stays queued and h
 
 test("HEY-392: a push hold that no push access replaced is put back when access returns", async () => {
   const run = context(false);
-  run.store.set(holdRepo(run.store.get(), CLONE, { kind: "push", reason: "branch rules", since: 1, by: "NBF-1" }));
+  run.store.set(holdRepository(run.store.get(), CLONE, { kind: "push", reason: "branch rules", since: 1, by: "NBF-1" }));
   await run.check();
   assert.equal(run.holds()![CLONE].kind, "access");
   run.host.seedPushAccess(OLD, true);

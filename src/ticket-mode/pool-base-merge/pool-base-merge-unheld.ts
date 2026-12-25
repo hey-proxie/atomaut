@@ -20,8 +20,8 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { configuredUrl, reviewedRepositories } from "../ticketless-pulls/sweep.ts";
-import type { WatchedRepositories } from "../ticketless-pulls/sweep.ts";
 import type { Listed, Need, Report } from "./pool-base-merge-unheld.types.ts";
+import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
 
 
 /** The key under which the pool remembers, among the lines it says once, that it said it cannot list. */

@@ -11,9 +11,10 @@ const MARKDOWN_LEAD = /^[\s>*\-+#\d.)]+/;
  * A line as it is compared: its list and quote marks and emphasis gone, its white space one space, lower case.
  * @param line the line to compare
  */
-const plain = (line: string): string => line.replace(MARKDOWN_LEAD, "").replace(/[*_`]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+const plain = (line: string): string => line.replace(MARKDOWN_LEAD, "").replaceAll(/[*_`]/g, "").replaceAll(/\s+/g, " ").trim().toLowerCase();
 
 /** The lines of `decisions` long enough to be quoted, as {@link plain} reads them. */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a value of decisions too, and a default parameter only replaces undefined
 const quotable = (decisions: string | null | undefined): string[] => (decisions ?? "").split("\n").map(plain).filter((line) => line.length >= QUOTE_MIN_CHARS);
 
 /**
@@ -39,7 +40,7 @@ export function disputedDecision(replies: readonly string[], decisions: readonly
 function disputeIn(reply: string, quoted: readonly string[]): string | null {
   const said = disputeLine(reply);
   if (said !== null) return said;
-  const flat = plain(reply.replace(/\n/g, " "));
+  const flat = plain(reply.replaceAll('\n', " "));
   return quoted.find((line) => flat.includes(line)) ?? null;
 }
 
@@ -49,6 +50,6 @@ function disputeIn(reply: string, quoted: readonly string[]): string | null {
  * @param reply one of the worker's replies
  */
 function disputeLine(reply: string): string | null {
-  const lines = reply.split("\n").map((line) => line.replace(/^[\s>*\-+]+/, "").replace(/\*+/g, "").trim());
+  const lines = reply.split("\n").map((line) => line.replace(/^[\s>*\-+]+/, "").replaceAll(/\*+/g, "").trim());
   return lines.find((line) => DISPUTE_PHRASES.some((phrase) => line.toLowerCase().startsWith(phrase.toLowerCase()))) ?? null;
 }

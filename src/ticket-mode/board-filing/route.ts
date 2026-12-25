@@ -12,7 +12,7 @@
  */
 import { loadSignals } from "../board-signals/store.ts";
 import { filingRoom, reserveOf } from "../tracker-upkeep/filing-room.ts";
-import { loadUpkeep, type TrackerUpkeep } from "../tracker-upkeep/state.ts";
+import { loadUpkeep } from "../tracker-upkeep/state.ts";
 import { chainsOf } from "./descent/chains.ts";
 import { inDrainOrder } from "./drain-order.ts";
 import { loadLedger } from "./ledger.ts";
@@ -23,9 +23,8 @@ import type { HeldEntry, HeldGroup } from "./held.types.ts";
 import { declinedIn } from "./descent/declined.ts";
 import { isMarked, isTicketKey, loadMarks, saveMarks, releasedIds, withDismissed, withMerged, withReleased } from "./marks.ts";
 import type { FilingMarks } from "./marks.types.ts";
-import type {
-  Answer, Body, DoneAction, FilingActionView, FilingGroupView, FilingsBoard, FilingsRequest, FilingsView, LimitHold, Merged, NamedGroup, NamedGroups, Read, Refusal, ReleasableIn, Resolved, ResolvedId, Unheld,
-} from "./route.types.ts";
+import type { Answer, Body, DoneAction, FilingActionView, FilingGroupView, FilingsBoard, FilingsRequest, FilingsView, LimitHold, Merged, NamedGroup, NamedGroups, Read, Refusal, ReleasableIn, Resolved, ResolvedId, Unheld } from "./route.types.ts";
+import type { TrackerUpkeep } from "../tracker-upkeep/index.types.ts";
 
 /** The fewest characters of a prefix that names a held id. */
 export const PREFIX_CHARS = 12;

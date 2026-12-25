@@ -26,10 +26,12 @@ import { restartReviewersAfter } from "../reviewer-after-restart/restart-reviewe
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { blockedLine } from "./block.ts";
 import { syncReviewBlocks, UNMENDED_MS } from "./sweep.ts";
+import type { BoardWork, StderrRestore } from "./review-blocks.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const [HEAD, NEXT_HEAD] = ["a".repeat(40), "b".repeat(40)];
 const MINUTE = 60_000;
+const ESCAPE = "\u{1B}";
 const START = 100 * MINUTE;
 
 const ACCEPTANCE = { fault: "acceptance", command: "pnpm test:live", reason: "It needs a server no clean checkout has." } as const;
@@ -65,7 +67,9 @@ async function board({ held = true } = {}) {
   const entry = () => fixture.entry("NBF-1");
   const look = async (): Promise<string[]> => {
     await reviewNewHeads(live.ctx);
-    return held ? (await reviewerWordOn(live.ctx, entry(), [url])).lines : [];
+    if (!held) return [];
+    const { lines } = await reviewerWordOn(live.ctx, entry(), [url]);
+    return lines;
   };
   const signals = () => { syncReviewBlocks(live.ctx); return loadSignals(fixture.settings.stateDir); };
   const ref = { pr: url, head: HEAD };
@@ -83,7 +87,8 @@ test("a reported reason reaches the run's card and the pull request's line, and 
   assert.equal(run.entry().verdictRetryAt, undefined, "no retry is announced");
   assert.equal(pullReviewsOf(run.live.ctx)[run.url], "not reviewed: review blocked: It needs a server no clean checkout has");
   assert.deepEqual(run.reviewer.closed, [run.ref]);
-  assert.equal((await blockedBoard(ENVIRONMENT)).entry().verdictNotPosted, ENVIRONMENT_LINE);
+  const environmentRun = await blockedBoard(ENVIRONMENT);
+  assert.equal(environmentRun.entry().verdictNotPosted, ENVIRONMENT_LINE);
 });
 
 test("a blocked head whose earlier commit had changes requested says it is blocked, not that it is yet to be reviewed", async () => {
@@ -100,7 +105,8 @@ test("a block that is the acceptance's asks the worker once, and one that is the
   assert.deepEqual(await run.look(), []);
   run.reload();
   assert.deepEqual(await run.look(), [], "nor after the board restarted");
-  assert.deepEqual((await blockedBoard(ENVIRONMENT)).asked, []);
+  const { asked } = await blockedBoard(ENVIRONMENT);
+  assert.deepEqual(asked, []);
 });
 
 test("the watch gives the worker the round, with the reviewer's reason", async () => {
@@ -208,8 +214,10 @@ test("a new head starts a reviewer, whose ending with nothing written goes on as
 
 test("restart: true starts a reviewer for the blocked head, and the card and the item go", async () => {
   const run = await blockedBoard(ENVIRONMENT);
-  assert.match((await reviewByHand(run.live.ctx, run.url, { restart: false })).said, /already started/);
-  assert.match((await reviewByHand(run.live.ctx, run.url, { restart: true })).said, /^restarted: /);
+  const { said: notRestarted } = await reviewByHand(run.live.ctx, run.url, { restart: false });
+  assert.match(notRestarted, /already started/);
+  const { said: restarted } = await reviewByHand(run.live.ctx, run.url, { restart: true });
+  assert.match(restarted, /^restarted: /);
   assert.deepEqual(tried(run), { starts: 2, prompts: 0 });
   await run.look();
   assert.equal(run.entry().verdictNotPosted, undefined);
@@ -239,7 +247,8 @@ test("a blocked re-review is not repeated either, and restart: true starts it ag
   assert.deepEqual(tried(run), { starts: 2, prompts: 0 });
   assert.equal(run.entry().verdictNotPosted, ENVIRONMENT_LINE);
   assert.equal(run.signals().length, 1);
-  assert.match((await reviewByHand(run.live.ctx, run.url, { restart: true })).said, /^restarted: re-review of the block: /);
+  const { said: restartedAgain } = await reviewByHand(run.live.ctx, run.url, { restart: true });
+  assert.match(restartedAgain, /^restarted: re-review of the block: /);
   assert.deepEqual(run.reviewer.briefs.at(-1)?.rereview?.replies.map(({ text }) => text), ["It was that big before."]);
   await run.look();
   assert.deepEqual([run.entry().verdictNotPosted, run.signals()], [undefined, []]);
@@ -302,12 +311,22 @@ async function logOfPrompted(word: BlockedRead): Promise<string> {
 }
 
 /** The board's log lines while `work` runs. */
-async function loggedBy(work: () => Promise<unknown>): Promise<string> {
+async function loggedBy(work: BoardWork): Promise<string> {
   const written: string[] = [];
+  const restore = captureStderrInto(written);
+  try {
+    await work();
+    return written.join("");
+  } finally {
+    restore();
+  }
+}
+
+/** Sends the standard error's writes into `written` until the function it returns is called. */
+function captureStderrInto(written: string[]): StderrRestore {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  await work().finally(() => { process.stderr.write = write; });
-  return written.join("");
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
 }
 
 test("word the board cannot use, or written before the reviewer started, is as nothing written: the reviewer is prompted, and the unusable is said once", async () => {
@@ -330,7 +349,7 @@ test("a reviewer plugin without blockedOf is prompted as before", async () => {
 const PRIVATE_ADDRESS = ["192", "168", "1", "20"].join(".");
 
 test("the reviewer's words are put on one line, redacted and cut", async () => {
-  const run = await blockedBoard({ fault: "environment", command: "c".repeat(300), reason: `\u001b[31mtwo\nlines\u001b[0m at ${PRIVATE_ADDRESS} ${"r".repeat(600)}` });
+  const run = await blockedBoard({ fault: "environment", command: "c".repeat(300), reason: `${ESCAPE}[31mtwo\nlines${ESCAPE}[0m at ${PRIVATE_ADDRESS} ${"r".repeat(600)}` });
   const blocked = run.live.ctx.reviewerReposts.get(`${run.url}@${HEAD}`)!.blocked!;
   assert.deepEqual([blocked.command.length, blocked.reason.length], [200, 500]);
   assert.match(blocked.reason, /^two lines at \[redacted: [^\]]+\] r+…$/);

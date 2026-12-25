@@ -3,7 +3,6 @@
  * CHECK AND REPAIR THE REPOSITORY CLONES.
  */
 
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { withRepair, warned, ok, failed } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
@@ -15,6 +14,7 @@ import { reviewerSeat, reviewerInstance } from "../../../review/review-attributi
 import { isAbsolute } from "node:path";
 import type { DeclaredRepository } from "../../../project/declared-clone.types.ts";
 import type { Repair } from "../../../plugins/manifest.types.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 
 /**
  * The repair of a declared repository with no clone (A11-500): cloned beside the others and recorded in `clones`, as the board clones one a plan names when it may. A clone the code host refuses is the account's to grant, so that

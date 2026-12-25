@@ -2,19 +2,13 @@
  * The pool's injected dependencies: the seams a host passes to `newPoolContext`, the machine's own and a test's, with the value types they name.
  */
 
-import type { OriginRun } from "../reviewer-port/reviewer-port.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import type { HookCommand } from "../worker-files/worker-files.ts";
-import type { HostAlertReads } from "../run-environment/host-alerts.ts";
-import type { PaneClaudeStart } from "../run-environment/claude-process-start.ts";
-import type { TicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
-import type { ProcessSeams } from "../run-scope/end-left-processes.ts";
 import type { Publisher } from "../../plugins/contracts/publisher.types.ts";
 import type { Reviewer } from "../../plugins/contracts/reviewer.types.ts";
 import type { RunChoice } from "../queue/queue-entries-and-outcomes.ts";
-import type { ScopeSeams } from "../run-scope/scope.ts";
 import type { ServeCheck } from "../../install/service.ts";
 import type { UnitsDownSeams } from "../units-down/sync.ts";
 import type { WaitSeams } from "../wait-on/wait-read.ts";
@@ -29,13 +23,19 @@ import type { HostView } from "../host-pressure/admission.types.ts";
 import type { PaperworkReader } from "../paperwork/command-read.types.ts";
 import type { CallLedger } from "../outside-calls/call-outcomes.types.ts";
 import type { HerdrService, HerdrAsync, Herdr } from "./pool-herdr.types.ts";
-import type { LegacyTmp as LegacyTemporary } from "../run-environment/legacy-tmp.ts";
-import type { PaneEnv as PaneEnvironment } from "../run-environment/run-env.ts";
+import type { LegacyTemporary } from "../run-environment/legacy-temporary.types.ts";
+import type { PaneEnvironment } from "../run-environment/run-environment.types.ts";
 import type { PreflightExec } from "./preflight.types.ts";
 import type { HealthFigures } from "../instance-health/health-figures.types.ts";
 import type { RestartReads } from "../pool-resume/restart-reading.types.ts";
 import type { DrainStore } from "../pool-start/pool-drain.types.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
+import type { OriginRun } from "../reviewer-port/reviewer-port.types.ts";
+import type { HostAlertReads } from "../run-environment/host-alerts.types.ts";
+import type { PaneClaudeStart } from "../run-environment/claude-process-start.types.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
+import type { ProcessSeams } from "../run-scope/end-left-processes.types.ts";
+import type { ScopeSeams } from "../run-scope/scope.types.ts";
 
 /** What {@link PoolDeps.queueWritten} answers (A11-420): how many tickets it queued, or the sentence its refusal gave. */
 export type QueuedWritten = Readonly<{ queued: number } | { refused: string }>;
@@ -132,7 +132,7 @@ export type PoolDeps = Readonly<{
   hostReadMs?: number;
   /** The directory each run's private `TMPDIR` is made under (A11-279, `run-isolation.ts`); the instance passes `privateBase()`. Absent: runs get no `TMPDIR` and nothing is swept, as in every test that does not give one. */
   privateTmpBase?: string;
-  /** The shared temporary directory whose legacy entries the sweep clears (A11-303, `legacy-tmp.ts`); the instance passes `/tmp`. Absent: nothing in it is touched, as in every test that does not give one. */
+  /** The shared temporary directory whose legacy entries the sweep clears (A11-303, `legacy-temporary.ts`); the instance passes `/tmp`. Absent: nothing in it is touched, as in every test that does not give one. */
   legacyTmp?: LegacyTemporary;
   /** The longest the files of a conflict are given to be listed before its round starts without them (A11-286); a minute when absent. A test gives a short one. */
   listingMs?: number;

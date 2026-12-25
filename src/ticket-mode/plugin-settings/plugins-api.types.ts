@@ -8,8 +8,8 @@ import type { Catalog, PluginDeps as PluginDependencies } from "../../plugins/ma
 import type { PluginCheck } from "../../plugins/manifest.types.ts";
 import type { MessagingState } from "../../plugins/view.types.ts";
 import type { Providers } from "../providers/providers.types.ts";
-import type { EditFile } from "../settings-view/settings-edit.ts";
-import type { SecretDeps as SecretDependencies, Stored } from "../settings-view/secrets.ts";
+import type { EditFile } from "../settings-view/settings-edit.types.ts";
+import type { SecretDependencies, Stored } from "../settings-view/secrets.types.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 import type { ProblemOptions } from "./plugins.types.ts";
 

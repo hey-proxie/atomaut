@@ -10,18 +10,12 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { CancelledTries } from "../pr-state-machine/pr-state-machine.ts";
-
-/** The reruns taken and refused for one pull request at one head, whether the board stopped, and when it did (ms). */
-export type PullTries = CancelledTries & Readonly<{ head: string; stoppedAt?: number }>;
-
-/** Every pull request's tries, by the pull request's address. */
-export type RerunTries = Readonly<Record<string, PullTries>>;
-
+import type { PullTries, RerunTries } from "./index.types.ts";
 /** The tries of a head nothing was done at. */
 export const NO_TRIES: CancelledTries = { taken: 0, refused: 0, stopped: false };
 
-/** The file the tries are kept in, in the board's state directory `stateDir`. */
-export const rerunTriesPath = (stateDir: string): string => join(stateDir, "ticketless-reruns.json");
+/** The file the tries are kept in, in the board's state directory `stateDirectory`. */
+export const rerunTriesPath = (stateDirectory: string): string => join(stateDirectory, "ticketless-reruns.json");
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -30,19 +24,19 @@ const isPullTries = (value: unknown): value is PullTries => isPlainObject(value)
 
 const isRerunTries = (value: unknown): value is RerunTries => isPlainObject(value) && Object.values(value).every(isPullTries);
 
-/** Replace the tries in `stateDir` with `tries`, written to a temporary file beside the old one and renamed over it. Nothing is written when they are what the file holds, or when there is no file and no tries. */
-export function saveRerunTries(stateDir: string, tries: RerunTries): void {
-  if (JSON.stringify(loadRerunTries(stateDir)) === JSON.stringify(tries)) return;
-  const path = rerunTriesPath(stateDir);
+/** Replace the tries in `stateDirectory` with `tries`, written to a temporary file beside the old one and renamed over it. Nothing is written when they are what the file holds, or when there is no file and no tries. */
+export function saveRerunTries(stateDirectory: string, tries: RerunTries): void {
+  if (JSON.stringify(loadRerunTries(stateDirectory)) === JSON.stringify(tries)) return;
+  const path = rerunTriesPath(stateDirectory);
   const next = `${path}.next`;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(next, `${JSON.stringify(tries, null, 2)}\n`);
   renameSync(next, path);
 }
 
-/** The tries in `stateDir`, or none when there is no file. A file that cannot be read THROWS: read as empty, it would forget what the board did and rerun a head's cancelled runs without a bound. */
-export function loadRerunTries(stateDir: string): RerunTries {
-  const path = rerunTriesPath(stateDir);
+/** The tries in `stateDirectory`, or none when there is no file. A file that cannot be read THROWS: read as empty, it would forget what the board did and rerun a head's cancelled runs without a bound. */
+export function loadRerunTries(stateDirectory: string): RerunTries {
+  const path = rerunTriesPath(stateDirectory);
   if (!existsSync(path)) return {};
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isRerunTries(parsed)) throw new Error(`${path} is not a record of the board's reruns of pull requests no ticket holds`);

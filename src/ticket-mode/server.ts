@@ -7,10 +7,8 @@ import { availableParallelism, constants, loadavg } from "node:os";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { startsReviewers } from "./pool/pool.ts";
 import { loadReviewerGate, warmOrigins, realOriginRun } from "./reviewer-port/reviewer-port.ts";
 import { claimantOf, readTicketSettings } from "./settings/settings.ts";
-import type { TicketSettings } from "./settings/settings.ts";
 import { readChoice } from "./read-routes.ts";
 import { BoardLoad } from "./board-load/board-load.ts";
 import { liveUsageSeams } from "./board-load/usage.ts";
@@ -42,13 +40,15 @@ import { historySweep } from "./queue-store/history.ts";
 import { REQUEST_THREAD } from "./thread-messages.ts";
 import { toolVersionOf } from "../plugins/health-read.ts";
 import { agentOrgVersionDefault } from "./plugin-settings/plugin-contract.ts";
-import type { BoardDeps } from "./server/board-types.ts";
 import type { IsStopping, ScheduledRun, StopHints, SweepRun } from "./server.types.ts";
 import { createBoard } from "./server/create-board.ts";
-import type { Instance } from "./server/instance.ts";
 import { makeInstance } from "./server/instance.ts";
 import { checkGhWrapperAtStart } from "./server/start-up-check.ts";
 import { REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS, FEEDBACK_MS } from "./server/feedback-sweeps.ts";
+import { doesStartReviewers } from "./reviewer-port/concern-states.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
+import type { BoardDeps } from "./server/board-types.types.ts";
+import type { Instance } from "./server/instance.types.ts";
 export type { QueueListEntry, QueueView } from "./queue-view/queue-view.ts";
 export { hasKey } from "./read-routes.ts";
 export type { ConfigView, SavedChoice, WritersView } from "./read-routes.ts";
@@ -56,12 +56,12 @@ export type { PickView, ProjectView, TicketsPageView, TicketView } from "./read-
 export { checkGhWrapperAtStart, runNodeProgram } from "./server/start-up-check.ts";
 export { createBoard } from "./server/create-board.ts";
 export { FEEDBACK_MS, REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
-export type { BoardDeps } from "./server/board-types.ts";
-export type { ChoiceView } from "./server/saved-choice.ts";
-export type { QueueChildrenView } from "./server/queue-requests.ts";
-export type { Sweeping } from "./server/feedback-sweeps.ts";
+export type { BoardDeps } from "./server/board-types.types.ts";
 export { STOPPED_BEFORE_QUEUEING } from "./server/queue-taken.ts";
 export type { QueueEntryView, RunDetailEntry } from "./queue-view/queue-view.types.ts";
+export type { ChoiceView } from "./server/saved-choice.types.ts";
+export type { QueueChildrenView } from "./server/queue-requests.types.ts";
+export type { Sweeping } from "./server/feedback-sweeps.types.ts";
 
 
 const TICK_MS = 30_000;
@@ -87,7 +87,7 @@ async function serve(): Promise<void> {
 async function settingsAtStart(): Promise<TicketSettings> {
   const settings = readTicketSettings();
   writeSearchIgnores(settings, liveIgnoreSeams((line) => void process.stderr.write(`ticket:serve: ${line}\n`)));
-  if (startsReviewers(settings) || settings.reviewerRequired) await loadReviewerGate();
+  if (doesStartReviewers(settings) || settings.reviewerRequired) await loadReviewerGate();
   await checkGhWrapperAtStart();
   return settings;
 }

@@ -3,8 +3,8 @@
  */
 import { isHeld, isReviewerBlock, keepingHold } from "../paperwork/holds.ts";
 import { readFileSync } from "node:fs";
-import { answerableReview, earlierBlock, reviewPostedAt, splitHeadKey, standingBlock, startOfLook } from "../reviewer-port/reviewer-port.ts";
-import type { Blocked, Look, Repost, ReviewerPort } from "../reviewer-port/reviewer-port.ts";
+import { answerableReview, earlierBlock, splitHeadKey, standingBlock, startOfLook, isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewerPort } from "../reviewer-port/reviewer-port.ts";
 import { log } from "../pool/pool-state.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";
 import { heldBy, wasRefusedNotConvincedSince } from "../pool/standoff/pool-standoff.ts";
@@ -21,6 +21,7 @@ import type { UnpostedRereview } from "./pool-rereview-unposted.types.ts";
 import { canRereviewDecision } from "../queue/queue-rereview.ts";
 import type { StartAnswer, ReviewedHead, AnsweredBy, Answers } from "./reviewer-start-attempts.types.ts";
 import type { VerdictCycle, FreshStart, PostedCheck, VerdictRetryRequest, RetryAtPart, RepostRecorder, RestoreRetryRequest, NoFileGivenUpRequest, AfterPromptGivenUpRequest, RepostedGivenUpRequest, PostedFileRequest } from "./unposted-verdicts.types.ts";
+import type { Blocked, Look, Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
 
 /**
  * The attempts the pool makes to post a reviewer's verdict that is not on its pull request, per head (A11-83): a re-post of the verdict file, or the
@@ -101,7 +102,7 @@ function firstReviewCycle(on: ReviewedHead): VerdictCycle {
   const { rereview, at = 0 } = context.reviewerMemory.looks.get(key) ?? {};
   return {
     port, url, state, handedOver: () => false,
-    posted: (reviews) => reviewPostedAt(reviews, state.head),
+    posted: (reviews) => isReviewPostedAt(reviews, state.head),
     fileOf: () => (rereview === undefined ? port.verdictFileOf(ref) : fileWrittenSince(port, ref, at)),
     brief: () => promptAgain(on, rereview),
     startFresh: (how) => startAgain({ ctx: context, port, url, state, ...how, answers: answersToKeptAsk(context, url, key), rereview }),

@@ -4,10 +4,10 @@ import type { RepoHold, WriterRun } from "../ticket-mode/queue/queue-entries-and
 import type { LiveRun } from "../ticket-mode/queue/live-runs.types.ts";
 import type { BoardLoadView } from "../ticket-mode/board-load/board-load.types.ts";
 import type { EventSourceRow } from "../ticket-mode/change-hints/event-source.types.ts";
-import type { ShortRunTurn } from "../ticket-mode/short-run-turn/turn.ts";
+import type { ShortRunTurn } from "../ticket-mode/short-run-turn/turn.types.ts";
 import type { HealthFigures } from "../ticket-mode/instance-health/health-figures.ts";
 import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
-import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.ts";
+import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.types.ts";
 import type { WatchdogView } from "../ticket-mode/instance-health/watchdog-record.types.ts";
 
 /**

@@ -1,9 +1,9 @@
 // @ts-check
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { ok, failed } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import { shellPreflight, runPreflights } from "../../../ticket-mode/pool/preflight.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 
 /**
  * Each command of `tickets.preflight`, run now as the pool runs it before a start: a pass, or a failure with what the command printed, since a run starts only

@@ -3,13 +3,13 @@ import { dirname } from "node:path";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { hasTicketOnlyShape } from "../settings/ticket-only-shape.ts";
 
-export type Json = Record<string, unknown>;
+import type { FileRead, Json } from "./settings-verdict.types.ts";
 
 /**
  * A message a reader refused a file with, as the page shows it. The page and a save both show this message, so a value the page shows as refused is the value a save refuses, with the same words.
  * @param error the value a reader threw
  */
-export const refusalOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+export const refusalOf = (error: unknown): string => (Error.isError(error) ? error.message : String(error));
 
 /**
  * Whether the host file is shaped as a ticket-only one: the shape `isTicketOnlyHost` reads, a `tickets` block, no `primary` and no projects.
@@ -78,7 +78,7 @@ export const ticketHostMessagingRefusal = (text: string, path: string): Promise<
 });
 
 /** The message `read` refuses with, or null when it reads. */
-async function refusalOfAsync(read: () => Promise<void>): Promise<string | null> {
+async function refusalOfAsync(read: FileRead): Promise<string | null> {
   try {
     await read();
     return null;

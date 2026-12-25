@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PaneClaudeStart } from "../run-environment/claude-process-start.ts";
+import type { PaneClaudeStart } from "../run-environment/claude-process-start.types.ts";
 import { transcriptBackground } from "./transcript-background.ts";
 import type { ClaudeStartReader } from "./transcript-background.types.ts";
 

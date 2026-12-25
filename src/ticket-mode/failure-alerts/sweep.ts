@@ -8,7 +8,6 @@ import { hostname } from "node:os";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { CALL_SERVICES } from "../outside-calls/call-outcomes.ts";
-import type { MonitoringSettings } from "../settings/monitoring-settings.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { downTarget } from "../units-down/items.ts";
 import { unitItems } from "../units-down/sync.ts";
@@ -17,6 +16,7 @@ import { withoutRemovedUnits } from "./removed-units.ts";
 import { sendSamples } from "./remote-write.ts";
 import type { Sample } from "./remote-write.types.ts";
 import type { Board, Stack } from "./sweep.types.ts";
+import type { MonitoringSettings } from "../settings/monitoring-settings.types.ts";
 
 /** How long the last items stand while Grafana cannot be read, before one item says so. */
 export const UNREAD_AFTER_MS = 3_600_000;

@@ -1,17 +1,18 @@
 // @ts-check
 import type { PullState } from "../ticket-source/source.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { find, replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
+import { find, replace } from "./queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { doesBriefWorker, heldDecisionsOf } from "./held-decisions.ts";
 import type { HeldDecision } from "./held-decisions.types.ts";
 import { logEvent, hasLogEvent, logOf } from "./run-log.ts";
 import type { RunEvent } from "./run-log.types.ts";
 import { ticketTextRead } from "./queue-held-text.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
-
 import { finish, recordPullStates } from "./queue-transitions.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { ApprovedRound, DroppedRoundCause, MergedPulls, PullStatesAt, RoundEvent, RoundSettle, RoundSettled, Settlement } from "./queue-round-pulls.types.ts";
+
 
 /**
  * Whether a run is a queued review round: it answers the pull requests it names and has not started. A talk session is a person's, and keeps the pull requests it borrowed. PURE.

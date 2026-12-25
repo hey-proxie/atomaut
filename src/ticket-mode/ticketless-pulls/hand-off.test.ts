@@ -15,8 +15,8 @@ const OTHER = "0123456fedcba987";
 const review = (state: string, ago: number, by: Partial<Pick<Review, "commit" | "author">> = {}): Review => ({ author: "a11ign-reviewer[bot]", commit: HEAD, ...by, state, at: NOW - ago });
 
 /** The state at `head` with `reviews`, whose view carries each review's body (`bodies`, in the order of the reviews), the pull request's title and its branches. */
-const stateOf = (reviews: readonly Review[], bodies: readonly string[] = [], head = HEAD): ReviewState => ({
-  head, trust: "inside", reviews, settled: true,
+const stateOf = (reviews: readonly Review[], bodies: readonly string[] = []): ReviewState => ({
+  head: HEAD, trust: "inside", reviews, settled: true,
   view: { title: "feat: add the sweep", headRefName: "feat/sweep", baseRefName: "main", reviews: reviews.map(({ commit, at }, index) => ({ body: bodies[index], commit: { oid: commit }, submittedAt: new Date(at).toISOString() })) },
 });
 

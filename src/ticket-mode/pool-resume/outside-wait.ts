@@ -1,12 +1,12 @@
 /**
  * A declared wait that neither a boot nor a herdr restart ends (HEY-357, HEY-398): a list of events the board reads for the worker (`waits`), never a `waitingOn` string, which the run's own shell held and the restart killed.
  */
-import { lostKeys, runEnvOf } from "../run-environment/run-env.ts";
 import { deadlineOf } from "../wait-on/wait-note.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { readPaneEnv } from "./lost-environment.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { BootedRun } from "./outside-wait.types.ts";
+import { lostKeys, runEnvOf } from "../run-environment/run-environment.ts";
 
 /** How long after a restart a pane's environment that cannot be read is asked for again before a run waiting outside the host is taken to have kept it: its Claude may still be starting. */
 const UNREAD_ENVIRONMENT_MS = 5 * 60_000;

@@ -1,4 +1,5 @@
-import { inScope, type Person } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
+import { isInScope } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
+import type { Person } from "../../../src/ticket-mode/ticket-picking/assignee-filter.types.ts";
 import { recalledJson, rememberedJson } from "../shell/storage.ts";
 import type { Match, OpenTicket } from "./search-model.ts";
 
@@ -72,7 +73,7 @@ function isHandoff(value: unknown): value is Handoff {
  * @param handoff the handoff whose ticket is checked
  * @param viewer the person looking, or null when none is known
  */
-export const wasInScope = (handoff: Handoff, viewer: Person | null): boolean => inScope({ key: handoff.key, assignee: handoff.assignee }, handoff.fromScope, viewer);
+export const wasInScope = (handoff: Handoff, viewer: Person | null): boolean => isInScope({ key: handoff.key, assignee: handoff.assignee }, handoff.fromScope, viewer);
 
 const isOpenTicket = (value: unknown): value is OpenTicket =>
   isRecord(value) && typeof value.key === "string" && typeof value.title === "string" && typeof value.status === "string" && isNameOrNull(value.project) && (value.assignee === null || isPerson(value.assignee));

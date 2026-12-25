@@ -3,7 +3,7 @@
  * CHECK THE HOST FILE, AND FIX ITS OLD KEYS.
  */
 
-import { type TicketSettings, parseTicketSettings } from "../../../ticket-mode/settings/settings.ts";
+import { parseTicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { withRepair, failed, ok } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
@@ -15,6 +15,7 @@ import { hasTicketOnlyShape } from "../../../ticket-mode/settings/ticket-only-sh
 import { describeMoves, writeHostFix, planHostFix } from "../../migration/migrate-host.ts";
 import type { HostFix } from "../../migration/migrate-host.types.ts";
 import { statSync } from "node:fs";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);
 

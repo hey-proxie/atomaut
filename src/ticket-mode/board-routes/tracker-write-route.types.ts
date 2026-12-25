@@ -1,6 +1,6 @@
 import type { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import type { ClosedAt } from "../tracker-upkeep/state.ts";
-import type { ElsewhereFiling, OwnerAnswer } from "../repo-holds/owning-board.ts";
+import type { ClosedAt } from "../tracker-upkeep/state.types.ts";
+import type { ElsewhereFiling, OwnerAnswer } from "../repo-holds/owning-board.types.ts";
 import type { FiledTicket, LinkKind, Priority, TicketSource } from "../ticket-source/source.ts";
 import type { Answer, Body } from "./index.types.ts";
 

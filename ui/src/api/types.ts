@@ -11,13 +11,10 @@ export type { ConfigView, ChoiceView, PickView, QueueChildrenView, QueueEntryVie
 export type { ConnectionsView } from "../../../src/ticket-mode/ui-server.ts";
 export type { RunChoice } from "../../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
 export type { People, Ticket } from "../../../src/ticket-mode/ticket-source/source.ts";
-export type { View as SettingsView } from "../../../src/ticket-mode/settings-view/settings-view.ts";
-export type { Change, EditFile, Preview as SettingsPreview } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
 export type { ActionDone as PluginActionDone, ActionRequest as PluginActionRequest } from "../../../src/plugins/page-actions.types.ts";
 export type { FilingGroupView, FilingsView } from "../../../src/ticket-mode/board-filing/route.types.ts";
 export type { CiWeeksView, WeekCi } from "../../../src/ticket-mode/ci-spend/ledger.types.ts";
 export type { TimelineEvent } from "../../../src/ticket-mode/board-view/run-timeline.types.ts";
-export type { SuggestionView } from "../../../src/ticket-mode/ticket-picking/suggest-model.ts";
 export type { PluginsAnswer, SecretDone } from "../../../src/ticket-mode/plugin-settings/plugins-api.types.ts";
 export type { PlannedStep } from "../../../src/ticket-mode/plan-claims/plan-step-sections.types.ts";
 export type { Dollars, OutcomeGroup, OutcomeRunView, OutcomesView, OutcomeWindow, Rate } from "../../../src/ticket-mode/outcomes/rollup.types.ts";
@@ -26,6 +23,9 @@ export type { RunWorker } from "../../../src/ticket-mode/queue/queue-run-detail.
 export type { RunEvent, RunEventKind } from "../../../src/ticket-mode/queue/run-log.types.ts";
 export type { DayView, InterventionsView } from "../../../src/ticket-mode/queue/interventions.types.ts";
 export type { FlakesView, FlakyTest } from "../../../src/ticket-mode/pull-reading/flakes.types.ts";
+export type { View as SettingsView } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
+export type { Change, EditFile, Preview as SettingsPreview } from "../../../src/ticket-mode/settings-view/settings-edit.types.ts";
+export type { SuggestionView } from "../../../src/ticket-mode/ticket-picking/suggest-model.types.ts";
 /** What a Settings save and a restore answer, as the functions that make them return it. */
 export type SettingsSaved = Awaited<ReturnType<typeof saveEdit>>;
 export type SettingsRestored = Awaited<ReturnType<typeof restoreBackup>>;

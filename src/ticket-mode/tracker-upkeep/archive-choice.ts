@@ -6,7 +6,7 @@
  */
 import type { ChecksFile } from "../after-merge/checks.ts";
 import type { ClosedTicket } from "../ticket-source/source.ts";
-import type { TrackerUpkeep } from "./state.ts";
+import type { TrackerUpkeep, ArchiveFacts, ArchiveWaits } from "./index.types.ts";
 
 /** How many days after it closed a ticket is archived: the longest window an After-merge check is given (`7d`), and what the chairman's archive of 2026-12-05 kept. */
 export const ARCHIVE_AFTER_DAYS = 7;
@@ -23,26 +23,15 @@ export const PRESSED_DONE_DAYS = 2;
 export const PRESSED_UNRELATED_MS = 60 * 60 * 1000;
 /** The most tickets one pass archives, so a backlog costs the tracker a bounded number of calls each pass. */
 export const MAX_ARCHIVES_PER_PASS = 50;
-
-/**
- * What the board knows of the closed tickets: the keys with an open pull request, the keys the board still needs for its own reasons (a run on the board that is not settled, a board-reliability watch that may still reopen
- * the ticket), the After-merge checks, and the waits in force.
- */
-export type ArchiveFacts = Readonly<{ openPulls: ReadonlySet<string>; kept: ReadonlySet<string>; checks: ChecksFile; waits: ArchiveWaits }>;
-
 /** The checks that leave a ticket archivable once closed: passed, or superseded by another. */
 const CLOSED_CHECKS: ReadonlySet<string> = new Set(["passed", "superseded"]);
-
-/** How long a closed ticket waits before it is archived, in ms, by how it closed, and whether the tracker was pressed when they were read. */
-export type ArchiveWaits = Readonly<{ done: number; canceled: number; pressed: boolean }>;
-
 /**
  * The waits in force for the tracker's last count, `active` tickets held against its `limit`: the short ones when it holds more than {@link PRESSED_SHARE} of its limit, else {@link ARCHIVE_AFTER_DAYS} for both. A count or a
  * limit that is not known (null) is not pressed. PURE.
  */
 export function archiveWaits({ active, limit }: Pick<TrackerUpkeep, "active" | "limit">): ArchiveWaits {
-  const pressed = active !== null && limit !== null && active > PRESSED_SHARE * limit;
-  return pressed ? { done: PRESSED_DONE_DAYS * DAY_MS, canceled: PRESSED_CANCELED_DAYS * DAY_MS, pressed } : { done: ARCHIVE_AFTER_MS, canceled: ARCHIVE_AFTER_MS, pressed };
+  const isPressed = active !== null && limit !== null && active > PRESSED_SHARE * limit;
+  return isPressed ? { done: PRESSED_DONE_DAYS * DAY_MS, canceled: PRESSED_CANCELED_DAYS * DAY_MS, pressed: isPressed } : { done: ARCHIVE_AFTER_MS, canceled: ARCHIVE_AFTER_MS, pressed: isPressed };
 }
 
 /** The shorter of the `done` and `canceled` waits: closed tickets older than it are the ones worth reading from the tracker. PURE. */
@@ -54,13 +43,13 @@ export const shortestWait = ({ done, canceled }: ArchiveWaits): number => Math.m
  */
 export function toArchive(closed: readonly ClosedTicket[], facts: ArchiveFacts, now: number): ClosedTicket[] {
   return oldEnough(closed, now, facts.waits)
-    .filter(({ key }) => !facts.openPulls.has(key) && !facts.kept.has(key) && checksDone(facts.checks, key))
+    .filter(({ key }) => !facts.openPulls.has(key) && !facts.kept.has(key) && isChecksDone(facts.checks, key))
     .slice(0, MAX_ARCHIVES_PER_PASS);
 }
 
 /** The tickets of `closed` with no open sub-issue that closed long enough before `now`, by `waits`: those worth asking the tracker about pull requests for, oldest first. PURE. */
 export function oldEnough(closed: readonly ClosedTicket[], now: number, waits: ArchiveWaits): ClosedTicket[] {
-  return closed.filter((ticket) => ticket.openChildren === 0 && hasWaited(ticket, now, waits)).sort((a, b) => a.closedAt - b.closedAt);
+  return closed.filter((ticket) => ticket.openChildren === 0 && hasWaited(ticket, now, waits)).toSorted((a, b) => a.closedAt - b.closedAt);
 }
 
 /**
@@ -75,6 +64,6 @@ function hasWaited(ticket: ClosedTicket, now: number, waits: ArchiveWaits): bool
 }
 
 /** Whether every After-merge check of `key` in `checks` is passed or superseded; a ticket with none has nothing to wait for. PURE. */
-export function checksDone(checks: ChecksFile, key: string): boolean {
+export function isChecksDone(checks: ChecksFile, key: string): boolean {
   return Object.values(checks.checks).filter((check) => check.key === key).every(({ state }) => CLOSED_CHECKS.has(state));
 }

@@ -1,11 +1,11 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `fetch` and `security` are injected; nothing reaches Linear or the Keychain
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
 import type { ScopeQuery, SentQuery, SourceAt } from "./linear.test.types.ts";
 import { labelledQuery, linearSource, pickQuery, scopedQuery, searchQuery } from "./linear.ts";
 import { node, queried, linear } from "./linear/linear-fixture.ts";
+import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
+import assert from "node:assert/strict";
 
 test("assigned() reads every page of the key's own open tickets, each with its assignee, sending the key and nothing else", async () => {
   const { fetch, requests } = linear([

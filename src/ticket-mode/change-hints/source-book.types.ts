@@ -1,5 +1,5 @@
 import type { DeclaredRepository } from "../../project/declared-clone.types.ts";
-import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
+import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 import type { EventSourceRow, EventSourceSetting, Listening, ReceiverState } from "./event-source.types.ts";
 
 /** A stored delivery, as far as the book reads it. */

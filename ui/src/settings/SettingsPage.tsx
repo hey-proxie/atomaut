@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { connectionLabel } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import type { SettingsPage as Section } from "../../../src/ticket-mode/settings-view/settings-view.ts";
+import type { SettingsPage as Section } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
 import type { EditFile, SettingsView, ViewConnection } from "../api/types.ts";
 import { usePoll } from "../api/use-poll.ts";
 import { useShell } from "../shell/ShellProvider.tsx";

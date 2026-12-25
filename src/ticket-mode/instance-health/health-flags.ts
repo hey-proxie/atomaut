@@ -4,9 +4,9 @@
  */
 import type { CallService } from "../outside-calls/call-outcomes.types.ts";
 import type { HealthFigures } from "./health-figures.types.ts";
-import type { ReviewerFigures } from "../reviewer-port/reviewer-restarts.ts";
 import type { WatchdogView } from "./watchdog-record.types.ts";
 import type { HealthFlag } from "./health-flags.types.ts";
+import type { ReviewerFigures } from "../reviewer-port/reviewer-restarts.types.ts";
 
 /** The loop p99 the header and `doctor` flag above, in ms: the after-merge target, which the header has always warned at. */
 export const LOOP_P99_WARN_MS = 100;

@@ -5,15 +5,13 @@ import { attempt } from "../lib/attempt.ts";
 import { loadCodeHostSync } from "./activate-host-sync.ts";
 import type { CodeHost } from "./contracts/code-host.types.ts";
 import type { RowsHelpers, RowsProjectHelpers } from "./contracts/code-host-rows.ts";
-import type { ReviewerHelpers } from "./manifest.types.ts";
-import type { PublishingHelpers } from "./manifest.types.ts";
-import type { PluginDeps as PluginDependencies } from "./manifest.types.ts";
-import type { MessagingHelpers } from "./manifest.types.ts";
+import type { ReviewerHelpers, PublishingHelpers, PluginDeps as PluginDependencies, MessagingHelpers } from "./manifest.types.ts";
 import { countedFetch } from "../ticket-mode/outside-calls/call-outcomes.ts";
 import { corePolicy } from "./policy.ts";
 import { realExec, realExecAsync, realMode, realPlace, realProbe } from "./real-seams.ts";
 import type { ActivatedHost, HostFileReader, LightPluginDependenciesOptions, RowsProjectSource, RowsReadSource, SlotState } from "./code-host-slot.types.ts";
 import type { RefusalOptions } from "./index.types.ts";
+import type { PluginDeps } from "./manifest.ts";
 
 /** A plugin that cannot run the host, or a concern with nothing to run it: the start is refused with the reason, naming the concern and the plugin. */
 export class PluginActivationRefusal extends Error {

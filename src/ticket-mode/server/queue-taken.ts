@@ -1,32 +1,23 @@
 /**
  * The check a queue route makes before it queues tickets: each ticket is read as the tracker says it now, and refused when another instance holds it (A11-144, A11-168).
  */
-import { inWork, takenRefusal, takenState } from "../ticket-picking/pick-taken.ts";
+import { takenRefusal, takenState, isInWork } from "../ticket-picking/pick-taken.ts";
 import { childOrder } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import type { Board } from "./board-types.types.ts";
+import type { AddFoundGiven, Found, Refusal, TakenBoard, TakenCheck, TicketCopyRead, TicketHolder } from "./queue-taken.types.ts";
 import { hasRun } from "../read-routes.ts";
-import type { Board } from "./board-types.ts";
-
-/** A queue route's answer when it refuses: the status and the sentence. */
-type Refusal = Readonly<{ status: number; error: string }>;
-
-/** What {@link refuseTaken} found: the refusal, or null, and the tickets to queue, each the tracker's copy where the check read it again. */
-type TakenCheck = Readonly<{ refusal: Refusal | null; tickets: readonly Ticket[] }>;
 
 /**
  * The 503 a queue route answers with when the tracker cannot say who holds a ticket.
  *
  * @param key the ticket whose holder could not be read
- * @param err the error the tracker failed with
+ * @param error the error the tracker failed with
  */
-const unreadable = (key: string, err: unknown): Refusal => ({ status: 503, error: `could not ask the tracker who holds ${key}: ${String((err as Error)?.message ?? err)}` });
+const unreadable = (key: string, error: unknown): Refusal => ({ status: 503, error: `could not ask the tracker who holds ${key}: ${String((error as Error)?.message ?? error)}` });
 
 /** What a stopped request's queueing answers (A11-420): it queues nothing. */
 export const STOPPED_BEFORE_QUEUEING = "the request was stopped on the board before its tickets were queued";
-
-type TakenBoard = Pick<Board, "settings" | "source" | "store" | "known" | "claimant">;
-
-type Found = { tickets: Ticket[]; seen: Set<string> };
 
 /**
  * The tickets `keys` name, read as a queue route reads them, and the refusal {@link refuseTaken} gives, if any: what `POST /api/queue` and a writer run's queueing (A11-420) check alike.
@@ -44,7 +35,7 @@ export async function checkedForQueue(board: TakenBoard, keys: readonly string[]
   return refuseTaken(board, found.tickets);
 }
 
-async function addFound({ board, found, key, of }: Readonly<{ board: TakenBoard; found: Found; key: string; of?: string }>): Promise<void> {
+async function addFound({ board, found, key, of }: AddFoundGiven): Promise<void> {
   if (found.seen.has(key)) return;
   found.seen.add(key);
   const ticket = await queuedTicket(board, key, of);
@@ -55,7 +46,7 @@ async function addFound({ board, found, key, of }: Readonly<{ board: TakenBoard;
 }
 
 function addOnce(found: Found, ticket: Ticket): void {
-  if (!found.tickets.some((taken) => taken.key === ticket.key)) found.tickets.push(ticket);
+  if (found.tickets.every((taken) => taken.key !== ticket.key)) found.tickets.push(ticket);
 }
 
 /**
@@ -70,14 +61,14 @@ function addOnce(found: Found, ticket: Ticket): void {
 export async function refuseTaken(board: TakenBoard, tickets: readonly Ticket[]): Promise<TakenCheck> {
   const checked: Ticket[] = [];
   for (const listed of tickets) {
-    const refusal = needsNoRead(board, listed) ? keepAsListed(checked, listed) : await checkListed(board, listed, checked);
+    const refusal = isReadNeeded(board, listed) ? await checkListed(board, listed, checked) : keepAsListed(checked, listed);
     if (refusal !== null) return { refusal, tickets };
   }
   return { refusal: null, tickets: checked };
 }
 
-function needsNoRead(board: TakenBoard, listed: Ticket): boolean {
-  return hasRun(board, listed.key) || !inWork(listed, board.settings.takenStates);
+function isReadNeeded(board: TakenBoard, listed: Ticket): boolean {
+  return !hasRun(board, listed.key) && isInWork(listed, board.settings.takenStates);
 }
 
 function keepAsListed(checked: Ticket[], listed: Ticket): null {
@@ -102,26 +93,27 @@ async function checkListed(board: TakenBoard, listed: Ticket, checked: Ticket[])
  * @param source the tracker the ticket is read from
  * @param key the ticket's key
  */
-async function readHolder(source: TicketSource, key: string): Promise<Readonly<{ ticket: Ticket; claimant: string | undefined }> | Refusal> {
+async function readHolder(source: TicketSource, key: string): Promise<TicketHolder | Refusal> {
   const read = await readTicketCopy(source, key);
   if ("refusal" in read) return read.refusal;
   if (read.ticket === null) throw new Error(`no ticket ${key}`);
   return claimedTicket(source, key, read.ticket);
 }
 
-async function readTicketCopy(source: TicketSource, key: string): Promise<Readonly<{ refusal: Refusal } | { ticket: Ticket | null }>> {
+async function readTicketCopy(source: TicketSource, key: string): Promise<TicketCopyRead> {
   try {
     return { ticket: await source.read(key) };
-  } catch (err) {
-    return { refusal: unreadable(key, err) };
+  } catch (error) {
+    return { refusal: unreadable(key, error) };
   }
 }
 
-async function claimedTicket(source: TicketSource, key: string, ticket: Ticket): Promise<Readonly<{ ticket: Ticket; claimant: string | undefined }> | Refusal> {
+async function claimedTicket(source: TicketSource, key: string, ticket: Ticket): Promise<TicketHolder | Refusal> {
   try {
-    return { ticket, claimant: source.claims === undefined ? undefined : (await source.claims([key])).get(key) };
-  } catch (err) {
-    return unreadable(key, err);
+    const claims = source.claims === undefined ? undefined : await source.claims([key]);
+    return { ticket, claimant: claims?.get(key) };
+  } catch (error) {
+    return unreadable(key, error);
   }
 }
 

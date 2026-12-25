@@ -8,13 +8,14 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
-import { isReviewerAuthor, type Blocked, type Repost } from "../reviewer-port/reviewer-port.ts";
+import { isReviewerAuthor } from "../reviewer-port/reviewer-port.ts";
 import type { PaperworkAnswer, PaperworkReader } from "./command-read.types.ts";
 import { isHeld } from "./holds.ts";
 import { missEntries, missList, piecesWords } from "./list.ts";
 import { appendSendBack, kindOfReview, loadSendBacks, sendBackKey } from "./send-backs.ts";
 import type { SendBack } from "./send-backs.types.ts";
 import type { JudgedHead, Look } from "./gate.types.ts";
+import type { Blocked, Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
 
 const CLEARED = new WeakMap<PoolContext, Set<string>>();
 const KEPT = new WeakMap<PoolContext, Set<string>>();

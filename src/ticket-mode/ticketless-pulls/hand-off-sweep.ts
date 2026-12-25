@@ -15,34 +15,22 @@ import type { QueuedWritten } from "../pool/pool-seams.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
-import { movedRepoOfRepository } from "../repo-holds/owning-board.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { filingRoom } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep } from "../tracker-upkeep/state.ts";
 import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";
 import { fileWith } from "../board-routes/tracker-write-route.ts";
 import type { TrackerWriteDependencies } from "../board-routes/tracker-write-route.types.ts";
-import type { FailedHandOff } from "./detect.ts";
-import { type HandOffCase, type HandOffRead, handOffCase, handOffLine, handOffTicket, isDue } from "./hand-off.ts";
-import { type HandOff, type HandOffLedger, filedOnDayOf, handOffId, isHandedOff, isQuiet, kept, loadHandOffs, saveHandOffs, seen, withKey, withQueued, withRefusal } from "./hand-off-ledger.ts";
+import { handOffCase, handOffLine, handOffTicket, isDue } from "./hand-off.ts";
+import { filedOnDayOf, handOffId, isHandedOff, isQuiet, kept, loadHandOffs, saveHandOffs, seen, withKey, withQueued, withRefusal } from "./hand-off-ledger.ts";
+import { movedRepositoryOfRepository } from "../repo-holds/owning-board.ts";
+import type { HandOffCase, HandOffRead, HandOff, HandOffLedger } from "./index.types.ts";
+import type { HandOffAnswer, Act, Named, ErrorBody, KeyBody } from "./hand-off-sweep.types.ts";
 
 const SHORT_HEAD = 7;
 
 /** How long the board leaves a pull request alone after the tracker refused its ticket (30 minutes, as board filing does: this module does not import that one, since it and the write route import each other). */
 const RETRY_MS = 30 * 60 * 1000;
-
-/**
- * What a pull request comes to: `none` when no case is due (its signal is written as before), `handed` when a ticket holds it (no signal), `unknown` when something could not be read or searched (nothing is filed this sweep, and the last signal stands),
- * or the words of why the board could not hand it off, which its card carries.
- */
-export type HandOffAnswer = "none" | "handed" | "unknown" | Readonly<{ failed: FailedHandOff }>;
-
-/** A pull request's hand-off in progress: its id in the ledger, what was read of it, its case, and since when (ms) the case holds. */
-type Act = Readonly<{ id: string; read: HandOffRead; found: HandOffCase; since: number }>;
-
-/** What a search of the tracker for a hand-off line comes to: the key of a ticket that names it, none, or (said) that the tracker could not be asked. */
-type Named = string | null | "unknown";
-
 /** One sweep's hand-offs: the ledger as it stands, and the ids of the cases the sweep saw. */
 export class HandOffs {
   private ledger: HandOffLedger;
@@ -50,20 +38,20 @@ export class HandOffs {
   private unseen = false;
   private readonly ctx: PoolContext;
 
-  private constructor(ctx: PoolContext, ledger: HandOffLedger) {
-    this.ctx = ctx;
+  private constructor(context: PoolContext, ledger: HandOffLedger) {
+    this.ctx = context;
     this.ledger = ledger;
   }
 
   /**
-   * The hand-offs of one sweep of `ctx`'s board, or null (said in the board's log) when the ledger cannot be read: the sweep then hands off nothing and writes its signals as before.
-   * @param ctx the board
+   * The hand-offs of one sweep of `context`'s board, or null (said in the board's log) when the ledger cannot be read: the sweep then hands off nothing and writes its signals as before.
+   * @param context the board
    */
-  static open(ctx: PoolContext): HandOffs | null {
+  static open(context: PoolContext): HandOffs | null {
     try {
-      return new HandOffs(ctx, loadHandOffs(ctx.settings.stateDir));
-    } catch (err) {
-      log(`ticketless: the board's hand-offs of pull requests cannot be read, so it hands off none (${messageOf(err)})`);
+      return new HandOffs(context, loadHandOffs(context.settings.stateDir));
+    } catch (error) {
+      log(`ticketless: the board's hand-offs of pull requests cannot be read, so it hands off none (${messageOf(error)})`);
       return null;
     }
   }
@@ -93,8 +81,8 @@ export class HandOffs {
   /** Whether the pull request at `url` is in a repository the board holds because it moved (HEY-217): it is not handed off here unless a hand-off of it has begun, which carries on, since a ticket filed and queued on this board would be on the wrong one, and its `ticketless-pull` item is sent to the board that owns it. */
   private isOfMovedRepository(url: string): boolean {
     const repository = repositorySlugOf(url);
-    const begun = Object.keys(this.ledger).some((id) => id.startsWith(`${url}@`));
-    return !begun && repository !== null && movedRepoOfRepository(this.ctx.store.get(), repository) !== undefined;
+    const isBegun = Object.keys(this.ledger).some((id) => id.startsWith(`${url}@`));
+    return !isBegun && repository !== null && movedRepositoryOfRepository(this.ctx.store.get(), repository) !== undefined;
   }
 
   /** Note the case `found` of the pull request `read`, and settle it when it is due. */
@@ -134,8 +122,8 @@ export class HandOffs {
   private heldWords(): string | null | "unknown" {
     try {
       return this.heldReason();
-    } catch (err) {
-      log(`ticketless: the board's filing records cannot be read, so it hands off none (${messageOf(err)})`);
+    } catch (error) {
+      log(`ticketless: the board's filing records cannot be read, so it hands off none (${messageOf(error)})`);
       return "unknown";
     }
   }
@@ -159,8 +147,8 @@ export class HandOffs {
   /** File the ticket for `act` through the write `file_ticket` makes, and queue it; a refusal is kept with its words and a time before which the board does not try again. */
   private async file(act: Act): Promise<HandOffAnswer> {
     const [status, answer] = await fileWith(this.writeDeps(), { ...handOffTicket(act.read, act.found), priority: "none", parent: null, who: "the board" });
-    if (status !== 200) return this.refused(act, (answer as { error: string }).error);
-    return this.keep(act, (answer as { key: string }).key);
+    if (status !== 200) return this.refused(act, (answer as ErrorBody).error);
+    return this.keep(act, (answer as KeyBody).key);
   }
 
   /** Keep the tracker's refusal `words` for `act`, and answer the card's. */
@@ -177,8 +165,8 @@ export class HandOffs {
 
   /** The write's seams: the tracker, the clock and the tracker-full report, as the write route has them. */
   private writeDeps(): TrackerWriteDependencies {
-    const { source, now, settings: { stateDir } } = this.ctx;
-    return { source, now, noteRefused: (words) => noteRefused(stateDir, words, now()), noteFiled: () => noteFiled(stateDir) };
+    const { source, now, settings: { stateDir: stateDirectory } } = this.ctx;
+    return { source, now, noteRefused: (words) => noteRefused(stateDirectory, words, now()), noteFiled: () => noteFiled(stateDirectory) };
   }
 
   /** Queue the ticket `key` of `act` on the saved choice, unplanned: its body holds its own steps and a time budget. A refusal is kept and tried again at the next sweep, with the same key. */
@@ -226,15 +214,15 @@ async function namedBy(source: TicketSource, line: string): Promise<Named> {
 async function searchFor(source: TicketSource, line: string): Promise<Named> {
   try {
     const found = await source.search!(line);
-    return found.find(({ title, description }) => doesNameLine(`${title}\n${description}`, line))?.key ?? null;
-  } catch (err) {
-    log(`ticketless: the tracker could not be searched for ${JSON.stringify(line)}, so nothing is filed for it this sweep: ${messageOf(err)}`);
+    return found.find(({ title, description }) => isNamingLine(`${title}\n${description}`, line))?.key ?? null;
+  } catch (error) {
+    log(`ticketless: the tracker could not be searched for ${JSON.stringify(line)}, so nothing is filed for it this sweep: ${messageOf(error)}`);
     return "unknown";
   }
 }
 
 /** Whether `text` names `line` as a whole, not as the start or end of a longer run of the characters a key or an address is made of. PURE. */
-const doesNameLine = (text: string, line: string): boolean => new RegExp(`(?<![A-Za-z0-9_-])${escapeRegExp(line)}(?![A-Za-z0-9_-])`).test(text);
+const isNamingLine = (text: string, line: string): boolean => new RegExp(`(?<![A-Za-z0-9_-])${escapeRegExp(line)}(?![A-Za-z0-9_-])`).test(text);
 
 /**
  * The words of why the queue did not take `keys` on `after`, or null when it did. A refusal and a throw both come to words.
@@ -245,8 +233,8 @@ const doesNameLine = (text: string, line: string): boolean => new RegExp(`(?<![A
 async function refusalOf(queueWritten: NonNullable<PoolContext["deps"]["queueWritten"]>, keys: readonly string[], after: QueueAfter): Promise<string | null> {
   try {
     return refusedWords(await queueWritten(keys, after, () => true));
-  } catch (err) {
-    return messageOf(err).split("\n")[0] ?? "";
+  } catch (error) {
+    return messageOf(error).split("\n", 1)[0] ?? "";
   }
 }
 

@@ -6,9 +6,9 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { liveToolVersion } from "../../lib/tool-version.ts";
-import type { TicketSettings } from "../settings/settings.ts";
 import { CONTRACT_VERSION, majorOf, doesReadMajor } from "../../plugins/version.ts";
 import type { Comparator, Contract, ContractRead, ContractRow, ContractRowsGiven, HostFacts, ManifestReader, ManifestReaders, ParsedManifest, Point, PluginEntryName, ProvidedSkill, SignHolds, SkillRef, RowKind } from "./plugin-contract.types.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 export type { ContractRow } from "./plugin-contract.types.ts";
 
 /** The contract majors this atomaut reads. A plugin declaring any other major gets one row, and nothing else is checked. */

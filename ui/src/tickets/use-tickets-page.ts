@@ -2,15 +2,13 @@ import { useState } from "react";
 import { clearedRow } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
 import { planChoiceOf, prioritiesOf } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { PlanChoice } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
-import { showsOwner } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import type { TicketView } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { ofPicked } from "../shell/shell-model.ts";
-import type { SegmentSource } from "./tickets-model.ts";
-import {
-  ALL_ITEM, groupOfMenu, labelMenus, planMenu, planPatternOf, priorityMenu, sectionsOf, shownTickets, type Filters, type Menu, type Section,
-} from "./tickets-model.ts";
+import type { SegmentSource, Filters, Menu, Section } from "./tickets-model.ts";
+import { ALL_ITEM, groupOfMenu, labelMenus, planMenu, planPatternOf, priorityMenu, sectionsOf, shownTickets } from "./tickets-model.ts";
 import { LABELS_MEMORY, PLAN_MEMORY, PRIORITIES_MEMORY, useRemembered } from "./use-remembered.ts";
+import { isShowingOwner, showsOwner } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 
 /** The filters the person has chosen, remembered under `ui.html`'s own names, and the menus that choose them. */
 export type FilterState = Readonly<{
@@ -63,6 +61,6 @@ export function useList(state: FilterState): ListView {
   const source: SegmentSource | null = config === null ? null : { ofProject: projectOfAll, all: allTickets, scope, config, held: shell.held, scopesRead: shell.scopesRead };
   return {
     sections: sectionsOf(projectTickets, kept, shell.contextParents), source,
-    showsOwner: config?.viewer !== undefined && showsOwner(scope), menus: state.menus(projectTickets, inScope, planPatternOf(config)),
+    showsOwner: config?.viewer !== undefined && isShowingOwner(scope), menus: state.menus(projectTickets, inScope, planPatternOf(config)),
   };
 }

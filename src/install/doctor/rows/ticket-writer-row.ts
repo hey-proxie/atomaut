@@ -3,7 +3,6 @@
  * CHECK THE TICKET WRITER (A11-94).
  */
 
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { ok, failed, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
@@ -11,11 +10,12 @@ import { notProvidedWhy, skillRefs, hostFactsOf, isSkillProvided } from "../../.
 import { fixOf } from "./claude-plugin-rows.ts";
 import type { Repair } from "../../../plugins/manifest.types.ts";
 import { guardedRepair } from "../doctor-repair.ts";
-import type { Edit } from "../../../ticket-mode/settings-view/json-edit.ts";
 import { isRecord, namedBlock } from "./host-file-rows.ts";
 import { trackerWritingOf } from "../../../plugins/registry.ts";
 import type { ConnectorList, NamedWriter } from "./ticket-writer-row.types.ts";
 import type { PluginProblems } from "../../../ticket-mode/plugin-settings/plugins.types.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
+import type { Edit } from "../../../ticket-mode/settings-view/json-edit.types.ts";
 
 const escapeRegExp = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 

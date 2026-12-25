@@ -9,7 +9,6 @@ import { cancelledStopNote, namingItsStop, reasonOf } from "../ticket-mode/board
 import { remainingStepOf, stalledAfterMerge } from "../ticket-mode/board-view/plan-steps.ts";
 import { openPulls } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.ts";
 import { SESSION_ASK_PREFIX } from "../ticket-mode/session-asks/session-ask-words.ts";
 import { NO_START_MS, noStartForMs } from "../ticket-mode/instance-health/no-start.ts";
 import { isDefectSentence } from "../ticket-mode/run-environment/trust-defect.ts";
@@ -20,7 +19,6 @@ import { longWaitItems } from "./attention/long-wait.ts";
 import { shortRunWaitingItems } from "./attention/short-run-waiting.ts";
 import { boardSignalItems, withoutSignalledHold } from "./attention/board-signal-items.ts";
 import { IDLE_RESUME_MS } from "../ticket-mode/background-work/idle-limit.ts";
-import { explainedBy } from "../ticket-mode/stalls/detect.ts";
 import { idlePassOf } from "../ticket-mode/queue/queue-pass-ending.ts";
 import { withGroupedFilings } from "./attention/filing-items.ts";
 import { findingsBacklogItems } from "./attention/findings-backlog.ts";
@@ -30,6 +28,8 @@ import { repositoryHeldItems } from "./attention/repository-held.ts";
 import type { AttentionItem, AttentionReads, LanedItem, RunFigures, StartingStall } from "./needs-attention.types.ts";
 import type { OutOfQueuePull } from "../ticket-mode/board-view/out-of-queue.types.ts";
 import type { PlanStep } from "../ticket-mode/board-view/plan-steps.types.ts";
+import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.types.ts";
+import { isExplainedBy as explainedBy } from "../ticket-mode/stalls/detect.ts";
 
 /** How long a pull request may be approved and out of the merge queue, or the board may start nothing it could, before it is listed: the ticket's 20 minutes (A11-467, and `stuck.sh`'s, A11-481). */
 export const STUCK_MINUTES = 20;

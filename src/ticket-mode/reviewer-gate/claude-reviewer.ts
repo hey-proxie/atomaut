@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
-import { defaultTrustDirs } from "../run-environment/claude-trust.ts";
+import { defaultTrustDirectories } from "../run-environment/claude-trust.ts";
 
 /** A wrong approval merges bad code, and these reviews are few. */
 export const CLAUDE_REVIEWER_EFFORT = "high";
@@ -67,7 +67,7 @@ export type PrepareSeams = Readonly<{ exec?: typeof realExecAsync; trust?: (dirs
  * @param seams.exec runs `bwrap` and `git`
  * @param seams.trust has Claude Code trust folders
  */
-export async function prepareClaudeReviewer(checkout: string, { exec = realExecAsync, trust = defaultTrustDirs(process.env, []) }: PrepareSeams = {}): Promise<string | null> {
+export async function prepareClaudeReviewer(checkout: string, { exec = realExecAsync, trust = defaultTrustDirectories(process.env, []) }: PrepareSeams = {}): Promise<string | null> {
   const sandbox = await exec("bwrap", SANDBOX_PROBE, { timeoutMs: PREPARE_MS });
   if (sandbox.status !== 0) return `bwrap cannot make a sandbox on this host (${firstLine(sandbox.stderr || sandbox.spawnError || "it did not run")}), so no Claude reviewer starts`;
   const common = await exec("git", ["-C", checkout, "rev-parse", "--path-format=absolute", "--git-common-dir"], { timeoutMs: PREPARE_MS, withoutEnv: gitVariables() });

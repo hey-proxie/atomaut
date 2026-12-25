@@ -14,7 +14,7 @@ import type { PluginDeps } from "./manifest.types.ts";
 import type { LoadedPlugin } from "./manifest.types.ts";
 import type { CodeHostPolicy } from "./manifest.types.ts";
 import type { Catalog } from "./manifest.types.ts";
-import type { PickScope } from "../ticket-mode/settings/settings.ts";
+import type { PickScope } from "../ticket-mode/settings/index.types.ts";
 
 /** The plugins the host enabled, loaded: ask for a concern's implementation. */
 export type Active = Readonly<{

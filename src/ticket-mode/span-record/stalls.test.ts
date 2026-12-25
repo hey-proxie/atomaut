@@ -16,7 +16,9 @@ import type { Observation } from "../watchdog.types.ts";
 import { SPAN_CHECKS } from "./checks.ts";
 import { loadSpanRecord, spanRecordPath } from "./file.ts";
 import { flushSpans, noteSpans } from "./note.ts";
-import { emptySpanRecord, observe, type SpanRecord } from "./record.ts";
+import { emptySpanRecord, observe } from "./record.ts";
+import type { FiguresAt } from "./stalls.types.ts";
+import type { SpanRecord } from "./record.types.ts";
 import { stallNow } from "./stalls.ts";
 
 const MIN = 60_000;
@@ -27,9 +29,9 @@ const CHECK = SPAN_CHECKS.find(({ check }) => check === "A11-364#1")!;
 const runs = (over: Partial<RunFigures> = {}): RunFigures => ({ sinceLastStartMs: 0, startable: 1, freeSlots: 4, starting: 0, oldestStartingMs: null, holding: null, startableForMs: 0, queued: 1, ...over });
 
 /** The record of a board read every 30 s from `from` to `to`, whose figures at each reading `figuresAt` says. */
-function record(from: number, to: number, figuresAt: (at: number) => RunFigures): SpanRecord {
-  let held = emptySpanRecord(from);
-  for (let at = from; at <= to; at += MIN / 2) held = observe(held, { at, holding: stallNow({ at, runs: () => figuresAt(at) }), keepFromMs: CHECK.keepFromMs });
+function record(to: number, figuresAt: FiguresAt): SpanRecord {
+  let held = emptySpanRecord(NINE);
+  for (let at = NINE; at <= to; at += MIN / 2) held = observe(held, { at, holding: stallNow({ at, runs: () => figuresAt(at) }), keepFromMs: CHECK.keepFromMs });
   return held;
 }
 
@@ -37,14 +39,14 @@ function record(from: number, to: number, figuresAt: (at: number) => RunFigures)
 const figuresAt = (at: number, lastStart: number, startable: number): RunFigures => runs({ sinceLastStartMs: at - lastStart, startableForMs: at - startable });
 
 test("HEY-50: a stall of 12 minutes, ended by a start at 09:12, is one span of 12 minutes beginning at 09:00", () => {
-  const held = record(NINE, NINE + 12 * MIN, (at) => (at < NINE + 12 * MIN ? figuresAt(at, NINE, NINE - 20 * MIN) : runs({ startable: 0, sinceLastStartMs: 0, startableForMs: null })));
+  const held = record(NINE + 12 * MIN, (at) => (at < NINE + 12 * MIN ? figuresAt(at, NINE, NINE - 20 * MIN) : runs({ startable: 0, sinceLastStartMs: 0, startableForMs: null })));
   assert.deepEqual(held.spans.map(({ since, until }) => [since, until - since]), [[NINE, 12 * MIN]]);
   assert.deepEqual(held.open, {});
 });
 
 test("HEY-50: a start that leaves another run startable ends the span, so two stalls of 6 minutes are two spans, not one of 12", () => {
   const second = NINE + 6 * MIN;
-  const held = record(NINE, NINE + 12 * MIN + MIN / 2, (at) => (at < second ? figuresAt(at, NINE, NINE - MIN) : figuresAt(at, second, NINE - MIN)));
+  const held = record(NINE + 12 * MIN + MIN / 2, (at) => figuresAt(at, at < second ? NINE : second, NINE - MIN));
   assert.equal(held.spans.length, 1);
   assert.deepEqual(held.spans.map(({ since, until }) => [since, until - since]), [[NINE, 6 * MIN]]);
   assert.equal(Object.values(held.open)[0]?.since, second, "the second stall carries on as its own span, from its own start");
@@ -84,7 +86,10 @@ test("HEY-50: a queued run waiting on a blocker that has not finished opens no s
   let clock = 1_000;
   const made = poolFixture({ keys: ["NBF-1"], max: 3, now: () => clock });
   const blocker: Blocker = { key: "NBF-0", state: "started", status: "In Progress", pulls: {} };
-  made.store.set(recordPaths(recordBlockers(made.store.get(), new Map([["NBF-1", [blocker]]]), clock), new Map([["NBF-1", []]])));
+  const blockers = new Map([["NBF-1", [blocker]]]);
+  const noPaths = new Map([["NBF-1", []]]);
+  const blocked = recordBlockers(made.store.get(), blockers, clock);
+  made.store.set(recordPaths(blocked, noPaths));
   clock = 30 * MIN;
   const figures = made.pool.figures().runs;
   assert.deepEqual([figures.queued, figures.startable, figures.freeSlots], [1, 0, 3]);
@@ -112,13 +117,13 @@ test("HEY-50: the board and the watchdog agree: 1 startable run, 9 free slots an
 test("HEY-50: the pass reads the figures at its own time: a pool whose clock is ahead of the pass opens the span at the stall's own start", async () => {
   const made = poolFixture({ keys: ["NBF-1"], max: 3, now: () => NINE });
   const read = recordPaths(recordBlockers(made.store.get(), new Map([["NBF-1", []]]), NINE), new Map([["NBF-1", []]]));
-  const stateDir = made.settings.stateDir;
-  mkdirSync(join(stateDir, "tickets"), { recursive: true });
-  const ctx = { settings: made.settings, store: { get: () => read, set: () => {} }, deps: { load: () => ({ load: 1, cores: 14 }) }, fillState: new FillLog(), now: () => NINE + 3 * 60 * MIN, reviewerOn: false } as unknown as PoolContext;
-  ctx.fillState.startable(1, NINE);
-  noteSpans(ctx, { queue: read, at: NINE }, [CHECK]);
-  noteSpans(ctx, { queue: read, at: NINE + 12 * MIN }, [CHECK]);
-  await flushSpans(ctx);
-  const held = await loadSpanRecord(spanRecordPath(stateDir, CHECK.file));
+  const stateDirectory = made.settings.stateDir;
+  mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
+  const context = { settings: made.settings, store: { get: () => read, set: () => {} }, deps: { load: () => ({ load: 1, cores: 14 }) }, fillState: new FillLog(), now: () => NINE + 3 * 60 * MIN, reviewerOn: false } as unknown as PoolContext;
+  context.fillState.startable(1, NINE);
+  noteSpans(context, { queue: read, at: NINE }, [CHECK]);
+  noteSpans(context, { queue: read, at: NINE + 12 * MIN }, [CHECK]);
+  await flushSpans(context);
+  const held = await loadSpanRecord(spanRecordPath(stateDirectory, CHECK.file));
   assert.deepEqual(Object.values(held?.open ?? {}).map(({ since, id }) => [since, id]), [[NINE, `stall from ${new Date(NINE).toISOString()}`]]);
 });

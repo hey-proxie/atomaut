@@ -1,6 +1,6 @@
 /** The new-ticket request on the board (`WriterRun`) and its types: the tickets it made, its mode, form, phase and status. Types only. */
 import type { Priority } from "../../run-filing/writer.ts";
-import type { Placement } from "../../run-filing/writer-placement.ts";
+import type { Placement } from "../../run-filing/writer-placement.types.ts";
 import type { AfterWriting, QueueAfter } from "../queue-after-writing.types.ts";
 
 /**

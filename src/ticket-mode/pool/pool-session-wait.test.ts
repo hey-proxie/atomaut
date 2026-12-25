@@ -11,7 +11,8 @@ import { workingNote } from "../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
 import { sessionAnswerRoute } from "../session-asks/session-answers.ts";
-import { sessionAsksRoute, type SessionAsksView } from "../session-asks/session-asks.ts";
+import { sessionAsksRoute } from "../session-asks/session-asks.ts";
+import type { SessionAsksView } from "../session-asks/session-asks.types.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";

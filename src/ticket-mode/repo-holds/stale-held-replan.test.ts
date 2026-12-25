@@ -4,17 +4,17 @@
  * HEY-211: a queued run held by a repository its stale plan names is planned again at the refresh, because it never starts to be planned there.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
-import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { heldRepositoryOf, releaseRepo } from "./holds.ts";
+import { heldRepositoryOf, releaseRepository } from "./holds.ts";
+import assert from "node:assert/strict";
 
-const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: 50, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };
-const PLANNER = { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
+const TRANSFER: RepositoryHold = { kind: "transfer", reason: "moved", since: 50, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };
+const PLANNER = { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
 const PLAN = "NBF-1-0001-plan-move.md";
 const PLANNED = "Move it.";
 const CHANGED = "Move it, but not in agent-org.";
@@ -72,7 +72,7 @@ test("HEY-211: when the plan cannot be detached the run stays as it was and the 
 
 test("HEY-211: an unheld queued run with a stale plan is only marked, and planned again at its start", async () => {
   const board = heldWithPlan(CHANGED);
-  board.store.set(releaseRepo(board.store.get(), "agent-org"));
+  board.store.set(releaseRepository(board.store.get(), "agent-org"));
   await board.pool.refreshTracker();
   const entry = board.entry("NBF-1");
   assert.deepEqual([entry.plan, entry.ticketChange?.to, board.detached], [undefined, CHANGED, []]);

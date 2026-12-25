@@ -1,4 +1,4 @@
-import type { LastEvent } from "../stalls/detect.ts";
+import type { LastEvent } from "../stalls/detect.types.ts";
 import type { PaperworkHold } from "../paperwork/held-now.types.ts";
 import type { SendBackCounts } from "../paperwork/send-backs.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";

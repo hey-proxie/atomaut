@@ -1,9 +1,10 @@
 import type { BoardSignal } from "../board-signals/store.ts";
-import type { OwningBoardDeps as OwningBoardDependencies, CoveredElsewhere } from "../repo-holds/owning-board.ts";
+import type { OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { CoveredElsewhere } from "../repo-holds/owning-board.types.ts";
 import type { Severity } from "./drain-order.types.ts";
 import type { HeldMeta } from "./held.types.ts";
 import type { FilingLedger } from "./ledger.types.ts";
-import type { Elsewhere } from "../repo-holds/repository-owner.ts";
+import type { Elsewhere } from "../repo-holds/repository-owner.types.ts";
 
 /**
  * A filing about a moved repository: its id in the ledger, the run whose worker found it (null for the board's own detector item, HEY-217), its title, and the text it is filed with. `item` is set for a detector item, with its kind and target for the words it is held in; `unconfirmed` is what was said of an earlier send of it that got no answer. `since` is when it began to wait, and `severity` what its worker marked it.

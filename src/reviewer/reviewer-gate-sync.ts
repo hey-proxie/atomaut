@@ -7,28 +7,28 @@
  * @module
  */
 
-import { type ReviewerApp, APP_TOKEN_SCRIPT, reviewerTokenDir, APP_TOKEN_MINT_TIMEOUT_MS, REVIEW_CHECKOUT_ROOT, reviewCheckoutPath } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
+import { APP_TOKEN_SCRIPT, APP_TOKEN_MINT_TIMEOUT_MS, REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, reviewerTokenDirectory } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
 import type { AppIdentity } from "../host/host-config.ts";
-import { tokenIsStale, mintEnvironment, mintRefusal, tokenCacheRefusal, TREE_INSTALL_TIMEOUT_MS, REVIEW_GIT, removalLine, checkoutMismatch, OUTSIDE_CHECKOUT_NOTE, linkedCheckout, checkoutRefusal, mintedRefusal, GIT_TIMEOUT_MS, uncommittedPathsIn, UNCOMMITTED_STATUS } from "../ticket-mode/reviewer-gate/reviewer-start-steps.ts";
+import { mintEnvironment, mintRefusal, tokenCacheRefusal, TREE_INSTALL_TIMEOUT_MS, REVIEW_GIT, removalLine, checkoutMismatch, OUTSIDE_CHECKOUT_NOTE, linkedCheckout, checkoutRefusal, mintedRefusal, GIT_TIMEOUT_MS, uncommittedPathsIn, UNCOMMITTED_STATUS, isTokenStale } from "../ticket-mode/reviewer-gate/reviewer-start-steps.ts";
 import { mkdirSync, mkdtempSync, renameSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync, execFileSync } from "node:child_process";
-import { type TreeInstall, type TreeInstallFacts, clearedBeforeInstall, installArgs as installArguments, installFailed, installFinished } from "../ticket-mode/reviewer-gate/review-install.ts";
+import { clearedBeforeInstall, installArguments, installFailed, installFinished } from "../ticket-mode/reviewer-gate/review-install.ts";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { recordRemoval } from "../worktree/worktree-removal-log.ts";
-import { type CheckoutDeps as CheckoutDependencies, reviewRepoRootOf as reviewRepositoryRootOf, reviewRefsOf, reviewTreeLocation } from "../ticket-mode/reviewer-gate/review-checkout.ts";
-import type {
-  AgentSeat, CheckoutFacts, CheckoutOutcome, GitRunner, InstallIntoTreeInputs, InstanceRef, KeyedLinkInputs, LoggedRemoval, MintForOrderInputs, MintRequest, OpenAndStartInputs,
-  PrepareCheckoutInputs, PromptText, RefusalOutcome, RemoveCheckoutInputs, RemoveFacts, ReviewerDelivery, RunInvocationInputs, ScratchMintRequest,
-  SpawnOrder, SpawnOutcome, SpawnReviewerOptions, StartInPaneInputs, TokenMinter, TokenOptions, TokenRequest, TreeInstallOutcome, TreeRemoval, TreeSource,
-} from "./reviewer-gate-sync.types.ts";
+import type { CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";
+import { reviewRepositoryRootOf, reviewRefsOf, reviewTreeLocation } from "../ticket-mode/reviewer-gate/review-checkout.ts";
+import type { AgentSeat, CheckoutFacts, CheckoutOutcome, GitRunner, InstallIntoTreeInputs, InstanceRef, KeyedLinkInputs, LoggedRemoval, MintForOrderInputs, MintRequest, OpenAndStartInputs, PrepareCheckoutInputs, PromptText, RefusalOutcome, RemoveCheckoutInputs, RemoveFacts, ReviewerDelivery, RunInvocationInputs, ScratchMintRequest, SpawnOrder, SpawnOutcome, SpawnReviewerOptions, StartInPaneInputs, TokenMinter, TokenOptions, TokenRequest, TreeInstallOutcome, TreeRemoval, TreeSource } from "./reviewer-gate-sync.types.ts";
 import { firstLine, openPane, closedNote, herdrRun } from "../agents/herdr-agents.ts";
 import { INSIDE, OUTSIDE } from "../review/review-trust.ts";
-import { type TreeAndClone, type LinkResult, unlinkModules, REAL_LINK_FS, reviewDependencyStep, linkReviewDependencies, withOwnSources, linkCloneEntries, keyedPlan } from "../ticket-mode/reviewer-gate/review-links.ts";
+import { unlinkModules, REAL_LINK_FS, reviewDependencyStep, linkReviewDependencies, withOwnSources, linkCloneEntries, keyedPlan } from "../ticket-mode/reviewer-gate/review-links.ts";
 import { reviewerToStart, paneEnvironment, startInvocation, startRefusal } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { reviewerInstance } from "../review/review-attribution.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
+import type { ReviewerApp } from "../ticket-mode/reviewer-gate/reviewer-environment.types.ts";
+import type { TreeInstall, TreeInstallFacts } from "../ticket-mode/reviewer-gate/review-install.types.ts";
+import type { TreeAndClone, LinkResult } from "../ticket-mode/reviewer-gate/index.types.ts";
 
 /**
  * The mint for a reviewer's token in `tree`: {@link ensureReviewerToken}, or the reason it cannot be asked when the app is unknown.
@@ -56,7 +56,7 @@ export function ensureReviewerToken(tree: string, app: AppIdentity | null, { now
 }
 
 function mintIfStaleOrRefuse({ tree, app, now, script }: TokenRequest): string | null {
-  const directory = reviewerTokenDir(tree);
+  const directory = reviewerTokenDirectory(tree);
   try {
     return mintIfStale({ app, dir: directory, now, script });
   } catch (error) {
@@ -65,7 +65,7 @@ function mintIfStaleOrRefuse({ tree, app, now, script }: TokenRequest): string |
 }
 
 function mintIfStale({ app, dir, now, script }: MintRequest): string | null {
-  if (!tokenIsStale(dir, now)) return null;
+  if (!isTokenStale(dir, now)) return null;
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const scratch = mkdtempSync(join(dir, "mint-"));
   return mintInScratch({ app, dir, scratch, script });

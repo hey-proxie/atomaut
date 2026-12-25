@@ -6,10 +6,7 @@
 
 import { REPO } from "../../project/project-identity.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
-
-export type ScopeRepository = { repo: string };
-
-export type Scope = { key: string, code: ScopeRepository | null, tracker: ScopeRepository | null };
+import type { Scope, ProjectDeclaration, ScopeDeclaration } from "./repository-scopes.types.ts";
 
 /**
  * The code repository a KEY names in the project's declaration, or `null` for a key it does not declare -- which the caller
@@ -31,16 +28,16 @@ export function codeRepositoryOf(key: string): string | null {
  * same rule across the host (ADR 0040, decision 2: the key is "unique across the host"), which no single declaration can see.
  * @param declarations one declaration per project, each listing its tracker and code repositories by key
  */
-export function scopesOf(declarations: readonly { tracker: readonly { key: string; repo: string; }[]; code: readonly { key: string; repo: string; }[]; }[]): Scope[] {
+export function scopesOf(declarations: readonly ProjectDeclaration[]): Scope[] {
   const byKey: Map<string, Scope> = new Map();
   for (const declaration of declarations) {
     for (const entry of declaration.tracker) declarePart(byKey, "tracker", entry);
     for (const entry of declaration.code) declarePart(byKey, "code", entry);
   }
-  return [...byKey.values()].sort((a, b) => Number(b.key === "") - Number(a.key === "") || a.key.localeCompare(b.key));
+  return byKey.values().toArray().toSorted((a, b) => Number(b.key === "") - Number(a.key === "") || a.key.localeCompare(b.key));
 }
 
-function declarePart(byKey: Map<string, Scope>, part: "code" | "tracker", { key, repo }: { key: string; repo: string; }): void {
+function declarePart(byKey: Map<string, Scope>, part: "code" | "tracker", { key, repo }: ScopeDeclaration): void {
   const scope = byKey.get(key) ?? { key, code: null, tracker: null };
   if (scope[part] !== null) throw new Error(`key ${key === "" ? "(empty)" : `\`${key}\``} declares a ${part} repository twice (${scope[part].repo} and ${repo}); a key is unique across the host`);
   scope[part] = { repo };

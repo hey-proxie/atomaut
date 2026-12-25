@@ -3,11 +3,12 @@
 /** HEY-48: the span record, and the verdict decided from it. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DAYS_KEPT, emptySpanRecord, observe, verdict, type Holding, type Reading, type SpanRecord } from "./record.ts";
+import { DAYS_KEPT, emptySpanRecord, observe, verdict } from "./record.ts";
+import type { Holding, HoldingsAt, Reading, SpanRecord } from "./record.types.ts";
 
 const MIN = 60_000;
 const DAY = 86_400_000;
-const at = (clock: string, day = 17): number => Date.parse(`2026-12-${String(day).padStart(2, "0")}T${clock}:00Z`);
+const at = (clock: string): number => Date.parse(`2026-12-17T${clock}:00Z`);
 const A253: Holding = { id: "A11-253", label: "A11-253 (completing it), holding back A11-254" };
 const A262: Holding = { id: "A11-262", label: "A11-262 (a person decides), holding back A11-263" };
 
@@ -21,11 +22,13 @@ const seeKeeping = (record: SpanRecord, reading: Reading): SpanRecord => observe
 function watchedWithGap(now: number, gapFrom: number, resumeAt: number): SpanRecord {
   const first = watched(now - 8 * DAY, gapFrom);
   const times = Array.from({ length: Math.floor((now - resumeAt) / (2 * MIN)) + 1 }, (_, index) => resumeAt + index * 2 * MIN);
-  return times.reduce((record, time) => see(record, time), first);
+  let record = first;
+  for (const time of times) record = see(record, time);
+  return record;
 }
 
 /** A record whose board read every 2 minutes from `from` to `to`, with what `holdingAt` says holds at each reading. */
-function watched(from: number, to: number, holdingAt: (time: number) => Holding[] = () => []): SpanRecord {
+function watched(from: number, to: number, holdingAt: HoldingsAt = () => []): SpanRecord {
   let record = emptySpanRecord(from);
   for (let time = from; time <= to; time += 2 * MIN) record = see(record, time, holdingAt(time));
   return record;
@@ -138,10 +141,15 @@ test("HEY-48: an id reported with a since opens there, and a later since for an 
   assert.equal(later.open["A11-262"]?.since, at("10:00"), "a since after the reading is no later than the reading");
 });
 
+/** A record of one span of A253 from 09:00 that is no longer held at `until`, kept when it lasted 4 minutes or more. */
+const recordEndingAt = (until: string): SpanRecord => {
+  const started = seeKeeping(emptySpanRecord(at("09:00")), { at: at("09:00"), holding: [A253], keepFromMs: 4 * MIN });
+  return seeKeeping(started, { at: at(until), holding: [], keepFromMs: 4 * MIN });
+};
+
 test("HEY-48: a span shorter than the check keeps is dropped, one at the limit is kept", () => {
-  const record = (until: string) => seeKeeping(seeKeeping(emptySpanRecord(at("09:00")), { at: at("09:00"), holding: [A253], keepFromMs: 4 * MIN }), { at: at(until), holding: [], keepFromMs: 4 * MIN });
-  assert.equal(record("09:03").spans.length, 0);
-  assert.equal(record("09:04").spans.length, 1);
+  assert.equal(recordEndingAt("09:03").spans.length, 0);
+  assert.equal(recordEndingAt("09:04").spans.length, 1);
 });
 
 test("HEY-48: a reading in the same minute changes nothing, so a pass writes at most once a minute", () => {

@@ -16,11 +16,11 @@ import { endSettledRound, lastEndOf, queuedRounds, isWaitingOnlyForDecision } fr
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { newestReviewOn, reviewVerdict, startOfLook } from "../reviewer-port/reviewer-port.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { Judged, ReadAttempt } from "./settled-by-approval.types.ts";
 import type { Settlement } from "../queue/queue-round-pulls.types.ts";
 import type { ApprovedPull } from "../queue/run-log.types.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 
 /**
  * End every queued Decisions round whose open pull requests a reviewer has approved since reading the newest decision. A round with no such approval on the pool's last read costs no request. Nothing is done while a pass is filling slots, which

@@ -10,18 +10,15 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
-import { defaultGitAsync, type GitAsync } from "./reviewer-start-async.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { defaultGitAsync } from "./reviewer-start-async.ts";
 import { gitReason, REVIEW_GIT } from "./reviewer-start-steps.ts";
 import { commitIn, memoryReview, moveIn } from "./review-git-memory.test.support.ts";
-
-/** What a case asks of a world: the clone's git, the commits of the origin by name, and the origin's `main` moved back to its first commit. */
-type World = { git: GitAsync; inClone: (args: string[]) => Promise<string>; root: string; commits: { base: string; main: string; merged: string; renamed: string }; rewindMain: () => void };
-
+import type { GitWorld, CaseOutcome, GitWorldCase, GitWorldMaker } from "./review-git-memory.types.ts";
 const sources = copiedRepository("review-git-contract-", (root) => {
   const origin = join(root, "origin");
   const clone = join(root, "clone");
-  const git = (...args: string[]) => fixtureGit(origin, ...args);
+  const git = (...arguments_: string[]) => fixtureGit(origin, ...arguments_);
   const commit = (file: string) => {
     writeFileSync(join(origin, file), `${file}\n`);
     git("add", "--", file);
@@ -45,14 +42,17 @@ const sources = copiedRepository("review-git-contract-", (root) => {
   return { origin, clone, commits: { base, main, merged, renamed } };
 });
 
-function realWorld(): World {
+function realWorld(): GitWorld {
   const { origin, clone, commits } = sources();
-  const rewindMain = () => void execFileSync("git", ["-C", origin, "update-ref", "refs/heads/main", commits.base], { env: sandboxGitEnv() });
-  const inClone = async (args: string[]) => (await defaultGitAsync("git", ["-C", clone, ...args])).trim();
+  const rewindMain = () => void execFileSync("git", ["-C", origin, "update-ref", "refs/heads/main", commits.base], { env: sandboxGitEnvironment() });
+  const inClone = async (arguments_: string[]) => {
+    const output = await defaultGitAsync("git", ["-C", clone, ...arguments_]);
+    return output.trim();
+  };
   return { git: defaultGitAsync, inClone, root: join(clone, ".."), commits, rewindMain };
 }
 
-function standInWorld(): World {
+function standInWorld(): GitWorld {
   const { origin, git, dir, inClone } = memoryReview();
   const base = origin.resolve("main");
   origin.branch("feature", "main");
@@ -65,15 +65,18 @@ function standInWorld(): World {
   origin.branch("renames", "main");
   const renamed = moveIn(origin, "base.ts", "moved.ts");
   origin.refs.set("refs/pull/8/head", renamed);
-  return { git, inClone: async (args) => (await inClone(args)).trim(), root: dir, commits: { base, main, merged, renamed }, rewindMain: () => void origin.refs.set("main", base) };
+  return { git, inClone: async (arguments_) => { const output = await inClone(arguments_); return output.trim(); }, root: dir, commits: { base, main, merged, renamed }, rewindMain: () => void origin.refs.set("main", base) };
 }
 
-const failed = (call: Promise<unknown>): Promise<boolean> => call.then(() => false, () => true);
-
-/** What a case saw in its world, and what it must have seen there. */
-type Seen = { seen: unknown; expected: unknown };
-
-async function pullReference(world: World): Promise<Seen> {
+const isFailed = async (call: Promise<unknown>): Promise<boolean> => {
+  try {
+    await call;
+    return false;
+  } catch {
+    return true;
+  }
+};
+async function pullReference(world: GitWorld): Promise<CaseOutcome> {
   await world.inClone(REVIEW_GIT.fetch(7, "refs/review/pr-7"));
   const at = await world.inClone(REVIEW_GIT.head("refs/review/pr-7"));
   const missing = await refused(world.inClone(REVIEW_GIT.fetch(9, "refs/review/pr-9")));
@@ -85,12 +88,12 @@ async function refused(call: Promise<unknown>): Promise<string> {
   try {
     await call;
     return "it did not fail";
-  } catch (err) {
-    return gitReason(err);
+  } catch (error) {
+    return gitReason(error);
   }
 }
 
-async function branchByName(world: World): Promise<Seen> {
+async function branchByName(world: GitWorld): Promise<CaseOutcome> {
   await world.inClone(REVIEW_GIT.fetchBranch("main", "refs/review/pr-7-base"));
   const at = await world.inClone(REVIEW_GIT.head("refs/review/pr-7-base"));
   const tracked = await world.inClone(REVIEW_GIT.head("refs/remotes/origin/main"));
@@ -98,20 +101,20 @@ async function branchByName(world: World): Promise<Seen> {
   return { seen: [at, tracked, missing], expected: [world.commits.main, world.commits.base, "fatal: couldn't find remote ref refs/heads/gone"] };
 }
 
-async function withoutRefmap(world: World): Promise<Seen> {
+async function withoutRefmap(world: GitWorld): Promise<CaseOutcome> {
   await world.inClone(["fetch", "--quiet", "origin", "+refs/heads/main:refs/review/pr-7-base"]);
   return { seen: await world.inClone(REVIEW_GIT.head("refs/remotes/origin/main")), expected: world.commits.main };
 }
 
-async function rewoundBranch(world: World): Promise<Seen> {
+async function rewoundBranch(world: GitWorld): Promise<CaseOutcome> {
   await world.inClone(REVIEW_GIT.fetchBranch("main", "refs/review/pr-7-base"));
   world.rewindMain();
-  const unforced = await failed(world.inClone(["fetch", "--quiet", "--refmap=", "origin", "refs/heads/main:refs/review/pr-7-base"]));
+  const unforced = await isFailed(world.inClone(["fetch", "--quiet", "--refmap=", "origin", "refs/heads/main:refs/review/pr-7-base"]));
   await world.inClone(REVIEW_GIT.fetchBranch("main", "refs/review/pr-7-base"));
   return { seen: [unforced, await world.inClone(REVIEW_GIT.head("refs/review/pr-7-base"))], expected: [true, world.commits.base] };
 }
 
-async function mergedMain(world: World): Promise<Seen> {
+async function mergedMain(world: GitWorld): Promise<CaseOutcome> {
   await world.inClone(REVIEW_GIT.fetch(7, "refs/review/pr-7"));
   await world.inClone(REVIEW_GIT.fetchBranch("main", "refs/review/pr-7-base"));
   const mergeBase = await world.inClone(REVIEW_GIT.mergeBase("refs/review/pr-7-base", world.commits.merged));
@@ -119,22 +122,25 @@ async function mergedMain(world: World): Promise<Seen> {
   return { seen: [mergeBase, files], expected: [world.commits.main, "a.ts\0"] };
 }
 
-async function renamed(world: World): Promise<Seen> {
+async function renamed(world: GitWorld): Promise<CaseOutcome> {
   await world.inClone(REVIEW_GIT.fetch(8, "refs/review/pr-8"));
   return { seen: await world.inClone(REVIEW_GIT.changedPaths(world.commits.main, world.commits.renamed)), expected: "base.ts\0moved.ts\0" };
 }
 
-async function tree(world: World): Promise<Seen> {
+async function tree(world: GitWorld): Promise<CaseOutcome> {
   await world.inClone(REVIEW_GIT.fetch(7, "refs/review/pr-7"));
   const path = join(world.root, "tree");
   await world.inClone(REVIEW_GIT.add(path, world.commits.merged));
-  const headOfTree = async () => (await world.git("git", ["-C", path, ...REVIEW_GIT.at()])).trim();
+  const headOfTree = async () => {
+    const output = await world.git("git", ["-C", path, ...REVIEW_GIT.at()]);
+    return output.trim();
+  };
   const added = [existsSync(path), await headOfTree()];
   await world.git("git", ["-C", path, ...REVIEW_GIT.detach(world.commits.main)]);
   return { seen: [...added, await headOfTree()], expected: [true, world.commits.merged, world.commits.main] };
 }
 
-const CASES: [string, (world: World) => Promise<Seen>][] = [
+const CASES: GitWorldCase[] = [
   ["a pull reference is fetched into the private ref, and one that is not there is refused in git's words", pullReference],
   ["a branch fetched by name leaves the clone's origin branch where it was, and one that is not there is refused", branchByName],
   ["without --refmap= the fetch moves the clone's origin branch too", withoutRefmap],
@@ -144,7 +150,7 @@ const CASES: [string, (world: World) => Promise<Seen>][] = [
   ["a tree is added at a head, re-pointed to another, and says which it is at", tree],
 ];
 
-const WORLDS: [string, () => World][] = [["git", realWorld], ["memory", standInWorld]];
+const WORLDS: GitWorldMaker[] = [["git", realWorld], ["memory", standInWorld]];
 
 for (const [name, world] of WORLDS) {
   for (const [title, run] of CASES) {

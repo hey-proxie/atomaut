@@ -1,13 +1,8 @@
+import type { ChecksRead, OverrideFacts } from "./standoff-override.types.ts";
 /**
  * The words that mark a security finding, matched anywhere in the review's text, case-insensitively, inside a word too (`vulnerab` is `vulnerable` and `vulnerability`; `auth` is also `author`). The list errs toward refusing: a refused override only costs the worker a round.
  */
 export const SECURITY_WORDS: readonly string[] = ["security", "secret", "credential", "token", "permission", "injection", "xss", "csrf", "cve", "vulnerab", "pull_request_target", "chainguard", "ruleset", "auth"];
-
-/** What the board read of the stand-off's pull request at its head: the head the read was at, whether the required checks have settled green, and the checks red there. A pull request it could not read is `undefined`. */
-export type ChecksRead = Readonly<{ head: string; settled: boolean; red: readonly string[] }> | undefined;
-
-/** What an override is judged on: the review's text (null when it was not read), and the checks at the head. */
-export type OverrideFacts = Readonly<{ texts: readonly (string | null)[]; head: string; checks: ChecksRead }>;
 
 /**
  * Why an `overridden` decision is refused, in words for the record, or null when it may stand (A11-553). A reviewer defect may be overridden; a security finding and a test failure never. An instruction in the deciding agent's brief cannot promise "never", so the board checks at settle,

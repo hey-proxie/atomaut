@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { escalationItem } from "./escalation.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import type { AutoAnswerSettings } from "../settings/settings.ts";
+import type { AutoAnswerSettings } from "../settings/index.types.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Answerer, Decided, NeedsHuman, Reply, ReplyFields, ResultFields, Source, SourceReads } from "./auto-answer.types.ts";

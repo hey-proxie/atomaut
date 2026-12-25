@@ -52,7 +52,7 @@ function fakeGate(listed: Map<string, string>): ReviewerGate {
       removeReviewCheckoutAsync: async () => null,
       reviewDiffAsync: async ({ base, head }: DiffRange) => ({ base, baseTip: HEAD, mergeBase: HEAD, head, files: ["src/a.ts"] }),
       uncommittedPathsOfAsync: async () => [],
-      closeReviewerAsync: async (label: string) => { listed.delete(label); return true; },
+      didCloseReviewerAsync: async (label: string) => { listed.delete(label); return true; },
       reviewerTokenMinterAsync: () => noTokenAsync,
       reviewerAppOf: () => ({}),
     },

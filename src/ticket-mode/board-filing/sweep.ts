@@ -25,7 +25,8 @@
 import { boardKeyPath } from "../remote-access/board-key.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { owningBoardDeps as owningBoardDependencies, type OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/owning-board.ts";
+import { owningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import { retired } from "./descent/chains.ts";
 import { gatherPending } from "./gather.ts";
 import { runOf } from "./held-pass.ts";
@@ -35,8 +36,8 @@ import { PassState } from "./pass-state.ts";
 import type { Say } from "./pass-state.types.ts";
 import { groupsOf } from "./pending.ts";
 import { compareHeld, fileInOrder, holdGroup, isRelated } from "./settle-group.ts";
-
 export { QUIET_MS } from "./pass-state.ts";
+
 
 /** The boards whose pass is running now: a refresh that starts while the last one's pass is still filing leaves it to finish, rather than file a second time beside it. */
 const running = new WeakSet<PoolContext>();

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, writeAccountLimits } from "../../accounts/account-limit.ts";
-import { CANARY_STATE_FILE, emptyCanaryState, type FlagRecord } from "../../ticket-mode/seat-prompt/canary-state.ts";
+import { CANARY_STATE_FILE, emptyCanaryState } from "../../ticket-mode/seat-prompt/canary-state.ts";
+import type { FlagRecord } from "../../ticket-mode/seat-prompt/canary-state.types.ts";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test, test as skippableTest } from "node:test";

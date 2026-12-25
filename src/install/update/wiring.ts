@@ -14,7 +14,7 @@ import { hostFilePath, readOrNull, TOOL_ROOT } from "../paths.ts";
 import { hostSettings, readLiveRuns, readQueue, readStartingRuns } from "../instance-queue.ts";
 import { toolRootsInUse } from "../../ticket-mode/queue/queue-pins.ts";
 import type { Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
-import type { TicketSettings } from "../../ticket-mode/settings/settings.ts";
+import type { TicketSettings } from "../../ticket-mode/settings/index.types.ts";
 import { pinnedPnpm } from "../programs/pnpm.ts";
 import { runProgram, stateOfRecord, updateConventions } from "../programs/plugin-install.ts";
 import type { ConventionsUpdate, Run } from "../programs/plugin-install.types.ts";

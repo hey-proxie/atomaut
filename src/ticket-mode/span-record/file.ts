@@ -5,16 +5,17 @@
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { SpanRecord } from "./record.ts";
+import type { MemberTest, TextReader } from "./file.types.ts";
+import type { SpanRecord } from "./record.types.ts";
 
-/** Where the board of `stateDir` keeps the record in `file`: beside the queue, in its tickets directory. */
-export const spanRecordPath = (stateDir: string, file: string): string => join(stateDir, "tickets", file);
+/** Where the board of `stateDirectory` keeps the record in `file`: beside the queue, in its tickets directory. */
+export const spanRecordPath = (stateDirectory: string, file: string): string => join(stateDirectory, "tickets", file);
 
 /** Whether `value` is an object that is no list and not null. PURE. */
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The record in the file at `path`, read with `readText`, or null when there is no file yet. THROWS when it cannot be read or is no record: read as empty, the spans already kept would be written over. */
-export async function loadSpanRecord(path: string, readText: (file: string) => Promise<string> = (file) => readFile(file, "utf8")): Promise<SpanRecord | null> {
+export async function loadSpanRecord(path: string, readText: TextReader = (file) => readFile(file, "utf8")): Promise<SpanRecord | null> {
   const read = await attemptAsync(() => readText(path));
   if (!read.ok) {
     if ((read.error as NodeJS.ErrnoException)?.code === "ENOENT") return null;
@@ -30,19 +31,19 @@ export function parseSpanRecord(text: string, path: string): SpanRecord {
   return parsed;
 }
 
-/** Whether `value` is a list whose every member satisfies `is`. PURE. */
-const everyOf = (value: unknown, is: (each: unknown) => boolean): boolean => Array.isArray(value) && value.every(is);
+/** Whether `value` is a list whose every member satisfies `isMember`. PURE. */
+const isListOf = (value: unknown, isMember: MemberTest): boolean => Array.isArray(value) && value.every(isMember);
 
 /** Whether every one of `keys` of `value` is a finite number. PURE. */
-const numbers = (value: unknown, keys: readonly string[]): boolean => isPlainObject(value) && keys.every((key) => Number.isFinite(value[key]));
+const hasNumbers = (value: unknown, keys: readonly string[]): boolean => isPlainObject(value) && keys.every((key) => Number.isFinite(value[key]));
 
 /** Whether `value` is a span or an open span: an id, a label, its `since` and the time it ends at, named `end` (`until` or `seen`). PURE. */
-const isSpan = (value: unknown, end: string): boolean => numbers(value, ["since", end]) && isPlainObject(value) && typeof value.id === "string" && typeof value.label === "string";
+const isSpan = (value: unknown, end: string): boolean => hasNumbers(value, ["since", end]) && isPlainObject(value) && typeof value.id === "string" && typeof value.label === "string";
 
 /** Whether `value` is what {@link saveSpanRecord} writes: a part that is missing or malformed is not an empty one. PURE. */
 export function isSpanRecord(value: unknown): value is SpanRecord {
   if (!isPlainObject(value) || !Number.isFinite(value.since) || !isPlainObject(value.open)) return false;
-  return everyOf(value.covered, (each) => numbers(each, ["from", "to"])) && everyOf(value.spans, (each) => isSpan(each, "until")) && Object.values(value.open).every((each) => isSpan(each, "seen"));
+  return isListOf(value.covered, (each) => hasNumbers(each, ["from", "to"])) && isListOf(value.spans, (each) => isSpan(each, "until")) && Object.values(value.open).every((each) => isSpan(each, "seen"));
 }
 
 /**
@@ -62,7 +63,7 @@ export async function saveSpanRecord(path: string, record: SpanRecord): Promise<
 
 /** Move the file at `path`, which cannot be read, to `<path>.unreadable-<time>`, the time being `at`, and return where it went. The record that began in it is not written over. */
 export async function moveAside(path: string, at: number): Promise<string> {
-  const aside = `${path}.unreadable-${new Date(at).toISOString().replace(/[:.]/g, "-")}`;
+  const aside = `${path}.unreadable-${new Date(at).toISOString().replaceAll(/[:.]/g, "-")}`;
   await rename(path, aside);
   return aside;
 }

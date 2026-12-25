@@ -1,4 +1,4 @@
-import type { Reading } from "../shell-reading/unread-commands.ts";
+import type { Reading } from "../shell-reading/unread-commands.types.ts";
 
 /** The result of a hook call: exit code 2 refuses the call, and `say` is what Claude Code hands back to the model on stderr. */
 export type HookResult = Readonly<{ code: 0 | 2; say: readonly string[] }>;

@@ -1,11 +1,11 @@
 /** The defaults of the ticket settings: what a reader answers when the host file names no value for a setting. */
-import type { IdleFillSettings, OperatorSettings } from "./settings-types.ts";
+import type { IdleFillSettings, OperatorSettings } from "./index.types.ts";
 
 /**
  * Whether the answerer is on when `tickets.autoAnswer` is absent (A11-438). It turns on only by evidence: true only when the stored replay of past answered questions (`evals/auto-answer/result.json`) meets the bar
  * (`auto-answer-replay.ts`), and a test holds the two together.
  */
-export const DEFAULT_AUTO_ANSWER = false;
+export const IS_AUTO_ANSWER_ON_BY_DEFAULT = false;
 
 /** The confidence an automatic answer needs when `tickets.autoAnswerThreshold` is absent (A11-438). */
 export const DEFAULT_AUTO_ANSWER_THRESHOLD = 0.9;
@@ -14,7 +14,7 @@ export const DEFAULT_AUTO_ANSWER_THRESHOLD = 0.9;
  * Whether the readiness score is on when `tickets.readiness` is absent (A11-443). It turns on only by evidence: true only when the stored check of past tickets against their runs
  * (`evals/readiness/result.json`) shows a clear link (`readiness-check.ts`), and a test holds the two together.
  */
-export const DEFAULT_READINESS = false;
+export const IS_READINESS_ON_BY_DEFAULT = false;
 
 /**
  * The tokens a worker eval run spends before it stops (A11-431): ten tickets at the 90th percentile of a first round on this board's outcome log on 2026-11-16 (29M tokens, cache

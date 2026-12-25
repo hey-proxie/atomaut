@@ -38,8 +38,8 @@ import { errorLine } from "../failure-alerts/error-line.ts";
 import { sweepFollows, sweepRestacks } from "./restack-notes.ts";
 import { sweepStackMerges } from "./stack-merge-notes.ts";
 import { beginTrackerPass } from "../tracker-changes/changed-tickets.ts";
-import type { TrackerPass } from "../tracker-changes/changed-tickets.ts";
 import type { StackFacts, BaseSweepRequest, CompleteFunction, CompletionWrite, DecidedNotes, DecisionRecording, NoteDecisionRequest, Notes, NotesRecording, RestackPass, RestackSayer, StateTypesFunction, SweepNotes } from "./pool-tracker.types.ts";
+import type { TrackerPass } from "../tracker-changes/changed-tickets.types.ts";
 export { rebaseStacked } from "./stacked-branch-merge.ts";
 
 
