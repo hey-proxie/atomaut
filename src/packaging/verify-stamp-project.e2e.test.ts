@@ -6,7 +6,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { worktreeAtHead } from "../specs/verify-stamp.ts";
-import { BODY, memoryProject, realProject, type StampProject } from "./verify-stamp-project.test.support.ts";
+import { BODY, memoryProject, realProject } from "./verify-stamp-project.test.support.ts";
+import type { StampProject } from "./verify-stamp-project.test.support.types.ts";
 
 /**
  * What the project answers, with the folders and commits named so that the two can be compared.

@@ -15,6 +15,8 @@ import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { JUDGMENT_CAUSES, CAUSES, START_CAUSES } from "../failures/cause-declaration.ts";
 import { readLedger } from "../wake/session-endings.ts";
 import { JUDGMENT_TTL_MS } from "../wake/seat-reset.ts";
+import type { SessionOrder } from "./waiting-condition.test.types.ts";
+import type { GateOrder } from "./index.types.ts";
 
 test("an OPEN blocker is a wait; a CLOSED one is a wait that has cleared", () => {
   const blocked = { blockedBy: { nodes: [{ number: 1772, state: "OPEN" }] } };
@@ -141,13 +143,12 @@ test("#2005: a row that carries the label has ALREADY done what proseBlockers as
 
 test("#2113: a `Not-before:` hour that has not arrived is a wait, and one that has passed is not", () => {
   const row = { body: "## Not-before: 2026-09-23T06:10:00Z" };
-  const at = (iso: string) => Date.parse(iso);
 
-  assert.deepEqual(waitingOn(row, "2026-09-23", at("2026-09-23T00:20:00Z")),
+  assert.deepEqual(waitingOn(row, "2026-09-23", Date.parse("2026-09-23T00:20:00Z")),
     { kind: "date", date: "2026-09-23T06:10:00Z" },
     "00:20Z on the named date is BEFORE the named hour -- today's defect read this as waiting on nothing");
 
-  assert.equal(waitingOn(row, "2026-09-23", at("2026-09-23T07:14:00Z")), null,
+  assert.equal(waitingOn(row, "2026-09-23", Date.parse("2026-09-23T07:14:00Z")), null,
     "07:14Z is past the named hour ON THE NAMED DATE: the wait has cleared and the row is startable");
 
   assert.equal(describeWaiting({ kind: "date", date: "2026-09-23T06:10:00Z" }),
@@ -159,14 +160,11 @@ test("#2113: every date-only value reports exactly what the lexical rule reporte
   const dates = ["2026-09-19", "2026-09-21", "2026-09-22", "2026-12-01", "2099-01-01", "2024-02-29"];
   const todays = ["2026-09-19", "2026-09-21", "2026-09-22", "2026-09-23", "2027-01-01"];
   const clocks = ["2026-09-23T00:00:00Z", "2026-09-23T12:00:00Z", "2026-09-23T23:59:59Z"];
-  for (const date of dates) {
-    for (const today of todays) {
-      const lexical = date > today ? { kind: "date", date } : null;
-      clocks.forEach((clock) => {
-        assert.deepEqual(waitingOn({ body: `Not-before: ${date}` }, today, Date.parse(clock)), lexical,
-          `${date} against ${today} must answer as it did before #2113, whatever the clock reads`);
-      });
-    }
+  const cases = dates.flatMap((date) => todays.flatMap((today) => clocks.map((clock) => ({ date, today, clock }))));
+  for (const { date, today, clock } of cases) {
+    const lexical = date > today ? { kind: "date", date } : null;
+    assert.deepEqual(waitingOn({ body: `Not-before: ${date}` }, today, Date.parse(clock)), lexical,
+      `${date} against ${today} must answer as it did before #2113, whatever the clock reads`);
   }
 });
 
@@ -295,11 +293,12 @@ test("an unparseable label time stays bare rather than being excused by the wind
   assert.deepEqual(bareAnswerLabel(broken, "product-manager", at(0)), { labelledAt: "not-a-time" });
 });
 
+const timeline = () => JSON.stringify(LABEL_EVENT);
+
 test("the gate hands its own clock through: the same row is silent inside the window and ordered after it", () => {
   const row = { number: 3566, labels: [{ name: "session:worker-3566" }, { name: "answer:product-manager" }] };
-  const timeline = () => JSON.stringify(LABEL_EVENT);
   assert.deepEqual(bareAnswerLabelOrders([row], timeline as never, at(60_000)), []);
-  const [order] = bareAnswerLabelOrders([row], timeline as never, at(ANSWER_LABEL_GRACE_MS)) as { session: string }[];
+  const [order] = bareAnswerLabelOrders([row], timeline as never, at(ANSWER_LABEL_GRACE_MS)) as SessionOrder[];
   assert.equal(order.session, "worker-3566", "past the window it is the labeller who is ordered, as before");
 });
 
@@ -313,8 +312,8 @@ test("#2202: answersOwedBy lists EVERY owing session and answerOwedBy is its fir
 
 const T0 = Date.parse("2026-10-05T07:14:32Z");
 const ANSWERER = "a11ign-ai-leads";
-const claimedRow = (n: number, claimant: string) => ({ number: n, updatedAt: "2026-10-05T07:14:32Z",
-  labels: [{ name: `session:${claimant}` }, { name: "in-progress" }] });
+const claimedRow = () => ({ number: 3566, updatedAt: "2026-10-05T07:14:32Z",
+  labels: [{ name: "session:worker-3566" }, { name: "in-progress" }] });
 /** #3566's shape: claimed 06:00, asked 06:32, answered by a comment at 07:14:20 and the label off at 07:14:32. */
 const answeredTimeline = [
   { event: "labeled", label: { name: "session:worker-3566" }, actor: "a11ign-ai-workers", created_at: "2026-10-05T06:00:00Z" },
@@ -324,11 +323,11 @@ const answeredTimeline = [
   { event: "commented", actor: ANSWERER, id: 333, created_at: "2026-10-05T07:14:20Z" },
   { event: "unlabeled", label: { name: "answer:product-manager" }, actor: ANSWERER, created_at: "2026-10-05T07:14:32Z" },
 ];
-const ndjson = (events: unknown[]) => () => events.map((e) => JSON.stringify(e)).join("\n");
+const ndjson = (events: unknown[]) => () => events.map((event) => JSON.stringify(event)).join("\n");
 const live = (...names: string[]) => () => names;
 
 test("answered-and-claimed orders the claimant, with who removed the label and the comment that carries the answer", () => {
-  const orders = answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: ndjson(answeredTimeline) as never, nowMs: T0 + 60_000, agents: live("worker-3566") }) as { session: string, cause: string, subject: string, causeKey: string, prompt: string }[];
+  const orders = answerGivenOrders({ openRows: [claimedRow()], run: ndjson(answeredTimeline) as never, nowMs: T0 + 60_000, agents: live("worker-3566") }) as GateOrder[];
   assert.equal(orders.length, 1);
   const [order] = orders;
   assert.equal(order.session, "worker-3566", "the claimant, never the answerer");
@@ -340,14 +339,15 @@ test("answered-and-claimed orders the claimant, with who removed the label and t
 });
 
 test("a removal with no earlier comment by the remover still orders, and says there is no comment to quote", () => {
-  const silent = answeredTimeline.filter((e) => e.id !== 111 && e.id !== 333);
-  const [order] = answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: ndjson(silent) as never, nowMs: T0, agents: live("worker-3566") }) as { prompt: string }[];
+  const silent = answeredTimeline.filter((event) => event.id !== 111 && event.id !== 333);
+  const [order] = answerGivenOrders({ openRows: [claimedRow()], run: ndjson(silent) as never, nowMs: T0, agents: live("worker-3566") }) as Pick<GateOrder, "prompt">[];
   assert.match(order.prompt, /posted no comment before removing it/);
 });
 
+const answerOrdersAt = (at: number) => answerGivenOrders({ openRows: [claimedRow()], run: ndjson(answeredTimeline) as never, nowMs: at, agents: live("worker-3566") }) as Pick<GateOrder, "causeKey">[];
+
 test("one answer is one order: the next tick re-builds the same key, and the ledger already holds it", () => {
-  const read = (at: number) => answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: ndjson(answeredTimeline) as never, nowMs: at, agents: live("worker-3566") }) as { causeKey: string }[];
-  const first = read(T0 + 60_000), next = read(T0 + 25 * 60_000);
+  const first = answerOrdersAt(T0 + 60_000), next = answerOrdersAt(T0 + 25 * 60_000);
   assert.deepEqual(next.map((o) => o.causeKey), first.map((o) => o.causeKey), "byte-identical, which is what lets the ledger dedupe");
   const delivered = readLedger("/ledger", { read: (() => `${T0 + 61_000}\t${first[0].causeKey}\n`) as never, now: T0 + 25 * 60_000, judgment: new Set(JUDGMENT_CAUSES) });
   assert.ok(delivered.has(first[0].causeKey), "25 minutes on, past a plain action cause's TTL: only the judgment TTL keeps it quiet");
@@ -360,7 +360,7 @@ test("the window closes before the ledger's TTL does, so a removal can never be 
   assert.ok(!START_CAUSES.includes("answer-given"), "its subject is a row the claimant already holds, which a drain exists to land");
   assert.ok(ANSWER_GIVEN_WINDOW_MS < JUDGMENT_TTL_MS);
   const past = T0 + ANSWER_GIVEN_WINDOW_MS + 1;
-  const row = { ...claimedRow(3566, "worker-3566"), updatedAt: "2026-10-05T07:14:32Z" };
+  const row = { ...claimedRow(), updatedAt: "2026-10-05T07:14:32Z" };
   assert.deepEqual(answerGivenOrders({ openRows: [row], run: ndjson(answeredTimeline) as never, nowMs: past, agents: live("worker-3566") }), []);
   assert.deepEqual(answersGiven(answeredTimeline, "worker-3566", past), [], "and the pure reader agrees");
   assert.equal(answersGiven(answeredTimeline, "worker-3566", T0 + ANSWER_GIVEN_WINDOW_MS).length, 1, "the last instant inside it still counts");
@@ -383,29 +383,29 @@ test("no claimant, a claimant that is not live, or an answer that is not the cla
   const read = ndjson(answeredTimeline) as never;
   const unclaimed = { number: 3566, updatedAt: "2026-10-05T07:14:32Z", labels: [{ name: "in-progress" }] };
   assert.deepEqual(answerGivenOrders({ openRows: [unclaimed], run: read, nowMs: T0, agents: live("worker-3566") }), [], "no claimant");
-  assert.deepEqual(answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: read, nowMs: T0, agents: live("worker-1") }), [], "not live");
-  assert.equal(answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: read, nowMs: T0, agents: (() => null) }).length, 1,
+  assert.deepEqual(answerGivenOrders({ openRows: [claimedRow()], run: read, nowMs: T0, agents: live("worker-1") }), [], "not live");
+  assert.equal(answerGivenOrders({ openRows: [claimedRow()], run: read, nowMs: T0, agents: (() => null) }).length, 1,
     "herdr silent is not 'nobody is live': the order is made, as `withoutEndedAnswerSessions` does");
-  const own = answeredTimeline.map((e) => e.label?.name === "answer:product-manager" ? { ...e, label: { name: "answer:worker-3566" } } : e);
-  assert.deepEqual(answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: ndjson(own) as never, nowMs: T0, agents: live("worker-3566") }), [], "the claimant is not waiting on itself");
-  const before = answeredTimeline.map((e) => e.label?.name === "session:worker-3566" ? { ...e, created_at: "2026-10-05T07:20:00Z" } : e);
+  const own = answeredTimeline.map((event) => event.label?.name === "answer:product-manager" ? { ...event, label: { name: "answer:worker-3566" } } : event);
+  assert.deepEqual(answerGivenOrders({ openRows: [claimedRow()], run: ndjson(own) as never, nowMs: T0, agents: live("worker-3566") }), [], "the claimant is not waiting on itself");
+  const before = answeredTimeline.map((event) => event.label?.name === "session:worker-3566" ? { ...event, created_at: "2026-10-05T07:20:00Z" } : event);
   assert.deepEqual(answersGiven(before, "worker-3566", T0), [], "taken after the removal: the question was somebody else's");
 });
 
 test("a claimed row not touched inside the window is never read, and a refused read is no order", () => {
   let calls = 0;
   const counting = (() => { calls += 1; return ndjson(answeredTimeline)(); }) as never;
-  const stale = { ...claimedRow(3566, "worker-3566"), updatedAt: "2026-10-05T01:00:00Z" };
+  const stale = { ...claimedRow(), updatedAt: "2026-10-05T01:00:00Z" };
   assert.deepEqual(answerGivenOrders({ openRows: [stale], run: counting, nowMs: T0, agents: live("worker-3566") }), []);
   assert.equal(calls, 0, "removing a label writes `updatedAt`, so a quiet row costs no call");
-  assert.deepEqual(answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: (() => { throw new Error("HTTP 502"); }) as never, nowMs: T0, agents: live("worker-3566") }), []);
-  assert.equal(answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: counting, nowMs: T0, agents: live("worker-3566") }).length, 1);
+  assert.deepEqual(answerGivenOrders({ openRows: [claimedRow()], run: (() => { throw new Error("HTTP 502"); }) as never, nowMs: T0, agents: live("worker-3566") }), []);
+  assert.equal(answerGivenOrders({ openRows: [claimedRow()], run: counting, nowMs: T0, agents: live("worker-3566") }).length, 1);
   assert.equal(calls, 1, "and the touched row pays exactly one");
 });
 
 test("`decide` delivers the order ahead of any offer of new work, and with none given it adds nothing", () => {
-  const [order] = answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: ndjson(answeredTimeline) as never, nowMs: T0, agents: live("worker-3566") });
+  const [order] = answerGivenOrders({ openRows: [claimedRow()], run: ndjson(answeredTimeline) as never, nowMs: T0, agents: live("worker-3566") });
   const base = { prs: [], readyRows: [] };
-  assert.ok((decide({ ...base, answerGiven: [order] } as never) as { cause: string }[]).some((o) => o.cause === "answer-given"));
-  assert.ok(!(decide(base as never) as { cause: string }[]).some((o) => o.cause === "answer-given"));
+  assert.ok((decide({ ...base, answerGiven: [order] } as never) as Pick<GateOrder, "cause">[]).some((o) => o.cause === "answer-given"));
+  assert.ok((decide(base as never) as Pick<GateOrder, "cause">[]).every((o) => o.cause !== "answer-given"));
 });

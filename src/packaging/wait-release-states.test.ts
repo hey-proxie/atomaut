@@ -104,8 +104,19 @@ test("umbrellaEdge: an edge onto several done-whens is one unless it names one o
   assert.equal(umbrellaEdge({ holderBody: "", blocker: { number: 1, body: "## Done-when\n\n1. one\n" } }), null);
 });
 
+/**
+ * The blockers the row-file tests read: 3778 open with five done-whens, 1 open with one, 2 closed, and any other number unknown.
+ * @param blockerNumber the number of the blocker read
+ */
+function readBlocker(blockerNumber: number) {
+  if (blockerNumber === 3778) return { state: "OPEN", body: FIVE };
+  if (blockerNumber === 1) return { state: "OPEN", body: "## Done-when\n\n1. x\n" };
+  if (blockerNumber === 2) return { state: "CLOSED", body: FIVE };
+  return null;
+}
+
 test("row-file refuses an edge naming no done-when, accepts the same edge naming one, and accepts a Waiting-for: instead", () => {
-  const read = (n: number) => (n === 3778 ? { state: "OPEN", body: FIVE } : n === 1 ? { state: "OPEN", body: "## Done-when\n\n1. x\n" } : n === 2 ? { state: "CLOSED", body: FIVE } : null);
+  const read = readBlocker;
   const argv = ["--blocked-by=3778"];
   const refusal = blockedByRefusal("## Region\n", argv, { read });
   assert.match(String(refusal), /REFUSING.*--blocked-by=3778.*5 done-whens.*Waits-on-done-when: 3778\.<k>.*Waiting-for:/s);
@@ -119,6 +130,8 @@ test("row-file refuses an edge naming no done-when, accepts the same edge naming
   assert.deepEqual(blockedByNumbers(["--blocked-by=a/b#3", "--blocked-by=https://github.com/a/b/issues/4"]), [], "another repository's reference is not read");
 });
 
+const addedAt = (holder: number) => (holder === 10 ? "2026-10-07T07:00:00Z" : "2026-10-09T07:00:00Z");
+
 test("the audit finds only edges ADDED after the refusal began, and an unknown date throws rather than passing", () => {
   const rows = [
     { number: 3778, body: FIVE, labels: [{ name: "in-progress" }] },
@@ -126,7 +139,6 @@ test("the audit finds only edges ADDED after the refusal began, and an unknown d
     { number: 11, body: "", labels: [{ name: "ready" }], blockedBy: { nodes: [{ number: 3778, state: "OPEN" }] } },
     { number: 12, body: "Waiting-for: tagged v0", labels: [{ name: "ready" }], blockedBy: { nodes: [{ number: 3778, state: "OPEN" }] } },
   ];
-  const addedAt = (holder: number) => (holder === 10 ? "2026-10-07T07:00:00Z" : "2026-10-09T07:00:00Z");
   assert.equal(UMBRELLA_EDGE_REFUSED_FROM, "2026-10-08T00:00:00Z");
   assert.deepEqual(newUmbrellaEdges({ rows, addedAt }), [{ holder: 11, blocker: 3778, doneWhens: 5, addedAt: "2026-10-09T07:00:00Z" }]);
   assert.throws(() => newUmbrellaEdges({ rows, addedAt: () => { throw new Error("no timeline"); } }), /no timeline/);
