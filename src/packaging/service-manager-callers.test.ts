@@ -98,6 +98,18 @@ test("the monitoring install and its update refresh refuse before anything is st
   assert.deepEqual(started, []);
 });
 
+test("the monitoring runners start any other program as before, and the refresh's failure keeps what it printed", () => {
+  const started: unknown[] = [];
+  const spawn = (file: string, args: string[], options: object) => void started.push([file, args, options]);
+  runShown("docker", ["compose"], spawn);
+  runQuietly("vector", ["validate"], spawn);
+  assert.deepEqual(started, [["docker", ["compose"], { stdio: "inherit" }], ["vector", ["validate"], { encoding: "utf8", stdio: "pipe" }]]);
+  const failing = () => {
+    throw Object.assign(new Error("Command failed"), { stdout: "bad file", stderr: "line 3" });
+  };
+  assert.throws(() => runQuietly("vector", ["validate"], failing), { message: "Command failed\nbad file\nline 3" });
+});
+
 test("the service commands' own runner refuses in this process's environment", () => {
   const args = ["--user", "stop", NO_SUCH_UNIT];
   assert.match(defaultRun("systemctl", args).stderr, /HEY-373/);
