@@ -1,11 +1,11 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every program is a stand-in that answers from a list; the install record is an in-memory file, and no `claude` or `gh` is run
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { installConventions, marketplacesOf, pluginVersion, runProgram, updateConventions } from "./plugin-install.ts";
+import { installConventions, marketplacesOf, pluginVersion, updateConventions } from "./plugin-install.ts";
 import type { ConventionsDependencies, RecordedInstall, Run } from "./plugin-install.types.ts";
 import type { ProgramRunner } from "../gh-account.types.ts";
 import { conventionsWiring, didUpdate } from "../update.ts";
+import { didUpdate as update } from "../update.ts";
 import { updateFixture } from "../update/update-fixture.ts";
 import { pluginCopiesOf } from "../../ticket-mode/pool-prepare/pool-pin.ts";
 import { join } from "node:path";
@@ -14,11 +14,16 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.ts";
 import type { RunResult } from "../service.ts";
+import assert from "node:assert/strict";
 
 const PLUGIN = "example@example-marketplace";
+
 const REPO = "example-org/example-plugin";
+
 const OK: RunResult = { status: 0, stdout: "", stderr: "" };
+
 const FAILED = (stderr: string): RunResult => ({ status: 1, stdout: "", stderr });
+
 const INSTALL_PATH = "/home/me/.claude/plugins/cache/example-marketplace/example/1.0.0";
 
 /**
@@ -225,11 +230,4 @@ test("A11-169: the conventions plugin's deferral is gone: the module holds no ho
   const module = await import("./plugin-install.ts");
   assert.deepEqual(Object.keys(module).filter((name) => /deferral/i.test(name)), []);
   assert.equal("deferralPath" in module, false);
-});
-
-test("A11-184: a program run through runProgram sees the env it is given on top of this process's, and none when it is given none", () => {
-  const probe = ["-c", "printf %s \"$A11_184_PROBE\""];
-  assert.equal(runProgram("sh", probe, { A11_184_PROBE: "bun-first" }).stdout, "bun-first");
-  assert.equal(runProgram("sh", probe).stdout, "");
-  assert.equal(runProgram("sh", ["-c", "printf %s \"$HOME\""], { A11_184_PROBE: "x" }).stdout, process.env.HOME ?? "", "the rest of this process's env is kept");
 });

@@ -96,3 +96,31 @@ test("readStore streams in chunks: lines spanning chunk edges, multibyte text, t
   for (const chunkBytes of [1, 2, 3, 7, 64, 301]) assert.deepEqual(readStore(fakeHome.storePath, chunkBytes), whole, `chunk of ${chunkBytes} bytes`);
   assert.deepEqual(readStore(join(fakeHome.dir, "absent.ndjson")), []);
 });
+
+/** Runs `run` with a `JSON.parse` that hands every text it is given to `seen`. */
+function watchingParses(seen: (text: string) => void, run: () => void): void {
+  const restore = watchParses(seen);
+  try {
+    run();
+  } finally {
+    restore();
+  }
+}
+
+function watchParses(seen: (text: string) => void): () => void {
+  const { parse } = JSON;
+  JSON.parse = (text, reviver) => {
+    seen(text);
+    return parse(text, reviver);
+  };
+  return () => void (JSON.parse = parse);
+}
+
+test("HEY-403: the newlines a correction leaves are not parsed, since each would cost a thrown exception", () => {
+  const fakeHome = home();
+  writeStore(fakeHome.storePath, [turn("new", NOW - 5 * MINUTE)]);
+  appendFileSync(fakeHome.storePath, "\n".repeat(1000));
+  const parsed: string[] = [];
+  watchingParses((text) => parsed.push(text), () => assert.equal(newestTurnAt(fakeHome.storePath, NOW), NOW - 5 * MINUTE));
+  assert.equal(parsed.filter((text) => text === "").length, 0);
+});

@@ -152,7 +152,7 @@ function answerOf(shown: ChangeShown, ticket: string, exists: PathExists): KeyAn
  */
 async function recordThenSave(request: RecordThenSaveRequest): Promise<Answer> {
   const { dependencies, body, change, base, answer } = request;
-  const decision = { text: decisionText({ key: answer.key, old: answer.old, now: answer.new, reason: body.reason as string | undefined }), ...(typeof body.who === "string" ? { who: body.who } : {}) };
+  const decision = { text: decisionText({ key: answer.key, old: answer.old, now: answer.new, reason: body.reason as string | undefined }), ...(typeof body.who === "string" ? { who: body.who } : {}), recordOnly: true as const };
   const [status, written] = await recordDecision(dependencies.decision, answer.ticket, decision);
   if (status !== 200) return refuse(status, `${(written as ErrorBody).error}; host.json was not changed`);
   const { heading } = written as DecisionRecord;

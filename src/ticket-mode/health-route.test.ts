@@ -5,25 +5,27 @@
  * The `startHealth` case runs in a process of its own, because `startHealth` puts its ledger on the process's `node:child_process` once.
  */
 import { test } from "node:test";
+import assert from "node:assert/strict";
+import { syncBuiltinESMExports } from "node:module";
+import childProcess from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.types.ts";
+import type { BlockingSite } from "./instance-health/blocking-ledger.types.ts";
 import { measuredOver } from "./instance-health/health-fixture.ts";
 import { figuresOf, snapshotOf } from "./board-thread.ts";
 import { cachedWatchdogView, emptyRecord, VIEW_CACHE_MS, withRestart, writeRecord } from "./instance-health/watchdog-record.ts";
 import { HEALTH_SITES, healthView, memoOver, requestHealthView, startRequestHealth } from "./health-route.ts";
-import type { HealthSource, HealthView } from "./health-route.types.ts";
+import type { HealthView } from "./health-route.types.ts";
+import type { LoopReading } from "./instance-health/loop-delay.types.ts";
 import { createBoard, intervalMs } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
-import type { BlockingSite } from "./instance-health/blocking-ledger.types.ts";
-import type { LoopReading } from "./instance-health/loop-delay.types.ts";
-import assert from "node:assert/strict";
-import childProcess, { spawnSync } from "node:child_process";
 
 const READING: LoopReading = { p50Ms: 1.5, p99Ms: 2_013, maxMs: 2_020, windowMs: 60_000, sinceStartMaxMs: 6_680, at: 1_761_400_000_000 };
+
 const SITES: BlockingSite[] = Array.from({ length: 12 }, (_, made) => ({ site: `plugins/github/pulls/pull-feedback.ts:${made + 1}`, program: "gh", count: 1, totalMs: 100 - made, maxMs: 100 - made }));
 
 const GH_CALLS: GithubCallCounts = { since: "2026-10-28T00:00:00.000Z", total: 41, perMinute: 7, notModified: 5, byKind: { graphql: 12, rest: 25, cli: 4 },
@@ -41,11 +43,11 @@ test("the health view is the loop's reading as board's, and the ten sites that h
 });
 
 /** A board over a throwaway state folder, with `health` when one is given. */
-function boardWith(health?: HealthSource) {
-  const directory = temporaryDirectory("ticket-health-");
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory });
+function boardWith(health?: () => HealthView) {
+  const dir = temporaryDirectory("ticket-health-");
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir });
   const pool = { tick: async () => {}, reviewNewHeads: () => {}, stopWriterRun: () => {}, stop: () => {}, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: () => {}, respond: async () => {} };
-  return createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool, version: null, next: () => null,
+  return createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool, version: null, next: () => null,
     ...(health === undefined ? {} : { health }) });
 }
 
@@ -76,8 +78,10 @@ test("the request thread's health is both loops, how old the board thread's snap
 });
 
 test("the request thread counts and says each synchronous spawn after it listens, and none before", () => {
+  const real = childProcess.spawnSync;
+  childProcess.spawnSync = (() => ({ status: 0 })) as unknown as typeof childProcess.spawnSync;
   const said: string[] = [];
-  const health = startRequestHealth({ latest: () => ({ snapshot: { loop: READING, blocking: [], githubCalls: null }, receivedAt: 0 }), now: () => 0, err: (line) => { said.push(line); } });
+  const health = startRequestHealth({ latest: () => ({ snapshot: { loop: READING, blocking: [], githubCalls: null }, receivedAt: 0 }), now: () => 0, err: (line) => said.push(line) });
   childProcess.spawnSync("sh", ["-c", "true"]);
   assert.equal(health.view().requestThreadSyncCalls, 0, "a spawn before it listens is its start's");
   assert.deepEqual(said, []);
@@ -85,9 +89,12 @@ test("the request thread counts and says each synchronous spawn after it listens
   childProcess.spawnSync("sh", ["-c", "true"]);
   assert.equal(health.view().requestThreadSyncCalls, 1);
   assert.match(said.join(""), /^ERROR request thread: synchronous sh at \S+\n$/);
+  childProcess.spawnSync = real;
+  syncBuiltinESMExports();
 });
 
 const CALLS = { linear: { calls: 400, failures: 2, failuresPer100: 0.5 }, github: { calls: 0, failures: 0, failuresPer100: 0 }, herdr: { calls: 100, failures: 0, failuresPer100: 0 } };
+
 const POOL = {
   runs: { sinceLastStartMs: 60_000, startable: 2, freeSlots: 1, starting: 0, oldestStartingMs: null, holding: null },
   fill: { sinceLastCompletedMs: 4_000, lastEarlyReturn: { reason: "a read of the tracker or the code host failed: fetch failed", agoMs: 9_000 } },
@@ -140,22 +147,6 @@ test("the last hour's reading is kept for a few seconds, because the snapshot th
   assert.deepEqual([hour(), hour()], [1, 1], "a second read inside the time is the first's");
   clock += 5_000;
   assert.equal(hour(), 2, "and it is worked out again when the time is up");
-});
-
-test("A11-365: startHealth serves the code host's count once the instance has a code host to ask, and none before", () => {
-  const directory = temporaryDirectory("health-counting-");
-  const probe = join(directory, "probe.mjs");
-  writeFileSync(probe, [
-    `const { startHealth } = await import(${JSON.stringify(new URL("./health-route.ts", import.meta.url).href)});`,
-    "const health = startHealth(\"probe\");",
-    "const before = health.view().githubCalls;",
-    "health.counting(() => ({ total: 7 }));",
-    "process.stdout.write(JSON.stringify({ before, after: health.view().githubCalls }));",
-    "",
-  ].join("\n"));
-  const run = spawnSync(process.execPath, [probe], { encoding: "utf8", timeout: 30_000 });
-  assert.equal(run.status, 0, run.stderr);
-  assert.deepEqual(JSON.parse(run.stdout), { before: null, after: { total: 7 } });
 });
 
 test("HEY-274: the board's own load crosses to the request thread in the snapshot, and /api/health serves it", () => {

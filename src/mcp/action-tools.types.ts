@@ -1,6 +1,7 @@
 import type { BoardClient } from "./board-client.types.ts";
 import type { Arguments } from "./tool-arguments.types.ts";
 import type { ToolAnswer } from "./protocol.types.ts";
+import type { RunAtAnswer } from "../ticket-mode/session-asks/session-answers.ts";
 
 /** What the action tools need: the board. */
 export type ActionDependencies = Readonly<{ board: BoardClient }>;
@@ -27,4 +28,4 @@ export type NamedModelAndEffort = Readonly<{ model?: string; effort?: string }>;
 export type ModelAndEffort = Readonly<{ model: string; effort: string }>;
 
 /** The one session ask the board lists for a run, which the answer is posted to. */
-export type ListedAsk = Readonly<{ ask: string }>;
+export type ListedAsk = Readonly<{ ask: string; run?: RunAtAnswer }>;

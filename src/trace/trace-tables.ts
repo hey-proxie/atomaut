@@ -15,7 +15,7 @@ import { COST_DECIMALS } from "./trace-row-report.ts";
  * @param found.ids the ids held on more than one line
  * @param found.extra the lines beyond the first of each id
  */
-export const duplicatesLine = ({ ids, extra }: Duplicates) => `duplicate ids: ${ids.size} (${extra} extra lines)`;
+export const duplicatesLine = ({ ids, extra }: Pick<Duplicates, "ids" | "extra">) => `duplicate ids: ${ids.size} (${extra} extra lines)`;
 
 const percent = (part: number, whole: number) => (whole === 0 ? "-" : `${((100 * part) / whole).toFixed(1)}%`);
 

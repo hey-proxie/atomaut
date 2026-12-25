@@ -75,6 +75,18 @@ const BROWSERS_READY: ChromiumReport = {
 /** Whether `error` is a flow that did not reach its end, and so carries the screen so far. */
 export const isTranscriptFailure = (error: unknown): error is TranscriptFailure => Error.isError(error) && typeof (error as Partial<TranscriptFailure>).screen === "string";
 
+/** The command as it is started: refuses a flag it does not know, runs `main` on the words of `argv` after the program, and prints what it says. */
+export async function cli(argv: readonly string[] = process.argv): Promise<void> {
+  refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut onboard:transcript" });
+  print(await main(argv.slice(2)));
+}
+
+/** Print the command's `result`, and set its exit code. */
+function print(result: TranscriptResult): void {
+  (result.refused ? process.stderr : process.stdout).write(`${result.out}\n`);
+  process.exitCode = result.code;
+}
+
 /** Run the command on its arguments `argv`: one directory, and nothing else. */
 export async function main(argv: readonly string[]): Promise<TranscriptResult> {
   const [directory = ""] = argv;
@@ -349,13 +361,4 @@ function checkoutAt(path: string, url: string): void {
   writeFileSync(join(path, ".git", "config"), `[remote "origin"]\n\turl = ${url}\n`);
 }
 
-/** Print the command's `result`, and set its exit code. */
-function print(result: TranscriptResult): void {
-  (result.refused ? process.stderr : process.stdout).write(`${result.out}\n`);
-  process.exitCode = result.code;
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut onboard:transcript" });
-  print(await main(process.argv.slice(2)));
-}
+if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await cli();

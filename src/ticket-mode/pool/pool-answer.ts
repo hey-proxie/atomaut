@@ -3,7 +3,8 @@
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { WHO_CHARS, withAnswer, UNNAMED } from "../decisions/answer-decision.ts";
 import { DECISIONS_BUSY, holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
-import { SETTLED, find, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { SETTLED, find } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import { logAnswered, moveBriefing, movePlannerRead, recordAnswer, recordPersonAfterAuto } from "../queue/queue-answer.ts";
 import { isPlannersRound, planReadOf } from "../queue/queue-decisions.ts";
@@ -11,12 +12,11 @@ import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 import { runPlace, update } from "./pool-state.ts";
 import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
-import { type TicketSource } from "../ticket-source/source.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import { RELAY_DECISION } from "../brief-text/brief-decisions.ts";
-import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
-import type { Answer } from "./pool-answer.types.ts";
-import type { Answered } from "./pool-answer.types.ts";
-import type { AnsweredEntry, AskedAnswer, OverrulableEntry, SentAnswer, Told, WrittenAnswer } from "./pool-answer.types.ts";
+import { ticketReadOf } from "../ticket-source/ticket-read.ts";
+import type { Answer, Answered, AnsweredEntry, AskedAnswer, OverrulableEntry, SentAnswer, Told, WrittenAnswer } from "./pool-answer.types.ts";
+import { boardRecordsOf, isSameApartFromRecords } from "../decisions/board-records.ts";
 
 /** The most characters of an answer the route takes: a decision, not a document. */
 export const ANSWER_CHARS = 4_000;
@@ -173,11 +173,12 @@ async function writeDecisions(source: TicketSource, key: string, description: st
 function recordWrittenAnswer(context: PoolContext, written: WrittenAnswer): void {
   const { entry, fresh, description, at, overruled } = written;
   const key = entry.ticket.key;
-  const isHadLatest = planReadOf(entry)?.hash === descriptionHash(fresh.description);
+  const planRead = planReadOf(entry);
+  const hasLatest = planRead !== undefined && isSameApartFromRecords(planRead.description, fresh.description, boardRecordsOf(context.store.get(), key));
   const move = isPlannersRound(entry) ? movePlannerRead : moveBriefing;
   const read = ticketReadOf({ description, updatedAt: fresh.updatedAt }, at);
   const recorded = (queue: Queue): Queue => recordPersonAfterAuto(recordAnswer(queue, key, read), key, { now: at, how: overruled ? "overruled" : "closed" });
-  update(context, (queue) => (isHadLatest ? move(recorded(queue), key, read) : recorded(queue)));
+  update(context, (queue) => (hasLatest ? move(recorded(queue), key, read) : recorded(queue)));
 }
 
 /**

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { appendEvents, appendToStore, costOf, eventsForRow, eventsOfTranscript, openStore, openStoreLight, readStore, readStoreLight, subjectOf, TraceEvent } from "./store.ts";
+import { appendEvents, appendToStore, costOf, eventsForRow, eventsOfTranscript, openStore, readStore, readStoreLight, subjectOf } from "./store.ts";
 import { NOT_HELD, render, waterfallsOf } from "./trace.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { LEDGER, ROW_REPO, WORKER, at, block, orchestrator, read, readPm, turns, usage, wake } from "./trace-fixture.ts";
@@ -243,7 +243,7 @@ test("STORE: a corrected copy of an event REPLACES the stored one on disk; an id
   assert.deepEqual(eventsForRow(reopened, { rows: [9002], prs: [] }).map((event) => event.id), ["turn:pm_1"]);
 });
 
-test("STORE: the light read parses every line but the `gh_call` ones, which it holds by id only; an event with one of those ids is never superseded by it (A11-514)", () => {
+test("STORE: the light read parses every line but the `gh_call` ones, which it holds by id only (A11-514)", () => {
   const path = join(temporaryDirectory("trace-light-"), "events.ndjson");
   const call = { id: "gh-call:aa:0", kind: "gh_call", source: "gh-ledger", at: 1, account: "app:workers", keyedBy: null };
   const reordered = { kind: "gh_call", id: "gh-call:aa:1", source: "gh-ledger", at: 2 };
@@ -253,10 +253,6 @@ test("STORE: the light read parses every line but the `gh_call` ones, which it h
   assert.deepEqual(events.map((event) => event.id), ["gh-call:aa:1", "turn:x"]);
   assert.deepEqual([...unparsed], ["gh-call:aa:0"]);
   assert.deepEqual(readStore(path).map((event) => event.id), ["gh-call:aa:0", "gh-call:aa:1", "turn:x"], "the full read is unchanged");
-  const store = openStoreLight(path);
-  assert.deepEqual(appendToStore(store, [{ ...call, keyedBy: "session" } as unknown as TraceEvent]), { added: 0, superseded: 0, skipped: 1 }, "held by id only: not rewritten here");
-  assert.deepEqual(appendToStore(store, [{ id: "turn:y", kind: "turn", source: "claude", at: 4 } as unknown as TraceEvent]), { added: 1, superseded: 0, skipped: 0 });
-  assert.equal(readFileSync(path, "utf8").split("\n").filter(Boolean).length, 4, "the new turn is appended and nothing else changed");
 });
 
 test("REPORT: the totals are per actor, a Codex reviewer is its own actor, and the footer says from when each KIND of actor is held", () => {

@@ -2,7 +2,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { isAskingForWork, decisionsChange, isLinksOnly } from "../decisions/decisions-change.ts";
+import { isAskingForWork, isLinksOnly } from "../decisions/decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { update } from "../pool/pool-state.ts";
@@ -13,6 +13,7 @@ import { ticketTextRead } from "../queue/queue-held-text.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { DecisionsMarkSource } from "./pool-decisions-change.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
+import { boardRecordsOf, changeApartFromRecords } from "../decisions/board-records.ts";
 
 /**
  * Whether the board follows the Decisions of a run, one that is finished or a round queued to answer it ({@link doesAwaitDecisionsPlace}): a pull request of its ticket is open, the tracker has not settled the ticket, it is no talk session, and the text it was
@@ -47,7 +48,7 @@ export const doesHoldSessionDecisions = (entry: Entry): boolean =>
  */
 export function holdSessionDecisionsOf(context: PoolContext, entry: Entry, read: TicketRead): void {
   if (entry.briefedAgainst === undefined || !doesHoldSessionDecisions(entry)) return;
-  const change = decisionsChange(entry.briefedAgainst.description, read.description);
+  const change = changeApartFromRecords(entry.briefedAgainst.description, read.description, boardRecordsOf(context.store.get(), entry.ticket.key));
   const isNothingToSay = change === null || isLinksOnly(change);
   if (isNothingToSay && !isToldNoChange(entry)) return;
   if (isAskingForWork(change)) update(context, (queue) => holdSessionDecision(queue, entry.ticket.key, { added: change.added, now: context.now() }));
@@ -64,7 +65,7 @@ export function holdSessionDecisionsOf(context: PoolContext, entry: Entry, read:
  */
 export function followDecisionsOf(context: PoolContext, entry: Entry, read: TicketRead): void {
   if (entry.briefedAgainst === undefined || !doesFollowDecisions(entry)) return;
-  const change = decisionsChange(entry.briefedAgainst.description, read.description);
+  const change = changeApartFromRecords(entry.briefedAgainst.description, read.description, boardRecordsOf(context.store.get(), entry.ticket.key));
   if (isAskingForWork(change)) update(context, (queue) => decisionsRound(queue, entry.ticket.key, { added: change.added, now: context.now() }));
   else update(context, (queue) => clearDecisionsPending(queue, entry.ticket.key, context.now()));
 }
@@ -77,7 +78,7 @@ export function decisionLanded(queue: Queue, written: Pick<Ticket, "key" | "desc
   const moved = ticketTextRead(queue, written.key, written);
   const entry = moved.entries.find(({ ticket }) => ticket.key === written.key);
   if (entry?.briefedAgainst === undefined || !doesFollowDecisions(entry)) return moved;
-  const change = decisionsChange(entry.briefedAgainst.description, written.description);
+  const change = changeApartFromRecords(entry.briefedAgainst.description, written.description, entry.boardRecords);
   return isAskingForWork(change) ? decisionsRound(moved, written.key, { added: change.added, now }) : moved;
 }
 
@@ -94,7 +95,7 @@ export function decisionLanded(queue: Queue, written: Pick<Ticket, "key" | "desc
 export async function writeDecisionsMark(context: PoolContext, entry: Entry, given: DecisionsMarkSource): Promise<void> {
   const { dir, text } = given;
   const { briefed, read } = text;
-  const change = briefed === undefined ? null : decisionsChange(briefed.description, read.description);
+  const change = briefed === undefined ? null : changeApartFromRecords(briefed.description, read.description, boardRecordsOf(context.store.get(), entry.ticket.key));
   if (!isAskingForWork(change)) return;
   const heads = Object.fromEntries(await Promise.all(openPulls(entry).map(async ({ url }) => { const review = await context.codeHost.readReviewState(url, { fresh: true }); return [url, review?.head ?? null] as const; })));
   writeFileSync(join(dir, DECISIONS_ROUND_FILE), `${JSON.stringify({ added: change.added, heads })}\n`);

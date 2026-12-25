@@ -3,7 +3,7 @@ import { isWake, matchLedger } from "../readings/wakes-per-row.ts";
 import type { LedgerEntry } from "../readings/wakes-per-row.ts";
 import type { EndedDeferral } from "../queue/deferral-log.types.ts";
 import type { Tokens } from "./tokens.ts";
-import { COST_PRECISION, costOf } from "./prices.ts";
+import { COST_PRECISION, costOf, PRICES } from "./prices.ts";
 import { readRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
 import type { Rec } from "../ticket-mode/outcomes/jsonl-records.types.ts";
 import { subjectOfSession } from "../ticket-mode/outcomes/session-subject.ts";
@@ -14,9 +14,9 @@ import type { Carry } from "./ingest-state.types.ts";
 import type { MessageGroup } from "./store/turn-reading.types.ts";
 import type { BoundaryInput, Boundary, CompactionsInput, CostBy, CostReport, CostRow, KeepInput, MeasureState, PlacedWakeInput, PricedTurn, RowsAndPrs, Subject, SubjectNumbers, SummaryRequest, TranscriptInput, TranscriptRead } from "./store.types.ts";
 export { ghCommandsOf, repositoryWriteOf, touchesOf } from "./store/turn-reading.ts";
-export { duplicateIds, openStore, openStoreLight, readStore, readStoreLight } from "./store/store-reading.ts";
-export { appendEvents, appendToStore, compactStore, rewriteStore } from "./store/store-writes.ts";
-export { countedHours, hourOf, OUTCOME_QUIET_MS, outcomeSplit, sendsOfLogs, wakeOutcomes } from "./store/wake-outcomes.ts";
+export { duplicateIds, openStore, readStore, readStoreLight } from "./store/store-reading.ts";
+export { appendEvents, appendToStore, compactStore, rewriteStore, appendThroughIndex } from "./store/store-writes.ts";
+export { countedHours, hourOf, OUTCOME_QUIET_MS, outcomeSplit, sendsOfLogs, wakeOutcomes, hoursNotShort } from "./store/wake-outcomes.ts";
 export type { Tokens } from "./tokens.ts";
 export { tokensOf } from "./tokens.ts";
 export { costOf, PRICES } from "./prices.ts";
@@ -30,6 +30,8 @@ export type { ToolCall, ToolRead } from "./store/index.types.ts";
 export type { Duplicates } from "./store/store-reading.types.ts";
 export type { RewriteStage } from "./store/store-writes.types.ts";
 export type { OutcomeRow } from "./store/wake-outcomes.types.ts";
+export { openTraceIndex } from "./store/trace-index.ts";
+export type { TraceIndex } from "./store/trace-index.ts";
 
 export const DEFINITIONS = [
   "EVENT: one record in the store, `kind` turn | wake | compaction | gh_call | deferral, or one of GitHub's (`GITHUB_KINDS`). A record is never edited; running the ingest twice adds nothing, because every record has a stable `id`.",
@@ -51,7 +53,7 @@ export const DEFINITIONS = [
   "CODEX TURN (`harness: codex`, `source: transcript`): one model request of a Codex reviewer session (`~/.codex/sessions`), keyed to the pull request in its name (`reviewer-<n>`), with tokens (`input` the uncached part, `cacheRead` the cached part, `output` including reasoning) and the model. `costUsd` is null when PRICES has no row for the model (only `gpt-5.6-luna` has one, quoted from OpenAI's model page) or the request's prompt is above that row's `maxPrompt`. Its wall-clock runs from the last record sent to the model.",
   "DEFERRAL (`kind: deferral`, `source: deferral-log`, #3510): one wait of an order for a busy seat, written by the gate's own tick when it ENDED (`wake-deferral-log`, beside `wake-deferred`): `startedAt` is the tick that first found the order deferred, `completedAt` (and `at`) the tick that found it no longer deferred, so each end is at most one tick late, and `how` is `delivered` (the ledger holds that cause key at or after the start) or `gone` (it left with no delivery: the order stopped being true). `session` is the addressee in the key. KEYED BY THE CAUSE KEY'S ROW OR PULL REQUEST (`subjectOf`), else the session's name. A wait still OPEN is not here (the log holds ended ones), and a wait that ended before the first tick to write the log is in no record: it can only be inferred from the review event, the ledger's delivery and the seat's own turns.",
   "GH CALL (`kind: gh_call`, `source: gh-ledger`, #3516): one line of a `gh-calls.tsv` ledger (`plugins/github/wrapper/gh`, #3466), with `account`, `resource` (`graphql`, `graphql?` for a call only inferred to spend that pool, `core`, `other`), `cost` (the points the RESPONSE carried, else null: most list calls carry none, so a null cost on a GraphQL call is a FLOOR of one point), `exit` (the call's exit status; `status` is a CI run's), `command` (its first two arguments), `workspace` and `script` (what the calling process was). KEYED BY THE LINE'S SESSION ID (#3589): `plugins/github/wrapper/gh` writes `CLAUDE_CODE_SESSION_ID` (a Codex session's `CODEX_THREAD_ID`) on each call, which is the file name of its transcript, and a turn carries its transcript's id; a call is on that session and, through the session's next turn, on a row (`keyedBy: session`). A line with no id (a unit or script outside any session, or a line written before the wrapper named its session) is `unkeyed: script`; one whose session has no later turn in the store yet is `unkeyed: no-turn`; either way the call's session is `gh-ledger` and it has no row. A ledger keeps 2 MiB, so a call older than its trim is not in the store unless it was ingested first.",
-  "SUPERSEDED: the store keeps ONE line per event id. A corrected copy of an event (a turn re-read after a fix to its attribution) replaces the stored one on disk; an identical copy adds nothing. A file from before that can carry an id twice, and the LAST copy is the event: `trace compact-store` removes the rest, so a sum over the file's lines is a sum over its events.",
+  "SUPERSEDED: the store keeps ONE line per event id. A corrected copy of an event (a turn re-read after a fix to its attribution) is appended and the stored one is overwritten with newlines, which every reader skips; an identical copy adds nothing. A file from before that can carry an id twice, and the LAST copy is the event: `trace compact-store` removes the rest, so a sum over the file's lines is a sum over its events.",
 ];
 
 /**

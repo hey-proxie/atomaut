@@ -44,6 +44,7 @@ export const SHAPE_RULES = {
   processFailed: /^ticket:serve: \S+: its process \S+: failed( |$)/,
   noSnapUpdates: /^\S+\.go:\d+: cannot refresh: snap has no updates available/,
   funnelHungUp: /^http: TLS handshake error from \[fd7a:115c:a1e0:[0-9a-f:]+\]:\d+: EOF$/,
+  proxyVisitorLeft: /^http: proxy error: write tcp 127\.0\.0\.1:\d+->127\.0\.0\.1:\d+: use of closed network connection$/,
 } as const;
 
 /** The priority of a line that states none, and the worst one that is not by itself an error. */
@@ -88,7 +89,7 @@ const levelOfShapes = (line: string, shapes: Readonly<Record<Level, RegExp>>): L
 function knownLevel(unit: string, line: string): Level | null {
   if (SHAPE_RULES.instanceUnit.test(unit) && SHAPE_RULES.processFailed.test(line)) return "warn";
   if (unit === "snapd.service" && SHAPE_RULES.noSnapUpdates.test(line)) return "info";
-  if (unit === "tailscaled.service" && SHAPE_RULES.funnelHungUp.test(line)) return "info";
+  if (unit === "tailscaled.service" && isVisitorGone(line)) return "info";
   return isTerminalEpisode(unit, line) || isSandboxRefusal(unit, line) ? "info" : null;
 }
 
@@ -112,6 +113,11 @@ export function terminalEventOf(unit: string, line: string): TerminalEvent | nul
   if (!read.ok || !isRecord(read.value)) return null;
   const { event, episode_id: episode } = read.value;
   return { episode: String(episode), recovered: event === "machine.local.recovered" };
+}
+
+/** Whether Tailscale's `line` says that whoever opened a page or a connection left before it was done. */
+function isVisitorGone(line: string): boolean {
+  return SHAPE_RULES.funnelHungUp.test(line) || SHAPE_RULES.proxyVisitorLeft.test(line);
 }
 
 /** Whether the `line` of `unit` is one event of a terminal's episode. */

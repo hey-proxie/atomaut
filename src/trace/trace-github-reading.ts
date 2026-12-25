@@ -5,9 +5,9 @@ import { dirname } from "node:path";
 import { PACE_GAP_MS, RATE_FLOOR, budgetedGh, meteredGhApi } from "./github-budget.ts";
 import { githubEventsOfMerged, githubEventsOfNamed, readListings, readMoves, readTrackers } from "./github-merged-reads.ts";
 import { mergedRows } from "../readings/wakes-per-row.ts";
-import { appendToStore } from "./store.ts";
 import { readValidators, saveValidators } from "./publish.ts";
 import type { GithubReadRun, ListingsAndMovesRead, MergedAndNamedRead } from "./trace-github-reading.types.ts";
+import { appendThroughIndex } from "./store.ts";
 
 /**
  * What GitHub is read for, within the call budget: the listings, the moves, the merged and named subjects, and the trackers, with the validators kept for the next run.
@@ -60,8 +60,8 @@ function readListingsAndMoves({ declaration, rowRepo, since, now, budget, gh }: 
  */
 function readMergedAndNamed({ store, pulls, rowRepo, since, gh, validators }: MergedAndNamedRead) {
   const { events: seen, unreadRows } = githubEventsOfMerged({ pulls, rowRepo, held: store.events, gh });
-  const addedOfMerged = appendToStore(store, seen).added;
+  const addedOfMerged = appendThroughIndex(store, seen).added;
   const named = githubEventsOfNamed({ held: store.events, since, rowRepo, gh, validators });
-  const addedOfNamed = appendToStore(store, named.events).added;
+  const addedOfNamed = appendThroughIndex(store, named.events).added;
   return { seen, unreadRows, named, added: addedOfMerged + addedOfNamed };
 }

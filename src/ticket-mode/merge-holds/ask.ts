@@ -9,12 +9,13 @@ import type { PullFeedback } from "../../plugins/contracts/code-host-pull-feedba
 import { HOLD_OWN_JOBS } from "../../pulls/red-pr.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { resultOf, runsOf } from "../session-asks/session-answers.ts";
+import { resultOf, runsOf, isHeard } from "../session-asks/session-answers.ts";
 import type { AnswersFile } from "../session-asks/session-answers.types.ts";
 import { askCut } from "../wait-on/wait-types.ts";
 import type { SessionWait } from "../wait-on/index.types.ts";
 import type { Hold, Holds } from "./decide.types.ts";
 import type { AskHeadRead, AskHold, AskedPull, HeldPull, Run, Standing } from "./ask.types.ts";
+import { ciSinceOf } from "../ci-spend/view.ts";
 
 /** The outcomes that answer what a hold was for. */
 export const LIFTING_OUTCOMES: ReadonlySet<string> = new Set(["reviewed", "ready-pr"]);
@@ -55,13 +56,13 @@ function standingOf(run: Run, answers: AnswersFile): [string, Standing][] {
 
 const pullUrlsOf = (run: Run): string[] => [...new Set(run.flatMap((entry) => openPulls(entry).map(({ url }) => url)))];
 
-/** The first `session` ask of the running `run` that concerns its pull request and has none of the `answers`, or null. */
+/** The first `session` ask of the running `run` that concerns its pull request and whose result, by the `answers`, the worker has not heard ({@link isHeard}), or null. */
 function sessionAsk(run: Run, answers: AnswersFile): AskHold | null {
   const [first] = run;
   const note = first.working;
   if (note === undefined || first.phase !== "running") return null;
   const keys = run.map((entry) => entry.ticket.key);
-  const open = sessionWaitsOf(first).find((wait) => wait.holdsMerge !== false && resultOf(answers, keys, { ask: wait.ask, at: note.at }) === null);
+  const open = sessionWaitsOf(first).find((wait) => wait.holdsMerge !== false && !isHeard(answers, keys, { ask: wait.ask, at: note.at, since: ciSinceOf(first) }));
   return open === undefined ? null : { text: open.ask, at: note.at };
 }
 
@@ -91,7 +92,7 @@ const hasEnded = (run: Run, url: string): boolean => run.some((entry) => ["merge
 /** Whether the `ask`, which stands no more, was answered: a stop for a person is once it no longer stands, a session ask once the `answers` hold one for that declaration of `run`. */
 function hasAnswer(run: Run, ask: AskHold, answers: AnswersFile): boolean {
   if (ask.answered === true || ask.needsHuman === true) return true;
-  return resultOf(answers, run.map((entry) => entry.ticket.key), { ask: ask.text, at: ask.at }) !== null;
+  return resultOf(answers, run.map((entry) => entry.ticket.key), { ask: ask.text, at: ask.at, since: ciSinceOf(run[0]) }) !== null;
 }
 
 /** Whether the run of `entry` has ended what its `ask` held `url` for, other than by a push, given whether it `isAnswered`. */

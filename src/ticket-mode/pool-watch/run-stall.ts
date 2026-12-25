@@ -19,6 +19,7 @@ import type { Background } from "../queue/queue-entries-and-outcomes.types.ts";
 import { isStoppedWorking } from "./run-state.ts";
 import type { StallNotes, BackgroundInput, WokenMark, UnreadableSaid } from "./run-stall.types.ts";
 import type { WaitSeams } from "../wait-on/wait-read.types.ts";
+import { ciSinceOf } from "../ci-spend/view.ts";
 
 
 /**
@@ -96,8 +97,8 @@ function stallLine(who: string, note: WorkingNote, stallMinutes: number): string
 }
 
 /**
- * What the board reads a run's declared wait with: the code host, the tracker, the `fleet` program and the session's answers, or the seams a test gave. The answers are those given for THIS declaration (the note's `at`) to any
- * ticket of the run, so an answer given for an earlier declaration never finishes a later one (A11-275).
+ * What the board reads a run's declared wait with: the code host, the tracker, the `fleet` program and the session's answers, or the seams a test gave. The answers are those given to any ticket of the run for THIS declaration
+ * (the note's `at`), and those the worker has not been told (HEY-405): one it has been told never finishes a later declaration (A11-275).
  * @param context the pool
  * @param entry the run as the queue holds it
  * @param note the run's working note
@@ -107,7 +108,7 @@ function waitSeamsOf(context: PoolContext, entry: Entry, note: WorkingNote): Wai
   const keys = runMembers(context, entry).map((member) => member.ticket.key);
   return {
     codeHost, source, now: context.now, stuckTold: (key) => note.stuckTold?.includes(key) === true, ...fleetReads,
-    sessionResult: sessionResultsFrom(settings.stateDir, keys, note.at),
+    sessionResult: sessionResultsFrom(settings.stateDir, keys, { at: note.at, since: ciSinceOf(entry) }),
     ...(deps.waitSeams?.readTimeoutMs === undefined ? {} : { readTimeoutMs: deps.waitSeams.readTimeoutMs }),
   };
 }

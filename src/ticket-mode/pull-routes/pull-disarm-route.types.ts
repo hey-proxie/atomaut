@@ -28,9 +28,6 @@ export type HeldRead = Readonly<{ held: Holds }> | Readonly<{ error: string }>;
 /** What a recorded `why` is written from: the pull request's record, and the request's body. */
 export type RecordedWhyInput = Readonly<{ record: PullRecord; body: Body }>;
 
-/** The decision text a `why` is recorded as, and who recorded it when given. */
-export type DecisionText = Readonly<{ text: string; who?: string }>;
-
 /** What a test's board is built from: the record of the pull request, its seed in the fake host, the run queue, and the holds on record. */
 export type World = Readonly<{ record?: Partial<PullRecord> | null; pull?: Partial<FakePull>; entries?: readonly Entry[]; holds?: Holds }>;
 

@@ -24,6 +24,7 @@ import type { AfterWriting } from "../queue/queue-after-writing.types.ts";
 import type { AddTicketsRequest, AskPerson, EndWithTickets, FiledOf, FiledTickets, FoundTicket, GrillAnswers, GrillSettle, Made, MadeTicket, PublishResult, QueueAfterWritingRequest, QueueKeysRequest, WriterFinish, WriterOutcome } from "./pool-board-runs.types.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import { isInPickScope } from "../ticket-picking/pick-scope.ts";
+import { withoutBoardRecords } from "../decisions/board-records.ts";
 
 /**
  * The run's outcome, read once its agent is idle (A11-135). The run filed its own tickets, so the outcome names the keys it made: each is checked against
@@ -313,12 +314,18 @@ async function writeGrillAnswers(context: PoolContext, run: WriterRun, { key, fr
   // eslint-disable-next-line unicorn/prefer-string-raw -- String.raw would make \s a whitespace class; this template reads \s as s, and the pattern is kept as it stands
   const missing = needed.filter((section) => !new RegExp(`^## ${section}\\s*$`, "m").test(answers));
   if (missing.length > 0) return endWriter(context, run, `${DECISIONS_FILE} has no ${missing.map((section) => `## ${section}`).join(" or ")} section, which ${key} still needs`);
-  if (run.startedFrom === undefined || fresh.description !== run.startedFrom) return endWriter(context, run, `${key} changed while it was grilled, so nothing was written: Grill it again`);
+  if (!isStillGrilledText(context, run.id, fresh.description)) return endWriter(context, run, `${key} changed while it was grilled, so nothing was written: Grill it again`);
   if (source.updateTicketText === undefined) return endWriter(context, run, `this tracker cannot edit ${key}'s text`);
   if (!isWriterAgentRunning(context, run.id)) return;
   await source.updateTicketText(key, { description: settledDescription(fresh.description, answers) });
   closeWriter(context, run);
   update(context, (queue) => writerEnded(queue, run.id, { ended: { tickets: [] }, now: now() }));
+}
+
+/** Whether `description` is still the text the Grill `id` started from, the board's own entries aside. `context` is the pool: its record is read now, since one may have been written while the ticket was read. */
+function isStillGrilledText(context: PoolContext, id: string, description: string): boolean {
+  const run = context.store.get().writers?.find((writer) => writer.id === id);
+  return run?.startedFrom !== undefined && withoutBoardRecords(description, run.boardRecords) === withoutBoardRecords(run.startedFrom, run.boardRecords);
 }
 
 /**

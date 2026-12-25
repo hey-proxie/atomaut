@@ -18,11 +18,11 @@ import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import type { HandHold, Hold } from "../merge-holds/decide.types.ts";
 import { amendHolds, readHolds, without } from "../merge-holds/store.ts";
 import { resolved } from "./pull-route.ts";
-import type { PullRouteDependencies } from "./index.types.ts";
+import type { PullRouteDependencies, Answer, Body, ErrorBody, HeadingField, PullRef } from "./index.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
-import type { Answer, Body, ErrorBody, HeadingField, PullRef } from "./index.types.ts";
-import type { AlreadyDisarmed, DecisionText, Disarmed, Disarming, HeldRead, PullDisarmDependencies, PullDisarmRequest, RecordedWhy, RecordedWhyInput } from "./pull-disarm-route.types.ts";
+import type { GivenDecision } from "../decisions/decision-route.types.ts";
+import type { AlreadyDisarmed, Disarmed, Disarming, HeldRead, PullDisarmDependencies, PullDisarmRequest, RecordedWhy, RecordedWhyInput } from "./pull-disarm-route.types.ts";
 
 
 
@@ -182,11 +182,11 @@ async function liftFailureOf({ codeHost }: PullRouteDependencies, url: string): 
 /** `body`'s `why` recorded through `dependencies` in the Decisions of the run `key`, as the reason the pull request `record` reads left the queue: the heading, or why it was not recorded. */
 async function recordedWhy(dependencies: PullRouteDependencies, key: string, { record, body }: RecordedWhyInput): Promise<RecordedWhy> {
   const text = `Take ${record.url} out of the merge queue at ${short(record.head)}, and leave it held until it is armed again with arm: ${(body.why as string).trim()}`;
-  return decisionWritten(dependencies, key, { text, ...whoOf(body) });
+  return decisionWritten(dependencies, key, { text, ...whoOf(body), recordOnly: true });
 }
 
 /** The `decision` appended to `key`'s Decisions through `dependencies`: the heading it stands under, or why it was not. Never throws. */
-async function decisionWritten(dependencies: PullRouteDependencies, key: string, decision: DecisionText): Promise<RecordedWhy> {
+async function decisionWritten(dependencies: PullRouteDependencies, key: string, decision: GivenDecision): Promise<RecordedWhy> {
   try {
     const [status, written] = await recordDecision(dependencies, key, decision);
     return status === 200 ? { key, heading: (written as HeadingField).heading } : { key, notRecorded: (written as ErrorBody).error };

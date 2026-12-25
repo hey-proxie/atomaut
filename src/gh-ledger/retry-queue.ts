@@ -8,9 +8,7 @@ import { writeFileSync, readdirSync, existsSync, readFileSync, renameSync, rmSyn
 import { join, dirname } from "node:path";
 import { rows } from "../plugins/rows.ts";
 import { poolFromHeaders } from "../gh/api-pool.ts";
-import type {
-  AttemptDependencies, FollowUpTarget, PoolLeftOf, QueuedCall, RefusalKind, RequeueInput, RetryDependencies, RetryOutcome, RunQueued, RunResult,
-} from "./retry-queue.types.ts";
+import type { AttemptDependencies, FollowUpTarget, PoolLeftOf, QueuedCall, RefusalKind, RequeueInput, RetryDependencies, RetryOutcome, RunQueued, RunResult } from "./retry-queue.types.ts";
 import { graphqlPoolProbe } from "../ticket-port/graphql-pool-probe.ts";
 import { corePoolProbe } from "../ticket-port/core-pool-probe.ts";
 
@@ -23,9 +21,9 @@ const MAX_QUEUED_AGE_MS = 6 * HOUR_MS;
 const MAX_RETRIES_PER_TICK = 10;
 const RETRY_TIMEOUT_MS = 60_000;
 
-/** `plugins/github/wrapper/gh` greps the same two phrases lists (`rate_limit_kind`); `wrapper-queues-refused-writes.test.ts` feeds both the same fixtures so they cannot drift apart unseen. */
-const SECONDARY_REFUSAL = /secondary rate limit|abuse detection|submitted too quickly/i;
-const PRIMARY_REFUSAL = /api rate limit (?:already )?exceeded|rate limit exceeded|HTTP 429/i;
+/** `plugins/github/wrapper/gh` greps the same two phrases lists (`rate_limit_kind`); `wrapper-queues-refused-writes.e2e.test.ts` feeds both the same fixtures so they cannot drift apart unseen. */
+export const SECONDARY_REFUSAL = /secondary rate limit|abuse detection|submitted too quickly/i;
+export const PRIMARY_REFUSAL = /api rate limit (?:already )?exceeded|rate limit exceeded|HTTP 429/i;
 
 /**
  * A call's arguments are NUL-separated, since a body holds newlines that no line format can carry.

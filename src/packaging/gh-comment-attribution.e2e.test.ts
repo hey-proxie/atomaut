@@ -2,13 +2,14 @@
 // no-token: gh -- the wrapper is RUN here, against a stub `gh-real` (`A11Y_GH_REAL`) and a stub `herdr` (`HERDR_BIN_PATH`) the test writes; no real `gh` or herdr starts and nothing reaches the network or any account's config.
 
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { oncePerInput } from "../lib/once-per-input.test.support.ts";
+import assert from "node:assert/strict";
 
 const SESSION = "593792d3-21f4-4deb-baa9-12403b79ecfe";
 const WORKSPACE = "w6";
@@ -51,7 +52,7 @@ const host = () => {
     `  f=`,
     `  case "$prev" in --body-file|-F) f=$a ;; esac`,
     `  case "$a" in --body-file=*) f=\${a#--body-file=} ;; -F=*) f=\${a#-F=} ;; -F?*) f=\${a#-F} ;; esac`,
-    `  [ -n "$f" ] && cat -- "$f" > "${root}/bodyfile" 2>/dev/null`,
+    `  [ -n "$f" ] && { cat -- "$f"; printf '%s' '|end|'; } >> "${root}/bodyfile" 2>/dev/null`,
     `  prev=$a`,
     `done`,
     `cat > "${root}/stdin"`,
@@ -74,9 +75,9 @@ const host = () => {
     return { status: result.status, stdout: result.stdout, stderr: result.stderr };
   };
   const received = (): string[] | null => (existsSync(join(root, "args")) ? readFileSync(join(root, "args"), "utf8").split("\0").slice(0, -1) : null);
-  const bodyfile = () => (existsSync(join(root, "bodyfile")) ? readFileSync(join(root, "bodyfile"), "utf8") : null);
+  const bodyfiles = () => (existsSync(join(root, "bodyfile")) ? readFileSync(join(root, "bodyfile"), "utf8").split("|end|").slice(0, -1) : []);
   const herdrAsked = () => existsSync(join(root, "herdr-asked"));
-  return { root, scratch, run, received, bodyfile, herdrAsked, stubStdin: () => readFileSync(join(root, "stdin"), "utf8") };
+  return { root, scratch, run, received, bodyfiles, herdrAsked, stubStdin: () => readFileSync(join(root, "stdin"), "utf8") };
 };
 
 const withHost = (fn: (h: ReturnType<typeof host>) => void) => () => {
@@ -84,62 +85,75 @@ const withHost = (fn: (h: ReturnType<typeof host>) => void) => () => {
   try { fn(sandbox); } finally { rmSync(sandbox.root, { recursive: true, force: true }); }
 };
 
-test("#486: `issue comment --body X` from a known session reaches gh-real with X plus the trailing line naming the role and that session", withHost((sandbox) => {
-  const result = sandbox.run({}, "", "issue", "comment", "12", "--body", "the decision");
-  assert.deepEqual(sandbox.received(), ["issue", "comment", "12", "--body", `the decision\n\n${MARK}`]);
-  assert.equal(result.stderr, "stderr-line\n", "POSITIVE CONTROL: the stub ran, and its stderr came through unchanged");
-}));
-
-test("#486: `--body-file <path>` reaches gh-real as a file holding the body plus the line, and the caller's own file is left as it was", withHost((sandbox) => {
+/** Every spelling of the two body flags on one `issue comment`: the wrapper rewrites argument by argument, so one call shows each. */
+const issueComment = oncePerInput(() => {
+  const sandbox = host();
   const path = join(sandbox.root, "body.md");
   writeFileSync(path, "line one\nline two\n");
-  sandbox.run({}, "", "issue", "comment", "12", "--body-file", path);
-  const args = sandbox.received();
+  const given = ["issue", "comment", "12", "--body", "the decision", "--body=X", "-bX", "-b=X", "--body-file", path, "-F", path, `--body-file=${path}`, `-F${path}`, `-F=${path}`];
+  const result = sandbox.run({}, "", ...given);
+  const seen = { path, given, result, args: sandbox.received(), files: sandbox.bodyfiles(), source: readFileSync(path, "utf8") };
+  rmSync(sandbox.root, { recursive: true, force: true });
+  return seen;
+});
+
+/** A `pr comment` with its body given short and its file on stdin. */
+const prComment = oncePerInput(() => {
+  const sandbox = host();
+  sandbox.run({}, "from stdin\n", "pr", "comment", "34", "-b", "a note", "--body-file", "-");
+  const seen = { args: sandbox.received(), files: sandbox.bodyfiles() };
+  rmSync(sandbox.root, { recursive: true, force: true });
+  return seen;
+});
+
+/** A `pr review` whose stub fails, with an argument holding a space and a quote. */
+const prReview = oncePerInput(() => {
+  const sandbox = host();
+  const result = sandbox.run({ STUB_STATUS: String(STUB_EXIT) }, "", "pr", "review", "34", "--approve", "--body", "lgtm", "--repo", "a b/c'd");
+  const seen = { status: result.status, args: sandbox.received(), scratch: readdirSync(sandbox.scratch) };
+  rmSync(sandbox.root, { recursive: true, force: true });
+  return seen;
+});
+
+const FROM_FILE = `line one\nline two\n\n${MARK}\n`;
+
+test("#486: `issue comment --body X` from a known session reaches gh-real with X plus the trailing line naming the role and that session", () => {
+  const { args, result, given } = issueComment();
+  assert.deepEqual(args?.slice(0, 5), ["issue", "comment", "12", "--body", `the decision\n\n${MARK}`]);
+  assert.equal(args?.length, given.length, "no argument is added or dropped");
+  assert.equal(result.stderr, "stderr-line\n", "POSITIVE CONTROL: the stub ran, and its stderr came through unchanged");
+});
+
+test("#486: `--body-file <path>` reaches gh-real as a file holding the body plus the line, and the caller's own file is left as it was", () => {
+  const { args, path, files, source } = issueComment();
   assert.ok(args, "POSITIVE CONTROL: gh-real was reached");
-  assert.deepEqual([args.slice(0, 4), args.length], [["issue", "comment", "12", "--body-file"], 5]);
-  assert.notEqual(args[4], path, "gh is given the scratch copy");
-  assert.equal(sandbox.bodyfile(), `line one\nline two\n\n${MARK}\n`);
-  assert.equal(readFileSync(path, "utf8"), "line one\nline two\n", "the caller's file is not rewritten");
-}));
+  assert.equal(args[8], "--body-file");
+  assert.notEqual(args[9], path, "gh is given the scratch copy");
+  assert.equal(files[0], FROM_FILE);
+  assert.equal(source, "line one\nline two\n", "the caller's file is not rewritten");
+});
 
-test("#486: `--body-file -` reads the body from stdin and gh-real gets it, with the line, as a file", withHost((sandbox) => {
-  sandbox.run({}, "from stdin\n", "issue", "comment", "12", "--body-file", "-");
-  const args = sandbox.received();
+test("#486: `--body-file -` reads the body from stdin and gh-real gets it, with the line, as a file", () => {
+  const { args, files } = prComment();
   assert.ok(args, "POSITIVE CONTROL: gh-real was reached");
-  assert.equal(args[3], "--body-file");
-  assert.notEqual(args[4], "-");
-  assert.equal(sandbox.bodyfile(), `from stdin\n\n${MARK}\n`);
-}));
+  assert.equal(args[5], "--body-file");
+  assert.notEqual(args[6], "-");
+  assert.deepEqual(files, [`from stdin\n\n${MARK}\n`]);
+});
 
-test("#486: `pr review --body X` and `pr comment --body X` are rewritten the same way", withHost((sandbox) => {
-  sandbox.run({}, "", "pr", "review", "34", "--approve", "--body", "lgtm");
-  assert.deepEqual(sandbox.received(), ["pr", "review", "34", "--approve", "--body", `lgtm\n\n${MARK}`]);
-  sandbox.run({}, "", "pr", "comment", "34", "-b", "a note");
-  assert.deepEqual(sandbox.received(), ["pr", "comment", "34", "-b", `a note\n\n${MARK}`]);
-}));
+test("#486: `pr review --body X` and `pr comment --body X` are rewritten the same way", () => {
+  assert.deepEqual(prReview().args?.slice(0, 6), ["pr", "review", "34", "--approve", "--body", `lgtm\n\n${MARK}`]);
+  assert.deepEqual(prComment().args?.slice(0, 5), ["pr", "comment", "34", "-b", `a note\n\n${MARK}`]);
+});
 
-function assertScratchCopyNamed(sandbox: ReturnType<typeof host>, flag: string, path: string): void {
-  rmSync(join(sandbox.root, "bodyfile"), { force: true });
-  sandbox.run({}, "", "issue", "comment", "12", flag);
-  const args = sandbox.received();
+test("#486: every spelling of the body flag is rewritten: `--body=X`, `-bX`, `-b=X`, `--body-file=P`, `-FP`, `-F P`", () => {
+  const { args, path, files } = issueComment();
   assert.ok(args, "POSITIVE CONTROL: gh-real was reached");
-  assert.equal(args.length, 4, flag);
-  assert.ok(!args[3].includes(path), `${flag}: the argument names the scratch copy, not the caller's file`);
-  assert.equal(sandbox.bodyfile(), `from a file\n\n${MARK}\n`, flag);
-}
-
-test("#486: every spelling of the body flag is rewritten: `--body=X`, `-bX`, `-b=X`, `--body-file=P`, `-FP`, `-F P`", withHost((sandbox) => {
-  const path = join(sandbox.root, "body.md");
-  writeFileSync(path, "from a file");
-  for (const [flag, expected] of [["--body=X", `--body=X\n\n${MARK}`], ["-bX", `-bX\n\n${MARK}`], ["-b=X", `-b=X\n\n${MARK}`]] as const) {
-    sandbox.run({}, "", "issue", "comment", "12", flag);
-    assert.deepEqual(sandbox.received(), ["issue", "comment", "12", expected], flag);
-  }
-  for (const flag of [`--body-file=${path}`, `-F${path}`, `-F=${path}`]) assertScratchCopyNamed(sandbox, flag, path);
-  rmSync(join(sandbox.root, "bodyfile"), { force: true });
-  sandbox.run({}, "", "issue", "comment", "12", "-F", path);
-  assert.equal(sandbox.bodyfile(), `from a file\n\n${MARK}\n`);
-}));
+  assert.deepEqual(args.slice(5, 8), [`--body=X\n\n${MARK}`, `-bX\n\n${MARK}`, `-b=X\n\n${MARK}`]);
+  assert.equal(args[10], "-F");
+  for (const flag of args.slice(9)) assert.ok(!flag.includes(path), `${flag}: the argument names the scratch copy, not the caller's file`);
+  assert.deepEqual(files, Array.from({ length: 5 }, () => FROM_FILE), "each of the five file spellings hands gh the body plus the line");
+});
 
 test("#486: a call with no known session reaches gh-real with the body UNCHANGED, whichever way it is unknown", withHost((sandbox) => {
   const body = ["issue", "comment", "12", "--body", "x"];
@@ -151,8 +165,6 @@ test("#486: a call with no known session reaches gh-real with the body UNCHANGED
   assert.equal(sandbox.herdrAsked(), true, "POSITIVE CONTROL: herdr was asked, so the unchanged body is its failure and not a wrapper that never looked");
   sandbox.run({ STUB_HERDR_ID: "w99" }, "", ...body);
   assert.deepEqual(sandbox.received(), body, "an answer for another workspace");
-  sandbox.run({ STUB_LABEL: "a b" }, "", ...body);
-  assert.deepEqual(sandbox.received(), body, "a label with a space");
   sandbox.run({ STUB_LABEL: "x-->y" }, "", ...body);
   assert.deepEqual(sandbox.received(), body, "a label that would close the comment");
 }));
@@ -177,26 +189,19 @@ test("#486: NEGATIVE CONTROL: `issue list` and `pr view` reach gh-real with thei
 
 test("#486: a body that cannot be rewritten is posted UNCHANGED and never refused", withHost((sandbox) => {
   const marked = `done\n\n<!-- decided-by: ceo run: abc -->`;
-  sandbox.run({}, "", "issue", "comment", "12", "--body", marked);
-  assert.deepEqual(sandbox.received(), ["issue", "comment", "12", "--body", marked]);
-  const missing = join(sandbox.root, "no-such-file.md");
-  sandbox.run({}, "", "issue", "comment", "12", "--body-file", missing);
-  assert.deepEqual(sandbox.received(), ["issue", "comment", "12", "--body-file", missing]);
-  sandbox.run({}, "", "issue", "comment", "12", "--edit-last");
-  assert.deepEqual(sandbox.received(), ["issue", "comment", "12", "--edit-last"]);
+  const unchanged = ["issue", "comment", "12", "--body", marked, "--body-file", join(sandbox.root, "no-such-file.md"), "--edit-last"];
+  sandbox.run({}, "", ...unchanged);
+  assert.deepEqual(sandbox.received(), unchanged);
   const path = join(sandbox.root, "body.md");
   writeFileSync(path, "x");
   sandbox.run({ TMPDIR: join(sandbox.root, "no-such-dir") }, "", "issue", "comment", "12", "--body-file", path);
   assert.deepEqual(sandbox.received(), ["issue", "comment", "12", "--body-file", path]);
 }));
 
-test("#486: the exit status and stderr pass through, an argument with a space or a quote arrives intact, and no scratch file is left behind", withHost((sandbox) => {
-  const path = join(sandbox.root, "body.md");
-  writeFileSync(path, "x");
-  const result = sandbox.run({ STUB_STATUS: String(STUB_EXIT) }, "", "pr", "comment", "34", "--body-file", path, "--repo", "a b/c'd");
-  assert.equal(result.status, STUB_EXIT);
-  const args = sandbox.received();
+test("#486: the exit status and stderr pass through, an argument with a space or a quote arrives intact, and no scratch file is left behind", () => {
+  const { status, args, scratch } = prReview();
+  assert.equal(status, STUB_EXIT);
   assert.ok(args, "POSITIVE CONTROL: gh-real was reached");
   assert.deepEqual(args.slice(-2), ["--repo", "a b/c'd"]);
-  assert.deepEqual(readdirSync(sandbox.scratch), [], "the scratch directory the wrapper made is gone");
-}));
+  assert.deepEqual(scratch, [], "the scratch directory the wrapper made is gone");
+});

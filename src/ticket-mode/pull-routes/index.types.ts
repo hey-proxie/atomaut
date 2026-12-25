@@ -1,4 +1,5 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { DecisionRecorder } from "../decisions/decision-route.types.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import type { ClosingPull } from "./pull-close-decision.types.ts";
 import type { ReviewByHand } from "./pull-review-route.types.ts";
@@ -6,7 +7,7 @@ import type { ReviewByHand } from "./pull-review-route.types.ts";
 /**
  * What the routes read and write through: the tracker's source, the board's clock, its code host, the repositories (`owner/name`) a bare `repo#n` is resolved against, and the pool's review by hand (HEY-5), absent on a board whose pool reviews nothing. `stateDir` is the board's state directory, where the paperwork holds are read (HEY-393). The routes read and close through the board's code host, never a `gh` of their own: every call is the workers' GitHub App identity, never a person's login.
  */
-export type PullRouteDependencies = Readonly<{ source: TicketSource; now: () => number; codeHost: CodeHost; repositories: () => Promise<readonly string[]>; review?: ReviewByHand; stateDir?: string }>;
+export type PullRouteDependencies = Readonly<{ source: TicketSource; now: () => number; codeHost: CodeHost; repositories: () => Promise<readonly string[]>; review?: ReviewByHand; stateDir?: string; recorded?: DecisionRecorder }>;
 
 /** A route's request body, as parsed. */
 export type Body = Readonly<Record<string, unknown>>;

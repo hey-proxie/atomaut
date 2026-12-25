@@ -1,7 +1,7 @@
 import type { standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";
 
 /** What each open pull request of a round is judged by: the run's ticket, the Decisions its reviewer is to have been briefed with, and when the run last ended. */
-export type Judged = Readonly<{ key: string; decisions: string; since: number }>;
+export type Judged = Readonly<{ key: string; decisions: string; records: readonly string[]; since: number }>;
 
 /** A read of a ticket or of a pull request's reviews, which answers nothing when it finds nothing. */
 export type ReadAttempt<Read> = () => Promise<Read | null | undefined>;

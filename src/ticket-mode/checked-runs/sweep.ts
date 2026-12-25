@@ -16,10 +16,10 @@ import { recordClosedByBoard } from "../queue-store/queue.ts";
 import { find, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { shortReason } from "../queue/run-log.ts";
 import type { PullState, Ticket, TicketSource } from "../ticket-source/source.ts";
-import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { checkedRuns, earlierItem, isCheckedRunSignal, itemOf } from "./detect.ts";
 import type { CheckedRun } from "./detect.types.ts";
 import type { Say, Pass } from "./sweep.types.ts";
+import { isSameApartFromRecords } from "../decisions/board-records.ts";
 
 /** Who acts on a ticket its worker called finished while the board sees something left of it. */
 const SESSION = "the managing session";
@@ -105,9 +105,9 @@ async function trackerLeft(source: TicketSource, run: CheckedRun): Promise<strin
   return found.length === 0 ? null : found.join("; ");
 }
 
-/** Whether `ticket`'s description is no longer the one the run's worker was briefed with (`briefedAgainst`): what it called finished may not be the ticket there is now. */
-const textChanged = ({ briefedAgainst }: CheckedRun, ticket: Ticket): string | null =>
-  (briefedAgainst === undefined || descriptionHash(ticket.description) === briefedAgainst.hash ? null : "its description changed after the run read it");
+/** Whether `ticket`'s description is no longer the one the run's worker was briefed with (`briefedAgainst`), the board's own entries (`boardRecords`) aside: what it called finished may not be the ticket there is now. */
+const textChanged = ({ briefedAgainst, boardRecords }: CheckedRun, ticket: Ticket): string | null =>
+  (briefedAgainst === undefined || isSameApartFromRecords(briefedAgainst.description, ticket.description, boardRecords) ? null : "its description changed after the run read it");
 
 /**
  * What is left of the plan of `run`'s ticket on `ctx`'s board: what its pull request declared partial, or the steps after the run's own. A plan that cannot be read is something left.

@@ -28,7 +28,7 @@ export type McpRouteDependencies = Readonly<{
   monitoringLogs?: string | null;
   /** The board's state directory, where `disarm` keeps its holds (HEY-368) and `arm` ends them; absent on a board that serves none. */
   stateDir?: string;
-} & Pick<TrackerWriteDependencies, "noteRefused" | "noteFiled" | "movedRepo" | "fileElsewhere" | "say" | "unlinked" | "commented" | "recentlyArchived"> & Pick<PullRouteDependencies, "review"> & Pick<RunChangesDependencies, "queue"> & Pick<FollowRouteDependencies, "following">>;
+} & Pick<TrackerWriteDependencies, "noteRefused" | "noteFiled" | "movedRepo" | "fileElsewhere" | "say" | "unlinked" | "commented" | "recentlyArchived"> & Pick<PullRouteDependencies, "review" | "recorded"> & Pick<RunChangesDependencies, "queue"> & Pick<FollowRouteDependencies, "following">>;
 
 /** The request an MCP route is asked: its method, its path, its parsed body and its query. */
 export type McpRequest = Readonly<{ method: string; path: string; body: Body; query: URLSearchParams }>;

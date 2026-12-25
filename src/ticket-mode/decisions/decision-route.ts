@@ -5,7 +5,7 @@ import { ANSWER_CHARS, dateOf, nameOf, isBadName } from "../pool/pool-answer.ts"
 import { DECISIONS_BUSY, holdDecisions, releaseDecisions } from "./decisions-lock.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { decisionEntryCount } from "./ticket-decisions.ts";
-import type { DecisionDependencies, DecisionEntry, DecisionGiven, DecisionWritten, DescriptionChange, FreshRead, RecordingInput } from "./decision-route.types.ts";
+import type { DecisionDependencies, DecisionEntry, GivenDecision, DecisionWritten, DescriptionChange, FreshRead, RecordingInput } from "./decision-route.types.ts";
 
 /** How long a read-back without the entry waits before it is made again: a tracker may answer a read from before the write. */
 const READ_BACK_PAUSE_MS = 1000;
@@ -36,13 +36,13 @@ export async function decisionRoute(dependencies: DecisionDependencies, key: str
  * (this route, and A11-476's state and link routes). A ticket whose Decisions another write holds is a 409; otherwise as {@link decisionRoute} answers.
  * @param dependencies what the route reads and writes the ticket through, and its clock
  * @param key the ticket's key
- * @param given the decision's text, and who it is from when given
+ * @param given the decision's text, who it is from when given, and whether it is for the record alone
  */
-export async function recordDecision(dependencies: DecisionDependencies, key: string, given: DecisionGiven): Promise<[number, unknown]> {
+export async function recordDecision(dependencies: DecisionDependencies, key: string, given: GivenDecision): Promise<[number, unknown]> {
   return holdDecisions(key) ? writeHeld(dependencies, key, given) : busyAnswer(key);
 }
 
-async function writeHeld(dependencies: DecisionDependencies, key: string, given: DecisionGiven): Promise<[number, unknown]> {
+async function writeHeld(dependencies: DecisionDependencies, key: string, given: GivenDecision): Promise<[number, unknown]> {
   try {
     return await writeDecision(dependencies, key, given);
   } finally {
@@ -60,9 +60,9 @@ function busyAnswer(key: string): [number, unknown] {
  * Append `text` to `key`'s Decisions, read fresh from the tracker; a decision that is already the latest entry is not written again. Answers the status and what was done or why not.
  * @param dependencies what the route reads and writes the ticket through, and its clock
  * @param key the ticket's key
- * @param given the decision's text, and who it is from when given
+ * @param given the decision's text, who it is from when given, and whether it is for the record alone
  */
-async function writeDecision(dependencies: DecisionDependencies, key: string, given: DecisionGiven): Promise<[number, unknown]> {
+async function writeDecision(dependencies: DecisionDependencies, key: string, given: GivenDecision): Promise<[number, unknown]> {
   if (dependencies.source.updateTicketText === undefined) return [400, { error: `this tracker cannot edit ${key}'s text, so the decision cannot be recorded` }];
   const read = await readTicket(dependencies.source, key);
   if ("error" in read) return [503, { error: read.error }];
@@ -91,6 +91,7 @@ async function recordFresh(input: RecordingInput): Promise<[number, unknown]> {
   const { dependencies, key, given, fresh } = input;
   const { source, now } = dependencies;
   const entered = entryFor(fresh.description, { text: given.text.trim(), who: await nameOf(source, given.who), date: dateOf(now()) });
+  if (entered.added && given.recordOnly === true) dependencies.recorded?.(key, given.text.trim());
   const refusal = entered.added ? await writeConfirmed(dependencies, key, { before: fresh.description, after: entered.description }) : tellOfHeld(dependencies, fresh);
   const written: DecisionWritten = { key, added: entered.added, heading: entered.heading };
   return refusal === null ? [200, written] : [502, { error: refusal }];

@@ -5,7 +5,8 @@ import { isParked, runStatus } from "../ticket-mode/board-view/pull-status-and-n
 import type { DecisionWritten } from "../ticket-mode/decisions/decision-route.types.ts";
 import { queueToContinue } from "../ticket-mode/queue/queue-next-step.ts";
 import type { QueuedChoice } from "../ticket-mode/queue/queue-rechoose.types.ts";
-import { openPulls, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
+import { openPulls } from "../ticket-mode/board-view/view-types-and-filters.ts";
+import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, keysArgument, objectSchema, optionalFlag, optionalText, textArgument } from "./tool-arguments.ts";
 import type { Arguments } from "./tool-arguments.types.ts";
 import type { ActionDependencies, ListedAsk, ModelAndEffort, NamedModelAndEffort, PausedBody, PauseWording, QueueAnswerChoices, RunActionSpec, ToolRun } from "./action-tools.types.ts";
@@ -15,6 +16,7 @@ import type { QueueRead } from "./board-reads.types.ts";
 import { oneLine } from "./cap.ts";
 import { answerOrRefusal } from "./protocol.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
+import type { RunAtAnswer } from "../ticket-mode/session-asks/session-answers.ts";
 
 const refused = (text: string): ToolAnswer => ({ text, isError: true });
 
@@ -422,9 +424,16 @@ async function answerSessionAsk(dependencies: ActionDependencies, toolArguments:
   const named = optionalText(toolArguments, "ask");
   const chosen = named === undefined ? await onlyListedAsk(dependencies.board, key) : { ask: named };
   if ("text" in chosen) return chosen;
-  const { ask } = (await dependencies.board.send(`/api/session-asks/${encodeURIComponent(key)}/answer`, { ask: chosen.ask, result })) as ListedAsk;
-  return { text: `answered ${key}'s session ask "${oneLine(ask, 120)}": the board wakes the run with the result` };
+  const { ask, run } = (await dependencies.board.send(`/api/session-asks/${encodeURIComponent(key)}/answer`, { ask: chosen.ask, result })) as ListedAsk;
+  return { text: `answered ${key}'s session ask "${oneLine(ask, 120)}": ${run === undefined ? "the board wakes the run with the result" : RUN_AT_ANSWER[run]}` };
 }
+
+/** What the answer's reply says of the run, by the board's `run`. A board older than HEY-405 sends none. */
+const RUN_AT_ANSWER: Readonly<Record<RunAtAnswer, string>> = {
+  waiting: "the run is waiting now, and the board wakes it with the result",
+  "at-work": "the run is at work now, so the board tells it the result with its next wake after it stops",
+  told: "the run was already told this result",
+};
 
 /** The one session ask the board lists for `key`, or the refusal when `board` lists none or several. */
 async function onlyListedAsk(board: BoardClient, key: string): Promise<ListedAsk | ToolAnswer> {

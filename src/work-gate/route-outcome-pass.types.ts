@@ -32,6 +32,10 @@ export type RouteOutcomeHostOptions = { listed: boolean; gh: RouteOutcomeGh; rea
 export type RouteOutcomeHostRun = { listed: boolean; gh: RouteOutcomeGh; readSwitchesOf: RouteOutcomeSwitchesReader; outside: typeof outsideTrunkOnHost };
 /** Takes one complete line of a file. */
 export type LineTaker = (line: Buffer) => void;
+/** Makes the line taker of the open file `fd`. */
+export type LineTakerOf = (fd: number) => LineTaker;
+/** What a taker of the store's lines reads from and fills: the open file, the last event kept of each id, and the texts a wanted line holds. */
+export type StoreLineTakerOptions = { fd: number; last: Map<string, TraceEvent>; needles: Buffer[] };
 /** The bytes still to be split into lines, and the taker of each complete line. */
 export type TakeLinesOptions = { rest: Buffer; take: LineTaker };
 /** The one pass's inputs once the log is read: the owed rows and the reads that settle them. */

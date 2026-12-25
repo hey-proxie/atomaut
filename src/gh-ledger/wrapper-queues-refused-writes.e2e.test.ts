@@ -6,15 +6,23 @@
  */
 
 import { test } from "node:test";
-import { inOneHour, host, GRAPHQL_REFUSAL, REST_REFUSAL } from "./wrapper-host-fixture.ts";
-import assert from "node:assert/strict";
-import { QUEUED_EXIT, readQueue, dueCalls, refusalKind, QUEUE_DIR } from "./retry-queue.ts";
+import { inOneHour, host, GRAPHQL_REFUSAL, REST_REFUSAL, WRAPPER_TEXT } from "./wrapper-host-fixture.ts";
+import { QUEUED_EXIT, readQueue, dueCalls, refusalKind, QUEUE_DIR, SECONDARY_REFUSAL, PRIMARY_REFUSAL } from "./retry-queue.ts";
 import { parseLedger } from "./parse-ledger.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { oncePerInput } from "../lib/once-per-input.test.support.ts";
+import assert from "node:assert/strict";
 
-const SECONDARY_REFUSAL = "gh: You have exceeded a secondary rate limit. Please wait a few minutes before you try again. (HTTP 403)";
+const SECONDARY_REFUSAL_REPLY = "gh: You have exceeded a secondary rate limit. Please wait a few minutes before you try again. (HTTP 403)";
 const NOT_A_RATE_LIMIT = ["gh: Could not resolve to a PullRequest with the number of 999. (HTTP 404)", "gh: Validation Failed (HTTP 422)", "exit status 1", ""];
+
+/** One write refused for no rate limit, run once for the two tests that read it; the four replies take the same arm of `rate_limit_kind`, so one is run. */
+const otherFailure = oncePerInput(() => {
+  const other = host({ reply: NOT_A_RATE_LIMIT[0], status: 1 });
+  const { status } = other.run({}, "", "issue", "comment", "12", "--body", "x");
+  return { status, held: readQueue(other.queue).length, reached: other.calls().includes("ARGS<issue><comment><12>") };
+});
 
 test("#4898: a primary rate-limit refusal of a WRITE exits 75, says QUEUED, keeps the refusal text, and holds the call whole", () => {
   const reset = inOneHour();
@@ -50,14 +58,8 @@ test("#4898: POSITIVE CONTROLS -- the same write that succeeds, a refused READ, 
   assert.doesNotMatch(readResult.stderr, /QUEUED/);
   assert.equal(readQueue(read.queue).length, 0);
 
-  for (const reply of NOT_A_RATE_LIMIT) assertStaysAFailure(reply);
+  assert.deepEqual(otherFailure(), { status: 1, held: 0, reached: true }, `"${NOT_A_RATE_LIMIT[0]}" is a failure and stays one`);
 });
-
-function assertStaysAFailure(reply: string) {
-  const other = host({ reply, status: 1 });
-  assert.equal(other.run({}, "", "issue", "comment", "12", "--body", "x").status, 1, `"${reply}" is a failure and stays one`);
-  assert.equal(readQueue(other.queue).length, 0);
-}
 
 /**
  * Runs the wrapper once against a refusing host, and reports the exit status and what it held.
@@ -69,7 +71,7 @@ function attempt(commandArguments: string[], files: Record<string, string>, stdi
   const rig = host({ reply: GRAPHQL_REFUSAL, status: 1, headers: `X-Ratelimit-Reset: ${inOneHour()}\n` });
   for (const [name, text] of Object.entries(files)) writeFileSync(join(rig.root, name), text);
   const result = rig.run({}, stdin, "api", "graphql", ...commandArguments);
-  return { status: result.status, held: readQueue(rig.queue) };
+  return { status: result.status, held: readQueue(rig.queue), calls: rig.calls() };
 }
 
 test("#4898 (review): a GraphQL MUTATION in an input file is a write and is queued; a QUERY in one, beside it, is not", () => {
@@ -89,26 +91,25 @@ test("#4898 (review): a GraphQL MUTATION in an input file is a write and is queu
   const query = attempt(["--input", "query.json"], { "query.json": QUERY });
   assert.equal(query.status, 1, "CONTROL: a query in an input file is a read, passed through and not held");
   assert.equal(query.held.length, 0);
-  assert.equal(attempt(["-F", "query=@q.graphql"], { "q.graphql": "query { viewer { login } }" }).status, 1);
+  assert.ok(query.calls.includes("ARGS<api><graphql><-i><--input><query.json>"), `the query reached the stub: ${query.calls}`);
 });
 
 test("#4898: the wrapper and `refusalKind` agree on every fixture -- one list of phrases in two languages cannot drift unseen", () => {
-  const fixtures = [GRAPHQL_REFUSAL, REST_REFUSAL, SECONDARY_REFUSAL, "gh: HTTP 429: Too Many Requests", "You have triggered an abuse detection mechanism",
+  const phrases = [...WRAPPER_TEXT.matchAll(/grep -qiE '([^']*(?:rate limit|HTTP 429)[^']*)' "\$1"/g)].map((found) => found[1]);
+  assert.deepEqual(phrases, [SECONDARY_REFUSAL.source, PRIMARY_REFUSAL.source].map((source) => source.replaceAll("(?:", "(")), "the script's two lists are the module's, secondary first");
+  const fixtures = [GRAPHQL_REFUSAL, REST_REFUSAL, SECONDARY_REFUSAL_REPLY, "gh: HTTP 429: Too Many Requests", "You have triggered an abuse detection mechanism",
     "was submitted too quickly", ...NOT_A_RATE_LIMIT];
-  const decided: [string, boolean][] = [];
-  for (const reply of fixtures) {
-    const rig = host({ reply, status: 1 });
-    decided.push([reply, rig.run({}, "", "issue", "comment", "1", "--body", "x").status === QUEUED_EXIT]);
-  }
-  for (const [reply, queued] of decided) assert.equal(queued, refusalKind(reply) !== null, `wrapper and refusalKind disagree on: ${reply}`);
-  assert.equal(decided.filter(([, queued]) => queued).length, 6, "POSITIVE CONTROL: six of the fixtures are refusals and were queued");
-  assert.equal(refusalKind(SECONDARY_REFUSAL), "secondary");
+  const [secondary, primary] = phrases.map((phrase) => new RegExp(phrase, "i"));
+  for (const reply of fixtures) assert.equal(secondary.test(reply) || primary.test(reply), refusalKind(reply) !== null, `the script's lists and refusalKind disagree on: ${reply}`);
+  assert.equal(fixtures.filter((reply) => refusalKind(reply) !== null).length, 6, "POSITIVE CONTROL: six of the fixtures are refusals");
+  assert.equal(otherFailure().status === QUEUED_EXIT, refusalKind(NOT_A_RATE_LIMIT[0]) !== null, "and the script, run, decides as `refusalKind` does");
+  assert.equal(refusalKind(SECONDARY_REFUSAL_REPLY), "secondary");
   assert.equal(refusalKind(REST_REFUSAL), "primary");
 });
 
 test("#4898: a secondary limit waits the declared seconds; a probe that gives no header waits the hour; a body file and a stdin travel with the call", () => {
   const before = Math.floor(Date.now() / 1000);
-  const secondary = host({ reply: SECONDARY_REFUSAL, status: 1 });
+  const secondary = host({ reply: SECONDARY_REFUSAL_REPLY, status: 1 });
   secondary.run({ A11Y_GH_QUEUE_SECONDARY_SECONDS: "300" }, "", "issue", "comment", "1", "--body", "x");
   const [secondaryEntry] = readQueue(secondary.queue);
   assert.equal(secondaryEntry.kind, "secondary");

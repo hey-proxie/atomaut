@@ -45,7 +45,15 @@ function switchOrFile(argument: string): CliOptions {
  */
 const readIfThere = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
 
-if (import.meta.url === `file://${process.argv[1]}`) printReport(cliOptions(process.argv.slice(2)));
+/**
+ * The command: prints the report that `argv`, the words after the program, asks for.
+ * @param argv the command's words
+ */
+export function main(argv: string[] = process.argv.slice(2)): void {
+  printReport(cliOptions(argv));
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) main();
 
 function printReport({ file, perHour: hourly, byRead, byQuery, since, until, ...where }: CliOptions): void {
   if (file === undefined) refuse("usage: node src/gh-ledger.ts <path to gh-calls.tsv> [--account <login>] [--resource graphql|core] [--top <n>] [--per-hour] [--by-read] [--by-query [--since <iso>] [--until <iso>]]  (--by-query: the graphql calls grouped by the read they made; --per-hour --top <n>: each hour's top <n> callers; --by-read: the reads grouped by caller, subcommand, repository and digest, with their misses by why)");

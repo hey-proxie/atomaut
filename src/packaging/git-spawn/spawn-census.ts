@@ -173,7 +173,7 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/agent-tool-update/host-seams.ts": "`run(program)` is called only with \"codex\", a file under the home's .local/bin, \"claude\", \"curl\" or \"herdr\" (hostSeams, and the tests that inject runProgram); none is git",
   "src/ticket-mode/remote-access/remote-process-runs.ts": "the command is always ssh: both argv builders of remote.ts, its one caller, begin with \"ssh\"",
   "src/work-tick/unit-facts.ts": "`run` is called only with the literal \"systemctl\", to read the unit's own facts",
-  "src/gh-ledger/hourly-callers.test.ts": "argv[0] is process.execPath: the argv array is built from process.execPath on the line before the spawn",
+  "src/gh-ledger/hourly-callers.e2e.test.ts": "argv[0] is process.execPath: the argv array is built from process.execPath on the line before the spawn",
   "src/test-host/private-tmp.test.ts": "RSTEST is the node_modules/.bin/rstest that findRstest locates, never git",
   "src/decision-run/brief.test.ts": "the match is spawn-shaped text inside a fixture string of the source check, not a call",
   "src/lib/walk-scope/allowlists-and-refusal.ts": "the match is the word spawn inside a string literal describing ChildProcess, not a call",

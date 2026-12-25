@@ -2,6 +2,7 @@
  * Asks `flock` about a slot's lock file, one start of it per question, so that the run counts every one. Asking takes a free lock for an instant: ask only when no run is waiting for that slot.
  */
 import { spawn, spawnSync } from "node:child_process";
+import { join } from "node:path";
 
 /** Whether `lockFile` can be locked now. */
 export const isLockFree = (lockFile: string): boolean => spawnSync("flock", ["--nonblock", lockFile, "true"]).status === 0;
@@ -18,3 +19,9 @@ export function lockFreedWithin(lockFile: string, seconds: number): Promise<bool
     waiter.on("close", (status) => done(status === 0));
   });
 }
+
+/** Whether `/proc/locks` shows a lock taken as a slot is, tried on a file in `dir`: a sandbox with a pid namespace of its own, as a reviewer has, is shown none. */
+export const locksAreListed = (dir: string): boolean => {
+  const script = 'exec 9>>"$0"; flock -n 9; grep -q ":$(stat -c %i "$0") " /proc/locks';
+  return spawnSync("sh", ["-c", script, join(dir, "lock")]).status === 0;
+};

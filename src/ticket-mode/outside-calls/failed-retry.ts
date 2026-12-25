@@ -80,8 +80,8 @@ function queuedOrRefused(queue: Queue, request: Parameters<typeof queueWriter>[1
 
 /** The request that retries the writer run `run`, which failed with `failure`: the same request, model and placement, under the id `<id>-retry`, naming what it retries. PURE. */
 function retryRequestOf(run: WriterRun, failure: string): Parameters<typeof queueWriter>[1] {
-  const { id, request, mode, placement, form, model, effort, team, ticket, startedFrom, queueAfter } = run;
-  const copied = { ...(team === undefined ? {} : { team }), ...(ticket === undefined ? {} : { ticket }), ...(startedFrom === undefined ? {} : { startedFrom }), ...(queueAfter === undefined ? {} : { queueAfter }) };
+  const { id, request, mode, placement, form, model, effort, team, ticket, startedFrom, boardRecords, queueAfter } = run;
+  const copied = { ...(team === undefined ? {} : { team }), ...(ticket === undefined ? {} : { ticket }), ...(startedFrom === undefined ? {} : { startedFrom }), ...(boardRecords === undefined ? {} : { boardRecords }), ...(queueAfter === undefined ? {} : { queueAfter }) };
   return { id: retryIdOf(id), request, mode, placement, form, model, effort, ...copied, retryOf: { id, failure } };
 }
 

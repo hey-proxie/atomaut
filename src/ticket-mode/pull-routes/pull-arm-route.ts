@@ -28,10 +28,9 @@ import type { Holds } from "../merge-holds/decide.types.ts";
 import { wordsOf } from "../merge-holds/person.ts";
 import { amendHolds, recordedHolds, without } from "../merge-holds/store.ts";
 import { descriptionOf, resolved } from "./pull-route.ts";
-import type { PullRouteDependencies } from "./index.types.ts";
+import type { PullRouteDependencies, Answer, Body, HeadingField, PullRef } from "./index.types.ts";
 import { reviewerLogin } from "../reviewer-port/reviewer-port.ts";
 import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
-import type { Answer, Body, HeadingField, PullRef } from "./index.types.ts";
 import type { Approval, AlreadyArmed, AlreadyFound, Arming, Armed, ConditionsInput, ConditionsMet, ConditionsRefused, DecisionOptions, HandHeld, NamedItem, NamedPull, PullArmDependencies, PullArmRequest, ReviewVerdict, Unmet, UrlHead } from "./pull-arm-route.types.ts";
 
 
@@ -173,7 +172,7 @@ async function liftRefusalOf(codeHost: CodeHost, url: string): Promise<string | 
 /** The decision on `arming` recorded in its ticket's Decisions over `dependencies`, headed by `body`'s `who`, then the arm bot asked: what the decision route refused, else what {@link askArmBot} answers. */
 async function recordThenAsk(dependencies: PullRouteDependencies, arming: Arming, body: Body): Promise<Answer> {
   const text = decisionText(arming.record, arming.facts, { approval: arming.approval, endsHandHold: arming.byHand !== null });
-  const [status, written] = await recordDecision(dependencies, arming.key, { text, ...whoOf(body) });
+  const [status, written] = await recordDecision(dependencies, arming.key, { text, ...whoOf(body), recordOnly: true });
   if (status !== 200) return [status, written];
   const { heading } = written as HeadingField;
   const held = arming.byHand === null ? null : await endUnchangedHold(dependencies.codeHost, arming.byHand, arming);

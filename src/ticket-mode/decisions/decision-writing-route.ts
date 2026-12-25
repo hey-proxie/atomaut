@@ -5,6 +5,7 @@ import type { DecisionDependencies } from "./decision-route.types.ts";
 import { decisionLanded } from "../pool-ticket-text/pool-decisions-change.ts";
 import { startAnywayRoute } from "./start-anyway-route.ts";
 import type { DecisionBoard, WritingRequest } from "./decision-writing-route.types.ts";
+import { boardRecorderOf } from "./board-records.ts";
 
 /**
  * Whether the request writes a ticket's Decisions on a person's behalf: the `decision` route, and a `start-anyway` (the path's `verb`) whose `body` gives a reason. PURE.
@@ -22,7 +23,8 @@ export const isDecisionWrite = (verb: string, body: Readonly<Record<string, unkn
 export async function decisionWritingRoute(board: DecisionBoard, request: WritingRequest): Promise<[number, unknown]> {
   const { verb, key, body } = request;
   const { source, now, store } = board;
-  const dependencies: DecisionDependencies = { source, now, landed: (written) => store.set(decisionLanded(store.get(), written, now())) };
+  const dependencies: DecisionDependencies = { source, now, landed: (written) => store.set(decisionLanded(store.get(), written, now())),
+    recorded: boardRecorderOf(store) };
   if (verb === "decision") return decisionRoute(dependencies, key, body);
   const [status, done] = await startAnywayRoute({ ...dependencies, queue: () => store.get(), start: board.start }, key, body);
   if (status !== 200) return [status, done];

@@ -1,6 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, the tracker, herdr and the clock are all injected fakes; nothing is spawned
 /** module: HEY-325 -- a Decisions round that a review has already settled ends with no worker: on HEY-309 the reviewer approved the unchanged head after the decision, and the pull request stayed held while the round waited for a slot */
+import { withBoardRecord } from "../decisions/board-records.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
@@ -233,3 +234,12 @@ function startedAndCrashed(queue: Queue): Queue {
   const started = logEvent(queue, KEY, { at: clock.ms, body: { kind: "started", model: "sonnet", effort: "high", instance: null } });
   return logEvent(started, KEY, { at: clock.ms, body: { kind: "requeued", why: "crash-retry" } });
 }
+
+test("HEY-406: an entry the board wrote for the record after the reviewer was briefed still lets its approval end the round", async () => {
+  const run = await approvedRun();
+  const recorded = `${DECIDED}\n- **Decision:** Arm it.`;
+  await run.tracker.updateTicketText?.(KEY, { description: recorded });
+  run.fixture.store.set(withBoardRecord(run.fixture.store.get(), KEY, "Arm it."));
+  await watch(run);
+  assert.equal(run.entry().phase, "finished");
+});

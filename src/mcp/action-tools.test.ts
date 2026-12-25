@@ -68,6 +68,17 @@ test("answer_session_ask posts the one ask the board lists for the key, with the
   assert.deepEqual(posts(calls), [{ method: "POST", path: "/api/session-asks/A11-256/answer", body: { ask: A11_256_ASK.ask, result: "doctor printed no FAIL line" } }]);
 });
 
+testEach("answer_session_ask says where the run is, from the board's reply", [
+  { name: "waiting", run: "waiting", says: "the run is waiting now, and the board wakes it with the result" },
+  { name: "at work", run: "at-work", says: "the run is at work now, so the board tells it the result with its next wake after it stops" },
+  { name: "already told", run: "told", says: "the run was already told this result" },
+  { name: "an older board", run: undefined, says: "the board wakes the run with the result" },
+], async ({ run, says }) => {
+  const routes: Routes = { ...ROUTES, "POST /api/session-asks/A11-256/answer": (body) => [200, { key: "A11-256", ask: body.ask, result: body.result, ...(run === undefined ? {} : { run }) }] };
+  const { text } = await act("answer_session_ask", { key: "A11-256", result: "ok" }, routes);
+  assert.ok(text.endsWith(`": ${says}`), text);
+});
+
 testEach("answer_session_ask refuses what does not match an ask, in the board's words or its own", [
   { name: "an ask the run is not waiting on: the board's 409, passed through", toolArguments: { key: "A11-256", result: "ok", ask: "something else" },
     text: "A11-256 is not waiting on that ask: send the ask field of its item in needs_attention (detail: true), as GET /api/session-asks lists it", posted: 1 },

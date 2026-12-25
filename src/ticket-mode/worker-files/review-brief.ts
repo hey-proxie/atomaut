@@ -7,7 +7,7 @@
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { diffText, readLine } from "../brief-text/brief-ticket-text.ts";
 import { heldText } from "../ci-spend/rules.ts";
-import { decisionsChange, decisionsChangedSection, isLinksOnly } from "../decisions/decisions-change.ts";
+import { decisionsChangedSection, isLinksOnly } from "../decisions/decisions-change.ts";
 import type { DecisionsChange } from "../decisions/decisions-change.types.ts";
 import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { ESCALATION_RULE } from "../decisions/escalation.ts";
@@ -21,6 +21,7 @@ import { PLAN_DEVIATION } from "./worker-brief-rules.ts";
 import { reviewRoundOf } from "./review-rounds.ts";
 import type { Round } from "./review-rounds.types.ts";
 import type { ReviewBriefInputs } from "./review-brief.types.ts";
+import { changeApartFromRecords, isSameApartFromRecords, withoutBoardRecords } from "../decisions/board-records.ts";
 
 /**
  * A review run's brief, as markdown: the person approved `prs`, so mark each ready, answer what is on them, and fix what they
@@ -52,11 +53,12 @@ import type { ReviewBriefInputs } from "./review-brief.types.ts";
  * @param brief.held why the run is held back, when it is
  * @param brief.released the waits the board let the run go from
  * @param brief.replaced why the board replaced the run's agent with this fresh one, when it did
+ * @param brief.boardRecords the Decisions entries the board wrote for the record, which are no change
  */
 export function reviewBriefText(brief: ReviewBriefInputs): string {
   const { previous, read } = brief;
   const round = reviewRoundOfBrief(brief);
-  const anyChange = previous === undefined || read === undefined ? null : decisionsChange(previous.description, read.description);
+  const anyChange = previous === undefined || read === undefined ? null : changeApartFromRecords(previous.description, read.description, brief.boardRecords);
   const change = isLinksOnly(anyChange) ? null : anyChange;
   return `${reviewHeadText(brief, round, change)}${reviewRequestText(brief, round)}${reviewRulesText(brief)}${reviewOutcomeText(brief, round, change)}`;
 }
@@ -68,7 +70,7 @@ function reviewRoundOfBrief({ resumed, standoff = false, feedback, asked = false
   return reviewRoundOf({ who, standoff, feedback, asked, decisions, conflict, prReview });
 }
 
-function reviewHeadText({ ticket, held, released = [], replaced, read, previous }: ReviewBriefInputs, round: Round, change: DecisionsChange | null): string {
+function reviewHeadText({ ticket, held, released = [], replaced, read, previous, boardRecords }: ReviewBriefInputs, round: Round, change: DecisionsChange | null): string {
   return `# ${ticket.key}: ${round.title} for ${ticket.title}
 
 ${change === null ? "" : `${decisionsChangedSection(change)}\n`}${heldText(held)}${releasedWaitText(released)}${replacedText(replaced)}${round.opening}
@@ -78,7 +80,7 @@ ${change === null ? "" : `${decisionsChangedSection(change)}\n`}${heldText(held)
 ${ticket.url}
 
 ${readLine(read)}${quoted(ticket.description)}
-${changedText(previous, read)}
+${changedText(previous, read, boardRecords)}
 `;
 }
 
@@ -148,16 +150,17 @@ function machineNotes(reviewNotes: string | undefined, notes: string | undefined
  * when the description is the same, or when the round before it is not known.
  * @param previous the ticket as the round before this one read it, or undefined when that is not known
  * @param read the ticket as this round read it, or undefined when it was not read
+ * @param records the board's own entries, which make no difference
  */
-function changedText(previous: TicketRead | undefined, read: TicketRead | undefined): string {
-  if (previous === undefined || read === undefined || previous.hash === read.hash) return "";
+function changedText(previous: TicketRead | undefined, read: TicketRead | undefined, records: readonly string[] | undefined): string {
+  if (previous === undefined || read === undefined || isSameApartFromRecords(previous.description, read.description, records)) return "";
   const when = (text: TicketRead): string => (text.updatedAt === null ? `read at ${new Date(text.readAt).toISOString()}` : `last updated ${text.updatedAt}`);
   return `
 ### The ticket changed since your last round
 
 The description above is the latest (${when(read)}). Your last round read it when it was ${when(previous)}. These lines differ:
 
-${diffText(previous.description, read.description)}
+${diffText(withoutBoardRecords(previous.description, records), withoutBoardRecords(read.description, records))}
 
 The description your last round read:
 

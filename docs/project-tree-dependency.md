@@ -117,7 +117,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/wake.test.ts` | 1 / 151 | `<runtime>` | needs the real project/runtime |
 | `src/packaging/worktree-owner.test.ts` | 1 / 7 | not identified | unresolved (read the test body) |
 | `src/pr-approved-not-counted-cause.test.ts` | 1 / 7 | not identified | unresolved (read the test body) |
-| `src/reviewer/reviewer-setup.test.ts` | 1 / 8 | `docs/known-gaps.md` | project content |
+| `src/reviewer/reviewer-setup.e2e.test.ts` | 1 / 8 | `docs/known-gaps.md` | project content |
 | `src/tmp-fixtures-are-removed.test.ts` | 1 / 9 | not identified | unresolved (read the test body) |
 | `src/specs/unsplit-done-when-post-merge.test.ts` | 1 / 9 | not identified | unresolved (read the test body) |
 | `src/specs/unsplit-done-when.test.ts` | 1 / 10 | not identified | unresolved (read the test body) |
@@ -181,9 +181,9 @@ Acceptance run on the row's branch with the fixture copy, before the change: `VE
 | Subtest file | Subtest | Reader | What the fixture lacks | Class | Resolution |
 |---|---|---|---|---|---|
 | `src/packaging/fyi-does-not-wake-a-seat.test.ts` | #3562 only a lead seat holds an FYI, and only an order that declares no decision | `isLeadSeat` (`src/wake.ts`) reads `.agent-org/roles/sessions.json`, `live` | No `liaison` entry; `isLeadSeat("liaison")` is false. a11ign's roster has one | declaration | `liaison` entry added to the fixture `sessions.json`, with `.agent-org/roles/liaison.md` beside the other briefs |
-| `src/reviewer/reviewer-setup.test.ts` | the shipped reviewer recipe symlinks no whole node_modules, and still builds its own @a11ign links | `.agent-org/roles/reviewer.md` (`ROLE_DOC`) | The fixture brief is a stub. The emptiness check passes on it; its positive control (`ln -sfn .*\.venv`) fails | project content | Moved to `src/reviewer/reviewer-recipe.test.ts`, byte for byte; still runs against a11ign |
-| `src/reviewer/reviewer-setup.test.ts` | known-gaps §48 records the accepted exposure | `docs/known-gaps.md` §48 (`KNOWN_GAPS`) | No §48. The fixture file has three lines | project content | Moved to `src/reviewer/reviewer-recipe.test.ts`, byte for byte |
-| `src/reviewer/reviewer-setup.test.ts` | the reviewer role document says the rules stop accident, not a wall, and points at §48 | `.agent-org/roles/reviewer.md`, section "What your sandbox rules are, and are not" | No such section | project content | Moved to `src/reviewer/reviewer-recipe.test.ts`, byte for byte |
+| `src/reviewer/reviewer-setup.e2e.test.ts` | the shipped reviewer recipe symlinks no whole node_modules, and still builds its own @a11ign links | `.agent-org/roles/reviewer.md` (`ROLE_DOC`) | The fixture brief is a stub. The emptiness check passes on it; its positive control (`ln -sfn .*\.venv`) fails | project content | Moved to `src/reviewer/reviewer-recipe.test.ts`, byte for byte; still runs against a11ign |
+| `src/reviewer/reviewer-setup.e2e.test.ts` | known-gaps §48 records the accepted exposure | `docs/known-gaps.md` §48 (`KNOWN_GAPS`) | No §48. The fixture file has three lines | project content | Moved to `src/reviewer/reviewer-recipe.test.ts`, byte for byte |
+| `src/reviewer/reviewer-setup.e2e.test.ts` | the reviewer role document says the rules stop accident, not a wall, and points at §48 | `.agent-org/roles/reviewer.md`, section "What your sandbox rules are, and are not" | No such section | project content | Moved to `src/reviewer/reviewer-recipe.test.ts`, byte for byte |
 
 The §48 record and the recipe are a11ign's decisions and text. The fixture's own brief says it "carries no project's rules", so they are not copied into the fixture, and the tests are not skipped or weakened on it. The `liaison` entry is a declaration the fixture carries. The product-manager ruled on this split (2026-10-16).
 

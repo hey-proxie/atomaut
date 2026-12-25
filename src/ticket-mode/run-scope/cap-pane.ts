@@ -9,8 +9,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { paneIdsOf, raiseTree, scopeShell, shellPidOf } from "./scope.ts";
 import type { ScopeSeams } from "./scope.types.ts";
-import type { RunPane } from "./cap-pane.types.ts";
-import type { StderrCarrier } from "./cap-pane.types.ts";
+import type { RunPane, StderrCarrier } from "./cap-pane.types.ts";
 /**
  * Put the run in the pane `run` of the pool `ctx` in its scope. A pool given no `runScopes` makes none. A pane is taken by one caller at a time, and a second one waits for it: a start and the sweep would
  * otherwise both find the shell in herdr's cgroup and each make a scope.
@@ -92,7 +91,7 @@ function notMadeLine(error: unknown): string {
  * Whether `err` is herdr saying it has no such pane. PURE.
  * @param error what was thrown
  */
-const isPaneGone = (error: unknown): boolean => `${(error as StderrCarrier | null)?.stderr ?? ""}${messageOf(error)}`.includes("pane_not_found");
+export const isPaneGone = (error: unknown): boolean => `${(error as StderrCarrier | null)?.stderr ?? ""}${messageOf(error)}`.includes("pane_not_found");
 
 /**
  * The pid of the shell of `pane`, as the herdr of `ctx` names it. THROWS when it names none.

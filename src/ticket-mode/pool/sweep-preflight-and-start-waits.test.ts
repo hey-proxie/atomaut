@@ -15,7 +15,6 @@
 import type { PreflightExec } from "./preflight.types.ts";
 import type { AskedPulls, CommandAnswer, WrittenTicket } from "./sweep-preflight-and-start-waits.types.ts";
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { herdrName, ticketDirectory } from "./pool.ts";
@@ -27,6 +26,9 @@ import { WRITER_FILE } from "../worker-files/worker-files.ts";
 import { ghFor, feedbackPull, readyPrRun } from "./pull-and-reviewer-fixture.test.support.ts";
 import { withBlockerOn, planTracker, endWith, sentBackWords, leaveOutcome, writerSettled, trackerOf, writing, WRITER } from "./tracker-and-writer-fixture.test.support.ts";
 import { approvedPr, setup, PLANNER, settled, agentIs } from "./run-setup-fixture.test.support.ts";
+import { withBoardRecord } from "../decisions/board-records.ts";
+import { shownWriter } from "../queue-view/queue-view.ts";
+import assert from "node:assert/strict";
 
 test("A11-106: the sweep asks the code host about the open pull requests of a run stacked on its blocker's branch, and records the note it answers for one it cannot move", async () => {
   const world = ghFor({ 1: feedbackPull() });
@@ -255,6 +257,15 @@ test("A11-134: a Grill whose ticket changed while it ran writes nothing, and the
   assert.deepEqual(fixture.written, []);
   assert.equal(writerStatus(fixture.run()), "failed");
   assert.match(fixture.run().failure ?? "", /NBF-1 changed while it was grilled, so nothing was written: Grill it again/);
+});
+
+test("HEY-406: a Grill writes its answers when all that changed while it ran is an entry the board wrote for the record", async () => {
+  const fixture = grilling(`${GRILLED_TEXT}\n## Decisions (the chairman, 2026-12-25)\n\n* **Decision:** Arm it.\n`, GRILLED_TEXT);
+  fixture.store.set(withBoardRecord(fixture.store.get(), "NBF-1", "Arm it."));
+  await grillEnds(fixture, { kind: "decided", ticket: "NBF-1" }, "## Decisions\n\n**Sort?** Yes.\n");
+  assert.deepEqual([fixture.run().failure, fixture.written.length], [undefined, 1]);
+  assert.match(fixture.written[0]!.text.description!, /Arm it\.[\s\S]*\*\*Sort\?\*\* Yes\./, "the board's entry stays in the ticket");
+  assert.equal("boardRecords" in shownWriter(fixture.run()), false, "the page is not sent the record");
 });
 
 test("A11-134: a Grill that answered no section the ticket still needs ends failed, naming the section", async () => {

@@ -5,7 +5,7 @@ import { log, runMembers, runPlace, isSameRun, updateEach } from "../pool/pool-s
 import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { deadlineOf, wakeRefused } from "../wait-on/wait-note.ts";
-import { wakePrompt } from "../wait-on/wait-prompt.ts";
+import { wakePrompt, wordedAsks } from "../wait-on/wait-prompt.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import { askCut, WAIT_ITEM_SEPARATOR, waitLabel } from "../wait-on/wait-types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -13,6 +13,9 @@ import { logEvent, shortReason } from "../queue/run-log.ts";
 import type { WakeWorkerInput, SentWake } from "./run-wake.types.ts";
 import type { Woke } from "../wait-on/index.types.ts";
 import { levelLine } from "../../lib/level-line.ts";
+import { ciSinceOf } from "../ci-spend/view.ts";
+import { sessionAnswersPath } from "../session-asks/session-answers.ts";
+import { handOver, takeBack, type WakingRun } from "../session-asks/told-answers.ts";
 
 /** What the board tells a worker whose run is idle with no background work to wake it, once (A11-85). */
 const BACKGROUND_GONE_PROMPT = "your background work is gone; check it and carry on";
@@ -28,6 +31,7 @@ const wakeLine = (who: string, woke: Woke): string =>
  * Prompt a run's worker, once, for the wait the note's `woke` says ended or passed its deadline (A11-245). `woke` was written to the note before this is called, so a restart or a repeated tick never sends it twice. A prompt herdr
  * refuses is counted and the wake is offered again on the next pass, up to {@link MAX_WAKE_TRIES}, after which the run is marked stalled with the refusal. Each prompt, taken or refused, is a `wake` event in the log of every ticket of the run (HEY-43):
  * the note that says `woke` goes with the run, and the log is kept when its card is dismissed. A run a person stopped while herdr answered has ended, and logs none: its end stays the newest event, which its Timeline words.
+ * Every answer of the person's session the worker has not been told goes with the prompt (HEY-405), marked told before it is sent and untold again when herdr refuses it.
  * @param context the pool
  * @param wake the wake to prompt for, with the run and its note
  * @param wake.entry the run as the queue holds it
@@ -37,12 +41,27 @@ const wakeLine = (who: string, woke: Woke): string =>
  */
 export async function wakeWorker(context: PoolContext, { entry, note, woke, judged }: WakeWorkerInput): Promise<void> {
   const who = entry.batch ?? entry.ticket.key;
-  const text = wakePrompt(woke, note.waits === undefined ? null : judged?.verdict ?? null, deadlineOf(note));
-  const refusal = await sendToAgentAsync(context, runPlace(context, entry), text);
+  const verdict = note.waits === undefined ? null : judged?.verdict ?? null;
+  const worded = wordedAsks(verdict);
+  const waking = wakingRun(context, entry, worded);
+  const handed = handOver(waking);
+  const refusal = "refusal" in handed ? handed.refusal
+    : await sendToAgentAsync(context, runPlace(context, entry), wakePrompt(woke, verdict, { deadline: deadlineOf(note), answers: handed.answers.filter(({ ask }) => !worded.includes(ask)) }));
+  if (refusal !== null && "answers" in handed) takeBack(waking, handed.answers);
   recordWake(context, entry, { note, woke, refusal });
   log(refusal === null ? levelLine(wakeLine(who, woke), "info") : `${who} could not be prompted for its wait: ${refusal}`);
 }
 
+
+/**
+ * The run of `entry` as its answers are handed over to the worker the pool wakes, whose prompt already words `worded`.
+ * @param context the pool
+ * @param entry the run as the queue holds it
+ * @param worded the asks the prompt words itself
+ */
+const wakingRun = (context: PoolContext, entry: Entry, worded: readonly string[]): WakingRun => ({
+  path: sessionAnswersPath(context.settings.stateDir), keys: runMembers(context, entry).map((member) => member.ticket.key), since: ciSinceOf(entry), now: context.now(), worded, say: log,
+});
 
 /** Records the prompt `sent` on each ticket of the run of `entry` that `context` still holds as that run: its `wake` event, and, for a refusal, the try counted on the ticket's note. */
 function recordWake(context: PoolContext, entry: Entry, sent: SentWake): void {

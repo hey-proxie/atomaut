@@ -8,15 +8,16 @@ import { dateOf } from "../pool-answer.ts";
 import { log, update } from "../pool-state.ts";
 import { moveBriefing, recordAnswer } from "../../queue/queue-answer.ts";
 import { clearDecisionsPending } from "../../queue/queue-decisions.ts";
-import { type Entry, type Queue } from "../../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import { contestOpened, decisionRecorded } from "../../queue/queue-standoff.ts";
-import type { Decided } from "../../queue/queue-standoff.types.ts";
-import type { PlannerDecision } from "../../queue/queue-standoff.types.ts";
+import type { Decided, PlannerDecision } from "../../queue/queue-standoff.types.ts";
 import type { RefusedBody, WrittenDecision } from "./pool-deciding.types.ts";
-import { isReviewerAuthor, replyAuthorsOf, type ReviewState } from "../../reviewer-port/reviewer-port.ts";
+import { isReviewerAuthor, replyAuthorsOf } from "../../reviewer-port/reviewer-port.ts";
+import type { ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { standoffDecisionText, isRereviewComment } from "../../round-limits/standoff-words.ts";
 import { overrideRefusal } from "../../round-limits/standoff-override.ts";
-import { descriptionHash, ticketReadOf } from "../../ticket-source/ticket-read.ts";
+import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
+import { boardRecordsOf, isSameApartFromRecords } from "../../decisions/board-records.ts";
 
 /** The most of the worker's replies a stand-off keeps, in characters. */
 export const REPLIES_KEPT = 6000;
@@ -91,7 +92,7 @@ function isBriefedUpTo(context: PoolContext, entry: Entry, { before, text }: Rea
   const briefed = entry.briefedAgainst;
   if (before === undefined || briefed === undefined) return false;
   const withIt = withDecision(briefed.description, { text: text.trim(), who: DECIDING_AGENT, date: dateOf(context.now()) }).description;
-  return [briefed.hash, descriptionHash(withIt)].includes(descriptionHash(before));
+  return [briefed.description, withIt].some((text) => isSameApartFromRecords(text, before, boardRecordsOf(context.store.get(), entry.ticket.key)));
 }
 
 /**

@@ -56,7 +56,7 @@ test("`--ingest` adds the turn, a second run adds nothing, it prints one report 
 
 test("HEY-249: `--ingest` keeps its own peak memory for the next lease, and `--freshness` keeps none", async () => {
   const fakeHome = cliHome();
-  const file = join(fakeHome.dir, ".cache", "atomaut", "trace-memory-ingest.json");
+  const file = join(fakeHome.dir, ".cache", "atomaut", "trace-memory-ingest-indexed.json");
   await fakeHome.run("--freshness");
   assert.equal(existsSync(file), false);
   const ingest = await fakeHome.run("--ingest", "--since", "2026-10-01T00:00:00Z");

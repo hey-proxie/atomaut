@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -16,9 +16,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { allSlotsHeld, slotReport } from "../suite-slots/suite-slot-hold.ts";
 import { HOLDER_NAME, RUNS_LOG } from "../suite-slots/suite-slot-record.ts";
 import { NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots/suite-slots.ts";
-import { isLockFree, lockFreedWithin } from "./slot-lock.test.support.ts";
+import { isLockFree, lockFreedWithin, locksAreListed } from "./slot-lock.test.support.ts";
 import { whileStopped } from "./suite-slot-hold-stopped.ts";
-import type { Condition, FullHost, FullHostMemo, Run, UnreapedRun } from "./suite-slot-hold.types.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const SELF = join(REPO, "src", "suite-slots/suite-slot-hold.ts");
@@ -32,7 +31,13 @@ after(() => {
   for (const child of started) child.kill("SIGKILL");
   rmSync(scratch, { recursive: true, force: true });
 });
-const fresh = (name: string): string => mkdtempSync(join(scratch, `${name}-`));
+let counter = 0;
+const fresh = (name: string): string => {
+  counter += 1;
+  const dir = join(scratch, `${name}-${counter}`);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+};
 
 /**
  * The stub config: take a slot, say which in the file it was given, and stay until the release file exists.
@@ -50,25 +55,27 @@ renameSync(proceeded + ".tmp", proceeded);
 while (!existsSync(release)) await new Promise((done) => setTimeout(done, 10));
 `);
 
-/** The environment of a ticket's run on this host that shares the slot directory `directory`, with `extra` over it. */
-const environment = (directory: string, extra: Record<string, string | undefined> = {}): NodeJS.ProcessEnv =>
-  ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: directory, ...extra });
+/** The environment of a ticket's run on this host that shares the slot directory `dir`, with `extra` over it. */
+const env = (dir: string, extra: Record<string, string | undefined> = {}): NodeJS.ProcessEnv =>
+  ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: dir, ...extra });
 
 const pause = (ms: number): Promise<unknown> => new Promise((done) => setTimeout(done, ms));
-const until = async (what: string, isMet: Condition, ms = 10_000): Promise<void> => {
+const until = async (what: string, holds: () => boolean, ms = 10_000): Promise<void> => {
   const stop = Date.now() + ms;
-  while (!isMet()) {
+  while (!holds()) {
     assert.ok(Date.now() < stop, `timed out waiting for ${what}`);
     await pause(10);
   }
 };
 
-/** A run on `directory` whose parent is a `sleep`, which reaps nothing. */
-async function unreapedRun(directory: string): Promise<UnreapedRun> {
+interface Run { child: ChildProcess; proceeded: () => boolean; slot: () => string; said: () => string; release: () => void; exited: Promise<number | null> }
+
+/** A run on `dir` whose parent is a `sleep`, which reaps nothing. */
+async function unreapedRun(dir: string): Promise<{ pid: number; parent: ChildProcess }> {
   const own = fresh("unreaped");
   const [proceeded, release] = [join(own, "proceeded"), join(own, "release")];
   const script = '"$0" "$1" "$2" "$3" >/dev/null 2>&1 & echo $!; exec sleep 30';
-  const parent = spawn("sh", ["-c", script, process.execPath, STUB, proceeded, release], { env: environment(directory), stdio: ["ignore", "pipe", "ignore"] });
+  const parent = spawn("sh", ["-c", script, process.execPath, STUB, proceeded, release], { env: env(dir), stdio: ["ignore", "pipe", "ignore"] });
   started.push(parent);
   let said = "";
   parent.stdout?.on("data", (chunk) => { said += String(chunk); });
@@ -82,7 +89,7 @@ async function finish(...runs: Run[]): Promise<void> {
 }
 
 /** The `nice` field (19th) of a `/proc` `stat` line; the `comm` field may hold spaces, so split after `)`. */
-const niceOf = (stat: string): number => Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ", 17)[16]);
+const niceOf = (stat: string): number => Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[16]);
 const ownNice = (): number => niceOf(readFileSync("/proc/self/stat", "utf8"));
 const lowered = (): number => Math.min(MAX_NICE, ownNice() + NICE_LEVEL);
 
@@ -95,8 +102,8 @@ function holderOf(pid: number): number {
 
 function isHolderOf(candidate: number, pid: number): boolean {
   const stat = procText(candidate, "stat");
-  const parent = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ", 2)[1]);
-  return parent === pid && procText(candidate, "cmdline").split("\0", 4)[3] === HOLDER_NAME;
+  const parent = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]);
+  return parent === pid && procText(candidate, "cmdline").split("\0")[3] === HOLDER_NAME;
 }
 
 /** The `file` that `/proc` has for `pid`, empty for a process that has ended or is another user's. */
@@ -117,46 +124,44 @@ function openFiles(pid: number): string[] {
   return readdirSync(`/proc/${pid}/fd`).map((fd) => readlinkSync(`/proc/${pid}/fd/${fd}`));
 }
 
-/** The lock file of slot 0 of `directory`. */
-const slotLock = (directory: string): string => join(directory, "slot-0.lock");
+/** The lock file of slot `index` of `dir`. */
+const slotLock = (dir: string, index: number): string => join(dir, `slot-${index}.lock`);
 
-const isGone = (pid: number): boolean => /^$|\) Z /.test(procText(pid, "stat"));
+const gone = (pid: number): boolean => /^$|\) Z /.test(procText(pid, "stat"));
 
-/** Whether `/proc/locks` shows a lock taken as a slot is: a sandbox with a pid namespace of its own is shown none. */
-const areLocksListed = (): boolean => {
-  const script = 'exec 9>>"$0"; flock -n 9; grep -q ":$(stat -c %i "$0") " /proc/locks';
-  return spawnSync("sh", ["-c", script, join(fresh("probe"), "lock")]).status === 0;
-};
+const records = (dir: string): string[][] => readFileSync(join(dir, RUNS_LOG), "utf8").trim().split("\n").map((line) => line.split("\t"));
 
-const records = (directory: string): string[][] => readFileSync(join(directory, RUNS_LOG), "utf8").trim().split("\n").map((line) => line.split("\t"));
+/** A host whose two slots are held by two runs, and what was read while it filled. */
+interface FullHost { dir: string; runs: Run[]; oneOfTwo: boolean; second: Run; recorded: string[][]; report: string; firstPid: number }
 
-/** The one full host of this file, filled once: `runs` are the two that hold its slots now, and a case that ends one puts its waiter in its place. */
-const fullHostCache: FullHostMemo = {};
-const fullHost = (): Promise<FullHost> => (fullHostCache.filled ??= fillHost());
+let filled: Promise<FullHost> | undefined;
+
+/** The one full host of this file: `runs` are the two that hold its slots now, and a case that ends one puts its waiter in its place. */
+const fullHost = (): Promise<FullHost> => (filled ??= fillHost());
 
 /** The two runs that fill the slots of one directory, with one `runUnderSlot` between them: the first reads of it are taken as it fills. */
 async function fillHost(): Promise<FullHost> {
-  const directory = fresh("slots");
-  const first = await holding(directory);
-  const oneOfTwo = allSlotsHeld(environment(directory));
-  await runUnderSlot({ command: "true", dir: directory, env: environment(directory), label: "under", output: "ignore" });
-  const [recorded, report] = [records(directory), slotReport({ dir: directory, hours: 1 })];
-  const second = await holding(directory);
-  return { dir: directory, runs: [first, second], oneOfTwo, second, recorded, report, firstPid: first.child.pid as number };
+  const dir = fresh("slots");
+  const first = await holding(dir);
+  const oneOfTwo = allSlotsHeld(env(dir));
+  await runUnderSlot({ command: "true", dir, env: env(dir), label: "under", output: "ignore" });
+  const [recorded, report] = [records(dir), slotReport({ dir, hours: 1 })];
+  const second = await holding(dir);
+  return { dir, runs: [first, second], oneOfTwo, second, recorded, report, firstPid: first.child.pid as number };
 }
 
-/** A run on `directory` that holds a slot. */
-async function holding(directory: string): Promise<Run> {
-  const run = startRun(directory);
+/** A run on `dir` that holds a slot. */
+async function holding(dir: string): Promise<Run> {
+  const run = startRun(dir);
   await until("a run to hold a slot", run.proceeded);
   return run;
 }
 
-/** Start a run on `directory`, with `extra` in its environment. */
-function startRun(directory: string, extra: Record<string, string | undefined> = {}): Run {
+/** Start a run on `dir`, with `extra` in its environment and `args` before the stub's own two. */
+function startRun(dir: string, { extra = {}, args = [] }: { extra?: Record<string, string | undefined>; args?: string[] } = {}): Run {
   const own = fresh("run");
   const [proceeded, release] = [join(own, "proceeded"), join(own, "release")];
-  const child = spawn(process.execPath, [STUB, proceeded, release], { env: environment(directory, extra), stdio: ["ignore", "ignore", "pipe"] });
+  const child = spawn(process.execPath, [STUB, ...args, proceeded, release], { env: env(dir, extra), stdio: ["ignore", "ignore", "pipe"] });
   started.push(child);
   let said = "";
   child.stderr?.on("data", (chunk) => { said += String(chunk); });
@@ -167,7 +172,7 @@ function startRun(directory: string, extra: Record<string, string | undefined> =
 describe("a run that cannot get a slot waits, and names the holder's ticket", () => {
   test("with BOTH slots held a third run does not proceed, says who holds them, and proceeds when one is released", async () => {
     const host = await fullHost();
-    const third = startRun(host.dir, { ATOMAUT_TICKET: "HEY-LATE" });
+    const third = startRun(host.dir, { extra: { ATOMAUT_TICKET: "HEY-LATE" } });
     await until("the waiting message", () => third.said().includes("slot 1:"));
     await pause(700);
     assert.equal(third.proceeded(), false);
@@ -190,42 +195,40 @@ describe("what a run that cannot take a slot is told", () => {
   test("all slots are held only when both are, and a run inside one would not wait", async () => {
     const host = await fullHost();
     assert.equal(host.oneOfTwo, false, "CONTROL: one of two");
-    assert.equal(allSlotsHeld(environment(host.dir)), areLocksListed());
-    assert.equal(allSlotsHeld(environment(host.dir, { [SLOT_ENV]: "0" })), false);
+    assert.equal(allSlotsHeld(env(host.dir)), locksAreListed(fresh("probe")));
+    assert.equal(allSlotsHeld(env(host.dir, { [SLOT_ENV]: "0" })), false);
   });
 });
 
 describe("the slot is released when the run ends, however it ends", () => {
   test("a normal exit frees it at once, without waiting for the holder to notice", async () => {
-    const directory = fresh("exit");
-    const run = await holding(directory);
+    const dir = fresh("exit");
+    const run = await holding(dir);
     const holder = holderOf(run.child.pid as number);
-    assert.equal(isLockFree(slotLock(directory)), false, "CONTROL: held while the run lives");
+    assert.equal(isLockFree(slotLock(dir, 0)), false, "CONTROL: held while the run lives");
     await whileStopped(holder, async () => {
       await finish(run);
-      assert.ok(await lockFreedWithin(slotLock(directory), RELEASE_LIMIT_MS / 1000), "timed out waiting for the slot to be free");
+      assert.ok(await lockFreedWithin(slotLock(dir, 0), RELEASE_LIMIT_MS / 1000), "timed out waiting for the slot to be free");
     });
   });
 
   test("a run that has died and is not reaped does not keep its slot", async () => {
-    const directory = fresh("zombie");
-    const { pid, parent } = await unreapedRun(directory);
-    assert.equal(isLockFree(slotLock(directory)), false, "CONTROL: held while the run lives");
+    const dir = fresh("zombie");
+    const { pid, parent } = await unreapedRun(dir);
+    assert.equal(isLockFree(slotLock(dir, 0)), false, "CONTROL: held while the run lives");
     process.kill(pid, "SIGKILL");
-    assert.ok(await lockFreedWithin(slotLock(directory), RELEASE_LIMIT_MS / 1000), "timed out waiting for the slot to be free");
+    assert.ok(await lockFreedWithin(slotLock(dir, 0), RELEASE_LIMIT_MS / 1000), "timed out waiting for the slot to be free");
     assert.match(procText(pid, "stat"), /\) Z /, "CONTROL: it is still there, unreaped");
     parent.kill("SIGKILL");
   });
 
   test("what the holder starts while it waits has no hold of the lock, so killing the holder frees it", async () => {
-    const host = await fullHost();
-    const directory = host.dir;
-    const [run] = host.runs;
+    const { dir, runs: [run] } = await fullHost();
     const holder = holderOf(run.child.pid as number);
     await until("the holder to be asleep", () => childrenOf(holder).some((child) => procText(child, "comm") === "sleep\n"));
     const [sleeper] = childrenOf(holder);
-    assert.ok(openFiles(holder).some((file) => file.startsWith(join(directory, "slot-"))), "CONTROL: the holder itself has the lock file open");
-    assert.equal(openFiles(sleeper).some((file) => file.startsWith(join(directory, "slot-"))), false);
+    assert.ok(openFiles(holder).some((file) => file.startsWith(join(dir, "slot-"))), "CONTROL: the holder itself has the lock file open");
+    assert.equal(openFiles(sleeper).some((file) => file.startsWith(join(dir, "slot-"))), false);
   });
 
   test("a run KILLED with SIGKILL frees its slot for a waiter within 3 s, and its holder does not outlive it", async () => {
@@ -237,15 +240,14 @@ describe("the slot is released when the run ends, however it ends", () => {
     assert.equal(third.proceeded(), false, "CONTROL: waiting while the run to be killed holds its slot");
     first.child.kill("SIGKILL");
     await until("the waiter to proceed", third.proceeded, RELEASE_LIMIT_MS);
-    await until("the holder to end", () => isGone(holder), RELEASE_LIMIT_MS);
+    await until("the holder to end", () => gone(holder), RELEASE_LIMIT_MS);
     host.runs = [second, third];
   });
 });
 
 describe("a slotted run is behind the board and the sessions", () => {
   test("every thread of the run holding a slot is NICE_LEVEL further back than its caller, in the idle I/O class", async () => {
-    const host = await fullHost();
-    const [run] = host.runs;
+    const { runs: [run] } = await fullHost();
     const pid = run.child.pid as number;
     const threads = readdirSync(`/proc/${pid}/task`);
     const niceness = threads.map((thread) => niceOf(readFileSync(`/proc/${pid}/task/${thread}/stat`, "utf8")));
@@ -263,16 +265,15 @@ describe("every acquire is recorded, and `report` reads it", () => {
     const [held, under, ...more] = recorded;
     assert.deepEqual(more, []);
     assert.deepEqual([held[1], held[2], held[3], held[5]], ["0", String(firstPid), "1", "ticket HEY-TEST · stub"]);
-    const both = areLocksListed() ? "2" : "1";
+    const both = locksAreListed(fresh("probe")) ? "2" : "1";
     assert.deepEqual([under[1], under[3], under[5]], ["1", both, "ticket HEY-TEST · under"]);
-    assert.match(report, new RegExp(String.raw`slotted runs: 2\nmost slots held at one moment: ${both}\n`));
+    assert.match(report, new RegExp(`slotted runs: 2\\nmost slots held at one moment: ${both}\\n`));
   });
 });
 
 describe("the runs that hold no slot", () => {
   test("a real run holding a slot never shows it in its environment, and has a holder to be known by", async () => {
-    const host = await fullHost();
-    const [run] = host.runs;
+    const { runs: [run] } = await fullHost();
     const pid = run.child.pid as number;
     assert.equal(readFileSync(`/proc/${pid}/environ`, "utf8").includes(`${SLOT_ENV}=`), false, "the run set the variable itself, after it started");
     assert.match(run.slot(), /^[01]$/);

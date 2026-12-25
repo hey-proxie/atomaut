@@ -12,26 +12,17 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { parse } from "yaml";
-import { temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
-import type { Step, Workflow, WorkflowChange } from "./ci-suite-shards.types.ts";
-
-/** `.github` is copied with the tool into the project's tree by `suite`, so this path resolves both in this repository and there. */
-const CI_PATH = fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url));
-const CI = parse(readFileSync(CI_PATH, "utf8")) as Workflow;
+import { CI, type Workflow, type Step, stepNamed, stepsOf } from "./ci-suite-shards.test.support.ts";
 
 const ONLY_SHARD_ONE = "matrix.shard == 1";
+
 /** The steps that read the whole tree rather than run tests: once a run is enough, and four Closes checks would ask GitHub four times. */
 const WHOLE_TREE_STEPS = ["Every path a workflow names", "Leak scan", "The declared Closes matches", "Every test file is run by rstest"];
+
 const TEST_STEP = "The tool's suite under rstest";
 
 const clone = (w: Workflow): Workflow => structuredClone(w);
-const stepsOf = (w: Workflow): Step[] => w.jobs.suite?.steps ?? [];
-const stepNamed = (w: Workflow, prefix: string): Step => stepsOf(w).find((s) => (s.name ?? "").startsWith(prefix)) ?? {};
+
 const isWholeTree = (step: Step): boolean => WHOLE_TREE_STEPS.some((prefix) => (step.name ?? "").startsWith(prefix));
 
 /**
@@ -42,7 +33,7 @@ function matrixProblems(workflow: Workflow): string[] {
   const strategy = workflow.jobs.suite?.strategy;
   const shards = strategy?.matrix?.shard;
   const problems: string[] = [];
-  if (!Array.isArray(shards) || shards.length < 2 || shards.some((value, index) => value !== index + 1)) problems.push(`the shard matrix is not 1 to n: ${JSON.stringify(shards)}`);
+  if (!Array.isArray(shards) || shards.length < 2 || !shards.every((value, index) => value === index + 1)) problems.push(`the shard matrix is not 1 to n: ${JSON.stringify(shards)}`);
   if (strategy?.["fail-fast"] !== false) problems.push("fail-fast is not off, so one red shard cancels the others before they report");
   return problems;
 }
@@ -54,7 +45,7 @@ function matrixProblems(workflow: Workflow): string[] {
 function placementProblems(workflow: Workflow): string[] {
   const problems: string[] = [];
   for (const prefix of WHOLE_TREE_STEPS) {
-    if (stepsOf(workflow).every((s) => !(s.name ?? "").startsWith(prefix))) problems.push(`no step named "${prefix}..."`);
+    if (!stepsOf(workflow).some((s) => (s.name ?? "").startsWith(prefix))) problems.push(`no step named "${prefix}..."`);
   }
   for (const step of stepsOf(workflow)) problems.push(...stepPlacementProblems(step));
   return problems;
@@ -113,15 +104,16 @@ function gateProblems(workflow: Workflow): string[] {
   const needs = Array.isArray(gate?.needs) ? gate.needs : [gate?.needs];
   const problems: string[] = [];
   if (!needs.includes("suite")) problems.push("gate does not need suite");
-  if ((gate?.steps ?? []).every((s) => !(s.run ?? "").includes("needs.suite.result"))) problems.push("gate never reads suite's result");
+  if (!(gate?.steps ?? []).some((s) => (s.run ?? "").includes("needs.suite.result"))) problems.push("gate never reads suite's result");
   return problems;
 }
 
 /** The suite's matrix strategy, and the gate job, of the workflow `w`: the parts the tests below break in a copy of `CI`. */
 const strategyOf = (w: Workflow) => w.jobs.suite!.strategy!;
+
 const gateOf = (w: Workflow) => w.jobs.gate!;
 
-const broke = (change: WorkflowChange): Workflow => {
+const broke = (change: (w: Workflow) => void): Workflow => {
   const copy = clone(CI);
   change(copy);
   return copy;
@@ -155,60 +147,5 @@ test("each shard runs its own share of the files, and keeps its own build cache 
 test("gate needs suite and reads its result, so it waits for every shard", () => {
   assert.deepEqual(gateProblems(CI), []);
   assert.notDeepEqual(gateProblems(broke((w) => { gateOf(w).needs = ["typecheck", "changeset", "release-dry-run"]; })), [], "suite dropped from needs");
-  assert.notDeepEqual(gateProblems(broke((w) => { const gateSteps = gateOf(w).steps ?? []; for (const s of gateSteps) s.run = (s.run ?? "").replace("needs.suite.result", "needs.typecheck.result"); })), [], "suite's result never read");
-});
-
-const FILES = ["src/a.test.ts", "src/b.test.ts", "src/c.test.mjs", "src/d.test.ts", "src/e.test.ts", "src/f/g.test.ts"];
-const ROOT = temporaryDirectoryForFile("ci-suite-shards-");
-
-/**
- * A project laid as `suite` lays it, with the six test files on disk and a fake `rstest` whose `list` prints them as the real one does (a header line, then the
- * files): all of them with no `--shard`, and for `--shard i/n` the files at positions i-1, i-1+n and so on, unless `shards` says otherwise.
- * @param name the folder under the fixture root that the project is laid in
- * @param shards the files each shard lists, by shard number, in place of the default split
- */
-function fixture(name: string, shards: Record<string, string[]> | null = null): string {
-  const project = join(ROOT, name);
-  for (const file of FILES) {
-    mkdirSync(join(project, "packages/agent-org", file, ".."), { recursive: true });
-    writeFileSync(join(project, "packages/agent-org", file), "");
-  }
-  mkdirSync(join(project, "node_modules/.bin"), { recursive: true });
-  const fake = join(project, "node_modules/.bin/rstest");
-  writeFileSync(fake, `#!/usr/bin/env node
-const args = process.argv.slice(2);
-const files = ${JSON.stringify(FILES)};
-const custom = ${JSON.stringify(shards ?? null)};
-const at = args.indexOf("--shard");
-if (at < 0) { console.log(""); console.log(files.join("\\n")); process.exit(0); }
-const [i, n] = args[at + 1].split("/").map(Number);
-const mine = custom ? custom[i] ?? [] : files.filter((_, k) => k % n === i - 1);
-console.log(\`Running shard \${i} of \${n} (\${mine.length} of \${files.length} test files)\`);
-console.log("");
-console.log(mine.join("\\n"));
-`);
-  chmodSync(fake, 0o755);
-  return project;
-}
-
-function runEveryFileStep(project: string, shards: number) {
-  const step = stepNamed(CI, "Every test file is run by rstest");
-  return spawnSync("bash", ["-e", "-c", step.run!], { cwd: project, encoding: "utf8", env: { ...process.env, SHARDS: String(shards) } });
-}
-
-test("the every-file step passes when the shards together list every file once, at the count it is given", () => {
-  for (const shards of [2, 4]) {
-    const result = runEveryFileStep(fixture(`whole-${shards}`), shards);
-    assert.equal(result.status, 0, `${shards} shards: ${result.stdout}${result.stderr}`);
-  }
-});
-
-test("the every-file step fails, naming the gap, when a file is in no shard or in two", () => {
-  const missing = runEveryFileStep(fixture("missing", { 1: ["src/a.test.ts", "src/b.test.ts", "src/c.test.mjs"], 2: ["src/d.test.ts", "src/e.test.ts"] }), 2);
-  assert.notEqual(missing.status, 0);
-  assert.match(missing.stdout, /the shards do not list every file exactly once/);
-  assert.match(missing.stdout, /src\/f\/g\.test\.ts/, "the file no shard runs is named");
-  const twice = runEveryFileStep(fixture("twice", { 1: ["src/a.test.ts", "src/b.test.ts", "src/c.test.mjs"], 2: ["src/c.test.mjs", "src/d.test.ts", "src/e.test.ts", "src/f/g.test.ts"] }), 2);
-  assert.notEqual(twice.status, 0);
-  assert.match(twice.stdout, /the shards do not list every file exactly once/);
+  assert.notDeepEqual(gateProblems(broke((w) => { for (const s of gateOf(w).steps ?? []) s.run = (s.run ?? "").replace("needs.suite.result", "needs.typecheck.result"); })), [], "suite's result never read");
 });

@@ -18,6 +18,7 @@ import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { readTicketComments } from "../ticket-source/ticket-comments.ts";
 import { findFolderSession, findTranscript } from "../pool/pool-transcripts.ts";
 import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory as ticketDir } from "../ticket-source/ticket-paths.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { batchPlanBriefText, BRIEF_FILE, briefText, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OUTCOME_FILE, planBriefText, PLANNING_DENY, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, PROTECTED_FILE, protectedPaths, OPENED_FILE, PUBLISH_FILE, READY_FILE, REVIEW_FILE, reviewBriefText, STOP_COUNT_FILE, TALK_FILE, workerSettings, WORKING_STOP_FILE } from "../worker-files/worker-files.ts";
@@ -54,6 +55,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { FindingsGiven } from "../plan-claims/blocker-findings-check.types.ts";
 import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
 import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
+import { boardRecordsOf, withoutBoardRecords } from "../decisions/board-records.ts";
 
 const SETTINGS_FILE = ".claude/settings.local.json";
 
@@ -143,7 +145,7 @@ async function reviewRound(context: PoolContext, entry: Entry, run: GatheredRun)
   const { ticket, folder, dir: directory, notes, connectors, read, replaced } = run;
   const resumed = replaced === undefined ? sessionToResume(context, entry) : undefined;
   writeFileSync(join(directory, BRIEF_FILE), reviewBriefText({ ticket, folder, ticketDir: directory, prs: openPulls(entry), notes, reviewNotes: notesFile(settings.review, "tickets.review"),
-    connectors, resumed: resumed !== undefined, feedback: entry.feedback, asked: entry.asked === true, decisions: entry.decisions === true, standoff: entry.standoff?.stage === "worker", conflict: entry.conflict, prReview: settings.prReview, read, previous: entry.briefedAgainst, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, replaced }));
+    connectors, resumed: resumed !== undefined, feedback: entry.feedback, asked: entry.asked === true, decisions: entry.decisions === true, standoff: entry.standoff?.stage === "worker", conflict: entry.conflict, prReview: settings.prReview, read, previous: entry.briefedAgainst, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, replaced, boardRecords: boardRecordsOf(context.store.get(), ticket.key) }));
   await writeDecisionsMark(context, entry, { dir: directory, text: { briefed: entry.briefedAgainst, read } });
   writeFileSync(join(directory, REVIEW_FILE), `${JSON.stringify(listedOpenPulls(entry))}\n`);
   return resumed;
@@ -161,10 +163,14 @@ async function standoffRoundBrief(context: PoolContext, entry: Entry, run: Gathe
   return undefined;
 }
 
+/** A description's change, `from` one text `to` the next, as a planner is shown it: the board's own entries (`records`) are no part of what changed. */
+const withoutRecordsIn = ({ from, to }: Readonly<{ from: string; to: string }>, records: readonly string[]): Readonly<{ from: string; to: string }> =>
+  ({ from: withoutBoardRecords(from, records), to: withoutBoardRecords(to, records) });
+
 async function plannerRound({ ctx: context, entry, run, planner }: PlannerRoundGiven): Promise<void> {
   const { ticket, dir: directory, attachments, parent, notes, connectors, read, findings, closed: isClosed, replaced } = run;
   const planDirectory = emptyPlanDirectory(directory);
-  const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange ? { change: entry.ticketChange } : {}), ...(entry.planRefused === undefined ? {} : { refused: entry.planRefused }), findings: findings.length > 0 };
+  const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange ? { change: withoutRecordsIn(entry.ticketChange, boardRecordsOf(context.store.get(), ticket.key)) } : {}), ...(entry.planRefused === undefined ? {} : { refused: entry.planRefused }), findings: findings.length > 0 };
   const claims = heldClaims(context.store.get().entries, [entry]); const lessonRepos = [repositoryOf(entry)];
   writeFileSync(join(directory, BRIEF_FILE), planBriefText({ ticket, ticketDir: directory, planDir: planDirectory, attachments, parent, clones: context.settings.clones, uncloned: await unclonedNames(context), run: planner.run,
     notes, connectors, read, comments: await readTicketComments(context.source, ticket.key), blockers: entry.blockers, findings, closed: isClosed, claims, ...(replan ? { replan } : {}), replaced, lessons: lessonsFor(context, lessonRepos) }));

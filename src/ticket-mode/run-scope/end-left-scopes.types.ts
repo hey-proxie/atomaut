@@ -29,6 +29,6 @@ export type ShellFixture = { cgroup: string; score: number; children: number[]; 
 
 /** A made-up board for the run-scope tests: the scopes it lists, the open panes, the run folders and the queue's runs, and the reads and stops that fail. */
 export type ScopesBoardSetup = Readonly<{
-  scopes: string[]; shells: Record<string, ShellFixture>; folders?: string[]; live?: string[]; refuse?: string; listFails?: boolean; shellFails?: string;
+  scopes: string[]; shells: Record<string, ShellFixture>; folders?: string[]; live?: string[]; refuse?: string; listFails?: boolean; shellFails?: string; closesAfterList?: string;
   sessions?: Record<string, string[]>; commands?: Record<string, string[]>; writers?: { id: string; phase: string }[]; publish?: { id: string; phase: string }; failedPasses?: number[]; closedFrom?: number; lingers?: boolean;
 }>;

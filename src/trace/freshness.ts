@@ -41,11 +41,12 @@ import { leaseTrace } from "./memory-share.ts";
 import { QUIET_MS } from "./store.ts";
 import { attempt } from "../lib/attempt.ts";
 import { episodeFileFor, isLanded, NO_EPISODE, readEpisode, writeEpisode } from "./episode-record.ts";
+import { isLanded as landed } from "./episode-record.ts";
 import { incidentComment, incidentOrder, MS_PER_MINUTE, STALE_AFTER_MS } from "./freshness-reading.ts";
-
 export { hostEffects, INCIDENT_ROW, OWNER_SEAT, SENDER } from "./freshness-effects.ts";
 export { episodeFileFor, NO_EPISODE } from "./episode-record.ts";
 export { freshnessLine, incidentComment, incidentOrder, INCIDENT_CLASS, STALE_AFTER_MS } from "./freshness-reading.ts";
+
 
 /** The tail read first, and the largest chunk the read grows to while the newest turn found is older than the window or none is found (a long run of `gh_call`s, a cold start's old turns). */
 const TAIL_FIRST_BYTES = 1024 * 1024;
@@ -202,7 +203,7 @@ export function newestTurnAt(storePath: string, now: number = Date.now()): numbe
 function newestOfLines(lines: readonly string[], newest: number | null): number | null {
   let found = newest;
   for (const line of lines) {
-    const at = turnAtOf(line);
+    const at = line === "" ? null : turnAtOf(line);
     if (at !== null && isNewerThan(found, at)) found = at;
   }
   return found;

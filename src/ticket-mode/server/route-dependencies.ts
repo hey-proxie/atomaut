@@ -26,6 +26,7 @@ import { runKnowledge } from "../settings-view/run-knowledge.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { versionSettingsOf } from "../../install/tool-copy/version-settings.ts";
 import { reviewLimitsReaderOf } from "../review-limits/board-reader.ts";
+import { boardRecorderOf } from "../decisions/board-records.ts";
 
 /**
  * What the MCP routes act on (A11-476, A11-477): the tracker, the clock, the code host, and the repositories a bare `repo#n` is resolved against, the dependency sweep's when a test names them, else the reviewer gate's;
@@ -40,6 +41,7 @@ export function mcpDependenciesOf(board: Board): McpRouteDependencies {
     pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), monitoringLogs: deps.settings.monitoring?.logs ?? null, ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...(following === undefined ? {} : { following }), ...hostReaderOf(deps), settings: settingKeysOf(board), ...limitNotesOf(board),
     say: (line) => void process.stderr.write(`ticket:serve: ${line}\n`),
     movedRepo: (repository) => movedRepositoryNamed(board.store.get(), repository), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDependenciesOf(board), movedTo, filing),
+    recorded: boardRecorderOf(board.store),
     unlinked: (blocker, waiter) => releaseUnlinked(board, blocker, waiter),
     commented: (key) => forgetMissing(boardGuard(board.settings.stateDir, board.now), key) };
 }

@@ -30,6 +30,7 @@ import type { StartAnswer, NoRestart, StartKind, ReviewedHead, Answers, FreshLoo
 import type { Look, ReviewerMemory } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { isAskingNothingOfReviewer } from "../round-limits/standoff-words.ts";
 import { isStartingOnFallback } from "../reviewer-stall/record.ts";
+import { withoutBoardRecords } from "../decisions/board-records.ts";
 export { bodyOf, briefOf } from "./review-brief.ts";
 
 
@@ -347,7 +348,8 @@ export function rereviewBrief(brief: ReviewBrief, held: Entry | undefined, { rep
 export function decisionsChangeSince(look: Look | undefined, held: Entry | undefined): ReviewBodyLine[] {
   if (held === undefined || look?.decisions === undefined) return [];
 
-  const lines = changedLines(look.decisions, decisionsOf(held.ticket.description) ?? "").filter(({ text }) => !isAskingNothingOfReviewer(text));
+  const now = decisionsOf(held.ticket.description) ?? "";
+  const lines = changedLines(withoutBoardRecords(look.decisions, held.boardRecords), withoutBoardRecords(now, held.boardRecords)).filter(({ text }) => !isAskingNothingOfReviewer(text));
   return areLinksOnly(lines) ? [] : lines;
 }
 

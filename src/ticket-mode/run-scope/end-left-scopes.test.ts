@@ -37,7 +37,7 @@ async function assertSpared(setup: ScopesBoardSetup): Promise<void> {
 
 /** A board over the host of `setup`, passed over `passes` times: what it was asked to stop, the scopes left and the log. */
 async function pass(setup: ScopesBoardSetup, passes = 1) {
-  const { scopes, shells, folders = ["HEY-227", "HEY-226", "HEY-237"], live: runs = [], refuse, listFails = false, shellFails, sessions = {}, commands = {}, writers = [], publish, failedPasses = [], closedFrom, lingers = false } = setup;
+  const { scopes, shells, folders = ["HEY-227", "HEY-226", "HEY-237"], live: runs = [], refuse, listFails = false, shellFails, closesAfterList, sessions = {}, commands = {}, writers = [], publish, failedPasses = [], closedFrom, lingers = false } = setup;
   let passNumber = 0;
   const stateDirectory = temporaryDirectory("left-scopes-");
   for (const folder of folders) mkdirSync(join(stateDirectory, "tickets", folder), { recursive: true });
@@ -67,7 +67,8 @@ async function pass(setup: ScopesBoardSetup, passes = 1) {
   const herdrCall = async (commandArguments: readonly string[]): Promise<string> => {
     if (commandArguments.includes("list")) return paneList();
     const pane = commandArguments[commandArguments.indexOf("--pane") + 1]!;
-    if (pane === shellFails) throw new Error("the pane has closed");
+    if (pane === shellFails) throw new Error("herdr is not answering");
+    if (pane === closesAfterList) throw Object.assign(new Error("Command failed: herdr pane process-info"), { stderr: '{"error":{"code":"pane_not_found","message":"pane not found"}}' });
     return JSON.stringify({ result: { process_info: { shell_pid: 4000 + panes.indexOf(pane) } } });
   };
   const store = { get: () => ({ entries: runs.map((key) => ({ ticket: { key }, phase: "running" })), writers, publish }) };
@@ -138,6 +139,13 @@ test("when the panes cannot be listed, or one pane's shell cannot be read, nothi
   assert.equal(noList.lines.filter((line) => line.includes("nothing was stopped")).length, 1, noList.lines.join(""));
   const noShell = await pass({ scopes, shells: { "p:1": shellIn(HEY_237_RUN), "p:2": shellIn(HEY_227_RUN) }, shellFails: "p:2" });
   assert.deepEqual(noShell.stopped, []);
+});
+
+test("a pane that closes after the listing is no open pane: the pass goes on, spares the runs whose panes are open, and logs no failure", async () => {
+  const shells = { "p:1": shellIn(HEY_237_RUN), "p:2": shellIn(HEY_227_RUN) };
+  const { stopped, lines } = await pass({ scopes: [HEY_237_RUN, HEY_227_RUN], shells, closesAfterList: "p:2" });
+  assert.deepEqual(stopped, [HEY_227_RUN]);
+  assert.equal(lines.filter((line) => line.includes("were not checked")).length, 0, lines.join(""));
 });
 
 test("a stop the manager refuses is logged once for the scope and tried again at the next pass", async () => {

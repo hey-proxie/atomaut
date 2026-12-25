@@ -4,7 +4,7 @@
  * the scopes of HEY-237 and HEY-226 still held processes whose worktree was deleted. Reparenting to `systemd --user` does not move a process out of its scope, so the scope names all of them, and stopping it ends them.
  *
  * ONE PASS, in the minute `keepRunsCapped` already runs, so it covers every way a run ends, a crash and a board restart included. THE ORDER OF A PASS: the scopes are listed FIRST, then each open pane's shell and its cgroup are read,
- * then it decides. A run started during the pass is then not in the list. WHEN IN DOUBT NOTHING IS STOPPED: a pane list, a shell or a cgroup that cannot be read stops the whole pass.
+ * then it decides. A run started during the pass is then not in the list. WHEN IN DOUBT NOTHING IS STOPPED: a pane list, a shell or a cgroup that cannot be read stops the whole pass. A pane herdr says it does not have closed after it was listed: it is no open pane, and the pass goes on.
  *
  * THE BOARD'S OWN SCOPES are those of a ticket or batch it has a run folder for, and those of a reviewer, a new-ticket or verifier run or the publish run (HEY-292, no run folder) that this instance saw hold an open pane's shell, or
  * whose processes name its herdr session in `HERDR_SESSION` and no other. No other kind is judged by the session: this repository's host tests make scopes from inside a worker's pane, which names it too. A scope of the second group
@@ -29,7 +29,7 @@ import { log, messageOf, publishPlace, writerPlace } from "../pool/pool-state.ts
 import { batchDirectory } from "../pool/pool-paths.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
-import { shellOf } from "./cap-pane.ts";
+import { shellOf, isPaneGone } from "./cap-pane.ts";
 import { cgroupOf, paneIdsOf, RUN_UNIT_ENV, runUnitName, stopScope } from "./scope.ts";
 import type { ScopeSeams, SliceScope } from "./scope.types.ts";
 import type { Board, ListScopes, Memory, OpenPanes, PaneShell, PhasedRun, ScopeName } from "./end-left-scopes.types.ts";
@@ -108,15 +108,21 @@ function dueOf(left: readonly SliceScope[], board: Board, leftLast: ReadonlySet<
 }
 
 /**
- * Read every open pane's shell and its cgroup. THROWS when the panes cannot be listed or one shell cannot be read: the pass then stops nothing.
+ * Read every open pane's shell and its cgroup; a pane that closed since it was listed is not open. THROWS when the panes cannot be listed or an open one's shell cannot be read: the pass then stops nothing.
  * @param context the board
  * @param seams what the machine is read and called through
  */
 export async function openPanes(context: PoolContext, seams: ScopeSeams): Promise<OpenPanes> {
   const listed = await context.herdrCall(["--session", context.settings.herdrSession, "pane", "list"], HERDR_CALL_MS);
   const shells: PaneShell[] = [];
-  for (const pane of paneIdsOf(listed)) shells.push(await paneShell(context, seams, pane));
+  for (const pane of paneIdsOf(listed)) shells.push(await paneShell(context, seams, pane).catch(closedPane));
   return { scopes: new Set(shells.flatMap(({ scope }) => (scope === null ? [] : [scope]))), unscopedUnits: new Set(shells.flatMap(({ units }) => units)) };
+}
+
+/** What a pane that closed after the listing shows, which is nothing. THROWS `err` when it says anything but that herdr has no such pane. PURE. */
+function closedPane(err: unknown): PaneShell {
+  if (!isPaneGone(err)) throw err;
+  return { scope: null, units: [] };
 }
 
 /**
