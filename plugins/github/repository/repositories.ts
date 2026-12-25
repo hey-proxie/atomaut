@@ -1,9 +1,12 @@
 /**
  * Every call is the person's own `gh` login, with no role environment, and every read goes through the plugin's one runner, so this file spawns nothing.
  * A read answers `null` for "could not ask", never for "there is none".
+ * THE DOCTOR'S LISTING IS THE EXCEPTION (HEY-75): `listRepositories` runs as the workers' account where the environment names none, guarded as the doctor's other calls are, and says why it could not list.
  */
-import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../../src/plugins/contracts/code-host.ts";
+import type { CodeHostRepositories, HostRepository, RepositoryListing, RepositoryOwner } from "../../../src/plugins/contracts/code-host.ts";
 import type { PluginDeps } from "../../../src/plugins/manifest.ts";
+import { rateLimitedUntilIn } from "../app-token.ts";
+import { guardedExec } from "../checks/doctor-gh.ts";
 import { asyncGhRunner, GhFailure, ghRunner, type AsyncGh, type Gh } from "../gh.ts";
 import { readOwnLogin } from "../pulls/pull-feedback.ts";
 import { repoCloneArgs } from "./repo-args.ts";
@@ -48,20 +51,31 @@ const listArgs = (owner: RepositoryOwner): string[] =>
 
 /**
  * The `repositories` group of the GitHub code host. A caller that gives no asynchronous exec (a CLI command's) gets no asynchronous read, and its caller reads through the synchronous one.
- * @param deps the plugin's dependencies: its exec, and an asynchronous exec when the caller has one
+ * @param deps the plugin's dependencies: its exec, an asynchronous exec when the caller has one, and the environment
+ * @param listingDir the `gh` folder `listRepositories` runs as, absent for the environment's own
  */
-export function createRepositories(deps: Pick<PluginDeps, "exec"> & Partial<Pick<PluginDeps, "execAsync">>): CodeHostRepositories {
+export function createRepositories(deps: Pick<PluginDeps, "exec"> & Partial<Pick<PluginDeps, "execAsync" | "env">>, listingDir?: string): CodeHostRepositories {
   const gh = ghRunner(deps);
   const cloning = ghRunner(deps, {}, { timeoutMs: CLONE_TIMEOUT_MS });
   return {
-    readOwners: () => readOwners(gh),
-    readRepositories: (owner) => readRepositories(owner, gh),
+    ...listingsOf(gh, () => listingGh(deps, listingDir)),
     ...asyncReadingOf(deps.execAsync),
     repositoryOfRemote,
     cloneCommand,
     cloneRepository: (fullName, path) => cloneAs(cloning, fullName, path),
   };
 }
+
+/** The reads of owners and their repositories through `gh`; `listRepositories` makes its own with `listing`, for each call. */
+const listingsOf = (gh: Gh, listing: () => Gh): Pick<CodeHostRepositories, "readOwners" | "readRepositories" | "listRepositories"> => ({
+  readOwners: () => readOwners(gh),
+  readRepositories: (owner) => readRepositories(owner, gh),
+  listRepositories: (owner) => listRepositories(owner, listing()),
+});
+
+/** The `gh` of one listing over `deps`: guarded, so a sign-in made since the last one is seen, and as the account in `dir` where one is named. */
+const listingGh = (deps: Pick<PluginDeps, "exec"> & Partial<Pick<PluginDeps, "env">>, dir: string | undefined): Gh =>
+  ghRunner({ exec: guardedExec({ exec: deps.exec, env: deps.env ?? {} }) }, dir === undefined ? {} : { GH_CONFIG_DIR: dir });
 
 function asyncReadingOf(execAsync: PluginDeps["execAsync"] | undefined): Pick<CodeHostRepositories, "readRepositoriesAsync"> {
   if (execAsync === undefined) return {};
@@ -123,6 +137,26 @@ export function readRepositories(owner: RepositoryOwner, gh: Gh): readonly HostR
     void error;
     return null;
   }
+}
+
+/**
+ * {@link readRepositories} that says why it could not list: when to ask again for a rate limit, else the first line of the reason.
+ * @param owner the account or organisation whose repositories are listed
+ * @param gh runs `gh` with the arguments and answers what it printed
+ */
+export function listRepositories(owner: RepositoryOwner, gh: Gh): RepositoryListing {
+  try {
+    return repositoriesOf(gh(listArgs(owner))) ?? { unreadable: `\`gh repo list\` answered another shape, or a list cut off at ${REPOSITORY_LIST_LIMIT}` };
+  } catch (error) {
+    return notListed(error);
+  }
+}
+
+/** What {@link listRepositories} answers of the `error` its call threw. */
+function notListed(error: unknown): RepositoryListing {
+  const why = firstLineOf(error instanceof GhFailure ? error.stderr : (error as Error).message) || "gh failed";
+  const rateLimitedUntil = rateLimitedUntilIn(why);
+  return rateLimitedUntil === null ? { unreadable: why } : { rateLimitedUntil };
 }
 
 /**

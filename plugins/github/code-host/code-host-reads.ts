@@ -1,4 +1,6 @@
 /** The reads the GitHub code host answers, every one through the asynchronous runner. They answer `null` for "could not ask", never for "there is none". */
+import { guardedExecAsync } from "../checks/doctor-gh.ts";
+import { asyncGhRunner } from "../gh.ts";
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
 import { readCiRunAsync, readRunArtifactsAsync } from "../workflow-runs/ci-run.ts";
 import { readBranchCi } from "../workflow-runs/ci-spend.ts";
@@ -17,7 +19,7 @@ import { readMergedFindings } from "../pulls/merged-findings.ts";
 import { runsInProgressAsync } from "../workflow-runs/rerun-runs.ts";
 import { readReplies } from "../reviews/replies.ts";
 import { pullsNamingAsync } from "../pulls/ticket-pulls.ts";
-import { currentRepositoryName } from "../repository/repository-name.ts";
+import { currentRepositoryName, readRepositoryName } from "../repository/repository-name.ts";
 import { canPushTo } from "../repository/push-access.ts";
 import { openDependencyPulls } from "../pulls/dependency-pulls.ts";
 import { stackMergeFactsOfAsync } from "../stack/stack-merge.ts";
@@ -84,12 +86,29 @@ export function repositoryReadsOf({ deps, ghAsync }: HostSeams) {
     readDefaultBranchRed: (repository) => readDefaultBranchRedAsync(repository, ghAsync, deps.policy),
     readMergeFlow: (repository) => readMergeFlowAsync(repository, ghAsync),
     readRepoPath: (repository, path, ref) => readRepoPathAsync({ repository, path, ref }, ghAsync),
-    currentRepositoryName: (repository) => currentRepositoryName(repository, ghAsync),
     canPushTo: (repository, from) => canPushTo(repository, from, deps.execAsync),
     stackMergeFactsOf: (url) => stackMergeFactsOfAsync(url, ghAsync),
     readStackSettles: createStackSettleReader(ghAsync),
   } satisfies Partial<CodeHost>;
 }
+
+/**
+ * The reads of a repository's current name: the board's, and the doctor's.
+ * @param seams what the operations are made over
+ * @param seams.deps the plugin's dependencies, counting their calls
+ * @param seams.ghAsync the runner that does not hold the process still
+ * @param listingDir the workers' `gh` folder, which the doctor's read runs as
+ */
+export function nameReadsOf({ deps, ghAsync }: HostSeams, listingDir: string | undefined) {
+  return {
+    currentRepositoryName: (repository) => currentRepositoryName(repository, ghAsync),
+    readRepositoryName: (repository) => readRepositoryName(repository, nameGh(deps, listingDir)),
+  } satisfies Partial<CodeHost>;
+}
+
+/** The `gh` of one of the doctor's name reads over `deps` (HEY-75): guarded, so it is never sent with no token, and as the account in `dir` where one is named. */
+const nameGh = (deps: HostSeams["deps"], dir: string | undefined): AsyncGh =>
+  asyncGhRunner({ execAsync: guardedExecAsync(deps), outside: deps.outside }, dir === undefined ? {} : { GH_CONFIG_DIR: dir });
 
 /**
  * The reads of workflow runs and what they made.

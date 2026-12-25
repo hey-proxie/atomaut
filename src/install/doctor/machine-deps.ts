@@ -3,6 +3,7 @@
  * THE DOCTOR'S QUESTIONS ANSWERED ON THE REAL MACHINE.
  */
 
+import type { CodeHost, CurrentName } from "../../plugins/contracts/code-host.ts";
 import type { DoctorDeps } from "./doctor-deps.ts";
 import { restartingServices } from "../restart-watch/finding.ts";
 import { liveRestartSeams } from "../restart-watch/report.ts";
@@ -188,9 +189,13 @@ function unclonedRepositoriesOf(clones: Readonly<Record<string, string>>) {
   return "unreadable" in organisation ? organisation : { uncloned: unclonedOf(organisation.repositories, clones, codeHost).map(({ fullName }) => fullName) };
 }
 
-/** What the live code host calls `repository` now, or `undefined` when it cannot be asked (contract 4.9 or older). */
-async function currentNameOf(repository: string): Promise<string | null | undefined> {
-  const codeHost = loadedCodeHost();
+/**
+ * What `codeHost`, the live one, calls `repository` now, read with the operation that says a rate limit where it has one; `undefined` when it cannot be asked (contract 4.9 or older).
+ * @param repository the `owner/name` asked about
+ * @param codeHost the code host asked
+ */
+export async function currentNameOf(repository: string, codeHost: Pick<CodeHost, "currentRepositoryName" | "readRepositoryName"> = loadedCodeHost()): Promise<CurrentName | undefined> {
+  if (codeHost.readRepositoryName !== undefined) return codeHost.readRepositoryName(repository);
   return codeHost.currentRepositoryName?.(repository);
 }
 

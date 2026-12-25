@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";
 import type { Runnable } from "../../../src/install/doctor/doctor-repair.ts";
-import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
+import type { ExecOptions, ExecResult, PluginDeps } from "../../../src/plugins/manifest.ts";
 import { stackChecks } from "./checks.ts";
 
 const LISTING = "gh stack  github/gh-stack  v0.2.1\n";
@@ -123,4 +123,21 @@ test("A11-145: a host that sets stack to false is asked nothing: no row, and gh 
   assert.deepEqual((await stackChecks({ stack: false, gh: WORKERS }, deps)), []);
   assert.deepEqual(asked, []);
   assert.equal((await stackChecks({ stack: true }, deps)).length > 0, true, "CONTROL: true, and an absent setting, require it");
+});
+
+/** `deps` over one clone of each of `names`, whose origin is the `a11ign` repository of its folder's name. */
+function cloning(deps: PluginDeps, names: readonly string[]) {
+  const execAsync: typeof deps.execAsync = (file, args, options) => {
+    if (file !== "git") return deps.execAsync(file, args, options);
+    const folder = String(options?.cwd ?? args[1]).split("/").at(-1);
+    return Promise.resolve({ status: 0, stdout: `git@github.com:a11ign/${folder}.git\n`, stderr: "" });
+  };
+  return { ...deps, execAsync, clones: Object.fromEntries(names.map((name) => [name, `/src/${name}`])) };
+}
+
+test("HEY-75: a repository unread for another reason keeps the stacked row a failure beside one a rate limit left unread, which it does not name", async () => {
+  const stacks: Stacks = (repo) => ({ status: 1, stdout: "", stderr: repo === "a11ign/limited" ? "rate limited, retry after 2027-01-15T08:00:00Z" : "gh: Bad credentials" });
+  const rows = await stackChecks({ gh: WORKERS }, cloning(machine({ stacks }).deps, ["limited", "refused"]));
+  assert.equal(rows[1].ok, false);
+  assert.equal(rows[1].detail, "GitHub's answer could not be read for a11ign/refused: gh: Bad credentials");
 });

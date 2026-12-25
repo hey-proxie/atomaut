@@ -15,7 +15,7 @@ const GITHUB_REMOTE = /^(?:(?:git\+)?(?:https?|ssh|git):\/\/(?:[^@/]+@)?github\.
  * @param calls where each read is recorded
  */
 export function repositoriesOf(state: FakeRepositories, calls: string[]): CodeHostRepositories {
-  return { ...ownersReadOf(state, calls), ...remoteOf(), ...cloneOf(state, calls) };
+  return { ...ownersReadOf(state, calls), ...listingOf(state, calls), ...remoteOf(), ...cloneOf(state, calls) };
 }
 
 function ownersReadOf(state: FakeRepositories, calls: string[]): Pick<CodeHostRepositories, "readOwners" | "readRepositories"> {
@@ -27,6 +27,15 @@ function ownersReadOf(state: FakeRepositories, calls: string[]): Pick<CodeHostRe
     readRepositories(owner) {
       calls.push(`readRepositories ${owner.login}`);
       return state.byOwner.get(owner.login) ?? null;
+    },
+  };
+}
+
+function listingOf(state: FakeRepositories, calls: string[]): Pick<CodeHostRepositories, "listRepositories"> {
+  return {
+    listRepositories(owner) {
+      calls.push(`listRepositories ${owner.login}`);
+      return state.byOwner.get(owner.login) ?? { unreadable: `no such owner: ${owner.login}` };
     },
   };
 }

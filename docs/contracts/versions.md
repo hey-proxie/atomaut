@@ -6,6 +6,7 @@ What each version of a contract in `src/plugins/contracts/` added or changed, ne
 
 `src/plugins/contracts/code-host.ts`
 
+- **5.7** (HEY-75): `repositories.listRepositories`, OPTIONAL: the repositories of an owner, or when a rate limit lets them be asked for again, or why they could not be listed, which `doctor`'s `organisation clones` row says. A host of 5.6 has none, and the row is read with `readRepositories`. `readRepositoryName`, OPTIONAL too: `currentRepositoryName` that answers `{ rateLimitedUntil }` for a rate limit, which `doctor`'s `origin of` and missing-clone rows say. A host of 5.6 has none, and `currentRepositoryName` is read.
 - **5.6** (HEY-396): `readApprovedUnqueued`, `readQueuedHead`, `PullRecord.queueRemoval` and `PullRecord.uncheckedSince`, all OPTIONAL: which approved pull requests are neither armed nor queued or have no check run on their head, when and why the merge queue last removed one, and which head a merge group was built from. A host of 5.5 has none: `check_in` then says the list was not read, and `pr` says nothing of the queue.
 - **5.5** (HEY-394): `CiRun.headSha` and `CiJob.notAcquired`, `createdAt`, `labels` and `detailsUrl`, all OPTIONAL: what tells a job no runner took. A host of 5.4 says none of them, and the board then treats such a job as any other.
 - **5.4** (HEY-392): `canPushTo`, OPTIONAL: whether the board can push to a repository, or null for "could not ask". A host of 5.3 is not asked, and the board then learns of a missing push access only when a push is refused.

@@ -1,7 +1,7 @@
 // @ts-check
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { CodeHost, CodeHostRepositories, HostRepository } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost, CodeHostRepositories, HostRepository, RepositoryListing } from "../../plugins/contracts/code-host.ts";
 import { spliceJson } from "../settings-view/json-edit.ts";
 import type { Git } from "./worktree.ts";
 
@@ -51,8 +51,19 @@ const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCas
 export function readOrganisation(clones: Clones, codeHost: CodeHost): OrgReading {
   const found = listingOf(clones, codeHost);
   if ("unreadable" in found) return found;
-  return organisationFrom(found.owners, found.owners.map((login) => found.listing.readRepositories({ login, kind: "organisation" })));
+  const { listing, owners } = found;
+  if (listing.listRepositories === undefined) return organisationFrom(owners, owners.map((login) => listing.readRepositories({ login, kind: "organisation" })));
+  return organisationListed(owners, owners.map((login) => listing.listRepositories!({ login, kind: "organisation" })));
 }
+
+/** How a reading that a rate limit stopped starts, so the doctor's row tells it from one a person has to mend. */
+const RATE_LIMITED = "rate limited, retry after ";
+
+/**
+ * Whether the reason a reading gave is a rate limit, which passes by itself.
+ * @param unreadable why the organisation could not be read
+ */
+export const isRateLimited = (unreadable: string): boolean => unreadable.startsWith(RATE_LIMITED);
 
 /**
  * The organisation from its owners' lists, `null` where a list could not be read: unreadable naming the first such owner.
@@ -63,6 +74,21 @@ function organisationFrom(owners: readonly string[], lists: readonly (readonly H
   const failed = owners.find((_owner, at) => lists[at] === null);
   return failed !== undefined ? { unreadable: `the repositories of ${failed} could not be listed` } : { repositories: lists.flatMap((list) => list ?? []) };
 }
+
+/**
+ * The organisation from what `listRepositories` answered of its owners: unreadable for the first one it could not list, with its reason.
+ * @param owners the owners of the machine's clones, in order
+ * @param listings the answer for each owner, in the order of `owners`
+ */
+function organisationListed(owners: readonly string[], listings: readonly RepositoryListing[]): OrgReading {
+  const at = listings.findIndex((listed) => !Array.isArray(listed));
+  if (at !== -1) return { unreadable: unlistedWords(owners[at], listings[at] as Exclude<RepositoryListing, readonly HostRepository[]>) };
+  return { repositories: (listings as readonly (readonly HostRepository[])[]).flat() };
+}
+
+/** Why the repositories of `owner` were not `listed`, as the reading says it. */
+const unlistedWords = (owner: string, listed: Exclude<RepositoryListing, readonly HostRepository[]>): string =>
+  "rateLimitedUntil" in listed ? `${RATE_LIMITED}${listed.rateLimitedUntil}` : `the repositories of ${owner} could not be listed: ${listed.unreadable}`;
 
 /**
  * What listing the organisation starts from: the code host's `repositories` group and the owners of the machine's clones, or why neither can be had.

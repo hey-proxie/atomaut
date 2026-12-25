@@ -3,6 +3,7 @@
  * WHAT THE DOCTOR ASKS OF THE MACHINE: the readings and programs every row is made from. Types only.
  */
 
+import type { CurrentName } from "../../plugins/contracts/code-host.ts";
 import type { InstalledSettings } from "../tool-copy/version-settings.ts";
 import type { PreflightExec } from "../../ticket-mode/pool/preflight.ts";
 import type { GitRead } from "../settings-uncommitted.ts";
@@ -178,9 +179,9 @@ export type DoctorDeps = Readonly<{
   repairs?: RepairSeams;
   /**
    * The name (`owner/name`) the code host now knows a declared repository by (HEY-247): asked only for a declared repository that has no clone, so that a repository that has moved is not cloned again from its old name. `null`: the host
-   * did not answer. `undefined`: the code host has no such operation (contract 4.9 or older). Absent, no one is asked and a missing clone is cloned as ever (a test).
+   * did not answer, or a rate limit refused and it says until when. `undefined`: the code host has no such operation (contract 4.9 or older). Absent, no one is asked and a missing clone is cloned as ever (a test).
    */
-  currentRepositoryName?: (repository: string) => Promise<string | null | undefined>;
+  currentRepositoryName?: (repository: string) => Promise<CurrentName | undefined>;
 }>;
 
 /** A pull request's reviewer that herdr refused to start for `count` starts in a row, with herdr's reason for the last (A11-241). */

@@ -2,6 +2,8 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
+import type { CurrentName } from "../../plugins/contracts/code-host.ts";
+import { currentNameOf } from "./machine-deps.ts";
 import type { Check } from "./rows/check-row.ts";
 import { byName, deps, HOST, recordingSeams, integrationsSaying, INTEGRATIONS, web, newestSeen, hostWith, TERMINAL, hostWithProviders, HOST_WITH_PROJECT, BROWSERS_READY, OLD_ALIAS } from "./fake-machine-fixture.ts";
 import { diagnose } from "./diagnose.ts";
@@ -15,7 +17,7 @@ import type { ChromiumReport } from "../programs/chromium.ts";
 import type { ServiceName, ServiceState } from "../service.ts";
 
 /** What `doctor --fix` does on that project when the code host says `repo` is now called `answer` (`undefined`: it has no such operation). Each repository asked about is in `asked`. */
-async function cloneWhenHostAnswers(answer: string | null | undefined): Promise<{ calls: string[]; lines: string[]; asked: string[]; row: Check }> {
+async function cloneWhenHostAnswers(answer: CurrentName | undefined): Promise<{ calls: string[]; lines: string[]; asked: string[]; row: Check }> {
   const asked: string[] = [];
   const over = { ...DECLARES_WIDGETS, currentRepositoryName: async (repo: string) => { asked.push(repo); return answer; } };
   const { calls, lines } = await repairedOn(over);
@@ -155,6 +157,21 @@ test("HEY-247: a code host that does not answer clones nothing and says the next
 test("HEY-247: the same name in other letters, and a code host without the operation, clone as before", async () => {
   assert.deepEqual((await cloneWhenHostAnswers("A11ign/Widgets")).calls, ["clone a11ign/widgets"]);
   assert.deepEqual((await cloneWhenHostAnswers(undefined)).calls, ["clone a11ign/widgets"]);
+});
+
+test("HEY-75: a name read that a rate limit refused is said with the time, and nothing is cloned", async () => {
+  const { calls, row } = await cloneWhenHostAnswers({ rateLimitedUntil: "2026-12-25T10:32:00Z" });
+  assert.deepEqual(calls, []);
+  assert.match(row.detail, /; could not check what a11ign\/widgets is called now: rate limited, retry after 2026-12-25T10:32:00Z, so it is not cloned/);
+  assert.match(row.fix ?? "", /^add `/);
+});
+
+test("HEY-75: doctor reads a name with the operation that says a rate limit, else with the one it had", async () => {
+  const limited = { rateLimitedUntil: "2026-12-25T10:32:00Z" };
+  const currentRepositoryName = async () => "acme/old";
+  assert.deepEqual(await currentNameOf("acme/web", { currentRepositoryName, readRepositoryName: async () => limited }), limited);
+  assert.equal(await currentNameOf("acme/web", { currentRepositoryName }), "acme/old");
+  assert.equal(await currentNameOf("acme/web", {}), undefined);
 });
 
 test("HEY-247: a repository that already has a clone is never asked about", async () => {

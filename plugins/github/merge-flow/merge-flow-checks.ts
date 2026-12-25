@@ -1,6 +1,8 @@
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../../src/plugins/manifest.ts";
+import { rateLimitedUntilIn } from "../app-token.ts";
 import { githubRepositoriesOfAsync } from "../checks/checks.ts";
-import { asyncGhRunner, type AsyncGh } from "../gh.ts";
+import { couldNotCheck } from "../checks/doctor-gh.ts";
+import { asyncGhRunner, type AsyncGh, GhFailure } from "../gh.ts";
 import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH, readOrganisationFlowsAsync, readRepositoryFlowsAsync, type RepositoryFlow } from "./merge-flow.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
 
@@ -50,7 +52,41 @@ export async function mergeFlowChecks(settings: PluginSettings, deps: PluginDeps
   if (clones.length === 0) return [];
   const account = workerAccount(settings.gh, deps.env);
   const run = asyncGhRunner(deps, account.GH_CONFIG_DIR === undefined ? {} : { GH_CONFIG_DIR: account.GH_CONFIG_DIR });
-  return [mergeFlowRow(await readingsOf(ownersOf(clones), clones, run))];
+  const noted = notingRateLimits(run);
+  const readings = await readingsOf(ownersOf(clones), clones, noted.run);
+  return [rowUnderLimit(readings, noted.until())];
+}
+
+/** What GitHub answers the listing of an owner that is a person's account, which is no failed read. */
+const NOT_AN_ORGANISATION = /could not resolve to an organization/i;
+
+/**
+ * `run`, with the latest time a rate-limited call of its said to ask again, or null where none was or a call failed for another reason: the readings drop why a call failed.
+ */
+function notingRateLimits(run: AsyncGh): Readonly<{ run: AsyncGh; until: () => string | null }> {
+  const failures: (string | null)[] = [];
+  const noting: AsyncGh = (args) => run(args).catch((error: unknown) => {
+    failures.push(...timeSaidBy(error));
+    throw error;
+  });
+  return { run: noting, until: () => latestIfAllLimited(failures) };
+}
+
+/** The time the failed call of `error` said to ask again, null for another reason, and nothing for an answer that is no failure. */
+function timeSaidBy(error: unknown): (string | null)[] {
+  const said = error instanceof GhFailure ? error.stderr : "";
+  return NOT_AN_ORGANISATION.test(said) ? [] : [rateLimitedUntilIn(said)];
+}
+
+/** The latest of `failures`' times, or null where there is none or one of them is no rate limit. */
+const latestIfAllLimited = (failures: readonly (string | null)[]): string | null =>
+  (failures.includes(null) ? null : (failures as string[]).toSorted().at(-1) ?? null);
+
+/** {@link mergeFlowRow} of the `readings`, or a warning when it fails only for what a rate limit left unread `until` a time: a repository found without a flow, or a call that failed for another reason, still fails it. */
+function rowUnderLimit(readings: Readings, until: string | null): PluginCheck {
+  const row = mergeFlowRow(readings);
+  const lacks = readings.repositories.some(({ flow }) => flow !== null && !hasMergeFlow(flow));
+  return row.ok || lacks || until === null ? row : couldNotCheck(NAME, until);
 }
 
 /**
