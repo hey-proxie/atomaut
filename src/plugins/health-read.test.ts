@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PROVIDER_BLOCKS, providersOfText } from "../ticket-mode/providers/providers.ts";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { checkEnabled, checkPlugins, loadPlugins, readPluginHealth } from "./health-read.ts";
 import type { CheckRun, HealthSources } from "./health-read.types.ts";
 import type { PluginCheck, PluginDeps as PluginDependencies, PluginModule } from "./manifest.ts";

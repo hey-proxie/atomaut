@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import type { ModuleImporter, Thrower } from "./loader.types.ts";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { dependenciesFor, importEnabled, importPlugin, loadEnabled, settingsOfBlock } from "./loader.ts";
 import { createCallLedger } from "../ticket-mode/outside-calls/call-outcomes.ts";
 import { createOutsideClient } from "../ticket-mode/outside-calls/outside-client.ts";

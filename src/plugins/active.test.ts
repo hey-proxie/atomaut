@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- modules are imported through an injected `import`; the one real program is `node --version`, and the one real file is a scratch file
 import { test } from "node:test";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

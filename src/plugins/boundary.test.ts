@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a source test: it reads this repository's own files, and no fixture reaches a network
 import { test } from "node:test";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";

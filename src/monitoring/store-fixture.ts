@@ -10,7 +10,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { writeStoreFiles } from "./install.ts";
 import { expectedRuns, missedRunRules } from "./render.ts";
 import type { Line } from "./replay-fixture.types.ts";

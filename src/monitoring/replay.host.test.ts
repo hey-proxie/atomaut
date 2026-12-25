@@ -12,7 +12,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { alertSignals, firingAlerts as boardAlerts } from "../ticket-mode/failure-alerts/grafana.ts";
 import { readErrors } from "../ticket-mode/failure-alerts/errors.ts";
 import { sendSamples } from "../ticket-mode/failure-alerts/remote-write.ts";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
 import { MONITORING_DIR } from "./journal.ts";
 import { drill, finished, ticketDay } from "./replay-fixture.ts";

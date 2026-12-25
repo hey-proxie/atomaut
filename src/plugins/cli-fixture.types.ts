@@ -1,5 +1,4 @@
 import type { CatalogPlugin, PluginSettings } from "./manifest.ts";
-import type { leaving, scratch } from "./cli-fixture.ts";
 import type { Outgoing } from "./cli.types.ts";
 
 export type Run = Readonly<{ status: number; out: string; err: string }>;
@@ -13,11 +12,19 @@ export type Left = { plugin: string; settings: PluginSettings; hostBefore: strin
  * @param project the project file's path, or undefined for none
  * @param outgoing answers for the plugin a command leaves, given the host file's path and the list it is recorded in
  */
-export type OutgoingOf = (hostPath: string, left: Left[]) => ReturnType<typeof leaving>;
+export type OutgoingOf = (hostPath: string, left: Left[]) => OutgoingFactory;
 
 export type Place = { hostPath: string; project?: string; outgoing?: OutgoingOf; left: Left[] };
 
-export type Scratch = ReturnType<typeof scratch>;
+/** A scratch host file made by `scratch`: its folder and host file, a runner of one command against it, the host file's text and backup, and the plugins a command left. */
+export type Scratch = {
+  directory: string;
+  hostPath: string;
+  run: (...argv: string[]) => Promise<Run>;
+  text: () => string;
+  backup: () => string | null;
+  left: Left[];
+};
 
 /** Makes the outgoing plugin's release and restore, for the plugin a command leaves, given its catalog entry and settings. */
 export type OutgoingFactory = (plugin: CatalogPlugin, settings: PluginSettings) => Promise<Outgoing>;

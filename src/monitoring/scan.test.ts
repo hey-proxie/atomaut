@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { secretPatterns, unitOf } from "./journal.ts";
 import { compiledPatterns, scanJournal, SecretScan } from "./scan.ts";
