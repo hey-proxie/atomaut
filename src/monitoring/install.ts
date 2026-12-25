@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
+import { assertServiceManagerAllowed } from "../plugins/service-manager-under-tests.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
 import { INGEST_PORTS, receiveConfig, removedRules, serviceText, shouldHaveRun, shouldHaveRunRules, vectorConfig } from "./render.ts";
 import { scanJournal } from "./scan.ts";
@@ -282,7 +283,7 @@ function sayInstalled(options: Options, place: Place, seams: Seams): void {
 }
 
 const COMMANDS: Pick<Seams, "run" | "output"> = {
-  run: (command, args) => void execFileSync(command, [...args], { stdio: "inherit" }),
+  run: runShown,
   output: printedBy,
 };
 
@@ -301,6 +302,12 @@ function liveSeams(): Seams {
 
 function readsWholeJournal(): boolean {
   return process.getuid?.() === 0 || /(^|\s)(adm|systemd-journal)(\s|$)/.test(execFileSync("id", ["-nG"], { encoding: "utf8" }).trim());
+}
+
+/** Runs `command` with `args`, showing what it prints. In a test run, a call on a real service is refused before `spawn` starts anything (HEY-373). */
+export function runShown(command: string, args: readonly string[], spawn: (file: string, args: string[], options: object) => unknown = execFileSync): void {
+  assertServiceManagerAllowed(command, args);
+  spawn(command, [...args], { stdio: "inherit" });
 }
 
 /** What `command` printed when run with `args`; what it says on its error stream is shown. */
