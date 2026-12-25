@@ -18,19 +18,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 const WRAPPER = fileURLToPath(new URL("../../host/claude", import.meta.url));
 const SETTINGS = '{"autoMemoryEnabled":false}';
 const SEATS = "product-manager orchestrator liaison";
-
-const scratchDirs: string[] = [];
-test.after(() => {
-  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
-});
 
 /**
  * A scratch world for `host/claude`: a stub `claude` that records its arguments NUL-terminated, and a stub `herdr` that answers `workspace get <id>`
@@ -40,7 +35,7 @@ test.after(() => {
 function world() {
   const root = scratch();
   const real = join(root, "claude-real");
-  writeFileSync(real, ["#!/bin/sh", `: > "${root}/args"`, `for a; do printf '%s\\0' "$a" >> "${root}/args"; done`, "exit 0", ""].join("\n"), { mode: 0o755 });
+  writeFileSync(real, ["#!/bin/sh", `: > "${root}/args"`, String.raw`for a; do printf '%s\0' "$a" >> "${root}/args"; done`, "exit 0", ""].join("\n"), { mode: 0o755 });
   const herdr = join(root, "herdr");
   writeFileSync(herdr, [
     "#!/bin/sh",
@@ -48,11 +43,11 @@ function world() {
     `[ -n "$STUB_HERDR_STATUS" ] && exit "$STUB_HERDR_STATUS"`,
     `printf '{"id":"cli:workspace:get","result":{"type":"workspace_info","workspace":{"label":"%s","workspace_id":"%s"}}}\\n' "\${STUB_LABEL:-}" "\${STUB_ID:-$3}"`,
     ""].join("\n"), { mode: 0o755 });
-  const run = (env: Record<string, string>, ...args: string[]) => {
+  const run = (environment: Record<string, string>, ...commandArguments: string[]) => {
     const full: Record<string, string> = { PATH: process.env.PATH ?? "", A11Y_CLAUDE_REAL: real, A11Y_CLAUDE_SEATS: SEATS, HERDR_BIN_PATH: herdr,
-      HERDR_WORKSPACE_ID: "w2", ...env };
+      HERDR_WORKSPACE_ID: "w2", ...environment };
     for (const key of Object.keys(full)) if (full[key] === "") delete full[key];
-    const ran = spawnSync("bash", [WRAPPER, ...args], { encoding: "utf8", env: full });
+    const ran = spawnSync("bash", [WRAPPER, ...commandArguments], { encoding: "utf8", env: full });
     return { status: ran.status, stderr: ran.stderr };
   };
   const received = (): string[] | null => (existsSync(join(root, "args")) ? readFileSync(join(root, "args"), "utf8").split("\0").slice(0, -1) : null);
@@ -60,17 +55,16 @@ function world() {
   return { run, received, herdrAsked, real };
 }
 function scratch(): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "agent-org-claude-wrapper-")));
-  scratchDirs.push(dir);
-  return dir;
+  const directory = realpathSync(temporaryDirectory("agent-org-claude-wrapper-"));
+  return directory;
 }
 
 test("1. a standing seat other than ceo is resumed with exactly one --settings, and it holds autoMemoryEnabled:false", () => {
   const scene = world();
   assert.equal(scene.run({ STUB_LABEL: "product-manager" }, "--resume", "70f008a4").status, 0);
-  const args = scene.received();
-  assert.deepEqual(args, ["--resume", "70f008a4", "--settings", SETTINGS]);
-  assert.equal(JSON.parse(args![3]).autoMemoryEnabled, false);
+  const commandArguments = scene.received();
+  assert.deepEqual(commandArguments, ["--resume", "70f008a4", "--settings", SETTINGS]);
+  assert.equal(JSON.parse(commandArguments![3]).autoMemoryEnabled, false);
 });
 
 test("1. the control: ceo's workspace is NOT switched, so a wrapper that always adds the flag is told apart", () => {
@@ -130,11 +124,11 @@ test("2. argv[0] stays `claude` for a call it does not change, so `ps` and the r
 });
 
 test("2. a wrapper that IS the real binary refuses, and does not exec itself", () => {
-  const dir = scratch();
-  const copy = join(dir, "claude");
+  const directory = scratch();
+  const copy = join(directory, "claude");
   writeFileSync(copy, readFileSync(WRAPPER));
   chmodSync(copy, 0o755);
-  const link = join(dir, "link");
+  const link = join(directory, "link");
   symlinkSync(copy, link);
   const ran = spawnSync("bash", [copy, "--resume", "x"], { encoding: "utf8", env: { PATH: process.env.PATH ?? "", A11Y_CLAUDE_REAL: link }, timeout: 5000 });
   assert.equal(ran.status, 127);

@@ -21,7 +21,8 @@ import { LEADS_LIST_TEXT } from "./gh-wrapper-routing.test.support.ts";
 /** The wrapper as it installs, rendered once into a temp directory so that it can be run. */
 const WRAPPER = (() => {
   const rendered = join(temporaryDirectoryForFile("gh-wrapper-render-"), "gh");
-  writeFileSync(rendered, renderWrapper(wrapperInputsOf(homeHostConfig())) as string, { mode: 0o755 });
+  const wrapperInputs = wrapperInputsOf(homeHostConfig());
+  writeFileSync(rendered, renderWrapper(wrapperInputs) as string, { mode: 0o755 });
   return rendered;
 })();
 
@@ -38,29 +39,29 @@ const STUB_EXIT = 7;
  */
 const wrapperHost = ({ workers = true, leads = true, list = true } = {}) => {
   const root = temporaryDirectory("gh-wrapper-2332-");
-  const workersDir = join(root, "workers");
-  const leadsDir = join(root, "leads");
+  const workersDirectory = join(root, "workers");
+  const leadsDirectory = join(root, "leads");
   const marker = join(root, "reached");
   const stub = join(root, "gh-real");
   writeFileSync(stub, `#!/bin/sh\necho "reached $*" > "${marker}"\necho "CONFIG=<\${GH_CONFIG_DIR-UNSET}>"\nexit ${STUB_EXIT}\n`,
     { mode: 0o755 });
-  const writeAccount = (dir: string) => {
-    mkdirSync(join(dir, "gh"));
-    writeFileSync(join(dir, "gh", "hosts.yml"), "github.com: {}\n");
+  const writeAccount = (directory: string) => {
+    mkdirSync(join(directory, "gh"));
+    writeFileSync(join(directory, "gh", "hosts.yml"), "github.com: {}\n");
   };
-  for (const [present, dir] of [[workers, workersDir], [leads, leadsDir]] as const) {
-    mkdirSync(dir, { recursive: true });
-    if (present) writeAccount(dir);
+  for (const [present, directory] of [[workers, workersDirectory], [leads, leadsDirectory]] as const) {
+    mkdirSync(directory, { recursive: true });
+    if (present) writeAccount(directory);
   }
-  if (list) writeFileSync(join(leadsDir, "workspaces.txt"), LEADS_LIST_TEXT);
-  const run = (env: Record<string, string>, ...args: string[]) => {
-    const result = spawnSync("sh", [WRAPPER, ...args], { encoding: "utf8", env: {
-      PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, A11Y_WORKERS_DIR: workersDir,
-      A11Y_LEADS_DIR: leadsDir, ...env } });
+  if (list) writeFileSync(join(leadsDirectory, "workspaces.txt"), LEADS_LIST_TEXT);
+  const run = (environment: Record<string, string>, ...commandArguments: string[]) => {
+    const result = spawnSync("sh", [WRAPPER, ...commandArguments], { encoding: "utf8", env: {
+      PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, A11Y_WORKERS_DIR: workersDirectory,
+      A11Y_LEADS_DIR: leadsDirectory, ...environment } });
     return { status: result.status, stdout: result.stdout, stderr: result.stderr, reached: existsSync(marker),
       reachedWith: existsSync(marker) ? readFileSync(marker, "utf8").trim() : null };
   };
-  return { root, workersDir, leadsDir, run };
+  return { root, workersDirectory, leadsDirectory, run };
 };
 
 
@@ -76,19 +77,19 @@ const inWrapperHost = (options: Parameters<typeof wrapperHost>[0], body: (host: 
 };
 
 test("#2332: an agent workspace that is NOT on the leads list gets the workers account", () => {
-  inWrapperHost({}, ({ workersDir, run }) => {
+  inWrapperHost({}, ({ workersDirectory, run }) => {
     const result = run({ HERDR_WORKSPACE_ID: "w9" }, "api", "user");
-    assert.match(result.stdout, new RegExp(`CONFIG=<${workersDir}/gh>`), "w9 must be routed to the workers account");
+    assert.match(result.stdout, new RegExp(`CONFIG=<${workersDirectory}/gh>`), "w9 must be routed to the workers account");
     assert.equal(result.reachedWith, "reached api -i user", "the stub PROVES it ran, with the caller's arguments");
     assert.equal(result.status, STUB_EXIT, "and gh-real's own exit status is the wrapper's");
   });
 });
 
 test("#2332: the three decision-holders get the LEADS account -- an explicit config, never the person's default", () => {
-  inWrapperHost({}, ({ leadsDir, run }) => {
+  inWrapperHost({}, ({ leadsDirectory, run }) => {
     const assertLeadsAccount = (id: string) => {
       const result = run({ HERDR_WORKSPACE_ID: id });
-      assert.match(result.stdout, new RegExp(`CONFIG=<${leadsDir}/gh>`), `${id} is on the leads list, so it acts as a11ign-ai-leads`);
+      assert.match(result.stdout, new RegExp(`CONFIG=<${leadsDirectory}/gh>`), `${id} is on the leads list, so it acts as a11ign-ai-leads`);
       assert.doesNotMatch(result.stdout, /CONFIG=<UNSET>/,
         "UNSET is what the human account looks like from here, and no agent workspace may be it");
       assert.ok(result.reached, "POSITIVE CONTROL: the stub ran, so the config it printed is the one it was started with");
@@ -129,7 +130,7 @@ test("#2332: a lead whose account is MISSING refuses by name, and each missing a
     inWrapperHost({ leads: false }, (noLeads) => {
       const lead = noLeads.run({ HERDR_WORKSPACE_ID: "w6" }, "api", "user");
       assert.notEqual(lead.status, 0);
-      assert.match(lead.stderr, new RegExp(`${noLeads.leadsDir}/gh/hosts\\.yml`), "and names the file that is missing");
+      assert.match(lead.stderr, new RegExp(String.raw`${noLeads.leadsDirectory}/gh/hosts\.yml`), "and names the file that is missing");
       assert.equal(lead.reached, false);
       assert.ok(noWorkers.run({ HERDR_WORKSPACE_ID: "w6" }).reached, "a lead does not need the workers config");
       assert.ok(noLeads.run({ HERDR_WORKSPACE_ID: "w9" }).reached, "a worker does not need the leads config");
