@@ -24,6 +24,7 @@ import { finishedEpicOrders } from "../work-gate/causes/rows-epics.ts";
 import { rowBranchOrders, incompleteRowOrders } from "../work-gate/causes/rows-claims.ts";
 import { diskHeadroomOrders } from "../work-gate/causes/org-health-host.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
+import type { Order, SpawnedOrderOptions } from "./wake-order-shape.test.types.ts";
 
 const bytes = (text: string) => Buffer.byteLength(text);
 /**
@@ -37,14 +38,14 @@ const NUDGE_BOUND = 700;
 const ISO_DATE = /\b20\d\d-\d\d-\d\d\b/;
 const THREE_PARAGRAPHS = ["Work autonomously", "ENDING YOUR TURN WITH A QUESTION", "IF IT IS GENUINELY NOT YOURS"];
 const TODAY = "2026-10-04";
-type Order = { cause?: string; prompt: string };
 
 const heldRow = (n: number, session: string, extra: Record<string, unknown> = {}) => ({
   number: n, labels: [{ name: "in-progress" }, { name: `session:${session}` }], ...extra });
 const closed = (...numbers: number[]) => ({ blockedBy: { nodes: numbers.map((number) => ({ number, state: "CLOSED" })) } });
-const followUp = (text: string, label = "worker-3390") => addressed({ session: label, prompt: text }, label, { followUp: true });
+const followUp = (text: string) => addressed({ session: "worker-3390", prompt: text }, "worker-3390", { followUp: true });
 
-const BLOCKER_CLEARED = followUp(blockerClearedOrders([heldRow(3390, "worker-3390", closed(3384))], { today: TODAY })[0].prompt);
+const CLOSED_BLOCKER = closed(3384);
+const BLOCKER_CLEARED = followUp(blockerClearedOrders([heldRow(3390, "worker-3390", CLOSED_BLOCKER)], { today: TODAY })[0].prompt);
 const NUDGE = followUp(idleNudgePrompt({ row: 3390, branch: "agent/an-order-to-a-3444", idleMinutes: 50, releaseMinutes: 120, canRelease: true }));
 
 const QUOTED_INCIDENTS = ["#1908's last blocker closed", "twelve sessions waited correctly"];
@@ -75,7 +76,7 @@ test("#3444 (1) CONTROL: the bound and the scan can fail -- the text this row re
 });
 
 const SPAWNED = { row: 3390, worktree: "/home/agent/repos/wt-3390", branch: "agent/an-order-to-a-3390", launchDir: "/home/agent/repos/wt-3390" };
-const spawnedOrder = (label = "worker-3390", extra: object = {}) =>
+const spawnedOrder = ({ label = "worker-3390", extra = {} }: SpawnedOrderOptions = {}) =>
   addressed({ session: "engineer", title: "An order to a live instance", prompt: "x" }, label, { spawned: SPAWNED, ...extra });
 /**
  * The bound is on the preamble without its calm-arm paragraph, which is taken off before the length is read, so a preamble that grew elsewhere still breaks it. The paragraph's own shape is pinned in `wake-calm-arm.test.ts`.
@@ -89,7 +90,7 @@ const MEASURED_SPAWNED_BYTES = 660;
  */
 function withRepositoryBriefPath(order: string): string {
   assert.ok(order.includes(engineerBriefAbsolute()), "the order names the brief by the absolute path that is replaced");
-  return order.replace(engineerBriefAbsolute(), engineerBrief());
+  return order.replace(engineerBriefAbsolute(), () => engineerBrief());
 }
 
 test("#3444 (2) a spawned engineer's first order is its identity, row, worktree, branch and the brief -- and none of the three paragraphs", () => {
@@ -104,7 +105,7 @@ test("#3444 (2) a spawned engineer's first order is its identity, row, worktree,
 });
 
 test("#3444 (2) the brief is told to a spawned label the roster does not know, because the paragraphs are no longer there to cover for it", () => {
-  const text = spawnedOrder("worker-77", { engineers: [], families: [] });
+  const text = spawnedOrder({ label: "worker-77", extra: { engineers: [], families: [] } });
   assert.ok(text.includes(engineerBrief()), "a window that does not hold the brief is told where it is");
   assert.equal(sessionOf(text), "worker-77");
 });

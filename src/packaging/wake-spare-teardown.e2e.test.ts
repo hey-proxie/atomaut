@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readSpareCycles, sparePathsFrom } from "../wake/session-endings.ts";
 import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
+import type { TemporaryDirectoryBody } from "./index.types.ts";
 
 /** The mode of the stub commands: the tick invokes `herdr` and `gh` as commands, so the stubs have to be runnable. */
 const STUB_MODE = 0o755;
@@ -21,14 +22,14 @@ const T0 = Date.UTC(2026, 8, 24, 12, 0, 0);
  * Runs `body` in a new temporary folder, which is removed after it, even when `body` throws.
  * @param prefix the start of the folder's name
  * @param body what runs in the folder
- * @param body.dir the folder's path
+ * @param body.directory the folder's path
  */
-function inTemporaryDirectory(prefix: string, body: (dir: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+function inTemporaryDirectory(prefix: string, body: TemporaryDirectoryBody): void {
+  const directory = mkdtempSync(join(tmpdir(), prefix));
   try {
-    body(dir);
+    body(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
@@ -46,40 +47,40 @@ tickFrom(newRun(ledger, ["wake.ts"], { ...PROCESS_HANDS, ...answered }), ledger)
 `;
 
 /**
- * A `herdr` that lists one idle spare and logs its calls to `log`, and a `gh` that says it holds no row and its row is closed, both in `dir`.
- * @param dir the folder the stubs are written in
+ * A `herdr` that lists one idle spare and logs its calls to `log`, and a `gh` that says it holds no row and its row is closed, both in `directory`.
+ * @param directory the folder the stubs are written in
  * @param log the file `herdr` appends each call to
  */
-function writeFinishedSpareStubs(dir: string, log: string): void {
-  writeFileSync(join(dir, "herdr"), "#!/bin/sh\necho \"$*\" >> " + log + "\ncase \"$*\" in\n  *'workspace list') printf '%s' "
+function writeFinishedSpareStubs(directory: string, log: string): void {
+  writeFileSync(join(directory, "herdr"), "#!/bin/sh\necho \"$*\" >> " + log + "\ncase \"$*\" in\n  *'workspace list') printf '%s' "
     + `'{"result":{"workspaces":[{"label":"worker-4","workspace_id":"wD","agent_status":"idle"}]}}'`
     + " ;;\n  *) : ;;\nesac\n");
-  writeFileSync(join(dir, "gh"), "#!/bin/sh\ncase \"$*\" in\n  \"issue list\"*) printf '%s' '[]' ;;\n"
+  writeFileSync(join(directory, "gh"), "#!/bin/sh\ncase \"$*\" in\n  \"issue list\"*) printf '%s' '[]' ;;\n"
     + "  \"api graphql\"*\"label=\"*) printf '%s' '{\"data\":{\"repository\":{\"issues\":{\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"nodes\":[]}}}}' ;;\n"
     + "  \"issue view\"*) printf '%s' '{\"state\":\"CLOSED\"}' ;;\n  *) exit 1 ;;\nesac\n");
-  chmodSync(join(dir, "herdr"), STUB_MODE);
-  chmodSync(join(dir, "gh"), STUB_MODE);
+  chmodSync(join(directory, "herdr"), STUB_MODE);
+  chmodSync(join(directory, "gh"), STUB_MODE);
 }
 
 /**
- * One quiet tick on `ledger`, with the stubs of `dir` first on `PATH`, outside any systemd unit.
- * @param dir the folder of the stubs, which is also the tick's home
+ * One quiet tick on `ledger`, with the stubs of `directory` first on `PATH`, outside any systemd unit.
+ * @param directory the folder of the stubs, which is also the tick's home
  * @param ledger the wake ledger
  */
-function quietTick(dir: string, ledger: string) {
-  const script = join(dir, "quiet-tick.mjs");
+function quietTick(directory: string, ledger: string) {
+  const script = join(directory, "quiet-tick.mjs");
   writeFileSync(script, QUIET_TICK);
   return spawnSync(process.execPath, [script, ledger], { encoding: "utf8",
-    env: { ...process.env, INVOCATION_ID: undefined, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0", GH_CONFIG_DIR: "" } });
+    env: { ...process.env, INVOCATION_ID: undefined, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0", GH_CONFIG_DIR: "" } });
 }
 
 test("#2323 THE TICK: a QUIET gate still ends a finished spare -- work-tick calls the teardown, not just wake", () => {
-  inTemporaryDirectory("wake-tick-spare-", (dir) => {
-    const ledger = join(dir, "wake-ledger");
-    const log = join(dir, "herdr-calls");
-    writeFinishedSpareStubs(dir, log);
+  inTemporaryDirectory("wake-tick-spare-", (directory) => {
+    const ledger = join(directory, "wake-ledger");
+    const log = join(directory, "herdr-calls");
+    writeFinishedSpareStubs(directory, log);
     writeFileSync(sparePathsFrom(ledger).registry, JSON.stringify({ "worker-4": { spawnedAt: T0, rows: [4242424] } }));
-    const ran = quietTick(dir, ledger);
+    const ran = quietTick(directory, ledger);
 
     assert.match(readFileSync(log, "utf8"), /workspace close wD/, `the tick closed the finished spare; got ${ran.stderr}`);
     assert.match(ran.stderr, /ENDED worker-4 \(#4242424, clean\)/);
