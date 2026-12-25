@@ -98,7 +98,6 @@
     "src/packaging/gh-comment-attribution.test.ts",
     "src/packaging/gh-identity-declared.test.ts",
     "src/packaging/gh-ledger-per-hour.test.ts",
-    "src/packaging/gh-read-cache.test.ts",
     "src/packaging/gitignore-covers-install.test.ts",
     "src/packaging/home-checkout-refusal.test.ts",
     "src/packaging/host-check-fix-entry.test.ts",
