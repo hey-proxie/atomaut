@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * The settings of the host file this version does not know (HEY-399). Every version that is running reads one `host.json`, so a command or a board ignores a setting a newer version
- * added, and the strict readers judge what is left. What is known is what the schema describes, which config-schema.test.ts holds equal to what the readers read.
+ * added, and the strict readers judge what is left. What is known is what the schema describes, which config-schema.test.ts holds equal to what the strict readers read, and the few names below that have no row.
  * It imports the schema and the registry, never `providers.ts`, which imports it. PURE.
  */
 import { schemaOf } from "../../plugins/schema.ts";
