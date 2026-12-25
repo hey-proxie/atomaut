@@ -2,7 +2,7 @@
 /**
  * Every read and every act is a dependency, so no test reboots anything: `run` is the one way a process is started, and the privileged command is a constant that `runPrivileged` compares by value before it spawns. The sudoers grant is `/usr/bin/systemctl reboot` and nothing else, and this file must not ask for more. The run has no root, so the chairman applies the hang settings with `HANG_APPLY`. Nothing here writes under `/etc`, so no check can put `softlockup_panic=1` back.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -21,6 +21,7 @@ import { kernelReading, type KernelReading } from "./host-kernel/kernel-release-
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { rows } from "./plugins/rows.ts";
 import { asRoot, codeOf, describe, hangConfFindings, HANG_CONF, pathOf, realHostReads, standing, type Finding, type HostReads } from "./host/hang-settings.ts";
+import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 
 export { hangConfFindings, HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads, type Finding, type HostReads } from "./host/hang-settings.ts";
 export { DRAIN_BOUND_MS, DRAIN_POLL_MS, rebootUnits, type RebootHost } from "./install/update/reboot-drain.ts";
@@ -304,10 +305,12 @@ function valueOf(flags: string[], name: string): string | undefined {
 
 /**
  * @param argv the command and its arguments
+ * @param spawn what starts the program
  */
-function realRun(argv: string[]): string {
+export function realRun(argv: string[], spawn: (file: string, args: string[], options: ExecFileSyncOptionsWithStringEncoding) => string = execFileSync): string {
   const [command, ...args] = argv;
-  return execFileSync(command, args, { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
+  assertServiceManagerAllowed(command, args);
+  return spawn(command, args, { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
 }
 
 /**

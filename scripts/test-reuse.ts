@@ -10,14 +10,15 @@
  * A record of another Node or format, no record, `--fresh` and `CI` reuse nothing. The record holds the files `readTree` lists and nothing else: git history, the installed tools, `node_modules` under an unchanged lockfile, and the machine
  * are not in it, so a test that passed and depends only on those is not run again until `--fresh`. CI does not run `check:changed` and is the gate: it runs every suite on every push.
  *
+ * Which tests a run skips is decided in `plan-reuse.ts`, in the planner's process; this file runs them and keeps the record, and loads no TypeScript (HEY-389).
+ *
  * This file is outside `scripts/rstest/` on purpose: a change there makes `check:changed` fall back to the whole suite (HEY-54 kept `selection-bench.ts` outside it for the same reason).
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { checkCacheDirectory } from "../src/lib/check-stamp.ts";
-import type { ImporterMap, SourceText } from "./rstest/import-graph.ts";
-import { selectTests, type TestSelection } from "./rstest/select-tests.ts";
+import type { TestSelection } from "./rstest/select-tests.ts";
 
 /** The version of the record's shape: a record of another version is not read. */
 export const RECORD_FORMAT = 1;
@@ -29,9 +30,6 @@ const EXECUTABLE_BITS = 0o111;
 
 /** What the last finished run knew: the content of every file of the tree, and the test files known to pass against it. */
 export interface ReuseRecord { format: number; node: string; hashes: Record<string, string>; passed: string[] }
-
-/** What a selection reads of the checkout (`readTree` in `check-changed.ts`). */
-export interface ReuseTree { testFiles: readonly string[]; sources: readonly SourceText[]; importers: ImporterMap }
 
 /** What one run decided about reuse before it ran anything. */
 export interface ReusePlan {
@@ -48,17 +46,6 @@ export interface ReusePlan {
   node: string;
   /** False when the run leaves no record (CI is set). */
   writes: boolean;
-}
-
-/** What `planReuse` needs: the selection and the tree it was made over, the last record, the tree's hashes now, and the run's switches. */
-export interface ReuseInputs {
-  selection: TestSelection;
-  tree: ReuseTree;
-  record: ReuseRecord | null;
-  hashes: Record<string, string>;
-  fresh: boolean;
-  env: NodeJS.ProcessEnv;
-  node: string;
 }
 
 /** Runs rstest on `files` (every test of the suite when there are none), asking it for its report at `summaryPath` when there is one. Answers its exit status, or null when it was killed. */
@@ -212,58 +199,13 @@ function hashOf(file: string): string {
   }
 }
 
-/**
- * Which of the tests the `selection` of `inputs` holds this run may skip. Its `record` is what the last finished run left, its `hashes` the content of the tree now, and its `tree` the one the
- * selection was made over. A record of another Node or format, a missing one, `--fresh` and CI reuse nothing; a change since the record that makes the suite fall back reuses nothing either, and says so.
- */
-export function planReuse(inputs: ReuseInputs): ReusePlan {
-  const { untouched, reason } = untouchedSince(inputs);
-  const stale = reason ?? (inputs.fresh ? "--fresh" : null);
-  const skippable = new Set(stale === null ? untouched : []);
-  const candidates = candidatesOf(inputs.selection, inputs.tree);
-  const reused = candidates.filter((file) => skippable.has(file));
-  return { reused, run: candidates.filter((file) => !skippable.has(file)), reason: stale, hashes: inputs.hashes, untouched, node: inputs.node, writes: !isCi(inputs.env) };
-}
-
-/** The tests of the record of `inputs` that nothing changed since reaches, or why the record cannot be read. */
-function untouchedSince(inputs: ReuseInputs): { untouched: string[]; reason: string | null } {
-  const { record, tree, hashes } = inputs;
-  const refused = refusal(inputs);
-  if (refused !== null || record === null) return { untouched: [], reason: refused };
-  const delta = changedBetween(record.hashes, hashes);
-  const reached = reachedSince(delta, tree);
-  if (reached === null) return { untouched: [], reason: `a path that makes the whole suite run changed since the last run (${namedFew(delta)})` };
-  return { untouched: record.passed.filter((file) => !reached.has(file)), reason: null };
-}
-
-/** The first three of `paths`, and how many more there are. */
-const namedFew = (paths: readonly string[]): string => `${paths.slice(0, 3).join(", ")}${paths.length > 3 ? `, and ${paths.length - 3} more` : ""}`;
-
-/** Why `inputs` may not read the record at all, or null when it may. */
-function refusal(inputs: ReuseInputs): string | null {
-  if (isCi(inputs.env)) return "CI is set: it runs every suite";
-  if (inputs.record === null) return "no record of an earlier run in this checkout";
-  return inputs.record.node === inputs.node ? null : `the last run used Node ${inputs.record.node}, this one ${inputs.node}`;
-}
-
-const isCi = (env: NodeJS.ProcessEnv): boolean => env.CI !== undefined && env.CI !== "" && env.CI !== "false";
-
-/** The files `selection` holds to run: the ones it names, or every test of `tree`'s suite when it fell back. */
-const candidatesOf = (selection: TestSelection, tree: ReuseTree): string[] => (selection.kind === "selected" ? namedBy(selection) : [...tree.testFiles]);
-
 /** The test files the `selection` names, when it did not fall back. */
-const namedBy = (selection: Extract<TestSelection, { kind: "selected" }>): string[] => selection.tests.map((test) => test.file);
+export const namedBy = (selection: Extract<TestSelection, { kind: "selected" }>): string[] => selection.tests.map((test) => test.file);
 
 /** Every path whose content differs between `before` and `after`, plus every path added or deleted. A path that is unreadable now is always changed. Sorted. */
 export function changedBetween(before: Readonly<Record<string, string>>, after: Readonly<Record<string, string>>): string[] {
   const paths = new Set([...Object.keys(before), ...Object.keys(after)]);
   return [...paths].filter((path) => before[path] !== after[path] || after[path] === UNREADABLE).sort();
-}
-
-/** The tests that `selectTests` finds for the paths in `delta` over `tree`, or null when they would make the whole suite run. */
-function reachedSince(delta: readonly string[], tree: ReuseTree): Set<string> | null {
-  const selection = selectTests({ changed: delta, testFiles: tree.testFiles, importers: tree.importers, sources: tree.sources });
-  return selection.kind === "selected" ? new Set(namedBy(selection)) : null;
 }
 
 /** The line that says what was reused, after the `tests: N of M: <rule>` line, for the plan `reuse`. */

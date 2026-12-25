@@ -18,7 +18,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { changedSince, type CheckPlan, describeSelection, git, mergeBaseOf, planChecks, planChecksIn, readTree, textsAt } from "./check-changed.ts";
+import { describeSelection } from "./check-changed.ts";
+import { changedSince, type CheckPlan, git, mergeBaseOf, planChecks, planChecksIn, readTree, textsAt } from "./check-plan.ts";
 import { isEntryScript } from "./lint-cache.ts";
 import { fallbackReasonFor, selectTests, type TestSelection } from "./rstest/select-tests.ts";
 

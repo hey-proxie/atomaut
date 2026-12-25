@@ -1,37 +1,29 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: `npm run check:changed` -- one check of the change a worker is making: lint on the changed files, typecheck of the whole program, and the tests that cover it (A11-307)
-import { spawnSync } from "node:child_process";
-import { existsSync, writeSync } from "node:fs";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changesetPackageProblems } from "../src/lib/changeset-packages.ts";
 import { type CheckedRun, settleStamp, treeOfWorkingCopy } from "../src/lib/check-stamp.ts";
-import { sandboxGitEnv } from "../src/lib/git-env.ts";
 import { insideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots/suite-slots.ts";
 import { labelWithTicket } from "../src/suite-slots/suite-slot-record.ts";
 import { describeRun, failedStages, recordRun, runStages, type Stage, type StagedRun } from "./check-stages.ts";
 import { eslintArguments, eslintEntryOf, isEntryScript, LINT_TARGETS, lintCacheDirectory, lintCacheKey, removeStaleLintCaches } from "./lint-cache.ts";
 import { SPAWN_LIMIT_ENV } from "../src/test-host/test-spawn-count-preload.ts";
-import { buildImporterMap, type ImporterMap, loadSources, type SourceText } from "./rstest/import-graph.ts";
-import { type Fallback, type LintScope, type SelectedTest, selectLintScope, selectTests, suiteTestFiles, type TestSelection } from "./rstest/select-tests.ts";
+import type { CheckPlan } from "./check-plan.ts";
+import type { Fallback, LintScope, SelectedTest, TestSelection } from "./rstest/select-tests.ts";
 import { publishCaches, seedCaches } from "./warm-caches.ts";
-import { describeReuse, hashFiles, planReuse, readRecord, type ReusePlan, runWithReuse, SUMMARY_REPORT_ENV } from "./test-reuse.ts";
+import { describeReuse, type ReusePlan, runWithReuse, SUMMARY_REPORT_ENV } from "./test-reuse.ts";
 
-const SOURCE_FILE = /\.(ts|tsx|mjs|js)$/;
-const GRAPH_ROOTS = ["src/", "plugins/", "scripts/"] as const;
 const RSTEST_CONFIG = "scripts/rstest/rstest.config.ts";
-const DEFAULT_BRANCHES = ["origin/main", "main"] as const;
-
-/** Everything one run decided before it ran anything. */
-export interface CheckPlan { base: string; changed: string[]; lint: LintScope; tests: TestSelection; suite: number; reuse?: ReusePlan }
-
-/** `git` in `root` with `args`, its output; a failure throws with what `git` said. */
-export const git = (root: string, args: readonly string[]): string => {
-  const result = spawnSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" });
-  if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
-  return result.stdout;
-};
-const lines = (text: string): string[] => text.split("\n").filter(Boolean);
+/**
+ * The script that makes the plan, in a process of its own (`check-plan.ts` says why). Its path is assembled with `join`: the test selection follows that, so a change to the planner selects this file's tests, and
+ * `readImportsOf` does not, so the test of what this process loads does not count the planner.
+ */
+const PLANNER = join(import.meta.dirname, "check-plan.ts");
+/** A plan is about 1 MB of JSON, which is where `spawnSync` stops a child unless told otherwise. */
+const PLAN_MAX_BYTES = 64 * 1024 * 1024;
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
@@ -118,9 +110,37 @@ function usageError(): number {
 }
 
 function planAndShow(root: string, options: { base?: string; fresh?: true }): CheckPlan {
-  const plan = planWithReuse(root, mergeBaseOf(root, options.base), { fresh: options.fresh === true });
+  const plan = planInChild(root, options);
   console.log(describePlan(plan, root).join("\n"));
   return plan;
+}
+
+/** The plan for the change in the checkout at `root`, made by {@link PLANNER} with the caller's environment: since `base` when one is named, and reusing no pass when `fresh`. */
+export function planInChild(root: string, { base, fresh }: { base?: string; fresh?: true }): CheckPlan {
+  const args = [...process.execArgv, PLANNER, root, ...(base === undefined ? [] : [`--base=${base}`]), ...(fresh === true ? ["--fresh"] : [])];
+  return readPlan(spawnSync(process.execPath, args, { encoding: "utf8", maxBuffer: PLAN_MAX_BYTES }));
+}
+
+/**
+ * The plan the `planner` process wrote, after passing on what it said on stderr. One that did not end well, or wrote no plan, fails the run here, before any stage: planning in this process instead would bring the
+ * memory back without a word.
+ * @param planner how the process ended and what it wrote
+ */
+export function readPlan(planner: Pick<SpawnSyncReturns<string>, "status" | "signal" | "error" | "stdout" | "stderr">): CheckPlan {
+  const { status, signal, error, stdout, stderr } = planner;
+  if (error !== undefined) throw new Error(`check:changed could not plan: ${error.message}\n${stderr ?? ""}`, { cause: error });
+  if (status !== 0) throw new Error(`check:changed could not plan: ${signal === null ? `exit ${status}` : `ended by ${signal}`}\n${stderr}`);
+  process.stderr.write(stderr);
+  return parsePlan(stdout, stderr);
+}
+
+/** The plan in `stdout`; a text that is none throws, with what the planner said on `stderr`. */
+function parsePlan(stdout: string, stderr: string): CheckPlan {
+  try {
+    return JSON.parse(stdout) as CheckPlan;
+  } catch (cause) {
+    throw new Error(`check:changed could not plan: the planner wrote no plan it can read\n${stderr}`, { cause });
+  }
 }
 
 async function runChecks(input: { root: string; plan: CheckPlan; stamp: CheckedRun; at: number; runOptions: RunOptions }): Promise<number> {
@@ -290,77 +310,6 @@ function describeFallback(fallbacks: readonly Fallback[], suite: number): string
   const [first, ...others] = fallbacks;
   const more = others.length === 0 ? "" : ` (+${others.length} more)`;
   return `tests: ${suite} of ${suite}: FALLBACK, ${first.path}: ${first.why}${more}`;
-}
-
-/** Decide what to run for `changed` (repo-relative) since `base` in the repository at `root`. */
-export function planChecks(root: string, base: string, changed: string[]): CheckPlan {
-  return planChecksIn(readTree(root), base, changed);
-}
-
-/**
- * Decide what to run over a `tree` that has been read for the `changed` paths since `base`. The tree's `newTexts`, when given, stands for what they held afterwards.
- * The tests are every test file that reaches a changed declaration, names a changed file's path, or is itself changed, and the tests that read the changed part of the tree, never tests matched by name.
- * A change the import graph cannot judge falls back to the whole suite and the whole lint, and the output says which path did it.
- * @param tree what the selection reads of the checkout
- * @param base the commit the change is measured from
- * @param changed the changed paths, relative to the repository
- */
-export function planChecksIn(tree: Tree, base: string, changed: string[]): CheckPlan {
-  const { present, testFiles, sources, importers } = tree;
-  const tests = selectTests({ changed, testFiles, importers, sources, declarations: { root: tree.root, oldTexts: textsAt(tree.root, base, changed), newTexts: tree.newTexts } });
-  return { base, changed, lint: lintScopeFor(changed, new Set(present), tests), tests, suite: testFiles.length };
-}
-
-/**
- * The plan for the change in the checkout at `root` since `base`, with what it may skip: the selected tests that passed in the last finished run of this checkout and that nothing since reaches
- * (`test-reuse.ts`). `options` says whether the run is `fresh`, which skips none.
- */
-export function planWithReuse(root: string, base: string, options: { fresh: boolean }): CheckPlan {
-  const tree = readTree(root);
-  const plan = planChecksIn(tree, base, changedSince(root, base));
-  const reuse = planReuse({ selection: plan.tests, tree, record: readRecord(root), hashes: hashFiles(root, tree.present), fresh: options.fresh, env: process.env, node: process.version });
-  return { ...plan, reuse };
-}
-
-/** What a selection reads of the checkout: the files on disk, the suite among them, and the import graph. */
-export interface Tree { root: string; newTexts?: ReadonlyMap<string, string | null>; present: string[]; testFiles: string[]; sources: SourceText[]; importers: ImporterMap }
-
-/** Read the checkout at `root`. `git ls-files` still lists a tracked file deleted in the working tree, and that one is left out: there is nothing to run or lint. */
-export function readTree(root: string): Tree {
-  const present = lines(git(root, ["ls-files", "--cached", "--others", "--exclude-standard"])).filter((path) => existsSync(join(root, path)));
-  const sources = loadSources(root, present.filter((path) => SOURCE_FILE.test(path) && GRAPH_ROOTS.some((dir) => path.startsWith(dir))));
-  return { root, present, testFiles: suiteTestFiles(present), sources, importers: buildImporterMap(root, sources) };
-}
-
-/** What each of the `changed` modules of the checkout at `root` held at `base`: null for one that was not there. */
-export function textsAt(root: string, base: string, changed: readonly string[]): Map<string, string | null> {
-  const modules = changed.filter((path) => SOURCE_FILE.test(path));
-  if (modules.length === 0) return new Map();
-  const there = new Set(lines(git(root, ["ls-tree", "-r", "--name-only", base, "--", ...modules])));
-  return new Map(modules.map((path) => [path, there.has(path) ? git(root, ["show", `${base}:${path}`]) : null]));
-}
-
-/** The lint scope: those of the `changed` files that are `present`, or the whole tree when a lint input changed or the selected `tests` fell back (a whole-tree lint with a warm cache re-lints only what changed). */
-function lintScopeFor(changed: string[], present: ReadonlySet<string>, tests: TestSelection): LintScope {
-  const scope = selectLintScope(changed, present);
-  return scope.kind === "files" && tests.kind === "fallback" ? { kind: "fallback", fallbacks: tests.fallbacks } : scope;
-}
-
-/** Every path of the checkout at `root` changed since `base`: committed, staged and unstaged (a rename counts both sides), plus untracked files. Sorted, once each. */
-export function changedSince(root: string, base: string): string[] {
-  const tracked = lines(git(root, ["diff", "--name-only", "--no-renames", base]));
-  const untracked = lines(git(root, ["ls-files", "--others", "--exclude-standard"]));
-  return [...new Set([...tracked, ...untracked])].sort();
-}
-
-/** The merge base of `head` in the checkout at `root` with the default branch (`origin/main`, else `main`), or with `base` when the caller names one. */
-export function mergeBaseOf(root: string, base?: string, head = "HEAD"): string {
-  const candidates = base === undefined ? DEFAULT_BRANCHES : [base];
-  for (const candidate of candidates) {
-    const result = spawnSync("git", ["merge-base", head, candidate], { cwd: root, env: sandboxGitEnv(), encoding: "utf8" });
-    if (result.status === 0) return result.stdout.trim();
-  }
-  throw new Error(`no merge base: none of ${candidates.join(", ")} is a commit here. Pass --base <ref>.`);
 }
 
 if (isEntryScript(import.meta.url)) {

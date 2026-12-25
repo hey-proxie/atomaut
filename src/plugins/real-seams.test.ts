@@ -105,3 +105,11 @@ test("A11-436: a gh run counts in the board's github figure, but not a run the o
     assert.deepEqual(shim.calls(), Array(4).fill("gh api user"), "the stand-in gh ran each time");
   });
 });
+
+test("HEY-373: realExec and realExecAsync start no service manager for a change a test run makes", async () => {
+  const change = ["--user", "stop", "atomaut-hey373-no-such-unit.service"];
+  for (const answer of [realExec("systemctl", change), await realExecAsync("systemctl", change)]) {
+    assert.equal(answer.status, null);
+    assert.match(answer.spawnError ?? "", /HEY-373/);
+  }
+});

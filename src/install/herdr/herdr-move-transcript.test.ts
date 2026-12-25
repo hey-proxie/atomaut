@@ -11,6 +11,7 @@ import { tree, writeSpy } from "../../lib/spy-fixture.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { toolVerdict } from "../../ticket-mode/hook.ts";
 import { main, writeHerdrMoveTranscripts } from "./herdr-move-transcript.ts";
+import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 const SUCCESS = "herdr-move-macos.txt";
@@ -40,7 +41,7 @@ function scratchMachine() {
   writeFileSync(join(home, "host-file.txt"), "the host's own file\n");
   writeFileSync(spyLog, "");
   for (const name of SPIED) writeSpy(join(spies, name), name, spyLog);
-  const env = { HOME: home, TMPDIR: tmp, PATH: `${spies}:/usr/bin:/bin`, LANG: "C" };
+  const env = { HOME: home, TMPDIR: tmp, PATH: `${spies}:/usr/bin:/bin`, LANG: "C", [RUN_ROOT_ENV]: process.env[RUN_ROOT_ENV] };
   const run = (...args: string[]) => spawnSync(process.execPath, [BIN, "herdr-move:transcript", ...args], { env, encoding: "utf8", timeout: CHILD_LIMIT_MS, stdio: ["ignore", "pipe", "pipe"] });
   const spyCalls = () => readFileSync(spyLog, "utf8").split("\n").filter((line) => line !== "");
   return { root, home, tmp, spyLog, env, run, spyCalls, out: join(root, "out") };

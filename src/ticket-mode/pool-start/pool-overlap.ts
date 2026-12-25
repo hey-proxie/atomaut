@@ -19,6 +19,7 @@ import { withinTime } from "../../install/time-limit.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { join } from "node:path";
+import { statusPaths } from "../../lib/status-paths.ts";
 
 /**
  * Whether a run is queued, or at work. PURE.
@@ -181,7 +182,7 @@ function isWorktreeToRead(ctx: PoolContext, entry: Entry): boolean {
 }
 
 /**
- * Record the files each of `runs` has committed in its worktree (A11-452): `git diff --name-only <default>...HEAD` in the worktree of its repository, all at once and each given `ctx.readMs`. A run whose worktree is not there or cannot be read
+ * Record the files each of `runs` has committed in its worktree (A11-452): `git diff --name-only -z <default>...HEAD` in the worktree of its repository, all at once and each given `ctx.readMs`. A run whose worktree is not there or cannot be read
  * clears what it held, and holds its repository as before; one with no commit records an empty list, which holds its repository too unless the run waits on a person (A11-533). A failed or late read is logged once for the run. Never throws. An earlier list is cleared rather than kept, so the hold is the repository's and never a list that may be out of date.
  * @param ctx the pool's context, with its git, clock and read limit
  * @param runs the runs whose worktrees are read
@@ -215,7 +216,7 @@ function noteWorktreeReadFailure(ctx: PoolContext, run: Entry, err: unknown): vo
 }
 
 /**
- * The files `HEAD` of `worktree` in `repo` has beyond the default branch (`git diff --name-only <base>...HEAD`), from the first of {@link DIFF_BASES} the worktree has, then the files changed and not committed (`git status`), so a run that
+ * The files `HEAD` of `worktree` in `repo` has beyond the default branch (`git diff`), from the first of {@link DIFF_BASES} the worktree has, then the files changed and not committed (`git status`), so a run that
  * waits on a person with edits it has not committed still holds them (A11-533); each as `<repo>:<path>`, read by `git`. Throws when no base is there or git fails.
  * @param git the git runner
  * @param worktree the folder of the worktree
@@ -230,20 +231,14 @@ async function committedFilesOf(git: Git, worktree: string, repo: string): Promi
 }
 
 /**
- * The files `git` finds `worktree` has changed beyond `base`: committed (`git diff --name-only <base>...HEAD`), then changed and not committed, or new (`git status`), each once.
+ * The files `git` finds `worktree` has changed beyond `base`: committed (`git diff --name-only -z <base>...HEAD`), then changed and not committed, or new (`git status`), each once. Both are read NUL-separated (HEY-376), since git's
+ * line form quotes a name with a space or an accent, which then equals no claimed path.
  * @param git the git runner
  * @param worktree the folder of the worktree
  * @param base the remote-tracking ref the diff is taken from
  */
 async function changedFilesOf(git: Git, worktree: string, base: string): Promise<string[]> {
-  const committed = (await git(worktree, ["diff", "--name-only", `${base}...HEAD`])).split("\n");
-  const uncommitted = uncommittedOf(await git(worktree, ["status", "--porcelain=v1", "-uall"]));
+  const committed = (await git(worktree, ["diff", "--name-only", "-z", `${base}...HEAD`])).split("\0");
+  const uncommitted = statusPaths(await git(worktree, ["status", "--porcelain=v1", "-uall", "-z"]));
   return [...new Set([...committed, ...uncommitted])].filter((file) => file !== "");
 }
-
-/**
- * The paths `git status --porcelain=v1` names in `status`: each line's path after its two status letters, and a rename's new path. PURE.
- * @param status the output of `git status --porcelain=v1`
- */
-const uncommittedOf = (status: string): string[] =>
-  status.split("\n").filter((line) => line.length > 3).map((line) => line.slice(3).split(" -> ").at(-1) ?? "");
