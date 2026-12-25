@@ -1,4 +1,4 @@
-import type { ReviewLimits } from "../review-limits/limit-words.ts";
+import type { ReviewLimits } from "../review-limits/limit-words.types.ts";
 import type { CompileCacheRead } from "../../compile-cache/status.types.ts";
 import type { RunResult, ServiceName, ServiceState } from "../../install/service.ts";
 import type { StatusFile } from "../../install/update/update-safety.types.ts";

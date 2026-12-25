@@ -18,7 +18,7 @@ function laid() {
   const home = join(base, "home");
   const checkout = join(base, "checkout");
   const hidden = join(base, "tickets");
-  for (const dir of [join(home, ".claude", "projects"), join(home, ".codex"), checkout, hidden]) mkdirSync(dir, { recursive: true });
+  for (const directory of [join(home, ".claude", "projects"), join(home, ".codex"), checkout, hidden]) mkdirSync(directory, { recursive: true });
   writeFileSync(join(home, ".claude", ".credentials.json"), "claude-login");
   writeFileSync(join(home, ".codex", "auth.json"), "codex-login");
   writeFileSync(join(home, ".claude", "projects", "transcript"), "notes");
@@ -27,8 +27,8 @@ function laid() {
   writeFileSync(join(home, ".ssh", "id"), "ssh-login");
   writeFileSync(join(home, ".claude.json.backup"), "config-login");
   writeFileSync(join(checkout, ".git"), "gitdir: elsewhere");
-  const run = (command: string, env: Record<string, string> = {}) => spawnSync(CLAUDE_REVIEWER_SHELL, [command], { cwd: checkout, encoding: "utf8",
-    env: { PATH: process.env.PATH ?? "", HOME: home, ATOMAUT_REVIEW_CHECKOUT: checkout, ATOMAUT_REVIEW_HIDDEN: hidden, ANTHROPIC_API_KEY: "key", ...env } });
+  const run = (command: string, environment: Record<string, string> = {}) => spawnSync(CLAUDE_REVIEWER_SHELL, [command], { cwd: checkout, encoding: "utf8",
+    env: { PATH: process.env.PATH ?? "", HOME: home, ATOMAUT_REVIEW_CHECKOUT: checkout, ATOMAUT_REVIEW_HIDDEN: hidden, ANTHROPIC_API_KEY: "key", ...environment } });
   return { base, home, checkout, hidden, run };
 }
 

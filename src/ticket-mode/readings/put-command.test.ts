@@ -84,6 +84,8 @@ test("A11-548: run as `atomaut reading:put`, a good file lands in the host's sta
   assert.match(bad.stderr, /name must be lower-case words/);
   assert.equal(existsSync(join(stateDirectory, "readings", "Bad Name.json")), false);
   mkdirSync(join(home, "unused"), { recursive: true });
-  assert.equal((await run()).status, 2, "no --file");
-  assert.equal((await run("--fiel=x")).status !== 0, true, "a flag the command does not read is refused");
+  const withoutFile = await run();
+  assert.equal(withoutFile.status, 2, "no --file");
+  const unknownFlag = await run("--fiel=x");
+  assert.equal(unknownFlag.status !== 0, true, "a flag the command does not read is refused");
 });

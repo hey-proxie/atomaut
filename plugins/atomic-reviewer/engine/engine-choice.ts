@@ -1,7 +1,7 @@
 /**
  * Which engine a review starts on (HEY-397), and which model Claude Code reviews with. PURE: of the windows Codex has spent, the holds a limit message put on an engine, the setting and the time.
  */
-import type { SpentWindow } from "../../../src/ticket-mode/review-limits/limit-rules.ts";
+import type { SpentWindow } from "../../../src/ticket-mode/review-limits/limit-rules.types.ts";
 
 /** The product a review runs on. A model is what an engine runs. */
 export type Engine = "codex" | "claude";

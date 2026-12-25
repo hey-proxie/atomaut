@@ -27,3 +27,6 @@ export type Stop = Readonly<{ now: number; why: RequeueWhy; record: Partial<Entr
 
 /** A run requeued for an update: the target it is for, when, and the session it resumes, if any. */
 export type UpdateRequeue = { target: string; now: number; session?: string };
+
+/** A run that names a version folder, which its `toolRoot` gives. */
+export type WithToolRoot = { toolRoot: string };

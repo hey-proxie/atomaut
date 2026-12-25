@@ -23,7 +23,6 @@ import { logOf } from "../queue/run-log.ts";
 import { approvedRoundsAhead, inStartOrder, isApprovedRound } from "../start-order/order.ts";
 import { afterPriority, hasPriority, isSelfQueuedFinding } from "../self-queued/after-priority.ts";
 import { isCyclePlanner } from "../queue/queue-cycle.ts";
-import { stepPaused } from "../queue/queue-stacked-step.ts";
 import { isStepPaused } from "../board-view/step-stack.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
