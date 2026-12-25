@@ -1,7 +1,7 @@
 /**
  * The row an order is about, and the tracker it is in, read from the order's cause key: how the pilot names the address a row's spare answers to.
  */
-import type { RowRef } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import type { RowRef } from "../../ticket-mode/seat-prompt/delivered-text.types.ts";
 
 /**
  * The row an order is about AND THE TRACKER IT IS IN, from its `causeKey`: `engineers/ready-row-unclaimed/<row>` for the first tracker

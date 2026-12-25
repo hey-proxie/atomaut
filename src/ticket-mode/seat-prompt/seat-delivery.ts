@@ -19,7 +19,7 @@ import { CONTEXT_ACTION } from "./context-window.ts";
 import { addressed, engineerRoles } from "./delivered-text.ts";
 import { handoffBatches } from "./handoff-batch.ts";
 import { dropHandoffs, type readHandoffs } from "./handoff-queue.ts";
-import type { OrderClock } from "./order-clock.ts";
+import type { OrderClock } from "./order-clock.types.ts";
 import { WAKEABLE } from "./seat-allowance.ts";
 
 /** What an instance's delivery line and ledger line say in place of a clear (#2483). */

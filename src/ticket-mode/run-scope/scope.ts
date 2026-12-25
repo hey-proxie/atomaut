@@ -8,7 +8,7 @@
  */
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { RUNS_SLICE } from "../../install/service/service-memory.ts";
-import type { UnitSeams } from "../ticket-process/machine.ts";
+import type { Move, PidTake, ReadOnce, RunShell, ScopeSeams } from "./scope.types.ts";
 
 /** The variable a pane's shell carries with its run's unit name, which `atomaut budget run` names a heavy command's scope after. */
 export const RUN_UNIT_ENV = "ATOMAUT_RUN_UNIT";
@@ -25,32 +25,7 @@ const MANAGER = ["--user", "call", "org.freedesktop.systemd1", "/org/freedesktop
 const NO_LIMIT = "18446744073709551615";
 
 /** The unit name of the run `runId`. A `-` in the id is written `_`, so the id stays one part of a scope name that `-` separates. PURE. */
-export const runUnitName = (runId: string): string => `agent-org-run-${runId.replace(/[^A-Za-z0-9_.]/g, "_")}`;
-
-/** What scoping a run reads and does on the machine. `live.ts` gives the machine's own; a test gives fakes. */
-export type ScopeSeams = Readonly<{
-  /** `busctl` with `args`; rejects with what it said. */
-  busctl: (args: readonly string[]) => Promise<void>;
-  /** A file's text; throws when it cannot be read. */
-  read: (path: string) => string;
-  /** A directory's entries; throws when it cannot be read. */
-  list: (path: string) => readonly string[];
-  write: (path: string, text: string) => void;
-  wait: (ms: number) => Promise<void>;
-  /** The run scopes in the runs' slice now, each with how many processes it holds; rejects with what it said. A host that has no such read ends no left scope (HEY-244). */
-  scopes?: () => Promise<readonly SliceScope[]>;
-  /** The units of the tickets' own processes (HEY-261). A host that has no such read stops none. */
-  processes?: UnitSeams;
-}>;
-
-/** One scope of the runs' slice: its unit name, how many processes it holds, and, where the machine reads them, the herdr sessions their environments name and their command names (HEY-292). */
-export type SliceScope = Readonly<{ name: string; processes: number; sessions?: readonly string[]; commands?: readonly string[] }>;
-
-/** The run to put in a scope: its unit, when that is done (which makes the scope's name its own) and its pane's shell. */
-export type RunShell = Readonly<{ unit: string; at: number; shellPid: number }>;
-
-/** A scope being filled: its name, and whether a cgroup is one its processes are moved out of. */
-type Move = Readonly<{ seams: ScopeSeams; scope: string; isLeft: (cgroup: string | null) => boolean }>;
+export const runUnitName = (runId: string): string => `agent-org-run-${runId.replaceAll(/[^A-Za-z0-9_.]/g, "_")}`;
 
 /**
  * Put the shell `run` names, and what already runs under it, into a scope of its own, and raise their OOM score, over `seams`. A shell that is in a run's scope gets no second one. A scope that cannot be made
@@ -78,8 +53,8 @@ async function liftCaps({ seams, scope }: Move): Promise<string | null> {
   try {
     await seams.busctl(liftCapsArguments(scope));
     return null;
-  } catch (err) {
-    return `a memory cap of an earlier release may still be on the run's scope (${reasonOf(err)})`;
+  } catch (error) {
+    return `a memory cap of an earlier release may still be on the run's scope (${reasonOf(error)})`;
   }
 }
 
@@ -116,14 +91,14 @@ async function makeScope(move: Move, pid: number): Promise<string | null> {
   try {
     await startScope(move, pid);
     return null;
-  } catch (err) {
-    return reasonOf(err);
+  } catch (error) {
+    return reasonOf(error);
   }
 }
 
 /** Ask the manager, over the `seams` of the move, for its `scope` around `pid`, and wait until it has moved it: the agent must start inside the scope. THROWS when the call is refused or the shell does not move. */
 async function startScope({ seams, scope }: Move, pid: number): Promise<void> {
-  await seams.busctl(startScopeArgs(scope, pid));
+  await seams.busctl(startScopeArguments(scope, pid));
   await untilMoved(seams, pid, scope);
 }
 
@@ -132,7 +107,7 @@ async function startScope({ seams, scope }: Move, pid: number): Promise<void> {
  * `PartOf` herdr's unit keeps what stopping herdr did before a pane left its cgroup: every process of its panes ends with it. Without `Delegate` the manager refuses to attach the processes
  * that already run under the shell ("Process migration not available on non-delegated units", measured on systemd 259). PURE.
  */
-export function startScopeArgs(scope: string, pid: number): string[] {
+export function startScopeArguments(scope: string, pid: number): string[] {
   const properties = scopeProperties(pid);
   return [...MANAGER, "StartTransientUnit", "ssa(sv)a(sa(sv))", scope, "fail", String(properties.length), ...properties.flat(), "0"];
 }
@@ -159,7 +134,7 @@ async function untilMoved(seams: ScopeSeams, pid: number, scope: string): Promis
 }
 
 /** Raise the score, through `seams`, of every process under `shellPid` and `take` each, a parent before its children are listed. Returns the last reason `take` gave, or null. */
-async function takeDescendants(seams: ScopeSeams, shellPid: number, take: (pid: number) => Promise<string | null>): Promise<string | null> {
+async function takeDescendants(seams: ScopeSeams, shellPid: number, take: PidTake): Promise<string | null> {
   const waiting = childrenOf(seams, shellPid);
   let stayed: string | null = null;
   for (let pid = waiting.shift(); pid !== undefined; pid = waiting.shift()) {
@@ -177,8 +152,21 @@ function childrenAfterScore(seams: ScopeSeams, pid: number): number[] {
 
 /** Move `pid` into `move`'s scope when it is still in the cgroup the move empties: one in a scope of its own keeps it. Returns why a process that is still there stayed outside, or null. */
 async function moveOne(move: Move, pid: number): Promise<string | null> {
-  const isOutside = () => move.isLeft(cgroupOf(move.seams, pid));
-  return isOutside() ? attach(move, pid).then(() => null, (err: unknown) => (isOutside() ? reasonOf(err) : null)) : null;
+  if (!isOutside(move, pid)) return null;
+  return attachOrReason(move, pid);
+}
+
+function isOutside(move: Move, pid: number): boolean {
+  return move.isLeft(cgroupOf(move.seams, pid));
+}
+
+async function attachOrReason(move: Move, pid: number): Promise<string | null> {
+  try {
+    await attach(move, pid);
+    return null;
+  } catch (error) {
+    return isOutside(move, pid) ? reasonOf(error) : null;
+  }
 }
 
 /** Ask the manager to attach `pid` to the scope of `move`. */
@@ -207,13 +195,13 @@ export const stopScope = (seams: ScopeSeams, scope: string): Promise<void> => se
 /** Whether `cgroup` is a run's scope already. PURE. */
 const isRunScope = (cgroup: string): boolean => /\/agent-org-run-[^/]*\.scope$/.test(cgroup);
 
-/** The first line of what `err` says. PURE. */
-const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err)).split("\n")[0]!;
+/** The first line of what `error` says. PURE. */
+const reasonOf = (error: unknown): string => (Error.isError(error) ? error.message : String(error)).split("\n", 1)[0]!;
 
 /** The pid of the shell herdr's `pane process-info` answer, `processInfo`, names, or null. PURE. */
 export function shellPidOf(processInfo: string): number | null {
   const pid = orElse(() => JSON.parse(processInfo)?.result?.process_info?.shell_pid as unknown, null);
-  return Number.isInteger(pid) && Number(pid) > 0 ? Number(pid) : null;
+  return Number.isSafeInteger(pid) && Number(pid) > 0 ? Number(pid) : null;
 }
 
 /** The ids of the panes herdr's `pane list` answer, `paneList`, names. PURE. */
@@ -223,7 +211,7 @@ export function paneIdsOf(paneList: string): string[] {
 }
 
 /** The answer of `read`, or `otherwise` for a process that has ended, a `/proc` that is not there or an answer that does not parse. */
-function orElse<T>(read: () => T, otherwise: T): T {
+function orElse<T>(read: ReadOnce<T>, otherwise: T): T {
   try {
     return read();
   } catch {

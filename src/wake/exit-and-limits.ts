@@ -17,8 +17,10 @@ import { defaultRun } from "../reviewer/reviewer-gate-sync.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 export { defaultRun } from "../reviewer/reviewer-gate-sync.ts";
 export { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
-import { type RowRef, rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
-export { type RowRef, rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
+import { rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
+import type { RowRef } from "../ticket-mode/seat-prompt/delivered-text.types.ts";
+export { rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
+export type { RowRef } from "../ticket-mode/seat-prompt/delivered-text.types.ts";
 import { SESSION_ID, WAKEABLE, accountPauseTick, limitSaidBy, type LimitTickDeps } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 export { SESSION_ID, WAKEABLE, accountPauseTick, allowanceRefusal, sessionAllowance, transcriptOf, unavailableReason, type LimitTickDeps } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 

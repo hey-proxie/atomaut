@@ -33,22 +33,22 @@ function boardOver() {
   const host = createFakeCodeHost();
   const declare = (text: string): void => { host.readRepoPath = async (repository, path) => ({ kind: "file", repository, path, ref: null, sha: "a", size: text.length, text }); };
   declare("on:\n  schedule:\n    - cron: '0 * * * *'\n");
-  const dir = tmpDir("unacquired-scheduled-");
+  const directory = tmpDir("unacquired-scheduled-");
   const clock = { ms: ENDED };
-  const ctx = { codeHost: host, settings: { stateDir: dir }, now: () => clock.ms } as unknown as PoolContext;
+  const context = { codeHost: host, settings: { stateDir: directory }, now: () => clock.ms } as unknown as PoolContext;
   const seed = (runId: number, attempt = 1, jobs = [macJob(REPOSITORY, { detailsUrl: `https://github.com/${REPOSITORY}/actions/runs/${runId}/job/1` })]): void => {
     host.ciRuns.runs.set(`${REPOSITORY}#${runId}`, ciRun(jobs, { attempt }));
   };
   const list = (runs: readonly WorkflowRunBrief[]): void => { host.workflowRuns.runs.set(REPOSITORY, runs); };
   const pass = async (minutes: number): Promise<void> => {
     clock.ms += minutes * MINUTE;
-    await syncScheduledRuns(ctx, { repositories: async () => [REPOSITORY], say: () => undefined });
+    await syncScheduledRuns(context, { repositories: async () => [REPOSITORY], say: () => undefined });
   };
-  const requests = () => scheduledFixRequests(loadScheduledRuns(scheduledRunsPath(dir))).length;
-  const signals = () => loadSignals(dir).map(({ kind }) => kind);
+  const requests = () => scheduledFixRequests(loadScheduledRuns(scheduledRunsPath(directory))).length;
+  const signals = () => loadSignals(directory).map(({ kind }) => kind);
   seed(11);
   list([listed(11, ENDED - 30 * MINUTE)]);
-  return { host, dir, declare, seed, list, pass, requests, signals };
+  return { host, dir: directory, declare, seed, list, pass, requests, signals };
 }
 
 test("HEY-394: the newest scheduled run is run again on the passes between listings, and no fix ticket is asked for while it waits", async () => {

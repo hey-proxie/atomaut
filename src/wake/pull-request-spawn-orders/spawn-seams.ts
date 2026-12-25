@@ -1,7 +1,7 @@
 /**
  * The types a spawn is given by its caller: the claim it makes, the gate on a claimed tree, and the writer of a refused claim.
  */
-import type { ClaimedRow } from "../../ticket-mode/seat-prompt/delivered-text.ts";
+import type { ClaimedRow } from "../../ticket-mode/seat-prompt/delivered-text.types.ts";
 import type { TierProfile } from "../../worker-profile.ts";
 
 /** What `spawnWorker` tells when the CLAIM itself refused a chairman row's start: the order, and the claim's own words ({@link sayClaimRefusal}). */

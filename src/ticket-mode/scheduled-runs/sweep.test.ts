@@ -33,12 +33,12 @@ const reasons = (board: ReturnType<typeof boardOver>): string[] => loadSignals(b
 function boardOver(repositories: readonly string[] = [REPOSITORY]) {
   const host = createFakeCodeHost();
   host.checksAndClaims.logs.set(JOB, LOG);
-  const dir = tmpDir("scheduled-runs-");
+  const directory = tmpDir("scheduled-runs-");
   const clock = { ms: NOW };
   const said: string[] = [];
   const reads = { repositories: async () => repositories, say: (line: string) => { said.push(line); } };
-  const context = () => ({ codeHost: host, settings: { stateDir: dir }, now: () => clock.ms }) as unknown as PoolContext;
-  const ctx = context();
+  const context = () => ({ codeHost: host, settings: { stateDir: directory }, now: () => clock.ms }) as unknown as PoolContext;
+  const context_ = context();
   const stands = (standing: WorkflowStanding | null): void => {
     host.workflowStandings.standings.set(REPOSITORY, new Map([["project-tree-tests.yml", standing]]));
   };
@@ -52,12 +52,12 @@ function boardOver(repositories: readonly string[] = [REPOSITORY]) {
   const listed = (runs: readonly WorkflowRunBrief[]) => host.workflowRuns.runs.set(REPOSITORY, runs);
   const sweep = async (runs: readonly WorkflowRunBrief[]): Promise<void> => {
     listed(runs);
-    await syncScheduledRuns(ctx, reads);
+    await syncScheduledRuns(context_, reads);
     clock.ms += CHECK_EVERY_MS;
   };
-  const items = () => attentionItems({ asks: [], queue: { entries: [] }, health: null, signals: loadSignals(dir) } as unknown as Parameters<typeof attentionItems>[0], clock.ms);
-  const keys = () => scheduledFixRequests(loadScheduledRuns(scheduledRunsPath(dir))).map(({ key }) => key);
-  return { host, dir, clock, said, ctx, context, reads, stands, declares, listed, sweep, items, keys };
+  const items = () => attentionItems({ asks: [], queue: { entries: [] }, health: null, signals: loadSignals(directory) } as unknown as Parameters<typeof attentionItems>[0], clock.ms);
+  const keys = () => scheduledFixRequests(loadScheduledRuns(scheduledRunsPath(directory))).map(({ key }) => key);
+  return { host, dir: directory, clock, said, ctx: context_, context, reads, stands, declares, listed, sweep, items, keys };
 }
 
 test("HEY-342: a failed scheduled run of a second workflow makes one item, the same run read again makes none more, and a later pass clears it", async () => {
@@ -223,7 +223,7 @@ test("HEY-342: each repository's scheduled runs are listed once an hour, across 
 
 test("HEY-342: the board's sweep runs the scheduled-runs source before the stalls", () => {
   const names = SOURCES.map(({ name }) => name);
-  assert.ok(names.indexOf("scheduled runs") >= 0 && names.indexOf("scheduled runs") < names.indexOf("stalls"));
+  assert.ok(names.includes("scheduled runs") && names.indexOf("scheduled runs") < names.indexOf("stalls"));
 });
 
 /** One scheduled run of `workflow`, numbered `runId`, ended with `conclusion`, created `runId` minutes after the start of the day before `NOW`. */

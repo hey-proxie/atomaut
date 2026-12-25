@@ -9,6 +9,7 @@
 import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
 import { CONTEXT_PLACEHOLDER } from "./delivered-text.ts";
 import { FYI_STALE_MS, declaresDecision, isLeadSeat, waitedFor } from "./handoff-queue.ts";
+import type { FoldedFyis, LeadTest, SessionKeyed, BatchableHandoff, BatchBudget, BatchedEntry, BatchedPromptArguments, DecisionDeclared, FitBatchOptions, FittableOrder, FittedBatch, FittingArguments, FoldedHandoff, FoldFyisOptions, FyiFacts, HandoffBatch, HandoffBatchOptions, HandoffOrderInput, OrderCharge, OrderHeading, QueuedAt } from "./handoff-batch.types.ts";
 
 /**
  * Splits the queue into what this tick may deliver, what stays held, and what has expired.
@@ -20,7 +21,7 @@ import { FYI_STALE_MS, declaresDecision, isLeadSeat, waitedFor } from "./handoff
  * @param options.now the time, which ages each FYI
  * @param options.isLead tells whether a label is a lead seat
  */
-export function foldFyis<T extends {id: string, session: string, queuedAt?: number, decision?: boolean, fyi?: boolean, resume?: boolean}>(handoffs: readonly T[], { now = Date.now(), isLead = isLeadSeat }: { now?: number; isLead?: (label: string) => boolean; } = {}): { deliver: T[]; held: T[]; expired: T[]; } {
+export function foldFyis<T extends FoldedHandoff>(handoffs: readonly T[], { now = Date.now(), isLead = isLeadSeat }: FoldFyisOptions = {}): FoldedFyis<T> {
   const fyis = handoffs.filter((h) => holdsAsFyi(h, isLead));
   const real = handoffs.filter((h) => !fyis.includes(h));
   const expired = fyis.filter((h) => now - Number(h.queuedAt ?? 0) >= FYI_STALE_MS);
@@ -41,7 +42,7 @@ export function foldFyis<T extends {id: string, session: string, queuedAt?: numb
  * @param handoff.resume whether it re-sends an order a restart killed
  * @param isLead tells whether a label is a lead seat
  */
-export function holdsAsFyi(handoff: { session: string; decision?: boolean; fyi?: boolean; resume?: boolean; }, isLead: (label: string) => boolean = isLeadSeat) {
+export function holdsAsFyi(handoff: FyiFacts, isLead: LeadTest = isLeadSeat) {
   return handoff.fyi === true && !declaresDecision(handoff) && handoff.resume !== true && isLead(handoff.session);
 }
 
@@ -70,21 +71,18 @@ export const MAX_LISTED_DECISIONS = 40;
  * @param options.budget the bytes one delivery may carry
  * @param options.roster the labels of the engineers pool
  */
-export function handoffBatches(handoffs: readonly {
-        id: string; session: string; prompt: string; queuedAt?: number;
-        decision?: boolean;
-    }[],
-  { now = Date.now(), budget = HANDOFF_BATCH_BYTES, roster = [] }: { now?: number; budget?: number; roster?: readonly string[]; } = {}): { session: string; causeKey: string; prompt: string; ids: string[]; }[] {
-  return [...groupBySession(handoffs).values()].map((forSession) => batchForSession(forSession, { now, budget, roster }));
+export function handoffBatches(handoffs: readonly BatchableHandoff[],
+  { now = Date.now(), budget = HANDOFF_BATCH_BYTES, roster = [] }: HandoffBatchOptions = {}): HandoffBatch[] {
+  return groupBySession(handoffs).values().map((forSession) => batchForSession(forSession, { now, budget, roster })).toArray();
 }
 
-function groupBySession<T extends { session: string; }>(handoffs: readonly T[]): Map<string, T[]> {
+function groupBySession<T extends SessionKeyed>(handoffs: readonly T[]): Map<string, T[]> {
   const bySession = new Map<string, T[]>();
   for (const h of handoffs) bySession.set(h.session, [...(bySession.get(h.session) ?? []), h]);
   return bySession;
 }
 
-function batchForSession(forSession: Parameters<typeof handoffBatches>[0][number][], { now, budget, roster }: { now: number; budget: number; roster: readonly string[]; }) {
+function batchForSession(forSession: BatchableHandoff[], { now, budget, roster }: BatchBudget) {
   const { take, held } = fitBatch(forSession, budget, { now, labelBytes: targetLabelBytes(forSession[0].session, roster) });
   if (take.length === 1 && held.length === 0) {
     return { ...handoffOrder(take[0], now), ids: [take[0].id] };
@@ -101,7 +99,7 @@ function batchForSession(forSession: Parameters<typeof handoffBatches>[0][number
  * @param held the orders that did not fit
  * @param now the time, for how long the oldest has waited
  */
-function batchedOrder(take: readonly { session: string; prompt: string; queuedAt?: number; decision?: boolean; resume?: boolean; }[], held: readonly unknown[], now: number) {
+function batchedOrder(take: readonly BatchedEntry[], held: readonly unknown[], now: number) {
   const body = take.map((h, i) => `${orderHeading({ order: h, index: i, total: take.length, now })}${h.prompt}`).join("\n\n");
   return {
     session: take[0].session,
@@ -111,7 +109,7 @@ function batchedOrder(take: readonly { session: string; prompt: string; queuedAt
   };
 }
 
-function batchedPrompt({ take, held, now, body }: { take: Parameters<typeof batchedOrder>[0]; held: Parameters<typeof batchedOrder>[1]; now: number; body: string; }): string {
+function batchedPrompt({ take, held, now, body }: BatchedPromptArguments): string {
   const oldest = waitedFor(Math.max(...take.map((h) => now - Number(h.queuedAt ?? now)), 0));
   return `${take.length} ORDERS WERE QUEUED FOR YOU AND ARRIVE TOGETHER, oldest first; the oldest has `
     + `waited ${oldest}. \`prompt:session\` could not deliver any of them when they were written, `
@@ -142,8 +140,8 @@ function heldNote(held: readonly unknown[]): string {
  *
  * @param take the orders the batch carries, oldest first
  */
-export function decisionHeader(take: readonly { decision?: boolean; }[]): string {
-  const numbers = take.flatMap((h, i) => (declaresDecision(h) ? [i + 1] : []));
+export function decisionHeader(take: readonly DecisionDeclared[]): string {
+  const numbers = take.map((_, i) => i + 1).filter((number) => declaresDecision(take[number - 1]));
   if (numbers.length === 0) return noDecisionsDeclared(take.length);
   const listed = numbers.slice(0, MAX_LISTED_DECISIONS).map((n) => `ORDER ${n}`).join(", ");
   const more = numbers.length > MAX_LISTED_DECISIONS
@@ -171,7 +169,7 @@ function noDecisionsDeclared(count: number): string {
  * @param handoff.resume whether it re-sends an order a restart killed
  * @param now the time, for how long it has waited
  */
-export function handoffOrder(handoff: { id: string; session: string; prompt: string; queuedAt?: number; resume?: boolean; }, now: number = Date.now()) {
+export function handoffOrder(handoff: HandoffOrderInput, now: number = Date.now()) {
   const waited = waitedFor(now - Number(handoff.queuedAt ?? now));
   return {
     session: handoff.session,
@@ -204,7 +202,7 @@ export function targetLabelBytes(session: string, roster: readonly string[] = []
  */
 export const BATCH_WRAPPER_BYTES = 4 * 1024;
 
-const oldestFirst = (a: { queuedAt?: number; }, b: { queuedAt?: number; }) => Number(a.queuedAt ?? 0) - Number(b.queuedAt ?? 0);
+const oldestFirst = (a: QueuedAt, b: QueuedAt) => Number(a.queuedAt ?? 0) - Number(b.queuedAt ?? 0);
 
 /** The blank line `batchedOrder` joins consecutive orders with -- charged like everything else. */
 const ORDER_SEPARATOR_BYTES = 2;
@@ -229,14 +227,14 @@ const YOU_PLACEHOLDER_BYTES = Buffer.byteLength(YOU_PLACEHOLDER, "utf8");
  * @param options.now the time, for the "queued ... ago" each order's heading states
  * @param options.labelBytes the width of the name `addressed` puts in this batch's `<you>`; the default charges no expansion, for a caller with no target
  */
-export function fitBatch<T extends {prompt: string, queuedAt?: number}>(handoffs: readonly T[], budget: number, options: { now?: number; labelBytes?: number } = {}): { take: T[]; held: T[]; } {
+export function fitBatch<T extends FittableOrder>(handoffs: readonly T[], budget: number, options: FitBatchOptions = {}): FittedBatch<T> {
   const { now = Date.now(), labelBytes = YOU_PLACEHOLDER_BYTES } = options;
-  const queue = [...handoffs].sort(oldestFirst);
+  const queue = [...handoffs].toSorted(oldestFirst);
   const take = queue.slice(0, fittingCount({ queue, budget, now, labelBytes }));
   return { take, held: queue.slice(take.length) };
 }
 
-function fittingCount<T extends {prompt: string, queuedAt?: number}>({ queue, budget, now, labelBytes }: { queue: readonly T[]; budget: number; now: number; labelBytes: number; }): number {
+function fittingCount<T extends FittableOrder>({ queue, budget, now, labelBytes }: FittingArguments<T>): number {
   let used = BATCH_WRAPPER_BYTES;
   for (const [index, order] of queue.entries()) {
     if (index > 0 && used + chargeFor({ order, queued: queue.length, now, labelBytes }) > budget) return index;
@@ -259,7 +257,7 @@ function fittingCount<T extends {prompt: string, queuedAt?: number}>({ queue, bu
  * @param charge.now the time, for the waiting its heading states
  * @param charge.labelBytes the width of the name `addressed` puts in `<you>`
  */
-function chargeFor(charge: { order: { prompt: string; queuedAt?: number; decision?: boolean; }; queued: number; now: number; labelBytes: number; }) {
+function chargeFor(charge: OrderCharge) {
   const { order, queued, now, labelBytes } = charge;
   return Buffer.byteLength(order.prompt, "utf8")
     + expansionBytes(order.prompt, labelBytes)
@@ -281,7 +279,7 @@ function chargeFor(charge: { order: { prompt: string; queuedAt?: number; decisio
  * @param heading.total how many orders the batch holds
  * @param heading.now the time, for the waiting it states
  */
-function orderHeading(heading: { order: { prompt: string; queuedAt?: number; decision?: boolean; }; index: number; total: number; now: number; }) {
+function orderHeading(heading: OrderHeading) {
   const { order, index, total, now } = heading;
   const tag = declaresDecision(order) ? " (DECISION)" : "";
   return `--- ORDER ${index + 1} of ${total}${tag}, queued `

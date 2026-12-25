@@ -17,10 +17,11 @@ import type { ReviewerEntry } from "../ticket-mode/reviewer-gate/reviewer-invoca
 import { isReviewerOrder, repointedForReviewer, reviewerMismatch, reviewerTarget, type ReviewerDeps } from "./reviewer-tokens-and-checkouts.ts";
 import { relaneTarget, routeWithFallback, type SpareInstance, withSpareInstances } from "./exit-and-limits.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
-export { type OrderClock, NO_CLOCK } from "../ticket-mode/seat-prompt/order-clock.ts";
+export type { OrderClock } from "../ticket-mode/seat-prompt/order-clock.types.ts";
+export { NO_CLOCK } from "../ticket-mode/seat-prompt/order-clock.ts";
 export { COMPACT_THRESHOLD_TOKENS, CONTEXT_ACTION, KEEP_FILL_TOKENS, KEEP_WITHIN_MS, STATE_FILE_MAX_BYTES, TRANSCRIPT_READER, instanceCacheRead, isPerRowInstance, isPersistentRole, keepsContext, newestTranscriptRead, overThreshold, recentOrderAction, stateFileVerdict } from "../ticket-mode/seat-prompt/context-window.ts";
 export { CLEAR_TIMEOUT_MS, SETTLE_TEST_CLOCK_ENV, settleWaitMs, sleepSync } from "../ticket-mode/seat-prompt/context-reset.ts";
-export { type LaunchFacts } from "../ticket-mode/seat-prompt/delivered-text.ts";
+export type { LaunchFacts } from "../ticket-mode/seat-prompt/delivered-text.types.ts";
 export { holdsAsFyi } from "../ticket-mode/seat-prompt/handoff-batch.ts";
 
 /**

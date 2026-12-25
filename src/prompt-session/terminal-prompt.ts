@@ -38,7 +38,7 @@ export const PROMPT_REFUSED_PREFIX = "prompt refused: ";
  */
 export function clearThenPrompt(run: (args: string[]) => string, order: { label: string; text: string; }, options: {
     sender?: string | null; sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL;
-    clock?: import("../ticket-mode/seat-prompt/order-clock.ts").OrderClock; session?: string;
+    clock?: import("../ticket-mode/seat-prompt/order-clock.types.ts").OrderClock; session?: string;
 } = {}) {
   return promptWithContext(run, order, options).report;
 }

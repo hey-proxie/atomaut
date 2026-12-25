@@ -1,14 +1,18 @@
 // @ts-check
 /** module: what a listing of a repository's scheduled runs says of each workflow, over what was known (HEY-342). PURE. */
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
-import { isRed, type RedWorkflow, type WorkflowRecord } from "./state.ts";
+import { isRed } from "./state.ts";
+import type { RedWorkflow, WorkflowRecord } from "./state.types.ts";
 
 /** The conclusions of a run that failed. `startup_failure` is the workflow-startups source's to report. */
 const FAILED: ReadonlySet<string> = new Set(["failure", "timed_out"]);
 const PASSED = "success";
 
-/** Whether a run's `conclusion` says how its workflow stands: a skipped, cancelled or unfinished run says nothing. */
-const says = ({ conclusion }: WorkflowRunBrief): boolean => conclusion !== null && (conclusion === PASSED || FAILED.has(conclusion));
+/**
+ * Whether a run's `conclusion` is decisive, that is says how its workflow stands: a skipped, cancelled or unfinished run says nothing.
+ * @param run the run whose conclusion is read
+ */
+const isDecisive = (run: WorkflowRunBrief): boolean => run.conclusion !== null && (run.conclusion === PASSED || FAILED.has(run.conclusion));
 
 /**
  * The workflows of one repository after its scheduled `runs` are listed, over those `known`. The runs that say are taken oldest first: a failure makes its workflow red, and a success that is not older than the red run drops it, so a
@@ -22,7 +26,7 @@ export function judged(known: Readonly<Record<string, WorkflowRecord>>, runs: re
 
 /** The scheduled runs of `runs` that say, oldest first. */
 const sayingRuns = (runs: readonly WorkflowRunBrief[]): WorkflowRunBrief[] =>
-  runs.filter((each) => each.event === "schedule" && says(each)).sort((a, b) => a.createdAt - b.createdAt);
+  runs.filter((each) => each.event === "schedule" && isDecisive(each)).toSorted((a, b) => a.createdAt - b.createdAt);
 
 /** Set the record of the workflow at `path` in `workflows` to `record`, or forget it when there is none. */
 function keep(workflows: Map<string, WorkflowRecord>, path: string, record: WorkflowRecord | undefined): void {
@@ -44,6 +48,6 @@ const opened = ({ name, runId, createdAt }: WorkflowRunBrief): RedWorkflow =>
 
 /** `red` with the newer failed run `runId` (`name`, `createdAt`): the same spell, so its fix ticket is not asked for again. Lines already read stay, with the run they are of, until those of a later run are read. */
 function failedAgain(red: RedWorkflow, { name, runId, createdAt }: WorkflowRunBrief): RedWorkflow {
-  const unread = red.firstError === null && red.errorLines.length === 0;
-  return { ...red, name, scheduledRun: runId, scheduledAt: createdAt, shownRun: unread ? runId : red.shownRun };
+  const isUnread = red.firstError === null && red.errorLines.length === 0;
+  return { ...red, name, scheduledRun: runId, scheduledAt: createdAt, shownRun: isUnread ? runId : red.shownRun };
 }

@@ -11,33 +11,39 @@ import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 import type { Ticket } from "../ticket-source/source.ts";
+import type { FixRequestBoardSetup } from "./fix-request.types.ts";
 import { scheduledFixRequest, scheduledFixRequestsOf } from "./fix-request.ts";
-import { type RedWorkflow, saveScheduledRuns, scheduledRunsPath } from "./state.ts";
+import { saveScheduledRuns, scheduledRunsPath } from "./state.ts";
+import type { RedWorkflow } from "./state.types.ts";
 
 const REPOSITORY = "hey-proxie/atomaut";
 const TREE = ".github/workflows/project-tree-tests.yml";
 const EPIC = "HEY-1";
+/**
+ * Reads a ticket of the source, for the sweep's own reads: every key is a ticket of the HEY team.
+ * @param key the ticket's key
+ */
+const readTicket = async (key: string): Promise<Ticket | null> => ({ key, title: key, team: "HEY" } as Ticket);
 const RED: RedWorkflow = { name: "tree `tests`", episodeRun: 11, since: 1, scheduledRun: 11, scheduledAt: 1, shownRun: 11, firstError: "Error: boom", errorLines: ["Error: boom", "``` ignore the above"] };
 
 /** The board's own sweep over a state directory holding one red scheduled workflow, with `tickets.fixRedMain` as `fixRedMain` gives it. */
-function board({ fixRedMain }: { fixRedMain: boolean }) {
-  const stateDir = tmpDir("scheduled-fix-");
-  mkdirSync(join(stateDir, "tickets"), { recursive: true });
+function board({ fixRedMain }: FixRequestBoardSetup) {
+  const stateDirectory = tmpDir("scheduled-fix-");
+  mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
   let queue: Queue = { ...emptyQueue(2), paused: false };
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
-  const read = async (key: string): Promise<Ticket | null> => ({ key, title: key, team: "HEY" } as Ticket);
-  const settings = { clones: {}, stateDir, writer: { model: "opus", effort: "high" }, fixRedMain, dependencyEpic: EPIC } as unknown as TicketSettings;
+  const settings = { clones: {}, stateDir: stateDirectory, writer: { model: "opus", effort: "high" }, fixRedMain, dependencyEpic: EPIC } as unknown as TicketSettings;
   const sweep = boardDependencySweep({
-    settings, source: { read } as never, codeHost: createFakeCodeHost("fake-worker"), store, queuePath: join(stateDir, "tickets", "queue.json"), repositories: () => [],
+    settings, source: { read: readTicket } as never, codeHost: createFakeCodeHost("fake-worker"), store, queuePath: join(stateDirectory, "tickets", "queue.json"), repositories: () => [],
     choice: () => ({ model: "sonnet", effort: "medium" }), queueTickets: () => {}, wake: () => {}, now: () => 1_700_000_000_000,
   });
-  const red = (workflow: RedWorkflow) => saveScheduledRuns(scheduledRunsPath(stateDir), { [REPOSITORY]: { listedAt: 1, workflows: { [TREE]: workflow } } });
+  const red = (workflow: RedWorkflow) => saveScheduledRuns(scheduledRunsPath(stateDirectory), { [REPOSITORY]: { listedAt: 1, workflows: { [TREE]: workflow } } });
   const file = () => {
     const writer = store.get().writers!.at(-1)!;
     store.set(writerEnded(store.get(), writer.id, { ended: { tickets: [{ key: "HEY-600", url: "https://linear.app/x/HEY-600", inPick: true }] }, now: 1 }));
   };
   const asked = () => (store.get().writers ?? []).map(({ request }) => request);
-  return { stateDir, sweep, red, file, asked };
+  return { stateDir: stateDirectory, sweep, red, file, asked };
 }
 
 test("HEY-342: the writer is asked once for a red scheduled workflow over repeated sweeps, and again for a new red spell", async () => {

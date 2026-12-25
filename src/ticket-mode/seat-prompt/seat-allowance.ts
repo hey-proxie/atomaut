@@ -15,7 +15,8 @@ import { tickAccountLimit } from "../../accounts/account-limit.ts";
 import { firstLine, herdrAgentName, ORG_SESSION, type SessionOption } from "../../agents/herdr-agents.ts";
 import { reviewerInstance } from "../../review/review-attribution.ts";
 import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
-import { type CanaryState, machineryFlagOn } from "./canary-state.ts";
+import { machineryFlagOn } from "./canary-state.ts";
+import type { CanaryState } from "./canary-state.types.ts";
 import { readReenqueueState, REVIEWER_STATE_DIR } from "./reenqueue-state.ts";
 
 /** herdr's own id for a claude session is the transcript's file name; nothing else is let into a path. */

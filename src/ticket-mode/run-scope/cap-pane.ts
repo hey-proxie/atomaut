@@ -7,7 +7,8 @@ import { levelLine } from "../../lib/level-line.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { paneIdsOf, raiseTree, scopeShell, shellPidOf, type ScopeSeams } from "./scope.ts";
+import { paneIdsOf, raiseTree, scopeShell, shellPidOf } from "./scope.ts";
+import type { ScopeSeams } from "./scope.types.ts";
 import type { RunPane } from "./cap-pane.types.ts";
 import type { StderrCarrier } from "./cap-pane.types.ts";
 /**
