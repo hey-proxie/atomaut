@@ -246,7 +246,7 @@ failing_checks_at() {
 # patch was byte-for-byte the same and this door refused the follow-up for 18 minutes, until a human dismissed the review. The fact that tells that
 # case from #3033 (a merge of `main`, nothing failing) is in check runs the door can already read, never in the review's prose: LIFTED when the review
 # is a CHANGES_REQUESTED, a check run concluded `failure` at its commit, and none does at the head. `refusalLifted` in review-verdict.ts is the same
-# rule for the gate, and `door-refuses-second-review.test.ts` runs one table through both so they cannot drift. One read per commit compared, and none
+# rule for the gate, and `door-refuses-second-review.e2e.test.ts` runs one table through both so they cannot drift. One read per commit compared, and none
 # unless an equal-patch refusal is found; a read that fails is COULD-NOT-TELL, never green.
 LIFTED=" "
 STANDING=" "

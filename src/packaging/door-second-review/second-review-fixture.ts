@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { skipUnlessProgram } from "../../lib/needs-program.ts";
+import { oncePerInput } from "../../lib/once-per-input.test.support.ts";
 
 export const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");
 
@@ -128,7 +129,9 @@ esac
  *
  * @param scenario the scenario the door runs against
  */
-export function runDoor(scenario: Scenario): Run {
+export const runDoor: (scenario: Scenario) => Run = oncePerInput(startDoor);
+
+function startDoor(scenario: Scenario): Run {
   const dir = mkdtempSync(join(tmpdir(), "door-second-"));
   try {
     return runDoorAgainst(dir, scenario);
