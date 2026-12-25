@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { needsGateSweep, sweepTrunk, EXIT } from "../trunk/trunk-sweep.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { SweepWorldOptions } from "./trunk-sweep.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -29,7 +30,7 @@ function assertRefusedLookup(what: string, sweep: () => ReturnType<typeof sweepO
  * @param options.mainSha the sha of main's tip, `abc1234` unless a test sets it or refuses the read with an error
  * @param options.dispatchRefusal the error text the dispatch of trunk.yml is refused with, when a test gives one
  */
-function sweepOf(checkRuns: number | Error, { mainSha = "abc1234", dispatchRefusal }: { mainSha?: string | Error; dispatchRefusal?: string } = {}) {
+function sweepOf(checkRuns: number | Error, { mainSha = "abc1234", dispatchRefusal }: SweepWorldOptions = {}) {
   const host = createFakeCodeHost();
   const { queue } = host.rowsWorld.tail;
   queue.mainSha = mainSha;
@@ -37,9 +38,9 @@ function sweepOf(checkRuns: number | Error, { mainSha = "abc1234", dispatchRefus
   if (dispatchRefusal !== undefined) queue.dispatchRefusal = dispatchRefusal;
   substituteCodeHost(host);
   const out: string[] = [];
-  const err: string[] = [];
-  const code = sweepTrunk("o/r", { out: (line) => out.push(line), err: (line) => err.push(line) });
-  return { code, out, err, queue };
+  const error: string[] = [];
+  const code = sweepTrunk("o/r", { out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });
+  return { code, out, err: error, queue };
 }
 
 test("a tip with ZERO check runs dispatches trunk.yml, once, and says so", () => {
@@ -65,7 +66,7 @@ test("a lookup that fails is CANNOT ASK, never fine: neither a refused tip nor a
 });
 
 test("a count that is not a number is not zero: it is read as it is and nothing is dispatched for it", () => {
-  const { code, out, queue } = sweepOf(Number.NaN);
+  const { code, out, queue } = sweepOf(NaN);
   assert.equal(code, EXIT.DONE);
   assert.deepEqual(queue.dispatched, []);
   assert.match(out.join("\n"), /already carries NaN check run\(s\)/, "as the script always did: NaN is not zero, so it is not swept");

@@ -20,11 +20,11 @@ const SCRIPT = fileURLToPath(new URL("../../scripts/ui-asset.ts", import.meta.ur
 const GIT_ENV = sandboxGitEnvironment({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
 
 test("released-tag run as the workflow runs it prints the tag, prints nothing and succeeds for a push that released none, and fails on a sha git does not know", () => {
-  const repo = gitHistory();
-  const merge = repo.commit("the merge");
-  releaseOnTopOf({ repo, merge, tag: "v0.1.0" });
-  const later = repo.commit("a later merge");
-  const run = (sha: string) => spawnSync(process.execPath, [SCRIPT, "released-tag", sha], { cwd: repo.dir, env: GIT_ENV, encoding: "utf8" });
+  const repository = gitHistory();
+  const merge = repository.commit("the merge");
+  releaseOnTopOf({ repo: repository, merge, tag: "v0.1.0" });
+  const later = repository.commit("a later merge");
+  const run = (sha: string) => spawnSync(process.execPath, [SCRIPT, "released-tag", sha], { cwd: repository.dir, env: GIT_ENV, encoding: "utf8" });
   assert.deepEqual([run(merge).status, run(merge).stdout], [0, "v0.1.0\n"]);
   assert.deepEqual([run(later).status, run(later).stdout], [0, ""]);
   const unknown = run("0".repeat(40));
@@ -49,13 +49,13 @@ test("pack writes atomaut-ui-<tag>.tar.gz with the build at the archive root, an
 
 test("pack's tarball has owner 0 and mtime 0 and is the same bytes for the same build, whatever the files' times and the second it is made", () => {
   const root = temporaryDirectory("ui-asset-pack-");
-  const dist = builtUi(root);
-  const first = pack(dist, "v0.5.0", join(root, "first"));
+  const distribution = builtUi(root);
+  const first = pack(distribution, "v0.5.0", join(root, "first"));
   const listing = execFileSync("tar", ["-tvzf", first.tarball], { encoding: "utf8", env: { ...process.env, TZ: "UTC" } });
   assert.match(listing, /^drwxr-xr-x 0\/0 +0 1970-01-01 00:00 \.\/$/m);
   assert.match(listing, /^-rw-r--r-- 0\/0 +\d+ 1970-01-01 00:00 \.\/index\.html$/m);
-  utimesSync(join(dist, "index.html"), new Date("2030-01-01T00:00:00Z"), new Date("2030-01-01T00:00:00Z"));
-  const second = pack(dist, "v0.5.0", join(root, "second"));
+  utimesSync(join(distribution, "index.html"), new Date("2030-01-01T00:00:00Z"), new Date("2030-01-01T00:00:00Z"));
+  const second = pack(distribution, "v0.5.0", join(root, "second"));
   assert.deepEqual(readFileSync(second.tarball), readFileSync(first.tarball));
   assert.equal(readFileSync(second.checksum, "utf8"), readFileSync(first.checksum, "utf8"));
   const other = pack(builtUi(root, "two"), "v0.5.0", join(root, "third"));

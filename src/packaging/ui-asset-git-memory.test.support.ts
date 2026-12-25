@@ -3,6 +3,8 @@
  */
 import type { MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import type { TagGit } from "../../scripts/ui-asset.ts";
+import type { TaggedCommit } from "../../scripts/ui-asset.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 /**
  * The stand-in over `repository`, whose refs named in `tags` are its tags.
@@ -10,7 +12,7 @@ import type { TagGit } from "../../scripts/ui-asset.ts";
  * @param tags the names of the refs that are tags, which a test may go on adding to
  */
 export function memoryTagGit(repository: MemoryRepository, tags: ReadonlySet<string>): TagGit {
-  const named = (commit: string): string[] => [...tags].filter((tag) => repository.resolve(tag) === commit).sort();
+  const named = (commit: string): string[] => [...tags].filter((tag) => repository.resolve(tag) === commit).toSorted(compareCodeUnits);
   return {
     commitOf: (sha) => repository.resolve(sha),
     taggedCommits: () => taggedCommits(repository, tags),
@@ -18,7 +20,7 @@ export function memoryTagGit(repository: MemoryRepository, tags: ReadonlySet<str
   };
 }
 
-function taggedCommits(repository: MemoryRepository, tags: ReadonlySet<string>): { commit: string; firstParent: string }[] {
+function taggedCommits(repository: MemoryRepository, tags: ReadonlySet<string>): TaggedCommit[] {
   const commits = new Set([...tags].filter((tag) => tag.startsWith("v")).map((tag) => repository.resolve(tag)));
   return [...commits].map((commit) => ({ commit, firstParent: repository.commits.get(commit)!.parents[0] ?? "" }));
 }
