@@ -68,8 +68,10 @@ test("a tree outside the root is not this hold's to decide, and a root named thr
   assert.match(linked(tree) ?? "", /could not be read/);
 });
 
+/** The queue text of a finished HEY-1 whose tracker state is `state`. */
+const finished = (state: string) => outsideText(withFields(queueOfKeys("HEY-1"), "HEY-1", { phase: "finished", trackerState: state }));
+
 test("HEY-274: the small `queue.json` beside the database still holds a finished, unsettled ticket's tree, and lets a settled one's go", () => {
-  const finished = (state: string) => outsideText(withFields(queueOfKeys("HEY-1"), "HEY-1", { phase: "finished", trackerState: state }));
   const unsettled = holdOver(finished("started"));
   assert.match(unsettled.hold(unsettled.tree) ?? "", /phase finished, tracker state started/);
   const settled = holdOver(finished("completed"));

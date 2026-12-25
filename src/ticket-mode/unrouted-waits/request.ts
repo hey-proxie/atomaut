@@ -6,7 +6,9 @@ import { quotable } from "../dependency-updates/ticket-request.ts";
 import type { TicketRequest } from "../dependency-updates/request.ts";
 import { FIX_GOAL_LABEL } from "../main-red/fix-request.ts";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
-import { KIND_WORDS, UNROUTED_WAIT_SIGNAL, WAIT_LIMIT_MS, type FiringWait, type WaitKind } from "./detect.ts";
+import { KIND_WORDS, UNROUTED_WAIT_SIGNAL, WAIT_LIMIT_MS, type WaitKind } from "./detect.ts";
+import type { FiringWait } from "./detect.types.ts";
+import type { WaitFacts, WaitTicketOptions } from "./request.types.ts";
 
 /** The most cases a request or a comment names. */
 const MAX_CASES = 10;
@@ -14,9 +16,6 @@ const MAX_CASES = 10;
 const MINUTE_MS = 60_000;
 
 const when = (at: number): string => new Date(at).toISOString().slice(0, 19).replace("T", " ");
-
-/** What a request is built from: the team it is filed in, the kind, the cases and the time. */
-export type WaitFacts = Readonly<{ team: string; kind: WaitKind; cases: readonly FiringWait[]; now: number }>;
 
 /**
  * The comment a new case of a kind with an open ticket becomes. PURE.
@@ -34,7 +33,7 @@ export function caseComment(kind: WaitKind, cases: readonly FiringWait[], now: n
  * @param now the time the waits are measured to, in milliseconds
  */
 function listed(cases: readonly FiringWait[], now: number): string {
-  const sorted = [...cases].sort((a, b) => a.since - b.since);
+  const sorted = cases.toSorted((a, b) => a.since - b.since);
   const rest = sorted.length - MAX_CASES;
   return `${sorted.slice(0, MAX_CASES).map((each) => caseLine(each, now)).join("\n")}${rest > 0 ? `\n- and ${rest} more` : ""}`;
 }
@@ -67,12 +66,12 @@ export function waitedFor(since: number, now: number): string {
  * @param options.now the clock, read when the request is built
  * @param options.asked called with the ids of the cases the request text names, when it is built
  */
-export function waitTicketRequest(key: string, kind: WaitKind, options: { cases: readonly FiringWait[]; now: () => number; asked: (ids: readonly string[]) => void }): TicketRequest {
+export function waitTicketRequest(key: string, kind: WaitKind, options: WaitTicketOptions): TicketRequest {
   const { cases, now, asked } = options;
   return {
     key, repository: null,
     request: (team: string) => {
-      asked([...cases].sort((a, b) => a.since - b.since).slice(0, MAX_CASES).map(({ id }) => id));
+      asked(cases.toSorted((a, b) => a.since - b.since).slice(0, MAX_CASES).map(({ id }) => id));
       return waitRequest({ team, kind, cases, now: now() });
     },
   };

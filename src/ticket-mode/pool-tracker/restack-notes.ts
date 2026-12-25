@@ -4,8 +4,9 @@ import { conflictRoundLeft, type ConflictAt, type ConflictOn } from "../queue/qu
 import { mergesBase, resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { StackMergeFacts } from "../../plugins/contracts/code-host.ts";
-import { isEmptyMemberNote, isRestackedNote, isRestackNote, restackedAfter, restackStep, type ConflictRound, type RestackBelow, type RestackDone } from "../stacked-pulls/stack-restack.ts";
-import { mergeable } from "../stacked-pulls/stack-rebase.ts";
+import { isEmptyMemberNote, isRestackedNote, isRestackNote, restackedAfter, restackStep } from "../stacked-pulls/stack-restack.ts";
+import type { ConflictRound, RestackBelow, RestackDone } from "../stacked-pulls/stack-restack.types.ts";
+import { isMergeable } from "../stacked-pulls/stack-rebase.ts";
 import { applyRestackOutcome, settleWithoutRestack, type MemberRestack } from "../pool-base-merge/pool-restack-close.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";
 import { restackMembers } from "../pool-base-merge/pool-restack-members.ts";
@@ -30,7 +31,7 @@ const restackedOnly = (notes: Readonly<Record<string, string>>): Record<string, 
 
 /**
  * The open member of a stack above one that merged is brought up to date with the default branch (A11-248, `stack-restack.ts`). It applies to a finished run stacked on a blocker's branch, or one whose pull request the board found on another run's branch with no record of it (HEY-44, `pool-found-stack.ts`), whose pull requests in the stack's repository are open. Recorded or found, only a run `mergesBase` passes is restacked: not one a person stopped, one that concluded or one whose ticket the tracker settled. It is done once for each
- * merged member below, and only when no workspace is open in the run and no merge of the blocker's branch is under way (the guards of {@link mergeable} and `rebasing`). The member below is read live (`readPullState`), so a merge is seen on the first sweep after it, before
+ * merged member below, and only when no workspace is open in the run and no merge of the blocker's branch is under way (the guards of {@link isMergeable} and `rebasing`). The member below is read live (`readPullState`), so a merge is seen on the first sweep after it, before
  * the conflict watch can read the conflict. The merge is the code host's `updateBranch`: no rebase and no force-push. Where the run resumes on a conflict and has rounds left, the conflicts of one sweep share one conflict round, whose feedback names the stack and the member that merged.
  * What a pull request needs said is its note. One the sweep cannot decide for keeps the restack note it had; one it will never decide for (a run it leaves alone, no stack, no pull request below it, a code host that cannot) keeps only the note that it was restacked.
  * @param ctx the pool's context
@@ -50,7 +51,7 @@ export async function sweepRestacks(ctx: PoolContext, entry: Entry, { urls, base
     sayCannotRestack();
     return noRestacks(restackedOnly(kept));
   }
-  if (!mergeable(entry) || ctx.rebasing.has(entry.ticket.key)) return noRestacks(kept);
+  if (!isMergeable(entry) || ctx.rebasing.has(entry.ticket.key)) return noRestacks(kept);
   return restackEach(ctx, entry, { members, kept, facts });
 }
 
@@ -87,7 +88,7 @@ function applyRestack(sweep: MutableSweep, url: string, decided: MemberRestack):
  * @param where.facts the sweep's merge-facts read
  */
 export async function sweepFollows(ctx: PoolContext, entry: Entry, { urls, members, skip, facts }: { urls: readonly string[]; members: readonly FoundMember[]; skip: ReadonlySet<string>; facts: Map<string, StackMergeFacts | null> }): Promise<FollowSweep> {
-  const held = members.length > 0 && (!canRestack(ctx) || !mergeable(entry) || ctx.rebasing.has(entry.ticket.key));
+  const held = members.length > 0 && (!canRestack(ctx) || !isMergeable(entry) || ctx.rebasing.has(entry.ticket.key));
   if (held) return { notes: notesOf(entry, urls, isFollowNote), moved: new Set(), feedback: [], conflicts: {} };
   return followBelow(ctx, entry, { members, skip, factsOf: (url) => factsOf(ctx, url, facts), roundOf: (on) => conflictRoundOf(entry, on), mayWrite: () => writableNow(ctx, entry.ticket.key) });
 }
@@ -97,7 +98,7 @@ export async function sweepFollows(ctx: PoolContext, entry: Entry, { urls, membe
  * @param ctx the pool's context
  * @param key the run's ticket key
  */
-const writableNow = (ctx: PoolContext, key: string): boolean => ctx.store.get().entries.some((each) => each.ticket.key === key && mergeable(each) && mergesBase(each)) && !ctx.rebasing.has(key);
+const writableNow = (ctx: PoolContext, key: string): boolean => ctx.store.get().entries.some((each) => each.ticket.key === key && isMergeable(each) && mergesBase(each)) && !ctx.rebasing.has(key);
 
 /**
  * Whether the code host can update a branch and read a stack, which the restack needs. PURE: the sweep's `sayCannotRestack` says once that a host cannot.

@@ -4,7 +4,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defaultGit, type Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
+import { defaultGit } from "../worktree-ready/worktree.ts";
 import { moveBlockerOn, stackedRepository } from "./pull-and-reviewer-fixture.test.support.ts";
 import { stackedRepoStandIn } from "./stacked-repo-stand-in.test.support.ts";
 

@@ -9,7 +9,8 @@ import { log, messageOf, update } from "../pool/pool-state.ts";
 import { moveOutcomeHeads } from "../queue/queue-pull-heads.ts";
 import type { ConflictAt } from "../queue/queue-conflict-rounds.ts";
 import { SETTLED, type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { closeComment, closeNote, emptyMember, holdsOwnFile, isEmptyMemberNote, isClosedMemberNote, isRestackedNote, looksEmpty, restackFeedback, restackNote, type CloseOutcome, type ConflictRound, type EmptyMemberInput, type RestackBelow, type RestackDone, type RestackOutcome } from "../stacked-pulls/stack-restack.ts";
+import { closeComment, closeNote, isEmptyMember, hasOwnFile, isEmptyMemberNote, isClosedMemberNote, isRestackedNote, isLikelyEmpty, restackFeedback, restackNote } from "../stacked-pulls/stack-restack.ts";
+import type { CloseOutcome, ConflictRound, EmptyMemberInput, RestackBelow, RestackDone, RestackOutcome } from "../stacked-pulls/stack-restack.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 
 /** The feedback is read for its files and its head, which no account's own words change, so it names no account as the board's own. */
@@ -61,7 +62,7 @@ export async function closeEmptyMember(ctx: PoolContext, entry: Entry, { url, be
   codeHost.refreshPull?.(url);
   const feedback = await codeHost.readPullFeedback(url, NO_ACCOUNT);
   if (feedback === null || feedback.state !== "open") return null;
-  if (holdsOwnFile(feedback.files)) return ownChangesNote(ctx, { url, below, done, read, previousNote, head: feedback.head });
+  if (hasOwnFile(feedback.files)) return ownChangesNote(ctx, { url, below, done, read, previousNote, head: feedback.head });
   if (!feedback.filesComplete || feedback.head === null || await hasMembersAbove(ctx, entry, url)) return null;
   if (!mayWrite()) return null;
   if (restackHeadUnknown(done)) return confirmRestack(ctx, entry, { url, done, head: feedback.head });
@@ -97,8 +98,8 @@ function ownChangesNote(ctx: PoolContext, member: Readonly<{ url: string; below:
  */
 async function emptyCloseNote(ctx: PoolContext, entry: Entry, member: Readonly<{ url: string; below: RestackBelow; done: RestackDone; previousNote: string | undefined; observed: EmptyMemberInput }>): Promise<string | null> {
   const { url, below, done, previousNote, observed } = member;
-  if (!looksEmpty(observed)) return null;
-  if (!emptyMember(observed)) {
+  if (!isLikelyEmpty(observed)) return null;
+  if (!isEmptyMember(observed)) {
     remember(ctx, { url, done, head: observed.head, what: "emptyAt" });
     return null;
   }

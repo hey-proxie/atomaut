@@ -1,44 +1,45 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closeComment, closeNote, emptyMember, isClosedMemberNote, isCloseNote, isEmptyMemberNote, isRestackedNote, isRestackNote, isRestackProblemNote, looksEmpty, restackedAfter, restackStep, type CloseOutcome, type RestackDone } from "./stack-restack.ts";
+import { closeComment, closeNote, isEmptyMember, isClosedMemberNote, isCloseNote, isEmptyMemberNote, isRestackedNote, isRestackNote, isRestackProblemNote, isLikelyEmpty, restackedAfter, restackStep } from "./stack-restack.ts";
+import type { CloseOutcome, RestackDone } from "./stack-restack.types.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/2";
 const BELOW = { key: "A11-1", url: "https://github.com/a11ign/agent-org/pull/1", state: "MERGED" } as const;
 const HEAD = "b".repeat(40);
 const RESTACK_HEAD = "a".repeat(40);
 const MOVED: RestackDone = { merged: BELOW.url, head: RESTACK_HEAD };
-const input = (over: Partial<Parameters<typeof looksEmpty>[0]> = {}) => ({ files: [], filesComplete: true, head: HEAD, done: MOVED, ...over });
+const input = (over: Partial<Parameters<typeof isLikelyEmpty>[0]> = {}) => ({ files: [], filesComplete: true, head: HEAD, done: MOVED, ...over });
 
 test("A11-248: a member with no files, or only scaffolding, is empty; one other file is not", () => {
-  assert.equal(looksEmpty(input()), true);
-  assert.equal(looksEmpty(input({ files: [".acceptance/admin~a11-2.md", ".changeset/a-change.md"] })), true);
-  assert.equal(looksEmpty(input({ files: [".acceptance/admin~a11-2.md", "src/the-member.ts"] })), false);
-  assert.equal(looksEmpty(input({ files: ["docs/.acceptance/a.md"] })), false, "scaffolding is the folder at the top of the repository");
+  assert.equal(isLikelyEmpty(input()), true);
+  assert.equal(isLikelyEmpty(input({ files: [".acceptance/admin~a11-2.md", ".changeset/a-change.md"] })), true);
+  assert.equal(isLikelyEmpty(input({ files: [".acceptance/admin~a11-2.md", "src/the-member.ts"] })), false);
+  assert.equal(isLikelyEmpty(input({ files: ["docs/.acceptance/a.md"] })), false, "scaffolding is the folder at the top of the repository");
 });
 
 test("A11-248: a list cut short, or a head the code host does not say, is never read as empty", () => {
-  assert.equal(looksEmpty(input({ filesComplete: false })), false);
-  assert.equal(looksEmpty(input({ head: null })), false);
-  assert.equal(looksEmpty(input({ files: [".acceptance/a.md"], filesComplete: false })), false);
+  assert.equal(isLikelyEmpty(input({ filesComplete: false })), false);
+  assert.equal(isLikelyEmpty(input({ head: null })), false);
+  assert.equal(isLikelyEmpty(input({ files: [".acceptance/a.md"], filesComplete: false })), false);
 });
 
 test("A11-248: after a restack that moved the branch the head it was made at is not trusted, but the same head after an up-to-date restack is", () => {
-  assert.equal(looksEmpty(input({ head: RESTACK_HEAD })), false, "a read right after the merge may still be of the old head");
-  assert.equal(looksEmpty(input({ head: RESTACK_HEAD, done: { ...MOVED, upToDate: true } })), true, "nothing moved, so the head is the head");
-  assert.equal(looksEmpty(input({ done: { merged: BELOW.url } })), false, "a restack read back off a note has no head to tell a stale read by, so no head is trusted");
+  assert.equal(isLikelyEmpty(input({ head: RESTACK_HEAD })), false, "a read right after the merge may still be of the old head");
+  assert.equal(isLikelyEmpty(input({ head: RESTACK_HEAD, done: { ...MOVED, upToDate: true } })), true, "nothing moved, so the head is the head");
+  assert.equal(isLikelyEmpty(input({ done: { merged: BELOW.url } })), false, "a restack read back off a note has no head to tell a stale read by, so no head is trusted");
 });
 
 test("A11-248: a member the board read a file of its own in at this head is not closed", () => {
-  assert.equal(looksEmpty(input({ done: { ...MOVED, ownChangesAt: HEAD } })), false);
-  assert.equal(looksEmpty(input({ done: { ...MOVED, ownChangesAt: RESTACK_HEAD } })), true, "and one that was read at an older head is read again");
+  assert.equal(isLikelyEmpty(input({ done: { ...MOVED, ownChangesAt: HEAD } })), false);
+  assert.equal(isLikelyEmpty(input({ done: { ...MOVED, ownChangesAt: RESTACK_HEAD } })), true, "and one that was read at an older head is read again");
 });
 
 test("A11-248: a member is closed only when a second read, at the same head, finds it empty too", () => {
-  assert.equal(emptyMember(input()), false, "one read is not enough: a file list can lag a push");
-  assert.equal(emptyMember(input({ done: { ...MOVED, emptyAt: RESTACK_HEAD } })), false, "an empty read at another head is not this head's");
-  assert.equal(emptyMember(input({ done: { ...MOVED, emptyAt: HEAD } })), true);
-  assert.equal(emptyMember(input({ files: ["src/the-member.ts"], done: { ...MOVED, emptyAt: HEAD } })), false, "and a file of its own at the second read settles it");
-  assert.equal(emptyMember(input({ filesComplete: false, done: { ...MOVED, emptyAt: HEAD } })), false);
+  assert.equal(isEmptyMember(input()), false, "one read is not enough: a file list can lag a push");
+  assert.equal(isEmptyMember(input({ done: { ...MOVED, emptyAt: RESTACK_HEAD } })), false, "an empty read at another head is not this head's");
+  assert.equal(isEmptyMember(input({ done: { ...MOVED, emptyAt: HEAD } })), true);
+  assert.equal(isEmptyMember(input({ files: ["src/the-member.ts"], done: { ...MOVED, emptyAt: HEAD } })), false, "and a file of its own at the second read settles it");
+  assert.equal(isEmptyMember(input({ filesComplete: false, done: { ...MOVED, emptyAt: HEAD } })), false);
 });
 
 function assertCloseNoteShape(note: string): void {

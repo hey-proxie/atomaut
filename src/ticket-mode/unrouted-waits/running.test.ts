@@ -8,25 +8,43 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { commitsHeld as heldBy, fixRunning as runningBy, pullOf, type Git } from "./running.ts";
+import { commitsHeld as heldBy, fixRunning as runningBy, pullOf } from "./running.ts";
+import type { ExitError, Git, GitAnswer } from "./running.types.ts";
 
 const memory = memoryClaimGit();
-const git = (cwd: string, ...args: string[]): string => memory.git(cwd, ...args).trim();
-/** The in-memory git as the module's seam. An error with no exit status is the stand-in's own refusal, and is not an answer. Takes `cwd`, `args`. */
-const inMemory: Git = async (cwd, args) => {
+const git = (cwd: string, ...commandArguments: string[]): string => memory.git(cwd, ...commandArguments).trim();
+/**
+ * The in-memory git as the module's seam. An error with no exit status is the stand-in's own refusal, and is not an answer.
+ * @param cwd the folder git runs in
+ * @param commandArguments the arguments to git
+ */
+const inMemory: Git = async (cwd, commandArguments) => {
   try {
-    return { status: 0, stdout: memory.git(cwd, ...args) };
+    return { status: 0, stdout: memory.git(cwd, ...commandArguments) };
   } catch (error) {
     return exitOf(error);
   }
 };
-function exitOf(error: unknown): { status: number; stdout: string } {
-  const { status } = error as { status?: number };
+function exitOf(error: unknown): GitAnswer {
+  const { status } = error as ExitError;
   if (status === undefined) throw error;
   return { status, stdout: "" };
 }
 const fixRunning = (url: string, asked: Parameters<typeof runningBy>[1], seams: Parameters<typeof runningBy>[2] = {}) => runningBy(url, asked, { git: inMemory, ...seams });
 const commitsHeld = (commits: string[], seams: Parameters<typeof heldBy>[1] = {}) => heldBy(commits, { git: inMemory, ...seams });
+/** A remote-less copy: git's config names no origin, so the answer is unknown. */
+const noRemote: Git = async () => ({ status: 1, stdout: "" });
+/**
+ * A git whose `config` names the agent-org repository, and which answers nothing else.
+ * @param _cwd the folder git runs in
+ * @param commandArguments the arguments to git
+ */
+const failed: Git = async (_cwd, commandArguments) => (commandArguments[0] === "config" ? { status: 0, stdout: "https://github.com/a11ign/agent-org\n" } : { status: null, stdout: "" });
+/**
+ * A git that cannot run the given command, and answers the others as a clean run.
+ * @param command the git command that cannot run
+ */
+const diesAt = (command: string): Git => async (_cwd, commandArguments) => ({ status: commandArguments[0] === command ? null : 0, stdout: "" });
 const pull = (n: number): string => `https://github.com/a11ign/agent-org/pull/${n}`;
 
 /** A tool install whose mirror has `v0.372.2` without #2145's merge, and `v0.372.3` with it; and a `main-<sha>` folder at the merge. */
@@ -65,7 +83,8 @@ test("A11-516: a release folder contains a pull request whose merge is in its hi
 
 test("A11-516: a main folder is its commit, and a checkout install is its own HEAD, whatever its remote's host is called", async () => {
   const { folder, merge, work } = install();
-  assert.equal(await fixRunning(pull(2145), merged(merge), { toolRoot: folder(`main-${merge.slice(0, 7)}`) }), "running");
+  const mainFolder = folder(`main-${merge.slice(0, 7)}`);
+  assert.equal(await fixRunning(pull(2145), merged(merge), { toolRoot: mainFolder }), "running");
   git(work, "remote", "add", "origin", "git@github-work:a11ign/agent-org.git");
   assert.equal(await fixRunning(pull(2145), merged(merge), { toolRoot: work }), "running");
   git(work, "checkout", "--quiet", "v0.372.2");
@@ -84,9 +103,7 @@ test("A11-516: what git cannot answer is unknown, with its reason, and never run
   assert.deepEqual(await fixRunning(pull(2145), merged(merge), { toolRoot: unreadable }), { unknown: `git cannot read the history of v9.9.9 in ${join(unreadable, "..", "..", "repo.git")}, and no acceptance file names A11-510` }, "a version the mirror has no tag for");
   assert.deepEqual(await fixRunning("https://linear.app/a11ign/review/x", merged(merge), { toolRoot: folder("v0.372.3") }), { unknown: "https://linear.app/a11ign/review/x is not a GitHub pull request's address" });
   assert.deepEqual(await fixRunning(pull(2145), merged(merge), { toolRoot: folder("scratch") }), { unknown: `${folder("scratch")} is neither a release nor a main folder` });
-  const noRemote: Git = async () => ({ status: 1, stdout: "" });
   assert.deepEqual(await fixRunning(pull(2145), merged(merge), { toolRoot: "/nowhere/versions/v0.372.3", git: noRemote }), { unknown: "/nowhere/repo.git names no repository it is a copy of" });
-  const failed: Git = async (_cwd, args) => (args[0] === "config" ? { status: 0, stdout: "https://github.com/a11ign/agent-org\n" } : { status: null, stdout: "" });
   assert.equal(typeof (await fixRunning(pull(2145), merged(merge), { toolRoot: "/nowhere/versions/v0.372.3", git: failed })), "object", "git that did not run is unknown");
 });
 
@@ -121,7 +138,8 @@ test("HEY-355: a release folder, a main folder and a checkout install each say w
   const heldIn = async (toolRoot: string) => commitsHeld([merge, later, unknown, "--all"], { toolRoot });
   assert.deepEqual(await heldIn(folder("v0.372.3")), { held: new Set([merge, later]) });
   assert.deepEqual(await heldIn(folder("v0.372.2")), { held: new Set() });
-  assert.deepEqual(await heldIn(folder(`main-${merge.slice(0, 7)}`)), { held: new Set([merge]) });
+  const mainHeld = await heldIn(folder(`main-${merge.slice(0, 7)}`));
+  assert.deepEqual(mainHeld, { held: new Set([merge]) });
   assert.deepEqual(await heldIn(work), { held: new Set([merge, later]) });
   git(work, "checkout", "--quiet", "v0.372.2");
   assert.deepEqual(await heldIn(work), { held: new Set() });
@@ -131,7 +149,6 @@ test("HEY-355: a history git cannot read is unknown, with its reason, and never 
   const { folder, merge } = install();
   assert.deepEqual(await commitsHeld([merge], { toolRoot: folder("v9.9.9") }), { unknown: `git cannot read the history of v9.9.9 in ${join(folder("v9.9.9"), "..", "..", "repo.git")}` });
   assert.deepEqual(await commitsHeld([merge], { toolRoot: folder("scratch") }), { unknown: `${folder("scratch")} is neither a release nor a main folder` });
-  const diesAt = (command: string): Git => async (_cwd, args) => ({ status: args[0] === command ? null : 0, stdout: "" });
   for (const command of ["rev-parse", "cat-file", "merge-base"]) {
     assert.equal("unknown" in (await commitsHeld([merge], { toolRoot: "/nowhere/versions/v0.372.3", git: diesAt(command) })), true, `${command} that did not run`);
   }
@@ -139,9 +156,9 @@ test("HEY-355: a history git cannot read is unknown, with its reason, and never 
 
 test("HEY-355: after one git call that did not run, no further commit is asked about", async () => {
   const asked: string[] = [];
-  const hung: Git = async (_cwd, args) => {
-    asked.push(args[0]!);
-    return { status: args[0] === "cat-file" ? null : 0, stdout: "" };
+  const hung: Git = async (_cwd, commandArguments) => {
+    asked.push(commandArguments[0]!);
+    return { status: commandArguments[0] === "cat-file" ? null : 0, stdout: "" };
   };
   await commitsHeld(["a".repeat(40), "b".repeat(40)], { toolRoot: "/nowhere/versions/v0.372.3", git: hung });
   assert.deepEqual(asked, ["rev-parse", "cat-file"]);
@@ -152,5 +169,6 @@ test("HEY-355: with its merge commit known, a pull request is not running becaus
   const toolRoot = folder("v0.372.2");
   assert.equal(await fixRunning(pull(2144), merged(merge), { toolRoot }), "not-running", "v0.372.2 holds a merge numbered #2144, not this pull request's commit");
   git(work, "remote", "add", "origin", "https://github.com/a11ign/agent-org.git");
-  assert.equal(await fixRunning(pull(2144), merged("0".repeat(40)), { toolRoot: work }), "not-running");
+  const unknownMerge = merged("0".repeat(40));
+  assert.equal(await fixRunning(pull(2144), unknownMerge, { toolRoot: work }), "not-running");
 });

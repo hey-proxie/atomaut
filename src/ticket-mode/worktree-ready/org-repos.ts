@@ -1,17 +1,12 @@
 // @ts-check
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { CodeHost, CodeHostRepositories, HostRepository } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost, HostRepository } from "../../plugins/contracts/code-host.ts";
 import { spliceJson } from "../settings-view/json-edit.ts";
-import type { Git } from "./worktree.ts";
-
-type Clones = Readonly<Record<string, string>>;
+import type { CloneKeyLookup, CloneRun, CloneSeams, CloneSlot, CloneStart, CloneWait, Clones, NamedInOptions, OrganisationListing, OrgReading, StagingPlan } from "./org-repos.types.ts";
 
 /** A repository name a folder can be made from: no path separators, and not a name that starts with a dot (the folder of `.github` is `github`). */
 const FOLDER = /^[A-Za-z0-9][\w.-]*$/;
-
-/** The repositories of the organisation, live and not archived, or why they could not be read. */
-export type OrgReading = Readonly<{ repositories: readonly HostRepository[] }> | Readonly<{ unreadable: string }>;
 
 /**
  * The repository each clone is of, by the host file's key for it. A clone that is not a main checkout of the code host's repository has none.
@@ -40,7 +35,7 @@ function repositoryAtFolder(path: string, codeHost: CodeHost): HostRepository | 
   return url === undefined ? null : codeHost.repositories?.repositoryOfRemote(url) ?? null;
 }
 
-const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+const isSame = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 /**
  * Every live repository of the organisations the machine's clones belong to. Unreadable, with the reason, when the code host lists none, there is no clone to name an organisation, or a list could not be read: a
@@ -61,7 +56,7 @@ export function readOrganisation(clones: Clones, codeHost: CodeHost): OrgReading
  */
 function organisationFrom(owners: readonly string[], lists: readonly (readonly HostRepository[] | null)[]): OrgReading {
   const failed = owners.find((_owner, at) => lists[at] === null);
-  return failed !== undefined ? { unreadable: `the repositories of ${failed} could not be listed` } : { repositories: lists.flatMap((list) => list ?? []) };
+  return failed === undefined ? { repositories: lists.flatMap((list) => (list === null ? [] : list)) } : { unreadable: `the repositories of ${failed} could not be listed` };
 }
 
 /**
@@ -69,7 +64,7 @@ function organisationFrom(owners: readonly string[], lists: readonly (readonly H
  * @param clones the machine's clones, by the host file's key
  * @param codeHost the code host to list the organisation from
  */
-function listingOf(clones: Clones, codeHost: CodeHost): Readonly<{ listing: CodeHostRepositories; owners: readonly string[] }> | Readonly<{ unreadable: string }> {
+function listingOf(clones: Clones, codeHost: CodeHost): OrganisationListing {
   const listing = codeHost.repositories;
   if (listing === undefined) return { unreadable: "the code host lists no repositories" };
   const owners = ownersOf(clones, codeHost);
@@ -83,7 +78,7 @@ function listingOf(clones: Clones, codeHost: CodeHost): Readonly<{ listing: Code
  * @param codeHost the code host that names the repositories
  */
 export function ownersOf(clones: Clones, codeHost: CodeHost): readonly string[] {
-  return organisationsAmong([...originsOf(clones, codeHost).values()].map(({ fullName }) => fullName));
+  return organisationsAmong(originsOf(clones, codeHost).values().map(({ fullName }) => fullName).toArray());
 }
 
 /**
@@ -92,9 +87,9 @@ export function ownersOf(clones: Clones, codeHost: CodeHost): readonly string[] 
  * @param fullNames the `owner/name` of each clone, in the order the clones are listed
  */
 export function organisationsAmong(fullNames: readonly string[]): readonly string[] {
-  const owners = fullNames.map((fullName) => fullName.split("/")[0]);
-  const once = owners.filter((owner, at) => owners.findIndex((other) => same(other, owner)) === at);
-  const clonesOf = (owner: string): number => owners.filter((other) => same(other, owner)).length;
+  const owners = fullNames.map((fullName) => fullName.split("/", 1)[0]);
+  const once = owners.filter((owner, at) => owners.findIndex((other) => isSame(other, owner)) === at);
+  const clonesOf = (owner: string): number => owners.filter((other) => isSame(other, owner)).length;
   const several = once.filter((owner) => clonesOf(owner) > 1);
   return once.length > 1 && several.length > 0 ? several : once;
 }
@@ -136,9 +131,9 @@ export function unclonedOf(live: readonly HostRepository[], clones: Clones, code
 export function cloneKeyOf(repository: HostRepository, clones: Clones, codeHost: CodeHost): string | null {
   const origins = originsOf(clones, codeHost);
   const named = origins.get(repository.name);
-  const keyIsClone = Object.hasOwn(clones, repository.name) && (named === undefined || same(named.fullName, repository.fullName));
-  if (keyIsClone) return repository.name;
-  for (const [key, origin] of origins) if (same(origin.fullName, repository.fullName)) return key;
+  const isKeyClone = Object.hasOwn(clones, repository.name) && (named === undefined || isSame(named.fullName, repository.fullName));
+  if (isKeyClone) return repository.name;
+  for (const [key, origin] of origins) if (isSame(origin.fullName, repository.fullName)) return key;
   return null;
 }
 
@@ -152,14 +147,14 @@ export function cloneKeyOf(repository: HostRepository, clones: Clones, codeHost:
  * @param options.clones the machine's clones, by the host file's key
  * @param options.codeHost the code host that names the repositories
  */
-export function namedIn(text: string, options: { live: readonly HostRepository[]; clones: Clones; codeHost: CodeHost }): HostRepository | null {
+export function namedIn(text: string, options: NamedInOptions): HostRepository | null {
   const { live, clones, codeHost } = options;
-  const word =text.trim().split(/\s+/)[0]?.replace(/[:;,.]+$/, "") ?? "";
+  const word = text.trim().split(/\s+/, 1)[0]?.replace(/[:;,.]+$/, "") ?? "";
   const fullName = /(?:^|\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(word)?.[1];
-  if (fullName !== undefined) return live.find((repository) => same(repository.fullName, fullName)) ?? null;
+  if (fullName !== undefined) return live.find((repository) => isSame(repository.fullName, fullName)) ?? null;
   const bare = /^([\w.-]+)\s*(?::|$)/.exec(text.trim())?.[1];
   if (bare === undefined) return null;
-  return live.find((repository) => repository.name === bare) ?? live.find((repository) => same(repository.name, bare)) ?? liveCloneKeyed({ key: bare, live, clones, codeHost });
+  return live.find((repository) => repository.name === bare) ?? live.find((repository) => isSame(repository.name, bare)) ?? liveCloneKeyed({ key: bare, live, clones, codeHost });
 }
 
 /**
@@ -170,10 +165,10 @@ export function namedIn(text: string, options: { live: readonly HostRepository[]
  * @param found.clones the machine's clones, by the host file's key
  * @param found.codeHost the code host that names the repositories
  */
-function liveCloneKeyed({ key, live, clones, codeHost }: Readonly<{ key: string; live: readonly HostRepository[]; clones: Clones; codeHost: CodeHost }>): HostRepository | null {
-  const held = Object.keys(clones).find((candidate) => same(candidate, key));
+function liveCloneKeyed({ key, live, clones, codeHost }: CloneKeyLookup): HostRepository | null {
+  const held = Object.keys(clones).find((candidate) => isSame(candidate, key));
   const origin = held === undefined ? undefined : originsOf(clones, codeHost).get(held);
-  return origin === undefined ? null : live.find((repository) => same(repository.fullName, origin.fullName)) ?? null;
+  return origin === undefined ? null : live.find((repository) => isSame(repository.fullName, origin.fullName)) ?? null;
 }
 
 /**
@@ -181,9 +176,6 @@ function liveCloneKeyed({ key, live, clones, codeHost }: Readonly<{ key: string;
  * @param repository the repository to clone
  */
 export const remoteOf = (repository: HostRepository): string => `https://github.com/${repository.fullName}.git`;
-
-/** What the board needs to clone a repository: the machine's `clones`, read only, `recordClone`, which keeps a new clone in the caller's own record of them (the pool's settings), the host file to record it in, `git`, and how long a clone may take. */
-export type CloneSeams = Readonly<{ clones: Clones; recordClone: (key: string, path: string) => void; hostFile: string | undefined; codeHost: CodeHost; git: Git; timeoutMs?: number }>;
 
 const MS_PER_SECOND = 1000;
 /** The permission bits of a file's mode, without its type. */
@@ -219,19 +211,19 @@ export async function ensureCloned(repository: HostRepository, { clones, recordC
   return repository.name;
 }
 
-function cloneSlotOf(repository: HostRepository, clones: Clones, hostFile: string | undefined): Readonly<{ root: string; folder: string; path: string; hostFile: string }> {
+function cloneSlotOf(repository: HostRepository, clones: Clones, hostFile: string | undefined): CloneSlot {
   const folder = repository.name.replace(/^\.+/, "");
-  const root = cloneRoot(clones);
   if (!FOLDER.test(folder) || basename(folder) !== folder) throw new Error(`${repository.fullName} cannot be cloned: ${JSON.stringify(repository.name)} is not a name a folder can be made from`);
+  const root = cloneRoot(clones);
   if (root === null) throw new Error(`${repository.fullName} cannot be cloned: the host file holds no clone to say where this machine keeps them`);
   if (hostFile === undefined) throw new Error(`${repository.fullName} cannot be cloned: the board does not know its host file, so it could not record the clone`);
   return { root, folder, path: join(root, folder), hostFile };
 }
 
-async function cloneIfAbsent(repository: HostRepository, slot: Readonly<{ root: string; folder: string; path: string }>, { codeHost, git, timeoutMs }: Readonly<{ codeHost: CodeHost; git: Git; timeoutMs: number }>): Promise<void> {
+async function cloneIfAbsent(repository: HostRepository, slot: CloneSlot, { codeHost, git, timeoutMs }: CloneRun): Promise<void> {
   if (existsSync(slot.path)) {
     const origin = originOf(slot.path, codeHost);
-    if (origin === null || !same(origin.fullName, repository.fullName)) throw new Error(`${repository.fullName} cannot be cloned: ${slot.path} exists and is not a clone of it`);
+    if (origin === null || !isSame(origin.fullName, repository.fullName)) throw new Error(`${repository.fullName} cannot be cloned: ${slot.path} exists and is not a clone of it`);
   } else {
     await cloneIntoStaging(repository, { root: slot.root, staging: join(slot.root, `.${slot.folder}.cloning`), path: slot.path, git, timeoutMs });
   }
@@ -249,7 +241,7 @@ async function cloneIfAbsent(repository: HostRepository, slot: Readonly<{ root: 
  * @param plan.git runs git in the root folder
  * @param plan.timeoutMs how long the clone may take
  */
-async function cloneIntoStaging(repository: HostRepository, { root, staging, path, git, timeoutMs }: Readonly<{ root: string; staging: string; path: string; git: Git; timeoutMs: number }>): Promise<void> {
+async function cloneIntoStaging(repository: HostRepository, { root, staging, path, git, timeoutMs }: StagingPlan): Promise<void> {
   const attempt = { abandoned: false };
   const work = startCloning(repository, { root, staging, git, attempt });
   await awaitClone(repository, {
@@ -260,7 +252,7 @@ async function cloneIntoStaging(repository: HostRepository, { root, staging, pat
   });
 }
 
-function startCloning(repository: HostRepository, { root, staging, git, attempt }: Readonly<{ root: string; staging: string; git: Git; attempt: { abandoned: boolean } }>): Promise<string> {
+function startCloning(repository: HostRepository, { root, staging, git, attempt }: CloneStart): Promise<string> {
   if (cloningNow.has(staging)) throw new Error(`${repository.fullName} cannot be cloned: an earlier clone of it is still running`);
   cloningNow.add(staging);
   rmSync(staging, { recursive: true, force: true });
@@ -272,13 +264,13 @@ function startCloning(repository: HostRepository, { root, staging, git, attempt 
   return work;
 }
 
-async function awaitClone(repository: HostRepository, { work, staging, path, timeoutMs, abandon }: Readonly<{ work: Promise<string>; staging: string; path: string; timeoutMs: number; abandon: () => void }>): Promise<void> {
+async function awaitClone(repository: HostRepository, { work, staging, path, timeoutMs, abandon }: CloneWait): Promise<void> {
   try {
     await within(work, timeoutMs, `the clone of ${repository.fullName}`);
     renameSync(staging, path);
-  } catch (err) {
+  } catch (error) {
     abandon();
-    throw err;
+    throw error;
   }
 }
 
@@ -288,10 +280,14 @@ async function awaitClone(repository: HostRepository, { work, staging, path, tim
  * @param ms how long to wait, in milliseconds
  * @param what what is waited for, named in the rejection
  */
-function within<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
+async function within<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const limit = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => { reject(new Error(`${what} took more than ${spanWords(ms)}`)); }, ms); });
-  return Promise.race([work, limit]).finally(() => { clearTimeout(timer); });
+  try {
+    return await Promise.race([work, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -316,5 +312,7 @@ export function addCloneToHostFile(hostFile: string, name: string, path: string)
 export function cloneRoot(clones: Clones): string | null {
   const parents = Object.values(clones).map((path) => dirname(path));
   const count = (parent: string): number => parents.filter((other) => other === parent).length;
-  return parents.reduce<string | null>((best, parent) => (best === null || count(parent) > count(best) ? parent : best), null);
+  let best: string | null = null;
+  for (const parent of parents) if (best === null || count(parent) > count(best)) best = parent;
+  return best;
 }

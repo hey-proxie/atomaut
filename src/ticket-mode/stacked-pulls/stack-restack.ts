@@ -1,33 +1,7 @@
 // @ts-check
-import type { StackMergeFacts } from "../../plugins/contracts/code-host.ts";
 import { SCAFFOLD_DIRS } from "../../host/scaffold-dirs.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
-
-/** The member below that merged, as the board reads it: its ticket, its pull request's address, and that pull request's state as the code host says it now (`OPEN`, `MERGED`, `CLOSED`, or null when it could not say). */
-export type RestackBelow = Readonly<{ key: string; url: string; state: string | null }>;
-
-/**
- * The restack the board already made for a pull request: the merged member's address, and the head the pull request was at when its conflict or refusal was said, or when the restack was made (unknown for a restack read back off a note). `upToDate` is that the restack found the
- * branch already current, so a head that did not move is fine; `ownChangesAt` is the head at which the board read a file of the member's own, which it does not read again, and `emptyAt` the head at which a read found none, which a second read must find again before
- * the member is closed.
- */
-export type RestackDone = Readonly<{ merged: string; head?: string; upToDate?: true; ownChangesAt?: string; emptyAt?: string }>;
-
-export type RestackStepInput = Readonly<{
-  facts: Pick<StackMergeFacts, "base" | "defaultBranch" | "head" | "settled">;
-  below: RestackBelow;
-  done: RestackDone | undefined;
-  previousNote: string | undefined;
-}>;
-
-/** What to do for one pull request: merge the default branch in (`restack`), and the note the card shows meanwhile (null: nothing to say). */
-export type RestackStep = Readonly<{ restack: boolean; note: string | null }>;
-
-/** What a conflict found by the restack earns the run: a conflict round (`round`), none because the board's rounds are used up (`capped`), or none because the board does not resume the run on a conflict (`none`). */
-export type ConflictRound = "round" | "capped" | "none";
-
-/** What the code host answered when the default branch was merged in. */
-export type RestackOutcome = Readonly<{ kind: "updated" | "up-to-date" }> | Readonly<{ kind: "conflict"; round: ConflictRound }> | Readonly<{ kind: "refused"; reason: string }>;
+import type { CloseNoteInput, ConflictRound, EmptyMemberInput, RestackBelow, RestackFeedbackInput, RestackNoteInput, RestackStep, RestackStepInput } from "./stack-restack.types.ts";
 
 const RESTACKED = " restacked on ";
 const CONFLICTS = " conflicts with ";
@@ -51,9 +25,9 @@ export const numberOf = (url: string): string => url.replace(/\/+$/, "").split("
 export function restackStep(input: RestackStepInput): RestackStep {
   const { facts, done, previousNote } = input;
   if (isDue(input)) return { restack: true, note: null };
-  const kept = previousNote !== undefined && isRestackNote(previousNote);
-  const stale = done?.head !== undefined && done.head !== facts.head && !isRestackedNote(previousNote ?? "") && !isCloseNote(previousNote ?? "");
-  return { restack: false, note: kept && !stale ? previousNote : null };
+  const isKept = previousNote !== undefined && isRestackNote(previousNote);
+  const isStale = done?.head !== undefined && done.head !== facts.head && !isRestackedNote(previousNote ?? "") && !isCloseNote(previousNote ?? "");
+  return { restack: false, note: isKept && !isStale ? previousNote : null };
 }
 
 /**
@@ -77,7 +51,7 @@ function isDue({ facts, below, done }: Pick<RestackStepInput, "facts" | "below" 
  * @param input.below the member below it, as the board reads it
  * @param input.outcome what the code host answered when the default branch was merged in
  */
-export function restackNote({ url, defaultBranch, below, outcome }: { url: string; defaultBranch: string; below: RestackBelow; outcome: RestackOutcome }): string {
+export function restackNote({ url, defaultBranch, below, outcome }: RestackNoteInput): string {
   const lead = `#${numberOf(url)}`;
   switch (outcome.kind) {
     case "updated":
@@ -101,8 +75,8 @@ function mergedAfter(below: RestackBelow): string {
  */
 function withConflictRound(start: string, round: ConflictRound): string {
   return round === "round" ? `${start}: a conflict round resolves it`
-    : round === "capped" ? `${start}, and the conflict rounds are used up: Respond to review starts another`
-      : `${start}, and no conflict round starts on this run`;
+    : (round === "capped" ? `${start}, and the conflict rounds are used up: Respond to review starts another`
+      : `${start}, and no conflict round starts on this run`);
 }
 
 /**
@@ -159,8 +133,8 @@ export function restackedAfter(note: string, url: string): string | null {
 export function memberNamedBy(note: string, url: string): string | null {
   const found = AFTER_MERGED.exec(note);
   const [number, merged] = found === null ? emptyOf(note) : [found[1], found[4]];
-  if (number !== numberOf(url) || merged === undefined) return null;
-  return url.replace(/\/pull\/\d+\/?$/, `/pull/${merged}`);
+  if (merged === undefined || number !== numberOf(url)) return null;
+  return url.replace(/\/pull\/\d+\/?$/, () => `/pull/${merged}`);
 }
 
 /**
@@ -180,15 +154,12 @@ function emptyOf(note: string): [string | undefined, string | undefined] {
  * @param input.below the member below it, as the board reads it
  * @param input.key the ticket's key
  */
-export function restackFeedback({ url, defaultBranch, below, key }: { url: string; defaultBranch: string; below: RestackBelow; key: string }): string {
+export function restackFeedback({ url, defaultBranch, below, key }: RestackFeedbackInput): string {
   return [
     conflictLine(url, defaultBranch),
     `${key} is stacked on ${below.key}; its pull request #${numberOf(below.url)} (${below.url}) merged into \`${defaultBranch}\`, and merging \`${defaultBranch}\` into ${url} conflicted.`,
   ].join("\n");
 }
-
-/** What was done about a member that holds nothing of its own: it was closed, closing it was refused (`reason` is the host's first line), or the code host cannot close. */
-export type CloseOutcome = Readonly<{ kind: "closed" }> | Readonly<{ kind: "refused"; reason: string }> | Readonly<{ kind: "unsupported" }>;
 
 /**
  * The note for a member that holds nothing of its own, after it was closed, after closing it failed, or for a code host that cannot close. None of it says a person resolves anything: the member holds nothing to resolve. PURE.
@@ -197,7 +168,7 @@ export type CloseOutcome = Readonly<{ kind: "closed" }> | Readonly<{ kind: "refu
  * @param input.below the member below it, as the board reads it
  * @param input.outcome what was done about the member
  */
-export function closeNote({ url, below, outcome }: { url: string; below: RestackBelow; outcome: CloseOutcome }): string {
+export function closeNote({ url, below, outcome }: CloseNoteInput): string {
   const lead = `#${numberOf(url)}`;
   const merged = `#${numberOf(below.url)}`;
   switch (outcome.kind) {
@@ -222,27 +193,20 @@ export const closeComment = (url: string, below: RestackBelow): string =>
  * Whether a changed file is scaffolding every worker's pull request carries (`.acceptance/`, `.changeset/`), which is not a change of the member's own. PURE.
  * @param file the changed file's path
  */
-const isScaffold = (file: string): boolean => SCAFFOLD_DIRS.some((dir) => file.startsWith(dir));
+const isScaffold = (file: string): boolean => SCAFFOLD_DIRS.some((directory) => file.startsWith(directory));
 
 /**
  * Whether any listed file is one of the member's own, which settles that it is not empty even for a list cut short. PURE.
  * @param files the changed files' paths
  */
-export const holdsOwnFile = (files: readonly string[]): boolean => files.some((file) => !isScaffold(file));
-
-export type EmptyMemberInput = Readonly<{
-  files: readonly string[]; filesComplete: boolean;
-  /** The head the code host read the files at, or null when it does not say. */
-  head: string | null;
-  done: RestackDone;
-}>;
+export const hasOwnFile = (files: readonly string[]): boolean => files.some((file) => !isScaffold(file));
 
 /**
- * Whether the board closes a member: it {@link looksEmpty} at a head where an earlier read found it empty too. The file list of a pull request can lag a push (a first file of its own may not be listed yet), and a close is not undone by the next read, so one read
+ * Whether the board closes a member: it {@link isLikelyEmpty} at a head where an earlier read found it empty too. The file list of a pull request can lag a push (a first file of its own may not be listed yet), and a close is not undone by the next read, so one read
  * is not enough; the second is made on a later sweep. PURE.
  * @param input the member's files as read, and the restack already made for it
  */
-export const emptyMember = (input: EmptyMemberInput): boolean => looksEmpty(input) && input.done.emptyAt === input.head;
+export const isEmptyMember = (input: EmptyMemberInput): boolean => isLikelyEmpty(input) && input.done.emptyAt === input.head;
 
 /**
  * Whether a member left open looks to hold nothing of its own: the list of its files is complete and every file in it is scaffolding (or there is none), at a head the board can trust. A head is trusted when it is known, is not the head at which a read already found a
@@ -253,8 +217,8 @@ export const emptyMember = (input: EmptyMemberInput): boolean => looksEmpty(inpu
  * @param input.head the head the code host read the files at, or null when it does not say
  * @param input.done the restack already made for the member
  */
-export function looksEmpty({ files, filesComplete, head, done }: EmptyMemberInput): boolean {
-  if (!filesComplete || head === null || holdsOwnFile(files)) return false;
-  if (done.ownChangesAt === head) return false;
+export function isLikelyEmpty({ files, filesComplete, head, done }: EmptyMemberInput): boolean {
+  const isReadable = filesComplete && head !== null;
+  if (!isReadable || hasOwnFile(files) || done.ownChangesAt === head) return false;
   return done.upToDate === true || (done.head !== undefined && done.head !== head);
 }

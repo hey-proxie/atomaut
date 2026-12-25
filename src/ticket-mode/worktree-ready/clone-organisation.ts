@@ -5,9 +5,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { HostRepository } from "../../plugins/contracts/code-host.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { cloneOrganisationOf, hostFilePath, ticketsBlock } from "../settings/settings.ts";
+import type { CloningStart, HostFileContext, WrongRepositoryOutcome } from "./clone-organisation.types.ts";
 
 /** The file beside `queue.json` that says the board has been told, so it is told once. */
 export const NOTICE_FILE = "clone-organisation-notice";
@@ -23,25 +23,38 @@ export const NOT_PICKED_WORDS = `it has no clone on this machine, and the board 
 
 /**
  * The outcome a person is handed for a `wrong-repo` the board did not move: the worker's own, or, when the board may not clone the repository it names, one that says so first and how to allow it.
- * @param ctx the pool's context, whose host file is read
+ * @param context the pool's context, whose host file is read
  * @param target the repository the worker named
  * @param outcome the worker's `wrong-repo` outcome
  */
-export function unmovedOutcome(ctx: Pick<PoolContext, "hostFile">, target: HostRepository, outcome: Extract<Outcome, { kind: "wrong-repo" }>): Outcome {
-  return clonesOrganisation(ctx) ? outcome : { ...outcome, where: `${target.fullName}: ${NOT_PICKED_WORDS} The worker wrote: ${outcome.where}` };
+export function unmovedOutcome(context: HostFileContext, target: HostRepository, outcome: WrongRepositoryOutcome): Outcome {
+  return canCloneOrganisation(context) ? outcome : { ...outcome, where: `${target.fullName}: ${NOT_PICKED_WORDS} The worker wrote: ${outcome.where}` };
 }
 
 /**
  * Whether the host file says now that the board may clone by itself, read each time so a change needs no restart. A file that cannot be read or holds a bad value says no.
- * @param ctx the pool's context, whose host file is read
+ * @param context the pool's context, whose host file is read
  */
-export function clonesOrganisation(ctx: Pick<PoolContext, "hostFile">): boolean {
-  const read = attempt(() => cloneOrganisationOf(ticketsBlock(JSON.parse(readFileSync(ctx.hostFile ?? hostFilePath(), "utf8")))));
+export function canCloneOrganisation(context: HostFileContext): boolean {
+  const read = attempt(() => cloneOrganisationOf(ticketsOf(context)));
   return read.ok && read.value.cloneOrganisation === true;
 }
 
-/** What the notice is decided from: the board's `queue.json`, which only a board that ran before has, the setting as the board started with it, and where to say it. */
-type Start = Readonly<{ queuePath: string; cloneOrganisation: boolean | undefined; say: (line: string) => void }>;
+/**
+ * The `tickets` block of the host file the pool's context names, or of the default host file.
+ * @param context the pool's context, whose host file is read
+ */
+function ticketsOf(context: HostFileContext): ReturnType<typeof ticketsBlock> {
+  return ticketsBlock(hostFileContents(context));
+}
+
+/**
+ * The host file the pool's context names, or the default one, as parsed JSON.
+ * @param context the pool's context, whose host file is read
+ */
+function hostFileContents(context: HostFileContext): unknown {
+  return JSON.parse(readFileSync(context.hostFile ?? hostFilePath(), "utf8"));
+}
 
 /**
  * At a board's start: says {@link STOPPED_WORDS} once, to a board that ran before and has no `tickets.cloneOrganisation`. A new board is marked as told. A marker that cannot be written is said, and does not stop the start.
@@ -50,7 +63,7 @@ type Start = Readonly<{ queuePath: string; cloneOrganisation: boolean | undefine
  * @param start.cloneOrganisation the setting, undefined when the host file has none
  * @param start.say writes a line of the board's log
  */
-export function sayCloningStopped({ queuePath, cloneOrganisation, say }: Start): void {
+export function sayCloningStopped({ queuePath, cloneOrganisation, say }: CloningStart): void {
   const marker = join(dirname(queuePath), NOTICE_FILE);
   if (existsSync(marker)) return;
   if (cloneOrganisation === undefined && existsSync(queuePath)) say(STOPPED_WORDS);

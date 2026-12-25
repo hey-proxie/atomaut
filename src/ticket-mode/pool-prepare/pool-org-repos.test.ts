@@ -19,7 +19,7 @@ import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import type { Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { SweepGate } from "../operator/sweep-gate.ts";
 

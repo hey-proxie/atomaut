@@ -6,7 +6,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { firingWaits, unroutedWaits, UNROUTED_WAIT_SIGNAL, WAIT_LIMIT_MS, type WaitCase } from "./detect.ts";
+import { firingWaits, unroutedWaits, UNROUTED_WAIT_SIGNAL, WAIT_LIMIT_MS } from "./detect.ts";
+import type { WaitCase } from "./detect.types.ts";
 import { verdictNote } from "../board-view/pull-status-and-notes.ts";
 import { holderMove } from "../board-view/long-waits.ts";
 import { enqueue, type Entry, type Queue, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
@@ -39,9 +40,11 @@ test("A11-485: a \"verdict not posted\" run whose head has a retry scheduled is 
   const line = "verdict not posted: the reviewer ended without writing a verdict file; the pool starts a fresh reviewer for it at 22:33 UTC";
   const run = (retryAt: number) => ({ ticket: { key: "A11-10" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: PULL }] }, verdictNotPosted: line, verdictRetryAt: retryAt });
   const longAgo = { "verdict-not-posted:A11-10": NOW - 120 * MIN };
-  assert.deepEqual(firingWaits(only([run(NOW + 15 * MIN)]), longAgo, NOW), [], "a retry still to come: the pool moves it on, however long the case has been seen");
-  assert.deepEqual(firingWaits(only([run(NOW - 10 * MIN)]), longAgo, NOW), [], "a retry due ten minutes ago is the next look's to start");
-  assert.deepEqual(firingWaits(only([run(NOW - 31 * MIN)]), longAgo, NOW).map(({ id, since }) => [id, since]), [["verdict-not-posted:A11-10", NOW - 31 * MIN]], "a retry the pool has not made in thirty minutes is a wait nothing moves on");
+  const firingAt = (retryAt: number) => firingWaits(only([run(retryAt)]), longAgo, NOW);
+  assert.deepEqual(firingAt(NOW + 15 * MIN), [], "a retry still to come: the pool moves it on, however long the case has been seen");
+  assert.deepEqual(firingAt(NOW - 10 * MIN), [], "a retry due ten minutes ago is the next look's to start");
+  const overdue = firingAt(NOW - 31 * MIN).map(({ id, since }) => [id, since]);
+  assert.deepEqual(overdue, [["verdict-not-posted:A11-10", NOW - 31 * MIN]], "a retry the pool has not made in thirty minutes is a wait nothing moves on");
 });
 
 test("A11-488: a \"verdict not posted\" run whose pull requests have all merged or closed owes no verdict: neither the signal nor the card says it, while one still open keeps it", () => {
@@ -234,9 +237,11 @@ test("HEY-56: an approved, unqueued wait counts from the board's ask of the arm 
   assert.equal(since({ ...asked, armAskedAt: NOW - 90 * MIN }), unmergedSince, "asked before the pull request last became ready: the wait is not older than its readiness");
 });
 
+/** A finished ready pull request of A11-10 whose reviewer ended with `line` as its verdict note. */
+const blockedRun = (line: string) => ({ ticket: { key: "A11-10" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: PULL }] }, verdictNotPosted: line });
+
 test("HEY-275: a blocked review is no unrouted wait, since its worker is asked or its own signal lists it, and a verdict still owed beside one is", () => {
   const blocked = blockedLine({ fault: "environment", command: "pnpm test", reason: "The sandbox is read-only.", at: NOW });
-  const run = (line: string) => ({ ticket: { key: "A11-10" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: PULL }] }, verdictNotPosted: line });
-  assert.deepEqual(only([run(blocked)]), []);
-  assert.deepEqual(only([run(`verdict not posted: the head moved; ${blocked}`)]).map(({ kind }) => kind), ["verdict-not-posted"]);
+  assert.deepEqual(only([blockedRun(blocked)]), []);
+  assert.deepEqual(only([blockedRun(`verdict not posted: the head moved; ${blocked}`)]).map(({ kind }) => kind), ["verdict-not-posted"]);
 });

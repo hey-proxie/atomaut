@@ -2,7 +2,8 @@
 // no-token: gh -- the decider and the wording of the restack of a stacked pull request, over plain values
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isRestackedNote, isRestackNote, isRestackProblemNote, restackedAfter, restackFeedback, restackNote, restackStep, type RestackBelow } from "./stack-restack.ts";
+import { isRestackedNote, isRestackNote, isRestackProblemNote, restackedAfter, restackFeedback, restackNote, restackStep } from "./stack-restack.ts";
+import type { RestackBelow, RestackNoteInput } from "./stack-restack.types.ts";
 import { CONFLICT_LINE } from "../worker-files/worker-files.ts";
 
 const PULL = "https://github.com/a11ign/announcement-emulator/pull/14";
@@ -46,19 +47,27 @@ test("A11-248: a note about a conflict is kept at the head it was said at and dr
   assert.equal(step({ previousNote: "GitHub refused the stack merge of x: y" }).note, null, "a note another sweep wrote is not kept here");
 });
 
+/**
+ * The note for `PULL` after the default branch was merged into it, with the member below that merged.
+ * @param outcome what the code host answered when the default branch was merged in
+ */
+const noteOf = (outcome: RestackNoteInput["outcome"]): string => restackNote({ url: PULL, defaultBranch: "main", below: below(), outcome });
+
 test("A11-248: each note names the pull request, the default branch and the member that merged", () => {
-  const note = (outcome: Parameters<typeof restackNote>[0]["outcome"]) => restackNote({ url: PULL, defaultBranch: "main", below: below(), outcome });
-  assert.equal(note({ kind: "updated" }), "#14 restacked on main after #13 merged");
-  assert.equal(note({ kind: "up-to-date" }), "#14 restacked on main after #13 merged");
-  assert.equal(note({ kind: "conflict", round: "round" }), "#14 conflicts with main after #13 merged: a conflict round resolves it");
-  assert.equal(note({ kind: "conflict", round: "capped" }), "#14 conflicts with main after #13 merged, and the conflict rounds are used up: Respond to review starts another");
-  assert.equal(note({ kind: "conflict", round: "none" }), "#14 conflicts with main after #13 merged, and no conflict round starts on this run");
-  assert.equal(note({ kind: "refused", reason: "head branch was modified" }), "#14 could not be restacked on main after #13 merged: head branch was modified; atomaut tries again");
+  assert.equal(noteOf({ kind: "updated" }), "#14 restacked on main after #13 merged");
+  assert.equal(noteOf({ kind: "up-to-date" }), "#14 restacked on main after #13 merged");
+  assert.equal(noteOf({ kind: "conflict", round: "round" }), "#14 conflicts with main after #13 merged: a conflict round resolves it");
+  assert.equal(noteOf({ kind: "conflict", round: "capped" }), "#14 conflicts with main after #13 merged, and the conflict rounds are used up: Respond to review starts another");
+  assert.equal(noteOf({ kind: "conflict", round: "none" }), "#14 conflicts with main after #13 merged, and no conflict round starts on this run");
+  assert.equal(noteOf({ kind: "refused", reason: "head branch was modified" }), "#14 could not be restacked on main after #13 merged: head branch was modified; atomaut tries again");
 });
 
 test("A11-248: the restack notes are recognised, and only a restacked one is not a problem", () => {
   const notes = [{ kind: "updated" }, { kind: "conflict", round: "round" }, { kind: "conflict", round: "capped" }, { kind: "refused", reason: "r" }] as const;
-  for (const outcome of notes) assert.equal(isRestackNote(restackNote({ url: PULL, defaultBranch: "main", below: below(), outcome })), true, outcome.kind);
+  for (const outcome of notes) {
+    const text = noteOf(outcome);
+    assert.equal(isRestackNote(text), true, outcome.kind);
+  }
   assert.equal(isRestackNote(`GitHub refused the stack merge of ${PULL}: no`), false);
   assert.equal(isRestackNote(`Needs retarget: ${PULL} still targets x`), false);
   assert.equal(isRestackedNote("#14 restacked on main after #13 merged"), true);
@@ -77,7 +86,7 @@ test("A11-248: the merged member is read back from a restacked or conflict note 
 
 test("A11-248: the conflict round's feedback starts with the conflict line and names the stack, the merged member and the default branch", () => {
   const feedback = restackFeedback({ url: PULL, defaultBranch: "main", below: below(), key: "A11-229" });
-  const [first, second] = feedback.split("\n");
+  const [first, second] = feedback.split("\n", 2);
   assert.match(first, CONFLICT_LINE);
   assert.equal(first, `${PULL} conflicts with its base branch main.`);
   assert.equal(second, `A11-229 is stacked on A11-228; its pull request #13 (${MERGED_BELOW}) merged into \`main\`, and merging \`main\` into ${PULL} conflicted.`);

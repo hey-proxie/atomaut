@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { defaultGit, type Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
+import { defaultGit } from "../worktree-ready/worktree.ts";
 import { gitStandIn, type Repository } from "./git-stand-in.test.support.ts";
 import { gitIn } from "./real-git.test.support.ts";
 

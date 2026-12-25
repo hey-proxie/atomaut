@@ -3,28 +3,20 @@ import { isStepBranch } from "../board-view/plan-steps.ts";
 import { execFile } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { realLocation } from "../../lib/real-location.ts";
-
-/** `git` run in `cwd`. Every call names its checkout: a `git` that names none asks whichever repository the process is in. */
-export type Git = (cwd: string, args: string[]) => Promise<string>;
+import type { Git } from "./index.types.ts";
+import type { AdvanceSpec, ExcludeOptions, Prepared, ReattachSpec, Registered, WorktreeSpec } from "./worktree.types.ts";
 
 /**
  * `git` runs asynchronously, because a fetch of a large repository takes seconds and the pool runs inside the board's server, which must keep answering.
  * A command that fails keeps what it printed on the error, as `util.promisify(execFile)` does, since `git merge-tree` exits 1 on a conflict and names the conflicted files on stdout.
  * @param cwd the checkout the command runs in
- * @param args the arguments of the git command
+ * @param arguments_ the arguments of the git command
  */
-export const defaultGit: Git = (cwd, args) => new Promise((resolve, reject) => {
-  execFile("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() }, (err, stdout, stderr) => (err ? reject(Object.assign(err, { stdout, stderr })) : resolve(stdout)));
+export const defaultGit: Git = (cwd, arguments_) => new Promise((resolve, reject) => {
+  execFile("git", arguments_, { cwd, encoding: "utf8", env: sandboxGitEnvironment() }, (error, stdout, stderr) => (error ? reject(Object.assign(error, { stdout, stderr })) : resolve(stdout)));
 });
-
-/**
- * A worktree made or reused: its repository, path and base branch; when it was made from a stacked branch (`from`), the commit it was branched at;
- * and when it was attached to a branch that already existed, how many commits that branch holds and `origin/<base>` does not (`reattached`), how
- * many it lacks of them (`behind`), and the ref a deleted folder's detached HEAD was kept on (`pinned`).
- */
-export type Prepared = Readonly<{ repo: string; path: string; base: string; sha?: string; reattached?: number; behind?: number; pinned?: string }>;
 
 /**
  * A worktree of `clone` at `path` on a new `branch`, from the remote's default branch, freshly fetched, or from the remote's branch `from`, such
@@ -39,17 +31,29 @@ export type Prepared = Readonly<{ repo: string; path: string; base: string; sha?
  * @param spec.from the stacked branch the worktree is made from, when the ticket is stacked
  * @param git runs git in a checkout
  */
-export async function addWorktree({ repo, clone, path, branch, from }: { repo: string; clone: string; path: string; branch: string; from?: string },
-  git: Git): Promise<Prepared> {
+export async function addWorktree({ repo, clone, path, branch, from }: WorktreeSpec, git: Git): Promise<Prepared> {
   if (existsSync(path)) throw new Error(`${repo}: ${path} already exists; a run that was cut short left it, so remove it or retry under another name`);
   const base = from ?? parseDefaultBranch(await git(clone, ["ls-remote", "--symref", "origin", "HEAD"]));
   await git(clone, ["fetch", "--quiet", "origin", base]);
-  const exists = await git(clone, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).then(() => true, () => false);
+  const exists = await didSucceed(git(clone, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]));
   if (exists) return reattachWorktree({ repo, clone, path, branch, base }, git);
   await git(clone, ["worktree", "add", "--quiet", "-b", branch, path, `origin/${base}`]);
   if (from === undefined) return { repo, path, base };
-  const sha = (await git(clone, ["rev-parse", `origin/${base}`])).trim();
-  return { repo, path, base, sha };
+  const sha = await git(clone, ["rev-parse", `origin/${base}`]);
+  return { repo, path, base, sha: sha.trim() };
+}
+
+/**
+ * Whether a git command succeeds: a check that fails is a "no", not an error.
+ * @param check the git command to ask
+ */
+async function didSucceed(check: Promise<string>): Promise<boolean> {
+  try {
+    await check;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -65,7 +69,7 @@ export async function addWorktree({ repo, clone, path, branch, from }: { repo: s
  * @param spec.base the branch the counts are made against
  * @param git runs git in a checkout
  */
-async function reattachWorktree({ repo, clone, path, branch, base }: { repo: string; clone: string; path: string; branch: string; base: string }, git: Git): Promise<Prepared> {
+async function reattachWorktree({ repo, clone, path, branch, base }: ReattachSpec, git: Git): Promise<Prepared> {
   const registered = await registeredWorktrees(clone, git);
   const here = realLocation(path);
   const elsewhere = registered.find((tree) => tree.branch === branch && realLocation(tree.path) !== here);
@@ -78,16 +82,14 @@ async function reattachWorktree({ repo, clone, path, branch, base }: { repo: str
   return { repo, path, base, reattached, ...(behind > 0 ? { behind } : {}), ...(pinned === undefined ? {} : { pinned }) };
 }
 
-/** A worktree a clone has registered: its folder, the commit it is on, and the branch, or none when its HEAD is detached. */
-type Registered = Readonly<{ path: string; head: string; branch: string | undefined }>;
-
 /**
  * The worktrees `clone` has registered, read through `git`, whether or not their folders are still there.
  * @param clone the clone whose worktrees are listed
  * @param git runs git in a checkout
  */
 async function registeredWorktrees(clone: string, git: Git): Promise<Registered[]> {
-  const blocks = (await git(clone, ["worktree", "list", "--porcelain"])).split("\n\n").filter((block) => block.startsWith("worktree "));
+  const listing = await git(clone, ["worktree", "list", "--porcelain"]);
+  const blocks = listing.split("\n\n").filter((block) => block.startsWith("worktree "));
   return blocks.map((block) => ({
     path: block.slice("worktree ".length, block.indexOf("\n")),
     head: /^HEAD (\S+)$/m.exec(block)?.[1] ?? "",
@@ -116,7 +118,8 @@ async function dropRegistration(clone: string, tree: Registered, git: Git): Prom
  * @param git runs git in a checkout
  */
 async function countCommits(clone: string, range: string, git: Git): Promise<number> {
-  return Number((await git(clone, ["rev-list", "--count", range])).trim());
+  const count = await git(clone, ["rev-list", "--count", range]);
+  return Number(count.trim());
 }
 
 /**
@@ -125,7 +128,7 @@ async function countCommits(clone: string, range: string, git: Git): Promise<num
  */
 export function parseDefaultBranch(lsRemote: string): string {
   const match = /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(lsRemote);
-  if (match === null) throw new Error(`the remote named no default branch: ${JSON.stringify(lsRemote.split("\n")[0])}`);
+  if (match === null) throw new Error(`the remote named no default branch: ${JSON.stringify(lsRemote.split("\n", 1)[0])}`);
   return match[1];
 }
 
@@ -140,8 +143,9 @@ export function parseDefaultBranch(lsRemote: string): string {
  * @param spec.from the stacked branch the step is made from, when the ticket is stacked
  * @param git runs git in a checkout
  */
-export async function reuseWorktree({ repo, clone, path, branch, from }: { repo: string; clone: string; path: string; branch: string; from?: string }, git: Git): Promise<Prepared> {
-  const on = (await git(path, ["rev-parse", "--abbrev-ref", "HEAD"])).trim();
+export async function reuseWorktree({ repo, clone, path, branch, from }: WorktreeSpec, git: Git): Promise<Prepared> {
+  const head = await git(path, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  const on = head.trim();
   if (on !== branch && isStepOn(branch, from, on)) return advanceWorktree({ repo, clone, path, branch, from }, git);
   if (on !== branch) throw new Error(`${repo}: ${path} is on ${on}, not ${branch}, so it is not this ticket's earlier run`);
   return { repo, path, base: parseDefaultBranch(await git(clone, ["ls-remote", "--symref", "origin", "HEAD"])) };
@@ -166,23 +170,25 @@ const isStepOn = (branch: string, from: string | undefined, on: string): from is
  * @param spec.from the branch the earlier step's worktree is on
  * @param git runs git in a checkout
  */
-async function advanceWorktree({ repo, clone, path, branch, from }: { repo: string; clone: string; path: string; branch: string; from: string }, git: Git): Promise<Prepared> {
-  if ((await git(path, ["status", "--porcelain"])).trim() !== "") throw new Error(`${repo}: ${path} holds uncommitted work on ${from}, so ${branch} is not made from it`);
+async function advanceWorktree({ repo, clone, path, branch, from }: AdvanceSpec, git: Git): Promise<Prepared> {
+  const status = await git(path, ["status", "--porcelain"]);
+  if (status.trim() !== "") throw new Error(`${repo}: ${path} holds uncommitted work on ${from}, so ${branch} is not made from it`);
   await git(clone, ["fetch", "--quiet", "origin", from]);
-  const exists = await git(clone, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).then(() => true, () => false);
+  const exists = await didSucceed(git(clone, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]));
   if (exists) throw new Error(`${repo}: branch ${branch} already exists in ${clone}; it is earlier work, so it is not reused`);
   await git(path, ["checkout", "--quiet", "-b", branch, `origin/${from}`]);
-  return { repo, path, base: from, sha: (await git(path, ["rev-parse", `origin/${from}`])).trim() };
+  const sha = await git(path, ["rev-parse", `origin/${from}`]);
+  return { repo, path, base: from, sha: sha.trim() };
 }
 
 /**
  * Where a ticket's worktree for one repository goes: `<root>/<ticket>/<repo>`, so one ticket's repositories sit side by side.
  * @param root the folder all worktrees are made under
  * @param ticket the ticket's key
- * @param repo the repository's name
+ * @param repository the repository's name
  */
-export function worktreePath(root: string, ticket: string, repo: string): string {
-  return join(root, ticket, repo);
+export function worktreePath(root: string, ticket: string, repository: string): string {
+  return join(root, ticket, repository);
 }
 
 /**
@@ -193,11 +199,12 @@ export function worktreePath(root: string, ticket: string, repo: string): string
  * @param options.git runs git in a checkout
  * @param options.append adds a line to the exclude file
  */
-export async function excludeFromGit(worktree: string, relative: string, { git, append = appendLine }: { git: Git; append?: (path: string, line: string) => void }): Promise<void> {
-  const ignored = await git(worktree, ["check-ignore", "--quiet", relative]).then(() => true, () => false);
+export async function excludeFromGit(worktree: string, relative: string, { git, append = appendLine }: ExcludeOptions): Promise<void> {
+  const ignored = await didSucceed(git(worktree, ["check-ignore", "--quiet", relative]));
   if (ignored) return;
-  const commonDir = (await git(worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).trim();
-  append(join(commonDir, "info", "exclude"), relative);
+  const commonDirectoryListing = await git(worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  const commonDirectory = commonDirectoryListing.trim();
+  append(join(commonDirectory, "info", "exclude"), relative);
 }
 
 /**

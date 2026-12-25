@@ -4,7 +4,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { stateEntryPath } from "../host/host-config.ts";
 import { OPEN_PR_HOLD_FLAG } from "../lib/open-pr-hold-flag.ts";
-import { ticketWorktreeHold, type TicketHold } from "../ticket-mode/worktree-ready/worktree-hold.ts";
+import type { TicketHold } from "../ticket-mode/worktree-ready/worktree-hold.types.ts";
+import { ticketWorktreeHold } from "../ticket-mode/worktree-ready/worktree-hold.ts";
 
 /** The canary state file's name: `CANARY_STATE_FILE` in org-health.ts. The open-PR test writes that name and reads it back through `openPrHoldOn`. */
 const CANARY_FILE = "machinery-canary.json";

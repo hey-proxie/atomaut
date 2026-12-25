@@ -13,22 +13,14 @@ import { readFileSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";
 import { realLocation } from "../../lib/real-location.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-
-/** Why the tree at a path is held, or null when this hold has nothing to say about it. */
-export type TicketHold = (path: string) => string | null;
-
-/** The queue's entries, or why they could not be read. "Could not read" is never "no entries". */
-type QueueRead = Readonly<{ entries: readonly Entry[] }> | Readonly<{ unreadable: string }>;
-
-/** When a ticket is over: the tracker states `settled` it ends in, and `isLive`, whether an entry's run is running. */
-type Rules = Readonly<{ settled: ReadonlySet<string>; isLive: (entry: Entry) => boolean }>;
+import type { HoldLocation, QueueRead, RawQueueFile, Rules, TicketHold } from "./worktree-hold.types.ts";
 
 /**
  * The hold over the trees under `worktreeRoot` (`<root>/<ticket>/<repo>`), from the queue file at `queuePath`, read ONCE, when this is built.
  * The other `rules` say when a ticket is over. A missing queue file holds nothing, because ticket mode has never run here; one that cannot be read
  * holds every tree under the root.
  */
-export function ticketWorktreeHold({ worktreeRoot, queuePath, ...rules }: Rules & Readonly<{ worktreeRoot: string; queuePath: string }>): TicketHold {
+export function ticketWorktreeHold({ worktreeRoot, queuePath, ...rules }: Rules & HoldLocation): TicketHold {
   const queue = readQueue(queuePath);
   const root = realLocation(worktreeRoot);
   return (path) => {
@@ -47,10 +39,10 @@ function entryHold(path: string, entry: Entry | undefined, rules: Rules): string
 }
 
 /** Whether nothing of `entry` is left to run: its run is not live by `isLive`, and its ticket's state is one of `settled` or the board closed it. */
-const isOver = (entry: Entry, { settled, isLive }: Rules): boolean => !isLive(entry) && (settled.has(entry.trackerState ?? "") || closedAfterRun(entry));
+const isOver = (entry: Entry, { settled, isLive }: Rules): boolean => !isLive(entry) && (settled.has(entry.trackerState ?? "") || isClosedAfterRun(entry));
 
 /** Whether the board completed the ticket (`closedByBoard`) and the run is finished by its `phase`: a run queued again is to work again. */
-const closedAfterRun = ({ phase, closedByBoard }: Entry): boolean => phase === "finished" && closedByBoard === true;
+const isClosedAfterRun = ({ phase, closedByBoard }: Entry): boolean => phase === "finished" && closedByBoard === true;
 
 /** The ticket whose folder holds `path`: its first segment under `root`, or null for the root itself and anything outside it. PURE. */
 function ticketOf(root: string, path: string): string | null {
@@ -65,13 +57,13 @@ function readQueue(path: string): QueueRead {
     return queueIn(readFileSync(path, "utf8"));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { entries: [] };
-    return { unreadable: String((error as Error).message).split("\n")[0] };
+    return { unreadable: String((error as Error).message).split("\n", 1)[0] };
   }
 }
 
 /** The entries `text` holds, or why it is not a queue. Every entry names its ticket, or which tree it keeps is unknown. Throws on text that is not JSON. */
 function queueIn(text: string): QueueRead {
-  const { entries } = JSON.parse(text) as { entries?: unknown };
+  const { entries } = JSON.parse(text) as RawQueueFile;
   const isQueue = Array.isArray(entries) && entries.every((entry) => typeof entry?.ticket?.key === "string");
   return isQueue ? { entries: entries as Entry[] } : { unreadable: "it is not a list of tickets' entries" };
 }

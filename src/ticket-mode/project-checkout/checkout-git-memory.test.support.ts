@@ -1,10 +1,8 @@
 /**
  * Test support: the git reads of `behind.ts` that the alert's reading makes, answered from checkouts held as plain data. `checkout-git.e2e.test.ts` runs one list of cases against this and git.
  */
-import type { Git } from "../worktree-ready/worktree.ts";
-
-/** A checkout as the reading sees it: the commit times (s) of what `HEAD` lacks of `origin/main`, oldest first, the branch it is on (`null` when detached), and whether it has the origin ref. */
-export type MemoryCheckout = { lacks: number[]; branch: string | null; fetched: boolean };
+import type { Git } from "../worktree-ready/index.types.ts";
+import type { MemoryCheckout } from "./checkout-git-memory.types.ts";
 
 const ORIGIN_REF = "origin/main";
 
@@ -13,21 +11,21 @@ const ORIGIN_REF = "origin/main";
  * @param checkouts the checkouts it knows; a test changes one in place to move it
  */
 export function memoryCheckoutGit(checkouts: Readonly<Record<string, MemoryCheckout>>): Git {
-  return async (folder, args) => {
+  return async (folder, commandArguments) => {
     const checkout = checkouts[folder];
     if (checkout === undefined) throw new Error(`fatal: not a git repository: ${folder}`);
-    return answer(checkout, args);
+    return answer(checkout, commandArguments);
   };
 }
 
-function answer(checkout: MemoryCheckout, args: readonly string[]): string {
-  const [command] = args;
-  const last = args[args.length - 1]!;
+function answer(checkout: MemoryCheckout, commandArguments: readonly string[]): string {
+  const [command] = commandArguments;
+  const last = commandArguments.at(-1)!;
   if (command === "symbolic-ref") return symbolicRef(checkout, last);
   if (command === "rev-parse") return verified(checkout, last);
-  if (command === "log" && last === `HEAD..${ORIGIN_REF}`) return lines(args.includes("--reverse") ? checkout.lacks : checkout.lacks.toReversed());
+  if (command === "log" && last === `HEAD..${ORIGIN_REF}`) return lines(commandArguments.includes("--reverse") ? checkout.lacks : checkout.lacks.toReversed());
   if (command === "rev-list" && last === `HEAD..${ORIGIN_REF}`) return `${checkout.lacks.length}\n`;
-  throw new Error(`the stand-in git does not answer ${args.join(" ")}`);
+  throw new Error(`the stand-in git does not answer ${commandArguments.join(" ")}`);
 }
 
 function symbolicRef({ branch, fetched }: MemoryCheckout, name: string): string {

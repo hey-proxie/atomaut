@@ -14,7 +14,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { checkReleaseAge, excludeListOf, verdictLines, type PublishedAt, type Verdict } from "../../release-age/release-age.ts";
-import { parseDefaultBranch, type Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
+import { parseDefaultBranch } from "../worktree-ready/worktree.ts";
 
 /** The stamp's path in `clone`: the blob of the lockfile installed, the commit it came from, and when. */
 export const stampPath = (clone: string): string => join(clone, "node_modules", ".agent-org-clone-install.json");

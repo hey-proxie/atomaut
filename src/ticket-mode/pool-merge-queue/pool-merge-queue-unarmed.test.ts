@@ -7,7 +7,8 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { MergeFlow, PullFeedback, StackMergeFacts } from "../../plugins/contracts/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { queueNote } from "../board-view/run-reason.ts";
-import { firingWaits, unroutedWaits, type FiringWait } from "../unrouted-waits/detect.ts";
+import { firingWaits, unroutedWaits } from "../unrouted-waits/detect.ts";
+import type { FiringWait } from "../unrouted-waits/detect.types.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 
 const REPO = "a11ign/agent-org";

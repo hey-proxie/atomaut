@@ -3,7 +3,7 @@
  * the pool's tests met when they were given none and the real git ran in their temporary folders. A test that needs an answer names a
  * {@link Repository} as data. A command it does not know is refused by name, never answered with nothing. `git-stand-in.e2e.test.ts` holds it to real git.
  */
-import type { Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 
 /**
  * What one checkout holds. Refs are named in full (`refs/heads/x`, `origin/develop`), each with its commit.

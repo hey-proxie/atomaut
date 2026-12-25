@@ -9,7 +9,9 @@ import { HOST_FILE_ENV, readTicketSettings, type TicketSettings } from "./settin
 import { stackBaseFile, writeStackBase } from "./stacked-pulls/stack-rebase.ts";
 import { installDependencies } from "./worktree-ready/install.ts";
 import { stepBranchOf } from "./board-view/plan-steps.ts";
-import { addWorktree, defaultGit, reuseWorktree, worktreePath, type Git, type Prepared } from "./worktree-ready/worktree.ts";
+import type { Prepared } from "./worktree-ready/worktree.types.ts";
+import { addWorktree, defaultGit, reuseWorktree, worktreePath } from "./worktree-ready/worktree.ts";
+import type { CommandResult, MakeWorktreeOptions, Seams, TicketOptions, WorktreeRun } from "./worktree-command.types.ts";
 
 /**
  * The variables the pool starts a worker with: its ticket, the ticket's branch, and the host file. The host file has its own name rather than
@@ -18,58 +20,59 @@ import { addWorktree, defaultGit, reuseWorktree, worktreePath, type Git, type Pr
  */
 export const TICKET_ENV = Object.freeze({ key: "ATOMAUT_TICKET", branch: "ATOMAUT_TICKET_BRANCH", host: RUN_HOST_FILE_ENV });
 
-/** The settings of the host file the variables `env` of a run name: the pool gives it as `ATOMAUT_TICKET_HOST`, else the host's own `ATOMAUT_HOST`. */
-export const hostSettingsOf = (env: Readonly<Record<string, string | undefined>>): TicketSettings => readTicketSettings({ [HOST_FILE_ENV]: env[TICKET_ENV.host] ?? env[HOST_FILE_ENV] });
-
-/** What {@link main} reaches the machine through: the host's settings, how a worktree's dependencies are installed, and git. */
-export type Seams = Readonly<{ settings?: () => TicketSettings; install?: (worktree: string) => Promise<string | null>; git?: Git }>;
+/**
+ * The settings of the host file the variables of a run name: the pool gives it as `ATOMAUT_TICKET_HOST`, else the host's own `ATOMAUT_HOST`.
+ * @param environment the variables the run is started with
+ */
+export const hostSettingsOf = (environment: Readonly<Record<string, string | undefined>>): TicketSettings => readTicketSettings({ [HOST_FILE_ENV]: environment[TICKET_ENV.host] ?? environment[HOST_FILE_ENV] });
 
 /** A branch name `--from` takes: no leading `-`, which git would read as an option, and no characters a branch name never has. */
 const BRANCH = /^[\w.][\w./-]*$/;
+
+/** Runs the command with this process's arguments and environment, writes the line it gives, and exits with its code. */
+async function runFromCommandLine(): Promise<void> {
+  const { code, out } = await main(process.argv.slice(2), process.env);
+  (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);
+  process.exit(code);
+}
 
 /**
  * The worker chooses its repository, since a model can read where a ticket's work lands from what the ticket says, which a rule cannot. The ticket and its branch come from
  * the environment the pool starts the worker with, so the worker names only the repository. A worktree made from a stacked branch records the branch it was branched from, so it can be rebased onto that branch later.
  * @param argv the arguments after the command, the repository first
- * @param env the environment the worker runs in
+ * @param environment the environment the worker runs in
  * @param seams the host's settings, the install of a made worktree's dependencies and git, each optional
  * @param seams.settings the host's settings
  * @param seams.install installs the dependencies of a made worktree
  * @param seams.git runs git in a checkout
  */
-export async function main(argv: string[], env: Record<string, string | undefined>,
-  { settings = () => hostSettingsOf(env), install = installDependencies, git = defaultGit }: Seams = {}): Promise<CommandResult> {
-  const [repo, ...rest] = argv;
-  const key = env[TICKET_ENV.key];
-  const own = env[TICKET_ENV.branch];
+export async function main(argv: string[], environment: Record<string, string | undefined>,
+  { settings = () => hostSettingsOf(environment), install = installDependencies, git = defaultGit }: Seams = {}): Promise<CommandResult> {
+  const [repository, ...rest] = argv;
+  const key = environment[TICKET_ENV.key];
+  const own = environment[TICKET_ENV.branch];
   const options = optionsOf(rest);
-  if (!repo || options === null) {
+  if (!repository || options === null) {
     return { code: 2, out: "usage: ticket:worktree <repo> [--from <branch> [--step <n>]]" };
   }
   if (!key || !own) return { code: 2, out: `ticket:worktree: ${TICKET_ENV.key} and ${TICKET_ENV.branch} are unset; it runs inside a ticket-mode worker` };
-  return reportWorktree({ settings, install, git, repo, key, own, options });
+  return reportWorktree({ settings, install, git, repository, key, own, options });
 }
-
-/** The result of the command: the exit code and the line the worker reads. */
-type CommandResult = { code: number; out: string };
-
-/** What a worker's worktree run needs: the host's seams, the repository, the ticket's key and branch, and the options. */
-type WorktreeRun = Required<Seams> & { repo: string; key: string; own: string; options: TicketOptions };
 
 async function reportWorktree(run: WorktreeRun): Promise<CommandResult> {
   const branch = workBranchOf(run.own, run.options.step);
   try {
     return await makeInstallReport(run, branch);
-  } catch (err) {
-    return { code: 1, out: `ticket:worktree: ${String((err as Error)?.message ?? err).split("\n")[0]}` };
+  } catch (error) {
+    return { code: 1, out: `ticket:worktree: ${String((error as Error)?.message ?? error).split("\n", 1)[0]}` };
   }
 }
 
-async function makeInstallReport({ settings, install, git, repo, key, options }: WorktreeRun, branch: string): Promise<CommandResult> {
+async function makeInstallReport({ settings, install, git, repository, key, options }: WorktreeRun, branch: string): Promise<CommandResult> {
   const { from } = options;
   const current = settings();
-  const made = await makeWorktree(repo, { settings: current, key, branch, git, ...(from ? { from } : {}) });
-  if (from !== undefined && made.sha !== undefined) writeStackBase(stackBaseFile(current, key), { repo, branch: from, sha: made.sha });
+  const made = await makeWorktree(repository, { settings: current, key, branch, git, ...(from ? { from } : {}) });
+  if (from !== undefined && made.sha !== undefined) writeStackBase(stackBaseFile(current, key), { repo: repository, branch: from, sha: made.sha });
   const installed = await install(made.path);
   return { code: 0, out: [reportOf(made, branch), ...(installed === null ? [] : [installed])].join("\n") };
 }
@@ -90,9 +93,6 @@ function reportOf(made: Prepared, branch: string): string {
 /** `count` commits in words. PURE. */
 const commitsText = (count: number): string => `${count} commit${count === 1 ? "" : "s"}`;
 
-/** The options of the command: the branch to make the worktree from, and the plan step that is stacked on it. */
-type TicketOptions = Readonly<{ from?: string; step?: number }>;
-
 /** Whether `name` is a branch name `--from` takes, which is not a flag. */
 const isBranch = (name: string | undefined): name is string => name !== undefined && BRANCH.test(name);
 
@@ -109,8 +109,8 @@ function optionsOf(rest: readonly string[]): TicketOptions | null {
 /** The options of `--from <branch>` (`from`) with the words that follow it, `step`: `--step <n>` and nothing else, or null. PURE. */
 function stepOptionOf(from: string, step: readonly string[]): TicketOptions | null {
   const [flag, number, ...more] = step;
-  const named = flag === "--step" && more.length === 0 && /^\d+$/.test(number ?? "");
-  return named && Number(number) >= 2 ? { from, step: Number(number) } : null;
+  const isNamed = flag === "--step" && more.length === 0 && /^\d+$/.test(number ?? "");
+  return isNamed && Number(number) >= 2 ? { from, step: Number(number) } : null;
 }
 
 /**
@@ -122,7 +122,7 @@ const workBranchOf = (own: string, step: number | undefined): string => (step ==
  * The worktree for `repo` in this ticket's folder: made on the ticket's branch, from `from` when it is given and the default branch otherwise,
  * or the one an earlier run of the ticket left. REFUSES a repository the host file does not list, naming the ones it does.
  * Making the worktree stays in code, so every worker gets the same branch rules: the ticket's own branch, never one checked out elsewhere, and the same worktree again on a retry.
- * @param repo the repository the worktree is for, as the host file names it
+ * @param repository the repository the worktree is for, as the host file names it
  * @param options the ticket's key, branch and host settings, with the branch it is made from and the git it is made with, when given
  * @param options.settings the host's settings, which name the repositories and the worktree root
  * @param options.key the ticket's key, which places the worktree
@@ -130,19 +130,16 @@ const workBranchOf = (own: string, step: number | undefined): string => (step ==
  * @param options.from the branch the worktree is made from, when given
  * @param options.git the git the worktree is made with; this machine's when a caller gives none
  */
-export async function makeWorktree(repo: string, { settings, key, branch, from, git = defaultGit }: { settings: TicketSettings; key: string; branch: string; from?: string; git?: Git }): Promise<Prepared> {
-  const clone = settings.clones[repo];
+export async function makeWorktree(repository: string, { settings, key, branch, from, git = defaultGit }: MakeWorktreeOptions): Promise<Prepared> {
+  const clone = settings.clones[repository];
   if (clone === undefined) {
-    throw new Error(`${repo} is not one of this machine's repositories (${Object.keys(settings.clones).join(", ")}). `
+    throw new Error(`${repository} is not one of this machine's repositories (${Object.keys(settings.clones).join(", ")}). `
       + "If the fix belongs in another repository, write a wrong-repo outcome naming it as owner/repo: the board moves you to a repository it has, or may clone, and otherwise asks a person.");
   }
-  const where = { repo, clone, path: worktreePath(settings.worktreeRoot, key, repo), branch };
+  const where = { repo: repository, clone, path: worktreePath(settings.worktreeRoot, key, repository), branch };
   return existsSync(where.path) ? reuseWorktree({ ...where, ...(from ? { from } : {}) }, git) : addWorktree({ ...where, ...(from ? { from } : {}) }, git);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  main(process.argv.slice(2), process.env).then(({ code, out }) => {
-    (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);
-    process.exit(code);
-  });
+  await runFromCommandLine();
 }
