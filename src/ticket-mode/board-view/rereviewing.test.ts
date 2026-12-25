@@ -3,7 +3,8 @@
 /** module: HEY-277 -- when a run that stopped on a reviewer's block leaves Needs you because the reviewer is looking at the block again */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pullReviewText, reviewerDialogLine, type PullRead } from "./pull-review-state.ts";
+import { pullReviewText, reviewerDialogLine } from "./pull-review-state.ts";
+import type { PullRead } from "./pull-review-state.types.ts";
 import { runStatus, workStatus } from "./pull-status-and-notes.ts";
 import { rereviewedBlocks } from "./rereviewing.ts";
 import { reasonOf } from "./run-reason.ts";

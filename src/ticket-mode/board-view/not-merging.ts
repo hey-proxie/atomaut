@@ -2,11 +2,11 @@
 import { ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH, type MergeFlow, type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { escalationReason } from "../decisions/escalation.ts";
 import { pullLabel } from "./pull-label.ts";
-import { notMergingPulls, speaksOfMerge } from "./pull-readiness.ts";
+import { notMergingPulls, isSpeakingOfMerge } from "./pull-readiness.ts";
 import { isParked } from "./pull-status-and-notes.ts";
 import { openPulls, type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import type { FlowOf, HeadMark, MarkWatch } from "./not-merging.types.ts";
+import type { HeadMark, MarkWatchFlow } from "./not-merging.types.ts";
 
 /** How long a pull request may be approved and green, mergeable and out of the merge queue before the card says it is not merging. */
 export const NOT_MERGING_MINUTES = 15;
@@ -94,7 +94,7 @@ const sinceOf = (mark: HeadMark): number | undefined =>
  * @param watch.now the time of this watch, in milliseconds
  * @param watch.flowOf asks the host for a repository's merge flow
  */
-export async function markedHeads(heads: Readonly<Record<string, PullHead>>, reads: Readonly<Record<string, PullFeedback>>, watch: MarkWatch & Readonly<{ flowOf: FlowOf }>): Promise<Readonly<Record<string, PullHead>>> {
+export async function markedHeads(heads: Readonly<Record<string, PullHead>>, reads: Readonly<Record<string, PullFeedback>>, watch: MarkWatchFlow): Promise<Readonly<Record<string, PullHead>>> {
   const { before, now, flowOf } = watch;
   const marked: Record<string, PullHead> = {};
   for (const [url, head] of Object.entries(heads)) {
@@ -117,7 +117,7 @@ async function marksOf(mark: HeadMark): Promise<Pick<PullHead, "unmergedSince" |
   const first = { ...(isFirstFlow ? { firstFlow: true as const } : {}), ...(await outOfQueueMarkOf(mark)) };
   const since = isApprovedUnqueued(head, read) ? sinceOf(mark) : undefined;
   if (since === undefined) return first;
-  if (!isPastNotMergingMinutes(since, now) || repository === null) return { unmergedSince: since, ...first };
+  if (repository === null || !isPastNotMergingMinutes(since, now)) return { unmergedSince: since, ...first };
   const flow = await flowOf(repository);
   return { unmergedSince: since, ...(isIntoDefaultBranch(read, flow) ? { notMerging: whyNotMerging(repository, read, flow) } : {}), ...first };
 }
@@ -150,7 +150,7 @@ async function outOfQueueMarkOf(mark: HeadMark): Promise<Pick<PullHead, "armedBl
   if (stamp === null) return {};
   const since = (earlier?.head === head.head ? earlier[stamp] : undefined) ?? now;
   const repository = repositoryOf(url);
-  if (isPastNotMergingMinutes(since, now) && repository !== null && !isIntoDefaultBranch(read, await flowOf(repository))) return {};
+  if (repository !== null && isPastNotMergingMinutes(since, now) && !isIntoDefaultBranch(read, await flowOf(repository))) return {};
   return stamp === "armedBlockedSince" ? { armedBlockedSince: since } : { unarmedSince: since };
 }
 
@@ -171,7 +171,7 @@ function outOfQueueStampOf(head: PullHead, read: PullFeedback): "armedBlockedSin
  * @param entry the run's card entry
  */
 export function notMergingLine(entry: ViewEntry): string | null {
-  const stuck = speaksOfMerge(entry) ? notMergingPulls(entry) : [];
+  const stuck = isSpeakingOfMerge(entry) ? notMergingPulls(entry) : [];
   return stuck.length === 0 ? null : `${NOT_MERGING_LABEL}: ${stuck.map(({ url, head, why }) => `${pullLabel(url)} at ${head.head.slice(0, 8)}, ${why}`).join("; ")}`;
 }
 
@@ -189,7 +189,7 @@ export const mergeNote = (entry: ViewEntry, now: number): string | null => first
  * @param now the time of this watch, in milliseconds
  */
 export function stuckForAnHourNote(entry: ViewEntry, now: number): string | null {
-  if (!speaksOfMerge(entry) || isParked(entry)) return null;
+  if (!isSpeakingOfMerge(entry) || isParked(entry)) return null;
   const limit = NOT_MERGING_NEEDS_YOU_MINUTES * MINUTE_MS;
   const stuck = notMergingPulls(entry).filter(({ head }) => head.unmergedSince !== undefined && now - head.unmergedSince > limit);
   return stuck.length === 0 ? null
@@ -203,7 +203,7 @@ export function stuckForAnHourNote(entry: ViewEntry, now: number): string | null
  * @param entry the run's card entry
  */
 export function firstFlowNote(entry: ViewEntry): string | null {
-  if (!speaksOfMerge(entry) || isParked(entry) || entry.decisionsPending !== undefined) return null;
+  if (!isSpeakingOfMerge(entry) || isParked(entry) || entry.decisionsPending !== undefined) return null;
   const installs = openPulls(entry).flatMap(({ url }) => (entry.pullHeads?.[url]?.firstFlow === true ? [url] : []));
   return installs.length === 0 ? null : escalationReason("access", installs.map((url) => `${pullLabel(url)} adds ${repositoryOf(url) ?? "this repository"}'s first merge flow (${ARM_WORKFLOW_PATH} or ${MERGE_BOT_WORKFLOW_PATH}), so no bot exists to merge it: a person merges it`).join("; "));
 }

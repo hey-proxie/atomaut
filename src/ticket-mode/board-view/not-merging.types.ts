@@ -9,3 +9,6 @@ export type MarkWatch = { before: Readonly<Record<string, PullHead>> | undefined
 
 /** What one pull request's marks are read from: its address, head and host read, the head the last watch recorded, the time of this watch and the flow lookup. */
 export type HeadMark = Readonly<{ url: string; head: PullHead; read: PullFeedback; earlier: PullHead | undefined; now: number; flowOf: FlowOf }>;
+
+/** The watch of the marks, with the flow lookup the merge-flow marks need. */
+export type MarkWatchFlow = MarkWatch & Readonly<{ flowOf: FlowOf }>;

@@ -2,6 +2,7 @@
 import { shortHead } from "./pull-review-state.ts";
 import { pullLabel } from "./pull-label.ts";
 import { openPulls, type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
+import type { NotMergingPull } from "./pull-readiness.types.ts";
 
 /** What a pull request's red check that is not the run's is marked with on the card, beside the note that names where it is red and who owns it (`checkNote`). */
 const NOT_THIS_RUNS = "not this run's";
@@ -69,7 +70,7 @@ export const isReadyToMerge = (entry: ViewEntry): boolean => openPulls(entry).ev
  * machine whose people review (`tickets.providers.publish.when: "awaiting-review"`) publishes on, since the post is how a reviewer finds it. PURE.
  * @param entry the run's view entry
  */
-export const waitsOnlyOnReview = (entry: ViewEntry): boolean => openPulls(entry).every(({ url }) => {
+export const isWaitingOnlyOnReview = (entry: ViewEntry): boolean => openPulls(entry).every(({ url }) => {
   const head = entry.pullHeads?.[url];
   return isRead(head) && head.red.length === 0 && head.pending.length === 0;
 });
@@ -92,21 +93,21 @@ export function mergeWaitLine(entry: ViewEntry): string | null {
  * Whether a finished run is one the board speaks of when its pull requests do not merge (A11-291): not a draft awaiting its Approve, whose pull request is not meant to merge yet. PURE.
  * @param entry the run's view entry
  */
-export const speaksOfMerge = (entry: ViewEntry): boolean => entry.phase === "finished" && entry.outcome?.kind !== "draft-pr";
+export const isSpeakingOfMerge = (entry: ViewEntry): boolean => entry.phase === "finished" && entry.outcome?.kind !== "draft-pr";
 
 /**
  * Whether every open pull request of the run is approved, green and not merging (A11-291): what its status reads "Approved, not merging" for. A run with one pull request that merges nothing and another that still waits for its review is waiting, and says so. PURE.
  * @param entry the run's view entry
  */
-export const isNotMerging = (entry: ViewEntry): boolean => speaksOfMerge(entry) && notMergingPulls(entry).length > 0 && notMergingPulls(entry).length === openPulls(entry).length;
+export const isNotMerging = (entry: ViewEntry): boolean => isSpeakingOfMerge(entry) && notMergingPulls(entry).length > 0 && notMergingPulls(entry).length === openPulls(entry).length;
 
 /**
  * The open pull requests of the run whose head the watch has recorded as approved, green and not merging (`PullHead.notMerging`), with the head and the reason. PURE.
  * @param entry the run's view entry
  */
-export function notMergingPulls(entry: ViewEntry): readonly Readonly<{ url: string; head: PullHead; why: string }>[] {
+export function notMergingPulls(entry: ViewEntry): readonly NotMergingPull[] {
   return openPulls(entry).flatMap(({ url }) => {
     const head = entry.pullHeads?.[url];
-    return head?.notMerging === undefined ? [] : [{ url, head, why: head.notMerging }];
+    return head?.notMerging === undefined ? [] : { url, head, why: head.notMerging };
   });
 }

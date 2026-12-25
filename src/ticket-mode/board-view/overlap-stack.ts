@@ -2,23 +2,12 @@
 /**
  * Like the rest of `board-view/`, this file is sent to the browser as one script with its relative imports dropped.
  */
-import { isLive, overlapHits, type OverlapHit } from "./overlap-hold.ts";
-import { stackBaseOf, type StackBase } from "./pull-status-and-notes.ts";
+import { isLive, overlapHits } from "./overlap-hold.ts";
+import type { OverlapHit } from "./overlap-hold.types.ts";
+import { stackBaseOf } from "./pull-status-and-notes.ts";
 import { pullsOf, type ViewBlocker, type ViewEntry } from "./view-types-and-filters.ts";
 import { repoOf as repositoryOf } from "./waits-on.ts";
-
-/**
- * The run a queued run was started stacked on because their files overlap (A11-374), recorded as the start is decided: the base's key, its repository, its branch, the commit the branch was at (`head`, null before it was read) and its first open pull request there (`url`),
- * which together let the base pass for a blocker the run stacks on (`stackBlockersOf`). `shared` is the first file the two share, null where the run claimed its whole repository, which the card says. `others` are the other runs it overlaps
- * that it could have stacked on, which the brief names.
- */
-export type OverlapStackRecord = Readonly<{
-  key: string; repo: string; branch: string; head: string | null; url: string | null; shared: string | null;
-  others: readonly Readonly<{ key: string; branch: string }>[];
-}>;
-
-/** What a queued run starts stacked on: the run it stacks on, and the other runs it overlaps that it could have stacked on instead. */
-export type OverlapStack = Readonly<{ base: StackBase; others: readonly StackBase[]; shared: string | null }>;
+import type { OverlapStackRecord, OverlapStack } from "./overlap-stack.types.ts";
 
 /**
  * When a run last moved: the latest of when it finished, started and was queued, all fields the queue already holds, so no read gates a start. A round queues and restarts a run, so these move with its activity. PURE.
@@ -29,18 +18,18 @@ const updatedAt = (entry: ViewEntry): number => Math.max(entry.finishedAt ?? 0, 
 /** Whether the queued run could stack on `holder`: it has a branch with an open pull request in the run's repository, or one read as pushed there (the one rule of what is stackable, {@link stackBaseOf}). PURE.
  * @param entry the queued run
  * @param holder the run it might stack on
- * @param repo the repository of the queued run, or null when none is known
+ * @param repository the repository of the queued run, or null when none is known
  */
-const stackableOn = (entry: ViewEntry, holder: ViewEntry, repo: string | null): boolean => repo !== null && stackBaseOf(entry, holderAsBlocker(holder, repo)) !== null;
+const isStackableOn = (entry: ViewEntry, holder: ViewEntry, repository: string | null): boolean => repository !== null && stackBaseOf(entry, holderAsBlocker(holder, repository)) !== null;
 
 /**
  * The run `holder` as a blocker the queued run could stack on: its ticket's branch, the commit that branch is at in the run's repository once the board read it pushed there (`pushed`), and each pull request it has by its state. The one rule of
  * what is stackable stays {@link stackBaseOf}'s: a branch with an open pull request in the run's repository, or a pushed head. PURE.
  * @param holder the run as a blocker, its branch and the commit it is at
- * @param repo the repository the blocker is read in
+ * @param repository the repository the blocker is read in
  */
-function holderAsBlocker(holder: ViewEntry, repo: string): ViewBlocker {
-  const pushed = holder.pushed?.repo === repo ? holder.pushed.head : undefined;
+function holderAsBlocker(holder: ViewEntry, repository: string): ViewBlocker {
+  const pushed = holder.pushed?.repo === repository ? holder.pushed.head : undefined;
   return {
     key: holder.ticket.key, state: holder.trackerState ?? "started", status: "", ...(holder.ticket.branch === undefined ? {} : { branch: holder.ticket.branch }), ...(pushed === undefined ? {} : { head: pushed }),
     pulls: Object.fromEntries(pullsOf(holder).map(({ url }) => [url, holder.pullStates?.[url] ?? "open"])),
@@ -62,10 +51,10 @@ export function overlapStackOf(entry: ViewEntry, entries: readonly ViewEntry[], 
   if (repository === null || blockingHits(entry, hits).length > 0) return null;
   const candidates = hits.flatMap(({ holder, wait }) => {
     const base = stackBaseOf(entry, holderAsBlocker(holder, repository));
-    return base === null ? [] : [{ base, at: updatedAt(holder), place: entries.indexOf(holder), shared: wait.path }];
+    return base === null ? [] : { base, at: updatedAt(holder), place: entries.indexOf(holder), shared: wait.path };
   });
   if (candidates.length === 0) return null;
-  const [chosen, ...rest] = [...candidates].sort((a, b) => b.at - a.at || b.place - a.place);
+  const [chosen, ...rest] = candidates.toSorted((a, b) => b.at - a.at || b.place - a.place);
   return { base: chosen.base, others: rest.map(({ base }) => base), shared: chosen.shared };
 }
 
@@ -77,7 +66,7 @@ export function overlapStackOf(entry: ViewEntry, entries: readonly ViewEntry[], 
  */
 export function blockingHits(entry: ViewEntry, hits: readonly OverlapHit[]): OverlapHit[] {
   const repository = repositoryOf(entry);
-  const lacking = hits.filter(({ holder }) => !stackableOn(entry, holder, repository));
+  const lacking = hits.filter(({ holder }) => !isStackableOn(entry, holder, repository));
   return lacking.length < hits.length ? lacking.filter(({ holder }) => isLive(holder)) : lacking;
 }
 

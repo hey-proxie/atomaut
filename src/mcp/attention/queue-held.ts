@@ -3,8 +3,9 @@
  * `needs_attention`'s queue-held item (HEY-297): slots are free, runs are queued and none of them can start. On 2026-12-22 a host stood idle with 8 runs queued and 2 of 3 slots free, and nothing said so: the board's "starts nothing
  * it could" item counts only runs that are startable. The item names the file that holds the most queued runs, or, when no run waits on a file, the ticket that blocks the most. PURE.
  */
-import { overlapWait, repoPath } from "../../ticket-mode/board-view/overlap-hold.ts";
-import { fileWaits, reservedBy, type FileWait } from "../../ticket-mode/board-view/overlap-reserve.ts";
+import { overlapWait, repositoryPath } from "../../ticket-mode/board-view/overlap-hold.ts";
+import { fileWaits, reservedBy } from "../../ticket-mode/board-view/overlap-reserve.ts";
+import type { FileWait } from "../../ticket-mode/board-view/overlap-reserve.types.ts";
 import { runActions, waitsOn } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import type { HealthRead, QueueRead } from "../board-reads.ts";
@@ -55,7 +56,7 @@ function fileCause(queued: readonly ViewEntry[], entries: readonly ViewEntry[]):
   if (top === null) return null;
   const [path, runs] = top;
   const holder = holderOf(path, runs, entries);
-  return { words: `${repoPath(path)[1]} holds ${runs.length} of them (${holder} has it)`, act: startAct(runs.map(({ entry }) => entry), entries, holder) };
+  return { words: `${repositoryPath(path)[1]} holds ${runs.length} of them (${holder} has it)`, act: startAct(runs.map(({ entry }) => entry), entries, holder) };
 }
 
 /** The name with the most members in `groups`, the first by name of a tie, with its members, or null when there is no group. PURE. */

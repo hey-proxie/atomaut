@@ -5,7 +5,8 @@
  */
 import { LONG_WAIT_MS, waitTarget } from "../board-view/long-waits.ts";
 import type { WaitTarget } from "../board-view/long-waits.types.ts";
-import { claimOf, isLive, pathsOverlap, type Claim } from "../board-view/overlap-hold.ts";
+import { claimOf, isLive, doesPathsOverlap } from "../board-view/overlap-hold.ts";
+import type { Claim } from "../board-view/overlap-hold.types.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -122,4 +123,4 @@ function holdingPull(waiting: Entry, holder: Entry, { confirmed, before }: Reado
 
 /** Whether one of `files`, of a pull request in the repository `repo`, is one the `claim` names, or any is in a repository it claims whole. PURE. */
 const changesClaimed = (claim: Claim, repo: string, files: readonly string[]): boolean =>
-  files.some((file) => claim.repoWide === repo || claim.paths.some((path) => pathsOverlap(path, `${repo}:${file}`)));
+  files.some((file) => claim.repoWide === repo || claim.paths.some((path) => doesPathsOverlap(path, `${repo}:${file}`)));

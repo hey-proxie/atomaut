@@ -1,6 +1,7 @@
 // @ts-check
 import type { AfterMergeNaming } from "../../plugins/contracts/after-merge-naming.ts";
-import { partialStepOf, type PlanStep } from "../board-view/plan-steps.ts";
+import { partialStepOf } from "../board-view/plan-steps.ts";
+import type { PlanStep } from "../board-view/plan-steps.types.ts";
 import { afterMergeLines } from "../brief-text/done-when.ts";
 import type { Keywords } from "../ticket-source/source.ts";
 import { FENCE, linesOf, sectionEnd, span, type Line } from "../decisions/ticket-decisions.ts";

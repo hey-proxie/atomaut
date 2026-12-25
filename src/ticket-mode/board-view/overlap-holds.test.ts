@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as pullStatusAndNotes from "./pull-status-and-notes.ts";
 import { type ViewEntry } from "./view-types-and-filters.ts";
-import { cutListNote, footprintOf, overlapWait, pathsOverlap } from "./overlap-hold.ts";
+import { cutListNote, footprintOf, overlapWait, doesPathsOverlap } from "./overlap-hold.ts";
 import { REGION_EXEMPT } from "../../pulls/pr-open-region.ts";
 import { ACCEPTANCE_DIR } from "../../specs/acceptance-file.ts";
 import { CHANGESET_SCAFFOLD, SCAFFOLD_DIRS } from "../../host/scaffold-dirs.ts";
@@ -21,7 +21,7 @@ const holdAndWait = (url: string, path: string, pullFiles: string[]) => ({
 });
 
 test("A11-82: paths overlap only in one repository: equal, or a directory that holds the other; sibling directories and other repositories do not", () => {
-  assert.equal(pathsOverlap("agent-org:src/ticket-mode/pool/pool.ts", "agent-org:src/ticket-mode/pool/pool.ts"), true);
+  assert.equal(doesPathsOverlap("agent-org:src/ticket-mode/pool/pool.ts", "agent-org:src/ticket-mode/pool/pool.ts"), true);
   const cases: [string, string, boolean, string?][] = [
     ["agent-org:src/ticket-mode/", "agent-org:src/ticket-mode/pool/pool.ts", true, "a directory holds its file"],
     ["agent-org:src/ticket-mode/pool/pool.ts", "agent-org:src/", true, "the directory holds the file on either side"],
@@ -32,7 +32,7 @@ test("A11-82: paths overlap only in one repository: equal, or a directory that h
     ["agent-org:src/a.ts", "nbl-ui-netbox:src/a.ts", false, "different repositories never overlap"],
     ["agent-org:src/ticket-mode/pool/pool.ts", "nbl-ui-netbox:src/ticket-mode/pool/pool.ts", false, "and only that repository"],
   ];
-  for (const [a, b, overlap, why] of cases) assert.equal(pathsOverlap(a, b), overlap, why);
+  for (const [a, b, overlap, why] of cases) assert.equal(doesPathsOverlap(a, b), overlap, why);
 });
 
 test("A11-117: a pull request whose file list was cut short holds only the files listed, so a run that touches none of them is not held", () => {
@@ -49,7 +49,7 @@ test("A11-117: a pull request whose file list was cut short holds only the files
   assert.equal(cutListNote(waitingOn(["nbl-ui-netbox:src/unrelated.ts"]), [cut]), null, "and its cut list is no note for that repository");
   assert.equal(cutListNote(waitingOn([]), [cut]), null, "a run with no paths declared has no note");
   assert.equal(cutListNote(waitingOn(["agent-org:.acceptance/admin~a11-2.md"]), [cut]), null, "a run whose paths are only scaffolding contests nothing, so it has no note");
-  assert.equal(pathsOverlap("agent-org:", "agent-org:src/a.ts"), false, "an empty name is no path, so it overlaps nothing");
+  assert.equal(doesPathsOverlap("agent-org:", "agent-org:src/a.ts"), false, "an empty name is no path, so it overlaps nothing");
 });
 
 test("A11-117: a run's footprint and its hold leave out the scaffolding of .acceptance/ and .changeset/, in the plan and in its pull requests, and keep the source", () => {

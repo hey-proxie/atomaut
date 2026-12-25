@@ -3,7 +3,7 @@ import { blockersFailureNote } from "../../queue/start-reads.ts";
 import { isParked, liveRunOf } from "../crashed-blockers.ts";
 import { overlapWait } from "../overlap-hold.ts";
 import { reservedBy } from "../overlap-reserve.ts";
-import { awaitsNextPass, passOfRun } from "../plan-steps.ts";
+import { isAwaitingNextPass, passOfRun } from "../plan-steps.ts";
 import { pullAnswer } from "../pull-answer.ts";
 import { isNotMerging, isReadyToMerge } from "../pull-readiness.ts";
 import { isCompletedEarly, settledByPulls } from "../pull-settled.ts";
@@ -146,7 +146,7 @@ const queuedHeld = (entry: ViewEntry, entries: readonly ViewEntry[]): boolean =>
  * tracker's word wins once the run has finished: a ticket it completed is done and one it canceled is cancelled, whatever the run ended in. Then
  * its pull requests, whatever the outcome was: Linear completes a ticket on a merge only where its team's workflow says so, so a run whose pull requests
  * merged is done even while its ticket is still in progress, unless its worker declared them partial: then the ticket is not done, and the run needs a person where
- * the board did not queue the next step, except between passes of a repeating step, when it is Waiting ({@link awaitsNextPass}). A ticket the tracker completed while the run's work was partial needs a person too, ahead of the tracker's word, unless a person completed it
+ * the board did not queue the next step, except between passes of a repeating step, when it is Waiting ({@link isAwaitingNextPass}). A ticket the tracker completed while the run's work was partial needs a person too, ahead of the tracker's word, unless a person completed it
  * ({@link isCompletedEarly}). Before either, the outcome decides, except that a `needs-human` run whose pull request
  * was answered or approved is awaiting its review, not asking ({@link pullAnswer}). It never answers Publishing: that is {@link shownStatus}'s. Ignores `reviewerRefused`: that is {@link runStatus}'s note.
  * @param entry the run
@@ -192,7 +192,7 @@ function finishedTrackerStatus(entry: ViewEntry): RunStatus | null {
   if (entry.trackerState === "completed") return "completed";
   if (entry.trackerState === "canceled" || entry.trackerState === "duplicate") return "cancelled";
   const settled = settledByPulls(entry);
-  if (settled === "completed" && entry.partial !== undefined) return awaitsNextPass(entry) ? "waiting" : "needs-you";
+  if (settled === "completed" && entry.partial !== undefined) return isAwaitingNextPass(entry) ? "waiting" : "needs-you";
   if (settled === "cancelled" && entry.handedBack !== undefined && passOfRun(entry) !== null) return "needs-you";
   if (settled !== null) return settled;
   return null;

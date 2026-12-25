@@ -14,7 +14,7 @@ import { repositoryOfClone } from "../../project/declared-clone.ts";
 import { reviewVerdict as verdictOfBody, type Verdict } from "../../review/review-verdict.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
-import type { ReviewWord } from "../board-view/pull-review-state.ts";
+import type { ReviewWord } from "../board-view/pull-review-state.types.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.ts";
 import type { ReviewJudge } from "../../plugins/manifest.ts";
 import type { ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../../plugins/contracts/reviewer.ts";

@@ -14,7 +14,7 @@ import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isOlder, ticketTextRead } from "../queue/queue-held-text.ts";
-import type { PullRead } from "../board-view/pull-review-state.ts";
+import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type Learned, markTicketChanged, type PlannedAgainst, recordBlockerDeclared, recordLearned, recordTicketChange, replan, type TicketChange } from "../queue/queue-ticket-text.ts";
 import { declaredByBlockerPull } from "../queue/queue-declarations.ts";

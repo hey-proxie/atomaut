@@ -1,6 +1,6 @@
 // @ts-check
 /** module: the one shared file in review that holds no run (HEY-297) -- PURE. Like the rest of `board-view/`, it is sent to the browser as one script. */
-import type { OverlapHit } from "./overlap-hold.ts";
+import type { OverlapHit } from "./overlap-hold.types.ts";
 import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
 
 /**

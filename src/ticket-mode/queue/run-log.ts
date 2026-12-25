@@ -3,7 +3,7 @@ import { countAutoAnswer, countNeedsYou, countPersonAnswer } from "./interventio
 import { boardStopReason, itemAsked } from "../decisions/escalation.ts";
 import type { Verdict } from "../../review/review-verdict.ts";
 import type { Woke } from "../wait-on/wait-types.ts";
-import type { MergedStep } from "../board-view/plan-steps.ts";
+import type { MergedStep } from "../board-view/plan-steps.types.ts";
 import type { Queue } from "./queue-entries-and-outcomes.ts";
 
 /** The most events kept for one ticket: its last ones. */

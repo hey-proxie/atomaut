@@ -24,7 +24,7 @@ import { codexSessionsDir } from "../outcomes/reviewer-tokens.ts";
 import { noReviewerMemory, reviewerMemoryPath, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewerRef, reviewerLogin } from "../reviewer-port/reviewer-port.ts";
 import { moveReviewerFile, moveReviewerMemory } from "../repo-moves/rewrite.ts";
 import { attempt } from "../../lib/attempt.ts";
-import { type PullRead } from "../board-view/pull-review-state.ts";
+import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { type StackMergeAsk } from "../stacked-pulls/stack-merge.ts";
 import { type RestackDone } from "../stacked-pulls/stack-restack.ts";
 import type { WaitPolls } from "../wait-on/wait-watch.ts";

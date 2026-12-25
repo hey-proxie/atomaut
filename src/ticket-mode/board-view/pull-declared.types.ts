@@ -1,9 +1,8 @@
-// @ts-check
 /**
  * This file holds types only and is split from `view-types-and-filters.ts`, which is at the 50 exports a module may have. The page loads this folder as one script, so a name is exported once.
  */
 
-import type { PlanStep } from "./plan-steps.ts";
+import type { PlanStep } from "./plan-steps.types.ts";
 
 /**
  * What a run's merged pull requests declared of the ticket in their bodies: `closes` (a closing line names it), `partial` (a `Partial:` line says what `remains`), or `none` (nothing that overrules the

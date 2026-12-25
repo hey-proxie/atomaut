@@ -3,7 +3,7 @@
 /** module: HEY-325 -- a queued review round is marked while its pull requests are approved, so the start order can put it ahead of new tickets */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { PullRead, ReviewWord } from "../board-view/pull-review-state.ts";
+import type { PullRead, ReviewWord } from "../board-view/pull-review-state.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { APP_LOGIN, clock, HEAD, MINUTE, settled, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";
 import { emptyQueue } from "../queue-store/queue.ts";

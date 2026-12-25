@@ -1,5 +1,5 @@
 // @ts-check
-import type { MergedStep, StepBase } from "../board-view/plan-steps.ts";
+import type { MergedStep, StepBase } from "../board-view/plan-steps.types.ts";
 import { stepPaused } from "../board-view/step-stack.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { find, replace, reviewRound, SETTLED, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";

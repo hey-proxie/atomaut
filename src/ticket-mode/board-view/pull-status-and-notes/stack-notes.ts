@@ -1,5 +1,5 @@
 /** The lines the board shows for a run stacked on its blockers, and for the rebase that keeps its stacked branch current. */
-import type { OverlapStackRecord } from "../overlap-stack.ts";
+import type { OverlapStackRecord } from "../overlap-stack.types.ts";
 import { parsePull } from "../pull-url.ts";
 import type { ViewEntry } from "../view-types-and-filters.ts";
 import type { StackBase } from "./blocker-stacking.ts";

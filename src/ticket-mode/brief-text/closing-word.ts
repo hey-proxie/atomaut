@@ -1,5 +1,5 @@
 // @ts-check
-import type { PlanStep } from "../board-view/plan-steps.ts";
+import type { PlanStep } from "../board-view/plan-steps.types.ts";
 import type { PullState } from "../ticket-source/source.ts";
 import { declaredRemains } from "../queue/queue-entries-and-outcomes.ts";
 import { saysCompletesOnMerge, saysNothingRemains } from "../ticket-source/ticket-references.ts";

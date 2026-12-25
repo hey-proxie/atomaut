@@ -1,12 +1,14 @@
 // @ts-check
 import { crashedHoldsNote, crashedRunOf } from "../ticket-mode/board-view/crashed-blockers.ts";
 import { mergeNote, notMergingLine } from "../ticket-mode/board-view/not-merging.ts";
-import { outOfQueuePulls, outOfQueueWords, type OutOfQueuePull } from "../ticket-mode/board-view/out-of-queue.ts";
+import { outOfQueuePulls, outOfQueueWords } from "../ticket-mode/board-view/out-of-queue.ts";
+import type { OutOfQueuePull } from "../ticket-mode/board-view/out-of-queue.types.ts";
 import { conflictNote, conflictingPulls } from "../ticket-mode/board-view/pull-conflict.ts";
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { isParked, runStatus, waitsOn } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import { cancelledStopNote, namingItsStop, reasonOf } from "../ticket-mode/board-view/run-reason.ts";
-import { remainingStepOf, stalledAfterMerge, type PlanStep } from "../ticket-mode/board-view/plan-steps.ts";
+import { remainingStepOf, stalledAfterMerge } from "../ticket-mode/board-view/plan-steps.ts";
+import type { PlanStep } from "../ticket-mode/board-view/plan-steps.types.ts";
 import { openPulls, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { HealthRead, QueueRead } from "./board-reads.ts";
 import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.ts";

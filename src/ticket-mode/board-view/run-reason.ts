@@ -1,6 +1,7 @@
 // @ts-check
-import { pullAnswer, type PullAnswer } from "./pull-answer.ts";
-import { awaitsNextPass, partLine, passLine, repeatedAfterMerge, stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
+import { pullAnswer } from "./pull-answer.ts";
+import type { PullAnswer } from "./pull-answer.types.ts";
+import { isAwaitingNextPass, partLine, passLine, repeatedAfterMerge, stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
 import { stackDepthLine, stepPausedLine } from "./step-stack.ts";
 import { isCompletedEarly, settledByPulls } from "./pull-settled.ts";
 import { mergeWaitLine } from "./pull-readiness.ts";
@@ -161,7 +162,7 @@ function namedWhenStuckOnItsPlan(entry: ViewEntry, line: string | null): string 
  */
 export function waitingLine(entry: ViewEntry): string | null {
   const wait = entry.waitingOnTicket;
-  return entry.phase !== "finished" || wait === undefined || awaitsNextPass(entry) ? null : `Waiting on ${wait.key}: ${wait.reason.trim()}; the board starts a round when its pull request merges`;
+  return entry.phase !== "finished" || wait === undefined || isAwaitingNextPass(entry) ? null : `Waiting on ${wait.key}: ${wait.reason.trim()}; the board starts a round when its pull request merges`;
 }
 
 /**

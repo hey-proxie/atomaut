@@ -6,8 +6,8 @@
 
 import { DEFAULT_KEYWORDS, type Blocker, type Keywords, type Ticket } from "../ticket-source/source.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes.ts";
-import type { OverlapStackRecord } from "../board-view/overlap-stack.ts";
-import type { MergedStep, StepBase } from "../board-view/plan-steps.ts";
+import type { OverlapStackRecord } from "../board-view/overlap-stack.types.ts";
+import type { MergedStep, StepBase } from "../board-view/plan-steps.types.ts";
 import type { Continues } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReleasedWait } from "../queue/queue-blocker-wait.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.ts";

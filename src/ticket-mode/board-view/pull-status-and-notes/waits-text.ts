@@ -2,7 +2,8 @@
 import { blockersFailureNote, retryTime } from "../../queue/start-reads.ts";
 import { pushStepWait, stackDepthWait } from "../chained-step.ts";
 import { crashedWait, isCrashedBlocker } from "../crashed-blockers.ts";
-import { overlapWait, type OverlapWait } from "../overlap-hold.ts";
+import { overlapWait } from "../overlap-hold.ts";
+import type { OverlapWait } from "../overlap-hold.types.ts";
 import { holdsNote, reservationNote, reservedBy } from "../overlap-reserve.ts";
 import type { ViewBlocker, ViewEntry } from "../view-types-and-filters.ts";
 import { isStoppedFor, neverFinishes, repoOf, sequencedBlockers } from "../waits-on.ts";

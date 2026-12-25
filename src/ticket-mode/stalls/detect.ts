@@ -8,7 +8,7 @@
  */
 import { pullLabel } from "../board-view/pull-label.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
-import { awaitsNextPass } from "../board-view/plan-steps.ts";
+import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes.ts";
 import { heldRepoOf } from "../repo-holds/holds.ts";
@@ -96,7 +96,7 @@ export function pullLastEvent(view: Readonly<Record<string, unknown>>): LastEven
  * @param reads the queue, the pull requests' last events, the time now and the timeouts
  */
 export function runStall(entry: Entry, reads: StallReads): RunReading {
-  const isOver = entry.phase === "finished" && !awaitsNextPass(entry);
+  const isOver = entry.phase === "finished" && !isAwaitingNextPass(entry);
   if (isOver || isOwned(entry, reads)) return { signal: null };
   const last = runLastEvent(entry, reads);
   if (last === null) return "unknown";

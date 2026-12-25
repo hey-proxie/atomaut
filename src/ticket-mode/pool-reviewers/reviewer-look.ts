@@ -7,7 +7,7 @@ import { rerunCoveredRefusal, startedUnsettledWords, waitsOnlyForReview } from "
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
-import { type PullRead } from "../board-view/pull-review-state.ts";
+import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";

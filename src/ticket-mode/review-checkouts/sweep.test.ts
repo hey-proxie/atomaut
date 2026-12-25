@@ -12,7 +12,7 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { INSIDE } from "../../review/review-trust.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { healthOf, queueOf } from "../../mcp/board-cases.test.support.ts";
-import type { PullRead } from "../board-view/pull-review-state.ts";
+import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
 import { newPoolContext, type PoolContext } from "../pool/pool-context.ts";

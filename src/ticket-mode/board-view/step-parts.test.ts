@@ -9,7 +9,8 @@ import { earlyCompletionComment, nextPartRuns, nextStepRuns, queueToContinue } f
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { declarationOf } from "../ticket-source/ticket-references.ts";
-import { afterDeclaredMerge, currentStepOf, partOfStepOf, remainingStepOf, type PlanStep } from "./plan-steps.ts";
+import { afterDeclaredMerge, currentStepOf, partOfStepOf, remainingStepOf } from "./plan-steps.ts";
+import type { PlanStep } from "./plan-steps.types.ts";
 import { reasonOf } from "./run-reason.ts";
 
 const PART_URL = "https://github.com/a11ign/a/pull/15";

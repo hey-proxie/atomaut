@@ -252,8 +252,7 @@ test("A11-481: the stamps are dropped by a new head, the queue, a change of armi
   ];
   for (const [name, head, over] of dropped) {
     const heads = await markedHeads({ [PR]: head }, { [PR]: { ...ARMED_BLOCKED, ...over } }, { before: stamped, now: NOW + MINUTE, flowOf: async () => FULL_FLOW });
-    const marked = heads[PR];
-    assert.deepEqual(["armedBlockedSince" in marked, "unarmedSince" in marked], [false, false], name);
+    assert.deepEqual(["armedBlockedSince" in heads[PR], "unarmedSince" in heads[PR]], [false, false], name);
   }
   const unread = await markedHeads({ [PR]: WAITING }, {}, { before: stamped, now: NOW + MINUTE, flowOf: never });
   assert.equal("armedBlockedSince" in unread[PR], false, "a head the watch did not read carries no mark");

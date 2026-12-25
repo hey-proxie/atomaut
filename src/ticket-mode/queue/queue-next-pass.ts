@@ -6,7 +6,8 @@
  * {@link queueNextPass}. A pass is queued through the run's `continues` (HEY-225). The count of passes with nothing merged is read from the run log, which outlives the entry each pass replaces.
  */
 import { isParked } from "../board-view/crashed-blockers.ts";
-import { awaitsNextPass, loopPullsOf, passOfRun, type MergedStep, type RunPass } from "../board-view/plan-steps.ts";
+import { isAwaitingNextPass, loopPullsOf, passOfRun } from "../board-view/plan-steps.ts";
+import type { MergedStep, RunPass } from "../board-view/plan-steps.types.ts";
 import { replace, SETTLED, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { idlePassOf, loopDoneStep, nextPassWords } from "./queue-pass-ending.ts";
 import { mergedStepOf, queueContinuation, queueNextStep } from "./queue-next-step.ts";
@@ -23,7 +24,7 @@ export const passesDue = (queue: Queue): PassDue[] => queue.entries.flatMap((ent
 
 /** The next pass of `entry`, a merged pass whose bodies were read and whose run is live, or null for any other run. PURE. */
 function mergedPassDue(entry: Entry): PassDue | null {
-  if (entry.declared === undefined || !awaitsNextPass(entry)) return null;
+  if (entry.declared === undefined || !isAwaitingNextPass(entry)) return null;
   const { pass, step } = passOfRun(entry)!;
   return { entry, pass: true, said: `pass ${pass} of step ${step} merged; pass ${pass + 1} queued` };
 }

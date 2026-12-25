@@ -1,10 +1,10 @@
 // @ts-check
-import type { PullRepoNumber } from "./pull-url.types.ts";
+import type { PullRepositoryNumber } from "./pull-url.types.ts";
 /**
  * The repository and number of a GitHub pull request, from its URL's `/<owner>/<repo>/pull/<n>`, or null for any other URL. PURE.
  * @param url the pull request's address
  */
-export function parsePull(url: string): PullRepoNumber | null {
+export function parsePull(url: string): PullRepositoryNumber | null {
   const match = /^https:\/\/github\.com\/[^/]+\/([^/]+)\/pull\/(\d+)\/?$/.exec(url);
   return match === null ? null : { repo: match[1], number: match[2] };
 }

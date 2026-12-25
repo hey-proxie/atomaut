@@ -7,7 +7,8 @@ import { runActions, runStatus, isWatched, publishable } from "./pull-status-and
 import { isPullReadyToMerge, isReadyToMerge, mergeWaitLine } from "./pull-readiness.ts";
 import { checkNote, reasonOf } from "./run-reason.ts";
 import { reviewLinesOf, unlistedPulls } from "../queue-view/board-view.ts";
-import { claimWarning, pullReviewText, type PullRead } from "./pull-review-state.ts";
+import { claimWarning, pullReviewText } from "./pull-review-state.ts";
+import type { PullRead } from "./pull-review-state.types.ts";
 import { GREEN_HEAD, TICKETS, run, read } from "./view-entries-fixture.ts";
 
 /**
@@ -20,6 +21,8 @@ function reviewedRun(head: Partial<PullHead> | null, fields: Partial<ViewEntry> 
   const entry = run({ outcome: { kind: "reviewed", prs: [{ repo: "a11ign", url }] }, pullStates: { [url]: "open" }, ...(head === null ? {} : { pullHeads: { [url]: { ...GREEN_HEAD, head: "58848c34a1b2", ...head } } }), ...fields });
   return { entry, url, status: runStatus(entry), line: reasonOf(entry).line, kind: entry.outcome?.kind };
 }
+
+const waiting = (checkHeads: ViewEntry["checkHeads"]) => reviewedRun({ approved: false, review: "none", red: ["gate", "refusalOwners"] }, { checkHeads }).entry;
 
 test("A11-179: a reviewed run whose pull request has no approval at its head is Awaiting review, and says review: none yet, with its outcome still reviewed", () => {
   const unreviewed = reviewedRun({ approved: false, review: "none" });
@@ -80,7 +83,6 @@ test("A11-179: every open pull request of a reviewed run has to be ready, and ea
 
 test("A11-179: a check red that the board named not this run's is marked so in the red clause, only at the head it was named for, and the card's note names where and who owns it", () => {
   const url = "https://github.com/a11ign/a11ign/pull/5717";
-  const waiting = (checkHeads: ViewEntry["checkHeads"]) => reviewedRun({ approved: false, review: "none", red: ["gate", "refusalOwners"] }, { checkHeads }).entry;
   const named = waiting({ [url]: { head: "58848c34a1b2", step: "not-ours", note: "refusalOwners is red on main / not this run's; owned by A11-127", notOurs: { refusalOwners: "A11-127" } } });
   assert.equal(reasonOf(named).line, "review: none yet at 58848c34; checks red: gate, refusalOwners (not this run's)");
   assert.equal(checkNote(named), "refusalOwners is red on main / not this run's; owned by A11-127", "the note says where it is red and which ticket owns it");

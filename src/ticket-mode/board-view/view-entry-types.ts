@@ -1,11 +1,11 @@
 /** The record a queue entry carries on the board: a run's fields as the board reads them, and the parts of it, each named for what it records. */
-import type { MergedStep, PlanStep, StepBase } from "./plan-steps.ts";
+import type { MergedStep, PlanStep, StepBase } from "./plan-steps.types.ts";
 import type { RerunRecord } from "./check-rerun-record.types.ts";
 import type { QueueHead } from "./queue-head.types.ts";
 import type { CancelledStop } from "./cancelled-rerun-words.types.ts";
-import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "./pull-declared.ts";
+import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "./pull-declared.types.ts";
 import type { CiView } from "./ci-note.types.ts";
-import type { OverlapStackRecord } from "./overlap-stack.ts";
+import type { OverlapStackRecord } from "./overlap-stack.types.ts";
 import type { CrashRetry } from "../outside-calls/crash-retry.ts";
 
 /** An event a worker declared it waits on (A11-245), as the board reads it: a ticket by its key and a pull request by its address name a ticket's run; a fleet job, a CI run and an ask for the person's session name none. */

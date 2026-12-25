@@ -6,7 +6,7 @@
  * matters, DEAD when nothing will, and UNKNOWN when the board cannot tell. A dead ticket is a root, and so is a loop of tickets that reach themselves. `sweep.ts` reads the tracker for the off-board tickets the walk reaches.
  */
 import { crashedRunOf } from "../board-view/crashed-blockers.ts";
-import { awaitsNextPass } from "../board-view/plan-steps.ts";
+import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
 import { isParked, waitsOn } from "../board-view/pull-status-and-notes.ts";
 import { CONCLUDED, openPulls, pullsOf, RESULT_KINDS } from "../board-view/view-types-and-filters.ts";
 import { waitEndsIn } from "../board-view/waits-on.ts";
@@ -130,7 +130,7 @@ function onBoardVerdict(board: Board, entry: Entry, edge: Edge): Verdict {
  */
 function finishedVerdict(board: Board, entry: Entry, edge: Edge): Verdict {
   const { key } = entry.ticket;
-  if (waitEndsIn(entry.trackerState ?? "") || openPulls(entry).length > 0 || awaitsNextPass(entry)) return ALIVE;
+  if (waitEndsIn(entry.trackerState ?? "") || openPulls(entry).length > 0 || isAwaitingNextPass(entry)) return ALIVE;
   if (entry.waitingOnTicket !== undefined) return { kind: "follow", next: [{ key: entry.waitingOnTicket.key, blocks: false }] };
   if (crashedRunOf(key, board.queue.entries) !== null) return ALIVE;
   return { kind: "dead", why: `${endOf(entry)}, and the tracker says ${edge.status || entry.ticket.status}`, start: startOfFinished(entry) };

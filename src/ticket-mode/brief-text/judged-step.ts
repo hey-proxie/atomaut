@@ -1,6 +1,7 @@
 /** @file The plan step a pull request is judged against (HEY-323), PURE. A step may take several pull requests, and until its last one each says `Partial: step N of M` with N the last step finished, so N is not the step under review. */
 
-import { partialLineOf, partOfStepOf, stepNamed, type MergedStep, type PlanStep } from "../board-view/plan-steps.ts";
+import { partialLineOf, partOfStepOf, stepNamed } from "../board-view/plan-steps.ts";
+import type { MergedStep, PlanStep } from "../board-view/plan-steps.types.ts";
 
 /** A step whose pull requests merged, with their web addresses. */
 export type DeliveredStep = Readonly<{ step: number; prs: readonly string[] }>;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { looksLikeRestart } from "../../../src/ticket-mode/board-view/reconnect.ts";
+import { isRestartLike } from "../../../src/ticket-mode/board-view/reconnect.ts";
 import type { Answer } from "./answer.ts";
 import { startPolling, type Poller } from "./poller.ts";
 import { POLL_MS } from "./poll-schedule.ts";
@@ -150,7 +150,7 @@ function viewAfter<T>({ before, answer, isEmpty, connection }: Readonly<{ before
  */
 function failureOf(connection: ViewConnection | null, answer: Extract<Answer<unknown>, { ok: false }>): PollState {
   if (answer.unreachable) return "unreachable";
-  return looksLikeRestart(connection, answer.status, answer.refusal) ? "reconnecting" : "error";
+  return isRestartLike(connection, answer.status, answer.refusal) ? "reconnecting" : "error";
 }
 
 /**

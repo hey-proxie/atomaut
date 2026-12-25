@@ -1,7 +1,7 @@
 /** Whether a run can be ticked for Publish, and whether its work has reached the point this machine publishes at. */
 import { isParked } from "../crashed-blockers.ts";
 import { DEFAULT_PUBLISH_WHEN, type PublishWhen } from "../publish-when.ts";
-import { waitsOnlyOnReview } from "../pull-readiness.ts";
+import { isWaitingOnlyOnReview } from "../pull-readiness.ts";
 import { openPulls, type ViewEntry } from "../view-types-and-filters.ts";
 import { awaitsReviewOutOfDraft, isBeingPublished, type ViewPublish } from "./publish-state.ts";
 import { workStatus } from "./status-and-holds.ts";
@@ -18,12 +18,12 @@ export const publishable = (entry: ViewEntry, publish?: ViewPublish, when: Publi
 
 /**
  * Whether a run's work reaches the point this machine publishes at: Ready to merge under either setting, and, under `awaiting-review`, a run out of draft (`reviewed` or `ready-pr`) whose open pull requests
- * were all read and wait on their review and nothing else ({@link waitsOnlyOnReview}). A draft never does: nothing reaches the channel before a person approved it.
+ * were all read and wait on their review and nothing else ({@link isWaitingOnlyOnReview}). A draft never does: nothing reaches the channel before a person approved it.
  * @param entry the run
  * @param when when this machine publishes
  */
 function reachesPublish(entry: ViewEntry, when: PublishWhen): boolean {
   const status = workStatus(entry);
   if (status === "ready-to-merge") return true;
-  return when === "awaiting-review" && awaitsReviewOutOfDraft(entry, status) && openPulls(entry).length > 0 && waitsOnlyOnReview(entry);
+  return when === "awaiting-review" && awaitsReviewOutOfDraft(entry, status) && openPulls(entry).length > 0 && isWaitingOnlyOnReview(entry);
 }

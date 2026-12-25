@@ -5,8 +5,9 @@
  */
 
 import { neverFinishes } from "../board-view/waits-on.ts";
-import type { OverlapStackRecord } from "../board-view/overlap-stack.ts";
-import { passOfRun, type MergedStep, type StepBase } from "../board-view/plan-steps.ts";
+import type { OverlapStackRecord } from "../board-view/overlap-stack.types.ts";
+import { passOfRun } from "../board-view/plan-steps.ts";
+import type { MergedStep, StepBase } from "../board-view/plan-steps.types.ts";
 import { isStackedOnOpenStep } from "../board-view/step-stack.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes.ts";
 import { stackedStepText } from "../brief-text/stacked-step-text.ts";
