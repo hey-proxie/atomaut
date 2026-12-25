@@ -5,20 +5,21 @@ import type { Stats } from "node:fs";
 import type { LedgerEntry } from "../readings/wakes-per-row.ts";
 import type { GhCallsReport } from "./gh-calls.types.ts";
 import type { IngestState, Carry, FileState } from "./ingest-state.types.ts";
-import type { TraceEvent, eventsOfTranscript, openStore } from "./store.ts";
+import type { TraceEvent, eventsOfTranscript } from "./store.ts";
+import type { TraceIndex } from "./store/trace-index.types.ts";
 import type { OutcomesReport } from "./wake-outcome-settling.types.ts";
 import type { ByteMeter } from "./store-ingest.ts";
 import type { planRead } from "./ingest-state.ts";
 
 /** What one ingest run reports: the counts, the failures and the state it began from. */
 export type IngestReport = { read: number; codexRead: number; unchanged: number; bytesRead: number; unreadableLines: number; failed: string[]; reread: string[]; heldBack: number; added: number;
-  coldStart: string | null; firstRunAt: number; firstRunSince: number; ghCalls?: GhCallsReport; deferrals?: DeferralsReport; outcomes?: OutcomesReport; };
+  coldStart: string | null; firstRunAt: number; firstRunSince: number; indexRebuilt?: string; ghCalls?: GhCallsReport; deferrals?: DeferralsReport; outcomes?: OutcomesReport; };
 
 /** What one run of the deferral logs reports. */
 export type DeferralsReport = { read: number; unchanged: number; absent: string[]; failed: string[]; spans: number; reread: string[]; added: number; };
 
 /** The inputs of a run over the deferral logs. */
-export type DeferralsRun = { logs: string[]; rowRepo: string; store: ReturnType<typeof openStore>; state: IngestState; now: number; };
+export type DeferralsRun = { logs: string[]; rowRepo: string; index: TraceIndex; state: IngestState; now: number; };
 
 /** What an ingest run leaves: its report and the state it reached. */
 export type IngestResult = IngestReport & { state: IngestState; };
@@ -45,7 +46,7 @@ export type DeferralLogRead = { file: string; entry: FileState | undefined; now:
 export type DeferralStateReading = { entry: FileState | undefined; stat: { mtimeMs: number; }; bytes: Buffer; start: number; consumed: number; now: number; };
 
 /** The inputs of an ingest run: the roots, the wake ledger and the store. */
-export type IngestRun = { root: string; codexRoot?: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; store: ReturnType<typeof openStore>; state: IngestState; coldStart?: string | null; now?: number; };
+export type IngestRun = { root: string; codexRoot?: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; index: TraceIndex; state: IngestState; coldStart?: string | null; now?: number; };
 
 /** The roots of the transcripts an ingest looks at, and the earliest modification time read. */
 export type TranscriptRoots = { root: string; codexRoot: string | null; since: number; };

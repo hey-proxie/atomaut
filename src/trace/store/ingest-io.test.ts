@@ -9,6 +9,7 @@ import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { ingestTranscripts } from "../trace.ts";
 import { appendToStore, openStore, rewriteStore } from "../store.ts";
 import type { TraceEvent } from "./event-types.ts";
+import type { CountedWork } from "./ingest-io.types.ts";
 
 const KB = 1024;
 const MB = 1024 * KB;
@@ -19,7 +20,7 @@ const WRITE_LIMIT = NEW_EVENTS * 32 * KB + 4 * MB;
 const NOW = Date.parse("2026-10-04T12:00:00Z");
 const skip = existsSync("/proc/self/io") ? false : "no /proc/self/io on this platform, so bytes read and written cannot be counted";
 
-function movedBy(work: () => void) {
+function movedBy(work: CountedWork) {
   const before = bytesMoved();
   work();
   const after = bytesMoved();
@@ -38,13 +39,13 @@ const stored = (number: number) => ({ id: `gh-call:stored:${number}`, kind: "gh_
 const callLine = (second: number, session: string) => `${new Date(NOW - 600_000 + second * 1000).toISOString().replace(".000", "")}\ta11ign-ai-workers\tgraphql\t1\t0\tissue view\tw1\t/usr/bin/zsh -c gh\t${session}\n`;
 
 function host() {
-  const dir = temporaryDirectory("trace-io-");
-  mkdirSync(join(dir, "projects", "p"), { recursive: true });
-  const storePath = join(dir, "events.ndjson");
+  const directory = temporaryDirectory("trace-io-");
+  mkdirSync(join(directory, "projects", "p"), { recursive: true });
+  const storePath = join(directory, "events.ndjson");
   writeFileSync(storePath, Array.from({ length: STORED }, (_, number) => `${JSON.stringify(stored(number))}\n`).join(""));
-  const ledger = join(dir, "gh-calls.tsv");
+  const ledger = join(directory, "gh-calls.tsv");
   writeFileSync(ledger, "");
-  const run = (now: number) => ingestTranscripts({ root: join(dir, "projects"), since: 0, ledger: [], rowRepo: "a11ign/a11ign", storePath, ghLedgers: [ledger], now, light: true }).report;
+  const run = (now: number) => ingestTranscripts({ root: join(directory, "projects"), since: 0, ledger: [], rowRepo: "a11ign/a11ign", storePath, ghLedgers: [ledger], now, light: true }).report;
   return { storePath, ledger, run };
 }
 

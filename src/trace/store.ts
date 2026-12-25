@@ -3,7 +3,7 @@ import { isWake, matchLedger } from "../readings/wakes-per-row.ts";
 import type { LedgerEntry } from "../readings/wakes-per-row.ts";
 import type { EndedDeferral } from "../queue/deferral-log.types.ts";
 import type { Tokens } from "./tokens.ts";
-import { COST_PRECISION, costOf, PRICES } from "./prices.ts";
+import { COST_PRECISION, costOf } from "./prices.ts";
 import { readRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
 import type { Rec } from "../ticket-mode/outcomes/jsonl-records.types.ts";
 import { subjectOfSession } from "../ticket-mode/outcomes/session-subject.ts";
@@ -31,7 +31,6 @@ export type { Duplicates } from "./store/store-reading.types.ts";
 export type { RewriteStage } from "./store/store-writes.types.ts";
 export type { OutcomeRow } from "./store/wake-outcomes.types.ts";
 export { openTraceIndex } from "./store/trace-index.ts";
-export type { TraceIndex } from "./store/trace-index.ts";
 
 export const DEFINITIONS = [
   "EVENT: one record in the store, `kind` turn | wake | compaction | gh_call | deferral, or one of GitHub's (`GITHUB_KINDS`). A record is never edited; running the ingest twice adds nothing, because every record has a stable `id`.",

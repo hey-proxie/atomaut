@@ -16,6 +16,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { oncePerInput } from "../lib/once-per-input.test.support.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { ReportFields, Run, Setup } from "./trace-weekly-post.e2e.types.ts";
 
 const PLUGIN_HOST_DIR = fileURLToPath(new URL("../../plugins/github/host/", import.meta.url));
 
@@ -43,16 +45,10 @@ const footer = (unread: number) => `GitHub: 150 REST calls (gh api, budget 150);
  * @param given.unread the rows whose GitHub events are not yet read, as the footer counts them
  * @param given.filler definition lines placed before the weeks
  */
-const report = ({ reported, unread, filler = [] }: { reported: string; unread: number; filler?: string[] }) =>
+const report = ({ reported, unread, filler = [] }: ReportFields) =>
   ["TRACE --AGGREGATE (a reading at a moment: re-run it, do not quote it)", "", "DEFINITIONS", ...filler, "", WEEK_BEFORE, "", reported, "", WEEK_CURRENT, "", footer(unread), ""].join("\n");
 
 const DECLARED = { tracker: [{ repo: "acme/widgets" }], units: { traceWeeklyIssue: 4242 } };
-
-type Run = { status: number | null; stderr: string; stdout: string; comments: string[]; trace: string[]; gh: string[]; budget: string[] };
-
-type Setup = {
-  declaration?: unknown; reports: string[]; remaining?: string[]; ghFails?: boolean; traceFails?: boolean; env?: Record<string, string>; resource?: string;
-};
 
 /**
  * Runs the real script against fake `gh` and `atomaut`. `reports[n]` is what pass n+1 prints (the last one repeats).
@@ -68,59 +64,59 @@ type Setup = {
  */
 const run = oncePerInput(post);
 
-function post({ declaration = DECLARED, reports, remaining = ["4000"], ghFails = false, traceFails = false, env = {}, resource = "core" }: Setup): Run {
-  const dir = temporaryDirectory("trace-weekly-");
-  const bin = join(dir, "bin");
+function post({ declaration = DECLARED, reports, remaining = ["4000"], ghFails = false, traceFails = false, env: environment = {}, resource = "core" }: Setup): Run {
+  const directory = temporaryDirectory("trace-weekly-");
+  const bin = join(directory, "bin");
   mkdirSync(bin);
   symlinkSync(process.execPath, join(bin, "node"));
-  mkdirSync(join(dir, "comments"));
-  reports.forEach((text, index) => writeFileSync(join(dir, `report-${index + 1}`), text));
-  writeFileSync(join(dir, "report-last"), reports[reports.length - 1]);
-  writeFileSync(join(dir, "remaining"), `${remaining.join("\n")}\n`);
-  if (ghFails) writeFileSync(join(dir, "gh-fails"), "");
-  if (traceFails) writeFileSync(join(dir, "trace-fails"), "");
-  writeFileSync(join(bin, "gh"), `#!/bin/sh
-echo "$@" >> "${dir}/gh.log"
+  mkdirSync(join(directory, "comments"));
+  for (const [index, text] of reports.entries()) writeFileSync(join(directory, `report-${index + 1}`), text);
+  writeFileSync(join(directory, "report-last"), reports.at(-1) as string);
+  writeFileSync(join(directory, "remaining"), `${remaining.join("\n")}\n`);
+  if (ghFails) writeFileSync(join(directory, "gh-fails"), "");
+  if (traceFails) writeFileSync(join(directory, "trace-fails"), "");
+  writeFileSync(join(bin, "gh"), String.raw`#!/bin/sh
+echo "$@" >> "${directory}/gh.log"
 case "$1" in
   api)
     case "$2" in
       user) echo fake-account ;;
       repos/*)
-        r=$(head -n 1 "${dir}/remaining")
-        if [ "$(wc -l < "${dir}/remaining")" -gt 1 ]; then tail -n +2 "${dir}/remaining" > "${dir}/remaining.next"; mv "${dir}/remaining.next" "${dir}/remaining"; fi
-        printf 'HTTP/2.0 200 OK\\r\\nX-Ratelimit-Limit: 5000\\r\\nX-Ratelimit-Remaining: %s\\r\\nX-Ratelimit-Resource: ${resource}\\r\\n\\r\\n{}\\n' "$r" ;;
+        r=$(head -n 1 "${directory}/remaining")
+        if [ "$(wc -l < "${directory}/remaining")" -gt 1 ]; then tail -n +2 "${directory}/remaining" > "${directory}/remaining.next"; mv "${directory}/remaining.next" "${directory}/remaining"; fi
+        printf 'HTTP/2.0 200 OK\r\nX-Ratelimit-Limit: 5000\r\nX-Ratelimit-Remaining: %s\r\nX-Ratelimit-Resource: ${resource}\r\n\r\n{}\n' "$r" ;;
     esac ;;
   issue)
-    [ -f "${dir}/gh-fails" ] && { echo "HTTP 502" >&2; exit 1; }
+    [ -f "${directory}/gh-fails" ] && { echo "HTTP 502" >&2; exit 1; }
     while [ $# -gt 0 ]; do [ "$1" = "--body-file" ] && file="$2"; shift; done
-    n=$(ls "${dir}/comments" | wc -l)
-    cp "$file" "${dir}/comments/$(printf '%03d' "$n").md" ;;
+    n=$(ls "${directory}/comments" | wc -l)
+    cp "$file" "${directory}/comments/$(printf '%03d' "$n").md" ;;
 esac
 `);
   writeFileSync(join(bin, "atomaut"), `#!/bin/sh
 if [ "$1" = budget ]; then
-  echo "$@" >> "${dir}/budget.log"
+  echo "$@" >> "${directory}/budget.log"
   while [ "$1" != "--" ]; do shift; done
   shift 2
 fi
-echo "$@" >> "${dir}/trace.log"
-[ -f "${dir}/trace-fails" ] && { echo "trace blew up" >&2; exit 1; }
-n=$(( $(cat "${dir}/counter" 2>/dev/null || echo 0) + 1 ))
-echo "$n" > "${dir}/counter"
-f="${dir}/report-$n"
-[ -f "$f" ] || f="${dir}/report-last"
+echo "$@" >> "${directory}/trace.log"
+[ -f "${directory}/trace-fails" ] && { echo "trace blew up" >&2; exit 1; }
+n=$(( $(cat "${directory}/counter" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "${directory}/counter"
+f="${directory}/report-$n"
+[ -f "$f" ] || f="${directory}/report-last"
 cat "$f"
 `);
   chmodSync(join(bin, "gh"), 0o755);
   chmodSync(join(bin, "atomaut"), 0o755);
-  const declarationPath = join(dir, "project.json");
+  const declarationPath = join(directory, "project.json");
   if (declaration !== null) writeFileSync(declarationPath, JSON.stringify(declaration));
   const result = spawnSync("bash", [SCRIPT], {
-    encoding: "utf8", cwd: dir,
-    env: { PATH: `${bin}:/usr/bin:/bin`, HOME: dir, ATOMAUT_PROJECT: declarationPath, ...env },
+    encoding: "utf8", cwd: directory,
+    env: { PATH: `${bin}:/usr/bin:/bin`, HOME: directory, ATOMAUT_PROJECT: declarationPath, ...environment },
   });
-  const lines = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8").split("\n").filter(Boolean) : []);
-  const comments = readdirSync(join(dir, "comments")).sort().map((name) => readFileSync(join(dir, "comments", name), "utf8"));
+  const lines = (name: string) => (existsSync(join(directory, name)) ? readFileSync(join(directory, name), "utf8").split("\n").filter(Boolean) : []);
+  const comments = readdirSync(join(directory, "comments")).toSorted(compareCodeUnits).map((name) => readFileSync(join(directory, "comments", name), "utf8"));
   return { status: result.status, stderr: result.stderr, stdout: result.stdout, comments, trace: lines("trace.log"), gh: lines("gh.log"), budget: lines("budget.log") };
 }
 
@@ -128,24 +124,24 @@ cat "$f"
  * The text between a comment's fences: what was posted of the report.
  * @param comment a posted comment, its report fenced with four backticks
  */
-const fenced = (comment: string) => comment.split("````\n")[1];
+const fenced = (comment: string) => comment.split("````\n", 2)[1];
 
 test("#3627: the report is posted on the DECLARED repository and issue, under a one-line header naming the week and COMPLETE", () => {
   const result = run({ reports: [report({ reported: WEEK_COMPLETE, unread: 0 })] });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.comments.length, 1, "POSITIVE CONTROL for every refusal below: this declaration, this report, and one comment is posted");
   const comment = result.comments[0];
-  assert.match(comment.split("\n")[0], /^\*\*COMPLETE\*\* weekly token-efficiency report, week 2026-09-28 \.\. 2026-10-05 \(UTC\): 1 pass\(es\), GitHub events unread for 0 rows; posted \d{4}-\d{2}-\d{2}T/);
+  assert.match(comment.split("\n", 1)[0], /^\*\*COMPLETE\*\* weekly token-efficiency report, week 2026-09-28 \.\. 2026-10-05 \(UTC\): 1 pass\(es\), GitHub events unread for 0 rows; posted \d{4}-\d{2}-\d{2}T/);
   assert.ok(result.gh.some((line) => /^issue comment 4242 --repo acme\/widgets --body-file \S+$/.test(line)), `the comment goes to acme/widgets#4242, not a default: ${JSON.stringify(result.gh)}`);
   assert.ok(result.gh.some((line) => line.startsWith("api repos/acme/widgets -i")), "the pool is read off a real call's headers, not off `gh api rate_limit`");
-  assert.ok(!result.gh.some((line) => line.includes("rate_limit")));
+  assert.ok(result.gh.every((line) => !line.includes("rate_limit")));
 });
 
 test("#3627: a PARTIAL reported week says PARTIAL and why, in the header, and is still posted", () => {
   const result = run({ reports: [report({ reported: WEEK_PARTIAL, unread: 0 })] });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.comments[0].split("\n")[0], /^\*\*PARTIAL \(GitHub's events are not yet read for 335 of its merged rows/);
-  assert.match(result.comments[0].split("\n")[0], /week 2026-09-28 \.\. 2026-10-05/, "the week reported is the one BEFORE the week in progress, which the report ends with");
+  assert.match(result.comments[0].split("\n", 1)[0], /^\*\*PARTIAL \(GitHub's events are not yet read for 335 of its merged rows/);
+  assert.match(result.comments[0].split("\n", 1)[0], /week 2026-09-28 \.\. 2026-10-05/, "the week reported is the one BEFORE the week in progress, which the report ends with");
 });
 
 test("#3627: `trace` is asked for a window it can answer: a Monday (UTC) between 14 and 20 days back, never its four-week default", () => {
@@ -201,8 +197,8 @@ test("#3627: a report over the comment limit is SPLIT across comments, every one
   assert.ok(result.comments.length >= 3, `${result.comments.length} comments`);
   for (const comment of result.comments) assert.ok(comment.length < COMMENT_LIMIT, `a comment of ${comment.length} characters is over GitHub's limit`);
   assert.equal(result.comments.map(fenced).join(""), text, "NOT TRUNCATED: the parts, joined, are the report byte for byte");
-  assert.match(result.comments[0].split("\n")[0], new RegExp(`\\(part 1 of ${result.comments.length}\\)$`));
-  assert.match(result.comments[1].split("\n")[0], new RegExp(`part 2 of ${result.comments.length}$`));
+  assert.match(result.comments[0].split("\n", 1)[0], new RegExp(String.raw`\(part 1 of ${result.comments.length}\)$`));
+  assert.match(result.comments[1].split("\n", 1)[0], new RegExp(`part 2 of ${result.comments.length}$`));
 });
 
 test("#3627: every way the report or the post can fail leaves a NON-ZERO status, and a failed run posts nothing it cannot stand behind", () => {
@@ -225,7 +221,7 @@ test("#3627: it loops until nothing is unread -- two passes when the first leave
   const result = run({ reports: [report({ reported: WEEK_PARTIAL, unread: 300 }), report({ reported: WEEK_COMPLETE, unread: 0 })] });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.trace.length, 2, "the second pass is the one that finished");
-  assert.match(result.comments[0].split("\n")[0], /^\*\*COMPLETE\*\*.*2 pass\(es\), GitHub events unread for 0 rows;/, "the post is of the LAST pass's report");
+  assert.match(result.comments[0].split("\n", 1)[0], /^\*\*COMPLETE\*\*.*2 pass\(es\), GitHub events unread for 0 rows;/, "the post is of the LAST pass's report");
   assert.equal(result.comments.length, 1, "one post, not one per pass");
 });
 
@@ -233,16 +229,16 @@ test("#3627: it stops, and says why, when a pass reads no more than the one befo
   const stuck = report({ reported: WEEK_PARTIAL, unread: 300 });
   const noProgress = run({ reports: [stuck, stuck, stuck] });
   assert.equal(noProgress.trace.length, 2, "the second pass read nothing more, so there is no third");
-  assert.match(noProgress.comments[0].split("\n")[0], /^\*\*PARTIAL .*stopped because a pass read no more rows;/);
+  assert.match(noProgress.comments[0].split("\n", 1)[0], /^\*\*PARTIAL .*stopped because a pass read no more rows;/);
 
   const falling = [500, 400, 300, 200].map((unread) => report({ reported: WEEK_PARTIAL, unread }));
   const limited = run({ reports: falling, env: { TRACE_WEEKLY_MAX_PASSES: "3" } });
   assert.equal(limited.trace.length, 3);
-  assert.match(limited.comments[0].split("\n")[0], /stopped because reached 3 passes;/);
+  assert.match(limited.comments[0].split("\n", 1)[0], /stopped because reached 3 passes;/);
 
   const poolDown = run({ reports: falling, remaining: ["4000", "1050"] });
   assert.equal(poolDown.trace.length, 1, "the pool fell to the reserve after one pass, so no second");
-  assert.match(poolDown.comments[0].split("\n")[0], /stopped because the core pool is down to 1050;/);
+  assert.match(poolDown.comments[0].split("\n", 1)[0], /stopped because the core pool is down to 1050;/);
   assert.equal(poolDown.status, 0, "a pool that is down AFTER a pass still posts the report it has, as PARTIAL");
 });
 

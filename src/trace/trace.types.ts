@@ -6,6 +6,7 @@ import type { countingGh } from "./github-events.ts";
 import type { IngestState } from "./ingest-state.types.ts";
 import type { GithubReadCounts } from "./trace-row-report.types.ts";
 import type { TraceEvent, openStore } from "./store.ts";
+import type { TraceIndex } from "./store/trace-index.types.ts";
 
 /** A command of the trace, run for its effect. */
 export type TraceCommand = () => unknown;
@@ -35,10 +36,10 @@ export type PullsClosingRead = { row: number; rowRepo: string; gh: GhApiReader; 
 export type IngestTranscriptsRun = { root: string; codexRoot?: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; storePath: string; ghLedgers?: string[]; deferralLogs?: string[]; promptLogs?: string[]; servedLogs?: string[]; now?: number; light?: boolean; };
 
 /** Everything an ingest run is bound by, once its defaults are set. */
-export type IngestBound = Readonly<{ root: string; codexRoot: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; storePath: string; ghLedgers: string[]; deferralLogs: string[]; promptLogs: string[]; servedLogs: string[]; now: number; light: boolean; readEvents: StoreEventsReader; }>;
+export type IngestBound = Readonly<{ root: string; codexRoot: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; storePath: string; ghLedgers: string[]; deferralLogs: string[]; promptLogs: string[]; servedLogs: string[]; now: number; light: boolean; index: TraceIndex; }>;
 
-/** The inputs of the ledgers' part of an ingest run: the bound, the store and the state the transcripts left. */
-export type LedgerReadRun = { bound: IngestBound; store: ReturnType<typeof openStore>; rekey: boolean; afterTranscripts: IngestState; lightRun: boolean; };
+/** The inputs of the ledgers' part of an ingest run: the bound, whether the hour has passed, the state the transcripts left, and whether this is a light run. */
+export type LedgerReadRun = { bound: IngestBound; hourly: boolean; afterTranscripts: IngestState; lightRun: boolean; };
 
 /** The inputs of reading the changed paths of the home's merged pull requests. */
 export type HomeMergePathsRead = { rowRepo: string; since: number; };

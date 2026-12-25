@@ -4,30 +4,16 @@
  */
 import { fstatSync, fsyncSync, readSync, statSync, writeSync } from "node:fs";
 import { NO_USAGE_RECORD, type TraceEvent } from "./event-types.ts";
-import type { IndexDb } from "./index-db.ts";
+import type { IndexDatabase, Location, StoreFile } from "./index.types.ts";
+import type { CorrectionIntent, IndexedLocation, IndexedRange, Keys, KeysReader, Line, MetaRow, Target } from "./index-catch-up.types.ts";
 import { eachLine, idOfLine, NEWLINE_BYTE } from "./store-reading.ts";
 import { hourOf } from "./wake-outcomes.ts";
-
-/** Where an event's line is, without its newline. */
-export type Location = { offset: number; length: number; };
-
-/** The store open for reading and blanking: `fd` is the file at `path` when it was opened. */
-export type StoreFile = { path: string; fd: number; };
-
-/** What the index keeps of an event, past its place: what it is looked up by, and whether it still waits. */
-type Keys = { kind: string | null; at: number | null; owner: string | null; wake: string | null; waiting: number; };
-
-/** An event's line: the event and where it is. */
-type Line = Location & { event: TraceEvent; };
-
-/** The index being caught up, and the store it reads. */
-type Target = { index: IndexDb; store: StoreFile; };
 
 /**
  * What one kind of event is looked up by, and when it waits. A kind not here is found by its id alone. Of the `api_request` events only those that wrote a summary are given an owner: they are the only ones
  * looked up by session, and a session has one of them per compaction and thousands of others.
  */
-const KEYS: Record<string, (event: TraceEvent & { querySource?: string }) => Partial<Keys>> = {
+const KEYS: Record<string, KeysReader> = {
   turn: (event) => ({ owner: event.transcript ?? null, wake: event.wakeId ?? null }),
   gh_call: (event) => ({ owner: event.sessionId ?? null, waiting: Number(event.keyedBy === null && Boolean(event.sessionId || event.unkeyed !== "script")) }),
   wake: (event) => ({ owner: event.session ?? null, waiting: Number(typeof event.outcome !== "string") }),
@@ -40,7 +26,7 @@ const KEYS: Record<string, (event: TraceEvent & { querySource?: string }) => Par
  * @param index the connection, inside the caller's write transaction
  * @param store the open store
  */
-export function catchUp(index: IndexDb, store: StoreFile): void {
+export function catchUp(index: IndexDatabase, store: StoreFile): void {
   const from = Number(metaOf(index, "offset") ?? 0);
   if (fstatSync(store.fd).size <= from) return;
   syncBeforeBlanking(index, store);
@@ -50,14 +36,14 @@ export function catchUp(index: IndexDb, store: StoreFile): void {
 }
 
 /** A correction's new line is made durable before its old one is overwritten, so a power cut cannot leave neither: one sync for all the corrections the `index` has in progress on the `store`. */
-function syncBeforeBlanking(index: IndexDb, store: StoreFile): void {
+function syncBeforeBlanking(index: IndexDatabase, store: StoreFile): void {
   if (index.statement("SELECT 1 FROM corrections LIMIT 1").get() !== undefined) fsyncSync(store.fd);
 }
 
 /** Indexes each complete line of the `target` store from the byte `from`; returns the byte after the last of them, and the last event among them. */
-function indexFrom(target: Target, from: number): { end: number; last: (Location & { id: string }) | null; } {
+function indexFrom(target: Target, from: number): IndexedRange {
   let end = from;
-  let last: (Location & { id: string }) | null = null;
+  let last: IndexedLocation | null = null;
   eachLine(target.store.fd, (line, terminated) => {
     if (!terminated) return;
     const location = { offset: end, length: line.length };
@@ -70,7 +56,7 @@ function indexFrom(target: Target, from: number): { end: number; last: (Location
 /** Indexes one `line` of the `target` store, at `location`, and returns its id. */
 function indexText(target: Target, line: Buffer, location: Location): string {
   const event = JSON.parse(line.toString("utf8")) as TraceEvent;
-  if (typeof event.id !== "string") throw new Error(`a stored line carries no id: ${line.toString("utf8", 0, 120)}`);
+  if (typeof event.id !== "string") throw new TypeError(`a stored line carries no id: ${line.toString("utf8", 0, 120)}`);
   indexLine(target, { event, ...location });
   return event.id;
 }
@@ -89,7 +75,7 @@ function keysOf(event: TraceEvent): Keys {
   return { kind, at: event.at ?? null, owner: null, wake: null, waiting: 0, ...KEYS[kind as string]?.(event) };
 }
 
-function countCall(index: IndexDb, event: TraceEvent): void {
+function countCall(index: IndexDatabase, event: TraceEvent): void {
   if (event.kind !== "gh_call") return;
   index.statement("INSERT INTO calls_per_hour (hour, account, calls) VALUES (?, ?, 1) ON CONFLICT (hour, account) DO UPDATE SET calls = calls + 1").run(hourOf(event.at), String(event.account));
 }
@@ -97,7 +83,7 @@ function countCall(index: IndexDb, event: TraceEvent): void {
 /** A second line of a held id: the entry in `index` moves to it (`event` at `offset`, of `length` bytes), and the first line of `store` is blanked (a correction) or recorded (a duplicate). */
 function replaceEntry({ index, store }: Target, { event, offset, length }: Line): void {
   const held = index.statement("SELECT offset, length FROM events WHERE id = ?").get(event.id) as Location;
-  const intent = index.statement("SELECT offset FROM corrections WHERE id = ?").get(event.id) as { offset: number } | undefined;
+  const intent = index.statement("SELECT offset FROM corrections WHERE id = ?").get(event.id) as CorrectionIntent | undefined;
   if (intent?.offset === held.offset) blank(store, event.id, held);
   else index.statement("INSERT OR IGNORE INTO duplicates (id, offset) VALUES (?, ?)").run(event.id, held.offset);
   index.statement("DELETE FROM corrections WHERE id = ?").run(event.id);
@@ -161,8 +147,8 @@ export function lineAt(store: StoreFile, location: Location): Buffer {
 function idIfAny(line: Buffer): string | null {
   try {
     return idOfLine(line);
-  } catch (cause) {
-    return nothingFor(cause);
+  } catch (error) {
+    return nothingFor(error);
   }
 }
 
@@ -177,8 +163,8 @@ function nothingFor(cause: unknown): null {
  * @param key its name
  * @returns the value, or undefined
  */
-export function metaOf(index: IndexDb, key: string): string | number | undefined {
-  return (index.statement("SELECT value FROM meta WHERE key = ?").get(key) as { value: string | number } | undefined)?.value;
+export function metaOf(index: IndexDatabase, key: string): string | number | undefined {
+  return (index.statement("SELECT value FROM meta WHERE key = ?").get(key) as MetaRow | undefined)?.value;
 }
 
 /**
@@ -187,6 +173,6 @@ export function metaOf(index: IndexDb, key: string): string | number | undefined
  * @param key its name
  * @param value what is kept under it
  */
-export function setMeta(index: IndexDb, key: string, value: string | number): void {
+export function setMeta(index: IndexDatabase, key: string, value: string | number): void {
   index.statement("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(key, value);
 }
