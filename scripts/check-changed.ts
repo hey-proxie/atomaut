@@ -11,6 +11,7 @@ import { insideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../sr
 import { labelWithTicket } from "../src/suite-slots/suite-slot-record.ts";
 import { describeRun, failedStages, recordRun, runStages, type Stage, type StagedRun } from "./check-stages.ts";
 import { eslintArguments, eslintEntryOf, isEntryScript, LINT_TARGETS, lintCacheDirectory, lintCacheKey, removeStaleLintCaches } from "./lint-cache.ts";
+import { SPAWN_LIMIT_ENV } from "../src/test-host/test-spawn-count-preload.ts";
 import { buildImporterMap, type ImporterMap, loadSources, type SourceText } from "./rstest/import-graph.ts";
 import { type Fallback, type LintScope, type SelectedTest, selectLintScope, selectTests, suiteTestFiles, type TestSelection } from "./rstest/select-tests.ts";
 import { publishCaches, seedCaches } from "./warm-caches.ts";
@@ -222,7 +223,7 @@ export function testFilesRun(plan: CheckPlan): number {
  * @returns the exit status
  */
 function runTests(root: string, plan: CheckPlan, out: number): number {
-  const run = (files: readonly string[], summaryPath: string | null): number | null => spawnRstest({ root, files, env: suiteEnvironment(process.env, summaryPath), out });
+  const run = (files: readonly string[], summaryPath: string | null): number | null => spawnRstest({ root, files, env: { ...suiteEnvironment(process.env, summaryPath), ...spawnLimitEnvironment(process.platform) }, out });
   return runWithReuse({ root, selection: plan.tests, reuse: plan.reuse, run });
 }
 
@@ -241,6 +242,12 @@ export function suiteEnvironment(env: NodeJS.ProcessEnv, summaryPath: string | n
   const kept = Object.fromEntries(Object.entries(env).filter(([name]) => !NPM_RUN_ENV_NAME.test(name)));
   return summaryPath === null ? kept : { ...kept, [SUMMARY_REPORT_ENV]: summaryPath };
 }
+
+/**
+ * What turns the spawn limit on for the suite, as `ci.yml` does: a unit test that starts a program is refused here, before the push, and not by CI a quarter of an hour after it. Only on Linux, where the listed numbers were counted.
+ * @param platform the platform the check runs on
+ */
+export const spawnLimitEnvironment = (platform: NodeJS.Platform): Readonly<Record<string, string>> => (platform === "linux" ? { [SPAWN_LIMIT_ENV]: "1" } : {});
 
 /** The lines that say what the `plan` for the checkout at `root` runs and why. */
 export function describePlan(plan: CheckPlan, root: string): string[] {
