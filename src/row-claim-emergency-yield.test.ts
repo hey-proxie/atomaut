@@ -12,12 +12,10 @@
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "./lib/git-env.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
@@ -30,12 +28,9 @@ cpSync(fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/p
 const HOST_FILE = join(SCRATCH, "host.json");
 process.env.ATOMAUT_HOST = HOST_FILE;
 declare("on");
-for (const dir of ["packages", "scripts", "docs", ".github", ".claude"]) {
-  mkdirSync(join(PROJECT, dir), { recursive: true });
-  writeFileSync(join(PROJECT, dir, "tracked"), "");
-}
-execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnv() });
-execFileSync("git", ["add", "-A"], { cwd: PROJECT, env: sandboxGitEnv() });
+/** The two git listings a Region is read against, answered in memory: imported here, after `ATOMAUT_HOST` is set. */
+const { REGION_FIXTURE_TREE, standInProjectTree } = await import("./region-paths/project-tree.test.support.ts");
+standInProjectTree(REGION_FIXTURE_TREE);
 process.chdir(PROJECT);
 
 const { sessionEligibility, claimRow } = await import("./row-claim.ts");
