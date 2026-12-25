@@ -49,7 +49,8 @@ export function cloneInstallSweep({ clones, refresh = liveRefresh(), projectChec
   return async () => {
     const pending = projectCheckouts();
     sayOnce("(project checkouts)", await projectsLineOf(stop, pending));
-    for (const [repository, clone] of untilStop(Object.entries(clones()))) sayOnce(repository, await lineOf({ repo: repository, clone, refresh, stop }));
+    const repositories = untilStop(Object.entries(clones()));
+    for (const [repository, clone] of repositories) sayOnce(repository, await lineOf({ repo: repository, clone, refresh, stop }));
   };
 }
 

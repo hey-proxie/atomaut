@@ -24,7 +24,6 @@ import type { Clock } from "./code-host-seams.types.ts";
 import { checkWritesOf, pullWritesOf, reviewClaimsOf } from "./code-host-writes.ts";
 import type { ArmTarget, CodeHostSettle, PullAddress } from "./code-host.types.ts";
 import type { CodeHost, VerdictDoor } from "../../../src/plugins/contracts/code-host.types.ts";
-import { repositoryCloneArguments as repoCloneArgs, repositoryViewArguments as repoViewArgs } from "../repository/repository-arguments.ts";
 
 /** The verdict door and the program that installs it, shipped beside this file. */
 const VERDICT_DOOR: VerdictDoor = {
