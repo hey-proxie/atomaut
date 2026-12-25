@@ -19,15 +19,15 @@ import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "../decision
 import { recordsLinksOnly } from "../decisions/decisions-change.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { asksNothingOfReviewer } from "../round-limits/standoff-words.ts";
-import { StartHow } from "../../plugins/contracts/reviewer.ts";
-import { ReviewBodyLine, ReviewBrief } from "../../plugins/contracts/reviewer.ts";
+import { type StartHow } from "../../plugins/contracts/reviewer.ts";
+import { type ReviewBodyLine, type ReviewBrief } from "../../plugins/contracts/reviewer.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { startsOnFallback } from "../reviewer-stall/record.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import { isStaleHold, paperworkHold } from "../paperwork/gate.ts";
 import { bodyOf, briefOf } from "./review-brief.ts";
-import { StartAnswer, NoRestart, StartKind, ReviewedHead, Answers, FreshLook, StartWithRequest, UnclaimedPart, StartAgainRequest, StartAction, NoRestartQuery, StartAnswerRequest, RecordStartRequest, RecordedStart, CleanStartRequest, KeptStart, RefusedStartRequest, NextTry, GreenGapRequest } from "./reviewer-start-attempts.types.ts";
+import type { StartAnswer, NoRestart, StartKind, ReviewedHead, Answers, FreshLook, StartWithRequest, UnclaimedPart, StartAgainRequest, StartAction, NoRestartQuery, StartAnswerRequest, RecordStartRequest, RecordedStart, CleanStartRequest, KeptStart, RefusedStartRequest, NextTry, GreenGapRequest } from "./reviewer-start-attempts.types.ts";
 
 export { bodyOf, briefOf } from "./review-brief.ts";
 

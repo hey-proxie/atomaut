@@ -36,11 +36,8 @@ export function joinRunning(running: WeakMap<object, Promise<void>>, owner: obje
   if (under !== undefined) return under;
   const mine = run();
   running.set(owner, mine);
-  void releaseWhenSettled(running, owner, mine);
+  const done = (): void => { if (running.get(owner) === mine) running.delete(owner); };
+  // eslint-disable-next-line unicorn/prefer-await -- the slot must free in the tick the sweep settles: an await frees it later, so a caller that awaits and sweeps again would join the finished run
+  mine.then(done, done);
   return mine;
-}
-
-async function releaseWhenSettled(running: WeakMap<object, Promise<void>>, owner: object, mine: Promise<void>): Promise<void> {
-  await Promise.allSettled([mine]);
-  if (running.get(owner) === mine) running.delete(owner);
 }

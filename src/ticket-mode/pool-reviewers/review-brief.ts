@@ -17,10 +17,10 @@ import { planDecisions, planStepSection } from "../pool-ticket-text/pool-ticket-
 import { refreshTicketText } from "./pool-held-text.ts";
 import { escalationList } from "../decisions/escalation.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { ReviewBrief, ReviewClosing, ReviewStep } from "../../plugins/contracts/reviewer.ts";
-import { BriefClosing, ClosingRequest, PullAndHold, PullBody, TicketPart } from "./review-brief.types.ts";
+import { type ReviewBrief, type ReviewClosing, type ReviewStep } from "../../plugins/contracts/reviewer.ts";
+import type { BriefClosing, ClosingRequest, PullAndHold, PullBody, TicketPart } from "./review-brief.types.ts";
 
-import { PullState } from "../ticket-source/source.ts";
+import { type PullState } from "../ticket-source/source.ts";
 
 /**
  * The pull request body a reviewer reads, as the host gave it; empty when the host gave none.

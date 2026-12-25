@@ -2,7 +2,7 @@
 
 /** The checks a planning run's plan is held to before it is attached: the files it may hold, its text against the ticket, its folder claims, and the refusals the board gives for them. */
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { ChecksOptions, ClaimsRungChecks, MovesRungChecks, PlanChecks, PlanRungs, PlannedFiles, Refused, TextRungChecks } from "./plan-file-checks.types.ts";
+import type { ChecksOptions, ClaimsRungChecks, MovesRungChecks, PlanChecks, PlanRungs, PlannedFiles, Refused, TextRungChecks } from "./plan-file-checks.types.ts";
 import { join } from "node:path";
 import { messageOf } from "../pool/pool-state.ts";
 import { byText } from "../../trace/triage-allocation.ts";

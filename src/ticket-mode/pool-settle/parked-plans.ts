@@ -22,8 +22,8 @@ import { sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
 import { whileHolding, settleFailed } from "./run-end.ts";
 import { attachTaken } from "./plan-writes.ts";
 import { entryOf, ATTACH_FAILED, NO_PLANS } from "./plan-attach.ts";
-import { MovedFiles } from "./plan-attach.types.ts";
-import { RefusedOnRelease } from "./parked-plans.types.ts";
+import type { MovedFiles } from "./plan-attach.types.ts";
+import type { RefusedOnRelease } from "./parked-plans.types.ts";
 
 /**
  * A PLAN REFUSAL PARKED BEFORE THE BOARD COULD ROUTE IT IS SETTLED AGAIN (A11-487). {@link settleRefusedPlan} decides once, as the plan is settled, so a card it parked on older code (A11-473's, before A11-484 sent a fixable

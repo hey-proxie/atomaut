@@ -14,8 +14,8 @@ import { isPlanUnreadable, planDecisions } from "../pool-ticket-text/pool-ticket
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { isRereviewComment } from "../round-limits/standoff-words.ts";
 import { bodyDigest } from "./body-digest.ts";
-import { Reply, Review } from "../../plugins/contracts/code-host.ts";
-import { ReviewBodyLine, ReviewBrief, ReviewerReply } from "../../plugins/contracts/reviewer.ts";
+import { type Reply, type Review } from "../../plugins/contracts/code-host.ts";
+import { type ReviewBodyLine, type ReviewBrief, type ReviewerReply } from "../../plugins/contracts/reviewer.ts";
 import { attempt } from "../../lib/attempt.ts";
 import type { AnsweredBy, ReviewedHead, StartAnswer, Answers } from "./reviewer-start-attempts.types.ts";
 import { decisionsChangeSince, briefOf, rereviewBrief, startWith, rereviewKey, bodyOf, rememberReviewers, isStillBlockedAt, changedLines } from "./reviewer-start-attempts.ts";
