@@ -11,6 +11,7 @@ import { createFakeCodeHost, type FakePull } from "../../plugins/fakes/code-host
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import { ANSWER_CHARS } from "../pool/pool-answer.ts";
+import { keepUnacquired } from "../unacquired-jobs/store.ts";
 import { carryOverText, pullRefOf, pullRoute, type PullRouteDeps } from "./pull-route.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 
@@ -205,4 +206,18 @@ testEach("HEY-329: a record has no reviewGate for a pull request that is not ope
   if (state !== undefined) host.readReviewState = state;
   const [status, record] = await read("lab#7");
   assert.deepEqual([status, "reviewGate" in (record as object)], [200, false]);
+});
+
+test("HEY-394: the record says what a run of its head waits for from GitHub, and nothing for another head", async () => {
+  const stateDir = tmpDir("pull-route-waits-");
+  const host = createFakeCodeHost();
+  const { url } = host.seedPull("a11ign/agent-org", 9, { head: "h1" });
+  keepUnacquired(stateDir, "a11ign/agent-org#5", {
+    repository: "a11ign/agent-org", runId: 5, pull: url, workflow: "ci", head: "h1", jobs: ["demo"], hidden: ["demo"], mac: true, tries: 2, view: { state: "waiting", try: 3, at: Date.parse("2026-12-25T05:20:00Z") },
+  });
+  const deps = { source: {} as never, now: () => 0, codeHost: host, repositories: async () => [], stateDir };
+  const read = async () => ((await pullRoute(deps, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: url }) }))![1] as { waitsForRunner?: string }).waitsForRunner;
+  assert.equal(await read(), "waits for a Mac from GitHub, try 3 of 8, next at 05:20Z");
+  host.pullAt(url)!.head = "h2";
+  assert.equal(await read(), undefined);
 });

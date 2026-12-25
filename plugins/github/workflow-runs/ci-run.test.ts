@@ -2,7 +2,7 @@
 // no-token: none -- `gh` is a stub that answers from a table of runs and records each call: no network, and no run is touched
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CI_RUN_FIELDS, readCiRun, readRunArtifactsAsync } from "./ci-run.ts";
+import { CI_RUN_FIELDS, readCiRun, readCiRunAsync, readRunArtifactsAsync } from "./ci-run.ts";
 import { GhFailure, type Gh } from "../gh.ts";
 
 const REPOSITORY = "a11ign/agent-org";
@@ -30,7 +30,7 @@ test("A11-245: the run is asked of its own repository by id, for the fields the 
   const calls: string[][] = [];
   readCiRun(REPOSITORY, 42, (args) => { calls.push(args); return JSON.stringify(RUNNING); });
   assert.deepEqual(calls, [["run", "view", "42", "--repo", REPOSITORY, "--json", CI_RUN_FIELDS]]);
-  assert.equal(CI_RUN_FIELDS, "status,conclusion,url,name,jobs,attempt,startedAt");
+  assert.equal(CI_RUN_FIELDS, "status,conclusion,url,name,jobs,attempt,startedAt,headSha");
 });
 
 test("A11-245: a run held for approval or a runner is queued, not unreadable", () => {
@@ -111,4 +111,57 @@ test("HEY-369: a job's end and the names of its failed steps are read, and a job
   const [done, going] = readCiRun(REPOSITORY, 42, answering({ ...RUNNING, jobs }))?.jobList ?? [];
   assert.deepEqual([done?.completedAt, done?.failedSteps], ["2026-12-24T20:34:03Z", ["The declared Closes matches"]]);
   assert.deepEqual([going?.completedAt, going?.failedSteps], [null, undefined]);
+});
+
+/** Job 159892410254 of a11ign/announcement-emulator run 51566187083 as GitHub answered for it on 2026-12-25, cut to the fields read, and its annotations. */
+const EMULATOR = "a11ign/announcement-emulator";
+const EMULATOR_RUN = 51566187083;
+const UNTAKEN = { databaseId: 159892410254, name: "demo", status: "completed", conclusion: "cancelled", completedAt: "2026-12-25T04:00:00Z", steps: [], url: `https://github.com/${EMULATOR}/actions/runs/${EMULATOR_RUN}/job/159892410254` };
+const ANNOTATIONS = [{ annotation_level: "notice", message: "macOS runners are under load" }, { annotation_level: "failure", message: "The job was not acquired by Runner of type hosted even after multiple attempts" }];
+const LISTED = { jobs: [{ id: 159892410254, created_at: "2026-12-25T03:40:00Z", labels: ["macos-latest"] }] };
+const ENDED_RUN = { status: "completed", conclusion: "cancelled", url: URL, name: "ci", attempt: 9, headSha: "abc", jobs: [UNTAKEN] };
+
+/** A `gh` that answers the run with `jobs`, its job list, and the `annotations` (refused when they are null), and keeps what it was asked. */
+function emulator(jobs: readonly object[] = [UNTAKEN], annotations: unknown = ANNOTATIONS) {
+  const calls: string[] = [];
+  const gh = async (args: string[]): Promise<string> => {
+    calls.push(args.join(" "));
+    if (args[0] === "run") return JSON.stringify({ ...ENDED_RUN, jobs });
+    if (!args[1].endsWith("/annotations")) return JSON.stringify(LISTED);
+    if (annotations === null) throw new Error("HTTP 403");
+    return JSON.stringify(annotations);
+  };
+  return { calls, read: (repository: string, runId: number) => readCiRunAsync(repository, runId, gh) };
+}
+
+test("HEY-394: a job with no step and the not-acquired annotation is unacquired, with when it was created, its labels and its address", async () => {
+  const { read, calls } = emulator();
+  const run = await read(EMULATOR, EMULATOR_RUN);
+  assert.equal(run?.headSha, "abc");
+  assert.deepEqual(run?.jobList, [{ name: "demo", status: "completed", conclusion: "cancelled", queuedAt: null, completedAt: UNTAKEN.completedAt, failedSteps: [], detailsUrl: UNTAKEN.url, notAcquired: true, createdAt: "2026-12-25T03:40:00Z", labels: ["macos-latest"] }]);
+  await read(EMULATOR, EMULATOR_RUN);
+  assert.equal(calls.filter((call) => call.endsWith("/annotations")).length, 1, "an ended job's annotations are read once");
+});
+
+test("HEY-394: a job any step of which ran is not one, whatever its annotations, and they are not read", async () => {
+  const { read, calls } = emulator([{ ...UNTAKEN, steps: [{ name: "set up", conclusion: "cancelled" }] }]);
+  assert.equal((await read(EMULATOR, EMULATOR_RUN))?.jobList?.[0].notAcquired, false);
+  assert.equal(calls.length, 1);
+});
+
+test("HEY-394: a job cancelled by hand before a step ran is not one", async () => {
+  const { read } = emulator([UNTAKEN], [{ message: "The operation was canceled." }]);
+  assert.equal((await read(EMULATOR, EMULATOR_RUN))?.jobList?.[0].notAcquired, false);
+});
+
+test("HEY-394: annotations that cannot be read leave the fact absent", async () => {
+  const { read } = emulator([UNTAKEN], null);
+  const job = (await read(EMULATOR, EMULATOR_RUN))?.jobList?.[0];
+  assert.equal(job !== undefined && "notAcquired" in job, false);
+});
+
+test("HEY-394: a run with no such job makes no extra call", async () => {
+  const { read, calls } = emulator([{ ...UNTAKEN, conclusion: "success", steps: [] }]);
+  await read(EMULATOR, EMULATOR_RUN);
+  assert.equal(calls.length, 1);
 });

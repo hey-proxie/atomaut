@@ -1,0 +1,78 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the code host is the fake in memory, and the state is a temporary directory; nothing is spawned and no network is reached
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { loadSignals } from "../board-signals/store.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { ciRun, ENDED, macJob, MINUTE, ranTests } from "../unacquired-jobs/fixture.ts";
+import { loadUnacquired } from "../unacquired-jobs/store.ts";
+import { scheduledFixRequests } from "./fix-request.ts";
+import { loadScheduledRuns, scheduledRunsPath } from "./state.ts";
+import { syncScheduledRuns } from "./sweep.ts";
+
+const REPOSITORY = "hey-proxie/atomaut";
+const WORKFLOW = ".github/workflows/mac.yml";
+
+const listed = (runId: number, createdAt: number, conclusion: string | null = "failure"): WorkflowRunBrief =>
+  ({ workflow: WORKFLOW, name: "mac", runId, url: `https://github.com/${REPOSITORY}/actions/runs/${runId}`, event: "schedule", conclusion, createdAt });
+
+/** A board whose scheduled workflow's newest run is one whose Mac job no runner took. */
+function boardOver() {
+  const host = createFakeCodeHost();
+  const text = "on:\n  schedule:\n    - cron: '0 * * * *'\n";
+  host.readRepoPath = async (repository, path) => ({ kind: "file", repository, path, ref: null, sha: "a", size: text.length, text });
+  const dir = tmpDir("unacquired-scheduled-");
+  const clock = { ms: ENDED };
+  const ctx = { codeHost: host, settings: { stateDir: dir }, now: () => clock.ms } as unknown as PoolContext;
+  const seed = (runId: number, attempt = 1, jobs = [macJob(REPOSITORY, { detailsUrl: `https://github.com/${REPOSITORY}/actions/runs/${runId}/job/1` })]): void => {
+    host.ciRuns.runs.set(`${REPOSITORY}#${runId}`, ciRun(jobs, { attempt }));
+  };
+  const list = (runs: readonly WorkflowRunBrief[]): void => { host.workflowRuns.runs.set(REPOSITORY, runs); };
+  const pass = async (minutes: number): Promise<void> => {
+    clock.ms += minutes * MINUTE;
+    await syncScheduledRuns(ctx, { repositories: async () => [REPOSITORY], say: () => undefined });
+  };
+  const requests = () => scheduledFixRequests(loadScheduledRuns(scheduledRunsPath(dir))).length;
+  const signals = () => loadSignals(dir).map(({ kind }) => kind);
+  seed(11);
+  list([listed(11, ENDED - 30 * MINUTE)]);
+  return { host, dir, seed, list, pass, requests, signals };
+}
+
+test("HEY-394: the newest scheduled run is run again on the passes between listings, and no fix ticket is asked for while it waits", async () => {
+  const board = boardOver();
+  await board.pass(0);
+  assert.deepEqual([board.signals(), board.requests()], [[], 0]);
+  await board.pass(2);
+  await board.pass(2);
+  assert.equal(board.host.checksAndClaims.reruns.length, 0);
+  await board.pass(2);
+  assert.equal(board.host.checksAndClaims.reruns.length, 1);
+});
+
+test("HEY-394: an older scheduled run is not run again once a newer one is listed", async () => {
+  const board = boardOver();
+  await board.pass(0);
+  board.seed(12, 1, [ranTests(REPOSITORY)]);
+  board.list([listed(12, ENDED), listed(11, ENDED - 30 * MINUTE)]);
+  await board.pass(10);
+  await board.pass(60);
+  assert.equal(board.host.checksAndClaims.reruns.length, 0);
+  assert.deepEqual(loadUnacquired(board.dir), {});
+  assert.deepEqual(board.signals(), ["scheduled-run-failed"]);
+});
+
+test("HEY-394: after the eighth try a scheduled run is listed under needs you once", async () => {
+  const board = boardOver();
+  for (let attempt = 1; attempt <= 9; attempt += 1) {
+    board.seed(11, attempt);
+    await board.pass(61);
+  }
+  await board.pass(61);
+  await board.pass(61);
+  assert.equal(board.host.checksAndClaims.reruns.length, 8);
+  assert.deepEqual([board.signals(), board.requests()], [["needs-you"], 0]);
+});

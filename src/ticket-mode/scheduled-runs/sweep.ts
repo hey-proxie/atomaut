@@ -2,7 +2,7 @@
 /**
  * module: the scheduled-runs source of the board's signals (HEY-342): a scheduled workflow that failed on a default branch, which turns no pull request red
  *
- * At most once every {@link READ_EVERY_MS} for each repository the board serves, it makes one listing of that repository's scheduled runs (`recentWorkflowRuns` with the event `schedule`, contract 4.19), judges it (`judge.ts`), and
+ * A newest run that waits for a machine from GitHub (HEY-394, `unacquired.ts`) is left out until it no longer does. At most once every {@link READ_EVERY_MS} for each repository the board serves, it makes one listing of that repository's scheduled runs (`recentWorkflowRuns` with the event `schedule`, contract 4.19), judges it (`judge.ts`), and
  * writes one `scheduled-run-failed` signal for each red workflow, which `needs_attention` lists. The fix ticket is asked for by the dependency sweep (`fix-request.ts`). Only for a workflow that is red are two further reads made:
  * its file (`readRepoPath`), to drop one that is gone or no longer scheduled, and its standing (`readWorkflowStanding`), since a push or a manual run that passed is not in the listing. A read that fails changes nothing.
  */
@@ -17,12 +17,13 @@ import { UNREAD_LINE } from "../release-runs/sweep.ts";
 import type { DeclaredIn } from "../workflow-startups/detect.ts";
 import { declaredBy, servedRepositories } from "../workflow-startups/sweep.ts";
 import { judged } from "./judge.ts";
+import { heldScheduledRuns, lookAtWaiting } from "./unacquired.ts";
 import {
   isRed, loadScheduledRuns, type RedWorkflow, redWorkflows, type RepositoryRecord, runAddress, saveScheduledRuns, type ScheduledRunsRecord, scheduledRunsPath, type WorkflowRecord,
 } from "./state.ts";
 
 /** How often each repository's scheduled runs are listed. */
-export const READ_EVERY_MS = 60 * 60 * 1000;
+export const READ_EVERY_MS = 10 * 60 * 1000;
 /** How many of the newest scheduled runs are listed: one page. */
 export const RUNS_READ = 100;
 /** What acts on a signal. */
@@ -38,9 +39,15 @@ const running = new WeakSet<PoolContext>();
 
 /** Write the scheduled-runs record and signals of `ctx`'s board, when a repository's listing is due and no read is under way, from the repositories and through the log `reads` gives. */
 export async function syncScheduledRuns(ctx: PoolContext, reads: ScheduledReads = { repositories: servedRepositories, say: log }): Promise<void> {
-  if (ctx.codeHost.recentWorkflowRuns === undefined || running.has(ctx)) return;
+  if (running.has(ctx)) return;
   running.add(ctx);
-  await readDue(ctx, reads).finally(() => running.delete(ctx));
+  await look(ctx, reads).finally(() => running.delete(ctx));
+}
+
+/** The listings of `ctx`'s board that are due are read through `reads`, so an older run is forgotten before it is asked again; then the runs that wait for a machine are looked at, on every pass, so their waits hold. */
+async function look(ctx: PoolContext, reads: ScheduledReads): Promise<void> {
+  if (ctx.codeHost.recentWorkflowRuns !== undefined) await readDue(ctx, reads);
+  await lookAtWaiting(ctx);
 }
 
 /** List each repository of `ctx`'s board that is due, through `reads`, and keep the others as they were. */
@@ -50,7 +57,7 @@ async function readDue(ctx: PoolContext, reads: ScheduledReads): Promise<void> {
   const before = loadScheduledRuns(path);
   const at = now();
   const after = Object.fromEntries(await inTurn(await reads.repositories(ctx), async (repository) =>
-    [repository, await recordOf({ codeHost: ctx.codeHost, say: reads.say, repository }, before[repository], at)] as const));
+    [repository, await recordOf({ ctx, codeHost: ctx.codeHost, say: reads.say, repository }, before[repository], at)] as const));
   if (JSON.stringify(after) === JSON.stringify(before)) return;
   saveScheduledRuns(path, after);
   setSignals(stateDir, "scheduled-runs", signalsOf(after));
@@ -70,7 +77,7 @@ async function inTurn<Item, Answer>(items: readonly Item[], read: (item: Item) =
 }
 
 /** What one repository is read with. */
-type RepositoryRead = Readonly<{ codeHost: CodeHost; say: ScheduledReads["say"]; repository: string }>;
+type RepositoryRead = Readonly<{ ctx: PoolContext; codeHost: CodeHost; say: ScheduledReads["say"]; repository: string }>;
 
 /** The workflows of the repository of `read` after its listing, over those `known`; those `known` when it cannot be listed. */
 async function workflowsOf(read: RepositoryRead, known: Readonly<Record<string, WorkflowRecord>>): Promise<Readonly<Record<string, WorkflowRecord>>> {
@@ -79,7 +86,8 @@ async function workflowsOf(read: RepositoryRead, known: Readonly<Record<string, 
     read.say(`scheduled runs: the scheduled runs of ${read.repository} could not be listed, so what was found of it stands until the next read`);
     return known;
   }
-  return confirmed(read, judged(known, runs));
+  const held = await heldScheduledRuns(read.ctx, read.repository, runs);
+  return confirmed(read, judged(known, runs.filter(({ runId }) => !held.has(runId))));
 }
 
 /** `workflows` of the repository of `read` with each red one checked against its file and its standing: dropped, cleared, or kept with its error lines. */
