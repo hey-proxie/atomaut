@@ -6,7 +6,8 @@
 import type { CiJob, CiRun, CodeHost } from "../../plugins/contracts/code-host.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { isFollowedPull } from "../followed-pulls/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";

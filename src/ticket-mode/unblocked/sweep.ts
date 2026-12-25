@@ -14,7 +14,8 @@
  */
 import { attemptAsync } from "../../lib/attempt.ts";
 import { findingKeys, parkedKeys } from "../board-filing/descent/chains.ts";
-import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { DEAD_BLOCKER_TARGET } from "../dead-blockers/detect.ts";
 import { syncDeadBlockers } from "../dead-blockers/sweep.ts";
 import { firstLine } from "../dependency-updates/context.ts";

@@ -14,7 +14,8 @@
  * It ends by itself when the pull request is merged or closed, and when a run of the board takes it. A read that failed changes nothing: the last look stands.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { setSignals, loadSignals, type BoardSignal, type BoardSignalKind } from "../board-signals/store.ts";
+import { setSignals, loadSignals, type BoardSignalKind } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { OTHER_RED } from "../body-checks/body-rerun.ts";
 import { readBodyRed } from "../body-checks/read.ts";
 import { pullLabel } from "../board-view/pull-label.ts";

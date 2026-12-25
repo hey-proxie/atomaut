@@ -2,7 +2,8 @@
 /** What the board says of a stalled reviewer (HEY-260): a `reviewer-stalled` signal for `needs_attention`, and its board-log lines, with what the pane showed redacted. */
 import { existsSync } from "node:fs";
 import type { ReviewerRef } from "../../plugins/contracts/reviewer.ts";
-import { boardSignalsPath, loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";

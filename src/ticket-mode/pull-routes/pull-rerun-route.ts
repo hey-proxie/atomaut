@@ -18,7 +18,7 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../../pulls/dependency-bot-login.ts";
 import { firstLine } from "../decisions/decision-route.ts";
-import { type PullRef, resolved, type PullRouteDeps } from "./pull-route.ts";
+import { type PullRef, resolved, type PullRouteDependencies } from "./pull-route.ts";
 import { rerunFailed } from "./rerun-failed.ts";
 
 type Body = Readonly<Record<string, unknown>>;
@@ -44,7 +44,7 @@ const refuse = (status: number, error: string): Answer => [status, { error }];
  * @param deps the code host and the repositories a bare reference is resolved against
  * @param request the request's method, path and JSON body
  */
-export async function pullRerunRoute(deps: PullRouteDeps, request: PullRerunRequest): Promise<Answer | undefined> {
+export async function pullRerunRoute(deps: PullRouteDependencies, request: PullRerunRequest): Promise<Answer | undefined> {
   if (request.method !== "POST") return undefined;
   if (request.path === "/api/pulls/rerun") return rerunChecks(deps, request.body);
   if (request.path === "/api/pulls/rebase") return askRebase(deps, request.body);
@@ -58,7 +58,7 @@ type Feedback = NonNullable<Awaited<ReturnType<CodeHost["readPullFeedback"]>>>;
 type Plan = Readonly<{ head: string; names: readonly string[]; addresses: readonly string[] }>;
 
 /** `POST /api/pulls/rerun` with `{ pull }` in `body`, over `deps`: the failed required checks of an open pull request's head, rerun once each. */
-async function rerunChecks(deps: PullRouteDeps, body: Body): Promise<Answer> {
+async function rerunChecks(deps: PullRouteDependencies, body: Body): Promise<Answer> {
   const named = await resolved(deps, body.pull);
   if ("error" in named) return refuse(400, named.error);
   const plan = await planOf(deps.codeHost, named.pull);
@@ -107,7 +107,7 @@ async function readFeedback(codeHost: CodeHost, pull: PullRef): ReturnType<CodeH
 type Bot = "dependabot" | "renovate";
 
 /** `POST /api/pulls/rebase` with `{ pull }` in `body`, over `deps`: an open dependency bot pull request, asked to rebase with a comment. */
-async function askRebase(deps: PullRouteDeps, body: Body): Promise<Answer> {
+async function askRebase(deps: PullRouteDependencies, body: Body): Promise<Answer> {
   const missing = (["readPullRecord", "commentOnPull"] as const).filter((name) => deps.codeHost[name] === undefined);
   if (missing.length > 0) return refuse(400, `this instance's code host cannot ${missing.join(", ")} (code host contracts 4.4 and 1.26): nothing was asked`);
   const named = await resolved(deps, body.pull);

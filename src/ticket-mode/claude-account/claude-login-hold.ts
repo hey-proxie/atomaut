@@ -12,7 +12,8 @@
 import { existsSync } from "node:fs";
 import { hostname } from "node:os";
 import { withinTime } from "../../install/time-limit.ts";
-import { boardSignalsPath, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { boardSignalsPath, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, loginHoldChanges, loginSentence, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS, paneLoginState, releaseLogin, releaseRunOnLogin, type ClaudeLoginReads, type LoginRead } from "./claude-login.ts";
 import { closeReplaced } from "../pool-resume/pool-fresh-agent.ts";
 import type { PoolContext } from "../pool/pool-context.ts";

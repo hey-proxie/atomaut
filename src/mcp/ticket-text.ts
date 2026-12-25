@@ -8,7 +8,7 @@
  * THE DECISIONS COME FIRST. They are the ticket's `## Decisions (...)` sections, which sit at the end of a description, so a head-cut would lose them: the concise answer keeps them, newest last, dropping the oldest when
  * they do not fit, and then cuts the rest of the description to what is left. The newest three comments follow. Whatever is cut, the last line says that `detail: true` gives all of it.
  */
-import type { TextComments, TicketTextRead } from "../ticket-mode/board-routes/tracker-read-route.ts";
+import type { TextComments, TicketTextRead } from "../ticket-mode/board-routes/tracker-read-route.types.ts";
 import { type Line, linesOf, sectionEnd } from "../ticket-mode/decisions/ticket-decisions.ts";
 import type { BoardClient } from "./board-client.ts";
 import type { EntryRead } from "./board-reads.ts";

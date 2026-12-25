@@ -3,7 +3,7 @@
 /** HEY-143: `board_status`'s pressure line, after the load line */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { HostRead, PressureRead } from "../ticket-mode/board-routes/host-route.ts";
+import type { HostRead, PressureRead } from "../ticket-mode/board-routes/host-route.types.ts";
 import type { UpdateStatus } from "../install/update/update-safety.ts";
 import { hostLines } from "./host-lines.ts";
 

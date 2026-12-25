@@ -7,7 +7,8 @@ import { holdsCancelledRuns, overrunAt } from "../overrun/overrun-step.ts";
 import { log, update } from "../pool/pool-state.ts";
 import { replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf, shortReason, type RunEvent } from "../queue/run-log.ts";
-import { type CancelledRerun, type CancelledStop, MAX_CANCELLED_RUNS, cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";
+import { MAX_CANCELLED_RUNS, cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";
+import type { CancelledRerun, CancelledStop } from "../board-view/cancelled-rerun-words.types.ts";
 import { cancelledStep, MAX_REFUSALS, type CancelledTries } from "../pr-state-machine/pr-state-machine.ts";
 
 export { MAX_CANCELLED_RUNS, MAX_REFUSALS };

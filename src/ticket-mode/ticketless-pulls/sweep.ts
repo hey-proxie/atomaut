@@ -12,7 +12,8 @@
  * A READ THAT FAILED IS A STATED UNKNOWN, NOT A CLEAR: a repository whose list, or a pull request whose state or feedback, could not be read keeps the signal the last sweep wrote for it.
  */
 import type { CodeHost, PullFeedback, ReviewState } from "../../plugins/contracts/code-host.ts";
-import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { log, messageOf } from "../pool/pool-state.ts";

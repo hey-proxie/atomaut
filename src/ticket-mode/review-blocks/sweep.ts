@@ -8,7 +8,8 @@
 import { missList } from "../paperwork/list.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { isInPersonsHands } from "../followed-pulls/following.ts";
-import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { splitHeadKey, type Blocked } from "../reviewer-port/reviewer-port.ts";

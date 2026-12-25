@@ -1,6 +1,6 @@
 // @ts-check
 /** The board's signal of a tracker near or at its plan's limit (A11-535): what the upkeep's record says, as the `tracker-full` signal `needs_attention` lists. PURE. */
-import type { BoardSignal } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { TrackerUpkeep } from "./state.ts";
 
 /** The share of the limit at which the board reports a tracker as near full: 225 of Linear's free plan's 250. The ticket sets it. */

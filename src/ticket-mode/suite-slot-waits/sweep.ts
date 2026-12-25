@@ -11,7 +11,8 @@ import { holdersIn, waitersIn, type Holder, type Waiting } from "../../suite-slo
 import { SLOT_COUNT, slotDirectory } from "../../suite-slots/suite-slots.ts";
 import { waitsOnPerson } from "../board-view/person-wait.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 

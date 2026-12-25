@@ -7,7 +7,7 @@
  * when its blocker moves.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { BoardSignal } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { firstLine } from "../dependency-updates/context.ts";
 import { takenState } from "../ticket-picking/pick-taken.ts";
 import type { PoolContext } from "../pool/pool-context.ts";

@@ -2,7 +2,8 @@
 /**
  * What the filing pass (`sweep.ts`) reads of a person's marks (HEY-160) and writes of the filings it holds: the marks and the last pass's held filings it starts from, and the held signals and filings it ends with.
  */
-import { type BoardSignal, setSignals } from "../board-signals/store.ts";
+import { setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { FOUND_PREFIX } from "./ledger.ts";
 import { type HeldEntry, loadHeld, saveHeld } from "./held.ts";
 import { type FilingMarks, isMarked, loadMarks, mergedInto, releasedIds } from "./marks.ts";

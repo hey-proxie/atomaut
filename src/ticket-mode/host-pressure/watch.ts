@@ -17,7 +17,8 @@
  * THE WATCH KEEPS NO FILE: a restarted instance starts the clocks again, so at worst it waits 10 min more. A stopped command leaves nothing to undo, unlike a freeze.
  */
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { type BoardSignal, setSignals } from "../board-signals/store.ts";
+import { setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { ticketKeyOf } from "../host-memory/words.ts";
 import { gigabytes } from "../jobserver/budget.ts";
 import { CAUSE_SHARE, clip, Hold, type HoldResource, nameOf, type Tally } from "./hold.ts";

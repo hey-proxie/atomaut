@@ -17,7 +17,7 @@ import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
 /**
  * What the routes read and write through: the tracker's source, the board's clock, its code host, the repositories (`owner/name`) a bare `repo#n` is resolved against, and the pool's review by hand (HEY-5), absent on a board whose pool reviews nothing. `stateDir` is the board's state directory, where the paperwork holds are read (HEY-393). The routes read and close through the board's code host, never a `gh` of their own: every call is the workers' GitHub App identity, never a person's login.
  */
-export type PullRouteDeps = Readonly<{ source: TicketSource; now: () => number; codeHost: CodeHost; repositories: () => Promise<readonly string[]>; review?: ReviewByHand; stateDir?: string }>;
+export type PullRouteDependencies = Readonly<{ source: TicketSource; now: () => number; codeHost: CodeHost; repositories: () => Promise<readonly string[]>; review?: ReviewByHand; stateDir?: string }>;
 
 type Body = Readonly<Record<string, unknown>>;
 type Answer = [number, unknown];
@@ -63,7 +63,7 @@ const subjectOf = (subject: string): string => (subject.length > SUBJECT_CHARS ?
  * @param given.body the request's body, as parsed
  * @param given.query the request's query string
  */
-export async function pullRoute(deps: PullRouteDeps, method: string, given: { path: string; body: Body; query: URLSearchParams }): Promise<Answer | undefined> {
+export async function pullRoute(deps: PullRouteDependencies, method: string, given: { path: string; body: Body; query: URLSearchParams }): Promise<Answer | undefined> {
   const { path, body, query } = given;
   if (method === "GET" && path === "/api/pulls/record") return readRecord(deps, query);
   if (method === "POST" && path === "/api/pulls/close") return closeSalvaged(deps, body);
@@ -78,7 +78,7 @@ export async function pullRoute(deps: PullRouteDeps, method: string, given: { pa
  * @param deps what the routes read and write through
  * @param body the request's body, as parsed
  */
-async function closeSalvaged(deps: PullRouteDeps, body: Body): Promise<Answer> {
+async function closeSalvaged(deps: PullRouteDependencies, body: Body): Promise<Answer> {
   const refusal = closeRequestRefusal(deps, body);
   if (refusal !== null) return refuse(400, refusal);
   const key = body.key as string;
@@ -89,9 +89,9 @@ async function closeSalvaged(deps: PullRouteDeps, body: Body): Promise<Answer> {
   return closeDecided({ deps, body, key, pull: named.pull, successor });
 }
 
-type CloseInput = Readonly<{ deps: PullRouteDeps; body: Body; key: string; pull: PullRef; successor: PullRef | null }>;
+type CloseInput = Readonly<{ deps: PullRouteDependencies; body: Body; key: string; pull: PullRef; successor: PullRef | null }>;
 
-async function successorOf(deps: PullRouteDeps, successor: unknown): Promise<PullRef | null | Answer> {
+async function successorOf(deps: PullRouteDependencies, successor: unknown): Promise<PullRef | null | Answer> {
   if (successor === undefined) return null;
   const next = await resolved(deps, successor);
   return "error" in next ? refuse(400, `successor: ${next.error}`) : next.pull;
@@ -140,7 +140,7 @@ async function closeOnHost(codeHost: CodeHost, pull: PullRef, said: Parameters<t
  * @param deps what the routes read and write through
  * @param ref the pull request reference the request sent
  */
-export async function resolved(deps: PullRouteDeps, ref: unknown): Promise<ReturnType<typeof pullRefOf>> {
+export async function resolved(deps: PullRouteDependencies, ref: unknown): Promise<ReturnType<typeof pullRefOf>> {
   const bare = typeof ref === "string" && REPO_ONLY.test(ref.trim());
   return pullRefOf(ref, bare ? await deps.repositories() : []);
 }
@@ -228,7 +228,7 @@ function quotedDecision(line: string): string {
  * @param deps what the routes read and write through
  * @param body the request's body, as parsed
  */
-function closeRequestRefusal(deps: PullRouteDeps, body: Body): string | null {
+function closeRequestRefusal(deps: PullRouteDependencies, body: Body): string | null {
   const refusal = commonRefusal(body, "closing a pull request");
   if (refusal !== null) return refusal;
   if (typeof body.key !== "string" || !TICKET_KEY.test(body.key)) return "key must be the ticket's key, such as A11-477, whose Decisions hold the decision to close";
@@ -272,7 +272,7 @@ async function openWorkOf(codeHost: CodeHost, pull: PullRef): Promise<Readonly<{
  * @param deps what the routes read and write through
  * @param query the request's query string, with the pull request named by `pull`, and `failures` when asked
  */
-async function readRecord(deps: PullRouteDeps, query: URLSearchParams): Promise<Answer> {
+async function readRecord(deps: PullRouteDependencies, query: URLSearchParams): Promise<Answer> {
   const named = await resolved(deps, query.get("pull"));
   if ("error" in named) return refuse(400, named.error);
   const { codeHost } = deps;
@@ -284,7 +284,7 @@ async function readRecord(deps: PullRouteDeps, query: URLSearchParams): Promise<
 }
 
 /** The `waitsForRunner` field of the answer for `record` (HEY-394): what its runs in `stateDir` wait for from GitHub at its head, or nothing. `codeHost` and `now` are the board's. */
-function waitsForRunnerAt({ stateDir, codeHost, now }: PullRouteDeps, record: PullRecord): Readonly<{ waitsForRunner?: string }> {
+function waitsForRunnerAt({ stateDir, codeHost, now }: PullRouteDependencies, record: PullRecord): Readonly<{ waitsForRunner?: string }> {
   if (stateDir === undefined || record.state !== "open") return {};
   const held = recordsOfPull({ codeHost, now, settings: { stateDir } }, record.url).filter(({ head }) => head === record.head);
   const waitsForRunner = waitSentences(held);

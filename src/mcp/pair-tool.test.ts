@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
-import type { PageAddress } from "../ticket-mode/board-routes/page-address-route.ts";
+import type { PageAddress } from "../ticket-mode/board-routes/page-address-route.types.ts";
 import { boardClientOf, PAGE_SERVICE } from "./board-client.ts";
 import { CONCISE_BYTES } from "./cap.ts";
 import { fakeBoard, type Routes, serveFakeBoard } from "./fake-board.test.support.ts";

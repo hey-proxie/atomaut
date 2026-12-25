@@ -2,14 +2,10 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { gzipSync } from "node:zlib";
-
-export type Json = Record<string, unknown>;
+import type { Json, JsonAnswer, JsonReply, Served } from "./local-http.types.ts";
 
 /** The most an API request may send. The largest is a queue of ticket keys. */
 export const API_BODY_BYTES = 64 * 1024;
-
-/** The `Host` and `Origin` values the exposure plugin answers to besides this server's loopback: its `hosts` and `origins` for the board's address (none for a loopback-only exposure). */
-export type Served = Readonly<{ hosts: readonly string[]; origins: readonly string[] }>;
 
 /**
  * Why a request is refused before it is read, or `null`. PURE over the request's headers, this server's port and, when the exposure serves the page under a name, the `Host` and
@@ -24,24 +20,26 @@ export function refusal(request: Pick<IncomingMessage, "headers" | "method">, po
   if (!hosts.includes(String(request.headers.host ?? ""))) return "this server answers only to its own host";
   const origin = request.headers.origin;
   const origins = [...loopback.map((host) => `http://${host}`), ...(served?.origins ?? [])];
-  if (request.method !== "GET" && origin !== undefined && !origins.includes(String(origin))) return "a write from another origin";
+  if (origin !== undefined && request.method !== "GET" && !origins.includes(String(origin))) return "a write from another origin";
   return null;
 }
+
+/** A digest of `value`, as SHA-256 gives it. */
+const digest = (value: string) => createHash("sha256").update(value).digest();
 
 /**
  * Whether `given` is `expected`, in time that does not depend on where they differ. Comparing digests makes any two inputs the same length.
  * @param given the value the request sent
  * @param expected the secret it is compared with
  */
-export function sameSecret(given: string, expected: string): boolean {
-  const digest = (value: string) => createHash("sha256").update(value).digest();
+export function isSameSecret(given: string, expected: string): boolean {
   return timingSafeEqual(digest(given), digest(expected));
 }
 
 /** An answer shorter than this is sent as it is: packing it saves nothing worth the time. */
 const PACK_FROM_BYTES = 4096;
 
-export function sendJson(response: ServerResponse, status: number, { value, headers = {} }: { value: unknown; headers?: Record<string, string> }): void {
+export function sendJson(response: ServerResponse, status: number, { value, headers = {} }: JsonReply): void {
   response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers });
   response.end(JSON.stringify(value));
 }
@@ -53,20 +51,20 @@ export function sendJson(response: ServerResponse, status: number, { value, head
  * @param response the response written to
  * @param answer the status and the value sent as JSON
  */
-export function sendJsonFor(request: Pick<IncomingMessage, "headers">, response: ServerResponse, answer: Readonly<{ status: number; value: unknown }>): void {
+export function sendJsonFor(request: Pick<IncomingMessage, "headers">, response: ServerResponse, answer: JsonAnswer): void {
   const body = JSON.stringify(answer.value);
-  const packed = body.length >= PACK_FROM_BYTES && takesGzip(request);
-  response.writeHead(answer.status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...(packed ? { "Content-Encoding": "gzip", Vary: "Accept-Encoding" } : {}) });
-  response.end(packed ? gzipSync(body, { level: 3 }) : body);
+  const isPacked = body.length >= PACK_FROM_BYTES && doesTakeGzip(request);
+  response.writeHead(answer.status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...(isPacked ? { "Content-Encoding": "gzip", Vary: "Accept-Encoding" } : {}) });
+  response.end(isPacked ? gzipSync(body, { level: 3 }) : body);
 }
 
 /**
  * Whether the request names gzip among the encodings it takes (`Accept-Encoding`), and not with a quality of 0.
  * @param request the request whose `Accept-Encoding` is read
  */
-export function takesGzip(request: Pick<IncomingMessage, "headers">): boolean {
+export function doesTakeGzip(request: Pick<IncomingMessage, "headers">): boolean {
   const offered = String(request.headers["accept-encoding"] ?? "").split(",").map((part) => part.trim().toLowerCase().split(";").map((piece) => piece.trim()));
-  return offered.some(([coding, quality]) => coding === "gzip" && !/^q=0(?:\.0{0,3})?$/.test(quality ?? ""));
+  return offered.some(([coding, quality = ""]) => coding === "gzip" && !/^q=0(?:\.0{0,3})?$/.test(quality));
 }
 
 /**

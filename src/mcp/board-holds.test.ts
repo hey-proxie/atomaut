@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "../lib/test-each.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
+import type { BoardSignal } from "../ticket-mode/board-signals/store.types.ts";
 import { NO_START_MS } from "../ticket-mode/watchdog.ts";
 import type { BoardClient } from "./board-client.ts";
 import { A11_231, A11_232, healthOf, MINUTE, NOW, queueOf } from "./board-cases.test.support.ts";

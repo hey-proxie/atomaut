@@ -10,7 +10,7 @@ import { type Change, type EditFile, previewEdit, restoreBackup, saveEdit } from
 import { PluginCommandRefusal } from "../../plugins/manage.ts";
 import { SecretRefusal } from "../settings-view/secrets.ts";
 import { isObject } from "../settings-view/json-value.ts";
-import type { Json } from "../board-routes/local-http.ts";
+import type { Json } from "../board-routes/local-http.types.ts";
 import { budgetRoute } from "../board-routes/budget-route.ts";
 import { lessonsRoute } from "../retro/lessons-route.ts";
 import { afterMergeRoute } from "../after-merge/route.ts";

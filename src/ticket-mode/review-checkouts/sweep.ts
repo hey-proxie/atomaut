@@ -11,7 +11,8 @@
 import { pullLabel } from "../board-view/pull-label.ts";
 import { CHECKOUT_REFUSAL_PREFIX, type PullRead } from "../board-view/pull-review-state.ts";
 import { DEPENDENCIES_REFUSAL_PREFIX } from "../reviewer-gate/dependencies-refusal.ts";
-import { setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 

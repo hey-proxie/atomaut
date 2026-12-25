@@ -3,7 +3,7 @@
  * The shapes of a pull request's removals from the merge queue, as the queue rules read and answer them, with the limits they count against. PURE: it reads no file, network or clock.
  */
 import type { CiRun, PullFeedback, QueueFailure, QueueFailureJob, QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import type { FlakeCandidate } from "../board-view/check-rerun-record.ts";
+import type { FlakeCandidate } from "../board-view/check-rerun-record.types.ts";
 import type { QueueHead, QueueRetry } from "../board-view/queue-head.ts";
 import type { ReadCheck } from "./red-check-transitions.ts";
 

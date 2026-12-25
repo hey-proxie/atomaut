@@ -1,5 +1,3 @@
-// @ts-check
-
 import type { CheckHead } from "./view-types-and-filters.ts";
 
 /** A test or step that failed in a run (`test`), the check it failed in and the run's address: what the flake log records if the rerun of the run passes (A11-300). */

@@ -6,7 +6,7 @@
  * (`BOARD_PULL_ROUTE_REFUSAL`).
  */
 import type { PullRerunRequest } from "../pull-routes/pull-rerun-route.ts";
-import { type PullRef, type PullRouteDeps, resolved } from "../pull-routes/pull-route.ts";
+import { type PullRef, type PullRouteDependencies, resolved } from "../pull-routes/pull-route.ts";
 import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand.ts";
 import { commonRefusal } from "../board-routes/tracker-write-route.ts";
 import type { Following } from "./following.ts";
@@ -14,7 +14,7 @@ import type { Following } from "./following.ts";
 type Answer = [number, unknown];
 
 /** What the routes are given: how a reference is read, the board's repositories, and the pool's following, absent on a board whose pool has none. */
-export type FollowRouteDeps = PullRouteDeps & Readonly<{ following?: Following }>;
+export type FollowRouteDependencies = PullRouteDependencies & Readonly<{ following?: Following }>;
 
 const refuse = (status: number, error: string): Answer => [status, { error }];
 
@@ -23,7 +23,7 @@ const refuse = (status: number, error: string): Answer => [status, { error }];
  * @param deps the pool's following and the reference reader
  * @param request the request's method, path and JSON body
  */
-export async function followRoute(deps: FollowRouteDeps, request: PullRerunRequest): Promise<Answer | undefined> {
+export async function followRoute(deps: FollowRouteDependencies, request: PullRerunRequest): Promise<Answer | undefined> {
   const { method, path, body } = request;
   const isList = method === "GET" && path === "/api/pulls/followed";
   if (!isList && !(method === "POST" && path === "/api/pulls/follow")) return undefined;
@@ -32,7 +32,7 @@ export async function followRoute(deps: FollowRouteDeps, request: PullRerunReque
 }
 
 /** Start or end the following `body` asks for, through `following`, its reference read with `deps`. */
-async function change(deps: FollowRouteDeps, following: Following, body: PullRerunRequest["body"]): Promise<Answer> {
+async function change(deps: FollowRouteDependencies, following: Following, body: PullRerunRequest["body"]): Promise<Answer> {
   const refusal = commonRefusal(body, "following a pull request")
     ?? (body.stop === undefined || typeof body.stop === "boolean" ? null : "stop must be true or false");
   if (refusal !== null) return refuse(400, refusal);
@@ -42,7 +42,7 @@ async function change(deps: FollowRouteDeps, following: Following, body: PullRer
 }
 
 /** Start the `following` of `pull`, unless its repository is outside the organisation of the board's repositories, which `deps` names. */
-async function start(deps: FollowRouteDeps, following: Following, pull: PullRef): Promise<Answer> {
+async function start(deps: FollowRouteDependencies, following: Following, pull: PullRef): Promise<Answer> {
   const outside = outsideWords(pull, await deps.repositories());
   return outside === null ? started(following, pull.url) : refuse(400, outside);
 }

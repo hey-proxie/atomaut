@@ -5,7 +5,8 @@
  * @module
  */
 import { hostname } from "node:os";
-import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { CALL_SERVICES } from "../outside-calls/call-outcomes.ts";
 import type { MonitoringSettings } from "../settings/monitoring-settings.ts";
 import type { PoolContext } from "../pool/pool-context.ts";

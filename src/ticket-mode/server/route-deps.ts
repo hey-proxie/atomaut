@@ -5,7 +5,7 @@ import { boardGuard } from "../missing-tickets/board.ts";
 import { forgetMissing } from "../missing-tickets/post.ts";
 import { existsSync } from "node:fs";
 import { boardKeyPath } from "../remote-access/board-key.ts";
-import { type McpRouteDeps } from "../board-routes/mcp-routes.ts";
+import type { McpRouteDependencies } from "../board-routes/mcp-routes.types.ts";
 import { releaseWait } from "../queue/queue-blocker-wait.ts";
 import { type MoveRouteDeps } from "../repo-holds/move-route.ts";
 import { fileOnOwningBoard, movedRepoNamed, owningBoardDeps, type OwningBoardDeps } from "../repo-holds/owning-board.ts";
@@ -13,7 +13,7 @@ import { reviewedRepositoriesOf, warmOrigins, realOriginRun } from "../reviewer-
 import { hostFilePath, type TicketSettings } from "../settings/settings.ts";
 import type { View } from "../settings-view/settings-view.ts";
 import { pageAddressOf } from "../board-routes/page-address-route.ts";
-import { defaultHostDeps, readHost } from "../board-routes/host-route.ts";
+import { defaultHostDependencies, readHost } from "../board-routes/host-route.ts";
 import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";
 import { recentlyArchivedIn } from "../tracker-upkeep/state.ts";
 import { readRoute } from "../read-routes.ts";
@@ -25,7 +25,7 @@ import type { Board, BoardDeps } from "./board-types.ts";
  *
  * @param board the board the MCP routes act on
  */
-export function mcpDepsOf(board: Board): McpRouteDeps {
+export function mcpDepsOf(board: Board): McpRouteDependencies {
   const { deps } = board;
   const { readPane, review, following } = board.pool;
   return { source: board.source, now: board.now, queue: () => board.store.get(), stateDir: board.settings.stateDir, codeHost: deps.codeHost, repositories: async () => deps.repositories?.() ?? gateRepositories(deps.settings.clones),
@@ -48,8 +48,8 @@ function releaseUnlinked(board: Board, blocker: string, waiter: string): void {
 }
 
 /** The host's health as this board reads it, with its `pressure` when the board has a jobserver (HEY-143). */
-function hostReaderOf({ pressure }: BoardDeps): Pick<McpRouteDeps, "host"> {
-  return pressure === undefined ? {} : { host: () => readHost(defaultHostDeps(pressure)) };
+function hostReaderOf({ pressure }: BoardDeps): Pick<McpRouteDependencies, "host"> {
+  return pressure === undefined ? {} : { host: () => readHost(defaultHostDependencies(pressure)) };
 }
 
 /**
@@ -72,7 +72,7 @@ export function moveDepsOf(board: Board): MoveRouteDeps {
 }
 
 /** What the write route tells of the tracker's plan limit (A11-535), into `stateDir`'s record at `now`: a refused new ticket is reported in `needs_attention` at once, and a filed one ends the report. */
-function limitNotesOf({ settings: { stateDir }, now }: Pick<Board, "settings" | "now">): Pick<McpRouteDeps, "noteRefused" | "noteFiled" | "recentlyArchived"> {
+function limitNotesOf({ settings: { stateDir }, now }: Pick<Board, "settings" | "now">): Pick<McpRouteDependencies, "noteRefused" | "noteFiled" | "recentlyArchived"> {
   return { noteRefused: (message) => noteRefused(stateDir, message, now()), noteFiled: () => noteFiled(stateDir), recentlyArchived: () => recentlyArchivedIn(stateDir) };
 }
 
@@ -95,7 +95,7 @@ async function gateRepositories(clones: TicketSettings["clones"]): Promise<reado
  *
  * @param board the board whose files are read
  */
-function settingKeysOf(board: Board): NonNullable<McpRouteDeps["settings"]> {
+function settingKeysOf(board: Board): NonNullable<McpRouteDependencies["settings"]> {
   const { paths } = board;
   return { hostPath: paths.hostPath ?? hostFilePath(), ...(paths.queuePath === undefined ? {} : { queuePath: paths.queuePath }), exists: existsSync,
     view: async () => ((await readRoute(board, { method: "GET", path: "/api/settings", query: new URLSearchParams() })) as [number, View])[1] };

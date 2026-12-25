@@ -3,7 +3,8 @@
  * unit that gave up stays listed. A read that fails keeps what the board last listed.
  * @module
  */
-import { loadSignals, type BoardSignal } from "../board-signals/store.ts";
+import { loadSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { messageOf } from "../pool/pool-state.ts";
 import { downItem, downTarget, lastLineOf, type DownUnit, type LastLine } from "./items.ts";

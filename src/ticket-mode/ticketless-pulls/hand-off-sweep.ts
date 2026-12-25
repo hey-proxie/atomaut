@@ -19,7 +19,8 @@ import type { TicketSource } from "../ticket-source/source.ts";
 import { filingRoom } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep } from "../tracker-upkeep/state.ts";
 import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";
-import { fileWith, type TrackerWriteDeps } from "../board-routes/tracker-write-route.ts";
+import { fileWith } from "../board-routes/tracker-write-route.ts";
+import type { TrackerWriteDependencies } from "../board-routes/tracker-write-route.types.ts";
 import type { FailedHandOff } from "./detect.ts";
 import { type HandOffCase, type HandOffRead, handOffCase, handOffLine, handOffTicket, isDue } from "./hand-off.ts";
 import { type HandOff, type HandOffLedger, filedOnDayOf, handOffId, isHandedOff, isQuiet, kept, loadHandOffs, saveHandOffs, seen, withKey, withQueued, withRefusal } from "./hand-off-ledger.ts";
@@ -174,7 +175,7 @@ export class HandOffs {
   }
 
   /** The write's seams: the tracker, the clock and the tracker-full report, as the write route has them. */
-  private writeDeps(): TrackerWriteDeps {
+  private writeDeps(): TrackerWriteDependencies {
     const { source, now, settings: { stateDir } } = this.ctx;
     return { source, now, noteRefused: (words) => noteRefused(stateDir, words, now()), noteFiled: () => noteFiled(stateDir) };
   }

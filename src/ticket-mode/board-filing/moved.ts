@@ -10,7 +10,7 @@
  * refused, was not given the finding, and it is tried again as a tracker refusal is.
  */
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { BoardSignal } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { type CoveredElsewhere, fileOnOwningBoard, movedRepoOfRepository, ownerWanted, type OwningBoardDeps, owningConnection } from "../repo-holds/owning-board.ts";
 import { type Elsewhere, hasMoved } from "../repo-holds/repository-owner.ts";
 import type { Severity } from "./drain-order.ts";

@@ -39,7 +39,8 @@ import { createConnections, readConnections, type Connections, type ConnectionsR
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import type { Exposure } from "../plugins/contracts/exposure.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { readJson, refusal, sameSecret, sendJson, type Json, type Served } from "./board-routes/local-http.ts";
+import { isSameSecret, readJson, refusal, sendJson } from "./board-routes/local-http.ts";
+import type { Json, Served } from "./board-routes/local-http.types.ts";
 import { createPairing, PAIR_MINUTES, type Pairing } from "./remote-access/pairing.ts";
 import { createLastKnown, lastKnownDir, type LastKnown } from "./remote-access/last-known.ts";
 import type { Forward } from "./remote-access/remote-proxy.ts";
@@ -403,7 +404,7 @@ function redeemCode(ctx: BoardContext, response: ServerResponse, body: Json): vo
  */
 export function pairedBy(request: Pick<IncomingMessage, "headers">, key: string, sessions: Pick<BrowserSessions, "holds">): "key" | "browser" | null {
   const header = request.headers["x-ticket-token"];
-  if (header !== undefined) return sameSecret(String(header), key) ? "key" : null;
+  if (header !== undefined) return isSameSecret(String(header), key) ? "key" : null;
   const cookie = String(request.headers.cookie ?? "").split(";").map((part) => part.trim()).find((part) => part.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
   return cookie !== undefined && sessions.holds(cookie) ? "browser" : null;
 }

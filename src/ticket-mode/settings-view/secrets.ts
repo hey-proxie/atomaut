@@ -10,7 +10,7 @@ import type { CatalogPlugin } from "../../plugins/manifest.ts";
 import { isPlace, pointerOf, secretPlace, type SecretPlace } from "../../plugins/secret-place.ts";
 import type { BlockReport } from "../providers/providers.ts";
 import { previewEdit } from "./settings-edit.ts";
-import type { Json } from "../board-routes/local-http.ts";
+import type { Json } from "../board-routes/local-http.types.ts";
 
 /**
  * A sentence with the value cut out of it, and nothing else changed. `Secret.scrub` also redacts every token-shaped string, which would cut paths and names a person needs out of

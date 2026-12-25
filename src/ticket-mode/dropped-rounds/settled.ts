@@ -8,7 +8,7 @@
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { PullRecord, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.ts";
 import { isNotice } from "../pull-reading/board-notices.ts";
-import type { BoardSignal } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { readEach } from "../pool-settle/pool-reads.ts";

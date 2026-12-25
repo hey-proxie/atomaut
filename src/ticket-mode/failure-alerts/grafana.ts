@@ -6,7 +6,7 @@
  */
 import { readFileSync } from "node:fs";
 import { groupBy } from "../../lib/group-by.ts";
-import type { BoardSignal } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 
 export type Alert = Readonly<{ state: string; labels: Readonly<Record<string, string>>; annotations?: Readonly<Record<string, string>>; activeAt?: string }>;
 

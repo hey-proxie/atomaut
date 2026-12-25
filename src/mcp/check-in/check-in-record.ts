@@ -2,7 +2,7 @@
 /** What `check_in` answers, worked out from its reads and not yet worded. PURE. */
 import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
-import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.ts";
+import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
 import type { RepeatedError } from "../../ticket-mode/failure-alerts/errors.ts";
 import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
 import type { WaitingAsk } from "../../ticket-mode/jobserver/index.types.ts";

@@ -12,7 +12,7 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import { ANSWER_CHARS } from "../pool/pool-answer.ts";
 import { keepUnacquired } from "../unacquired-jobs/store.ts";
-import { carryOverText, pullRefOf, pullRoute, type PullRouteDeps } from "./pull-route.ts";
+import { carryOverText, pullRefOf, pullRoute, type PullRouteDependencies } from "./pull-route.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 
 const NOW = new Date(2026, 11, 4, 12).getTime();
@@ -34,7 +34,7 @@ function board(description = DECIDED, source: Partial<TicketSource> = {}, pull: 
   const host = createFakeCodeHost();
   host.seedPull(REPOSITORY, 7, { head: SHA("2"), files: WORK.files, closedWork: WORK, ...pull });
   host.seedPull(REPOSITORY, 9, { files: ["src/a.ts"] });
-  const deps: PullRouteDeps = { source: { ...tracker, ...source }, now: () => NOW, codeHost: host, repositories: async () => [REPOSITORY, "a11ign/agent-org"] };
+  const deps: PullRouteDependencies = { source: { ...tracker, ...source }, now: () => NOW, codeHost: host, repositories: async () => [REPOSITORY, "a11ign/agent-org"] };
   const held = async (): Promise<string> => (await tracker.read("A11-1"))?.description ?? "";
   const close = async (body: Record<string, unknown>) => (await pullRoute(deps, "POST", { path: "/api/pulls/close", body, query: new URLSearchParams() }))!;
   const read = async (pull: string) => (await pullRoute(deps, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull }) }))!;

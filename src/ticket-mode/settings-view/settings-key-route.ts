@@ -7,7 +7,7 @@ import { type ChangeShown, describedEntry, type EditFile, type EditOptions, type
 import type { Row, View } from "./settings-view.ts";
 
 /** What the routes read and write through: the host file, the queue file (which says whether `tickets.max` is in force), the page's view, a stat, and the tracker the decision is recorded in. */
-export type SettingsKeyDeps = Readonly<{
+export type SettingsKeyDependencies = Readonly<{
   hostPath: string;
   queuePath?: string;
   view: () => Promise<View>;
@@ -83,7 +83,7 @@ const decisionText = (request: Readonly<{ key: string; old: string; now: string;
  * It is set so that a plugin's own read-only setting, such as the tracker's key object, can be changed too.
  * @param deps the host file and the queue file the routes use
  */
-const optionsOf = (deps: SettingsKeyDeps): EditOptions =>
+const optionsOf = (deps: SettingsKeyDependencies): EditOptions =>
   ({ hostPath: deps.hostPath, plugins: true, ...(deps.queuePath === undefined ? {} : { queuePath: deps.queuePath }), ...(deps.fs === undefined ? {} : { fs: deps.fs }) });
 
 /**
@@ -96,7 +96,7 @@ const optionsOf = (deps: SettingsKeyDeps): EditOptions =>
  * @param request.body the parsed JSON body of the request
  * @param request.query the request's query string
  */
-export async function settingsKeyRoute(deps: SettingsKeyDeps | undefined, request: Readonly<{ method: string; path: string; body: Body; query: URLSearchParams }>): Promise<Answer | undefined> {
+export async function settingsKeyRoute(deps: SettingsKeyDependencies | undefined, request: Readonly<{ method: string; path: string; body: Body; query: URLSearchParams }>): Promise<Answer | undefined> {
   const { method, path, body, query } = request;
   if (deps === undefined) return undefined;
   if (method === "GET" && path === "/api/settings/keys") {
@@ -114,7 +114,7 @@ export async function settingsKeyRoute(deps: SettingsKeyDeps | undefined, reques
  * @param deps the host file, the page's view and the decision's tracker
  * @param body the parsed JSON body of the request
  */
-async function setKey(deps: SettingsKeyDeps, body: Body): Promise<Answer> {
+async function setKey(deps: SettingsKeyDependencies, body: Body): Promise<Answer> {
   const refusal = setRefusal(body);
   if (refusal !== null) return refuse(400, refusal);
   const change = { key: body.key as string, value: body.value };
@@ -125,7 +125,7 @@ async function setKey(deps: SettingsKeyDeps, body: Body): Promise<Answer> {
   return recordThenSave({ deps, body, change, base: previewed.base, answer });
 }
 
-async function previewOrRefusal(deps: SettingsKeyDeps, change: Readonly<{ key: string; value: unknown }>): Promise<Preview | string> {
+async function previewOrRefusal(deps: SettingsKeyDependencies, change: Readonly<{ key: string; value: unknown }>): Promise<Preview | string> {
   try {
     return await previewEdit(optionsOf(deps), "host.json", [change]);
   } catch (err) {
@@ -169,7 +169,7 @@ function answerOf(shown: ChangeShown, ticket: string, exists: (path: string) => 
  * The decision is recorded before the save, so no change is made without its record. The save backs the file up to `host.json.bak`, keeps its mode and checks the whole new file again.
  * @param request the host file, the page's view and the decision's tracker, the parsed JSON body of the set request, the key and the value to save, the file's content the preview read, and the change as the set answers it
  */
-async function recordThenSave(request: Readonly<{ deps: SettingsKeyDeps; body: Body; change: Readonly<{ key: string; value: unknown }>; base: string; answer: Omit<KeySet, "written"> }>): Promise<Answer> {
+async function recordThenSave(request: Readonly<{ deps: SettingsKeyDependencies; body: Body; change: Readonly<{ key: string; value: unknown }>; base: string; answer: Omit<KeySet, "written"> }>): Promise<Answer> {
   const { deps, body, change, base, answer } = request;
   const decision = { text: decisionText({ key: answer.key, old: answer.old, now: answer.new, reason: body.reason as string | undefined }), ...(typeof body.who === "string" ? { who: body.who } : {}) };
   const [status, written] = await recordDecision(deps.decision, answer.ticket, decision);
@@ -178,7 +178,7 @@ async function recordThenSave(request: Readonly<{ deps: SettingsKeyDeps; body: B
   return saveAfterDecision({ deps, change, base, answer, heading });
 }
 
-async function saveAfterDecision(request: Readonly<{ deps: SettingsKeyDeps; change: Readonly<{ key: string; value: unknown }>; base: string; answer: Omit<KeySet, "written">; heading: string }>): Promise<Answer> {
+async function saveAfterDecision(request: Readonly<{ deps: SettingsKeyDependencies; change: Readonly<{ key: string; value: unknown }>; base: string; answer: Omit<KeySet, "written">; heading: string }>): Promise<Answer> {
   const { deps, change, base, answer, heading } = request;
   try {
     const saved = await saveEdit(optionsOf(deps), "host.json", { changes: [change], answer: { base, confirmed: [answer.key] } });

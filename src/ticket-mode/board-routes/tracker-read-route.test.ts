@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { trackerReadRoute } from "./tracker-read-route.ts";
+import type { TicketTextRead } from "./tracker-read-route.types.ts";
 
 const DESCRIPTION = "## Problem\n\nIt is red.\n\n## Decisions (the chairman, 2026-12-05)\n\n* **Decision:** keep it\n";
 
@@ -16,8 +17,8 @@ function overTracker(over: Partial<TicketSource> = {}) {
   const tracker = createFakeTracker([fakeTicket("A11-1", { title: "Red", description: DESCRIPTION, status: "In Progress" })]);
   tracker.discuss("A11-1", { author: "Dan", createdAt: "2026-12-05T10:00:00.000Z", body: "Second." });
   tracker.discuss("A11-1", { author: "Ann", createdAt: "2026-12-04T09:00:00.000Z", body: "First." });
-  const deps = { source: { ...tracker, ...over } as TicketSource };
-  const get = (path: string) => trackerReadRoute(deps, { method: "GET", path });
+  const dependencies = { source: { ...tracker, ...over } as TicketSource };
+  const get = (path: string) => trackerReadRoute(dependencies, { method: "GET", path });
   return { tracker, get };
 }
 
@@ -33,7 +34,7 @@ test("A11-507: a source without readComments answers comments: null, and the des
   const { get } = overTracker({ readComments: undefined });
   const [status, answer] = (await get("/api/tracker/A11-1/text"))!;
   assert.equal(status, 200);
-  assert.deepEqual([(answer as { description: string }).description, (answer as { comments: unknown }).comments, "commentsFailure" in (answer as object)], [DESCRIPTION, null, false]);
+  assert.deepEqual([(answer as Pick<TicketTextRead, "description">).description, (answer as Pick<TicketTextRead, "comments">).comments, "commentsFailure" in (answer as object)], [DESCRIPTION, null, false]);
 });
 
 test("A11-507: comments the tracker refuses do not fail the read: the description is answered, with why the comments are missing", async () => {
@@ -51,9 +52,9 @@ test("A11-507: a ticket the tracker has none of is a 404, and a tracker that can
 
 test("A11-507: the route answers only GET of a ticket's text", async () => {
   const { tracker } = overTracker();
-  const deps = { source: tracker };
-  assert.equal(await trackerReadRoute(deps, { method: "POST", path: "/api/tracker/A11-1/text" }), undefined);
-  assert.equal(await trackerReadRoute(deps, { method: "GET", path: "/api/tracker/A11-1" }), undefined);
-  assert.equal(await trackerReadRoute(deps, { method: "GET", path: "/api/tracker/A11-1/text/more" }), undefined);
-  assert.equal(await trackerReadRoute(deps, { method: "GET", path: "/api/queue/A11-1" }), undefined);
+  const dependencies = { source: tracker };
+  assert.equal(await trackerReadRoute(dependencies, { method: "POST", path: "/api/tracker/A11-1/text" }), undefined);
+  assert.equal(await trackerReadRoute(dependencies, { method: "GET", path: "/api/tracker/A11-1" }), undefined);
+  assert.equal(await trackerReadRoute(dependencies, { method: "GET", path: "/api/tracker/A11-1/text/more" }), undefined);
+  assert.equal(await trackerReadRoute(dependencies, { method: "GET", path: "/api/queue/A11-1" }), undefined);
 });

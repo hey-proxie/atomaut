@@ -10,7 +10,7 @@ import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.t
 import { createFakeCodeHost, type FakePull, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { pullRerunRoute } from "./pull-rerun-route.ts";
-import type { PullRouteDeps } from "./pull-route.ts";
+import type { PullRouteDependencies } from "./pull-route.ts";
 
 const REPOSITORY = "a11ign/lab";
 const URL = fakePullUrl(REPOSITORY, 7);
@@ -23,7 +23,7 @@ const RUN = "https://github.com/a11ign/lab/actions/runs/55/job/1";
 function board(pull: Partial<FakePull> = {}, record: Partial<PullRecord> = {}) {
   const host = createFakeCodeHost();
   host.seedPull(REPOSITORY, 7, { head: HEAD, record: { author: "someone", state: "open", ...record }, ...pull });
-  const deps: PullRouteDeps = { source: createFakeTracker([]), now: () => 0, codeHost: host, repositories: async () => [REPOSITORY] };
+  const deps: PullRouteDependencies = { source: createFakeTracker([]), now: () => 0, codeHost: host, repositories: async () => [REPOSITORY] };
   const call = (path: string, body: Record<string, unknown> = { pull: URL }) => pullRerunRoute(deps, { method: "POST", path, body });
   return { host, call };
 }

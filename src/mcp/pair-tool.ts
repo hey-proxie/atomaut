@@ -1,5 +1,5 @@
 // @ts-check
-import type { PageAddress } from "../ticket-mode/board-routes/page-address-route.ts";
+import type { PageAddress } from "../ticket-mode/board-routes/page-address-route.types.ts";
 import { type Args, DETAIL_SCHEMA, objectSchema, wantsDetail } from "./args.ts";
 import { actionTool, CHANGES } from "./action-tools.ts";
 import type { BoardClient } from "./board-client.ts";

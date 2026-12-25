@@ -19,12 +19,12 @@ export const stackDepthWait = (blocker: ViewBlocker, entries: readonly ViewEntry
  */
 export function pushStepWait(blocker: ViewBlocker, entries: readonly ViewEntry[]): string | null {
   const step = blockerStepOf(blocker, entries);
-  return step !== null && blocker.branch !== undefined ? `Waits for ${blocker.key} to push step ${step}'s branch` : null;
+  return step === null || blocker.branch === undefined ? null : `Waits for ${blocker.key} to push step ${step}'s branch`;
 }
 
-/** The open pull request of `blocker` in the repository `repo`, or null when it has none there. PURE. */
-export const openPullIn = (blocker: ViewBlocker, repo: string): string | null =>
-  Object.entries(blocker.pulls ?? {}).find(([pull, state]) => state === "open" && parsePull(pull)?.repo === repo)?.[0] ?? null;
+/** The open pull request of `blocker` in the repository `repository`, or null when it has none there. PURE. */
+export const openPullIn = (blocker: ViewBlocker, repository: string): string | null =>
+  Object.entries(blocker.pulls ?? {}).find(([pull, state]) => state === "open" && parsePull(pull)?.repo === repository)?.[0] ?? null;
 
 /** The plan step the run of the blocker `blocker` is between steps for, over the runs `entries` (see {@link stepBetweenOf}), or null when the blocker has no run on the queue or it is not between steps. PURE. */
 export function blockerStepOf(blocker: ViewBlocker, entries: readonly ViewEntry[]): number | null {
@@ -61,10 +61,10 @@ const isStacked = (run: ViewEntry, entries: readonly ViewEntry[]): boolean => is
  * recorded that is no longer on the queue holds nothing. PURE.
  */
 export const isStackedOnBlocker = (entry: ViewEntry, entries: readonly ViewEntry[]): boolean =>
-  stackBlockersOf(entry, entries).some((blocker) => holdsOpenPull(blocker) && isBaseOnQueue(blocker.key, entry, entries));
+  stackBlockersOf(entry, entries).some((blocker) => hasOpenPull(blocker) && isBaseOnQueue(blocker.key, entry, entries));
 
 /** Whether the blocker `blocker` has a pull request that is still open and a branch to build on. */
-const holdsOpenPull = (blocker: ViewBlocker): boolean => blocker.branch !== undefined && !waitEndsIn(blocker.state) && Object.values(blocker.pulls ?? {}).includes("open");
+const hasOpenPull = (blocker: ViewBlocker): boolean => blocker.branch !== undefined && !waitEndsIn(blocker.state) && Object.values(blocker.pulls ?? {}).includes("open");
 
 /** Whether the base `key` of the run `entry` can still hold it: it is a listed blocker, or the run it overlaps, which is still on `entries`. */
 const isBaseOnQueue = (key: string, entry: ViewEntry, entries: readonly ViewEntry[]): boolean => key !== entry.overlapStack?.key || entries.some((other) => other.ticket.key === key);

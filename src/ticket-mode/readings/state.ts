@@ -9,7 +9,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { BoardSignal } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { daysBetween, type Miss, periodStart, type Reading } from "./reading.ts";
 
 /** What is kept of one period's reading: the period, how long a period lasts, and the targets it missed. */

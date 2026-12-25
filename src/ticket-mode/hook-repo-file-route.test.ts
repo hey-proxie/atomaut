@@ -21,7 +21,7 @@ testEach("a run may not call the repository file route from Bash", [
 
 testEach("a repository's own api/repo-file file, and a command that only names the route, are let through", [
   { name: "api/repo-file.ts", command: "cat src/api/repo-file.ts" },
-  { name: "this repository's own route module", command: "git add src/ticket-mode/board-routes/repo-file-route.ts" },
+  { name: "this repository's own route module", command: "git add src/ticket-mode/board-routes/repository-file-route.ts" },
   { name: "a commit message that names the route", command: "git commit -m \"feat(mcp): repo_file reads GET /api/repo-file\"" },
 ], ({ command }) => {
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });

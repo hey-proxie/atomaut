@@ -46,7 +46,8 @@ export function crashedRunOf(key: string, entries: readonly ViewEntry[]): ViewEn
  * @param entries every run on the board
  */
 export function liveRunOf(key: string, entries: readonly ViewEntry[]): Omit<ViewEntry, "talkFrom"> | null {
-  for (const entry of entries.filter((e) => e.ticket.key === key)) {
+  const ofTicket = entries.filter((other) => other.ticket.key === key);
+  for (const entry of ofTicket) {
     const judged = entry.talk === true ? entry.talkFrom : entry;
     if (judged !== undefined && isAtWork(judged)) return judged;
   }
@@ -63,7 +64,7 @@ export const crashedWait = (key: string): string => `Waits on ${key}, which cras
  * The keys joined as a sentence: `A`, `A and B`, `A, B and C`.
  * @param keys the keys to join, in order
  */
-const joined = (keys: readonly string[]): string => (keys.length < 2 ? keys.join("") : `${keys.slice(0, -1).join(", ")} and ${keys[keys.length - 1]}`);
+const joined = (keys: readonly string[]): string => (keys.length < 2 ? keys.join("") : `${keys.slice(0, -1).join(", ")} and ${keys.at(-1)}`);
 
 /**
  * The line on a crashed run's own card when queued tickets wait on it (`waiting`, their keys, which the caller reads from `waitsOn`), such as `A11-232 waits on A11-231, which crashed; the board starts it again once its network calls

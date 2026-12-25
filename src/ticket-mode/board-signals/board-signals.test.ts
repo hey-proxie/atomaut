@@ -5,78 +5,81 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { boardSignalsPath, loadSignals, setSignals, type BoardSignal } from "./store.ts";
+import { boardSignalsPath, loadSignals, setSignals } from "./store.ts";
+import type { BoardSignal } from "./store.types.ts";
 import { boardSignalsRoute } from "./route.ts";
-import { syncBoardSignals, type BoardSignalSourceRun } from "./sweep.ts";
+import { syncBoardSignals } from "./sweep.ts";
+import type { BoardSignalSourceRun } from "./sweep.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
+import type { DirectoryBody, DirectoryBodyAsync } from "./store.types.ts";
 
 const FULL: BoardSignal = { kind: "tracker-full", key: null, reason: "the tracker holds 248 of its 250 issues", since: 1, act: "archive closed issues" };
 const NOT_STARTING: BoardSignal = { kind: "workflow-not-starting", key: null, reason: "ci.yml ended in startup_failure 3 times", since: 2, act: "fix the workflow" };
 
-const withDir = (body: (dir: string) => void): void => {
-  const dir = mkdtempSync(join(tmpdir(), "board-signals-"));
+const withDirectory = (body: DirectoryBody): void => {
+  const directory = mkdtempSync(join(tmpdir(), "board-signals-"));
   try {
-    body(dir);
+    body(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 };
 
-const withDirAsync = async (body: (dir: string) => Promise<void>): Promise<void> => {
-  const dir = mkdtempSync(join(tmpdir(), "board-signals-"));
+const withDirectoryAsync = async (body: DirectoryBodyAsync): Promise<void> => {
+  const directory = mkdtempSync(join(tmpdir(), "board-signals-"));
   try {
-    await body(dir);
+    await body(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 };
 
-test("A11-533: no file reads as no signals, and each source replaces only its own list", () => withDir((dir) => {
-  assert.deepEqual(loadSignals(dir), []);
-  setSignals(dir, "workflow-startups", [NOT_STARTING]);
-  setSignals(dir, "tracker-upkeep", [FULL]);
-  assert.deepEqual(loadSignals(dir), [FULL, NOT_STARTING], "in the order of the sources");
-  setSignals(dir, "tracker-upkeep", []);
-  assert.deepEqual(loadSignals(dir), [NOT_STARTING], "an empty list clears that source alone");
+test("A11-533: no file reads as no signals, and each source replaces only its own list", () => withDirectory((directory) => {
+  assert.deepEqual(loadSignals(directory), []);
+  setSignals(directory, "workflow-startups", [NOT_STARTING]);
+  setSignals(directory, "tracker-upkeep", [FULL]);
+  assert.deepEqual(loadSignals(directory), [FULL, NOT_STARTING], "in the order of the sources");
+  setSignals(directory, "tracker-upkeep", []);
+  assert.deepEqual(loadSignals(directory), [NOT_STARTING], "an empty list clears that source alone");
 }));
 
-test("HEY-209: the fleet-boxes source's signals are kept beside another source's, and replaced alone", () => withDir((dir) => {
+test("HEY-209: the fleet-boxes source's signals are kept beside another source's, and replaced alone", () => withDirectory((directory) => {
   const box: BoardSignal = { kind: "needs-you", key: null, target: "fleet-box:2", reason: "fleet box 2 has been off the network for 2 d 2 h", since: 3, act: "power/network: check box 2" };
-  setSignals(dir, "tracker-upkeep", [FULL]);
-  setSignals(dir, "fleet-boxes", [box]);
-  assert.deepEqual(loadSignals(dir), [FULL, box]);
-  setSignals(dir, "fleet-boxes", []);
-  assert.deepEqual(loadSignals(dir), [FULL]);
+  setSignals(directory, "tracker-upkeep", [FULL]);
+  setSignals(directory, "fleet-boxes", [box]);
+  assert.deepEqual(loadSignals(directory), [FULL, box]);
+  setSignals(directory, "fleet-boxes", []);
+  assert.deepEqual(loadSignals(directory), [FULL]);
 }));
 
-test("A11-533: a file that cannot be read throws, rather than saying nothing needs attention", () => withDir((dir) => {
-  writeFileSync(boardSignalsPath(dir), "{ not json");
-  assert.throws(() => loadSignals(dir));
-  writeFileSync(boardSignalsPath(dir), JSON.stringify({ "tracker-upkeep": [{ kind: 7, key: null, reason: "r", since: null, act: "a" }] }));
-  assert.throws(() => loadSignals(dir), /is not a record of the board's signals/);
-  assert.throws(() => setSignals(dir, "workflow-startups", []), "nor is a bad file written over");
+test("A11-533: a file that cannot be read throws, rather than saying nothing needs attention", () => withDirectory((directory) => {
+  writeFileSync(boardSignalsPath(directory), "{ not json");
+  assert.throws(() => loadSignals(directory));
+  writeFileSync(boardSignalsPath(directory), JSON.stringify({ "tracker-upkeep": [{ kind: 7, key: null, reason: "r", since: null, act: "a" }] }));
+  assert.throws(() => loadSignals(directory), /is not a record of the board's signals/);
+  assert.throws(() => setSignals(directory, "workflow-startups", []), "nor is a bad file written over");
 }));
 
-test("HEY-369: a kind a newer release wrote is read and kept, so a roll back does not stop every source", () => withDir((dir) => {
+test("HEY-369: a kind a newer release wrote is read and kept, so a roll back does not stop every source", () => withDirectory((directory) => {
   const newer = { kind: "a-kind-from-a-newer-board", key: null, reason: "r", since: 1, act: "a" };
-  writeFileSync(boardSignalsPath(dir), JSON.stringify({ stalls: [newer] }));
-  setSignals(dir, "tracker-upkeep", []);
-  assert.deepEqual(loadSignals(dir), [newer]);
+  writeFileSync(boardSignalsPath(directory), JSON.stringify({ stalls: [newer] }));
+  setSignals(directory, "tracker-upkeep", []);
+  assert.deepEqual(loadSignals(directory), [newer]);
 }));
 
-test("A11-552: a signal's target is optional: a file written before the field existed reads, a string target reads, and a target that is no string is refused", () => withDir((dir) => {
+test("A11-552: a signal's target is optional: a file written before the field existed reads, a string target reads, and a target that is no string is refused", () => withDirectory((directory) => {
   const old = { kind: "ticketless-pull", key: null, reason: "r", since: 1, act: "a" };
   const targeted = { kind: "stalled", key: "A11-1", reason: "r", since: 1, act: "a", target: "A11-1" };
-  writeFileSync(boardSignalsPath(dir), JSON.stringify({ "ticketless-pulls": [old], stalls: [targeted] }));
-  assert.deepEqual(loadSignals(dir), [old, targeted]);
-  writeFileSync(boardSignalsPath(dir), JSON.stringify({ stalls: [{ ...targeted, target: 7 }] }));
-  assert.throws(() => loadSignals(dir), /is not a record of the board's signals/);
+  writeFileSync(boardSignalsPath(directory), JSON.stringify({ "ticketless-pulls": [old], stalls: [targeted] }));
+  assert.deepEqual(loadSignals(directory), [old, targeted]);
+  writeFileSync(boardSignalsPath(directory), JSON.stringify({ stalls: [{ ...targeted, target: 7 }] }));
+  assert.throws(() => loadSignals(directory), /is not a record of the board's signals/);
 }));
 
-test("A11-533: GET /api/board-signals answers the board's clock and every signal; another route is not its", () => withDir((dir) => {
-  setSignals(dir, "tracker-upkeep", [FULL]);
-  const board = { stateDir: dir, now: () => 42 };
+test("A11-533: GET /api/board-signals answers the board's clock and every signal; another route is not its", () => withDirectory((directory) => {
+  setSignals(directory, "tracker-upkeep", [FULL]);
+  const board = { stateDir: directory, now: () => 42 };
   assert.deepEqual(boardSignalsRoute(board, "GET", "/api/board-signals"), [200, { at: 42, signals: [FULL] }]);
   assert.equal(boardSignalsRoute(board, "POST", "/api/board-signals"), undefined);
   assert.equal(boardSignalsRoute(board, "GET", "/api/session-asks"), undefined);
@@ -86,26 +89,26 @@ test("A11-533: the sweep runs the sources' stubs, which write nothing yet and ne
   await assert.doesNotReject(syncBoardSignals({} as PoolContext));
 });
 
-test("A11-533: the sweep runs its sources one after the other, so two sources that each take time keep both their lists, and a failed source does not stop the next", () => withDirAsync(async (dir) => {
+test("A11-533: the sweep runs its sources one after the other, so two sources that each take time keep both their lists, and a failed source does not stop the next", () => withDirectoryAsync(async (directory) => {
   const order: string[] = [];
   const slowWriter = (source: "tracker-upkeep" | "workflow-startups", signal: BoardSignal): BoardSignalSourceRun => ({ name: source, sync: async () => {
     order.push(`${source} start`);
     await new Promise((done) => { setTimeout(done, 20); });
-    setSignals(dir, source, [signal]);
+    setSignals(directory, source, [signal]);
     order.push(`${source} end`);
   } });
   const failing: BoardSignalSourceRun = { name: "broken", sync: () => Promise.reject(new Error("tracker unreachable")) };
   await syncBoardSignals({} as PoolContext, [slowWriter("tracker-upkeep", FULL), failing, slowWriter("workflow-startups", NOT_STARTING)]);
   assert.deepEqual(order, ["tracker-upkeep start", "tracker-upkeep end", "workflow-startups start", "workflow-startups end"]);
-  assert.deepEqual(loadSignals(dir), [FULL, NOT_STARTING]);
+  assert.deepEqual(loadSignals(directory), [FULL, NOT_STARTING]);
 }));
 
-test("A11-542: a source this version does not know (a newer release's, before a roll back) is left unread, and the known sources are still read and written", () => withDir((dir) => {
+test("A11-542: a source this version does not know (a newer release's, before a roll back) is left unread, and the known sources are still read and written", () => withDirectory((directory) => {
   const newer = { kind: "made-up-later", key: null, reason: "r", since: 1, act: "a" };
-  writeFileSync(boardSignalsPath(dir), JSON.stringify({ "tracker-upkeep": [FULL], "a-later-source": [newer] }));
-  assert.deepEqual(loadSignals(dir), [FULL]);
-  setSignals(dir, "workflow-startups", [NOT_STARTING]);
-  assert.deepEqual(loadSignals(dir), [FULL, NOT_STARTING]);
+  writeFileSync(boardSignalsPath(directory), JSON.stringify({ "tracker-upkeep": [FULL], "a-later-source": [newer] }));
+  assert.deepEqual(loadSignals(directory), [FULL]);
+  setSignals(directory, "workflow-startups", [NOT_STARTING]);
+  assert.deepEqual(loadSignals(directory), [FULL, NOT_STARTING]);
 }));
 
 test("A11-542: a kind a newer board serves that this version does not know is listed last, never first", () => {
@@ -114,20 +117,20 @@ test("A11-542: a kind a newer board serves that this version does not know is li
   assert.deepEqual(items.map(({ kind }) => kind), ["tracker-full", "made-up-later"]);
 });
 
-test("HEY-143: the retired host-memory list is not read, and is dropped from the file at the next write", () => withDir((dir) => {
+test("HEY-143: the retired host-memory list is not read, and is dropped from the file at the next write", () => withDirectory((directory) => {
   const held = { kind: "host-memory", key: null, reason: "the board holds new starts", since: 1, act: "wait" };
-  writeFileSync(boardSignalsPath(dir), JSON.stringify({ "host-memory": [held], "tracker-upkeep": [FULL] }));
-  assert.deepEqual(loadSignals(dir), [FULL]);
-  setSignals(dir, "run-frozen", []);
-  assert.doesNotMatch(readFileSync(boardSignalsPath(dir), "utf8"), /host-memory/);
+  writeFileSync(boardSignalsPath(directory), JSON.stringify({ "host-memory": [held], "tracker-upkeep": [FULL] }));
+  assert.deepEqual(loadSignals(directory), [FULL]);
+  setSignals(directory, "run-frozen", []);
+  assert.doesNotMatch(readFileSync(boardSignalsPath(directory), "utf8"), /host-memory/);
 }));
 
-test("HEY-159: a pressure-cause signal from the pressure watch round-trips, and is one item of needs_attention", () => withDir((dir) => {
+test("HEY-159: a pressure-cause signal from the pressure watch round-trips, and is one item of needs_attention", () => withDirectory((directory) => {
   const cause: BoardSignal = { kind: "pressure-cause", key: "HEY-1", reason: "HEY-1's command `ugrep` (pid 4242) moved 41.0 GB in 6 min while io full held 3 starts", since: 5, act: "the board stops the command at 10 min" };
-  setSignals(dir, "pressure-watch", [cause]);
-  setSignals(dir, "run-frozen", []);
-  assert.deepEqual(loadSignals(dir), [cause]);
-  assert.deepEqual(attentionItems({ asks: [], queue: { entries: [], paused: false, max: 3 }, health: null, signals: loadSignals(dir) }, 10), [{ kind: "pressure-cause", lane: "watching", key: "HEY-1", reason: cause.reason, since: 5, act: cause.act }]);
-  setSignals(dir, "pressure-watch", []);
-  assert.deepEqual(loadSignals(dir), []);
+  setSignals(directory, "pressure-watch", [cause]);
+  setSignals(directory, "run-frozen", []);
+  assert.deepEqual(loadSignals(directory), [cause]);
+  assert.deepEqual(attentionItems({ asks: [], queue: { entries: [], paused: false, max: 3 }, health: null, signals: loadSignals(directory) }, 10), [{ kind: "pressure-cause", lane: "watching", key: "HEY-1", reason: cause.reason, since: 5, act: cause.act }]);
+  setSignals(directory, "pressure-watch", []);
+  assert.deepEqual(loadSignals(directory), []);
 }));

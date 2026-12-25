@@ -13,7 +13,7 @@ import { reservedBy } from "../board-view/overlap-reserve.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes.ts";
 import { heldRepoOf } from "../repo-holds/holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { BoardSignal } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { blockersFailureNote } from "../queue/start-reads.ts";
 import { logOf, type RunEvent } from "../queue/run-log.ts";

@@ -1,6 +1,6 @@
 // @ts-check
 
-import type { FlakeCandidate } from "./check-rerun-record.ts";
+import type { FlakeCandidate } from "./check-rerun-record.types.ts";
 
 /**
  * The rerun of a merge group's failed jobs (A11-371), made before any worker is asked: when (`at`, epoch milliseconds), the runs rerun (`runs`, ids) and the tests or steps that failed (`candidates`), which the flake log records

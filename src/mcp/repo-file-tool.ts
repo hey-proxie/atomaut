@@ -2,7 +2,7 @@
 /**
  * The MCP server's read of a repository's file (A11-505): `repo_file` reads one file or directory of a repository the board works in.
  *
- * EVERY READ IS THE BOARD'S CODE HOST'S, NEVER A `gh` OF THE SERVER'S. The tool reads the board's `/api/repo-file` route (`repo-file-route.ts`), which reads through the enabled code host plugin, as the workers' GitHub App, and refuses a
+ * EVERY READ IS THE BOARD'S CODE HOST'S, NEVER A `gh` OF THE SERVER'S. The tool reads the board's `/api/repo-file` route (`repository-file-route.ts`), which reads through the enabled code host plugin, as the workers' GitHub App, and refuses a
  * repository outside the board's organisation before anything is read: this server runs no program and holds no token. A refusal is the route's own sentence, unchanged.
  *
  * A FILE IS ITS OWN RECORD, SO IT IS ANSWERED WITHIN `DETAIL_BYTES` (200 KB), not the 2 KB concise cap: a head line naming where it was read, the range and the size, then the lines verbatim, with no prefixes, so they can be quoted or

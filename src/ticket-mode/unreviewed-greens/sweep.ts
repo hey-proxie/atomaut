@@ -9,7 +9,8 @@
 import type { ReviewState } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { reviewLabel } from "../pool-reviewers/pool-reviewers.ts";
 import { reviewPostedAt } from "../reviewer-port/reviewer-port.ts";

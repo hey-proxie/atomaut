@@ -1,5 +1,5 @@
 // @ts-check
-import type { Json } from "../board-routes/local-http.ts";
+import type { Json } from "../board-routes/local-http.types.ts";
 import type { AfterMergeCheck, TicketCheck } from "../queue-view/board-view.ts";
 import type { CheckRecord, CheckResult, ChecksFile, Runner } from "./checks.ts";
 import type { Transition } from "./checks.types.ts";

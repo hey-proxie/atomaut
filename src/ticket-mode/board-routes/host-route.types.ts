@@ -1,0 +1,73 @@
+import type { CompileCacheRead } from "../../compile-cache/status.ts";
+import type { RunResult, ServiceName, ServiceState } from "../../install/service.ts";
+import type { StatusFile } from "../../install/update/update-safety.ts";
+import type { BoardShare } from "../board-load/share.types.ts";
+import type { Psi } from "../host-pressure/psi.ts";
+import type { Resource, Sample } from "../host-pressure/sample.ts";
+import type { Pressure, PressureState, SetAside } from "../host-pressure/state.ts";
+import type { Ledger, Reserve } from "../jobserver/index.types.ts";
+
+/** One service: its state, or `unknown` with why. */
+export type ServiceRow = Readonly<{ name: ServiceName; state: ServiceState | "unknown"; why?: string }>;
+
+/** A start that waits to fit the host, by what it is called: why, in full and in a few words. */
+export type HeldStart = Readonly<{ run: string; reason: string; brief: string }>;
+
+/** A frozen run: its ticket's key, or its unit for a run that is no ticket's (`runLabel`), since when, and what it used. */
+export type FrozenHost = Readonly<{ run: string; since: number; bytes: number }>;
+
+/** A service outside the runs that holds a token: its unit, what it uses now and the most it lately used. */
+export type HostService = Readonly<{ service: string; bytes: number; recentBytes: number }>;
+
+/** A lease as `board_status` says it: its name, who holds it (a run's ticket key or its unit, a service's name, `a shell` for a person's), and what it holds. */
+export type LeaseHolder = Readonly<{ name: string; holder: string; jobs: number; memoryBytes: number }>;
+
+/** What holds the CPU tokens (an older board serves none): the cores, how many are free, what is kept for short work, the live runs and heavy services that hold one each, and the leases. */
+export type TokenRead = Readonly<{ cores: number; free: number; reserve: Reserve; runs: number; services: number; leases: readonly LeaseHolder[] }>;
+
+/** The board's part in the pressure (an older board serves none): its share of the disk's writes and the CPU used, and what was set aside as its own, for which no start is held. */
+export type BoardPart = Readonly<{ share: BoardShare | null; setAside: readonly SetAside[] }>;
+
+/** The figures of a host that could be read: its pressure, PSI, memory, swap, load and heavy services. */
+export type PressureFigures = Readonly<{
+  state: Pressure; psi: Readonly<Record<Resource, Psi>>; availableBytes: number; totalBytes: number; swapUsedBytes: number; swapTotalBytes: number; load: number; cores: number; services: readonly HostService[]; tokens?: TokenRead; board?: BoardPart;
+}>;
+
+/** The host's pressure: its figures and heavy services, or why it cannot be read; with the starts that wait to fit it and the runs frozen for it. */
+export type PressureRead = Readonly<{ held: readonly HeldStart[]; frozen: readonly FrozenHost[] }> & (Readonly<{ unavailable: string }> | PressureFigures);
+
+/** What `GET /api/host` answers: the 1, 5 and 15 minute load, the cores `fill` counts, every service of `SERVICE_NAMES`, the update status file as read, the compile cache's status file as read (an older board serves none), and the pressure. A board with no jobserver serves no `pressure`. */
+export type HostRead = Readonly<{ load: readonly number[]; cores: number; services: readonly ServiceRow[]; update: StatusFile; compileCache?: CompileCacheRead; pressure?: PressureRead }>;
+
+/** What the read reads through. `pressure` is absent on a board with no jobserver. */
+export type HostDependencies = Readonly<{ load: () => readonly number[]; cores: () => number; state: (name: ServiceName) => Promise<ServiceState>; update: () => StatusFile; compileCache: () => Promise<CompileCacheRead>; pressure?: PressureReader }>;
+
+/** A reader of the host's pressure, as the jobserver gives it. */
+export type PressureReader = () => PressureRead;
+
+/** A start that waits for the host to fit it: its run, why it waits, and a brief of it. */
+export type HeldWait = Readonly<{ run: string; wait: string; brief: string }>;
+
+/** A run frozen for the host: its unit, since when, and the bytes it used. */
+export type FrozenUnit = Readonly<{ unit: string; since: number; bytes: number }>;
+
+/** What the pressure is made of: the last sample and its state, what waits to fit, and what is frozen. */
+export type PressureSource = Readonly<{ sample: Sample; state: PressureState | null; ledger: Ledger; runs?: number; share?: BoardShare | null; held: readonly HeldWait[]; frozen: readonly FrozenUnit[] }>;
+
+/** What the route reads through: the host reader (the real one when absent). */
+export type HostRouteDependencies = Readonly<{ host?: () => Promise<HostRead> }>;
+
+/** Settles a call of `launchctl` or `systemctl` with its result. */
+export type RunResolve = (result: RunResult) => void;
+
+/** Settles a call of `launchctl` or `systemctl` with the reason it failed. */
+export type RunReject = (reason: unknown) => void;
+
+/** What the `execFile` callback receives: the error (null on success) and what the command printed. */
+export type ExecCallback = (error: Error | null, stdout: string, stderr: string) => void;
+
+/** The error of a command that did not succeed: its exit code, and whether it was killed. */
+export type ExecFailure = Error & Readonly<{ code?: unknown; killed?: boolean }>;
+
+/** The figures a lease is written with: its name, the jobs it holds, and the memory it may use. */
+export type LeaseFigures = Readonly<{ name: string; jobs: number; memoryBytes: number }>;

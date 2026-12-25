@@ -9,7 +9,7 @@
 import type { PullFeedback, ReviewState } from "../../plugins/contracts/code-host.ts";
 import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import type { BoardSignal } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 
 const MINUTE_MS = 60_000;
 

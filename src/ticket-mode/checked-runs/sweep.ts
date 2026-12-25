@@ -5,7 +5,8 @@
  * Each ticket it leaves open is one `needs-you` item (`detect.ts`), a ticket the tracker would not close included, and the runs that did not say are listed in one. A close or a read that fails is said and tried again at the next refresh.
  */
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
-import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { currentStepOf } from "../board-view/plan-steps.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { plannedStepsOf } from "../pool-ticket-text/pool-plan-steps.ts";

@@ -18,7 +18,7 @@ import { markStarting } from "../queue/queue-transitions.ts";
 import { LIST_FIELDS } from "../queue-view/queue-view.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { healthOf, MINUTE, NOW as ATTENTION_NOW, queueOf } from "../../mcp/board-cases.test.support.ts";
-import type { BoardSignal } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 
 const fixture = (name: string): string => readFileSync(new URL(`../fixtures/claude-login/${name}`, import.meta.url), "utf8");

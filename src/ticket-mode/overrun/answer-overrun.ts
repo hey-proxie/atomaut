@@ -5,7 +5,7 @@
  * #2572's `ui` ran for 28 minutes where it usually takes 4, and nothing noticed. GitHub reruns only a run that has completed, so the board cancels the run first, waits until the workflow is quiet at the head, and reruns its failed and cancelled jobs. The jobs that passed are not run again.
  */
 import type { PullFeedback, RunningCheck } from "../../plugins/contracts/code-host.ts";
-import type { OverlongCheck } from "../board-view/check-rerun-record.ts";
+import type { OverlongCheck } from "../board-view/check-rerun-record.types.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { repositoryOfPull } from "../main-red/fix-request.ts";
 import { headIsBusy } from "../pool-checks/pool-cancelled-gate.ts";

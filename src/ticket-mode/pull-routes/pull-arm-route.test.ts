@@ -15,7 +15,7 @@ import type { Hold } from "../merge-holds/decide.ts";
 import { readHolds, writeHolds } from "../merge-holds/store.ts";
 import { pullArmRoute } from "./pull-arm-route.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { PullRouteDeps } from "./pull-route.ts";
+import type { PullRouteDependencies } from "./pull-route.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 
 const NOW = new Date(2026, 11, 5, 12).getTime();
@@ -186,7 +186,7 @@ function board(record: Partial<PullRecord> | null = ready(), pull: Partial<FakeP
   const tracker = createFakeTracker([fakeTicket("A11-1", { description: DESCRIPTION })]);
   const host = createFakeCodeHost();
   host.seedPull(REPOSITORY, 7, { head: HEAD, record, ...pull });
-  const deps: PullRouteDeps = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => [REPOSITORY, "a11ign/agent-org"] };
+  const deps: PullRouteDependencies = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => [REPOSITORY, "a11ign/agent-org"] };
   const held = async (): Promise<string> => (await tracker.read("A11-1"))?.description ?? "";
   const arm = async (body: Record<string, unknown> = ARM) => (await pullArmRoute(deps, { method: "POST", path: ROUTE, body }))!;
   return { tracker, host, deps, held, arm };

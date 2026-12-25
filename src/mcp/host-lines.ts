@@ -1,5 +1,5 @@
 // @ts-check
-import type { ServiceRow, HostRead, PressureRead } from "../ticket-mode/board-routes/host-route.ts";
+import type { ServiceRow, HostRead, PressureRead } from "../ticket-mode/board-routes/host-route.types.ts";
 import { gigabytes, megabytes } from "../compile-cache/report.ts";
 import type { CompileCacheRead, CompileCacheStatus } from "../compile-cache/status.ts";
 import { checkedWords, isOldCheck, lastCheckOf, type StatusFile, type UpdateStatus } from "../install/update/update-safety.ts";

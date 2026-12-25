@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { BoardSignal } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import { explainedBy, pullLastEvent, pullStall, runLastEvent, runStall, type PullEvents, type StallReads, type StallTimeouts } from "./detect.ts";
 import { HOUR, hostTime, MINUTE, NOW, queueOf, queuedEvent, queueWith, roundEvent, run } from "./stall-cases.test.support.ts";

@@ -12,18 +12,9 @@
  * IT LIVES IN `MCP_ROUTES`, AND THE TICKET HOOK REFUSES IT TO EVERY RUN (`BOARD_REPO_FILE_ROUTE_REFUSAL`).
  */
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { RepoPathRead } from "../../plugins/contracts/code-host-repo-path.ts";
-
-/** What the route reads through: the board's code host, and the repositories (`owner/name`) it works in. */
-export type RepoFileRouteDeps = Readonly<{ codeHost: CodeHost; repositories: () => Promise<readonly string[]> }>;
-
-/** A request as the route reads it: its method, its path, and its query. */
-export type RepoFileRequest = Readonly<{ method: string; path: string; query: URLSearchParams }>;
-
-type Answer = [number, unknown];
-type Refusal = Readonly<{ status: 400 | 403; error: string }>;
-/** What a read is asked for, once every part of the request is checked. */
-type Asked = Readonly<{ repository: string; path: string; ref: string | undefined }>;
+import type { RepoPathRead as RepositoryPathRead } from "../../plugins/contracts/code-host-repo-path.ts";
+import type { Answer } from "./index.types.ts";
+import type { Asked, PartRefusal, Refusal, RepositoryFileRequest, RepositoryFileRouteDependencies, ResolvedRepository } from "./repository-file-route.types.ts";
 
 /** A repository's `owner/name`, each part as GitHub allows it. */
 const OWNER_NAME = /^([\w.-]+)\/([\w.-]+)$/;
@@ -31,21 +22,21 @@ const BARE_NAME = /^[\w.-]+$/;
 /** A ref: a branch, a tag or a commit, as the characters a ref of the board's repositories uses. */
 const REF = /^[\w./-]+$/;
 /** A character a path never holds: a backslash, or a control character. */
-const BAD_PATH_CHARACTER = /[\\\u0000-\u001f\u007f]/;
+const BAD_PATH_CHARACTER = /[\\\u{0}-\u{1f}\u{7f}]/u;
 
 const refuse = (status: number, error: string): Answer => [status, { error }];
 /** Whether `part` of a repository's name is only dots (`.`, `..`), which a URL would read as a step up and out of the organisation. PURE. */
 const isDots = (part: string): boolean => /^\.+$/.test(part);
 const ownerOf = (repository: string): string => repository.slice(0, repository.indexOf("/")).toLowerCase();
 const isRefusal = <T>(value: T | Refusal): value is Refusal => typeof value === "object" && value !== null && "status" in value;
-const isError = <T>(value: T | Readonly<{ error: string }>): value is Readonly<{ error: string }> => typeof value === "object" && value !== null && "error" in value;
-const whereOf = ({ repository, path, ref }: Asked): string => `${repository}:${path === "" ? "/" : path} at ${ref ?? "the default branch"}`;
+const isError = <T>(value: T | PartRefusal): value is PartRefusal => typeof value === "object" && value !== null && "error" in value;
+const whereOf = ({ repository, path, ref = "the default branch" }: Asked): string => `${repository}:${path === "" ? "/" : path} at ${ref}`;
 
-/** `GET /api/repo-file`, as the request's `method` and `path` name it, with its `query`: one path of a repository the board works in, read through the code host `deps` names. Undefined for any other request. */
-export async function repoFileRoute(deps: RepoFileRouteDeps, { method, path, query }: RepoFileRequest): Promise<Answer | undefined> {
+/** `GET /api/repo-file`, as the request's `method` and `path` name it, with its `query`: one path of a repository the board works in, read through the code host `dependencies` names. Undefined for any other request. */
+export async function repositoryFileRoute(dependencies: RepositoryFileRouteDependencies, { method, path, query }: RepositoryFileRequest): Promise<Answer | undefined> {
   if (method !== "GET" || path !== "/api/repo-file") return undefined;
-  const asked = askedOf(query, await deps.repositories());
-  return isRefusal(asked) ? refuse(asked.status, asked.error) : readAsked(deps.codeHost, asked);
+  const asked = askedOf(query, await dependencies.repositories());
+  return isRefusal(asked) ? refuse(asked.status, asked.error) : readAsked(dependencies.codeHost, asked);
 }
 
 /** What the `query` asks to read, with its repository resolved against the board's `repositories`, or the refusal of its first part that is not one. PURE. */
@@ -68,38 +59,38 @@ async function readAsked(codeHost: CodeHost, asked: Asked): Promise<Answer> {
 }
 
 /** The route's answer to the code host's `read` of what was `asked`. PURE. */
-function answerOf(read: RepoPathRead | null, asked: Asked): Answer {
+function answerOf(read: RepositoryPathRead | null, asked: Asked): Answer {
   if (read === null) return refuse(503, `could not read ${whereOf(asked)} from the code host: it did not answer, or answered what could not be read`);
   if (read.kind === "missing") return refuse(404, `the code host has no ${whereOf(asked)}: the repository, the path or the ref does not exist, or the workers' GitHub identity cannot see it`);
   return [200, read];
 }
 
 /**
- * The repository `repo` names among the board's `repositories` (`owner/name`), or why it names none: a bare name matches by the part after the slash in any case, and must match exactly one; an `owner/name` is taken as it is when its
+ * The repository that `repository` names among the board's `repositories` (`owner/name`), or why it names none: a bare name matches by the part after the slash in any case, and must match exactly one; an `owner/name` is taken as it is when its
  * owner owns one of the board's repositories, and refused with 403 otherwise. PURE.
  */
-export function repositoryOf(repo: unknown, repositories: readonly string[]): Readonly<{ repository: string }> | Refusal {
-  const text = typeof repo === "string" ? repo.trim() : "";
+export function repositoryOf(repository: unknown, repositories: readonly string[]): ResolvedRepository | Refusal {
   if (repositories.length === 0) return { status: 400, error: "the board names no repositories, so it reads no repository's files" };
+  const text = typeof repository === "string" ? repository.trim() : "";
   const full = OWNER_NAME.exec(text);
   if (full !== null && [full[1], full[2]].some(isDots)) return { status: 400, error: `repo must name an owner and a repository, not ${JSON.stringify(text.slice(0, 80))}` };
   if (full !== null) return ownedRepository(`${full[1]}/${full[2]}`, repositories);
   if (!BARE_NAME.test(text) || isDots(text)) return { status: 400, error: `repo must be a repository the board works in, as owner/name or name, not ${JSON.stringify(text.slice(0, 80))}` };
-  const matches = repositories.filter((repository) => repository.slice(repository.indexOf("/") + 1).toLowerCase() === text.toLowerCase());
+  const matches = repositories.filter((candidate) => candidate.slice(candidate.indexOf("/") + 1).toLowerCase() === text.toLowerCase());
   if (matches.length === 1) return { repository: matches[0] };
   return { status: 400, error: matches.length === 0 ? `no repository of the board is named ${text} (the board's repositories are ${repositories.join(", ")}): name it as owner/name`
     : `${text} names ${matches.length} of the board's repositories (${matches.join(", ")}): name it as owner/name` };
 }
 
 /** The `named` repository (`owner/name`) when its owner owns one of `repositories`, in any case, spelled as the board spells it when it names it; a 403 naming the owners it reads otherwise. PURE. */
-function ownedRepository(named: string, repositories: readonly string[]): Readonly<{ repository: string }> | Refusal {
+function ownedRepository(named: string, repositories: readonly string[]): ResolvedRepository | Refusal {
   const owners = [...new Set(repositories.map(ownerOf))];
   if (!owners.includes(ownerOf(named))) return { status: 403, error: `${named} is outside the board's organisation: repo_file reads only repositories of ${owners.join(", ")}` };
-  return { repository: repositories.find((repository) => repository.toLowerCase() === named.toLowerCase()) ?? named };
+  return { repository: repositories.find((candidate) => candidate.toLowerCase() === named.toLowerCase()) ?? named };
 }
 
 /** The path `path` names, a leading `/` and one trailing `/` dropped, and empty for the root, or why it is refused: a `.` or `..` segment, an empty segment, a backslash or a control character. PURE. */
-export function pathOf(path: string | null): string | Readonly<{ error: string }> {
+export function pathOf(path: string | null): string | PartRefusal {
   const text = (path ?? "").replace(/^\/+/, "").replace(/\/$/, "");
   if (text === "") return "";
   if (BAD_PATH_CHARACTER.test(text)) return { error: "path must not hold a backslash or a control character" };
@@ -108,7 +99,7 @@ export function pathOf(path: string | null): string | Readonly<{ error: string }
 }
 
 /** The ref `ref` names, undefined when it is not given, or why it is refused: a character no ref of the board's uses, or a `..`. PURE. */
-export function refOf(ref: string | null): string | undefined | Readonly<{ error: string }> {
+export function refOf(ref: string | null): string | undefined | PartRefusal {
   if (ref === null || ref === "") return undefined;
   if (!REF.test(ref) || ref.includes("..")) return { error: `ref must be a branch, a tag or a commit, such as main or v0.374.4, not ${JSON.stringify(ref.slice(0, 80))}` };
   return ref;

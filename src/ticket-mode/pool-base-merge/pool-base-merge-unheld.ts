@@ -145,7 +145,7 @@ async function mergeBase(ctx: PoolContext, url: string, need: Need): Promise<voi
 function reportOf(result: UpdateBranchResult, url: string, { head, base, kind }: Need): Report | null {
   switch (result.kind) {
     case "updated": return { next: { head, step: kind }, line: baseMergeWords(url, base, kind) };
-    case "conflict": return { next: { head, step: "held" }, line: unheldConflictWords(url, base) };
+    case "conflict": return { next: { head, step: "held" }, line: unheldConflictWords(url, base ?? undefined) };
     case "refused": return { next: { head, step: "refused", reason: result.reason }, line: `${pullLabel(url)} could not be brought up to date with ${base ?? "its base"} (${result.reason}); the next watch asks again` };
     case "up-to-date": return null;
   }

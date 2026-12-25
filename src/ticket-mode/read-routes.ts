@@ -12,7 +12,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { UpdateNote } from "./board-view/update-banner.ts";
 import { publisherStateOf, reviewerStateOf } from "./reviewer-port/concern-states.ts";
-import { API_BODY_BYTES, readJson, refusal, sameSecret, sendJson, sendJsonFor, type Json } from "./board-routes/local-http.ts";
+import { API_BODY_BYTES, isSameSecret, readJson, refusal, sendJson, sendJsonFor } from "./board-routes/local-http.ts";
+import type { Json } from "./board-routes/local-http.types.ts";
 import { pickEmptyText, pickLabel } from "./ticket-picking/pick-scope.ts";
 import type { Pool } from "./pool/pool.ts";
 import { inWork, takenState } from "./ticket-picking/pick-taken.ts";
@@ -113,7 +114,7 @@ async function bodyOf(request: IncomingMessage): Promise<Json> {
 /** Whether the request carries the instance's key in its `x-ticket-token` header, where `request` is the one read and `key` the instance's key. A cookie is never read. */
 export function holdsKey(request: Pick<IncomingMessage, "headers">, key: string): boolean {
   const header = request.headers["x-ticket-token"];
-  return header !== undefined && sameSecret(String(header), key);
+  return header !== undefined && isSameSecret(String(header), key);
 }
 
 /** Whether a board plans a ticket first: `settings` names a planner and a plan, and `source` can take the plan it writes. */

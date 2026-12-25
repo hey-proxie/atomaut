@@ -2,7 +2,7 @@
 /**
  * The decisions on the runs that ended `checked` (HEY-273): which runs of the queue are looked at, and the `needs-you` items the board writes for those whose tickets stay open. PURE.
  */
-import type { BoardSignal } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { type Entry, type Outcome, type Queue, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { shortReason } from "../queue/run-log.ts";
 

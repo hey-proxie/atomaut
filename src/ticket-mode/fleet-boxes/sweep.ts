@@ -4,7 +4,8 @@
  * one `needs-you` signal for each box the record lists: off the network (the action is power/network) or ready but off the fleet's build (the action is converge). Each good read replaces the whole list, so a box the record no longer
  * lists is no longer listed. A read that fails writes nothing, so the last good list stands; reads that keep failing for {@link FAILING_FOR_MS} add one signal about the read itself, since a silent failed read is the silence this ends.
  */
-import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { type BoxAlert, boxRecordOf } from "./record.ts";

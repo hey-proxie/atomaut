@@ -8,7 +8,8 @@
  */
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { RepoPathRead } from "../../plugins/contracts/code-host-repo-path.ts";
-import { type BoardSignal, setSignals } from "../board-signals/store.ts";
+import { setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log } from "../pool/pool-state.ts";
 import { type OriginReader, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";

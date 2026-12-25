@@ -1,4 +1,4 @@
-import type { CiView } from "../board-view/ci-note.ts";
+import type { CiView } from "../board-view/ci-note.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { budgetState } from "./budget.ts";
 import { hasRun } from "./store.ts";
