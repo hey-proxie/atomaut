@@ -14,18 +14,16 @@ import { engineerBrief } from "../wake/session-endings.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { startedPanes } from "./started-pane.ts";
+import type { SessionsFile } from "./wake-engineer-brief.types.ts";
 
 const ROOT = HOME_CHECKOUT;
-const read = (repoPath: string) => readFileSync(`${ROOT}/${repoPath}`, "utf8");
-const SESSIONS = JSON.parse(read(".agent-org/roles/sessions.json")) as {
-  live: { name: string; role: string; brief: string | null; family?: { prefix: string; from: number } }[];
-  retired: { name: string }[];
-};
+const read = (repositoryPath: string) => readFileSync(`${ROOT}/${repositoryPath}`, "utf8");
+const SESSIONS = JSON.parse(read(".agent-org/roles/sessions.json")) as SessionsFile;
 /** Derived, not listed: a role the project adds is a singleton without this file being edited. */
-const SINGLETONS = SESSIONS.live.filter((s) => s.role !== "engineer" && s.family === undefined).map((s) => s.name);
+const SINGLETONS = new Set(SESSIONS.live.filter((s) => s.role !== "engineer" && s.family === undefined).map((s) => s.name));
 const ROLES_DIR = ".agent-org/roles";
 const ORDER = { session: "engineers", prompt: "claim row 1 as `<you>`" };
-const BRIEF_LINE = new RegExp(engineerBrief().replaceAll(".", "\\."));
+const BRIEF_LINE = new RegExp(engineerBrief().replaceAll(".", String.raw`\.`));
 
 /** These subtests read the project's own engineer brief, nested CLAUDE.md files and live roster, which the fixture project lacks, so they skip there. */
 const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
@@ -67,23 +65,23 @@ test("the singletons and a reviewer are NOT told, whatever roster is supplied or
 test("#2505: sessions.json lists NO standing engineer address, so the roster READ is empty and the family is the population", { skip: SKIP_FIXTURE }, () => {
   const engineers = engineerRoles();
   assert.deepEqual(engineers,
-    SESSIONS.live.filter((s) => s.family === undefined).map((s) => s.name).filter((n) => !SINGLETONS.includes(n)),
+    SESSIONS.live.filter((s) => s.family === undefined).map((s) => s.name).filter((n) => !SINGLETONS.has(n)),
     "the engineer addresses are every live session that is not a singleton and not a family (#2403)");
   assert.deepEqual(engineers, [], "the three standing engineers are retired, not live (#2505)");
   for (const name of ["worker-capture", "worker-judge", "worker-tooling"]) {
     assert.deepEqual(SESSIONS.retired.find((r) => r.name === name), { name, retiredBy: "#2505" }, `${name} is retired by #2505`);
-    assert.ok(!SESSIONS.live.some((s) => s.name === name), `${name} is not live`);
+    assert.ok(SESSIONS.live.every((s) => s.name !== name), `${name} is not live`);
   }
 });
 
 test("the delivery path carries the line: what herdr is handed is the addressed text", () => {
   const prompts: string[][] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    prompts.push(args);
-    const answered = pane(args);
+  const run = (commandArguments: string[]) => {
+    prompts.push(commandArguments);
+    const answered = pane(commandArguments);
     if (answered !== null) return answered;
-    return args.join(" ").includes("workspace create")
+    return commandArguments.join(" ").includes("workspace create")
       ? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } }) : "{}";
   };
   const held = ["worker-capture", "worker-judge", "worker-tooling"].map((label) => ({ label, status: "working" }));
@@ -97,7 +95,7 @@ test("the delivery path carries the line: what herdr is handed is the addressed 
 
 test("#2538 the brief line is the FIRST order's: a follow-up to a live instance does not repeat it", () => {
   const prompts: string[][] = [];
-  const run = (args: string[]) => { prompts.push(args); return "{}"; };
+  const run = (commandArguments: string[]) => { prompts.push(commandArguments); return "{}"; };
   const engineerOrder = { session: "worker-4", causeKey: "worker-4/rework/1", prompt: "rework #1" };
   const got = deliver([engineerOrder], { agents: [{ label: "worker-4", status: "idle" }], roster: engineerRoles() }, { run });
   assert.deepEqual(got.sent, [`worker-4 <- ${engineerOrder.causeKey} (no clear)`], `it was delivered: ${JSON.stringify(got)}`);
@@ -123,7 +121,7 @@ function banBlock(text: string): string {
  * Every command family the block names, such as `fleet:*` or `evidence:check`. A family may be spelled as the command a person types, `pnpm run worker:*`, so the ban cannot be read as covering `atomaut worker:state`.
  * @param block the ban block's text, as `banBlock` returns it
  */
-const families = (block: string) => [...block.matchAll(/`(?:pnpm run )?([a-z]+:[a-z*][a-z:*-]*)`/g)].map((m) => m[1]);
+const families = (block: string) => block.matchAll(/`(?:pnpm run )?([a-z]+:[a-z*][a-z:*-]*)`/g).map((m) => m[1]).toArray();
 /** The one command a routed pool runs, which the shared brief never copies. */
 const EXCEPTION = "lab:job";
 
@@ -154,7 +152,8 @@ test("the family points at the engineer brief, and every live engineer's brief e
   assert.equal(brief("worker-<n>"), shared, "worker-<n>");
   assert.equal(SESSIONS.live.filter((s) => s.family !== undefined).length, 1,
     "the positive control: the family entry is the one `worker-<n>` was read from");
-  for (const s of SESSIONS.live.filter((e) => e.role === "engineer")) {
+  const engineers = SESSIONS.live.values().filter((session) => session.role === "engineer");
+  for (const s of engineers) {
     assert.ok(s.brief !== null && existsSync(`${ROOT}/${s.brief}`), `${s.name}'s brief exists`);
   }
 });
@@ -173,9 +172,9 @@ const SESSION_NAMES = [...SESSIONS.live.filter((s) => s.family === undefined).ma
  * @param text the text to search for session names
  */
 const namesIn = (text: string) => [
-  ...SESSION_NAMES.filter((n) => new RegExp(`(?<![\\w-])${n}(?![\\w-])`).test(text)),
-  ...FAMILIES.flatMap(({ prefix, from }) => [...text.matchAll(new RegExp(`(?<![\\w-])${prefix}(\\d+)(?![\\w-])`, "g"))]
-    .filter((m) => Number(m[1]) >= from).map((m) => m[0])),
+  ...SESSION_NAMES.filter((n) => new RegExp(String.raw`(?<![\w-])${n}(?![\w-])`).test(text)),
+  ...FAMILIES.flatMap(({ prefix, from }) => text.matchAll(new RegExp(String.raw`(?<![\w-])${prefix}(\d+)(?![\w-])`, "g"))
+    .filter((m) => Number(m[1]) >= from).map((m) => m[0]).toArray()),
 ];
 
 test("the name matcher notices a session name, and only as a word (its own positive control)", { skip: SKIP_FIXTURE }, () => {

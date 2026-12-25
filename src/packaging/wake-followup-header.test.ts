@@ -19,6 +19,7 @@ import { deliver as settlingDeliver } from "../wake/fyi-queue.ts";
 import { clearThenPrompt as settlingClearThenPrompt, deliveredText } from "../sessions/prompt-session.ts";
 import { sessionOf } from "../accounts/token-audit.ts";
 import { startedPanes } from "./started-pane.ts";
+import type { ClearThenPromptCall, DeliverCall } from "./wake-followup-header.types.ts";
 
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
@@ -30,14 +31,6 @@ const NO_TRANSCRIPTS = join(tmpdir(), "a11y-2538-no-transcripts");
  * `~/reviews` and the primary's refs. A test that is not about the checkout injects this instead: every git call answers one head. */
 const FAKE_HEAD = "d".repeat(40);
 const FAKE_CHECKOUT = { git: () => `${FAKE_HEAD}\n`, exists: () => true, link: () => null, root: "/fake-reviews", repoRoot: "/fake-primary" };
-type DeliverCall = {
-  orders: Parameters<typeof settlingDeliver>[0]; agents: Parameters<typeof settlingDeliver>[1]["agents"];
-  roster: Parameters<typeof settlingDeliver>[1]["roster"]; deps: Parameters<typeof settlingDeliver>[2];
-};
-type ClearThenPromptCall = {
-  run: Parameters<typeof settlingClearThenPrompt>[0]; label: Parameters<typeof settlingClearThenPrompt>[1]["label"];
-  text: Parameters<typeof settlingClearThenPrompt>[1]["text"]; options: Parameters<typeof settlingClearThenPrompt>[2];
-};
 const deliver = (call: DeliverCall) =>
   settlingDeliver(call.orders, { agents: call.agents, roster: call.roster }, { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...call.deps, sleep: noSettle });
 const clearThenPrompt = (call: ClearThenPromptCall) =>
@@ -98,11 +91,11 @@ function assertUnclearedInstanceGetsHeaderOnly(label: string) {
 function recorder() {
   const calls: string[][] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args);
-    const answered = pane(args);
+  const run = (commandArguments: string[]) => {
+    calls.push(commandArguments);
+    const answered = pane(commandArguments);
     if (answered !== null) return answered;
-    if (args.join(" ").includes("workspace create")) {
+    if (commandArguments.join(" ").includes("workspace create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
     return "{}";

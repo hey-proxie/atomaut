@@ -7,6 +7,7 @@ import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { FIXTURE_DIR, claimRow, forgetActivation, STANDING } from "./drain-roster-fixture.ts";
+import type { ClaimAsOptions, RefusedClaim } from "./drain-claim.types.ts";
 import { noGh, readyRow } from "./drain-claim-row.test.support.ts";
 
 const { standInTrackedListing } = await import("../../specs/region-paths.ts");
@@ -19,7 +20,7 @@ standInRootListing(() => "");
 after(() => rmSync(FIXTURE_DIR, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
 
-const claimAs = (session: string, drained: string[], { alreadyMine = false }: { alreadyMine?: boolean } = {}) => {
+const claimAs = (session: string, drained: string[], { alreadyMine = false }: ClaimAsOptions = {}) => {
   readyRow(session, { alreadyMine });
   return claimRow(2324, session, { run: noGh as never, moveStatus: () => ({ moved: true }), drained });
 };
@@ -27,7 +28,7 @@ test("#2324 (3) ACCEPTANCE: `claimRow` by a drained role is refused, naming the 
   const row = readyRow("worker-judge", { alreadyMine: false });
   const got = claimRow(2324, "worker-judge", { run: noGh as never, moveStatus: () => ({ moved: true }), drained: STANDING });
   assert.equal(got.claimed, false);
-  assert.match((got as { reason: string }).reason, /worker-judge is DRAINED/);
+  assert.match((got as RefusedClaim).reason, /worker-judge is DRAINED/);
   assert.deepEqual([row.labels, row.comments], [["ready"], []], "a refused claim leaves the row exactly as it found it");
 });
 

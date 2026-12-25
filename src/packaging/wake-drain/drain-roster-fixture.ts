@@ -19,6 +19,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, cpSync } from "nod
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { DrainFlaggedSessions } from "./drain-roster-fixture.types.ts";
 import { startedPanes } from "../started-pane.ts";
 export const FIXTURE_DIR = mkdtempSync(join(tmpdir(), "wake-drain-roster-"));
 /**
@@ -55,7 +56,7 @@ export const { fakePull } = await import("../../plugins/fakes/code-host-pulls.ts
 export const { substituteCodeHost, forgetActivation } = await import("../../plugins/active.ts");
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
-export const deliver: typeof settlingDeliver = (...[orders, targets, deps]) => settlingDeliver(orders, targets, { ...deps, sleep: noSettle });
+export const deliver: typeof settlingDeliver = (...[orders, targets, dependencies]) => settlingDeliver(orders, targets, { ...dependencies, sleep: noSettle });
 
 
 export const agents = (spec: Record<string, string>) =>
@@ -112,18 +113,18 @@ export const reading = (text: string) => (() => text) as unknown as typeof readF
  * The tick's own wiring for the drain: what `main` builds from the two files and hands `deliver`. Tests read `drained` from `sessions.json` rather than a literal list, so a deleted field fails them.
  * @param drained the roles the drain holds, as `activeDrain` returns them
  */
-export function drainDeps(drained: string[]) {
+export function drainDependencies(drained: string[]) {
   return { drained, ineligibleReason: engineerEligibility({ drained, lookup: () => [] }) };
 }
 
 /**
  * The fixture roster, except the `drain` field is gone.
- * @param dir the directory the edited roster is written into
+ * @param directory the directory the edited roster is written into
  */
-export function withoutDrainField(dir: string): string {
-  const file = JSON.parse(DRAINED_SESSIONS_TEXT) as { live: { drain?: boolean }[] };
+export function withoutDrainField(directory: string): string {
+  const file = JSON.parse(DRAINED_SESSIONS_TEXT) as DrainFlaggedSessions;
   for (const s of file.live) delete s.drain;
-  const path = join(dir, "sessions-undrained.json");
+  const path = join(directory, "sessions-undrained.json");
   writeFileSync(path, JSON.stringify(file));
   return path;
 }
@@ -131,17 +132,17 @@ export function withoutDrainField(dir: string): string {
 export function recordingHerdr() {
   const calls: string[][] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args);
-    return herdrAnswer(pane, args);
+  const run = (commandArguments: string[]) => {
+    calls.push(commandArguments);
+    return herdrAnswer(pane, commandArguments);
   };
   return { calls, run, said: (verb: string) => calls.map((c) => c.join(" ")).filter((s) => s.includes(verb)) };
 }
 
-function herdrAnswer(pane: ReturnType<typeof startedPanes>, args: string[]): string {
-  const answered = pane(args);
+function herdrAnswer(pane: ReturnType<typeof startedPanes>, commandArguments: string[]): string {
+  const answered = pane(commandArguments);
   if (answered !== null) return answered;
-  if (args.join(" ").includes("workspace create")) {
+  if (commandArguments.join(" ").includes("workspace create")) {
     return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
   }
   return "{}";

@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { PROJECT } from "./drain-roster-fixture.ts";
 
-for (const args of [["init", "--quiet"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "fixture"]]) {
-  execFileSync("git", args, { cwd: PROJECT, env: sandboxGitEnvironment(), stdio: "pipe" });
+for (const commandArguments of [["init", "--quiet"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "fixture"]]) {
+  execFileSync("git", commandArguments, { cwd: PROJECT, env: sandboxGitEnvironment(), stdio: "pipe" });
 }
 export * from "./drain-roster-fixture.ts";
