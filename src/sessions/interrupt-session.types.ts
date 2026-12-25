@@ -20,3 +20,9 @@ export type EscapeSender = () => void;
 
 /** The options a test gives the fake herdr command it runs. */
 export type CommandOptions = { fails?: string; };
+
+/** The options of the fake liaison command: the liaison's status (`null` leaves it off) and the herdr failure, if any. */
+export type LiaisonCommandOptions = CommandOptions & { status?: string | null; };
+
+/** What one run of the command as its own process came to: its exit code, the herdr calls it made, and its error text. */
+export type HostCommandRun = { code: number | null; calls: string[]; stderr: string; };

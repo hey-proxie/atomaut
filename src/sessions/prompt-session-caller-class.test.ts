@@ -15,11 +15,11 @@ import { join } from "node:path";
 import { promptOrQueue, orderClass, failureLedgerPath, STANCE, EXIT } from "./prompt-session.ts";
 import { parseFailureLedger } from "../failures/failure-ledger.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { ClassKeyed, SendOptions } from "./prompt-session-caller-class.types.ts";
 
 const NOW = Date.UTC(2026, 9, 9, 12);
 const agents = (status: string) => [{ label: "worker-4452", status }];
-type SendOptions = { sender?: string | null; status?: string; append?: (path: string, data: string) => void };
-const keys = (entries: { classKey: string }[]) => entries.map((event) => event.classKey).toSorted(compareCodeUnits);
+const keys = (entries: ClassKeyed[]) => entries.map((event) => event.classKey).toSorted(compareCodeUnits);
 function assertNotChairmanCorrection(text: string) {
   const { entries } = send(text);
   assert.ok(!keys(entries).includes("chairman-correction"), JSON.stringify(text));

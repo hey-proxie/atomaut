@@ -10,9 +10,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { DEEP_QUEUE, EXIT, STANCE, directRecordPath, promptOrQueue, type Stance } from "./prompt-session.ts";
+import { DEEP_QUEUE, EXIT, STANCE, directRecordPath, promptOrQueue } from "./prompt-session.ts";
 import { limitedHome, withHome, writePause } from "../wake/allowance-fixture.ts";
 import { queueHandoff, readHandoffs } from "../wake/seat-reset.ts";
+import type { Case, ChunkSink, ExitCodeBody, QuietRun, Unmute } from "./prompt-session-allowance.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "prompt-session-allowance-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -24,13 +25,6 @@ const FAKE_CHECKOUT = { git: () => `${"d".repeat(40)}\n`, exists: () => true, li
 
 /** A state directory of its own, holding the queue a case writes. */
 const stateDirectory = (): string => mkdtempSync(join(scratch, "state-"));
-
-type Case = {
-  label: string; status?: string; live?: boolean; stance?: Stance; dir?: string;
-  allowance?: (label: string) => string | null;
-  /** What herdr answers to `agent get`. */
-  got?: string;
-};
 
 /** `result` typed nothing, recorded no direct delivery and left one order queued for `label`, saying `why`. */
 function assertHeld(result: ReturnType<typeof send>, label: string, why: RegExp): void {
@@ -58,7 +52,7 @@ function send(sent: Case) {
 const linesOf = (path: string): string[] => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean) : []);
 
 /** Runs `body` with what it prints kept off the suite's output, and returns what it wrote on stderr. */
-function quietly(body: () => number): { code: number; stderr: string; } {
+function quietly(body: ExitCodeBody): QuietRun {
   const written: string[] = [];
   const restore = [mute(process.stdout, () => {}), mute(process.stderr, (chunk) => { written.push(chunk); })];
   try {
@@ -69,7 +63,7 @@ function quietly(body: () => number): { code: number; stderr: string; } {
 }
 
 /** Hands what `stream` would write to `keep` instead, until the returned function is called. */
-function mute(stream: NodeJS.WriteStream, keep: (chunk: string) => void): () => void {
+function mute(stream: NodeJS.WriteStream, keep: ChunkSink): Unmute {
   const { write } = stream;
   Object.assign(stream, { write: (chunk: string) => { keep(chunk); return true; } });
   return () => { Object.assign(stream, { write }); };
@@ -114,7 +108,8 @@ test("by default the seat's own `agent get` is asked before anything is typed", 
 
 test("by default a seat whose own transcript ends on the limit message is queued", () => {
   const got = JSON.stringify({ result: { agent: { agent: "claude", agent_session: { value: SESSION } } } });
-  withHome(limitedHome(mkdtempSync(join(scratch, "home-")), SESSION), () => assertHeld(send({ label: "worker-11", got }), "worker-11", /"worker-11" is out of usage allowance/));
+  const home = limitedHome(mkdtempSync(join(scratch, "home-")), SESSION);
+  withHome(home, () => assertHeld(send({ label: "worker-11", got }), "worker-11", /"worker-11" is out of usage allowance/));
 });
 
 test("by default the pause recorded beside the queue holds an order for any Claude seat", () => {

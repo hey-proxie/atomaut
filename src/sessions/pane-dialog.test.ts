@@ -11,7 +11,7 @@ import { dialogOrder, dialogOwner, dialogSignature, raisePaneDialogs, readDialog
 import { STANCE, EXIT, failureLedgerPath, orderClass, promptOrQueue } from "./prompt-session.ts";
 import { isLimitMenu } from "../agents/worker-state.ts";
 import { testEach } from "../lib/test-each.ts";
-import type { Memory } from "./pane-dialog.types.ts";
+import type { Memory, OwnerOrder, StderrRestore, TickAccept } from "./pane-dialog.types.ts";
 
 /** The escape that starts a terminal colour code. */
 const ESC = "\u{1B}";
@@ -75,7 +75,7 @@ test("(1b) the same menu in the other shapes the org's TUIs draw: Claude's frame
 });
 
 test("(2) NEGATIVE CONTROLS: an idle prompt, a numbered list in ordinary output, a code block, a working pane and an answered dialog are none of them dialogs", () => {
-  for (const [name, text] of Object.entries({
+  const controls = {
     "an idle Codex prompt": CODEX_IDLE,
     "an idle Claude prompt box": CLAUDE_IDLE,
     "a numbered list above the idle prompt": ORDINARY_LIST_THEN_PROMPT,
@@ -86,7 +86,8 @@ test("(2) NEGATIVE CONTROLS: an idle prompt, a numbered list in ordinary output,
     "a dialog the output has moved past": ANSWERED,
     "an empty pane": "",
     "only blank lines": "\n\n   \n",
-  })) assert.equal(readDialog(text), null, `${name} must not read as a dialog`);
+  };
+  for (const [name, text] of Object.entries(controls)) assert.equal(readDialog(text), null, `${name} must not read as a dialog`);
   assert.equal(readDialog(null), null, "a pane that could not be read shows no dialog");
 });
 
@@ -110,7 +111,8 @@ test("(2c) a dialog scrolled above ordinary output is not live, however much it 
 test("(3) the signature is the question and the choices, not the pane: another line elsewhere is the same dialog and another choice is not", () => {
   const same = dialogSignature(readDialog(REVIEWER_LAB_45)!);
   assert.equal(dialogSignature(readDialog(`gpt-5 · 83% left · 12:01:05\n${REVIEWER_LAB_45}`)!), same);
-  assert.notEqual(dialogSignature(readDialog(REVIEWER_LAB_45.replace("3. Cancel", "3. Quit"))!), same);
+  const quit = REVIEWER_LAB_45.replace("3. Cancel", "3. Quit");
+  assert.notEqual(dialogSignature(readDialog(quit)!), same);
 });
 
 test("(4) the owner is chosen per session kind: a reviewer or a worker is the first reader's, a standing seat is its own", () => {
@@ -124,7 +126,7 @@ test("(4) the owner is chosen per session kind: a reviewer or a worker is the fi
 test("(4b) the order quotes the question and the choices, names the pane, and tells a seat that owns its pane so instead of to message itself", () => {
   const dialog = readDialog(REVIEWER_LAB_45)!;
   const text = dialogOrder({ label: "reviewer-lab-45", owner: "product-manager", dialog });
-  assert.match(text, new RegExp(`^Class: ${TOOL_DRIFT_KIND}\\n`));
+  assert.match(text, new RegExp(String.raw`^Class: ${TOOL_DRIFT_KIND}\n`));
   assert.ok(text.includes(`Question: ${REVIEWER_QUESTION}`));
   for (const [i, choice] of dialog.choices.entries()) assert.ok(text.includes(`  ${i + 1}. ${choice}`), choice);
   assert.ok(text.includes("agent read reviewer-lab-45"), "which pane");
@@ -141,8 +143,8 @@ test("(4b) the order quotes the question and the choices, names the pane, and te
  * @param given the owner's answer
  * @param given.accept whether the owner takes the order: a boolean, or a function of the owner's label
  */
-function tick(panes: Record<string, string | null>, memory: Memory, { accept = true }: { accept?: boolean | ((owner: string) => boolean) } = {}) {
-  const orders: { owner: string; text: string }[] = [];
+function tick(panes: Record<string, string | null>, memory: Memory, { accept = true }: TickAccept = {}) {
+  const orders: OwnerOrder[] = [];
   const said: string[] = [];
   const result = raisePaneDialogs({ roster: Object.keys(panes).map((label) => ({ label })), memory, read: (label) => panes[label], report: (line) => { said.push(line); },
     order: (owner, text) => {
@@ -268,7 +270,7 @@ test("(6) an accepted order is recorded in the failure ledger under `tool-drift-
   }
 });
 
-function silenceStderr(): () => void {
+function silenceStderr(): StderrRestore {
   const stderr = process.stderr.write.bind(process.stderr);
   process.stderr.write = (() => true) as typeof process.stderr.write;
   return () => { process.stderr.write = stderr; };

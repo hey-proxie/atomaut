@@ -77,3 +77,6 @@ export type PathRowSeams<T> = { rowOf?: (order: T) => OneShotRow | null; readRow
 
 /** What createCeoOneShot returns: a one-shot run for the ceo lane. */
 export type CeoOneShotFactory = (options: CreateOptions) => CeoOneShot;
+
+/** The fields a record check reads: whether the lane is on in the transform, and the record's path. */
+export type RecordCheck = { enabledInTransform: boolean; path: string; };

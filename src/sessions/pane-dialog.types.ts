@@ -1,6 +1,12 @@
 import type { Dialog } from "./pane-dialog-read.types.ts";
 /** The dialog text each session was last raised for, by label. */
 export type Memory = Record<string, string>;
+/** A order the raise sends: who it is for, and its text. */
+export type OwnerOrder = { owner: string; text: string; };
+/** How a test says whether the owner takes an order: a boolean, or a function of the owner's label. */
+export type TickAccept = { accept?: boolean | ((owner: string) => boolean) };
+/** Puts back what a test replaced on stderr. */
+export type StderrRestore = () => void;
 /** What one tick of the raising decided: the memory to keep, and who was sent an order, refused or unread. */
 export type Raising = {
   /** the memory to keep */

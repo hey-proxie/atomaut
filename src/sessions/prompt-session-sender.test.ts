@@ -21,6 +21,7 @@ if (!process.env.ATOMAUT_HOST && existsSync(PROJECT_HOST)) {
 const { senderName, resolveSender } = await import("./prompt-session.ts");
 
 const list = (...labels: string[]) => labels.map((label, i) => ({ workspace_id: `w${i + 1}`, label }));
+const chairmanWorkspaces = () => JSON.stringify({ result: { workspaces: list("chairman via Telegram") } });
 const REAL = ["ceo", "worker-2909", "reviewer-3", "product-manager"];
 
 test("every real session label still resolves to itself (the positive control: a function returning null for all fails here)", () => {
@@ -33,8 +34,7 @@ test("a workspace labelled `chairman via Telegram` is an unknown sender, not the
 });
 
 test("the same through resolveSender, the path `prompt:session` takes (the open-check's own reading)", () => {
-  const run = () => JSON.stringify({ result: { workspaces: list("chairman via Telegram") } });
-  assert.equal(resolveSender(run, "w1"), null);
+  assert.equal(resolveSender(chairmanWorkspaces, "w1"), null);
 });
 
 test("labels no session name looks like are refused: spaces, capitals, a leading digit or hyphen, punctuation, newlines", () => {

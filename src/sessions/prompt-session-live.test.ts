@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { EXIT, LIVE_SEATS, PROMPT_REFUSED_PREFIX, STANCE, directRecordPath, promptOrQueue, promptWithContext, resolveSender } from "./prompt-session.ts";
 import { queueHandoff, readHandoffs } from "../wake/seat-reset.ts";
+import type { LiveOrderOptions } from "./prompt-session-live.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "prompt-session-live-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -34,7 +35,7 @@ function assertQueued(result: ReturnType<typeof order>, label: string): void {
 }
 
 /** One order for `label`, whose seat is `status`, sent with `live`, over a herdr that records each call and refuses `agent prompt` with `refusing`. `held` is queued first, and `session` is the herdr session the seat lives in. */
-function order(label: string, status: string, { live, refusing, held = [], session }: { live?: boolean; refusing?: string; held?: { fyi?: boolean; }[]; session?: string; } = {}) {
+function order(label: string, status: string, { live, refusing, held = [], session }: LiveOrderOptions = {}) {
   runCount.value += 1;
   const path = join(scratch, `run-${runCount.value}`, "queue");
   for (const [index, entry] of held.entries()) queueHandoff(path, { session: label, prompt: `held order ${index}`, ...entry });
