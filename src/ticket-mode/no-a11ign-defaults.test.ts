@@ -28,9 +28,9 @@ const unposted = { ticket: { key: "ENG-10" }, phase: "finished", outcome: { kind
 
 /** The board's two sweeps, with `settings`, over a project that is not a11ign's, with a Dependabot major open, three watchdog restarts in an hour and a wait nothing routes: everything that asks for a ticket (HEY-8). Its `ticks` are the first sight of the wait, then an hour on, when it has stood long enough to fire. The dependency sweep is wired here and not by `board.ts`, whose imports need a token; that `board.ts` passes the settings on is `unrouted-waits/sweep.test.ts`'s to show. */
 function board(settings: Partial<TicketSettings>) {
-  const stateDir = tmpDir("no-a11ign-");
-  mkdirSync(join(stateDir, "tickets"), { recursive: true });
-  const queuePath = join(stateDir, "tickets", "queue.json");
+  const stateDirectory = tmpDir("no-a11ign-");
+  mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
+  const queuePath = join(stateDirectory, "tickets", "queue.json");
   const restarts = [5, 15, 25].map((minute) => ({ at: HOUR + minute * MINUTE, reason: "no-fill" as const, detail: "no fill" }));
   const record: WatchdogRecord = { count: restarts.length, restarts, unansweredSince: null };
   const host = createFakeCodeHost("fake-worker");
@@ -44,11 +44,11 @@ function board(settings: Partial<TicketSettings>) {
     comment: async () => {},
   };
   const waits = unroutedWaitSweep({
-    store, source, fixRunning: async () => "running", statePath: waitsPathOf(queuePath), dependencyPath: join(stateDir, "tickets", "dependency-tickets.json"), unanswered: () => [], now: () => clock.at, log: () => {},
+    store, source, fixRunning: async () => "running", statePath: waitsPathOf(queuePath), dependencyPath: join(stateDirectory, "tickets", "dependency-tickets.json"), unanswered: () => [], now: () => clock.at, log: () => {},
   });
   const log: string[] = [];
   const dependency = dependencyUpdateSweep({
-    codeHost: host, source: source as never, store, statePath: join(stateDir, "tickets", "dependency-tickets.json"), repositories: () => [REPO], clones: {},
+    codeHost: host, source: source as never, store, statePath: join(stateDirectory, "tickets", "dependency-tickets.json"), repositories: () => [REPO], clones: {},
     dependencyEpic: settings.dependencyEpic ?? null, toolRepository: settings.toolRepository ?? null, writer: () => ({ model: "opus", effort: "high" }), runChoice: () => ({ model: "sonnet", effort: "medium" }),
     queueTickets: () => {}, wake: () => {}, now: () => clock.at, log: (line) => void log.push(line), requests: (tickets) => [...defectRequests(record, clock.at), ...waits.requests(tickets)],
   });
@@ -59,7 +59,9 @@ function board(settings: Partial<TicketSettings>) {
     await dependency();
   };
   const writers = () => store.get().writers ?? [];
-  const finishWriters = () => writers().forEach(({ id }, index) => store.set(writerEnded(store.get(), id, { ended: { tickets: [{ key: `ENG-${20 + index}`, url: "https://linear.app/x/ticket", inPick: true }] }, now: clock.at })));
+  const finishWriters = () => {
+    for (const [index, { id }] of writers().entries()) store.set(writerEnded(store.get(), id, { ended: { tickets: [{ key: `ENG-${20 + index}`, url: "https://linear.app/x/ticket", inPick: true }] }, now: clock.at }));
+  };
   return { reads, log, ticks, dependency, writers, finishWriters };
 }
 
@@ -90,12 +92,12 @@ test("HEY-8: with both set, every request the board makes is filed in the epic's
 
 /** The row path's four answers about the tool's repository, as a process serving the project `declaration` declares gives them. The process serves a copy of the fixture project, whose roles, vocabulary and units the row path also reads as it loads. */
 function rowPathOf(declaration: Record<string, unknown>): Record<string, unknown> {
-  const dir = tmpDir("no-a11ign-project-");
-  cpSync(fileURLToPath(new URL("../packaging/fixtures/project-tree/", import.meta.url)), dir, { recursive: true });
-  const fixture = JSON.parse(readFileSync(join(dir, ".agent-org", "project.json"), "utf8")) as Record<string, unknown>;
-  writeFileSync(join(dir, ".agent-org", "project.json"), JSON.stringify({ ...fixture, ...declaration }));
-  const host = join(dir, ".agent-org", "host.json");
-  writeFileSync(host, readFileSync(host, "utf8").replaceAll("@@PROJECT@@", dir));
+  const directory = tmpDir("no-a11ign-project-");
+  cpSync(fileURLToPath(new URL("../packaging/fixtures/project-tree/", import.meta.url)), directory, { recursive: true });
+  const fixture = JSON.parse(readFileSync(join(directory, ".agent-org", "project.json"), "utf8")) as Record<string, unknown>;
+  writeFileSync(join(directory, ".agent-org", "project.json"), JSON.stringify({ ...fixture, ...declaration }));
+  const host = join(directory, ".agent-org", "host.json");
+  writeFileSync(host, readFileSync(host, "utf8").replaceAll("@@PROJECT@@", () => directory));
   const module = (path: string): string => JSON.stringify(new URL(path, import.meta.url).href);
   const script = `
     const { homeProjectDeclaration, toolRepoIn } = await import(${module("../project/project-config.ts")});
@@ -114,7 +116,7 @@ function rowPathOf(declaration: Record<string, unknown>): Record<string, unknown
     }));
   `;
   const environment = { ...process.env, ATOMAUT_HOST: host, ATOMAUT_TICKET: "" };
-  return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", env: environment, cwd: dir })) as Record<string, unknown>;
+  return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", env: environment, cwd: directory })) as Record<string, unknown>;
 }
 
 const BOARD = { owner: "acme", number: 1 };

@@ -19,13 +19,16 @@ import { gateReviewJudge, loadReviewerGate } from "./reviewer-port/reviewer-port
 import type { TicketSettings } from "./settings/settings.ts";
 import { ticketPaperworkOf } from "./pull-opening/pr-open-ticket.ts";
 import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
+import type { PaperworkAsk } from "./paperwork-command.types.ts";
 
 const PULL_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
 const GIT_MS = 60_000;
 const USAGE = "usage: ticket:paperwork https://github.com/<owner>/<repo>/pull/<number> [--ticket <KEY>]\n";
 
-const git: ReadSeams["git"] = async (clone, arguments_) =>
-  (await promisify(execFile)("git", ["-C", clone, ...arguments_], { encoding: "utf8", env: sandboxGitEnv(), timeout: GIT_MS, maxBuffer: 64 * 1024 * 1024 })).stdout;
+const git: ReadSeams["git"] = async (clone, arguments_) => {
+  const { stdout } = await promisify(execFile)("git", ["-C", clone, ...arguments_], { encoding: "utf8", env: sandboxGitEnv(), timeout: GIT_MS, maxBuffer: 64 * 1024 * 1024 });
+  return stdout;
+};
 
 async function main(argv: readonly string[]): Promise<number> {
   const asked = askedOf(argv, process.env);
@@ -34,17 +37,23 @@ async function main(argv: readonly string[]): Promise<number> {
   return 2;
 }
 
-/** The arguments `argv` as a pull request and a ticket key ("" for none, `env` naming the run's), or null when they are wrong. PURE. */
-function askedOf(argv: readonly string[], environment: NodeJS.ProcessEnv): Readonly<{ url: string; ticket: string }> | null {
+/**
+ * The arguments `argv` as a pull request and a ticket key ("" for none, `environment` naming the run's), or null when they are wrong. PURE.
+ * @param argv the command's arguments
+ * @param environment the variables the run's ticket key is read from
+ */
+function askedOf(argv: readonly string[], environment: NodeJS.ProcessEnv): PaperworkAsk | null {
   const [url = "", flag, key, ...rest] = argv;
   const isKeyed = flag === "--ticket" && key !== undefined && rest.length === 0;
   const isUnderstood = PULL_URL.test(url) && (flag === undefined || isKeyed);
   return isUnderstood ? { url, ticket: key ?? environment[TICKET_ENV.key] ?? "" } : null;
 }
 
-async function printPaperwork({ url, ticket }: Readonly<{ url: string; ticket: string }>): Promise<number> {
+async function printPaperwork({ url, ticket }: PaperworkAsk): Promise<number> {
   try {
-    process.stdout.write(`${JSON.stringify(await readPaperwork(url, await seamsOf(ticket, hostSettingsOf(process.env))))}\n`);
+    const seams = await seamsOf(ticket, hostSettingsOf(process.env));
+    const paperwork = await readPaperwork(url, seams);
+    process.stdout.write(`${JSON.stringify(paperwork)}\n`);
     return 0;
   } catch (error) {
     process.stderr.write(`ticket:paperwork: ${Error.isError(error) ? error.message.split("\n", 1)[0] : String(error)}\n`);
