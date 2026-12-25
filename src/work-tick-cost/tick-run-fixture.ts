@@ -101,4 +101,15 @@ export function scripted(readings: { wall: number[]; cpu: number[] }) {
   return { clock: () => wall.shift() as number, cpu: () => ({ selfMs: cpu.shift() as number, childrenMs: 0 }) };
 }
 
-export const gateSaying = (...lines: string[]) => `${lines.map((line) => `process.stderr.write(${JSON.stringify(`${line}\n`)});`).join(" ")} process.exit(0);`;
+export const gateStderrSaying = (...lines: string[]) => lines.map((line) => `${line}\n`).join("");
+
+/**
+ * `/proc/self/stat` of a process whose command name has spaces and brackets, with the children's clock ticks given.
+ * @param cutime the children's user time
+ * @param cstime the children's system time
+ */
+export function statWithChildren(cutime: number, cstime: number): string {
+  const fields = Array.from({ length: 52 }, (_, index) => String(index + 1));
+  fields[13] = "0"; fields[14] = "0"; fields[15] = String(cutime); fields[16] = String(cstime);
+  return `4242 (a (b) c) ${fields.slice(2).join(" ")}\n`;
+}
