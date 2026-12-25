@@ -23,7 +23,6 @@
     "src/packaging/outcome-clock-feed.test.ts": 108,
     "src/packaging/outcome-clock.test.ts": 83,
     "src/packaging/primary-checkout-guard.test.ts": 166,
-    "src/packaging/repeating-lines.test.ts": 334,
     "src/packaging/shared-stash-guard.test.ts": 98,
     "src/packaging/suite-slot-ceiling.test.ts": 144,
     "src/packaging/suite-slot-hold.test.ts": 266,
