@@ -7,7 +7,12 @@ import { homeHostConfig } from "../host/host-config.ts";
 import { unitDrift, unitState } from "../host-units/host-drift-findings-and-notes.ts";
 import { shippedUnitText, shippedUnits } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
-import { REBOOT_SERVICE, SKIP_FIXTURE, scratchDir } from "./fake-host.test.support.ts";
+import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { REBOOT_SERVICE, scratchDir } from "./fake-host.test.support.ts";
+
+/** These subtests assert the `a11ign-kernel-reboot` names, which only a11ign's unit prefix ships; the fixture's prefix is `fixture-`, so they are skipped there. */
+const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+  : "the fixture's units.prefix is fixture-, so the shipped pair is fixture-kernel-reboot.*: these subtests assert the a11ign-kernel-reboot.* names that only a11ign's prefix ships";
 
 /** The tests' folder. None is made when they are skipped: a file that runs no test runs no `after` either, so nothing would remove it. */
 const scratch = SKIP_FIXTURE ? "" : scratchDir();

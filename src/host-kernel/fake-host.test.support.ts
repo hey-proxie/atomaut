@@ -6,7 +6,6 @@ import { after } from "node:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, PSTORE_ROOT, kernelNotes, rebootUnits, type HostReads, type RebootHost } from "../host-kernel.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 import { ticketHolds, type TicketReads } from "../install/ticket-drain.ts";
 import { emptyQueue } from "../ticket-mode/queue-store/queue.ts";
 import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
@@ -198,7 +197,3 @@ function hostRun(over: HostOver, calls: string[][]) {
 
 export const sudoCalls = (calls: string[][]) => calls.filter((argv) => argv[0] === "sudo");
 export const timerCalls = (calls: string[][], verb: any) => calls.filter((argv) => argv[2] === verb && argv[3] === TICK_TIMER);
-
-/** These subtests assert the `a11ign-kernel-reboot` names, which only a11ign's unit prefix ships; the fixture's prefix is `fixture-`, so they are skipped there. */
-export const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
-  : "the fixture's units.prefix is fixture-, so the shipped pair is fixture-kernel-reboot.*: these subtests assert the a11ign-kernel-reboot.* names that only a11ign's prefix ships";
