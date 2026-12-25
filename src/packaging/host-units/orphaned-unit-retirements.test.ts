@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import "../host-units-project.ts";
-import { dirs, RETIRED_HERE, NEVER_SHIPPED_HERE } from "./host-units-fixture.ts";
+import { directories, RETIRED_HERE, NEVER_SHIPPED_HERE } from "./host-units-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { type Finding, orphanedUnits, retiredHere, addedOnSomeRef, orphanOrigin } from "../../host-units/host-drift-findings-and-notes.ts";
 import { driftReport, hostUnitsInstall } from "../../host-units.ts";
@@ -26,7 +26,7 @@ testEach("#1951: a unit the repository RETIRED is ORPHANED, and the message says
     "and for a unit a commit deliberately deleted, the remedy IS the remedy") },
   { name: "the deletion is the intent", check: (f: Finding) => assert.notEqual(f.removesUnit, true, "this is the branch where deleting it is the intent") },
 ], (testCase) => {
-  const [finding] = orphanedUnits(dirs(["a11ign-work-tick.timer"],
+  const [finding] = orphanedUnits(directories(["a11ign-work-tick.timer"],
     ["a11ign-work-tick.timer", "a11ign-fleet-gated-nightly.timer"], RETIRED_HERE));
   testCase.check(finding);
 });
@@ -39,12 +39,12 @@ testEach("#1993: a unit NO COMMIT HERE EVER SHIPPED is not a retirement, and mus
   { name: "both exits", check: (f: Finding) => assert.match(f.detail, /ship it under packages\/agent-org\/host\/ or\s+confirm it is dead/,
     "a refusal nobody can follow is a refusal nobody acts on: both exits are named") },
 ], (testCase) => {
-  const [finding] = orphanedUnits(dirs([], ["a11ign-board-report.timer"], NEVER_SHIPPED_HERE));
+  const [finding] = orphanedUnits(directories([], ["a11ign-board-report.timer"], NEVER_SHIPPED_HERE));
   testCase.check(finding);
 });
 
 test("#1993: a history it CANNOT read is UNKNOWN, and falls to the careful branch rather than the tidy one", () => {
-  const [finding] = orphanedUnits(dirs([], ["a11ign-board-report.timer"],
+  const [finding] = orphanedUnits(directories([], ["a11ign-board-report.timer"],
     (() => { throw new Error("fatal: not a git repository"); }) as never));
   assert.equal(finding.problem, "ORPHANED -- HISTORY UNREADABLE");
   assert.equal(finding.removesUnit, true);
@@ -53,28 +53,43 @@ test("#1993: a history it CANNOT read is UNKNOWN, and falls to the careful branc
 });
 
 test("#1993: a SHALLOW clone cannot say `never`, and must not answer as though it could", () => {
-  const shallow = (args: string[]) => (args[0] === "rev-parse" ? "true\n" : "");
-  assert.equal(retiredHere("a11ign-gone.timer", { git: shallow }), null,
+  assert.equal(retiredHere("a11ign-gone.timer", { git: shallowHistory }), null,
     "UNKNOWN, not `false` -- NOT ASKED and ANSWERED NO are the substitution this repository keeps "
     + "re-learning");
-  const whole = (args: string[]) => (args[0] === "rev-parse" ? "false\n" : "");
-  assert.equal(retiredHere("a11ign-gone.timer", { git: whole }), false,
+  assert.equal(retiredHere("a11ign-gone.timer", { git: wholeHistory }), false,
     "POSITIVE CONTROL: on a complete history the same empty log IS evidence, or this branch would make "
     + "the answer `null` for everything and the RETIRED finding unreachable");
 });
 
 /**
+ * A history that is shallow: asked whether it is whole it says it is not, so an empty log is not evidence.
+ *
+ * @param commandArguments the git arguments the stub is asked with
+ */
+const shallowHistory = (commandArguments: string[]) => (commandArguments[0] === "rev-parse" ? "true\n" : "");
+
+/**
+ * A complete history: asked whether it is whole it says so, so an empty log is evidence.
+ *
+ * @param commandArguments the git arguments the stub is asked with
+ */
+const wholeHistory = (commandArguments: string[]) => (commandArguments[0] === "rev-parse" ? "false\n" : "");
+
+/** The commit that adds the unit on the unmerged ref. */
+const SHIPPED_SHA = "d77e47a29d77e47a29d77e47a29d77e47a29d77e";
+
+/**
  * A stub for a whole history with no deletion but an addition on some ref.
  *
- * @param sha the commit that adds the unit on the unmerged ref
+ * @param commandArguments the git arguments the stub is asked with
  */
-const SHIPPED_ON_A_REF = (sha = "d77e47a29d77e47a29d77e47a29d77e47a29d77e") => (args: string[]) => {
-  if (args[0] === "rev-parse") return "false\n";
-  return args.includes("--all") ? `${sha}\n` : "";
+const SHIPPED_ON_A_REF = (commandArguments: string[]) => {
+  if (commandArguments[0] === "rev-parse") return "false\n";
+  return commandArguments.includes("--all") ? `${SHIPPED_SHA}\n` : "";
 };
 
 test("#2013: a unit added by a commit on an unmerged ref is SHIPPED, not a hand-installed mystery", () => {
-  const [finding] = orphanedUnits(dirs([], ["a11ign-worktree-prune.service"], SHIPPED_ON_A_REF()));
+  const [finding] = orphanedUnits(directories([], ["a11ign-worktree-prune.service"], SHIPPED_ON_A_REF));
   assert.equal(finding.problem, "ORPHANED -- SHIPPED ON AN UNMERGED REF d77e47a29d77",
     "the sha is IN the one-line problem: a reader with three findings needs to know which ref to go to "
     + "without reading three details");
@@ -94,7 +109,7 @@ test("#2013: a unit added by a commit on an unmerged ref is SHIPPED, not a hand-
 });
 
 test("#2013: it still says DO NOT RUN THE REMEDY -- `host:install` would delete a unit mid-flight", () => {
-  const report = driftReport(orphanedUnits(dirs([], ["a11ign-worktree-prune.service"], SHIPPED_ON_A_REF())));
+  const report = driftReport(orphanedUnits(directories([], ["a11ign-worktree-prune.service"], SHIPPED_ON_A_REF)));
   assert.match(report, /DO NOT RUN THE REMEDY YET/);
   assert.match(report, /a11ign-worktree-prune\.service would be DELETED, and commit d77e47a29d77 ships it/);
   assert.match(report, /Merge that ref first/);
@@ -106,49 +121,47 @@ test("#2013: it still says DO NOT RUN THE REMEDY -- `host:install` would delete 
 });
 
 test("#2013: a SHALLOW clone cannot say `no ref adds it` either, and `orphanOrigin` keeps the UNKNOWN", () => {
-  const shallow = (args: string[]) => (args[0] === "rev-parse" ? "true\n" : "");
-  assert.equal(addedOnSomeRef("a11ign-pending.timer", { git: shallow }), null);
-  assert.deepEqual(orphanOrigin("a11ign-pending.timer", { git: shallow }), { state: "unreadable" },
+  assert.equal(addedOnSomeRef("a11ign-pending.timer", { git: shallowHistory }), null);
+  assert.deepEqual(orphanOrigin("a11ign-pending.timer", { git: shallowHistory }), { state: "unreadable" },
     "and it surfaces as HISTORY UNREADABLE rather than NEVER SHIPPED -- NOT ASKED and ANSWERED NO are "
     + "the substitution this file exists to stop");
-  const whole = (args: string[]) => (args[0] === "rev-parse" ? "false\n" : "");
-  assert.deepEqual(orphanOrigin("a11ign-pending.timer", { git: whole }), { state: "never" },
+  assert.deepEqual(orphanOrigin("a11ign-pending.timer", { git: wholeHistory }), { state: "never" },
     "POSITIVE CONTROL: on a complete history the same empty log IS evidence, or `never` would be "
     + "unreachable and the #1993 finding dead");
 });
 
 test("#2013 POSITIVE CONTROL: the two #1993 states are unchanged, and were not weakened to fit", () => {
-  const [never] = orphanedUnits(dirs([], ["a11ign-board-report.timer"], NEVER_SHIPPED_HERE));
+  const [never] = orphanedUnits(directories([], ["a11ign-board-report.timer"], NEVER_SHIPPED_HERE));
   assert.equal(never.problem, "ORPHANED -- NEVER SHIPPED HERE");
   assert.equal(never.removesUnit, true);
   assert.equal(never.shippedOnRef, undefined);
-  const [retired] = orphanedUnits(dirs([], ["a11ign-fleet-gated-nightly.timer"], RETIRED_HERE));
+  const [retired] = orphanedUnits(directories([], ["a11ign-fleet-gated-nightly.timer"], RETIRED_HERE));
   assert.equal(retired.problem, "ORPHANED -- RETIRED HERE");
   assert.equal(retired.shippedOnRef, undefined);
   assert.notEqual(retired.removesUnit, true);
 });
 
 test("#1951: ONLY this org's units -- the host runs others and they are not ours to judge", () => {
-  assert.deepEqual(orphanedUnits(dirs([], ["launchpadlib-cache-clean.timer", "systemd-tmpfiles.service"])), []);
-  assert.deepEqual(orphanedUnits(dirs([], ["a11ign-gone.timer"])).map((o) => o.unit), ["a11ign-gone.timer"],
+  assert.deepEqual(orphanedUnits(directories([], ["launchpadlib-cache-clean.timer", "systemd-tmpfiles.service"])), []);
+  assert.deepEqual(orphanedUnits(directories([], ["a11ign-gone.timer"])).map((o) => o.unit), ["a11ign-gone.timer"],
     "POSITIVE CONTROL: an a11ign unit in the same position IS reported, so the filter is not just silent");
 });
 
 test("#1951: non-unit files in the install directory are not orphans", () => {
-  assert.deepEqual(orphanedUnits(dirs([], ["a11ign-notes.md", "a11ign-backup.timer.bak"])), [],
+  assert.deepEqual(orphanedUnits(directories([], ["a11ign-notes.md", "a11ign-backup.timer.bak"])), [],
     "only .service and .timer are units; a stray file is not something to disable");
 });
 
 test("#1951 POSITIVE CONTROL: a host matching the repository has no orphans", () => {
   const units = ["a11ign-work-tick.service", "a11ign-work-tick.timer"];
-  assert.deepEqual(orphanedUnits(dirs(units, units)), [],
+  assert.deepEqual(orphanedUnits(directories(units, units)), [],
     "this check must be capable of finding nothing, or every run is noise");
 });
 
 test("#1951: a missing install directory is not a pile of orphans", () => {
   assert.deepEqual(orphanedUnits({
     shippedDir: "/shipped", installedDir: "/nope",
-    readDir: ((d: string) => { if (String(d) === "/nope") throw new Error("ENOENT"); return ["a11ign-x.timer"]; }) as never,
+    readDir: ((d: string) => { if (d === "/nope") throw new Error("ENOENT"); return ["a11ign-x.timer"]; }) as never,
   }), [], "nothing installed means nothing orphaned -- the missing-unit half already reports the absence");
 });
 
@@ -158,7 +171,7 @@ test("#1951: the installer REMOVES an orphan, disabling the timer before deletin
   hostUnitsInstall({
     shippedDir: "/shipped",
     installedDir: "/installed",
-    readDir: ((d: string) => (String(d) === "/shipped"
+    readDir: ((d: string) => (d === "/shipped"
       ? ["a11ign-work-tick.timer"]
       : ["a11ign-work-tick.timer", "a11ign-fleet-gated-nightly.timer", "a11ign-old.service"])) as never,
     systemctl: ((a: string[]) => { calls.push(a); return ""; }) as never,
@@ -166,7 +179,7 @@ test("#1951: the installer REMOVES an orphan, disabling the timer before deletin
     read: (() => "[Unit]\n") as never,
     write: (() => undefined) as never,
     mkdir: (() => undefined) as never,
-    rm: ((path: string) => { removed.push(String(path)); }) as never,
+    rm: ((path: string) => { removed.push(path); }) as never,
     out: () => undefined,
   });
 
@@ -186,15 +199,15 @@ test("#1951: the installer REMOVES an orphan, disabling the timer before deletin
     "and the shipped timer is still enabled afterwards -- removal must not skip the install");
 });
 
-const historyDeps = (history: Parameters<typeof memoryUnitHistory>[0]) => ({ shippedDir: join(temporaryDirectory("host-units-history-"), "packages/agent-org/host"), git: memoryUnitHistory(history) });
+const historyDependencies = (history: Parameters<typeof memoryUnitHistory>[0]) => ({ shippedDir: join(temporaryDirectory("host-units-history-"), "packages/agent-org/host"), git: memoryUnitHistory(history) });
 
 test("a deletion decides over an addition: a retired unit that a commit also added is retired, not pending", () => {
-  const deps = historyDeps({ deleted: ["a11ign-gone.timer"], added: { "a11ign-gone.timer": "a".repeat(40) } });
-  assert.deepEqual(orphanOrigin("a11ign-gone.timer", deps), { state: "retired" });
+  const dependencies = historyDependencies({ deleted: ["a11ign-gone.timer"], added: { "a11ign-gone.timer": "a".repeat(40) } });
+  assert.deepEqual(orphanOrigin("a11ign-gone.timer", dependencies), { state: "retired" });
 });
 
 test("a unit added only on another ref is found by asking every ref, and a name no commit carried is never shipped", () => {
-  const deps = historyDeps({ added: { "a11ign-pending.timer": "b".repeat(40) } });
-  assert.deepEqual(orphanOrigin("a11ign-pending.timer", deps), { state: "unmerged", sha: "b".repeat(40) });
-  assert.deepEqual(orphanOrigin("a11ign-never-existed.timer", deps), { state: "never" });
+  const dependencies = historyDependencies({ added: { "a11ign-pending.timer": "b".repeat(40) } });
+  assert.deepEqual(orphanOrigin("a11ign-pending.timer", dependencies), { state: "unmerged", sha: "b".repeat(40) });
+  assert.deepEqual(orphanOrigin("a11ign-never-existed.timer", dependencies), { state: "never" });
 });

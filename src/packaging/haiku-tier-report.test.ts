@@ -5,29 +5,28 @@ import assert from "node:assert/strict";
 import { eventsOfTranscript, repriceEvents, type TraceEvent } from "../trace/store.ts";
 import { HAIKU_MODEL_ID } from "../worker-profile.ts";
 import { effortOfTurns, firstHaikuStart, measuresOf, MIN_RATE_ROWS, reportLines, stopRule, type RowMeasures } from "../trace/haiku-tier-report.ts";
+import type { EffortRecording, Fixture, FixtureGroup, FixtureTweak } from "./haiku-tier-report.types.ts";
 
 const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 9, 10);
 const REPO = "a11ign/agent-org";
 
-/** `efforts` is what each of the row's turns names (`undefined`: a turn whose record names none). */
-type Fixture = { number: number; haiku: boolean; closedAt: number; efforts?: (string | undefined)[]; rejections?: number };
-
 const closedRow = (row: Fixture) => ({ number: row.number, haiku: row.haiku, closedAt: row.closedAt, pr: { repo: REPO, number: row.number } });
-const fixtureRows = ({ haiku }: { haiku: boolean }, count: number, tweak: (i: number) => Partial<Fixture> = () => ({})): Fixture[] =>
+const fixtureRows = ({ haiku }: FixtureGroup, count: number, tweak: FixtureTweak = () => ({})): Fixture[] =>
   Array.from({ length: count }, (_, i) => ({ number: (haiku ? 1000 : 2000) + i, haiku, closedAt: T0 + (i + 1) * HOUR, ...tweak(i) }));
 
 function assertVerdictsIgnoreEffort(name: string, input: Fixture[], tripped: readonly string[]) {
   const withEffort = reading(input);
-  const without = reading(input, { withEffort: false });
+  const without = reading(input, "removed");
   assert.deepEqual(withEffort.verdicts, without.verdicts, `${name}: the verdicts must not move with the effort`);
   assert.deepEqual(withEffort.verdicts.filter((v) => v.tripped === true).map((v) => v.id), tripped, name);
   assert.ok(without.measured.every((m) => m.effort === "unknown"), "positive control: with the effort taken off the rows really are unknown");
   assert.ok(withEffort.measured.some((m) => m.effort === "low") && withEffort.measured.some((m) => m.effort === "high"));
 }
 
-function reading(all: Fixture[], options = { withEffort: true }, now = T0 + 100 * HOUR) {
-  const events = repriceEvents(all.flatMap((row) => eventsOf(row, options)) as unknown as TraceEvent[]);
+function reading(all: Fixture[], effort: EffortRecording = "recorded") {
+  const now = T0 + 100 * HOUR;
+  const events = repriceEvents(all.flatMap((row) => eventsOf(row, { withEffort: effort === "recorded" })) as unknown as TraceEvent[]);
   const closed = all.map(closedRow);
   const measured = all.map((row) => measuresOf(closedRow(row), events));
   const haiku: RowMeasures[] = measured.filter((m) => m.haiku);
@@ -60,7 +59,7 @@ test("three Haiku rows, two at low and one at high, print as two effort groups w
   assert.ok(block.includes("  per row: #1000 low, #1001 low, #1002 high"), block.join("\n"));
   const other = lines.slice(lines.indexOf("other rows closed in the same window:"));
   assert.ok(other.some((line) => /^ {2}at high: 2 rows;/.test(line)), other.join("\n"));
-  assert.ok(!other.some((line) => /^ {2}at low:/.test(line)));
+  assert.ok(other.every((line) => !/^ {2}at low:/.test(line)));
 });
 
 test("a row whose turns disagree prints mixed; a row whose turns name none prints unknown and is not counted as low (negative control)", () => {
@@ -86,8 +85,8 @@ test("a row whose turns disagree prints mixed; a row whose turns name none print
 });
 
 test("the stop rule's verdicts on the same input are identical with the effort on the turns and with it taken off", () => {
-  const baseline = [...fixtureRows({ haiku: true }, MIN_RATE_ROWS, (i) => ({ efforts: i % 2 === 0 ? ["low"] : ["high"] })), ...fixtureRows({ haiku: false }, MIN_RATE_ROWS)];
-  const reworked = [...fixtureRows({ haiku: true }, MIN_RATE_ROWS, (i) => ({ rejections: i < 4 ? 1 : 0, efforts: i < 4 ? ["low"] : ["high"] })), ...fixtureRows({ haiku: false }, MIN_RATE_ROWS)];
+  const baseline = [...fixtureRows({ haiku: true }, MIN_RATE_ROWS, (i) => ({ efforts: [i % 2 === 0 ? "low" : "high"] })), ...fixtureRows({ haiku: false }, MIN_RATE_ROWS)];
+  const reworked = [...fixtureRows({ haiku: true }, MIN_RATE_ROWS, (i) => ({ rejections: i < 4 ? 1 : 0, efforts: [i < 4 ? "low" : "high"] })), ...fixtureRows({ haiku: false }, MIN_RATE_ROWS)];
   for (const [name, input, tripped] of [["baseline", baseline, []], ["reworked", reworked, ["a"]]] as const) assertVerdictsIgnoreEffort(name, input, tripped);
 });
 

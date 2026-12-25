@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startedPanes } from "./started-pane.ts";
+import type { CheckoutNote, CloneAnswer, InstallRequest, InstallStep, KeyedLinkRequest, RefusalAnswer, ScopeOrder } from "./keyed-repository-review.test.types.ts";
 
 /** The clone the host file names, which `reviewCloneOf` reads back. */
 const CLONE = "/home/agent/repos/agent-org";
@@ -49,7 +50,13 @@ const SESSION = "reviewer-agent-org-6";
  * The refusal of a `{ clone } | { refusal }` answer, or `undefined` when it was a clone.
  * @param answer the clone the host names, or the refusal it gives instead
  */
-const refusalOf = (answer: { clone: string } | { refusal: string }) => ("refusal" in answer ? answer.refusal : undefined);
+const refusalOf = (answer: CloneAnswer | RefusalAnswer) => ("refusal" in answer ? answer.refusal : undefined);
+/**
+ * What `reviewCloneOf` refuses for `key` when the host file reads as `read`, as text.
+ * @param key the key the reviewer runs under
+ * @param read what the host file reads as
+ */
+const refusalWhenHostReads = (key: string, read: () => string) => String(refusalOf(reviewCloneOf(key, { path: "/h.json", read: read as never })));
 /** A host declaration `host-config.ts` accepts, with `extra` laid over it: `reviewCloneOf` reads through that reader (#2991), so a bare `{ clones }` is no host file. */
 const hostFile = (extra: Record<string, unknown>) => JSON.stringify({ schema: 1, home: "/h", binDir: "/h/bin", primary: "p",
   projects: [{ id: "p", checkout: "/h/p" }], gh: { workers: "/h/w", leads: "/h/l", leadsHeader: [], leadsWorkspaces: [] }, ...extra });
@@ -80,28 +87,27 @@ const NO_READINGS = { code: (prs: unknown[]) => ({ prs, required: null, baseTip:
 /**
  * One scope's orders, made the way `main` makes them: the lanes through `readLanes`, then `scopeTick`. The gate's executor (`run`) answers the open
  * list and nothing else, under the arguments the code host builds for it (the fake's are a stand-in line), and records the repository each read was aimed at.
- * @param key the key of the scope to make orders for
  * @param prs the open pull requests the executor answers the open list with
  */
-function ordersOf(key: string, prs: unknown[]) {
+function ordersOf(prs: unknown[]) {
   substituteCodeHost(createFakeCodeHost());
-  const scope = scopesOf([homeProjectDeclaration()]).find((s) => s.key === key)!;
+  const scope = scopesOf([homeProjectDeclaration()]).find((s) => s.key === "agent-org")!;
   const aimedAt: (string | undefined)[] = [];
-  const run = (args: string[], repo?: string) => {
-    aimedAt.push(repo);
-    if (args[0] === "fake-open-pull-list") return JSON.stringify(prs);
-    throw new Error(`the fake code host acts on its own state: no gh is run for ${args.join(" ")}`);
+  const run = (arguments_: string[], repository?: string) => {
+    aimedAt.push(repository);
+    if (arguments_[0] === "fake-open-pull-list") return JSON.stringify(prs);
+    throw new Error(`the fake code host acts on its own state: no gh is run for ${arguments_.join(" ")}`);
   };
-  const orders = scopeTick(scope, { drain: false, read: readLanes(scope, run), readings: NO_READINGS, identities: DECLARED }).orders as { session: string, cause: string, causeKey: string, prompt: string }[];
+  const orders = scopeTick(scope, { drain: false, read: readLanes(scope, run), readings: NO_READINGS, identities: DECLARED }).orders as ScopeOrder[];
   return { orders, aimedAt };
 }
 
 test("(2) a ready, green, unreviewed pull request in the `agent-org` scope yields a reviewer order to `reviewer-agent-org-<n>`", () => {
-  const { orders, aimedAt } = ordersOf("agent-org", [readyPr(6), readyPr(3)]);
-  assert.ok(aimedAt.length > 0 && aimedAt.every((repo) => repo === "a11ign/agent-org"), `every read is aimed at the keyed repository: ${aimedAt}`);
+  const { orders, aimedAt } = ordersOf([readyPr(6), readyPr(3)]);
+  assert.ok(aimedAt.length > 0 && aimedAt.every((repository) => repository === "a11ign/agent-org"), `every read is aimed at the keyed repository: ${aimedAt}`);
   const reviewer = orders.filter((o) => o.cause === "draft-awaiting-verdict");
   assert.equal(reviewer.length, 2, "one per pull request");
-  assert.deepEqual(reviewer.map((o) => o.session).sort(), ["reviewer-agent-org-3", "reviewer-agent-org-6"]);
+  assert.deepEqual(reviewer.map((o) => o.session).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["reviewer-agent-org-3", "reviewer-agent-org-6"]);
   assert.equal(reviewer.find((o) => o.session === SESSION)!.causeKey, `${SESSION}/draft-awaiting-verdict/pr-agent-org#6/abc12345`);
   assert.match(reviewer[0].prompt, /REPOSITORY `agent-org` \(code `a11ign\/agent-org`\)/, "and the prompt says which repository a bare number belongs to");
 });
@@ -111,10 +117,10 @@ test("(2) `noReviewCheckoutFor` is `null` for a declared key whose clone the hos
   assert.deepEqual(reviewCloneOf("agent-org"), { clone: CLONE }, "the host declares the clone this test names");
   assert.equal(noReviewCheckoutFor("reviewer-7"), null, "the primary's instance still gets one");
   assert.match(String(noReviewCheckoutFor("reviewer-other-7")), /no review checkout for "reviewer-other-7": the project declares no code repository for key `other`.*WRONG repository's pull request/);
-  assert.match(String(refusalOf(reviewCloneOf("agent-org", { path: "/h.json", read: (() => hostFile({ clones: {} })) as never }))), /declares no absolute `clones.agent-org` path/);
-  assert.match(String(refusalOf(reviewCloneOf("agent-org", { path: "/h.json", read: (() => { throw new Error("ENOENT"); }) as never }))), /cannot be read as the host declaration/);
-  assert.match(String(refusalOf(reviewCloneOf("agent-org", { path: "/h.json", read: (() => hostFile({ clones: { "agent-org": "relative/path" } })) as never }))), /cannot be read as the host declaration .*`clones.agent-org` it must be an absolute path/);
-  assert.match(String(refusalOf(reviewCloneOf("constructor", { path: "/h.json", read: (() => hostFile({ clones: {} })) as never }))), /declares no absolute `clones.constructor` path/,
+  assert.match(refusalWhenHostReads("agent-org", () => hostFile({ clones: {} })), /declares no absolute `clones.agent-org` path/);
+  assert.match(refusalWhenHostReads("agent-org", () => { throw new Error("ENOENT"); }), /cannot be read as the host declaration/);
+  assert.match(refusalWhenHostReads("agent-org", () => hostFile({ clones: { "agent-org": "relative/path" } })), /cannot be read as the host declaration .*`clones.agent-org` it must be an absolute path/);
+  assert.match(refusalWhenHostReads("constructor", () => hostFile({ clones: {} })), /declares no absolute `clones.constructor` path/,
     "an inherited property is not a declared clone");
 });
 
@@ -122,16 +128,16 @@ test("(2) the checkout is fetched from the DECLARED CLONE into a keyed ref, neve
   const git = fakeGit();
   const made = prepareReviewCheckout({ pr: 6, session: SESSION, ...git.seams });
   assert.deepEqual(made, { path: `/reviews-root/${SESSION}`, head: HEAD });
-  const fetched = git.calls.find((args) => args.includes("fetch"))!;
+  const fetched = git.calls.find((arguments_) => arguments_.includes("fetch"))!;
   assert.deepEqual(fetched, ["-C", CLONE, "fetch", "--quiet", "origin", "+refs/pull/6/head:refs/review/agent-org/pr-6"]);
-  assert.ok(git.calls.some((args) => args.includes("worktree") && args[1] === CLONE), "the worktree is added IN the clone");
-  assert.equal(git.calls.filter((args) => args[1] === REPO_ROOT).length, 0, "and the primary's checkout is never asked");
+  assert.ok(git.calls.some((arguments_) => arguments_.includes("worktree") && arguments_[1] === CLONE), "the worktree is added IN the clone");
+  assert.equal(git.calls.filter((arguments_) => arguments_[1] === REPO_ROOT).length, 0, "and the primary's checkout is never asked");
   const removed = removeReviewCheckout({ pr: 6, session: SESSION, key: "agent-org", ...git.seams, record: () => {} });
   assert.equal(removed, null);
-  assert.ok(git.calls.some((args) => args[1] === CLONE && args.includes("remove")), "the worktree is removed from the clone");
-  assert.ok(git.calls.some((args) => args[1] === CLONE && args.includes("update-ref") && args.includes("refs/review/agent-org/pr-6")));
+  assert.ok(git.calls.some((arguments_) => arguments_[1] === CLONE && arguments_.includes("remove")), "the worktree is removed from the clone");
+  assert.ok(git.calls.some((arguments_) => arguments_[1] === CLONE && arguments_.includes("update-ref") && arguments_.includes("refs/review/agent-org/pr-6")));
   const none = fakeGit();
-  assert.match(String((prepareReviewCheckout({ pr: 6, session: "reviewer-other-6", ...none.seams }) as { refusal: string }).refusal), /no review checkout/);
+  assert.match(String((prepareReviewCheckout({ pr: 6, session: "reviewer-other-6", ...none.seams }) as RefusalAnswer).refusal), /no review checkout/);
   assert.deepEqual(none.calls, [], "nothing is fetched for the wrong repository");
 });
 
@@ -144,12 +150,12 @@ function assertNothingToLink(files: Parameters<typeof keyedFs>[0]) {
 /**
  * The filesystem `linkKeyedDependencies` reads, as a map of file contents and a list of directories; `made` records every symlink.
  * @param files the contents of each file, by path
- * @param dirs the directories that exist
+ * @param directories the directories that exist
  */
-function keyedFs(files: Record<string, string>, dirs: string[]) {
+function keyedFs(files: Record<string, string>, directories: string[]) {
   const made: string[] = [];
-  const entriesOf = (dir: string) => dirs.filter((d) => d.startsWith(`${dir}/`) && !d.slice(dir.length + 1).includes("/")).map((d) => d.slice(dir.length + 1));
-  const fs = { existsSync: (p: string) => p in files || dirs.includes(p), readFileSync: (p: string) => files[p], mkdirSync: () => undefined,
+  const entriesOf = (directory: string) => directories.filter((d) => d.startsWith(`${directory}/`) && !d.slice(directory.length + 1).includes("/")).map((d) => d.slice(directory.length + 1));
+  const fs = { existsSync: (p: string) => Object.hasOwn(files, p) || directories.includes(p), readFileSync: (p: string) => files[p], mkdirSync: () => undefined,
     readdirSync: (p: string) => entriesOf(p), lstatSync: () => undefined, readlinkSync: () => "",
     symlinkSync: (target: string, link: string) => { made.push(`${link} -> ${target}`); }, rmSync: () => undefined };
   return { fs: fs as never, made };
@@ -172,7 +178,8 @@ test("(2) a keyed tree links no `packages/`: a clone with every declared depende
 
 test("(2) a repository that declares nothing still yields a tree: no `node_modules` and no manifest, or a manifest with only peers, need nothing", () => {
   for (const files of [{}, manifest({}), manifest({ peerDependencies: { typescript: "^6.0.3" } })]) assertNothingToLink(files);
-  assert.match(String(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs: keyedFs(manifest({ dependencies: { yaml: "^2.9.0" } }), []).fs })), /yaml/);
+  const { fs } = keyedFs(manifest({ dependencies: { yaml: "^2.9.0" } }), []);
+  assert.match(String(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs })), /yaml/);
 });
 
 test("(2) a declared dependency missing from the clone's `node_modules` is a REFUSAL naming it and the command that supplies it, not `null`", () => {
@@ -191,32 +198,34 @@ test("(2) a declared dependency missing from the clone's `node_modules` is a REF
   assert.match(String(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs: broken.fs })), /\/t\/package\.json cannot be read as a manifest/);
 });
 
-function assertNoTreeWhenCloneLacksDependency(dir: string) {
-  const clone = join(dir, "clone");
+/** Links a tree whose install always fails, as a registry that cannot be reached would. */
+const linkWithFailingInstall = (request: KeyedLinkRequest) => linkKeyedDependencies({ ...request, install: () => { throw new Error("registry unreachable"); } });
+
+function assertNoTreeWhenCloneLacksDependency(directory: string) {
+  const clone = join(directory, "clone");
   mkdirSync(join(clone, "node_modules", "yaml"), { recursive: true });
   const base = fakeGit();
-  const git = (cmd: string, args: string[]) => {
-    if (args.join(" ").includes("worktree add")) {
-      mkdirSync(args[args.length - 2], { recursive: true });
-      writeFileSync(join(args[args.length - 2], "package.json"), JSON.stringify({ devDependencies: { yaml: "^2.9.0", tsx: "^4.22.4" } }));
+  const git = (command: string, arguments_: string[]) => {
+    if (arguments_.join(" ").includes("worktree add")) {
+      mkdirSync((arguments_.at(-2) ?? ""), { recursive: true });
+      writeFileSync(join((arguments_.at(-2) ?? ""), "package.json"), JSON.stringify({ devDependencies: { yaml: "^2.9.0", tsx: "^4.22.4" } }));
     }
-    return base.seams.git(cmd, args);
+    return base.seams.git(command, arguments_);
   };
-  const link = (args: { path: string; repoRoot: string }) => linkKeyedDependencies({ ...args, install: () => { throw new Error("registry unreachable"); } });
-  const refused = prepareReviewCheckout({ pr: 6, session: SESSION, ...base.seams, git, root: join(dir, "reviews"), repoRoot: clone, link });
-  assert.match(String((refused as { refusal: string }).refusal), /no review dependencies for PR #6 .*`tsx`/);
+  const refused = prepareReviewCheckout({ pr: 6, session: SESSION, ...base.seams, git, root: join(directory, "reviews"), repoRoot: clone, link: linkWithFailingInstall });
+  assert.match(String((refused as RefusalAnswer).refusal), /no review dependencies for PR #6 .*`tsx`/);
   mkdirSync(join(clone, "node_modules", "tsx"));
   base.trees.clear();
-  const made = prepareReviewCheckout({ pr: 6, session: SESSION, ...base.seams, git, root: join(dir, "reviews"), repoRoot: clone, link: undefined });
-  assert.deepEqual(made, { path: join(dir, "reviews", SESSION), head: HEAD });
+  const made = prepareReviewCheckout({ pr: 6, session: SESSION, ...base.seams, git, root: join(directory, "reviews"), repoRoot: clone, link: undefined });
+  assert.deepEqual(made, { path: join(directory, "reviews", SESSION), head: HEAD });
 }
 
 test("(2) `prepareReviewCheckout` hands a keyed reviewer no tree when the clone lacks a dependency the pull request's head declares", () => {
-  const dir = mkdtempSync(join(tmpdir(), "keyed-deps-"));
+  const directory = mkdtempSync(join(tmpdir(), "keyed-deps-"));
   try {
-    assertNoTreeWhenCloneLacksDependency(dir);
+    assertNoTreeWhenCloneLacksDependency(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -228,28 +237,28 @@ const PNPM_404 = Object.assign(new Error("Command failed: pnpm install --no-lock
   + "@a11ign/control is not in the npm registry, or you have no permission to fetch it.\n\nNo authorization header was set for the request.\n" });
 
 /** A keyed review of #6 whose head declares `@a11ign/control` and `yaml`, the clone holding `yaml`, with `install` as the tree's install. */
-function reviewWithInstall(install: ({ cwd }: { cwd: string }) => void) {
-  const dir = mkdtempSync(join(tmpdir(), "keyed-404-"));
+function reviewWithInstall(install: InstallStep) {
+  const directory = mkdtempSync(join(tmpdir(), "keyed-404-"));
   try {
-    return reviewInto(dir, install);
+    return reviewInto(directory, install);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function reviewInto(dir: string, install: ({ cwd }: { cwd: string }) => void) {
-  const clone = join(dir, "clone");
+function reviewInto(directory: string, install: InstallStep) {
+  const clone = join(directory, "clone");
   mkdirSync(join(clone, "node_modules", "yaml"), { recursive: true });
   const base = fakeGit();
-  const git = (cmd: string, args: string[]) => {
-    if (args.join(" ").includes("worktree add")) {
-      mkdirSync(args[args.length - 2], { recursive: true });
-      writeFileSync(join(args[args.length - 2], "package.json"), JSON.stringify({ dependencies: { "@a11ign/control": "0.1.0", yaml: "^2.9.0" } }));
+  const git = (command: string, arguments_: string[]) => {
+    if (arguments_.join(" ").includes("worktree add")) {
+      mkdirSync((arguments_.at(-2) ?? ""), { recursive: true });
+      writeFileSync(join((arguments_.at(-2) ?? ""), "package.json"), JSON.stringify({ dependencies: { "@a11ign/control": "0.1.0", yaml: "^2.9.0" } }));
     }
-    return base.seams.git(cmd, args);
+    return base.seams.git(command, arguments_);
   };
-  const link = (args: { path: string; repoRoot: string }) => linkKeyedDependencies({ ...args, install });
-  const root = join(dir, "reviews");
+  const link = (request: KeyedLinkRequest) => linkKeyedDependencies({ ...request, install });
+  const root = join(directory, "reviews");
   const checkout = prepareReviewCheckout({ pr: 6, session: SESSION, ...base.seams, git, root, repoRoot: clone, link });
   const linkedYaml = existsSync(join(root, SESSION, "node_modules", "yaml"));
   return { checkout, linkedYaml, root };
@@ -259,14 +268,14 @@ function reviewInto(dir: string, install: ({ cwd }: { cwd: string }) => void) {
 function fakeGit() {
   const calls: string[][] = [];
   const trees = new Set<string>();
-  const git = (_cmd: string, args: string[]) => {
-    calls.push(args);
-    const line = args.join(" ");
+  const git = (_command: string, arguments_: string[]) => {
+    calls.push(arguments_);
+    const line = arguments_.join(" ");
     if (line.includes(" fetch ")) return "";
     if (line.includes("rev-parse --verify")) return `${HEAD}\n`;
-    if (line.includes("worktree add")) { trees.add(args[args.length - 2]); return ""; }
+    if (line.includes("worktree add")) { trees.add((arguments_.at(-2) ?? "")); return ""; }
     if (line.endsWith("rev-parse HEAD")) return `${HEAD}\n`;
-    if (line.includes("worktree remove")) { trees.delete(args[args.length - 1]); return ""; }
+    if (line.includes("worktree remove")) { trees.delete((arguments_.at(-1) ?? "")); return ""; }
     if (line.includes("update-ref -d")) return "";
     throw new Error(`unexpected git ${line}`);
   };
@@ -276,7 +285,7 @@ function fakeGit() {
 test("#4321 (positive) an install that 404s on a declared package STARTS the reviewer, with the line that says to judge from `checks`", () => {
   const { checkout, linkedYaml } = reviewWithInstall(() => { throw PNPM_404; });
   assert.ok(!("refusal" in checkout), `a refusal here is the defect: ${JSON.stringify(checkout)}`);
-  const { note } = checkout as { note: string };
+  const { note } = checkout as CheckoutNote;
   assert.match(note, /`@a11ign\/control` is declared .* not published/);
   assert.doesNotMatch(note, /`yaml`/, "and only what the registry answered 404 for");
   assert.match(note, /judge the Acceptance from the repository's `checks` run on the pull request's head/);
@@ -287,8 +296,10 @@ test("#4321 (positive) an install that 404s on a declared package STARTS the rev
   assert.doesNotMatch(order, /Acceptance runs there as written/);
 });
 
+/** A failing install whose pnpm verdict is on standard output, as `pnpm install` prints it. */
+const withOutput = (stdout: string) => () => { throw Object.assign(new Error("Command failed: pnpm install"), { stderr: "", stdout }); };
+
 test("#4321 (negative) an install that fails any OTHER way still REFUSES, however the failure is spelled", () => {
-  const withOutput = (stdout: string) => () => { throw Object.assign(new Error("Command failed: pnpm install"), { stderr: "", stdout }); };
   const refusals = [
     withOutput(" ERR_PNPM_FETCH_ERROR  GET https://registry.npmjs.org/yaml: request to registry.npmjs.org failed, reason: getaddrinfo ENOTFOUND"),
     withOutput(" ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with \"frozen-lockfile\""),
@@ -299,12 +310,12 @@ test("#4321 (negative) an install that fails any OTHER way still REFUSES, howeve
   ];
   for (const install of refusals) {
     const { checkout } = reviewWithInstall(install);
-    assert.match(String((checkout as { refusal?: string }).refusal), /no review dependencies for PR #6 .*`@a11ign\/control`/);
+    assert.match(String((checkout as Partial<RefusalAnswer>).refusal), /no review dependencies for PR #6 .*`@a11ign\/control`/);
   }
 });
 
 test("#4321 (control) an install that SUCCEEDS is unchanged: a tree with no note and the sentence that the Acceptance runs there", () => {
-  const install = ({ cwd }: { cwd: string }) => { for (const name of ["@a11ign/control", "yaml"]) mkdirSync(join(cwd, "node_modules", name), { recursive: true }); };
+  const install = ({ cwd }: InstallRequest) => { for (const name of ["@a11ign/control", "yaml"]) mkdirSync(join(cwd, "node_modules", name), { recursive: true }); };
   const { checkout: made, root } = reviewWithInstall(install);
   assert.deepEqual(made, { path: join(root, SESSION), head: HEAD }, "no `note` key at all");
   const order = withReviewCheckout({ session: SESSION, prompt: "p" }, made as never, 6).prompt;
@@ -315,11 +326,11 @@ test("#4321 (control) an install that SUCCEEDS is unchanged: a tree with no note
 test("#2991: a live KEYED reviewer is re-pointed to the pull request's current head, from the clone into the keyed ref", () => {
   const git = fakeGit();
   const { prompt } = repointedForReviewer({ session: SESSION, prompt: "Pushed a fix." }, git.seams);
-  const fetched = git.calls.find((args) => args.includes("fetch"));
+  const fetched = git.calls.find((arguments_) => arguments_.includes("fetch"));
   assert.deepEqual(fetched, ["-C", CLONE, "fetch", "--quiet", "origin", "+refs/pull/6/head:refs/review/agent-org/pr-6"]);
   assert.match(prompt, /^Pushed a fix\./);
   assert.match(prompt, new RegExp(`Your checkout of #6, \`/reviews-root/${SESSION}\`, has just been re-pointed to the pull request's current head \`${HEAD.slice(0, 8)}\``));
-  assert.equal(git.calls.filter((args) => args[1] === REPO_ROOT).length, 0, "the primary's checkout is never asked");
+  assert.equal(git.calls.filter((arguments_) => arguments_[1] === REPO_ROOT).length, 0, "the primary's checkout is never asked");
 });
 
 test("#2991: an UNDECLARED key is returned unchanged and nothing is fetched", () => {
@@ -346,13 +357,13 @@ test("(3) end to end: `deliver` makes the keyed tree from the clone, starts the 
   const sent: string[][] = [];
   const pane = startedPanes();
   const registered: string[] = [];
-  const order = ordersOf("agent-org", [readyPr(6)]).orders.find((o) => o.session === SESSION)!;
-  const out = deliver([order], { agents: [], roster: [] }, { run: (args) => { sent.push(args); return pane(args) ?? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" },
-    workspace: { workspace_id: "wB" } } }); }, checkout: git.seams, reviewerEnv: {}, registerReviewer: (s) => registered.push(s) });
+  const order = ordersOf([readyPr(6)]).orders.find((o) => o.session === SESSION)!;
+  const out = deliver([order], { agents: [], roster: [] }, { run: (arguments_) => { sent.push(arguments_); return pane(arguments_) ?? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" },
+    workspace: { workspace_id: "wB" } } }); }, checkout: git.seams, reviewerEnv: {}, registerReviewer: (s) => { registered.push(s); } });
   assert.deepEqual(out.refused, []);
   assert.deepEqual(registered, [SESSION], "POSITIVE CONTROL: an instance was started");
-  assert.deepEqual(git.calls.find((args) => args.includes("fetch")), ["-C", CLONE, "fetch", "--quiet", "origin", "+refs/pull/6/head:refs/review/agent-org/pr-6"]);
-  assert.ok(sent.some((args) => args.join(" ").includes("GH_REPO=a11ign/agent-org A11Y_REVIEWER_SESSION=reviewer-agent-org-6 $HOME/reviewer/bin/pr-review-verdict")),
+  assert.deepEqual(git.calls.find((arguments_) => arguments_.includes("fetch")), ["-C", CLONE, "fetch", "--quiet", "origin", "+refs/pull/6/head:refs/review/agent-org/pr-6"]);
+  assert.ok(sent.some((arguments_) => arguments_.join(" ").includes("GH_REPO=a11ign/agent-org A11Y_REVIEWER_SESSION=reviewer-agent-org-6 $HOME/reviewer/bin/pr-review-verdict")),
     "the order that was typed names the door with the repository");
 });
 
@@ -361,11 +372,11 @@ test("the primary's instance is byte-identical to before: seat, fetch root, ref,
   assert.deepEqual(scopes[0], { key: "", code: { repo: "a11ign/a11ign" }, tracker: { repo: "a11ign/a11ign" } });
   const git = fakeGit();
   prepareReviewCheckout({ pr: 6, session: "reviewer-6", ...git.seams });
-  assert.deepEqual(git.calls.find((args) => args.includes("fetch")), ["-C", REPO_ROOT, "fetch", "--quiet", "origin", "+refs/pull/6/head:refs/review/pr-6"]);
+  assert.deepEqual(git.calls.find((arguments_) => arguments_.includes("fetch")), ["-C", REPO_ROOT, "fetch", "--quiet", "origin", "+refs/pull/6/head:refs/review/pr-6"]);
   const prompt = withReviewCheckout({ session: "reviewer-6", prompt: "p" }, { path: "/r/reviewer-6", head: HEAD }, 6).prompt;
   assert.ok(prompt.endsWith("post the verdict as `A11Y_REVIEWER_SESSION=reviewer-6 $HOME/reviewer/bin/pr-review-verdict <n> <convinced|not-convinced> <file>` "
     + "and the verdict line's `by` names you."), "the door line is the one it always was, with nothing after it");
-  assert.deepEqual(Object.keys(reviewerEnvironment("reviewer-6")).sort(),
+  assert.deepEqual(Object.keys(reviewerEnvironment("reviewer-6")).toSorted((a, b) => (a < b ? -1 : Number(a > b))),
     ["A11Y_APP_TOKEN_DIR", "A11Y_REVIEWER_SESSION", "ATOMAUT_GH_ROLE", "GH_CONFIG_DIR", "npm_config_cache"]);
 });
 
@@ -398,7 +409,7 @@ function assertOnlyDanglingLinksRemoved({ clone, tree, install }: ReturnType<typ
   const yaml = join(tree, "node_modules", "yaml");
   assert.ok(lstatSync(yaml).isSymbolicLink() && existsSync(yaml), "a link that resolves is kept, still a link");
   assert.ok(lstatSync(join(tree, "node_modules", "own")).isDirectory(), "a directory the tree owns is kept");
-  assert.deepEqual(readdirSync(join(tree, "node_modules")).sort(), ["@scope", "own", "yaml"]);
+  assert.deepEqual(readdirSync(join(tree, "node_modules")).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["@scope", "own", "yaml"]);
 }
 
 /**
@@ -417,7 +428,7 @@ function pruneFixture() {
   symlinkSync(join(clone, "node_modules", "@scope"), join(tree, "node_modules", "@scope"));
   symlinkSync(join(clone, "node_modules", "tsx"), join(tree, "node_modules", "tsx"));
   mkdirSync(join(tree, "node_modules", "own"));
-  const install = ({ cwd }: { cwd: string }) => {
+  const install = ({ cwd }: InstallRequest) => {
     const scope = join(cwd, "node_modules", "@scope");
     if (lstatSync(scope, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`ENOENT: no such file or directory, mkdir '${scope}'`);
     mkdirSync(join(scope, "pkg"), { recursive: true });

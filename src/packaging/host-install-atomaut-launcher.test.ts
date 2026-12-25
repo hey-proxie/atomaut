@@ -25,6 +25,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { toolNodeModules } from "./tool-node-modules.ts";
+import type { UnitFinding } from "./host-install-atomaut-launcher.types.ts";
 import { PROJECT_ROOT, TOOL_ROOT } from "./host-units-project.ts";
 
 const { hostIdentityDrift, ownedIdentityFiles } = await import("../host-units/host-drift-findings-and-notes.ts");
@@ -38,9 +39,9 @@ const NO_SYSTEMD_USER_LINES = "LANG=C\n";
 const UNKNOWN_COMMAND_EXIT = 2;
 const NODE_DIR = fileURLToPath(new URL(".", `file://${process.execPath}`));
 
-const scratchDirs: string[] = [];
+const scratchDirectories: string[] = [];
 test.after(() => {
-  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
+  for (const directory of scratchDirectories) rmSync(directory, { recursive: true, force: true });
 });
 
 /**
@@ -56,40 +57,43 @@ function stubTool(name: string): string {
   return tool;
 }
 function scratch(): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "atomaut-launcher-")));
-  scratchDirs.push(dir);
-  return dir;
+  const root = join(tmpdir(), "atomaut-launcher-");
+  const directory = realpathSync(mkdtempSync(root));
+  scratchDirectories.push(directory);
+  return directory;
 }
 
 function installInto(tool: string): { binDir: string, launcher: string, deps: ReturnType<typeof where> } {
-  const binDir = join(scratch(), "bin");
-  const deps = where(binDir, tool);
-  hostIdentityInstall(deps as never);
-  return { binDir, launcher: join(binDir, "atomaut"), deps };
+  const binDirectory = join(scratch(), "bin");
+  const dependencies = where(binDirectory, tool);
+  hostIdentityInstall(dependencies as never);
+  return { binDir: binDirectory, launcher: join(binDirectory, "atomaut"), deps: dependencies };
 }
 
-function where(binDir: string, tool?: string) {
+function where(binDirectory: string, tool?: string) {
   const root = scratch();
-  return { host: hostWith(binDir, tool), env: {}, scriptDir: binDir, workersDir: join(root, "workers"), leadsDir: join(root, "leads"), out: () => {} };
+  return { host: hostWith(binDirectory, tool), env: {}, scriptDir: binDirectory, workersDir: join(root, "workers"), leadsDir: join(root, "leads"), out: () => {} };
 }
 
 /**
  * The fixture host, with a scratch `binDir` and, when given, a `tool`: everything else the install reads is injected below.
  * The home is a scratch directory: the launcher runs `<home>/tool/current` when the machine has one, and a test must not find the machine's own.
+ *
+ * @param binDirectory the scratch directory the launcher is installed into
  */
-function hostWith(binDir: string, tool?: string) {
-  return { ...homeHostConfig(), home: scratch(), binDir, ...(tool === undefined ? {} : { tool }) };
+function hostWith(binDirectory: string, tool?: string) {
+  return { ...homeHostConfig(), home: scratch(), binDir: binDirectory, ...(tool === undefined ? {} : { tool }) };
 }
 
 /**
  * What the launcher printed and exited with, run from a directory that is no repository and with no `ATOMAUT_HOST`.
  * @param launcher the path of the installed launcher
- * @param args the command-line arguments to pass it
+ * @param commandArguments the command-line arguments to pass it
  */
-function runFromElsewhere(launcher: string, args: string[]) {
-  const env = { ...sandboxGitEnvironment(), PATH: `${NODE_DIR}:/usr/bin:/bin` } as NodeJS.ProcessEnv;
-  delete env[HOST_ENV];
-  const ran = spawnSync(launcher, args, { cwd: scratch(), env, encoding: "utf8" });
+function runFromElsewhere(launcher: string, commandArguments: string[]) {
+  const environment = { ...sandboxGitEnvironment(), PATH: `${NODE_DIR}:/usr/bin:/bin` } as NodeJS.ProcessEnv;
+  delete environment[HOST_ENV];
+  const ran = spawnSync(launcher, commandArguments, { cwd: scratch(), env: environment, encoding: "utf8" });
   return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr };
 }
 
@@ -121,19 +125,19 @@ test("2. the launcher, RUN from a scratch directory, executes the tool the host 
 
 test("2. the control: a launcher that execs a DIFFERENT checkout's bin.ts is told apart by the same reading", () => {
   const { launcher: ofB } = installInto(stubTool("tool-b"));
-  const ranTool = (launcher: string) => JSON.parse(runFromElsewhere(launcher, ["row-claim"]).stdout).tool;
-  assert.equal(ranTool(ofB), "tool-b");
-  assert.notEqual(ranTool(ofB), "tool-a", "the launcher of B does not satisfy the question 'does it run A'");
+  const ran = JSON.parse(runFromElsewhere(ofB, ["row-claim"]).stdout).tool;
+  assert.equal(ran, "tool-b");
+  assert.notEqual(ran, "tool-a", "the launcher of B does not satisfy the question 'does it run A'");
 });
 
 /**
  * `host:check`'s own drift, with systemd stubbed and the fixture project's shipped directory, narrowed to the launcher's path.
- * @param deps the install's environment, as `where` gives it
+ * @param dependencies the install's environment, as `where` gives it
  * @param launcher the path of the launcher whose findings are kept
  */
-function launcherFindings(deps: ReturnType<typeof where>, launcher: string) {
-  const asked = { ...deps, systemctl: () => NO_SYSTEMD_USER_LINES, shippedDir: join(TOOL_ROOT, "host") };
-  return (hostUnitDrift(asked as never) as { unit: string, problem: string }[]).filter((d) => d.unit === launcher);
+function launcherFindings(dependencies: ReturnType<typeof where>, launcher: string) {
+  const asked = { ...dependencies, systemctl: () => NO_SYSTEMD_USER_LINES, shippedDir: join(TOOL_ROOT, "host") };
+  return (hostUnitDrift(asked as never) as UnitFinding[]).filter((d) => d.unit === launcher);
 }
 
 test("3. an absent launcher is NOT INSTALLED, an edited one DIVERGED, an installed one neither, each by its path", () => {
@@ -144,21 +148,21 @@ test("3. an absent launcher is NOT INSTALLED, an edited one DIVERGED, an install
   rmSync(launcher);
   assert.deepEqual(launcherFindings(deps, launcher).map((d) => d.problem), ["NOT INSTALLED"]);
   assert.ok(!existsSync(join(binDir, "atomaut")));
-  assert.deepEqual(hostIdentityDrift(deps as never).filter((d: { unit: string }) => d.unit === launcher).length, 1, "and the identity drift alone names it too");
+  assert.deepEqual(hostIdentityDrift(deps as never).filter((d: UnitFinding) => d.unit === launcher).length, 1, "and the identity drift alone names it too");
 });
 
 /**
  * A preload for every node process of the command: it records which project the tool resolved (or that it refused) and ends the process BEFORE the
  * program runs, so the command asked about is never executed. `bin.ts` itself is skipped because the program it starts is the one that resolves.
  */
-const PROBE = `import { appendFileSync } from "node:fs";
+const PROBE = String.raw`import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 const program = process.argv[1] ?? "";
 if (!program.endsWith("bin.ts")) {
   const config = pathToFileURL(program.slice(0, program.lastIndexOf("/src/") + "/src/".length) + "project/project-config.ts").href;
   let line;
   try { line = "ROOT " + (await import(config)).HOME_CHECKOUT; } catch (cause) { line = "REFUSED " + cause.name; }
-  appendFileSync(process.env.PROBE_OUT, line + "\\n");
+  appendFileSync(process.env.PROBE_OUT, line + "\n");
   process.exit(0);
 }
 `;
@@ -168,15 +172,15 @@ if (!program.endsWith("bin.ts")) {
  * `ATOMAUT_HOST`, when set through env, is the explicit override: it names the primary project's main checkout and never a linked worktree.
  * @param project the project from `projectWithLinkedWorktree`
  * @param argv the command and its arguments
- * @param env the variables added to a clean environment
+ * @param environment the variables added to a clean environment
  */
-function resolvedRoot(project: ReturnType<typeof projectWithLinkedWorktree>, argv: string[], env: Record<string, string> = {}): string {
+function resolvedRoot(project: ReturnType<typeof projectWithLinkedWorktree>, argv: string[], environment: Record<string, string> = {}): string {
   const out = join(scratch(), "probe.out");
   const clean = { ...sandboxGitEnvironment(), PATH: `${NODE_DIR}:/usr/bin:/bin`, NODE_OPTIONS: `--import ${project.probe}`, PROBE_OUT: out } as NodeJS.ProcessEnv;
   delete clean[HOST_ENV];
-  Object.assign(clean, env);
-  const [command, ...args] = argv;
-  spawnSync(command, args, { cwd: project.linked, env: clean, encoding: "utf8" });
+  Object.assign(clean, environment);
+  const [command, ...commandArguments] = argv;
+  spawnSync(command, commandArguments, { cwd: project.linked, env: clean, encoding: "utf8" });
   return existsSync(out) ? readFileSync(out, "utf8").trim() : "(the command never asked)";
 }
 
@@ -194,7 +198,8 @@ function projectWithLinkedWorktree() {
   cpSync(join(TOOL_ROOT, "src"), join(standalone, "src"), { recursive: true });
   cpSync(join(TOOL_ROOT, "package.json"), join(standalone, "package.json"));
   const hostFile = join(root, "host.json");
-  writeFileSync(hostFile, JSON.stringify({ ...JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")),
+  const projectHost = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8"));
+  writeFileSync(hostFile, JSON.stringify({ ...projectHost,
     binDir: join(root, "bin"), primary: "p", projects: [{ id: "p", checkout: main }], tool: standalone }));
   git(main, "init", "-q", "-b", "main");
   git(main, "add", "-A");
@@ -211,8 +216,8 @@ function projectWithLinkedWorktree() {
   return { root, main, linked, standalone, hostFile, probe, ownBin: join(installed, "src/bin.ts") };
 }
 
-function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", ["-c", "user.email=t@example.test", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
+function git(cwd: string, ...commandArguments: string[]): string {
+  return execFileSync("git", ["-c", "user.email=t@example.test", "-c", "user.name=t", ...commandArguments], { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
 }
 
 test("4. from a linked worktree the launcher and the project's own bin resolve the same project root, by the working directory's repository", () => {

@@ -169,7 +169,7 @@
     "src/packaging/host-units/unit-prune-timers.test.ts": 1,
     "src/packaging/idle-hold-detector-in-gate.test.ts": 20,
     "src/packaging/installed-layout/bounded-install.test.ts": 4,
-    "src/packaging/keyed-repo-review.test.ts": 4,
+    "src/packaging/keyed-repository-review.test.ts": 4,
     "src/packaging/keyed-tree-pnpm-store.test.ts": 1,
     "src/packaging/lint-rules-to-adopt.test.ts": 5,
     "src/packaging/live-tree-independence.test.ts": 6,

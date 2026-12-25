@@ -69,7 +69,7 @@ export function openPull({ world, number, files, over = {} }: { world: World; nu
 
 /**
  * The one repository the lookups read: the world's own.
- * The declaration lists two repositories, and keyed-repo-review.test.ts pins that the real lookup reads both.
+ * The declaration lists two repositories, and keyed-repository-review.test.ts pins that the real lookup reads both.
  * @param world the fake code host's world, whose repository is read
  */
 export const oneRepository = (world: World) => [{ key: "", repo: world.repo }];

@@ -22,10 +22,11 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { HostDirectoryInput } from "./home-checkout-refusal.types.ts";
 
-const scratchDirs: string[] = [];
+const scratchDirectories: string[] = [];
 test.after(() => {
-  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
+  for (const directory of scratchDirectories) rmSync(directory, { recursive: true, force: true });
 });
 
 /** The smallest declaration the tool's modules read at import (their vocabulary): a project of nobody's, so nothing here is a11ign's. */
@@ -46,9 +47,9 @@ const DECLARATION = {
 };
 
 function writeSeededHostFile(): string {
-  const dir = scratch();
+  const directory = scratch();
   const checkout = checkoutWithDeclaration();
-  const hostFile = join(dir, "host.json");
+  const hostFile = join(directory, "host.json");
   writeFileSync(hostFile, JSON.stringify({ schema: 1, primary: "p", projects: [{ id: "p", checkout }] }));
   return hostFile;
 }
@@ -65,9 +66,9 @@ function checkoutWithDeclaration(): string {
  * since a standalone tool answers the repository it runs in when that holds a declaration.
  */
 function scratch(): string {
-  const dir = mkdtempSync(join(tmpdir(), "home-checkout-refusal-"));
-  scratchDirs.push(dir);
-  return dir;
+  const directory = mkdtempSync(join(tmpdir(), "home-checkout-refusal-"));
+  scratchDirectories.push(directory);
+  return directory;
 }
 
 const HOST_ENV = "ATOMAUT_HOST";
@@ -80,14 +81,14 @@ const { createFakeCodeHost } = await import("../plugins/fakes/code-host.ts");
 substituteCodeHost(createFakeCodeHost());
 
 test("the variable's name here is the one the tool reads", async () => {
-  const { HOST_ENV: toolsHostEnv } = await import("../project/project-config.ts");
-  assert.equal(toolsHostEnv, HOST_ENV);
+  const { HOST_ENV: toolsHostEnvironment } = await import("../project/project-config.ts");
+  assert.equal(toolsHostEnvironment, HOST_ENV);
 });
 
-for (const [what, env] of [["unset", {}], ["empty", { [HOST_ENV]: "" }]] as const) {
+for (const [what, environment] of [["unset", {}], ["empty", { [HOST_ENV]: "" }]] as const) {
   test(`${what} ${HOST_ENV} with no declaration beside the tool REFUSES by name, the path it would have guessed, and the remedy`, () => {
     const beside = scratch();
-    assert.throws(() => resolveHomeCheckout({ env, beside, cwd: scratch() }), (error: unknown) => {
+    assert.throws(() => resolveHomeCheckout({ env: environment, beside, cwd: scratch() }), (error: unknown) => {
       assert.ok(error instanceof ProjectDeclarationRefusal);
       assert.equal((error as any).field, HOST_ENV);
       assert.match(error.message, new RegExp(HOST_ENV));
@@ -101,7 +102,7 @@ for (const [what, env] of [["unset", {}], ["empty", { [HOST_ENV]: "" }]] as cons
 
   test(`POSITIVE CONTROL: ${what} ${HOST_ENV} with the declaration beside the tool answers beside, as the monorepo layout always did`, () => {
     const beside = checkoutWithDeclaration();
-    assert.equal(resolveHomeCheckout({ env, beside }), beside);
+    assert.equal(resolveHomeCheckout({ env: environment, beside }), beside);
   });
 }
 
@@ -114,8 +115,8 @@ test("POSITIVE CONTROL: a set variable still answers the host file's primary che
 
 const TOOL = "/srv/acme/tool";
 const UNIT = "acme-tick.service";
-const unitWithoutHostEnv = `[Service]\nWorkingDirectory=${TOOL}\nExecStart=/usr/bin/node src/work-tick.ts\n`;
-const unitWithHostEnv = unitWithoutHostEnv.replace("[Service]\n", `[Service]\nEnvironment=${HOST_ENV}=/srv/acme/repos/widgets/.agent-org/host.json\n`);
+const unitWithoutHostEnvironment = `[Service]\nWorkingDirectory=${TOOL}\nExecStart=/usr/bin/node src/work-tick.ts\n`;
+const unitWithHostEnvironment = `[Service]\nEnvironment=${HOST_ENV}=/srv/acme/repos/widgets/.agent-org/host.json\n${unitWithoutHostEnvironment.slice("[Service]\n".length)}`;
 
 const host = parseHostConfig(JSON.stringify({
   schema: 1, home: "/srv/acme", binDir: "/srv/acme/bin", primary: "widgets", tool: TOOL,
@@ -125,7 +126,7 @@ const host = parseHostConfig(JSON.stringify({
 const units = { prefix: "acme-", boardReportWorkflow: "board.yml", own: [UNIT] };
 
 test("host:check: an installed tool-form unit with the variable nowhere is reported, quoting the unit's name and the variable and no path first", () => {
-  const found = unitsWithoutHostEnvironment(hostDir({ installed: unitWithoutHostEnv }));
+  const found = unitsWithoutHostEnvironment(hostDirectory({ installed: unitWithoutHostEnvironment }));
   assert.equal(found.length, 1);
   assert.equal(found[0].unit, UNIT);
   assert.match(found[0].problem, new RegExp(HOST_ENV));
@@ -134,22 +135,22 @@ test("host:check: an installed tool-form unit with the variable nowhere is repor
 });
 
 test("host:check is part of hostUnitDrift, so `host:check` prints it", () => {
-  const deps = { ...hostDir({ installed: unitWithoutHostEnv }), systemctl: () => "" };
-  const mine = hostUnitDrift(deps).filter((finding) => finding.unit === UNIT && finding.problem.includes(HOST_ENV));
+  const dependencies = { ...hostDirectory({ installed: unitWithoutHostEnvironment }), systemctl: () => "" };
+  const mine = hostUnitDrift(dependencies).filter((finding) => finding.unit === UNIT && finding.problem.includes(HOST_ENV));
   assert.equal(mine.length, 1);
 });
 
 test("POSITIVE CONTROLS: the variable in the unit file, in a drop-in only (the chairman's hand fix), or in a quoted multi-assignment line is accepted", () => {
-  assert.deepEqual(unitsWithoutHostEnvironment(hostDir({ installed: unitWithHostEnv })), []);
-  assert.deepEqual(unitsWithoutHostEnvironment(hostDir({ installed: unitWithoutHostEnv,
+  assert.deepEqual(unitsWithoutHostEnvironment(hostDirectory({ installed: unitWithHostEnvironment })), []);
+  assert.deepEqual(unitsWithoutHostEnvironment(hostDirectory({ installed: unitWithoutHostEnvironment,
     dropIns: { "agent-org-host.conf": `[Service]\nEnvironment=${HOST_ENV}=/h/host.json\n` } })), []);
-  const quoted = unitWithoutHostEnv.replace("[Service]\n", `[Service]\nEnvironment=GH_REPO=a/b "${HOST_ENV}=/h/host.json"\n`);
-  assert.deepEqual(unitsWithoutHostEnvironment(hostDir({ installed: quoted })), []);
+  const quoted = `[Service]\nEnvironment=GH_REPO=a/b "${HOST_ENV}=/h/host.json"\n${unitWithoutHostEnvironment.slice("[Service]\n".length)}`;
+  assert.deepEqual(unitsWithoutHostEnvironment(hostDirectory({ installed: quoted })), []);
 });
 
 test("POSITIVE CONTROL: a unit whose working directory is not the tool's (the monorepo form) is not this check's", () => {
-  const monorepoForm = unitWithoutHostEnv.replace(TOOL, "/srv/acme/repos/widgets");
-  assert.deepEqual(unitsWithoutHostEnvironment(hostDir({ installed: monorepoForm })), []);
+  const monorepoForm = unitWithoutHostEnvironment.replace(TOOL, "/srv/acme/repos/widgets");
+  assert.deepEqual(unitsWithoutHostEnvironment(hostDirectory({ installed: monorepoForm })), []);
 });
 
 test("the unit is read AS IT RUNS: an empty value, or a later bare `Environment=`, leaves the variable unset", () => {
@@ -157,61 +158,61 @@ test("the unit is read AS IT RUNS: an empty value, or a later bare `Environment=
   assert.equal(hostVariableAsRun([`Environment=${HOST_ENV}=/h/host.json\n`, "Environment=\n"]), null);
   assert.equal(hostVariableAsRun([`Environment=${HOST_ENV}=/a\n`, `Environment=${HOST_ENV}=/b\n`]), "/b");
   assert.equal(hostVariableAsRun([`Environment=OTHER_${HOST_ENV}=/a\n`]), null);
-  assert.equal(unitsWithoutHostEnvironment(hostDir({ installed: unitWithHostEnv, dropIns: { "reset.conf": "[Service]\nEnvironment=\n" } })).length, 1);
+  assert.equal(unitsWithoutHostEnvironment(hostDirectory({ installed: unitWithHostEnvironment, dropIns: { "reset.conf": "[Service]\nEnvironment=\n" } })).length, 1);
 });
 
-function assertUnitInstalls(dir: ReturnType<typeof hostDir>) {
-  const { effects, run } = install(dir);
+function assertUnitInstalls(directory: ReturnType<typeof hostDirectory>) {
+  const { effects, run } = install(directory);
   assert.deepEqual(run(), [UNIT]);
-  assert.ok(effects.includes(`write ${join(dir.installedDir, UNIT)}`), effects.join("\n"));
+  assert.ok(effects.includes(`write ${join(directory.installedDir, UNIT)}`), effects.join("\n"));
 }
 
 /**
  * `hostUnitsInstall` with every effect recorded, so "REFUSES, writing nothing" is a count and not a claim.
- * @param dir the host directory that `hostDir` built
+ * @param directory the host directory that `hostDirectory` built
  */
-function install(dir: ReturnType<typeof hostDir>) {
+function install(directory: ReturnType<typeof hostDirectory>) {
   const effects: string[] = [];
-  const run = () => hostUnitsInstall({ ...dir, systemctl: (args: string[]) => { effects.push(`systemctl ${args.join(" ")}`); return ""; },
+  const run = () => hostUnitsInstall({ ...directory, systemctl: (commandArguments: string[]) => { effects.push(`systemctl ${commandArguments.join(" ")}`); return ""; },
     write: (path: unknown) => { effects.push(`write ${String(path)}`); }, mkdir: (path: unknown) => { effects.push(`mkdir ${String(path)}`); },
     rm: (path: unknown) => { effects.push(`rm ${String(path)}`); }, out: () => {} } as never);
   return { effects, run };
 }
 
 /** A host directory: `installed` holds the unit as installed and each `dropIns` file in `<unit>.d/`; `shipped` is what the project ships. */
-function hostDir({ installed, shipped = unitWithHostEnv, dropIns = {} }: { installed?: string; shipped?: string; dropIns?: Record<string, string> }) {
+function hostDirectory({ installed, shipped = unitWithHostEnvironment, dropIns = {} }: HostDirectoryInput) {
   const root = scratch();
-  const installedDir = join(root, "installed");
-  const shippedDir = join(root, "shipped");
-  const projectUnitsDir = join(root, "units");
-  for (const dir of [installedDir, shippedDir, projectUnitsDir]) mkdirSync(dir);
-  writeFileSync(join(projectUnitsDir, UNIT), shipped);
-  if (installed !== undefined) writeFileSync(join(installedDir, UNIT), installed);
-  if (Object.keys(dropIns).length > 0) mkdirSync(join(installedDir, `${UNIT}.d`));
-  for (const [name, text] of Object.entries(dropIns)) writeFileSync(join(installedDir, `${UNIT}.d`, name), text);
-  return { installedDir, shippedDir, projectUnitsDir, host, units };
+  const installedDirectory = join(root, "installed");
+  const shippedDirectory = join(root, "shipped");
+  const projectUnitsDirectory = join(root, "units");
+  for (const directory of [installedDirectory, shippedDirectory, projectUnitsDirectory]) mkdirSync(directory);
+  writeFileSync(join(projectUnitsDirectory, UNIT), shipped);
+  if (installed !== undefined) writeFileSync(join(installedDirectory, UNIT), installed);
+  if (Object.keys(dropIns).length > 0) mkdirSync(join(installedDirectory, `${UNIT}.d`));
+  for (const [name, text] of Object.entries(dropIns)) writeFileSync(join(installedDirectory, `${UNIT}.d`, name), text);
+  return { installedDir: installedDirectory, shippedDir: shippedDirectory, projectUnitsDir: projectUnitsDirectory, host, units };
 }
 
 test("host:install REFUSES a unit that would start without the variable, and writes nothing", () => {
-  const dir = hostDir({ shipped: unitWithoutHostEnv });
-  const { effects, run } = install(dir);
-  assert.throws(run, (error: unknown) => error instanceof Error && error.message.includes(UNIT) && error.message.includes(HOST_ENV));
+  const directory = hostDirectory({ shipped: unitWithoutHostEnvironment });
+  const { effects, run } = install(directory);
+  assert.throws(run, (error: unknown) => Error.isError(error) && error.message.includes(UNIT) && error.message.includes(HOST_ENV));
   assert.deepEqual(effects, []);
-  assert.equal(existsSync(join(dir.installedDir, UNIT)), false);
+  assert.equal(existsSync(join(directory.installedDir, UNIT)), false);
 });
 
 test("POSITIVE CONTROLS: the same unit with the variable in the unit file, or in a drop-in only, is installed", () => {
-  for (const dir of [hostDir({ shipped: unitWithHostEnv }),
-    hostDir({ shipped: unitWithoutHostEnv, dropIns: { "agent-org-host.conf": `[Service]\nEnvironment=${HOST_ENV}=/h/host.json\n` } })]) assertUnitInstalls(dir);
+  for (const directory of [hostDirectory({ shipped: unitWithHostEnvironment }),
+    hostDirectory({ shipped: unitWithoutHostEnvironment, dropIns: { "agent-org-host.conf": `[Service]\nEnvironment=${HOST_ENV}=/h/host.json\n` } })]) assertUnitInstalls(directory);
 });
 
 test("the leak scan's patterns import in a tree that holds no project and no project-config: `gate` scans BEFORE any project exists", () => {
-  const dir = scratch();
-  copyFileSync(fileURLToPath(new URL("../lib/generic-leak-patterns.ts", import.meta.url)), join(dir, "generic-leak-patterns.ts"));
-  const env = { ...process.env };
-  delete env[HOST_ENV];
-  const child = spawnSync(process.execPath, ["--input-type=module", "-e", `const { GENERIC_LEAK_PATTERNS } = await import(${JSON.stringify(join(dir, "generic-leak-patterns.ts"))}); console.log(GENERIC_LEAK_PATTERNS.length);`],
-    { env, encoding: "utf8", timeout: 30_000 });
+  const directory = scratch();
+  copyFileSync(fileURLToPath(new URL("../lib/generic-leak-patterns.ts", import.meta.url)), join(directory, "generic-leak-patterns.ts"));
+  const environment = { ...process.env };
+  delete environment[HOST_ENV];
+  const child = spawnSync(process.execPath, ["--input-type=module", "-e", `const { GENERIC_LEAK_PATTERNS } = await import(${JSON.stringify(join(directory, "generic-leak-patterns.ts"))}); console.log(GENERIC_LEAK_PATTERNS.length);`],
+    { env: environment, encoding: "utf8", timeout: 30_000 });
   assert.equal(child.status, 0, child.stderr);
   assert.equal(child.stdout.trim(), "2");
 });

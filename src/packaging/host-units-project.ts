@@ -45,7 +45,7 @@ function buildProject(): string {
 
 function writeHostDeclaration(declaration: string, root: string): void {
   writeFileSync(join(declaration, "host.json"),
-    readFileSync(join(FIXTURE_DIR, "host.json"), "utf8").replace(CHECKOUT_PLACEHOLDER, root));
+    readFileSync(join(FIXTURE_DIR, "host.json"), "utf8").replace(CHECKOUT_PLACEHOLDER, () => root));
 }
 
 function linkToolAsPackage(root: string): void {

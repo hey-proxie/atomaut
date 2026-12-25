@@ -16,8 +16,24 @@ import { hostIdentityDrift, hostIdentityNotes, ownedIdentityFiles, WORKERS_READM
 import { driftReport, hostUnitDrift } from "../../host-units.ts";
 import { hostIdentityInstall, ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE } from "../../host-units/gh-wrapper-and-notes.ts";
 import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import type { ProblemEntry, UnitEntry, UnitProblemEntry } from "./index.types.ts";
 
-const identityDeps = () => {
+/**
+ * Orders strings by code unit, as the plain sort does.
+ *
+ * @param a the first string
+ * @param b the second string
+ */
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : (a > b ? 1 : 0));
+
+/**
+ * Drops the notes about the persistent seats and the kernel, which the install does not change.
+ *
+ * @param notes the notes or findings to keep from
+ */
+const ofTheInstall = <N extends UnitEntry>(notes: N[]) => notes.filter((n) => n.unit !== "persistent seats" && n.unit !== "kernel");
+
+const identityDependencies = () => {
   const root = temporaryDirectory("host-identity-2332-");
   const where = { shippedDir: join(root, "shipped"), scriptDir: join(root, "bin"),
     workersDir: join(root, "workers"), leadsDir: join(root, "leads"), gitConfigPath: join(root, "gitconfig") };
@@ -25,17 +41,17 @@ const identityDeps = () => {
   return { root, where, ...where, host: identityHost(where) };
 };
 
-const inIdentityDeps = (body: (deps: ReturnType<typeof identityDeps>) => void): void => {
-  const deps = identityDeps();
+const inIdentityDependencies = (body: (dependencies: ReturnType<typeof identityDependencies>) => void): void => {
+  const dependencies = identityDependencies();
   try {
-    body(deps);
+    body(dependencies);
   } finally {
-    rmSync(deps.root, { recursive: true, force: true });
+    rmSync(dependencies.root, { recursive: true, force: true });
   }
 };
 
 test("#2332: an in-sync host reads clean, and the installer wrote a runnable, executable wrapper", () => {
-  inIdentityDeps(({ where }) => {
+  inIdentityDependencies(({ where }) => {
     assert.deepEqual(hostIdentityDrift(where), [], "the control every DIVERGED case below is a one-change mutation of");
     assert.equal(statSync(join(where.scriptDir, "gh")).mode & EXECUTABLE, EXECUTABLE, "gh is executable");
     assert.equal(readFileSync(join(where.workersDir, "README.md"), "utf8"), WORKERS_README);
@@ -48,7 +64,7 @@ test("#2332: an in-sync host reads clean, and the installer wrote a runnable, ex
 });
 
 test("#2332: `host:check` reports DIVERGED for ~/.local/bin/gh when its bytes differ, and NOT INSTALLED when absent", () => {
-  inIdentityDeps(({ where }) => {
+  inIdentityDependencies(({ where }) => {
     writeFileSync(join(where.scriptDir, "gh"), "#!/bin/sh\nexec /usr/bin/gh \"$@\"\n");
     const [finding, ...rest] = hostIdentityDrift(where);
     assert.deepEqual(rest, [], "exactly one file drifted, so exactly one finding");
@@ -61,7 +77,7 @@ test("#2332: `host:check` reports DIVERGED for ~/.local/bin/gh when its bytes di
 });
 
 test("#2332: the leads list and the README each report DIVERGED too, and host:install repairs all three", () => {
-  inIdentityDeps(({ where }) => {
+  inIdentityDependencies(({ where }) => {
     writeFileSync(join(where.leadsDir, "workspaces.txt"), "w6\nw2\nw5\nw9\n");
     writeFileSync(join(where.workersDir, "README.md"), "everything else uses the default (human) config\n");
     writeFileSync(join(where.scriptDir, "gh"), "stale\n");
@@ -69,14 +85,14 @@ test("#2332: the leads list and the README each report DIVERGED too, and host:in
       ["gh:DIVERGED", "workspaces.txt:DIVERGED", "README.md:DIVERGED"]);
     hostIdentityInstall({ ...where, out: () => {} });
     assert.deepEqual(hostIdentityDrift(where), [], "the shared remedy clears every file finding it names");
-    const [gh, kept, ...left] = readdirSync(where.scriptDir).sort();
+    const [gh, kept, ...left] = readdirSync(where.scriptDir).toSorted(byCodeUnit);
     assert.deepEqual([gh, kept?.startsWith("gh.bak-"), left], ["gh", true, []], "the atomic write left no temp file behind, and the copy it replaced is the only other file (A11-354)");
     assert.equal(readFileSync(join(where.scriptDir, kept), "utf8"), "stale\n", "and it holds the stale text");
   });
 });
 
 test("#2332: an unreadable shipped copy is a finding and an install REFUSES, never writing an empty gh", () => {
-  inIdentityDeps(({ where }) => {
+  inIdentityDependencies(({ where }) => {
     const fake = createFakeCodeHost().wrapper as NonNullable<ReturnType<typeof createFakeCodeHost>["wrapper"]>;
     const unreadable = { ...fake, file: (inputs: Parameters<typeof fake.file>[0]) => ({ ...fake.file(inputs), expected: null }) };
     const unreadableWhere = { ...where, wrapper: unreadable };
@@ -90,11 +106,11 @@ test("#2332: an unreadable shipped copy is a finding and an install REFUSES, nev
 });
 
 test("#2332: `host:check` reports DIVERGED for the global gitconfig when the github.com helper is not the wrapper", () => {
-  inIdentityDeps(({ where }) => {
+  inIdentityDependencies(({ where }) => {
     const wrapper = `!${where.scriptDir}/gh auth git-credential`;
     const check = (lines: string[] | null) => {
-      if (lines !== null) writeFileSync(where.gitConfigPath, helperFile(lines));
-      else rmSync(where.gitConfigPath, { force: true });
+      if (lines === null) {rmSync(where.gitConfigPath, { force: true });}
+      else {writeFileSync(where.gitConfigPath, helperFile(lines));}
       return hostIdentityDrift(where).filter((d) => d.unit === where.gitConfigPath);
     };
     const assertDiverged = (name: string, lines: string[]) => {
@@ -105,13 +121,14 @@ test("#2332: `host:check` reports DIVERGED for the global gitconfig when the git
     };
     assert.deepEqual(check(["", wrapper]), [], "CONTROL: an empty reset then the wrapper is the correct shape");
     assert.deepEqual(check([wrapper]), [], "and the wrapper alone is too");
-    for (const [name, lines] of Object.entries({
+    const divergedCases = Object.entries({
       "the REAL binary (the measured defect)": ["", "!/usr/bin/gh auth git-credential"],
       "the wrapper's own name with no reset, after another helper": ["!/usr/bin/gh auth git-credential", wrapper],
       "the wrapper followed by a second helper": ["", wrapper, "cache"],
       "a reset that FORGETS the wrapper": [wrapper, ""],
       "no helper at all": [],
-    })) assertDiverged(name, lines);
+    });
+    for (const [name, lines] of divergedCases) assertDiverged(name, lines);
     assert.equal(check(null)[0]?.problem, "DIVERGED", "a missing global gitconfig has no helper, so it is not the wrapper");
     assert.equal(hostIdentityDrift({ ...where, gitConfig: () => null })
       .find((d) => d.unit === where.gitConfigPath)?.problem, "UNREADABLE", "unknown is not wrong, and not fine");
@@ -119,7 +136,7 @@ test("#2332: `host:check` reports DIVERGED for the global gitconfig when the git
 });
 
 test("#2332: the report says a diverged global gitconfig is NOT fixed by the remedy printed under it", () => {
-  inIdentityDeps(({ where }) => {
+  inIdentityDependencies(({ where }) => {
     writeFileSync(where.gitConfigPath, helperFile(["", "!/usr/bin/gh auth git-credential"]));
     const report = driftReport(hostIdentityDrift(where));
     assert.match(report, /!! .*gitconfig is NOT fixed by the remedy below/);
@@ -139,7 +156,7 @@ test("#2332: `host:check` is WIRED to the identity check, and a machine with no 
 });
 
 test("#2332: a person's global user.name/user.email is a NOTE -- reported, never counted, never a failure", () => {
-  inIdentityDeps(({ where }) => {
+  inIdentityDependencies(({ where }) => {
     const config = (text: string) => { writeFileSync(where.gitConfigPath, text); return hostIdentityNotes(where); };
     const [note, ...rest] = config("[user]\n\tname = Dan Beck\n\temail = 46429371+DanBeckDev@users.noreply.github.com\n");
     assert.deepEqual(rest, []);
@@ -174,49 +191,48 @@ test("#2332: END TO END -- `host:install` then `host:check --json` on a temp HOM
     writeFileSync(join(bin, "claude"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     const herdrCalls = join(bin, "herdr-calls");
     writeFileSync(join(bin, "herdr"), `#!/bin/sh\necho "$*" >> "${herdrCalls}"\nexit 1\n`, { mode: 0o755 });
-    const env = { PATH: `${home}/.opencode/bin:${bin}:${process.env.PATH}`, HOME: home, ATOMAUT_HOST: hostFile, ATOMAUT_UNDER_TEST: "1" };
+    const environment = { PATH: `${home}/.opencode/bin:${bin}:${process.env.PATH}`, HOME: home, ATOMAUT_HOST: hostFile, ATOMAUT_UNDER_TEST: "1" };
     const entry = join(TOOL_ROOT, "src/host-units.ts");
-    const run = (...args: string[]) => {
-      const done = spawnSync(process.execPath, [entry, ...args], { encoding: "utf8", env });
-      assert.notEqual(done.stdout, "", `host-units.ts ${args.join(" ")} wrote nothing; stderr: ${done.stderr}`);
+    const run = (...commandArguments: string[]) => {
+      const done = spawnSync(process.execPath, [entry, ...commandArguments], { encoding: "utf8", env: environment });
+      assert.notEqual(done.stdout, "", `host-units.ts ${commandArguments.join(" ")} wrote nothing; stderr: ${done.stderr}`);
       return done;
     };
     const identityFindings = (out: string) => JSON.parse(out).findings
-      .filter((f: { unit: string }) => f.unit.startsWith(home) && /\/(gh|workspaces\.txt|README\.md|\.gitconfig)$/.test(f.unit));
+      .filter((f: UnitEntry) => f.unit.startsWith(home) && /\/(gh|workspaces\.txt|README\.md|\.gitconfig)$/.test(f.unit));
     const before = run("--json").stdout;
     assert.ok(identityFindings(before).length >= 3, "before the install: gh, the leads list and the README are all absent");
-    const shadowNote = (out: string) => JSON.parse(out).notes.some((n: { problem: string }) => /SEAT WRAPPER/.test(n.problem));
+    const shadowNote = (out: string) => JSON.parse(out).notes.some((n: ProblemEntry) => /SEAT WRAPPER/.test(n.problem));
     assert.ok(shadowNote(before), "the control: with no wrapper installed, a pane's shell is told it resolves `claude` elsewhere");
-    const skillDir = join(home, ".codex", "skills", "row-review");
-    const skillFindings = (out: string) => JSON.parse(out).findings.filter((f: { problem: string }) => /^row-review skill/.test(f.problem)).map((f: { problem: string }) => f.problem);
+    const skillDirectory = join(home, ".codex", "skills", "row-review");
+    const skillFindings = (out: string) => JSON.parse(out).findings.filter((f: ProblemEntry) => f.problem.startsWith("row-review skill")).map((f: ProblemEntry) => f.problem);
     assert.deepEqual(skillFindings(before), ["row-review skill NOT INSTALLED"], "before the install: `host:check --json` reports the skill missing");
     run();
-    assert.equal(existsSync(skillDir), false, "and neither `--json` nor a plain `host:check` placed it");
+    assert.equal(existsSync(skillDirectory), false, "and neither `--json` nor a plain `host:check` placed it");
     const install = run("--install");
     assert.match(install.stdout, /installed .*\/\.local\/bin\/gh/);
     for (const name of ROW_REVIEW_SKILL_FILES) {
-      assert.equal(readFileSync(join(skillDir, name), "utf8"), readFileSync(join(ROW_REVIEW_SKILL_SOURCE, name), "utf8"), `\`host:install\` placed ${name} of the skill, byte for byte`);
+      assert.equal(readFileSync(join(skillDirectory, name), "utf8"), readFileSync(join(ROW_REVIEW_SKILL_SOURCE, name), "utf8"), `\`host:install\` placed ${name} of the skill, byte for byte`);
     }
     const after = JSON.parse(run("--json").stdout);
     assert.deepEqual(identityFindings(JSON.stringify(after)), [], "after the install every identity file matches");
     assert.deepEqual(skillFindings(JSON.stringify(after)), [], "and `host:check --json` reads the skill as current");
     assert.equal(shadowNote(JSON.stringify(after)), false, "after the install the pane's shell resolves `claude` to the wrapper, so there is no note");
-    const detailOf = (out: string) => JSON.parse(out).notes.find((n: { problem: string }) => /SEAT WRAPPER/.test(n.problem))?.detail ?? "";
+    const detailOf = (out: string) => JSON.parse(out).notes.find((n: ProblemEntry) => /SEAT WRAPPER/.test(n.problem))?.detail ?? "";
     const goodZsh = readFileSync(join(bin, "zsh"), "utf8");
     writeFileSync(join(bin, "zsh"), "#!/bin/sh\nexit 127\n", { mode: 0o755 });
     assert.match(detailOf(run("--json").stdout), /could not be asked what `claude` resolves to/);
     writeFileSync(join(bin, "zsh"), goodZsh, { mode: 0o755 });
     assert.match(detailOf(before), /resolves `claude` to .*\/stub-bin\/claude/, "and the control read a real `claude` elsewhere, not a failure to ask");
-    const ofTheInstall = <N extends { unit: string }>(notes: N[]) => notes.filter((n) => n.unit !== "persistent seats" && n.unit !== "kernel");
     assert.match(readFileSync(herdrCalls, "utf8"), /workspace list/, "`host:check` asked the stand-in `herdr`, not the machine's");
     assert.equal(ofTheInstall(after.notes).length, 1, "the person's user.name is carried as a note, and the correct .zshenv adds none");
     rmSync(join(home, ".zshenv"));
     const without = JSON.parse(run("--json").stdout);
-    assert.deepEqual(ofTheInstall<{ unit: string, problem: string }>(without.notes).map((n: { problem: string }) => n.problem).sort(),
+    assert.deepEqual(ofTheInstall<UnitProblemEntry>(without.notes).map((n: ProblemEntry) => n.problem).toSorted(byCodeUnit),
       ["GLOBAL GIT IDENTITY IS A PERSON'S", "INTERACTIVE SHELLS GET NO COMPILE CACHE UNDER THE HOME"],
       "WIRING: `host:check --json` carries the compile-cache note when the account's .zshenv is gone");
-    assert.ok(without.findings.every((f: { unit: string }) => !f.unit.endsWith(".zshenv")), "and never as a finding");
-    assert.ok(after.findings.every((f: { problem: string }) => !/GLOBAL GIT IDENTITY/.test(f.problem)),
+    assert.ok(without.findings.every((f: UnitEntry) => !f.unit.endsWith(".zshenv")), "and never as a finding");
+    assert.ok(after.findings.every((f: ProblemEntry) => !/GLOBAL GIT IDENTITY/.test(f.problem)),
       "and NEVER as a finding, because the gate wakes a session on findings");
     assert.equal(statSync(join(home, ".local/bin/gh")).mode & PERMISSION_BITS, RWX_R_X_R_X);
   });

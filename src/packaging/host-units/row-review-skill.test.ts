@@ -12,8 +12,10 @@ import "../host-units-project.ts";
 import { hostUnitDrift, rowReviewSkillInstall, rowReviewSkillDrift, rowReviewSkillPath, rowReviewSkillState } from "../../host-units.ts";
 import { ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE } from "../../host-units/gh-wrapper-and-notes.ts";
 import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import type { UnitProblemEntry } from "./index.types.ts";
+import type { SkillHomeBody } from "./row-review-skill.types.ts";
 
-function inSkillHome(body: (home: string) => void): void {
+function inSkillHome(body: SkillHomeBody): void {
   body(temporaryDirectory("row-review-skill-1268-"));
 }
 const skillHostOf = (home: string) => ({ host: { home } }) as unknown as Parameters<typeof rowReviewSkillPath>[0];
@@ -39,40 +41,43 @@ test("the skill is read from where Codex reads it: under the host's home, `.code
 
 test("`host:check`: NOT INSTALLED, then CURRENT after the install, then STALE when a file is edited or one is missing", () => {
   inSkillHome((home) => {
-    const deps = skillHostOf(home);
-    assert.equal(rowReviewSkillState(deps).state, "NOT INSTALLED");
-    assert.equal(rowReviewSkillDrift(deps)[0].problem, "row-review skill NOT INSTALLED");
-    assert.match(rowReviewSkillDrift(deps)[0].detail, /host:install/);
+    const dependencies = skillHostOf(home);
+    assert.equal(rowReviewSkillState(dependencies).state, "NOT INSTALLED");
+    assert.equal(rowReviewSkillDrift(dependencies)[0].problem, "row-review skill NOT INSTALLED");
+    assert.match(rowReviewSkillDrift(dependencies)[0].detail, /host:install/);
 
-    const written = rowReviewSkillInstall({ ...deps, ...skillQuiet });
-    assert.deepEqual(written.map((p) => p.slice(rowReviewSkillPath(deps).length + 1)), ["SKILL.md", "LICENSE"]);
-    assert.equal(rowReviewSkillState(deps).state, "CURRENT");
-    assert.deepEqual(rowReviewSkillDrift(deps), [], "the one-change control: CURRENT is no finding");
-    for (const name of ROW_REVIEW_SKILL_FILES) assert.equal(readFileSync(join(rowReviewSkillPath(deps), name), "utf8"), readFileSync(join(ROW_REVIEW_SKILL_SOURCE, name), "utf8"));
+    const written = rowReviewSkillInstall({ ...dependencies, ...skillQuiet });
+    assert.deepEqual(written.map((p) => p.slice(rowReviewSkillPath(dependencies).length + 1)), ["SKILL.md", "LICENSE"]);
+    assert.equal(rowReviewSkillState(dependencies).state, "CURRENT");
+    assert.deepEqual(rowReviewSkillDrift(dependencies), [], "the one-change control: CURRENT is no finding");
+    for (const name of ROW_REVIEW_SKILL_FILES) {
+      const installedPath = join(rowReviewSkillPath(dependencies), name);
+      assert.equal(readFileSync(installedPath, "utf8"), readFileSync(join(ROW_REVIEW_SKILL_SOURCE, name), "utf8"));
+    }
 
-    writeFileSync(join(rowReviewSkillPath(deps), "SKILL.md"), "an older skill\n");
-    assert.deepEqual([rowReviewSkillState(deps).state, rowReviewSkillState(deps).differing], ["STALE", ["SKILL.md"]]);
-    assert.equal(rowReviewSkillDrift(deps)[0].problem, "row-review skill STALE");
+    writeFileSync(join(rowReviewSkillPath(dependencies), "SKILL.md"), "an older skill\n");
+    assert.deepEqual([rowReviewSkillState(dependencies).state, rowReviewSkillState(dependencies).differing], ["STALE", ["SKILL.md"]]);
+    assert.equal(rowReviewSkillDrift(dependencies)[0].problem, "row-review skill STALE");
 
-    rowReviewSkillInstall({ ...deps, ...skillQuiet });
-    rmSync(join(rowReviewSkillPath(deps), "LICENSE"));
-    assert.deepEqual([rowReviewSkillState(deps).state, rowReviewSkillState(deps).differing], ["STALE", ["LICENSE"]], "a half-installed skill is stale, not not-installed");
+    rowReviewSkillInstall({ ...dependencies, ...skillQuiet });
+    rmSync(join(rowReviewSkillPath(dependencies), "LICENSE"));
+    assert.deepEqual([rowReviewSkillState(dependencies).state, rowReviewSkillState(dependencies).differing], ["STALE", ["LICENSE"]], "a half-installed skill is stale, not not-installed");
   });
 });
 
 test("`host:check`: a shipped copy that cannot be read is SOURCE UNREADABLE, never CURRENT and never STALE", () => {
   inSkillHome((home) => {
-    const deps = { ...skillHostOf(home), source: join(home, "no-such-skill") };
-    assert.equal(rowReviewSkillState(deps).state, "SOURCE UNREADABLE");
-    assert.match(rowReviewSkillDrift(deps)[0].detail, /could not be read/);
-    assert.throws(() => rowReviewSkillInstall({ ...deps, ...skillQuiet }), /cannot install the row-review skill/);
+    const dependencies = { ...skillHostOf(home), source: join(home, "no-such-skill") };
+    assert.equal(rowReviewSkillState(dependencies).state, "SOURCE UNREADABLE");
+    assert.match(rowReviewSkillDrift(dependencies)[0].detail, /could not be read/);
+    assert.throws(() => rowReviewSkillInstall({ ...dependencies, ...skillQuiet }), /cannot install the row-review skill/);
   });
 });
 
 test("`host:check` is WIRED to it: hostUnitDrift carries the finding and drops it once installed", () => {
   inSkillHome((home) => {
     const asked = { ...skillPlacedAt(home), systemctl: () => "LANG=C\n", shippedDir: home, installedDir: home };
-    const mine = () => (hostUnitDrift(asked as never) as { unit: string; problem: string; }[]).filter((d) => d.unit === rowReviewSkillPath(asked as never));
+    const mine = () => (hostUnitDrift(asked as never) as UnitProblemEntry[]).filter((d) => d.unit === rowReviewSkillPath(asked as never));
     assert.deepEqual(mine().map((d) => d.problem), ["row-review skill NOT INSTALLED"]);
     rowReviewSkillInstall({ ...asked, ...skillQuiet });
     assert.deepEqual(mine(), []);

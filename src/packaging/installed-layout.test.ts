@@ -10,12 +10,13 @@ import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import type { ResolveTypescript } from "./installed-layout.types.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
-const scratchDirs: string[] = [];
+const scratchDirectories: string[] = [];
 after(() => {
-  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
+  for (const directory of scratchDirectories) rmSync(directory, { recursive: true, force: true });
 });
 
 /**
@@ -26,7 +27,7 @@ async function resolverIn(toolTree: string) {
   mkdirSync(join(toolTree, "lib"), { recursive: true });
   cpSync(join(TOOL_ROOT, "src", "lib", "resolve-typescript.ts"), join(toolTree, "lib", "resolve-typescript.ts"));
   const module = await import(pathToFileURL(join(toolTree, "lib", "resolve-typescript.ts")).href);
-  return module.resolveTypescript as (where?: { from?: string }) => { version: string };
+  return module.resolveTypescript as ResolveTypescript;
 }
 
 /**
@@ -34,18 +35,19 @@ async function resolverIn(toolTree: string) {
  * @param version the version the fake `typescript` package reports
  */
 function directoryHolding(version: string): string {
-  const dir = scratch();
-  const home = join(dir, "node_modules", "typescript");
+  const directory = scratch();
+  const home = join(directory, "node_modules", "typescript");
   mkdirSync(home, { recursive: true });
   writeFileSync(join(home, "package.json"), JSON.stringify({ name: "typescript", version, main: "index.js" }));
   writeFileSync(join(home, "index.js"), `module.exports = { version: ${JSON.stringify(version)}, ScriptTarget: { Latest: 99 }, createSourceFile() {}, forEachChild() {} };\n`);
-  return dir;
+  return directory;
 }
 
 function scratch(): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "installed-layout-")));
-  scratchDirs.push(dir);
-  return dir;
+  const base = tmpdir();
+  const directory = realpathSync(mkdtempSync(join(base, "installed-layout-")));
+  scratchDirectories.push(directory);
+  return directory;
 }
 
 test("typescript: the PROJECT's is read before the tool's own, so the tool parses the project's code with the project's compiler", async () => {
@@ -62,7 +64,7 @@ test("typescript: with neither, it REFUSES naming the package, the project's dir
   const resolve = await resolverIn(scratch());
   const project = scratch();
   assert.throws(() => resolve({ from: project }), (error: unknown) => {
-    assert.ok(error instanceof Error);
+    assert.ok(Error.isError(error));
     assert.match(error.message, /no `typescript` with the JS compiler API/);
     assert.ok(error.message.includes(project), error.message);
     assert.match(error.message, /pnpm add -D typescript/);

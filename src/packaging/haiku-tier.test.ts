@@ -9,7 +9,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { haikuTierProfile, readHaikuSwitch, agentArguments, AUTO_COMPACT_TRIGGER_MARGIN_TOKENS, HAIKU_AUTOCOMPACT_WINDOW_TOKENS,
-  HAIKU_PROMPT_CEILING_TOKENS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL, DECLARED_CLAUDE_MODELS, profileFor, HAIKU_TIER_SWITCH_PATH, AUTOCOMPACT_WINDOW_TOKENS, type TierProfile } from "../worker-profile.ts";
+  HAIKU_PROMPT_CEILING_TOKENS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL, DECLARED_CLAUDE_MODELS, profileFor, HAIKU_TIER_SWITCH_PATH, AUTOCOMPACT_WINDOW_TOKENS, } from "../worker-profile.ts";
+import type { Fixture, FixtureGroup, FixtureTweak, TieredResult } from "./haiku-tier.types.ts";
 import { spawnInvocation } from "../wake/pull-request-spawn-orders.ts";
 import { spawnClaimer } from "../wake/release-line-and-seats.ts";
 import { repriceEvents, type TraceEvent } from "../trace/store.ts";
@@ -34,9 +35,9 @@ function switchFile(name: string, content: string | null): string {
 }
 const ON = switchFile("on.json", '{ "enabled": true }');
 
-function tiered(row = ROW, switchPath = ON): { profile: TierProfile | null; logs: string[] } {
+function tiered(row = ROW, switchPath = ON): TieredResult {
   const logs: string[] = [];
-  return { profile: haikuTierProfile(row, { switchPath, log: (line) => logs.push(line) }), logs };
+  return { profile: haikuTierProfile(row, { switchPath, log: (line) => { logs.push(line); } }), logs };
 }
 
 test("the shipped switch is ON, and a tier:haiku row gets a claude-haiku-5-5 launch whose autocompact trigger is inside the prompt ceiling", () => {
@@ -44,20 +45,22 @@ test("the shipped switch is ON, and a tier:haiku row gets a claude-haiku-5-5 lau
   const { profile, logs } = tiered();
   assert.ok(profile, "a clean tier:haiku row must get the Haiku profile");
   assert.deepEqual(logs, []);
-  const args = agentArguments(profile);
-  assert.equal(args[args.indexOf("--model") + 1], HAIKU_MODEL_ID);
-  const window = Number(args[args.indexOf("--autocompact") + 1]);
+  const commandArguments = agentArguments(profile);
+  assert.equal(commandArguments[commandArguments.indexOf("--model") + 1], HAIKU_MODEL_ID);
+  const window = Number(commandArguments[commandArguments.indexOf("--autocompact") + 1]);
   assert.equal(window, HAIKU_AUTOCOMPACT_WINDOW_TOKENS);
   assert.ok(window - AUTO_COMPACT_TRIGGER_MARGIN_TOKENS <= HAIKU_PROMPT_CEILING_TOKENS, `trigger ${window - AUTO_COMPACT_TRIGGER_MARGIN_TOKENS} is past the ceiling`);
   const ordinary = profileFor("ready-row-unclaimed");
   assert.ok(!("refusal" in ordinary));
-  assert.equal(args[args.indexOf("--effort") + 1], ordinary.effort, "a Haiku worker runs at the ordinary worker's effort");
-  assert.equal(args[args.indexOf("--effort") + 1], "high");
-  assert.notEqual(args[args.indexOf("--effort") + 1], "low", "negative control: the assumed floor is not what it starts at");
+  assert.equal(commandArguments[commandArguments.indexOf("--effort") + 1], ordinary.effort, "a Haiku worker runs at the ordinary worker's effort");
+  assert.equal(commandArguments[commandArguments.indexOf("--effort") + 1], "high");
+  assert.notEqual(commandArguments[commandArguments.indexOf("--effort") + 1], "low", "negative control: the assumed floor is not what it starts at");
 });
 
+const TURN_TOKENS = { input: 1000, output: 100, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 };
+const effortOf = (commandArguments: string[]) => commandArguments[commandArguments.indexOf("--effort") + 1];
+
 test("a Haiku launch and an ordinary launch for the same cause carry the SAME --effort value, so changing one moves the other or fails", () => {
-  const effortOf = (args: string[]) => args[args.indexOf("--effort") + 1];
   const ordinary = spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", { pane: "p1" });
   const haiku = spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", { pane: "p1", override: {}, tier: tiered().profile });
   assert.ok(!("refusal" in ordinary) && !("refusal" in haiku));
@@ -80,7 +83,7 @@ test("the same row WITHOUT the label carries the ordinary Sonnet profile byte fo
   assert.ok(haiku.args.includes(HAIKU_MODEL_ID) && !haiku.args.includes(String(AUTOCOMPACT_WINDOW_TOKENS)));
 });
 
-function assertFailsSafe(name: string, got: { profile: TierProfile | null; logs: string[] }) {
+function assertFailsSafe(name: string, got: TieredResult) {
   assert.equal(got.profile, null, `${name} must fail safe to the ordinary profile`);
   assert.equal(got.logs.length, 1, `${name} must log exactly one reason`);
   assert.match(got.logs[0], /#4999 is tier:haiku but gets the ordinary profile/);
@@ -91,14 +94,15 @@ test("enabled:false, a missing file and a malformed file each give the ordinary 
   const missing = tiered(ROW, switchFile("absent.json", null));
   const malformed = tiered(ROW, switchFile("bad.json", "{ enabled: "));
   const untyped = tiered(ROW, switchFile("untyped.json", '{ "enabled": "yes" }'));
-  for (const [name, got] of Object.entries({ off, missing, malformed, untyped })) assertFailsSafe(name, got);
+  const results = Object.entries({ off, missing, malformed, untyped });
+  for (const [name, got] of results) assertFailsSafe(name, got);
   assert.match(off.logs[0], /switch is off/);
   assert.match(missing.logs[0], /missing or unreadable/);
   assert.match(malformed.logs[0], /not valid JSON/);
   assert.match(untyped.logs[0], /no boolean "enabled"/);
 });
 
-function assertTierRefused(name: string, got: { profile: TierProfile | null; logs: string[] }) {
+function assertTierRefused(name: string, got: TieredResult) {
   assert.equal(got.profile, null, `${name} must not get the Haiku profile`);
   assert.equal(got.logs.length, 1, `${name} must log its reason`);
 }
@@ -137,15 +141,13 @@ const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 9, 10);
 const REPO = "a11ign/agent-org";
 
-type Fixture = { number: number; haiku: boolean; closedAt: number; rejections?: number; compactions?: number; bulk?: boolean; oversize?: boolean; merged?: boolean };
-
 /**
  * What `gh issue list --json closedByPullRequestsReferences` returns for a pull request's repository: `{id, name, owner: {id, login}}`, with NO `nameWithOwner`.
  *
- * @param repo the repository as `login/name`
+ * @param repository the repository as `login/name`
  */
-const ghRepository = (repo: string) => { const [login, name] = repo.split("/"); return { id: "R_kgDOfixture", name, owner: { id: "O_kgDOfixture", login } }; };
-const ghIssue = (row: Fixture) => ({ number: row.number, labels: row.haiku ? [{ name: HAIKU_TIER_LABEL }] : [{ name: "ready" }], closedAt: new Date(row.closedAt).toISOString(),
+const ghRepository = (repository: string) => { const [login, name] = repository.split("/", 2); return { id: "R_kgDOfixture", name, owner: { id: "O_kgDOfixture", login } }; };
+const ghIssue = (row: Fixture) => ({ number: row.number, labels: [{ name: row.haiku ? HAIKU_TIER_LABEL : "ready" }], closedAt: new Date(row.closedAt).toISOString(),
   closedByPullRequestsReferences: [{ number: row.number, repository: ghRepository(REPO) }] });
 
 /**
@@ -163,7 +165,7 @@ const closedRow = (row: Fixture) => closedRowOf(ghIssue(row));
  * @param count how many rows to make
  * @param tweak the changes a row makes to differ from the baseline, by its index
  */
-function rows({ haiku }: { haiku: boolean }, count: number, tweak: (i: number) => Partial<Fixture> = () => ({})): Fixture[] {
+function rows({ haiku }: FixtureGroup, count: number, tweak: FixtureTweak = () => ({})): Fixture[] {
   return Array.from({ length: count }, (_, i) => ({ number: (haiku ? 1000 : 2000) + i, haiku, closedAt: T0 + (i + 1) * HOUR, ...tweak(i) }));
 }
 
@@ -185,7 +187,7 @@ function verdictsOf(all: Fixture[], now = T0 + 100 * HOUR) {
  */
 function events(row: Fixture) {
   const model = row.haiku ? HAIKU_MODEL_ID : "claude-sonnet-5-5";
-  const turn = (i: number, tokens = { input: 1000, output: 100, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 }) =>
+  const turn = (i: number, tokens = TURN_TOKENS) =>
     ({ id: `t${row.number}-${i}`, kind: "turn", source: "transcript", at: T0 + row.number + i, session: `worker-${row.number}`, row: row.number, pr: null, repo: null, model, tokens });
   const big = (input: number) => turn(2, { input, output: 1, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 });
   const turns = [turn(0), turn(1), ...(row.oversize ? [big(HAIKU_PROMPT_CEILING_TOKENS + 1)] : []), ...(row.bulk ? [big(HAIKU_PROMPT_CEILING_TOKENS - 1000)] : [])];
@@ -206,7 +208,7 @@ test("the baseline fixture (eight rows a side, nothing wrong) trips no condition
 });
 
 test("each of (a) to (e) is tripped by a fixture that trips exactly that one", () => {
-  const tweakHaiku = (tweak: (i: number) => Partial<Fixture>) => [...rows({ haiku: true }, MIN_RATE_ROWS, tweak), ...rows({ haiku: false }, MIN_RATE_ROWS)];
+  const tweakHaiku = (tweak: FixtureTweak) => [...rows({ haiku: true }, MIN_RATE_ROWS, tweak), ...rows({ haiku: false }, MIN_RATE_ROWS)];
   assert.deepEqual(verdictsOf(tweakHaiku((i) => ({ rejections: i < 4 ? 1 : 0 }))).tripped, ["a"]);
   const fewHaiku = [...rows({ haiku: true }, 4, () => ({ rejections: 1 })), ...rows({ haiku: false }, 4)];
   assert.deepEqual(verdictsOf(fewHaiku).tripped, ["b"]);
@@ -245,12 +247,14 @@ test("the report separates the tiers: Haiku rows in one block, the rest closed i
   assert.equal(firstHaikuStart([], []), null);
 });
 
+const eventsOfRow = (row: Fixture) => repriceEvents(events(row) as unknown as TraceEvent[]);
+
 test("a closing pull request's repo is built from owner.login and name, the shape gh returns, so its store events are found (agent-org#530)", () => {
   const row = closedRowOf(ghIssue({ number: 1000, haiku: true, closedAt: T0 + HOUR }));
   assert.deepEqual(row.pr, { repo: REPO, number: 1000 });
   assert.equal(row.haiku, true);
-  assert.equal(measuresOf(row, repriceEvents(events({ number: 1000, haiku: true, closedAt: T0 + HOUR }) as unknown as TraceEvent[])).merged, true);
-  const bare = measuresOf({ ...row, pr: { repo: "agent-org", number: 1000 } }, repriceEvents(events({ number: 1000, haiku: true, closedAt: T0 + HOUR }) as unknown as TraceEvent[]));
+  assert.equal(measuresOf(row, eventsOfRow({ number: 1000, haiku: true, closedAt: T0 + HOUR })).merged, true);
+  const bare = measuresOf({ ...row, pr: { repo: "agent-org", number: 1000 } }, eventsOfRow({ number: 1000, haiku: true, closedAt: T0 + HOUR }));
   assert.equal(bare.merged, false);
 });
 
@@ -269,7 +273,7 @@ afterEach(() => forgetActivation());
  *
  * @param all the closed rows the host holds
  */
-function closedWorld(all: { number: number; haiku: boolean; closedAt: number }[]) {
+function closedWorld(all: Fixture[]) {
   const host = createFakeCodeHost();
   const watched = watchedRows(host);
   const createdAt = new Date(T0 + 50 * HOUR).toISOString();
@@ -292,7 +296,7 @@ test("a row closed inside the window is read however long ago it was opened, one
   const { asked } = closedWorld(GITHUB);
   const rowsRead = readClosedRows(T0, T0 + 100 * HOUR);
   assert.ok(rowsRead.some((row) => row.number === EARLY), "#10 closed in the window must be read");
-  assert.ok(!rowsRead.some((row) => row.number === 20), "a row closed before the window is not read");
+  assert.ok(rowsRead.every((row) => row.number !== 20), "a row closed before the window is not read");
   assert.equal(rowsRead.length, 351);
   assert.equal(rowsRead.find((row) => row.number === EARLY)?.haiku, true, "the row keeps the tier label it carries");
   assert.equal(asked().length, 1, "one read of the code host");
@@ -312,14 +316,15 @@ test("the read selects by closing time, not by update time: a row UPDATED in the
     { number: 5, haiku: false, closedAt: T0 + 500 },
   ]);
   const read = readClosedRows(T0 + 1500, T0 + HOUR + 999);
-  assert.deepEqual(read.map((row) => row.number).sort(), [2, 3]);
+  assert.deepEqual(read.map((row) => row.number).toSorted((a, b) => a - b), [2, 3]);
   assert.deepEqual([asked()[0].kind, asked()[0].states, asked()[0].orderBy, asked()[0].repo, asked()[0].label], ["issues", ["CLOSED"], "UPDATED_AT", REPO_OF_TRACKER, undefined]);
   assert.equal(asked()[0].since, new Date(T0 + 1000).toISOString(), "the window opens at the second `from` falls in");
 });
 
+const storeTurn = (id: string, at: number, model: string) => ({ id, kind: "turn", source: "transcript", at, session: "s", row: 1, pr: null, repo: null, model });
+
 test("the window opens at the earliest Haiku-model turn the store holds, never a Sonnet turn or another kind of event", () => {
-  const turn = (id: string, at: number, model: string) => ({ id, kind: "turn", source: "transcript", at, session: "s", row: 1, pr: null, repo: null, model });
-  const held = [turn("a", T0 + 3 * HOUR, HAIKU_MODEL_ID), turn("b", T0 + HOUR, HAIKU_MODEL_ID), turn("c", T0, "claude-sonnet-5-5"), { ...turn("d", T0 - HOUR, HAIKU_MODEL_ID), kind: "compaction" }];
+  const held = [storeTurn("a", T0 + 3 * HOUR, HAIKU_MODEL_ID), storeTurn("b", T0 + HOUR, HAIKU_MODEL_ID), storeTurn("c", T0, "claude-sonnet-5-5"), { ...storeTurn("d", T0 - HOUR, HAIKU_MODEL_ID), kind: "compaction" }];
   assert.equal(windowStartOf(held as unknown as TraceEvent[]), T0 + HOUR);
   assert.equal(windowStartOf([held[2]] as unknown as TraceEvent[]), null);
   assert.equal(windowStartOf([]), null);

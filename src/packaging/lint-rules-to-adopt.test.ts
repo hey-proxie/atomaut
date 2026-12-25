@@ -23,7 +23,7 @@ const addedTo = (list: readonly string[], earlier: readonly string[]): string[] 
 function listAtBase(): string[] | null {
   const base = resolveBase(ROOT, process.env);
   if ("unreadable" in base) return null;
-  const git = (args: string[]): string => execFileSync("git", ["-C", ROOT, ...args], { encoding: "utf8", env: sandboxGitEnvironment() });
+  const git = (arguments_: string[]): string => execFileSync("git", ["-C", ROOT, ...arguments_], { encoding: "utf8", env: sandboxGitEnvironment() });
   return git(["ls-tree", "--name-only", base.ref, "--", LIST]).trim() === "" ? null : JSON.parse(git(["show", `${base.ref}:${LIST}`]));
 }
 
@@ -38,9 +38,14 @@ test("each rule on the list is one the lint package turns on, named once", () =>
   assert.equal(new Set(toAdopt).size, toAdopt.length);
 });
 
+/**
+ * Whether a rule's setting turns it off.
+ * @param setting the rule's setting, as the config or the lint package writes it
+ */
+const isOff = (setting: unknown): boolean => setting === "off" || setting === 0;
+
 test("the config turns off the rules on the list and no other", () => {
-  const isOff = (setting: unknown): boolean => setting === "off" || setting === 0;
   const off = config.flatMap((entry) => Object.entries(entry.rules ?? {})).filter(([rule, setting]) => /^(unicorn|clean-code)\//.test(rule) && isOff(setting)).map(([rule]) => rule);
-  const exemptInTests = Object.values(cleanCode.configs).flat().flatMap((entry) => Object.entries(entry.rules ?? {})).filter(([, setting]) => isOff(setting)).map(([rule]) => rule);
-  assert.deepEqual([...new Set(off)].filter((rule) => !exemptInTests.includes(rule)).sort(), toAdopt.filter((rule) => !exemptInTests.includes(rule) && rule.includes("/")).sort());
+  const exemptInTests = new Set(Object.values(cleanCode.configs).flat().flatMap((entry) => Object.entries(entry.rules ?? {})).filter(([, setting]) => isOff(setting)).map(([rule]) => rule));
+  assert.deepEqual([...new Set(off)].filter((rule) => !exemptInTests.has(rule)).toSorted((a, b) => (a < b ? -1 : Number(a > b))), toAdopt.filter((rule) => !exemptInTests.has(rule) && rule.includes("/")).toSorted((a, b) => (a < b ? -1 : Number(a > b))));
 });

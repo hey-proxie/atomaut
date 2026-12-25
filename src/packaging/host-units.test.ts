@@ -6,6 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import "./host-units-project.ts";
 import { systemctlStub, NO_SYSTEMD, SYSTEMD_OK, WITHOUT_MESSAGING, settings } from "./host-units/host-units-fixture.ts";
 import { shippedUnits, SHIPPED_DIR } from "../host-units/shipped-unit-texts-and-declarations.ts";
@@ -30,7 +31,7 @@ test("#1858: a shipped unit that was never installed is the finding", () => {
 test("#1858: ENABLED BUT NOT RUNNING is its own finding -- the one that actually happened", () => {
   const state = unitState("a11ign-corpus-snapshot.timer", {
     exists: (() => true) as never,
-    read: ((p: string) => (String(p).includes("host/") ? "X" : "X")) as never,
+    read: ((p: string) => (p.includes("host/") ? "X" : "X")) as never,
     systemctl: systemctlStub({
       "is-enabled": { "a11ign-corpus-snapshot.timer": "enabled" },
       "is-active": { "a11ign-corpus-snapshot.timer": "inactive" },
@@ -59,7 +60,7 @@ test("#1858: a timer that is enabled AND active is NOT a finding -- the positive
 test("#1858: an installed copy that DIFFERS from the repository is STALE", () => {
   const state = unitState("a11ign-work-tick.service", {
     exists: (() => true) as never,
-    read: ((p: string) => (String(p).startsWith(SHIPPED_DIR) ? "NEW" : "OLD")) as never,
+    read: ((p: string) => (p.startsWith(SHIPPED_DIR) ? "NEW" : "OLD")) as never,
   });
   assert.equal(state.current, false);
   const [finding] = unitDrift([state]);
@@ -94,19 +95,19 @@ test("#1858: the installer uses `enable --now`, never a bare `enable`", () => {
   hostUnitsInstall({
     installedDir: temporaryDirectory("host-units-enable-now-"),
     declaredKeys: WITHOUT_MESSAGING,
-    systemctl: ((args: string[]) => { calls.push(args); return ""; }) as never,
-    write: ((to: string) => { copied.push(String(to)); }) as never,
+    systemctl: ((arguments_: string[]) => { calls.push(arguments_); return ""; }) as never,
+    write: ((to: string) => { copied.push(to); }) as never,
     mkdir: (() => undefined) as never,
     out: () => undefined,
   });
   assert.ok(copied.length > 0, "it copied the units it found");
   assert.deepEqual(calls[0], ["daemon-reload"], "reload BEFORE enabling, or systemd enables a stale unit");
   const enables = calls.filter((c) => c[0] === "enable");
-  const longRunning = LONG_RUNNING_TEMPLATES.map((template) => `a11ign-${template.replace(/\.in$/, "")}`);
+  const longRunning = new Set(LONG_RUNNING_TEMPLATES.map((template) => `a11ign-${template.replace(/\.in$/, "")}`));
   assert.ok(enables.length > 0, "and it enabled the timers");
   for (const call of enables) {
     assert.deepEqual(call.slice(0, 2), ["enable", "--now"], `bare enable in ${JSON.stringify(call)}`);
-    assert.ok(/\.timer$/.test(call[2]) || longRunning.includes(call[2]), `only timers and the long-running services are enabled, not ${call[2]}`);
+    assert.ok(/\.timer$/.test(call[2]) || longRunning.has(call[2]), `only timers and the long-running services are enabled, not ${call[2]}`);
   }
   assert.ok(enables.some((call) => call[2] === "a11ign-otel-receiver.service"), "POSITIVE CONTROL: the OTel receiver (#4071) is started by the install, not left installed and stopped");
 });
@@ -116,9 +117,9 @@ test("#1858: every unit this repository ships is discovered -- against the real 
   assert.ok(units.includes("a11ign-work-tick.timer"), "the tick timer is the one known-good unit");
   assert.ok(units.includes("a11ign-corpus-release-nightly.timer"),
     "and the project's own nightly, read from `.agent-org/units/` beside the tool's templates");
-  assert.ok(!units.some((u) => u.startsWith("a11ign-fleet-gated-nightly")),
+  assert.ok(units.every((u) => !u.startsWith("a11ign-fleet-gated-nightly")),
     "the retired nightly must not ship");
-  assert.deepEqual(units, [...units].sort(), "sorted, so a report reads the same way twice");
+  assert.deepEqual(units, [...units].toSorted(compareCodeUnits), "sorted, so a report reads the same way twice");
   assert.ok(units.every((u) => u.endsWith(".timer") || u.endsWith(".service")),
     "nothing but units -- a README dropped in that directory must not become a finding");
 });

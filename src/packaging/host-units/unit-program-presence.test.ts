@@ -21,7 +21,7 @@ const installedStub = (units: Record<string, string>) => ({
   installedDir: "/installed",
   readDir: (() => Object.keys(units)) as never,
   read: ((path: string) => {
-    const hit = units[String(path).split("/").pop() as string];
+    const hit = units[path.split("/").pop() as string];
     if (hit === undefined) throw new Error(`ENOENT: ${path}`);
     return hit;
   }) as never,
@@ -44,8 +44,9 @@ test("#2174 POSITIVE CONTROL: a unit naming a program that is not there is REPOR
 });
 
 test("#2174: a unit whose program IS there is not reported -- the matched pair", () => {
+  const unit = UNIT_WITH("host/there.sh");
   assert.deepEqual(missingUnitPrograms({
-    ...installedStub({ "a11ign-board-report.service": UNIT_WITH("host/there.sh") }),
+    ...installedStub({ "a11ign-board-report.service": unit }),
     exists: () => true,
   }), []);
 });
@@ -68,7 +69,8 @@ test("#2184 INTEGRATED CONTROL: a STALE unit whose program is missing gets BOTH 
   const drift = hostUnitDrift(host);
   assert.deepEqual(drift.map((d) => d.problem), ["STALE", "PROGRAM MISSING"],
     "two findings, because there are two faults -- neither one is folded into the other");
-  const [missing] = drift.filter((d) => d.missingProgram);
+  const missing = drift.find((d) => d.missingProgram);
+  assert.ok(missing, "one of the two findings is the missing program");
   assert.equal(missing.installedCopy, "stale",
     "the comparison is MEASURED and carried, rather than assumed by the sentence that prints it");
   assert.equal(missing.missingProgram, host.program);
@@ -111,7 +113,7 @@ test("#2184: an installed unit this repository does not ship gets NEITHER senten
     shippedDir: "/shipped",
     ...installedStub({ "a11ign-hand-placed.service": UNIT_WITH("host/gone.sh") }),
     read: ((path: string) => {
-      if (String(path).startsWith("/shipped")) throw new Error(`ENOENT: ${path}`);
+      if (path.startsWith("/shipped")) throw new Error(`ENOENT: ${path}`);
       return UNIT_WITH("host/gone.sh");
     }) as never,
     exists: () => false,
@@ -133,8 +135,9 @@ test("#2174: a unit with NO WorkingDirectory is SKIPPED, never guessed at", () =
 });
 
 test("#2174: only this repository's units are examined", () => {
+  const unit = UNIT_WITH("host/gone.sh");
   assert.deepEqual(missingUnitPrograms({
-    ...installedStub({ "someone-elses.service": UNIT_WITH("host/gone.sh") }),
+    ...installedStub({ "someone-elses.service": unit }),
     exists: () => false,
   }), [], "the host runs others; those are not ours to have an opinion about");
 });
@@ -161,17 +164,17 @@ test("#2174: workingDirectoryOf follows systemd's own last-wins rule, and an emp
 });
 
 test("#2174: the split preserves entriesFromCommand's behaviour and exposes what it filtered away", () => {
-  const deps = { repoRoot: "/repo", scripts: {} };
-  assert.deepEqual(programCandidates("/usr/bin/bash host/gone.sh", deps), ["/repo/host/gone.sh"],
+  const dependencies = { repoRoot: "/repo", scripts: {} };
+  assert.deepEqual(programCandidates("/usr/bin/bash host/gone.sh", dependencies), ["/repo/host/gone.sh"],
     "the candidate is resolved whether or not it exists");
-  assert.deepEqual(entriesFromCommand("/usr/bin/bash host/gone.sh", { ...deps, exists: () => false }), [],
+  assert.deepEqual(entriesFromCommand("/usr/bin/bash host/gone.sh", { ...dependencies, exists: () => false }), [],
     "while entriesFromCommand still answers its own question -- files that are really there");
-  assert.deepEqual(entriesFromCommand("/usr/bin/bash host/gone.sh", { ...deps, exists: () => true }),
+  assert.deepEqual(entriesFromCommand("/usr/bin/bash host/gone.sh", { ...dependencies, exists: () => true }),
     ["/repo/host/gone.sh"], "and is unchanged when they are");
   assert.deepEqual(programCandidates("/usr/bin/npm run snap",
     { repoRoot: "/repo", scripts: { snap: "node packages/lab/scripts/snap.mjs" } }),
   ["/repo/packages/lab/scripts/snap.mjs"]);
-  assert.deepEqual(programCandidates("/usr/bin/bash -c 'something opaque'", deps), [],
+  assert.deepEqual(programCandidates("/usr/bin/bash -c 'something opaque'", dependencies), [],
     "an opaque command yields no candidate and is correctly not charged as missing");
 });
 
@@ -186,7 +189,7 @@ test("#2174: no shipped unit is falsely charged, and every one of them is charge
   const stub = {
     installedDir: "/installed",
     readDir: (() => Object.keys(units)) as never,
-    read: ((path: string) => units[String(path).split("/").pop() as string]) as never,
+    read: ((path: string) => units[path.split("/").pop() as string]) as never,
   };
   assert.deepEqual(missingUnitPrograms({ ...stub, exists: () => true }), [],
     "with every program present, the real shipped set is clean -- if this fails, something resolves an "

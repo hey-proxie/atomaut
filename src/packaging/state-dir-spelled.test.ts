@@ -7,7 +7,7 @@
  * HEY-127: NOTHING SPELLS THE STATE DIRECTORY BUT `host-config.ts`. #2799 routed four readers through `stateEntryPath`, and others went on building
  * the path from `HOME` or `homedir()`, so a host that declared a `stateDir` had its state split in two, and a test run kept them off the live
  * directory only by the `HOME` swap. The ratchet fails the next one; the cases below it read the routed defaults the way
- * `host-state-dir-wiring.test.ts` reads #2799's four.
+ * `host-state-directory-wiring.test.ts` reads #2799's four.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
