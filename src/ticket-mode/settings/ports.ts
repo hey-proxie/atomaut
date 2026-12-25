@@ -1,5 +1,5 @@
 /** The ports a machine listens on: the instance's and the page's loopback ports, and the tailnet ports an exposure serves on. */
-import { resolveProviders, type BlockReport, type Setting } from "../providers/providers.ts";
+import { resolveKnownProviders, type BlockReport, type Setting } from "../providers/providers.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { isObject, positiveInteger, settingOf } from "./value-readers.ts";
 
@@ -8,7 +8,7 @@ const SERVE_PORTS_SHAPE = "must be { \"ui\": <port>, \"terminal\": <port> }, eac
 
 /** `tickets.uiPort`, read from a `tickets` block as the settings read it: the loopback port the page listens on, 4748 by default. */
 export function uiPortOf(tickets: Record<string, unknown>): number {
-  const uiPort = settingOf(resolveProviders({ tickets }).blocks.exposure, "uiPort");
+  const uiPort = settingOf(resolveKnownProviders({ tickets }).blocks.exposure, "uiPort");
   return positiveInteger(uiPort.value, uiPort.at, 4748);
 }
 

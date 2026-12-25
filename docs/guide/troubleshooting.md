@@ -43,7 +43,7 @@ To stop this happening on an unattended host, use a token that does not end with
 A unit of atomaut's that cannot work stops trying (HEY-296). It is then listed by `systemctl --user --failed`, and stays so.
 
 - **It reached its limit.** `atomaut-chairman-listen`, `atomaut-otel-receiver`, the project's `event-receiver`, `atomaut-trace-publish-serve`, `atomaut-ui` and `atomaut-terminal` may start 20 times in an hour. `systemctl --user status <unit>` then says `start-limit-hit`.
-- **It refused a setting.** The project's `event-tunnel` exits with status 2 for a setting no retry can mend, such as an exposure that serves on loopback only, and is not started again. On such a host the install leaves the tunnel out and removes one that is there, and `atomaut doctor` has an `event tunnel` row that names the setting that turns it on. The instance stops on a refusal the same way.
+- **It refused a setting.** The project's `event-tunnel` exits with status 2 for a setting no retry can mend, such as an exposure that serves on loopback only, and is not started again. On such a host the install leaves the tunnel out and removes one that is there, and `atomaut doctor` has an `event tunnel` row that names the setting that turns it on. The instance stops on a refusal the same way. It does not stop on a setting it does not know (HEY-399), which a roll-back can leave in `host.json`: it ignores the setting, and `atomaut doctor` has a `host setting <name>` row, a warning when a newer installed version knows the name and a failure when none does. Versions up to v0.468.0 do stop on a plugin setting they do not know.
 - **It does not stop otherwise.** `atomaut-herdr`, `atomaut-instance`, the event tunnel, and the monitoring tunnel and Vector units retry for ever, and each unit file says why.
 
 To start one again, read why it failed, mend that, and clear the count:
@@ -59,6 +59,15 @@ systemctl --user start <unit>
 **The board lists it for as long as it is failed (HEY-330).** At each tracker refresh, an enabled unit in the user's systemd folder whose name starts with `atomaut-`, `monitoring-` or the project's unit prefix, and that is `failed`, is an item of `needs_attention`: the unit, the host, since when, and the last line its own process wrote (a line that may hold a secret is not quoted). So is a failed `static` service whose timer is enabled, such as the drained reboot, until its next run clears it (HEY-344). It goes when the unit runs, or it or its timer is disabled: a disabled, masked or transient unit, and a static one with no enabled timer, is not listed. For `atomaut-terminal` it also names who holds its port and, where this user can end that holder, gives the one command that hands the port over. Ask the person who uses the holder before you run it. The board itself runs none of it. Units of the system manager and launchd jobs on macOS are not listed.
 
 Where the monitoring store is installed (`docs/guide/monitoring.md`), Grafana's **Stays failed** alert, which the board configured to read it also lists in `needs_attention`, names the host and the unit: it failed twice or more, or refused to run, and nothing has started it for 15 minutes. It ends when the unit starts or succeeds, and after 3 days for a unit that was removed. The board drops the item of a unit the auto-update service removed at its next refresh, where `tickets.monitoring.logs` is set. Run the store's install again after an update, so that the rule is loaded.
+
+## The host file's format
+
+`formatVersion` in `host.json` counts the shapes of the file (absent means 1). An update moves an older file, running each numbered migration once, and keeps the file as it was beside it, as `host.json.bak-format-<old number>-<time>`. The `host file format` row of `atomaut doctor` says the number.
+
+- **The update says it did not migrate the file.** It waits while a run holds a version that cannot read the new form, or when the queue cannot be read, and the next update tries again. It also leaves a file that is a link, is not JSON, cannot be written, or that the ticket settings refuse, and says which.
+- **The row warns of a newer format.** The host was rolled back. The commands and the board read the file and ignore what they do not know; nothing lowers the number or undoes a migration. Update again.
+
+The rule a release is held to is [ADR 0032](../adr/0032-the-host-file-only-gains-settings.md).
 
 ## A review is blocked
 

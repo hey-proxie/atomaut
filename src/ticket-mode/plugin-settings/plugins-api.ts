@@ -22,10 +22,11 @@ import type { MessagingState } from "../../plugins/view.ts";
 import { hostFactsOf, pluginName } from "./plugin-contract.ts";
 import { sayRowChanges } from "./plugin-row-changes.ts";
 import { pluginProblems, type PluginProblems, type ProblemOptions } from "./plugins.ts";
-import { PROVIDER_BLOCKS, type Providers, providersOfText, resolveProviders } from "../providers/providers.ts";
+import { PROVIDER_BLOCKS, type Providers, providersOfText, resolveKnownProviders } from "../providers/providers.ts";
 import { baseOf, type EditFile } from "../settings-view/settings-edit.ts";
 import type { Json } from "../board-routes/local-http.ts";
 import { parseTicketSettings, type TicketSettings } from "../settings/settings.ts";
+import { knownHostFile } from "../settings/unknown-settings.ts";
 import { ticketFolder } from "../ticket-source/ticket-paths.ts";
 import { type SecretDeps, SecretRefusal, type SecretRequest, secretRequestOf, type Stored, storeSecret, withoutValue } from "../settings-view/secrets.ts";
 
@@ -291,7 +292,7 @@ export function claudePluginsOf({ states, contracts, rows }: PluginProblems): Cl
  */
 function settingsOfText(text: string | null, started: TicketSettings, catalog: Catalog): TicketSettings {
   try {
-    return text === null ? started : parseTicketSettings(JSON.parse(text), { home: undefined, machine: undefined, catalog });
+    return text === null ? started : parseTicketSettings(knownHostFile(JSON.parse(text), catalog).host, { home: undefined, machine: undefined, catalog });
   } catch {
     return started;
   }
@@ -327,7 +328,7 @@ function hostNote(text: string | null, catalog: Catalog): string | null {
 
 function refusalOf(text: string, catalog: Catalog): string | null {
   try {
-    resolveProviders(JSON.parse(text), catalog);
+    resolveKnownProviders(JSON.parse(text), catalog);
     return null;
   } catch (error) {
     return `the host file is refused, so the plugins are shown as their defaults: ${messageOf(error)}`;

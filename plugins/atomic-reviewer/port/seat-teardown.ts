@@ -1,12 +1,14 @@
 /**
  * Closing a seat's reviewer, and retiring it: closing its workspaces, removing its checkout once nothing reads it, and reporting the uncommitted changes that were discarded with it.
  */
+import { join } from "node:path";
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
 import type { CloseAnswer, RetireAnswer, ReviewerRef } from "../../../src/plugins/contracts/reviewer.ts";
 import type { ReviewerBoard } from "../../../src/plugins/manifest.ts";
-import { boardOf, existsOf, gateOf, onClone, removeCheckoutOf, uncommittedPathsOf, type Context, type Seat } from "./port-context.ts";
+import { boardOf, checkoutPathOf, existsOf, gateOf, onClone, removeCheckoutOf, uncommittedPathsOf, type Context, type Seat } from "./port-context.ts";
 import { herdrOf, listedOf } from "./herdr-reads.ts";
 import { rootOf } from "./seats.ts";
+import { isVerdictFileFor } from "./verdict-files.ts";
 
 /** How many changed paths a discard report names before it says how many more there were. */
 const REPORTED_PATHS = 20;
@@ -57,19 +59,20 @@ async function closeWorkspacesFirst(context: Context, { pr, seat, holders }: { p
 }
 
 /**
- * Removes the seat's checkout once nothing reads it, and reports what was discarded with it. The discard is reported only once it has happened: a removal that fails keeps the tree and says nothing was discarded.
+ * Removes the seat's checkout once nothing reads it, and reports what was discarded with it, but for the reviewer's own verdict files: every review leaves one, and it is on the pull request. The discard is reported only once it has happened: a removal that fails keeps the tree and says nothing was discarded.
  * `context` is the port's, `pr` the pull request's url, `seat` the seat, and `board` the board the seat's head is read from.
  */
 async function removeCheckout(context: Context, { pr, seat, board }: { pr: string; seat: Seat; board: ReviewerBoard }): Promise<RetireAnswer> {
-  const path = gateOf(context).wake.reviewCheckoutPath(seat.label);
+  const path = checkoutPathOf(context, seat.label);
   const uncommitted = await uncommittedOf(context, path);
   if ("refusal" in uncommitted) return { refusal: `no retire for ${pr}: ${uncommitted.refusal}` };
+  const paths = uncommitted.paths.filter((changed) => !isVerdictFileFor(join(path, changed), seat.number));
   const head = board.heads.get(seat.label) ?? "an unrecorded head";
   const left = await onClone(context, seat, () => removeCheckoutOf(context)({ pr: seat.number, session: seat.label, key: seat.key, ...rootOf(seat) }));
   if (left !== null) return { refusal: `no retire for ${pr}: ${left}` };
   board.heads.delete(seat.label);
   forgetTrustAnswers(context, seat.label);
-  return { retired: true, report: discardReport({ label: seat.label, pr, head, path, paths: uncommitted.paths }) };
+  return { retired: true, report: discardReport({ label: seat.label, pr, head, path, paths }) };
 }
 
 /** Forgets how often a trust dialog was answered for the seat `label`, in `context`: the reviewer started after a retire has its own (HEY-5). */

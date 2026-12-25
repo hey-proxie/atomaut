@@ -4,6 +4,8 @@
  */
 import { resolveProviders, type Setting } from "../ticket-mode/providers/providers.ts";
 import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.ts";
+import { type SayUnknown, sayUnknownSettings } from "../ticket-mode/settings/unknown-setting-notice.ts";
+import { knownHostFile } from "../ticket-mode/settings/unknown-settings.ts";
 import { HostConfigRefusal, describe, isObject, requiredList, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
 
 export type LeadsWorkspace = { id: string, role: string };
@@ -67,6 +69,16 @@ function readLeadsWorkspace({ entry, index, at, source }: { entry: unknown; inde
 }
 
 /**
+ * {@link codeHostSetting}, saying the settings of the block this version does not know, which are ignored (HEY-399), with `say`.
+ * @param say says the ignored settings
+ */
+export const codeHostSettingSaying = (say: SayUnknown) => (host: Record<string, unknown>, name: "gh" | "identity", source: string): Setting => {
+  const tickets = isObject(host.tickets) ? host.tickets : {};
+  const providers = isObject(tickets.providers) ? { codeHost: tickets.providers.codeHost } : undefined;
+  return settingOfKnown({ gh: host.gh, github: host.github, tickets: { providers } }, { name, source, say });
+};
+
+/**
  * A code host setting, read through the provider blocks (A11-144): `tickets.providers.codeHost` first, then the top-level key it still stands for, which
  * the strict reader accepts for one release. A refusal the blocks raise is raised here under the same field, so it names the key the value came from.
  * Only the code host's block is read, so a ticket setting this reader does not take cannot refuse a host file that machine runs without ticket mode.
@@ -74,13 +86,23 @@ function readLeadsWorkspace({ entry, index, at, source }: { entry: unknown; inde
  * @param name the setting to read, `gh` or `identity`
  * @param source the file the value came from
  */
-export function codeHostSetting(host: Record<string, unknown>, name: "gh" | "identity", source: string): Setting {
-  const tickets = isObject(host.tickets) ? host.tickets : {};
-  const providers = isObject(tickets.providers) ? { codeHost: tickets.providers.codeHost } : undefined;
+export const codeHostSetting = codeHostSettingSaying(sayUnknownSettings);
+
+/** The setting `name` of the known part of `host`, with a refusal raised as the declaration's of `source`, and the ignored settings said with `say`. */
+function settingOfKnown(host: unknown, { name, source, say }: Readonly<{ name: "gh" | "identity"; source: string; say: SayUnknown }>): Setting {
   try {
-    return resolveProviders({ gh: host.gh, github: host.github, tickets: { providers } }).blocks.codeHost.settings[name] ?? { value: undefined, at: name };
+    return codeHostSettingIn(saidKnown(host, say), name);
   } catch (cause) {
     if (cause instanceof TicketSettingsRefusal) throw new HostConfigRefusal(cause.field, cause.reason, { source });
     throw cause;
   }
+}
+
+const codeHostSettingIn = (host: unknown, name: "gh" | "identity"): Setting => resolveProviders(host).blocks.codeHost.settings[name] ?? { value: undefined, at: name };
+
+/** The known part of `host`, having said the rest with `say`. */
+function saidKnown(host: unknown, say: SayUnknown): unknown {
+  const known = knownHostFile(host);
+  say(known.unknown);
+  return known.host;
 }

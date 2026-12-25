@@ -5,6 +5,7 @@ import { badName } from "../pool/pool-answer.ts";
 import { WHO_CHARS } from "../decisions/answer-decision.ts";
 import { type ChangeShown, describedEntry, type EditFile, type EditOptions, type FileSystem, type Preview, previewEdit, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
 import type { Row, View } from "./settings-view.ts";
+import type { RunKnowledge } from "./run-knowledge.ts";
 
 /** What the routes read and write through: the host file, the queue file (which says whether `tickets.max` is in force), the page's view, a stat, and the tracker the decision is recorded in. */
 export type SettingsKeyDeps = Readonly<{
@@ -14,6 +15,8 @@ export type SettingsKeyDeps = Readonly<{
   exists: (path: string) => boolean;
   decision: DecisionDeps;
   fs?: FileSystem;
+  /** The runs on a version that does not know a key being set (HEY-399). Absent, none is named. */
+  runKnowledge?: (key: string, value: unknown) => Promise<RunKnowledge>;
 }>;
 
 /** One setting as the read answers it: the page's words for its value, masked for a secret, where it comes from, and when a change to it is in force (null for a key the page does not change). */
@@ -23,7 +26,7 @@ export type KeyRow = Readonly<{ key: string; file: string; value: string; source
 export type KeysRead = Readonly<{ path: string | null; rows: readonly KeyRow[]; near: readonly string[] }>;
 
 /** What `POST /api/settings/set` answers: the change as previewed, and whether it was written, with its backup and the Decisions heading when it was. */
-export type KeySet = Readonly<{ key: string; old: string; new: string; changed: boolean; applies: Applies; inForce: string; dangerous: string | null; written: boolean; ticket: string; heading?: string; backup?: string }>;
+export type KeySet = Readonly<{ key: string; old: string; new: string; changed: boolean; applies: Applies; inForce: string; dangerous: string | null; written: boolean; ticket: string; heading?: string; backup?: string }> & RunKnowledge;
 
 type Body = Readonly<Record<string, unknown>>;
 type Answer = [number, unknown];
@@ -120,7 +123,8 @@ async function setKey(deps: SettingsKeyDeps, body: Body): Promise<Answer> {
   const change = { key: body.key as string, value: body.value };
   const previewed = await previewOrRefusal(deps, change);
   if (typeof previewed === "string") return refuse(400, previewed);
-  const answer = answerOf(previewed.changes[0], body.ticket as string, deps.exists);
+  const shown = answerOf(previewed.changes[0], body.ticket as string, deps.exists);
+  const answer = shown.changed ? { ...shown, ...(await deps.runKnowledge?.(change.key, change.value)) } : shown;
   if (body.confirm !== true || !answer.changed) return [200, { ...answer, written: false } satisfies KeySet];
   return recordThenSave({ deps, body, change, base: previewed.base, answer });
 }

@@ -6,6 +6,8 @@
 import type { DoctorDeps } from "./doctor-deps.ts";
 import { type Check, withRepair, ok } from "./rows/check-row.ts";
 import { hostCheck, hostText, aliasChecks } from "./rows/host-file-rows.ts";
+import { hostFormatChecks } from "./rows/host-format-rows.ts";
+import { unknownSettingChecks } from "./rows/unknown-setting-rows.ts";
 import { serviceChecks, autoUpdateCheck, watchdogCheck } from "./rows/service-rows.ts";
 import { restartChecks } from "../restart-watch/row.ts";
 import { boardFiguresWhenRunning, boardHealthChecks, loopChecks, hostHistoryChecks, drawChecks, reliabilityChecks, flakyTestsCheck } from "./rows/board-health-rows.ts";
@@ -76,11 +78,14 @@ async function hostRows({ host, settings, launcher }: Services, deps: DoctorDeps
     pnpmCheck(deps),
     launcherCheck(launcher),
     withRepair(judgeShellCommand(deps.shellCommand(), shellContext(deps.env, deps.home, hostText(deps))), toolRepair(deps, ["command:check", "--fix"])),
-    host,
-    ...(await uncommittedSettingsChecks(hostText(deps), deps.git ?? realGit)),
+    ...(await hostFileRows(host, deps)),
     ...aliasChecks(settings, deps),
     ...standingFolderChecks(deps),
   ];
+}
+
+async function hostFileRows(host: Check, deps: DoctorDeps): Promise<Check[]> {
+  return [host, ...(await unknownSettingChecks(deps)), ...(await uncommittedSettingsChecks(hostText(deps), deps.git ?? realGit)), ...hostFormatChecks(deps)];
 }
 
 async function cloneRows({ settings, noProject }: Services, deps: DoctorDeps): Promise<Check[]> {

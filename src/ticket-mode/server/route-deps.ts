@@ -7,6 +7,11 @@ import { existsSync } from "node:fs";
 import { boardKeyPath } from "../remote-access/board-key.ts";
 import { type McpRouteDeps } from "../board-routes/mcp-routes.ts";
 import { releaseWait } from "../queue/queue-blocker-wait.ts";
+import { heldRuns } from "../queue/queue-pins.ts";
+import { hostTreeOf } from "../settings/unknown-settings.ts";
+import { runKnowledge } from "../settings-view/run-knowledge.ts";
+import { TOOL_ROOT } from "../../install/paths.ts";
+import { versionSettingsOf } from "../../install/tool-copy/version-settings.ts";
 import { type MoveRouteDeps } from "../repo-holds/move-route.ts";
 import { fileOnOwningBoard, movedRepoNamed, owningBoardDeps, type OwningBoardDeps } from "../repo-holds/owning-board.ts";
 import { reviewedRepositoriesOf, warmOrigins, realOriginRun } from "../reviewer-port/reviewer-port.ts";
@@ -99,6 +104,6 @@ async function gateRepositories(clones: TicketSettings["clones"]): Promise<reado
  */
 function settingKeysOf(board: Board): NonNullable<McpRouteDeps["settings"]> {
   const { paths } = board;
-  return { hostPath: paths.hostPath ?? hostFilePath(), ...(paths.queuePath === undefined ? {} : { queuePath: paths.queuePath }), exists: existsSync,
+  return { hostPath: paths.hostPath ?? hostFilePath(), ...(paths.queuePath === undefined ? {} : { queuePath: paths.queuePath }), exists: existsSync, runKnowledge: (key, value) => runKnowledge({ runs: heldRuns(board.store.get()), ownRoot: TOOL_ROOT, known: hostTreeOf(), settingsOf: versionSettingsOf }, key, value),
     view: async () => ((await readRoute(board, { method: "GET", path: "/api/settings", query: new URLSearchParams() })) as [number, View])[1] };
 }

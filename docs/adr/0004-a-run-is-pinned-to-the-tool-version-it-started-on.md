@@ -26,3 +26,4 @@ agent-org was installed as one git checkout. `update` moved that checkout in pla
 - Rolling back means swapping `current` to an older folder, built again if it was pruned.
 - The first move of a running host is done once, at a quiet moment: `atomaut start herdr --move`.
 - Org-host mode (`host-units`, the work tick's `updateTool`, `update-primary.ts`) keeps the checkout layout; it is not the ticket-mode update.
+- The host file is shared by every version that is running, so a version ignores the settings it does not know (HEY-399).
