@@ -12,7 +12,8 @@
  * A HOST UNDER ITS MEMORY FLOOR STARTS NOTHING (HEY-249, `jobserver/floor.ts`), the idle board's one included.
  *
  * AN IDLE BOARD ON A HOST ABOVE ITS FLOOR STARTS ONE, as a caller that holds nothing may take one job on a full host: with no live run, claim of another start or reviewer still reviewing there is nothing to wait for, so an expected peak past what
- * is free would wait for ever. With a lease held it does so only on a calm host with memory free beyond the leases and the reserve for short work (HEY-290). A reviewer is never the one: it waits until it fits.
+ * is free would wait for ever. With a lease held it does so only on a calm host with memory free beyond the leases and the reserve for short work (HEY-290). Where the leases hold all of that, as an hour's reading does, the one BORROWS what measured
+ * use leaves idle beyond the reserve, and must fit in it whole: one lease that takes everything would else stop the whole line. A reviewer is never the one: it waits until it fits.
  */
 import type { WaitOn } from "../board-view/view-types-and-filters.ts";
 import { gigabytes, BYTES_PER_GB, reserveOf, reserveWords } from "../jobserver/budget.ts";
@@ -83,7 +84,7 @@ function pressedWait({ pressedOn = [] }: PressureState): Readonly<{ on?: WaitOn 
 /** A host that can be read. */
 type ReadHost = HostView & Readonly<{ sample: HostSample }>;
 
-/** Where a start stands on the host: what it needs and claims, what is free to it, what a short one may borrow (null when none may), and whether it is short work or the idle board's one. */
+/** Where a start stands on the host: what it needs and claims, what is free to it, what it may borrow (null when nothing), and whether it is short work or the idle board's one. */
 type Standing = Readonly<{ need: Need; claim: Free; free: Free; room: Free | null; short: boolean; idle: boolean }>;
 
 /** Where `candidate` stands on `host`, beside what is `underWay`. A long start sees what is free less the reserve, unless it is the idle board's one; short work sees all of it. PURE. */
@@ -96,7 +97,13 @@ function standingOf(candidate: Candidate, host: ReadHost, underWay: UnderWay): S
   const seesAll = short || (idle && host.ledger.length === 0);
   const free = seesAll ? all : lessReserve(all, sample);
   const claim = idle ? { memoryBytes: Math.min(need.memoryBytes, free.memoryBytes), tokens: Math.min(need.tokens, Math.max(1, free.tokens)) } : need;
-  return { need, claim, free, short, idle, room: short && state?.state === "calm" ? idleRoom(sample, underWay) : null };
+  return { need, claim, free, short, idle, room: state?.state === "calm" ? borrowable(candidate, sample, underWay) : null };
+}
+
+/** What a start of the `role` may borrow on the calm host of `sample`, beside what is `underWay`: short work all that measured use leaves idle, the only start of a board with nothing under way that less the reserve, any other start nothing. PURE. */
+function borrowable({ role }: Candidate, sample: HostSample, underWay: UnderWay): Free | null {
+  if (SHORT_ROLES.includes(role)) return idleRoom(sample, underWay);
+  return nothingUnderWay(underWay) ? lessReserve(idleRoom(sample, underWay), sample) : null;
 }
 
 /** Whether the start of `candidate` is the idle board's one: nothing is `underWay`, and with a lease held in the `ledger` the host is calm by its `state` and memory of its `sample` is free beyond the reserve. A reviewer never is. PURE. */
@@ -105,7 +112,7 @@ function isIdleStart(candidate: Candidate, { sample, state, ledger }: ReadHost, 
   return ledger.length === 0 || (state?.state === "calm" && lessReserve(freeFor(ledger, sample, underWay), sample).memoryBytes > 0);
 }
 
-/** Why a start waits on the host of `sample`, judged `state`, with the leases of `ledger`, or null when its `claim` fits what is `free` or, for `short` work, the `room` it may borrow; `need` is what it asks and `idle` says it is the idle board's one, which asks no CPU. PURE. */
+/** Why a start waits on the host of `sample`, judged `state`, with the leases of `ledger`, or null when its `claim` fits what is `free` or the `room` it may borrow, which `short` work is told of; `need` is what it asks and `idle` says it is the idle board's one, which asks no CPU. PURE. */
 function shortfall({ need, claim, free, room, short, idle }: Standing, { sample, state, ledger }: ReadHost): Admission | null {
   const notes = (figure: string): string => (short ? noRoom(room, figure, state) : keptNote(sample));
   if (!fits(claim.memoryBytes, free.memoryBytes, room?.memoryBytes)) return shortOfMemory(need, free.memoryBytes, servicesNote(serviceMemory(unleasedServices(ledger, sample.services))) + notes(`${gigabytes(room?.memoryBytes ?? 0)} unused`));
