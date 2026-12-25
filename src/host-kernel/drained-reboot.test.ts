@@ -1,3 +1,5 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- every host read and act is a stand-in and no case posts a read-back; nothing here asks which gh account acts
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
@@ -148,7 +150,7 @@ describe("HEY-344: the units carry the host's own prefix", () => {
   });
 
   test("the code of the reboot spells no `a11ign-` unit name, comments excluded", () => {
-    const sources = ["../host-kernel.ts", "../install/update/reboot-drain.ts", "../install/update/reboot-read-back.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8"));
+    const sources = ["../host-kernel.ts", "./reboot-record.ts", "./deferral-streak.ts", "../install/update/reboot-drain.ts", "../install/update/reboot-read-back.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8"));
     const code = sources.join("\n").split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line));
     assert.ok(code.some((line) => line.includes("work-tick.timer")), "the control: the code is read");
     assert.deepEqual(code.filter((line) => /["'`]a11ign-/.test(line)), []);
@@ -248,6 +250,22 @@ describe("HEY-344: a host that serves tickets", () => {
     const report = rebootReport(await drainedReboot(rig.deps as any));
     assert.match(report, /THE BOARD'S STARTS ARE STILL HELD/);
     assert.doesNotMatch(report, /are released/);
+  });
+});
+
+describe("HEY-378: the words", () => {
+  test("an overdue report is one line, and its first 200 characters hold the release, the date and the first holder", async () => {
+    const busy = Array.from({ length: 20 }, (_, i) => ({ label: `worker-${i}`, status: "working" }));
+    const result = await drainedReboot(host({ agents: busy }).deps as any);
+    const report = rebootReport(result, { overdueSince: NOW });
+    assert.doesNotMatch(report, /\n/);
+    assert.match(report.slice(0, 200), /^kernel: reboot to 7\.0\.0-38-generic DEFERRED since 2026-10-08, held by: seat worker-0 is mid-turn/);
+  });
+
+  test("a `starts-not-held` report whose error has line breaks is one line", () => {
+    const report = rebootReport({ outcome: "starts-not-held", error: "Command failed:\n  EROFS\n)" });
+    assert.match(report, /starts could not be held \(Command failed: EROFS \)\), so nothing was drained\./);
+    assert.doesNotMatch(report, /\n/);
   });
 });
 
