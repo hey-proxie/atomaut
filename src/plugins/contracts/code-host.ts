@@ -160,13 +160,13 @@ export type RepositoryOwner = Readonly<{ login: string; kind: "account" | "organ
 /** A repository on the code host (contract 1.14): its name, which is the clone's name in the host file, and `owner/name`. */
 export type HostRepository = Readonly<{ name: string; fullName: string }>;
 
+/** What `listRepositories` answers: the repositories, when a rate limit lets them be asked for again (ISO 8601, UTC), or why they could not be listed. */
+export type RepositoryListing = readonly HostRepository[] | Readonly<{ rateLimitedUntil: string }> | Readonly<{ unreadable: string }>;
+
 /**
  * The repositories a person can pick at onboard (contract 1.14). Every operation is synchronous and acts as the person who runs onboard: their own login, with no role environment, as `repoViewArgs` and `repoCloneArgs` do.
  * A read answers `null` for "could not ask", never for "there is none".
  */
-/** What `listRepositories` answers: the repositories, when a rate limit lets them be asked for again (ISO 8601, UTC), or why they could not be listed. */
-export type RepositoryListing = readonly HostRepository[] | Readonly<{ rateLimitedUntil: string }> | Readonly<{ unreadable: string }>;
-
 export interface CodeHostRepositories {
   /** The signed-in account first, then the organisations it belongs to, by login. Null: could not ask. */
   readOwners(): readonly RepositoryOwner[] | null;

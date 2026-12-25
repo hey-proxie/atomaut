@@ -7,7 +7,8 @@
  * repository; installing one takes a person in the browser, so that row only reports.
  *
  * WHO ASKS ABOUT A BOARD. An organisation's board is read and created as the scheduler App, where the host declares one, and so is who the owner is (HEY-75): the App is asked first, so the workers' account need
- * not be signed in. A person's board never is asked as the App: GitHub gives an App no access to a user's projects. That board, and every board on a host with no App, is asked as the workers' `gh` account. THE APP'S KEY IS READ BY THE MINTER ALONE (`app-token.ts`, run as a program), never in this process.
+ * not be signed in. A person's board never is asked as the App: GitHub gives an App no access to a user's projects. That board, and every board on a host with no App, is asked as the workers' `gh` account.
+ * THE APP'S KEY IS READ BY THE MINTER ALONE (`app-token.ts`, run as a program), never in this process.
  *
  * THE HOST'S `gh` MAY BE THE ROUTING WRAPPER. It hands a call that names no token to a role's App, so the account's calls turn that off (`A11Y_APP_ROLES` empty), and it refuses a call that names no config
  * folder, token or not, so the App's calls name the workers' folder too.

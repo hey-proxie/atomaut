@@ -69,7 +69,7 @@ function notingRateLimits(run: AsyncGh): Readonly<{ run: AsyncGh; until: () => s
     failures.push(...timeSaidBy(error));
     throw error;
   });
-  return { run: noting, until: () => latestOnly(failures) };
+  return { run: noting, until: () => latestIfAllLimited(failures) };
 }
 
 /** The time the failed call of `error` said to ask again, null for another reason, and nothing for an answer that is no failure. */
@@ -79,7 +79,7 @@ function timeSaidBy(error: unknown): (string | null)[] {
 }
 
 /** The latest of `failures`' times, or null where there is none or one of them is no rate limit. */
-const latestOnly = (failures: readonly (string | null)[]): string | null =>
+const latestIfAllLimited = (failures: readonly (string | null)[]): string | null =>
   (failures.includes(null) ? null : (failures as string[]).toSorted().at(-1) ?? null);
 
 /** {@link mergeFlowRow} of the `readings`, or a warning when it fails only for what a rate limit left unread `until` a time: a repository found without a flow, or a call that failed for another reason, still fails it. */

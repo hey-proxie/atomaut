@@ -9,7 +9,7 @@
  * A RATE-LIMITED REFUSAL SAYS WHEN TO ASK AGAIN. `gh` prints no time, so `gh api rate_limit` is asked, which GitHub does not charge to the primary limit. It only finds a time: it never decides a limit is over.
  */
 import type { ExecOptions, ExecResult, PluginCheck, PluginDeps } from "../../../src/plugins/manifest.ts";
-import { rateLimitedUntilIn, rateLimitedWords, UNTIMED_LIMIT_MS } from "../app-token.ts";
+import { rateLimitedUntilIn, rateLimitedWords, UNTIMED_WAIT_MS } from "../app-token.ts";
 
 /** What says, in a failed call's stderr, that no token was there to send it with. */
 export const NOT_SIGNED_IN = /is not signed in, so GitHub was not asked/;
@@ -85,7 +85,7 @@ const isRefusedForRate = (result: ExecResult): boolean => result.status !== 0 &&
 /** When the pools `gh api rate_limit` `printed` let a call through again, in epoch ms: the latest reset of those with nothing left, else a secondary limit's wait. */
 function resetTime(printed: ExecResult): number {
   const spent = printed.status === 0 ? spentResets(printed.stdout) : [];
-  return spent.length === 0 ? Date.now() + UNTIMED_LIMIT_MS : Math.max(...spent) * MS_PER_SECOND;
+  return spent.length === 0 ? Date.now() + UNTIMED_WAIT_MS : Math.max(...spent) * MS_PER_SECOND;
 }
 
 function spentResets(printed: string): number[] {
