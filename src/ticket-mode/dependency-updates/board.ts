@@ -4,7 +4,7 @@ import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { cloneKeyForRepository, reviewedRepositoriesOf, warmOrigins, realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { dependencyUpdateSweep, type DependencySweepDeps } from "./sweep.ts";
 import { defectRequests } from "../instance-health/watchdog-defect.ts";

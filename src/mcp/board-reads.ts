@@ -13,7 +13,7 @@ import type { ShortRunTurn } from "../ticket-mode/short-run-turn/turn.ts";
 import type { PaneRead } from "../ticket-mode/pane-screen/pane-route.ts";
 import type { HealthFigures } from "../ticket-mode/instance-health/health-figures.ts";
 import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
-import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.ts";
+import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.types.ts";
 import type { BoardSignalsView } from "../ticket-mode/board-signals/route.ts";
 import type { FilingsView, FilingState } from "../ticket-mode/board-filing/route.ts";
 import type { WatchdogView } from "../ticket-mode/instance-health/watchdog-record.ts";

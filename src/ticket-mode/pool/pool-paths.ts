@@ -1,6 +1,6 @@
 // @ts-check
 
-import { type TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import { join } from "node:path";
 import { existsSync, readdirSync } from "node:fs";
 

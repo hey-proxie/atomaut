@@ -13,7 +13,7 @@ export { PUBLISHED_FILE };
 /** A publish run's brief. It lives in `publish-protocol.ts`, a leaf a publisher plugin's helpers reach without this file (HEY-92). */
 export { publishBriefText } from "../brief-text/publish-protocol.ts";
 export { PLAN_DIR, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, STOP_ACTIVE_MS, BRIEF_FILE, STOP_COUNT_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, WORKING_STOP_FILE, DENY_FILE, CONNECTORS_FILE, PROTECTED_FILE, REVIEW_FILE, PUBLISH_FILE, WRITER_FILE, TALK_FILE, WAITING_FILE, ASKED_FILE, READY_FILE, OPENED_FILE, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, QUESTION_FILE, ORDER_FILE } from "./run-file-names.ts";
-export { PROTECTED_PROGRAMS, defaultBinDir, protectedPaths, workerSettings, workerFlags } from "./worker-settings.ts";
+export { PROTECTED_PROGRAMS, defaultBinDirectory, protectedPaths, workerSettings, workerFlags } from "./worker-settings.ts";
 export type { HookCommand } from "./worker-settings.ts";
 export { writerPrompt, talkPrompt, firstPrompt, reviewPrompt } from "./run-prompts.ts";
 export type { RoundCause } from "./run-prompts.ts";

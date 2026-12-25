@@ -10,7 +10,7 @@ import { NO_START_MS, noStartForMs } from "./instance-health/no-start.ts";
 import { attempt } from "../lib/attempt.ts";
 import { REFUSED_EXIT } from "../install/refused-exit.ts";
 import { TicketSettingsRefusal } from "./settings/settings-refusal.ts";
-import type { TicketSettings } from "./settings/settings.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
 import { reportPressure } from "./host-memory/report.ts";
 import { liveSampleSeams, type Sample, takeSample } from "./host-pressure/sample.ts";
 import { DEFECT_RESTARTS, hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord, type WatchdogReason, type WatchdogRecord, emptyRecord } from "./instance-health/watchdog-record.ts";

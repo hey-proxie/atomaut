@@ -1,6 +1,6 @@
 import type { QueuedWritten } from "../pool/pool-context.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import type { Json } from "../board-routes/local-http.ts";
 import type { Board, BoardDeps } from "./board-types.types.ts";
 

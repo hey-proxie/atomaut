@@ -8,7 +8,7 @@ import { type Check, ok, withRepair, failed, warned } from "./check-row.ts";
 import { TOOL_HERDR_VERSION, handInstallCommand } from "../../herdr/herdr-install.ts";
 import type { Repair, RepairResult } from "../../../plugins/manifest.ts";
 import { guardedRepair, programRepair, type Runnable } from "../doctor-repair.ts";
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import type { ServiceState } from "../../service.ts";
 import type { HerdrPlace } from "../../herdr/herdr-place.ts";
 import { registeredCheck } from "./service-rows.ts";

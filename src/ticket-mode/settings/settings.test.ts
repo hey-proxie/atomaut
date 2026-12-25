@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { SCHEMA } from "../config-schema/config-schema.ts";
-import { defaultInstance, parseTicketSettings, plansInBatches, TicketSettingsRefusal } from "./settings.ts";
+import { defaultInstance, parseTicketSettings, hasPlansInBatches, TicketSettingsRefusal } from "./settings.ts";
 import { clones } from "../settings-view/settings-fixture.ts";
 
 test("only `clones` is required, every repository in it is offered, and every other setting has a default", () => {
@@ -97,7 +97,7 @@ test("the page's port is its own: it can be moved, and is refused when it is the
 });
 
 test("a machine can add notes to every brief and refuse commands of its own", () => {
-  const deny = [{ pattern: "\\bnpm\\s+run\\s+dev\\b(?!:atomic)", reason: "a fixed port collides with other workers" }];
+  const deny = [{ pattern: String.raw`\bnpm\s+run\s+dev\b(?!:atomic)`, reason: "a fixed port collides with other workers" }];
   const settings = parseTicketSettings({ clones, tickets: { brief: "/work/.agent-org/worker-notes.md", deny } }, { home: "/home/me" });
   assert.equal(settings.brief, "/work/.agent-org/worker-notes.md");
   assert.deepEqual(settings.deny, deny);
@@ -119,7 +119,7 @@ test("a machine names where it serves a run's terminal, as a web address naming 
 });
 
 test("a machine names how the board recognises a ticket's plan among the files uploaded to it, as a regular expression", () => {
-  assert.equal(parseTicketSettings({ clones, tickets: { plan: "-plan-[^/]*\\.md$" } }, { home: "/home/me" }).plan, "-plan-[^/]*\\.md$");
+  assert.equal(parseTicketSettings({ clones, tickets: { plan: String.raw`-plan-[^/]*\.md$` } }, { home: "/home/me" }).plan, String.raw`-plan-[^/]*\.md$`);
   assert.equal(parseTicketSettings({ clones }, { home: "/home/me" }).plan, null, "none by default, so the board marks no ticket");
 });
 
@@ -130,7 +130,7 @@ test("a machine names the connector tools its workers may call, each a pattern a
 });
 
 test("a machine names how a ticket with no plan is planned first, and where the plan leaves the ticket", () => {
-  const plan = "-plan-[^/]*\\.md$";
+  const plan = String.raw`-plan-[^/]*\.md$`;
   const run = "Run the planning skill with: unattended: plan {key} into {dir}";
   assert.deepEqual(parseTicketSettings({ clones, tickets: { plan, planner: { run, state: "Planned" } } }, { home: "/home/me" }).planner, { run, state: "Planned" });
   assert.deepEqual(parseTicketSettings({ clones, tickets: { plan, planner: { run } } }, { home: "/home/me" }).planner, { run, state: null }, "no state leaves the ticket's alone");
@@ -138,11 +138,11 @@ test("a machine names how a ticket with no plan is planned first, and where the 
 });
 
 test("a planner that names {keys} plans the tickets queued together in one run, and one that names only {key} plans each alone", () => {
-  const plan = "-plan-[^/]*\\.md$";
+  const plan = String.raw`-plan-[^/]*\.md$`;
   const planner = (run: string) => parseTicketSettings({ clones, tickets: { plan, planner: { run } } }, { home: "/home/me" }).planner;
-  assert.equal(plansInBatches(planner("unattended: plan {keys} into {dir}")), true);
-  assert.equal(plansInBatches(planner("unattended: plan {key} into {dir}")), false);
-  assert.equal(plansInBatches(null), false, "a machine with no planner plans nothing, together or alone");
+  assert.equal(hasPlansInBatches(planner("unattended: plan {keys} into {dir}")), true);
+  assert.equal(hasPlansInBatches(planner("unattended: plan {key} into {dir}")), false);
+  assert.equal(hasPlansInBatches(null), false, "a machine with no planner plans nothing, together or alone");
 });
 
 test("a machine names the state a ticket moves to as a worker starts it, and an empty name is refused", () => {
@@ -169,7 +169,7 @@ test("a machine names how a person's chosen pull requests are published, on haik
     [{ run: "post {prs}" }, "tickets.publish.run"], [{ run: "write {dir}" }, "tickets.publish.run"], ["post", "tickets.publish"],
     [{ run, model: "two words" }, "tickets.publish.model"], [{ run, connectors: ["slack"] }, "tickets.publish.connectors[0]"],
   ] as const) {
-    assert.throws(() => parseTicketSettings({ clones, tickets: { publish } }), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === field, JSON.stringify(publish));
+    assert.throws(() => parseTicketSettings({ clones, tickets: { publish } }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === field, JSON.stringify(publish));
   }
 });
 
@@ -182,20 +182,20 @@ test("a machine gives its workers no design tool unless it says so", () => {
 test("A11-428: a machine files fix tickets for checks red on main unless tickets.fixRedMain is false, and refuses any other value by name", () => {
   assert.equal(parseTicketSettings({ clones }).fixRedMain, true);
   assert.equal(parseTicketSettings({ clones, tickets: { fixRedMain: false } }).fixRedMain, false);
-  assert.throws(() => parseTicketSettings({ clones, tickets: { fixRedMain: "no" } }), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.fixRedMain");
+  assert.throws(() => parseTicketSettings({ clones, tickets: { fixRedMain: "no" } }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.fixRedMain");
 });
 
 test("A11-443: the readiness score is off unless tickets.readiness is true, and any other value is refused by name", () => {
   assert.equal(parseTicketSettings({ clones }).readiness, false);
   assert.equal(parseTicketSettings({ clones, tickets: { readiness: true } }).readiness, true);
-  assert.throws(() => parseTicketSettings({ clones, tickets: { readiness: "yes" } }), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.readiness");
+  assert.throws(() => parseTicketSettings({ clones, tickets: { readiness: "yes" } }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.readiness");
 });
 
 test("A11-432: the daily retro and its lessons are on unless tickets.lessons is false (on by default since step 3's eval), and any other value is refused by name", () => {
   assert.equal(parseTicketSettings({ clones }).lessons, true);
   assert.equal(parseTicketSettings({ clones, tickets: { lessons: false } }).lessons, false);
   assert.equal(parseTicketSettings({ clones, tickets: { lessons: true } }).lessons, true);
-  assert.throws(() => parseTicketSettings({ clones, tickets: { lessons: "yes" } }), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.lessons");
+  assert.throws(() => parseTicketSettings({ clones, tickets: { lessons: "yes" } }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.lessons");
 });
 
 test("a machine can capture the board for its workers only where both Chromium builds start, which onboard says by writing tickets.capture", () => {
@@ -220,9 +220,9 @@ test("A11-86: the pre-PR review skill is named by its name or plugin:name, is nu
     try {
       parseTicketSettings({ clones, tickets: { prReview } }, { home: "/home/me" });
       return "accepted";
-    } catch (err) {
-      assert.ok(err instanceof TicketSettingsRefusal);
-      return err.field;
+    } catch (error) {
+      assert.ok(error instanceof TicketSettingsRefusal);
+      return error.field;
     }
   };
   for (const refused of ["", 3, "a b", "a:b:c", ":review", "a11ign:"]) assert.equal(field(refused), "tickets.prReview", JSON.stringify(refused));
@@ -322,7 +322,7 @@ test("a machine names how a new ticket is written from a person's request: the w
     ["write {request} into {dir}", "tickets.writer"], [{ run: 7 }, "tickets.writer"],
     [{ run, model: "two words" }, "tickets.writer.model"], [{ run, effort: "" }, "tickets.writer.effort"],
   ] as const) {
-    assert.throws(() => parseTicketSettings({ clones, tickets: { writer } }), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === field, JSON.stringify(writer));
+    assert.throws(() => parseTicketSettings({ clones, tickets: { writer } }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === field, JSON.stringify(writer));
   }
 });
 

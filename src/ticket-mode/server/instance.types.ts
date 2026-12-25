@@ -4,7 +4,7 @@ import type { PressureRead } from "../board-routes/host-route.ts";
 import type { startHealth } from "../health-route.ts";
 import type { Jobserver } from "../jobserver/service.ts";
 import type { servedFigures } from "../reliability/served.ts";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import type { BoardDeps } from "./board-types.types.ts";
 import type { createBoard } from "./create-board.ts";
 

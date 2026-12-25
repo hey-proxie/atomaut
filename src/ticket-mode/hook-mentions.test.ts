@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { heldCommand, main, toolVerdict } from "./hook.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { defaultBinDir, PLANNING_DENY, PROTECTED_FILE, protectedPaths, READY_FILE } from "./worker-files/worker-files.ts";
+import { defaultBinDirectory, PLANNING_DENY, PROTECTED_FILE, protectedPaths, READY_FILE } from "./worker-files/worker-files.ts";
 
 /** A run on a machine with `tickets.drafts: false`: {@link runDir} with the board's mark of it. */
 function readyDir(): string {
@@ -19,7 +19,7 @@ function readyDir(): string {
 /** A run's folder with `deny.json` as `deny` when given, and else a pre-PR review configured and not yet run. */
 function runDir(deny?: typeof PLANNING_DENY): string {
   const dir = tmpDir("ticket-hook-mentions-");
-  writeFileSync(join(dir, PROTECTED_FILE), JSON.stringify(protectedPaths(defaultBinDir(homedir()))));
+  writeFileSync(join(dir, PROTECTED_FILE), JSON.stringify(protectedPaths(defaultBinDirectory(homedir()))));
   if (deny === undefined) writeFileSync(join(dir, "pr-review.json"), `${JSON.stringify("a11ign:clean-code-review")}\n`);
   else writeFileSync(join(dir, "deny.json"), JSON.stringify(deny));
   return dir;

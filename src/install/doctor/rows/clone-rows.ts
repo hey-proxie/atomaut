@@ -3,7 +3,7 @@
  * CHECK AND REPAIR THE REPOSITORY CLONES.
  */
 
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import type { DoctorDeps } from "../doctor-deps.ts";
 import { type Check, withRepair, warned, ok, failed } from "./check-row.ts";
 import { messageOf, type RepairSeams } from "../doctor-repair.ts";

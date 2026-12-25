@@ -5,7 +5,8 @@ import { chmodSync, copyFileSync, existsSync, fsyncSync, openSync, closeSync, re
 import { isDeepStrictEqual } from "node:util";
 import { type Applies, inForceOf, type SchemaEntry } from "../config-schema/config-schema.ts";
 import { defaultSchema } from "../../plugins/schema.ts";
-import { type Edit as JsonEdit, spliceJson } from "./json-edit.ts";
+import { spliceJson } from "./json-edit.ts";
+import type { Edit as JsonEdit } from "./json-edit.types.ts";
 import { projectPathOf } from "./settings-read.ts";
 import { hostLevelRefusal, type Json, messagingRefusal, projectRefusal, ticketHostMessagingRefusal, ticketsRefusal } from "./settings-verdict.ts";
 import { isObject, valueAt } from "./json-value.ts";

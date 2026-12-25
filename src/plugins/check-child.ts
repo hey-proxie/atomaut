@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import type { Readable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { providersOfText } from "../ticket-mode/providers/providers.ts";
-import type { PickScope } from "../ticket-mode/settings/settings.ts";
+import type { PickScope } from "../ticket-mode/settings/index.types.ts";
 import { realPluginDeps } from "./active.ts";
 import { blockOf } from "./concerns.ts";
 import { loadEnabled, settingsOfBlock } from "./loader.ts";

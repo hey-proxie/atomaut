@@ -16,7 +16,7 @@ import { defaultCatalog } from "../plugins/registry.ts";
 import { readSides } from "../test-titles/test-titles-cli.ts";
 import { readPaperwork, type ReadSeams } from "./paperwork/read.ts";
 import { gateReviewJudge, loadReviewerGate } from "./reviewer-port/reviewer-port.ts";
-import type { TicketSettings } from "./settings/settings.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
 import { ticketPaperworkOf } from "./pull-opening/pr-open-ticket.ts";
 import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
 

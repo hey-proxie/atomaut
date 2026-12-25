@@ -25,9 +25,12 @@ import { pluginProblems, type PluginProblems, type ProblemOptions } from "./plug
 import { PROVIDER_BLOCKS, type Providers, providersOfText, resolveProviders } from "../providers/providers.ts";
 import { baseOf, type EditFile } from "../settings-view/settings-edit.ts";
 import type { Json } from "../board-routes/local-http.ts";
-import { parseTicketSettings, type TicketSettings } from "../settings/settings.ts";
+import { parseTicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import { ticketFolder } from "../ticket-source/ticket-paths.ts";
-import { type SecretDeps, SecretRefusal, type SecretRequest, secretRequestOf, type Stored, storeSecret, withoutValue } from "../settings-view/secrets.ts";
+import { SecretRefusal, secretRequestOf, storeSecret, withoutValue } from "../settings-view/secrets.ts";
+import type { SecretDependencies } from "../settings-view/secrets.types.ts";
+import type { SecretRequest, Stored } from "../settings-view/secrets.types.ts";
 
 /** What the section reads and runs through, each replaceable by a test so no plugin is imported and no program is run. */
 export type PluginsSeam = Readonly<{
@@ -50,7 +53,7 @@ export type PluginsSeam = Readonly<{
   /** Where the board says a plugin row's change (A11-274): the board's log. A test's. */
   log?: (line: string) => void;
   /** Where a secret typed on the page is stored and how (A11-445): this machine's home, platform, user and `security`, unless a test names its own. */
-  secrets?: Partial<Pick<SecretDeps, "home" | "agentOrgHome" | "platform" | "user" | "uid" | "security">>;
+  secrets?: Partial<Pick<SecretDependencies, "home" | "agentOrgHome" | "platform" | "user" | "uid" | "security">>;
 }>;
 
 /**
@@ -72,7 +75,7 @@ const SECURITY_MS = 30_000;
  * `security -i` with `input` on its standard input: the value is never an argument of a process. Asynchronous, so the instance answers other requests meanwhile.
  * @param input the commands `security -i` reads, the value among them
  */
-const runSecurity: SecretDeps["security"] = (input) => new Promise((done) => {
+const runSecurity: SecretDependencies["security"] = (input) => new Promise((done) => {
   const child = spawn("security", ["-i"], { stdio: ["pipe", "pipe", "pipe"], timeout: SECURITY_MS });
   let stdout = "";
   let stderr = "";
@@ -351,7 +354,7 @@ function readText(path: string): string | null {
  * @param request the secret the page sent
  * @param deps where and how the secret is stored
  */
-async function storeScrubbed(request: SecretRequest, deps: SecretDeps): Promise<Stored> {
+async function storeScrubbed(request: SecretRequest, deps: SecretDependencies): Promise<Stored> {
   try {
     const stored = await storeSecret(request, deps);
     return { ...stored, said: withoutValue(request.value)(stored.said) };
@@ -366,7 +369,7 @@ async function storeScrubbed(request: SecretRequest, deps: SecretDeps): Promise<
  * @param catalog the catalog the host file is read against
  * @param seam the seam the page was made with
  */
-function secretDepsOf(hostPath: string, catalog: Catalog, seam: PluginsSeam): SecretDeps {
+function secretDepsOf(hostPath: string, catalog: Catalog, seam: PluginsSeam): SecretDependencies {
   const own = seam.secrets ?? {};
   return { hostPath, projectPath: seam.projectPath, catalog, outgoing: seam.outgoing, home: own.home ?? homedir(), agentOrgHome: own.agentOrgHome ?? agentOrgHome(),
     platform: own.platform ?? process.platform, user: own.user ?? process.env.USER, uid: own.uid ?? process.getuid?.() ?? -1, security: own.security ?? runSecurity };

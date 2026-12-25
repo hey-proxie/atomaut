@@ -1,6 +1,6 @@
 // @ts-check
 import type { ExecResult, PluginRepairs } from "../manifest.ts";
-import type { Edit } from "../../ticket-mode/settings-view/json-edit.ts";
+import type { Edit } from "../../ticket-mode/settings-view/json-edit.types.ts";
 import { agentOrgRepair, guardedRepair, type RepairSeams } from "../../install/doctor/doctor-repair.ts";
 
 /** What the fake repairs did. */

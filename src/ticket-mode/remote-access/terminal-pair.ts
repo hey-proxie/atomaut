@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { pluginConfigDir } from "../../install/terminal.ts";
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
 import { type Queue, writerStatus } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import type { CodeAnswer, EndedRun, FileReader, Located, MintDependencies, ParsedAnswer, Place, RunningAt, TerminalMint, TerminalRun, TerminalValues } from "./terminal-pair.types.ts";
 /**
  * The workspace and pane a link names, when it names both, else null. PURE.

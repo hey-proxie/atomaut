@@ -10,21 +10,21 @@ import { HOST_FILE_ENV, claimantOf, instanceIdOf, parseTicketSettings, readTicke
 import { clones } from "../settings-view/settings-fixture.ts";
 
 /**
- * The host file read from the default path, with the env given: the path asked for is ~/.atomaut/host.json, and the three clones are read.
- * @param env the environment the read gets
+ * The host file read from the default path, with the environment given: the path asked for is ~/.atomaut/host.json, and the three clones are read.
+ * @param environment the environment the read gets
  * @param home the home folder the default path is under
  */
-function assertDefaultHostFileRead(env: Record<string, string | undefined>, home: string): void {
+function assertDefaultHostFileRead(environment: Record<string, string | undefined>, home: string): void {
   const seen: string[] = [];
-  const read = readTicketSettings(env, (path) => { seen.push(path); return JSON.stringify({ clones }); }, home);
-  assert.deepEqual(seen, [join(home, ".atomaut", "host.json")], JSON.stringify(env));
+  const read = readTicketSettings(environment, (path) => { seen.push(path); return JSON.stringify({ clones }); }, home);
+  assert.deepEqual(seen, [join(home, ".atomaut", "host.json")], JSON.stringify(environment));
   assert.equal(Object.keys(read.clones).length, 3);
 }
 
 test("with $ATOMAUT_HOST unset or empty, the host file is ~/.atomaut/host.json", () => {
   const home = "/home/me";
-  for (const env of [{}, { [HOST_FILE_ENV]: "" }]) assertDefaultHostFileRead(env, home);
-  assert.throws(() => readTicketSettings({}, () => { throw new Error("ENOENT"); }, home), (err: TicketSettingsRefusal) => err.field === HOST_FILE_ENV && /\.atomaut\/host\.json, which cannot be read/.test(err.message));
+  for (const environment of [{}, { [HOST_FILE_ENV]: "" }]) assertDefaultHostFileRead(environment, home);
+  assert.throws(() => readTicketSettings({}, () => { throw new Error("ENOENT"); }, home), (error: TicketSettingsRefusal) => error.field === HOST_FILE_ENV && /\.atomaut\/host\.json, which cannot be read/.test(error.message));
 });
 
 test("a set $ATOMAUT_HOST is the file it names, and an unreadable one is refused by name and never falls back to ~/.atomaut", () => {

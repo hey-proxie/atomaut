@@ -11,7 +11,7 @@ import { askedAgain } from "../outside-calls/failed-retry.ts";
 import { placementOf } from "../run-filing/writer-placement.ts";
 import type { Placement } from "../run-filing/writer-placement.types.ts";
 import { dismissFinishedWriters, dismissWriter, queueWriter, writerOf } from "../queue-store/queue.ts";
-import { type TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import type { Json } from "../board-routes/local-http.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { PRIORITIES } from "../run-filing/writer.ts";

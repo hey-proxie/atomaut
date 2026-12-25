@@ -20,7 +20,8 @@ import { boardKeyPath, readBoardKey } from "./remote-access/board-key.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import type { Exposure, ServedPorts } from "../plugins/contracts/exposure.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { readTicketSettings, type TicketSettings } from "./settings/settings.ts";
+import { readTicketSettings } from "./settings/settings.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 
 /** How long a terminal pairing code lasts, as herdr web ui's `pair` says: ten minutes, for one device. */

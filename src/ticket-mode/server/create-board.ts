@@ -24,7 +24,8 @@ import { markQueuedBy } from "../queue/run-log.ts";
 import { enqueue, find, type PlanFirst } from "../queue/queue-entries-and-outcomes.ts";
 import type { QueuedWritten } from "../pool/pool-context.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
-import { claimantOf, hostFilePath, plansInBatches, type TicketSettings } from "../settings/settings.ts";
+import { claimantOf, hostFilePath, hasPlansInBatches } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import { pluginsApi } from "../plugin-settings/plugins-api.ts";
 import type { Json } from "../board-routes/local-http.ts";
 import type { Ticket } from "../ticket-source/source.ts";
@@ -138,7 +139,7 @@ function planFirstOf(tickets: readonly Ticket[], given: PlanFirstGiven): PlanFir
   const pattern = new RegExp(settings.plan);
   const { planModel, planEffort } = readChoice(choicePath);
   return { keys: new Set(tickets.filter((ticket) => !hasPlan(ticket, pattern)).map((ticket) => ticket.key)), choice: { model: planModel, effort: planEffort },
-    batch: plansInBatches(settings.planner) };
+    batch: hasPlansInBatches(settings.planner) };
 }
 
 function boardOf(dependencies: BoardDeps, side: ReturnType<typeof queueSideOf>): Board {

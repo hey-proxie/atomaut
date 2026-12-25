@@ -14,7 +14,7 @@ import { join } from "node:path";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { queueWriter } from "../queue-store/queue.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
 import { agentFilingHold, type HoldReason } from "./agent-hold.ts";
 import { parsedArray, readRunFile } from "./found.ts";

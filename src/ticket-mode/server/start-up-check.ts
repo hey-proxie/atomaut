@@ -2,6 +2,7 @@
  * The start-up check of the installed `gh` wrapper (A11-84): the child program that checks it, and the runner that starts that child, so the instance never stops silent.
  */
 import { spawn, type ChildProcess } from "node:child_process";
+import type { GhWrapperCheckOptions, ProgramOutcome, ProgramOutcomeHandler } from "./start-up-check.types.ts";
 
 /**
  * The child's program (A11-84): activate the code host plugin (the wrapper is its), load the host module and run the start-up check of the routing wrapper. A process boundary keeps the gate's closure out of this instance, as
@@ -13,7 +14,7 @@ const STARTUP_PROGRAM = `import(${JSON.stringify(new URL("../../plugins/activate
   + ".then((host) => host.startupGhWrapper())"
   + ".catch((cause) => { process.stderr.write(`ERROR gh wrapper: cannot be checked (${String(cause?.message ?? cause).split(\"\\n\")[0]})\\n`); });";
 
-const runStartupProgram = (program: string): Promise<{ status: number | null; error?: Error }> => runNodeProgram(program, 120_000);
+const runStartupProgram = (program: string): Promise<ProgramOutcome> => runNodeProgram(program, 120_000);
 
 /**
  * Runs `program` as a module in a child of this Node, and answers how it ended. Not a synchronous spawn, so the board thread's loop is not held while the child works. Never rejects.
@@ -21,12 +22,12 @@ const runStartupProgram = (program: string): Promise<{ status: number | null; er
  * @param program the module source the child runs
  * @param timeoutMs how long the child may run, in milliseconds
  */
-export function runNodeProgram(program: string, timeoutMs: number): Promise<{ status: number | null; error?: Error }> {
+export function runNodeProgram(program: string, timeoutMs: number): Promise<ProgramOutcome> {
   return new Promise((done) => {
     try {
       reportEnd(startChild(program, timeoutMs), done, timeoutMs);
     } catch (error) {
-      done({ status: null, error: error instanceof Error ? error : new Error(String(error)) });
+      done({ status: null, error: Error.isError(error) ? error : new Error(String(error)) });
     }
   });
 }
@@ -35,7 +36,7 @@ function startChild(program: string, timeoutMs: number): ChildProcess {
   return spawn(process.execPath, ["--input-type=module", "-e", program], { stdio: ["ignore", "inherit", "inherit"], timeout: timeoutMs });
 }
 
-function reportEnd(child: ChildProcess, done: (outcome: { status: number | null; error?: Error }) => void, timeoutMs: number): void {
+function reportEnd(child: ChildProcess, done: ProgramOutcomeHandler, timeoutMs: number): void {
   child.once("error", (error) => done({ status: null, error }));
   child.once("close", (status, signal) => done(signal === null ? { status } : { status: null, error: new Error(`the check was ended by ${signal} (it is given ${timeoutMs / 1000} s)`) }));
 }
@@ -49,10 +50,9 @@ function reportEnd(child: ChildProcess, done: (outcome: { status: number | null;
  * @param given.err where each line of the report is written
  * @param given.run runs the start-up program and answers how it ended
  */
-export async function checkGhWrapperAtStart({ err = (line: string) => process.stderr.write(line), run = runStartupProgram }:
-    { err?: (line: string) => void; run?: (program: string) => Promise<{ status: number | null; error?: Error }> | { status: number | null; error?: Error } } = {}): Promise<void> {
+export async function checkGhWrapperAtStart({ err: writeLine = (line: string) => process.stderr.write(line), run = runStartupProgram }: GhWrapperCheckOptions = {}): Promise<void> {
   const child = await run(STARTUP_PROGRAM);
   if (child.error === undefined && child.status === 0) return;
   const why = child.error?.message ?? `the check exited ${child.status}`;
-  err(`ERROR gh wrapper: cannot be checked (${why.split("\n")[0]}), so the instance does not know its App identity is in place\n`);
+  writeLine(`ERROR gh wrapper: cannot be checked (${why.split("\n", 1)[0]}), so the instance does not know its App identity is in place\n`);
 }

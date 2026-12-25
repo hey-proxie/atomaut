@@ -9,7 +9,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { boardDependencySweep } from "../dependency-updates/board.ts";
 import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { FixRequestBoardSetup } from "./fix-request.types.ts";
 import { scheduledFixRequest, scheduledFixRequestsOf } from "./fix-request.ts";

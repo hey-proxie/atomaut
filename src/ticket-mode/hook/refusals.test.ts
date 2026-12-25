@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { main, toolVerdict } from "../hook.ts";
-import { PROTECTED_FILE, defaultBinDir, protectedPaths } from "../worker-files/worker-files.ts";
+import { PROTECTED_FILE, defaultBinDirectory, protectedPaths } from "../worker-files/worker-files.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE } from "../pull-opening/local-review-record.ts";
 import { bash, FAKE_READS } from "./tool-call-fixture.ts";
 
@@ -80,7 +80,7 @@ test("the hook reads the machine's allowed connectors beside the outcome file, a
 function withDeny(deny: string, command: string) {
   const dir = tmpDir("ticket-hook-deny-");
   writeFileSync(join(dir, "deny.json"), deny);
-  writeFileSync(join(dir, PROTECTED_FILE), JSON.stringify(protectedPaths(defaultBinDir(homedir()))));
+  writeFileSync(join(dir, PROTECTED_FILE), JSON.stringify(protectedPaths(defaultBinDirectory(homedir()))));
   return main(JSON.stringify({ tool_name: "Bash", tool_input: { command } }), ["pre-tool-use", dir]);
 }
 

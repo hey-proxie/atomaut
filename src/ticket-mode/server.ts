@@ -9,7 +9,8 @@ import { Worker } from "node:worker_threads";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { doesStartReviewers } from "./reviewer-port/concern-states.ts";
 import { loadReviewerGate, warmOrigins, realOriginRun } from "./reviewer-port/reviewer-port.ts";
-import { claimantOf, readTicketSettings, type TicketSettings } from "./settings/settings.ts";
+import { claimantOf, readTicketSettings } from "./settings/settings.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
 import { readChoice } from "./read-routes.ts";
 import { BoardLoad } from "./board-load/board-load.ts";
 import { liveUsageSeams } from "./board-load/usage.ts";
@@ -49,7 +50,7 @@ import { FEEDBACK_MS, REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS } from ".
 export type { QueueEntryView, QueueListEntry, QueueView, RunDetailEntry } from "./queue-view/queue-view.ts";
 export { holdsKey, type ConfigView, type PickView, type ProjectView, type SavedChoice, type TicketsPageView, type TicketView, type WritersView } from "./read-routes.ts";
 export { checkGhWrapperAtStart, createBoard, FEEDBACK_MS, REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS, type BoardDeps };
-export type { ChoiceView } from "./server/saved-choice.ts";
+export type { ChoiceView } from "./server/saved-choice.types.ts";
 export type { QueueChildrenView } from "./server/queue-requests.types.ts";
 export type { Sweeping } from "./server/feedback-sweeps.types.ts";
 export { STOPPED_BEFORE_QUEUEING } from "./server/queue-taken.ts";

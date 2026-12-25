@@ -15,7 +15,7 @@ import type { LegacyTemporary } from "../run-environment/legacy-temporary.types.
 import type { PaneClaudeStart } from "../run-environment/claude-process-start.types.ts";
 import type { PaneEnvironment } from "../run-environment/run-environment.types.ts";
 import { type PreflightExec } from "./preflight.ts";
-import { type TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import { type TicketSource } from "../ticket-source/source.ts";
 import type { Answerer } from "../decisions/auto-answer.ts";
 import type { AutoUpdateSeams } from "../auto-update-watch/reads.ts";

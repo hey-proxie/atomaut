@@ -5,21 +5,10 @@
  */
 import { isAbsolute } from "node:path";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
-
-/** What `tickets.monitoring` names, each part null when it is not named. `grafana` and `tokenFile` are named together. */
-export type MonitoringSettings = Readonly<{
-  /** Grafana's address: its firing alerts are items of `needs_attention`. */
-  grafana: string | null;
-  /** The file that holds a Viewer token of that Grafana. */
-  tokenFile: string | null;
-  /** VictoriaLogs' address, which `atomaut errors` reads. */
-  logs: string | null;
-  /** VictoriaMetrics' address, or a shipping host's door to it, which the board's counters are sent to. */
-  metrics: string | null;
-}>;
+import type { MonitoringSettings } from "./monitoring-settings.types.ts";
 
 const FIELD = "tickets.monitoring";
-const KEYS: readonly string[] = ["grafana", "tokenFile", "logs", "metrics"];
+const KEYS: ReadonlySet<string> = new Set(["grafana", "tokenFile", "logs", "metrics"]);
 const SHAPE = "{ \"grafana\": \"<url>\", \"tokenFile\": \"<absolute path>\", \"logs\": \"<url>\", \"metrics\": \"<url>\" }";
 
 /**
@@ -36,7 +25,7 @@ export function monitoringOf(value: unknown): MonitoringSettings | null {
 }
 
 function monitoringBlock(value: unknown): Readonly<Record<string, unknown>> {
-  const isBlock = typeof value === "object" && value !== null && !Array.isArray(value) && Object.keys(value).every((key) => KEYS.includes(key));
+  const isBlock = typeof value === "object" && value !== null && !Array.isArray(value) && Object.keys(value).every((key) => KEYS.has(key));
   if (!isBlock) throw new TicketSettingsRefusal(FIELD, `must be ${SHAPE}, each optional, not ${JSON.stringify(value)}`);
   return value as Readonly<Record<string, unknown>>;
 }

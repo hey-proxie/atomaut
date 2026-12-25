@@ -16,10 +16,11 @@ export const PAGE_ORDER: readonly Group[] = ["Tracker", "Exposure", "Code host",
 import type { PluginState } from "../plugin-settings/plugins.ts";
 import type { ContractRow } from "../plugin-settings/plugin-contract.ts";
 import { isObject, valueAt } from "./json-value.ts";
-import { pluginLines, type PluginLine, wordsOf } from "./plugin-and-connector-words.ts";
+import { pluginLines, wordsOf } from "./plugin-and-connector-words.ts";
+import type { PluginLine } from "./plugin-and-connector-words.types.ts";
 import { rawOf, showValue } from "./value-words.ts";
 
-export type { PluginLine } from "./plugin-and-connector-words.ts";
+export type { PluginLine } from "./plugin-and-connector-words.types.ts";
 export type Section = Readonly<{ file: string; raw: Readonly<Record<string, unknown>> | null; refusal: string | null }>;
 export type ViewInput = Readonly<{
   entries: readonly SchemaEntry[];

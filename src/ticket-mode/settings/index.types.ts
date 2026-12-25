@@ -2,7 +2,7 @@
 import type { ReviewCommentMatcher } from "../../plugins/contracts/review-comments.ts";
 import type { PublishWhen } from "../board-view/publish-when.ts";
 import type { EventSourceSetting } from "../change-hints/event-source.ts";
-import type { MonitoringSettings } from "./monitoring-settings.ts";
+import type { MonitoringSettings } from "./monitoring-settings.types.ts";
 import type { Preflight } from "../pool/preflight.ts";
 import type { Providers } from "../providers/providers.ts";
 
@@ -222,7 +222,7 @@ export type Publisher = Readonly<{
 export type Planner = Readonly<{
   /**
    * The planning worker's instruction, with `{key}` or `{keys}`, and `{dir}`, filled in per run: the tickets it plans, and the folder their plan
-   * files go in. One that names `{keys}` plans the tickets queued together in one run: see {@link plansInBatches}.
+   * files go in. One that names `{keys}` plans the tickets queued together in one run: see {@link hasPlansInBatches}.
    */
   run: string;
   /** The tracker state a ticket moves to once its plan is attached, if it has not started, or null to leave its state alone. */

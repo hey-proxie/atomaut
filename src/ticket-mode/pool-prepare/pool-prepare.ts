@@ -30,7 +30,7 @@ import { STACK_BASE_FILE } from "../stacked-pulls/stack-rebase.ts";
 import { pluginProblems } from "../plugin-settings/plugins.ts";
 import { hostFactsOf } from "../plugin-settings/plugin-contract.ts";
 import { type RunPlace } from "../pool/pool-paths.ts";
-import { type DenyRule } from "../settings/settings.ts";
+import type { DenyRule } from "../settings/index.types.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { openedPullsOf } from "../pull-reading/opened-pulls.ts";
 import { pluginCopiesOf } from "./pool-pin.ts";

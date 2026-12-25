@@ -1,7 +1,7 @@
 import type { Json } from "../board-routes/local-http.ts";
 import type { Placement } from "../run-filing/writer-placement.types.ts";
 import type { SavedChoice } from "../read-routes.ts";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import type { Board } from "./board-types.types.ts";
 
 /** What a new-ticket request is queued with: the board, the request as it was sent, its text, mode, form and placement. */

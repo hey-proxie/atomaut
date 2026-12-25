@@ -6,7 +6,7 @@
  * value is a GraphQL variable. The calls are `linear.ts`'s own, passed in as `LinearCalls`.
  */
 import type { ResolvedRunTicket, RunFiling, RunTicket } from "../../src/plugins/contracts/tracker.ts";
-import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
+import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
 import { LINEAR_PRIORITIES, createIssueUnder, teamKeyed, teamOfWorkspace, type LinearCalls, type Team } from "./tracker-writes.ts";
 
 type Filed = { identifier: string; url: string };

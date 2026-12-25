@@ -3,7 +3,7 @@
  * CHECK THE WEB TERMINAL (A11-66).
  */
 
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import type { DoctorDeps } from "../doctor-deps.ts";
 import { type Check, ok, withRepair, failed } from "./check-row.ts";
 import { loopbackPort, DEFAULT_TERMINAL_PORT, terminalAddress } from "../../terminal.ts";

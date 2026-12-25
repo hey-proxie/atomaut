@@ -3,7 +3,8 @@
  * CHECK THE HOST FILE, AND FIX ITS OLD KEYS.
  */
 
-import { type TicketSettings, parseTicketSettings } from "../../../ticket-mode/settings/settings.ts";
+import { parseTicketSettings } from "../../../ticket-mode/settings/settings.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import type { DoctorDeps } from "../doctor-deps.ts";
 import { type Check, withRepair, failed, ok } from "./check-row.ts";
 import { hostFilePath, readOrNull } from "../../paths.ts";

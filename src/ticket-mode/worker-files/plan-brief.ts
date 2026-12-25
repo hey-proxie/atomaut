@@ -4,7 +4,7 @@
  * The planning brief: the brief of a run that plans one ticket, and of a batch of tickets planned together, with the repositories, claims and lessons it is given.
  */
 
-import type { DenyRule } from "../settings/settings.ts";
+import type { DenyRule } from "../settings/index.types.ts";
 import { repoOfProject } from "../ticket-picking/project-repo.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { claimsText, type HeldClaim } from "../plan-claims/path-claims.ts";

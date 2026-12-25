@@ -6,7 +6,7 @@ import { basename, join } from "node:path";
 import { escalationItem } from "./escalation.ts";
 import type { AnswerSource, AutoAnswer } from "../queue/auto-answer-record.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import type { AutoAnswerSettings } from "../settings/settings.ts";
+import type { AutoAnswerSettings } from "../settings/index.types.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 
 /** The items of the escalation list a question may name and still be answered automatically: decisions a person may have written down already. Every other item reaches a person. */

@@ -11,7 +11,7 @@ import { type Blocker, type Ticket, type TicketSource } from "../ticket-source/s
 import { repoOfProject } from "../ticket-picking/project-repo.ts";
 import { remoteHead } from "../stacked-pulls/stack-rebase.ts";
 import { repoOf } from "../board-view/pull-status-and-notes.ts";
-import { type TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import { READ_RETRY_MS, retryTime } from "../queue/start-reads.ts";
 import { recordBlockers, recordHeads, recordPaths, recordPathsFailure, recordProjectRepos } from "../queue/queue-transitions.ts";
 import { basename } from "node:path";

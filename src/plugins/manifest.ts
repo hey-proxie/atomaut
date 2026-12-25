@@ -12,7 +12,7 @@
 import type { Secret } from "../messaging/providers/secret.ts";
 import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
 import type { CallOptions } from "../ticket-mode/outside-calls/outside-client.ts";
-import type { PickScope } from "../ticket-mode/settings/settings.ts";
+import type { PickScope } from "../ticket-mode/settings/index.types.ts";
 import type { Concern } from "./concerns.ts";
 import type { CodeHost, HostPlace, ReviewTrust } from "./contracts/code-host.ts";
 import type { RowsHelpers } from "./contracts/code-host-rows.ts";
@@ -21,7 +21,7 @@ import type { PublishResult, PublishedPull } from "./contracts/publisher.ts";
 import type { TrackerWriting } from "./contracts/tracker.ts";
 import type { RenamedTools } from "./renamed-tools.ts";
 import type { EscalationId } from "../ticket-mode/decisions/escalation.ts";
-import type { Edit } from "../ticket-mode/settings-view/json-edit.ts";
+import type { Edit } from "../ticket-mode/settings-view/json-edit.types.ts";
 import type { ReviewDiff } from "../ticket-mode/reviewer-gate/review-diff.types.ts";
 
 export type { ReviewDiff };

@@ -2,7 +2,7 @@
 import type { Catalog } from "../../plugins/manifest.ts";
 import { pluginsOfConcern } from "../../plugins/registry.ts";
 import type { Providers } from "../providers/providers.ts";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import type { PublisherState, ReviewerState } from "./concern-states.types.ts";
 
 /**

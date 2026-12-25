@@ -5,7 +5,8 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { type HookCommand } from "../worker-files/worker-files.ts";
 import { type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { type TicketSettings, HOST_FILE_ENV, plansInBatches } from "../settings/settings.ts";
+import { HOST_FILE_ENV, hasPlansInBatches } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 import { type TicketSource } from "../ticket-source/source.ts";
 import type { CodeHost, MergeFlow } from "../../plugins/contracts/code-host.ts";
 import { OwnLogin } from "./own-login.ts";
@@ -276,7 +277,7 @@ function reviewersOf(deps: PoolDeps, store: QueueStore, settings: TicketSettings
 
 function stateOf(deps: PoolDeps, seams: ReturnType<typeof seamsOf>) {
   return {
-    stallMs: seams.settings.stallMinutes * 60_000, session: { session: seams.settings.herdrSession }, batches: plansInBatches(seams.settings.planner), reviewerOn: doesStartReviewers(seams.settings),
+    stallMs: seams.settings.stallMinutes * 60_000, session: { session: seams.settings.herdrSession }, batches: hasPlansInBatches(seams.settings.planner), reviewerOn: doesStartReviewers(seams.settings),
     misses: new Map<string, Miss>(), answered: new Map<string, number>(), rebasing: new Set<string>(), startedHere: new Set<string>(), attaching: new Set<string>(), cloning: new Map<string, Promise<string>>(),
     cloneSweep: new SweepGate(), attachRetries: new Map<string, AttachRetry>(), writeRetries: new Map<string, WriteRetry>(), telling: new Set<string>(), answering: new Set<string>(), pendingMoves: new Map<string, Promise<void>>(), removing: new Set<string>(),
     offPulls: new Set<string>(), publisher: deps.publisher, closing: new Map<string, ReviewerRef>(), pullReads: new Map<string, PullRead>(), refusedHeads: new Set<string>(), greenSeen: new Map<string, number>(), reviewerDropped: new Set<string>(),

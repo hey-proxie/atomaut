@@ -15,7 +15,8 @@ import { STALE_BLOCK_MINUTES } from "../../board-view/stale-block.ts";
 import { approve, respond } from "../../queue/queue-transitions.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { takeWorkersLogin } from "../../reviewer-port/reviewer-port.ts";
-import { sessionAsksRoute, type SessionAsksView } from "../../session-asks/session-asks.ts";
+import { sessionAsksRoute } from "../../session-asks/session-asks.ts";
+import type { SessionAsksView } from "../../session-asks/session-asks.types.ts";
 
 const OTHER = "Blocker: the retry loop never ends (`src/retry.ts:40`).";
 

@@ -3,7 +3,7 @@
  * HEY-392: a clone whose `origin` redirects is named, with the new name. A read through the old name works and a push does not, so nothing else notices until a run's push is refused.
  */
 import { repositoryOfRemoteUrl } from "../../../project/declared-clone.ts";
-import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
+import type { TicketSettings } from "../../../ticket-mode/settings/index.types.ts";
 import type { DoctorDeps } from "../doctor-deps.ts";
 import { type Check, warned } from "./check-row.ts";
 
