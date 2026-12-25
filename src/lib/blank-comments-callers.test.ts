@@ -10,19 +10,22 @@ import { loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts
 import { afterGlobString, tree } from "./blank-comments-fixtures.ts";
 import { toolImports } from "./installed-tool-imports.ts";
 import { importedNamesFor, localImports } from "./local-import-closure.ts";
-import { declaresTreeWideGuard } from "./tree-wide-guard-org-side.ts";
+import { doesDeclareTreeWideGuard } from "./tree-wide-guard-org-side.ts";
 
 test("the tree-wide guard discovery reads the marker's call after a /* in a string", () => {
   const marker = 'import { x } from "@hey-proxie/toolchain/lib/tree-wide-guard";';
-  assert.equal(declaresTreeWideGuard(`${marker}\n${afterGlobString(`declareTreeWide${"Guard"}();`)}`), true);
+  // eslint-disable-next-line unicorn/no-useless-template-literals -- the split spelling keeps this fixture from holding the text the repository scanner reads as a real call or import, so the template is not useless
+  assert.equal(doesDeclareTreeWideGuard(`${marker}\n${afterGlobString(`declareTreeWide${"Guard"}();`)}`), true);
 });
 
 test("the installed tool's imports are read after a /* in a string", () => {
   const specifier = "atomaut/src/reached.ts";
+  // eslint-disable-next-line unicorn/no-useless-template-literals -- the split spelling keeps this fixture from holding the text the repository scanner reads as a real call or import, so the template is not useless
   const root = tree({ "entry.ts": afterGlobString(`import { reached } fr${"om"} "${specifier}";`), [`node_modules/${specifier}`]: "" });
   assert.deepEqual(toolImports(join(root, "entry.ts")), [{ target: join(root, "node_modules", specifier), names: ["reached"] }]);
 });
 
+// eslint-disable-next-line unicorn/no-useless-template-literals -- the split spelling keeps this fixture from holding the text the repository scanner reads as a real call or import, so the template is not useless
 const JSX_TEXT_ABOVE_IMPORT = `const p = <p>press \` to open</p>;\n// a \` then /*\nimport { reached } fr${"om"} "./reached.ts";\n/** doc */\n`;
 
 test("the import walk reads an import written below JSX text that holds a backtick, in a .tsx and a .jsx file (HEY-99)", () => {
@@ -35,6 +38,7 @@ test("the import walk reads an import written below JSX text that holds a backti
 });
 
 test("the import walk reads a .ts file's type assertion as no element, so a closing tag named in a comment ends nothing (HEY-99)", () => {
+  // eslint-disable-next-line unicorn/no-useless-template-literals -- the split spelling keeps this fixture from holding the text the repository scanner reads as a real call or import, so the template is not useless
   const source = `const a = <any>x;\n// </any> import { reached } fr${"om"} "./reached.ts";\n`;
   const root = tree({ "reached.ts": "", "view.ts": source });
   assert.deepEqual(localImports(join(root, "view.ts")), []);
@@ -52,6 +56,7 @@ test("the import graph reads an import written below JSX text that holds a backt
 });
 
 test("the import graph reads a .ts file's type assertion as no element, so a closing tag named in a comment ends nothing (HEY-128)", () => {
+  // eslint-disable-next-line unicorn/no-useless-template-literals -- the split spelling keeps this fixture from holding the text the repository scanner reads as a real call or import, so the template is not useless
   const root = tree({ "reached.ts": "", "view.ts": `const a = <any>x;\n// </any> import { reached } fr${"om"} "./reached.ts";\n` });
   assert.deepEqual(readImportsOf(root, loadSources(root, ["view.ts"])[0]), []);
 });

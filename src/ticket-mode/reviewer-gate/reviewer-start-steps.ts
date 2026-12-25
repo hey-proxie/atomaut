@@ -7,7 +7,7 @@ import { firstLine } from "../../agents/herdr-agents.ts";
 import { CHECKOUT_REFUSAL_PREFIX } from "../board-view/pull-review-state.ts";
 import { DEPENDENCIES_REFUSAL_PREFIX } from "./dependencies-refusal.ts";
 import type { LinkResult } from "./review-links.ts";
-import { tokenNeedsRefresh } from "../../gh/app-token-cache.ts";
+import { isTokenRefreshNeeded } from "../../gh/app-token-cache.ts";
 import { REVIEWER_TOKEN_REFRESH_SECONDS } from "./reviewer-environment.ts";
 import type { AppIdentity } from "../../host/host-config.ts";
 
@@ -124,7 +124,7 @@ export function linkedCheckout({ pr, path, head }: { pr: number; path: string; h
 export const removalLine = (path: string, session: string) => ({ path, caller: "wake.ts removeReviewCheckout", reason: `the reviewer instance ${session} ended (#2401)` });
 
 /** Does the token cache in `dir` need a new mint at `now` (ms)? */
-export const tokenIsStale = (dir: string, now: number): boolean => tokenNeedsRefresh({ cacheDir: dir, role: "reviewer", now: now / 1000, marginSeconds: REVIEWER_TOKEN_REFRESH_SECONDS });
+export const tokenIsStale = (dir: string, now: number): boolean => isTokenRefreshNeeded({ cacheDir: dir, role: "reviewer", now: now / 1000, marginSeconds: REVIEWER_TOKEN_REFRESH_SECONDS });
 
 /**
  * The mint's whole environment: a PATH and the app's identity, with the scratch directory it writes the token into. The key is named here and nowhere else. PURE.

@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { classifyText, REASON, REPLIES, VERDICT } from "./classify.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+
+const charOf = (codePoint: number) => String.fromCodePoint(codePoint);
 
 /**
  * Credential fixtures are assembled from parts, so this file, in a public repository, never holds a contiguous string a secret scanner would take for one.
@@ -54,8 +57,8 @@ describe("secrets are dropped (done-when 2)", () => {
   });
 
   test("a secret is still found when the message is dressed up: zero-width characters, odd whitespace, full-width forms", () => {
-    assert.equal(verdictOf(`pass\u{200B}word:\u{A0}hunter2`), VERDICT.drop);
-    assert.equal(verdictOf(`${PRIVATE_KEY_HEADER.slice(0, 5)}\u{200B}${PRIVATE_KEY_HEADER.slice(5)}`), VERDICT.drop);
+    assert.equal(verdictOf(`pass${charOf(0x20_0B)}word:${charOf(0xA0)}hunter2`), VERDICT.drop);
+    assert.equal(verdictOf(`${PRIVATE_KEY_HEADER.slice(0, 5)}${charOf(0x20_0B)}${PRIVATE_KEY_HEADER.slice(5)}`), VERDICT.drop);
     assert.equal(verdictOf("ｐａｓｓｗｏｒｄ: hunter2"), VERDICT.drop, "NFKC folds the full-width letters");
   });
 
@@ -73,7 +76,7 @@ describe("secrets are dropped (done-when 2)", () => {
  * FAKE_VALUE is an obviously fake value and not the one the chairman sent: the repository must never hold that one.
  */
 const FAKE_VALUE = "zq-fake-value-0";
-const ZERO_WIDTH = "\u{200B}";
+const ZERO_WIDTH = charOf(0x20_0B);
 
 /** @param text @returns {string} the same text in full-width letters, which NFKC folds back */
 const fullWidth = (text: string): string => [...text].map((char) => (char > " " && char <= "~" ? String.fromCodePoint((char.codePointAt(0)) + 0xFEE0) : char)).join("");
@@ -228,10 +231,10 @@ describe("deletions and force-pushes are refused (done-when 3)", () => {
   });
 
   test("a hyphen that is not U+002D is still a hyphen: NFKC does not fold the Unicode dashes, so they are folded here (review of 4113f67, 3)", () => {
-    const dashes = { hyphen: "\u2010", nonBreaking: "\u2011", figure: "\u2012", en: "\u2013", em: "\u2014", bar: "\u2015", minus: "\u2212", twoEm: "\u2E3A", smallEm: "\uFE58" };
+    const dashes = { hyphen: charOf(0x2010), nonBreaking: charOf(0x2011), figure: charOf(0x2012), en: charOf(0x2013), em: charOf(0x2014), bar: charOf(0x2015), minus: charOf(0x2212), twoEm: charOf(0x2E3A), smallEm: charOf(0xFE58) };
     assert.equal(verdictOf("force-push main"), VERDICT.refuse, "control: the ASCII hyphen is refused");
     for (const [name, dash] of Object.entries(dashes)) assertRefusedWithDash(name, dash);
-    assert.equal(verdictOf("a well\u2010known \u2014 and ordinary \u2013 sentence"), VERDICT.forward, "control: a dash in prose is not a refusal");
+    assert.equal(verdictOf(`a well${charOf(0x20_10)}known ${charOf(0x20_14)} and ordinary ${charOf(0x20_13)} sentence`), VERDICT.forward, "control: a dash in prose is not a refusal");
   });
 
   test("a verb on each thing the design names: repository, branch, row, data, file", () => {
@@ -289,7 +292,7 @@ describe("a message with none of it is forwarded: the positive control for every
   });
 
   test("the verdicts are exactly four, and a refusal always carries a reply and a reason", () => {
-    assert.deepEqual(Object.values(VERDICT).sort(), ["drop", "forward", "refuse", "withhold"]);
+    assert.deepEqual(Object.values(VERDICT).toSorted(compareCodeUnits), ["drop", "forward", "refuse", "withhold"]);
     for (const text of ["delete the repo", "password: x1", "buy it"]) assertCarriesReplyAndReason(text);
   });
 });

@@ -4,14 +4,15 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-
 import { rebootAndReport } from "../host-kernel.ts";
 import { lastLineOf } from "../ticket-mode/units-down/items.ts";
-import { followStreak, rebootExitCode, type StreakSeams } from "./deferral-streak.ts";
+import { followStreak, rebootExitCode } from "./deferral-streak.ts";
 import { HOUR, NOW, host, scratchDirectory } from "./fake-host.test.support.ts";
+import type { StreakSeams } from "./deferral-streak.types.ts";
+
 
 const root = scratchDirectory();
-let files = 0;
+const fileCounter = { files: 0 };
 
 function assertStartsAgain(text: string): void {
   const { deferAt, path } = streakRig();
@@ -21,7 +22,7 @@ function assertStartsAgain(text: string): void {
 }
 
 /** A streak file at `path`, by default one of its own in the scratch directory, with a clock the test moves and a boot it can change. */
-function streakRig(path: string = join(root, `deferrals-${++files}.json`)) {
+function streakRig(path: string = join(root, `deferrals-${++fileCounter.files}.json`)) {
   const at = { hours: 0, boot: "boot-1" };
   const seams: StreakSeams = { path, now: () => NOW + at.hours * HOUR, bootId: () => at.boot };
   return { at, path, seams, deferAt: (hours: number) => { at.hours = hours; return followStreak("deferred", seams); } };
@@ -120,10 +121,10 @@ describe("HEY-378: what `--reboot` says and exits with", () => {
   });
 
   test("a throw is one line and exits 1, after its stack is told", async () => {
-    const deps = busy();
-    deps.sleep = async () => { throw new Error("Command failed:\nsystemctl\n"); };
+    const dependencies = busy();
+    dependencies.sleep = async () => { throw new Error("Command failed:\nsystemctl\n"); };
     const traced: string[] = [];
-    const said = await rebootAndReport(deps, streakRig().seams, (text) => traced.push(text));
+    const said = await rebootAndReport(dependencies, streakRig().seams, (text) => { traced.push(text); });
     assert.deepEqual(said, { line: "kernel: reboot FAILED: Command failed: systemctl", exitCode: 1 });
     assert.match(traced.join(""), /Command failed:[^]*\n\s+at /);
   });

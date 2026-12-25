@@ -4,13 +4,13 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { homeHostConfig, stateEntryPath } from "../host/host-config.ts";
-import type { HostConfig } from "../host/host-config.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { writeTickScopes } from "../ticks/tick-scopes.ts";
 import { refreshTickSnapshot } from "../ticks/tick-snapshot.ts";
 import { whatGhSaid } from "./tick-error-text.ts";
 import type { HandedEnvironment, HandOverScopesInput, RecordTickTimeInput, SnapshotRefreshOptions, SnapshotRun, SnapshotSayInput, WriteScopesInput } from "./snapshot-refresh.types.ts";
 import { DUE_TICK_ENTRY, eventsForTick } from "./tick-events.ts";
+import type { HostConfig } from "../host/host-config.types.ts";
 
 /** The scopes the tick hands the gate (`tick-scopes.ts`), named in `A11Y_TICK_SCOPES_FILE` only for a webhook tick that hand over one. */
 export const TICK_SCOPES_ENTRY = "tick-scopes.json";

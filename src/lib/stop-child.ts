@@ -8,14 +8,14 @@
  *
  * A CHILD THAT STARTS PROGRAMS OF ITS OWN IS STOPPED WITH ITS WHOLE PROCESS GROUP (A11-449). `stopChild` waits for the child alone: what the child
  * started (`bin.ts`'s `ticket:serve`, and that one's stand-in `gh` and `herdr` calls) outlived it, re-parented, and wrote on after the caller had
- * cleaned up. `stopGroup` stops a child started with `detached: true` (so it leads a group of its own) as `stopChild` does, then kills what is left
+ * cleaned up. `isGroupStopped` stops a child started with `detached: true` (so it leads a group of its own) as `stopChild` does, then kills what is left
  * of its group, and resolves only once nothing in the group is left.
  */
 import type { ChildProcess } from "node:child_process";
 
-/** How often `stopGroup` looks whether the group is gone. */
+/** How often `isGroupStopped` looks whether the group is gone. */
 const GROUP_POLL_MS = 20;
-/** How long `stopGroup` waits for a killed group to be gone (reaped) before it says what is left. */
+/** How long `isGroupStopped` waits for a killed group to be gone (reaped) before it says what is left. */
 const GROUP_GONE_MS = 5_000;
 
 /**
@@ -26,7 +26,7 @@ const GROUP_GONE_MS = 5_000;
  * @param graceMs how long the child has to exit after SIGTERM before it is killed
  * @param goneMs how long to wait for the killed group to be gone
  */
-export async function stopGroup(child: ChildProcess, graceMs: number, goneMs: number = GROUP_GONE_MS): Promise<boolean> {
+export async function isGroupStopped(child: ChildProcess, graceMs: number, goneMs: number = GROUP_GONE_MS): Promise<boolean> {
   await stopChild(child, graceMs);
   const pgid = child.pid;
   if (pgid === undefined) return true;

@@ -11,6 +11,7 @@ import { actionTools } from "./action-tools.ts";
 import { healthOf, NOW, queueOf } from "./board-cases.test.support.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import { readTools } from "./read-tools.ts";
+import type { AnswerCall, AttentionItemsReply } from "./session-ask-round-trip.types.ts";
 
 const KEY = "A11-634";
 const ASKS = ["On the host run `atomaut doctor`; a pass prints no FAIL line", "Read the board's Settings page; a pass lists two models", "On the Mac run `atomaut update`; a pass reads 'installed'"];
@@ -18,19 +19,22 @@ const TICKET = { key: KEY, title: KEY, description: "", url: `https://linear.app
 
 /** HEY-282: the `needs_attention` and `answer_session_ask` tools over a board that serves its own two session-ask routes over a state directory of its own. */
 function session() {
-  const stateDir = tmpDir("session-ask-round-trip-");
+  const stateDirectory = tmpDir("session-ask-round-trip-");
   const queue = waitingQueue();
-  const board = { stateDir, now: () => NOW, queue: () => queue };
+  const board = { stateDir: stateDirectory, now: () => NOW, queue: () => queue };
   const client = fakeBoard({
     "GET /api/session-asks": () => sessionAsksRoute(board, { method: "GET", path: "/api/session-asks", query: new URLSearchParams() })!,
     [`POST /api/session-asks/${KEY}/answer`]: (body) => sessionAnswerRoute(board, { method: "POST", path: `/api/session-asks/${KEY}/answer`, body })!,
-    "GET /api/queue": queueOf([]), "GET /api/health": healthOf(), "GET /api/board-signals": { at: NOW, signals: [] }, "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
+    "GET /api/queue": queueOf([]), "GET /api/health": healthOf({}), "GET /api/board-signals": { at: NOW, signals: [] }, "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
   });
   const tools = [...readTools({ board: client, now: () => NOW }), ...actionTools({ board: client })];
-  const call = async (name: string, args: Record<string, unknown>) => tools.find((tool) => tool.name === name)!.call(args);
-  const items = async () => (JSON.parse((await call("needs_attention", { detail: true })).text) as { items: { ask: string; reason: string; act: string }[] }).items;
+  const call = async (name: string, arguments_: Record<string, unknown>) => tools.find((tool) => tool.name === name)!.call(arguments_);
+  const items = async () => {
+    const listed = await call("needs_attention", { detail: true });
+    return (JSON.parse(listed.text) as AttentionItemsReply).items;
+  };
   const answer = (ask: string, result: string) => call("answer_session_ask", { key: KEY, ask, result });
-  const records = () => loadAnswers(sessionAnswersPath(stateDir)).answers.map(({ ask, result }) => ({ ask, result }));
+  const records = () => loadAnswers(sessionAnswersPath(stateDirectory)).answers.map(({ ask, result }) => ({ ask, result }));
   return { items, answer, records };
 }
 
@@ -44,7 +48,7 @@ function waitingQueue(): Queue {
 const EXPECTED = ASKS.map((ask, n) => ({ ask, result: `saw ${n}` }));
 
 /** Calls `answer` with `sent` for the declared ask `ask`, and asserts it is accepted and the reply quotes the ask as declared. */
-async function answersAs(answer: (sent: string, result: string) => Promise<Readonly<{ text: string; isError?: boolean }>>, ask: string, sent: string): Promise<void> {
+async function answersAs(answer: AnswerCall, ask: string, sent: string): Promise<void> {
   const answered = await answer(sent, `saw ${ASKS.indexOf(ask)}`);
   assert.equal(answered.isError, undefined, answered.text);
   assert.ok(answered.text.startsWith(`answered ${KEY}'s session ask "${ask.slice(0, 20)}`), answered.text);
@@ -62,8 +66,10 @@ for (const field of ["ask", "reason"] as const) {
 
 test("HEY-282: act names the ask while the run has more than one open, and not once one is left", async () => {
   const { items, answer } = session();
-  for (const { act } of await items()) assert.match(act, /ask: "<this item's ask field, from detail: true>"/);
+  const listed = await items();
+  for (const { act } of listed) assert.match(act, /ask: "<this item's ask field, from detail: true>"/);
   await answer(ASKS[0], "ok");
   await answer(ASKS[1], "ok");
-  assert.deepEqual((await items()).map(({ act }) => act), [`answer_session_ask(key: "${KEY}", result: "<what you saw>") once you have run it`]);
+  const remaining = await items();
+  assert.deepEqual(remaining.map(({ act }) => act), [`answer_session_ask(key: "${KEY}", result: "<what you saw>") once you have run it`]);
 });

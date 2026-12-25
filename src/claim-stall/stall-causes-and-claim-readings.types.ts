@@ -1,4 +1,4 @@
-import type { RefFact } from "../holds/wait-condition.ts";
+import type { RefFact } from "../holds/wait-condition.types.ts";
 
 /** A referenced item of a row: its repository and its number. */
 export type ItemRef = { repo: string; number: number; };

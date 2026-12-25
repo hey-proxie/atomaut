@@ -3,6 +3,7 @@
  * A leaf: it imports only `node:fs`, so `wake.ts` can take it without any test that imports `wake.ts` knowing it exists.
  */
 import { readFileSync } from "node:fs";
+import type { MemoryGate, MemoryHoldCheck, MemoryReading, MeminfoLookup, MeminfoRead, ReadMemAvailableOptions, SpawnMemoryGateOptions } from "./spawn-memory-floor.types.ts";
 
 /** Where the reading comes from, and the name every refusal quotes it under. */
 export const MEMINFO_PATH = "/proc/meminfo";
@@ -44,7 +45,7 @@ export const SPAWN_MEMORY_FLOOR_KB = 5 * KB_PER_GB;
  * @returns
  */
 export function spawnMemoryGate({ read, path = process.env[MEMINFO_ENV] || MEMINFO_PATH, floorKb = SPAWN_MEMORY_FLOOR_KB,
-  warn = (line) => { process.stderr.write(`${line}\n`); } }: { read?: (path: string) => string; path?: string; floorKb?: number; warn?: (line: string) => void; } = {}): () => string | null {
+  warn = (line) => { process.stderr.write(`${line}\n`); } }: SpawnMemoryGateOptions = {}): MemoryGate {
   return () => {
     const reading = readMemAvailable({ read, path });
     if ("unavailable" in reading) {
@@ -64,18 +65,18 @@ export function spawnMemoryGate({ read, path = process.env[MEMINFO_ENV] || MEMIN
  * @param seams.path the string
  * @returns
  */
-export function readMemAvailable({ read = (p) => readFileSync(p, "utf8"), path = MEMINFO_PATH }: { read?: (path: string) => string; path?: string; } = {}): { availableKb: number; } | { unavailable: string; } {
+export function readMemAvailable({ read = (p) => readFileSync(p, "utf8"), path = MEMINFO_PATH }: ReadMemAvailableOptions = {}): MemoryReading {
   const meminfo = readMeminfoText({ read, path });
   if ("unavailable" in meminfo) return meminfo;
   const availableKb = parseMemAvailableKb(meminfo.text);
   return availableKb === null ? { unavailable: `${path} carries no MemAvailable line` } : { availableKb };
 }
 
-function readMeminfoText({ read, path }: { read: (path: string) => string; path: string; }): { text: string; } | { unavailable: string; } {
+function readMeminfoText({ read, path }: MeminfoLookup): MeminfoRead {
   try {
     return { text: read(path) };
-  } catch (err) {
-    return { unavailable: `${path} could not be read (${String(err instanceof Error ? err.message : err).split("\n")[0]})` };
+  } catch (error) {
+    return { unavailable: `${path} could not be read (${String(Error.isError(error) ? error.message : error).split("\n", 1)[0]})` };
   }
 }
 
@@ -103,7 +104,7 @@ export function parseMemAvailableKb(text: string): number | null {
  * @param reading.availableKb the number
  * @param reading.floorKb the number
  */
-export function holdForMemory({ availableKb, floorKb }: { availableKb: number; floorKb: number; }): string | null {
+export function holdForMemory({ availableKb, floorKb }: MemoryHoldCheck): string | null {
   if (availableKb >= floorKb) return null;
   return `held for memory: the host's MemAvailable is ${inGb(availableKb)} (${availableKb} kB, from ${MEMINFO_PATH}), `
     + `below the ${inGb(floorKb)} floor (${floorKb} kB, CHOSEN -- not yet measured, #2508); a new instance would add a `

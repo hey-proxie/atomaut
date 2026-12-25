@@ -6,17 +6,19 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import { delegates, rows } from "../plugins/rows.ts";
 import { approvalFactsOf, type ApprovalFacts } from "../ticket-port/approval-reads.ts";
+import type { ClosingIssue, LookupRead, RecentClosesPr } from "./lookups.types.ts";
+import type { GhRunner, LookedUpCheckRun } from "./index.types.ts";
 
 const reads = delegates("requiredContextsOf", "checkRunsOfCommit", "closingIssuesOf", "recentClosesPrsOf");
 
 /**
  * Every importer reaches GitHub through this, so the leak guard sits here rather than at each call site.
  * The code host runs it through its transitional `ownRun`, for importers that hold no runner of their own; that goes when the last of them moves.
- * @param args the arguments of one `gh` call
+ * @param arguments_ the arguments of one `gh` call
  */
-export const gh = (args: string[]) => {
-  assertNoLeakInArgv(rows().command, args);
-  return rows().ownRun(args);
+export const gh = (arguments_: string[]) => {
+  assertNoLeakInArgv(rows().command, arguments_);
+  return rows().ownRun(arguments_);
 };
 
 /**
@@ -34,11 +36,11 @@ export function lookupRequiredContexts() {
  * Each lookup returns null on failure rather than an empty answer -- the distinction every rule needs.
  * `[]` reads as "nobody holds this row"; `null` reads as "I could not ask".
  * @template T
- * @param fn the read to attempt
+ * @param function_ the read to attempt
  */
-export function lookup<T>(fn: () => T): T | null {
+export function lookup<T>(function_: LookupRead<T>): T | null {
   try {
-    return fn();
+    return function_();
   } catch (error) {
     void error;
     return null;
@@ -55,7 +57,7 @@ export function lookupBranchTip(branchName: string): string | null {
   return lookup(() => {
     const line = execFileSync("git", ["ls-remote", "origin", branchName],
       { encoding: "utf8", env: sandboxGitEnv() }).trim();
-    const sha = line.split(/\s+/)[0];
+    const sha = line.split(/\s+/, 1)[0];
     return sha || null;
   });
 }
@@ -65,7 +67,7 @@ export function lookupBranchTip(branchName: string): string | null {
  * Each run keeps its `id`, the ordering key `checkReasons` needs to take the newest run of a name. GitHub keeps every run for a head, so a superseded or cancelled attempt is in this list beside the one that decided.
  * @param sha the commit whose check runs are read
  */
-export function lookupCheckRuns(sha: string): { name: string; status: string; conclusion: string | null; completedAt: string | null; }[] | null {
+export function lookupCheckRuns(sha: string): LookedUpCheckRun[] | null {
   return lookup(() => reads.checkRunsOfCommit({ repo: REPO, sha }));
 }
 
@@ -78,7 +80,7 @@ export function lookupCheckRuns(sha: string): { name: string; status: string; co
  * @param repo the pull request's own repository, which defaults to `REPO`
  * @param run the caller's own `gh` runner; absent, the code host's own
  */
-export function lookupClosingIssues(number: number, repo: string = REPO, run?: (args: string[]) => string): { number: number; repo?: string; title?: string; labels: string[]; }[] | null {
+export function lookupClosingIssues(number: number, repo: string = REPO, run?: GhRunner): ClosingIssue[] | null {
   return lookup(() => reads.closingIssuesOf({ repo, number, run }));
 }
 
@@ -99,6 +101,6 @@ export function lookupApprovalFacts(number: number, head: string): ApprovalFacts
  * `null` on failure, same as every other lookup here: unread data is never evidence of a repo-wide fault.
  * @param run the caller's own `gh` runner; absent, the code host's own
  */
-export function lookupRecentClosesPrs(run?: (args: string[]) => string): { number: number; body: string; resolved: number[]; }[] | null {
+export function lookupRecentClosesPrs(run?: GhRunner): RecentClosesPr[] | null {
   return lookup(() => reads.recentClosesPrsOf({ repo: REPO, run }));
 }

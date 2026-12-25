@@ -4,16 +4,8 @@
  * no dependency on where this checkout lives); this folder reads it, `pool-alarms.ts` appends its incident lines to it, and this file is where a line is read back.
  */
 
-/**
- * `sessionId` is the 9th field, the id of the session that made the call (`plugins/github/wrapper/gh`, #3589); a line from before it has 8 fields and NO `sessionId` key, so it reads to the same entry it always did.
- * `cache` is the 10th field, raw: `-` for a call the read cache did not look at, the verdict for a read it did (`verdictOf`), and NO key on a line from before it.
- * (agent-org#1395) `used` and `reset` are the 11th and 12th: the pool's own counter after the call (`X-Ratelimit-Used`, `X-Ratelimit-Reset` as an epoch), and NO key on a
- * line that did not read it. `settled` is set by `settle`, never by a parse: `read` says `cost` is what the pool's counter moved over this call and was read, `shared`
- * that `cost` is this call's share of a movement that covered several, which is an inference. `unplaced` is a movement no call in the ledger accounts for.
- * (agent-org#1420) `moved` is set by `settle` on the reading that closed a movement: the whole of what the counter moved since its window's last reading, placed or not,
- * which is what the hourly rollup keeps as the hour's counter.
- */
-export type LedgerEntry = {time: string, account: string, resource: string, cost: number | null, status: number, command: string, query?: string, workspace: string, caller: string, sessionId?: string, cache?: string, used?: number, reset?: number, settled?: "read" | "shared", unplaced?: number, moved?: number};
+import type { LedgerEntry } from "./index.types.ts";
+import type { LedgerCounter, LedgerLine } from "./parse-ledger.types.ts";
 
 const FIELDS = 8;
 const NO_SESSION = "-";
@@ -27,7 +19,7 @@ const GRAPHQL_QUERY = /^api graphql (\S+)$/;
 
 /** @param text @returns {LedgerEntry[]} */
 export function parseLedger(text: string): LedgerEntry[] {
-  return text.split("\n").map(parseLine).filter((e) => e !== null);
+  return text.split("\n").map(parseLine).filter((entry) => entry !== null);
 }
 
 /**
@@ -38,16 +30,16 @@ export function parseLine(line: string): LedgerEntry | null {
   const fields = line.split("\t");
   if (fields.length < FIELDS || !/^\d{4}-\d\d-\d\dT/.test(fields[0])) return null;
   const status = Number(fields[4]);
-  if (!Number.isInteger(status)) return null;
+  if (!Number.isSafeInteger(status)) return null;
   return entryFrom(fields, status);
 }
 
 function entryFrom(fields: string[], status: number): LedgerEntry {
   const sessionId = fields.length > FIELDS ? fields[FIELDS] : NO_SESSION;
-  const shaped = endsWithCounter(fields);
-  const cache = cacheText({ fields, shaped });
+  const isShaped = hasCounterEnding(fields);
+  const cache = cacheText({ fields, shaped: isShaped });
   const query = GRAPHQL_QUERY.exec(fields[5])?.[1];
-  const counter = countedTail({ fields, shaped });
+  const counter = countedTail({ fields, shaped: isShaped });
   return { time: fields[0], account: fields[1], resource: fields[2], cost: fields[3] === "" ? null : Number(fields[3]), status,
     command: fields[5], ...(query === undefined ? {} : { query }), workspace: fields[6], caller: fields[FIELDS - 1], ...(sessionId === NO_SESSION || sessionId === "" ? {} : { sessionId }),
     ...(cache === undefined ? {} : { cache }),
@@ -59,9 +51,9 @@ function entryFrom(fields: string[], status: number): LedgerEntry {
  * that could not say, and still marks the two fields as the counter's. PURE.
  * @param fields the line's tab-separated fields
  */
-function endsWithCounter(fields: string[]): boolean {
+function hasCounterEnding(fields: string[]): boolean {
   const counter = /^(\d+|-)$/;
-  return fields.length >= FIELDS + 4 && counter.test(fields[fields.length - 2]) && counter.test(fields[fields.length - 1]);
+  return fields.length >= FIELDS + 4 && counter.test(fields.at(-2) ?? "") && counter.test(fields.at(-1) ?? "");
 }
 
 /**
@@ -71,7 +63,7 @@ function endsWithCounter(fields: string[]): boolean {
  * @param cache.fields the line's tab-separated fields
  * @param cache.shaped whether the line ends with the pool's counter
  */
-function cacheText({ fields, shaped }: { fields: string[]; shaped: boolean; }): string | undefined {
+function cacheText({ fields, shaped }: LedgerLine): string | undefined {
   return fields.length > FIELDS + 1 ? fields.slice(FIELDS + 1, shaped ? -2 : undefined).join("\t") : undefined;
 }
 
@@ -81,8 +73,7 @@ function cacheText({ fields, shaped }: { fields: string[]; shaped: boolean; }): 
  * @param counter.fields the line's tab-separated fields
  * @param counter.shaped whether the line ends with the counter's two fields
  */
-function countedTail({ fields, shaped }: { fields: string[]; shaped: boolean; }): { used: number; reset: number } | null {
-  if (!shaped) return null;
-  if (!/^\d+$/.test(fields[fields.length - 2]) || !/^\d+$/.test(fields[fields.length - 1])) return null;
-  return { used: Number(fields[fields.length - 2]), reset: Number(fields[fields.length - 1]) };
+function countedTail({ fields, shaped }: LedgerLine): LedgerCounter | null {
+  if (!shaped || !/^\d+$/.test(fields.at(-2) ?? "") || !/^\d+$/.test(fields.at(-1) ?? "")) return null;
+  return { used: Number(fields.at(-2)), reset: Number(fields.at(-1)) };
 }

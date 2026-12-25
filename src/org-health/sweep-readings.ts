@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { attempt } from "../lib/attempt.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
 import { HOME_CHECKOUT, HOME_SETTINGS } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
 import { openIncidentsOf } from "../ticket-port/open-incidents.ts";
@@ -188,7 +188,7 @@ function teamRepositoryOf(line: string): TeamRepository | null {
  * @param given.run runs `git` with its arguments and answers its output
  * @param given.mtimeOf the modified time of a path in the checkout, in epoch ms
  */
-export function primaryStandingSince(drift: PrimaryStandingDrift | null, { root, run = (commandArguments) => execFileSync("git", commandArguments, { cwd: root, env: sandboxGitEnvironment(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
+export function primaryStandingSince(drift: PrimaryStandingDrift | null, { root, run = (commandArguments) => execFileSync("git", commandArguments, { cwd: root, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
   mtimeOf = (path) => statSync(`${root}/${path}`).mtimeMs }: PrimaryStandingInput): number | null {
   if (drift === null) return null;
   const times = attempt(() => divergedTimes(drift, { run, mtimeOf }));

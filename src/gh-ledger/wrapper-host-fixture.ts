@@ -8,18 +8,17 @@ import { join } from "node:path";
 import { tmpDirForFile, tmpDir } from "../lib/tmp-fixture.ts";
 import { spawnSync } from "node:child_process";
 import { QUEUE_DIR } from "./retry-queue.ts";
+import type { StubAnswer } from "./wrapper-host-fixture.types.ts";
 
 export const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 export const WRAPPER = (() => {
   const rendered = join(tmpDirForFile("gh-ledger-render-"), "gh");
-  writeFileSync(rendered, WRAPPER_TEXT.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
+  writeFileSync(rendered, WRAPPER_TEXT.replaceAll(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();
 
 export const GRAPHQL_REFUSAL = "GraphQL: API rate limit already exceeded for user ID 328832207.";
 export const REST_REFUSAL = "gh: API rate limit exceeded for user ID 328832207. (HTTP 403)";
-
-type StubAnswer = { reply: string; status: number; headers: string };
 
 /**
  * A host with a stub `gh-real`. The stub logs every call it gets (its arguments, the directory it ran in and its stdin) to `calls`, answers a
@@ -34,9 +33,9 @@ export const host = ({ reply = "", status = 0, headers = "" }: Partial<StubAnswe
   const files = hostFiles({ reply, status, headers });
   writeStub(files);
   const { root, cfg, calls, stub } = files;
-  const env = { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: cfg, HERDR_WORKSPACE_ID: "w9", A11Y_GH_READ_CACHE: "off", A11Y_GH_LEDGER: join(cfg, "gh-calls.tsv") };
+  const environment = { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: cfg, HERDR_WORKSPACE_ID: "w9", A11Y_GH_READ_CACHE: "off", A11Y_GH_LEDGER: join(cfg, "gh-calls.tsv") };
   const set = (next: Partial<StubAnswer>) => answerWith(files, { reply, status, headers }, next);
-  return { root, cfg, env, run: wrapperRunner(root, env), set, ledger: env.A11Y_GH_LEDGER, queue: join(cfg, QUEUE_DIR), calls: () => (existsSync(calls) ? readFileSync(calls, "utf8") : ""), stub };
+  return { root, cfg, env: environment, run: wrapperRunner(root, environment), set, ledger: environment.A11Y_GH_LEDGER, queue: join(cfg, QUEUE_DIR), calls: () => (existsSync(calls) ? readFileSync(calls, "utf8") : ""), stub };
 };
 
 function hostFiles({ reply, status, headers }: StubAnswer) {
@@ -61,7 +60,7 @@ function hostFiles({ reply, status, headers }: StubAnswer) {
 function writeStub({ root, calls, mode, stub }: ReturnType<typeof hostFiles>): void {
   writeFileSync(stub, ["#!/bin/sh",
     `if [ "$2" = -i ]; then cat "${root}/headers"; exit 0; fi`,
-    `{ printf 'ARGS'; for a in "$@"; do printf '<%s>' "$a"; done; printf '\\nCWD %s\\nIN ' "$PWD"; cat 2>/dev/null; printf '\\n--\\n'; } >> "${calls}"`,
+    String.raw`{ printf 'ARGS'; for a in "$@"; do printf '<%s>' "$a"; done; printf '\nCWD %s\nIN ' "$PWD"; cat 2>/dev/null; printf '\n--\n'; } >> "${calls}"`,
     `st=$(sed -n 1p "${mode}"); sed -n '2,$p' "${mode}" >&2; exit "$st"`, ""].join("\n"), { mode: 0o755 });
 }
 
@@ -70,9 +69,9 @@ function answerWith(files: ReturnType<typeof hostFiles>, made: StubAnswer, next:
   if (next.headers !== undefined) writeFileSync(join(files.root, "headers"), next.headers);
 }
 
-function wrapperRunner(root: string, env: Record<string, string>) {
-  return (extra: Record<string, string>, input: string, ...args: string[]) => {
-    const spawned = spawnSync("sh", [WRAPPER, ...args], { encoding: "utf8", env: { ...env, ...extra }, input, cwd: root });
+function wrapperRunner(root: string, environment: Record<string, string>) {
+  return (extra: Record<string, string>, input: string, ...commandArguments: string[]) => {
+    const spawned = spawnSync("sh", [WRAPPER, ...commandArguments], { encoding: "utf8", env: { ...environment, ...extra }, input, cwd: root });
     return { status: spawned.status, stderr: spawned.stderr, stdout: spawned.stdout };
   };
 }

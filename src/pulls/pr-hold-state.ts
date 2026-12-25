@@ -9,8 +9,8 @@ import { MANAGER_SEATS, decidedBy } from "../decisions/decided-by.ts";
 import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../holds/hold-label.ts";
 
 export type Wait = import("../holds/wait-condition.ts").Wait;
-export type WaitFacts = import("../holds/wait-condition.ts").WaitFacts;
-export type RefFact = import("../holds/wait-condition.ts").RefFact;
+export type WaitFacts = import("../holds/wait-condition.types.ts").WaitFacts;
+export type RefFact = import("../holds/wait-condition.types.ts").RefFact;
 
 export { HOLD_PREFIX, holdersOf } from "../holds/hold-label.ts";
 

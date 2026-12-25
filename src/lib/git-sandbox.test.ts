@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { withGitSandbox as toolchainWithGitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
 import { describeSurvivor, removeUntilSettled, withGitSandbox } from "./git-sandbox.ts";
+import type { LateWriter, SandboxWorkflow } from "./git-sandbox.types.ts";
 
 /** How many removals a late writer undoes, in `lateWriter`. */
 const UNDONE_REMOVALS = 2;
@@ -27,99 +28,98 @@ const UNDONE_REMOVALS = 2;
  * process on a clock: CI's first version of this test used a child writing for 600 ms, and on a loaded runner the child was descheduled for longer than the
  * helper waited (or ran out before the removal), so the test passed or failed with the load and not with the helper.
  */
-function lateWriter(undone: number): { remove: (dir: string) => void; removals: () => number } {
+function lateWriter(): LateWriter {
   let removals = 0;
   return {
-    remove: (dir) => {
+    remove: (directory) => {
       removals++;
-      rmSync(dir, { recursive: true, force: true });
-      if (removals <= undone) {
-        mkdirSync(join(dir, ".git/objects/late"), { recursive: true });
-        writeFileSync(join(dir, ".git/objects/late/f"), "x");
-      }
+      rmSync(directory, { recursive: true, force: true });
+      if (removals > UNDONE_REMOVALS) return;
+      mkdirSync(join(directory, ".git/objects/late"), { recursive: true });
+      writeFileSync(join(directory, ".git/objects/late/f"), "x");
     },
     removals: () => removals,
   };
 }
 
 test("A11-301 (1) CONTROL: after a removal that a late writer undoes, the toolchain's helper refuses with SandboxNotRemovedError", () => {
-  const writer = lateWriter(UNDONE_REMOVALS);
-  let dir = "";
+  const writer = lateWriter();
+  let directory = "";
   assert.throws(
-    () => toolchainWithGitSandbox((box) => { dir = box.dir; }, undefined, { remove: writer.remove }),
-    (error: unknown) => error instanceof Error && error.name === "SandboxNotRemovedError" && error.message.includes(dir),
+    () => toolchainWithGitSandbox((box) => { directory = box.dir; }, undefined, { remove: writer.remove }),
+    (error: unknown) => Error.isError(error) && error.name === "SandboxNotRemovedError" && error.message.includes(directory),
   );
   assert.equal(writer.removals(), 1, "the toolchain's helper removes once");
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(directory, { recursive: true, force: true });
 });
 
 test("A11-301 (1) BEHAVIOUR: this repository's helper removes the whole tree again, and the directory is gone when it returns", () => {
-  const writer = lateWriter(UNDONE_REMOVALS);
-  let dir = "";
-  withGitSandbox((box) => { dir = box.dir; }, undefined, { remove: writer.remove, pauseMs: 1, settleMs: 1 });
-  assert.ok(dir.length > 0);
-  assert.equal(existsSync(dir), false, "gone when the helper returns");
+  const writer = lateWriter();
+  let directory = "";
+  withGitSandbox((box) => { directory = box.dir; }, undefined, { remove: writer.remove, pauseMs: 1, settleMs: 1 });
+  assert.ok(directory.length > 0);
+  assert.equal(existsSync(directory), false, "gone when the helper returns");
   assert.equal(writer.removals(), UNDONE_REMOVALS + 1, "one removal per undoing, and the one that held");
 });
 
 test("A11-301 (2) CONTROL: a removal that never takes effect is still SandboxNotRemovedError, and the survivor is described first", () => {
   const lines: string[] = [];
-  let dir = "";
+  let directory = "";
   assert.throws(
-    () => withGitSandbox((box) => { dir = box.dir; }, undefined, { remove: () => {}, attempts: 3, pauseMs: 1, report: (line) => lines.push(line) }),
-    (error: unknown) => error instanceof Error && error.name === "SandboxNotRemovedError" && error.message.includes(dir),
+    () => withGitSandbox((box) => { directory = box.dir; }, undefined, { remove: () => {}, attempts: 3, pauseMs: 1, report: (line) => { lines.push(line); } }),
+    (error: unknown) => Error.isError(error) && error.name === "SandboxNotRemovedError" && error.message.includes(directory),
   );
   assert.equal(lines.length, 1);
-  assert.ok(lines[0]?.includes(dir) && lines[0].includes(".git"), `the report names the directory and what is in it: ${lines[0]}`);
-  rmSync(dir, { recursive: true, force: true });
+  assert.ok(lines[0]?.includes(directory) && lines[0].includes(".git"), `the report names the directory and what is in it: ${lines[0]}`);
+  rmSync(directory, { recursive: true, force: true });
 });
 
 test("A11-301 (2) BEHAVIOUR: the last transient refusal is named in the report, so its errno is not lost when the directory survives", () => {
   const lines: string[] = [];
-  let dir = "";
+  let directory = "";
   assert.throws(
-    () => withGitSandbox((box) => { dir = box.dir; }, undefined, {
+    () => withGitSandbox((box) => { directory = box.dir; }, undefined, {
       remove: () => { throw Object.assign(new Error("busy"), { code: "ENOTEMPTY" }); },
       attempts: 2,
       pauseMs: 1,
-      report: (line) => lines.push(line),
+      report: (line) => { lines.push(line); },
     }),
-    (error: unknown) => error instanceof Error && error.name === "SandboxNotRemovedError",
+    (error: unknown) => Error.isError(error) && error.name === "SandboxNotRemovedError",
   );
   assert.match(lines[0] ?? "", /last refusal: ENOTEMPTY/);
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(directory, { recursive: true, force: true });
 });
 
 test("A11-301 (2) BEHAVIOUR: a refusal that is not transient is thrown on the first try, not retried", () => {
-  const dir = join(process.env.TMPDIR ?? "/tmp", "never-made");
+  const directory = join(process.env.TMPDIR ?? "/tmp", "never-made");
   let calls = 0;
   const refusal = Object.assign(new Error("denied"), { code: "EACCES" });
-  assert.throws(() => removeUntilSettled(dir, { remove: () => { calls++; throw refusal; }, attempts: 5, pauseMs: 1 }), refusal);
+  assert.throws(() => removeUntilSettled(directory, { remove: () => { calls++; throw refusal; }, attempts: 5, pauseMs: 1 }), refusal);
   assert.equal(calls, 1);
 });
 
 test("A11-301 (2) BEHAVIOUR: a transient refusal is run again, and a directory that comes back during the settle is removed again", () => {
-  const dir = join(process.env.TMPDIR ?? "/tmp", "a11-301-settle");
-  mkdirSync(dir, { recursive: true });
-  assertSettlesOnThirdRemoval(dir);
+  const directory = join(process.env.TMPDIR ?? "/tmp", "a11-301-settle");
+  mkdirSync(directory, { recursive: true });
+  assertSettlesOnThirdRemoval(directory);
 });
 
-function assertSettlesOnThirdRemoval(dir: string): void {
+function assertSettlesOnThirdRemoval(directory: string): void {
   try {
-    assert.equal(removalsUntilSettled(dir), 3);
-    assert.equal(existsSync(dir), false);
+    assert.equal(removalsUntilSettled(directory), 3);
+    assert.equal(existsSync(directory), false);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
 /**
  * Counts the removals a settle loop makes. The second removal is followed by a `mkdir`, a writer creating the directory again between the removal and the settle check.
- * @param dir the sandbox directory to remove
+ * @param directory the sandbox directory to remove
  */
-function removalsUntilSettled(dir: string): number {
+function removalsUntilSettled(directory: string): number {
   let calls = 0;
-  removeUntilSettled(dir, {
+  removeUntilSettled(directory, {
     remove: (target) => {
       calls++;
       if (calls === 1) throw Object.assign(new Error("busy"), { code: "ENOTEMPTY" });
@@ -134,18 +134,18 @@ function removalsUntilSettled(dir: string): number {
 }
 
 test("A11-301 (2) describeSurvivor names the entries, and says so when it cannot list", () => {
-  const dir = join(process.env.TMPDIR ?? "/tmp", "a11-301-survivor");
-  mkdirSync(join(dir, ".git/objects"), { recursive: true });
-  assertNamesWhatSurvived(dir);
-  assert.match(describeSurvivor(dir), /could not be listed after its removal \(ENOENT\)/);
+  const directory = join(process.env.TMPDIR ?? "/tmp", "a11-301-survivor");
+  mkdirSync(join(directory, ".git/objects"), { recursive: true });
+  assertNamesWhatSurvived(directory);
+  assert.match(describeSurvivor(directory), /could not be listed after its removal \(ENOENT\)/);
 });
 
-function assertNamesWhatSurvived(dir: string): void {
+function assertNamesWhatSurvived(directory: string): void {
   try {
-    writeFileSync(join(dir, ".git/objects/maintenance.lock"), "");
-    assertNamesTheLock(describeSurvivor(dir));
+    writeFileSync(join(directory, ".git/objects/maintenance.lock"), "");
+    assertNamesTheLock(describeSurvivor(directory));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
@@ -162,9 +162,8 @@ test("A11-301 (3) BEHAVIOUR: the sandbox repository is made with automatic maint
 });
 
 test("A11-301 (4) BEHAVIOUR: the 30-run workflow cancels a run that a newer push to the same pull request supersedes", () => {
-  const workflow = parse(readFileSync(fileURLToPath(new URL("../../.github/workflows/sandbox-repeat.yml", import.meta.url)), "utf8")) as {
-    concurrency?: { group?: string; "cancel-in-progress"?: boolean };
-  };
+  const workflowPath = fileURLToPath(new URL("../../.github/workflows/sandbox-repeat.yml", import.meta.url));
+  const workflow = parse(readFileSync(workflowPath, "utf8")) as SandboxWorkflow;
   assert.equal(workflow.concurrency?.["cancel-in-progress"], true);
   assert.match(workflow.concurrency?.group ?? "", /github\.event\.pull_request\.number/, "the group is per pull request, so two pull requests do not cancel each other");
 });

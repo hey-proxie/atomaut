@@ -23,11 +23,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { rows } from "../plugins/rows.ts";
 import { sandboxGitEnv } from "./git-env.ts";
 import { chooseReleaseTag, LATEST } from "./release-tag.ts";
-import { agreement, agreementReport, MINUTES_PER_HOUR, MS_PER_MINUTE, type RunnerFact } from "./runner-comparison.ts";
+import { agreement, agreementReport, MINUTES_PER_HOUR, MS_PER_MINUTE } from "./runner-comparison.ts";
+import type { RunnerFact, AgreementInput } from "./runner-comparison.types.ts";
+import type { GitCall } from "./tool-version.types.ts";
+import type { CiReaders, CiRunTarget, CiVersion, CiVersionReaders, CodedError, FactsOptions, GatingRunOf, HostDeclaration, InstalledToolReaders, MessageCarrier, PathMapper, RemoteTagReaders, RemoteTags, RunMemo, RunOfRepository, TagCutSources, ToolCheckoutReaders, ToolHost, WorktreeReaders } from "./tool-version-agreement.types.ts";
 import { liveToolVersion, gitIn } from "./tool-version.ts";
 import { installedToolLink, toolDirectory, UPDATE_INTERVAL_SECONDS, versionNameOf } from "../install/tool-copy/tool-versions.ts";
 
-export { agreement, agreementReport, type Agreement, type RunnerFact, type RunnerReading } from "./runner-comparison.ts";
+export { agreement, agreementReport } from "./runner-comparison.ts";
 
 const MS_PER_SECOND = 1000;
 const GIT_TIMEOUT_MS = 30_000;
@@ -50,7 +53,7 @@ const DURATION_UNITS: Readonly<Record<string, number>> = { s: MS_PER_SECOND, sec
  * The cycle from the timer unit that ships with this tool.
  * @param read reads the timer unit's text, a seam for a test
  */
-export const shippedReleaseCycleMs = (read: (path: string) => string = (path) => readFileSync(path, "utf8")): number => releaseCycleMs(read(WORK_TICK_TIMER));
+export const shippedReleaseCycleMs = (read: PathMapper = (path) => readFileSync(path, "utf8")): number => releaseCycleMs(read(WORK_TICK_TIMER));
 
 /**
  * THE RELEASE CYCLE: THE TICK'S INTERVAL, PLUS THE TAG LAG, PLUS ONE MORE TICK. A tag is cut {@link TAG_LAG_MINUTES} after its merge; the work-tick runs `update-tool` first on its
@@ -83,22 +86,23 @@ export function tickIntervalMs(timerText: string): number {
   return Number(match[1]) * DURATION_UNITS[match[2]];
 }
 
-const why = (err: unknown): string => String((err as { message?: unknown } | null | undefined)?.message ?? err).split("\n")[0];
+const why = (error: unknown): string => String((error as MessageCarrier | null | undefined)?.message ?? error).split("\n", 1)[0];
 
 /**
  * git for a reader whose failure is an ANSWER (a commit with no lockfile, a ref this clone does not hold): stderr is captured with the failure and not left on the terminal, which a
  * `host:check` run and a tick's journal would otherwise carry as a line that is not a fault.
  * @param cwd the checkout the program runs in
  */
-const quietGit = (cwd: string): (args: string[]) => string => (args) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", timeout: GIT_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
+const quietGit = (cwd: string): GitCall => (arguments_) => execFileSync("git", arguments_, { cwd, env: sandboxGitEnv(), encoding: "utf8", timeout: GIT_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
 
 /**
  * The code host's program run with `env` laid over this process's environment, with a 30 s cut and a 64 MiB buffer, its output as text and its stderr kept to the failure (`echo: false`: the spawn this replaces named its
  * stdio, so nothing `gh` printed reached the terminal, where a `host:check` run and a tick's journal would carry it as a line that is not a fault). The process is the code host's (A11-160, step 9); the cut, the buffer and the environment are this
  * module's. A reviewer's role environment (A11-149) runs through it, so a call writes as that role. The runner is asked for when the call is made, so a module that imports this starts nothing.
+ * @param environment the variables laid over this process's environment
  */
-export const ghWith = (env: Readonly<Record<string, string>> = {}) => (args: string[]): string =>
-  rows().runnerWith({ env, timeoutMs: GIT_TIMEOUT_MS, maxBuffer: GH_MAX_BUFFER, echo: false })(args);
+export const ghWith = (environment: Readonly<Record<string, string>> = {}) => (arguments_: string[]): string =>
+  rows().runnerWith({ env: environment, timeoutMs: GIT_TIMEOUT_MS, maxBuffer: GH_MAX_BUFFER, echo: false })(arguments_);
 
 /** The code host's program with no environment of its own, as `ghWith` runs it with none. */
 export const defaultGh = ghWith();
@@ -118,13 +122,11 @@ const NEWEST_AT_RUN = " newest";
  */
 export const lockedCommit = (lockfile: string): string | null => /agent-org\/tar\.gz\/([0-9a-f]{40})/.exec(lockfile)?.[1] ?? null;
 
-export type RunMemo = { get: (runId: number) => string | null | undefined; set: (runId: number, version: string | null) => void };
-
 /**
  * The `owner/name` an origin URL names.
  * @param url the origin's URL
  */
-export const repoOfOrigin = (url: string): string | null => /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\s*$/.exec(url.trim())?.[1] ?? null;
+export const repositoryOfOrigin = (url: string): string | null => /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\s*$/.exec(url.trim())?.[1] ?? null;
 
 /**
  * THE CLI, `node src/lib/tool-version-agreement.ts [--json]`: the whole reading for the host this runs on. `--json` is what the gate's org-health read calls in a CHILD, so the
@@ -158,13 +160,13 @@ async function main() {
  * @param options.installed the installed tool's `current` link, null when there is none; a seam for a test
  * @param options.memo the memo of finished CI runs' logs
  */
-export function readFacts(host: { tool: string; home?: string; primary?: string; projects: { id: string; checkout: string; }[]; }, { now = Date.now(), cycle, installed = installedLinkOf(host.home), memo }: { now?: number; cycle?: () => number; installed?: string | null; memo?: RunMemo; } = {}): { now: number; tags: string[] | null; newestCutAt: number | null; runners: RunnerFact[]; cycleMs: number; } {
+export function readFacts(host: HostDeclaration, { now = Date.now(), cycle, installed = installedLinkOf(host.home), memo }: FactsOptions = {}): AgreementInput {
   const { tags, newestCutAt } = readRemoteTags(host);
-  const toolRunner = installed !== null ? readInstalledTool(installed) : readToolCheckout(host);
+  const toolRunner = installed === null ? readToolCheckout(host) : readInstalledTool(installed);
   const runners = [toolRunner, ...host.projects.flatMap((project) => worktreeFacts(project.checkout))];
   const primary = host.projects.find((project) => project.id === host.primary) ?? host.projects[0];
   if (primary !== undefined) runners.push(ciFact(primary.checkout, host.tool, memo));
-  const cycleMs = cycle !== undefined ? cycle() : installed !== null ? installedReleaseCycleMs() : shippedReleaseCycleMs();
+  const cycleMs = cycle === undefined ? (installed === null ? shippedReleaseCycleMs() : installedReleaseCycleMs()) : cycle();
   return { now, tags, newestCutAt, runners, cycleMs };
 }
 
@@ -173,11 +175,11 @@ const installedLinkOf = (home: string | undefined): string | null => home === un
 
 function ciFact(checkout: string, tool: string, memo: RunMemo | undefined): RunnerFact {
   try {
-    const repo = repoOfOrigin(quietGit(checkout)(["remote", "get-url", "origin"]));
-    return repo !== null ? readLastCiRun({ checkout, tool, repo }, { memo })
-      : { kind: "ci", runner: `last completed ci.yml run on ${checkout}`, unreadable: "the checkout's origin names no GitHub repository" };
-  } catch (err) {
-    return { kind: "ci", runner: `last completed ci.yml run on ${checkout}`, unreadable: why(err) };
+    const repository = repositoryOfOrigin(quietGit(checkout)(["remote", "get-url", "origin"]));
+    return repository === null ? { kind: "ci", runner: `last completed ci.yml run on ${checkout}`, unreadable: "the checkout's origin names no GitHub repository" }
+      : readLastCiRun({ checkout, tool, repo: repository }, { memo });
+  } catch (error) {
+    return { kind: "ci", runner: `last completed ci.yml run on ${checkout}`, unreadable: why(error) };
   }
 }
 
@@ -196,23 +198,21 @@ function ciFact(checkout: string, tool: string, memo: RunMemo | undefined): Runn
  * @param options.toolGit reads the tool's git history
  * @param options.memo the memo of finished runs' logs
  */
-export function readLastCiRun({ checkout, tool, repo }: { checkout: string; tool: string; repo: string; }, { git = quietGit(checkout), toolGit = quietGit(tool), memo }: { git?: (args: string[]) => string; toolGit?: (args: string[]) => string; memo?: RunMemo; } = {}): RunnerFact {
+export function readLastCiRun({ checkout, tool, repo }: CiRunTarget, { git = quietGit(checkout), toolGit = quietGit(tool), memo }: CiReaders = {}): RunnerFact {
   try {
     const run = rows().gatingCiRunOf({ repo, run: defaultGh });
     return run === null ? { kind: "ci", runner: `last completed ci.yml run on ${repo} main`, unreadable: "no completed run was returned" } : factOfRun({ run, repo }, { git, toolGit, memo });
-  } catch (err) {
-    return { kind: "ci", runner: `last completed ci.yml run on ${repo} main`, unreadable: why(err) };
+  } catch (error) {
+    return { kind: "ci", runner: `last completed ci.yml run on ${repo} main`, unreadable: why(error) };
   }
 }
 
-type GatingRun = NonNullable<ReturnType<ReturnType<typeof rows>["gatingCiRunOf"]>>;
-
-function factOfRun({ run, repo }: { run: GatingRun; repo: string }, read: Parameters<typeof ciVersion>[1]): RunnerFact {
+function factOfRun({ run, repo }: GatingRunOf, read: Parameters<typeof ciVersion>[1]): RunnerFact {
   const runner = `last completed ci.yml ${run.event} run (#${run.id}, ${String(run.sha).slice(0, 7)}, ${String(run.createdAt).slice(0, 10)})`;
   try {
     return { kind: "ci", runner, ...ciVersion({ run, repo }, read) };
-  } catch (err) {
-    return { kind: "ci", runner, unreadable: why(err) };
+  } catch (error) {
+    return { kind: "ci", runner, unreadable: why(error) };
   }
 }
 
@@ -220,16 +220,14 @@ function factOfRun({ run, repo }: { run: GatingRun; repo: string }, read: Parame
  * The version a run ran, or `null`. The lockfile at the run's commit answers while the project still pins the tool (a commit with none, or one this checkout does not hold, simply has no entry);
  * when it holds no entry the log's resolver line does, and says whether it took the newest tag at run time.
  * @param target the run and its repository
- * @param target.run the gating run
- * @param target.run.id the run's id
- * @param target.run.sha the commit the run ran
+ * @param target.run the gating run, with its id and the commit it ran
  * @param target.repo the `owner/name` of the repository
  * @param options the readers the version is read with
  * @param options.git reads the checkout's git history
  * @param options.toolGit reads the tool's git history
  * @param options.memo the memo of finished runs' logs
  */
-function ciVersion({ run, repo }: { run: { id: number; sha: string; }; repo: string; }, { git, toolGit, memo }: { git: (args: string[]) => string; toolGit: (args: string[]) => string; memo?: RunMemo; }): { version: string | null; resolvesNewest?: boolean; } {
+function ciVersion({ run, repo }: RunOfRepository, { git, toolGit, memo }: CiVersionReaders): CiVersion {
   const commit = lockedCommit(lockfileAt(run.sha, git));
   if (commit !== null) return { version: JSON.parse(toolGit(["show", `${commit}:package.json`])).version ?? null };
   const memoized = memo?.get(run.id);
@@ -240,7 +238,7 @@ function ciVersion({ run, repo }: { run: { id: number; sha: string; }; repo: str
   return resolved;
 }
 
-function fromMemo(memoized: string | null): { version: string | null; resolvesNewest?: boolean; } {
+function fromMemo(memoized: string | null): CiVersion {
   if (memoized !== null && memoized.endsWith(NEWEST_AT_RUN)) return { version: memoized.slice(0, -NEWEST_AT_RUN.length), resolvesNewest: true };
   return { version: memoized };
 }
@@ -250,7 +248,7 @@ function fromMemo(memoized: string | null): { version: string | null; resolvesNe
  * @param git runs a git command
  * @returns the lockfile at a commit, empty when there is none
  */
-function lockfileAt(sha: string, git: (args: string[]) => string): string {
+function lockfileAt(sha: string, git: GitCall): string {
   try {
     return git(["show", `${sha}:pnpm-lock.yaml`]);
   } catch {
@@ -260,10 +258,10 @@ function lockfileAt(sha: string, git: (args: string[]) => string): string {
 
 function worktreeFacts(checkout: string): RunnerFact[] {
   try {
-    const declared = mainDeclaresAgentOrg(checkout);
-    return worktreePaths(checkout).filter((path) => existsSync(path)).map((path) => readWorktree(path, { declared }));
-  } catch (err) {
-    return [{ kind: "worktree", runner: checkout, unreadable: why(err) }];
+    const isDeclared = mainDeclaresAgentOrg(checkout);
+    return worktreePaths(checkout).filter((path) => existsSync(path)).map((path) => readWorktree(path, { declared: isDeclared }));
+  } catch (error) {
+    return [{ kind: "worktree", runner: checkout, unreadable: why(error) }];
   }
 }
 
@@ -271,7 +269,7 @@ function worktreeFacts(checkout: string): RunnerFact[] {
  * @param checkout the checkout whose worktrees are listed
  * @param git runs a git command in the checkout
  */
-export function worktreePaths(checkout: string, git: (args: string[]) => string = quietGit(checkout)): string[] {
+export function worktreePaths(checkout: string, git: GitCall = quietGit(checkout)): string[] {
   return git(["worktree", "list", "--porcelain"]).split("\n\n").filter((block) => block.trim() !== "" && !/^prunable\b/m.test(block))
     .map((block) => (/^worktree (.+)$/m.exec(block) as RegExpExecArray)[1]);
 }
@@ -283,7 +281,7 @@ export function worktreePaths(checkout: string, git: (args: string[]) => string 
  * @param checkout the project's checkout
  * @param git runs a git command in the checkout
  */
-export function mainDeclaresAgentOrg(checkout: string, git: (args: string[]) => string = quietGit(checkout)): boolean {
+export function mainDeclaresAgentOrg(checkout: string, git: GitCall = quietGit(checkout)): boolean {
   try {
     const manifest = JSON.parse(git(["show", "origin/main:package.json"]));
     return ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].some((group) => manifest[group]?.["agent-org"] !== undefined);
@@ -300,12 +298,12 @@ export function mainDeclaresAgentOrg(checkout: string, git: (args: string[]) => 
  * @param options.declared whether the project declares the dependency
  * @param options.read reads a file, a seam for a test
  */
-export function readWorktree(path: string, { declared = true, read = (file) => readFileSync(file, "utf8") }: { declared?: boolean; read?: (file: string) => string; } = {}): RunnerFact {
+export function readWorktree(path: string, { declared = true, read = (file) => readFileSync(file, "utf8") }: WorktreeReaders = {}): RunnerFact {
   try {
     return { kind: "worktree", runner: path, resolved: JSON.parse(read(join(path, "node_modules", "agent-org", "package.json"))).version ?? null, declared };
-  } catch (err) {
-    if ((err as { code?: unknown } | null | undefined)?.code === "ENOENT") return { kind: "worktree", runner: path, resolved: null, declared };
-    return { kind: "worktree", runner: path, unreadable: why(err) };
+  } catch (error) {
+    if ((error as CodedError | null | undefined)?.code === "ENOENT") return { kind: "worktree", runner: path, resolved: null, declared };
+    return { kind: "worktree", runner: path, unreadable: why(error) };
   }
 }
 
@@ -319,16 +317,16 @@ export function readWorktree(path: string, { declared = true, read = (file) => r
  * @param options.git reads the tool's git history
  * @param options.repo the `owner/name` of the tool's repository
  */
-export function readRemoteTags({ tool }: { tool: string; }, { git = quietGit(tool), repo = "a11ign/agent-org" }: { git?: (args: string[]) => string; repo?: string; } = {}): { tags: string[] | null; newestCutAt: number | null; } {
+export function readRemoteTags({ tool }: ToolHost, { git = quietGit(tool), repo: repository = "a11ign/agent-org" }: RemoteTagReaders = {}): RemoteTags {
   const tags = remoteTagNames(git);
   if (tags === null) return { tags: null, newestCutAt: null };
   const newest = chooseReleaseTag(tags, LATEST);
-  return { tags, newestCutAt: newest === null ? null : tagCutAt(newest, { git, repo }) };
+  return { tags, newestCutAt: newest === null ? null : tagCutAt(newest, { git, repo: repository }) };
 }
 
-function remoteTagNames(git: (args: string[]) => string): string[] | null {
+function remoteTagNames(git: GitCall): string[] | null {
   try {
-    return git(["ls-remote", "--tags", "--refs", "origin"]).split("\n").map((line) => line.split("\trefs/tags/")[1]).filter(Boolean);
+    return git(["ls-remote", "--tags", "--refs", "origin"]).split("\n").map((line) => line.split("\trefs/tags/", 2)[1]).filter(Boolean);
   } catch {
     return null;
   }
@@ -341,7 +339,7 @@ function remoteTagNames(git: (args: string[]) => string): string[] | null {
  * @param options.git reads the tool's git history
  * @param options.repo the `owner/name` of the tool's repository
  */
-function tagCutAt(tag: string, { git, repo }: { git: (args: string[]) => string; repo: string; }): number | null {
+function tagCutAt(tag: string, { git, repo }: TagCutSources): number | null {
   return localTagCutAt(tag, git) ?? releasePublishedAt(tag, repo);
 }
 
@@ -350,7 +348,7 @@ function tagCutAt(tag: string, { git, repo }: { git: (args: string[]) => string;
  * @param tag the release tag
  * @param git runs a git command in the tool's checkout
  */
-function localTagCutAt(tag: string, git: (args: string[]) => string): number | null {
+function localTagCutAt(tag: string, git: GitCall): number | null {
   try {
     const local = git(["for-each-ref", "--format=%(creatordate:unix)", `refs/tags/${tag}`]).trim();
     return local === "" ? null : Number(local) * MS_PER_SECOND;
@@ -359,9 +357,9 @@ function localTagCutAt(tag: string, git: (args: string[]) => string): number | n
   }
 }
 
-function releasePublishedAt(tag: string, repo: string): number | null {
+function releasePublishedAt(tag: string, repository: string): number | null {
   try {
-    return rows().releasePublishedAtOf({ repo, tag, run: defaultGh });
+    return rows().releasePublishedAtOf({ repo: repository, tag, run: defaultGh });
   } catch {
     return null;
   }
@@ -373,13 +371,13 @@ function releasePublishedAt(tag: string, repo: string): number | null {
  * @param options the reader's options
  * @param options.git reads the checkout's git history
  */
-export function readToolCheckout({ tool }: { tool: string; }, { git = gitIn(tool) }: { git?: (args: string[]) => string; } = {}): RunnerFact {
+export function readToolCheckout({ tool }: ToolHost, { git = gitIn(tool) }: ToolCheckoutReaders = {}): RunnerFact {
   const runner = `tool checkout ${tool}`;
   try {
     const version = liveToolVersion(git);
-    return version !== null ? { kind: "tool", runner, version } : { kind: "tool", runner, version: null, commit: git(["rev-parse", "--short", "HEAD"]).trim() };
-  } catch (err) {
-    return { kind: "tool", runner, unreadable: why(err) };
+    return version === null ? { kind: "tool", runner, version: null, commit: git(["rev-parse", "--short", "HEAD"]).trim() } : { kind: "tool", runner, version };
+  } catch (error) {
+    return { kind: "tool", runner, unreadable: why(error) };
   }
 }
 
@@ -391,12 +389,12 @@ export function readToolCheckout({ tool }: { tool: string; }, { git = gitIn(tool
  * @param options the seams
  * @param options.real the path resolver, a seam for a test
  */
-export function readInstalledTool(link: string, { real = realpathSync }: { real?: (path: string) => string; } = {}): RunnerFact {
+export function readInstalledTool(link: string, { real = realpathSync }: InstalledToolReaders = {}): RunnerFact {
   const runner = `installed tool ${link}`;
   try {
     return installedFact(runner, real(link));
-  } catch (err) {
-    return { kind: "tool", runner, unreadable: why(err) };
+  } catch (error) {
+    return { kind: "tool", runner, unreadable: why(error) };
   }
 }
 
@@ -407,7 +405,7 @@ export function readInstalledTool(link: string, { real = realpathSync }: { real?
  */
 function installedFact(runner: string, folder: string): RunnerFact {
   const version = versionNameOf(folder);
-  return version !== null ? { kind: "tool", runner: `${runner} (${version})`, version } : { kind: "tool", runner, unreadable: `${folder} is not a folder under versions/` };
+  return version === null ? { kind: "tool", runner, unreadable: `${folder} is not a folder under versions/` } : { kind: "tool", runner: `${runner} (${version})`, version };
 }
 
 /**

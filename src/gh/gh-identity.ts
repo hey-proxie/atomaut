@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 /**
  * A leaf: `work-gate.ts` calls it on a refusal path that runs before any `pnpm install` or build, so it imports only `node:fs`, `node:path` and `host-config.ts`, itself a leaf.
@@ -6,11 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { homeHostConfig } from "../host/host-config.ts";
-
-/**
- * `login` is null when the account is UNKNOWN. "Confirmed false" and "could not determine" must never share a value, so `source` always names why.
- */
-export type DeclaredAccount = { login: string | null, source: string };
+import type { DeclaredAccount, GhIdentityDependencies, HostConfigOf, HostRead } from "./gh-identity.types.ts";
 
 /**
  * Which account this process will act as, derived the way the `gh` wrapper decides it, rather than restated from memory. It reads the wrapper's own three inputs in the wrapper's order, because a restated conclusion drifts from the thing it restates. Each branch reads the account from the config directory's `hosts.yml` instead of a hard-coded name, since a renamed account would otherwise be reported stale.
@@ -24,47 +19,42 @@ export type DeclaredAccount = { login: string | null, source: string };
  * @param deps.host the host declaration, read from disk when omitted
  * @param deps.read the function that reads `hosts.yml`, readFileSync by default
  */
-export function declaredGhAccount({ env = process.env, host, read = readFileSync }: {
-    env?: Record<string, string | undefined>; host?: import("../host/host-config.ts").HostConfig;
-    read?: typeof readFileSync;
-} = {}): DeclaredAccount {
+export function declaredGhAccount({ env: environment = process.env, host, read = readFileSync }: GhIdentityDependencies = {}): DeclaredAccount {
   const hostRead = readHostOrUnknown(host);
   if ("unknown" in hostRead) return hostRead.unknown;
-  const explicit = env.GH_CONFIG_DIR;
-  if (explicit) return declaredViaConfigDir(explicit, read);
-  const workspaceId = env.HERDR_WORKSPACE_ID;
+  const explicit = environment.GH_CONFIG_DIR;
+  if (explicit) return declaredViaConfigDirectory(explicit, read);
+  const workspaceId = environment.HERDR_WORKSPACE_ID;
   if (workspaceId) return declaredViaWorkspace(workspaceId, hostRead.host, read);
   return unknownWithoutRoute();
 }
 
-type HostRead = { host: import("../host/host-config.ts").HostConfig } | { unknown: DeclaredAccount };
-
-function readHostOrUnknown(host?: import("../host/host-config.ts").HostConfig): HostRead {
+function readHostOrUnknown(host?: HostConfigOf): HostRead {
   try {
     return { host: host ?? homeHostConfig() };
-  } catch (cause) {
+  } catch (error) {
     return { unknown: { login: null,
-      source: `UNKNOWN: the host declaration could not be read (${(cause as Error).message})` } };
+      source: `UNKNOWN: the host declaration could not be read (${(error as Error).message})` } };
   }
 }
 
-function declaredViaConfigDir(explicit: string, read: typeof readFileSync): DeclaredAccount {
-  const login = loginInConfigDir(explicit, read);
+function declaredViaConfigDirectory(explicit: string, read: typeof readFileSync): DeclaredAccount {
+  const login = loginInConfigDirectory(explicit, read);
   return login === null
     ? { login: null,
         source: `UNKNOWN: GH_CONFIG_DIR=${explicit} names no readable hosts.yml for github.com` }
     : { login, source: `declared via GH_CONFIG_DIR=${explicit}` };
 }
 
-function declaredViaWorkspace(workspaceId: string, resolvedHost: import("../host/host-config.ts").HostConfig, read: typeof readFileSync): DeclaredAccount {
+function declaredViaWorkspace(workspaceId: string, resolvedHost: HostConfigOf, read: typeof readFileSync): DeclaredAccount {
   const onLeads = resolvedHost.gh.leadsWorkspaces.some((workspace) => workspace.id === workspaceId);
-  const dir = join(onLeads ? resolvedHost.gh.leads : resolvedHost.gh.workers, "gh");
-  const login = loginInConfigDir(dir, read);
+  const directory = join(onLeads ? resolvedHost.gh.leads : resolvedHost.gh.workers, "gh");
+  const login = loginInConfigDirectory(directory, read);
   return login === null
     ? { login: null,
-        source: `UNKNOWN: workspace ${workspaceId} routes to ${dir}, which names no readable hosts.yml -- `
+        source: `UNKNOWN: workspace ${workspaceId} routes to ${directory}, which names no readable hosts.yml -- `
           + "the wrapper REFUSES here rather than falling back to the human account (chairman, #1950)" }
-    : { login, source: `declared via HERDR_WORKSPACE_ID=${workspaceId} -> ${dir}` };
+    : { login, source: `declared via HERDR_WORKSPACE_ID=${workspaceId} -> ${directory}` };
 }
 
 function unknownWithoutRoute(): DeclaredAccount {
@@ -76,17 +66,17 @@ function unknownWithoutRoute(): DeclaredAccount {
 
 /**
  * The `user:` `gh auth login` writes into a config directory's `hosts.yml` for `github.com`, or `null` when the file is absent, unreadable, or names no such line for `github.com` specifically. The read error is not logged: the caller reports UNKNOWN with the directory it tried, which is the diagnostic. The oauth token is never read: it sits one line above `user:`, and reading it would let a credential reach a diagnostic line by accident.
- * @param configDir the config directory that holds `hosts.yml`
+ * @param configDirectory the config directory that holds `hosts.yml`
  * @param read the function that reads `hosts.yml`
  */
-function loginInConfigDir(configDir: string, read: typeof readFileSync): string | null {
-  const text = readHostsYml(configDir, read);
+function loginInConfigDirectory(configDirectory: string, read: typeof readFileSync): string | null {
+  const text = readHostsYml(configDirectory, read);
   return text === null ? null : loginForHost(text, "github.com");
 }
 
-function readHostsYml(configDir: string, read: typeof readFileSync): string | null {
+function readHostsYml(configDirectory: string, read: typeof readFileSync): string | null {
   try {
-    return String(read(join(configDir, "hosts.yml"), "utf8"));
+    return String(read(join(configDirectory, "hosts.yml"), "utf8"));
   } catch {
     return null;
   }
@@ -99,9 +89,9 @@ function readHostsYml(configDir: string, read: typeof readFileSync): string | nu
  * @param host the host whose block to read, such as github.com
  */
 function loginForHost(text: string, host: string): string | null {
-  const lines = String(text).split(/\r?\n/);
-  const escaped = host.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const start = lines.findIndex((line) => new RegExp(`^${escaped}:\\s*$`).test(line));
+  const lines = text.split(/\r?\n/);
+  const escaped = RegExp.escape(host);
+  const start = lines.findIndex((line) => new RegExp(String.raw`^${escaped}:\s*$`).test(line));
   if (start === -1) return null;
   for (let lineIndex = start + 1; lineIndex < lines.length && !/^\S/.test(lines[lineIndex]); lineIndex++) {
     const user = userOnLine(lines[lineIndex]);

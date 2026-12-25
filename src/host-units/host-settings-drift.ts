@@ -4,6 +4,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { CLAUDE_EFFORTS, DECLARED_CLAUDE_MODELS } from "../worker-profile.ts";
 import { type Finding } from "./host-drift-findings-and-notes.ts";
+import type { DeclaredModel, DefaultModeReading, EffortDriftSeams, EffortShortfall, SettingsFileSeams } from "./host-settings-drift.types.ts";
 
 /**
  * THE PERMISSION POSTURE, which is a host fact exactly as much as an installed timer is.
@@ -35,7 +36,7 @@ import { type Finding } from "./host-drift-findings-and-notes.ts";
  * @param deps.exists the exists
  */
 export function permissionModeDrift({ settingsPath = `${process.env.HOME ?? ""}/.claude/settings.json`,
-  read = readFileSync, exists = existsSync }: { settingsPath?: string; read?: typeof readFileSync; exists?: typeof existsSync; } = {}): Finding[] {
+  read = readFileSync, exists = existsSync }: SettingsFileSeams = {}): Finding[] {
   if (!exists(settingsPath)) return absentSettingsFindings();
   const parsed = defaultModeOf(settingsPath, read);
   if ("cause" in parsed) return unparsedSettingsFindings(parsed.cause);
@@ -58,11 +59,11 @@ function absentSettingsFindings(): Finding[] {
  * @param settingsPath the settings file
  * @param read reads the settings file
  */
-function defaultModeOf(settingsPath: string, read: typeof readFileSync): { mode: unknown } | { cause: unknown } {
+function defaultModeOf(settingsPath: string, read: typeof readFileSync): DefaultModeReading {
   try {
     return { mode: JSON.parse(String(read(settingsPath)))?.permissions?.defaultMode ?? null };
-  } catch (cause) {
-    return { cause };
+  } catch (error) {
+    return { cause: error };
   }
 }
 
@@ -98,10 +99,7 @@ function modeFindings(mode: unknown): Finding[] {
  * @returns
  */
 export function modelEffortDrift({ settingsPath = `${process.env.HOME ?? ""}/.claude/settings.json`,
-  read = readFileSync, exists = existsSync, declared = DECLARED_CLAUDE_MODELS }: {
-        settingsPath?: string; read?: typeof readFileSync; exists?: typeof existsSync;
-        declared?: Record<string, { id: string; effortLevel: string; }>;
-    } = {}): Finding[] {
+  read = readFileSync, exists = existsSync, declared = DECLARED_CLAUDE_MODELS }: EffortDriftSeams = {}): Finding[] {
   if (!exists(settingsPath)) return [];
   const entries = modelSettingsOf(settingsPath, read);
   if (entries === null) return [];
@@ -121,7 +119,7 @@ function modelSettingsOf(settingsPath: string, read: typeof readFileSync) {
   }
 }
 
-function effortFindings(declared: Record<string, { id: string; effortLevel: string; }>, entries: NonNullable<ReturnType<typeof modelSettingsOf>>): Finding[] {
+function effortFindings(declared: Record<string, DeclaredModel>, entries: NonNullable<ReturnType<typeof modelSettingsOf>>): Finding[] {
   return Object.entries(declared).flatMap(([alias, { id, effortLevel }]) => {
     const has = entries?.[id]?.effortLevel;
     if (effortRank(has) >= effortRank(effortLevel)) return [];
@@ -133,7 +131,7 @@ function effortRank(level: unknown): number {
   return CLAUDE_EFFORTS.indexOf((level as never));
 }
 
-function effortNotSetFindings({ alias, id, effortLevel, has }: { alias: string; id: string; effortLevel: string; has: unknown; }): Finding[] {
+function effortNotSetFindings({ alias, id, effortLevel, has }: EffortShortfall): Finding[] {
   const found = has === undefined ? "has no entry" : `is ${JSON.stringify(has)}`;
   return [{ unit: "~/.claude/settings.json", problem: `EFFORT NOT SET FOR ${id}`,
     detail: `modelSettings.${id}.effortLevel ${found}, and the org declares \`${effortLevel}\` for \`${alias}\` `

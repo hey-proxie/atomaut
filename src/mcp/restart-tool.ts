@@ -1,19 +1,14 @@
 // @ts-check
-import { defaultServiceDependencies, restartService, type ServiceName, type ServiceState, serviceState } from "../install/service.ts";
+import { defaultServiceDependencies, restartService, serviceState } from "../install/service.ts";
 import { actionTool } from "./action-tools.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, objectSchema } from "./args.ts";
-import { type BoardClient, failureText } from "./board-client.ts";
-import { type QueueRead, readHealth, readQueue } from "./board-reads.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
-
-/** The board's services as this tool restarts them: `instance` and `ui`. */
-type BoardService = Extract<ServiceName, "instance" | "ui">;
-
-/** How this tool reaches the host's services: restart one (THROWS the service manager's sentence), and read whether one runs. */
-export type ServiceControl = Readonly<{ restart: (name: BoardService) => void; state: (name: BoardService) => ServiceState }>;
-
-/** What `restart_board` needs: the board, the host's services, a wait and the clock. */
-export type RestartDeps = Readonly<{ board: BoardClient; services: ServiceControl; sleep: (ms: number) => Promise<void>; now: () => number }>;
+import { failureText } from "./board-client.ts";
+import { readHealth, readQueue } from "./board-reads.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, objectSchema } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
+import type { BoardClient } from "./board-client.types.ts";
+import type { QueueRead } from "./board-reads.types.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
+import type { ServiceControl, RestartDependencies } from "./restart-tool.types.ts";
 
 /** How long the board is waited for after the restart, and how often it is asked. */
 export const HEALTH_WAIT_MS = 90_000;
@@ -29,29 +24,29 @@ export function hostServices(): ServiceControl {
 
 const refused = (text: string): ToolAnswer => ({ text, isError: true });
 
-/** The restart_board tool, over `deps`. */
-export function restartTools(deps: RestartDeps): Tool[] {
+/** The restart_board tool, over `dependencies`. */
+export function restartTools(dependencies: RestartDependencies): Tool[] {
   return [
     actionTool({ name: "restart_board", title: "Restart the board", annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }, inputSchema: objectSchema({ confirm: CONFIRM_SCHEMA }, ["confirm"]),
       description: "Restart the board's instance service, and its page's when that runs, so a setting read only when the board starts is in force; then wait up to 90 s for the board to answer again. "
-        + "Refused while any run is starting or running, naming each: pause first and wait for them. herdr and the workers' panes are left alone. Needs confirm: true." }, (args) => restartBoard(deps, args)),
+        + "Refused while any run is starting or running, naming each: pause first and wait for them. herdr and the workers' panes are left alone. Needs confirm: true." }, (arguments_) => restartBoard(dependencies, arguments_)),
   ];
 }
 
 /**
  * `restart_board(confirm)`: refused while a run is live; else the instance restarted, then the page when it runs, then the board waited for.
  * herdr is never restarted, so the workers' panes survive. No Decisions entry is recorded, since the restart changes the board itself, as `pause` does.
- * @param deps the board, the host's services, the wait and the clock
- * @param args the tool's arguments, which must carry confirm: true
+ * @param dependencies the board, the host's services, the wait and the clock
+ * @param arguments_ the tool's arguments, which must carry confirm: true
  */
-async function restartBoard(deps: RestartDeps, args: Args): Promise<ToolAnswer> {
-  const refusal = confirmRefusal(args, "restarting the board") ?? (await liveRefusal(deps.board));
+async function restartBoard(dependencies: RestartDependencies, arguments_: Args): Promise<ToolAnswer> {
+  const refusal = confirmRefusal(arguments_, "restarting the board") ?? (await liveRefusal(dependencies.board));
   if (refusal !== null) return refusal;
-  const since = deps.now();
-  const failed = instanceRestartRefusal(deps.services);
+  const since = dependencies.now();
+  const failed = instanceRestartRefusal(dependencies.services);
   if (failed !== null) return failed;
-  const restarted = restartPage(deps.services);
-  const seconds = await secondsUntilAnswering(deps, since);
+  const restarted = restartPage(dependencies.services);
+  const seconds = await secondsUntilAnswering(dependencies, since);
   return seconds === null
     ? refused(`${restarted}, but the board has not answered for ${HEALTH_WAIT_MS / 1000} s: board_log(kind: "error") says why`)
     : { text: `${restarted}; the board answers again after ${seconds} s` };
@@ -70,7 +65,8 @@ async function liveRefusal(board: BoardClient): Promise<ToolAnswer | null> {
 /** The queue's `live` list, or the refusal when `board`'s queue cannot be read. */
 async function queueOrRefusal(board: BoardClient): Promise<Pick<QueueRead, "live"> | ToolAnswer> {
   try {
-    return { live: (await readQueue(board)).live };
+    const queue = await readQueue(board);
+    return { live: queue.live };
   } catch (error) {
     return unknownLiveRefusal(`the board's queue cannot be read (${failureText(error)})`);
   }
@@ -103,13 +99,13 @@ function instanceRestartRefusal(services: ServiceControl): ToolAnswer | null {
 
 /**
  * The seconds until the board answers again, asked every {@link HEALTH_EVERY_MS} for at most {@link HEALTH_WAIT_MS}, or null when it has not by then.
- * @param deps the board, the clock and the wait
+ * @param dependencies the board, the clock and the wait
  * @param since the moment the restart began (ms)
  */
-async function secondsUntilAnswering(deps: RestartDeps, since: number): Promise<number | null> {
-  while (deps.now() - since <= HEALTH_WAIT_MS) {
-    if (await answers(deps.board)) return Math.round((deps.now() - since) / 1000);
-    await deps.sleep(HEALTH_EVERY_MS);
+async function secondsUntilAnswering(dependencies: RestartDependencies, since: number): Promise<number | null> {
+  while (dependencies.now() - since <= HEALTH_WAIT_MS) {
+    if (await isAnswering(dependencies.board)) return Math.round((dependencies.now() - since) / 1000);
+    await dependencies.sleep(HEALTH_EVERY_MS);
   }
   return null;
 }
@@ -118,7 +114,7 @@ async function secondsUntilAnswering(deps: RestartDeps, since: number): Promise<
  * Whether the board answers `GET /api/health`.
  * @param board the board that is asked
  */
-async function answers(board: BoardClient): Promise<boolean> {
+async function isAnswering(board: BoardClient): Promise<boolean> {
   try {
     await readHealth(board);
     return true;

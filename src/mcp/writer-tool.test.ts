@@ -6,17 +6,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
-import { fakeBoard, type Routes } from "./fake-board.test.support.ts";
+import { fakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
 import { writerTools } from "./writer-tool.ts";
 
 const run = (id: string, request: string) => ({ id, request, mode: "quick", status: "queued", form: {} });
 /** The route's answer when three requests are on the board: the list, and the id of the one just made, which is not the first. */
 const QUEUED: Routes = { "POST /api/writer": (body) => [200, { runs: [run("w1", "an older request"), run("w2", "another older one"), run("w9", String(body.request))], id: "w9" }] };
 
-async function call(args: Record<string, unknown>, routes: Routes = QUEUED) {
+async function call(arguments_: Record<string, unknown>, routes: Routes = QUEUED) {
   const board = fakeBoard(routes);
   const tool = writerTools({ board }).find(({ name }) => name === "write_tickets")!;
-  return { ...(await tool.call(args)), calls: board.calls };
+  return { ...(await tool.call(arguments_)), calls: board.calls };
 }
 
 test("HEY-161: write_tickets sends the request to /api/writer as an agent's quick, auto placed request", async () => {
@@ -35,8 +36,8 @@ test("HEY-161: its answer names the id of the request this call made, not the id
 testEach("HEY-161: without confirm: true nothing is sent", [
   { name: "confirm absent", args: { request: "Add a button" } },
   { name: "confirm false", args: { request: "Add a button", confirm: false } },
-], async ({ args }) => {
-  const { text, isError, calls } = await call(args);
+], async ({ args: arguments_ }) => {
+  const { text, isError, calls } = await call(arguments_);
   assert.deepEqual({ text, isError, calls }, { text: "refused: asking the ticket writer for tickets for \"Add a button\" needs confirm: true, so it is never done by a default or a guess", isError: true, calls: [] });
 });
 
@@ -44,8 +45,8 @@ testEach("HEY-161: a mode or placement other than the one an agent may use is re
   { name: "grill", args: { request: "a", mode: "grill", confirm: true }, text: "mode must be quick, the only one an agent's request takes" },
   { name: "manual placement", args: { request: "a", placement: "manual", confirm: true }, text: "placement must be auto, the only one an agent's request takes" },
   { name: "an empty request", args: { request: "  ", confirm: true }, text: "request must be a non-empty string" },
-], async ({ args, text }) => {
-  const answer = await call(args);
+], async ({ args: arguments_, text }) => {
+  const answer = await call(arguments_);
   assert.deepEqual({ text: answer.text, isError: answer.isError, calls: answer.calls }, { text, isError: true, calls: [] });
 });
 
@@ -69,8 +70,8 @@ test("HEY-285: write_tickets with retry_of has the board ask the failed request'
   const { text, calls } = await call({ retry_of: "w1-retry", confirm: true }, routes);
   assert.equal(text, "queued new-ticket request w5, the text of w1-retry again, not counted against the daily cap");
   assert.deepEqual(calls, [{ method: "POST", path: "/api/writer/w1-retry/retry", body: { agent: "mcp" } }]);
-  for (const args of [{ retry_of: "w1", request: "x", confirm: true }, { retry_of: "w1" }]) {
-    const refused = await call(args, routes);
+  for (const arguments_ of [{ retry_of: "w1", request: "x", confirm: true }, { retry_of: "w1" }]) {
+    const refused = await call(arguments_, routes);
     assert.deepEqual([refused.isError, refused.calls], [true, []]);
   }
 });

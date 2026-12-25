@@ -5,11 +5,13 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { after } from "node:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, PSTORE_ROOT, kernelNotes, rebootUnits, type HostReads, type RebootHost } from "../host-kernel.ts";
+import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, PSTORE_ROOT, kernelNotes, rebootUnits } from "../host-kernel.ts";
+import type { HostReads, RebootHost } from "../host-kernel.ts";
 import { ticketHolds } from "../install/ticket-drain.ts";
 import type { TicketReads } from "../install/ticket-drain.types.ts";
 import { emptyQueue } from "../ticket-mode/queue-store/queue.ts";
 import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
+import type { HostClock, HostOptions, HostRig, HostStored } from "./fake-host.test.support.types.ts";
 
 /** The text of the module, of its reboot record and of the hang-settings code it re-exports: the source-scanning guards cover all three, since the record's writes are in the second and the privileged command texts and the file's path in the third. */
 export const hostKernelSource = (): string => ["../host-kernel.ts", "./reboot-record.ts", "../host/hang-settings.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
@@ -18,9 +20,9 @@ export const NOW = Date.parse("2026-10-08T12:00:00Z");
 export const HOUR = 3_600_000;
 export const BOOT = ["vmlinuz", "vmlinuz.old", "vmlinuz-7.0.0-34-generic", "vmlinuz-7.0.0-38-generic", "config-7.0.0-38-generic", "initrd.img-7.0.0-38-generic"];
 export function scratchDirectory(): string {
-  const dir = mkdtempSync(join(tmpdir(), "host-kernel-"));
-  after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
+  const directory = mkdtempSync(join(tmpdir(), "host-kernel-"));
+  after(() => rmSync(directory, { recursive: true, force: true }));
+  return directory;
 }
 
 export const KDUMP = "/sys/kernel/kexec_crash_loaded";
@@ -35,7 +37,7 @@ export function cleanHost(over: Record<string, string | Error | null> = {}): Hos
   const files = hostFiles(over);
   return {
     readFile: (path) => readHostFile(files, path),
-    listDir: (path) => listHostDir(files, path),
+    listDir: (path) => listHostDirectory(files, path),
   };
 }
 
@@ -51,21 +53,21 @@ function hostFiles(over: Record<string, string | Error | null>): Map<string, str
 
 function readHostFile(files: Map<string, string | Error>, path: string): string {
   const content = files.get(path);
-  if (content === undefined) throw errnoOf("ENOENT", path);
-  if (content instanceof Error) throw content;
+  if (content === undefined) throw enoent(path);
+  if (Error.isError(content)) throw content;
   return content;
 }
 
-function listHostDir(files: Map<string, string | Error>, path: string): string[] {
+function listHostDirectory(files: Map<string, string | Error>, path: string): string[] {
   const refused = files.get(path);
-  if (refused instanceof Error) throw refused;
-  const below = [...files.keys()].filter((p) => p.startsWith(`${path}/`)).map((p) => p.slice(path.length + 1).split("/")[0]);
-  if (below.length === 0) throw errnoOf("ENOENT", path);
+  if (Error.isError(refused)) throw refused;
+  const below = files.keys().filter((p) => p.startsWith(`${path}/`)).map((p) => p.slice(path.length + 1).split("/", 1)[0]).toArray();
+  if (below.length === 0) throw enoent(path);
   return [...new Set(below)];
 }
 
-function errnoOf(code: string, path: string) {
-  return Object.assign(new Error(`${code}: ${path}`), { code, path });
+function enoent(path: string) {
+  return Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT", path });
 }
 
 export const refusal = (path: string) => Object.assign(new Error(`EACCES: permission denied, open '${path}'`), { code: "EACCES", path });
@@ -99,21 +101,12 @@ export const idleReads = (over: Partial<TicketReads> = {}): TicketReads => ({ qu
  * @param over.tickets what the board's queue and the tickets session answer
  * @param over.failHold whether the hold on the board's starts cannot be written
  */
-export function host(over: {
-    running?: string; boot?: string[]; agents?: ReturnType<typeof import("../agents/herdr-agents.ts").readAgents> | (() => ReturnType<typeof import("../agents/herdr-agents.ts").readAgents>);
-    jobs?: string; record?: any; failReboot?: boolean; failStop?: boolean; unreadableRecord?: boolean; ignoreSeats?: string[];
-    facts?: RebootHost | (() => RebootHost); tickets?: TicketReads; failHold?: boolean;
-} = {}) {
+export function host(over: HostOptions = {}) {
   const rig = hostRig(over);
   return { ...rig, deps: { ...hostReads(over), ...hostActs(over, rig) } };
 }
 
-type HostClock = { t: number; advance: (ms: number) => void };
-type HostStored = { record: any; writes: any[]; write: (record: any) => void };
-type HostRig = { calls: string[][]; clock: HostClock; stored: HostStored; holds: string[] };
-type HostOver = NonNullable<Parameters<typeof host>[0]>;
-
-function hostRig(over: HostOver): HostRig {
+function hostRig(over: HostOptions): HostRig {
   return { calls: [], clock: hostClock(), stored: hostStored(over), holds: [] };
 }
 
@@ -127,7 +120,7 @@ function hostClock(): HostClock {
   return clock;
 }
 
-function hostStored(over: HostOver): HostStored {
+function hostStored(over: HostOptions): HostStored {
   const stored: HostStored = {
     record: over.record ?? null,
     writes: [],
@@ -139,7 +132,7 @@ function hostStored(over: HostOver): HostStored {
   return stored;
 }
 
-function hostReads(over: HostOver) {
+function hostReads(over: HostOptions) {
   const idle = [{ label: "ceo", status: "idle" }, { label: "worker-1", status: "done" }, { label: "pm", status: "blocked" }];
   const agents = "agents" in over ? over.agents : idle;
   const facts = over.facts ?? ORG;
@@ -152,7 +145,7 @@ function hostReads(over: HostOver) {
   };
 }
 
-function hostActs(over: HostOver, rig: HostRig) {
+function hostActs(over: HostOptions, rig: HostRig) {
   return {
     hold: hostHold(over, rig.holds),
     run: hostRun(over, rig.calls),
@@ -165,7 +158,7 @@ function hostActs(over: HostOver, rig: HostRig) {
   };
 }
 
-function hostStore(over: HostOver, rig: HostRig) {
+function hostStore(over: HostOptions, rig: HostRig) {
   return {
     read: () => {
       if (over.unreadableRecord) throw new Error("kernel-reboot.json is not JSON");
@@ -175,7 +168,7 @@ function hostStore(over: HostOver, rig: HostRig) {
   };
 }
 
-function hostHold(over: HostOver, holds: string[]) {
+function hostHold(over: HostOptions, holds: string[]) {
   return {
     write: (since: number, until: number) => {
       if (over.failHold) throw new Error("EROFS");
@@ -187,7 +180,7 @@ function hostHold(over: HostOver, holds: string[]) {
   };
 }
 
-function hostRun(over: HostOver, calls: string[][]) {
+function hostRun(over: HostOptions, calls: string[][]) {
   return (argv: string[]) => {
     calls.push(argv);
     if (argv.join(" ") === `systemctl --user stop ${TICK_TIMER}` && over.failStop) throw new Error("stop refused");

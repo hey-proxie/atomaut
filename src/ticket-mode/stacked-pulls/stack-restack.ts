@@ -1,7 +1,7 @@
 // @ts-check
-import { SCAFFOLD_DIRS } from "../../host/scaffold-dirs.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
 import type { CloseNoteInput, ConflictRound, EmptyMemberInput, RestackBelow, RestackFeedbackInput, RestackNoteInput, RestackStep, RestackStepInput } from "./stack-restack.types.ts";
+import { SCAFFOLD_DIRS } from "../../host/scaffold-directories.ts";
 
 const RESTACKED = " restacked on ";
 const CONFLICTS = " conflicts with ";

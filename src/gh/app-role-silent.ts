@@ -2,9 +2,11 @@
 /**
  * PURE, AND A LEAF: it takes ledger text, the declared roles and the clock and returns roles; the caller reads the files and writes the event.
  */
-import { parseLine, type LedgerEntry } from "../gh-ledger/parse-ledger.ts";
+import { parseLine } from "../gh-ledger/parse-ledger.ts";
 import type { GithubRole } from "../host/host-config.ts";
 import type { FailureEvent } from "../failures/failure-ledger.types.ts";
+import type { LedgerEntry } from "../gh-ledger/index.types.ts";
+import type { CountCallInput, LedgerLineInput, LedgerSource, MintFailure, Readings, SilentRole } from "./app-role-silent.types.ts";
 
 /** The failure-ledger class key, an event kind like `main-red` (the ledger's keys are event kinds, not `failure-classes.json`'s row-defect ids). */
 export const APP_ROLE_SILENT = "app-role-silent";
@@ -12,20 +14,6 @@ export const APP_ROLE_SILENT = "app-role-silent";
 /** THE ROW'S FIGURE: a declared role that made calls for this long and never as its app. Named so the test's boundary cases and the caller read one number. */
 export const APP_ROLE_SILENT_MINUTES = 10;
 export const APP_ROLE_SILENT_MS = APP_ROLE_SILENT_MINUTES * 60_000;
-
-/**
- * One ledger file as the caller read it, and the role a call of a workspace in it belongs to when it did not act as an app. THE FILE IS WHAT SEPARATES THEM: `plugins/github/wrapper/gh` keeps one ledger per
- * account directory, a workspace on the leads list writes to the leads account's (`managers`) and every other workspace to the workers' (`workers`), and the line itself carries the
- * account's LOGIN, which is a host's own string and names no role. A call with no workspace id is a unit's or a script's and is the `scheduler`'s in either file (`app_role` in `plugins/github/wrapper/gh`).
- * `ATOMAUT_GH_ROLE`, which a caller may set to name another role, is not in the line: such a call reads as the role its workspace says unless it ran as the app.
- */
-export type LedgerSource = { role: Extract<GithubRole, "workers" | "managers">, lines: readonly string[] };
-
-/** A failed mint as the wrapper wrote it: the line's time, the reason the minter gave and its exit status (`null` when the line is not in the wrapper's own shape). */
-export type MintFailure = { at: string, reason: string, exit: number | null };
-
-/** `calls` the role's own calls in the window; `lastApp` the time of its newest `app:<role>` line in ANY of the text read, `null` when there is none (a trim may have dropped it); `mint` the role's newest failed mint at or after `lastApp` (any one when `lastApp` is `null`), `null` when there is none. */
-export type SilentRole = { role: GithubRole, calls: number, lastApp: string | null, mint: MintFailure | null };
 
 const NO_WORKSPACE = "-";
 const INCIDENT_RESOURCE = "incident";
@@ -60,9 +48,6 @@ export function appRoleSilent(ledgers: readonly LedgerSource[], declaredRoles: r
     .map((role) => silentRoleOf(role, readings));
 }
 
-/** The tick's readings of the ledger files: each role's calls in the window, the roles that acted as an app in it, each role's newest app line in any text read, and each role's newest failed mint. */
-type Readings = { calls: Map<GithubRole, number>; appInWindow: Set<GithubRole>; lastApp: Map<GithubRole, string>; newestMint: Map<GithubRole, MintFailure>; };
-
 /**
  * The tick's readings of the ledger files, line by line. A line that does not parse (a half line left by a trim) is skipped, never read as a time. An incident line names the app that
  * did not answer and its newest mint per role is kept; a call in the window is counted for the role it acts as.
@@ -81,7 +66,7 @@ function readLedgers(ledgers: readonly LedgerSource[], now: number): Readings {
   return { calls, appInWindow, lastApp, newestMint };
 }
 
-function noteLedgerLine({ line, home, since, calls, appInWindow, lastApp, newestMint }: { line: string; home: GithubRole; since: number; calls: Map<GithubRole, number>; appInWindow: Set<GithubRole>; lastApp: Map<GithubRole, string>; newestMint: Map<GithubRole, MintFailure>; }): void {
+function noteLedgerLine({ line, home, since, calls, appInWindow, lastApp, newestMint }: LedgerLineInput): void {
   const entry = parseLine(line);
   if (entry === null) return;
   const at = Date.parse(entry.time);
@@ -93,7 +78,7 @@ function noteLedgerLine({ line, home, since, calls, appInWindow, lastApp, newest
   countCall({ role: roleOfCall(app, entry, home), app, calls, appInWindow });
 }
 
-function countCall({ role, app, calls, appInWindow }: { role: GithubRole; app: GithubRole | null; calls: Map<GithubRole, number>; appInWindow: Set<GithubRole>; }): void {
+function countCall({ role, app, calls, appInWindow }: CountCallInput): void {
   calls.set(role, (calls.get(role) ?? 0) + 1);
   if (app !== null) appInWindow.add(app);
 }
@@ -134,8 +119,8 @@ function roleOfCall(app: GithubRole | null, entry: LedgerEntry, home: GithubRole
 function silentRoleOf(role: GithubRole, readings: Readings): SilentRole {
   const last = readings.lastApp.get(role) ?? null;
   const mint = readings.newestMint.get(role) ?? null;
-  const mintCounts = mint !== null && (last === null || mint.at >= last);
-  return { role, calls: readings.calls.get(role) ?? 0, lastApp: last, mint: mintCounts ? mint : null };
+  const isMintCounts = mint !== null && (last === null || mint.at >= last);
+  return { role, calls: readings.calls.get(role) ?? 0, lastApp: last, mint: isMintCounts ? mint : null };
 }
 
 /**
@@ -145,4 +130,4 @@ function silentRoleOf(role: GithubRole, readings: Readings): SilentRole {
  * @param silent the silent roles, as `appRoleSilent` returns them
  */
 export const appRoleSilentEvents = (silent: readonly SilentRole[]): FailureEvent[] =>
-  silent.map(({ role, lastApp }) => ({ classKey: APP_ROLE_SILENT, ref: `${role}@${lastApp ?? "never"}` }));
+  silent.map(({ role, lastApp }) => ({ classKey: APP_ROLE_SILENT, ref: `${role}@${lastApp === null ? "never" : lastApp}` }));

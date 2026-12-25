@@ -3,8 +3,8 @@
  */
 import { homeHostConfig, stateEntryPath } from "../../host/host-config.ts";
 import { agreement, agreementReport, memoFile, readFacts } from "../../lib/tool-version-agreement.ts";
-import type { HostConfig } from "../shipped-unit-texts-and-declarations.ts";
-import type { Finding } from "./finding-types.ts";
+import type { Finding } from "./index.types.ts";
+import type { ToolVersionReading, ToolVersionReadingOptions } from "./tool-version-findings.types.ts";
 
 /**
  * The finding when some runner is behind, which is the signal.
@@ -24,7 +24,7 @@ export function toolVersionFindings(reading: ReturnType<typeof readToolVersionAg
  * @param deps.now the number
  * @param deps.facts the ReturnType
  */
-export function readToolVersionAgreement({ host = homeHostConfig(), now = Date.now(), facts }: { host?: HostConfig; now?: number; facts?: ReturnType<typeof readFacts>; } = {}): { now: number; result: ReturnType<typeof agreement>; } | null {
+export function readToolVersionAgreement({ host = homeHostConfig(), now = Date.now(), facts }: ToolVersionReadingOptions = {}): ToolVersionReading | null {
   if (host.tool === undefined) return null;
   const memo = memoFile(stateEntryPath("tool-version-ci-logs.json", { host }));
   return { now, result: agreement(facts ?? readFacts({ tool: host.tool, home: host.home, primary: host.primary, projects: host.projects }, { now, memo })) };

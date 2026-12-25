@@ -6,6 +6,12 @@
  * It imports only `node:*`, so the gate's import closure does not grow.
  */
 import { statfsSync, statSync } from "node:fs";
+import type { MountRead } from "./disk-headroom.types.ts";
+import type { Resource } from "./disk-headroom.types.ts";
+import type { FilesystemReading } from "./disk-headroom.types.ts";
+import type { LowFinding } from "./disk-headroom.types.ts";
+import type { MountProbes } from "./disk-headroom.types.ts";
+import type { DiskHeadroom, FilesystemReadings, LowMeasure, MountsOption, UnreadableMount } from "./disk-headroom.types.ts";
 
 /**
  * The mounts the org writes to. `/tmp` is a directory on the root filesystem since 2026-09-25 (it was a 16G
@@ -28,19 +34,12 @@ export const WATCHED_MOUNTS = Object.freeze(["/", "/tmp"]);
  */
 export const MIN_FREE_FRACTION = 0.10;
 
-export type Resource = "bytes" | "inodes";
-
-/** What one filesystem reported. `inodesTotal` is `null` for a filesystem with NO inode limit. */
-export type FilesystemReading = { mounts: string[], bytesFree: number, bytesTotal: number, inodesFree: number, inodesTotal: number | null };
-
-export type LowFinding = { mounts: string[], resource: Resource, free: number, total: number, fraction: number };
-
 /**
  * Every low resource on every watched filesystem, plus the mounts that could not be read.
  * @param io the filesystem reads to make, the real ones by default
  * @param minFraction the free fraction below which a resource is low
  */
-export function diskHeadroom(io?: Parameters<typeof readFilesystems>[0], minFraction: number = MIN_FREE_FRACTION): { low: LowFinding[]; unreadable: { mount: string; reason: string; }[]; } {
+export function diskHeadroom(io?: Parameters<typeof readFilesystems>[0], minFraction: number = MIN_FREE_FRACTION): DiskHeadroom {
   const { readings, unreadable } = readFilesystems(io);
   return { low: readings.flatMap((r) => lowResources(r, minFraction)), unreadable };
 }
@@ -69,17 +68,12 @@ export function lowResources(reading: FilesystemReading, minFraction: number = M
   return found;
 }
 
-function lowFinding(mounts: string[], { resource, free, total }: { resource: Resource; free: number; total: number | null }, minFraction: number): LowFinding | null {
+function lowFinding(mounts: string[], { resource, free, total }: LowMeasure, minFraction: number): LowFinding | null {
   const isUnreadable = total === null || !Number.isFinite(free) || !Number.isFinite(total) || total <= 0;
   if (isUnreadable) return null;
   const fraction = free / total;
   return fraction < minFraction ? { mounts, resource, free, total, fraction } : null;
 }
-
-type MountProbes = {
-  statfs: (path: string) => { bsize: number; blocks: number; bavail: number; files: number; ffree: number; };
-  deviceOf: (path: string) => number;
-};
 
 /**
  * Read every watched mount ONCE PER FILESYSTEM. Two mounts with the same `st_dev` are one filesystem, and
@@ -95,24 +89,22 @@ type MountProbes = {
  * @returns
  */
 export function readFilesystems({ mounts = WATCHED_MOUNTS, statfs = statfsSync,
-  deviceOf = (path) => statSync(path).dev }: Partial<MountProbes> & { mounts?: readonly string[]; } = {}): { readings: FilesystemReading[]; unreadable: { mount: string; reason: string; }[]; } {
+  deviceOf = (path) => statSync(path).dev }: Partial<MountProbes> & MountsOption = {}): FilesystemReadings {
   const byDevice: Map<number, FilesystemReading> = new Map();
-  const unreadable: { mount: string; reason: string; }[] = [];
+  const unreadable: UnreadableMount[] = [];
   for (const mount of mounts) {
     const reason = mountFailure({ mount, byDevice, statfs, deviceOf });
     if (reason !== null) unreadable.push({ mount, reason });
   }
-  return { readings: [...byDevice.values()], unreadable };
+  return { readings: byDevice.values().toArray(), unreadable };
 }
-
-type MountRead = MountProbes & { mount: string; byDevice: Map<number, FilesystemReading>; };
 
 function mountFailure(read: MountRead): string | null {
   try {
     noteMountReading(read);
     return null;
-  } catch (err) {
-    return String((err as any)?.message ?? err).split("\n")[0];
+  } catch (error) {
+    return String((error as any)?.message ?? error).split("\n", 1)[0];
   }
 }
 

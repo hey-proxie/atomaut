@@ -18,25 +18,9 @@ import { existsSync, readlinkSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-versions.ts";
 import { startAfresh } from "./forget-failures.ts";
-import { isLongRunning, type HostConfig } from "./shipped-unit-texts-and-declarations.ts";
+import { isLongRunning } from "./shipped-unit-texts-and-declarations.ts";
+import type { RestartDependencies } from "./long-running-restart.types.ts";
 
-/** What the restart is given: the host, where the units are installed, and the seams that read the manager and `/proc` or change the manager's state. */
-export type RestartDeps = Readonly<{
-  host: HostConfig;
-  env: NodeJS.ProcessEnv;
-  prefix: string;
-  installedDir: string;
-  /** Changes the manager's state (`try-restart`). */
-  systemctl: (args: string[]) => string;
-  /** Only reads it (`show`). */
-  systemctlRead: (args: string[]) => string;
-  /** Where the process `pid` runs: the target of `/proc/<pid>/cwd`. */
-  cwdOf?: (pid: number) => string;
-  realpath?: (path: string) => string;
-  exists?: (path: string) => boolean;
-  out?: (line: string) => void;
-  err?: (line: string) => void;
-}>;
 
 const processCwd = (pid: number): string => readlinkSync(`/proc/${pid}/cwd`);
 const toStdout = (line: string): void => { process.stdout.write(line); };
@@ -44,37 +28,57 @@ const toStderr = (line: string): void => { process.stderr.write(line); };
 
 /**
  * Restart each installed long-running service of `units` whose main process runs other code than the installed tool's `current`, and say `restarted <unit>: it ran <dir>, not <target>` for each.
- * A unit that cannot be checked is said (`COULD NOT CHECK <unit>: <reason>`) and the next is still checked. `units` are the units the release ships, `deps` place the host and the seams, and
+ * A unit that cannot be checked is said (`COULD NOT CHECK <unit>: <reason>`) and the next is still checked. `units` are the units the release ships, `dependencies` place the host and the seams, and
  * the units it restarted are the return.
+ * @param units the units the release ships
+ * @param dependencies the host, where the units are installed, and the seams
+ * @returns the units restarted
  */
-export function restartStaleLongRunning(units: readonly string[], deps: RestartDeps): string[] {
-  const target = targetOf(deps);
+export function restartStaleLongRunning(units: readonly string[], dependencies: RestartDependencies): string[] {
+  const target = targetOf(dependencies);
   if (target === null) return [];
-  const installed = units.filter((unit) => isLongRunning(unit, deps.prefix) && (deps.exists ?? existsSync)(join(deps.installedDir, unit)));
-  return installed.filter((unit) => restartedWhenStale(unit, target, deps));
+  const installed = units.filter((unit) => isLongRunning(unit, dependencies.prefix) && (dependencies.exists ?? existsSync)(join(dependencies.installedDir, unit)));
+  return installed.filter((unit) => didRestartWhenStale(unit, target, dependencies));
 }
 
-/** The real path of the installed tool's `current` link, or null when there is nothing to restart onto: no link, or a host that names no `tool` (its services run the project's checkout). `deps` place the host. */
-function targetOf(deps: RestartDeps): string | null {
-  if (deps.host.tool === undefined) return null;
-  const current = installedToolLink(toolDirectory(deps.env, deps.host.home));
-  return current === null ? null : (deps.realpath ?? realpathSync)(current);
+/**
+ * The real path of the installed tool's `current` link, or null when there is nothing to restart onto: no link, or a host that names no `tool` (its services run the project's checkout).
+ * @param dependencies the host and the environment the link is found by
+ */
+function targetOf(dependencies: RestartDependencies): string | null {
+  if (dependencies.host.tool === undefined) return null;
+  const current = installedToolLink(toolDirectory(dependencies.env, dependencies.host.home));
+  return current === null ? null : (dependencies.realpath ?? realpathSync)(current);
 }
 
-/** Whether `unit` was restarted onto `target`, with `deps` as the seams. A failure to check it is said and is not a restart. */
-function restartedWhenStale(unit: string, target: string, deps: RestartDeps): boolean {
+/**
+ * Whether `unit` was restarted onto `target`, with `dependencies` as the seams. A failure to check it is said and is not a restart.
+ * @param unit the unit to check
+ * @param target the real path of the installed tool's `current`
+ * @param dependencies the seams
+ */
+function didRestartWhenStale(unit: string, target: string, dependencies: RestartDependencies): boolean {
   try {
-    return restartIfStale(unit, target, deps);
+    return didRestartIfStale(unit, target, dependencies);
   } catch (error) {
-    (deps.err ?? toStderr)(`COULD NOT CHECK ${unit}: ${String((error as Error)?.message ?? error)}\n`);
+    (dependencies.err ?? toStderr)(`COULD NOT CHECK ${unit}: ${String((error as Error)?.message ?? error)}\n`);
     return false;
   }
 }
 
-/** Restarts `unit` when its main process runs somewhere other than `target`; says so, and answers whether it did. The seams are the `systemctl`, `systemctlRead`, `cwdOf` and `out` of `deps`. */
-function restartIfStale(unit: string, target: string, { systemctl, systemctlRead, cwdOf = processCwd, out = toStdout }: RestartDeps): boolean {
+/**
+ * Restarts `unit` when its main process runs somewhere other than `target`; says so, and answers whether it did. The seams are the `systemctl`, `systemctlRead`, `cwdOf` and `out` of the dependencies.
+ * @param unit the unit to check
+ * @param target the real path of the installed tool's `current`
+ * @param dependencies the seams
+ * @param dependencies.systemctl the manager's command
+ * @param dependencies.systemctlRead the manager's reads, which default to `systemctl`
+ * @param dependencies.cwdOf where a process runs
+ * @param dependencies.out the line sink
+ */
+function didRestartIfStale(unit: string, target: string, { systemctl, systemctlRead, cwdOf = processCwd, out = toStdout }: RestartDependencies): boolean {
   const pid = Number(systemctlRead(["show", "-p", "MainPID", "--value", unit]).trim());
-  if (!Number.isInteger(pid) || pid <= 0) return false;
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
   const ran = cwdOf(pid);
   if (ran === target) return false;
   startAfresh(["try-restart"], unit, systemctl);

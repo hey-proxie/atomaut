@@ -4,12 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import { testEach } from "../lib/test-each.ts";
-import { negotiatedVersion, replyTo, serveStdio, type Tool } from "./protocol.ts";
+import { negotiatedVersion, replyTo, serveStdio } from "./protocol.ts";
+import type { Tool } from "./protocol.types.ts";
 
 const INFO = { name: "agent-org", version: "test" };
 const ECHO_INPUT = { type: "object", properties: { word: { type: "string" }, fail: { type: "boolean" } } };
 const ECHO: Tool = { name: "echo", title: "Echo", description: "says what it is given", inputSchema: ECHO_INPUT, annotations: { readOnlyHint: true },
-  call: async (args) => (args.fail === true ? { text: "refused: asked to", isError: true } : { text: `said ${String(args.word)}` }) };
+  call: async (commandArguments) => (commandArguments.fail === true ? { text: "refused: asked to", isError: true } : { text: `said ${String(commandArguments.word)}` }) };
 const THROWS: Tool = { name: "throws", title: "Throws", description: "throws", inputSchema: { type: "object" }, call: async () => { throw new Error("it broke"); } };
 const TOOLS = [ECHO, THROWS];
 
@@ -34,8 +35,8 @@ testEach("tools/call answers a tool's text, its refusal, and a throw as a refusa
   { name: "an answer", tool: "echo", args: { word: "hi" }, result: { content: [{ type: "text", text: "said hi" }], isError: false } },
   { name: "a refusal", tool: "echo", args: { fail: true }, result: { content: [{ type: "text", text: "refused: asked to" }], isError: true } },
   { name: "a throw", tool: "throws", args: {}, result: { content: [{ type: "text", text: "it broke" }], isError: true } },
-], async ({ tool, args, result }) => {
-  assert.deepEqual(await replyTo({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: tool, arguments: args } }, TOOLS, INFO), { jsonrpc: "2.0", id: 7, result });
+], async ({ tool, args: commandArguments, result }) => {
+  assert.deepEqual(await replyTo({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: tool, arguments: commandArguments } }, TOOLS, INFO), { jsonrpc: "2.0", id: 7, result });
 });
 
 testEach("a message the server cannot take is a protocol error; a notification is never answered", [

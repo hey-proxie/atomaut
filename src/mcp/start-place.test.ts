@@ -16,7 +16,7 @@ const queued = (key: string, startPlace?: StartPlace): ViewEntry => ({
 async function lineOf(key: string, entries: readonly ViewEntry[], health = healthOf({ freeSlots: 0 })): Promise<string | undefined> {
   const board = fakeBoard({ "GET /api/queue": queueOf(entries), "GET /api/config": { version: "v0.428.0", max: 2 }, "GET /api/health": health });
   const status = readTools({ board, now: () => NOW }).find(({ name }) => name === "board_status");
-  const text = (await status!.call({})).text;
+  const {text} = await status!.call({});
   return text.split("\n").find((line) => line.startsWith(`  ${key}: `))?.slice(`  ${key}: `.length);
 }
 

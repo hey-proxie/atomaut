@@ -2,10 +2,11 @@
 // no-token: none -- a host read held in memory
 /** HEY-143: `board_status`'s pressure line, after the load line */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import type { HostRead, PressureRead } from "../ticket-mode/board-routes/host-route.ts";
 import { hostLines } from "./host-lines.ts";
 import type { UpdateStatus } from "../install/update/update-safety.types.ts";
+import type { CacheStatusOptions, ReadPressure } from "./host-lines.types.ts";
+import assert from "node:assert/strict";
 
 const GB = 1024 ** 3;
 
@@ -14,15 +15,21 @@ const host = (over: Partial<HostRead> = {}): HostRead => ({ load: [1, 1, 1], cor
 const stalled = (avg10: number) => ({ some: { avg10, avg60: avg10 }, full: { avg10: 0, avg60: 0 } });
 
 /** The pressure of a busy host, with `over` in place of what it names. */
-const pressure = (over: Partial<Extract<PressureRead, { state: string }>> = {}): PressureRead => ({
+const pressure = (over: Partial<ReadPressure> = {}): PressureRead => ({
   state: "busy", psi: { memory: stalled(3.1), cpu: stalled(22), io: stalled(0.4) }, availableBytes: 18.2 * GB, totalBytes: 30 * GB, swapUsedBytes: 2.9 * GB, swapTotalBytes: 8 * GB, load: 9.1, cores: 16,
   held: [], frozen: [], services: [], ...over,
 });
 
 const lineOf = (read: HostRead, now: number = 0): string | undefined => hostLines(read, null, { now })[1];
 
+/** The pressure line of a busy host, with `over` in place of what it names; "" when there is none. */
+const pressureLine = (over: Partial<ReadPressure> = {}): string => lineOf(host({ pressure: pressure(over) })) ?? "";
+
+/** The load line of a host whose load is 20, with a board that set aside `setAside`. */
+const loadLineOf = (setAside: readonly ("io" | "load")[]): string | undefined => hostLines(host({ load: [20, 1, 1], pressure: pressure({ board: { share: null, setAside } }) }), null, { now: 0 })[0];
+
 test("HEY-143: the pressure line follows the load line, with what stalls, the memory and swap free and the load", () => {
-  assert.equal(lineOf(host({ pressure: pressure() })), "Pressure: busy (memory 3.1%, cpu 22%, io 0.4%); 18.2 of 30.0 GB free, swap 2.9 of 8.0 GB; load 9.1 of 16 cores");
+  assert.equal(pressureLine(), "Pressure: busy (memory 3.1%, cpu 22%, io 0.4%); 18.2 of 30.0 GB free, swap 2.9 of 8.0 GB; load 9.1 of 16 cores");
 });
 
 test("HEY-143: the line names what waits to fit and what is frozen, only when there is any", () => {
@@ -32,13 +39,14 @@ test("HEY-143: the line names what waits to fit and what is frozen, only when th
 });
 
 test("HEY-143: a host that cannot be read says why, and a board that serves no pressure has no line", () => {
-  assert.equal(lineOf(host({ pressure: { unavailable: "no /proc/pressure", held: [], frozen: [] } })), "Pressure: not read on this host (no /proc/pressure)");
+  const unavailable = host({ pressure: { unavailable: "no /proc/pressure", held: [], frozen: [] } });
+  assert.equal(lineOf(unavailable), "Pressure: not read on this host (no /proc/pressure)");
   assert.equal(hostLines(host(), null, { now: 0 }).some((line) => line.startsWith("Pressure")), false);
 });
 
 test("HEY-143: the line names each service that holds a token, and what it lately used when that is more", () => {
   const services = [{ service: "atomaut-herdr.service", bytes: 8 * GB, recentBytes: 8 * GB }, { service: "bookctx-mcp.service", bytes: GB, recentBytes: 10.7 * GB }];
-  assert.match(lineOf(host({ pressure: pressure({ services }) })) ?? "", /; services: atomaut-herdr 8\.0 GB, bookctx-mcp 1\.0 GB \(lately 10\.7 GB\)$/);
+  assert.match(pressureLine({ services }), /; services: atomaut-herdr 8\.0 GB, bookctx-mcp 1\.0 GB \(lately 10\.7 GB\)$/);
 });
 
 test("HEY-156: board_status names what holds the tokens, who holds each lease, and what is kept for short work", () => {
@@ -46,25 +54,24 @@ test("HEY-156: board_status names what holds the tokens, who holds each lease, a
     cores: 16, free: 0, reserve: { tokens: 2, memoryBytes: 2 * GB }, runs: 2, services: 1,
     leases: [{ name: "dev-loop", holder: "HEY-140", jobs: 13, memoryBytes: 6 * GB }],
   };
-  assert.match(lineOf(host({ pressure: pressure({ tokens }) })) ?? "", /; tokens: 0 of 16 free, held by dev-loop of HEY-140 \(13 jobs, 6\.0 GB\), 2 runs, 1 service; 2 cores and 2\.0 GB kept for short work$/);
+  assert.match(pressureLine({ tokens }), /; tokens: 0 of 16 free, held by dev-loop of HEY-140 \(13 jobs, 6\.0 GB\), 2 runs, 1 service; 2 cores and 2\.0 GB kept for short work$/);
 });
 
 test("HEY-156: the token part says only what is so: a shell's lease, no runs or services, no reserve, and nothing from an older board", () => {
   const alone = { cores: 2, free: 1, reserve: { tokens: 0, memoryBytes: 0 }, runs: 0, services: 0, leases: [{ name: "build", holder: "a shell", jobs: 1, memoryBytes: GB }] };
-  assert.match(lineOf(host({ pressure: pressure({ tokens: alone }) })) ?? "", /; tokens: 1 of 2 free, held by build from a shell \(1 job, 1\.0 GB\)$/);
-  assert.equal(lineOf(host({ pressure: pressure() })), "Pressure: busy (memory 3.1%, cpu 22%, io 0.4%); 18.2 of 30.0 GB free, swap 2.9 of 8.0 GB; load 9.1 of 16 cores");
+  assert.match(pressureLine({ tokens: alone }), /; tokens: 1 of 2 free, held by build from a shell \(1 job, 1\.0 GB\)$/);
+  assert.equal(pressureLine(), "Pressure: busy (memory 3.1%, cpu 22%, io 0.4%); 18.2 of 30.0 GB free, swap 2.9 of 8.0 GB; load 9.1 of 16 cores");
 });
 
 test("HEY-274: the board's share of the disk's writes and the CPU stands beside the pressure figure, and an older board says none", () => {
   const share = { disk: { ofWrites: 0.62, ofMoved: 0.6, writtenPerSecond: 31_000_000 }, cpu: 0.12 };
-  assert.match(lineOf(host({ pressure: pressure({ board: { share, setAside: [] } }) })) ?? "", /load 9\.1 of 16 cores; the board's share: 62% of disk writes \(31\.0 MB\/s\), 12% of CPU used$/);
-  assert.match(lineOf(host({ pressure: pressure({ board: { share: { disk: null, cpu: 0.12 }, setAside: [] } }) })) ?? "", /; the board's share: 12% of CPU used$/);
-  assert.match(lineOf(host({ pressure: pressure({ board: { share: null, setAside: [] } }) })) ?? "", /load 9\.1 of 16 cores$/);
-  assert.match(lineOf(host({ pressure: pressure({ board: { share, setAside: ["io", "load"] } }) })) ?? "", /; the board is the main cause of the io stall, which holds no start$/);
+  assert.match(pressureLine({ board: { share, setAside: [] } }), /load 9\.1 of 16 cores; the board's share: 62% of disk writes \(31\.0 MB\/s\), 12% of CPU used$/);
+  assert.match(pressureLine({ board: { share: { disk: null, cpu: 0.12 }, setAside: [] } }), /; the board's share: 12% of CPU used$/);
+  assert.match(pressureLine({ board: { share: null, setAside: [] } }), /load 9\.1 of 16 cores$/);
+  assert.match(pressureLine({ board: { share, setAside: ["io", "load"] } }), /; the board is the main cause of the io stall, which holds no start$/);
 });
 
 test("HEY-274: a load past the cores says that nothing starts, unless the board causes that load itself", () => {
-  const loadLineOf = (setAside: readonly ("io" | "load")[]) => hostLines(host({ load: [20, 1, 1], pressure: pressure({ board: { share: null, setAside } }) }), null, { now: 0 })[0];
   assert.equal(loadLineOf(["io"]), "Host: load 20.0 (1 min) of 16 cores, past them: the board starts nothing");
   assert.equal(loadLineOf(["io", "load"]), "Host: load 20.0 (1 min) of 16 cores, past them, which the board causes itself, so that holds no start");
 });
@@ -95,7 +102,7 @@ const figure = (entries: number, gb: number) => ({ entries, bytes: gb * 1e9 });
 const HOUR = 3_600_000;
 const cacheStatus = { firstRunAt: "1970-01-01T00:00:00.000Z", endedAt: "1970-01-01T00:00:00.000Z", complete: true, removed: figure(24_000, 0.3), left: figure(212_000, 2.7), waiting: figure(0, 0) };
 const cacheLine = (compileCache: HostRead["compileCache"]): string | undefined => hostLines(host({ compileCache }), null, { now: 3 * HOUR }).find((line) => line.startsWith("Compile cache"));
-const withStatus = (over: object, { clearingAllowed } = { clearingAllowed: false }) => cacheLine({ kind: "status", clearingAllowed, status: { ...cacheStatus, ...over } });
+const withStatus = (over: object, { clearingAllowed = false }: CacheStatusOptions = {}) => cacheLine({ kind: "status", clearingAllowed, status: { ...cacheStatus, ...over } });
 
 test("HEY-320: board_status says what is left of the compile cache and what was removed, after the pressure line", () => {
   assert.equal(withStatus({}), "Compile cache: 212,000 entries, 2.7 GB left; removed 24,000 (0.3 GB) 3 h 0 min ago");

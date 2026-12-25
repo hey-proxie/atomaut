@@ -3,20 +3,18 @@
  */
 
 import { idleFillText } from "../../ticket-mode/board-view/idle-fill-text.ts";
-import type { HostRead } from "../../ticket-mode/board-routes/host-route.ts";
 import type { RunFigures } from "../../ticket-mode/instance-health/health-figures.ts";
 import type { BoardSignal } from "../../ticket-mode/board-signals/store.ts";
 import { minuteText } from "../../ticket-mode/board-load/words.ts";
-import { type ConfigRead, eventSourceLines, type HealthRead, liveRuns, type QueueRead } from "../board-reads.ts";
+import { eventSourceLines, liveRuns } from "../board-reads.ts";
+import type { HealthRead } from "../board-reads.types.ts";
 import { agoWords, CONCISE_BYTES, fitLines, oneLine } from "../cap.ts";
 import { hostLines } from "../host-lines.ts";
 import { queuedReason } from "../queued-reason.ts";
 import { shortRunLines } from "../attention/short-run-waiting.ts";
+import type { DetailFigures, StatusReads, SummaryFigures } from "./status-text.types.ts";
 
 const MINUTE_MS = 60_000;
-
-/** What `board_status` read: the queue, and each other read or null with why it failed. */
-export type StatusReads = Readonly<{ queue: QueueRead; config: ConfigRead | null; health: HealthRead | null; healthFailure: string | null; host: HostRead | null; hostFailure: string | null; signals: readonly BoardSignal[] | null }>;
 
 /**
  * The concise status of a board that answered. PURE.
@@ -43,7 +41,7 @@ export function statusText(reads: StatusReads, now: number): string {
  * @param summary.runs the run figures of the health read, if it was read
  * @param summary.now the time (ms) the status is read at
  */
-function summaryLines({ reads, live, free, queued, runs, now }: { reads: StatusReads; live: number; free: number; queued: number; runs: RunFigures | undefined; now: number }): string[] {
+function summaryLines({ reads, live, free, queued, runs, now }: SummaryFigures): string[] {
   const { queue, config, health, healthFailure } = reads;
   return [
     `Board: active, version ${config?.version ?? queue.update?.version ?? "unknown"}, ${queue.paused === true ? "PAUSED" : "not paused"}`,
@@ -63,7 +61,7 @@ function summaryLines({ reads, live, free, queued, runs, now }: { reads: StatusR
  * @param detail.queued the runs queued
  * @param detail.now the time (ms) the status is read at
  */
-function detailLines({ reads, queued, now }: { reads: StatusReads; queued: number; now: number }): string[] {
+function detailLines({ reads, queued, now }: DetailFigures): string[] {
   const { queue, health } = reads;
   return [
     ...boardLoadLines(health), ...eventSourceLines(health),
@@ -94,7 +92,7 @@ const boardLoadLines = (health: HealthRead | null): string[] => (health?.load ? 
  * @param failure why the health read failed, or null
  */
 function hourLine(health: HealthRead | null, failure: string | null): string {
-  if (health === null) return `Last hour: unknown (/api/health: ${failure ?? "not served"})`;
+  if (health === null) return `Last hour: unknown (/api/health: ${failure === null ? "not served" : failure})`;
   const calls = health.figures?.outsideCalls;
   const parts = [calls === undefined ? "outside calls unknown" : `${calls.failures} of ${calls.calls} outside calls failed`,
     health.figures ? `${health.figures.syncHolds.lastHour} loop holds` : "loop holds unknown",

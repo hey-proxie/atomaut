@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
 import type { ErrorWithCode } from "./index.types.ts";
 import type {
   AccuracyOptions, AccuracyReading, AnswerScore, Bucket, BucketOptions, Criteria, CriteriaData, CriteriaExample, DecisionsAndRepos, ExampleSize, Given, JoinedRows, JoinInput,
@@ -69,7 +69,7 @@ const cell = (bucket: Bucket, at: "rate" | "nearRate"): string => bucket.n === 0
 const MERGE_SUBJECT = /^Merge pull request #\d+ from \S+\/(\S+)$/;
 const NOT_COUNTED = [".acceptance/", ".changeset/"];
 
-const gitIn: Run = (repository, commandArguments) => execFileSync("git", ["-C", repository, ...commandArguments], { encoding: "utf8", env: sandboxGitEnvironment(), maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
+const gitIn: Run = (repository, commandArguments) => execFileSync("git", ["-C", repository, ...commandArguments], { encoding: "utf8", env: sandboxGitEnv(), maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
 
 const EXIT = { REPORTED: 0, CANNOT_READ: 2 };
 

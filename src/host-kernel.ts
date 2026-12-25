@@ -17,28 +17,28 @@ import { readBootId, rebootHoldStore } from "./install/update/reboot-hold.ts";
 import { LIVE_TICKET_READS, ticketHolds } from "./install/ticket-drain.ts";
 import { readBack } from "./install/update/reboot-read-back.ts";
 import { kernelReading } from "./host-kernel/kernel-release-reading.ts";
-import type { KernelReading } from "./host-kernel/kernel-release-reading.ts";
 import { recordStore } from "./host-kernel/reboot-record.ts";
-import type { RebootRecord } from "./host-kernel/reboot-record.ts";
 import { followStreak, rebootExitCode } from "./host-kernel/deferral-streak.ts";
-import type { Streak, StreakSeams } from "./host-kernel/deferral-streak.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { rows } from "./plugins/rows.ts";
-import { asRoot, codeOf, describe, HANG_CONF, pathOf, realHostReads, standing, hangConfFindings as hangConfigFindings } from "./host/hang-settings.ts";
-import type { Finding, HostReads } from "./host/hang-settings.ts";
+import { asRoot, codeOf, describe, HANG_CONF, pathOf, realHostReads, standing, hangConfigFindings } from "./host/hang-settings.ts";
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 import { failureOf, holdStarts, liveRebootHost, notPutBack, putBack, putBackWords, startTickTimer, stopTickTimer, untilBoot, waitUntilDrained } from "./install/update/reboot-drain.ts";
 import type { BootTimeRead, Clock, CommandRunner, CommandSpawner, HostFactsRead, KernelFindingsOptions, KernelNotesOptions, LastRecordRead, PendingReboot, PstoreWalk, RebootDependencies, RebootLine, RebootResult, RecordStoreSource, TextRead, TraceWriter, UnreadCrashRecord, WalkDeeperArguments } from "./host-kernel.types.ts";
-export { hangConfFindings, HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads } from "./host/hang-settings.ts";
-export type { Finding, HostReads } from "./host/hang-settings.ts";
+import type { KernelReading } from "./host-kernel/kernel-release-reading.types.ts";
+import type { RebootRecord } from "./host-kernel/reboot-record.types.ts";
+import type { Streak, StreakSeams } from "./host-kernel/deferral-streak.types.ts";
+import type { HostReads, Finding } from "./host/hang-settings.types.ts";
+export { HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads, hangConfigFindings as hangConfFindings } from "./host/hang-settings.ts";
 export { DRAIN_BOUND_MS, DRAIN_POLL_MS, rebootUnits } from "./install/update/reboot-drain.ts";
 export type { RebootHost } from "./install/update/reboot-drain.types.ts";
 export { readBack } from "./install/update/reboot-read-back.ts";
 export type { ReadBackDependencies as ReadBackDeps } from "./install/update/reboot-read-back.types.ts";
 export { kernelReading, parseRelease } from "./host-kernel/kernel-release-reading.ts";
-export type { KernelReading } from "./host-kernel/kernel-release-reading.ts";
 export { recordStore } from "./host-kernel/reboot-record.ts";
-export type { RebootRecord, RecordStore } from "./host-kernel/reboot-record.ts";
+export type { HostReads, Finding } from "./host/hang-settings.types.ts";
+export type { KernelReading } from "./host-kernel/kernel-release-reading.types.ts";
+export type { RebootRecord, RecordStore } from "./host-kernel/reboot-record.types.ts";
 
 
 /** THE ONE PRIVILEGED COMMAND the host grants. A new element here is a new sudoers line, which is `ceo`'s and the chairman's to give. */

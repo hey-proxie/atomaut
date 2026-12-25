@@ -1,8 +1,13 @@
 import { attempt } from "../lib/attempt.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { describeError } from "./ledger/ledger.ts";
 import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
 import { rows } from "../plugins/rows.ts";
 import { readFleetRoster, readLastMerge, readLastTick, readWaitingRows } from "./sources/readers.ts";
+import type {
+  FleetFiles, GhReadersOptions, GithubApi, NoteSite, Parsed, Placeholder, PlaceholderFailure, PlaceholderReads, PollStamp, QuoteSource, ReadSite, ReadTally,
+  Readers, RunStatus, ThingOutcome, VocabularyEntry,
+} from "./placeholders.types.ts";
 
 /** Stands in for a placeholder while the free text around it is judged. NUL cannot be typed into a chat message and never matches a word or a digit. */
 export const MASK = "\0";
@@ -23,34 +28,13 @@ const UNIT_NAME = /^[A-Za-z0-9][A-Za-z0-9_.@-]*$/;
 const REPOSITORY = /^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*$/;
 
 /**
- * What a reader returns, by kind. Each method rejects when it cannot answer.
- * A reply may say only what a placeholder resolves to, and each is re-read from its source at the moment of sending, so the words are a reading and never a memory.
- * The reads are injected: `createGhReaders` is the real set, and a test's fixture implements the same type.
- */
-export type Readers = {
-  issue: (number: number) => Promise<{ number: number; state: string; labels: string[] }>;
-  pr: (number: number) => Promise<{ number: number; state: string; review: string }>;
-  run: (id: number) => Promise<{ status: string; conclusion: string | null }>;
-  ready: () => Promise<{ count: number }>;
-  open: () => Promise<{ count: number }>;
-  lastMerge: () => Promise<{ at: number }>;
-  unit: (name: string) => Promise<{ state: string }>;
-  comment: (id: number) => Promise<{ body: string; url: string }>;
-  fleet: () => Promise<{ up: string[]; down: string[]; polledAt: number }>;
-  gate: () => Promise<{ at: number }>;
-  release: (repo: string) => Promise<{ tag: string }>;
-};
-
-export type Placeholder = { raw: string; kind: string; id: string | null; field: string; fixed?: string };
-
-/**
  * `{{run:ID.status}}`: where a run is while it runs (`queued`, `in_progress`), and its conclusion once it has one, so one field follows a run from start to end.
  * A run GitHub calls `completed` that carries no conclusion is a throw and not "completed": that word is the status, never a final state.
  * @param run the run's status and conclusion
  * @param run.status the run's status, such as `queued` or `completed`
  * @param run.conclusion the run's conclusion, or null while it has none
  */
-function runStatus({ status, conclusion }: { status: string; conclusion: string | null; }): string {
+function runStatus({ status, conclusion }: RunStatus): string {
   return fieldValue(conclusion ?? (status === "completed" ? null : status), "the run's status");
 }
 
@@ -70,7 +54,7 @@ function fieldValue(value: unknown, what: string): string {
  * @param run.status the run's status, shown in the error
  * @param run.conclusion the run's conclusion, or null while it has none
  */
-function runConclusion({ status, conclusion }: { status: string; conclusion: string | null; }): string {
+function runConclusion({ status, conclusion }: RunStatus): string {
   if (conclusion === null || conclusion === undefined) throw new RangeError(`the run has not concluded (status ${status})`);
   return fieldValue(conclusion, "the conclusion");
 }
@@ -81,8 +65,8 @@ function runConclusion({ status, conclusion }: { status: string; conclusion: str
  * @param comment.body the comment's text
  * @param comment.url the link to the comment
  */
-function quoteOf({ body, url }: { body: string; url: string; }): string {
-  const text = fieldValue(body, "the comment's body").replace(/\r\n/g, "\n").trimEnd();
+function quoteOf({ body, url }: QuoteSource): string {
+  const text = fieldValue(body, "the comment's body").replaceAll('\r\n', "\n").trimEnd();
   if (text.length > QUOTE_LIMIT) throw new RangeError(`the comment is ${text.length} characters, over the ${QUOTE_LIMIT} a verbatim quote may be`);
   return `${text.split("\n").map((line) => `> ${line}`).join("\n")}\n${fieldValue(url, "the comment's link")}`;
 }
@@ -94,7 +78,7 @@ function quoteOf({ body, url }: { body: string; url: string; }): string {
  * @param reading.polledAt when the poll was taken, in milliseconds
  * @param at when the message is sent, in milliseconds
  */
-function namesOf(names: string[], { polledAt }: { polledAt: number; }, at: number): string {
+function namesOf(names: string[], { polledAt }: PollStamp, at: number): string {
   return `${names.length === 0 ? "none" : names.join(", ")} (fleet-watch poll ${describeAge(at - polledAt)} ago)`;
 }
 
@@ -115,16 +99,13 @@ export function describeAge(elapsedMs: number): string {
  * once per thing), `fields` (how each field renders).
  * An unknown kind, an unknown field, an id of the wrong shape and a stray `{{` are PROBLEMS, found before any read is made: a reply cannot ask for a fact this file does not know how to check.
  */
-const VOCABULARY: Readonly<Record<string, {
-    id: RegExp | null; idName?: string; read: (readers: Readers, id: string | null) => Promise<any>;
-    fields: Record<string, (value: any, at: number) => string>;
-}>> = Object.freeze({
+const VOCABULARY: Readonly<Record<string, VocabularyEntry>> = Object.freeze({
   issue: {
     id: NUMBER, idName: "number", read: (readers, id) => readers.issue(Number(id)),
     fields: {
       number: (value) => String(value.number),
       state: (value) => fieldValue(value.state, "the state"),
-      labels: (value) => (value.labels.length === 0 ? "no labels" : [...value.labels].sort().join(", ")),
+      labels: (value) => (value.labels.length === 0 ? "no labels" : [...value.labels].toSorted(compareCodeUnits).join(", ")),
     },
   },
   pr: {
@@ -163,12 +144,10 @@ export function parsePlaceholders(text: string): Parsed {
   const parsed: Omit<Parsed, "masked"> = { segments: [], placeholders: [], problems: [] };
   const cursor = addPlaceholdersIn(parsed, text, written);
   parsed.segments.push(text.slice(cursor));
-  const masked = text.replace(written, () => MASK);
+  const masked = text.replaceAll(written, () => MASK);
   if (/\{\{|\}\}/.test(masked)) parsed.problems.push({ placeholder: null, reason: "a '{{' or '}}' that does not open or close a placeholder" });
   return { ...parsed, masked };
 }
-
-type Parsed = { segments: (string | Placeholder)[]; masked: string; placeholders: Placeholder[]; problems: { placeholder: string | null; reason: string; }[]; };
 
 function addPlaceholdersIn(parsed: Omit<Parsed, "masked">, text: string, written: RegExp): number {
   let cursor = 0;
@@ -213,8 +192,8 @@ function parseSpec(raw: string, spec: string): Placeholder {
   const [, kind, id = null, field] = match;
   const entry = Object.hasOwn(VOCABULARY, kind) ? VOCABULARY[kind] : undefined;
   if (entry === undefined) throw new TypeError(`${raw}: "${kind}" is not a kind of fact (the kinds: ${Object.keys(VOCABULARY).join(", ")}, unchecked)`);
-  const idRefused = (entry.id === null) !== (id === null) || (entry.id !== null && !entry.id.test(String(id)));
-  if (idRefused) throw new TypeError(`${raw}: "${kind}" ${entry.id === null ? "takes no id" : "needs an id of the right shape"}`);
+  const isIdRefused = (entry.id === null) !== (id === null) || (entry.id !== null && !entry.id.test(String(id)));
+  if (isIdRefused) throw new TypeError(`${raw}: "${kind}" ${entry.id === null ? "takes no id" : "needs an id of the right shape"}`);
   if (!Object.hasOwn(entry.fields, field)) throw new TypeError(`${raw}: "${kind}" has no field "${field}" (its fields: ${Object.keys(entry.fields).join(", ")})`);
   return { raw, kind, id, field };
 }
@@ -236,30 +215,30 @@ export function renderSegments(segments: (string | Placeholder)[], values: Map<s
  * @param options.readers the reads, one per kind
  * @param options.now the clock, read once the reads finish
  */
-export async function readPlaceholders(placeholders: Placeholder[], { readers, now }: { readers: Readers; now: () => number; }): Promise<{ values: Map<string, string>; failures: { placeholder: string; reason: string; }[]; at: number; }> {
+export async function readPlaceholders(placeholders: Placeholder[], { readers, now }: ReadSite): Promise<PlaceholderReads> {
   const reads = placeholders.filter((placeholder) => placeholder.fixed === undefined);
   const things = [...new Set(reads.map((placeholder) => `${placeholder.kind}:${placeholder.id ?? ""}`))];
-  const settled: Map<string, { value: any; } | { error: unknown; }> = new Map(await Promise.all(things.map(async (thing) => [thing, await readThing(thing, readers)] as [string, { value: any; } | { error: unknown; }])));
+  const settled: Map<string, ThingOutcome> = new Map(await Promise.all(things.map(async (thing) => [thing, await readThing(thing, readers)] as [string, ThingOutcome])));
   const at = now();
   const values: Map<string, string> = new Map(placeholders.filter((placeholder) => placeholder.fixed !== undefined).map((placeholder) => [placeholder.raw, String(placeholder.fixed)]));
-  const failures: { placeholder: string; reason: string; }[] = [];
+  const failures: PlaceholderFailure[] = [];
   noteReads(reads, settled, { values, failures, at });
   return { values, failures, at };
 }
 
-function noteReads(reads: Placeholder[], settled: Map<string, Awaited<ReturnType<typeof readThing>>>, { values, failures, at }: { values: Map<string, string>; failures: { placeholder: string; reason: string; }[]; at: number; }): void {
+function noteReads(reads: Placeholder[], settled: Map<string, Awaited<ReturnType<typeof readThing>>>, tally: ReadTally): void {
   for (const placeholder of reads) {
     const outcome = settled.get(`${placeholder.kind}:${placeholder.id ?? ""}`) as any;
-    notePlaceholderValue({ placeholder, outcome, values, failures, at });
+    notePlaceholderValue({ placeholder, outcome, ...tally });
   }
 }
 
-function notePlaceholderValue({ placeholder, outcome, values, failures, at }: { placeholder: Placeholder; outcome: any; values: Map<string, string>; failures: { placeholder: string; reason: string; }[]; at: number; }): void {
+function notePlaceholderValue({ placeholder, outcome, values, failures, at }: NoteSite): void {
   try {
     if ("error" in outcome) throw outcome.error;
     values.set(placeholder.raw, VOCABULARY[placeholder.kind].fields[placeholder.field](outcome.value, at));
   } catch (error) {
-    if (!failures.some((failure) => failure.placeholder === placeholder.raw)) failures.push({ placeholder: placeholder.raw, reason: describeError(error) });
+    if (failures.every((failure) => failure.placeholder !== placeholder.raw)) failures.push({ placeholder: placeholder.raw, reason: describeError(error) });
   }
 }
 
@@ -268,7 +247,7 @@ function notePlaceholderValue({ placeholder, outcome, values, failures, at }: { 
  * @param thing the kind and id of what is read
  * @param readers the reads, one per kind
  */
-async function readThing(thing: string, readers: Readers): Promise<{ value: any; } | { error: unknown; }> {
+async function readThing(thing: string, readers: Readers): Promise<ThingOutcome> {
   const [kind, ...rest] = thing.split(":");
   const id = rest.join(":");
   try {
@@ -296,19 +275,14 @@ async function readThing(thing: string, readers: Readers): Promise<{ value: any;
  * @param options.systemctl runs `systemctl` with the given argv and returns its output
  * @param options.repo the tracker's repository, or undefined on a host with no project
  * @param options.fleet the two fleet-watch files, when the host names them
- * @param options.fleet.statePath the fleet-watch state file
- * @param options.fleet.capturesPath the fleet-watch captures file
  * @param options.gateRecordPath the record the work tick writes at its end, when the host names it
  * @param options.now the clock, in milliseconds
  */
-export function createGhReaders({ gh, systemctl, repo, fleet, gateRecordPath, now = Date.now }: {
-        gh: AsyncRowsRun; systemctl: (argv: string[]) => Promise<string>; repo: string | undefined;
-        fleet?: { statePath: string; capturesPath: string; }; gateRecordPath?: string; now?: () => number;
-    }): Readers {
-  const ctx: GhContext = {
+export function createGhReaders({ gh, systemctl, repo, fleet, gateRecordPath, now = Date.now }: GhReadersOptions): Readers {
+  const context: GhContext = {
     github: githubApiOf(gh), repo, gh, systemctl, fleet, gateRecordPath, now,
   };
-  return { ...githubReaders(ctx), ...hostReaders(ctx) };
+  return { ...githubReaders(context), ...hostReaders(context) };
 }
 
 type GhContext = {
@@ -316,84 +290,94 @@ type GhContext = {
   repo: string | undefined;
   gh: AsyncRowsRun;
   systemctl: (argv: string[]) => Promise<string>;
-  fleet: { statePath: string; capturesPath: string; } | undefined;
+  fleet: FleetFiles | undefined;
   gateRecordPath: string | undefined;
   now: () => number;
 };
 
-function githubReaders(ctx: GhContext): Omit<Readers, "unit" | "fleet" | "gate"> {
+function githubReaders(context: GhContext): Omit<Readers, "unit" | "fleet" | "gate"> {
   return {
-    issue: (number) => readIssue(ctx, number), pr: (number) => readPr(ctx, number), run: (id) => readRun(ctx, id),
-    ready: () => readReady(ctx), open: () => readOpen(ctx), lastMerge: () => lastMergeOf(ctx),
-    comment: (id) => readComment(ctx, id), release: (name) => readRelease(ctx, name),
+    issue: (number) => readIssue(context, number), pr: (number) => readPr(context, number), run: (id) => readRun(context, id),
+    ready: () => readReady(context), open: () => readOpen(context), lastMerge: () => lastMergeOf(context),
+    comment: (id) => readComment(context, id), release: (name) => readRelease(context, name),
   };
 }
 
-function hostReaders(ctx: GhContext): Pick<Readers, "unit" | "fleet" | "gate"> {
-  return { unit: (name) => readUnit(ctx, name), fleet: () => readFleet(ctx), gate: () => readGate(ctx) };
+function hostReaders(context: GhContext): Pick<Readers, "unit" | "fleet" | "gate"> {
+  return { unit: (name) => readUnit(context, name), fleet: () => readFleet(context), gate: () => readGate(context) };
 }
 
 function githubApiOf(gh: AsyncRowsRun) {
   return { api: async (path: string) => rows().restGetAsync({ path, run: gh }) };
 }
 
-async function readIssue(ctx: GhContext, number: number) {
-  const issue = await ctx.github.api(`repos/${trackerOf(ctx.repo)}/issues/${number}`);
+async function readIssue(context: GhContext, number: number) {
+  const issue = await context.github.api(`repos/${trackerOf(context.repo)}/issues/${number}`);
   if (issue.pull_request !== undefined) throw new TypeError(`${number} is a pull request: ask for {{pr:${number}.state}}`);
   return { number: issue.number, state: issue.state, labels: issue.labels.map((label: any) => String(label?.name ?? label)) };
 }
 
-async function readPr(ctx: GhContext, number: number) {
-  const [pull, decision] = await Promise.all([ctx.github.api(`repos/${trackerOf(ctx.repo)}/pulls/${number}`), rows().pullReviewDecisionAsync({ repo: trackerOf(ctx.repo), number, run: ctx.gh })]);
-  return { number: pull.number, state: pull.merged_at ? "merged" : pull.state, review: decision || "none" };
+async function readPr(context: GhContext, number: number) {
+  const [pull, decision] = await Promise.all([context.github.api(`repos/${trackerOf(context.repo)}/pulls/${number}`), rows().pullReviewDecisionAsync({ repo: trackerOf(context.repo), number, run: context.gh })]);
+  return { number: pull.number, state: pull.merged_at ? "merged" : pull.state, review: reviewWord(decision) };
 }
 
-async function readRun(ctx: GhContext, id: number) {
-  const run = await ctx.github.api(`repos/${trackerOf(ctx.repo)}/actions/runs/${id}`);
+/**
+ * The review a pull request reads as: its decision, or "none" when there is none, the empty decision included.
+ * @param decision the review decision GitHub gives, if any
+ */
+function reviewWord(decision: string | null): string {
+  if (!decision) return "none";
+  return decision;
+}
+
+async function readRun(context: GhContext, id: number) {
+  const run = await context.github.api(`repos/${trackerOf(context.repo)}/actions/runs/${id}`);
   return { status: run.status, conclusion: run.conclusion ?? null };
 }
 
-async function readReady(ctx: GhContext) {
-  return { count: (await readWaitingRows({ github: ctx.github, repo: trackerOf(ctx.repo) })).length };
+async function readReady(context: GhContext) {
+  const waiting = await readWaitingRows({ github: context.github, repo: trackerOf(context.repo) });
+  return { count: waiting.length };
 }
 
-async function readOpen(ctx: GhContext) {
-  return { count: await countOpenRows(ctx.github, trackerOf(ctx.repo)) };
+async function readOpen(context: GhContext) {
+  return { count: await countOpenRows(context.github, trackerOf(context.repo)) };
 }
 
-async function lastMergeOf(ctx: GhContext) {
-  return { at: await readLastMerge({ github: ctx.github, repo: trackerOf(ctx.repo) }) };
+async function lastMergeOf(context: GhContext) {
+  return { at: await readLastMerge({ github: context.github, repo: trackerOf(context.repo) }) };
 }
 
-async function readComment(ctx: GhContext, id: number) {
-  const comment = await ctx.github.api(`repos/${trackerOf(ctx.repo)}/issues/comments/${id}`);
+async function readComment(context: GhContext, id: number) {
+  const comment = await context.github.api(`repos/${trackerOf(context.repo)}/issues/comments/${id}`);
   return { body: comment.body, url: comment.html_url };
 }
 
-async function readRelease(ctx: GhContext, name: string) {
-  const release = await ctx.github.api(`repos/${name}/releases/latest`);
+async function readRelease(context: GhContext, name: string) {
+  const release = await context.github.api(`repos/${name}/releases/latest`);
   return { tag: release.tag_name };
 }
 
-async function readUnit(ctx: GhContext, name: string) {
-  const properties = parseProperties(await ctx.systemctl(["--user", "show", name, "-p", "ActiveState,LoadState"]));
+async function readUnit(context: GhContext, name: string) {
+  const properties = parseProperties(await context.systemctl(["--user", "show", name, "-p", "ActiveState,LoadState"]));
   if (properties.LoadState === undefined || properties.LoadState === "not-found") throw new RangeError(`systemd has no unit named ${name}`);
   return { state: fieldValue(properties.ActiveState, "ActiveState") };
 }
 
-async function readFleet(ctx: GhContext) {
-  if (ctx.fleet === undefined) throw new TypeError("this host named no fleet-watch state files, so the fleet cannot be read");
-  return readFleetRoster({ ...ctx.fleet, now: ctx.now() });
+async function readFleet(context: GhContext) {
+  if (context.fleet === undefined) throw new TypeError("this host named no fleet-watch state files, so the fleet cannot be read");
+  return readFleetRoster({ ...context.fleet, now: context.now() });
 }
 
-async function readGate(ctx: GhContext) {
-  if (ctx.gateRecordPath === undefined) throw new TypeError("this host named no work-tick completion record, so the gate cannot be read");
-  return readLastTick({ recordPath: ctx.gateRecordPath });
+async function readGate(context: GhContext) {
+  if (context.gateRecordPath === undefined) throw new TypeError("this host named no work-tick completion record, so the gate cannot be read");
+  return readLastTick({ recordPath: context.gateRecordPath });
 }
 
-function trackerOf(repo: string | undefined): string {
-  if (repo === undefined) throw new TypeError("this host has no project, so the rows and pull requests of a tracker cannot be read from it");
-  return repo;
+function trackerOf(repository: string | undefined): string {
+  if (repository === undefined) throw new TypeError("this host has no project, so the rows and pull requests of a tracker cannot be read from it");
+  return repository;
 }
 
 /** `text` is `systemctl show` output, `Key=value` per line. */
@@ -404,20 +388,22 @@ function parseProperties(text: string): Record<string, string> {
 /**
  * How many ROWS are open: the issues, never the pull requests the issues endpoint lists beside them (`repos/<repo>.open_issues_count` counts both, so it is
  * not this fact). `github` lists the issues of `repo`, paged to the end, so a count over one page is the count and not the page's size.
+ * @param github the GitHub API calls the count is read through
+ * @param repository the repository whose open rows are counted
  */
-async function countOpenRows(github: { api: (path: string) => Promise<any>; }, repo: string): Promise<number> {
+async function countOpenRows(github: GithubApi, repository: string): Promise<number> {
   let count = 0;
   let page = 1;
   let listed: any[];
   do {
-    listed = await openIssuesPage(github, `repos/${repo}/issues?state=open&per_page=${ROWS_PER_PAGE}&page=${page++}`);
+    listed = await openIssuesPage(github, `repos/${repository}/issues?state=open&per_page=${ROWS_PER_PAGE}&page=${page++}`);
     count += listed.filter((issue) => issue.pull_request === undefined).length;
   } while (listed.length >= ROWS_PER_PAGE);
   return count;
 }
 
 /** One page of the issues endpoint at `path`, as `github` answers it. @throws {TypeError} when that is not a list */
-async function openIssuesPage(github: { api: (path: string) => Promise<any>; }, path: string): Promise<any[]> {
+async function openIssuesPage(github: GithubApi, path: string): Promise<any[]> {
   const listed = await github.api(path);
   if (!Array.isArray(listed)) throw new TypeError("GitHub's list of open issues was not a list");
   return listed;

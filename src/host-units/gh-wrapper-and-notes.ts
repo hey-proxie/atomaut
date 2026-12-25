@@ -7,21 +7,25 @@ import type { CodeHostWrapper, VerdictDoor } from "../plugins/contracts/code-hos
 import { wrapperInputsOf } from "../plugins/host-place.ts";
 import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
 import { agreementReport } from "../lib/tool-version-agreement.ts";
-import { appRoleSilent, appRoleSilentEvents, type LedgerSource, type MintFailure, type SilentRole } from "../gh/app-role-silent.ts";
+import { appRoleSilent, appRoleSilentEvents } from "../gh/app-role-silent.ts";
+import type { LedgerSource, MintFailure, SilentRole } from "../gh/app-role-silent.types.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
 import { readAgents } from "../agents/herdr-agents.ts";
 import { persistentRoles } from "../project/project-roles.ts";
 import { kernelNotes } from "../host-kernel.ts";
 import { GITHUB_ROLES, type GithubRole, HostConfigRefusal, homeHostConfig, roleIdentity, stateEntryPath } from "../host/host-config.ts";
-import { compileCacheNotes, endedOnPurpose, hostIdentityNotes, ownedIdentityFiles, readToolVersionAgreement, requiredWrapper, seatWrapperNotes, type Finding, unitState, wrapperFile, wrapperOf } from "./host-drift-findings-and-notes.ts";
+import { compileCacheNotes, isEndedOnPurpose, hostIdentityNotes, ownedIdentityFiles, readToolVersionAgreement, requiredWrapper, seatWrapperNotes, type Finding, unitState, wrapperFile, wrapperOf } from "./host-drift-findings-and-notes.ts";
 import { shippedUnitNames, textOf, type HostConfig } from "./shipped-unit-texts-and-declarations.ts";
 import { changedLines, keepPrevious, textIfThere, withoutSecret } from "./keep-previous.ts";
 import { sessionModelNotes } from "./session-model-reading.ts";
 import { writeOwnedFile } from "./owned-file-write.ts";
+import type { CodedError, ReviewerDoorStateName, GhWrapperWriteOptions, RerenderGhWrapperOptions, IdentityFileWrite, IdentityInstall, IdentityInstallOptions, LineReporter, LineReporterOption, MintFailureRow, ReadFileOption, ReviewerDoorInstallOptions, ReviewerDoorReading, ReviewerDoorStateOptions, RerenderOutcome, SeatDependencies, SeatReading, SilentRoleTick, SilentRoleTickOptions, StartRerender, TargetAnnouncer, WrapperWrite } from "./gh-wrapper-and-notes.types.ts";
 
-export { lastModelIn, liveClaudeSessions, readSessionModels, sessionModelNotes, type SessionModelDeps } from "./session-model-reading.ts";
+export { lastModelIn, liveClaudeSessions, readSessionModels, sessionModelNotes } from "./session-model-reading.ts";
+export type { SessionModelDependencies } from "./session-model-reading.types.ts";
 export { writeOwnedFile } from "./owned-file-write.ts";
-export { countsAsProof, identityProofFile, identityProofs, recordIdentityProof, widenIdentity, type IdentityProofReading, type WideningDecision } from "./identity-proof-readings.ts";
+export { identityProofFile, identityProofs, isProof, recordIdentityProof, widenIdentity } from "./identity-proof-readings.ts";
+export type { IdentityProofReading, WideningDecision } from "./identity-proof-readings.types.ts";
 
 /**
  * The reading when no runner is behind: reported, never a failure, and never silent (an unreadable runner is named).
@@ -40,12 +44,12 @@ export function hostNotes(): Finding[] {
 
 /**
  * A disabled timer is quiet on purpose: `unitDrift` says nothing about it, and silence would read the same as a timer nobody looked at.
- * @param deps the unit reads, as `unitState` takes them
+ * @param dependencies the unit reads, as `unitState` takes them
  * @returns the findings
  */
-export function windowEndNotes(deps: Parameters<typeof unitState>[1] = {}): Finding[] {
-  return shippedUnitNames(deps).filter((unit) => unit.endsWith(".timer")).map((unit) => unitState(unit, deps))
-    .filter(endedOnPurpose).map((state) => ({ unit: state.unit, problem: "EXPECTED DISABLED -- ITS WINDOW ENDED",
+export function windowEndNotes(dependencies: Parameters<typeof unitState>[1] = {}): Finding[] {
+  return shippedUnitNames(dependencies).filter((unit) => unit.endsWith(".timer")).map((unit) => unitState(unit, dependencies))
+    .filter(isEndedOnPurpose).map((state) => ({ unit: state.unit, problem: "EXPECTED DISABLED -- ITS WINDOW ENDED",
       detail: `its window record holds a \`stop\` row (${state.windowEnded?.cause}, ${state.windowEnded?.ticks} ticks, ${state.windowEnded?.at}) `
         + "and no marker newer than it, so `disabled` is where it was meant to end. Not a failure: `host:install` skips it "
         + "(`SKIPPED -- its window ended`), and it is armed again by `shadow-window.ts --arm`, after which this note goes and `NOT ENABLED` returns if it is still off." }));
@@ -68,10 +72,7 @@ export function windowEndNotes(deps: Parameters<typeof unitState>[1] = {}): Find
  * @returns the paths it wrote
  */
 export function hostIdentityInstall({ mkdir = mkdirSync, write = writeFileSync, chmod = chmodSync,
-  rename = renameSync, out = (line) => process.stdout.write(line), allowNoApps = false, onlyChanged = false, ...where }: Parameters<typeof ownedIdentityFiles>[0] & {
-        mkdir?: typeof mkdirSync; write?: typeof writeFileSync;
-        chmod?: typeof chmodSync; rename?: typeof renameSync; out?: (line: string) => void; allowNoApps?: boolean; onlyChanged?: boolean;
-    } = {}): string[] {
+  rename = renameSync, out = (line) => process.stdout.write(line), allowNoApps = false, onlyChanged = false, ...where }: IdentityInstallOptions = {}): string[] {
   const wrapper = wrapperOf(where);
   const gh = wrapper === null ? null : wrapperFile(wrapper, where).target;
   return installAllOwnedFiles({ where, wrapper, gh, onlyChanged, allowNoApps, mkdir, write, chmod, rename, out });
@@ -93,11 +94,6 @@ function installOrNoteRefusal(file: ReturnType<typeof ownedIdentityFiles>[number
   }
 }
 
-type IdentityInstall = {
-  where: NonNullable<Parameters<typeof ownedIdentityFiles>[0]>; wrapper: CodeHostWrapper | null; gh: string | null; onlyChanged: boolean; allowNoApps: boolean;
-  mkdir: typeof mkdirSync; write: typeof writeFileSync; chmod: typeof chmodSync; rename: typeof renameSync; out: (line: string) => void;
-};
-
 /**
  * Writes one owned file and keeps its previous copy only after the write, so a `gh` wrapper that `writeGhWrapper` refuses leaves no copy beside a file that was not replaced.
  * @param file the owned file: its label, target path, mode, expected text and any move note
@@ -112,7 +108,7 @@ function installOwnedFile({ label, target, mode, expected, moved }: ReturnType<t
   if (expected === null) throw new Error(`cannot install ${label}: the shipped copy could not be read`);
   const { where, write, out } = install;
   const previous = textIfThere(target, where.read);
-  if (install.onlyChanged && previous === expected) return [];
+  if (previous === expected && install.onlyChanged) return [];
   writeIdentityFile({ target, mode, text: expected }, install);
   keepPrevious(target, { previous, next: expected }, { read: where.read, write, mode, out: (line) => out(`${line}\n`) });
   out(`installed ${target}\n`);
@@ -120,7 +116,7 @@ function installOwnedFile({ label, target, mode, expected, moved }: ReturnType<t
   return [target];
 }
 
-function writeIdentityFile(file: { target: string; mode: number; text: string; }, { where, wrapper, gh, allowNoApps, mkdir, write, chmod, rename }: IdentityInstall): void {
+function writeIdentityFile(file: IdentityFileWrite, { where, wrapper, gh, allowNoApps, mkdir, write, chmod, rename }: IdentityInstall): void {
   const writers = { mkdir, write, chmod, rename };
   if (wrapper !== null && file.target === gh) writeGhWrapper({ ...file, ...writers, host: where.host ?? homeHostConfig(), allowNoApps, read: where.read, wrapper });
   else writeOwnedFile({ ...file, ...writers });
@@ -153,10 +149,7 @@ function noteRefusal(refused: string[], error: unknown): string[] {
  * @param options.read reads the installed wrapper
  */
 export function writeGhWrapper({ target, mode, text, host, allowNoApps = false, under, realBin, wrapper = requiredWrapper(),
-  mkdir = mkdirSync, write = writeFileSync, chmod = chmodSync, rename = renameSync, read = readFileSync }: {
-    target: string; mode: number; text: string; host: Readonly<HostConfig>; allowNoApps?: boolean; under?: boolean; realBin?: string; wrapper?: CodeHostWrapper;
-    mkdir?: typeof mkdirSync; write?: typeof writeFileSync; chmod?: typeof chmodSync; rename?: typeof renameSync; read?: typeof readFileSync;
-  }): void {
+  mkdir = mkdirSync, write = writeFileSync, chmod = chmodSync, rename = renameSync, read = readFileSync }: GhWrapperWriteOptions): void {
   const refusal = wrapper.refusal({ inputs: wrapperInputsOf(host), target, text, installed: textOf(target, read), allowNoApps, ...(under === undefined ? {} : { under }), ...(realBin === undefined ? {} : { realBin }) });
   if (refusal !== null) throw new HostConfigRefusal("gh", `${refusal}, so ${target} is not written`, { source: target });
   writeOwnedFile({ target, mode, text, mkdir, write, chmod, rename });
@@ -169,32 +162,28 @@ export function writeGhWrapper({ target, mode, text, host, allowNoApps = false, 
  * @param given the start-up's host and wrapper inputs
  * @param given.err writes each ERROR and re-render line, stderr by default
  */
-export function startupGhWrapper({ err = (line) => process.stderr.write(line), ...deps }: Parameters<typeof ghWrapperDivergence>[0] & { err?: (line: string) => void } = {}) {
-  const wrapper = wrapperOf(deps);
+export function startupGhWrapper({ err: reportLine = (line) => process.stderr.write(line), ...dependencies }: Parameters<typeof ghWrapperDivergence>[0] & LineReporterOption = {}) {
+  const wrapper = wrapperOf(dependencies);
   if (wrapper === null) return { divergence: null, rerendered: null, refused: null, mints: [] };
-  const host = deps.host ?? homeHostConfig();
-  const divergence = ghWrapperDivergence({ ...deps, host, wrapper });
+  const host = dependencies.host ?? homeHostConfig();
+  const divergence = ghWrapperDivergence({ ...dependencies, host, wrapper });
   const { rerendered, refused } = divergence === null ? { rerendered: null, refused: null }
-    : rerenderAtStart(divergence, { ...deps, host, wrapper, err });
+    : rerenderAtStart(divergence, { ...dependencies, host, wrapper, err: reportLine });
   const inputs = wrapperInputsOf(host);
   const mints = appRolesOf(host).map((role) => ({ role, failure: wrapper.mintFailure(inputs, role) }));
-  reportMintFailures(mints, err);
+  reportMintFailures(mints, reportLine);
   return { divergence, rerendered, refused, mints };
 }
 
-function reportMintFailures(mints: { role: GithubRole; failure: string | null; }[], err: (line: string) => void): void {
+function reportMintFailures(mints: MintFailureRow[], reportLine: LineReporter): void {
   for (const { role, failure } of mints) {
-    if (failure !== null) err(`ERROR app role ${role}: its token mint failed: ${failure}\n`);
+    if (failure !== null) reportLine(`ERROR app role ${role}: its token mint failed: ${failure}\n`);
   }
 }
 
-type StartRerender = NonNullable<Parameters<typeof ghWrapperDivergence>[0]> & { host: Readonly<HostConfig>; wrapper: CodeHostWrapper; err: (line: string) => void };
-
-type RerenderOutcome = { rerendered: string | null; refused: string | null };
-
-function rerenderAtStart(divergence: string, { err, wrapper, ...deps }: StartRerender): RerenderOutcome {
+function rerenderAtStart(divergence: string, { err, wrapper, ...dependencies }: StartRerender): RerenderOutcome {
   err(`ERROR gh wrapper: ${divergence}\n`);
-  const outcome = rewriteInstalledWrapper(wrapper, deps, (target) => err(`re-rendered ${target} from host.json: ${divergence}\n`));
+  const outcome = rewriteInstalledWrapper(wrapper, dependencies, (target) => err(`re-rendered ${target} from host.json: ${divergence}\n`));
   if (outcome.refused !== null) err(`ERROR gh wrapper NOT re-rendered: ${outcome.refused}. The instance starts anyway, and no App token is minted until \`atomaut host:install\` is run.\n`);
   return outcome;
 }
@@ -202,34 +191,32 @@ function rerenderAtStart(divergence: string, { err, wrapper, ...deps }: StartRer
 /**
  * Re-renders the installed wrapper when there is one. A start never creates the wrapper, since a missing file is what `host:install` is for.
  * @param wrapper the activated code host's wrapper
- * @param deps the host, and the reader the wrapper is found and read with
+ * @param dependencies the host, and the reader the wrapper is found and read with
  * @param announce called with the path of each file it re-renders
  */
-function rewriteInstalledWrapper(wrapper: CodeHostWrapper, deps: Omit<StartRerender, "err" | "wrapper">, announce: (target: string) => void): RerenderOutcome {
-  const file = wrapperFile(wrapper, deps);
-  if (textOf(file.target, deps.read ?? readFileSync) !== null) return rewriteWrapper(file, { host: deps.host, read: deps.read, wrapper }, announce);
+function rewriteInstalledWrapper(wrapper: CodeHostWrapper, dependencies: Omit<StartRerender, "err" | "wrapper">, announce: TargetAnnouncer): RerenderOutcome {
+  const file = wrapperFile(wrapper, dependencies);
+  if (textOf(file.target, dependencies.read ?? readFileSync) !== null) return rewriteWrapper(file, { host: dependencies.host, read: dependencies.read, wrapper }, announce);
   return { rerendered: null, refused: `there is no wrapper at ${file.target}, and a start does not create the file every agent's PATH resolves` };
 }
 
-type WrapperWrite = Pick<Parameters<typeof writeGhWrapper>[0], "host" | "read" | "wrapper">;
-
-function rewriteWrapper(file: ReturnType<typeof wrapperFile>, writeDeps: WrapperWrite, announce: (target: string) => void): RerenderOutcome {
+function rewriteWrapper(file: ReturnType<typeof wrapperFile>, writeDependencies: WrapperWrite, announce: TargetAnnouncer): RerenderOutcome {
   let rerendered: string | null = null;
   try {
-    rerendered = writeShippedWrapper(file, writeDeps);
+    rerendered = writeShippedWrapper(file, writeDependencies);
     return announced(rerendered, announce);
-  } catch (cause) {
-    return { rerendered, refused: String((cause as Error)?.message ?? cause).split("\n")[0] };
+  } catch (error) {
+    return { rerendered, refused: String((error as Error)?.message ?? error).split("\n", 1)[0] };
   }
 }
 
-function writeShippedWrapper({ target, mode, expected }: ReturnType<typeof wrapperFile>, writeDeps: WrapperWrite): string {
+function writeShippedWrapper({ target, mode, expected }: ReturnType<typeof wrapperFile>, writeDependencies: WrapperWrite): string {
   if (expected === null) throw new Error("the shipped copy could not be read");
-  writeGhWrapper({ target, mode, text: expected, ...writeDeps });
+  writeGhWrapper({ target, mode, text: expected, ...writeDependencies });
   return target;
 }
 
-function announced(target: string, announce: (target: string) => void): RerenderOutcome {
+function announced(target: string, announce: TargetAnnouncer): RerenderOutcome {
   announce(target);
   return { rerendered: target, refused: null };
 }
@@ -238,15 +225,15 @@ function announced(target: string, announce: (target: string) => void): Rerender
  * What is wrong with the installed `gh` wrapper, said as a reason, or `null` when it is the one `host.json` declares: no file, a file that is not the shipped
  * rendering of the declaration, or a table that names no App while the host declares one. The reason says which, so `doctor` and the start-up can name the fix.
  * A code host with no wrapper has nothing to diverge from.
- * @param deps where the wrapper is found, and the host and reader it is compared with
+ * @param dependencies where the wrapper is found, and the host and reader it is compared with
  * @returns the reason, or null
  */
-export function ghWrapperDivergence(deps: Parameters<typeof ownedIdentityFiles>[0] & { read?: typeof readFileSync } = {}): string | null {
-  const wrapper = wrapperOf(deps);
+export function ghWrapperDivergence(dependencies: Parameters<typeof ownedIdentityFiles>[0] & ReadFileOption = {}): string | null {
+  const wrapper = wrapperOf(dependencies);
   if (wrapper === null) return null;
-  const host = deps.host ?? homeHostConfig();
-  const { read = readFileSync } = deps;
-  const { target } = wrapperFile(wrapper, { ...deps, host });
+  const host = dependencies.host ?? homeHostConfig();
+  const { read = readFileSync } = dependencies;
+  const { target } = wrapperFile(wrapper, { ...dependencies, host });
   return wrapper.divergence(wrapperInputsOf(host), { target, installed: textOf(target, read) });
 }
 
@@ -266,18 +253,18 @@ function appRolesOf(host: Readonly<HostConfig>): GithubRole[] {
  * @param given.err writes each note line, stderr by default
  * @returns the findings
  */
-export function tickRerenderGhWrapper({ err = (line) => process.stderr.write(line), ...deps }: Parameters<typeof rerenderGhWrapper>[0] & { err?: (line: string) => void; } = {}): Finding[] {
+export function tickRerenderGhWrapper({ err: reportLine = (line) => process.stderr.write(line), ...dependencies }: Parameters<typeof rerenderGhWrapper>[0] & LineReporterOption = {}): Finding[] {
   try {
-    return rerenderFindings(rerenderGhWrapper(deps), err);
-  } catch (cause) {
-    err(`could not re-render the gh wrapper: ${String((cause as Error)?.message ?? cause).split("\n")[0]}\n`);
+    return rerenderFindings(rerenderGhWrapper(dependencies), reportLine);
+  } catch (error) {
+    reportLine(`could not re-render the gh wrapper: ${String((error as Error)?.message ?? error).split("\n", 1)[0]}\n`);
     return [];
   }
 }
 
-function rerenderFindings(target: string | null, err: (line: string) => void): Finding[] {
+function rerenderFindings(target: string | null, reportLine: LineReporter): Finding[] {
   if (target === null) return [];
-  err(`re-rendered ${target}: its identity block was not the one host.json declares (agent-org#790)\n`);
+  reportLine(`re-rendered ${target}: its identity block was not the one host.json declares (agent-org#790)\n`);
   return [{ unit: target, problem: "RE-RENDERED -- ITS IDENTITY DID NOT MATCH host.json",
     detail: "the installed `gh` carried a `github.identity` block other than the declared one, so this tick wrote it again from the shipped template (the same render `host:install` does "
       + "for this file) and touched no other file. Not a failure: it is what lets a merged switch take effect without anybody re-running `host:install`." }];
@@ -299,20 +286,18 @@ function rerenderFindings(target: string | null, err: (line: string) => void): F
  * @param deps.rename moves the temp file over the wrapper
  * @returns the path it wrote, or `null` when it wrote nothing
  */
-export function rerenderGhWrapper({ mkdir = mkdirSync, write = writeFileSync, chmod = chmodSync, rename = renameSync, ...where }:
-    Parameters<typeof ownedIdentityFiles>[0] & { mkdir?: typeof mkdirSync; write?: typeof writeFileSync; chmod?: typeof chmodSync; rename?: typeof renameSync; } = {}): string | null {
+export function rerenderGhWrapper({ mkdir = mkdirSync, write = writeFileSync, chmod = chmodSync, rename = renameSync, ...where }: RerenderGhWrapperOptions = {}): string | null {
   const wrapper = wrapperOf(where);
   if (wrapper === null) return null;
   const { read = readFileSync } = where;
   const host = where.host ?? homeHostConfig();
   const { target, mode, expected } = wrapperFile(wrapper, { ...where, host });
-  if (expected === null) return null;
-  if (!identityIsStale(wrapper, host, textOf(target, read))) return null;
+  if ((expected === null) || !isIdentityStale(wrapper, host, textOf(target, read))) return null;
   writeGhWrapper({ target, mode, text: expected, host, mkdir, write, chmod, rename, read, wrapper });
   return target;
 }
 
-function identityIsStale(wrapper: CodeHostWrapper, host: Readonly<HostConfig>, installed: string | null): boolean {
+function isIdentityStale(wrapper: CodeHostWrapper, host: Readonly<HostConfig>, installed: string | null): boolean {
   return installed !== null && wrapper.identityStale(wrapperInputsOf(host), installed);
 }
 
@@ -340,39 +325,50 @@ const mintReport = (mint: MintFailure | null): string => mint === null ? "no app
  * @returns the roles it found silent, recorded or not
  */
 export function tickAppRoleSilent({ host = homeHostConfig(), now = Date.now(), read = readFileSync, logPath, record = recordFailures,
-  err = (line) => process.stderr.write(line) }: { host?: HostConfig; now?: number; read?: typeof readFileSync; logPath?: string;
-    record?: typeof recordFailures; err?: (line: string) => void; } = {}): SilentRole[] {
+  err: reportLine = (line) => process.stderr.write(line) }: SilentRoleTickOptions = {}): SilentRole[] {
   try {
-    return recordSilentRoles({ host, now, read, logPath, record, err });
-  } catch (cause) {
-    err(`app-role-silent: could not read the declaration: ${String((cause as Error)?.message ?? cause).split("\n")[0]}\n`);
+    return recordSilentRoles({ host, now, read, logPath, record, err: reportLine });
+  } catch (error) {
+    reportLine(`app-role-silent: could not read the declaration: ${String((error as Error)?.message ?? error).split("\n", 1)[0]}\n`);
     return [];
   }
 }
 
-type SilentRoleTick = { host: HostConfig; now: number; read: typeof readFileSync; logPath?: string; record: typeof recordFailures; err: (line: string) => void };
-
-function recordSilentRoles({ host, now, read, logPath, record, err }: SilentRoleTick): SilentRole[] {
+function recordSilentRoles({ host, now, read, logPath = stateEntryPath(FAILURE_LEDGER_FILE, { host }), record, err }: SilentRoleTick): SilentRole[] {
   const declared = GITHUB_ROLES.filter((role: GithubRole) => roleIdentity(host, role).mode === "github-apps");
   if (declared.length === 0) return [];
   const silent = appRoleSilent(ledgerSources(host, { read, err }), declared, now);
   for (const { role, calls, lastApp, mint } of silent) {
-    err(`app-role-silent: ${role} is declared github-apps and made ${calls} call(s) in 10 minutes, none as app:${role} (its last app line: ${lastApp ?? "none in the ledger"}); ${mintReport(mint)}\n`);
+    err(`app-role-silent: ${role} is declared github-apps and made ${calls} call(s) in 10 minutes, none as app:${role} (its last app line: ${lastAppLine(lastApp)}); ${mintReport(mint)}\n`);
   }
-  if (silent.length > 0) record({ logPath: logPath ?? stateEntryPath(FAILURE_LEDGER_FILE, { host }), events: appRoleSilentEvents(silent), now });
+  if (silent.length > 0) record({ logPath, events: appRoleSilentEvents(silent), now });
   return silent;
 }
 
+const lastAppLine = (lastApp: string | null): string => { if (lastApp === null) return "none in the ledger"; return lastApp; };
+
 function ledgerSources(host: HostConfig, { read, err }: Pick<SilentRoleTick, "read" | "err">): LedgerSource[] {
-  return ([["workers", host.gh.workers], ["managers", host.gh.leads]] as const).flatMap(([role, dir]) => {
-    const path = join(dir, "gh", "gh-calls.tsv");
-    try {
-      return [{ role, lines: String(read(path, "utf8")).split("\n") }];
-    } catch (cause) {
-      if ((cause as { code?: string }).code !== "ENOENT") err(`app-role-silent: could not read ${path}: ${String((cause as Error)?.message ?? cause).split("\n")[0]}\n`);
-      return [];
-    }
-  });
+  const sources: LedgerSource[] = [];
+  for (const [role, directory] of [["workers", host.gh.workers], ["managers", host.gh.leads]] as const) {
+    const lines = ledgerLinesOf(join(directory, "gh", "gh-calls.tsv"), read, err);
+    if (lines !== null) sources.push({ role, lines });
+  }
+  return sources;
+}
+
+/**
+ * The lines of a ledger file, or null when it cannot be read (a missing file is quiet, any other failure is reported).
+ * @param path the ledger file
+ * @param read reads the file
+ * @param report writes a line of the report
+ */
+function ledgerLinesOf(path: string, read: Pick<SilentRoleTick, "read">["read"], report: SilentRoleTick["err"]): string[] | null {
+  try {
+    return String(read(path, "utf8")).split("\n");
+  } catch (error) {
+    if ((error as CodedError).code !== "ENOENT") report(`app-role-silent: could not read ${path}: ${String((error as Error)?.message ?? error).split("\n", 1)[0]}\n`);
+    return null;
+  }
 }
 
 /**
@@ -383,11 +379,11 @@ const verdictDoor = (): VerdictDoor | undefined => activeCodeHost().verdictDoor;
 
 /**
  * The door against the repository's: nothing when CURRENT.
- * @param deps where the shipped door and the installed one are read from, by default the host's
+ * @param dependencies where the shipped door and the installed one are read from, by default the host's
  */
-export function reviewerDoorDrift(deps: Parameters<typeof reviewerDoorState>[0] = {}): Finding[] {
-  if (deps.source === undefined && verdictDoor() === undefined) return [];
-  const { state, target, shippedBytes, installedBytes } = reviewerDoorState(deps);
+export function reviewerDoorDrift(dependencies: Parameters<typeof reviewerDoorState>[0] = {}): Finding[] {
+  if (dependencies.source === undefined && verdictDoor() === undefined) return [];
+  const { state, target, shippedBytes, installedBytes } = reviewerDoorState(dependencies);
   if (state === "CURRENT") return [];
   const detail = {
     "SOURCE UNREADABLE": "the repository's pr-review-verdict.sh could not be read, so the installed door cannot be compared to it.",
@@ -401,35 +397,64 @@ export function reviewerDoorDrift(deps: Parameters<typeof reviewerDoorState>[0] 
 /**
  * Is the installed door the shipped one: `CURRENT`, `DRIFTED` (present and different), `NOT INSTALLED`, or `SOURCE UNREADABLE` --
  * which is NOT the same as drifted, because two unreadable files must not compare equal.
- * @param deps where the installed door and its shipped source are read from
+ * @param dependencies where the installed door and its shipped source are read from
  */
-export function reviewerDoorState(deps: Parameters<typeof reviewerDoorPath>[0] & { read?: typeof readFileSync; source?: string; } = {}): { state: "CURRENT" | "DRIFTED" | "NOT INSTALLED" | "SOURCE UNREADABLE"; target: string; shippedBytes: number; installedBytes: number | null; } {
-  const { read = readFileSync, source = verdictDoor()?.source } = deps;
-  const target = reviewerDoorPath(deps);
+export function reviewerDoorState(dependencies: ReviewerDoorStateOptions = {}): ReviewerDoorReading {
+  const { read = readFileSync, source = verdictDoor()?.source } = dependencies;
+  const target = reviewerDoorPath(dependencies);
   const shipped = source === undefined ? null : textOf(source, read);
   const installed = textOf(target, read);
-  const bytes = (text: string | null) => (text === null ? null : Buffer.byteLength(text));
-  const state = shipped === null ? "SOURCE UNREADABLE" : installed === null ? "NOT INSTALLED" : installed === shipped ? "CURRENT" : "DRIFTED";
-  return { state, target, shippedBytes: bytes(shipped) ?? 0, installedBytes: bytes(installed) };
+  return { state: doorStateOf(shipped, installed), target, shippedBytes: byteCount(shipped) ?? 0, installedBytes: byteCount(installed) };
+}
+
+/**
+ * The byte length of a file's text, or null when there is no text.
+ * @param text the file's text, or null when it could not be read
+ */
+const byteCount = (text: string | null) => (text === null ? null : Buffer.byteLength(text));
+
+/**
+ * The state of the installed door against the shipped one, given both texts (null when one could not be read).
+ * @param shipped the shipped door's text, or null when it could not be read
+ * @param installed the installed door's text, or null when it could not be read
+ */
+function doorStateOf(shipped: string | null, installed: string | null): ReviewerDoorStateName {
+  if (shipped === null) return "SOURCE UNREADABLE";
+  if (installed === null) return "NOT INSTALLED";
+  return installed === shipped ? "CURRENT" : "DRIFTED";
 }
 
 /**
  * Install the door by running the installer the repository ships, with the destination THIS file decided so the check and the install
  * cannot name two places. The installer reads the copy back and fails unless it is byte-identical, which is why this does not reimplement it.
  * `onlyChanged` leaves a door that is CURRENT alone (the org's own unattended pass), and a door it replaces has its changed lines said before the installer keeps the previous copy.
- * @param deps where the door goes, and the runner, output and reader it uses, all optional
+ * @param dependencies where the door goes, and the runner, output and reader it uses, all optional
+ * @param dependencies.run the runner the installer is run with
+ * @param dependencies.out where output is written
+ * @param dependencies.onlyChanged whether a CURRENT door is left alone
+ * @param dependencies.read reads the door's texts
  * @returns the path it installed, or null when the code host ships no door or the door was already current and `onlyChanged` was given
  */
-export function reviewerDoorInstall(deps: Parameters<typeof reviewerDoorPath>[0] & { run?: (file: string, args: string[]) => string; out?: (line: string) => void; onlyChanged?: boolean; read?: typeof readFileSync; } = {}): string | null {
-  const { run = (file, args) => execFileSync("bash", [file, ...args], { encoding: "utf8" }), out = (line) => process.stdout.write(line), onlyChanged = false, read = readFileSync } = deps;
+export function reviewerDoorInstall({ run = (file, arguments_) => execFileSync("bash", [file, ...arguments_], { encoding: "utf8" }), out = (line) => process.stdout.write(line), onlyChanged = false, read = readFileSync, ...rest }: ReviewerDoorInstallOptions = {}): string | null {
   const door = verdictDoor();
   if (door === undefined) return null;
-  const target = reviewerDoorPath(deps);
-  const { state } = reviewerDoorState({ ...deps, read, source: door.source });
+  const options = { ...rest, run, out, onlyChanged, read };
+  const target = reviewerDoorPath(options);
+  const { state } = reviewerDoorState({ ...options, source: door.source });
   if (onlyChanged && state === "CURRENT") return null;
-  if (state === "DRIFTED") for (const line of changedLines(textIfThere(target, read) ?? "", textIfThere(door.source, read) ?? "")) out(`  ${target}: ${withoutSecret(line)}\n`);
+  if (state === "DRIFTED") for (const line of doorChangeLines(target, door.source, read)) out(`  ${target}: ${withoutSecret(line)}\n`);
   out(run(door.installer, [target]));
   return target;
+}
+
+/**
+ * The changed lines of the installed door at `target` against the shipped `source`, reading a missing side as empty.
+ * @param target the installed door's path
+ * @param source the shipped door's path
+ * @param read reads the doors' texts
+ */
+function doorChangeLines(target: string, source: string, read: NonNullable<ReviewerDoorInstallOptions["read"]>): string[] {
+  return changedLines(textIfThere(target, read) ?? "", textIfThere(source, read) ?? "");
 }
 
 /**
@@ -441,15 +466,13 @@ export const ROW_REVIEW_SKILL_SOURCE = fileURLToPath(new URL("../skills/row-revi
 /** The files of the skill, by name: a file there that is not listed is not the skill's and is neither compared nor written. */
 export const ROW_REVIEW_SKILL_FILES: readonly string[] = Object.freeze(["SKILL.md", "LICENSE"]);
 
-export type SeatDeps = { seats?: string[] | null, agents?: ReturnType<typeof readAgents> };
-
 /**
  * What could not be read, named: an unknown is a note and never a clean reading.
- * @param deps the roster and herdr reads, each read when not given
+ * @param dependencies the roster and herdr reads, each read when not given
  * @returns the findings
  */
-export function persistentSeatNotes(deps: SeatDeps = {}): Finding[] {
-  const { seats, agents } = readSeats(deps);
+export function persistentSeatNotes(dependencies: SeatDependencies = {}): Finding[] {
+  const { seats, agents } = readSeats(dependencies);
   const unread = [...(seats === null ? ["the roster (sessions.json)"] : []), ...(agents === null ? ["herdr's workspace listing"] : [])];
   return unread.length === 0 ? [] : [{ unit: "persistent seats", problem: "UNKNOWN",
     detail: `${unread.join(" and ")} could not be read, so whether every persistent seat is running is unknown rather than yes.` }];
@@ -462,7 +485,16 @@ export function persistentSeatNotes(deps: SeatDeps = {}): Finding[] {
  * @param deps.seats the seats the roster names, or `null` when it could not be read
  * @param deps.agents herdr's agent listing, or `null` when herdr could not be asked
  */
-export function readSeats({ seats, agents }: SeatDeps = {}): { seats: string[] | null; agents: ReturnType<typeof readAgents>; } {
-  const rosterSeats = (): string[] | null => { try { return persistentRoles(); } catch { return null; } };
+
+export function readSeats({ seats, agents }: SeatDependencies = {}): SeatReading {
   return { seats: seats === undefined ? rosterSeats() : seats, agents: agents === undefined ? readAgents() : agents };
+}
+
+/** The seats the roster names, or `null` when the roster could not be read. */
+function rosterSeats(): string[] | null {
+  try {
+    return persistentRoles();
+  } catch {
+    return null;
+  }
 }

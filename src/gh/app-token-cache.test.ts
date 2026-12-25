@@ -11,7 +11,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "./gh-author-fallback.ts";
 import { CANARY_STATE_NAME, GITHUB_ROLES } from "../host/host-config.ts";
 import { appJwt as signedByTheFeed } from "../event-tunnel.ts";
-import { expiryOf, REFRESH_MARGIN_SECONDS, tokenNeedsRefresh, tokenPath } from "./app-token-cache.ts";
+import { expiryOf, REFRESH_MARGIN_SECONDS, isTokenRefreshNeeded, tokenPath } from "./app-token-cache.ts";
 import * as minter from "../../plugins/github/app-token.ts";
 import { REFUSE_AUTHOR_FALLBACK_FLAG as flagOfTheScript } from "../../plugins/github/author-flag.ts";
 import { CANARY_STATE_NAME as canaryOfTheWrapper } from "../../plugins/github/wrapper.ts";
@@ -32,17 +32,17 @@ test("the cache's path, margin and file format are the minter's: a file it write
 });
 
 test("a token with no more than the margin left, a torn file and a missing one need a refresh; one with more does not, and a margin of the caller's is the caller's", () => {
-  const dir = tmpDir("app-token-cache-");
-  mkdirSync(dir, { recursive: true });
-  const ask = (marginSeconds?: number) => tokenNeedsRefresh({ cacheDir: dir, role: "reviewer", now: NOW, ...(marginSeconds === undefined ? {} : { marginSeconds }) });
+  const directory = tmpDir("app-token-cache-");
+  mkdirSync(directory, { recursive: true });
+  const ask = (marginSeconds?: number) => isTokenRefreshNeeded({ cacheDir: directory, role: "reviewer", now: NOW, ...(marginSeconds === undefined ? {} : { marginSeconds }) });
   assert.equal(ask(), true, "no file: a miss");
-  writeFileSync(tokenPath(dir, "reviewer"), minter.formatTokenFile({ token: "ghs_x", expiresAt: NOW + REFRESH_MARGIN_SECONDS + 1 }));
+  writeFileSync(tokenPath(directory, "reviewer"), minter.formatTokenFile({ token: "ghs_x", expiresAt: NOW + REFRESH_MARGIN_SECONDS + 1 }));
   assert.equal(ask(), false, "one second past the margin: kept");
-  writeFileSync(tokenPath(dir, "reviewer"), minter.formatTokenFile({ token: "ghs_x", expiresAt: NOW + REFRESH_MARGIN_SECONDS }));
+  writeFileSync(tokenPath(directory, "reviewer"), minter.formatTokenFile({ token: "ghs_x", expiresAt: NOW + REFRESH_MARGIN_SECONDS }));
   assert.equal(ask(), true, "at the margin: replaced BEFORE it expires");
-  writeFileSync(tokenPath(dir, "reviewer"), minter.formatTokenFile({ token: "ghs_x", expiresAt: NOW + 1000 }));
+  writeFileSync(tokenPath(directory, "reviewer"), minter.formatTokenFile({ token: "ghs_x", expiresAt: NOW + 1000 }));
   assert.deepEqual([ask(), ask(1800)], [false, true], "wake's own margin is longer than the minter's");
-  writeFileSync(tokenPath(dir, "reviewer"), "torn");
+  writeFileSync(tokenPath(directory, "reviewer"), "torn");
   assert.equal(ask(), true, "a torn file is a miss, never a token");
 });
 

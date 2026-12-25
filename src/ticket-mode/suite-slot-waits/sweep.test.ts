@@ -72,7 +72,7 @@ test("the sweep writes the items, goes on listing them while the wait lasts, and
   syncSuiteSlotWaits(ctx, reads);
   const written = loadSignals(stateDir);
   assert.deepEqual(written.map(({ kind, key }) => [kind, key]), [["long-wait", "HEY-227"]]);
-  const items = attentionItems({ asks: [], queue: queueOf([]), health: healthOf(), signals: written }, NOW);
+  const items = attentionItems({ asks: [], queue: queueOf([]), health: healthOf({}), signals: written }, NOW);
   assert.deepEqual(items.map(({ kind, key, lane }) => [kind, key, lane]), [["long-wait", "HEY-227", "watching"]]);
   waiting = [];
   syncSuiteSlotWaits(ctx, reads);

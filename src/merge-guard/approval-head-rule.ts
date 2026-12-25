@@ -2,8 +2,8 @@
 // @ts-check
 import type { ApprovalFacts } from "../ticket-port/approval-reads.ts";
 
-export type { ApprovalFacts };
-export { latestApprovals } from "../ticket-port/approval-reads.ts";
+export { latestApprovals, type ApprovalFacts } from "../ticket-port/approval-reads.ts";
+import type { CommitParents } from "./approval-head-rule.types.ts";
 
 /**
  * The refusal when no approval covers `head`, and nothing when there is no approval at all. Reviews without an opinion (COMMENTED, PENDING)
@@ -13,8 +13,7 @@ export { latestApprovals } from "../ticket-port/approval-reads.ts";
  * @param facts the PR's latest approvals, with the commits after each one, and the PR's own commits
  */
 export function approvalHeadReasons(head: string, facts: ApprovalFacts): string[] {
-  if (facts.approvals.length === 0) return [];
-  if (facts.approvals.some((a) => approvalCovers(a, head, facts.ownShas))) return [];
+  if ((facts.approvals.length === 0) || facts.approvals.some((a) => doesApprovalCover(a, head, facts.ownShas))) return [];
   const who = facts.approvals.map((a) => `${a.reviewer} at ${a.commitId.slice(0, 10)}`).join(", ");
   return [`APPROVAL DOES NOT COVER THE HEAD: approved by ${who}; the head is ${head.slice(0, 10)}.\n`
     + "  A commit after the approval is not a merge from main, so a reviewer has not read it.\n"
@@ -29,7 +28,7 @@ export function approvalHeadReasons(head: string, facts: ApprovalFacts): string[
  * @param head the PR's head commit
  * @param ownShas the PR's own commits, the shas of `main...head`
  */
-export function approvalCovers(
+export function doesApprovalCover(
   approval: ApprovalFacts["approvals"][number], head: string, ownShas: string[],
 ): boolean {
   if (approval.commitId === head) return true;
@@ -46,6 +45,6 @@ export function approvalCovers(
  * @param commit.parents the shas of its parents
  * @param own the PR's own commit shas
  */
-function isMergeFromMain(commit: { parents: string[]; }, own: Set<string>): boolean {
+function isMergeFromMain(commit: CommitParents, own: Set<string>): boolean {
   return commit.parents.length >= 2 && commit.parents.slice(1).every((parent) => !own.has(parent));
 }

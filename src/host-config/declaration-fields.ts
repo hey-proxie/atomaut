@@ -3,6 +3,7 @@
  * A leaf: it imports only `node:path`, so every reader in `host-config/` can share it without a cycle.
  */
 import { isAbsolute } from "node:path";
+import type { FieldLookup, ParseDeclaration, ReadDeclarationFile, RefusalDetail } from "./declaration-fields.types.ts";
 
 /** A refusal that names the field, so a test can tell WHICH rule fired. */
 export class HostConfigRefusal extends Error {
@@ -15,7 +16,7 @@ export class HostConfigRefusal extends Error {
    * @param detail.source the file the value came from
    * @param detail.cause the error this refusal wraps, if any
    */
-  constructor(field: string, why: string, detail: { source: string; cause?: unknown; }) {
+  constructor(field: string, why: string, detail: RefusalDetail) {
     super(`${detail.source}: \`${field}\` ${why}`, detail);
     this.name = "HostConfigRefusal";
     this.field = field;
@@ -25,7 +26,7 @@ export class HostConfigRefusal extends Error {
 
 /** @param value @returns {value is Record<string, unknown>} */
 export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-export const describe = (value: unknown) => (value === null ? "null" : Array.isArray(value) ? "a list" : typeof value);
+export const describe = (value: unknown) => (value === null ? "null" : (Array.isArray(value) ? "a list" : typeof value));
 
 /**
  * Reads a declaration file and parses it. A file that cannot be read is REFUSED naming the path.
@@ -33,7 +34,7 @@ export const describe = (value: unknown) => (value === null ? "null" : Array.isA
  * @param read the function that reads the file's text
  * @param parse the function that turns the text into the declaration
  */
-export function readDeclaration<T>(path: string, read: (path: string, encoding: "utf8") => string, parse: (text: string, source: string) => T): T {
+export function readDeclaration<T>(path: string, read: ReadDeclarationFile, parse: ParseDeclaration<T>): T {
   return parse(readDeclarationText(path, read), path);
 }
 
@@ -42,11 +43,11 @@ export function readDeclaration<T>(path: string, read: (path: string, encoding: 
  * @param path the declaration's file path
  * @param read the function that reads the file's text
  */
-export function readDeclarationText(path: string, read: (path: string, encoding: "utf8") => string): string {
+export function readDeclarationText(path: string, read: ReadDeclarationFile): string {
   try {
     return read(path, "utf8");
-  } catch (cause) {
-    throw new HostConfigRefusal("(file)", "the declaration cannot be read", { source: path, cause });
+  } catch (error) {
+    throw new HostConfigRefusal("(file)", "the declaration cannot be read", { source: path, cause: error });
   }
 }
 
@@ -58,8 +59,8 @@ export function readDeclarationText(path: string, read: (path: string, encoding:
 export function parseDeclarationJson(text: string, source: string): unknown {
   try {
     return JSON.parse(text);
-  } catch (cause) {
-    throw new HostConfigRefusal("(file)", "it is not valid JSON", { source, cause });
+  } catch (error) {
+    throw new HostConfigRefusal("(file)", "it is not valid JSON", { source, cause: error });
   }
 }
 
@@ -71,7 +72,7 @@ export function parseDeclarationJson(text: string, source: string): unknown {
  * @param field.source the file the value came from
  * @returns the list, as the raw values
  */
-export function requiredList({ from, name, at, source }: { from: Record<string, unknown>; name: string; at: string; source: string; }): unknown[] {
+export function requiredList({ from, name, at, source }: FieldLookup): unknown[] {
   const value = from[name];
   if (!Array.isArray(value)) {
     const why = Object.hasOwn(from, name) ? `it must be a list, not ${describe(value)}` : "it is missing";
@@ -89,7 +90,7 @@ export function requiredList({ from, name, at, source }: { from: Record<string, 
  * @param field.source the file the value came from
  * @returns the path, or undefined when it is absent
  */
-export function optionalPath({ from, name, at, source }: { from: Record<string, unknown>; name: string; at: string; source: string; }): string | undefined {
+export function optionalPath({ from, name, at, source }: FieldLookup): string | undefined {
   return Object.hasOwn(from, name) ? requiredPath({ from, name, at, source }) : undefined;
 }
 
@@ -101,7 +102,7 @@ export function optionalPath({ from, name, at, source }: { from: Record<string, 
  * @param field.at the path to the object, for refusals
  * @param field.source the file the value came from
  */
-export function requiredPath({ from, name, at, source }: { from: Record<string, unknown>; name: string; at: string; source: string; }) {
+export function requiredPath({ from, name, at, source }: FieldLookup) {
   const value = requiredString({ from, name, at, source });
   const badPath = !isAbsolute(value) || (value.length > 1 && value.endsWith("/"));
   if (badPath) {
@@ -117,7 +118,7 @@ export function requiredPath({ from, name, at, source }: { from: Record<string, 
  * @param field.at the path to the object, for refusals
  * @param field.source the file the value came from
  */
-export function requiredString({ from, name, at, source }: { from: Record<string, unknown>; name: string; at: string; source: string; }) {
+export function requiredString({ from, name, at, source }: FieldLookup) {
   const value = from[name];
   if (typeof value !== "string") {
     const why = Object.hasOwn(from, name) ? `it must be a string, not ${describe(value)}` : "it is missing";

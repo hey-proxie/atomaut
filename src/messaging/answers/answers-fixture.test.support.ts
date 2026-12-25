@@ -8,8 +8,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
 
-import { type Answered, buttonData, createAnswers, type Orders, type RowRef, STEPS } from "../answers.ts";
-import { createInbound, type Handled } from "../inbound.ts";
+import { buttonData, createAnswers, STEPS } from "../answers.ts";
+import type { Answered, Orders, RowRef } from "../answers.types.ts";
+import { createInbound } from "../inbound.ts";
+import type { Handled } from "../inbound.types.ts";
 import { createLedger, deliveryLine, readLedgerLines, STATUS } from "../ledger/ledger.ts";
 import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
 

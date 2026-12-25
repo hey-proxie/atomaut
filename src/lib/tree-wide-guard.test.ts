@@ -8,8 +8,10 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { OUTSIDE_GUARDS_FLAG, declaresTreeWideGuard, guardSweepJobOf, outsideGuardsOn, runTreeWideGuards, shadowGuardsVerdict, treeWideGuardFilesIn } from "./tree-wide-guard-org-side.ts";
+import { OUTSIDE_GUARDS_FLAG, doesDeclareTreeWideGuard, guardSweepJobOf, isOutsideGuardsOn, runTreeWideGuards, shadowGuardsVerdict, treeWideGuardFilesIn } from "./tree-wide-guard-org-side.ts";
+import type { SeenCommand } from "./tree-wide-guard.types.ts";
 import { sandboxGitEnv } from "./git-env.ts";
+import { compareCodeUnits } from "./code-unit-order.ts";
 import { tmpDir } from "./tmp-fixture.ts";
 import { acceptanceGateOf, firstRefusalOf, treeWideGuardVerdict } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { orgSideAcceptanceEligibility, type OrgSideVerdict } from "../specs/acceptance-commands.ts";
@@ -23,54 +25,57 @@ const agentPr = (over: Record<string, unknown> = {}) => ({ number: 7, headRefNam
   headRepository: { nameWithOwner: BASE }, author: { login: "a11ign-worker[bot]" }, ...over });
 const eligible = (pr: any) => orgSideAcceptanceEligibility(pr, { byDeclaredIdentity: (p) => (p.author as any)?.login === "a11ign-worker[bot]", baseRepo: BASE });
 
+const verdict = (kind: OrgSideVerdict["kind"], head: string | null, why: string): OrgSideVerdict => ({ kind, head, lines: [], why });
+const rollup = (conclusion: string) => [{ name: "guardSweep", conclusion, completedAt: "2026-10-16T10:00:00Z" }, { name: "ts", conclusion: "FAILURE", completedAt: "2026-10-16T10:00:00Z" }];
+
 test("(1503 a) a file declares itself a tree-wide guard by IMPORTING the marker AND CALLING it, from either declared specifier, and by nothing else", () => {
-  assert.equal(declaresTreeWideGuard(MARKED), true, "POSITIVE CONTROL: the marked fixture is seen");
-  assert.equal(declaresTreeWideGuard(MARKED.replace("@hey-proxie/toolchain/lib/tree-wide-guard", "agent-org/tree-wide-guard")), true, "the tool's own declared export is the second specifier");
-  assert.equal(declaresTreeWideGuard(MARKED.replace("declareTreeWideGuard();\n", "")), false, "imported and never called is not a declaration");
-  assert.equal(declaresTreeWideGuard(`declareTreeWideGuard();\n`), false, "called with no import of it is not a declaration");
-  assert.equal(declaresTreeWideGuard(`// import { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard";\n// declareTreeWideGuard();\n`), false, "a comment is not one");
-  assert.equal(declaresTreeWideGuard(`const s = "import { declareTreeWideGuard } from '@a11ign/other';"; declareTreeWideGuard();`), false, "another module's specifier is not the marker");
+  assert.equal(doesDeclareTreeWideGuard(MARKED), true, "POSITIVE CONTROL: the marked fixture is seen");
+  assert.equal(doesDeclareTreeWideGuard(MARKED.replace("@hey-proxie/toolchain/lib/tree-wide-guard", "agent-org/tree-wide-guard")), true, "the tool's own declared export is the second specifier");
+  assert.equal(doesDeclareTreeWideGuard(MARKED.replace("declareTreeWideGuard();\n", "")), false, "imported and never called is not a declaration");
+  assert.equal(doesDeclareTreeWideGuard(`declareTreeWideGuard();\n`), false, "called with no import of it is not a declaration");
+  assert.equal(doesDeclareTreeWideGuard(`// import { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard";\n// declareTreeWideGuard();\n`), false, "a comment is not one");
+  assert.equal(doesDeclareTreeWideGuard(`const s = "import { declareTreeWideGuard } from '@a11ign/other';"; declareTreeWideGuard();`), false, "another module's specifier is not the marker");
 });
 
 test("(1503 b) discovery reads the checkout at `cwd`, not the process's: a real git repository, one marked file and one twin", () => {
-  const repo = tmpDir("tree-wide-guard-1503-");
-  mkdirSync(join(repo, "packages/guards"), { recursive: true });
-  writeFileSync(join(repo, "packages/guards/leak.test.ts"), MARKED);
-  writeFileSync(join(repo, "packages/guards/plain.test.ts"), MARKED.replace("declareTreeWideGuard();\n", ""));
-  writeFileSync(join(repo, "untracked.test.ts"), MARKED);
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8", env: sandboxGitEnv() });
+  const repository = tmpDir("tree-wide-guard-1503-");
+  mkdirSync(join(repository, "packages/guards"), { recursive: true });
+  writeFileSync(join(repository, "packages/guards/leak.test.ts"), MARKED);
+  writeFileSync(join(repository, "packages/guards/plain.test.ts"), MARKED.replace("declareTreeWideGuard();\n", ""));
+  writeFileSync(join(repository, "untracked.test.ts"), MARKED);
+  const git = (...arguments_: string[]) => execFileSync("git", arguments_, { cwd: repository, encoding: "utf8", env: sandboxGitEnv() });
   git("init", "-q");
   git("add", "packages");
-  assert.deepEqual(treeWideGuardFilesIn(repo), ["packages/guards/leak.test.ts"], "the marked tracked file, and neither its twin nor the untracked one");
-  assert.deepEqual(treeWideGuardFilesIn(repo, { lsFiles: () => "", readFile: () => MARKED }), [], "NEGATIVE CONTROL: a listing that is empty finds none");
+  assert.deepEqual(treeWideGuardFilesIn(repository), ["packages/guards/leak.test.ts"], "the marked tracked file, and neither its twin nor the untracked one");
+  assert.deepEqual(treeWideGuardFilesIn(repository, { lsFiles: () => "", readFile: () => MARKED }), [], "NEGATIVE CONTROL: a listing that is empty finds none");
 });
 
 test("(1503 c) the runner reads the VERDICT off node --test: a pass, a failure, and a file that ran nothing (exit 0, zero tests) which is NOT a pass", () => {
-  const dir = tmpDir("tree-wide-guard-1503-run-");
-  const write = (name: string, body: string) => writeFileSync(join(dir, name), body);
+  const directory = tmpDir("tree-wide-guard-1503-run-");
+  const write = (name: string, body: string) => writeFileSync(join(directory, name), body);
   write("ok.test.js", `import { test } from "node:test";\ntest("fine", () => {});\n`);
   write("bad.test.js", `import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("broken", () => { assert.equal(1, 2); });\n`);
   write("empty.test.js", `export const nothing = 1;\n`);
-  const ok = runTreeWideGuards(["ok.test.js"], dir);
+  const ok = runTreeWideGuards(["ok.test.js"], directory);
   assert.equal(ok.ok, true, ok.lines.join("\n"));
   assert.ok(ok.ran >= 1);
-  const bad = runTreeWideGuards(["ok.test.js", "bad.test.js"], dir);
+  const bad = runTreeWideGuards(["ok.test.js", "bad.test.js"], directory);
   assert.equal(bad.ok, false);
   assert.ok(bad.lines.some((line) => /fail 1|✖/.test(line)), `names the failure: ${bad.lines.join(" | ")}`);
-  const empty = runTreeWideGuards(["empty.test.js"], dir);
+  const empty = runTreeWideGuards(["empty.test.js"], directory);
   assert.equal(empty.ok, false, "exit 0 over zero tests is not a pass");
   assert.match(empty.lines.join("\n"), /empty.test.js ran nothing/);
-  assert.equal(runTreeWideGuards(["ok.test.js", "empty.test.js"], dir).ok, false, "one empty guard among passing ones still refuses");
-  mkdirSync(join(dir, "packages/guards/src"), { recursive: true });
+  assert.equal(runTreeWideGuards(["ok.test.js", "empty.test.js"], directory).ok, false, "one empty guard among passing ones still refuses");
+  mkdirSync(join(directory, "packages/guards/src"), { recursive: true });
   write("packages/guards/src/nested-empty.test.js", `export const nothing = 1;\n`);
-  const nested = runTreeWideGuards(["packages/guards/src/nested-empty.test.js"], dir);
+  const nested = runTreeWideGuards(["packages/guards/src/nested-empty.test.js"], directory);
   assert.equal(nested.ok, false, "a nested path is read the same way as a bare one");
   assert.match(nested.lines.join("\n"), /nested-empty.test.js ran nothing/);
   const seen: Record<string, string | undefined> = {};
-  runTreeWideGuards(["ok.test.js"], dir, { env: { PATH: "/usr/bin", [`GH_TO${"KEN"}`]: "t", [`GITHUB_TO${"KEN"}`]: "t", NPM_CONFIG_PAT: "p", KEEP: "k" },
+  runTreeWideGuards(["ok.test.js"], directory, { env: { PATH: "/usr/bin", [`GH_TOKEN`]: "t", [`GITHUB_TOKEN`]: "t", NPM_CONFIG_PAT: "p", KEEP: "k" },
     spawn: (_c, _a, options: any) => { Object.assign(seen, options.env); return { status: 0, stdout: "✔ a real test (1ms)\nℹ tests 1\nℹ fail 0\n" }; } });
-  assert.deepEqual(Object.keys(seen).sort(), ["KEEP", "PATH"], "tokens and secrets are not handed to a pull request's test code");
-  const slow = runTreeWideGuards(["ok.test.js"], dir, { spawn: () => ({ status: null, error: Object.assign(new Error("spawnSync ETIMEDOUT"), { code: "ETIMEDOUT" }) }) });
+  assert.deepEqual(Object.keys(seen).toSorted(compareCodeUnits), ["KEEP", "PATH"], "tokens and secrets are not handed to a pull request's test code");
+  const slow = runTreeWideGuards(["ok.test.js"], directory, { spawn: () => ({ status: null, error: Object.assign(new Error("spawnSync ETIMEDOUT"), { code: "ETIMEDOUT" }) }) });
   assert.equal(slow.timedOut, true);
   assert.equal(slow.ok, false);
 });
@@ -78,9 +83,9 @@ test("(1503 c) the runner reads the VERDICT off node --test: a pass, a failure, 
 test("(1503 c2) with the project's rstest config the guards run under THE PROJECT'S runner and its VERDICT line is what is read: absent, fail, REFUSED, or fewer files than asked is not a pass", () => {
   const files = ["packages/guards/a.test.ts", "packages/guards/b.test.ts"];
   const through = (stdout: string, status: number | null = 0) => {
-    const seen: { command?: string; args?: string[] } = {};
+    const seen: SeenCommand = {};
     const run = runTreeWideGuards(files, "/nowhere", { exists: (path) => path.endsWith("scripts/rstest/rstest.config.ts"), env: {},
-      spawn: (command, args) => { Object.assign(seen, { command, args }); return { status, stdout }; } });
+      spawn: (command, arguments_) => { Object.assign(seen, { command, args: arguments_ }); return { status, stdout }; } });
     return { run, seen };
   };
   const pass = through("noise\nVERDICT pass: 48 tests in 2 files\n");
@@ -145,14 +150,13 @@ test("(1503 d) the verdict: an ineligible pull request makes no checkout and run
 });
 
 test("(1503 e) two families gate one arming: the first that is not a pass wins, a pass needs every family at ONE head, and no family is no verdict", () => {
-  const verdict = (kind: OrgSideVerdict["kind"], head: string | null, why: string): OrgSideVerdict => ({ kind, head, lines: [], why });
   assert.equal(firstRefusalOf([]), null, "both switched off: the org said nothing");
   assert.equal(firstRefusalOf([verdict("pass", HEAD, "a")])?.why, "a");
   assert.equal(firstRefusalOf([verdict("pass", HEAD, "a"), verdict("fail", HEAD, "g")])?.why, "g", "one family failing refuses");
   assert.equal(firstRefusalOf([verdict("not-run", HEAD, "n"), verdict("fail", HEAD, "g")])?.why, "n", "the first refusal is the one named");
   assert.equal(firstRefusalOf([verdict("pass", HEAD, "a"), verdict("pass", HEAD, "g")])?.kind, "pass");
   assert.equal(firstRefusalOf([verdict("pass", HEAD, "a"), verdict("pass", "2222", "g")])?.kind, "not-run", "passes at two heads are not one pass");
-  const gated = acceptanceGateOf([1, 2], { prOf: (n) => ({ headRefOid: HEAD, n }) as any, gateOf: (pr: any) => (pr.n === 1 ? firstRefusalOf([verdict("pass", HEAD, "a"), verdict("pass", HEAD, "g")]) : firstRefusalOf([verdict("pass", HEAD, "a"), verdict("fail", HEAD, "tree-wide guards FAILED")])) });
+  const gated = acceptanceGateOf([1, 2], { prOf: (n) => ({ headRefOid: HEAD, n }) as any, gateOf: (pr: any) => (firstRefusalOf(pr.n === 1 ? [verdict("pass", HEAD, "a"), verdict("pass", HEAD, "g")] : [verdict("pass", HEAD, "a"), verdict("fail", HEAD, "tree-wide guards FAILED")])) });
   assert.deepEqual(gated.armable, [1]);
   assert.match(gated.withheld[0].why, /tree-wide guards FAILED/);
 });
@@ -181,9 +185,9 @@ const verdictFor = (kind: OrgSideVerdict["kind"]) => { const calls: unknown[] = 
 
 test("(1580 a) the flag is `outside.guards`, and only a literal true turns it on", () => {
   assert.equal(OUTSIDE_GUARDS_FLAG, "outside.guards");
-  assert.equal(outsideGuardsOn({ "outside.guards": true }), true, "POSITIVE CONTROL");
+  assert.equal(isOutsideGuardsOn({ "outside.guards": true }), true, "POSITIVE CONTROL");
   for (const off of [{}, { "outside.guards": false }, { "outside.guards": "true" }, { "outside.guards": 1 }, { "outside.acceptance": true }, null, undefined]) {
-    assert.equal(outsideGuardsOn(off as never), false, JSON.stringify(off));
+    assert.equal(isOutsideGuardsOn(off as never), false, JSON.stringify(off));
   }
 });
 
@@ -211,7 +215,6 @@ test("(1580 d) the tick: `outside.guards` records a shadow verdict beside the jo
   const asked: string[] = [];
   const said: string[] = [];
   const guardsOf = (pr: any): OrgSideVerdict => { asked.push(`g${pr.number}`); return { kind: "fail", head: pr.headRefOid, lines: ["✖ leak"], why: "tree-wide guards FAILED" }; };
-  const rollup = (conclusion: string) => [{ name: "guardSweep", conclusion, completedAt: "2026-10-16T10:00:00Z" }, { name: "ts", conclusion: "FAILURE", completedAt: "2026-10-16T10:00:00Z" }];
   const common = { openPrs: prs, scope: BASE, declared: DECLARED, guardsOf, env: {}, log: (line: string) => { said.push(line); } };
   for (const switches of [{}, { [OUTSIDE_GUARDS_FLAG]: false }]) {
     assert.deepEqual(gateUnarmedOnAcceptance([1, 2], { ...common, outsideSwitches: () => switches }), { armable: [1, 2], withheld: [] });

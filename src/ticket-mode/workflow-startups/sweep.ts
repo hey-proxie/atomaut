@@ -7,7 +7,7 @@
  * started would clear it, and it is dropped. A file that cannot be read or parsed drops nothing.
  */
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { RepoPathRead } from "../../plugins/contracts/code-host-repo-path.ts";
+import type { RepositoryPathRead } from "../../plugins/contracts/code-host-repo-path.ts";
 import { type BoardSignal, setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log } from "../pool/pool-state.ts";
@@ -112,7 +112,7 @@ export async function declaredBy(codeHost: Pick<CodeHost, "readRepoPath">, repos
 const isWorkflowFile = (path: string): boolean => /^\.github\/workflows\/[^/@]+\.ya?ml$/.test(path);
 
 /** What `read` answers for `path` of `repository`, or null when it rejects or throws: one file that cannot be read must not stop the sweep of every repository. */
-async function readOrNull(read: NonNullable<CodeHost["readRepoPath"]>, repository: string, path: string): Promise<RepoPathRead | null> {
+async function readOrNull(read: NonNullable<CodeHost["readRepoPath"]>, repository: string, path: string): Promise<RepositoryPathRead | null> {
   try {
     return await read(repository, path);
   } catch {
@@ -121,7 +121,7 @@ async function readOrNull(read: NonNullable<CodeHost["readRepoPath"]>, repositor
 }
 
 /** What a workflow file's `answer` declares: `"missing"` for the host's 404, the events of a text that parses, and null for every other answer (none, binary, a directory, too large) and for a text that does not parse. PURE. */
-function declaredIn(answer: RepoPathRead | null): DeclaredIn {
+function declaredIn(answer: RepositoryPathRead | null): DeclaredIn {
   if (answer?.kind === "missing") return "missing";
   return answer?.kind === "file" ? declaredEvents(answer.text) : null;
 }

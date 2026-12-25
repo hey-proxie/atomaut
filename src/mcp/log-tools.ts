@@ -1,11 +1,15 @@
 // @ts-check
 import { isLogKind, LOG_KINDS, type LogKind } from "../ticket-mode/board-log/board-log-kinds.ts";
 import type { BoardLogLine, BoardLogRead } from "../ticket-mode/board-log/board-log.ts";
-import { type Args, DETAIL_SCHEMA, objectSchema, optionalText, timeArg, timeSchema, wantsDetail } from "./args.ts";
+import { DETAIL_SCHEMA, objectSchema, optionalText, timeArgument, timeSchema, isDetailWanted } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
 import { readBoardLog } from "./board-reads.ts";
-import { CONCISE_BYTES, detailText, fitLines, oneLine, type TrimmableList } from "./cap.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
-import { type ReadDeps, readTool } from "./read-tools.ts";
+import { CONCISE_BYTES, detailText, fitLines, oneLine } from "./cap.ts";
+import type { TrimmableList } from "./cap.types.ts";
+import type { LogWindow, TimeWords } from "./log-tools.types.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
+import { readTool } from "./read-tools.ts";
+import type { ReadDependencies } from "./read-tools.types.ts";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -14,9 +18,6 @@ const LINE_CHARS = 200;
 
 /** What an empty `fill` read adds: the board says a fill reason only when it changes, so a reason held for over the window has no line in it. */
 const FILL_SAID_ONCE = "the board says a fill reason only when it changes (saidWhyIdle): board_status's Holding line says the reason now";
-
-/** How a time is said: `HH:MMZ`, or `MM-DD HH:MMZ` for a window over a day, so lines of two days are told apart; `no time` for a line whose log has none. */
-type TimeWords = (at: number | null) => string;
 
 const clockOf = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
 const clock: TimeWords = (at) => (at === null ? "no time" : clockOf(at));
@@ -32,12 +33,12 @@ const lineWords = (line: BoardLogLine, timeWords: TimeWords): string => `${timeW
 const LOG_LINES: TrimmableList = { path: ["lines"], drop: "front", get: () => "board_log with a later since, or with a kind" };
 
 /**
- * The log tool, over `deps`. It reads the board's own journal, so this server reads nothing of the host. It is read only, and a run never reaches it: the hook refuses this server's tools and the route.
- * @param deps the board and clock the tool reads with
+ * The log tool, over `dependencies`. It reads the board's own journal, so this server reads nothing of the host. It is read only, and a run never reaches it: the hook refuses this server's tools and the route.
+ * @param dependencies the board and clock the tool reads with
  */
-export function logTools(deps: ReadDeps): Tool[] {
+export function logTools(dependencies: ReadDependencies): Tool[] {
   return [
-    readTool(deps, { name: "board_log", title: "Board log", inputSchema: objectSchema({ since: timeSchema("only lines after this; 1h when not given, and at most 7 days back"),
+    readTool(dependencies, { name: "board_log", title: "Board log", inputSchema: objectSchema({ since: timeSchema("only lines after this; 1h when not given, and at most 7 days back"),
       kind: { type: "string", enum: [...LOG_KINDS], description: "only lines of this kind: fill (why the board starts nothing), watchdog, reviewer, start (a run started), error or operator (what the operator run routed, did and refused, A11-555, and what a person typed into a run's pane, HEY-5); every line when not given" },
       detail: DETAIL_SCHEMA }),
     description: "The board's own log lines, the instance's and the watchdog's, newest last: why fill starts nothing, the watchdog's restarts, reviewers, run starts and errors, as the user journal holds them, without ssh or journalctl. "
@@ -47,24 +48,24 @@ export function logTools(deps: ReadDeps): Tool[] {
 
 /**
  * `board_log(since?, kind?, detail?)`: the board's own log lines since `since` (an hour when not given), of `kind` when named, newest last.
- * @param deps the board and clock the read uses
- * @param args the arguments the caller sent
+ * @param dependencies the board and clock the read uses
+ * @param commandArguments the arguments the caller sent
  */
-async function boardLog(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
-  const now = deps.now();
-  const since = timeArg(args, "since", now) ?? now - HOUR_MS;
-  const kind = kindArg(args);
-  const read = await readBoardLog(deps.board, since, kind);
-  if (wantsDetail(args)) return { text: detailText({ since: new Date(since).toISOString(), kind: kind ?? null, ...read }, [LOG_LINES], "board_log without detail: true") };
+async function boardLog(dependencies: ReadDependencies, commandArguments: Args): Promise<ToolAnswer> {
+  const now = dependencies.now();
+  const since = timeArgument(commandArguments, "since", now) ?? now - HOUR_MS;
+  const kind = kindArgument(commandArguments);
+  const read = await readBoardLog(dependencies.board, since, kind);
+  if (isDetailWanted(commandArguments)) return { text: detailText({ since: new Date(since).toISOString(), kind: kind ?? null, ...read }, [LOG_LINES], "board_log without detail: true") };
   return { text: conciseLog(read, kind, { since, now }) };
 }
 
 /**
- * `args.kind` as a log kind, or undefined when not given. THROWS a sentence naming the kinds for anything else. PURE.
- * @param args the arguments the caller sent
+ * `commandArguments.kind` as a log kind, or undefined when not given. THROWS a sentence naming the kinds for anything else. PURE.
+ * @param commandArguments the arguments the caller sent
  */
-function kindArg(args: Args): LogKind | undefined {
-  const kind = optionalText(args, "kind");
+function kindArgument(commandArguments: Args): LogKind | undefined {
+  const kind = optionalText(commandArguments, "kind");
   if (kind === undefined || isLogKind(kind)) return kind;
   throw new Error(`kind must be one of ${LOG_KINDS.join(", ")}`);
 }
@@ -77,7 +78,7 @@ function kindArg(args: Args): LogKind | undefined {
  * @param options.since the start of the window, in milliseconds
  * @param options.now the current time, in milliseconds
  */
-export function conciseLog(read: BoardLogRead, kind: LogKind | undefined, options: { since: number; now: number }): string {
+export function conciseLog(read: BoardLogRead, kind: LogKind | undefined, options: LogWindow): string {
   const { since, now } = options;
   const head = headline(read, kind, since);
   if (read.lines.length === 0) return `${head}${kind === "fill" ? `: ${FILL_SAID_ONCE}` : ""}.`;

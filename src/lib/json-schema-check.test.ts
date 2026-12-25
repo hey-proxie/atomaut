@@ -2,10 +2,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { checkAgainstSchema, type JsonSchema } from "./json-schema-check.ts";
+import { checkAgainstSchema } from "./json-schema-check.ts";
+import type { Case, JsonSchema } from "./json-schema-check.types.ts";
 import { testEach } from "./test-each.ts";
 
-type Case = Readonly<{ name: string; schema: JsonSchema; passes: unknown; fails: unknown; problem: string }>;
 
 const ANSWER: JsonSchema = {
   type: "object", required: ["answer", "reason"], additionalProperties: false,
@@ -15,7 +15,7 @@ const ANSWER: JsonSchema = {
 const CASES: readonly Case[] = [
   { name: "type", schema: { type: "string" }, passes: "a", fails: 1, problem: "$: expected string" },
   { name: "type integer", schema: { type: "integer" }, passes: 2, fails: 2.5, problem: "$: expected integer" },
-  { name: "type number", schema: { type: "number" }, passes: 2.5, fails: Number.NaN, problem: "$: expected number" },
+  { name: "type number", schema: { type: "number" }, passes: 2.5, fails: NaN, problem: "$: expected number" },
   { name: "type boolean", schema: { type: "boolean" }, passes: false, fails: 0, problem: "$: expected boolean" },
   { name: "type array", schema: { type: "array" }, passes: [], fails: {}, problem: "$: expected array" },
   { name: "type object", schema: { type: "object" }, passes: {}, fails: [], problem: "$: expected object" },

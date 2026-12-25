@@ -19,7 +19,7 @@ import { blankComments, isJsxFile } from "./blank-comments.ts";
  * @param text the source to blank
  */
 export function stripComments(text: string): string {
-  return text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (m) => m.replace(/[^\n]+/g, (run) => " ".repeat(run.length)));
+  return text.replaceAll(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (m) => m.replaceAll(/[^\n]+/g, (run) => " ".repeat(run.length)));
 }
 
 /**
@@ -27,10 +27,10 @@ export function stripComments(text: string): string {
  * @param file the module whose local imports are listed
  */
 export function localImports(file: string): string[] {
-  const src = blankedOrNull(file);
-  if (src === null) return [];
+  const source = blankedOrNull(file);
+  if (source === null) return [];
   const out: string[] = [];
-  for (const match of src.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
+  for (const match of source.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
     const found = existingCandidate(resolve(dirname(file), match[1]));
     if (found !== null) out.push(found);
   }
@@ -54,7 +54,7 @@ function blankedOrNull(file: string): string | null {
   try {
     return blankComments(text, { jsx: isJsxFile(file) });
   } catch (error) {
-    process.emitWarning(`local-import-closure: skipped ${file}: ${error instanceof Error ? error.message : String(error)}`, { code: "A11Y_LOCAL_IMPORTS_SKIPPED" });
+    process.emitWarning(`local-import-closure: skipped ${file}: ${Error.isError(error) ? error.message : String(error)}`, { code: "A11Y_LOCAL_IMPORTS_SKIPPED" });
     return null;
   }
 }
@@ -66,10 +66,10 @@ function blankedOrNull(file: string): string | null {
  * @param target absolute path, as returned by `localImports`
  */
 export function importedNamesFor(file: string, target: string): string[] {
-  const src = blankedOrNull(file);
-  if (src === null) return [];
+  const source = blankedOrNull(file);
+  if (source === null) return [];
   const names: string[] = [];
-  for (const match of src.matchAll(/import\s+([^;]*?)\s+from\s+['"]([^'"]+)['"]/g)) {
+  for (const match of source.matchAll(/import\s+([^;]*?)\s+from\s+['"]([^'"]+)['"]/g)) {
     if (match[2].startsWith(".") && moduleFileOf(file, match[2]) === target) names.push(...namesFromClause(match[1]));
   }
   return names;
@@ -87,7 +87,7 @@ function moduleFileOf(file: string, specifier: string): string | undefined {
  */
 function namesFromClause(clause: string): string[] {
   const names = namesInBraces(clause);
-  const beforeBrace = clause.split("{")[0].replace(/,\s*$/, "").trim();
+  const beforeBrace = clause.split("{", 1)[0].replace(/,\s*$/, "").trim();
   if (beforeBrace) {
     const nsMatch = /^\*\s+as\s+(\S+)/.exec(beforeBrace);
     names.push(nsMatch ? nsMatch[1] : beforeBrace);
@@ -98,9 +98,10 @@ function namesFromClause(clause: string): string[] {
 function namesInBraces(clause: string): string[] {
   const names: string[] = [];
   const braceMatch = /\{([^}]*)\}/.exec(clause);
-  for (const trimmed of (braceMatch ? braceMatch[1].split(",") : []).map((part) => part.trim()).filter(Boolean)) {
+  const parts = (braceMatch ? braceMatch[1].split(",") : []).map((part) => part.trim()).filter(Boolean);
+  for (const trimmed of parts) {
     const asMatch = /\bas\s+(\S+)/.exec(trimmed);
-    names.push(asMatch ? asMatch[1] : trimmed.split(/\s+/)[0]);
+    names.push(asMatch ? asMatch[1] : trimmed.split(/\s+/, 1)[0]);
   }
   return names;
 }

@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
+import type { CheckRun, PullHead } from "./index.types.ts";
+import type { OutstandingContexts } from "./checks-rule.types.ts";
 
 /** A concluded context that does not block a merge. `skipped` is a path filter declining, not a failure. */
 export const SATISFIED = new Set(["success", "skipped", "neutral"]);
@@ -46,7 +48,7 @@ export const NO_VERDICT = "cancelled";
  * @param required the contexts that must run and conclude
  * @param runs every check run on the head, superseded ones included
  */
-export function checkReasons(pr: { headRefOid: string; }, required: string[], runs: { id?: number; name: string; status: string; conclusion: string | null; }[]): string[] {
+export function checkReasons(pr: PullHead, required: string[], runs: CheckRun[]): string[] {
   if (runs.length === 0) return [noRunsReason(pr.headRefOid)];
   const latest = newestPerName(runs);
   const { neverRan, unfinished } = outstandingContexts(required, latest);
@@ -65,13 +67,13 @@ function noRunsReason(headRefOid: string): string {
     + "  context that never ran is not a failing check; it is the absence of one.";
 }
 
-function outstandingContexts(required: string[], latest: ReturnType<typeof newestPerName>): { neverRan: string[]; unfinished: string[]; } {
+function outstandingContexts(required: string[], latest: ReturnType<typeof newestPerName>): OutstandingContexts {
   const byName = new Map(latest.map((run) => [run.name, run]));
   const missing = required.filter((context) => !byName.has(context));
   const inFlight = latest.filter((run) => run.status !== "completed").map((run) => run.name);
   const superseded = latest.filter((run) => run.status === "completed" && run.conclusion === NO_VERDICT)
     .map((run) => `${run.name} (cancelled: superseded, so it reached no verdict)`);
-  const waiting = unfinishedElsewhere(inFlight, superseded)
+  const waiting = isUnfinishedElsewhere(inFlight, superseded)
     ? missing.map((context) => `${context} (required, and no run has reported it yet)`)
     : [];
   const neverRan = waiting.length > 0 ? [] : missing;
@@ -102,7 +104,7 @@ function neverRanReason(neverRan: string[]): string {
  * @param inFlight the contexts whose latest run is not completed
  * @param superseded the cancelled contexts, each with its note
  */
-function unfinishedElsewhere(inFlight: string[], superseded: string[]): boolean {
+function isUnfinishedElsewhere(inFlight: string[], superseded: string[]): boolean {
   return inFlight.length > 0 || superseded.length > 0;
 }
 
@@ -123,15 +125,15 @@ function unfinishedElsewhere(inFlight: string[], superseded: string[]): boolean 
  *
  * @param runs every check run on a head, one entry per workflow run
  */
-export function newestPerName(runs: { id?: number; name: string; status: string; conclusion: string | null; }[]): { id?: number; name: string; status: string; conclusion: string | null; }[] {
-  const byName: Map<string, { id?: number; name: string; status: string; conclusion: string | null; }> = new Map();
+export function newestPerName(runs: CheckRun[]): CheckRun[] {
+  const byName: Map<string, CheckRun> = new Map();
   for (const run of runs) {
     if (isNewerRun(run, byName.get(run.name))) byName.set(run.name, run);
   }
-  return [...byName.values()];
+  return byName.values().toArray();
 }
 
 /** Whether `run` replaces `seen`, the newest run of its name so far: by id, a run without one counting as 0. PURE. */
-function isNewerRun(run: Readonly<{ id?: number }>, seen: Readonly<{ id?: number }> | undefined): boolean {
+function isNewerRun(run: Readonly<Pick<CheckRun, "id">>, seen: Readonly<Pick<CheckRun, "id">> | undefined): boolean {
   return !seen || (run.id ?? 0) >= (seen.id ?? 0);
 }

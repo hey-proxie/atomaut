@@ -1,12 +1,13 @@
 /**
  * What happens to the units once they are written: the manager is reloaded, the new units are started or restarted, a window that ended on purpose is left alone, and a failed pass puts the previous text back.
  */
-import type { UnitWrites } from "./unit-install-types.ts";
-import { rmSync, writeFileSync } from "node:fs";
+import type { UnitWrites } from "./unit-install-types.types.ts";
 import { join } from "node:path";
-import { startedByEnable, type ShippedDeps, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
+import { startedByEnable, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
 import { startAfresh } from "./forget-failures.ts";
-import { endedOnPurpose, type WindowEnd, unitState } from "./host-drift-findings-and-notes.ts";
+import { isEndedOnPurpose, type WindowEnd, unitState } from "./host-drift-findings-and-notes.ts";
+import type { ReloadSeams, StartupSeams, UndoSeams, UnitStartSeams } from "./unit-startup-and-undo.types.ts";
+import type { LineSink } from "./unit-node.types.ts";
 
 /**
  * The end of an UNATTENDED pass (A11-354): the manager reads what was written, a unit that was not installed before is started, and a timer that was replaced while it ran is restarted
@@ -14,24 +15,24 @@ import { endedOnPurpose, type WindowEnd, unitState } from "./host-drift-findings
  * ends by restarting each one whose process runs other code than the installed tool (`restartStaleLongRunning`, HEY-110); one that already runs it is left alone.
  * @param writes the units this pass wrote, fresh and changed
  * @param units the units the release ships
- * @param deps the seams the manager is asked with, and the installed directory
+ * @param dependencies the seams the manager is asked with, and the installed directory
  */
-export function reloadAndStart(writes: UnitWrites, units: string[], deps: ShippedDeps & { installedDir: string; systemctl: (args: string[]) => string; out?: (line: string) => void; write: typeof writeFileSync; rm: typeof rmSync; }): string[] {
+export function reloadAndStart(writes: UnitWrites, units: string[], dependencies: ReloadSeams): string[] {
   if (writes.fresh.length + writes.changed.length === 0) return units;
-  startWrittenOrUndo(writes, deps);
+  startWrittenOrUndo(writes, dependencies);
   return units;
 }
 
 /**
  * Starts what a pass wrote, and puts the previous text back when the manager failed. The error is the caller's.
  * @param writes the pass's writes, with the text each unit had before
- * @param deps the installed directory and the seams the manager and the files are used with
+ * @param dependencies the installed directory and the seams the manager and the files are used with
  */
-function startWrittenOrUndo(writes: UnitWrites, deps: ShippedDeps & { installedDir: string; systemctl: (args: string[]) => string; out?: (line: string) => void; write: typeof writeFileSync; rm: typeof rmSync; }): void {
+function startWrittenOrUndo(writes: UnitWrites, dependencies: ReloadSeams): void {
   try {
-    startWritten(writes, deps);
+    startWritten(writes, dependencies);
   } catch (error) {
-    undoWrites(writes, deps);
+    undoWrites(writes, dependencies);
     throw error;
   }
 }
@@ -39,14 +40,15 @@ function startWrittenOrUndo(writes: UnitWrites, deps: ShippedDeps & { installedD
 /**
  * Reloads the manager, starts the units a pass wrote, and restarts the timers it changed.
  * @param writes the units this pass wrote, fresh and changed
- * @param deps the installed directory and the seams the manager is asked with
+ * @param dependencies the installed directory and the seams the manager is asked with
  */
-function startWritten(writes: UnitWrites, deps: ShippedDeps & { installedDir: string; systemctl: (args: string[]) => string; out?: (line: string) => void; }): void {
-  const { out = (text) => process.stdout.write(text), systemctl } = deps;
+function startWritten(writes: UnitWrites, dependencies: StartupSeams): void {
+  const { out = (text) => process.stdout.write(text), systemctl } = dependencies;
   const { fresh, changed } = writes;
   systemctl(["daemon-reload"]);
-  startUnits(fresh, deps);
-  for (const timer of changed.filter((unit) => unit.endsWith(".timer"))) {
+  startUnits(fresh, dependencies);
+  const timers = changed.filter((unit) => unit.endsWith(".timer"));
+  for (const timer of timers) {
     startAfresh(["try-restart"], timer, systemctl);
     out(`restarted ${timer} if it was running, so that it runs the schedule written above\n`);
   }
@@ -55,26 +57,27 @@ function startWritten(writes: UnitWrites, deps: ShippedDeps & { installedDir: st
 /**
  * `enable --now` each of `units` a timer or a long-running service, unless its window ended on purpose (#3484).
  * @param units the units the pass wrote
- * @param deps the installed directory and the seams the units are started with
+ * @param dependencies the installed directory and the seams the units are started with
  */
-export function startUnits(units: string[], deps: ShippedDeps & { installedDir: string; systemctl: (args: string[]) => string; out?: (line: string) => void; }): void {
-  const { out = (text) => process.stdout.write(text) } = deps;
-  for (const started of units.filter((u) => startedByEnable(u, unitPrefix(deps)))) startUnit(started, deps, out);
+export function startUnits(units: string[], dependencies: StartupSeams): void {
+  const { out = (text) => process.stdout.write(text) } = dependencies;
+  const startable = units.filter((u) => startedByEnable(u, unitPrefix(dependencies)));
+  for (const started of startable) startUnit(started, dependencies, out);
 }
 
 /**
  * Starts one unit `enable --now`, or says why its window ended and leaves it alone.
  * @param started the unit's file name
- * @param deps the seams the unit is read and started with
+ * @param dependencies the seams the unit is read and started with
  * @param out where the pass says its lines
  */
-function startUnit(started: string, deps: ShippedDeps & { installedDir: string; systemctl: (args: string[]) => string; }, out: (line: string) => void): void {
-  const ended = windowEndedOnPurpose(started, deps);
+function startUnit(started: string, dependencies: UnitStartSeams, out: LineSink): void {
+  const ended = windowEndedOnPurpose(started, dependencies);
   if (ended !== null) {
     out(`SKIPPED ${started} -- its window ended (${ended.cause}, ${ended.ticks} ticks, ${ended.at}); arm it with shadow-window.ts --arm\n`);
     return;
   }
-  startAfresh(["enable", "--now"], started, deps.systemctl);
+  startAfresh(["enable", "--now"], started, dependencies.systemctl);
   out(`enabled --now ${started}\n`);
 }
 
@@ -84,12 +87,12 @@ function startUnit(started: string, deps: ShippedDeps & { installedDir: string; 
  * record, or one whose stop a later marker superseded, is somebody's deliberate stop or a re-armed window and keeps `enable --now`, and an
  * enabled one is enabled again as before (idempotent, and what restarts one that is enabled but dead -- #1858).
  * @param unit the unit's file name
- * @param deps the seams `unitState` reads the unit with
+ * @param dependencies the seams `unitState` reads the unit with
  * @returns the window end the installer must not undo, or `null`
  */
-function windowEndedOnPurpose(unit: string, deps: Parameters<typeof unitState>[1]): WindowEnd | null {
-  const state = unitState(unit, deps);
-  return endedOnPurpose(state) ? state.windowEnded ?? null : null;
+function windowEndedOnPurpose(unit: string, dependencies: Parameters<typeof unitState>[1]): WindowEnd | null {
+  const state = unitState(unit, dependencies);
+  return isEndedOnPurpose(state) ? state.windowEnded ?? null : null;
 }
 
 /**
@@ -103,7 +106,7 @@ function windowEndedOnPurpose(unit: string, deps: Parameters<typeof unitState>[1
  * @param deps.write writes a unit's text back
  * @param deps.rm removes a unit that was not there before
  */
-function undoWrites({ before }: UnitWrites, { installedDir, write, rm }: { installedDir: string; write: typeof writeFileSync; rm: typeof rmSync }): void {
+function undoWrites({ before }: UnitWrites, { installedDir, write, rm }: UndoSeams): void {
   for (const [unit, previous] of before) {
     if (previous === null) rm(join(installedDir, unit), { force: true });
     else write(join(installedDir, unit), previous);

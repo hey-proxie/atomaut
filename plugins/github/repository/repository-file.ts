@@ -11,7 +11,7 @@
  *
  * GitHub's 404 ("Not Found", "No commit found for the ref") is `missing`. Any other failure, and an answer of a shape this does not read, is null: "could not ask", never "there is no such path".
  */
-import type { RepoPathAt as RepositoryPathAt, RepoPathEntry as RepositoryPathEntry, RepoPathRead as RepositoryPathRead } from "../../../src/plugins/contracts/code-host-repo-path.ts";
+import type { RepoPathAt as RepositoryPathAt, RepositoryPathEntry, RepositoryPathRead } from "../../../src/plugins/contracts/code-host-repo-path.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import type { ContentsItem, ListedItem, RawTextReader, RepositoryPathAsk } from "./repository-file.types.ts";

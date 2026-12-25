@@ -8,11 +8,7 @@ import { join } from "node:path";
 import { isObject } from "../ticket-mode/settings-view/json-value.ts";
 import { hasBareShape, hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
 import { parseMessagingConfig, parseTicketHostMessaging, PROJECT_FILE } from "./config.ts";
-
-/** `unknown` is a file or key that cannot be read or is refused: nothing is loaded or unloaded on it, so a typing mistake never closes a working microphone. */
-export type ListenerWanted = "on" | "off" | "unknown";
-
-type WantedSite = { hostPath: string; home: string; read?: (path: string) => string; };
+import type { HostWithPrimary, ListenerWanted, PrimaryFolders, TicketOnlyHost, WantedSite } from "./listener-wanted.types.ts";
 
 /**
  * Whether messaging is set for the machine whose host file is `hostPath`: `tickets.messaging` on a ticket-only host, the primary project's `messaging` key on a project host, and `off` for a bare host file.
@@ -33,13 +29,13 @@ export function listenerWanted({ hostPath, home, read = (path) => readFileSync(p
 /** What the host file of `site` asks for. THROWS what the readers refuse. */
 function wantedBy(site: Required<WantedSite>): ListenerWanted {
   const host: unknown = JSON.parse(site.read(site.hostPath));
-  return !hasBareShape(host) && enabledOn(host, site) ? "on" : "off";
+  return !hasBareShape(host) && isEnabledOn(host, site) ? "on" : "off";
 }
 
 /** Whether the parsed host file `host` sets messaging that is switched on, read from `hostPath` and anchored at `home`, with `read`. THROWS what the readers refuse, and for a file that names no primary project. */
-function enabledOn(host: unknown, { hostPath, home, read }: Required<WantedSite>): boolean {
+function isEnabledOn(host: unknown, { hostPath, home, read }: Required<WantedSite>): boolean {
   if (hasTicketOnlyShape(host)) {
-    const tickets = (host as { tickets: Record<string, unknown> }).tickets;
+    const tickets = (host as TicketOnlyHost).tickets;
     return Object.hasOwn(tickets, "messaging") && parseTicketHostMessaging(host, hostPath, home).enabled;
   }
   const { checkout, settings } = primaryFolders(host);
@@ -48,9 +44,9 @@ function enabledOn(host: unknown, { hostPath, home, read }: Required<WantedSite>
 }
 
 /** The checkout and settings folder of the primary project of `host`. THROWS when it names none. */
-function primaryFolders(host: unknown): { checkout: string; settings: string } {
+function primaryFolders(host: unknown): PrimaryFolders {
   const projects = isObject(host) && Array.isArray(host.projects) ? host.projects : [];
-  const entry: unknown = projects.find((project: unknown) => isObject(project) && project.id === (host as { primary?: unknown }).primary);
+  const entry: unknown = projects.find((project: unknown) => isObject(project) && project.id === (host as HostWithPrimary).primary);
   if (!isObject(entry) || typeof entry.checkout !== "string") throw new Error("the host file names no primary project");
   return { checkout: entry.checkout, settings: typeof entry.settings === "string" ? entry.settings : entry.checkout };
 }

@@ -10,22 +10,20 @@ import { after, afterEach } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { DirectoryRemover, PendingWrite } from "./tmp-fixture.types.ts";
 
 const perTest = new Set<string>();
 const perFile = new Set<string>();
-const pendingWrites = new Set<() => Promise<unknown>>();
+const pendingWrites = new Set<PendingWrite>();
 
 /**
  * Has each test's directories removed only once `settled` has: for work a test starts, does not wait for, and that writes into one of them.
  * @param settled resolves once that work has written what it will
  */
-export const beforeRemoval = (settled: () => Promise<unknown>): void => { pendingWrites.add(settled); };
+export const beforeRemoval = (settled: PendingWrite): void => { pendingWrites.add(settled); };
 
 /** `rmSync`'s own retries (it retries EBUSY, ENOTEMPTY and EPERM only): a late writer in the tree, such as a `git` the test spawned, is waited out rather than ending the removal. */
 const RETRIES = { maxRetries: 5, retryDelay: 100 };
-
-/** What removes one directory; a test passes its own to make a removal fail. */
-type Remove = (dir: string) => void;
 
 /**
  * Runs on the process's exit, for a fork that ends before `after`: `exit` runs synchronously, so it removes what is still registered, and a killed fork still leaves its directory.
@@ -44,22 +42,22 @@ function removeAllQuietly(made: Set<string>): void {
  * @param made the directories to remove, and the ones that could not be removed once this returns
  * @param remove what removes one directory; a test passes its own to make a removal fail
  */
-export function removeAll(made: Set<string>, remove?: Remove): void {
+export function removeAll(made: Set<string>, remove?: DirectoryRemover): void {
   const failures: string[] = [];
-  for (const dir of made) {
+  for (const directory of made) {
     try {
-      removeOneFixtureDir(dir, remove);
-      made.delete(dir);
+      removeOneFixtureDirectory(directory, remove);
+      made.delete(directory);
     } catch (error) {
-      failures.push(`${dir}: ${(error as NodeJS.ErrnoException).code ?? String(error)}`);
+      failures.push(`${directory}: ${(error as NodeJS.ErrnoException).code ?? String(error)}`);
     }
   }
   if (failures.length > 0) throw new Error(`tmp-fixture: could not remove ${failures.length} test director${failures.length === 1 ? "y" : "ies"}: ${failures.join("; ")}`);
 }
 
-function removeOneFixtureDir(dir: string, remove?: Remove): void {
-  if (remove) remove(dir);
-  else rmSync(dir, { recursive: true, force: true, ...RETRIES });
+function removeOneFixtureDirectory(directory: string, remove?: DirectoryRemover): void {
+  if (remove) remove(directory);
+  else rmSync(directory, { recursive: true, force: true, ...RETRIES });
 }
 
 afterEach(async () => {
@@ -83,9 +81,9 @@ process.once("exit", () => { removeAllQuietly(perTest); removeAllQuietly(perFile
  * @param parent the directory to make it in instead of the system's, removed with it either way
  */
 export function tmpDir(prefix: string, parent = tmpdir()): string {
-  const dir = mkdtempSync(join(parent, prefix));
-  perTest.add(dir);
-  return dir;
+  const directory = mkdtempSync(join(parent, prefix));
+  perTest.add(directory);
+  return directory;
 }
 
 /**
@@ -94,7 +92,7 @@ export function tmpDir(prefix: string, parent = tmpdir()): string {
  * @param prefix what a reader of `/tmp` sees if the removal ever fails
  */
 export function tmpDirForFile(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  perFile.add(dir);
-  return dir;
+  const directory = mkdtempSync(join(tmpdir(), prefix));
+  perFile.add(directory);
+  return directory;
 }

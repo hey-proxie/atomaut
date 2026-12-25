@@ -2,7 +2,7 @@
 /**
  * Split from `pull-status-and-notes.ts`, whose public API is at the 50 members a module may export. Like the rest of `board-view/`, it is sent to the browser as one script with its relative imports dropped.
  */
-import { SCAFFOLD_DIRS } from "../../host/scaffold-dirs.ts";
+import { SCAFFOLD_DIRS } from "../../host/scaffold-directories.ts";
 import type { HeldClaim } from "../plan-claims/path-claims.ts";
 import { currentStepOf, currentStepPaths } from "./plan-steps.ts";
 import { blockingHits } from "./overlap-stack.ts";
@@ -19,7 +19,7 @@ import { repoOf, sequencedBlockers, waitersOn } from "./waits-on.ts";
  * Split a repository-prefixed path, `<repo>:<path>`, into its repository and its path within it. PURE.
  * @param path a repository-prefixed path
  */
-export const repoPath = (path: string): [string, string] => {
+export const repositoryPath = (path: string): [string, string] => {
   const cut = path.indexOf(":");
   return [path.slice(0, cut), path.slice(cut + 1)];
 };
@@ -29,7 +29,7 @@ export const repoPath = (path: string): [string, string] => {
  * (`entry.generated`, A11-558), which a command rebuilds, or one the board's `tickets.neverHold` names (`entry.neverHold`, HEY-319). PURE.
  */
 const countsForOverlap = (entry: Pick<ViewEntry, "generated" | "neverHold">, path: string): boolean =>
-  isWrittenByWork(entry, path) && !mergesWithoutHarm(repoPath(path)[1]) && !neverHolds(entry.neverHold ?? [], path);
+  isWrittenByWork(entry, path) && !mergesWithoutHarm(repositoryPath(path)[1]) && !neverHolds(entry.neverHold ?? [], path);
 
 /** `paths`, claimed by the plan of the run `entry`, without those in another ticket's folder ({@link otherTicketFolder}, HEY-319). Only a plan's claim is dropped: what a commit or a pull request really changes there still counts. PURE. */
 const ownPlanPaths = (entry: ViewEntry, paths: readonly string[]): string[] => paths.filter((path) => otherTicketFolder(entry.ticket.key, path) === null);
@@ -39,7 +39,7 @@ const isWrittenByWork = (entry: Pick<ViewEntry, "generated">, path: string): boo
 
 /** Whether a repository-prefixed `path` names a file and not the scaffolding of a ticket's own file (see {@link SCAFFOLD_DIRS}). An empty name is a list cut short, which names no file. PURE. */
 function namesWorkFile(path: string): boolean {
-  const [, inRepo] = repoPath(path);
+  const [, inRepo] = repositoryPath(path);
   return inRepo !== "" && !SCAFFOLD_DIRS.some((dir) => inRepo.startsWith(dir));
 }
 
@@ -83,7 +83,7 @@ const isEmpty = ({ paths, repoWide }: Claim): boolean => paths.length === 0 && r
  * @param claim.paths the paths it names
  * @param claim.repoWide the repository it claims whole, or null
  */
-const reposOf = ({ paths, repoWide }: Claim): Set<string> => new Set(repoWide === null ? paths.map((path) => repoPath(path)[0]) : [repoWide]);
+const reposOf = ({ paths, repoWide }: Claim): Set<string> => new Set(repoWide === null ? paths.map((path) => repositoryPath(path)[0]) : [repoWide]);
 
 /** The tracker's states that end a ticket's work: a run on such a ticket is done, or was dropped, and holds nothing once it is not live. */
 export const ENDED_TICKETS: ReadonlySet<string> = new Set(["completed", "canceled", "duplicate"]);
@@ -226,12 +226,12 @@ function overlapWith(entry: ViewEntry, mine: Claim, holder: ViewEntry): Overlapp
   const path = mine.paths.find((own) => theirs.paths.some((held) => pathsOverlap(own, held)));
   if (path === undefined) return null;
   const overlaps = overlapsBetween(mine.paths, theirs.paths, { waiting: entry.ticket.key, holder: holder.ticket.key });
-  return { repo: repoPath(path)[0], shared: sharedPaths(mine.paths, theirs.paths), wait: { key: holder.ticket.key, pull: firstPullOf(holder), path: repoPath(path)[1], overlaps } };
+  return { repo: repositoryPath(path)[0], shared: sharedPaths(mine.paths, theirs.paths), wait: { key: holder.ticket.key, pull: firstPullOf(holder), path: repositoryPath(path)[1], overlaps } };
 }
 
 function meetsInRepo(query: Readonly<{ mine: Claim; theirs: Claim; holder: ViewEntry; repoWide: string }>): boolean {
   const { mine, theirs, holder, repoWide } = query;
-  const touchesRepo = (claim: Claim): boolean => claim.repoWide === repoWide || claim.paths.some((path) => repoPath(path)[0] === repoWide);
+  const touchesRepo = (claim: Claim): boolean => claim.repoWide === repoWide || claim.paths.some((path) => repositoryPath(path)[0] === repoWide);
   const meets = mine.repoWide === null || theirs.repoWide !== null || isLive(holder);
   return meets && touchesRepo(mine) && touchesRepo(theirs);
 }
@@ -274,7 +274,7 @@ const regionPathsOf = (entry: ViewEntry): string[] => namedRegionPaths(entry).fi
 function namedRegionPaths(entry: ViewEntry): string[] {
   const repo = repoOf(entry);
   return (entry.regionPaths ?? []).flatMap((path) => {
-    const [named, inRepo] = repoPath(path);
+    const [named, inRepo] = repositoryPath(path);
     const own = named === "" ? repo : named;
     return own === null ? [] : [`${own}:${inRepo}`];
   }).filter(namesWorkFile);
@@ -310,8 +310,8 @@ function heldPlanPaths(entry: ViewEntry): readonly string[] {
  * @param second the other repository-prefixed path
  */
 export function pathsOverlap(first: string, second: string): boolean {
-  const [repoA, pathA] = repoPath(first);
-  const [repoB, pathB] = repoPath(second);
+  const [repoA, pathA] = repositoryPath(first);
+  const [repoB, pathB] = repositoryPath(second);
   if (repoA !== repoB) return false;
   return pathA === pathB || (pathA.endsWith("/") && pathB.startsWith(pathA)) || (pathB.endsWith("/") && pathA.startsWith(pathB));
 }
@@ -346,8 +346,8 @@ function overlapsBetween(mine: readonly string[], held: readonly string[], pair:
  * @param pair.holder the key of the holder
  */
 function overlapOf(own: string, theirs: string, { waiting, holder }: Pair): Overlap {
-  const [, ownPath] = repoPath(own);
-  const [, theirPath] = repoPath(theirs);
+  const [, ownPath] = repositoryPath(own);
+  const [, theirPath] = repositoryPath(theirs);
   if (ownPath === theirPath) return { path: ownPath, folderOf: null, folder: null };
   const ownIsWider = ownPath.endsWith("/") && theirPath.startsWith(ownPath);
   return ownIsWider ? { path: theirPath, folderOf: waiting, folder: ownPath } : { path: ownPath, folderOf: holder, folder: theirPath };

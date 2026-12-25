@@ -3,17 +3,18 @@
  */
 import { execFileSync } from "node:child_process";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
-import { binDirectory, type HostConfig } from "../shipped-unit-texts-and-declarations.ts";
-import type { Finding } from "./finding-types.ts";
+import { binDirectory } from "../shipped-unit-texts-and-declarations.ts";
+import type { Finding } from "./index.types.ts";
+import type { CredentialHelperDependencies, DivergedHelperInput, GitExitFailure, HelperFindingsInput } from "./git-identity-notes.types.ts";
 
 /** `git config --global`'s file: where the credential helper and a person's `user.*` would be set. */
 export const GLOBAL_GITCONFIG = `${process.env.HOME ?? ""}/.gitconfig`;
 
 /**
  * The helper a push to github.com must use: the wrapper, so the push is routed like every other call.
- * @param scriptDir the folder the wrapper is installed in
+ * @param scriptDirectory the folder the wrapper is installed in
  */
-const wrapperHelper = (scriptDir: string) => `!${scriptDir}/gh auth git-credential`;
+const wrapperHelper = (scriptDirectory: string) => `!${scriptDirectory}/gh auth git-credential`;
 
 /**
  * THE SECOND DOOR. `git push` does not run `gh` as the caller types it: it runs whatever
@@ -26,38 +27,38 @@ const wrapperHelper = (scriptDir: string) => `!${scriptDir}/gh auth git-credenti
  * a second helper (`cache`, `store`) could answer with a credential the wrapper would never have chosen.
  * READS THE GLOBAL FILE ONLY: a repository's own `.git/config` or `/etc/gitconfig` can still add a helper,
  * and this cannot see them.
- * @param [deps]
- * @param deps.scriptDir the string
- * @param deps.gitConfigPath the string
- * @param deps.gitConfig the gitConfig
- * @param deps.host the HostConfig
+ * @param [dependencies]
+ * @param dependencies.scriptDir the string
+ * @param dependencies.gitConfigPath the string
+ * @param dependencies.gitConfig the gitConfig
+ * @param dependencies.host the HostConfig
  * @returns
  */
-export function credentialHelperDrift(deps: { scriptDir?: string; gitConfigPath?: string; gitConfig?: typeof defaultGitConfig; host?: HostConfig; } = {}): Finding[] {
-  const { scriptDir = binDirectory(deps), gitConfigPath = GLOBAL_GITCONFIG, gitConfig = defaultGitConfig } = deps;
+export function credentialHelperDrift(dependencies: CredentialHelperDependencies = {}): Finding[] {
+  const { scriptDir: scriptDirectory = binDirectory(dependencies), gitConfigPath = GLOBAL_GITCONFIG, gitConfig = defaultGitConfig } = dependencies;
   const values = gitConfig(gitConfigPath, "credential.https://github.com.helper");
-  return helperFindings({ values, scriptDir, gitConfigPath });
+  return helperFindings({ values, scriptDirectory, gitConfigPath });
 }
 
-function helperFindings({ values, scriptDir, gitConfigPath }: { values: string[] | null; scriptDir: string; gitConfigPath: string; }): Finding[] {
-  const remedy = helperRemedy(scriptDir);
+function helperFindings({ values, scriptDirectory, gitConfigPath }: HelperFindingsInput): Finding[] {
+  const remedy = helperRemedy(scriptDirectory);
   if (values === null) {
     return [{ unit: gitConfigPath, problem: "UNREADABLE", manualFix: true,
       detail: `git could not read it, so which account \`git push\` authenticates as is UNKNOWN rather than wrong. ${remedy}` }];
   }
   const effective = values.slice(values.lastIndexOf("") + 1);
-  if (effective.length === 1 && effective[0] === wrapperHelper(scriptDir)) return [];
-  return [divergedHelperFinding({ gitConfigPath, effective, scriptDir, remedy })];
+  if (effective.length === 1 && effective[0] === wrapperHelper(scriptDirectory)) return [];
+  return [divergedHelperFinding({ gitConfigPath, effective, scriptDirectory, remedy })];
 }
 
-function helperRemedy(scriptDir: string): string {
-  return `The helper must be exactly \`${wrapperHelper(scriptDir)}\`; \`git config --global --unset-all `
+function helperRemedy(scriptDirectory: string): string {
+  return `The helper must be exactly \`${wrapperHelper(scriptDirectory)}\`; \`git config --global --unset-all `
     + `credential.https://github.com.helper\` and then add that one. This is NOT fixed by \`host:install\`, `
     + "which owns no line of a person's dotfile.";
 }
 
-function divergedHelperFinding({ gitConfigPath, effective, scriptDir, remedy }: { gitConfigPath: string; effective: string[]; scriptDir: string; remedy: string; }): Finding {
-  return { unit: gitConfigPath, problem: "DIVERGED", manualFix: true, repair: { item: "access", says: `set the github.com credential helper to exactly \`${wrapperHelper(scriptDir)}\`` },
+function divergedHelperFinding({ gitConfigPath, effective, scriptDirectory, remedy }: DivergedHelperInput): Finding {
+  return { unit: gitConfigPath, problem: "DIVERGED", manualFix: true, repair: { item: "access", says: `set the github.com credential helper to exactly \`${wrapperHelper(scriptDirectory)}\`` },
     detail: `the github.com credential helper is ${effective.length === 0 ? "unset" : effective.map((h) => `\`${h}\``).join(" then ")}, `
       + "so `git push` may authenticate as an account the `gh` wrapper would not have chosen -- the chairman's, "
       + `when the real binary is named and \`GH_CONFIG_DIR\` is unset (#1950). ${remedy}` };
@@ -73,8 +74,8 @@ export function defaultGitConfig(path: string, key: string): string[] | null {
   try {
     return execFileSync("git", ["config", "--file", path, "--get-all", key], { encoding: "utf8", env: sandboxGitEnv() })
       .split("\n").slice(0, -1);
-  } catch (cause) {
-    return (cause as { status?: number }).status === 1 ? [] : null;
+  } catch (error) {
+    return (error as GitExitFailure).status === 1 ? [] : null;
   }
 }
 
@@ -86,16 +87,16 @@ const MACHINE_IDENTITY = /\[bot\]|ai-workers/i;
  * `.git/config` overrides them (this one sets `github-actions[bot]`), so commits HERE are not authored as
  * the chairman -- but any repository, or worktree of one, without the override is. Not a failure because the
  * remedy is a choice about a person's dotfile that `host:install` must not make.
- * @param [deps]
- * @param deps.gitConfigPath the string
- * @param deps.gitConfig the gitConfig
+ * @param [options]
+ * @param options.gitConfigPath the string
+ * @param options.gitConfig the gitConfig
  * @returns
  */
 export function hostIdentityNotes({ gitConfigPath = GLOBAL_GITCONFIG, gitConfig = defaultGitConfig }: { gitConfigPath?: string; gitConfig?: typeof defaultGitConfig; } = {}): Finding[] {
-  const set = ["user.name", "user.email"].flatMap((key) => {
-    const value = (gitConfig(gitConfigPath, key) ?? []).at(-1);
-    return value && !MACHINE_IDENTITY.test(value) ? [`${key} = ${value}`] : [];
-  });
+  const set = ["user.name", "user.email"]
+    .map((key) => ({ key, value: (gitConfig(gitConfigPath, key) ?? []).at(-1) }))
+    .filter(({ value }) => value !== undefined && value !== "" && !MACHINE_IDENTITY.test(value))
+    .map(({ key, value }) => `${key} = ${value}`);
   if (set.length === 0) return [];
   return [{ unit: gitConfigPath, problem: "GLOBAL GIT IDENTITY IS A PERSON'S",
     detail: `${set.join(", ")}. A commit in any repository WITHOUT its own \`user.*\` override is authored as `

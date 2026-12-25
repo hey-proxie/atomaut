@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { attentionItems } from "../../mcp/needs-attention.ts";
-import type { QueueRead } from "../../mcp/board-reads.ts";
+import type { QueueRead } from "../../mcp/board-reads.types.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf as cardOf } from "../board-view/run-reason.ts";
 import { FINDING, feedbackRun, needsYou, reasonOf, type Run, workerReplies, workerStops } from "./standoff/pool-feedback-round-fixture.ts";

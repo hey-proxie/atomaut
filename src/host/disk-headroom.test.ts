@@ -59,7 +59,7 @@ test("#2163: exactly the floor is not low; one below it is", () => {
 });
 
 test("#2163: a figure that is not a finite number is not 'low' -- absence is not proof", () => {
-  const reading = { mounts: ["/"], bytesFree: Number.NaN, bytesTotal: 1000, inodesFree: Number.NaN, inodesTotal: 1000 };
+  const reading = { mounts: ["/"], bytesFree: NaN, bytesTotal: 1000, inodesFree: NaN, inodesTotal: 1000 };
   assert.deepEqual(lowResources(reading), []);
   assert.deepEqual(lowResources({ ...reading, bytesTotal: 0 }), [], "zero total bytes is no measurement either");
 });
@@ -71,8 +71,9 @@ test("#2163: `/` and `/tmp` on ONE filesystem are read once and reported once, n
   assert.deepEqual(got.low.map((f) => [f.mounts, f.resource]), [[["/", "/tmp"], "inodes"]]);
 });
 
+const statfs = (m: string) => (m === "/tmp" ? stat(BYTES_OK, 0) : HEALTHY);
+
 test("#2163: `/tmp` on a filesystem of its own is read as its own, and only it is reported", () => {
-  const statfs = (m: string) => (m === "/tmp" ? stat(BYTES_OK, 0) : HEALTHY);
   const got = diskHeadroom({ mounts: ["/", "/tmp"], statfs, deviceOf: (m) => (m === "/tmp" ? 2 : 1) });
   assert.deepEqual(got.low.map((f) => [f.mounts, f.resource]), [[["/tmp"], "inodes"]]);
 });
@@ -88,7 +89,7 @@ test("#2163: the watched mounts are `/` and `/tmp`, and the REAL host answers fo
   const real = readFilesystems();
   assert.equal(real.unreadable.length, 0, `unreadable: ${JSON.stringify(real.unreadable)}`);
   assert.ok(real.readings.length > 0, "the real statfs returned a reading, so the tests above are not about a stub");
-  const readingCovers = real.readings.flatMap((r) => r.mounts).sort();
+  const readingCovers = real.readings.flatMap((r) => r.mounts).toSorted((a, b) => Number(a > b) - Number(a < b));
   assert.deepEqual(readingCovers, ["/", "/tmp"], "every watched mount is accounted for exactly once");
 });
 
@@ -108,10 +109,11 @@ test("#2163: the order goes to `ceo`, is keyed on WHICH resource of WHICH filesy
 
 test("#2163: a persisting condition keeps its key; a SECOND resource going low is a new question", () => {
   const key = (low: typeof LOW_INODES) => diskHeadroomOrders(low)[0].causeKey;
-  assert.equal(key(headroom(stat(BYTES_OK, 0), ["/", "/tmp"]).low), key(headroom(stat(BYTES_OK, FIVE_PERCENT_FREE), ["/", "/tmp"]).low),
+  const keyAt = (bavail: number, ffree: number, mounts = ["/", "/tmp"]) => key(headroom(stat(bavail, ffree), mounts).low);
+  assert.equal(keyAt(BYTES_OK, 0), keyAt(BYTES_OK, FIVE_PERCENT_FREE),
     "0 and 5% inodes free are the same question, so the judgment window holds");
-  assert.notEqual(key(LOW_INODES), key(headroom(stat(0, 0), ["/", "/tmp"]).low));
-  assert.notEqual(key(LOW_INODES), key(headroom(stat(BYTES_OK, 0), ["/"]).low), "a different mount is a different key");
+  assert.notEqual(key(LOW_INODES), keyAt(0, 0));
+  assert.notEqual(key(LOW_INODES), keyAt(BYTES_OK, 0, ["/"]), "a different mount is a different key");
 });
 
 test("#2163: it is a JUDGMENT cause, not a START cause, and its profile exists and refuses nothing", () => {
@@ -123,23 +125,23 @@ test("#2163: it is a JUDGMENT cause, not a START cause, and its profile exists a
 
 test("#2163: the tick says on stderr what is low, returns the order, and says nothing when healthy", () => {
   const said: string[] = [];
-  const orders = diskHeadroomTick({ read: () => ({ low: LOW_INODES, unreadable: [] }), log: (line) => said.push(line) });
+  const orders = diskHeadroomTick({ read: () => ({ low: LOW_INODES, unreadable: [] }), log: (line) => { said.push(line); } });
   assert.equal(orders.length, 1);
   assert.deepEqual(said, ["DISK LOW: / + /tmp  FREE INODES: 0 of 1,000 (0.0%)\n"]);
 
   const quiet: string[] = [];
-  assert.deepEqual(diskHeadroomTick({ read: () => ({ low: [], unreadable: [] }), log: (line) => quiet.push(line) }), []);
+  assert.deepEqual(diskHeadroomTick({ read: () => ({ low: [], unreadable: [] }), log: (line) => { quiet.push(line); } }), []);
   assert.deepEqual(quiet, [], "healthy is silent on stderr too");
 });
 
 test("#2163: an unreadable mount is said on stderr and yields no order; a reader that throws does not stop the gate", () => {
   const said: string[] = [];
   const orders = diskHeadroomTick({ read: () => ({ low: [], unreadable: [{ mount: "/gone", reason: "ENOENT" }] }),
-    log: (line) => said.push(line) });
+    log: (line) => { said.push(line); } });
   assert.deepEqual(orders, []);
   assert.match(said[0], /could not read \/gone \(ENOENT\) -- neither reported low nor counted healthy/);
 
   const crashed: string[] = [];
-  assert.deepEqual(diskHeadroomTick({ read: () => { throw new Error("statfs exploded\nstack"); }, log: (line) => crashed.push(line) }), []);
+  assert.deepEqual(diskHeadroomTick({ read: () => { throw new Error("statfs exploded\nstack"); }, log: (line) => { crashed.push(line); } }), []);
   assert.match(crashed[0], /could not run \(statfs exploded\) -- no order this tick/);
 });

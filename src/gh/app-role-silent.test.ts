@@ -16,7 +16,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { APP_ROLE_SILENT, APP_ROLE_SILENT_MS, appRoleSilent, appRoleSilentEvents, type LedgerSource } from "./app-role-silent.ts";
+import { APP_ROLE_SILENT, APP_ROLE_SILENT_MS, appRoleSilent, appRoleSilentEvents } from "./app-role-silent.ts";
+import type { FiledTick, LedgerFiles, LedgerSource, TemplateReader } from "./app-role-silent.types.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import * as core from "../host-units/gh-wrapper-and-notes.ts";
 import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
@@ -27,12 +28,12 @@ import { createWrapper, wrapperIdentity } from "../../plugins/github/wrapper.ts"
  * The GitHub plugin's wrapper, its template read by `read` (the shipped one unless a test says another), so what the tick re-renders is what the plugin renders.
  * @param read reads the template's text from a path
  */
-const githubWrapper = (read: (path: string) => string = (path) => readFileSync(path, "utf8")): CodeHostWrapper =>
+const githubWrapper = (read: TemplateReader = (path) => readFileSync(path, "utf8")): CodeHostWrapper =>
   createWrapper({ exec: () => ({ status: null, stdout: "", stderr: "no program" }), readFile: read, env: {} });
 const { tickAppRoleSilent } = core;
-const hostIdentityInstall = (deps: Parameters<typeof core.hostIdentityInstall>[0] = {}) => core.hostIdentityInstall({ wrapper: githubWrapper(), ...deps });
-const rerenderGhWrapper = (deps: Parameters<typeof core.rerenderGhWrapper>[0] = {}) => core.rerenderGhWrapper({ wrapper: githubWrapper(), ...deps });
-const tickRerenderGhWrapper = (deps: Parameters<typeof core.tickRerenderGhWrapper>[0] = {}) => core.tickRerenderGhWrapper({ wrapper: githubWrapper(), ...deps });
+const hostIdentityInstall = (dependencies: Parameters<typeof core.hostIdentityInstall>[0] = {}) => core.hostIdentityInstall({ wrapper: githubWrapper(), ...dependencies });
+const rerenderGhWrapper = (dependencies: Parameters<typeof core.rerenderGhWrapper>[0] = {}) => core.rerenderGhWrapper({ wrapper: githubWrapper(), ...dependencies });
+const tickRerenderGhWrapper = (dependencies: Parameters<typeof core.tickRerenderGhWrapper>[0] = {}) => core.tickRerenderGhWrapper({ wrapper: githubWrapper(), ...dependencies });
 /**
  * The wrapper as the plugin renders it for a host.
  * @param host the host whose declarations the wrapper is rendered from
@@ -57,35 +58,47 @@ const LEADS_LOGIN = "a11ign-ai-leads";
  */
 const line = (at: string, account: string, { workspace = "w9", resource = "core", command = "pr list", caller = "node work-gate.ts" } = {}) =>
   [at, account, resource, "", "0", command, workspace, caller, "-"].join("\t");
+/**
+ * A ledger line `minutes` before NOW, as `line` writes it.
+ * @param minutes how many minutes before NOW the call was made
+ * @param account the GitHub account the call ran as
+ */
+const lineAgo = (minutes: number, account: string) => line(ago(minutes * MIN), account);
 const workers = (...lines: string[]): LedgerSource => ({ role: "workers", lines });
 const managers = (...lines: string[]): LedgerSource => ({ role: "managers", lines });
 const names = (found: ReturnType<typeof appRoleSilent>) => found.map((f) => f.role);
 
 test("#790 POSITIVE: a declared role with calls in the window and no `app:<role>` line is silent", () => {
-  const found = appRoleSilent([workers(line(ago(2 * MIN), WORKER_LOGIN), line(ago(MIN), WORKER_LOGIN))], ["workers"], NOW);
+  const ledger = [workers(lineAgo(2, WORKER_LOGIN), lineAgo(1, WORKER_LOGIN))];
+  const found = appRoleSilent(ledger, ["workers"], NOW);
   assert.deepEqual(found, [{ role: "workers", calls: 2, lastApp: null, mint: null }]);
 });
 
 test("#790 NEGATIVE: the same role with one `app:<role>` line in the window is not", () => {
-  const found = appRoleSilent([workers(line(ago(2 * MIN), WORKER_LOGIN), line(ago(MIN), "app:workers"), line(ago(MIN / 2), WORKER_LOGIN))], ["workers"], NOW);
+  const ledger = [workers(lineAgo(2, WORKER_LOGIN), lineAgo(1, "app:workers"), lineAgo(0.5, WORKER_LOGIN))];
+  const found = appRoleSilent(ledger, ["workers"], NOW);
   assert.deepEqual(found, []);
 });
 
 test("#790 NEGATIVE: a declared role that made NO call at all is not an incident, whether the ledger is empty, missing or only holds older calls", () => {
   assert.deepEqual(appRoleSilent([workers()], ["workers"], NOW), []);
   assert.deepEqual(appRoleSilent([], ["workers"], NOW), []);
-  assert.deepEqual(appRoleSilent([workers(line(ago(30 * MIN), WORKER_LOGIN))], ["workers"], NOW), [],
+  const halfHourOld = [workers(lineAgo(30, WORKER_LOGIN))];
+  assert.deepEqual(appRoleSilent(halfHourOld, ["workers"], NOW), [],
     "a call half an hour ago is not a call in the last ten minutes");
 });
 
 test("#790: THE WINDOW IS TEN MINUTES: a call 9:59 ago counts, a call exactly 10:00 ago does not", () => {
   assert.equal(APP_ROLE_SILENT_MS, 10 * MIN);
-  assert.deepEqual(names(appRoleSilent([workers(line(ago(10 * MIN - 1000), WORKER_LOGIN))], ["workers"], NOW)), ["workers"]);
-  assert.deepEqual(appRoleSilent([workers(line(ago(10 * MIN), WORKER_LOGIN))], ["workers"], NOW), []);
+  const nearly = [workers(line(ago(10 * MIN - 1000), WORKER_LOGIN))];
+  assert.deepEqual(names(appRoleSilent(nearly, ["workers"], NOW)), ["workers"]);
+  const exact = [workers(lineAgo(10, WORKER_LOGIN))];
+  assert.deepEqual(appRoleSilent(exact, ["workers"], NOW), []);
 });
 
 test("#790: an app line older than the window does not rescue a role whose calls in the window were none of them as the app, and is named as its last", () => {
-  const found = appRoleSilent([workers(line(ago(40 * MIN), "app:workers"), line(ago(MIN), WORKER_LOGIN))], ["workers"], NOW);
+  const ledger = [workers(lineAgo(40, "app:workers"), lineAgo(1, WORKER_LOGIN))];
+  const found = appRoleSilent(ledger, ["workers"], NOW);
   assert.deepEqual(found, [{ role: "workers", calls: 1, lastApp: ago(40 * MIN), mint: null }]);
 });
 
@@ -101,21 +114,31 @@ test("#790: ROLES ARE TOLD APART BY THE WRAPPER'S OWN RULE: no workspace is the 
     managers(line(ago(MIN), LEADS_LOGIN, { workspace: "w6" })),
   ];
   const all = appRoleSilent(ledgers, ["scheduler", "workers", "managers"], NOW);
-  assert.deepEqual(all.map((f) => [f.role, f.calls]), [["scheduler", 1], ["workers", 1], ["managers", 1]]);
-  const mixed = appRoleSilent([...ledgers, workers(line(ago(MIN), "app:workers"))], ["scheduler", "workers", "managers"], NOW);
+  const counts = all.map((f) => [f.role, f.calls]);
+  assert.deepEqual(counts, [["scheduler", 1], ["workers", 1], ["managers", 1]]);
+  const mixedLedgers = [...ledgers, workers(lineAgo(1, "app:workers"))];
+  const mixed = appRoleSilent(mixedLedgers, ["scheduler", "workers", "managers"], NOW);
   assert.deepEqual(names(mixed), ["scheduler", "managers"]);
 });
 
 test("#790: the wrapper's own `incident` line (a failed mint) is not a call, and a half line left by a trim is skipped, not read as one", () => {
   const failedMint = line(ago(MIN), WORKER_LOGIN, { resource: "incident", command: "app-token workers" });
-  assert.deepEqual(appRoleSilent([workers(failedMint)], ["workers"], NOW), []);
-  assert.deepEqual(appRoleSilent([workers("tail of a trimmed line", `${ago(MIN)}\tshort`)], ["workers"], NOW), []);
-  assert.deepEqual(names(appRoleSilent([workers(failedMint, line(ago(MIN), WORKER_LOGIN))], ["workers"], NOW)), ["workers"],
+  const onlyMint = [workers(failedMint)];
+  assert.deepEqual(appRoleSilent(onlyMint, ["workers"], NOW), []);
+  const trimmed = [workers("tail of a trimmed line", `${ago(MIN)}\tshort`)];
+  assert.deepEqual(appRoleSilent(trimmed, ["workers"], NOW), []);
+  const withCall = [workers(failedMint, lineAgo(1, WORKER_LOGIN))];
+  assert.deepEqual(names(appRoleSilent(withCall, ["workers"], NOW)), ["workers"],
     "and the call that fell back is the one that makes the role silent");
 });
 
+/** The events a role's silence files, when its workers' ledger holds the `app` lines and one call of its own. */
+const silentSince = (app: string[]) => {
+  const ledger = [workers(...app, lineAgo(1, WORKER_LOGIN))];
+  return appRoleSilentEvents(appRoleSilent(ledger, ["workers"], NOW));
+};
+
 test("#790: THE LEDGER REF NAMES THE EPISODE: stable while the role stays silent, new once an app line has shown it work", () => {
-  const silentSince = (app: string[]) => appRoleSilentEvents(appRoleSilent([workers(...app, line(ago(MIN), WORKER_LOGIN))], ["workers"], NOW));
   const first = silentSince([]);
   assert.deepEqual(first, [{ classKey: APP_ROLE_SILENT, ref: "workers@never" }]);
   assert.deepEqual(silentSince([]), first, "the next tick sees the same episode, so `recordFailures` writes one line");
@@ -139,25 +162,25 @@ const hostOf = (root: string, roles: string[]) => parseHostConfig(JSON.stringify
   ...(roles.length === 0 ? {} : { github: APPS(roles) }),
 }), "scratch host.json");
 
-const ledgerFiles = (root: string, files: { workers?: string[]; leads?: string[] }) => {
-  for (const [dir, lines] of [["workers", files.workers], ["leads", files.leads]] as const) {
+const ledgerFiles = (root: string, files: LedgerFiles) => {
+  for (const [directory, lines] of [["workers", files.workers], ["leads", files.leads]] as const) {
     if (lines === undefined) continue;
-    writeLedger(join(root, dir, "gh"), lines);
+    writeLedger(join(root, directory, "gh"), lines);
   }
 };
 
-function writeLedger(ghDir: string, lines: string[]): void {
-  mkdirSync(ghDir, { recursive: true });
-  writeFileSync(join(ghDir, "gh-calls.tsv"), `${lines.join("\n")}\n`);
+function writeLedger(ghDirectory: string, lines: string[]): void {
+  mkdirSync(ghDirectory, { recursive: true });
+  writeFileSync(join(ghDirectory, "gh-calls.tsv"), `${lines.join("\n")}\n`);
 }
 
 test("#790 tick: a declared role that made calls and none as its app is FILED once, through the ledger writer, with the event its episode names", () => {
   const root = tmpDir("app-role-silent-790-tick-");
   ledgerFiles(root, { workers: [line(ago(MIN), WORKER_LOGIN)], leads: [line(ago(MIN), "app:managers", { workspace: "w6" })] });
-  const filed: { logPath: string; events: unknown; now: number }[] = [];
+  const filed: FiledTick[] = [];
   const said: string[] = [];
-  const silent = tickAppRoleSilent({ host: hostOf(root, ["workers", "managers"]), now: NOW, logPath: "/ledger/failure-ledger", err: (message) => said.push(message),
-    record: ((tick: { logPath: string; events: unknown; now: number }) => { filed.push(tick); return { appended: 1, skipped: 0, refused: null }; }) as never });
+  const silent = tickAppRoleSilent({ host: hostOf(root, ["workers", "managers"]), now: NOW, logPath: "/ledger/failure-ledger", err: (message) => { said.push(message); },
+    record: ((tick: FiledTick) => { filed.push(tick); return { appended: 1, skipped: 0, refused: null }; }) as never });
   assert.deepEqual(names(silent), ["workers"], "workers is silent; managers made an app call, so it is not");
   assert.deepEqual(filed, [{ logPath: "/ledger/failure-ledger", events: [{ classKey: APP_ROLE_SILENT, ref: "workers@never" }], now: NOW }]);
   assert.match(said.join(""), /workers is declared github-apps and made 1 call\(s\) in 10 minutes, none as app:workers/);
@@ -175,15 +198,21 @@ test("#790 tick: a ledger that does not exist is no call, one that cannot be rea
   const host = hostOf(root, ["workers"]);
   const record = (() => { throw new Error("nothing was seen, so nothing is filed"); }) as never;
   const said: string[] = [];
-  assert.deepEqual(tickAppRoleSilent({ host, now: NOW, record, err: (message) => said.push(message) }), [], "no file: a role that made no call");
+  assert.deepEqual(tickAppRoleSilent({ host, now: NOW, record, err: (message) => { said.push(message); } }), [], "no file: a role that made no call");
   assert.equal(said.length, 0);
   const denied = (() => { throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" }); }) as never;
-  assert.deepEqual(tickAppRoleSilent({ host, now: NOW, read: denied, record, err: (message) => said.push(message) }), []);
+  assert.deepEqual(tickAppRoleSilent({ host, now: NOW, read: denied, record, err: (message) => { said.push(message); } }), []);
   assert.match(said.join(""), /could not read .*workers\/gh\/gh-calls\.tsv: EACCES/);
 });
 
 const MINT_CALLER = "app-token workers failed, fell back to the account: could not read the key /scratch/workers.pem (exit 2)";
-const mintLine = (at: string, { command = "app-token workers", caller = MINT_CALLER } = {}) => line(at, WORKER_LOGIN, { resource: "incident", command, caller });
+const mintLine = (at: string, { command = "app-token workers" } = {}) => line(at, WORKER_LOGIN, { resource: "incident", command, caller: MINT_CALLER });
+/**
+ * The events a role's silence files, for the ledger lines of its workers account.
+ * @param workerLines the ledger lines of the workers account
+ */
+const refOf = (workerLines: string[]) => appRoleSilentEvents(appRoleSilent([workers(...workerLines)], ["workers"], NOW));
+
 /**
  * The stderr the tick prints for one role's ledger, with its incidents and app lines as given.
  * Only a failed mint after the role's last app line is named as its reason, and an incident naming another role is not this role's mint.
@@ -193,7 +222,7 @@ const reportOf = (workerLines: string[]) => {
   const root = tmpDir("app-role-silent-mint-reason-");
   ledgerFiles(root, { workers: workerLines });
   const said: string[] = [];
-  const silent = tickAppRoleSilent({ host: hostOf(root, ["workers"]), now: NOW, logPath: "/ledger/failure-ledger", err: (message) => said.push(message),
+  const silent = tickAppRoleSilent({ host: hostOf(root, ["workers"]), now: NOW, logPath: "/ledger/failure-ledger", err: (message) => { said.push(message); },
     record: (() => ({ appended: 1, skipped: 0, refused: null })) as never });
   return { silent, said: said.join("") };
 };
@@ -215,10 +244,12 @@ test("a silent role's report carries the mint's reason", () => {
   const other = reportOf([mintLine(ago(MIN), { command: "app-token managers" }), line(ago(MIN), WORKER_LOGIN)]);
   assert.deepEqual(other.silent.map((s) => s.mint), [null]);
 
-  const refOf = (workerLines: string[]) => appRoleSilentEvents(appRoleSilent([workers(...workerLines)], ["workers"], NOW));
-  assert.deepEqual(refOf([mintLine(ago(2 * MIN)), line(ago(MIN), WORKER_LOGIN)]), [{ classKey: APP_ROLE_SILENT, ref: "workers@never" }]);
-  assert.deepEqual(refOf([line(ago(MIN), WORKER_LOGIN)]), [{ classKey: APP_ROLE_SILENT, ref: "workers@never" }]);
-  assert.deepEqual(refOf([line(ago(50 * MIN), "app:workers"), mintLine(ago(2 * MIN)), line(ago(MIN), WORKER_LOGIN)]),
+  const mintThenApp = [mintLine(ago(2 * MIN)), lineAgo(1, WORKER_LOGIN)];
+  assert.deepEqual(refOf(mintThenApp), [{ classKey: APP_ROLE_SILENT, ref: "workers@never" }]);
+  const onlyApp = [lineAgo(1, WORKER_LOGIN)];
+  assert.deepEqual(refOf(onlyApp), [{ classKey: APP_ROLE_SILENT, ref: "workers@never" }]);
+  const appMintApp = [lineAgo(50, "app:workers"), mintLine(ago(2 * MIN)), lineAgo(1, WORKER_LOGIN)];
+  assert.deepEqual(refOf(appMintApp),
     [{ classKey: APP_ROLE_SILENT, ref: `workers@${ago(50 * MIN)}` }]);
 });
 
@@ -236,22 +267,22 @@ function installed(roles: string[]) {
   writeFileSync(target, wrapperText(host(roles)) as string, { mode: 0o755 });
   const sentinels = { [join(root, "workers", "README.md")]: "a README somebody edited\n", [join(root, "leads", "workspaces.txt")]: "w1\n", [join(root, "bin", "claude")]: "#!/bin/sh\n" };
   for (const [path, text] of Object.entries(sentinels)) writeFileSync(path, text);
-  const untouched = () => Object.entries(sentinels).every(([path, text]) => readFileSync(path, "utf8") === text);
-  return { root, host, target, text: () => readFileSync(target, "utf8"), untouched };
+  const isUntouched = () => Object.entries(sentinels).every(([path, text]) => readFileSync(path, "utf8") === text);
+  return { root, host, target, text: () => readFileSync(target, "utf8"), isUntouched };
 }
-const armOf = (text: string, role: string) => new RegExp(`^    ${role}\\) app_id='id-${role}'`, "m").test(text);
+const isArmed = (text: string, role: string) => new RegExp(String.raw`^    ${role}\) app_id='id-${role}'`, "m").test(text);
 const rolesLine = (text: string) => /^APP_ROLES=.*$/m.exec(text)?.[0];
 
 test("#790 POSITIVE: a wrapper that lacks `scheduler)` while host.json declares it is re-rendered, and that file only", () => {
   const scratch = installed([]);
-  assert.equal(armOf(scratch.text(), "scheduler"), false, "the control: the installed wrapper has no scheduler arm");
+  assert.equal(isArmed(scratch.text(), "scheduler"), false, "the control: the installed wrapper has no scheduler arm");
   const written = rerenderGhWrapper({ host: scratch.host(["scheduler"]) });
   assert.equal(written, scratch.target);
-  assert.equal(armOf(scratch.text(), "scheduler"), true);
+  assert.equal(isArmed(scratch.text(), "scheduler"), true);
   assert.equal(scratch.text(), wrapperText(scratch.host(["scheduler"])), "byte-identical to what `host:install` renders for this file");
   assert.equal(statSync(scratch.target).mode & 0o777, 0o755);
-  assert.deepEqual(readdirSync(join(scratch.root, "bin")).sort(), ["claude", "gh"], "no temp file left, and no other file written");
-  assert.equal(scratch.untouched(), true, "every other owned file is as it was");
+  assert.deepEqual(readdirSync(join(scratch.root, "bin")).toSorted((a, b) => a.localeCompare(b)), ["claude", "gh"], "no temp file left, and no other file written");
+  assert.equal(scratch.isUntouched(), true, "every other owned file is as it was");
 });
 
 test("#790 NEGATIVE: a wrapper whose values already match the declaration is not written at all", () => {
@@ -289,14 +320,14 @@ test("#790 + A11-84: SWITCHING A ROLE TO `user-accounts` AND BACK: the tick REFU
   const scratch = installed(["workers"]);
   const seen: string[] = [`declared workers: ${rolesLine(scratch.text())}`];
   assert.throws(() => rerenderGhWrapper({ host: scratch.host([]) }), /names no App role and the installed one names workers.*--allow-no-apps/);
-  assert.equal(armOf(scratch.text(), "workers"), true, "the refused tick left the app in place");
+  assert.equal(isArmed(scratch.text(), "workers"), true, "the refused tick left the app in place");
   hostIdentityInstall({ host: scratch.host([]), allowNoApps: true, out: () => {}, scriptDir: join(scratch.root, "bin"), workersDir: join(scratch.root, "workers"), leadsDir: join(scratch.root, "leads") });
   seen.push(`switched to user-accounts by host:install --allow-no-apps: ${rolesLine(scratch.text())}`);
-  assert.equal(armOf(scratch.text(), "workers"), false, "the arm is gone: the app is no longer used");
+  assert.equal(isArmed(scratch.text(), "workers"), false, "the arm is gone: the app is no longer used");
   assert.equal(rerenderGhWrapper({ host: scratch.host([]) }), null, "and a second tick changes nothing");
   assert.equal(rerenderGhWrapper({ host: scratch.host(["workers"]) }), scratch.target);
   seen.push(`switched back to github-apps: ${rolesLine(scratch.text())}`);
-  assert.equal(armOf(scratch.text(), "workers"), true);
+  assert.equal(isArmed(scratch.text(), "workers"), true);
   console.log(`#790 re-render, scratch host.json:\n  ${seen.join("\n  ")}`);
 });
 
@@ -319,12 +350,12 @@ test("#790 NOT WRITTEN: no wrapper installed, an unreadable shipped copy, and a 
 test("#790 tick: the re-render is a NOTE, and a template that will not render is said and never thrown into the gate's read", () => {
   const scratch = installed([]);
   const said: string[] = [];
-  const notes = tickRerenderGhWrapper({ host: scratch.host(["managers"]), err: (message) => said.push(message) });
+  const notes = tickRerenderGhWrapper({ host: scratch.host(["managers"]), err: (message) => { said.push(message); } });
   assert.deepEqual(notes.map((n) => [n.unit, n.problem]), [[scratch.target, "RE-RENDERED -- ITS IDENTITY DID NOT MATCH host.json"]]);
   assert.match(said.join(""), /^re-rendered .*\/bin\/gh/);
-  assert.deepEqual(tickRerenderGhWrapper({ host: scratch.host(["managers"]), err: (message) => said.push(message) }), [], "the next tick has nothing to say");
+  assert.deepEqual(tickRerenderGhWrapper({ host: scratch.host(["managers"]), err: (message) => { said.push(message); } }), [], "the next tick has nothing to say");
   const broken = githubWrapper(() => "#!/bin/sh\n@@noSuchValue@@\n");
   said.length = 0;
-  assert.deepEqual(tickRerenderGhWrapper({ host: scratch.host(["workers"]), wrapper: broken, err: (message) => said.push(message) }), []);
+  assert.deepEqual(tickRerenderGhWrapper({ host: scratch.host(["workers"]), wrapper: broken, err: (message) => { said.push(message); } }), []);
   assert.match(said.join(""), /could not re-render the gh wrapper: .*noSuchValue/);
 });

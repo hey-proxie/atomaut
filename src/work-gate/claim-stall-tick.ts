@@ -10,7 +10,7 @@ import { gitRun, STALL_STATE_FILE, readLabelEvents } from "../claim-stall/stall-
 import { doesPathExist, statMtime, readStallState, writeStallState, nextStallState, claimStalledOrders, nudgeDeliveredAt, restartNotices, recordStalledNudges, AGENT_SESSIONS_FILE } from "../claims/claim-stall.ts";
 import { FAILURE_LEDGER_FILE } from "../failures/failure-ledger.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { type WaitFacts } from "../holds/wait-condition.ts";
+import type { WaitFacts } from "../holds/wait-condition.types.ts";
 import { WORKER_STATE_DIR, readDeclarations } from "../agents/worker-state.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { existsSync, readFileSync } from "node:fs";

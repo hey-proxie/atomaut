@@ -20,7 +20,7 @@ describe("every attempt is one ledger line (done-when 4)", () => {
     const lines = run.lines();
     assert.deepEqual(lines.map((line) => line.status), ["failed", "sent", "deferred", "sent", "sent", "digested"]);
     for (const line of lines) {
-      for (const field of ["ts", "key", "provider", "status", "providerMessageId", "error"]) assert.ok(field in line, `${field} is on every line`);
+      for (const field of ["ts", "key", "provider", "status", "providerMessageId", "error"]) assert.ok(Object.hasOwn(line, field), `${field} is on every line`);
       assert.equal(line.provider, "fake");
     }
     assert.equal(lines[1].providerMessageId, "fake-1", "a sent line carries the provider's messageRef");
@@ -30,9 +30,11 @@ describe("every attempt is one ledger line (done-when 4)", () => {
   test("a failed send is retried on the next tick, because it never counted as sent", async () => {
     const run = harness();
     run.provider.failNext(new Error("network down"));
-    assert.equal((await run.tick([request(701)]))[0].action, "failed");
+    const [failed] = await run.tick([request(701)]);
+    assert.equal(failed.action, "failed");
     run.clock.advance(MINUTE);
-    assert.equal((await run.tick([request(701)]))[0].action, "sent");
+    const [retried] = await run.tick([request(701)]);
+    assert.equal(retried.action, "sent");
     assert.equal(run.provider.sent.length, 1);
   });
 });
@@ -48,7 +50,7 @@ describe("every attempt is one ledger line (done-when 4)", () => {
 
   test("a redacted error carries no token-shaped string, even through a cause chain", async () => {
     const run = harness();
-    const token = `${"123456789"}:${"AAH".concat("x".repeat(32))}`;
+    const token = `123456789:${"AAH".concat("x".repeat(32))}`;
     const cause = new Error(`getaddrinfo ENOTFOUND while fetching https://api.example.test/bot${token}/sendMessage`);
     run.provider.failNext(new Error("fetch failed", { cause }));
     await run.tick([request(801)]);
@@ -62,7 +64,7 @@ describe("every attempt is one ledger line (done-when 4)", () => {
   });
 
   test("describeError redacts on its own, so the boundary in `append` is a second layer and not the only one", () => {
-    const token = `${"555555555"}:${"Z".repeat(35)}`;
+    const token = `555555555:${"Z".repeat(35)}`;
     const described = describeError(new Error("fetch failed", { cause: new Error(`GET /bot${token}/getUpdates`) }));
     assert.equal(described.includes(token), false);
     assert.match(described, /fetch failed <- Error: GET \/bot<redacted>\/getUpdates/, "the chain survives, only the secret goes");
@@ -77,13 +79,13 @@ describe("every attempt is one ledger line (done-when 4)", () => {
 
   test("redact removes each token shape and leaves ordinary text alone (positive control for the check above)", () => {
     const shapes = {
-      telegram: `${"987654321"}:${"A".repeat(35)}`,
-      "telegram url": `/bot${"987654321"}:${"B".repeat(35)}/getUpdates`,
+      telegram: `987654321:${"A".repeat(35)}`,
+      "telegram url": `/bot987654321:${"B".repeat(35)}/getUpdates`,
       github: `ghp_${"c".repeat(36)}`,
       "github fine-grained": `github_pat_${"d".repeat(40)}`,
       slack: `xoxb-${"1".repeat(12)}-${"e".repeat(12)}`,
       jwt: `eyJ${"f".repeat(12)}.${"g".repeat(12)}.${"h".repeat(12)}`,
-      assignment: `password=${"hunter22"}`,
+      assignment: `password=hunter22`,
       "long opaque": "k".repeat(40),
     };
     for (const [name, secret] of Object.entries(shapes)) {

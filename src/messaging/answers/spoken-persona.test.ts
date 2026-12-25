@@ -12,7 +12,7 @@ import { buttonOrderText, converseFor, createConverse, provenanceText, spokenPro
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger } from "../ledger/ledger.ts";
-import { listenerDeps, wireListener } from "../listen.ts";
+import { listenerDependencies, wireListener } from "../listen.ts";
 import { ACKNOWLEDGED_LINE, SPOKEN_PERSONA } from "./spoken.ts";
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
@@ -160,7 +160,7 @@ describe("the listener wires converse from its provider's own capabilities", () 
   async function orderThroughListener(capabilities: { spoken?: boolean; acknowledges?: boolean }): Promise<string> {
     const queue = recordingQueue();
     const config = { enabled: true, provider: "fake", tokenFile: null, chairmanFile: null, announcementsFile: null, summary: null, milestones: null, liveDelivery: [], plugin: {} } as const;
-    const deps = listenerDeps({
+    const deps = listenerDependencies({
       home: mkdtempSync(join(scratch, "home-")), now: () => 0, err: () => {}, github: { readRow: async () => null, comment: async () => {}, removeLabel: async () => {}, addLabel: async () => {} } as never, readers: {} as never,
       provider: createFakeProvider({ capabilities, identity: { from: "room" } }) as never,
       conversePorts: { queue: queue.port as never, queuePath: "/nowhere/queue.jsonl", agents: () => [{ label: "liaison", status: "idle" }] },

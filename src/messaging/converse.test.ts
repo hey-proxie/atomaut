@@ -10,23 +10,28 @@ import { fileURLToPath } from "node:url";
 import { CHAIRMAN_SENDER, createConverse, FALLBACK_RECIPIENT, inHostSession, RECIPIENT } from "./converse.ts";
 import { createLedger } from "./ledger/ledger.ts";
 import { CHAIRMAN, fakeQueue, harness, chairmanUpdate, entries, ROSTER, scratch, skipReason, START, real, realModules } from "./converse/converse-fixture.test.support.ts";
+import type { HerdrOrder, TestBody } from "./converse.types.ts";
 
 describe("the queue file, when the listener names none", () => {
   test("the port's own path is used: an order lands there, and the acknowledgement is read back from it", async () => {
     const run = harness({ queue: fakeQueue });
     const path = join(dirname(run.queuePath), "the-port-names-this");
-    const lone = createConverse({ chairman: CHAIRMAN, ledger: createLedger({ path: join(dirname(path), "l.jsonl"), now: () => START }), send: (m) => run.provider.send(m),
+    const ledger = createLedger({ path: join(dirname(path), "l.jsonl"), now: () => START });
+    const lone = createConverse({ chairman: CHAIRMAN, ledger, send: (m) => run.provider.send(m),
       agents: () => ROSTER, now: () => START, queue: { ...fakeQueue, defaultQueuePath: () => path } });
     const outcome = await lone.forward(run.accept(chairmanUpdate(1)));
     assert.equal(outcome.outcome, "queued");
-    assert.deepEqual(entries(path).map((entry) => entry.session), ["liaison"]);
+    const sessions = entries(path).map((entry) => entry.session);
+    assert.deepEqual(sessions, ["liaison"]);
   });
 
   test("with no path given and a port that names none, it throws rather than queueing nowhere", async () => {
     const run = harness({ queue: fakeQueue });
-    const lone = createConverse({ chairman: CHAIRMAN, ledger: createLedger({ path: join(dirname(run.queuePath), "l2.jsonl"), now: () => START }), send: (m) => run.provider.send(m),
+    const ledger = createLedger({ path: join(dirname(run.queuePath), "l2.jsonl"), now: () => START });
+    const lone = createConverse({ chairman: CHAIRMAN, ledger, send: (m) => run.provider.send(m),
       agents: () => ROSTER, now: () => START, queue: fakeQueue });
-    await assert.rejects(lone.forward(run.accept(chairmanUpdate(2))), /no queue path was given/);
+    const outcome = lone.forward(run.accept(chairmanUpdate(2)));
+    await assert.rejects(outcome, /no queue path was given/);
   });
 });
 
@@ -35,11 +40,12 @@ const MESSAGING = fileURLToPath(new URL(".", import.meta.url));
 const QUEUE_CALLERS = /\b(queueOrLose|queueHandoff|promptOrQueue|clearThenPrompt)\b|prompt-session\.ts|\/wake\.ts|["']agent["']\s*,\s*["']prompt["']/;
 
 /**
- * @param dir the directory to search
- * @returns the files under `dir` that call the queue, comments aside
+ * @param directory the directory to search
+ * @returns the files under `directory` that call the queue, comments aside
  */
-function queueCallersIn(dir: string): string[] {
-  return sourceFiles(dir).filter((file) => QUEUE_CALLERS.test(withoutComments(readFileSync(join(dir, file), "utf8"))));
+function queueCallersIn(directory: string): string[] {
+  const readSource = (file: string) => withoutComments(readFileSync(join(directory, file), "utf8"));
+  return sourceFiles(directory).filter((file) => QUEUE_CALLERS.test(readSource(file)));
 }
 
 /**
@@ -51,13 +57,13 @@ function withoutComments(source: string): string {
 }
 
 /**
- * @param dir the directory to walk
- * @param base the directory the paths are relative to: `dir` itself unless a caller walks a subdirectory
- * @returns every non-test `.ts` under `dir`, as paths relative to `base`
+ * @param directory the directory to walk
+ * @param base the directory the paths are relative to: `directory` itself unless a caller walks a subdirectory
+ * @returns every non-test `.ts` under `directory`, as paths relative to `base`
  */
-function sourceFiles(dir: string, base: string = dir): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
+function sourceFiles(directory: string, base: string = directory): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
     if (entry.isDirectory()) return sourceFiles(path, base);
     return entry.name.endsWith(".ts") && !entry.name.includes(".test.") ? [relative(base, path)] : [];
   });
@@ -96,35 +102,37 @@ describe("done-when 1: no queue entry is ever addressed to anyone but the liaiso
     assert.match(code, /export const FALLBACK_RECIPIENT = "ceo";/);
     assert.equal((code.match(/\.promptOrQueue\(/g) ?? []).length, 1, "one call to the queue: `promptOrQueue`, which delivers to an idle seat and queues for a busy one");
     assert.deepEqual(code.match(/\blabel: [^,;]+,/g), ["label: recipient,"], "the call's label is a parameter; no other `label:` is passed anywhere");
-    assert.equal([...code.matchAll(/(?<!function )\bdispatch\(queuePort, delivery, /g)].length, 1, "dispatch is reached only through attempt");
-    const attempts = [...code.matchAll(/(?<!function )\battempt\(queuePort, \{ recipient: (\w+), /g)].map((match) => match[1]);
+    assert.equal(code.matchAll(/(?<!function )\bdispatch\(queuePort, delivery, /g).toArray().length, 1, "dispatch is reached only through attempt");
+    const attempts = code.matchAll(/(?<!function )\battempt\(queuePort, \{ recipient: (\w+), /g).map((match) => match[1]).toArray();
     assert.deepEqual(attempts, ["RECIPIENT", "FALLBACK_RECIPIENT"], "attempt is reached twice, the liaison first and the fallback second, by the constants");
-    assert.equal([...code.matchAll(/(?<!function )\bsubmit\(await port\(\), /g)].length, 2, "submit is reached twice: once for a message, once for a button, and neither names a recipient");
+    assert.equal(code.matchAll(/(?<!function )\bsubmit\(await port\(\), /g).toArray().length, 2, "submit is reached twice: once for a message, once for a button, and neither names a recipient");
     assert.equal((code.match(/"ceo"/g) ?? []).length, 1, "ceo is named once, as the fallback constant, and nowhere else");
     assert.equal((code.match(/"liaison"/g) ?? []).length, 1, "and the liaison once, as its own");
   });
 });
 
+const skippableCase = (name: string, body: TestBody) => skippableTest(name, { skip: skipReason }, body);
+
 describe("done-when 4: resolveSender never yields the chairman sender", () => {
-  const test = (name: string, body: () => void | Promise<void>) => skippableTest(name, { skip: skipReason }, body);
   const WORKSPACES = [["w1", "ceo"], ["w2", "product-manager"], ["w3", "orchestrator"], ["w4", "worker-2909"], ["w5", "reviewer-3"], ["w6", "chairman"], ["w7", "chairman via telegram"]]
     .map(([workspace_id, label]) => ({ workspace_id, label, agent_status: "idle" }));
   const LOOKALIKE = "w7";
   const run = () => JSON.stringify({ result: { workspaces: WORKSPACES } });
   const resolve = (id: string | undefined) => realModules().session.resolveSender(run, id);
 
-  test("every id in the fixture resolves to ITS OWN label (the positive control: a resolver that returns null for all would pass the next assertion), and none is the chairman's", () => {
-    for (const { workspace_id, label } of WORKSPACES.filter((w) => w.workspace_id !== LOOKALIKE)) {
+  skippableCase("every id in the fixture resolves to ITS OWN label (the positive control: a resolver that returns null for all would pass the next assertion), and none is the chairman's", () => {
+    const others = WORKSPACES.filter((w) => w.workspace_id !== LOOKALIKE);
+    for (const { workspace_id, label } of others) {
       assert.equal(resolve(workspace_id), label);
       assert.notEqual(resolve(workspace_id), CHAIRMAN_SENDER);
     }
   });
 
-  test("a workspace LABELLED with the chairman's sender resolves to nobody, not to the chairman (a11ign/a11ign#3060)", () => {
+  skippableCase("a workspace LABELLED with the chairman's sender resolves to nobody, not to the chairman (a11ign/a11ign#3060)", () => {
     assert.equal(resolve(LOOKALIKE), null);
   });
 
-  test("an id herdr does not list, or no id at all, resolves to nobody rather than to the chairman", () => {
+  skippableCase("an id herdr does not list, or no id at all, resolves to nobody rather than to the chairman", () => {
     for (const id of ["w99", "", undefined, "chairman via Telegram", "converse"]) assert.equal(resolve(id), null);
   });
 });
@@ -138,13 +146,13 @@ test("which queue this run exercised: a skipped `real` suite names its reason, a
 });
 
 test("an order to the liaison is checked against its own transcripts when they are known, and every other order keeps the machine-wide search", () => {
-  const sent: { label: string; session?: string; contextRoot?: string }[] = [];
-  const deliver = inHostSession((order: { label: string; session?: string; contextRoot?: string }) => { sent.push(order); return 0; },
+  const sent: HerdrOrder[] = [];
+  const deliver = inHostSession((order: HerdrOrder) => { sent.push(order); return 0; },
     { seatSession: () => "work", liaisonRoot: "/home/.claude/projects/-state-liaison" });
   deliver({ label: RECIPIENT });
   deliver({ label: FALLBACK_RECIPIENT });
   assert.deepEqual(sent, [{ label: RECIPIENT, session: "work", contextRoot: "/home/.claude/projects/-state-liaison" }, { label: FALLBACK_RECIPIENT, session: "work" }]);
-  const rowHost: { label: string; contextRoot?: string }[] = [];
-  inHostSession((order: { label: string; contextRoot?: string }) => { rowHost.push(order); return 0; }, { seatSession: () => "org", liaisonRoot: undefined })({ label: RECIPIENT });
+  const rowHost: Pick<HerdrOrder, "label" | "contextRoot">[] = [];
+  inHostSession((order: Pick<HerdrOrder, "label" | "contextRoot">) => { rowHost.push(order); return 0; }, { seatSession: () => "org", liaisonRoot: undefined })({ label: RECIPIENT });
   assert.equal(rowHost[0].contextRoot, undefined, "a host with a project keeps the search it had");
 });

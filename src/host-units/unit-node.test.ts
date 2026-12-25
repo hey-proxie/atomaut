@@ -23,26 +23,31 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { defaultPlace } from "../monitoring/install.ts";
 import { secretPatterns } from "../monitoring/journal.ts";
 import { serviceText, vectorConfig } from "../monitoring/render.ts";
+import type { BareHostOptions, ManagerCall } from "./unit-node.types.ts";
 
 const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };
 const SERVICE = "a11ign-tmp-prune.service";
 
 /** A host of temp directories with the tmp-prune pair to install and no `node` anywhere under it; `binDir` declares one outside the home. */
-function bareHost({ binDir }: { binDir?: string } = {}) {
+function bareHost({ binDir }: BareHostOptions = {}) {
   const home = realpathSync(tmpDir("unit-node-"));
-  const [shippedDir, installedDir] = [join(home, "host"), join(home, ".config/systemd/user")];
-  mkdirSync(shippedDir, { recursive: true });
-  for (const template of ["tmp-prune.service.in", "tmp-prune.timer.in"]) copyFileSync(join(SHIPPED_DIR, template), join(shippedDir, template));
+  const [shippedDirectory, installedDirectory] = [join(home, "host"), join(home, ".config/systemd/user")];
+  mkdirSync(shippedDirectory, { recursive: true });
+  for (const template of ["tmp-prune.service.in", "tmp-prune.timer.in"]) copyFileSync(join(SHIPPED_DIR, template), join(shippedDirectory, template));
   const declared = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown>;
   const host = parseHostConfig(JSON.stringify({ ...declared, home, binDir: binDir ?? join(home, ".local/bin") }), "unit-node test host.json");
   const said: string[] = [];
-  const deps = { shippedDir, installedDir, host, units: UNITS, projectUnitsDir: null, declaredKeys: new Set<string>(), git: () => "", systemctl: () => "", out: (line: string) => { said.push(line); } };
-  return { home, host, deps, said, node: join(home, ".local/bin/node") };
+  const dependencies = { shippedDir: shippedDirectory, installedDir: installedDirectory, host, units: UNITS, projectUnitsDir: null, declaredKeys: new Set<string>(), git: () => "", systemctl: () => "", out: (line: string) => { said.push(line); } };
+  return { home, host, deps: dependencies, said, node: join(home, ".local/bin/node") };
 }
 
-/** What systemd would start for the janitor installed under `installedDir`, with `home` as its `%h`. */
-const janitorsNode = (home: string, installedDir: string): string =>
-  execCommands(readFileSync(join(installedDir, SERVICE), "utf8"))[0].split(" ")[0].replace("%h", home);
+/**
+ * What systemd would start for the janitor installed under `installedDir`, with `home` as its `%h`.
+ * @param home the directory `%h` stands for
+ * @param installedDirectory the directory the janitor's unit is installed in
+ */
+const janitorsNode = (home: string, installedDirectory: string): string =>
+  execCommands(readFileSync(join(installedDirectory, SERVICE), "utf8"))[0].split(" ", 1)[0].replace("%h", () => home);
 
 const typeSupportOf = (node: string): string => execFileSync(node, ["-p", "process.features.typescript"], { encoding: "utf8", env: sandboxGitEnv() }).trim();
 
@@ -66,10 +71,10 @@ test("HEY-35: the install an update runs does the same, before it writes and sta
 });
 
 test("HEY-35: a host that declares its binDir elsewhere gets one there too, for the scripts' bare `node`", () => {
-  const binDir = join(realpathSync(tmpDir("unit-node-bin-")), "bin");
-  const staged = bareHost({ binDir });
-  assert.deepEqual(installUnitNode(staged.deps), [staged.node, join(binDir, "node")]);
-  assert.equal(readlinkSync(join(binDir, "node")), process.execPath);
+  const binDirectory = join(realpathSync(tmpDir("unit-node-bin-")), "bin");
+  const staged = bareHost({ binDir: binDirectory });
+  assert.deepEqual(installUnitNode(staged.deps), [staged.node, join(binDirectory, "node")]);
+  assert.equal(readlinkSync(join(binDirectory, "node")), process.execPath);
 });
 
 test("HEY-35: a node that is already there is the host's, a file or a working link, and is left alone", () => {
@@ -156,9 +161,9 @@ test("HEY-35: `host:check` names a service whose last run failed, which its acti
   const staged = bareHost();
   hostUnitsInstallWithNode(staged.deps);
   const answers: Record<string, string> = { "is-enabled": "enabled", "is-active": "active", "is-failed": "inactive" };
-  const failing = (args: string[]): string => (args[0] === "is-failed" && args[1] === SERVICE ? "failed" : answers[args[0]] ?? "");
-  const failed = (systemctl: (args: string[]) => string) => hostUnitDrift({ ...staged.deps, systemctl }).filter(({ problem }) => problem === "UNIT FAILED");
-  assert.deepEqual(failed((args) => answers[args[0]] ?? ""), [], "NEGATIVE CONTROL: with nothing failed there is nothing to say");
+  const failing = (commandArguments: string[]): string => (commandArguments[0] === "is-failed" && commandArguments[1] === SERVICE ? "failed" : answers[commandArguments[0]] ?? "");
+  const failed = (systemctl: ManagerCall) => hostUnitDrift({ ...staged.deps, systemctl }).filter(({ problem }) => problem === "UNIT FAILED");
+  assert.deepEqual(failed((commandArguments) => answers[commandArguments[0]] ?? ""), [], "NEGATIVE CONTROL: with nothing failed there is nothing to say");
   assert.deepEqual(failed(failing).map(({ unit, manualFix }) => [unit, manualFix]), [[SERVICE, true]]);
   assert.match(failed(failing)[0].detail, /journalctl --user -u a11ign-tmp-prune\.service/);
 });

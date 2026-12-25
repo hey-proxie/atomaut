@@ -6,6 +6,7 @@ import type { PullHead, ViewEntry } from "../ticket-mode/board-view/view-types-a
 import { testEach } from "../lib/test-each.ts";
 import { A11_231, A11_232, A11_256, A11_256_ASK, GATE_NOTE, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board-cases.test.support.ts";
 import { attentionItems, STUCK_MINUTES } from "./needs-attention.ts";
+import type { LanedItem } from "./needs-attention.types.ts";
 import type { WatchdogReason } from "../ticket-mode/instance-health/watchdog-record.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import { defectSentence } from "../ticket-mode/run-environment/trust-defect.ts";
@@ -16,7 +17,7 @@ import { REAL_HELD } from "../ticket-mode/board-filing/held-titles.test.support.
 import type { FilingGroupView, FilingsView } from "../ticket-mode/board-filing/route.types.ts";
 import { ATTENTION_LANES } from "./attention/lanes.ts";
 
-const quiet = healthOf();
+const quiet = healthOf({});
 
 test("A11-256: a session ask the run has waited 14 hours on is listed first, with the tool that answers it", () => {
   const items = attentionItems({ asks: [A11_256_ASK], queue: queueOf([A11_256]), health: quiet }, NOW);
@@ -50,14 +51,16 @@ test("#2017: an approved, green pull request BLOCKED behind a cancelled gate run
 
 test("a stuck pull request the board has already put to a person (its mergeNote) names no board action", () => {
   const noted: ViewEntry = { ...PR_2017_RUN, mergeNote: "Escalation access: a11ign/agent-org #2017 has been approved for more than 60 minutes and is not merging: a person decides" };
-  const [item] = attentionItems({ asks: [], queue: queueOf([noted]), health: quiet }, NOW).filter(({ kind }) => kind === "not-merging");
+  const item = attentionItems({ asks: [], queue: queueOf([noted]), health: quiet }, NOW).find(({ kind }) => kind === "not-merging");
+  assert.ok(item);
   assert.match(item.act, /^no board action: Escalation access: .*a person decides$/);
 });
 
 test("an approved pull request out of the merge queue is listed only past 20 minutes, and respond acts on it before the hour", () => {
   const at = (minutes: number): ViewEntry => ({ ...PR_2017_RUN, cancelledRerunStopped: undefined,
     pullHeads: { [PR_2017]: { ...PR_2017_RUN.pullHeads![PR_2017], unmergedSince: NOW - minutes * MINUTE, notMerging: "auto-merge is on, but it is not in the merge queue" } } });
-  assert.deepEqual(attentionItems({ asks: [], queue: queueOf([at(STUCK_MINUTES - 1)]), health: quiet }, NOW), []);
+  const queue = queueOf([at(STUCK_MINUTES - 1)]);
+  assert.deepEqual(attentionItems({ asks: [], queue, health: quiet }, NOW), []);
   const [item] = attentionItems({ asks: [], queue: queueOf([at(STUCK_MINUTES + 5)]), health: quiet }, NOW);
   assert.equal(item.kind, "not-merging");
   assert.equal(item.reason, "Approved, not merging: a11ign/agent-org #2017 at 2f3f57e1, auto-merge is on, but it is not in the merge queue");
@@ -261,12 +264,12 @@ testEach("A11-481: a stamped pull request is not listed as not merging when the 
 });
 
 test("A11-511: a running run on a trust dialog for a folder the board made is listed once, as a trust defect, and not as Needs you", () => {
-  const dir = "/home/agent/.local/state/atomaut/tickets/A11-510";
-  const entry: ViewEntry = { ticket: { key: "A11-510", url: "u", branch: "b" }, phase: "running", startedAt: NOW - HOUR, workspace: "w8", pane: "w8-1", waiting: true, prompt: defectSentence(dir) };
+  const directory = "/home/agent/.local/state/atomaut/tickets/A11-510";
+  const entry: ViewEntry = { ticket: { key: "A11-510", url: "u", branch: "b" }, phase: "running", startedAt: NOW - HOUR, workspace: "w8", pane: "w8-1", waiting: true, prompt: defectSentence(directory) };
   const items = attentionItems({ asks: [], queue: queueOf([entry]), health: quiet }, NOW);
   assert.deepEqual(items.map(({ kind, key }) => `${kind} ${key}`), ["trust-defect A11-510"]);
   assert.match(items[0].reason, /a defect of the board's pre-trust \(A11-511\)/);
-  assert.ok(items[0].reason.includes(dir), items[0].reason);
+  assert.ok(items[0].reason.includes(directory), items[0].reason);
   assert.match(items[0].reason, /; pane w8-1 in workspace w8$/);
   assert.equal(items[0].act, "pane(key: \"A11-510\") shows it; a person answers the dialog with pane_input(key: \"A11-510\", choice: \"<its words>\", confirm: true) or in the run's terminal, and the board's pre-trust (claude-trust.ts) is at fault");
 });
@@ -307,7 +310,7 @@ test("A11-552: a stall ranks below every specific detector of the same weight: a
   const ticketless: BoardSignal = { kind: "ticketless-pull", key: null, target: "https://github.com/a11ign/a11ign/pull/1", reason: "a11ign/a11ign #1 (no ticket holds it): red", since: NOW, act: "a" };
   const red: ViewEntry = { ...PR_2017_RUN, pullHeads: { [PR_2017]: { ...PR_2017_RUN.pullHeads![PR_2017], red: ["suite"] } } };
   const kinds = attentionItems({ asks: [], queue: queueOf([red]), health: quiet, signals: [stalledSignal(FREE_PULL), ticketless] }, NOW).map(({ kind }) => kind);
-  assert.deepEqual(kinds.filter((kind) => kind === "ticketless-pull" || kind === "stalled" || kind === "pull-red"), ["ticketless-pull", "stalled", "pull-red"]);
+  assert.deepEqual(kinds.filter((kind) => ["ticketless-pull", "stalled", "pull-red"].includes(kind)), ["ticketless-pull", "stalled", "pull-red"]);
 });
 
 test("A11-554: a filing-held item is listed, with its target, in findings waiting: after a stalled one, which is watching (HEY-265)", () => {
@@ -389,7 +392,7 @@ function heldHost() {
   const filings: FilingsView = { at: NOW, state: "held", groups: groupHeld(REAL_HELD).map((group): FilingGroupView => ({ ...group, state: "held" })) };
   return { reads, filings };
 }
-const laneCounts = (items: readonly { lane: string }[]) => Object.fromEntries(ATTENTION_LANES.map((lane) => [lane, items.filter((item) => item.lane === lane).length]));
+const laneCounts = (items: readonly Pick<LanedItem, "lane">[]) => Object.fromEntries(ATTENTION_LANES.map((lane) => [lane, items.filter((item) => item.lane === lane).length]));
 
 test("HEY-160: of 51 held filings, 2 long waits and 1 workflow that does not start, only the 7 held for an escalation item are needs you", () => {
   const { reads } = heldHost();
@@ -407,7 +410,7 @@ test("HEY-160: the items come in lane order, needs you, watching, health, findin
   const { reads, filings } = heldHost();
   const lanes = attentionItems({ ...reads, filings }, NOW).map(({ lane }) => lane);
   assert.deepEqual([...new Set(lanes)], ["needs-you", "watching", "health", "findings-waiting"]);
-  assert.deepEqual(lanes, [...lanes].sort((a, b) => ATTENTION_LANES.indexOf(a) - ATTENTION_LANES.indexOf(b)));
+  assert.deepEqual(lanes, lanes.toSorted((a, b) => ATTENTION_LANES.indexOf(a) - ATTENTION_LANES.indexOf(b)));
 });
 
 test("HEY-160: a person's item beats a held filing that is older: the claude-login item is needs you, and listed before findings waiting", () => {

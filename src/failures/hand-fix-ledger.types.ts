@@ -1,4 +1,4 @@
-import type { Run } from "../hand-fix-ledger/base-freshness.ts";
+import type { Run } from "../hand-fix-ledger/base-freshness.types.ts";
 
 /**
  * one unit of work that reached `main`: a pull request with the commits it carried, or a commit nothing groups.

@@ -10,9 +10,11 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test as skippableTest } from "node:test";
 
-import { type QueuePort, createConverse, RECIPIENT, FALLBACK_RECIPIENT } from "../converse.ts";
+import { createConverse, RECIPIENT, FALLBACK_RECIPIENT } from "../converse.ts";
+import type { QueuePort } from "../converse.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
-import { createInbound, type Handled } from "../inbound.ts";
+import { createInbound } from "../inbound.ts";
+import type { Handled } from "../inbound.types.ts";
 import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
 
 /** The real queue reads the project's declaration at import, so ATOMAUT_HOST is set BEFORE the first import, once, for this process. */

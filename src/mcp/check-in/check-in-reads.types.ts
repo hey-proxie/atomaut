@@ -1,0 +1,17 @@
+import type { BudgetView } from "../../ticket-mode/board-routes/budget-route.ts";
+import type { ErrorsRead } from "../../ticket-mode/failure-alerts/errors.ts";
+import type { HostRead } from "../../ticket-mode/board-routes/host-route.ts";
+import type { RunChangesRead } from "../../ticket-mode/board-routes/run-changes-route.ts";
+import type { UnqueuedRead } from "../../ticket-mode/pull-routes/unqueued-route.ts";
+import type { readBoardSignals, readFilings } from "../board-reads.ts";
+import type { AsksRead, HealthRead, QueueRead } from "../board-reads.types.ts";
+
+/** One source's answer: its value, or null with why. */
+export type Part<T> = Readonly<{ value: T | null; failure: string | null }>;
+
+/** Every source's answer. */
+export type CheckInReads = Readonly<{
+  queue: Part<QueueRead>; asks: Part<AsksRead>; health: Part<HealthRead>; signals: Part<Awaited<ReturnType<typeof readBoardSignals>>>;
+  filings: Part<Awaited<ReturnType<typeof readFilings>>>; host: Part<HostRead>; changes: Part<RunChangesRead>; errors: Part<ErrorsRead>; budget: Part<BudgetView>;
+  unqueued: Part<UnqueuedRead>;
+}>;

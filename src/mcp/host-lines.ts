@@ -8,12 +8,10 @@ import { amountWords, gbWords } from "../ticket-mode/host-memory/words.ts";
 import { agoWords } from "./cap.ts";
 import type { StatusFile, UpdateStatus } from "../install/update/update-safety.types.ts";
 import type { CompileCacheRead, CompileCacheStatus } from "../compile-cache/status.types.ts";
-
-/** When the lines are said. */
-type Said = Readonly<{ now: number }>;
+import type { FinishedRun, HostLinesOptions, ReadPressure } from "./host-lines.types.ts";
 
 /** `board_status`'s host lines from `host`, or the one line that says `/api/host` could not be read and why (`failure`), as at `now`. PURE. */
-export function hostLines(host: HostRead | null, failure: string | null, { now }: Said): string[] {
+export function hostLines(host: HostRead | null, failure: string | null, { now }: HostLinesOptions): string[] {
   if (host === null) return [`Host: unknown (/api/host: ${failure ?? "not served"})`];
   return [loadLine(host), ...pressureLines(host, now), ...compileCacheLines(host, now), servicesLine(host.services), versionLine(host.update, now), autoUpdateLine(host.update, now)];
 }
@@ -32,7 +30,7 @@ function compileCacheLines({ compileCache }: HostRead, now: number): string[] {
 
 /** What `read` says of the cache at `now`: not read before a run has finished. PURE. */
 function compileCacheWords(read: CompileCacheRead, now: number): string {
-  if (read.kind === "unreadable") return `unknown (${read.why.split("\n")[0].slice(0, 80)})`;
+  if (read.kind === "unreadable") return `unknown (${read.why.split("\n", 1)[0].slice(0, 80)})`;
   if (read.kind === "absent") return "not read yet";
   const run = finishedRun(read.status);
   if (run === null) return "not read yet";
@@ -53,19 +51,17 @@ function setAsideWords({ lastSetAside }: CompileCacheStatus, now: number): strin
 const PILE_WAITS = "wait for: atomaut prune-compile-cache --allow-clearing";
 const PILE_ALLOWED = "are to be cleared by the coming runs";
 
-type FinishedRun = CompileCacheStatus & Required<Pick<CompileCacheStatus, "endedAt" | "removed" | "left" | "waiting">>;
-
 /** `status` when a run has written its figures into it, else null: the first run dates the file before it has any. PURE. */
 function finishedRun(status: CompileCacheStatus): FinishedRun | null {
   const { endedAt, removed, left, waiting } = status;
-  const figured = [endedAt, removed, left, waiting].every((figure) => figure !== undefined);
-  return figured ? (status as FinishedRun) : null;
+  const isFigured = [endedAt, removed, left, waiting].every((figure) => figure !== undefined);
+  return isFigured ? (status as FinishedRun) : null;
 }
 
 const grouped = (count: number): string => count.toLocaleString("en-US");
 
 /** The figures in `pressure`, of a host that was read. PURE. */
-function figureWords(pressure: Extract<PressureRead, Readonly<{ state: string }>>): string {
+function figureWords(pressure: ReadPressure): string {
   const { state, psi, availableBytes, totalBytes, swapTotalBytes, swapUsedBytes, load, cores } = pressure;
   const stalled = (["memory", "cpu", "io"] as const).map((name) => `${name} ${Number(psi[name].some.avg10.toFixed(1))}%`).join(", ");
   const memory = amountWords({ availableBytes, totalBytes, swapTotalBytes, swapFreeBytes: swapTotalBytes - swapUsedBytes });
@@ -73,14 +69,14 @@ function figureWords(pressure: Extract<PressureRead, Readonly<{ state: string }>
 }
 
 /** The `board`'s part in a host's pressure (HEY-274): its share of the disk's writes and the CPU used, and that what it causes itself holds no start. None from an older board. PURE. */
-function boardWords({ board }: Extract<PressureRead, Readonly<{ state: string }>>): string[] {
+function boardWords({ board }: ReadPressure): string[] {
   if (board === undefined) return [];
   const own = board.setAside.filter((each) => each !== "load");
   return [...shareWords(board.share), ...(own.length === 0 ? [] : [`the board is the main cause of the ${own.join(" and ")} stall, which holds no start`])];
 }
 
 /** The `services` outside the runs that hold a token, when any does, of a host's pressure: what each uses, and the most it lately used when that is more. PURE. */
-function heavyServiceWords({ services }: Extract<PressureRead, Readonly<{ state: string }>>): string[] {
+function heavyServiceWords({ services }: ReadPressure): string[] {
   const words = services.map(({ service, bytes, recentBytes }) => {
     const lately = gbWords(recentBytes) === gbWords(bytes) ? "" : ` (lately ${gbWords(recentBytes)})`;
     return `${service.replace(/\.service$/, "")} ${gbWords(bytes)}${lately}`;
@@ -89,7 +85,7 @@ function heavyServiceWords({ services }: Extract<PressureRead, Readonly<{ state:
 }
 
 /** What holds the CPU tokens of a host's `pressure`, as its `tokens` say, and what is kept for short work (HEY-156), when its board says. Leases are listed largest first, runs and services only when any holds a token. PURE. */
-function tokenWords({ tokens }: Extract<PressureRead, Readonly<{ state: string }>>): string[] {
+function tokenWords({ tokens }: ReadPressure): string[] {
   if (tokens === undefined) return [];
   const { cores, free, reserve, runs, services, leases } = tokens;
   const held = leases.map(({ name, holder, jobs, memoryBytes }) => `${name} ${holder === "a shell" ? "from" : "of"} ${holder} (${jobs} job${jobs === 1 ? "" : "s"}, ${gbWords(memoryBytes)})`);
@@ -150,7 +146,7 @@ function oldVersionWords(status: UpdateStatus, now: number): string {
 }
 
 /** The services nobody is told to have: the voice listener is switched on on purpose (`atomaut start listener`), so a machine that never did is not missing it. */
-const OPTIONAL_SERVICES: readonly string[] = ["listener"];
+const OPTIONAL_SERVICES: ReadonlySet<string> = new Set(["listener"]);
 
 /**
  * The services line: those not running first, then the rest, each in `SERVICE_NAMES`' order. An optional service that is not registered is left out. PURE.
@@ -158,7 +154,7 @@ const OPTIONAL_SERVICES: readonly string[] = ["listener"];
  * @param all the services as the host read them
  */
 function servicesLine(all: readonly ServiceRow[]): string {
-  const services = all.filter(({ name, state }) => !(OPTIONAL_SERVICES.includes(name) && state === "not-registered"));
+  const services = all.filter(({ name, state }) => !(state === "not-registered" && OPTIONAL_SERVICES.has(name)));
   const down = services.filter(({ state }) => state !== "running");
   const up = services.filter(({ state }) => state === "running");
   return `Services: ${[...down, ...up].map(serviceWords).join(", ")}`;
@@ -173,15 +169,15 @@ function servicesLine(all: readonly ServiceRow[]): string {
  */
 function serviceWords({ name, state, why }: ServiceRow): string {
   if (state === "running") return `${name} running`;
-  return `${name.toUpperCase()} ${state.replace("-", " ")}${why === undefined ? "" : ` (${why.split("\n")[0].slice(0, 80)})`}`;
+  return `${name.toUpperCase()} ${state.replace("-", " ")}${why === undefined ? "" : ` (${why.split("\n", 1)[0].slice(0, 80)})`}`;
 }
 
 /** Whether the load past the cores was set aside as the board's own (HEY-274), as `pressure` says. PURE. */
-const loadIsOwn = (pressure: PressureRead | undefined): boolean => pressure !== undefined && "state" in pressure && pressure.board?.setAside.includes("load") === true;
+const isLoadOwn = (pressure: PressureRead | undefined): boolean => pressure !== undefined && "state" in pressure && pressure.board?.setAside.includes("load") === true;
 
 /** The load line of `host`: the 1-minute load of the cores, and that the board starts nothing while the load is past them, unless it causes that load itself. PURE. */
 export function loadLine(host: HostRead): string {
   const { load, cores, pressure } = host;
   const minute = load[0] ?? 0;
-  return `Host: load ${minute.toFixed(1)} (1 min) of ${cores} cores${minute > cores ? `, past them${loadIsOwn(pressure) ? ", which the board causes itself, so that holds no start" : ": the board starts nothing"}` : ""}`;
+  return `Host: load ${minute.toFixed(1)} (1 min) of ${cores} cores${minute > cores ? `, past them${isLoadOwn(pressure) ? ", which the board causes itself, so that holds no start" : ": the board starts nothing"}` : ""}`;
 }

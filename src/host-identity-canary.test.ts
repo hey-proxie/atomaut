@@ -5,15 +5,15 @@
  */
 import "./packaging/host-units-project.ts";
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "./packaging/host-units-project.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
-import { parseHostConfig } from "./host/host-config.ts";
-import { HostConfigRefusal } from "./host/host-config.ts";
-import { countsAsProof, identityProofFile, identityProofs, recordIdentityProof, widenIdentity, type IdentityProofReading } from "./host-units/gh-wrapper-and-notes.ts";
+import { parseHostConfig, HostConfigRefusal } from "./host/host-config.ts";
+import { identityProofFile, identityProofs, recordIdentityProof, widenIdentity, isProof } from "./host-units/gh-wrapper-and-notes.ts";
+import type { IdentityProofReading } from "./host-units/gh-wrapper-and-notes.ts";
 import type { MalformedRefusalInput } from "./host-identity-canary.types.ts";
+import assert from "node:assert/strict";
 
 /** The repository's own host declaration, read as JSON when a test asks for it. */
 const readHostFile = () => JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8"));
@@ -71,11 +71,11 @@ test("#1247 NEGATIVE: a reading that ends at REVIEW_REQUIRED after the approval 
 
 test("#1247 NEGATIVE: a reading that is not this role's approval on the canary does not count", () => {
   const identity = { appId: "id-reviewer", keyPath: "/scratch/reviewer.pem", slug: "a11ign-ai-reviewer" };
-  assert.equal(countsAsProof(reading({ reviewDecisionBefore: "APPROVED" }), { canary: CANARY, identity }), false);
-  assert.equal(countsAsProof(reading({ who: "a11ign-chairman" }), { canary: CANARY, identity }), false);
-  assert.equal(countsAsProof(reading({ who: "a11ign-ai-leads[bot]" }), { canary: CANARY, identity }), false);
-  assert.equal(countsAsProof(reading({ repository: "a11ign/other" }), { canary: CANARY, identity }), false);
-  assert.equal(countsAsProof(reading({ pr: 0 }), { canary: CANARY, identity }), false);
+  assert.equal(isProof(reading({ reviewDecisionBefore: "APPROVED" }), { canary: CANARY, identity }), false);
+  assert.equal(isProof(reading({ who: "a11ign-chairman" }), { canary: CANARY, identity }), false);
+  assert.equal(isProof(reading({ who: "a11ign-ai-leads[bot]" }), { canary: CANARY, identity }), false);
+  assert.equal(isProof(reading({ repository: "a11ign/other" }), { canary: CANARY, identity }), false);
+  assert.equal(isProof(reading({ pr: 0 }), { canary: CANARY, identity }), false);
 });
 
 test("#1247 POSITIVE: with a reading that counts for that role, the identity widens", () => {

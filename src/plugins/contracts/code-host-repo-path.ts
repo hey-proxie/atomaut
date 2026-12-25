@@ -14,19 +14,19 @@ export const REPO_FILE_MAX_BYTES = 10 * 1024 * 1024;
 export type RepoPathAt = Readonly<{ repository: string; path: string; ref: string | null }>;
 
 /** One entry of a directory: its name, its path from the repository's root, what it is, and its size in bytes (0 for a directory or a submodule). */
-export type RepoPathEntry = Readonly<{ name: string; path: string; type: "file" | "dir" | "symlink" | "submodule"; size: number }>;
+export type RepositoryPathEntry = Readonly<{ name: string; path: string; type: "file" | "dir" | "symlink" | "submodule"; size: number }>;
 
 /**
  * What one path of a repository holds: a UTF-8 text `file` with its blob's `sha` and its `text`; a `binary` file (its bytes hold a NUL or are not UTF-8), named but never answered; a `directory`'s entries, directories first and then by
  * name; `missing` when the host says there is no such repository, path or ref; or `too-large`, a file over {@link REPO_FILE_MAX_BYTES} that was not downloaded.
  */
-export type RepoPathRead =
+export type RepositoryPathRead =
   | (RepoPathAt & Readonly<{ kind: "file"; sha: string; size: number; text: string }>)
   | (RepoPathAt & Readonly<{ kind: "binary"; sha: string; size: number }>)
-  | (RepoPathAt & Readonly<{ kind: "directory"; entries: readonly RepoPathEntry[] }>)
+  | (RepoPathAt & Readonly<{ kind: "directory"; entries: readonly RepositoryPathEntry[] }>)
   | (RepoPathAt & Readonly<{ kind: "missing" }>)
   | (RepoPathAt & Readonly<{ kind: "too-large"; sha: string; size: number }>);
 
 /** The order a directory's entries are listed in: the `first` entry before the `second` when it is a directory and the other is not, else by name. PURE. */
-export const entryOrder = (first: RepoPathEntry, second: RepoPathEntry): number =>
+export const entryOrder = (first: RepositoryPathEntry, second: RepositoryPathEntry): number =>
   Number(second.type === "dir") - Number(first.type === "dir") || first.name.localeCompare(second.name, "en");

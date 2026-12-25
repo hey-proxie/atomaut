@@ -4,10 +4,8 @@
  */
 import { resolveProviders, type Setting } from "../ticket-mode/providers/providers.ts";
 import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.ts";
+import type { GhDirectories, LeadsWorkspace, LeadsWorkspaceEntry } from "./code-host-reading.types.ts";
 import { HostConfigRefusal, describe, isObject, requiredList, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
-
-export type LeadsWorkspace = { id: string, role: string };
-export type GhDirectories = { workers: string, leads: string, leadsHeader: string[], leadsWorkspaces: LeadsWorkspace[] };
 
 /**
  * @param host the declaration's parsed object
@@ -58,7 +56,7 @@ function readLeadsWorkspaces(gh: Record<string, unknown>, at: string, source: st
  * @param field.source the file the value came from
  * @returns the workspace
  */
-function readLeadsWorkspace({ entry, index, at, source }: { entry: unknown; index: number; at: string; source: string; }): LeadsWorkspace {
+function readLeadsWorkspace({ entry, index, at, source }: LeadsWorkspaceEntry): LeadsWorkspace {
   const entryAt = `${at}.leadsWorkspaces[${index}].`;
   const workspace = requiredObject(entry, `${at}.leadsWorkspaces[${index}]`, source);
   const id = requiredString({ from: workspace, name: "id", at: entryAt, source });
@@ -79,8 +77,8 @@ export function codeHostSetting(host: Record<string, unknown>, name: "gh" | "ide
   const providers = isObject(tickets.providers) ? { codeHost: tickets.providers.codeHost } : undefined;
   try {
     return resolveProviders({ gh: host.gh, github: host.github, tickets: { providers } }).blocks.codeHost.settings[name] ?? { value: undefined, at: name };
-  } catch (cause) {
-    if (cause instanceof TicketSettingsRefusal) throw new HostConfigRefusal(cause.field, cause.reason, { source });
-    throw cause;
+  } catch (error) {
+    if (error instanceof TicketSettingsRefusal) throw new HostConfigRefusal(error.field, error.reason, { source });
+    throw error;
   }
 }

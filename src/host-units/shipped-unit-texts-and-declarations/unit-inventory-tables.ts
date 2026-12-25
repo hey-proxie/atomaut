@@ -1,4 +1,5 @@
-import type { EventsDeclaration } from "./unit-declaration-types.ts";
+import type { EventsDeclaration } from "./index.types.ts";
+import type { HostOptionalPredicate } from "./unit-inventory-tables.types.ts";
 
 /**
  * Which unit templates the tool ships, and which of them ship only for a project or host that asks: the tool's own entries, the optional ones, and the folders and host-data names beside them.
@@ -52,7 +53,7 @@ export const OPTIONAL_UNITS = (Object.freeze({
 export const HOST_OPTIONAL_UNITS = (Object.freeze({
   "event-receiver.service.in": (events: Readonly<EventsDeclaration> | undefined) => events?.source === "webhook" || events?.tunnel === "tailscale-funnel",
   "event-tunnel.service.in": (events: Readonly<EventsDeclaration> | undefined) => events?.tunnel === "tailscale-funnel",
-}) as Readonly<Record<string, (events: Readonly<EventsDeclaration> | undefined) => boolean>>);
+}) as Readonly<Record<string, HostOptionalPredicate>>);
 
 /** The unit that serves a path to the internet, which a host whose exposure is `local` cannot do. */
 export const TUNNEL_TEMPLATE = "event-tunnel.service.in";

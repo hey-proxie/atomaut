@@ -40,8 +40,10 @@ test("#791: `slug` is read when the role declares one and is simply absent when 
   assert.deepEqual(roleIdentity(host, "scheduler"), APP, "no `slug` key at all, not an empty one: a declaration from before this reads as it did");
 });
 
+/** A declaration whose workers identity is `value`. */
+const role = (value: unknown) => ({ github: { identity: { workers: value } } });
+
 test("#791: a `slug` that is not one is refused BY FIELD NAME: the `[bot]` suffix, a path, a blank, a number; and one under `user-accounts`", () => {
-  const role = (value: unknown) => ({ github: { identity: { workers: value } } });
   const named = (slug: unknown) => refusalField(role({ ...APP, slug }));
   assert.equal(named("a11ign-workers[bot]"), "github.identity.workers.slug", "the wrapper appends `[bot]`, so a written one would answer `x[bot][bot]`");
   assert.equal(named("a11ign/workers"), "github.identity.workers.slug");
@@ -81,9 +83,9 @@ const NO_SLUG = wrapperFor({ scheduler: null, workers: null, managers: null });
  */
 function host(wrapper = WRAPPER) {
   const root = tmpDir("gh-identity-791-host-");
-  for (const [dir, login] of [["workers", "a11ign-ai-workers"], ["leads", "a11ign-ai-leads"]]) {
-    mkdirSync(join(root, dir, "gh"), { recursive: true });
-    writeFileSync(join(root, dir, "gh", "hosts.yml"), `github.com:\n    user: ${login}\n    oauth_token: not-a-token\n`);
+  for (const [directory, login] of [["workers", "a11ign-ai-workers"], ["leads", "a11ign-ai-leads"]]) {
+    mkdirSync(join(root, directory, "gh"), { recursive: true });
+    writeFileSync(join(root, directory, "gh", "hosts.yml"), `github.com:\n    user: ${login}\n    oauth_token: not-a-token\n`);
   }
   writeFileSync(join(root, "leads", "workspaces.txt"), "# w6 ceo\nw6\n");
   const reached = join(root, "reached");
@@ -98,13 +100,13 @@ function host(wrapper = WRAPPER) {
   const tokens = join(root, "tokens");
   mkdirSync(tokens, { recursive: true });
   const ledger = join(root, "workers", "gh", "gh-calls.tsv");
-  const run = (extra: Record<string, string>, ...args: string[]) => {
-    const env = {
+  const run = (extra: Record<string, string>, ...arguments_: string[]) => {
+    const environment = {
       PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, A11Y_WORKERS_DIR: join(root, "workers"), A11Y_LEADS_DIR: join(root, "leads"),
       A11Y_GH_LEDGER_NOW: "2026-10-11T00:00:00Z", A11Y_GH_READ_CACHE: "off", A11Y_APP_ROLES: "scheduler workers managers", A11Y_APP_TOKEN_DIR: tokens,
       A11Y_APP_NODE: "sh", A11Y_APP_TOKEN_SCRIPT: minter, MINT_TOKEN: "ghs_minted", ...extra,
     };
-    const spawned = spawnSync("sh", [wrapper, ...args], { encoding: "utf8", env, input: "" });
+    const spawned = spawnSync("sh", [wrapper, ...arguments_], { encoding: "utf8", env: environment, input: "" });
     return { status: spawned.status, stdout: spawned.stdout, stderr: spawned.stderr };
   };
   const seed = (role: string, token: string) => writeFileSync(join(tokens, `${role}.token`), `${Math.floor(Date.now() / 1000) + 3600} ${token}\n`);
@@ -134,9 +136,9 @@ test("#791: every spelling the callers use is answered: bare is `{login}`, and `
   rig.seed("workers", "ghs_workers");
   const bare = rig.run(WORKER, "api", "user");
   assert.deepEqual([bare.status, JSON.parse(bare.stdout)], [0, { login: "a11ign-workers[bot]" }], "bare `api user` is JSON, as gh prints it");
-  for (const args of [["--jq", ".login"], ["-q", ".login"], ["--jq=.login"], ["-q.login"], ["-q=.login"]]) {
+  for (const arguments_ of [["--jq", ".login"], ["-q", ".login"], ["--jq=.login"], ["-q.login"], ["-q=.login"]]) {
     for (const path of ["user", "/user"]) {
-      assert.equal(rig.run(WORKER, "api", path, ...args).stdout, "a11ign-workers[bot]\n", `api ${path} ${args.join(" ")}`);
+      assert.equal(rig.run(WORKER, "api", path, ...arguments_).stdout, "a11ign-workers[bot]\n", `api ${path} ${arguments_.join(" ")}`);
     }
   }
   assert.equal(rig.calls().length, 0, "not one of them reached the stub");
@@ -169,9 +171,9 @@ test("#791: UNCHANGED: a question this cannot answer exactly is sent through: an
     ["api", "user", "--hostname", "ghe.example"], ["api", "user", "--jq", ".login,.id"], ["api", "user", "--method", "PATCH"],
     ["api", "users/someone"], ["api", "user/emails"], ["api", "repos/a/b", "--jq", ".login"], ["api", "graphql", "-f", "query={viewer{login}}"], ["pr", "view", "user"],
   ];
-  for (const args of sent) {
-    const result = rig.run(WORKER, ...args);
-    assert.equal(result.stdout, `stub: token=ghs_workers args=${args.join(" ")}\n`, `${args.join(" ")} must reach GitHub as given`);
+  for (const arguments_ of sent) {
+    const result = rig.run(WORKER, ...arguments_);
+    assert.equal(result.stdout, `stub: token=ghs_workers args=${arguments_.join(" ")}\n`, `${arguments_.join(" ")} must reach GitHub as given`);
   }
   assert.equal(rig.calls().length, sent.length, "every one of them reached the stub exactly once");
 });

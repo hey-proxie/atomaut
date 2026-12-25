@@ -1,4 +1,4 @@
-import type { FirstError } from "../lib/first-error-line.ts";
+import type { FirstError } from "../lib/first-error-line.types.ts";
 import type { RunCommand } from "./index.types.ts";
 
 /**

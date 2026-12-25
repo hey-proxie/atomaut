@@ -3,14 +3,13 @@
  * which of the two it is, a stale checkout or another repository's, because the two have different remedies.
  */
 import { rows } from "../plugins/rows.ts";
-
-export type Run = (args: string[]) => string;
+import type { BaseCheck, BaseWhy, OriginOrReason, Run } from "./base-freshness.types.ts";
 
 /**
  * The code host's own runner, with the buffer a window of `main`'s commits needs: what the operations below are run on.
- * @param args the arguments of one code host call
+ * @param commandArguments the arguments of one code host call
  */
-export const hostRun: Run = (args) => rows().runnerWith({ maxBuffer: 256 * 1024 * 1024 })(args);
+export const hostRun: Run = (commandArguments) => rows().runnerWith({ maxBuffer: 256 * 1024 * 1024 })(commandArguments);
 
 /**
  * A READ AGAINST A STALE BASE IS NOT A READING (#3096). `base` is a ref in the checkout that ran the gate, and the tick's
@@ -22,7 +21,7 @@ export const hostRun: Run = (args) => rows().runnerWith({ maxBuffer: 256 * 1024 
  * @param options.repo the repository whose `main` is live
  * @param options.base the ref the read was made from
  */
-export function assertBaseIsLive({ git, repo, base }: { git: Run; repo: string; base: string; }) {
+export function assertBaseIsLive({ git, repo, base }: BaseCheck) {
   const local = git(["rev-parse", base]).trim();
   const live = rows().mainShaOf({ repo, run: hostRun });
   if (local !== live) throw new Error(whyNotLive({ git, repo, base, local, live }));
@@ -39,7 +38,7 @@ export function assertBaseIsLive({ git, repo, base }: { git: Run; repo: string; 
  * @param options.local the base ref's sha
  * @param options.live main's sha on GitHub
  */
-function whyNotLive({ git, repo, base, local, live }: { git: Run; repo: string; base: string; local: string; live: string; }): string {
+function whyNotLive({ git, repo, base, local, live }: BaseWhy): string {
   const seen = `the base ref ${base} is ${local} but main is ${live} on GitHub`;
   const remote = originOrReason(git);
   if ("reason" in remote) {
@@ -51,20 +50,20 @@ function whyNotLive({ git, repo, base, local, live }: { git: Run; repo: string; 
   return `${seen}: this checkout is stale, so the log it reads is not main's`;
 }
 
-function originOrReason(git: Run): { origin: string; } | { reason: string; } {
+function originOrReason(git: Run): OriginOrReason {
   try {
     return { origin: git(["remote", "get-url", "origin"]).trim() };
-  } catch (cause) {
-    return { reason: cause instanceof Error ? cause.message.split("\n")[0] : String(cause) };
+  } catch (error) {
+    return { reason: Error.isError(error) ? error.message.split("\n", 1)[0] : String(error) };
   }
 }
 
 /**
  * Whether a remote URL names `repo` (`https://github.com/o/r.git`, `git@github.com:o/r`): the LAST two path segments, so `o/r-fork` and `x/o/r` are other repositories.
  * @param url the remote's URL
- * @param repo the repository's name, `owner/name`
+ * @param repository the repository's name, `owner/name`
  */
-function namesRepository(url: string, repo: string) {
-  const escaped = repo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?:^|[/:])${escaped}(?:\\.git)?/?$`, "i").test(url.trim());
+function namesRepository(url: string, repository: string) {
+  const escaped = RegExp.escape(repository);
+  return new RegExp(String.raw`(?:^|[/:])${escaped}(?:\.git)?/?$`, "i").test(url.trim());
 }

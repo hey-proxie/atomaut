@@ -7,7 +7,6 @@
 import { statSync, realpathSync } from "node:fs";
 import { isPrimaryWorktree } from "./lib/primary-worktree.ts";
 import { isInRepository, cleanliness } from "./lib/worktree-git.ts";
-import type { WorktreeEntry } from "./lib/worktree-git.ts";
 import { unverifiedRecords } from "./lib/worktree-records.ts";
 import { rowsClosed } from "./worktree/worktree-removal.ts";
 import { MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS } from "./prune-worktrees/prune-limits.ts";
@@ -26,6 +25,7 @@ import { formatAppliedReport, formatDryRunReport } from "./prune-worktrees/repor
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import type { PruneAndReportOptions, PruneDependencies, PruneStart, RecoveryOrBucket, RemovalRequest } from "./prune-worktrees.types.ts";
+import type { WorktreeEntry } from "./lib/worktree-git.types.ts";
 export { ACTIVITY_WINDOW_MS, CLOSED_ROW_RELEASE_AGE_MS, MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS, PULL_LIST_LIMIT } from "./prune-worktrees/prune-limits.ts";
 export { SALVAGE_REF_PREFIX, salvageTracked } from "./prune-worktrees/salvage-pins.ts";
 export { recoveryFor, trackedStatus } from "./prune-worktrees/dirty-recovery.ts";
@@ -40,7 +40,7 @@ export type { OpenPulls, PruneContext, PruneReport, Recovery, RecoveryVerdict, R
 export { isPrimaryWorktree } from "./lib/primary-worktree.ts";
 export { OPEN_PR_HOLD_FLAG } from "./lib/open-pr-hold-flag.ts";
 export { cleanliness, detachedMergeStatus, ignoredByAuthority, isWorkingTreeClean, mergeStatus, parseWorktreeList, primaryWorktreeOf } from "./lib/worktree-git.ts";
-export type { WorktreeEntry } from "./lib/worktree-git.ts";
+export type { WorktreeEntry } from "./lib/worktree-git.types.ts";
 export { listRecordFiles, RECORDS_DIR, sha256OfFile, unverifiedRecords } from "./lib/worktree-records.ts";
 export { cliWorktreeGit } from "./prune-worktrees/worktree-git-cli.ts";
 export type { WorktreeGit } from "./prune-worktrees/worktree-git.ts";

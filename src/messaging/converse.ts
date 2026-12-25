@@ -45,6 +45,20 @@ import { homeSeatSession, liaisonTranscripts, SeatSessionRefusal } from "../seat
 import { isAccepted } from "./inbound.ts";
 import { describeError } from "./ledger/ledger.ts";
 import { spokenPersona } from "./answers/spoken.ts";
+import type { Delivery, Route, SentRoute, Timing, AttemptResult, CapturedStderr, ConverseCapabilities, ConverseOptions, ConverseStateFields, DispatchResult, HeardFrom, HerdrOrder, HostSession, LiaisonOrder, LiaisonOrderOutcome, OrderPrompt, OrderWords, ProvenanceOptions, SeatSession, SubmitVerdict, TellResult, TypeOrQueueFields, WriteCallback, CapturedRun } from "./converse.types.ts";
+
+/**
+ * `promptOrQueue` is `prompt:session`'s own: it types the order into a seat that is between tasks (`run` is herdr) and queues it for one that is not. `NOT_QUEUED_PREFIX` starts every refusal of the
+ * queue, which is how a refusal is told from an order that WENT and came back with a caution (a refused `/clear`). `delivery` is for a test: the seams `promptOrQueue` takes (`sleep`, `checkout`, `contextRoot`, `clock`).
+ */
+export type QueuePort = {
+  promptOrQueue: typeof import("../sessions/prompt-session.ts").promptOrQueue; run: (arguments_: string[]) => string; delivery?: Partial<Parameters<typeof import("../sessions/prompt-session.ts").promptOrQueue>[0]>;
+  NOT_QUEUED_PREFIX: string; attributed: (text: string, sender: string | null) => string;
+  handoffId: (session: string, prompt: string) => string; readHandoffs: (path: string) => { id: string; session: string; prompt: string }[];
+  EXIT: { OK: number; REFUSED: number; QUEUED: number }; STANCE: typeof import("../sessions/prompt-session.ts").STANCE; defaultQueuePath?: () => string;
+  /** Deliver what `queuePath` holds for `recipient` as soon as its seat is free. It returns at once and reports on the listener's log; an aborted `until` ends the wait. */
+  drainWhenFree?: (recipient: string, queuePath: string, until?: AbortSignal) => void;
+};
 
 /** The session a chat message is queued for. Changing it is changing decision 2(b). */
 export const RECIPIENT = "liaison";
@@ -60,27 +74,14 @@ export const SOURCE_LINE = "Source: Telegram, verified (sender and chat matched 
 export const inboundRef = (accepted: Readonly<Record<string, any>>): string => (accepted.from === undefined ? String(accepted.messageId) : `event-${accepted.updateId}`);
 
 /** What a later ledger line about `accepted` adds to say it was heard from a provider's identity: nothing for Telegram's. */
-export const heardFrom = (accepted: Readonly<Record<string, any>>): { from?: string; } => (accepted.from === undefined ? {} : { from: accepted.from });
+export const heardFrom = (accepted: Readonly<Record<string, any>>): HeardFrom => (accepted.from === undefined ? {} : { from: accepted.from });
 
 /** `CHAIRMAN_SENDER` for a message from a provider's identity `from`; with none it is Telegram's. */
 const senderOf = (from?: string): string => (from === undefined ? CHAIRMAN_SENDER : `chairman via ${from}`);
 const ORIGIN = "converse";
 /** The ledger's verdict for a message the liaison's queue refused and `FALLBACK_RECIPIENT`'s took: spelled out so that nobody reads it as refused or as queued for the liaison. */
-const REROUTED = `rerouted-to-${FALLBACK_RECIPIENT}`;
+export const REROUTED = `rerouted-to-${FALLBACK_RECIPIENT}`;
 const REFUSAL_LINE_LIMIT = 200;
-
-/**
- * `promptOrQueue` is `prompt:session`'s own: it types the order into a seat that is between tasks (`run` is herdr) and queues it for one that is not. `NOT_QUEUED_PREFIX` starts every refusal of the
- * queue, which is how a refusal is told from an order that WENT and came back with a caution (a refused `/clear`). `delivery` is for a test: the seams `promptOrQueue` takes (`sleep`, `checkout`, `contextRoot`, `clock`).
- */
-export type QueuePort = {
-  promptOrQueue: typeof import("../sessions/prompt-session.ts").promptOrQueue; run: (args: string[]) => string; delivery?: Partial<Parameters<typeof import("../sessions/prompt-session.ts").promptOrQueue>[0]>;
-  NOT_QUEUED_PREFIX: string; attributed: (text: string, sender: string | null) => string;
-  handoffId: (session: string, prompt: string) => string; readHandoffs: (path: string) => { id: string; session: string; prompt: string }[];
-  EXIT: { OK: number; REFUSED: number; QUEUED: number }; STANCE: typeof import("../sessions/prompt-session.ts").STANCE; defaultQueuePath?: () => string;
-  /** Deliver what `queuePath` holds for `recipient` as soon as its seat is free. It returns at once and reports on the listener's log; an aborted `until` ends the wait. */
-  drainWhenFree?: (recipient: string, queuePath: string, until?: AbortSignal) => void;
-};
 
 /** What the chairman is told when the liaison's queue refused but `ceo`'s took the message, and the seat is not on herdr's roster. Plain words: no queue text. */
 export const PASSED_SEAT_ABSENT = `The ${RECIPIENT} isn't running; I've passed this to ${FALLBACK_RECIPIENT}.`;
@@ -91,20 +92,13 @@ export const PASSED_REFUSED = `The ${RECIPIENT} couldn't take this just now; I'v
 const reroutedNote = (reason: string): string => `It came to you, ${FALLBACK_RECIPIENT}, and not to the ${RECIPIENT}, because the ${RECIPIENT}'s queue refused it: ${reason}`;
 
 /** The first line of `reason`, the queue's refusal, cut short: the rest of it can repeat the message, which the ledger never holds */
-const firstLine = (reason: string): string => reason.split("\n")[0].slice(0, REFUSAL_LINE_LIMIT);
-
-/** Where the queue file is, herdr's roster, and the recipients typed into while working: what every attempt at a recipient reads. */
-type Route = { queuePath: string | undefined; agents: () => { label: string; status: string; }[] | null; live: readonly string[]; until?: AbortSignal; };
-/** One order's route: `Route`, and the sender line it goes under. */
-type SentRoute = Route & { sender: string; };
-/** Who an order is for, and its text. */
-type Delivery = { recipient: string; text: string; };
+const firstLine = (reason: string): string => reason.split("\n", 1)[0].slice(0, REFUSAL_LINE_LIMIT);
 
 /**
  * `createConverse` for a provider with these `capabilities`, and the rest of its `options`: `spoken` and `acknowledges` come from the provider's own declaration, so the listener cannot
  * hand one on and drop the other.
  */
-export function converseFor(capabilities: { spoken?: boolean; acknowledges?: boolean }, options: Omit<Parameters<typeof createConverse>[0], "spoken" | "acknowledges">): ReturnType<typeof createConverse> {
+export function converseFor(capabilities: ConverseCapabilities, options: Omit<Parameters<typeof createConverse>[0], "spoken" | "acknowledges">): ReturnType<typeof createConverse> {
   return createConverse({ ...options, spoken: capabilities.spoken === true, acknowledges: capabilities.acknowledges === true });
 }
 
@@ -114,24 +108,15 @@ export function converseFor(capabilities: { spoken?: boolean; acknowledges?: boo
  * `live` is the project's `messaging.liveDelivery` (HEY-69): the recipients typed into while working. A message still queued for the liaison is handed
  * to the port's `drainWhenFree`, with `until`, which ends its wait; `ceo` gets neither. `spoken` is the provider's `spoken` capability, and `acknowledges` whether it acknowledges each message aloud itself: a message it forwards reaches the recipient with `SPOKEN_PERSONA`, so the reply is made for the ear.
  */
-export function createConverse({ chairman, queuePath, ledger, send, maxText = 4096, agents = homeRoster, now = Date.now, queue, live = [], until, spoken = false, acknowledges = false }: {
-        chairman: { userId: number; chatId: number; }; queuePath?: string;
-        ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; };
-        send: (message: { text: string; replyTo?: string; }) => Promise<{ messageRef: string; }>; maxText?: number;
-        agents?: () => { label: string; status: string; }[] | null; now?: () => number; queue?: QueuePort; live?: readonly string[]; until?: AbortSignal; spoken?: boolean; acknowledges?: boolean;
-    }) {
+export function createConverse({ chairman, queuePath, ledger, send, maxText = 4096, agents = homeRoster, now = Date.now, queue, live = [], until, spoken = false, acknowledges = false }: ConverseOptions) {
   const converse = converseState({ chairman, queuePath, ledger, send, maxText, agents, now, queue, live, until, spoken, acknowledges });
   return {
-    orderLiaison: (order: { text: string; messageRef: string; }) => orderLiaisonWith(converse, order),
+    orderLiaison: (order: LiaisonOrder) => orderLiaisonWith(converse, order),
     forward: (accepted: Readonly<Record<string, any>>) => forwardWith(converse, accepted),
   };
 }
 
-function converseState({ chairman, queuePath, ledger, send, maxText, agents, now, queue, live, until, spoken, acknowledges }: {
-  chairman: { userId: number; chatId: number; }; queuePath?: string; ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; };
-  send: (message: { text: string; replyTo?: string; }) => Promise<{ messageRef: string; }>; maxText: number; agents: () => { label: string; status: string; }[] | null;
-  now: () => number; queue: QueuePort | undefined; live: readonly string[]; until: AbortSignal | undefined; spoken: boolean; acknowledges: boolean;
-}) {
+function converseState({ chairman, queuePath, ledger, send, maxText, agents, now, queue, live, until, spoken, acknowledges }: ConverseStateFields) {
   let loaded: Promise<QueuePort> | undefined;
   const port = () => (queue ? Promise.resolve(queue) : (loaded ??= realQueue()));
   return { chairman, ledger, send, maxText, now, route: { queuePath, agents, live, until }, spoken, acknowledges, port };
@@ -148,14 +133,14 @@ type Converse = ReturnType<typeof converseState>;
  * @param order.text the text the order carries
  * @param order.messageRef the ref of the message the press came in on
  */
-async function orderLiaisonWith(converse: Converse, order: { text: string; messageRef: string; }): Promise<{ queued: boolean; say: string; handoff: string | null; taker: string | null; told: string | null; }> {
+async function orderLiaisonWith(converse: Converse, order: LiaisonOrder): Promise<LiaisonOrderOutcome> {
   const { port } = converse;
   const verdict = submit(await port(), (note) => buttonOrderText(order, converse.now(), note), { ...converse.route, sender: CHAIRMAN_SENDER });
-  const queued = verdict.taker !== null;
-  const say = queued && verdict.delivery === "delivered" ? `delivered to ${verdict.taker}`
-    : queued ? `queued for ${verdict.taker}, handoff ${verdict.handoff}`
-    : `not delivered: ${verdict.refusals.join(" | ")}`;
-  return { queued, say, handoff: verdict.handoff, taker: verdict.taker, told: verdict.taker === FALLBACK_RECIPIENT ? toldOf(verdict, converse.route.agents) : null };
+  const isQueued = verdict.taker !== null;
+  const say = isQueued && verdict.delivery === "delivered" ? `delivered to ${verdict.taker}`
+    : (isQueued ? `queued for ${verdict.taker}, handoff ${verdict.handoff}`
+    : `not delivered: ${verdict.refusals.join(" | ")}`);
+  return { queued: isQueued, say, handoff: verdict.handoff, taker: verdict.taker, told: verdict.taker === FALLBACK_RECIPIENT ? toldOf(verdict, converse.route.agents) : null };
 }
 
 /**
@@ -204,7 +189,7 @@ async function recordForward({ converse, accepted, verdict, ack, ackAt }: { conv
  * @param words the order's text for a note, or none for the liaison
  * @param sent the route, with the `sender` line
  */
-function submit(queuePort: QueuePort, words: (note: string | null) => string, sent: SentRoute): { verdict: "delivered" | "queued" | typeof REROUTED | "refused" | "unverified"; delivery: "delivered" | "queued" | null; taker: string | null; handoff: string | null; refusals: string[]; } {
+function submit(queuePort: QueuePort, words: OrderWords, sent: SentRoute): SubmitVerdict {
   const first = attempt(queuePort, { recipient: RECIPIENT, text: words(null) }, sent);
   if (first.reason === null) return { verdict: first.verdict as "delivered" | "queued", delivery: first.verdict as "delivered" | "queued", taker: RECIPIENT, handoff: first.handoff, refusals: [] };
   const refusal = firstLine(first.reason);
@@ -219,12 +204,12 @@ function submit(queuePort: QueuePort, words: (note: string | null) => string, se
  * @param verdict.taker who holds the order, or null when nobody does
  * @param agents herdr's roster, read to tell an absent liaison from a refused one
  */
-function toldOf(verdict: { taker: string | null; }, agents: Route["agents"]): string | null {
+function toldOf(verdict: Pick<SubmitVerdict, "taker">, agents: Route["agents"]): string | null {
   const { taker } = verdict;
   if (taker === RECIPIENT) return null;
   if (taker === null) return notReached();
   const roster = agents();
-  return Array.isArray(roster) && !roster.some((agent) => agent.label === RECIPIENT) ? PASSED_SEAT_ABSENT : PASSED_REFUSED;
+  return Array.isArray(roster) && roster.every((agent) => agent.label !== RECIPIENT) ? PASSED_SEAT_ABSENT : PASSED_REFUSED;
 }
 
 /**
@@ -233,9 +218,10 @@ function toldOf(verdict: { taker: string | null; }, agents: Route["agents"]): st
  * @param text the text to send, cut to what the provider carries
  * @param replyTo the ref of the message it answers
  */
-async function tell(converse: Converse, text: string, replyTo: string): Promise<{ ref: string | null; error: unknown; }> {
+async function tell(converse: Converse, text: string, replyTo: string): Promise<TellResult> {
   try {
-    return { ref: (await converse.send({ text: withinLimit(text, converse.maxText), replyTo })).messageRef, error: null };
+    const sent = await converse.send({ text: withinLimit(text, converse.maxText), replyTo });
+    return { ref: sent.messageRef, error: null };
   } catch (error) {
     return { ref: null, error };
   }
@@ -248,11 +234,11 @@ async function tell(converse: Converse, text: string, replyTo: string): Promise<
  *
  * A REFUSED code with no queue prefix on its words is the order that WENT and came back with a caution (`prompt:session`: the text landed, a `/clear` was refused), so it is delivered.
  */
-function attempt(queuePort: QueuePort, delivery: Delivery, route: SentRoute): { verdict: "delivered" | "queued" | "refused" | "unverified"; reason: string | null; handoff: string | null; } {
+function attempt(queuePort: QueuePort, delivery: Delivery, route: SentRoute): AttemptResult {
   const { recipient } = delivery;
   const { code, stderr } = dispatch(queuePort, delivery, route);
-  const wentAnyway = code === queuePort.EXIT.REFUSED && !stderr.includes(queuePort.NOT_QUEUED_PREFIX);
-  if (code === queuePort.EXIT.OK || wentAnyway) return { verdict: "delivered", reason: null, handoff: null };
+  const isWentAnyway = code === queuePort.EXIT.REFUSED && !stderr.includes(queuePort.NOT_QUEUED_PREFIX);
+  if (isWentAnyway || code === queuePort.EXIT.OK) return { verdict: "delivered", reason: null, handoff: null };
   if (code !== queuePort.EXIT.QUEUED) return { verdict: "refused", reason: stderr.trim() || "the queue refused the message and said nothing", handoff: null };
   const handoff = verifiedEntry(queuePort, delivery, route);
   if (handoff === null) return { verdict: "unverified", reason: "the queue said it held the message, but its entry is not in the queue file", handoff };
@@ -268,7 +254,7 @@ function attempt(queuePort: QueuePort, delivery: Delivery, route: SentRoute): { 
  * @param delivery.text the order's text
  * @param route the route the order goes on
  */
-function dispatch(queuePort: QueuePort, { recipient, text }: Delivery, route: SentRoute): { code: number; stderr: string; } {
+function dispatch(queuePort: QueuePort, { recipient, text }: Delivery, route: SentRoute): DispatchResult {
   const path = pathOf(queuePort, route);
   const roster = route.agents();
   const { value, stderr } = capturingStderr(() => typeOrQueue({ queuePort, delivery: { recipient, text }, route, roster, path }));
@@ -285,7 +271,7 @@ function dispatch(queuePort: QueuePort, { recipient, text }: Delivery, route: Se
  * @param call.roster herdr's roster, as it was read
  * @param call.path the queue file
  */
-function typeOrQueue({ queuePort, delivery, route, roster, path }: { queuePort: QueuePort; delivery: Delivery; route: SentRoute; roster: ReturnType<Route["agents"]>; path: string; }): number {
+function typeOrQueue({ queuePort, delivery, route, roster, path }: TypeOrQueueFields): number {
   const { recipient, text } = delivery;
   try {
     return queuePort.promptOrQueue({ run: queuePort.run, label: recipient, text, agents: roster, path, stance: queuePort.STANCE.ORDER, sender: route.sender, live: route.live.includes(delivery.recipient), ...queuePort.delivery });
@@ -300,7 +286,7 @@ function typeOrQueue({ queuePort, delivery, route, roster, path }: { queuePort: 
  * is the thing the chairman is owed, so it is read there rather than rebuilt here. Synchronous on purpose: nothing else writes during it.
  * @param run the call whose stderr is read
  */
-function capturingStderr<T>(run: () => T): { value: T; stderr: string; } {
+function capturingStderr<T>(run: CapturedRun<T>): CapturedStderr<T> {
   const original = process.stderr.write;
   const chunks: string[] = [];
   try {
@@ -318,7 +304,7 @@ function capturingStderr<T>(run: () => T): { value: T; stderr: string; } {
 function captureWrites(chunks: string[]): typeof process.stderr.write {
   return ((chunk: unknown, ...rest: unknown[]) => {
     chunks.push(String(chunk));
-    (rest.find((part) => typeof part === "function") as (() => void) | undefined)?.();
+    (rest.find((part) => typeof part === "function") as WriteCallback | undefined)?.();
     return true;
   }) as typeof process.stderr.write;
 }
@@ -347,9 +333,6 @@ export function notReached(): string {
   return `I couldn't pass your message to the ${RECIPIENT} or to ${FALLBACK_RECIPIENT}, so nothing was delivered. Please send it again.`;
 }
 
-/** When an order was received, and why it came to the fallback and not to the liaison, when it did. */
-type Timing = { receivedAt: number; note: string | null; };
-
 /**
  * The order the liaison reads for `accepted`, received at `receivedAt`.
  * The order the liaison reads: who it is from, how it is known to be, which message, when, and then the chairman's words. The message ref and
@@ -365,7 +348,7 @@ export function provenanceText(accepted: Readonly<Record<string, any>>, received
  * `provenanceText` of `accepted` (received at `receivedAt`, with `note`) for a message that was spoken (HEY-73): the spoken addendum follows the origin lines and comes before `Received:`, so the
  * chairman's words stay last. With `acknowledges`, the provider already acknowledged it aloud, and the addendum says so instead of asking for a holding line.
  */
-export function spokenProvenanceText(accepted: Readonly<Record<string, any>>, receivedAt: number, { note = null, acknowledges = false }: { note?: string | null; acknowledges?: boolean } = {}): string {
+export function spokenProvenanceText(accepted: Readonly<Record<string, any>>, receivedAt: number, { note = null, acknowledges = false }: ProvenanceOptions = {}): string {
   return orderText(accepted, spokenPersona({ acknowledges }), { receivedAt, note });
 }
 
@@ -399,7 +382,7 @@ function originLines(accepted: Readonly<Record<string, any>>): string[] {
  *
  * `note` is why it came to the fallback and not to the liaison, when it did.
  */
-export function buttonOrderText({ text, messageRef }: { text: string; messageRef: string; }, receivedAt: number, note: string | null = null): string {
+export function buttonOrderText({ text, messageRef }: LiaisonOrder, receivedAt: number, note: string | null = null): string {
   return [
     "This is the chairman pressing a button, not a session: do not answer it with `prompt:session`.",
     SOURCE_LINE,
@@ -435,7 +418,7 @@ function unknownRoster(error: unknown): null {
  * order, so a host that cannot say it is a refusal of that order and not a throw out of the listener.
  * The queue file `prompt:session` and the gate resolve from no `--ledger`: asked of `wake.ts`, so the file's name is defined once, there.
  */
-export async function realQueue(seatSession: () => string = homeSeatSession): Promise<QueuePort> {
+export async function realQueue(seatSession: SeatSession = homeSeatSession): Promise<QueuePort> {
   const [session, wake, { drainWhenFree }] = await Promise.all([import("../sessions/prompt-session.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts"), import("../seat/seat-drain.ts")]);
   const { promptOrQueue, defaultRun, attributed, EXIT, STANCE, NOT_QUEUED_PREFIX } = session;
   const promptInHostSession = inHostSession(promptOrQueue, { seatSession, liaisonRoot: liaisonTranscripts() });
@@ -450,8 +433,8 @@ export async function realQueue(seatSession: () => string = homeSeatSession): Pr
  * @param where.seatSession answers the herdr session, per order
  * @param where.liaisonRoot the liaison's own transcript folder, or undefined to keep the machine-wide search
  */
-export function inHostSession<Order extends { label: string; session?: string; contextRoot?: string }, Answer>(
-  promptOrQueue: (order: Order) => Answer, { seatSession, liaisonRoot }: { seatSession: () => string; liaisonRoot: string | undefined },
-): (order: Order) => Answer {
-  return (order) => promptOrQueue({ session: seatSession(), ...(order.label === RECIPIENT && liaisonRoot !== undefined ? { contextRoot: liaisonRoot } : {}), ...order });
+export function inHostSession<Order extends HerdrOrder, Answer>(
+  promptOrQueue: OrderPrompt<Order, Answer>, { seatSession, liaisonRoot }: HostSession,
+): OrderPrompt<Order, Answer> {
+  return (order) => promptOrQueue({ session: seatSession(), ...(liaisonRoot !== undefined && order.label === RECIPIENT ? { contextRoot: liaisonRoot } : {}), ...order });
 }

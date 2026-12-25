@@ -4,17 +4,16 @@
  */
 import { LATEST, isToolVersion } from "../lib/release-tag.ts";
 import { HostConfigRefusal } from "./declaration-fields.ts";
-import type { HostProject } from "./projects-and-clones-reading.ts";
+import type { HostProject } from "./projects-and-clones-reading.types.ts";
+import type { HostMode, ModeReading, ToolAndSource } from "./tool-and-mode-reading.types.ts";
 
-/** What a host serves (HEY-296): an org of standing sessions, or tickets only. `host-units/host-mode.ts` reads it where `mode` is absent. */
-export type HostMode = "org" | "tickets";
 export const HOST_MODES: readonly HostMode[] = Object.freeze(["org", "tickets"]);
 
 /** A path a unit line can carry as one argument: nothing systemd splits on, expands (`%`, `$`) or unquotes. */
 export const UNIT_SAFE_PATH = /^[A-Za-z0-9_./@+:=,-]+$/;
 
 /** The `mode` that `host`, the file read from `source`, declares, or no key at all, so a host that declares none parses as it did. */
-export function readMode(host: Record<string, unknown>, source: string): { mode?: HostMode } {
+export function readMode(host: Record<string, unknown>, source: string): ModeReading {
   if (host.mode === undefined) return {};
   if (!HOST_MODES.includes(host.mode as HostMode)) {
     throw new HostConfigRefusal("mode", `${JSON.stringify(host.mode)} is not one of ${HOST_MODES.map((mode) => `"${mode}"`).join(", ")}`, { source });
@@ -51,11 +50,23 @@ export function readToolVersion(host: Record<string, unknown>, tool: string | un
  */
 export function checkToolForm(tool: string, projects: HostProject[], source: string) {
   if (!UNIT_SAFE_PATH.test(tool)) throw new HostConfigRefusal("tool", `it is written into unit lines, so it may not hold a space or a systemd specifier, not ${JSON.stringify(tool)}`, { source });
-  projects.forEach(({ id, checkout, settings }, index) => {
-    if (!UNIT_SAFE_PATH.test(checkout)) throw new HostConfigRefusal(`projects[${index}].checkout`, `it is written into a unit line once \`tool\` is set, so it may not hold a space or a systemd specifier, not ${JSON.stringify(checkout)}`, { source });
-    if (settings !== undefined && !UNIT_SAFE_PATH.test(settings)) throw new HostConfigRefusal(`projects[${index}].settings`, `it is written into a unit line once \`tool\` is set, so it may not hold a space or a systemd specifier, not ${JSON.stringify(settings)}`, { source });
-    if (tool === checkout || tool.startsWith(`${checkout}/`)) {
-      throw new HostConfigRefusal("tool", `it is inside the checkout of project \`${id}\` (${checkout}); the tool is installed beside the projects it serves, never in one`, { source });
-    }
-  });
+  for (const [index, project] of projects.entries()) checkProjectForm(project, index, { tool, source });
+}
+
+/**
+ * Refuses a project whose checkout or settings root would break a unit line, or that the tool is installed inside.
+ * @param project the project as declared
+ * @param index the project's place in the list
+ * @param form the tool's path, and the file the value came from
+ * @param form.tool the tool's path
+ * @param form.source the file the value came from
+ */
+function checkProjectForm(project: HostProject, index: number, form: ToolAndSource): void {
+  const { id, checkout, settings } = project;
+  const { tool, source } = form;
+  if (!UNIT_SAFE_PATH.test(checkout)) throw new HostConfigRefusal(`projects[${index}].checkout`, `it is written into a unit line once \`tool\` is set, so it may not hold a space or a systemd specifier, not ${JSON.stringify(checkout)}`, { source });
+  if (settings !== undefined && !UNIT_SAFE_PATH.test(settings)) throw new HostConfigRefusal(`projects[${index}].settings`, `it is written into a unit line once \`tool\` is set, so it may not hold a space or a systemd specifier, not ${JSON.stringify(settings)}`, { source });
+  if (tool === checkout || tool.startsWith(`${checkout}/`)) {
+    throw new HostConfigRefusal("tool", `it is inside the checkout of project \`${id}\` (${checkout}); the tool is installed beside the projects it serves, never in one`, { source });
+  }
 }

@@ -1,12 +1,12 @@
 
 /**
- * It is a leaf: it imports nothing from this package but `scaffold-dirs.ts`, so the Region check, `ownedPaths` and B4 can name the directory without dragging the parser in.
+ * It is a leaf: it imports nothing from this package but `scaffold-directories.ts`, so the Region check, `ownedPaths` and B4 can name the directory without dragging the parser in.
  * The `Closes` declaration stays in the body, because GitHub acts on it at merge, so an edit to it still runs the checks.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { ACCEPTANCE_SCAFFOLD } from "../host/scaffold-dirs.ts";
+import { ACCEPTANCE_SCAFFOLD } from "../host/scaffold-directories.ts";
 
 /** The directory every pull request's acceptance file lives in. A trailing `/` is a directory, as `region-paths.ts` reads an entry. */
 export const ACCEPTANCE_DIR = ACCEPTANCE_SCAFFOLD;

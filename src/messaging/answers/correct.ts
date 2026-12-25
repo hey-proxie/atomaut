@@ -1,6 +1,6 @@
 import { pathToFileURL } from "node:url";
 
-import type { GithubWriter, RowRef } from "../answers.ts";
+import type { GithubWriter, RowRef } from "../answers.types.ts";
 import { alreadyDone, attribution, carryOut, checkMessage, finished, quoted, readRowOrRefuse, runCommand, stepsDone } from "../ledger/record.ts";
 import type { Ledger, Outcome } from "../ledger/record.ts";
 import { NEEDS_CHAIRMAN, requestEvent, requestKey } from "../sources/requests.ts";

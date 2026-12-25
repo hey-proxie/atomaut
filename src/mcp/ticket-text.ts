@@ -10,21 +10,11 @@
  */
 import type { TextComments, TicketTextRead } from "../ticket-mode/board-routes/tracker-read-route.ts";
 import { type Line, linesOf, sectionEnd } from "../ticket-mode/decisions/ticket-decisions.ts";
-import type { BoardClient } from "./board-client.ts";
-import type { EntryRead } from "./board-reads.ts";
-import { agoWords, capText, CONCISE_BYTES, detailText, oneLine, type TrimmableList } from "./cap.ts";
-
-/** A description split into its Decisions sections, in the order it holds them (newest last), and the rest of it. */
-export type DescriptionParts = Readonly<{ decisions: readonly string[]; rest: string }>;
-
-/** What the concise text is made of: the run's lines (or the tracker's, for a ticket with no run), the ticket's text, and the time its comments are aged from. */
-type Concise = Readonly<{ head: readonly string[]; read: TicketTextRead; now: number }>;
-
-/** A run of a description's lines: a Decisions section whole, or one other line, and the index past it. */
-type Part = Readonly<{ text: string; decision: boolean; end: number }>;
-
-/** Some lines of the answer, and whether anything was left out or cut to make them. */
-type Block = Readonly<{ lines: readonly string[]; cut: boolean }>;
+import type { BoardClient } from "./board-client.types.ts";
+import type { EntryRead } from "./board-reads.types.ts";
+import { agoWords, capText, CONCISE_BYTES, detailText, oneLine } from "./cap.ts";
+import type { TrimmableList } from "./cap.types.ts";
+import type { Block, CommentsRecord, Concise, DescriptionParts, Part } from "./ticket-text.types.ts";
 
 /** How many comments the concise text shows, newest, and the most characters of each. */
 const COMMENTS_SHOWN = 3;
@@ -67,7 +57,7 @@ export function conciseTicketText({ head, read, now }: Concise): string {
 export function splitDecisions(description: string): DescriptionParts {
   const parts = partsOf(linesOf(description));
   const rest = parts.filter(({ decision }) => !decision).map(({ text }) => text).join("\n");
-  return { decisions: parts.filter(({ decision }) => decision).map(({ text }) => text), rest: rest.replace(/\n{3,}/g, "\n\n").trim() };
+  return { decisions: parts.filter(({ decision }) => decision).map(({ text }) => text), rest: rest.replaceAll(/\n{3,}/g, "\n\n").trim() };
 }
 
 /** `lines` cut into parts, in order: each Decisions section whole, and each other line alone. PURE. */
@@ -79,33 +69,33 @@ function partsOf(lines: readonly Line[]): Part[] {
 
 /** The part of `lines` that starts at `at`: the Decisions section it heads, trimmed, or that line alone, as it is. PURE. */
 function partAt(lines: readonly Line[], at: number): Part {
-  const decision = !lines[at].fenced && DECISIONS_HEADING.test(lines[at].text);
-  const end = decision ? sectionEnd(lines, at, DECISIONS_LEVEL) : at + 1;
+  const isDecision = !lines[at].fenced && DECISIONS_HEADING.test(lines[at].text);
+  const end = isDecision ? sectionEnd(lines, at, DECISIONS_LEVEL) : at + 1;
   const text = lines.slice(at, end).map((line) => line.text).join("\n");
-  return { text: decision ? text.trim() : text, decision, end };
+  return { text: isDecision ? text.trim() : text, decision: isDecision, end };
 }
 
 /** The newest of `decisions` that fit in `bytes`, whole, after a line that says how many older ones were left out; the newest alone, cut, when even it does not fit. PURE. */
 function keptDecisions(decisions: readonly string[], bytes: number): Block {
   const count = newestThatFit(decisions, bytes);
   const dropped = decisions.length - count;
-  if (count > 0 || dropped === 0) return { lines: [...omitted(dropped), ...decisions.slice(dropped)], cut: dropped > 0 };
+  if (dropped === 0 || count > 0) return { lines: [...omitted(dropped), ...decisions.slice(dropped)], cut: dropped > 0 };
   const note = omitted(dropped - 1);
   return { lines: [...note, fitted(decisions.at(-1)!, bytes - bytesOf(note.join("\n")) - 1)], cut: true };
 }
 
 /** How many of the newest `decisions` fit in `bytes` together with the line that says how many older ones were left out. PURE. */
 function newestThatFit(decisions: readonly string[], bytes: number): number {
-  const fits = (count: number): boolean => bytesOf([...omitted(decisions.length - count), ...decisions.slice(decisions.length - count)].join("\n")) <= bytes;
+  const isFitting = (count: number): boolean => bytesOf([...omitted(decisions.length - count), ...decisions.slice(decisions.length - count)].join("\n")) <= bytes;
   let count = 0;
-  while (count < decisions.length && fits(count + 1)) count += 1;
+  while (count < decisions.length && isFitting(count + 1)) count += 1;
   return count;
 }
 
 /** The line that says `count` older Decisions sections were left out, or none when `count` is 0. PURE. */
 const omitted = (count: number): string[] => (count === 0 ? [] : [`(${count} older Decisions section${count === 1 ? "" : "s"} left out)`]);
 
-/** `text` cut to `bytes` of UTF-8, never inside a character, ending in `…` when cut; the text itself when it fits. PURE. */
+/** `text` cut to `bytes` of UTF-8, never inside a character, ending in `…` when cut; the text itself when it isFitting. PURE. */
 function fitted(text: string, bytes: number): string {
   if (bytesOf(text) <= bytes) return text;
   let kept = text.slice(0, Math.max(0, Math.floor(bytes)));
@@ -119,7 +109,7 @@ function commentLines(read: TicketTextRead, now: number): Block {
   const { items, complete } = read.comments;
   const some = complete ? "" : " (the tracker gave only some)";
   if (items.length === 0) return { lines: [`Comments: none${some}`], cut: !complete };
-  const shown = items.slice(-COMMENTS_SHOWN).map(({ author, createdAt, body }) => `- ${oneLine(`${author}, ${ago(createdAt, now)}: ${body.replace(/\s+/g, " ")}`, COMMENT_CHARS)}`);
+  const shown = items.slice(-COMMENTS_SHOWN).map(({ author, createdAt, body }) => `- ${oneLine(`${author}, ${ago(createdAt, now)}: ${body.replaceAll(/\s+/g, " ")}`, COMMENT_CHARS)}`);
   const cut = !complete || items.length > shown.length || shown.some((line) => line.endsWith("…"));
   return { lines: [`Comments (last ${shown.length} of ${items.length})${some}:`, ...shown], cut };
 }
@@ -142,5 +132,5 @@ export function detailTicketText(run: EntryRead | null, read: TicketTextRead, ru
 }
 
 /** The `comments` of the detail answer, and whether the tracker gave them all; both null when they were not read. PURE. */
-const commentsRecord = (comments: TextComments | null): Readonly<{ comments: TextComments["items"] | null; complete: boolean | null }> =>
+const commentsRecord = (comments: TextComments | null): CommentsRecord =>
   comments === null ? { comments: null, complete: null } : { comments: comments.items, complete: comments.complete };

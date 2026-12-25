@@ -3,14 +3,12 @@ import { DOCTOR_MS } from "../ticket-mode/after-merge/host-doctor.ts";
 import type { DoctorLine } from "../ticket-mode/after-merge/observe.ts";
 import type { DoctorAnswer } from "../ticket-mode/board-routes/doctor-route.ts";
 import { actionTool } from "./action-tools.ts";
-import { type Args, DETAIL_SCHEMA, objectSchema, wantsDetail } from "./args.ts";
-import type { BoardClient } from "./board-client.ts";
+import { DETAIL_SCHEMA, objectSchema, isDetailWanted } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
+import type { DoctorDeps } from "./doctor-tool.types.ts";
 import { detailText, fitLines } from "./cap.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import { READ_ONLY } from "./read-tools.ts";
-
-/** What `doctor` needs: the board. */
-export type DoctorDeps = Readonly<{ board: BoardClient }>;
 
 /**
  * How long the read waits for the board's answer: the doctor's own limit, and half a minute for the board to answer. The board runs the doctor in a child of its own, which takes minutes, so no other read waits this long.
@@ -36,23 +34,26 @@ const verdictOf = (line: DoctorLine): "FAIL" | "WARN" | null => {
  */
 const rowLine = (verdict: string, { name, detail, fix }: DoctorLine): string => `${verdict} ${name}: ${detail}${typeof fix === "string" && fix !== "" ? ` (fix: ${fix})` : ""}`;
 
-/** The doctor tool, over `deps`. */
-export function doctorTools(deps: DoctorDeps): Tool[] {
+/**
+ * The doctor tool, over `dependencies`.
+ * @param dependencies the board that runs the doctor
+ */
+export function doctorTools(dependencies: DoctorDeps): Tool[] {
   return [
     actionTool({ name: "doctor", title: "Host doctor", annotations: READ_ONLY, inputSchema: objectSchema({ detail: DETAIL_SCHEMA }),
       description: "Run the host's atomaut doctor through the board, in a child of its own: it takes up to five minutes. Concise by default: how many checks, then each FAIL and each WARN row with its fix; "
-        + "detail: true answers every row as JSON." }, (args) => doctor(deps, args)),
+        + "detail: true answers every row as JSON." }, (toolArguments) => doctor(dependencies, toolArguments)),
   ];
 }
 
 /**
  * `doctor(detail?)`: the host's doctor as the board ran it.
- * @param deps the board that runs the doctor
- * @param args the tool arguments: detail
+ * @param dependencies the board that runs the doctor
+ * @param toolArguments the tool arguments: detail
  */
-async function doctor(deps: DoctorDeps, args: Args): Promise<ToolAnswer> {
-  const { lines } = (await deps.board.read("/api/doctor", { timeoutMs: DOCTOR_READ_MS })) as DoctorAnswer;
-  return { text: wantsDetail(args) ? detailText(lines) : conciseDoctor(lines) };
+async function doctor(dependencies: DoctorDeps, toolArguments: Args): Promise<ToolAnswer> {
+  const { lines } = (await dependencies.board.read("/api/doctor", { timeoutMs: DOCTOR_READ_MS })) as DoctorAnswer;
+  return { text: isDetailWanted(toolArguments) ? detailText(lines) : conciseDoctor(lines) };
 }
 
 /**

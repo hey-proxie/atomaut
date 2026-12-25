@@ -1,9 +1,10 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { signalGroup, stopGroup } from "../src/lib/stop-child.ts";
+import { signalGroup, isGroupStopped } from "../src/lib/stop-child.ts";
 import type { RequestHealthView } from "../src/ticket-mode/health-route.ts";
 import type { LoopReading } from "../src/ticket-mode/instance-health/loop-delay.ts";
 import { HOLD_MS } from "../src/ticket-mode/instance-health/health-figures.ts";
@@ -291,7 +292,7 @@ function stopperOf({ instance, releaseGh, unfollow }: StopperInput): Stopper {
   return async (): Promise<void> => {
     releaseGh();
     unfollow();
-    if (!(await stopGroup(instance, STOP_GRACE_MS))) process.stderr.write(`loop-load: a process of the instance's group ${instance.pid} is still there after it was killed\n`);
+    if (!(await isGroupStopped(instance, STOP_GRACE_MS))) process.stderr.write(`loop-load: a process of the instance's group ${instance.pid} is still there after it was killed\n`);
   };
 }
 

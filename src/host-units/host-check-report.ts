@@ -6,6 +6,7 @@ import { readdirSync } from "node:fs";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { namesIn } from "./shipped-unit-texts-and-declarations.ts";
 import { remedy, type Finding } from "./host-drift-findings-and-notes.ts";
+import type { CheckoutReading, ReadDirectoryOption } from "./host-check-report.types.ts";
 
 export function driftReport(drift: Finding[], notes: Finding[] = []) {
   const noted = notes.length === 0 ? "" : "notes (not failures):\n"
@@ -36,28 +37,28 @@ export function hostUnitsNotChecked(): string {
  * THE FIRST LINE OF `host:check` AND `host:install` (#1505): which checkout the project's units were read from, and its HEAD. Two directories on one
  * host gave one reading `1 problem` and another `14 files not shipped`, and neither said which checkout it had read. The checkout is the one `dir`
  * belongs to (`git rev-parse --show-toplevel`), so the line names the directory actually read, even one a test hands in.
- * @param dir the project's units directory, or null for a run that reads none
+ * @param directory the project's units directory, or null for a run that reads none
  * @param given the seam that lists the directory
  * @param given.read lists the directory's names
  * @returns the line that names the checkout and its HEAD
  */
-export function projectUnitsLine(dir: string | null, { read = readdirSync }: { read?: typeof readdirSync } = {}): string {
-  if (dir === null) return "project units: none read -- this run reads no project units directory.\n";
-  const files = namesIn(dir, read).length;
-  const { checkout, head } = checkoutAndHead(dir);
+export function projectUnitsLine(directory: string | null, { read = readdirSync }: ReadDirectoryOption = {}): string {
+  if (directory === null) return "project units: none read -- this run reads no project units directory.\n";
+  const files = namesIn(directory, read).length;
+  const { checkout, head } = checkoutAndHead(directory);
   return `project units read from ${checkout} @ ${head}, ${files} files\n`;
 }
 
 /**
  * The checkout a units directory belongs to and its HEAD. A missing or unversioned directory is the case the line exists to show, so it keeps the directory it tried and says there is no HEAD.
- * @param dir the project's units directory
+ * @param directory the project's units directory
  */
-function checkoutAndHead(dir: string): { checkout: string; head: string } {
+function checkoutAndHead(directory: string): CheckoutReading {
   try {
-    const [top, sha] = execFileSync("git", ["-C", dir, "rev-parse", "--show-toplevel", "--short", "HEAD"],
-      { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n");
+    const [top, sha] = execFileSync("git", ["-C", directory, "rev-parse", "--show-toplevel", "--short", "HEAD"],
+      { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n", 2);
     return { checkout: top, head: sha };
   } catch {
-    return { checkout: dir, head: "no HEAD (not a git checkout)" };
+    return { checkout: directory, head: "no HEAD (not a git checkout)" };
   }
 }

@@ -65,7 +65,7 @@ export function remoteTagExists(tag: string, { run, repo }: { run: (args: string
  * @param options.readers the registry and remote reads
  * @param options.limit the most distinct facts read, `MAX_RELEASE_READS` by default
  */
-export function readReleaseFacts({ items, readers, limit = MAX_RELEASE_READS }: { items: import("../holds/wait-condition.ts").WaitItem[]; readers: ReleaseReaders; limit?: number; }): Record<string, Record<string, string> | boolean> {
+export function readReleaseFacts({ items, readers, limit = MAX_RELEASE_READS }: { items: import("../holds/wait-condition.types.ts").WaitItem[]; readers: ReleaseReaders; limit?: number; }): Record<string, Record<string, string> | boolean> {
   const releases: Record<string, Record<string, string> | boolean> = {};
   for (const ref of releaseReferencesOf(items).slice(0, limit)) {
     const fact = ref.kind === "npm" ? readers.distTags(ref.pkg) : readers.tagExists(ref.tag);
@@ -80,14 +80,14 @@ export function readReleaseFacts({ items, readers, limit = MAX_RELEASE_READS }: 
  * @param stale.wait the wait and its state
  * @returns a release-state wait holding a `ready` row: the shape this row reports
  */
-const isHeldReadyRow = ({ item, wait }: import("../holds/wait-condition.ts").StaleWait): boolean => item.kind === "row" && item.labels.includes(READY_LABEL)
+const isHeldReadyRow = ({ item, wait }: import("../holds/wait-condition.types.ts").StaleWait): boolean => item.kind === "row" && item.labels.includes(READY_LABEL)
   && (wait.state === "published" || wait.state === "latest-next" || wait.state === "tagged");
 
 /**
  * THE STALE WAITS THIS MODULE OWNS, and the rest, which keep `staleWaitOrders`'s text: a release wait on a `ready` row is reported as what it is.
  * @param stale the stale waits the tick found
  */
-export function splitHeldOnSatisfied(stale: import("../holds/wait-condition.ts").StaleWait[]): { held: import("../holds/wait-condition.ts").StaleWait[]; rest: import("../holds/wait-condition.ts").StaleWait[]; } {
+export function splitHeldOnSatisfied(stale: import("../holds/wait-condition.types.ts").StaleWait[]): { held: import("../holds/wait-condition.types.ts").StaleWait[]; rest: import("../holds/wait-condition.types.ts").StaleWait[]; } {
   return { held: stale.filter(isHeldReadyRow), rest: stale.filter((s) => !isHeldReadyRow(s)) };
 }
 
@@ -97,7 +97,7 @@ export function splitHeldOnSatisfied(stale: import("../holds/wait-condition.ts")
  * @param options the order cap
  * @param options.limit the most orders one tick emits
  */
-export function heldOnSatisfiedOrders(held: import("../holds/wait-condition.ts").StaleWait[], { limit }: { limit: number; }): any[] {
+export function heldOnSatisfiedOrders(held: import("../holds/wait-condition.types.ts").StaleWait[], { limit }: { limit: number; }): any[] {
   return held.slice(0, limit).map(({ item, wait, remove }) => {
     const discriminator = `${subjectRef(item.repoKey, item.number)}:${wait.key}`;
     return { session: REPORTED_TO, cause: "org-health", subject: `held-on-satisfied-${subjectRef(item.repoKey, item.number)}`, discriminator,
@@ -111,7 +111,7 @@ export function heldOnSatisfiedOrders(held: import("../holds/wait-condition.ts")
 /**
  * A `ready` row held by a native edge onto an open row of `doneWhens` (more than one) done-whens, naming no condition.
  */
-export type UmbrellaEdge = { item: import("../holds/wait-condition.ts").WaitItem, blocker: number, doneWhens: number };
+export type UmbrellaEdge = { item: import("../holds/wait-condition.types.ts").WaitItem, blocker: number, doneWhens: number };
 
 /**
  * EVERY UMBRELLA EDGE AMONG THE ITEMS. A blocker that is not among the open rows the tick read is not judged (its done-whens are not known, and an unknown is not an
@@ -119,7 +119,7 @@ export type UmbrellaEdge = { item: import("../holds/wait-condition.ts").WaitItem
  * @param options what the edges are read from
  * @param options.items the open items the tick read
  */
-export function umbrellaEdges({ items }: { items: import("../holds/wait-condition.ts").WaitItem[]; }): UmbrellaEdge[] {
+export function umbrellaEdges({ items }: { items: import("../holds/wait-condition.types.ts").WaitItem[]; }): UmbrellaEdge[] {
   const rows = items.filter((item) => item.kind === "row" && item.repoKey === undefined);
   const bodyOf = new Map(rows.map((row) => [row.number, row.body]));
   return rows.filter((row) => row.labels.includes(READY_LABEL)).flatMap((item) => (item.blockers ?? []).flatMap((blocker) => {

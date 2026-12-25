@@ -11,7 +11,7 @@ import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";
 import { rows } from "../../plugins/rows.ts";
 import { attempt } from "../../lib/attempt.ts";
 
-export type BoardTruthInput = { openRowsRead: any[], claimedComments?: any[] | null, waitFacts: import("../../holds/wait-condition.ts").WaitFacts | null, now: number };
+export type BoardTruthInput = { openRowsRead: any[], claimedComments?: any[] | null, waitFacts: import("../../holds/wait-condition.types.ts").WaitFacts | null, now: number };
 
 /**
  * #4045: READ THE BOARD AGAINST REALITY AND POST THE DAY'S TABLE: the gate's `readBoardTruth`. The closed rows, the merged PRs and the herdr listing are read here (each a

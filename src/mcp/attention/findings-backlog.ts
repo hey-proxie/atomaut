@@ -5,8 +5,8 @@
  */
 import type { Chain } from "../../ticket-mode/board-filing/descent/chains.types.ts";
 import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
-import type { AttentionItem } from "../needs-attention.ts";
 import { agoWords, oneLine } from "../cap.ts";
+import type { AttentionItem } from "../needs-attention.types.ts";
 
 /** How many groups may be held, and how long the oldest may wait, before the item is raised: it takes more than either. */
 export const BACKLOG_GROUPS = 15;
@@ -45,7 +45,7 @@ function chainItem(chain: Chain): AttentionItem {
 function heldItems(filings: FilingsView | null, now: number): AttentionItem[] {
   const held = (filings?.groups ?? []).filter(({ state, why }) => state === "held" && why !== "escalation");
   if (held.length === 0) return [];
-  const oldest = held.reduce((best, group) => (seenAt(group, now) < seenAt(best, now) ? group : best));
+  const oldest = held.toSorted((first, second) => seenAt(first, now) - seenAt(second, now))[0]!;
   if (held.length <= BACKLOG_GROUPS && now - seenAt(oldest, now) <= BACKLOG_AGE_MS) return [];
   const count = held.length === 1 ? "1 filing group is held" : `${held.length} filing groups are held`;
   return [{ kind: "findings-backlog", key: null, since: oldest.since, lane: "watching",

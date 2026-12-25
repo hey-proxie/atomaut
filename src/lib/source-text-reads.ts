@@ -15,16 +15,17 @@ import { fileURLToPath } from "node:url";
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 
 /**
- * `src/<file>` (`file` is relative to `src/`, such as `wake.ts`), then each non-test file under `src/<stem>/`, joined with a newline. `srcDir` is for a
+ * `src/<file>` (`file` is relative to `src/`, such as `wake.ts`), then each non-test file under `src/<stem>/`, joined with a newline. `sourceDirectory` is for a
  * test that builds a fixture tree; every caller of the real checkout passes nothing.
  */
-export function moduleSource(file: string, srcDir: string = SRC): string {
-  const stemDir = join(srcDir, file.replace(/\.ts$/, ""));
-  const moved = existsSync(stemDir)
-    ? readdirSync(stemDir, { recursive: true, encoding: "utf8" })
-        .map((entry) => entry.split("\\").join("/"))
+export function moduleSource(file: string, sourceDirectory: string = SRC): string {
+  const stemDirectory = join(sourceDirectory, file.replace(/\.ts$/, ""));
+  const moved = existsSync(stemDirectory)
+    ? readdirSync(stemDirectory, { recursive: true, encoding: "utf8" })
+        .map((entry) => entry.replaceAll("\\", "/"))
         .filter((entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts"))
-        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+        // eslint-disable-next-line unicorn/prefer-simple-sort-comparator -- the order must stay code-unit order, which localeCompare would change
+        .toSorted((a, b) => (a < b ? -1 : 1))
     : [];
-  return [readFileSync(join(srcDir, file), "utf8"), ...moved.map((entry) => readFileSync(join(stemDir, entry), "utf8"))].join("\n");
+  return [readFileSync(join(sourceDirectory, file), "utf8"), ...moved.map((entry) => readFileSync(join(stemDirectory, entry), "utf8"))].join("\n");
 }

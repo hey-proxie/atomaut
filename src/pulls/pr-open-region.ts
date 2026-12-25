@@ -3,7 +3,7 @@
  */
 import { splitRegionEntry } from "../specs/region-paths.ts";
 import { ACCEPTANCE_DIR } from "../specs/acceptance-file.ts";
-import { CHANGESET_SCAFFOLD } from "../host/scaffold-dirs.ts";
+import { CHANGESET_SCAFFOLD } from "../host/scaffold-directories.ts";
 import { regionCovers, regionCoversIn } from "../specs/region-paths.ts";
 
 /**

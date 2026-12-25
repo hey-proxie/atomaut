@@ -1,33 +1,35 @@
 // @ts-check
 import { crashedHoldsNote, crashedRunOf } from "../ticket-mode/board-view/crashed-blockers.ts";
 import { mergeNote, notMergingLine } from "../ticket-mode/board-view/not-merging.ts";
-import { outOfQueuePulls, outOfQueueWords, type OutOfQueuePull } from "../ticket-mode/board-view/out-of-queue.ts";
+import { outOfQueuePulls, outOfQueueWords } from "../ticket-mode/board-view/out-of-queue.ts";
+import type { OutOfQueuePull } from "../ticket-mode/board-view/out-of-queue.ts";
 import { conflictNote, conflictingPulls } from "../ticket-mode/board-view/pull-conflict.ts";
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { isParked, runStatus, waitsOn } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import { cancelledStopNote, namingItsStop, reasonOf } from "../ticket-mode/board-view/run-reason.ts";
-import { remainingStepOf, stalledAfterMerge, type PlanStep } from "../ticket-mode/board-view/plan-steps.ts";
-import { openPulls, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import type { HealthRead, QueueRead } from "./board-reads.ts";
+import { remainingStepOf, stalledAfterMerge } from "../ticket-mode/board-view/plan-steps.ts";
+import type { PlanStep } from "../ticket-mode/board-view/plan-steps.ts";
+import { openPulls } from "../ticket-mode/board-view/view-types-and-filters.ts";
+import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.ts";
 import { SESSION_ASK_PREFIX } from "../ticket-mode/session-asks/session-ask-words.ts";
 import { NO_START_MS, noStartForMs } from "../ticket-mode/instance-health/no-start.ts";
 import { isDefectSentence } from "../ticket-mode/run-environment/trust-defect.ts";
 import { queueHeldItems } from "./attention/queue-held.ts";
 import { queueStalledItems } from "./attention/queue-stalled.ts";
-import { repoHeldItems } from "./attention/repo-held.ts";
 import { failedRequestItems } from "./attention/failed-requests.ts";
 import { longWaitItems } from "./attention/long-wait.ts";
 import { shortRunWaitingItems } from "./attention/short-run-waiting.ts";
 import { boardSignalItems, withoutSignalledHold } from "./attention/board-signal-items.ts";
 import { IDLE_RESUME_MS } from "../ticket-mode/background-work/idle-limit.ts";
 import { explainedBy } from "../ticket-mode/stalls/detect.ts";
-import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
-import type { FilingsView } from "../ticket-mode/board-filing/route.types.ts";
 import { idlePassOf } from "../ticket-mode/queue/queue-pass-ending.ts";
 import { withGroupedFilings } from "./attention/filing-items.ts";
 import { findingsBacklogItems } from "./attention/findings-backlog.ts";
-import { ATTENTION_LANES, type AttentionLane, laneOf } from "./attention/lanes.ts";
+import { ATTENTION_LANES, laneOf } from "./attention/lanes.ts";
+import type { HealthRead, QueueRead } from "./board-reads.types.ts";
+import { repositoryHeldItems } from "./attention/repository-held.ts";
+import type { AttentionItem, AttentionReads, LanedItem, RunFigures, StartingStall } from "./needs-attention.types.ts";
 
 /** How long a pull request may be approved and out of the merge queue, or the board may start nothing it could, before it is listed: the ticket's 20 minutes (A11-467, and `stuck.sh`'s, A11-481). */
 export const STUCK_MINUTES = 20;
@@ -39,22 +41,6 @@ export const ATTENTION_KINDS = [
 ] as const;
 export type AttentionKind = (typeof ATTENTION_KINDS)[number];
 
-/**
- * One thing to act on: what kind, which ticket (null for the board itself), why in the board's words, since when (ms, or null when the board does not say), and the tool that acts on it or who does. `target` (A11-552) is what a board signal says
- * it is about, a pull request's address or a run's ticket key, which a stall is deduped against and which A11-554 files on. `lane` (HEY-160) is where it is listed: set when a source places an item itself (a group of held filings),
- * and by {@link attentionItems} for every item it answers. `ask` (HEY-282), on a `session-ask` item alone, is the ask as the run declared it: what `answer_session_ask` takes.
- */
-export type AttentionItem = Readonly<{ kind: AttentionKind; key: string | null; reason: string; since: number | null; act: string; ask?: string; target?: string; lane?: AttentionLane }>;
-
-/** An item as {@link attentionItems} answers it: in a lane. */
-export type LanedItem = AttentionItem & Readonly<{ lane: AttentionLane }>;
-
-/**
- * What the list is worked out from: the board's reads. `health` is null when `/api/health` could not be read: the not-starting check is then skipped, and the list says so. `signals` are the board's own (`/api/board-signals`,
- * A11-533), null when they could not be read, or left out by a caller that does not read them. `filings` are the held filings in groups (HEY-160), which take the place of the signals' held filings; null when they could not be read, or
- * left out by a caller that does not read them, which then lists each as the signal says it.
- */
-export type AttentionReads = Readonly<{ asks: readonly SessionAsk[]; queue: QueueRead; health: HealthRead | null; signals?: readonly BoardSignal[] | null; filings?: FilingsView | null }>;
 
 const ENDED_TICKET: ReadonlySet<string> = new Set(["completed", "canceled", "duplicate"]);
 
@@ -78,13 +64,12 @@ const answerAct = (key: string, open: number): string => {
 const paneWords = (entry: ViewEntry): string =>
   (entry.phase === "finished" || entry.pane === undefined || entry.workspace === undefined ? "" : `; pane ${entry.pane} in workspace ${entry.workspace}`);
 
-type RunFigures = NonNullable<NonNullable<HealthRead["figures"]>["runs"]>;
 
 /**
  * Whether no run has started for {@link STUCK_MINUTES}, or none ever has. PURE.
  * @param runs the run figures from the board's health read
  */
-const startedNothingLately = (runs: RunFigures): boolean => runs.sinceLastStartMs === null || runs.sinceLastStartMs > STUCK_MINUTES * MINUTE_MS;
+const hasStartedNothingLately = (runs: RunFigures): boolean => runs.sinceLastStartMs === null || runs.sinceLastStartMs > STUCK_MINUTES * MINUTE_MS;
 
 /**
  * How long the board's hold has stood, in ms: the figure the board serves, or, from an instance older than A11-473 that does not serve it, the time since the last start, which a hold cannot outlast (null: no run
@@ -97,7 +82,7 @@ const holdAgeMs = (runs: RunFigures): number | null => (typeof runs.holdingForMs
  * Whether the board holds every queued run on purpose, and has for longer than the watchdog's no-start window. PURE.
  * @param runs the run figures from the board's health read
  */
-const heldPastWindow = (runs: RunFigures): boolean => {
+const isHeldPastWindow = (runs: RunFigures): boolean => {
   if (!runs.holding) return false;
   const held = holdAgeMs(runs);
   return held === null || held > NO_START_MS;
@@ -110,7 +95,7 @@ const heldPastWindow = (runs: RunFigures): boolean => {
  * @param runs the run figures, or undefined when the health read has none
  */
 const isPausedWithWork = (queue: QueueRead, queued: number, runs: RunFigures | undefined): boolean =>
-  queue.paused === true && queued > 0 && (runs === undefined || startedNothingLately(runs));
+  queue.paused === true && queued > 0 && (runs === undefined || hasStartedNothingLately(runs));
 
 /**
  * Each finished run with an open pull request that conflicts with its base, in the card's words. PURE.
@@ -126,24 +111,22 @@ const conflictItems = (entries: readonly ViewEntry[]): AttentionItem[] =>
  */
 export function attentionItems({ asks, queue, health, signals = null, filings = null }: AttentionReads, now: number): LanedItem[] {
   const { entries } = queue;
-  const items = [...askItems(asks), ...trustDefectItems(entries, now), ...needsYouItems(entries, now), ...repoHeldItems(queue), ...failedRequestItems(queue), ...idleItems(entries, now), ...boardSignalItems(signals), ...crashedItems(entries, now), ...notMergingItems(entries, now), ...notStartingItems(queue, health), ...shortRunWaitingItems(queue, health, now), ...queueHeldItems(queue, health),
+  const items = [...askItems(asks), ...trustDefectItems(entries, now), ...needsYouItems(entries, now), ...repositoryHeldItems(queue), ...failedRequestItems(queue), ...idleItems(entries, now), ...boardSignalItems(signals), ...crashedItems(entries, now), ...notMergingItems(entries, now), ...notStartingItems(queue, health), ...shortRunWaitingItems(queue, health, now), ...queueHeldItems(queue, health),
     ...(queue.paused === true ? [] : queueStalledItems(entries, now, STUCK_MINUTES * MINUTE_MS)), ...longWaitItems(entries, now), ...conflictItems(entries), ...redItems(entries), ...findingsBacklogItems(filings, now)];
-  const rank = (item: AttentionItem): number => rankOf(item.kind);
-  const unknown = (item: AttentionItem): number => (rank(item) === ATTENTION_KINDS.length ? 1 : 0);
   const laned = withGroupedFilings(withoutSignalledHold(withoutExplainedStalls(items), signals), filings).map((item): LanedItem => ({ ...item, lane: laneOf(item) }));
-  return laned.sort((a, b) => unknown(a) - unknown(b) || ATTENTION_LANES.indexOf(a.lane) - ATTENTION_LANES.indexOf(b.lane) || rank(a) - rank(b) || (a.since ?? now) - (b.since ?? now));
+  return laned.toSorted((a, b) => unknown(a) - unknown(b) || ATTENTION_LANES.indexOf(a.lane) - ATTENTION_LANES.indexOf(b.lane) || rank(a) - rank(b) || (a.since ?? now) - (b.since ?? now));
 }
 
 /**
  * Whether `entry`'s agent has sat idle at its prompt, at `now`, past the pool's own limit while its run counts as working (HEY-5): not on a dialog, which is `needs-you`, not out of allowance or held at the host's Claude login, and with no background work it
  * waits on. PURE.
  */
-const sitsIdle = (entry: ViewEntry, now: number): boolean => entry.phase === "running" && entry.idleSince !== undefined && now - entry.idleSince > IDLE_RESUME_MS
+const isIdleAtPrompt = (entry: ViewEntry, now: number): boolean => entry.phase === "running" && entry.idleSince !== undefined && now - entry.idleSince > IDLE_RESUME_MS
   && entry.waiting !== true && entry.allowance === undefined && entry.loginHeld === undefined && entry.idleBackground !== true;
 
 /** Each run of `entries` whose agent sits idle at its prompt at `now`, with how to read its terminal and type into it. PURE. */
 function idleItems(entries: readonly ViewEntry[], now: number): AttentionItem[] {
-  return entries.filter((entry) => sitsIdle(entry, now)).map((entry) => {
+  return entries.filter((entry) => isIdleAtPrompt(entry, now)).map((entry) => {
     const key = entry.ticket.key;
     const since = entry.idleSince as number;
     return { kind: "idle-at-prompt", key, since, reason: `${key} has sat idle at its prompt since ${new Date(since).toISOString().slice(11, 16)}Z${paneWords(entry)}`,
@@ -157,10 +140,22 @@ const withoutExplainedStalls = (items: readonly AttentionItem[]): AttentionItem[
   return items.filter((item) => item.kind !== "stalled" || item.target === undefined || !explainedBy(item.target, explaining));
 };
 
+/**
+ * Where an item stands in the list: the place of its kind, as {@link rankOf} says it. PURE.
+ * @param item the item to place
+ */
+const rank = (item: AttentionItem): number => rankOf(item.kind);
+
+/**
+ * Whether an item is of a kind this version does not know, so that it is listed last of all: 1 for such an item, else 0. PURE.
+ * @param item the item to test
+ */
+const unknown = (item: AttentionItem): number => (rank(item) === ATTENTION_KINDS.length ? 1 : 0);
+
 /** Where items of `kind` stand in the list: its place in {@link ATTENTION_KINDS}, or last for a kind a newer board serves that this version does not know (A11-542), never first. PURE. */
 function rankOf(kind: string): number {
-  const rank = ATTENTION_KINDS.indexOf(kind as AttentionKind);
-  return rank === -1 ? ATTENTION_KINDS.length : rank;
+  const place = ATTENTION_KINDS.indexOf(kind as AttentionKind);
+  return place === -1 ? ATTENTION_KINDS.length : place;
 }
 
 /**
@@ -171,9 +166,9 @@ function redItems(entries: readonly ViewEntry[]): AttentionItem[] {
   return entries.filter((entry) => entry.phase === "finished").flatMap((entry) => {
     const red = openPulls(entry).flatMap(({ url }) => {
       const checks = entry.pullHeads?.[url]?.red ?? [];
-      return checks.length === 0 ? [] : [`${pullLabel(url)} is red: ${checks.join(", ")}`];
+      return checks.length === 0 ? [] : `${pullLabel(url)} is red: ${checks.join(", ")}`;
     });
-    return red.length === 0 ? [] : [{ kind: "pull-red", key: entry.ticket.key, reason: red.join("; "), since: entry.finishedAt ?? null, act: `respond(key: "${entry.ticket.key}")` } as const];
+    return red.length === 0 ? [] : { kind: "pull-red", key: entry.ticket.key, reason: red.join("; "), since: entry.finishedAt ?? null, act: `respond(key: "${entry.ticket.key}")` } as const;
   });
 }
 
@@ -191,25 +186,23 @@ function notStartingItems(queue: QueueRead, health: HealthRead | null): Attentio
     return [{ kind: "not-starting", key: null, reason: `the board is paused with ${queued} queued run${queued === 1 ? "" : "s"}`, since: holdBegan(health), act: "unpause()" }];
   }
   if (runs === undefined) return [];
-  if (queue.paused !== true && queued > 0 && heldPastWindow(runs)) return holdItems(runs, health);
+  if (queue.paused !== true && queued > 0 && isHeldPastWindow(runs)) return holdItems(runs, health);
   const stall = stallOf(runs, health);
   return stall === null ? [] : stuckStartItem(runs, stall, health);
 }
 
-/** A stall in starting as its item says it: how long nothing has started (`words`), and why the board has no action for it (`action`). */
-type Stall = Readonly<{ words: string; action: string }>;
 
 const RESTARTS_A_STALL = "the watchdog restarts a board that starts nothing";
 const RESTARTS_ONLY_AN_UNBROKEN_STALL = `the watchdog restarts a board only for a run that stays startable for ${NO_START_MS / MINUTE_MS} min; board_status says what holds each queued run`;
 
 /**
  * The stall in starting to be listed from `runs`, else null: the stall as the watchdog counts it ({@link noStartForMs}, with the uptime in `health`) once it passes {@link STUCK_MINUTES}, or
- * the time since the last start when {@link restartsDidNotHelp}, or else the startable time in all when it is a {@link stallThatComesAndGoes}. PURE.
+ * the time since the last start when {@link isRestartUnhelpful}, or else the startable time in all when it is a {@link stallThatComesAndGoes}. PURE.
  */
-function stallOf(runs: RunFigures, health: HealthRead | null): Stall | null {
+function stallOf(runs: RunFigures, health: HealthRead | null): StartingStall | null {
   const counted = noStartForMs(runs, health?.figures?.uptimeMs);
   if (counted !== null && counted > STUCK_MINUTES * MINUTE_MS) return { words: startlessFor(counted), action: RESTARTS_A_STALL };
-  return restartsDidNotHelp(runs, health) ? { words: startlessSinceRestart(runs), action: RESTARTS_A_STALL } : stallThatComesAndGoes(runs);
+  return isRestartUnhelpful(runs, health) ? { words: startlessSinceRestart(runs), action: RESTARTS_A_STALL } : stallThatComesAndGoes(runs);
 }
 
 /** `ms` as the item says how long nothing has started. PURE. */
@@ -219,32 +212,32 @@ const startlessFor = (ms: number): string => `no run has started for ${Math.roun
 const startlessSinceRestart = (runs: RunFigures): string => (runs.sinceLastStartMs === null ? "no run has started, although the watchdog restarted the board" : startlessFor(runs.sinceLastStartMs));
 
 /** Whether a run of `runs` could start now and none has for more than {@link STUCK_MINUTES}. PURE. */
-const startsNothingItCould = (runs: RunFigures): boolean => runs.startable > 0 && runs.freeSlots > 0 && startedNothingLately(runs);
+const isStartingStalled = (runs: RunFigures): boolean => runs.startable > 0 && runs.freeSlots > 0 && hasStartedNothingLately(runs);
 
 /**
- * The stall of a board whose queued runs, by `runs`, are startable only now and then: {@link startsNothingItCould}, and they could start for more than {@link STUCK_MINUTES} in all since the last start. Each gap
+ * The stall of a board whose queued runs, by `runs`, are startable only now and then: {@link isStartingStalled}, and they could start for more than {@link STUCK_MINUTES} in all since the last start. Each gap
  * resets what {@link noStartForMs} counts from, so neither it nor the watchdog ever gets there (HEY-271). Null otherwise, and from an instance that serves no total. PURE.
  */
-function stallThatComesAndGoes(runs: RunFigures): Stall | null {
+function stallThatComesAndGoes(runs: RunFigures): StartingStall | null {
   const inAllMs = runs.startableInAllMs ?? 0;
-  if (!startsNothingItCould(runs) || inAllMs <= STUCK_MINUTES * MINUTE_MS) return null;
+  if (!isStartingStalled(runs) || inAllMs <= STUCK_MINUTES * MINUTE_MS) return null;
   return { words: `no run has started, although runs could for ${Math.round(inAllMs / MINUTE_MS)} min in all`, action: RESTARTS_ONLY_AN_UNBROKEN_STALL };
 }
 
 /**
- * Whether {@link startsNothingItCould} of `runs`, and `health` says the watchdog restarted the board for `no-start` lately ({@link restartedForNoStartLately}). Each restart resets what
+ * Whether {@link isStartingStalled} of `runs`, and `health` says the watchdog restarted the board for `no-start` lately ({@link hasRestartedForNoStartLately}). Each restart resets what
  * {@link noStartForMs} counts from, and the watchdog restarts again before that count reaches the item's limit, so restarts that do not help would otherwise never be listed (HEY-251). PURE.
  */
-const restartsDidNotHelp = (runs: RunFigures, health: HealthRead | null): boolean => startsNothingItCould(runs) && restartedForNoStartLately(health);
+const isRestartUnhelpful = (runs: RunFigures, health: HealthRead | null): boolean => isStartingStalled(runs) && hasRestartedForNoStartLately(health);
 
 /**
  * Whether the last restart `health` records was for `no-start`, less than {@link STUCK_MINUTES} ago, so that an old one does not list a run queued just now (HEY-259). Where nothing has started for longer than that, such a
  * restart is also later than the last start. PURE.
  */
-function restartedForNoStartLately(health: HealthRead | null): boolean {
+function hasRestartedForNoStartLately(health: HealthRead | null): boolean {
   const last = health?.watchdog?.last;
   const at = health?.figures?.at;
-  if (last?.reason !== "no-start" || at === undefined) return false;
+  if (at === undefined || last?.reason !== "no-start") return false;
   return at - last.at < STUCK_MINUTES * MINUTE_MS;
 }
 
@@ -255,7 +248,7 @@ function restartedForNoStartLately(health: HealthRead | null): boolean {
  * @param health the health read
  * @returns the one item
  */
-function stuckStartItem(runs: RunFigures, stall: Stall, health: HealthRead | null): AttentionItem[] {
+function stuckStartItem(runs: RunFigures, stall: StartingStall, health: HealthRead | null): AttentionItem[] {
   const why = runs.holding ?? health?.figures?.fill.lastEarlyReturn?.reason ?? null;
   return [{ kind: "not-starting", key: null, reason: `${runs.startable} queued run${runs.startable === 1 ? "" : "s"} could start and ${runs.freeSlots} slot${runs.freeSlots === 1 ? " is" : "s are"} free, but ${stall.words}`,
     since: null, act: `no board action: ${stall.action}${why === null ? "" : `; it holds because ${why}`}` }];
@@ -293,12 +286,12 @@ function holdItems(runs: RunFigures, health: HealthRead | null): AttentionItem[]
 function notMergingItems(entries: readonly ViewEntry[], now: number): AttentionItem[] {
   return entries.filter((entry) => entry.phase === "finished").flatMap((entry) => {
     const stuck = openPulls(entry).filter(({ url }) => isStuckPull(entry, url, now));
-    const outOfQueue = outOfQueuePulls(entry, now, STUCK_MINUTES).filter(({ url }) => !stuck.some((pull) => pull.url === url));
+    const outOfQueue = outOfQueuePulls(entry, now, STUCK_MINUTES).filter(({ url }) => stuck.every((pull) => pull.url !== url));
     if (stuck.length === 0 && outOfQueue.length === 0) return [];
     const key = entry.ticket.key;
     const note = entry.mergeNote ?? mergeNote(entry, now);
     const since = Math.min(...stuck.map(({ url }) => entry.pullHeads?.[url]?.unmergedSince ?? entry.finishedAt ?? now), ...outOfQueue.map((pull) => pull.since));
-    return [{ kind: "not-merging", key, reason: notMergingWords(entry, stuck, outOfQueue), since, act: note === null ? `respond(key: "${key}") to start a round on it` : `no board action: ${note}` }];
+    return { kind: "not-merging", key, reason: notMergingWords(entry, stuck, outOfQueue), since, act: note === null ? `respond(key: "${key}") to start a round on it` : `no board action: ${note}` };
   });
 }
 
@@ -311,8 +304,8 @@ function notMergingItems(entries: readonly ViewEntry[], now: number): AttentionI
 function isStuckPull(entry: ViewEntry, url: string, now: number): boolean {
   const head = entry.pullHeads?.[url];
   if (head === undefined || !(head.review === "approved" || head.approved)) return false;
-  const unmergedLong = head.unmergedSince !== undefined && now - head.unmergedSince > STUCK_MINUTES * MINUTE_MS;
-  return unmergedLong || entry.cancelledRerunStopped?.[url] !== undefined;
+  const isUnmergedLong = head.unmergedSince !== undefined && now - head.unmergedSince > STUCK_MINUTES * MINUTE_MS;
+  return isUnmergedLong || entry.cancelledRerunStopped?.[url] !== undefined;
 }
 
 /**
@@ -321,7 +314,7 @@ function isStuckPull(entry: ViewEntry, url: string, now: number): boolean {
  * @param stuck the open pull requests found stuck
  * @param outOfQueue the pull requests found out of the merge queue, only the new way
  */
-function notMergingWords(entry: ViewEntry, stuck: readonly Readonly<{ url: string }>[], outOfQueue: readonly OutOfQueuePull[]): string {
+function notMergingWords(entry: ViewEntry, stuck: ReturnType<typeof openPulls>, outOfQueue: readonly OutOfQueuePull[]): string {
   const found = stuck.length === 0 ? [] : [cancelledStopNote(entry) ?? notMergingLine(entry) ?? stuck.map(({ url }) => `${pullLabel(url)} is approved and not merging`).join("; ")];
   return [...found, ...outOfQueue.map(outOfQueueWords)].join("; ");
 }
@@ -343,14 +336,14 @@ function crashedItems(entries: readonly ViewEntry[], now: number): AttentionItem
 }
 
 /** Does the card of `entry`, a run not finished, show a trust dialog the board's pre-trust should have prevented (A11-511, `trust-defect.ts`)? PURE. */
-const showsTrustDefect = (entry: ViewEntry): boolean => entry.phase !== "finished" && entry.prompt !== undefined && isDefectSentence(entry.prompt);
+const isShowingTrustDefect = (entry: ViewEntry): boolean => entry.phase !== "finished" && entry.prompt !== undefined && isDefectSentence(entry.prompt);
 
 /**
  * Each of `entries` whose card reads Needs you, at `now`, on a trust dialog for a folder the board made: a defect of the board's pre-trust (A11-511), listed once, here and not as
  * `needs-you`. It is still a person's answer to give. PURE.
  */
 function trustDefectItems(entries: readonly ViewEntry[], now: number): AttentionItem[] {
-  return entries.filter((entry) => runStatus(entry, entries) === "needs-you" && showsTrustDefect(entry)).map((entry) => {
+  return entries.filter((entry) => runStatus(entry, entries) === "needs-you" && isShowingTrustDefect(entry)).map((entry) => {
     const key = entry.ticket.key;
     const said = namedAtDialog(entry, reasonOf(entry, now).line ?? entry.prompt ?? "");
     const act = `${paneShows(entry)}a person answers the dialog${answersWith(entry)}, and the board's pre-trust (claude-trust.ts) is at fault`;
@@ -364,7 +357,7 @@ function trustDefectItems(entries: readonly ViewEntry[], now: number): Attention
  * @param now the current time in ms
  */
 function needsYouItems(entries: readonly ViewEntry[], now: number): AttentionItem[] {
-  return entries.filter((entry) => runStatus(entry, entries) === "needs-you" && !showsTrustDefect(entry)).map((entry) => {
+  return entries.filter((entry) => runStatus(entry, entries) === "needs-you" && !isShowingTrustDefect(entry)).map((entry) => {
     const { line, question } = reasonOf(entry, now);
     const remaining = remainderBehind(entry, line);
     const key = entry.ticket.key;
@@ -391,9 +384,9 @@ function remainderBehind(entry: ViewEntry, line: string | null): PlanStep | null
  * @param entry the card of the run that reads Needs you
  */
 function needsYouAct(entry: ViewEntry): string {
-  const key = entry.ticket.key;
   if (entry.phase !== "finished") return `${paneShows(entry)}answer the dialog${answersWith(entry)}`;
   if (entry.mergeNote !== undefined) return "no board action: a person merges it, or decides why it is not merging";
+  const key = entry.ticket.key;
   if (entry.handedBack !== undefined && idlePassOf(entry) !== null) return `${QUEUE_ACT(key)} starts the next pass; or close the ticket if the loop is done`;
   return `record the person's decision in the ticket's Decisions, then retry(key: "${key}") or respond(key: "${key}"); or dismiss(key: "${key}", confirm: true) once nothing is left for the run`;
 }

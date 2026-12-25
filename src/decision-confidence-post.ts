@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { createMessenger } from "./messaging/core.ts";
-import type { MessagingOff, MessagingOn } from "./messaging/config.ts";
+import type { MessagingOff, MessagingOn } from "./messaging/config.types.ts";
 import { createLedger } from "./messaging/ledger/ledger.ts";
 import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
 import { confidenceReading, DEFAULT_WINDOW_MS } from "./decisions/provider-confidence.ts";

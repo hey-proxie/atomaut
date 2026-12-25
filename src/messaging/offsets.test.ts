@@ -29,10 +29,10 @@ test("a corrupt file, and one that holds no offset, are 'no offset', said in the
   const logs: string[] = [];
   const corrupt = join(scratch, "corrupt.json");
   writeFileSync(corrupt, "{not json");
-  assert.equal(createOffsetStore(corrupt, { log: (line) => logs.push(line) }).read(), undefined);
+  assert.equal(createOffsetStore(corrupt, { log: (line) => { logs.push(line); } }).read(), undefined);
   const wrong = join(scratch, "wrong.json");
   writeFileSync(wrong, JSON.stringify({ offset: -3 }));
-  assert.equal(createOffsetStore(wrong, { log: (line) => logs.push(line) }).read(), undefined);
+  assert.equal(createOffsetStore(wrong, { log: (line) => { logs.push(line); } }).read(), undefined);
   assert.match(logs[0], /offset file .*corrupt\.json is unreadable/);
   assert.match(logs[1], /does not hold an offset; asking from the start/);
 });

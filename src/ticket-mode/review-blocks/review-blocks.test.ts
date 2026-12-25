@@ -118,7 +118,7 @@ test("a block that is the environment's is one item for the session, naming how 
   assert.deepEqual([item.kind, item.key, item.target, item.since], ["unread-pull", "NBF-1", run.url, START + MINUTE]);
   assert.equal(item.reason, `a11ign/nbl-ui-netbox #1 is not reviewed at aaaaaaaa: the reviewer could not run \`pnpm test\`: The sandbox cannot write to node_modules (the checkout, its sandbox or the host is at fault)`);
   assert.equal(item.act, `mend what the reason names, then call review(pull: "${run.url}", restart: true, confirm: true); a new commit starts a review by itself`);
-  const listed = attentionItems({ asks: [], queue: queueOf([]), health: healthOf(), signals: [item] }, run.clock.ms);
+  const listed = attentionItems({ asks: [], queue: queueOf([]), health: healthOf({}), signals: [item] }, run.clock.ms);
   assert.deepEqual(listed.map(({ kind, lane }) => [kind, lane]), [["unread-pull", "watching"]]);
   run.pull.head = NEXT_HEAD;
   await run.look();

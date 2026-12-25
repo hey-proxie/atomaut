@@ -38,10 +38,16 @@ import { toolVersionLine } from "../lib/tool-version.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { createAnswers } from "./answers.ts";
-import type { Answered, GithubWriter } from "./answers.ts";
+import type { GithubWriter } from "./answers.types.ts";
 import { interruptSession } from "../sessions/interrupt-session.ts";
-import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, TICKET_HOST_SETS_MESSAGING, ticketHostSetsMessaging } from "./config.ts";
-import { converseFor, createConverse, heardFrom, inboundRef, RECIPIENT, type QueuePort } from "./converse.ts";
+import { hostMessagingConfig, MessagingConfigRefusal, TICKET_HOST_SETS_MESSAGING, doesTicketHostSetMessaging } from "./config.ts";
+import type { MessagingOn } from "./config.types.ts";
+import type { LineSink } from "./chats.types.ts";
+import type {
+  AcceptedConsumer, AcceptedHandler, AnswerWiring, Chairman, ClearKeyboard, ConversePorts, ForwarderPorts, ListenerWiringSite, MainDependencies,
+  NotWrittenFailure, NotWrittenPorts, OutgoingMessage, PollingStart, ProjectSite, RefusalMarked, StopFunction, Streams, TellPorts,
+} from "./listen.types.ts";
+import { converseFor, heardFrom, inboundRef, RECIPIENT } from "./converse.ts";
 import { createGithubWriter } from "./replies/github-writer.ts";
 import { createInbound } from "./inbound.ts";
 import { createIntentHandler } from "./intent.ts";
@@ -49,13 +55,13 @@ import { createLedger, describeError } from "./ledger/ledger.ts";
 import { acquireLock, ListenerLockHeld } from "./listener-lock.ts";
 import { createOffsetStore } from "./offsets.ts";
 import { listenUntilReplaced, loadedRoot } from "./watch/release-watch.ts";
-import { type NoticeSend, sendNotice, startNoticeRetries } from "./listen/notice-retries.ts";
+import { sendNotice, startNoticeRetries } from "./listen/notice-retries.ts";
 import { messagingListener } from "./providers/plugin.ts";
 import type { MessagingProvider } from "./providers/provider-contract.ts";
 import { SecretFileRefusal } from "./providers/secret.ts";
 import { speaking } from "./answers/spoken.ts";
 import { accountIsDeclared, defaultLedgerPath, readChairman, trackerRepo } from "./ledger/state.ts";
-import type { Readers } from "./placeholders.ts";
+import type { Readers } from "./placeholders.types.ts";
 import { createWatchReaders, hostFiles } from "./watch/watch-list.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 
@@ -92,8 +98,8 @@ const DEFAULT_DEPS = () => ({
   root: HOME_CHECKOUT, home: homedir(), now: Date.now, fetch: globalThis.fetch, signal: undefined as AbortSignal | undefined,
   sleep: (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }),
   out: (line: string) => console.log(line), err: (line: string) => console.error(line),
-  onForward: undefined as ((accepted: Readonly<Record<string, any>>) => Promise<void> | void) | undefined,
-  converse: undefined as ((accepted: Readonly<Record<string, any>>) => Promise<void> | void) | undefined,
+  onForward: undefined as AcceptedHandler | undefined,
+  converse: undefined as AcceptedHandler | undefined,
   github: undefined as GithubWriter | undefined,
   readers: undefined as Readers | undefined,
   env: process.env as Record<string, string | undefined>,
@@ -101,14 +107,11 @@ const DEFAULT_DEPS = () => ({
   provider: undefined as MessagingProvider | undefined, conversePorts: undefined as ConversePorts | undefined, entry: process.argv[1] as string | undefined, loaded: loadedRoot(import.meta.url),
 });
 
-/** A test's own queue for converse: the port, its file, and the roster that says who is idle. The listener leaves it out, and converse uses `prompt:session`'s queue and herdr. */
-type ConversePorts = { queue: QueuePort; queuePath: string; agents: () => { label: string; status: string; }[] | null; };
-
-async function listen(deps: Parameters<typeof main>[0], config: MessagingOn): Promise<void> {
-  const resolved = { ...DEFAULT_DEPS(), ...deps };
+async function listen(dependencies: Parameters<typeof main>[0], config: MessagingOn): Promise<void> {
+  const resolved = { ...DEFAULT_DEPS(), ...dependencies };
   const paired = config.chairmanFile === null ? null : readChairman(config.chairmanFile);
   const lock = acquireLock(join(stateDirectory(resolved.home), LOCK_FILE));
-  let stopRetries = async () => {};
+  let stopRetries: StopFunction = noRetries;
   try {
     await pollForMessages({ config, paired, state: stateDirectory(resolved.home), keepStop: (stop) => (stopRetries = stop) }, resolved);
   } finally {
@@ -117,23 +120,54 @@ async function listen(deps: Parameters<typeof main>[0], config: MessagingOn): Pr
   }
 }
 
-export type ListenerDeps = ReturnType<typeof DEFAULT_DEPS>;
+export type ListenerDependencies = ReturnType<typeof DEFAULT_DEPS>;
 /** `DEFAULT_DEPS` with a caller's `overrides`: what `listen` resolves, for a test that wires a listener of its own. */
-export const listenerDeps = (overrides: Partial<ListenerDeps>): ListenerDeps => ({ ...DEFAULT_DEPS(), ...overrides });
-type Chairman = ReturnType<typeof readChairman>;
+export const listenerDependencies = (overrides: Partial<ListenerDependencies>): ListenerDependencies => ({ ...DEFAULT_DEPS(), ...overrides });
 
-/** The polling itself, with the `config`, the `paired` chairman (null with no chairman file) and `state` directory `listen` read. `keepStop` is handed the notice retries' stop as soon as they start, so `listen`'s `finally` stops them, and the drain's waits, however the polling ends; `deps` are `main`'s, with the defaults in. */
-async function pollForMessages({ config, paired, state, keepStop }: { config: MessagingOn; paired: Chairman | null; state: string; keepStop: (stop: () => Promise<void>) => void; }, deps: ListenerDeps): Promise<void> {
-  const { now, sleep, err, signal, onForward, converse } = deps;
-  const { ledger, chairman, inbound, provider, send, conversation, answers, ending } = await wireListener({ config, paired }, deps);
+/** A stop that does nothing, the stop of notice retries before they start. */
+const noRetries: StopFunction = async () => {};
+
+/**
+ * The polling itself, with the `config`, the `paired` chairman (null with no chairman file) and `state` directory `listen` read. `keepStop` is handed the notice retries' stop as soon as they start, so `listen`'s `finally` stops them, and the drain's waits, however the polling ends; `deps` are `main`'s, with the defaults in.
+ * @param start the config, the paired chairman and the state directory the polling starts from
+ * @param start.config the config the polling is for
+ * @param start.paired the paired chairman, or null with no chairman file
+ * @param start.state the state directory the polling keeps its offsets in
+ * @param start.keepStop keeps the notice retries' stop until the listener ends
+ * @param dependencies what the listener is given, with the defaults in
+ */
+async function pollForMessages({ config, paired, state, keepStop }: PollingStart, dependencies: ListenerDependencies): Promise<void> {
+  const { now, sleep, err, signal } = dependencies;
+  const { ledger, chairman, inbound, provider, send, conversation, answers, ending } = await wireListener({ config, paired }, dependencies);
   if (provider.listen === undefined) throw new Error(`messaging.provider ${config.provider} cannot listen: its plugin offers no inbound loop`);
   const stopping = stoppableBy(signal);
   keepStop(endingWaits(ending, startNoticeRetries({ ledger, send, now, log: err, signal: stopping })));
   await listenUntilReplaced(provider, {
-    inbound, offsets: createOffsetStore(join(state, offsetFileOf(config, provider)), { log: err }), chairman, sleep, log: err, signal: stopping,
-    onIntent: createIntentHandler({ provider, ledger, log: err, interruptSeat: deps.interruptSeat }),
-    onForward: onForward ?? createForwarder({ answers, send, converse: tellingWhenUndelivered({ ledger, send, converse: converse ?? conversation.forward }), log: err, clearKeyboard: clearKeyboardOf(provider) }),
-  }, { state, now, started: { entry: deps.entry, loaded: deps.loaded } });
+    inbound, offsets: createOffsetStore(offsetPathOf(state, config, provider), { log: err }), chairman, sleep, log: err, signal: stopping,
+    onIntent: createIntentHandler({ provider, ledger, log: err, interruptSeat: dependencies.interruptSeat }),
+    onForward: forwarderOf(dependencies, { answers, ledger, send, conversation, provider }),
+  }, { state, now, started: { entry: dependencies.entry, loaded: dependencies.loaded } });
+}
+
+/**
+ * The forwarder an accepted message goes to: the one `dependencies` give, or else the answers path, which tells the chairman when a message cannot be delivered.
+ * @param dependencies what the listener is given, with `onForward`, `converse` and `interruptSeat` optional
+ * @param wired the answers path, ledger, send, conversation and provider the listener is wired with
+ */
+function forwarderOf(dependencies: ListenerDependencies, wired: Pick<Awaited<ReturnType<typeof wireListener>>, "answers" | "ledger" | "send" | "conversation" | "provider">): AcceptedHandler {
+  const { answers, ledger, send, conversation, provider } = wired;
+  const { converse, err, onForward } = dependencies;
+  return onForward ?? createForwarder({ answers, send, converse: tellingWhenUndelivered({ ledger, send, converse: converse ?? conversation.forward }), log: err, clearKeyboard: clearKeyboardOf(provider) });
+}
+
+/**
+ * The offset file of the listener under `state`, for the provider's own events.
+ * @param state the state directory the offset file is kept in
+ * @param config the messaging config the listener runs with
+ * @param provider the provider whose offsets these are
+ */
+function offsetPathOf(state: string, config: MessagingOn, provider: Pick<MessagingProvider, "identity">): string {
+  return join(state, offsetFileOf(config, provider));
 }
 
 /** A `provider` with an `identity` numbers its own events, far above Telegram's update ids, so the one `config` names keeps its offset apart: Telegram asked from it would forget every update. */
@@ -142,7 +176,7 @@ function offsetFileOf(config: MessagingOn, provider: Pick<MessagingProvider, "id
 }
 
 /** `stop`, after ending the drain's waits through `ending`: a `herdr agent wait` left running would keep a listener that has ended alive. */
-function endingWaits(ending: AbortController, stop: () => Promise<void>): () => Promise<void> {
+function endingWaits(ending: AbortController, stop: StopFunction): StopFunction {
   return () => {
     ending.abort();
     return stop();
@@ -153,16 +187,20 @@ function endingWaits(ending: AbortController, stop: () => Promise<void>): () => 
  * The ledger, the provider and the two consumers of what comes in, built in this order from `config`, the `paired` chairman and `deps`; `ending` ends a drain's wait. The provider is the listening one of the plugin the project
  * names (A11-162): it reads the token and the chairman's chat id as the listener always did, and not the announcements channel. The queue is `prompt:session`'s own, at the path it and the
  * gate resolve from no `--ledger`: a message for the liaison lands where the liaison's next wake reads it.
+ * @param site the config and the paired chairman the listener is wired for
+ * @param site.config the config the listener is wired for
+ * @param site.paired the paired chairman, or null with no chairman file
+ * @param dependencies what the listener is given, with the defaults in
  */
-export async function wireListener({ config, paired }: { config: MessagingOn; paired: Chairman | null; }, deps: ListenerDeps) {
+export async function wireListener({ config, paired }: ListenerWiringSite, dependencies: ListenerDependencies) {
   const ending = new AbortController();
-  const ledger = createLedger({ path: defaultLedgerPath(deps.home), now: deps.now });
-  const provider = deps.provider ?? await messagingListener(config, { fetch: deps.fetch, sleep: deps.sleep, log: deps.err });
+  const ledger = createLedger({ path: defaultLedgerPath(dependencies.home), now: dependencies.now });
+  const provider = dependencies.provider ?? await messagingListener(config, { fetch: dependencies.fetch, sleep: dependencies.sleep, log: dependencies.err });
   const chairman = paired ?? roomChairman(config, provider);
   const inbound = createInbound({ ledger, chairman, identity: provider.identity });
-  const send = speaking(provider.capabilities, (message: { text: string; replyTo?: string; actions?: { label: string; data: string; }[]; }) => provider.send(message));
-  const conversation = converseFor(provider.capabilities, { chairman, ledger, send, now: deps.now, live: config.liveDelivery, until: ending.signal, ...deps.conversePorts });
-  const answers = await listenerAnswers({ ledger, chairman, conversation }, deps);
+  const send = speaking(provider.capabilities, (message: OutgoingMessage) => provider.send(message));
+  const conversation = converseFor(provider.capabilities, { chairman, ledger, send, now: dependencies.now, live: config.liveDelivery, until: ending.signal, ...dependencies.conversePorts });
+  const answers = await listenerAnswers({ ledger, chairman, conversation }, dependencies);
   return { ledger, chairman, inbound, provider, send, conversation, answers, ending };
 }
 
@@ -172,11 +210,18 @@ export function roomChairman(config: Pick<MessagingOn, "provider">, provider: Pi
   throw Object.assign(new Error(`messaging.provider ${config.provider} has no chairman file and declares no identity`), { refusal: true });
 }
 
-/** The answers path over `ledger` for `chairman`. `explain` and `stuck` order the liaison through the one module that queues (`conversation`, from `converse.ts`); nothing else here can. `deps` bring a test's own `github` and `readers`. */
-async function listenerAnswers({ ledger, chairman, conversation }: { ledger: ReturnType<typeof createLedger>; chairman: Chairman; conversation: ReturnType<typeof createConverse>; }, deps: ListenerDeps) {
-  const { root, now, err, github, readers } = deps;
+/**
+ * The answers path over `ledger` for `chairman`. `explain` and `stuck` order the liaison through the one module that queues (`conversation`, from `converse.ts`); nothing else here can. `deps` bring a test's own `github` and `readers`.
+ * @param wiring the ledger, the chairman and the conversation the answers path is built over
+ * @param wiring.ledger the ledger the answers are written to
+ * @param wiring.chairman the chairman the answers are for
+ * @param wiring.conversation the queue the liaison orders go through
+ * @param dependencies what the listener is given, with the defaults in
+ */
+async function listenerAnswers({ ledger, chairman, conversation }: AnswerWiring, dependencies: ListenerDependencies) {
+  const { root, now, err, github, readers } = dependencies;
   const verifying = readers ?? (github === undefined ? await verifyingReaders({ root, now, err }) : undefined);
-  return createAnswers({ ledger, github: github ?? listenerGithub(deps), chairman, answerLabel: ANSWER_LABEL, now, readers: verifying, orders: { liaison: (order) => conversation.orderLiaison(order) } });
+  return createAnswers({ ledger, github: github ?? listenerGithub(dependencies), chairman, answerLabel: ANSWER_LABEL, now, readers: verifying, orders: { liaison: (order) => conversation.orderLiaison(order) } });
 }
 
 /**
@@ -184,15 +229,17 @@ async function listenerAnswers({ ledger, chairman, conversation }: { ledger: Ret
  * it has no rows for a request to be asked on, so its listener (the voice microphone loop) writes nothing to GitHub, and its `listener` service declares no `GH_CONFIG_DIR`, as the host's other services do not.
  * There it is {@link refusingGithub}, so a write that ever reached it is refused and never made as whoever `gh` last logged in as (#1967).
  */
-export function listenerGithub({ root, env }: Pick<ListenerDeps, "root" | "env">): GithubWriter {
+export function listenerGithub({ root, env }: Pick<ListenerDependencies, "root" | "env">): GithubWriter {
   return root === TICKET_ONLY_CHECKOUT && !accountIsDeclared(env) ? refusingGithub() : createGithubWriter();
 }
 
 /** A GitHub writer that refuses every call, naming why: no account is declared. */
 function refusingGithub(): GithubWriter {
-  const refuse = async (): Promise<never> => { throw new Error(NO_ACCOUNT); };
-  return { readRow: refuse, comment: refuse, removeLabel: refuse, addLabel: refuse };
+  return { readRow: refuseWrite, comment: refuseWrite, removeLabel: refuseWrite, addLabel: refuseWrite };
 }
+
+/** Refuses a GitHub call, naming that no account is declared. */
+const refuseWrite = async (): Promise<never> => { throw new Error(NO_ACCOUNT); };
 
 /**
  * The walk-through's `Verify:` reads: the watcher's own, over read-only `gh` and `systemctl`, for the project's tracker. A caller that injected its own `github` is a test's and has none unless it brings them.
@@ -204,8 +251,6 @@ function refusingGithub(): GithubWriter {
  * @param site the site to read: its `root` is the checkout the walk-through reads
  */
 export const verifyingReaders = async (site: Parameters<typeof projectReaders>[0]): Promise<Readers | undefined> => site.root === TICKET_ONLY_CHECKOUT ? undefined : projectReaders(site);
-
-type ProjectSite = { root: string; now: () => number; err: (line: string) => void; };
 
 /**
  * The walk-through readers of the project checked out at `root`, or none when its tracker or its host files cannot be read, which is said on `err`.
@@ -232,17 +277,9 @@ async function projectReaders(site: ProjectSite): Promise<Readers | undefined> {
  * A reply that carries `actions` is sent with them, and `recordSent` is told the sent message's ref (a11ign/a11ign#3425: the walk's next step is a message the ledger must know to understand a press under it).
  *
  * `clearKeyboard` is the provider's; a caller with none draws no keyboards.
- * @param answers the answers path, which answers each accepted value, with `send`, `converse`, `log` and `clearKeyboard` the listener's other ports
+ * @param ports the answers path, which answers each accepted value, with `send`, `converse`, `log` and `clearKeyboard` the listener's other ports
  */
-type ForwarderPorts = {
-  answers: { answer: (accepted: Readonly<Record<string, any>>) => Promise<Answered>; };
-  send: (message: { text: string; actions?: { label: string; data: string; }[]; }) => Promise<any>;
-  converse: (accepted: Readonly<Record<string, any>>) => Promise<void> | void;
-  log: (line: string) => void;
-  clearKeyboard?: (messageRef: string) => Promise<void>;
-};
-
-export function createForwarder(ports: ForwarderPorts): (accepted: Readonly<Record<string, any>>) => Promise<void> {
+export function createForwarder(ports: ForwarderPorts): AcceptedConsumer {
   return (accepted) => forwardAccepted(accepted, ports);
 }
 
@@ -251,16 +288,25 @@ async function forwardAccepted(accepted: Readonly<Record<string, any>>, ports: F
   if (!answered.ok) return tellNotWritten({ updateId: accepted.updateId, error: answered.error }, { send: ports.send, log: ports.log });
   const result = answered.value;
   if (result.action !== "reply") return ports.converse(accepted);
-  if (result.clearKeyboard !== null && ports.clearKeyboard !== undefined) {
-    await ports.clearKeyboard(result.clearKeyboard).catch((error) => ports.log(`messaging:listen: could not take the keyboard off message ${result.clearKeyboard}: ${error instanceof Error ? error.message : String(error)}`));
-  }
+  if (result.clearKeyboard !== null) await takeKeyboardOff(ports, result.clearKeyboard);
   const sent = await ports.send({ text: result.text, ...(result.actions === undefined ? {} : { actions: result.actions }) });
   result.recordSent?.(String(sent?.messageRef));
 }
 
+/**
+ * Takes the keyboard off a message the reply is sent under. A failure is logged and the reply goes on: the chairman is owed the reply, not the keyboard.
+ * @param ports the forwarder's ports, with `clearKeyboard` and `log`
+ * @param messageRef the message whose keyboard is taken off
+ */
+async function takeKeyboardOff(ports: ForwarderPorts, messageRef: Parameters<ClearKeyboard>[0]): Promise<void> {
+  if (ports.clearKeyboard === undefined) return;
+  const cleared = await attemptAsync(() => ports.clearKeyboard?.(messageRef));
+  if (!cleared.ok) ports.log(`messaging:listen: could not take the keyboard off message ${messageRef}: ${Error.isError(cleared.error) ? cleared.error.message : String(cleared.error)}`);
+}
+
 /** `failure` is the update that could not be answered. It is in the ledger already, so it will not come again; the chairman is told through `ports`, and the next press resumes from the last step recorded. */
-async function tellNotWritten(failure: { updateId: unknown; error: unknown; }, ports: { send: (message: { text: string; }) => Promise<unknown>; log: (line: string) => void; }): Promise<void> {
-  ports.log(`messaging:listen: update ${failure.updateId} could not be answered: ${failure.error instanceof Error ? failure.error.message : String(failure.error)}`);
+async function tellNotWritten(failure: NotWrittenFailure, ports: NotWrittenPorts): Promise<void> {
+  ports.log(`messaging:listen: update ${failure.updateId} could not be answered: ${Error.isError(failure.error) ? failure.error.message : String(failure.error)}`);
   await ports.send({ text: WRITE_FAILED_TEXT });
 }
 
@@ -268,7 +314,7 @@ async function tellNotWritten(failure: { updateId: unknown; error: unknown; }, p
  * The forwarder's `clearKeyboard` for a provider: the provider's own (messaging contract 1.1), and nothing to do for one without it, which draws no keyboards.
  * @param provider the provider whose `clearKeyboard` is called
  */
-export function clearKeyboardOf(provider: Pick<MessagingProvider, "clearKeyboard">): (messageRef: string) => Promise<void> {
+export function clearKeyboardOf(provider: Pick<MessagingProvider, "clearKeyboard">): ClearKeyboard {
   return async (messageRef) => { await provider.clearKeyboard?.(messageRef); };
 }
 
@@ -276,24 +322,18 @@ export function clearKeyboardOf(provider: Pick<MessagingProvider, "clearKeyboard
  * A message `converse` could not take, because it threw before it wrote a ledger line of its own (the queue would not load, which is what a missing
  * `$ATOMAUT_HOST` looks like, or would not run), is TOLD to the chairman as not delivered and ledgered `refused`, then thrown. One `converse` did account
  * for keeps its own line, and its throw stands: a second line would say the same message was refused after it was queued.
- * @param ledger the ledger the refusals are written to, with `send` and `converse` the listener's ports for the notice and the queue
+ * @param ports the ledger the refusals are written to, with `send` and `converse` the listener's ports for the notice and the queue
  */
-type TellPorts = {
-  ledger: { read: () => Record<string, any>[]; append: (entry: Record<string, unknown>) => unknown; };
-  send: NoticeSend;
-  converse: (accepted: Readonly<Record<string, any>>) => Promise<unknown> | unknown;
-};
-
-export function tellingWhenUndelivered(ports: TellPorts): (accepted: Readonly<Record<string, any>>) => Promise<void> {
+export function tellingWhenUndelivered(ports: TellPorts): AcceptedConsumer {
   return (accepted) => deliverOrRefuse(accepted, ports);
 }
 
 async function deliverOrRefuse(accepted: Readonly<Record<string, any>>, ports: TellPorts): Promise<void> {
   try {
     await ports.converse(accepted);
-  } catch (cause) {
-    if (ports.ledger.read().some((line) => line.origin === "converse" && line.updateId === accepted.updateId)) throw cause;
-    await refuse(accepted, cause, ports);
+  } catch (error) {
+    if (ports.ledger.read().some((line) => line.origin === "converse" && line.updateId === accepted.updateId)) throw error;
+    await refuse(accepted, error, ports);
   }
 }
 
@@ -331,18 +371,11 @@ export function stateDirectory(home: string): string {
 
 /**
  * Returns the exit code. THE FLAGS ARE READ BEFORE ANYTHING ELSE (a11ign/agent-org#513): `--help` once ran the poller, which Telegram answers with a 409 to the listener that is already running.
- * @param deps what the listener is given: each field is optional, and a field left out takes its default
+ * @param dependencies what the listener is given: each field is optional, and a field left out takes its default
  */
-type MainDeps = {
-  root?: string; home?: string; now?: () => number; fetch?: typeof fetch; signal?: AbortSignal; sleep?: (ms: number) => Promise<void>;
-  out?: (line: string) => void; err?: (line: string) => void; onForward?: (accepted: Readonly<Record<string, any>>) => Promise<void> | void;
-  converse?: (accepted: Readonly<Record<string, any>>) => Promise<void> | void; github?: GithubWriter; readers?: Readers;
-  env?: Record<string, string | undefined>; argv?: string[]; entry?: string; loaded?: string;
-};
-
-export async function main(deps: MainDeps = {}): Promise<number> {
-  const resolved = { ...DEFAULT_DEPS(), ...deps };
-  return exitForFlags(deps.argv ?? [], resolved) ?? await listenOrReport(deps, resolved);
+export async function main(dependencies: MainDependencies = {}): Promise<number> {
+  const resolved = { ...DEFAULT_DEPS(), ...dependencies };
+  return exitForFlags(dependencies.argv ?? [], resolved) ?? await listenOrReport(dependencies, resolved);
 }
 
 /** The exit code when the flags in `argv` already decide it (`--help`, or one this command does not have), written through `streams`; undefined to carry on. */
@@ -355,7 +388,7 @@ function exitForFlags(argv: string[], streams: Streams): number | undefined {
 }
 
 /** The ok exit code once `--help` in `argv` has printed the usage on `out`; undefined without it. Throws on a flag this command does not have. */
-function exitForHelp(argv: string[], out: (line: string) => void): number | undefined {
+function exitForHelp(argv: string[], out: LineSink): number | undefined {
   const { values } = parseArgs({ args: argv, options: { help: { type: "boolean", short: "h" } } });
   if (values.help !== true) return undefined;
   return exitSaying(EXIT.ok, out, USAGE);
@@ -367,24 +400,25 @@ function refuseFlags(error: unknown, streams: Streams): number {
   return exitRefusing(`messaging:listen: ${error.message}\n${USAGE}`, streams);
 }
 
-/** What `main` writes to. */
-type Streams = { out: (line: string) => void; err: (line: string) => void; };
-
 /** Says `line`, a refusal, on `err`, and returns its exit code. Under launchd `bin.ts` turns it into 0, so it is not restarted (`install/refused-exit.ts`). */
 function exitRefusing(line: string, { err }: Streams): number {
   return exitSaying(EXIT.refused, err, line);
 }
 
 /** Writes `line` with `say` and returns `code`. */
-function exitSaying(code: number, say: (line: string) => void, line: string): number {
+function exitSaying(code: number, say: LineSink, line: string): number {
   say(line);
   return code;
 }
 
-/** Listens, and turns a failure into its line on the journal and its exit code. `deps` are `main`'s as given, `resolved` the same with the defaults in. */
-async function listenOrReport(deps: Parameters<typeof main>[0], resolved: ListenerDeps): Promise<number> {
+/**
+ * Listens, and turns a failure into its line on the journal and its exit code. `deps` are `main`'s as given, `resolved` the same with the defaults in.
+ * @param dependencies what `main` was given
+ * @param resolved the same with the defaults in
+ */
+async function listenOrReport(dependencies: Parameters<typeof main>[0], resolved: ListenerDependencies): Promise<number> {
   try {
-    return await listenWhenConfigured(deps, resolved);
+    return await listenWhenConfigured(dependencies, resolved);
   } catch (error) {
     return reportFailure(error, resolved);
   }
@@ -393,15 +427,17 @@ async function listenOrReport(deps: Parameters<typeof main>[0], resolved: Listen
 /**
  * Listens when `resolved` says messaging is on and its writes have an account; `deps` are what `listen` is handed.
  * OFF IS SILENT AND CONSTRUCTS NOTHING: no secret is read, no lock taken, no directory made.
+ * @param dependencies what `listen` is handed
+ * @param resolved what messaging says, with the defaults in
  */
-async function listenWhenConfigured(deps: Parameters<typeof main>[0], resolved: ListenerDeps): Promise<number> {
+async function listenWhenConfigured(dependencies: Parameters<typeof main>[0], resolved: ListenerDependencies): Promise<number> {
   const { env, github } = resolved;
   const config = configOrExit(resolved);
   if (typeof config === "number") return config;
   if (github === undefined && !accountIsDeclared(env) && resolved.root !== TICKET_ONLY_CHECKOUT) {
     return exitRefusing(`messaging:listen: ${NO_ACCOUNT}`, resolved);
   }
-  await listen(deps, config);
+  await listen(dependencies, config);
   return EXIT.ok;
 }
 
@@ -410,21 +446,21 @@ async function listenWhenConfigured(deps: Parameters<typeof main>[0], resolved: 
  * (ticket-only, HEY-102, or bare, HEY-374; its checkout is the blank {@link TICKET_ONLY_CHECKOUT}) reads `tickets.messaging` of its host file, and an ABSENT key is OFF and exit 0, with a line that says
  * where messaging is set: a service that refused was started again by launchd for ever. `resolved` says where the host file is and where its words go.
  */
-function configOrExit(resolved: ListenerDeps): MessagingOn | number {
+function configOrExit(resolved: ListenerDependencies): MessagingOn | number {
   const { root, home, out, env } = resolved;
   const hostPath = hostFilePath(env, home);
   if (root !== TICKET_ONLY_CHECKOUT) {
     const config = hostMessagingConfig({ root, hostPath, home });
     return config.enabled ? config : exitSaying(EXIT.ok, out, "messaging: OFF (no `messaging` key in .agent-org/project.json); nothing to listen for");
   }
-  if (!ticketHostSetsMessaging(hostPath)) return exitSaying(EXIT.ok, out, `messaging: OFF (no messaging is set in ${hostPath}); nothing to listen for. ${TICKET_HOST_SETS_MESSAGING}`);
+  if (!doesTicketHostSetMessaging(hostPath)) return exitSaying(EXIT.ok, out, `messaging: OFF (no messaging is set in ${hostPath}); nothing to listen for. ${TICKET_HOST_SETS_MESSAGING}`);
   const config = hostMessagingConfig({ root, hostPath, home });
   return config.enabled ? config : exitSaying(EXIT.ok, out, `messaging: OFF (\`tickets.messaging.enabled\` is false in ${hostPath}); nothing to listen for`);
 }
 
 /** The line for `error` on `streams` and its exit code; what is not an `Error` is thrown on. */
 function reportFailure(error: unknown, streams: Streams): number {
-  if (!(error instanceof Error)) throw error;
+  if (!(Error.isError(error))) throw error;
   const line = `messaging:listen: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${error.message}`;
   if (exitCodeFor(error) === EXIT.refused) return exitRefusing(line, streams);
   return exitSaying(EXIT.failed, streams.err, line);
@@ -437,7 +473,7 @@ function reportFailure(error: unknown, streams: Streams): number {
  */
 function exitCodeFor(error: unknown): number {
   const isRefusal = error instanceof MessagingConfigRefusal || error instanceof SecretFileRefusal || error instanceof ListenerLockHeld
-    || (error as { refusal?: unknown } | null)?.refusal === true;
+    || (error as RefusalMarked | null)?.refusal === true;
   return isRefusal ? EXIT.refused : EXIT.failed;
 }
 

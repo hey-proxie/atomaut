@@ -10,7 +10,8 @@ import { observeIncidents } from "../incidents.ts";
 import { createReaders } from "../readers.ts";
 import type { FleetFilePaths, HealthyAnswers, NextNumber, ReadersForOptions } from "./readers-fixture.test.support.types.ts";
 import { forgetActivation } from "../../../plugins/active.ts";
-import { githubOverWorld, RestDocuments } from "../../github-over-world.test.support.ts";
+import { githubOverWorld } from "../../github-over-world.test.support.ts";
+import type { RestDocuments } from "../../github-over-world.test.support.types.ts";
 
 /**
  * A failing call must throw, since the source turns that throw into `cannot-ask`.

@@ -11,8 +11,9 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { errorsText } from "../ticket-mode/failure-alerts/errors.ts";
-import { timeArg } from "./args.ts";
-import { type BoardClient, BoardRefusal, readBoardClients } from "./board-client.ts";
+import { timeArgument } from "./tool-arguments.ts";
+import { BoardRefusal, readBoardClients } from "./board-client.ts";
+import type { BoardClient } from "./board-client.types.ts";
 import { askErrors } from "./errors-tool.ts";
 
 const HOUR_MS = 3_600_000;
@@ -38,7 +39,7 @@ const isNotTheArguments = (status: number): boolean => status === 404 || status 
 /** What `atomaut errors` prints for `argv`, asked of `board` at `now`, in ms. THROWS for an argument it does not take and for a refusal of the board's. */
 export async function errorsAnswer(argv: readonly string[], board: BoardClient, now: number = Date.now()): Promise<string> {
   const { values } = parseArgs({ args: [...argv], options: { since: { type: "string" }, host: { type: "string" }, unit: { type: "string" }, json: { type: "boolean", default: false } } });
-  const sinceMs = timeArg(values, "since", now) ?? now - HOUR_MS;
+  const sinceMs = timeArgument(values, "since", now) ?? now - HOUR_MS;
   const read = await askErrors(board, { sinceMs, host: values.host, unit: values.unit });
   return values.json ? JSON.stringify(read, null, 2) : errorsText(read);
 }

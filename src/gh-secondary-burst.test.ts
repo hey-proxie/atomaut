@@ -18,7 +18,6 @@
  *   (f) the gate's own tick (`ghQueueTick`) takes that reader by default: a queued call refused again on the tick is secondary with calls left, primary at zero.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
@@ -31,6 +30,7 @@ import { poolLeftOfQueued, QUEUE_DIR, readQueue, refusalKind, retryDue, spawnQue
 import { corePoolProbe } from "./ticket-port/core-pool-probe.ts";
 import { poolProbeAnswer as probeOf } from "./packaging/rows-by-label-fixtures.ts";
 import type { FakeGhPaths, NoReadingInput, PoolReadingsInput, RefusingHostInput, Restore, RunStep, StartsAfterOptions } from "./gh-secondary-burst.types.ts";
+import assert from "node:assert/strict";
 
 const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 const WRAPPER = (() => {

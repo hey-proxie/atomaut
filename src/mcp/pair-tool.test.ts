@@ -6,7 +6,8 @@ import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import type { PageAddress } from "../ticket-mode/board-routes/page-address-route.ts";
 import { boardClientOf, PAGE_SERVICE } from "./board-client.ts";
 import { CONCISE_BYTES } from "./cap.ts";
-import { fakeBoard, type Routes, serveFakeBoard } from "./fake-board.test.support.ts";
+import { fakeBoard, serveFakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
 import { pairTools } from "./pair-tool.ts";
 import { boardTools } from "./server.ts";
 
@@ -21,19 +22,15 @@ const addressRoute = (address: PageAddress): Routes[string] => async () =>
 
 /**
  * `pair_code` over a board that names `address` and a page on a real socket that mints {@link MINTED} for the key, or answers `mint`; the calls each was sent.
- * @param args the arguments given to `pair_code`
+ * @param commandArguments the arguments given to `pair_code`
  * @param address the page address the board names
  * @param mint the page's answer to the pair-code route
  */
-async function call(args: Record<string, unknown>, address: PageAddress, mint: Routes[string] = MINTED) {
+async function call(commandArguments: Record<string, unknown>, address: PageAddress, mint: Routes[string] = MINTED) {
   const board = fakeBoard({ "GET /api/page-address": addressRoute(address) });
-  const page = await serveFakeBoard({ "POST /api/pair-code": mint }, KEY);
-  try {
-    const [tool] = pairTools({ board, page: boardClientOf(page.port, KEY, { service: PAGE_SERVICE }), now: () => NOW });
-    return { ...(await tool.call(args)), boardCalls: board.calls, pageCalls: page.calls };
-  } finally {
-    await page.close();
-  }
+  await using page = await serveFakeBoard({ "POST /api/pair-code": mint }, KEY);
+  const [tool] = pairTools({ board, page: boardClientOf(page.port, KEY, { service: PAGE_SERVICE }), now: () => NOW });
+  return { ...(await tool.call(commandArguments)), boardCalls: board.calls, pageCalls: page.calls };
 }
 
 test("pair_code answers the code, its minutes and the tailnet page it is for, from the board's address route and the page's own pair-code route with the key", async () => {
@@ -56,7 +53,7 @@ test("pair_code with detail answers the code, minutes, page, reach and when it e
 
 test("a board served only on loopback answers its loopback page, and says so", async () => {
   const { text } = await call({}, { page: "http://127.0.0.1:4748/", reach: "loopback" });
-  assert.equal(text.split("\n")[1], "Type it into the board's page, which is served only on this machine's loopback, http://127.0.0.1:4748/, within 10 minutes. It works once, on this board only.");
+  assert.equal(text.split("\n", 2)[1], "Type it into the board's page, which is served only on this machine's loopback, http://127.0.0.1:4748/, within 10 minutes. It works once, on this board only.");
 });
 
 test("a board that cannot name its page is refused with the board's why, and no code is minted", async () => {
@@ -86,7 +83,8 @@ test("boardTools hands pair_code the page client it is given, and a caller that 
   const board = fakeBoard({ "GET /api/page-address": addressRoute({ page: PAGE, reach: "tailnet" }) });
   const page = fakeBoard({ "POST /api/pair-code": MINTED });
   const tool = (given?: typeof page) => boardTools(board, { now: () => NOW, page: given }).find(({ name }) => name === "pair_code")!;
-  assert.match((await tool(page).call({})).text, /^483920\n/);
+  const minted = await tool(page).call({});
+  assert.match(minted.text, /^483920\n/);
   assert.deepEqual(page.calls, [{ method: "POST", path: "/api/pair-code", body: {} }]);
   const unpaged = await tool().call({});
   assert.equal(unpaged.isError, true);

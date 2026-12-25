@@ -10,6 +10,24 @@ import { shippedUnits } from "../host-units/shipped-unit-texts-and-declarations.
 import { emptyQueue } from "../ticket-mode/queue-store/queue.ts";
 import { HOUR, NOW, ORG, REBOOT_SERVICE, TICK_TIMER, TICKETS, host, hostKernelSource, idleReads, liveQueue, sudoCalls, timerCalls } from "./fake-host.test.support.ts";
 
+/**
+ * The outcome of one drained reboot try, as the try reports it.
+ * @param dependencies the host the try runs on
+ */
+const outcomeOf = async (dependencies: Parameters<typeof drainedReboot>[0]) => {
+  const reading = await drainedReboot(dependencies);
+  return reading.outcome;
+};
+
+/**
+ * The jobs a drained reboot try holds the reboot for, as the try reports them.
+ * @param dependencies the host the try runs on
+ */
+const heldOf = async (dependencies: Parameters<typeof drainedReboot>[0]) => {
+  const reading = await drainedReboot(dependencies);
+  return reading.held;
+};
+
 describe("the drained reboot: defer when busy, reboot once when idle", () => {
   test("an idle host with the note true stops the timer, calls the reboot EXACTLY ONCE, and does not start the timer again", async () => {
     const rig = host();
@@ -49,14 +67,14 @@ describe("the drained reboot: defer when busy, reboot once when idle", () => {
   test("the scheduled reboot's OWN service, which shows as `activating` while it runs, does not hold its own reboot (#4053); another job still does", async () => {
     const own = `${REBOOT_SERVICE} loaded activating start start a11ign: reboot onto a newer installed kernel\n`;
     const rig = host({ jobs: own });
-    assert.equal((await drainedReboot((rig.deps as any))).outcome, "rebooted");
+    assert.equal((await outcomeOf((rig.deps as any))), "rebooted");
     const other = host({ jobs: `${own}a11ign-tmp-prune.service loaded activating start start x\n` });
-    assert.deepEqual((await drainedReboot((other.deps as any))).held, ["host job a11ign-tmp-prune.service is running"]);
+    assert.deepEqual((await heldOf((other.deps as any))), ["host job a11ign-tmp-prune.service is running"]);
   });
 
   test("HEY-320: the compile cache janitor's run, which is safe to stop, holds no reboot", async () => {
     const rig = host({ jobs: "a11ign-compile-cache-prune.service loaded activating start start a11ign: keep Node's compile cache within its limit\n" });
-    assert.equal((await drainedReboot((rig.deps as any))).outcome, "rebooted");
+    assert.equal((await outcomeOf((rig.deps as any))), "rebooted");
   });
 
   test("a herdr that cannot be asked HOLDS the reboot: unknown is not idle", async () => {
@@ -81,16 +99,16 @@ describe("the drained reboot: defer when busy, reboot once when idle", () => {
 
   test("the seat that runs the reboot is ignored when it names itself, and only then", async () => {
     const working = [{ label: "worker-4046", status: "working" }];
-    assert.equal((await drainedReboot((host({ agents: working, ignoreSeats: ["worker-4046"] }).deps as any))).outcome, "rebooted");
-    assert.equal((await drainedReboot((host({ agents: working }).deps as any))).outcome, "deferred");
+    assert.equal((await outcomeOf((host({ agents: working, ignoreSeats: ["worker-4046"] }).deps as any))), "rebooted");
+    assert.equal((await outcomeOf((host({ agents: working }).deps as any))), "deferred");
   });
 
   test("no note, no reboot, no timer touched; an unreadable kernel is `not-read` and reboots nothing", async () => {
     const rig = host({ running: "7.0.0-38-generic" });
-    assert.equal((await drainedReboot((rig.deps as any))).outcome, "not-needed");
+    assert.equal((await outcomeOf((rig.deps as any))), "not-needed");
     assert.equal(rig.calls.length, 0);
     const blind = host({ boot: [] });
-    assert.equal((await drainedReboot((blind.deps as any))).outcome, "not-read");
+    assert.equal((await outcomeOf((blind.deps as any))), "not-read");
     assert.equal(blind.calls.length, 0);
   });
 
@@ -111,7 +129,7 @@ describe("the drained reboot: defer when busy, reboot once when idle", () => {
   });
 });
 
-const unitCalls = (calls: string[][], name: string) => calls.filter((argv) => argv.some((word) => word.includes(name)));
+const unitCalls = (calls: string[][]) => calls.filter((argv) => argv.some((word) => word.includes("work-tick")));
 const listed = (calls: string[][]) => calls.find((argv) => argv[2] === "list-units")!.slice(3, 5);
 
 describe("HEY-344: the units carry the host's own prefix", () => {
@@ -120,19 +138,19 @@ describe("HEY-344: the units carry the host's own prefix", () => {
       const facts: RebootHost = { prefix, mode: "org", servesTickets: false };
       const own = `${prefix}kernel-reboot.service loaded activating start start x\n${prefix}compile-cache-prune.service loaded activating start start x\n`;
       const rig = host({ facts, jobs: own, failReboot: true });
-      assert.equal((await drainedReboot(rig.deps as any)).outcome, "reboot-failed", "its own reboot service and the janitor held nothing");
+      assert.equal((await outcomeOf(rig.deps as any)), "reboot-failed", "its own reboot service and the janitor held nothing");
       assert.deepEqual(rig.calls.filter((argv) => argv[2] === "stop" || argv[2] === "start").map((argv) => argv.slice(2)), [["stop", `${prefix}work-tick.timer`], ["start", `${prefix}work-tick.timer`]]);
       assert.deepEqual(listed(rig.calls), [`${prefix}*.service`, "atomaut-auto-update.service"], "the tool's updater holds whatever the prefix");
       const other = host({ facts, jobs: `${own}${prefix}tmp-prune.service loaded activating start start x\n` });
-      assert.deepEqual((await drainedReboot(other.deps as any)).held, [`host job ${prefix}tmp-prune.service is running`]);
+      assert.deepEqual((await heldOf(other.deps as any)), [`host job ${prefix}tmp-prune.service is running`]);
     });
   }
 
   test("a unit systemd is about to restart does not hold; one that is starting does", async () => {
     const failing = host({ jobs: "a11ign-x.service loaded activating auto-restart x\n" });
-    assert.equal((await drainedReboot(failing.deps as any)).outcome, "rebooted");
+    assert.equal((await outcomeOf(failing.deps as any)), "rebooted");
     const starting = host({ jobs: "a11ign-x.service loaded activating start x\n" });
-    assert.deepEqual((await drainedReboot(starting.deps as any)).held, ["host job a11ign-x.service is running"]);
+    assert.deepEqual((await heldOf(starting.deps as any)), ["host job a11ign-x.service is running"]);
   });
 
   test("facts that cannot be read are `not-read`: nothing is stopped, held or rebooted", async () => {
@@ -163,7 +181,7 @@ describe("HEY-344: a host that serves tickets", () => {
     const result = await drainedReboot(rig.deps as any);
     assert.equal(result.outcome, "rebooted", "the org session, which this host does not have, was not asked");
     assert.equal(sudoCalls(rig.calls).length, 1);
-    assert.deepEqual(unitCalls(rig.calls, "work-tick"), []);
+    assert.deepEqual(unitCalls(rig.calls), []);
     assert.equal(rig.clock.t - NOW, DRAIN_POLL_MS);
     assert.deepEqual(rig.holds, [`held 0..${DRAIN_BOUND_MS + 5 * 60_000}`], "the hold stands until the boot ends it");
     assert.match(rebootReport(result), /the board starts nothing until the boot/);
@@ -178,7 +196,7 @@ describe("HEY-344: a host that serves tickets", () => {
     assert.equal(sudoCalls(rig.calls).length, 0);
     assert.equal(rig.holds.at(-1), "released");
     assert.match(rebootReport(result), /reboot DEFERRED, the board's starts are released\. Held by: live run HEY-9/);
-    assert.deepEqual(unitCalls(rig.calls, "work-tick"), []);
+    assert.deepEqual(unitCalls(rig.calls), []);
   });
 
   for (const [what, over, held] of [
@@ -196,7 +214,7 @@ describe("HEY-344: a host that serves tickets", () => {
   test("a run that appears between the first and the second clear reading prevents the reboot", async () => {
     let reads = 0;
     const rig = host({ facts: TICKETS, tickets: idleReads({ queue: () => (++reads === 1 ? emptyQueue(3) : liveQueue("HEY-9")) }) });
-    assert.equal((await drainedReboot(rig.deps as any)).outcome, "deferred");
+    assert.equal((await outcomeOf(rig.deps as any)), "deferred");
     assert.equal(sudoCalls(rig.calls).length, 0);
   });
 
@@ -229,7 +247,7 @@ describe("HEY-344: a host that serves tickets", () => {
 
   test("a failed reboot command releases the board's starts, and so does a drain that throws", async () => {
     const failed = host({ facts: TICKETS, failReboot: true });
-    assert.equal((await drainedReboot(failed.deps as any)).outcome, "reboot-failed");
+    assert.equal((await outcomeOf(failed.deps as any)), "reboot-failed");
     assert.equal(failed.holds.at(-1), "released");
     const thrown = host({ facts: TICKETS });
     thrown.deps.sleep = async () => { throw new Error("interrupted"); };
@@ -283,8 +301,10 @@ describe("the ONE privileged command", () => {
     }
     assert.ok(sudoCalls(all).length >= 2, "the control: the recorded flows DID reach the privileged command");
     for (const argv of sudoCalls(all)) assert.deepEqual(argv, ["sudo", "systemctl", "reboot"]);
-    for (const argv of all.filter((a) => a[0] !== "sudo")) assert.equal(argv[0], "systemctl", `an unprivileged spawn is a systemctl: ${argv.join(" ")}`);
-    for (const argv of all.filter((a) => a[0] === "systemctl")) assert.equal(argv[1], "--user", `and a USER-manager one: ${argv.join(" ")}`);
+    for (const argv of all) {
+      if (argv[0] !== "sudo") assert.equal(argv[0], "systemctl", `an unprivileged spawn is a systemctl: ${argv.join(" ")}`);
+      if (argv[0] === "systemctl") assert.equal(argv[1], "--user", `and a USER-manager one: ${argv.join(" ")}`);
+    }
   });
 
   test("runPrivileged refuses any other argv, however close; the granted one passes (the positive control)", () => {

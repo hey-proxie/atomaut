@@ -2,7 +2,7 @@
 /** module: HEY-369 -- what the tests of the body checks seed a fake code host with: the repository's own list, a run, and the feedback of a head red on its description */
 import { readFileSync } from "node:fs";
 import type { CiJob, PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { repoPathKey } from "../../plugins/fakes/code-host-repo-path.ts";
+import { repositoryPathKey } from "../../plugins/fakes/code-host-repo-path.ts";
 import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { BODY_CHECKS_PATH } from "./list.ts";
 
@@ -22,6 +22,6 @@ export const redFeedback = (repository: string, names: readonly string[], bodyEd
 
 /** Give `host` the list in `repository`'s default branch, and the run of `jobs`, completed. */
 export function seedBodyRun(host: ReturnType<typeof createFakeCodeHost>, repository: string, jobs: readonly CiJob[]): void {
-  host.repoPaths.answers.set(repoPathKey(repository, BODY_CHECKS_PATH), { kind: "file", path: BODY_CHECKS_PATH, repository, ref: null, sha: "s", size: LIST_TEXT.length, text: LIST_TEXT } as never);
+  host.repoPaths.answers.set(repositoryPathKey(repository, BODY_CHECKS_PATH), { kind: "file", path: BODY_CHECKS_PATH, repository, ref: null, sha: "s", size: LIST_TEXT.length, text: LIST_TEXT } as never);
   host.ciRuns.runs.set(`${repository}#${RUN_ID}`, { status: "completed", conclusion: "failure", url: "u", name: "ci", jobs: null, jobList: jobs });
 }

@@ -1,4 +1,5 @@
-import type { ReadableWait, WaitFacts, WaitItem } from "../holds/wait-condition.ts";
+import type { ReadableWait, WaitFacts } from "../holds/wait-condition.ts";
+import type { WaitItem } from "../holds/wait-condition.types.ts";
 
 /** One check of a ruling: a reference to one item, a row body that matches a pattern, a pull request label, or a row label with exceptions. */
 export type Check = { kind: "ref", text: string, wait: ReadableWait } | { kind: "row-body", text: string, pattern: RegExp } | { kind: "pr-label", text: string, label: string } | { kind: "row-label", text: string, label: string, except: number[] };

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { Answered } from "../answers.ts";
+import type { Answered } from "../answers.types.ts";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { CHAIRMAN, core, createConverse, createFakeProvider, messageUpdate, recordingQueue, createForwarder } from "./listen-fixture.test.support.ts";

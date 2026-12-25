@@ -3,7 +3,7 @@
  * A read that could not be made has an answer of its own (`"unknown"`, or `null` for the main line), never an empty one: "could not ask" is not "no".
  * `worktree-git-cli.ts` asks git, `worktree-git-memory.ts` stands in for it in tests, and `worktree-git-contract-fixture.ts` holds both to the same answers.
  */
-import type { MergeStatus, StatusEntry, WorktreeEntry } from "../lib/worktree-git.ts";
+import type { MergeStatus, StatusEntry, WorktreeEntry } from "../lib/worktree-git.types.ts";
 
 export type { MergeStatus, StatusEntry, WorktreeEntry };
 

@@ -21,10 +21,12 @@
  */
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { attempt } from "./attempt.ts";
-import { withGitSandbox as toolchainWithGitSandbox, type GitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
+import type { RemovalPlan, RemovalRounds, RemovalStep, RemoveDirectory, SandboxBody } from "./git-sandbox.types.ts";
+import { withGitSandbox as toolchainWithGitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
+export {type GitSandbox} from "@hey-proxie/toolchain/lib/git-sandbox";
 
 export { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
-export type { GitSandbox };
+
 
 /** How many times the whole removal is run, and the pause between runs. Two seconds in all, against a writer that is a `git` process of milliseconds. */
 const ATTEMPTS = 20;
@@ -37,42 +39,34 @@ const SLEEP_CELL_BYTES = 4;
 /** What `rmSync` throws while something is still writing into the tree, or holds a file in it: worth running again. Any other code is a real refusal. */
 const TRANSIENT = new Set(["ENOTEMPTY", "EBUSY", "EPERM"]);
 
-export interface RemovalPlan {
-  remove?: (dir: string) => void;
-  attempts?: number;
-  pauseMs?: number;
-  settleMs?: number;
-  /** Where the account of a survivor goes. */
-  report?: (line: string) => void;
-}
-
 const pause = (ms: number): void => { Atomics.wait(new Int32Array(new SharedArrayBuffer(SLEEP_CELL_BYTES)), 0, 0, ms); };
 
-const removeTree = (dir: string): void => rmSync(dir, { recursive: true, force: true });
+const removeTree = (directory: string): void => rmSync(directory, { recursive: true, force: true });
 
 /**
  * `withGitSandbox` from the toolchain, over a repository that never maintains itself and whose removal waits for a late writer.
  * `root` is the toolchain helper's own, and is left at its default unless a test points it at a decoy.
- * @param fn the test's body, given the sandbox repository
+ * @param body the test's body, given the sandbox repository
  * @param root the folder the sandbox is made in; the toolchain helper's own unless a test points it at a decoy
  * @param plan how the removal runs, a seam for a test
  */
-export function withGitSandbox<T>(fn: (sandbox: GitSandbox) => T, root?: string, plan: RemovalPlan = {}): T {
+// eslint-disable-next-line unicorn/prefer-options-parameter -- callers pass the root and the plan positionally, as the toolchain helper they wrap does
+export function withGitSandbox<T>(body: SandboxBody<T>, root?: string, plan: RemovalPlan = {}): T {
   return toolchainWithGitSandbox(
     (sandbox) => {
       sandbox.run(["config", "maintenance.auto", "false"]);
       sandbox.run(["config", "gc.auto", "0"]);
-      return fn(sandbox);
+      return body(sandbox);
     },
     root,
-    { remove: (dir) => removeUntilSettled(dir, plan) },
+    { remove: (directory) => removeUntilSettled(directory, plan) },
   );
 }
 
 /**
- * Removes `dir`, running the whole removal again while it is not gone, and returns when it has been gone for `settleMs`. Throws the removal's own error when
+ * Removes `directory`, running the whole removal again while it is not gone, and returns when it has been gone for `settleMs`. Throws the removal's own error when
  * that error is not transient; when the directory outlives every attempt it returns, so that the caller's own existence check is the one that refuses.
- * @param dir the sandbox directory to remove
+ * @param directory the sandbox directory to remove
  * @param plan the removal's seams: how it is removed, how often, how long a removal must hold, and where a survivor is reported
  * @param plan.remove the removal of one attempt
  * @param plan.attempts how many times the whole removal is run
@@ -80,7 +74,7 @@ export function withGitSandbox<T>(fn: (sandbox: GitSandbox) => T, root?: string,
  * @param plan.settleMs how long the directory must stay gone
  * @param plan.report where the account of a survivor goes
  */
-export function removeUntilSettled(dir: string, {
+export function removeUntilSettled(directory: string, {
   remove = removeTree,
   attempts = ATTEMPTS,
   pauseMs = PAUSE_MS,
@@ -88,51 +82,50 @@ export function removeUntilSettled(dir: string, {
   report = (line: string) => console.error(line),
 }: RemovalPlan = {}): void {
   const refusals: string[] = [];
-  if (removedInRounds(dir, { remove, attempts, pauseMs, settleMs, refusals })) return;
-  if (existsSync(dir)) report(`git-sandbox: ${describeSurvivor(dir)} (pid ${process.pid}, ${attempts} removals ${pauseMs}ms apart, last refusal: ${refusals.at(-1) ?? "none"})`);
+  if (isRemovedInRounds(directory, { remove, attempts, pauseMs, settleMs, refusals })) return;
+  if (existsSync(directory)) report(`git-sandbox: ${describeSurvivor(directory)} (pid ${process.pid}, ${attempts} removals ${pauseMs}ms apart, last refusal: ${refusals.at(-1) ?? "none"})`);
 }
 
-type Rounds = { remove: (dir: string) => void; attempts: number; pauseMs: number; settleMs: number; refusals: string[] };
-
-function removedInRounds(dir: string, { remove, attempts, pauseMs, settleMs, refusals }: Rounds): boolean {
+function isRemovedInRounds(directory: string, { remove, attempts, pauseMs, settleMs, refusals }: RemovalRounds): boolean {
   for (let round = 1; round <= attempts; round++) {
     if (round > 1) pause(pauseMs);
-    if (removeAndSettle(dir, { remove, settleMs, refusals })) return true;
+    if (isRemovedAndSettled(directory, { remove, settleMs, refusals })) return true;
   }
   return false;
 }
 
-/** Removes `dir` once with `remove`, noting in `refusals` the code of a transient refusal, and says whether it then stays gone for `settleMs`. */
-function removeAndSettle(dir: string, { remove, settleMs, refusals }: { remove: (dir: string) => void; settleMs: number; refusals: string[] }): boolean {
-  const refusal = transientRefusal(remove, dir);
+/** Removes `directory` once with `remove`, noting in `refusals` the code of a transient refusal, and says whether it then stays gone for `settleMs`. */
+function isRemovedAndSettled(directory: string, { remove, settleMs, refusals }: RemovalStep): boolean {
+  const refusal = transientRefusal(remove, directory);
   if (refusal !== undefined) refusals.push(refusal);
-  return staysGone(dir, settleMs);
+  return isGoneAfterSettle(directory, settleMs);
 }
 
-/** The code of the transient error `remove` refused `dir` with, `undefined` when it did not refuse; any other error is thrown. */
-function transientRefusal(remove: (dir: string) => void, dir: string): string | undefined {
-  const removal = attempt(() => remove(dir));
+/** The code of the transient error `remove` refused `directory` with, `undefined` when it did not refuse; any other error is thrown. */
+function transientRefusal(remove: RemoveDirectory, directory: string): string | undefined {
+  const removal = attempt(() => remove(directory));
   if (removal.ok) return undefined;
   const code = (removal.error as NodeJS.ErrnoException).code ?? "";
   if (!TRANSIENT.has(code)) throw removal.error;
   return code;
 }
 
-function staysGone(dir: string, settleMs: number): boolean {
-  if (existsSync(dir)) return false;
+function isGoneAfterSettle(directory: string, settleMs: number): boolean {
+  if (existsSync(directory)) return false;
   pause(settleMs);
-  return !existsSync(dir);
+  return !existsSync(directory);
 }
 
 /**
  * What is in a directory that would not go, so the red names its writer's work and not only the directory.
- * @param dir the directory that survived its removal
+ * @param directory the directory that survived its removal
  */
-export function describeSurvivor(dir: string): string {
+export function describeSurvivor(directory: string): string {
   try {
-    const names = readdirSync(dir, { recursive: true }).map(String).toSorted();
-    return `${dir} holds ${names.length} entr${names.length === 1 ? "y" : "ies"} after its removal: ${names.slice(0, ENTRIES_NAMED).join(", ")}${names.length > ENTRIES_NAMED ? ", ..." : ""}`;
+    // eslint-disable-next-line unicorn/prefer-simple-sort-comparator -- the order must stay code-unit order, which localeCompare would change
+    const names = readdirSync(directory, { recursive: true }).map(String).toSorted((left, right) => (left < right ? -1 : 1));
+    return `${directory} holds ${names.length} entr${names.length === 1 ? "y" : "ies"} after its removal: ${names.slice(0, ENTRIES_NAMED).join(", ")}${names.length > ENTRIES_NAMED ? ", ..." : ""}`;
   } catch (error) {
-    return `${dir} could not be listed after its removal (${(error as NodeJS.ErrnoException).code ?? String(error)})`;
+    return `${directory} could not be listed after its removal (${(error as NodeJS.ErrnoException).code ?? String(error)})`;
   }
 }

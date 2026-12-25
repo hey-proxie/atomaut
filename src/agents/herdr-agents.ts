@@ -6,14 +6,14 @@
 import { HERDR_AGENT_RULE, derivedName } from "../derived-name.ts";
 import { defaultRun, defaultRunAsync } from "../herdr-agents/herdr-runner.ts";
 import { markPaneless, markPanelessAsync, sayPaneless } from "../herdr-agents/paneless-marking.ts";
-import type { ListedAgent } from "../herdr-agents/paneless-marking.ts";
 import { herdrReason } from "../herdr-agents/herdr-refusals.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../lib/session-bus.ts";
 import { privateTemporaryEnvironment, TMPDIR_ENV } from "../test-host/session-tmp.ts";
 import type { SessionOption, AgentStartOptions, OpenPaneOptions, HerdrRun, HerdrRunAsync, SayOption, AgentsAndPanes, LabeledAgent, LabelAndStatus, OpenedPane, PaneRefusal, PaneRefusalCaused, NamedWorkspaceRefusal, PaneCreateOptions, CreateAnswer } from "./herdr-agents.types.ts";
+import type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
 export { firstLine, herdrReason, herdrRefusal, herdrStartRefusal, herdrStartRefusalReason, REFUSAL_EXCERPT } from "../herdr-agents/herdr-refusals.ts";
 export { herdrAnswer, herdrRun, herdrRunAsync, programFailure } from "../herdr-agents/herdr-runner.ts";
-export type { ListedAgent } from "../herdr-agents/paneless-marking.ts";
+export type { ListedAgent } from "../herdr-agents/paneless-marking.types.ts";
 
 
 /** The herdr session the org runs in, and the default of every call in this file. */

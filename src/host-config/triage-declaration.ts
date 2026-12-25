@@ -3,8 +3,8 @@
  * A leaf: it imports the field readers of `declaration-fields.ts`.
  */
 import { HostConfigRefusal, optionalPath, requiredObject, requiredString } from "./declaration-fields.ts";
+import type { TriageDeclaration } from "./triage-declaration.types.ts";
 
-export type TriageDeclaration = { provider: "none" } | { provider: "jev", keyPath: string, minConfidence: number };
 const NONE: Readonly<TriageDeclaration> = Object.freeze({ provider: "none" });
 
 /** The providers `triage.provider` may name. `haiku` is refused by name below, not folded into "unknown", so the refusal says where it went. */
@@ -25,6 +25,7 @@ export function readTriage(host: Record<string, unknown>, source: string): Reado
   const triage = requiredObject(host.triage, "triage", source);
   const provider = readTriageProvider(triage, source);
   const keyPath = optionalPath({ from: triage, name: "keyPath", at: "triage.", source });
+  // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- the minConfidence refusal must still be raised when the provider is none, so it is read before the early exit
   const minConfidence = readMinConfidence(triage, source);
   if (provider === "none") return NONE;
   if (keyPath === undefined) throw new HostConfigRefusal("triage.keyPath", "it is missing; a `jev` provider needs the file its key is in", { source });
@@ -55,8 +56,8 @@ function readTriageProvider(triage: Record<string, unknown>, source: string): st
 function readMinConfidence(triage: Record<string, unknown>, source: string): number {
   if (!Object.hasOwn(triage, "minConfidence")) return DEFAULT_TRIAGE_MIN_CONFIDENCE;
   const value = triage.minConfidence;
-  const confidenceRefused = typeof value !== "number" || !(value >= 0 && value <= 1);
-  if (confidenceRefused) {
+  const isConfidenceRefused = typeof value !== "number" || !(value >= 0 && value <= 1);
+  if (isConfidenceRefused) {
     throw new HostConfigRefusal("triage.minConfidence", `it must be a number from 0 to 1, not ${JSON.stringify(value)}`, { source });
   }
   return value;

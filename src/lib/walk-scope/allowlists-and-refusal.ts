@@ -1,6 +1,11 @@
 /**
  * The observer's allowlists -- which routes may stay unwrapped, and which builtins a declaring guard may import -- and the words a refusal of an unbounded read is made of.
  */
+/** Each name in `names` mapped to the same `why`: the route list of one builtin module. */
+function described(names: readonly string[], why: string): Record<string, string> {
+  return Object.fromEntries(names.map((name) => [name, why]));
+}
+
 /** A read that cannot be bounded to a subtree -- a whole-repository walk. Never inside any declared scope. */
 export const WHOLE_REPOSITORY = "(the whole repository)";
 
@@ -32,8 +37,8 @@ export const NOT_WRAPPED = Object.freeze({
     _forkChild: "Node's own IPC setup inside a forked child; no guard calls it",
   }),
   test: Object.freeze({
-    ...Object.fromEntries(["after", "afterEach", "before", "beforeEach", "describe", "it", "only",
-      "skip", "suite", "test", "todo"].map((name) => [name, "registers a test or a hook; reads nothing"])),
+    ...described(["after", "afterEach", "before", "beforeEach", "describe", "it", "only",
+      "skip", "suite", "test", "todo"], "registers a test or a hook; reads nothing"),
     expectFailure: "registers a test that is expected to fail, as `skip` and `todo` register theirs; reads nothing",
     getTestContext: "returns the running test's context object (or undefined outside a test); reads nothing",
   }),
@@ -53,24 +58,22 @@ export const NOT_WRAPPED = Object.freeze({
     stripTypeScriptTypes: "transforms a string it is handed", syncBuiltinESMExports: "re-points bindings",
   }),
   process: Object.freeze({
-    ...Object.fromEntries(["_debugEnd", "_debugProcess", "_fatalException", "_getActiveHandles",
+    ...described(["_debugEnd", "_debugProcess", "_fatalException", "_getActiveHandles",
       "_getActiveRequests", "_kill", "_rawDebug", "_startProfilerIdleNotifier", "_stopProfilerIdleNotifier",
       "_tickCallback", "abort", "assert", "availableMemory", "constrainedMemory", "cpuUsage", "cwd", "emitWarning",
       "exit", "getActiveResourcesInfo", "getegid", "geteuid", "getgid", "getgroups", "getuid",
       "hasUncaughtExceptionCaptureCallback", "hrtime", "initgroups", "kill", "memoryUsage", "nextTick",
       "openStdin", "reallyExit", "ref", "resourceUsage", "setSourceMapsEnabled",
       "setUncaughtExceptionCaptureCallback", "setegid", "seteuid", "setgid", "setgroups", "setuid",
-      "threadCpuUsage", "umask", "unref", "uptime"].map((name) => [name, "takes no path"])),
+      "threadCpuUsage", "umask", "unref", "uptime"], "takes no path"),
     chdir: "moves where a RELATIVE path resolves from; every read is resolved against the cwd when it is made",
     emit: "an emitter's own `emit`, which a test runner installs on `process`; takes no path",
-    ...Object.fromEntries(["send", "_send", "disconnect", "_disconnect"].map((name) => [name,
-      "IPC to the parent that forked this process: passes a message, takes no path"])),
+    ...described(["send", "_send", "disconnect", "_disconnect"], "IPC to the parent that forked this process: passes a message, takes no path"),
   }),
   "worker_threads": Object.freeze({
-    ...Object.fromEntries(["BroadcastChannel", "MessageChannel", "MessagePort", "getEnvironmentData",
+    ...described(["BroadcastChannel", "MessageChannel", "MessagePort", "getEnvironmentData",
       "isMarkedAsUntransferable", "markAsUncloneable", "markAsUntransferable", "moveMessagePortToContext",
-      "postMessageToThread", "receiveMessageOnPort", "setEnvironmentData"].map((name) => [name,
-      "passes messages or data between threads that already exist; reads nothing"])),
+      "postMessageToThread", "receiveMessageOnPort", "setEnvironmentData"], "passes messages or data between threads that already exist; reads nothing"),
   }),
 });
 

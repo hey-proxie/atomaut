@@ -20,7 +20,7 @@ export type LogCut = Readonly<{ limit: number; reachesBackTo: number | null }>;
 export type BoardLogRead = Readonly<{ lines: readonly BoardLogLine[]; unknownTimes: number; source: string; cut: LogCut | null }>;
 
 /** What the reader runs and reads through: the platform, `journalctl` with the arguments given (answering its stdout, throwing its first stderr line), a file's text (null when there is none), and where the agent-org home is. */
-export type LogDeps = Readonly<{
+export type LogDependencies = Readonly<{
   platform: NodeJS.Platform;
   journal: (args: readonly string[]) => Promise<string>;
   read: (path: string) => string | null;
@@ -72,7 +72,7 @@ const ownText = (unit: LogUnit, text: string): string => (unit === "instance" ? 
  * @param ask what to read: the lines after `sinceMs`, and the kind named, if any
  * @param deps the platform, the journal and file readers, and the agent-org home
  */
-export async function readBoardLog(ask: BoardLogAsk, deps: LogDeps = defaultLogDeps()): Promise<BoardLogRead> {
+export async function readBoardLog(ask: BoardLogAsk, deps: LogDependencies = defaultLogDeps()): Promise<BoardLogRead> {
   if (deps.platform !== "linux" && deps.platform !== "darwin") throw new LogReadFailure(`the board's log is read from systemd's journal or launchd's log files, and this machine is ${deps.platform}`);
   const read = deps.platform === "linux" ? await journalLines(ask.sinceMs, deps) : launchdLines(deps);
   const lines = read.lines.filter(({ at, kinds }) => (at === null || at > ask.sinceMs) && (ask.kind === undefined || kinds.includes(ask.kind)));
@@ -84,7 +84,7 @@ export async function readBoardLog(ask: BoardLogAsk, deps: LogDeps = defaultLogD
  * {@link FILE_LINES}, the read is cut, and reaches back to the oldest watchdog line read. A file that is not there has no lines.
  * @param deps the platform, the file reader, and the agent-org home
  */
-function launchdLines(deps: LogDeps): Omit<BoardLogRead, "unknownTimes"> {
+function launchdLines(deps: LogDependencies): Omit<BoardLogRead, "unknownTimes"> {
   const logs = join(agentOrgHome(deps.env, deps.home), "logs");
   const [watchdog, instance] = (["watchdog", "instance"] as const).map((unit) => fileLines(unit, deps.read(join(logs, `${unit}.log`)) ?? ""));
   const timed = [...watchdog.lines].sort((one, two) => (one.at ?? 0) - (two.at ?? 0));
@@ -123,14 +123,14 @@ function lineOf(unit: LogUnit, at: number | null, raw: string): BoardLogLine {
  * @param sinceMs the time the lines are read after, in milliseconds
  * @param deps the platform, the journal reader, and the agent-org home
  */
-async function journalLines(sinceMs: number, deps: LogDeps): Promise<Omit<BoardLogRead, "unknownTimes">> {
+async function journalLines(sinceMs: number, deps: LogDependencies): Promise<Omit<BoardLogRead, "unknownTimes">> {
   const args = journalArgs(sinceMs);
   const source = `journalctl ${journalWindow(sinceMs).join(" ")}`;
   const output = await journalOutput(args, source, deps);
   return journalRead(journalRecords(output), source);
 }
 
-async function journalOutput(args: readonly string[], source: string, deps: LogDeps): Promise<string> {
+async function journalOutput(args: readonly string[], source: string, deps: LogDependencies): Promise<string> {
   try {
     return await deps.journal(args);
   } catch (err) {
@@ -192,7 +192,7 @@ function parseJournalRecord(text: string): Readonly<Record<string, unknown>>[] {
 }
 
 /** This machine's platform, `journalctl`, files and home. */
-export function defaultLogDeps(): LogDeps {
+export function defaultLogDeps(): LogDependencies {
   return { platform: process.platform, journal: journalctl, read: readOrNull, home: homedir(), env: process.env };
 }
 

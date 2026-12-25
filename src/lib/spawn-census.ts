@@ -6,6 +6,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { syncBuiltinESMExports } from "node:module";
 import { promisify } from "node:util";
+import type { CensusLine, CensusReading, CensusSummary, CountsByCommand, GateReading, GateSpan, NamedSpawn, PhaseField, PhasedSpawn, SpawnArguments, SpawnDescription, SpawnFunction, SpawnNamer, SpawnTiming, StatReader, Tally, TimedSpawn, Totals } from "./spawn-census.types.ts";
 
 /** Linux's `USER_HZ`: `/proc/<pid>/stat` counts CPU in these, and it is 100 on every kernel configuration this host runs. */
 const CLOCK_TICKS_PER_SECOND = 100;
@@ -41,9 +42,9 @@ const INSTALLED = Symbol.for("agent-org.spawn-census.installed");
 /**
  * An argument is cut to its TAIL: a path's last segment (`work-gate.mjs`) says what ran, and an order's prompt, which is also an argument, has
  * its end cut off with the rest of it.
- * @param arg the argument as the spawn was given it, of any type
+ * @param argument the argument as the spawn was given it, of any type
  */
-const tail = (arg: unknown): string => String(arg).length > ARG_CHARS ? `…${String(arg).slice(-ARG_CHARS)}` : String(arg);
+const tail = (argument: unknown): string => String(argument).length > ARG_CHARS ? `…${String(argument).slice(-ARG_CHARS)}` : String(argument);
 
 /**
  * The phase the tick is in, kept on `globalThis` for the reason the install mark is: this file can be loaded twice under two URLs, and the setter
@@ -54,6 +55,7 @@ const PHASE = Symbol.for("agent-org.spawn-census.phase");
 
 /** @param name the phase now running, or `undefined` when none is */
 export function setCensusPhase(name: string | undefined) {
+  // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the phase must live on globalThis, where the spawns of another copy of this module read it
   (globalThis as any)[PHASE] = name;
 }
 
@@ -68,8 +70,8 @@ export function setCensusPhase(name: string | undefined) {
  * @param path the census file each spawn appends its line to
  */
 export function installSpawnCensus(path: string) {
-  const target = (childProcess as any);
   if (isAlreadyInstalled()) return;
+  const target = (childProcess as any);
   for (const name of ["spawnSync", "execFileSync", "execSync"]) {
     target[name] = timedSpawn(path, target[name]);
   }
@@ -79,30 +81,28 @@ export function installSpawnCensus(path: string) {
   syncBuiltinESMExports();
 }
 
-type SpawnArgs = [file: string, argv?: unknown, options?: unknown];
-
 function isAlreadyInstalled(): boolean {
   const marked = (globalThis as any);
-  if (marked[INSTALLED]) return true;
+  if (marked[INSTALLED] === true) return true;
   marked[INSTALLED] = true;
   return false;
 }
 
-function timedSpawn(path: string, original: (...args: SpawnArgs) => unknown) {
-  return function (this: unknown, ...args: SpawnArgs) {
+function timedSpawn(path: string, original: SpawnFunction) {
+  return function (this: unknown, ...arguments_: SpawnArguments) {
     const started = performance.now();
     const cpuBefore = childrenCpuMs();
     try {
-      return original.apply(this, args);
+      return original.apply(this, arguments_);
     } finally {
-      recordTimedSpawn(path, args, { started, cpuBefore });
+      recordTimedSpawn(path, arguments_, { started, cpuBefore });
     }
   };
 }
 
-function recordTimedSpawn(path: string, args: SpawnArgs, { started, cpuBefore }: { started: number; cpuBefore: number }) {
+function recordTimedSpawn(path: string, arguments_: SpawnArguments, { started, cpuBefore }: SpawnTiming) {
   const cpuMs = Math.round(childrenCpuMs() - cpuBefore);
-  appendRecord(path, { ...describeSpawn(args[0], args[1], args[2]), ...phaseField(), ms: Math.round(performance.now() - started), cpuMs: Number.isNaN(cpuMs) ? null : cpuMs, pid: process.pid });
+  appendRecord(path, { ...describeSpawn(arguments_[0], arguments_[1], arguments_[2]), ...phaseField(), ms: Math.round(performance.now() - started), cpuMs: Number.isNaN(cpuMs) ? null : cpuMs, pid: process.pid });
 }
 
 function appendRecord(path: string, entry: object) {
@@ -114,7 +114,7 @@ function appendRecord(path: string, entry: object) {
 }
 
 /** The phase field of a record: absent outside every phase, so an unattributed call is never filed under an empty name. */
-function phaseField(): { phase?: string; } {
+function phaseField(): PhaseField {
   const phase = currentCensusPhase();
   return phase === undefined ? {} : { phase };
 }
@@ -131,25 +131,25 @@ export function currentCensusPhase(): string | undefined {
  * @param argv the spawn's arguments
  *   @param [options] the spawn's options, where `env.GH_REPO` aims a `gh` call
  */
-export function describeSpawn(file: string, argv: unknown, options?: unknown): { cmd: string; line: string; repo?: string; sub?: string; } {
-  const [program = "", ...inline] = String(file).trim().split(/\s+/);
-  const cmd = basename(program);
+export function describeSpawn(file: string, argv: unknown, options?: unknown): SpawnDescription {
+  const [program = "", ...inline] = file.trim().split(/\s+/);
+  const command = basename(program);
   const words = Array.isArray(argv) ? argv : inline;
-  const repo = cmd === "gh" ? aimedRepo([argv, options]) : undefined;
-  const sub = subcommandOf(cmd, words);
-  return { cmd, line: [cmd, ...words.map(tail)].join(" ").slice(0, LINE_CHARS), ...(repo === undefined ? {} : { repo }), ...(sub === undefined ? {} : { sub }) };
+  const repository = command === "gh" ? aimedRepository([argv, options]) : undefined;
+  const sub = subcommandOf(command, words);
+  return { cmd: command, line: [command, ...words.map(tail)].join(" ").slice(0, LINE_CHARS), ...(repository === undefined ? {} : { repo: repository }), ...(sub === undefined ? {} : { sub }) };
 }
 
 /**
  * The repository a `gh` call was aimed at. The gate aims by `GH_REPO` in the spawn's `env` and not by an argument, so without it nine
  * `gh pr list --state open` lines look identical and the census cannot say whether they read nine repositories or one nine times
  * (the 2026-10-05 reading, a11ign/a11ign#3566). The options object is the last non-array object among the arguments.
- * @param args the spawn's arguments, the options object among them
+ * @param arguments_ the spawn's arguments, the options object among them
  */
-function aimedRepo(args: unknown[]): string | undefined {
-  const options = (args.filter((arg) => arg !== null && typeof arg === "object" && !Array.isArray(arg)).at(-1) as any);
-  const repo = options?.env?.GH_REPO;
-  return typeof repo === "string" && repo !== "" ? repo : undefined;
+function aimedRepository(arguments_: unknown[]): string | undefined {
+  const options = (arguments_.findLast((argument) => argument !== null && typeof argument === "object" && !Array.isArray(argument)) as any);
+  const repository = options?.env?.GH_REPO;
+  return typeof repository === "string" && repository !== "" ? repository : undefined;
 }
 
 /**
@@ -157,17 +157,17 @@ function aimedRepo(args: unknown[]): string | undefined {
  * A path segment that is only digits is `#` and a query string is dropped, so an issue number does not make every call its own name -- that is
  * what a count by subcommand is for, and the line's per-command total cannot say which of 66 `gh` calls took the 50 s (a11ign/a11ign#3566).
  * `undefined` for any other program, and for a call with only options.
- * @param cmd the program's basename
+ * @param command the program's basename
  * @param words the call's arguments, options included
  */
-function subcommandOf(cmd: string, words: unknown[]): string | undefined {
-  const wanted = (SUBCOMMAND_WORDS as Record<string, number>)[cmd];
+function subcommandOf(command: string, words: unknown[]): string | undefined {
+  const wanted = (SUBCOMMAND_WORDS as Record<string, number>)[command];
   if (wanted === undefined) return undefined;
   const named: string[] = [];
   for (let at = 0; at < words.length && named.length < wanted; at += 1) {
     const word = String(words[at]);
     if (VALUE_OPTIONS.has(word)) at += 1;
-    else if (!word.startsWith("-")) named.push(word.split("?")[0].replace(/(?<=^|\/)\d+(?=\/|$)/g, "#"));
+    else if (!word.startsWith("-")) named.push(word.split("?", 1)[0].replaceAll(/(?<=^|\/)\d+(?=\/|$)/g, "#"));
   }
   return named.length === 0 ? undefined : named.join(" ");
 }
@@ -191,10 +191,9 @@ function countedWithPromisified(path: string, original: any) {
  * @param original the spawn function being wrapped
  */
 function countedBefore(path: string, original: Function) {
-  return function (...args: any[]) {
-    appendRecord(path, { ...describeSpawn(args[0], args[1], args[2]), ...phaseField(), ms: null, pid: process.pid });
-    // @ts-ignore -- `this` is whatever the caller bound, passed through untouched
-    return original.apply(this, args);
+  return function (this: unknown, ...arguments_: any[]) {
+    appendRecord(path, { ...describeSpawn(arguments_[0], arguments_[1], arguments_[2]), ...phaseField(), ms: null, pid: process.pid });
+    return original.apply(this, arguments_);
   };
 }
 
@@ -207,11 +206,11 @@ function countedBefore(path: string, original: Function) {
  * file is unreadable: an unknown CPU is not zero CPU.
  * @param readStat reads the text of `/proc/self/stat`
  */
-export function childrenCpuMs(readStat: () => string = () => readFileSync("/proc/self/stat", "utf8")): number {
+export function childrenCpuMs(readStat: StatReader = () => readFileSync("/proc/self/stat", "utf8")): number {
   try {
     return reapedCpuMs(readStat());
   } catch {
-    return Number.NaN;
+    return NaN;
   }
 }
 
@@ -229,7 +228,7 @@ function reapedCpuMs(stat: string): number {
  * The lines of a census file. A line that does not parse is skipped and counted, never fatal: a census must not stop the tick that wrote it.
  * @param path the census file to read
  */
-export function readCensus(path: string): { cmd: string; line: string; ms: number | null; }[] {
+export function readCensus(path: string): CensusLine[] {
   return censusText(path).split("\n").filter(Boolean).flatMap((line) => {
     try {
       return [JSON.parse(line)];
@@ -255,7 +254,7 @@ function censusText(path: string): string {
  * @param record.cmd the program
  * @param record.sub its subcommand, when it has one
  */
-const bySubcommand = ({ cmd, sub }: { cmd: string; sub?: string; }) => (sub === undefined ? undefined : `${cmd} ${sub}`);
+const bySubcommand = ({ cmd, sub }: NamedSpawn) => (sub === undefined ? undefined : `${cmd} ${sub}`);
 
 /**
  * `<program> <subcommand>`, or the program alone when it has none (`systemctl`, `ps`): inside one phase every call is wanted.
@@ -263,7 +262,7 @@ const bySubcommand = ({ cmd, sub }: { cmd: string; sub?: string; }) => (sub === 
  * @param record.cmd the program
  * @param record.sub its subcommand, when it has one
  */
-const bySubcommandOrProgram = ({ cmd, sub }: { cmd: string; sub?: string; }) => (sub === undefined ? cmd : `${cmd} ${sub}`);
+const bySubcommandOrProgram = ({ cmd, sub }: NamedSpawn) => (sub === undefined ? cmd : `${cmd} ${sub}`);
 
 /**
  * The reading the cost line carries: per command, how many were started and how long the timed ones took (an asynchronous spawn adds to the count
@@ -276,20 +275,10 @@ const bySubcommandOrProgram = ({ cmd, sub }: { cmd: string; sub?: string; }) => 
  * @param records the census records of one reading, each with its command, wall and CPU
  */
 export function summariseCensus(records: CensusReading[]): CensusSummary {
-  return { ...countsByCommandAndRepo(records), subcommands: summariseNamed(records, bySubcommand), phaseCalls: summarisePhases(records), slowest: slowestByWall(records), hottest: hottestByCpu(records) };
+  return { ...countsByCommandAndRepository(records), subcommands: summariseNamed(records, bySubcommand), phaseCalls: summarisePhases(records), slowest: slowestByWall(records), hottest: hottestByCpu(records) };
 }
 
-type CensusReading = { cmd: string; line: string; ms: number | null; cpuMs?: number | null; repo?: string; sub?: string; };
-
-type Totals = Record<string, { n: number; wallMs: number; }>;
-
-type CensusSummary = {
-    commands: Totals; ghRepos: Totals;
-    subcommands: Totals; phaseCalls: Record<string, Totals>;
-    slowest: { line: string; ms: number; }[]; hottest: { line: string; cpuMs: number; ms: number; }[];
-};
-
-function countsByCommandAndRepo(records: CensusReading[]): { commands: Totals; ghRepos: Totals; } {
+function countsByCommandAndRepository(records: CensusReading[]): CountsByCommand {
   const commands: Totals = {};
   const ghRepos: Totals = {};
   for (const { cmd, ms, repo } of records) {
@@ -299,22 +288,22 @@ function countsByCommandAndRepo(records: CensusReading[]): { commands: Totals; g
   return { commands, ghRepos };
 }
 
-function addWall(entries: Totals[string][], ms: number | null) {
+function addWall(entries: Tally[], ms: number | null) {
   for (const entry of entries) {
     entry.n += 1;
-    entry.wallMs += ms ?? 0;
+    entry.wallMs += ms === null ? 0 : ms;
   }
 }
 
 function slowestByWall(records: CensusReading[]): CensusSummary["slowest"] {
   return records.filter((r) => r.ms !== null).map((r) => ({ line: r.line, ms: (r.ms as number) }))
-    .sort((a, b) => b.ms - a.ms).slice(0, SLOWEST_KEPT);
+    .toSorted((a, b) => b.ms - a.ms).slice(0, SLOWEST_KEPT);
 }
 
 function hottestByCpu(records: CensusReading[]): CensusSummary["hottest"] {
   return records.filter((r) => typeof r.cpuMs === "number" && r.ms !== null)
     .map((r) => ({ line: r.line, cpuMs: (r.cpuMs as number), ms: (r.ms as number) }))
-    .sort((a, b) => b.cpuMs - a.cpuMs).slice(0, SLOWEST_KEPT);
+    .toSorted((a, b) => b.cpuMs - a.cpuMs).slice(0, SLOWEST_KEPT);
 }
 
 /**
@@ -323,23 +312,23 @@ function hottestByCpu(records: CensusReading[]): CensusSummary["hottest"] {
  * @param records the spawn records to summarise, each with its command, subcommand and wall
  * @param nameOf `undefined` leaves a record out rather than counting it under an empty name
  */
-function summariseNamed(records: { cmd: string; sub?: string; ms: number | null; }[], nameOf: (record: { cmd: string; sub?: string; }) => string | undefined): Record<string, { n: number; wallMs: number; }> {
-  const totals: Map<string, { n: number; wallMs: number; }> = new Map();
+function summariseNamed(records: TimedSpawn[], nameOf: SpawnNamer): Totals {
+  const totals: Map<string, Tally> = new Map();
   for (const record of records) {
     const name = nameOf(record);
     if (name !== undefined) addSpawn(totals, name, record.ms);
   }
-  const ranked = [...totals].sort(([, a], [, b]) => b.wallMs - a.wallMs || b.n - a.n);
+  const ranked = [...totals].toSorted(([, a], [, b]) => b.wallMs - a.wallMs || b.n - a.n);
   const named = Object.fromEntries(ranked.slice(0, SUBCOMMANDS_KEPT));
   const rest = ranked.slice(SUBCOMMANDS_KEPT);
   if (rest.length === 0) return named;
-  return { ...named, other: { n: rest.reduce((sum, [, e]) => sum + e.n, 0), wallMs: rest.reduce((sum, [, e]) => sum + e.wallMs, 0) } };
+  return { ...named, other: { n: rest.reduce((sum, [, entry]) => sum + entry.n, 0), wallMs: rest.reduce((sum, [, entry]) => sum + entry.wallMs, 0) } };
 }
 
-function addSpawn(totals: Map<string, { n: number; wallMs: number }>, name: string, ms: number | null): void {
+function addSpawn(totals: Map<string, Tally>, name: string, ms: number | null): void {
   const entry = totals.get(name) ?? { n: 0, wallMs: 0 };
   entry.n += 1;
-  entry.wallMs += ms ?? 0;
+  entry.wallMs += ms === null ? 0 : ms;
   totals.set(name, entry);
 }
 
@@ -347,7 +336,7 @@ function addSpawn(totals: Map<string, { n: number; wallMs: number }>, name: stri
  * The same split, per phase, for the calls this process started while a phase was running: which of a phase's calls its wall went to.
  * @param records the census records, each with its phase when it had one
  */
-function summarisePhases(records: { cmd: string; sub?: string; ms: number | null; phase?: string; }[]): Record<string, Record<string, { n: number; wallMs: number; }>> {
+function summarisePhases(records: PhasedSpawn[]): Record<string, Totals> {
   const phases = [...new Set(records.flatMap(({ phase }) => (phase === undefined ? [] : [phase])))];
   return Object.fromEntries(phases.map((phase) => [phase, summariseNamed(records.filter((record) => record.phase === phase), bySubcommandOrProgram)]));
 }
@@ -358,14 +347,12 @@ export const GATE_SPANS_ENV = "ATOMAUT_GATE_SPANS";
 /** How many spans the cost line keeps, largest wall first: the row asks for the five largest. */
 export const GATE_SPANS_KEPT = 5;
 
-/** `cpuMs` is the gate's own CPU plus its children's, `null` when `/proc` was unreadable; `ghCalls` is the `gh` calls the census saw start in the span, `null` with no census to count. */
-export type GateSpan = { name: string; wallMs: number; cpuMs: number | null; ghCalls: number | null };
-
 /**
  * Where the last span ended, on the clocks the next one is measured from. Wall and CPU begin at the process's start, which is zero on both. The census
  * file is the whole TICK's, so the count of `gh` calls begins at what the file already holds when the gate loads this module: the tick's earlier phases are not the gate's.
  */
-const spanEnd: { wallMs: number; cpuMs: number | null; ghCalls: number | null } = { wallMs: 0, cpuMs: 0, ghCalls: process.env[GATE_SPANS_ENV] ? ghCallsSeen() : null };
+const gateSpansPath = process.env[GATE_SPANS_ENV];
+const spanEnd: GateReading = { wallMs: 0, cpuMs: 0, ghCalls: gateSpansPath ? ghCallsSeen() : null };
 
 /**
  * `later - earlier`, or `null` when either was not read: an unknown is never a difference of zero.
@@ -403,7 +390,7 @@ function appendGateSpan(path: string, name: string): void {
   appendFileSync(path, `${JSON.stringify(span)}\n`);
 }
 
-function spanReadingNow(): { wallMs: number; cpuMs: number | null; ghCalls: number | null } {
+function spanReadingNow(): GateReading {
   const usage = process.cpuUsage();
   const children = childrenCpuMs();
   return { wallMs: performance.now(), cpuMs: Number.isNaN(children) ? null : (usage.user + usage.system) / MS_PER_SECOND + children, ghCalls: ghCallsSeen() };
@@ -464,8 +451,9 @@ function spanOf({ name, wallMs, cpuMs, ghCalls }: Record<string, unknown>): Gate
  */
 export function largestSpans(spans: GateSpan[]): GateSpan[] {
   return spans.map((span, at) => ({ span, at }))
-    .sort((a, b) => b.span.wallMs - a.span.wallMs || (b.span.cpuMs ?? 0) - (a.span.cpuMs ?? 0) || a.at - b.at)
+    .toSorted((a, b) => b.span.wallMs - a.span.wallMs || (b.span.cpuMs ?? 0) - (a.span.cpuMs ?? 0) || a.at - b.at)
     .slice(0, GATE_SPANS_KEPT).map(({ span }) => span);
 }
 
-if (process.env[CENSUS_ENV]) installSpawnCensus(process.env[CENSUS_ENV]);
+const censusPath = process.env[CENSUS_ENV];
+if (censusPath) installSpawnCensus(censusPath);

@@ -6,11 +6,12 @@ import { execFileSync } from "node:child_process";
 import type { ExecResult } from "../plugins/manifest.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import { countProgram, type ProgramExit } from "../ticket-mode/outside-calls/outside-client.ts";
+import type { FailedProbe, HerdrAnswerOptions, ProgramFailureFields } from "./herdr-runner.types.ts";
 
 /** The answers an ENDED seat gives a probe: the seat or its pane is gone, which every caller reads as `unknown` / `false` / gone. */
 const GONE_CODES = ["agent_not_found", "pane_not_found"];
 
-export const defaultRun = (args: string[]) => herdrRun(args);
+export const defaultRun = (commandArguments: string[]) => herdrRun(commandArguments);
 
 /**
  * Runs one `herdr` probe. The child's stderr is captured, not inherited: a probe of an ended seat is refused with {@link GONE_CODES} once per
@@ -18,14 +19,14 @@ export const defaultRun = (args: string[]) => herdrRun(args);
  * (`err.stderr`) for the callers that read it; any other refusal is still written to this process's stderr, so it stays in the journal.
  * A herdr cut at its bound or that could not start has no status, so its reason is its code (`ETIMEDOUT`, `ENOENT`).
  *
- * @param args the arguments to herdr
+ * @param commandArguments the arguments to herdr
  * @param timeout how long the probe may run, in milliseconds; 30 seconds by default
  */
-export function herdrRun(args: string[], timeout: number = 30_000): string {
+export function herdrRun(commandArguments: string[], timeout: number = 30_000): string {
   try {
-    return herdrSucceeded(execFileSync("herdr", args, { encoding: "utf8", timeout, stdio: ["ignore", "pipe", "pipe"] }));
-  } catch (err) {
-    throw herdrFailed(err);
+    return herdrSucceeded(execFileSync("herdr", commandArguments, { encoding: "utf8", timeout, stdio: ["ignore", "pipe", "pipe"] }));
+  } catch (error) {
+    throw herdrFailed(error);
   }
 }
 
@@ -42,35 +43,35 @@ function herdrSucceeded(stdout: string): string {
 /**
  * Counts a probe that failed, writes its stderr unless it is an expected gone answer, and returns the error to throw, carrying the exit.
  *
- * @param err the thrown failure
+ * @param error the thrown failure
  */
-function herdrFailed(err: unknown): unknown {
-  const failed = (err ?? {}) as { stderr?: unknown; status?: unknown; code?: unknown };
+function herdrFailed(error: unknown): unknown {
+  const failed = (error ?? {}) as FailedProbe;
   const stderr = String(failed.stderr ?? "");
   const exit: ProgramExit = { status: typeof failed.status === "number" ? failed.status : null, stderr: stderr || String(failed.code ?? "") };
   countProgram("herdr", exit);
-  if (stderr && !GONE_CODES.some((code) => stderr.includes(code))) process.stderr.write(stderr);
-  return typeof err === "object" && err !== null ? Object.assign(err, { exit }) : err;
+  if (stderr && GONE_CODES.every((code) => !stderr.includes(code))) process.stderr.write(stderr);
+  return typeof error === "object" && error !== null ? Object.assign(error, { exit }) : error;
 }
 
 /**
  * The default of the async reads, the way {@link defaultRun} is the default of the synchronous ones.
  *
- * @param args the arguments to herdr
+ * @param commandArguments the arguments to herdr
  */
-export const defaultRunAsync = (args: string[]) => herdrRunAsync(args);
+export const defaultRunAsync = (commandArguments: string[]) => herdrRunAsync(commandArguments);
 
 /**
  * {@link herdrRun} without holding the loop: the same program, bound and stderr rule, run through `realExecAsync` so the event loop goes on while herdr answers. It resolves stdout.
  * A non-zero exit, a timeout or a herdr that cannot start rejects with {@link herdrAnswer}'s error. It is made once and counted by `realExecAsync`, outside the board's client,
  * since the pool's own herdr calls go through that client (`ticket-mode/pool/pool-herdr.ts`). An aborted `signal` stops the program, and the call rejects.
  *
- * @param args the arguments to herdr
+ * @param commandArguments the arguments to herdr
  * @param timeout how long the probe may run, in milliseconds; 30 seconds by default
  * @param signal stops the program when aborted
  */
-export async function herdrRunAsync(args: string[], timeout: number = 30_000, signal?: AbortSignal): Promise<string> {
-  return herdrAnswer(args, await realExecAsync("herdr", args, { timeoutMs: timeout, signal }));
+export async function herdrRunAsync(commandArguments: string[], timeout: number = 30_000, signal?: AbortSignal): Promise<string> {
+  return herdrAnswer(commandArguments, await realExecAsync("herdr", commandArguments, { timeoutMs: timeout, signal }));
 }
 
 /**
@@ -78,16 +79,16 @@ export async function herdrRunAsync(args: string[], timeout: number = 30_000, si
  * is herdr answering), and, when `echo` is on, writes a refusal's stderr to this process's stderr unless it holds a {@link GONE_CODES} code. `agent start`'s busy-pane retry turns the echo off: each refusal
  * it waits through is expected.
  *
- * @param args the arguments the program was run with
+ * @param commandArguments the arguments the program was run with
  * @param answer what the program answered
  * @param options whether a refusal's stderr is written out
  * @param options.echo write a refusal's stderr to this process's stderr
  */
-export function herdrAnswer(args: readonly string[], answer: ExecResult, { echo = true }: { echo?: boolean } = {}): string {
+export function herdrAnswer(commandArguments: readonly string[], answer: ExecResult, { echo = true }: HerdrAnswerOptions = {}): string {
   if (answer.status === 0) return answer.stdout;
-  const failure = Object.assign(programFailure("herdr", args, answer), { exit: { status: answer.status, stderr: answer.stderr } satisfies ProgramExit });
+  const failure = Object.assign(programFailure("herdr", commandArguments, answer), { exit: { status: answer.status, stderr: answer.stderr } satisfies ProgramExit });
   const stderr = failure.stderr ?? "";
-  if (echo && stderr && !GONE_CODES.some((code) => stderr.includes(code))) process.stderr.write(stderr);
+  if (echo && stderr && GONE_CODES.every((code) => !stderr.includes(code))) process.stderr.write(stderr);
   throw failure;
 }
 
@@ -97,10 +98,10 @@ export function herdrAnswer(args: readonly string[], answer: ExecResult, { echo 
  * the callers that quote a reason (`herdrReason`, `firstLine`, the door's `err.stderr ?? err.message`) then quote the reason and not the argv. PURE.
  *
  * @param file the program that was run
- * @param args the arguments it was run with
+ * @param commandArguments the arguments it was run with
  * @param answer what the program answered
  */
-export function programFailure(file: string, args: readonly string[], answer: ExecResult): Error & { status: number | null; stdout: string; stderr?: string; } {
+export function programFailure(file: string, commandArguments: readonly string[], answer: ExecResult): Error & ProgramFailureFields {
   if (answer.spawnError !== undefined) return Object.assign(new Error(answer.spawnError), { status: answer.status, stdout: answer.stdout });
-  return Object.assign(new Error(`Command failed: ${file} ${args.join(" ")}\n${answer.stderr}`), { status: answer.status, stdout: answer.stdout, stderr: answer.stderr });
+  return Object.assign(new Error(`Command failed: ${file} ${commandArguments.join(" ")}\n${answer.stderr}`), { status: answer.status, stdout: answer.stdout, stderr: answer.stderr });
 }

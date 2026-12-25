@@ -7,7 +7,7 @@ import { sandboxGitEnv } from "./git-env.ts";
 
 const OWN_SETTINGS = ["user.name=fixture", "user.email=fixture@example.invalid", "commit.gpgsign=false", "core.hooksPath=/dev/null", "maintenance.auto=false", "gc.auto=0"];
 
-/** Run `git` with `args` in `cwd`, and return what it printed. */
-export function fixtureGit(cwd: string, ...args: string[]): string {
-  return execFileSync("git", [...OWN_SETTINGS.flatMap((setting) => ["-c", setting]), ...args], { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: "pipe" });
+/** Run `git` with `commandArguments` in `cwd`, and return what it printed. */
+export function fixtureGit(cwd: string, ...commandArguments: string[]): string {
+  return execFileSync("git", [...OWN_SETTINGS.flatMap((setting) => ["-c", setting]), ...commandArguments], { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: "pipe" });
 }

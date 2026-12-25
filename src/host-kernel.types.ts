@@ -1,9 +1,9 @@
 import type { ExecFileSyncOptionsWithStringEncoding } from "node:child_process";
-import type { Finding, HostReads } from "./host/hang-settings.ts";
+import type { Finding, HostReads } from "./host/hang-settings.types.ts";
 import type { DrainDependencies, RebootHost, StillStopped } from "./install/update/reboot-drain.types.ts";
-import type { RebootOutcome } from "./host-kernel/deferral-streak.ts";
-import type { KernelReading } from "./host-kernel/kernel-release-reading.ts";
-import type { RebootRecord, RecordStore } from "./host-kernel/reboot-record.ts";
+import type { RebootOutcome } from "./host-kernel/deferral-streak.types.ts";
+import type { KernelReading } from "./host-kernel/kernel-release-reading.types.ts";
+import type { RebootRecord, RecordStore } from "./host-kernel/reboot-record.types.ts";
 
 /** Reads the release the kernel runs. */
 export type ReleaseReader = () => string;

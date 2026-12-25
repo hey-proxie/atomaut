@@ -3,12 +3,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import type { BoardLogLine, BoardLogRead, LogDeps } from "../ticket-mode/board-log/board-log.ts";
+import type { BoardLogLine, BoardLogRead, LogDependencies } from "../ticket-mode/board-log/board-log.ts";
 import { readBoardLog } from "../ticket-mode/board-log/board-log.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { boardClientOf } from "./board-client.ts";
 import { CONCISE_BYTES } from "./cap.ts";
-import { fakeBoard, type Routes, serveFakeBoard } from "./fake-board.test.support.ts";
+import { fakeBoard, serveFakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
 import { logTools } from "./log-tools.ts";
 import { boardTools } from "./server.ts";
 
@@ -19,7 +20,7 @@ const HOUR = 3_600_000;
 const SOURCE = "journalctl --user -u atomaut-instance.service -u agent-org-instance.service -u atomaut-watchdog.service -u agent-org-watchdog.service --since @1796414470";
 
 /** The recorded journal of 2026-12-04, as `journalctl` would answer it on a systemd host. */
-const RECORDED: LogDeps = {
+const RECORDED: LogDependencies = {
   platform: "linux", home: "/home/user", env: {}, read: () => null,
   journal: async () => readFileSync(new URL("../ticket-mode/fixtures/board-log/journal.jsonl", import.meta.url), "utf8"),
 };
@@ -28,30 +29,26 @@ const line = (at: number, text: string, kinds: BoardLogLine["kinds"] = []): Boar
 
 /**
  * `board_log` over a fake board that answers `read` for any since and kind, and the paths it was sent.
- * @param args the board_log arguments, such as kind and since
+ * @param commandArguments the board_log arguments, such as kind and since
  * @param read the answer for every board-log request: a function of the path, or a fixed status and body
  */
-async function call(args: Record<string, unknown>, read: BoardLogRead | [number, unknown]) {
+async function call(commandArguments: Record<string, unknown>, read: BoardLogRead | [number, unknown]) {
   const answer = Array.isArray(read) ? () => read : read;
   const routes = new Proxy({} as Routes, { get: (_target, name) => (String(name).startsWith("GET /api/board-log?") ? answer : undefined) });
   const board = fakeBoard(routes);
   const tool = logTools({ board, now: () => NOW })[0];
-  return { ...(await tool.call(args)), calls: board.calls };
+  return { ...(await tool.call(commandArguments)), calls: board.calls };
 }
 
 test("A11-478 done-when, before merge: board_log {kind: \"fill\", since: \"1h\"} goes MCP to HTTP to the board's route to the recorded journal, and answers the board's fill reasons, newest last", async () => {
   const route = async (path: string) => {
-    const [bare, query = ""] = path.split("?");
+    const [bare, query = ""] = path.split("?", 2);
     return (await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], boardLog: (ask) => readBoardLog(ask, RECORDED) }, { method: "GET", path: bare, body: {}, query: new URLSearchParams(query) }))
       ?? [404, { error: "no route" }] as const;
   };
   const path = `/api/board-log?since=${NOW - HOUR}&kind=fill`;
-  const served = await serveFakeBoard({ [`GET ${path}`]: () => route(path) }, KEY);
-  try {
-    await assertFillLinesAnswered(served, path);
-  } finally {
-    await served.close();
-  }
+  await using served = await serveFakeBoard({ [`GET ${path}`]: () => route(path) }, KEY);
+  await assertFillLinesAnswered(served, path);
 });
 
 test("board_log reads the last hour of every kind when given no arguments, and refuses a kind that is not one of the six", async () => {

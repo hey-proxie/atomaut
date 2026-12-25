@@ -1,3 +1,4 @@
+import type { CommandFailureOutput } from "./herdr-refusals.types.ts";
 /**
  * The words a failed herdr call is reported in: the first line of a thrown failure, herdr's own reason for a refusal, and the sentence a refused agent start is reported in.
  * Pure: nothing here calls herdr.
@@ -13,29 +14,29 @@ const START_REFUSAL_PREFIX = 'herdr refused to start "';
  * The words a start that herdr refused is reported in: the agent's name and herdr's own reason.
  *
  * @param name the agent's name
- * @param err the thrown failure
+ * @param error the thrown failure
  */
-export function herdrStartRefusal(name: string, err: unknown): string {
-  return `${START_REFUSAL_PREFIX}${name}" (${herdrRefusal(err)})`;
+export function herdrStartRefusal(name: string, error: unknown): string {
+  return `${START_REFUSAL_PREFIX}${name}" (${herdrRefusal(error)})`;
 }
 
 /**
  * Why herdr refused: it answers a refusal as JSON on stdout (`{"error":{"message":...}}`), which {@link herdrReason} (stderr) does not read.
  *
- * @param err the thrown failure
+ * @param error the thrown failure
  */
-export function herdrRefusal(err: unknown): string {
-  return herdrRefusalMessage(err) ?? herdrReason(err);
+export function herdrRefusal(error: unknown): string {
+  return herdrRefusalMessage(error) ?? herdrReason(error);
 }
 
 /**
  * The message herdr wrote in its JSON refusal on stdout, or `undefined` when stdout is not that JSON.
  *
- * @param err the thrown failure
+ * @param error the thrown failure
  */
-function herdrRefusalMessage(err: unknown): string | undefined {
+function herdrRefusalMessage(error: unknown): string | undefined {
   try {
-    const message = JSON.parse(String((err as { stdout?: unknown })?.stdout ?? "")).error?.message;
+    const message = JSON.parse(String((error as CommandFailureOutput)?.stdout ?? "")).error?.message;
     return typeof message === "string" ? message : undefined;
   } catch {
     // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
@@ -64,14 +65,14 @@ export function herdrStartRefusalReason(refusal: string): string | null {
  * `err.stderr`, so {@link firstLine} alone would quote the command just sent, and the stderr is the part that says what went wrong.
  * An error with no stderr (a timeout, a spawn failure, a test's plain `Error`) falls back to its first message line, which for those is the reason.
  *
- * @param err the thrown failure
+ * @param error the thrown failure
  * @param max the most characters to quote
  */
-export function herdrReason(err: unknown, max: number = REFUSAL_EXCERPT) {
-  const stderr = (err as any)?.stderr;
+export function herdrReason(error: unknown, max: number = REFUSAL_EXCERPT) {
+  const stderr = (error as any)?.stderr;
   const line = (typeof stderr === "string" || Buffer.isBuffer(stderr) ? String(stderr) : "")
     .split("\n").map((stderrLine) => stderrLine.trim()).find((stderrLine) => stderrLine !== "");
-  return line === undefined ? firstLine(err, max) : line.slice(0, max);
+  return line === undefined ? firstLine(error, max) : line.slice(0, max);
 }
 
 /**
@@ -80,9 +81,9 @@ export function herdrReason(err: unknown, max: number = REFUSAL_EXCERPT) {
  * herdr's failures arrive as a multi-line `execFileSync` error whose first line is the only part that says
  * what went wrong; the rest is a stack and the command's own stderr. It is the one place a refusal reads that first line.
  *
- * @param err the thrown failure
+ * @param error the thrown failure
  * @param max the most characters to quote
  */
-export function firstLine(err: unknown, max: number = REFUSAL_EXCERPT) {
-  return String((err as any)?.message ?? err).split("\n")[0].slice(0, max);
+export function firstLine(error: unknown, max: number = REFUSAL_EXCERPT) {
+  return String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, max);
 }

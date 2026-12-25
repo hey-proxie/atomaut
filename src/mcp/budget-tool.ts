@@ -9,26 +9,31 @@ import { gigabytes } from "../ticket-mode/jobserver/budget.ts";
 import { holderWords } from "../ticket-mode/jobserver/elastic.ts";
 import { waitingLine } from "../ticket-mode/jobserver/waiting.ts";
 import { actionTool } from "./action-tools.ts";
-import { type Args, DETAIL_SCHEMA, objectSchema, wantsDetail } from "./args.ts";
-import type { BoardClient } from "./board-client.ts";
+import { DETAIL_SCHEMA, objectSchema, isDetailWanted } from "./tool-arguments.ts";
+import type { Args } from "./tool-arguments.types.ts";
+import type { BudgetDependencies } from "./budget-tool.types.ts";
 import { detailText, fitLines } from "./cap.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import { READ_ONLY } from "./read-tools.ts";
 
-/** What `budget` needs: the board. */
-export type BudgetDeps = Readonly<{ board: BoardClient }>;
-
-/** The budget tool, over the board of `deps`. */
-export function budgetTools(deps: BudgetDeps): Tool[] {
+/**
+ * The budget tool, over the board of `dependencies`.
+ * @param dependencies the board the tool reads
+ */
+export function budgetTools(dependencies: BudgetDependencies): Tool[] {
   const description = "How many parallel jobs and how much memory the host has free now (the jobserver's budget), whether it is calm, busy or under pressure and why, the leases that hold the rest, and the asks that wait for one. "
     + "detail: true answers the full record as JSON.";
-  return [actionTool({ name: "budget", title: "Host budget", annotations: READ_ONLY, inputSchema: objectSchema({ detail: DETAIL_SCHEMA }), description }, (args) => budget(deps, args))];
+  return [actionTool({ name: "budget", title: "Host budget", annotations: READ_ONLY, inputSchema: objectSchema({ detail: DETAIL_SCHEMA }), description }, (toolArguments) => budget(dependencies, toolArguments))];
 }
 
-/** `budget(detail?)`, from `args`: the budget of the board of `deps` as it is now. */
-async function budget(deps: BudgetDeps, args: Args): Promise<ToolAnswer> {
-  const view = (await deps.board.read("/api/budget")) as BudgetView;
-  return { text: wantsDetail(args) ? detailText(view) : conciseBudget(view) };
+/**
+ * `budget(detail?)`, from `toolArguments`: the budget of the board of `dependencies` as it is now.
+ * @param dependencies the board the tool reads
+ * @param toolArguments the tool arguments: detail
+ */
+async function budget(dependencies: BudgetDependencies, toolArguments: Args): Promise<ToolAnswer> {
+  const view = (await dependencies.board.read("/api/budget")) as BudgetView;
+  return { text: isDetailWanted(toolArguments) ? detailText(view) : conciseBudget(view) };
 }
 
 /** The concise answer of `view`: the budget, why, each lease, and each ask that waits. PURE. */

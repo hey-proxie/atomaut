@@ -19,7 +19,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { declaredGhAccount } from "../gh/gh-identity.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-dir.ts";
-import { GITHUB_ROLES, homeHostConfig, roleIdentity, type HostConfig } from "../host/host-config.ts";
+import { GITHUB_ROLES, homeHostConfig, roleIdentity } from "../host/host-config.ts";
+import type { HostConfig } from "../host/host-config.types.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
 
 export const INSIDE = "inside" as const;

@@ -1,5 +1,5 @@
 /** The tick's read memo: an identical read-only `gh` answer is kept for the tick, and any other call forgets it. */
-import { graphqlReadOf } from "../../../gh/gh-conditional.ts";
+import { isGraphqlRead } from "../../../gh/gh-conditional.ts";
 import { aimedRepo } from "./gh-spawn.ts";
 
 /**
@@ -87,12 +87,12 @@ export function rememberRead(key: string, answer: string): void {
 
 /**
  * Does this `gh` call only READ? Anything that cannot be shown to is a write: the cost of a wrong "write" is one repeated read, and of a wrong "read" a stale
- * answer after a change. A GraphQL query is a read and a mutation is not (`graphqlReadOf`); a REST call is a read when it is a GET, and `gh api` makes it a
+ * answer after a change. A GraphQL query is a read and a mutation is not (`isGraphqlRead`); a REST call is a read when it is a GET, and `gh api` makes it a
  * POST by itself when it is given a field or a body without a method.
  * @param args the `gh` arguments of the call
  */
 export function readOnlyGh(args: string[]): boolean {
-  if (graphqlReadOf(args)) return true;
+  if (isGraphqlRead(args)) return true;
   const [head, verb] = args;
   if (head !== "api") return READ_VERBS.has(`${head} ${verb}`);
   if (verb === "graphql") return false;

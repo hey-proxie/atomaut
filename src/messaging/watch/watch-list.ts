@@ -11,7 +11,7 @@ import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagi
 import { stateFingerprint } from "./event.ts";
 import { STATUS, createLedger, describeError } from "../ledger/ledger.ts";
 import { createGhReaders, parsePlaceholders, readPlaceholders } from "../placeholders.ts";
-import type { Readers } from "../placeholders.ts";
+import type { Readers } from "../placeholders.types.ts";
 import { assertReadOnlyGh, assertReadOnlySystemctl } from "../replies/reply-cli.ts";
 import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.ts";
 import { rows } from "../../plugins/rows.ts";

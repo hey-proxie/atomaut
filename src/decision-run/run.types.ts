@@ -1,5 +1,5 @@
 import type { Brief } from "./brief.types.ts";
-import type { JsonSchema } from "../lib/json-schema-check.ts";
+import type { JsonSchema } from "../lib/json-schema-check.types.ts";
 
 /** The brief, schema, tier and caps of one decision run. */
 export type DecisionRunInput = Readonly<{

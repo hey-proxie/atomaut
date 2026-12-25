@@ -5,9 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { blankComments } from "./blank-comments.ts";
-
-/** A source and the comments in it, in order: the expected output is the source with those, and nothing else, turned to spaces. */
-type Case = readonly [name: string, source: string, comments: readonly string[]];
+import type { BlankNextState, Case, JsxSetting, TextBlanker } from "./blank-comments.types.ts";
 
 const CASES: readonly Case[] = [
   ["a /* in a string, then code and a real block comment", "const glob = \"agent/*\";\nrun(glob);\n/* real */\n", ["/* real */"]],
@@ -16,11 +14,14 @@ const CASES: readonly Case[] = [
   ["a block comment holding // and closing on its line", "/* see http://x.test */ run();", ["/* see http://x.test */"]],
   ["a line comment holding /*", "// --branches=agent/*\nrun();\n/* real */", ["// --branches=agent/*", "/* real */"]],
   ["an apostrophe and a backtick inside comments", "// it's `\nrun('//'); /* it's ` */ // real", ["// it's `", "/* it's ` */", "// real"]],
+  // eslint-disable-next-line unicorn/prefer-string-raw -- the cases are JavaScript text full of escapes, and String.raw would read each backslash as two characters
   ["an escaped quote in a string", "a(\"\\\" /*\"); // real", ["// real"]],
   ["a string continued over a line break", "a('x\\\n/*'); // real", ["// real"]],
   ["a regex holding a backtick", "const r = /`/; // real", ["// real"]],
   ["a regex holding a quote", "const r = /'/g; // real", ["// real"]],
+  // eslint-disable-next-line unicorn/prefer-string-raw -- the cases are JavaScript text full of escapes, and String.raw would read each backslash as two characters
   ["a regex holding //", "const r = /a\\//; // real", ["// real"]],
+  // eslint-disable-next-line unicorn/prefer-string-raw -- the cases are JavaScript text full of escapes, and String.raw would read each backslash as two characters
   ["a regex holding /*", "const r = /\\/*/; /* real */", ["/* real */"]],
   ["a regex with a slash and a bracket in a class", "const r = /[\\]/`]/; // real", ["// real"]],
   ["a regex after return", "return /'/.test(s); // real", ["// real"]],
@@ -70,6 +71,7 @@ const JSX_CASES: readonly Case[] = [
   ["comments between a tag's attributes", "const p = <a // one\n  b=\"1\" /* two */>it's</a /* three */>; // real", ["// one", "/* two */", "/* three */", "// real"]],
   ["a self-closing tag after a comment that ends in /", "const p = <a /* b */>it's</a>; // real", ["/* b */", "// real"]],
   ["an attribute string over two lines that holds //", "const p = <a title=\"one\n// two\">x</a>; // real", ["// real"]],
+  // eslint-disable-next-line unicorn/prefer-string-raw -- the cases are JavaScript text full of escapes, and String.raw would read each backslash as two characters
   ["an attribute string that ends in a backslash", "const p = <a title=\"\\\">it's</a>; // real", ["// real"]],
   ["an element as an attribute's value", "const p = <a icon=<b>it's</b>>x</a>; // real", ["// real"]],
   ["type arguments on a tag", "const p = <Select<() => Map<string, \">\">> a=\"1\">it's</Select>; // real", ["// real"]],
@@ -91,7 +93,7 @@ const JSX_CASES: readonly Case[] = [
   ["a < after a variable named of, before a closing tag named in a template", "const x = of <b; // one\nconst y = c > `</d>`; // two", ["// one", "// two"]],
 ];
 
-const lineBreakOffsets = (text: string): number[] => [...text.matchAll(/[\r\n]/g)].map((match) => match.index);
+const lineBreakOffsets = (text: string): number[] => text.matchAll(/[\r\n]/g).map((match) => match.index).toArray();
 
 for (const [name, source, comments] of CASES) {
   test(`blankComments: ${name}`, () => assertBlanks(source, comments));
@@ -112,7 +114,7 @@ test("blankComments keeps a .ts reading and a .tsx reading of one text apart", (
 });
 
 /** `blankComments`, given `options`, turns exactly `comments` of `source` to spaces, and moves no offset or line. */
-function assertBlanks(source: string, comments: readonly string[], options?: { jsx: boolean }): void {
+function assertBlanks(source: string, comments: readonly string[], options?: JsxSetting): void {
   const blanked = blankComments(source, options);
   assert.equal(blanked, withSpaces(source, comments));
   assert.equal(blanked.length, source.length);
@@ -121,15 +123,17 @@ function assertBlanks(source: string, comments: readonly string[], options?: { j
 
 /** `source` with each of `comments` turned to spaces, line breaks kept. */
 function withSpaces(source: string, comments: readonly string[]): string {
-  return comments.reduce(blankNext, { out: source, from: 0 }).out;
+  let state: BlankNextState = { out: source, from: 0 };
+  for (const comment of comments) state = blankNext(state, comment);
+  return state.out;
 }
 
 /** `out` with the first `comment` at or after `from` turned to spaces, and the index after it. */
-function blankNext({ out, from }: { out: string; from: number }, comment: string): { out: string; from: number } {
+function blankNext({ out, from }: BlankNextState, comment: string): BlankNextState {
   const at = out.indexOf(comment, from);
   assert.notEqual(at, -1, `the case names a comment its source does not hold: ${comment}`);
   const end = at + comment.length;
-  return { out: out.slice(0, at) + comment.replace(/[^\r\n]/g, " ") + out.slice(end), from: end };
+  return { out: out.slice(0, at) + comment.replaceAll(/[^\r\n]/g, " ") + out.slice(end), from: end };
 }
 
 test("blankComments reads a template literal of 20 million characters, which a followed file may hold (HEY-88)", () => {
@@ -146,13 +150,13 @@ const REAL_FILES = [
   "./blank-comments.ts",
 ].map((path) => fileURLToPath(new URL(path, import.meta.url)));
 
-const spaces = (text: string): string => text.replace(/[^\n]+/g, (run) => " ".repeat(run.length));
+const spaces = (text: string): string => text.replaceAll(/[^\n]+/g, (run) => " ".repeat(run.length));
 
 /** The two blankers this one replaced, kept here to show the oracle tells a wrong blanker from a right one. */
 const REPLACED_BLANKERS = {
-  "the copy's stripComments": (text: string) => text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, spaces),
+  "the copy's stripComments": (text: string) => text.replaceAll(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, spaces),
   "the import graph's STRING_OR_COMMENT": (text: string) =>
-    text.replace(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (match, literal: string | undefined) => literal ?? spaces(match)),
+    text.replaceAll(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (match, literal: string | undefined) => literal ?? spaces(match)),
 };
 
 test("blankComments agrees with TypeScript's comment ranges over real files", () => {
@@ -163,7 +167,7 @@ test("blankComments with jsx agrees with TypeScript's comment ranges over a real
   assertAgreesWithOracle(fileURLToPath(new URL("../../ui/src/lifecycle/Lifecycle.tsx", import.meta.url)), { jsx: true });
 });
 
-function assertAgreesWithOracle(path: string, options?: { jsx: boolean }): void {
+function assertAgreesWithOracle(path: string, options?: JsxSetting): void {
   const text = readFileSync(path, "utf8");
   assert.ok(commentRanges(path, text).length > 0, `the oracle finds no comment in ${path}, so agreeing with it would prove nothing`);
   assert.equal(blankComments(text, options), blankedByTypescript(path, text), path);
@@ -175,10 +179,12 @@ function commentRanges(path: string, text: string): ts.CommentRange[] {
   const ranges = new Map<number, ts.CommentRange>();
   const visit = (node: ts.Node): void => {
     for (const range of commentsAt(text, node.pos)) ranges.set(range.pos, range);
-    if (!isJsDoc(node)) node.getChildren(source).forEach(visit);
+    if (!isJsDocument(node)) {
+      for (const child of node.getChildren(source)) visit(child);
+    }
   };
   visit(source);
-  return [...ranges.values()];
+  return ranges.values().toArray();
 }
 
 function commentsAt(text: string, pos: number): ts.CommentRange[] {
@@ -186,7 +192,7 @@ function commentsAt(text: string, pos: number): ts.CommentRange[] {
 }
 
 /** Whether `node` is a JSDoc node: it is comment already, so its insides are not asked about. */
-function isJsDoc(node: ts.Node): boolean {
+function isJsDocument(node: ts.Node): boolean {
   return node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode;
 }
 
@@ -197,10 +203,10 @@ function blankedByTypescript(path: string, text: string): string {
 }
 
 for (const [name, blank] of Object.entries(REPLACED_BLANKERS)) {
-  test(`the oracle tells ${name} from a right blanker`, () => assert.ok(REAL_FILES.some((path) => disagreesWithOracle(path, blank))));
+  test(`the oracle tells ${name} from a right blanker`, () => assert.ok(REAL_FILES.some((path) => isDisagreeingWithOracle(path, blank))));
 }
 
-function disagreesWithOracle(path: string, blank: (text: string) => string): boolean {
+function isDisagreeingWithOracle(path: string, blank: TextBlanker): boolean {
   const text = readFileSync(path, "utf8");
   return blank(text) !== blankedByTypescript(path, text);
 }

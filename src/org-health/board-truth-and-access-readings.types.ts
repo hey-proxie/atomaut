@@ -1,4 +1,4 @@
-import type { NodeStripFact } from "../host/node-strips-types.ts";
+import type { NodeStripFact } from "../host/node-strips-types.types.ts";
 import type { boardTruthTable } from "../board/board-truth-audit.ts";
 import type { IdleRows } from "../idle-with-open-rows.types.ts";
 import type { ToolAgreement } from "./index.types.ts";

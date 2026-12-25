@@ -24,7 +24,6 @@
  *  6. HEY-110: a long-running service whose process runs other code than the installed tool's `current` is restarted by the pass, and one already in `current` is not.
  */
 import { afterEach, test } from "node:test";
-import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -37,7 +36,10 @@ import { parseHostConfig } from "../host/host-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { updateFixture } from "../install/update/update-fixture.ts";
 import { didUpdate } from "../install/update.ts";
+import { didUpdate as update } from "../install/update.ts";
 import { currentVersionName } from "../install/tool-copy/tool-install.ts";
+import type { ChildHandle, PendingFixtureOptions, ReceiverFixture } from "./host-install-unattended.types.ts";
+import assert from "node:assert/strict";
 
 const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };
 const SERVICE = "a11ign-tmp-prune.service";
@@ -45,25 +47,25 @@ const TIMER = "a11ign-tmp-prune.timer";
 const TEMPLATES = ["tmp-prune.service.in", "tmp-prune.timer.in"];
 
 const hostJson = () => JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown>;
-const hostWith = (extra: Record<string, unknown> = {}) => parseHostConfig(JSON.stringify({ ...hostJson(), ...extra }), "host-install-unattended test host.json");
+const hostWith = () => parseHostConfig(JSON.stringify(hostJson()), "host-install-unattended test host.json");
 
 /** A shipped directory holding the tmp-prune pair's templates, an installed directory, and a `systemctl` that remembers what it was told. */
 function hostFixture() {
   const root = realpathSync(tmpDir("host-install-354-"));
-  const [shippedDir, installedDir] = [join(root, "host"), join(root, ".config/systemd/user")];
-  mkdirSync(shippedDir, { recursive: true });
-  mkdirSync(installedDir, { recursive: true });
-  for (const template of TEMPLATES) copyFileSync(join(SHIPPED_DIR, template), join(shippedDir, template));
+  const [shippedDirectory, installedDirectory] = [join(root, "host"), join(root, ".config/systemd/user")];
+  mkdirSync(shippedDirectory, { recursive: true });
+  mkdirSync(installedDirectory, { recursive: true });
+  for (const template of TEMPLATES) copyFileSync(join(SHIPPED_DIR, template), join(shippedDirectory, template));
   const host = hostWith();
   const calls: string[][] = [];
   const said: string[] = [];
-  const deps = { shippedDir, installedDir, host, units: UNITS, projectUnitsDir: null, declaredKeys: new Set<string>(), git: () => "",
-    systemctl: (args: string[]) => { calls.push(args); return ""; }, out: (line: string) => { said.push(line); } };
-  const install = (over: Record<string, unknown> = {}) => hostUnitsInstall({ ...deps, ...over } as never);
-  const upkeep = (over: Record<string, unknown> = {}) => hostUnitsUpkeep({ ...deps, ...over } as never);
-  const release = (unit: string) => shippedUnitText(unit, { shippedDir, host, units: UNITS, projectUnitsDir: null }) ?? "";
-  const installedNames = () => readdirSync(installedDir).sort();
-  return { root, installedDir, calls, said, install, upkeep, release, installedNames };
+  const dependencies = { shippedDir: shippedDirectory, installedDir: installedDirectory, host, units: UNITS, projectUnitsDir: null, declaredKeys: new Set<string>(), git: () => "",
+    systemctl: (arguments_: string[]) => { calls.push(arguments_); return ""; }, out: (line: string) => { said.push(line); } };
+  const install = (over: Record<string, unknown> = {}) => hostUnitsInstall({ ...dependencies, ...over } as never);
+  const upkeep = (over: Record<string, unknown> = {}) => hostUnitsUpkeep({ ...dependencies, ...over } as never);
+  const release = (unit: string) => shippedUnitText(unit, { shippedDir: shippedDirectory, host, units: UNITS, projectUnitsDir: null }) ?? "";
+  const installedNames = () => readdirSync(installedDirectory).toSorted((a, b) => (a < b ? -1 : Number(a > b)));
+  return { root, installedDir: installedDirectory, calls, said, install, upkeep, release, installedNames };
 }
 
 test("A11-354: a release that ships a changed unit is installed unattended: the unit matches the release, the old copy is kept, the change is said, and the timer is restarted", () => {
@@ -126,13 +128,13 @@ test("A11-354: a person's `host:install` keeps a replaced unit beside the new co
 /** A host with a scratch home and a bin directory holding the launcher a person edited by hand, and a workers directory holding the README they edited. */
 function identityFixture() {
   const root = realpathSync(tmpDir("identity-354-"));
-  const [binDir, workersDir, leadsDir] = [join(root, "bin"), join(root, "workers"), join(root, "leads")];
-  for (const dir of [binDir, workersDir, leadsDir]) mkdirSync(dir, { recursive: true });
-  const host = { ...hostWith(), home: join(root, "home"), binDir, tool: join(root, "checkout") };
+  const [binDirectory, workersDirectory, leadsDirectory] = [join(root, "bin"), join(root, "workers"), join(root, "leads")];
+  for (const directory of [binDirectory, workersDirectory, leadsDirectory]) mkdirSync(directory, { recursive: true });
+  const host = { ...hostWith(), home: join(root, "home"), binDir: binDirectory, tool: join(root, "checkout") };
   const said: string[] = [];
-  const where = { host, env: {}, scriptDir: binDir, workersDir, leadsDir, out: (line: string) => { said.push(line); } };
-  const launcher = join(binDir, "atomaut");
-  const readme = join(workersDir, "README.md");
+  const where = { host, env: {}, scriptDir: binDirectory, workersDir: workersDirectory, leadsDir: leadsDirectory, out: (line: string) => { said.push(line); } };
+  const launcher = join(binDirectory, "atomaut");
+  const readme = join(workersDirectory, "README.md");
   const install = (over: Record<string, unknown> = {}) => hostIdentityInstall({ ...where, ...over } as never);
   const kept = (target: string) => readdirSync(join(target, "..")).filter((name) => name.startsWith(`${target.split("/").at(-1)}.bak-`));
   return { launcher, readme, said, install, kept, where };
@@ -175,14 +177,14 @@ test("A11-354: a copy of the same text is not kept twice, and a file that is alr
  * @param given the fixture's settings
  * @param given.installedTool whether the installed tool's `current` link is under the home
  */
-function pendingFixture({ installedTool }: { installedTool: boolean }) {
+function pendingFixture({ installedTool }: PendingFixtureOptions) {
   const home = realpathSync(tmpDir("pending-354-"));
   if (installedTool) {
     mkdirSync(join(home, ".atomaut/tool/current/src"), { recursive: true });
     writeFileSync(join(home, ".atomaut/tool/current/src/bin.ts"), "");
   }
   const asked: string[][] = [];
-  const run = (args: string[]) => { asked.push(args); return ""; };
+  const run = (arguments_: string[]) => { asked.push(arguments_); return ""; };
   const findings = hostInstallPending({ host: { ...hostWith(), home, tool: "/stale/checkout" } as never, env: {}, units: UNITS, installedDir: join(home, "units"), run, readDir: (() => []) as never,
     read: (() => { throw new Error("nothing to read"); }) as never });
   return { findings, asked };
@@ -211,28 +213,28 @@ test("A11-354: a step that fails is said and does not keep the next from running
 /** A release's `host/` directory: the tmp-prune pair, the service with `description` as its Description. */
 function shipsUnits(description: string): Record<string, string> {
   const [service, timer] = TEMPLATES.map((template) => readFileSync(join(SHIPPED_DIR, template), "utf8"));
-  return { "host/tmp-prune.service.in": service.replace(/^Description=.*$/m, `Description=${description}`), "host/tmp-prune.timer.in": timer };
+  return { "host/tmp-prune.service.in": service.replace(/^Description=.*$/m, () => `Description=${description}`), "host/tmp-prune.timer.in": timer };
 }
 
 test("A11-354: after an update to a release that ships a changed user unit, the installed unit matches the release, and the old copy is kept", () => {
   const rig = updateFixture({ states: {} });
-  const installedDir = join(rig.home, ".config/systemd/user");
+  const installedDirectory = join(rig.home, ".config/systemd/user");
   const host = hostWith();
   const manager: string[][] = [];
   const hostInstall = () => {
     const out: string[] = [];
-    const shippedDir = join(rig.tool, "current", "host");
-    hostUnitsUpkeep({ shippedDir, installedDir, host, units: UNITS, projectUnitsDir: null, declaredKeys: new Set<string>(), git: () => "",
-      systemctl: (args: string[]) => { manager.push(args); return ""; }, out: (line: string) => { out.push(line); } } as never);
+    const shippedDirectory = join(rig.tool, "current", "host");
+    hostUnitsUpkeep({ shippedDir: shippedDirectory, installedDir: installedDirectory, host, units: UNITS, projectUnitsDir: null, declaredKeys: new Set<string>(), git: () => "",
+      systemctl: (arguments_: string[]) => { manager.push(arguments_); return ""; }, out: (line: string) => { out.push(line); } } as never);
     return { said: out.join("").split("\n").filter((line) => line !== ""), failed: [] };
   };
-  const rendered = (unit: string) => shippedUnitText(unit, { shippedDir: join(rig.tool, "current", "host"), host, units: UNITS, projectUnitsDir: null }) ?? "";
-  const onDisk = (unit: string) => readFileSync(join(installedDir, unit), "utf8");
+  const rendered = () => shippedUnitText(SERVICE, { shippedDir: join(rig.tool, "current", "host"), host, units: UNITS, projectUnitsDir: null }) ?? "";
+  const onDisk = () => readFileSync(join(installedDirectory, SERVICE), "utf8");
 
   rig.release("0.1.0", "a fix", { files: shipsUnits("a11ign: the janitor of 0.1.0") });
   didUpdate({ version: "v0.1.0", channel: "release" }, rig.deps({ hostInstall }));
-  const first = rendered(SERVICE);
-  assert.equal(onDisk(SERVICE), first, "the first release's unit is installed");
+  const first = rendered();
+  assert.equal(onDisk(), first, "the first release's unit is installed");
   assert.deepEqual(manager.filter((call) => call[0] === "enable"), [["enable", "--now", TIMER]], "and its timer, which was not installed before, is started");
 
   rig.runFromVersion("v0.1.0");
@@ -242,9 +244,9 @@ test("A11-354: after an update to a release that ships a changed user unit, the 
   assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps({ hostInstall })), true);
 
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
-  assert.notEqual(rendered(SERVICE), first, "POSITIVE CONTROL: the release ships a unit that is not the one on the host");
-  assert.equal(onDisk(SERVICE), rendered(SERVICE), "after the update the installed unit matches the release");
-  assert.equal(readdirSync(installedDir).filter((name) => name.startsWith(`${SERVICE}.bak-`)).map((name) => readFileSync(join(installedDir, name), "utf8")).join(','), first, "the unit it replaced is kept beside it");
+  assert.notEqual(rendered(), first, "POSITIVE CONTROL: the release ships a unit that is not the one on the host");
+  assert.equal(onDisk(), rendered(), "after the update the installed unit matches the release");
+  assert.equal(readdirSync(installedDirectory).filter((name) => name.startsWith(`${SERVICE}.bak-`)).map((name) => readFileSync(join(installedDirectory, name), "utf8")).join(','), first, "the unit it replaced is kept beside it");
   assert.ok(rig.said.includes(`atomaut update: installed ${SERVICE}`), rig.said.join("\n"));
   assert.deepEqual(manager, [["daemon-reload"]], "the manager reads the new unit; the timer was current, so it is not restarted, and nothing is enabled");
 
@@ -286,7 +288,6 @@ test("A11-354: a manager that fails after the files were written puts them back,
   const staged = hostFixture();
   const stale = staged.release(SERVICE).replace(/^Description=.*$/m, "Description=a11ign: the old janitor");
   writeFileSync(join(staged.installedDir, SERVICE), stale);
-  const failing = (args: string[]) => { if (args[0] === "daemon-reload") throw new Error("Failed to connect to bus"); return ""; };
   assert.throws(() => staged.upkeep({ systemctl: failing }), /Failed to connect to bus/);
   assert.equal(readFileSync(join(staged.installedDir, SERVICE), "utf8"), stale, "the unit that was replaced is back");
   assert.equal(existsSync(join(staged.installedDir, TIMER)), false, "and the unit that was not there is gone again");
@@ -331,16 +332,29 @@ const RECEIVER_TEMPLATE = "otel-receiver.service.in";
 const RECEIVER = "a11ign-otel-receiver.service";
 
 /** The real `sleep` processes (`processIn`) that the tests of HEY-110 started, stopped after each test. */
-const children: { kill: () => boolean }[] = [];
-afterEach(() => { children.splice(0).forEach((child) => child.kill()); });
+const children: ChildHandle[] = [];
+afterEach(() => { for (const child of children.splice(0)) child.kill(); });
+
+/**
+ * Fails a `systemctl` call that reloads the manager, as a manager that cannot be reached does.
+ * @param arguments_ the systemctl arguments
+ */
+const failing = (arguments_: string[]) => { if (arguments_[0] === "daemon-reload") throw new Error("Failed to connect to bus"); return ""; };
+
+/** Starts a sleeping child in `cwd`, which the test stops after itself, and answers the child's pid. */
+const processIn = (cwd: string): number => {
+  const child = spawn("sleep", ["300"], { cwd, stdio: "ignore" });
+  children.push(child);
+  return child.pid as number;
+};
 
 /**
  * HEY-110: the tmp-prune fixture host `staged`, given a `tool` that is a stale checkout and an installed tool whose `current` the receiver's unit will name, and the receiver's template to ship. `processIn` starts a
  * REAL process (`sleep`) in a directory, which the pass reads through `/proc` and nothing else: `systemctl show` answers its pid, and `systemctl` is the recorder every test here uses.
  */
-const receiverFixture = (staged: { root: string; calls: string[][]; upkeep: (over?: Record<string, unknown>) => unknown; installedDir: string; said: string[] }) => {
-  const shippedDir = join(staged.root, "host");
-  copyFileSync(join(SHIPPED_DIR, RECEIVER_TEMPLATE), join(shippedDir, RECEIVER_TEMPLATE));
+const receiverFixture = (staged: ReceiverFixture) => {
+  const shippedDirectory = join(staged.root, "host");
+  copyFileSync(join(SHIPPED_DIR, RECEIVER_TEMPLATE), join(shippedDirectory, RECEIVER_TEMPLATE));
   const agentOrgHome = join(staged.root, "agent-org-home");
   const version = join(agentOrgHome, "tool", "versions", "v0.392.8");
   mkdirSync(join(version, "src"), { recursive: true });
@@ -349,12 +363,7 @@ const receiverFixture = (staged: { root: string; calls: string[][]; upkeep: (ove
   const stale = join(staged.root, "stale-checkout");
   mkdirSync(stale);
   const place = { host: { ...hostWith(), home: join(staged.root, "home"), tool: stale } as never, env: { ...process.env, ATOMAUT_HOME: agentOrgHome } };
-  const processIn = (cwd: string): number => {
-    const child = spawn("sleep", ["300"], { cwd, stdio: "ignore" });
-    children.push(child);
-    return child.pid as number;
-  };
-  const pass = (pid: number) => staged.upkeep({ ...place, systemctlRead: (args: string[]) => (args[0] === "show" ? `${pid}\n` : "") });
+  const pass = (pid: number) => staged.upkeep({ ...place, systemctlRead: (arguments_: string[]) => (arguments_[0] === "show" ? `${pid}\n` : "") });
   const restarts = () => staged.calls.filter((call) => call[0] === "try-restart" && call[1] === RECEIVER);
   return { ...staged, version: realpathSync(version), stale, place, processIn, pass, restarts };
 };

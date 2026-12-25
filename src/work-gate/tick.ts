@@ -26,7 +26,7 @@ import { type EmergencyPriorityOption, type OfferHierarchy, emergencyHierarchyNo
 import { readOtherScopes } from "../work-gate.ts";
 import { REVIEWER_STATE_DIR, labelsOf } from "./vocabulary.ts";
 import { blockerClearedReading, cutBackFirst, decide, tickReadingLines } from "./tick/tick-decisions-and-flags.ts";
-import { restConditionalOn, tickBudget } from "../gh/gh-conditional.ts";
+import { isRestConditionalOn, tickBudget } from "../gh/gh-conditional.ts";
 import { attempt } from "../lib/attempt.ts";
 
 /**
@@ -34,7 +34,7 @@ import { attempt } from "../lib/attempt.ts";
  * `main`, which lives in `work-gate.ts`; the flag is read once here, so a change lands on the next tick and never mid-tick.
  */
 export function holdBudgetForThisTick(): void {
-  if (!restConditionalOn() || !isGateProcess()) return;
+  if (!isRestConditionalOn() || !isGateProcess()) return;
   holdTickBudget(cutBackFirst(tickBudget));
   process.on("exit", () => process.stderr.write(`${tickReadingLines(tickBudget, restReadsOfTick()).join("\n")}\n`));
 }
@@ -81,7 +81,7 @@ export function withClosedClaims(stalls: ReturnType<typeof claimStallsWithFacts>
 export function claimStallsWithFacts(rows: Parameters<typeof claimStallsNow>[0], claimedComments: Parameters<typeof claimStallsNow>[1],
   { prs, otherScopes, seams = {}, waitFacts = null }: { prs: Parameters<typeof claimStallsNow>[2]["prs"]; otherScopes: ReturnType<typeof readOtherScopes>;
     seams?: Pick<NonNullable<Parameters<typeof claimStallsNow>[2]>, "tick" | "merged" | "elsewhere" | "log"> &{ run?: (args: string[], repo?: string) => string; openRowsPaced?: boolean; };
-    waitFacts?: import("../holds/wait-condition.ts").WaitFacts | null; }): { claimStalls: ReturnType<typeof claimStallsNow>; claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined; } {
+    waitFacts?: import("../holds/wait-condition.types.ts").WaitFacts | null; }): { claimStalls: ReturnType<typeof claimStallsNow>; claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined; } {
   let claimFacts: import("./claim-stall-tick.ts").ClaimFactsOfTick | null | undefined;
   const { run, openRowsPaced = false, ...stubs } = seams;
   const claimStalls = claimStallsNow(rows, claimedComments, { prs, onFacts: (facts) => { claimFacts = facts; }, openRowsPaced,

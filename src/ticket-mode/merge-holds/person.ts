@@ -6,7 +6,8 @@
  * @module
  */
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { personHoldLine, personHoldWords, type PersonHold } from "../../holds/person-hold.ts";
+import { personHoldLine, personHoldWords } from "../../holds/person-hold.ts";
+import type { PersonHold } from "../../holds/person-hold.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { readEach } from "../pool-settle/pool-reads.ts";

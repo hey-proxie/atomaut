@@ -2,6 +2,7 @@
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { CompletionRecord } from "./tick-completion.types.ts";
 
 export const COMPLETION_FILE = "work-tick-completion.json";
 
@@ -20,7 +21,7 @@ export function completionPath(ledgerPath: string): string {
  * @param record.at `at` is epoch milliseconds
  * @param record.exit `exit` the code the tick is about to exit with
  */
-export function writeCompletion(path: string, { at, exit }: { at: number; exit: number; }) {
+export function writeCompletion(path: string, { at, exit }: CompletionRecord) {
   mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.${process.pid}.tmp`;
   writeFileSync(temporary, `${JSON.stringify({ at, exit })}\n`);
@@ -32,10 +33,10 @@ export function writeCompletion(path: string, { at, exit }: { at: number; exit: 
  * the all-clear this record exists to refuse.
  * @param path the completion file to read
  */
-export function readCompletion(path: string): { at: number; exit: number; } {
+export function readCompletion(path: string): CompletionRecord {
   const text = completionText(path);
   const parsed = parsedCompletion(text, path);
-  if (!Number.isFinite(parsed?.at) || !Number.isInteger(parsed?.exit)) {
+  if (!Number.isFinite(parsed?.at) || !Number.isSafeInteger(parsed?.exit)) {
     throw new TypeError(`the work-tick completion record at ${path} has no numeric \`at\` and integer \`exit\`: ${text.slice(0, 80).trim()}`);
   }
   return { at: parsed.at, exit: parsed.exit };

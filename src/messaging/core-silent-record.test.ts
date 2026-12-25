@@ -8,19 +8,21 @@ import { after, describe, test } from "node:test";
 import { createMessenger } from "./core.ts";
 import { createFakeProvider } from "./providers/fake-provider.ts";
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
+import type { ProviderOverride } from "./core-silent-record.types.ts";
 
 const START = Date.parse("2026-10-04T09:00:00Z");
 const scratch = mkdtempSync(join(tmpdir(), "messaging-silent-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextLedger = 0;
+const ledgerCounter = { next: 0 };
 
 /**
  * @param events the events the messenger ticks over
  * @param [override] replaces the fake provider's `send`, to model a provider that misreports
  * @param override.send replaces the fake provider's `send`, to model a provider that misreports
  */
-async function sendThrough(events: Record<string, any>[], override: { send?: (message: any) => Promise<any>; } = {}) {
-  const path = join(scratch, `ledger-${nextLedger += 1}.jsonl`);
+async function sendThrough(events: Record<string, any>[], override: ProviderOverride = {}) {
+  ledgerCounter.next += 1;
+  const path = join(scratch, `ledger-${ledgerCounter.next}.jsonl`);
   const provider = { ...createFakeProvider(), ...override };
   const messenger = createMessenger({ provider, ledger: createLedger({ path, now: () => START }), now: () => START });
   await messenger.tick(events);

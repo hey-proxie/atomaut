@@ -7,7 +7,7 @@ import { ContractError } from "../conformance/suite.ts";
 import { DEPENDENCY_PULL_AUTHOR, type CodeHost, type WrapperInputs } from "../contracts/code-host.ts";
 import { branchCiKey } from "./code-host-ci.ts";
 import { createFakeCodeHost, fakePullUrl, queueFailureKey } from "./code-host.ts";
-import { repoPathKey } from "./code-host-repo-path.ts";
+import { repositoryPathKey } from "./code-host-repo-path.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
 /** The inputs a wrapper is asked about: a place outside any temporary directory, and the workers' role an App. */
@@ -42,8 +42,8 @@ function seeded() {
   const queueFailure = { groupCommit: "b".repeat(40), job: "middleware" };
   host.queues.failures.set(queueFailureKey(url, queueFailure.groupCommit), { runId: 55, runUrl: "https://github.com/owner/repo/actions/runs/55", jobs: [{ name: queueFailure.job, step: "The Dependabot config is what the toolchain generates", detailsUrl: "https://github.com/owner/repo/actions/runs/55/job/56" }] });
   const stackRefusal = { pull: stacked.url, head: "d".repeat(40), reason: "a member below has changes requested" };
-  host.repoPaths.answers.set(repoPathKey("owner/repo", "README.md"), { repository: "owner/repo", path: "README.md", ref: null, kind: "file", sha: "1".repeat(40), size: 6, text: "# repo" });
-  host.repoPaths.answers.set(repoPathKey("owner/repo", ""), { repository: "owner/repo", path: "", ref: null, kind: "directory", entries: [{ name: "src", path: "src", type: "dir", size: 0 }, { name: "README.md", path: "README.md", type: "file", size: 6 }] });
+  host.repoPaths.answers.set(repositoryPathKey("owner/repo", "README.md"), { repository: "owner/repo", path: "README.md", ref: null, kind: "file", sha: "1".repeat(40), size: 6, text: "# repo" });
+  host.repoPaths.answers.set(repositoryPathKey("owner/repo", ""), { repository: "owner/repo", path: "", ref: null, kind: "directory", entries: [{ name: "src", path: "src", type: "dir", size: 0 }, { name: "README.md", path: "README.md", type: "file", size: 6 }] });
   return { host, probe: { pull: url, repository: "owner/repo", missing: fakePullUrl("owner/repo", 999), self: "fake-worker", change: ref, wrapper: INPUTS, merged: merged.url, closed: closed.url, queueFailure, check, claim, remote: REMOTE, stackRefusal, stackRequestRefused: { repo: "owner/repo", number: 9 }, ciRun: { repository: "owner/repo", runId: 31 }, branchCi: { repository: "owner/repo", branch: "admin/a11-1-x" }, named: { key: "A11-240", repository: "owner/repo", url: named.url, state: "merged" as const }, dependency: { repository: "owner/repo", url: bot.url, foreign: foreign.url }, repoFile: { repository: "owner/repo", path: "README.md" }, repoDirectory: { repository: "owner/repo", path: "" } } };
 }
 

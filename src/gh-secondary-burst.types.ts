@@ -1,4 +1,4 @@
-import type { PoolLeftOf, QueuedCall } from "./gh-ledger/retry-queue.ts";
+import type { PoolLeftOf, QueuedCall } from "./gh-ledger/retry-queue.types.ts";
 
 /** The headers a test's stub answers the wrapper's probe with. */
 export type RefusingHostInput = { headers: string };

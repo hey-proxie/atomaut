@@ -12,7 +12,8 @@ import { test } from "node:test";
 import { createCodeHost } from "../../plugins/github/code-host/code-host.ts";
 import { healthOf, queueOf, NOW } from "../mcp/board-cases.test.support.ts";
 import { checkInTools } from "../mcp/check-in/check-in-tool.ts";
-import { fakeBoard, type Routes } from "../mcp/fake-board.test.support.ts";
+import { fakeBoard } from "../mcp/fake-board.test.support.ts";
+import type { Routes } from "../mcp/fake-board.test.support.types.ts";
 import { fakePluginDeps } from "../plugins/fakes/deps.ts";
 import type { ExecResult } from "../plugins/manifest.ts";
 import { unqueuedRoute } from "../ticket-mode/pull-routes/unqueued-route.ts";
@@ -55,7 +56,7 @@ async function checkIn(answer: ExecResult, { repositories = REPOSITORIES, args =
   const calls: string[][] = [];
   const codeHost = createCodeHost(fakePluginDeps({ execAsync: (_file, given) => { calls.push([...given]); return Promise.resolve(answer); } }));
   const routes: Routes = {
-    "GET /api/queue": queueOf([]), "GET /api/health": healthOf(), "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/board-signals": { at: NOW, signals: [] },
+    "GET /api/queue": queueOf([]), "GET /api/health": healthOf({}), "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/board-signals": { at: NOW, signals: [] },
     "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
     ...(older ? {} : { "GET /api/pulls/unqueued": () => unqueuedRoute({ codeHost, repositories: async () => repositories, now: () => at }) }),
   };

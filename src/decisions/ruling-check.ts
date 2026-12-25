@@ -1,7 +1,7 @@
 // @ts-check
 import { parseWaits, conditionHolds, isItemWait } from "../holds/wait-condition.ts";
 import type { Check, ParsedCheck, PopulationCheck, Reading, Ruling, RulingSettlement, World } from "./ruling-check.types.ts";
-import type { WaitItem } from "../holds/wait-condition.ts";
+import type { WaitItem } from "../holds/wait-condition.types.ts";
 
 /** The grace a ruling gets before a failing check is offered, in minutes: the ruling's own to override (`--grace=`). */
 export const DEFAULT_GRACE_MINUTES = 20;

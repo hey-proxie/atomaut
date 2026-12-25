@@ -2,17 +2,19 @@
 /** The concise words of `check_in`: its parts in order, each left out when it holds nothing, save the lanes. PURE. */
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { piecesWords } from "../../ticket-mode/paperwork/list.ts";
-import type { HostRead, PressureRead } from "../../ticket-mode/board-routes/host-route.ts";
+import type { HostRead } from "../../ticket-mode/board-routes/host-route.ts";
 import { amountWords } from "../../ticket-mode/host-memory/words.ts";
 import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.ts";
 import type { UnqueuedPull, UnqueuedRemoval } from "../../plugins/contracts/code-host-unqueued.ts";
 import { agoWords, clockOf, fitLines, oneLine } from "../cap.ts";
 import { loadLine, versionLine } from "../host-lines.ts";
-import type { LanedItem } from "../needs-attention.ts";
 import { movedWords, reasonWords, startChecksWords } from "../queue-words.ts";
 import { unreadWords } from "../read-tools.ts";
-import type { CheckIn, RunningRow } from "./check-in-record.ts";
-import type { CheckInReads, Part } from "./check-in-reads.ts";
+import type { LanedItem } from "../needs-attention.types.ts";
+import type { RunningRow } from "./check-in-record.types.ts";
+import type { Part } from "./check-in-reads.types.ts";
+import type { PressureWithState, Said } from "./check-in-text.types.ts";
+import type { CheckIn } from "./check-in-record.types.ts";
 
 /** The most bytes a list takes. The items that need a person have no such limit: they are given whole, to be acted on. */
 const LIST_BYTES = 1536;
@@ -20,9 +22,6 @@ const ERRORS_SHOWN = 5;
 /** A waiting ask's sentence ends with what to do, which the cut of the other rows would drop. */
 const ASK_WHY_CHARS = 400;
 const MINUTE_MS = 60_000;
-
-/** What the words are made from. */
-export type Said = Readonly<{ record: CheckIn; reads: CheckInReads; now: number }>;
 
 /** The line saying the part `name` could not be read, with its `failure`, or nothing when it was. PURE. */
 const unread = (name: string, { failure }: Part<unknown>): string[] => (failure === null ? [] : [`${name}: not read (${oneLine(failure, 160)})`]);
@@ -48,7 +47,7 @@ function lanesPart({ record, reads, now }: Said): string[] {
 /** One `item` with its whole reason, which holds the question and its options, what acts on it, and its age at `now`. PURE. */
 function itemBlock(item: LanedItem, now: number): string {
   const age = item.since === null ? "" : ` (${agoWords(item.since, now)})`;
-  const reason = item.reason.split("\n").join("\n  ");
+  const reason = item.reason.replaceAll('\n', '\n  ');
   return `- [${item.kind}] ${item.key ?? "board"}${age}: ${reason}\n  -> ${item.act}`;
 }
 
@@ -169,7 +168,7 @@ function pressureLine({ pressure }: HostRead): string {
 }
 
 /** What stalls (`psi`) on a host whose `state` is not calm, or nothing. PURE. */
-function stalledWords({ state, psi }: Extract<PressureRead, Readonly<{ state: string }>>): string {
+function stalledWords({ state, psi }: PressureWithState): string {
   if (state === "calm") return "";
   const stalled = (["memory", "cpu", "io"] as const).filter((name) => psi[name].some.avg10 > 0).map((name) => `${name} ${Number(psi[name].some.avg10.toFixed(1))}%`);
   return stalled.length === 0 ? "" : ` (stalled: ${stalled.join(", ")})`;

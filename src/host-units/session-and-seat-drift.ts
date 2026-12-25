@@ -7,24 +7,36 @@ import { REPO } from "../project/project-identity.ts";
 import { absentSeats } from "../agents/herdr-agents.ts";
 import { persistentEntries } from "../project/project-roles.ts";
 import { rows } from "../plugins/rows.ts";
-import { readSeats, readSessionModels, type SeatDeps, type SessionModelDeps } from "./gh-wrapper-and-notes.ts";
+import { readSeats, readSessionModels, type SessionModelDependencies } from "./gh-wrapper-and-notes.ts";
+import type { SeatDependencies } from "./gh-wrapper-and-notes.types.ts";
 import { type Finding } from "./host-drift-findings-and-notes.ts";
+import type { ExpectedModels, RosterExpectation, TrackerKeysReader } from "./session-and-seat-drift.types.ts";
+import type { DeclaredModelEntry, WorkerInstance } from "./session-and-seat-drift.types.ts";
 
-type ExpectedModels =
-  | { ids: string[]; source: "org" }
-  | { ids: string[]; source: "worker" }
-  | { ids: string[]; source: "tier"; row: number }
-  | { ids: string[]; source: "roster"; declaredAs: string };
 
-/** @param [deps] @returns {Finding[]} */
-export function sessionModelDrift(deps: SessionModelDeps = {}): Finding[] {
-  const sessions = readSessionModels(deps);
-  const seatModels = sessions.length === 0 ? null : (deps.seatModels ?? readSeatModels)();
-  return sessions.flatMap(({ name, model }) => {
-    const expected = expectedModels(name, deps, seatModels);
-    if (model === null || expected === null || expected.ids.includes(model)) return [];
-    return [{ unit: `session ${name}`, problem: "SESSION ON AN UNDECLARED MODEL", detail: modelDriftDetail(model, expected) }];
-  });
+/** @param [dependencies] @returns {Finding[]} */
+export function sessionModelDrift(dependencies: SessionModelDependencies = {}): Finding[] {
+  const sessions = readSessionModels(dependencies);
+  const seatModels = sessions.length === 0 ? null : (dependencies.seatModels ?? readSeatModels)();
+  const findings: Finding[] = [];
+  for (const session of sessions) {
+    const finding = sessionDrift(session, dependencies, seatModels);
+    if (finding !== null) findings.push(finding);
+  }
+  return findings;
+}
+
+/**
+ * The finding for one session on a model its worker does not expect, or `null` when it is on one that is expected, or none is read.
+ * @param session the session's name, and the model it last answered with, or `null` when none is read
+ * @param dependencies the seams the expectation is read with
+ * @param seatModels the seat models already read, or `null` when there are no sessions
+ */
+function sessionDrift(session: ReturnType<typeof readSessionModels>[number], dependencies: SessionModelDependencies, seatModels: Parameters<typeof expectedModels>[2]): Finding | null {
+  const { name, model } = session;
+  const expected = expectedModels(name, dependencies, seatModels);
+  if (model === null || expected === null || expected.ids.includes(model)) return null;
+  return { unit: `session ${name}`, problem: "SESSION ON AN UNDECLARED MODEL", detail: modelDriftDetail(model, expected) };
 }
 
 /**
@@ -49,7 +61,7 @@ function modelDriftDetail(model: string, expected: ExpectedModels): string {
  * @param ids the models the session is expected on, quoted
  * @param expected the roster's expectation
  */
-function rosterDriftDetail(found: string, ids: string, expected: Extract<ExpectedModels, { source: "roster" }>): string {
+function rosterDriftDetail(found: string, ids: string, expected: RosterExpectation): string {
   return `${found}; its roster entry declares \`${expected.declaredAs}\`${expected.declaredAs === expected.ids[0] ? "" : ` (${ids})`}. A resumed session keeps its saved model, not the roster's. `
     + `Run \`/model ${expected.declaredAs}\` in that session: this check reads and cannot switch it.`;
 }
@@ -96,7 +108,7 @@ function workerDriftDetail(found: string, expectedIds: string[]): string {
  * @param given.trackerKeys lists the keys of the trackers beyond the first
  * @param seatModels the model each persistent seat declares, read once per check ({@link readSeatModels})
  */
-function expectedModels(name: string, { declared = DECLARED_CLAUDE_MODELS, rowLabels = readRowLabels, trackerKeys = readTrackerKeys }: SessionModelDeps, seatModels: Readonly<Record<string, string>> | null): ExpectedModels | null {
+function expectedModels(name: string, { declared = DECLARED_CLAUDE_MODELS, rowLabels = readRowLabels, trackerKeys = readTrackerKeys }: SessionModelDependencies, seatModels: Readonly<Record<string, string>> | null): ExpectedModels | null {
   const seatModel = seatModels?.[name];
   if (seatModel !== undefined) {
     const id = declaredModelId(seatModel, declared);
@@ -145,12 +157,12 @@ function readTrackerKeys(): readonly string[] {
  * @param trackerKeys lists the keys of the trackers the project declares
  * @returns the tracker key and row number the name is for, or `null`
  */
-function workerInstance(name: string, trackerKeys: () => readonly string[]): { key: string; number: number } | null {
+function workerInstance(name: string, trackerKeys: TrackerKeysReader): WorkerInstance | null {
   const found = /^worker-(?:([a-z0-9-]+)-)?([1-9][0-9]*)$/.exec(name);
   if (found === null) return null;
   const key = found[1] ?? "";
-  const keyUnusable = key !== "" && (/-[0-9]+$/.test(key) || !trackerKeys().includes(key));
-  if (keyUnusable) return null;
+  const isKeyUnusable = key !== "" && (/-[0-9]+$/.test(key) || !trackerKeys().includes(key));
+  if (isKeyUnusable) return null;
   return { key, number: Number(found[2]) };
 }
 
@@ -161,7 +173,7 @@ function workerInstance(name: string, trackerKeys: () => readonly string[]): { k
  * @param model @param {Record<string, { id: string }>} declared
  * @returns
  */
-function declaredModelId(model: string, declared: Record<string, { id: string }>): string | null {
+function declaredModelId(model: string, declared: Record<string, DeclaredModelEntry>): string | null {
   const base = model.replace(/\[[^\]]*\]$/, "");
   if (base.includes("-")) return base;
   if (base === "haiku") return HAIKU_MODEL_ID;
@@ -182,9 +194,9 @@ function readSeatModels(): Record<string, string> | null {
   }
 }
 
-/** @param [deps] @returns {Finding[]} */
-export function persistentSeatDrift(deps: SeatDeps = {}): Finding[] {
-  const { seats, agents } = readSeats(deps);
+/** @param [dependencies] @returns {Finding[]} */
+export function persistentSeatDrift(dependencies: SeatDependencies = {}): Finding[] {
+  const { seats, agents } = readSeats(dependencies);
   if (seats === null || agents === null) return [];
   return absentSeats(seats, agents).map((seat) => ({
     unit: `seat ${seat}`, problem: "PERSISTENT SEAT NOT RUNNING", seatAbsent: true,

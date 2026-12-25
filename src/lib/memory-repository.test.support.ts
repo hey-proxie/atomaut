@@ -5,30 +5,26 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-
-/** A tree's files, path to text. */
-export type Snapshot = ReadonlyMap<string, string>;
-
-export type Commit = Readonly<{ sha: string; files: Snapshot; parents: readonly string[]; message: string }>;
+import type { Commit, Snapshot } from "./memory-repository.types.ts";
 
 const IGNORED = new Set(["node_modules", ".git"]);
 
 /**
- * Every file under `dir`, by its path from there.
- * @param dir the working tree
- * @param under the folder being read, from `dir`
+ * Every file under `directory`, by its path from there.
+ * @param directory the working tree
+ * @param under the folder being read, from `directory`
  */
-export function filesOfTree(dir: string, under = ""): Map<string, string> {
-  const entries = readdirSync(join(dir, under), { withFileTypes: true }).filter((entry) => !IGNORED.has(entry.name));
+export function filesOfTree(directory: string, under = ""): Map<string, string> {
+  const entries = readdirSync(join(directory, under), { withFileTypes: true }).filter((entry) => !IGNORED.has(entry.name));
   return new Map(entries.flatMap((entry) => {
     const path = under === "" ? entry.name : `${under}/${entry.name}`;
-    return entry.isDirectory() ? [...filesOfTree(dir, path)] : [[path, readFileSync(join(dir, path), "utf8")] as [string, string]];
+    return entry.isDirectory() ? [...filesOfTree(directory, path)] : [[path, readFileSync(join(directory, path), "utf8")] as [string, string]];
   }));
 }
 
 /** The paths that are not the same in `before` and `after`, sorted. */
 export const differing = (before: Snapshot, after: Snapshot): string[] =>
-  [...new Set([...before.keys(), ...after.keys()])].filter((path) => before.get(path) !== after.get(path)).sort();
+  [...new Set([...before.keys(), ...after.keys()])].filter((path) => before.get(path) !== after.get(path)).toSorted((a, b) => (a < b ? -1 : Number(a > b)));
 
 /** The branches, commits and `HEAD` of one repository whose working tree is the folder `dir`. */
 export class MemoryRepository {
@@ -37,8 +33,8 @@ export class MemoryRepository {
   readonly refs = new Map<string, string>();
   private head = "main";
 
-  constructor(dir: string) {
-    this.dir = dir;
+  constructor(directory: string) {
+    this.dir = directory;
   }
 
   /** A new branch `name` at `from`, checked out: the working tree stays as it is when `from` is `HEAD`. */
@@ -59,7 +55,8 @@ export class MemoryRepository {
   detach(rev: string): void {
     const sha = this.resolve(rev);
     const after = this.commits.get(sha)!.files;
-    for (const path of differing(filesOfTree(this.dir), after)) this.put(path, after.get(path));
+    const changes = differing(filesOfTree(this.dir), after);
+    for (const path of changes) this.put(path, after.get(path));
     this.head = sha;
   }
 
@@ -68,9 +65,12 @@ export class MemoryRepository {
     this.put(path, this.files("HEAD").get(path));
   }
 
-  /** A repository over the folder `dir` with the same commits and branches, and nothing checked out. */
-  cloneTo(dir: string): MemoryRepository {
-    const clone = new MemoryRepository(dir);
+  /**
+   * A repository over the folder `directory` with the same commits and branches, and nothing checked out.
+   * @param directory the working tree of the clone
+   */
+  cloneTo(directory: string): MemoryRepository {
+    const clone = new MemoryRepository(directory);
     for (const [sha, commit] of this.commits) clone.commits.set(sha, commit);
     for (const [name, sha] of this.refs) clone.refs.set(name, sha);
     return clone;
@@ -118,7 +118,7 @@ export class MemoryRepository {
   mergeBase(one: string, other: string): string {
     const theirs = this.ancestors(this.resolve(other));
     const ours = this.ancestors(this.resolve(one));
-    const found = [...this.commits.keys()].findLast((sha) => ours.has(sha) && theirs.has(sha));
+    const found = this.commits.keys().toArray().findLast((sha) => ours.has(sha) && theirs.has(sha));
     if (found === undefined) throw new Error(`no merge base of ${one} and ${other}`);
     return found;
   }

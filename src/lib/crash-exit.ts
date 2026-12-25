@@ -15,7 +15,7 @@
  */
 const CRASH_EXIT = 70;
 
-process.on("uncaughtException", (err) => {
-  process.stderr.write(`CRASH (exit ${CRASH_EXIT}): ${err instanceof Error ? err.stack ?? err.message : String(err)}\n`);
+process.on("uncaughtException", (error) => {
+  process.stderr.write(`CRASH (exit ${CRASH_EXIT}): ${Error.isError(error) ? error.stack ?? error.message : String(error)}\n`);
   process.exit(CRASH_EXIT);
 });
