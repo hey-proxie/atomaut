@@ -1,0 +1,9 @@
+import type { resolveConfig } from "./core.ts";
+import type { MessagingCapabilities } from "./providers/provider-contract.ts";
+
+/** The settings one messenger harness is built with; every field is optional. */
+export type HarnessOptions = {
+  config?: Parameters<typeof resolveConfig>[0];
+  capabilities?: MessagingCapabilities;
+  refuses?: boolean;
+};

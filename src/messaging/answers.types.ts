@@ -1,6 +1,6 @@
 import type { Walk } from "./sources/requests.types.ts";
 import type { createWalk } from "./watch/walk.ts";
-import type { Readers } from "./placeholders.ts";
+import type { Readers } from "./placeholders.types.ts";
 
 export type RowRef = { repo: string; number: number };
 

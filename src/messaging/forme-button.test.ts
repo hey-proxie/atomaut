@@ -12,6 +12,7 @@ import { FORME_STEP } from "./session-queue.ts";
 import type { RequestRow } from "./sources/requests.types.ts";
 import { NEEDS_CHAIRMAN, parseChairmanAct } from "./sources/requests.ts";
 import { runWatch } from "./watch.ts";
+import type { RowOptions, WatchedRun } from "./forme-button.types.ts";
 import { briefSource } from "./brief-source.test.support.ts";
 
 const REPO = "a11ign/a11ign";
@@ -35,7 +36,7 @@ const NOT_HIS_CLAUDE = "Not the chairman's Claude session because: it is a decis
  * @param shape.options how many options the brief offers
  * @returns a labelled row whose newest brief is complete
  */
-function row({ act = false, options = 0 }: { act?: boolean; options?: number; } = {}): Record<string, unknown> {
+function row({ act = false, options = 0 }: RowOptions = {}): Record<string, unknown> {
   const ids = Array.from({ length: options }, (_, at) => String.fromCodePoint(65 + at));
   const block = options > 0 ? `\n<!-- chairman-options: ${ids.map((id) => `${id}=choice ${id}`).join("; ")} -->` : "";
   const tail = options > 0 ? ["Recommend: A", "Trade-off: A costs a day"] : [NOT_HIS_CLAUDE];
@@ -45,15 +46,16 @@ function row({ act = false, options = 0 }: { act?: boolean; options?: number; } 
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-forme-button-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextLedger = 0;
+const ledgerCounter = { next: 0 };
 
 /**
  * One watcher pass over one ledger file.
  * @param asking the labelled row the source gives the watcher, with its brief
  * @returns the message the provider was handed, the ledger's path and a reader of the ledger
  */
-async function watched(asking: Record<string, unknown>): Promise<{ sent: any; path: string; ledger: () => any; }> {
-  const path = join(scratch, `ledger-${nextLedger += 1}.jsonl`);
+async function watched(asking: Record<string, unknown>): Promise<WatchedRun> {
+  ledgerCounter.next += 1;
+  const path = join(scratch, `ledger-${ledgerCounter.next}.jsonl`);
   const ledger = () => createLedger({ path, now: () => START });
   const provider = numericProvider();
   await runWatch({ github: {}, provider, ledger: ledger(), now: () => START, repo: REPO, summary: null, sources: [briefSource(REPO, () => [asking as RequestRow])] });
@@ -116,13 +118,17 @@ describe("a keyboard carries the button only when the brief names the act", () =
   test("the act is in the message he reads, so the OK a press gives is for a stated act", async () => {
     const named = await watched(row({ act: true }));
     assert.match(named.sent.text, /^Do it for me: add the first-publish token to the queue for your own session$/m);
-    assert.doesNotMatch((await watched(row())).sent.text, /Do it for me/);
+    const unnamedRun = await watched(row());
+    assert.doesNotMatch(unnamedRun.sent.text, /Do it for me/);
   });
 
   test("a brief with options carries the button after Later, and one with too many carries no keyboard", async () => {
-    assert.deepEqual(dataOf((await watched(row({ act: true, options: 2 }))).sent), ["ans:A", "ans:B", "act:explain", "act:later", FORME_DATA]);
-    assert.equal((await watched(row({ act: true, options: 6 }))).sent.actions, undefined, "no keyboard, not one missing the button");
-    assert.equal((await watched(row({ options: 6 }))).sent.actions?.length, 8, "control: six options with no act are drawn");
+    const twoOptions = await watched(row({ act: true, options: 2 }));
+    assert.deepEqual(dataOf(twoOptions.sent), ["ans:A", "ans:B", "act:explain", "act:later", FORME_DATA]);
+    const sixOptions = await watched(row({ act: true, options: 6 }));
+    assert.equal(sixOptions.sent.actions, undefined, "no keyboard, not one missing the button");
+    const plainSix = await watched(row({ options: 6 }));
+    assert.equal(plainSix.sent.actions?.length, 8, "control: six options with no act are drawn");
   });
 });
 
@@ -143,7 +149,8 @@ describe("the button that is drawn is the button that works", () => {
     });
     const handled = (inbound.handle(update(1)));
     assert.equal(handled.action, "forward", JSON.stringify(handled));
-    assert.equal((await answers.answer(handled.accepted)).reason, "queued-for-session");
+    const answered = await answers.answer(handled.accepted);
+    assert.equal(answered.reason, "queued-for-session");
     const written = readLedgerLines(path).filter((line) => line.direction === "answer" && line.step === FORME_STEP);
     assert.deepEqual(written.map(({ via, messageRef }) => ({ via, messageRef })), [{ via: "button", messageRef: messageId }]);
     assert.equal(labels.has(NEEDS_CHAIRMAN), true, "a press is a request and not an answer: the row is still asking");

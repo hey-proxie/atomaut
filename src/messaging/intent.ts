@@ -1,27 +1,18 @@
 import { withinTime } from "../install/time-limit.ts";
 import { attempt, attemptAsync } from "../lib/attempt.ts";
 import { describeError } from "./ledger/ledger.ts";
-import { INTENT_KINDS, INTERRUPT_DEADLINE_MS, type Intent, type MessagingProvider } from "./providers/provider-contract.ts";
-
-type IntentPorts = {
-  provider: Pick<MessagingProvider, "interrupt">;
-  ledger: { append: (entry: Record<string, unknown>) => unknown };
-  log: (line: string) => void;
-  /** Stops the turn of the session a chat message goes to (HEY-69). `outcome` is `interrupt:session`'s. */
-  interruptSeat?: () => { outcome: string; error?: string };
-};
-
-type Carried = { interrupted: boolean; seat?: string; error?: string };
+import { INTENT_KINDS, INTERRUPT_DEADLINE_MS, type Intent } from "./providers/provider-contract.ts";
+import type { Carried, IntentHandler, IntentPorts, SeatStopOutcome, SpeechStopOutcome } from "./intent.types.ts";
 
 /** The outcomes of `interruptSeat` that leave a turn the stop should have ended, or may have: said on the journal. */
-const SEAT_NOT_STOPPED = ["failed", "absent"];
+const SEAT_NOT_STOPPED = new Set(["failed", "absent"]);
 
 /**
  * The `onIntent` of a listener: each intent is one ledger line with no content, and a stop interrupts the provider of `ports` and then the seat. It never
  * throws, since a provider's inbound loop must not end over a stop that failed. An intent must never reach the liaison's queue, so this module imports
  * nothing that leads there.
  */
-export function createIntentHandler(ports: IntentPorts): (intent: Intent) => Promise<void> {
+export function createIntentHandler(ports: IntentPorts): IntentHandler {
   return async (intent) => {
     const kind = INTENT_KINDS.find((known) => known === intent?.kind);
     record(kind === undefined ? { intent: null, reason: "malformed" } : { intent: kind, ...(await carryOut(kind, ports)) }, ports);
@@ -42,7 +33,7 @@ async function carryOut(kind: Intent["kind"], ports: IntentPorts): Promise<Carri
 }
 
 /** Stops the output of `provider`, and says on `log` why when it could not. */
-async function interruptSpeech({ provider, log }: IntentPorts): Promise<{ interrupted: boolean; error?: string }> {
+async function interruptSpeech({ provider, log }: IntentPorts): Promise<SpeechStopOutcome> {
   if (provider.interrupt === undefined) return { interrupted: false };
   const stopped = await attemptAsync(() => withinTime(INTERRUPT_DEADLINE_MS, "interrupt()", Promise.resolve(provider.interrupt?.())));
   if (stopped.ok) return { interrupted: true };
@@ -51,11 +42,11 @@ async function interruptSpeech({ provider, log }: IntentPorts): Promise<{ interr
 }
 
 /** What `interruptSeat` answered, a throw being `failed` and said on `log`; undefined with no such port. */
-function stopSeat({ interruptSeat, log }: IntentPorts): { outcome: string; error?: string } | undefined {
+function stopSeat({ interruptSeat, log }: IntentPorts): SeatStopOutcome | undefined {
   if (interruptSeat === undefined) return undefined;
   const asked = attempt(interruptSeat);
   const seat = asked.ok ? asked.value : { outcome: "failed", error: describeError(asked.error) };
-  if (SEAT_NOT_STOPPED.includes(seat.outcome)) log(`messaging:listen: the session's turn was not interrupted: ${seat.error ?? seat.outcome}`);
+  if (SEAT_NOT_STOPPED.has(seat.outcome)) log(`messaging:listen: the session's turn was not interrupted: ${seat.error ?? seat.outcome}`);
   return seat;
 }
 

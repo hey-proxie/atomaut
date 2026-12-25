@@ -6,7 +6,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
-import { createInbound, type Handled } from "./inbound.ts";
+import { createInbound } from "./inbound.ts";
+import type { Handled } from "./inbound.types.ts";
 
 /**
  * The scan of the module graph in the brand test imports modules that reach the project's declaration when they load, so it must be findable, because the acceptance row runs the two test files in separate processes.
@@ -23,7 +24,7 @@ export const GITHUB_TOKEN = ["gh", "p_", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"]
 export const PRIVATE_KEY_HEADER = ["-----BEGIN ", "RSA PRIVATE", " KEY-----"].join("");
 export const PASSWORD_LINE = "password: hunter2";
 
-let nextLedger = 0;
+const ledgerCounter = { next: 0 };
 
 /**
  * @param id the update's id
@@ -68,14 +69,14 @@ export function harness() {
 
 /** @param stem the name's start @returns a ledger path in the scratch directory that no other test has used: `<stem>-<n>.jsonl` */
 export function freshLedgerPath(stem: string): string {
-  nextLedger += 1;
-  return join(scratchDir(), `${stem}-${nextLedger}.jsonl`);
+  ledgerCounter.next += 1;
+  return join(scratchDirectory(), `${stem}-${ledgerCounter.next}.jsonl`);
 }
 
-let scratchDirectory: string | undefined;
+const scratch = { root: undefined as string | undefined };
 
 /** The scratch directory of this run, made on first use, so that loading this module makes nothing. */
-export function scratchDir(): string {
-  scratchDirectory ??= mkdtempSync(join(tmpdir(), "messaging-inbound-"));
-  return scratchDirectory;
+export function scratchDirectory(): string {
+  scratch.root ??= mkdtempSync(join(tmpdir(), "messaging-inbound-"));
+  return scratch.root;
 }

@@ -23,7 +23,7 @@ let nextLedger = 0;
  * @param overrides the readers that replace the fixture's own
  * @param text the reply to send
  */
-export async function replyOver(overrides: Partial<import("../placeholders.ts").Readers>, text: string) {
+export async function replyOver(overrides: Partial<import("../placeholders.types.ts").Readers>, text: string) {
   const { reply, provider } = harness(overrides);
   return { provider, result: (await reply.send(text)) };
 }
@@ -33,7 +33,7 @@ export async function replyOver(overrides: Partial<import("../placeholders.ts").
  * @param options the settings of the reply
  * @param options.maxText the most characters the reply may hold
  */
-export function harness(overrides: Partial<import("../placeholders.ts").Readers> = {}, { maxText }: { maxText?: number; } = {}) {
+export function harness(overrides: Partial<import("../placeholders.types.ts").Readers> = {}, { maxText }: { maxText?: number; } = {}) {
   const provider = createFakeProvider();
   const ledger = freshLedger();
   const { readers, calls } = fixtureReaders(overrides);
@@ -75,7 +75,7 @@ export function refusalOf(outcome: Outcome) {
  * The fixture supplies no `open`, `fleet`, `gate` or `release`: a case that reads one passes it in `overrides`, and any other read of it fails by name.
  * @param overrides the readers that replace the fixture's own
  */
-export function fixtureReaders(overrides: Partial<import("../placeholders.ts").Readers> = {}) {
+export function fixtureReaders(overrides: Partial<import("../placeholders.types.ts").Readers> = {}) {
   const calls: Record<string, number> = {};
   const counted = (name: string, read: Function) => async (...args: any[]) => {
     calls[name] = (calls[name] ?? 0) + 1;
@@ -91,7 +91,7 @@ export function fixtureReaders(overrides: Partial<import("../placeholders.ts").R
  */
 const unsupplied = (name: string) => async () => { throw new Error(`the fixture supplies no ${name} reader`); };
 
-function fixtureReaderTable(counted: (name: string, read: Function) => (...args: any[]) => Promise<any>, overrides: Partial<import("../placeholders.ts").Readers>) {
+function fixtureReaderTable(counted: (name: string, read: Function) => (...args: any[]) => Promise<any>, overrides: Partial<import("../placeholders.types.ts").Readers>) {
   return ({
     ...suppliedReaders(counted),
     open: unsupplied("open"),

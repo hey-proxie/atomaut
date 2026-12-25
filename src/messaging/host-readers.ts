@@ -12,6 +12,8 @@ import { GH_TIMEOUT_MS } from "./replies/gh-reader.ts";
 import { describeError } from "./ledger/ledger.ts";
 import { createReaders } from "./sources/readers.ts";
 import { defaultLedgerPath, trackerRepo } from "./ledger/state.ts";
+import type { LineSink } from "./chats.types.ts";
+import type { HostReadersNeed } from "./host-readers.types.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -31,10 +33,10 @@ const FLEET_DRIFT_MIRROR = join("runs", "fleet-drift-mirror.json");
  * @param need.err says a line
  * @param need.github the GitHub reader, if one is injected
  */
-export function hostReaders({ root, home, err, github }: { root: string; home: string; err: (line: string) => void; github: any; }): ReturnType<typeof createReaders> {
+export function hostReaders({ root, home, err: sayLine, github }: HostReadersNeed): ReturnType<typeof createReaders> {
   return createReaders({
     github, repo: trackerRepo(root), stateDir: dirname(defaultLedgerPath(home)), fleetStatePath: join(root, FLEET_WATCH_STATE), fleetDriftPath: join(root, FLEET_DRIFT_MIRROR),
-    unit: workTickUnit(root, err), systemctl: runSystemctl,
+    unit: workTickUnit(root, sayLine), systemctl: runSystemctl,
     completionPath: completionPath(stateEntryPath("wake-ledger")),
     failureLedgerPath: stateEntryPath(FAILURE_LEDGER_FILE),
   });
@@ -52,13 +54,13 @@ async function runSystemctl(argv: string[]): Promise<string> {
 /**
  * The work-tick unit's name, or undefined after saying why not.
  * @param root the checkout being watched
- * @param err says a line
+ * @param sayLine says a line
  */
-function workTickUnit(root: string, err: (line: string) => void): string | undefined {
+function workTickUnit(root: string, sayLine: LineSink): string | undefined {
   try {
     return `${readUnitsDeclaration(settingsRootOf(root)).prefix}work-tick.service`;
   } catch (error) {
-    err(`messaging:watch: the work-tick unit's name is unknown, so incident:gate-crash cannot ask: ${describeError(error)}`);
+    sayLine(`messaging:watch: the work-tick unit's name is unknown, so incident:gate-crash cannot ask: ${describeError(error)}`);
     return undefined;
   }
 }

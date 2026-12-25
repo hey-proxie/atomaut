@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { after } from "node:test";
 
 import type { QueuePort } from "../converse.ts";
-import type { Handled } from "../inbound.ts";
+import type { Handled } from "../inbound.types.ts";
 
 /** The listener's own imports read the project's declaration, so it must be findable before the first of them runs. */
 const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");

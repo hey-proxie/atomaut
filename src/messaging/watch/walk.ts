@@ -1,4 +1,4 @@
-import type { Readers } from "../placeholders.ts";
+import type { Readers } from "../placeholders.types.ts";
 import { prepareReply } from "../replies/reply.ts";
 import type { Prepared } from "../replies/reply.ts";
 import { stepLine } from "../sources/requests.ts";

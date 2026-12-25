@@ -10,8 +10,8 @@ import { join } from "node:path";
 import { after } from "node:test";
 
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
-import { createMessenger, resolveConfig } from "./core.ts";
-import type { MessagingCapabilities } from "./providers/provider-contract.ts";
+import { createMessenger } from "./core.ts";
+import type { HarnessOptions } from "./core-fixture.types.ts";
 import { createFakeProvider } from "./providers/fake-provider.ts";
 
 export const MINUTE = 60_000;
@@ -21,7 +21,7 @@ export const START = Date.parse("2026-10-02T09:00:00Z");
 
 export const scratch = mkdtempSync(join(tmpdir(), "messaging-core-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextLedger = 0;
+const ledgerCounter = { next: 0 };
 
 /**
  * @param number the row number the request is for
@@ -49,14 +49,14 @@ export function tickAt(run: ReturnType<typeof harness>, at: number, events: unkn
  * @param options.capabilities overrides for the fake provider's capabilities
  * @param options.refuses whether the audience guard is on
  */
-export function harness({ config, capabilities, refuses = false }: { config?: Parameters<typeof resolveConfig>[0]; capabilities?: MessagingCapabilities; refuses?: boolean } = {}) {
+export function harness({ config, capabilities, refuses = false }: HarnessOptions = {}) {
   const clock = manualClock();
   const path = nextLedgerPath();
   const provider = createFakeProvider({ capabilities: { edit: false, pin: false, ...capabilities } });
   const misuses: any[] = [];
   const build = () => createMessenger({
     provider, ledger: createLedger({ path, now: clock.now }), now: clock.now, config,
-    refusesAskingAnnouncements: refuses, onMisuse: (event) => misuses.push(event),
+    refusesAskingAnnouncements: refuses, onMisuse: (event) => { misuses.push(event); },
   });
   let messenger = build();
   return { clock, provider, lines: () => readLedgerLines(path), path, misuses, tick: (events: unknown[]) => messenger.tick(events), restart() { messenger = build(); } };
@@ -68,8 +68,8 @@ function manualClock() {
 }
 
 function nextLedgerPath() {
-  nextLedger += 1;
-  return join(scratch, `ledger-${nextLedger}.jsonl`);
+  ledgerCounter.next += 1;
+  return join(scratch, `ledger-${ledgerCounter.next}.jsonl`);
 }
 
 /**

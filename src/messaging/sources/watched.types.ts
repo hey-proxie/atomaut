@@ -1,4 +1,4 @@
-import type { Readers } from "../placeholders.ts";
+import type { Readers } from "../placeholders.types.ts";
 import type { CannotAsk, LineLogger } from "./stall.types.ts";
 
 /** The options of `observeWatched`: what the tick reads from. */

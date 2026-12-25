@@ -10,7 +10,8 @@ import { after } from "node:test";
 
 import { buttonData, createAnswers, STEPS } from "../answers.ts";
 import type { Answered, Orders, RowRef } from "../answers.types.ts";
-import { createInbound, type Handled } from "../inbound.ts";
+import { createInbound } from "../inbound.ts";
+import type { Handled } from "../inbound.types.ts";
 import { createLedger, deliveryLine, readLedgerLines, STATUS } from "../ledger/ledger.ts";
 import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
 

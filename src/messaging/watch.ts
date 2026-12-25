@@ -7,7 +7,7 @@ import { MessagingConfigRefusal, PROJECT_FILE, readMessagingConfig, doesTicketHo
 import type { MessagingOn } from "./config.types.ts";
 import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG, createMessenger } from "./core.ts";
 import { createLedger, describeError, redact } from "./ledger/ledger.ts";
-import type { Readers } from "./placeholders.ts";
+import type { Readers } from "./placeholders.types.ts";
 import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./ledger/state.ts";
 import { SecretFileRefusal } from "./providers/secret.ts";
 import { type ProviderFactory, pluginProviders } from "./providers/plugin.ts";
