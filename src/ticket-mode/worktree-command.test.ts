@@ -15,7 +15,7 @@ import type { Git } from "./worktree-ready/worktree.ts";
 const memory = memoryClaimGit();
 const gitSync = (cwd: string, ...args: string[]) => memory.git(cwd, ...args);
 const git: Git = async (cwd, args) => memory.git(cwd, ...args);
-/** The command with the in-memory git as its git. */
+/** The command with the in-memory git as its git. Takes `argv`, `env`, `seams`. */
 const main = (argv: string[], env: Record<string, string>, seams: Parameters<typeof command>[2] = {}) => command(argv, env, { git, ...seams });
 
 /** A remote whose `nbf-9` branch holds the step 1 commit a pull request is open on, and the settings and worker environment of a ticket whose branch is `nbf-9`. */
@@ -40,7 +40,7 @@ test("the worker's chosen repository gets a worktree in the ticket's folder on t
   const { settings } = machine();
   const made = await makeWorktree("repo-a", { settings, key: "NBF-1", branch: "nbf-1-fix", git });
   assert.equal(made.path, join(settings.worktreeRoot, "NBF-1", "repo-a"));
-  assert.equal(gitSync(made.path, ["rev-parse", "--abbrev-ref", "HEAD"]).trim(), "nbf-1-fix");
+  assert.equal(gitSync(made.path, "rev-parse", "--abbrev-ref", "HEAD").trim(), "nbf-1-fix");
   const again = await makeWorktree("repo-a", { settings, key: "NBF-1", branch: "nbf-1-fix", git });
   assert.equal(again.path, made.path, "a retry continues in the earlier run's worktree");
 });
@@ -105,7 +105,7 @@ test("--from makes the ticket's worktree from another branch, and a malformed --
   const made = await main(["repo-a", "--from", "nbf-1-fit"], env, { settings: () => settings });
   assert.equal(made.code, 0, made.out);
   assert.match(made.out, /\(branch nbf-2-zoom, from nbf-1-fit\)/);
-  assert.equal(gitSync(join(settings.worktreeRoot, "NBF-2", "repo-a"), ["log", "-1", "--format=%s"]).trim(), "on nbf-1-fit");
+  assert.equal(gitSync(join(settings.worktreeRoot, "NBF-2", "repo-a"), "log", "-1", "--format=%s").trim(), "on nbf-1-fit");
   for (const argv of [["repo-a", "--from"], ["repo-a", "--from", "--upload-pack=x"], ["repo-a", "--onto", "b"], ["repo-a", "--from", "b", "extra"], ["repo-a", "--step", "2"], ["repo-a", "--from", "b", "--step"], ["repo-a", "--from", "b", "--step", "1"], ["repo-a", "--from", "b", "--step", "two"], ["repo-a", "--from", "b", "--step", "2", "extra"]]) {
     const refused = await main(argv, env, { settings: () => settings });
     assert.deepEqual([refused.code, refused.out], [2, "usage: ticket:worktree <repo> [--from <branch> [--step <n>]]"], argv.join(" "));
