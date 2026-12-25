@@ -9,6 +9,7 @@ import { dirname } from "node:path";
 import { ACCEPTANCE_SCAFFOLD } from "../host/scaffold-directories.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { AcceptanceSource, AcceptanceSourceInput } from "./acceptance-file.types.ts";
+export type { AcceptanceSource } from "./acceptance-file.types.ts";
 
 /** The directory every pull request's acceptance file lives in. A trailing `/` is a directory, as `region-paths.ts` reads an entry. */
 export const ACCEPTANCE_DIR = ACCEPTANCE_SCAFFOLD;

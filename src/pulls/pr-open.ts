@@ -36,12 +36,12 @@ export { REGION_EXEMPT, outsideRegionDeclarations, standingAgainstRegion } from 
 export { EXIT_NOTHING_SENT, EXIT_USAGE, EXIT_LANDED_THEN_FAILED, EXIT_QUEUED } from "../pr-open/exit-codes.ts";
 export { loginThrough, localDiffReading, diffBaseOf } from "../pr-open/git-and-row-reads.ts";
 export { MACHINERY_PATHS, machineryFilesIn, machineryRefusal, machineryDeclarationProblems } from "../pr-open/machinery-declaration.ts";
-export { checkRegion, originRepositoryOf } from "../pr-open/region-and-claim-checks.ts";
+export { checkRegion, originRepositoryOf, originRepositoryOf as originRepoOf } from "../pr-open/region-and-claim-checks.ts";
 export { draftRefusal, editTreeRefusal, authorshipRefusal, otherRepositoryOf, headTreeRefusal, unstampableRefusal } from "../pr-open/tree-and-author-refusals.ts";
 export { ownerOfPr, rowOwnerLabel } from "../pr-open/pr-owner.ts";
 export { PR_OPEN_ENV, defaultGh, sendToGitHub, armAfterCreate, ciPendingLine, labelAfterCreate, sendFailureLine, readQueuedEntry } from "../pr-open/create-send-and-labels.ts";
-export { checkBody, acceptanceEnvironment } from "../pr-open/body-check-and-verify-stamp.ts";
-export { bodyFromArguments } from "../pr-open/invocation-arguments.ts";
+export { checkBody, acceptanceEnvironment, acceptanceEnvironment as acceptanceEnv } from "../pr-open/body-check-and-verify-stamp.ts";
+export { bodyFromArguments, bodyFromArguments as bodyFromArgs } from "../pr-open/invocation-arguments.ts";
 export type { OpenPull } from "../pr-open/region-and-claim-checks.types.ts";
 
 

@@ -25,6 +25,7 @@ export { TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.
 export type { DoraRelease, DoraRepository } from "../project-config/dora-reading.types.ts";
 export type { RouteGuidance, RoutingDeclaration, RoutingQuestion } from "../project-config/routing-reading.types.ts";
 export type { LeakPattern } from "../project-config/leak-pattern-reading.types.ts";
+export type { CodeRepository, HomeProject, HomeWhere, ProjectDeclaration, Tracker } from "./project-config.types.ts";
 
 
 export const PROJECT_DECLARATION_PATH = ".agent-org/project.json";
@@ -486,3 +487,6 @@ function readOfferMilestones(declaration: Record<string, unknown>, source: strin
   if (repeated !== undefined) throw new ProjectDeclarationRefusal({ field: "offerMilestones", reason: `\`${repeated}\` is ranked twice`, source: source });
   return list;
 }
+
+/** The name other projects import {@link toolRepositoryIn} by. */
+export { toolRepositoryIn as toolRepoIn };

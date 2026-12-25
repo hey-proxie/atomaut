@@ -61,6 +61,7 @@ export const ORG_SIDE_BRANCH_PREFIX = "agent/";
  */
 export const OUTSIDE_ACCEPTANCE_FLAG = "outside.acceptance";
 export const isOutsideAcceptanceOn = (switches: OutsideSwitches): boolean => switches?.[OUTSIDE_ACCEPTANCE_FLAG] === true;
+export { isOutsideAcceptanceOn as outsideAcceptanceOn };
 
 /**
  * A caller that remembers verdicts by head hands its own `verdictOf`, and then the seams are not used.
@@ -284,5 +285,6 @@ function main() {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();
 
-export { extractClosesDeclaration, closesReferences, acceptanceSourceOfThisPullRequest, pullRequestAuthorFromEnvironment } from "../acceptance-commands/acceptance-report-and-closure.ts";
+export { extractClosesDeclaration, closesReferences, acceptanceSourceOfThisPullRequest, pullRequestAuthorFromEnvironment, pullRequestAuthorFromEnvironment as prAuthorFromEnv } from "../acceptance-commands/acceptance-report-and-closure.ts";
 export { hasFullHistoryDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
+export type { OrgSidePullRequest, OrgSideVerdict, ShadowAcceptance } from "./acceptance-commands.types.ts";
