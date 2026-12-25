@@ -8,9 +8,11 @@
  * 160-character cut), and the hourly rollup carries that script, so `--per-hour --top` can say which caller spent an hour the raw ledger no longer holds.
  */
 
-import { ACCOUNT, LEDGER_CLI, host, WRAPPER } from "./wrapper-host-fixture.ts";
+import { ACCOUNT, host, WRAPPER } from "./wrapper-host-fixture.ts";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
+import { inProcess } from "../lib/in-process-command.test.support.ts";
+import { main } from "../gh-ledger.ts";
 import { test } from "node:test";
 import { join } from "node:path";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
@@ -32,14 +34,14 @@ const written = (time: string, caller: string, over: { resource?: string; cost?:
   [time, ACCOUNT, over.resource ?? "graphql?", over.cost ?? "", "0", over.command ?? "pr list", "-", caller, "-"].join("\t");
 
 /**
- * `gh-ledger.ts <ledger> --per-hour [--top n]` as a person runs it.
+ * `gh-ledger.ts <ledger> --per-hour [--top n]`, its entry run in this process.
  * @param ledger the path of the ledger file to read
  * @param flags the flags that follow `--per-hour`, such as `--top 2`
  */
-const readHours = (ledger: string, ...flags: string[]) => {
-  const spawned = spawnSync(process.execPath, [LEDGER_CLI, ledger, "--per-hour", ...flags], { encoding: "utf8" });
-  assert.equal(spawned.status, 0, spawned.stderr);
-  return spawned.stdout;
+const readHours = async (ledger: string, ...flags: string[]) => {
+  const ran = await inProcess(() => main([ledger, "--per-hour", ...flags]));
+  assert.equal(ran.status, 0, ran.stderr);
+  return ran.stdout;
 };
 
 test("#4148 residual: a unit started under the crash-exit preload arrives at the ledger WITH its script's name, though preload and path are over 160 characters", () => {
@@ -76,7 +78,7 @@ const CALLERS = [
   "herdr server", "claude --model sonnet --effort high", "node", "",
 ];
 
-test("#4148 residual: the rollup the wrapper writes carries each caller's SCRIPT, the one `callerScript` names, and `--per-hour --top` reads it", () => {
+test("#4148 residual: the rollup the wrapper writes carries each caller's SCRIPT, the one `callerScript` names, and `--per-hour --top` reads it", async () => {
   const rig = host();
   const hour = "2026-10-10T18";
   writeFileSync(rig.ledger, `${CALLERS.map((c, i) => written(`${hour}:${String(i).padStart(2, "0")}:00Z`, c)).join("\n")}\n`);
@@ -89,14 +91,14 @@ test("#4148 residual: the rollup the wrapper writes carries each caller's SCRIPT
   assert.deepEqual(new Map(rollup.map((row) => [row.caller, row.calls])), expected, "awk and `callerScript` name the same script for every shape of caller");
   assert.ok(rollup.every((row) => row.hour === hour && row.account === ACCOUNT && row.resource === "graphql" && row.floor === row.calls && row.read === 0));
   assert.equal(expected.get("work-gate.ts"), 3, "CONTROL: the shapes that carry the gate's name (past a preload, double-spaced, in an inline program) all land on it");
-  const said = readHours(rig.ledger, "--top", "2");
+  const said = await readHours(rig.ledger, "--top", "2");
   assert.match(said, new RegExp(`^${hour}Z +${CALLERS.length + 1} calls +0 points read +${CALLERS.length + 1} floor points$`, "m"));
   assert.match(said, /^ +3 floor points \( +0 read\) +3 calls +work-gate\.ts$/m);
   assert.equal(said.split("\n").filter((line) => /^ {4}/.test(line)).length, 2, "--top 2 names two callers for the hour");
-  assert.doesNotMatch(readHours(rig.ledger), /work-gate/, "without --top the reading is the one it always was");
+  assert.doesNotMatch(await readHours(rig.ledger), /work-gate/, "without --top the reading is the one it always was");
 });
 
-test("#4148 residual: a six-field rollup line is read as it always was, kept six fields by the next trim, and named for what it is: a caller nobody recorded", () => {
+test("#4148 residual: a six-field rollup line is read as it always was, kept six fields by the next trim, and named for what it is: a caller nobody recorded", async () => {
   const rig = host();
   const old = `2026-10-10T17\t${ACCOUNT}\tgraphql\t400\t0\t400\n2026-10-10T17\t${ACCOUNT}\tcore\t7\t0\t0\n`;
   writeFileSync(rollupPathOf(rig.ledger), `${old}2026-10-10T17\t${ACCOUNT}\tgraphql\t40\t0\t40\twork-tick.ts\n`);
@@ -111,5 +113,5 @@ test("#4148 residual: a six-field rollup line is read as it always was, kept six
   const [hour] = perHourCallers([], rollup, { account: ACCOUNT, resource: "graphql" });
   assert.deepEqual(hour.callers.map((c) => [c.caller, c.calls]), [[NO_CALLER, 400], ["work-tick.ts", 43]]);
   assert.deepEqual(perHour([], rollup, { account: ACCOUNT, resource: "graphql" }), [{ hour: "2026-10-10T17", calls: 443, read: 0, floor: 443 }], "the hour's total never depended on the caller");
-  assert.match(readHours(rig.ledger, "--account", ACCOUNT, "--resource", "graphql", "--top", "5"), /^ +400 floor points \( +0 read\) +400 calls +\(caller not recorded\)$/m);
+  assert.match(await readHours(rig.ledger, "--account", ACCOUNT, "--resource", "graphql", "--top", "5"), /^ +400 floor points \( +0 read\) +400 calls +\(caller not recorded\)$/m);
 });
