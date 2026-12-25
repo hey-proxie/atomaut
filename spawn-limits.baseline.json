@@ -68,8 +68,7 @@
     "src/ticket-mode/unrouted-waits/running.test.ts": 204,
     "src/ticket-mode/worktree-command.test.ts": 157,
     "src/ticket-mode/worktree-ready/worktree.test.ts": 174,
-    "src/tmp-fixtures-are-removed.test.ts": 269,
-    "src/wake-reviewer-dead.test.ts": 63
+    "src/tmp-fixtures-are-removed.test.ts": 269
   },
   "light": {
     "plugins/atomic-reviewer/codex-trust.test.ts": 9,

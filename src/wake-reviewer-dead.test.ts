@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` and `herdr` here is a stub on PATH or an injected seam; nothing imported reaches the real one
+// no-token: gh -- every `gh` and `herdr` here is the fake code host or an injected seam; nothing imported reaches the real one
 /**
  * `packages/agent-org/src/wake.ts`, #2465: A REVIEWER THAT DIES UNDER AN OPEN PULL REQUEST IS CLEARED, AND ONLY WHEN
  * THE LISTING THAT DOES NOT SHOW IT IS ONE THAT COULD HAVE.
@@ -10,24 +10,22 @@
  * an OPEN one was never replaced (#2453 and #2456 waited about seven hours, 2026-09-25).
  *
  * Its own file, and not a block in `wake-reviewer-instance.test.ts`, because the Region of the row names this one.
- * Every fact read here is an injected seam or a stub on PATH.
+ * Every fact read here is an injected seam or the fake code host; one real tick is `wake-reviewer-dead.e2e.test.ts`'s.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, chmodSync, existsSync, mkdirSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnableReviewer, reviewerPathsFrom, REVIEWER_DEAD_AFTER_TICKS } from "./wake/reviewer-tokens-and-checkouts.ts";
-import { endFinishedReviewers, observeOpenReviewer } from "./wake/seat-reset.ts";
+import { endFinishedReviewers, observeOpenReviewer, tearDownReviewers } from "./wake/seat-reset.ts";
 import { listingIsComplete } from "./agents/herdr-agents.ts";
-import { SETTLE_TEST_CLOCK_ENV } from "./wake/fyi-delivery-and-limits.ts";
 import { readReviewerRegistry } from "./work-gate/causes/org-health-reviewer-auth.ts";
-import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
+import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
+import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import { fakePull } from "./plugins/fakes/code-host-pulls.ts";
+import { REPO } from "./project/project-identity.ts";
 
-const STUB_MODE = 0o755;
-const TICK_ENTRY = fileURLToPath(new URL("./work-tick.ts", import.meta.url));
 const T0 = 1_790_298_923_494;
 const DEAD = "reviewer-2453";
 
@@ -148,39 +146,47 @@ test("#2465 observeOpenReviewer: the three verdicts, and a live instance keeps o
 function assertTickClearsOpenReviewer(dir: string): void {
   const ledger = join(dir, "wake-ledger");
   const paths = reviewerPathsFrom(ledger);
-  const workspaces = (labels: string[]) => `{"result":{"workspaces":[${labels
-    .map((label, i) => `{"label":"${label}","workspace_id":"w${i}","agent_status":"idle"}`).join(",")}]}}`;
-  writeFileSync(join(dir, "gh"), "#!/bin/sh\ncase \"$*\" in\n  \"issue list\"*) printf '%s' '[]' ;;\n"
-    + "  *'pulls/2453'*) printf '%s' 'open' ;;\n  *) exit 1 ;;\nesac\n");
-  chmodSync(join(dir, "gh"), STUB_MODE);
   mkdirSync(join(dir, "reviews", DEAD), { recursive: true });
   writeFileSync(paths.registry, JSON.stringify({ [DEAD]: { spawnedAt: T0 } }));
-  const tick = (labels: string[]) => {
-    writeFileSync(join(dir, "herdr"), `#!/bin/sh\ncase "$*" in\n  *'workspace list') printf '%s' '${workspaces(labels)}' ;;\n  *) : ;;\nesac\n`);
-    chmodSync(join(dir, "herdr"), STUB_MODE);
-    return spawnSync(process.execPath, [TICK_ENTRY, `--ledger=${ledger}`], { encoding: "utf8",
-      env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
-  };
+  const said: string[] = [];
+  const tick = (labels: string[]) => tearDownReviewers(panes(...labels), ledger, (line) => said.push(line));
 
   for (let i = 0; i < REVIEWER_DEAD_AFTER_TICKS - 1; i++) tick(["ceo", "orchestrator"]);
   assert.deepEqual(Object.keys(readReviewerRegistry(paths.registry)), [DEAD], "one short of N: kept");
-  const last = tick(["ceo", "orchestrator"]);
+  tick(["ceo", "orchestrator"]);
 
-  assert.deepEqual(readReviewerRegistry(paths.registry), {}, `cleared on the Nth tick; got ${last.stderr}`);
-  assert.match(last.stderr, /CLEARED reviewer-2453/);
+  assert.deepEqual(readReviewerRegistry(paths.registry), {}, `cleared on the Nth tick; got ${said.join("")}`);
+  assert.match(said.join(""), /CLEARED reviewer-2453/);
   assert.equal(existsSync(join(dir, "reviews", DEAD)), true, "its checkout is left for `prepareReviewCheckout` to re-point");
   const lines = readFileSync(paths.absences, "utf8").trim().split("\n").map((line) => JSON.parse(line));
   assert.deepEqual(lines.map((line) => line.event), ["absent-seen", "absent-seen", "cleared"]);
   assert.equal(existsSync(paths.endings), false, "and no ENDING was written: the pull request is still open");
 }
 
-test("#2465 THE TICK: a registered reviewer under an OPEN pr that herdr stops listing is cleared and the next start proceeds", () => {
+/**
+ * Runs `body` in a folder of its own, against a code host that holds PR #2453 open.
+ * @param body what runs, given the folder
+ */
+function assertWithThePullOpen(body: (dir: string) => void): void {
+  const host = createFakeCodeHost();
+  host.rowsWorld.repo = REPO;
+  fakePull(host.rowsWorld, 2453);
+  substituteCodeHost(host);
+  inTempFolder(body);
+}
+
+function inTempFolder(body: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "wake-tick-dead-"));
   try {
-    assertTickClearsOpenReviewer(dir);
+    body(dir);
   } finally {
+    forgetActivation();
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+test("#2465 THE TICK: a registered reviewer under an OPEN pr that herdr stops listing is cleared and the next start proceeds", () => {
+  assertWithThePullOpen(assertTickClearsOpenReviewer);
 });
 
 /** A workspace whose codex has exited still carries the instance's label, with no agent in it. */

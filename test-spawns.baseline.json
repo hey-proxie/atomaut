@@ -294,7 +294,6 @@
     "src/unpark-satisfied/owned-worktree.test.ts",
     "src/wake-ci-class-review-depth.test.ts",
     "src/wake-herdr-stderr.test.ts",
-    "src/wake-reviewer-dead.test.ts",
     "src/wake-reviewer-instance.test.ts",
     "src/wake-reviewer-instance/teardown.test.ts",
     "src/wake-spawn-refusal-reason.test.ts",
