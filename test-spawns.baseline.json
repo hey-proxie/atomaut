@@ -107,7 +107,6 @@
     "src/packaging/host-tool-install.test.ts",
     "src/packaging/host-units/gh-identity-host-check.test.ts",
     "src/packaging/host-units/gh-wrapper-routing.test.ts",
-    "src/packaging/installed-layout.test.ts",
     "src/packaging/keyed-tree-pnpm-store.test.ts",
     "src/packaging/launchd-macos-check.test.ts",
     "src/packaging/lint-rules-to-adopt.test.ts",
