@@ -18,7 +18,6 @@
     "src/packaging/gh-call-ledger.test.ts": 69,
     "src/packaging/gh-read-cache.test.ts": 149,
     "src/packaging/installed-layout.test.ts": 56,
-    "src/packaging/named-project-tree.test.ts": 127,
     "src/packaging/org-health.test.ts": 161,
     "src/packaging/outcome-clock-feed.test.ts": 108,
     "src/packaging/outcome-clock.test.ts": 83,
