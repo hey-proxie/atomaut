@@ -44,11 +44,11 @@ const PROVIDER_ERRORS: readonly RegExp[] = [
   /^stream (?:disconnected|error)/i,
 ];
 
-/** Claude Code's line for a spent usage limit. */
-const CLAUDE_LIMIT = /^You(?:'|’)ve (?:hit|reached) your (?:[\w-]+ )?limit · resets /i;
+/** The words of Claude Code's line for a spent usage limit. */
+const CLAUDE_LIMIT_WORDS = String.raw`You(?:'|’)ve (?:hit|reached) your (?:[\w-]+ )?limit · resets `;
 
 /** Claude Code's own, asked only of its pane: a Codex reviewer's command output may hold the same words. */
-const CLAUDE_ERRORS: readonly RegExp[] = [CLAUDE_LIMIT, /^API Error: (?:429|5\d\d|Overloaded)/i];
+const CLAUDE_ERRORS: readonly RegExp[] = [new RegExp(`^${CLAUDE_LIMIT_WORDS}`, "i"), /^API Error: (?:429|5\d\d|Overloaded)/i];
 
 /** What is an error and what changes by itself in each engine's pane. */
 const READS: Readonly<Record<Engine, Readonly<{ errors: readonly RegExp[]; selfChanging: readonly RegExp[] }>>> = {
@@ -62,7 +62,7 @@ const READS: Readonly<Record<Engine, Readonly<{ errors: readonly RegExp[]; selfC
  */
 const LIMIT_LINES: Readonly<Record<Engine, RegExp>> = {
   codex: /^\s*■\s*You(?:'|’)ve (?:hit|reached) your usage limit/i,
-  claude: new RegExp(`^\\s*(?:⎿\\s*)?${CLAUDE_LIMIT.source.slice(1)}`, "i"),
+  claude: new RegExp(String.raw`^\s*(?:⎿\s*)?${CLAUDE_LIMIT_WORDS}`, "i"),
 };
 
 const bare = (line: string): string => line.replace(GLYPHS, "").trimEnd();
