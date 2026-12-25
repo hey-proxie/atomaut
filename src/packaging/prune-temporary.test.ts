@@ -17,11 +17,12 @@ import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTemporary, rootWith
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
-import { LIVE_SESSION, NOTHING_LIVE, leftover } from "./prune-tmp.test.support.ts";
+import { LIVE_SESSION, NOTHING_LIVE, leftover } from "./prune-temporary.test.support.ts";
 import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-in-programs.test.support.ts";
 import { asProgram, crashingAsNode, inProcess } from "../lib/in-process-command.test.support.ts";
-import { pruneTemporary as pruneTmp } from "./fixtures/prune-temporary-fixture.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { RefusedUnderCase } from "./prune-temporary.types.ts";
 import assert from "node:assert/strict";
 
 afterEach(() => forgetActivation());
@@ -34,7 +35,7 @@ function listingOf(open: number[]) {
   const host = createFakeCodeHost();
   substituteCodeHost(host);
   for (const number of open) fakePull(host.rowsWorld, number);
-  const run = (args: string[]): string => JSON.stringify((host.rows!.openPullFieldsOf({ repo: host.rowsWorld.repo, fields: args[2], run: () => "" }) as unknown[]).slice(0, Number(args[1])));
+  const run = (commandArguments: string[]): string => JSON.stringify((host.rows!.openPullFieldsOf({ repo: host.rowsWorld.repo, fields: commandArguments[2], run: () => "" }) as unknown[]).slice(0, Number(commandArguments[1])));
   return { run, host };
 }
 
@@ -136,7 +137,7 @@ test("REFUSED: every authority that cannot answer refuses, and none of them defa
   for (const [path, override, reason] of cases) assertRefusedUnder({ root, path, override, reason });
 });
 
-function assertRefusedUnder({ root, path, override, reason }: { root: string; path: string; override: object; reason: RegExp; }): void {
+function assertRefusedUnder({ root, path, override, reason }: RefusedUnderCase): void {
   const verdict = classifyEntry(path, root, { ...NOTHING_LIVE, ...override } as never);
   assert.equal(verdict.verdict, "refuse", `${path} under ${JSON.stringify(Object.keys(override))}`);
   assert.match(verdict.reason, reason);
@@ -176,7 +177,7 @@ test("openPullRequests answers `unknown` for every way of failing to read the li
   assert.equal(openPullRequests({ run: () => '[{"number":"2049"}]' }), "unknown", "a non-integer number");
   let limit = 0;
   listingOf([]);
-  openPullRequests({ run: (args) => { limit = Number(args[1]); return "[]"; } });
+  openPullRequests({ run: (commandArguments) => { limit = Number(commandArguments[1]); return "[]"; } });
   assert.ok(limit >= 300, "the limit must sit far above any plausible open count");
   const atTheLimit = listingOf(Array.from({ length: limit }, (_u, i) => i + 1));
   assert.equal(openPullRequests({ run: atTheLimit.run }), "unknown", "a listing at the limit is truncated");
@@ -190,7 +191,8 @@ test("openPullRequests answers `unknown` for every way of failing to read the li
 });
 
 test("processStrings answers `unknown` when /proc cannot be listed, not an empty set", () => {
-  assert.equal(processStrings(join(makeRoot(), "no-such-proc")), "unknown");
+  const missing = join(makeRoot(), "no-such-proc");
+  assert.equal(processStrings(missing), "unknown");
   assert.equal(heldEntries(["/tmp/anything"], "unknown"), "unknown");
   assert.ok(Array.isArray(processStrings()), "the real /proc is readable on this host");
 });
@@ -224,24 +226,25 @@ test("pruneTmp's dry run removes NOTHING and its --apply removes only what it cl
   const closed = leftover(root, "rv-2087-x");
   const open = leftover(root, "rv-2049-y");
   for (const path of [dead, live, closed, open]) age(path, 100);
-  const deps = {
+  const dependencies = {
     env: { CLAUDE_CODE_SESSION_ID: LIVE_SESSION }, procRoot: join(root, "no-proc-here"),
     run: listingOf([2049]).run,
   };
-  const blind = pruneTemporary(root, { ...deps, dryRun: true });
+  const blind = pruneTemporary(root, { ...dependencies, dryRun: true });
   assert.equal(blind.removable.length, 0, "an unreadable /proc must not authorise a single removal");
+  const unlistedByPath = blind.refused.map((entry) => [entry.path, /\/proc could not be listed/.test(entry.reason)]);
   assert.deepEqual(
-    Object.fromEntries(blind.refused.map((entry) => [entry.path, /\/proc could not be listed/.test(entry.reason)])),
+    Object.fromEntries(unlistedByPath),
     { [dead]: true, [closed]: true, [open]: true, [live]: false });
 
-  const dry = pruneTemporary(root, { ...deps, procRoot: "/proc", dryRun: true });
-  assert.deepEqual(dry.removable.map((entry) => entry.path).sort(), [closed, dead].sort());
+  const dry = pruneTemporary(root, { ...dependencies, procRoot: "/proc", dryRun: true });
+  assert.deepEqual(dry.removable.map((entry) => entry.path).toSorted(compareCodeUnits), [closed, dead].toSorted(compareCodeUnits));
   assert.deepEqual(dry.removed, [], "a dry run removes nothing");
   assert.ok([dead, live, closed, open].every(existsSync), "nothing on disk moved");
   assert.equal(dry.examined, 4);
 
-  const applied = pruneTemporary(root, { ...deps, procRoot: "/proc", dryRun: false });
-  assert.deepEqual(applied.removed.sort(), [closed, dead].sort());
+  const applied = pruneTemporary(root, { ...dependencies, procRoot: "/proc", dryRun: false });
+  assert.deepEqual(applied.removed.toSorted(compareCodeUnits), [closed, dead].toSorted(compareCodeUnits));
   assert.deepEqual(applied.failed, []);
   assert.equal(existsSync(dead), false);
   assert.equal(existsSync(closed), false);
@@ -300,19 +303,20 @@ test("formatReport prints the examined count and every refusal's reason, rather 
   const printed = formatDryRunReport(report);
   assert.match(printed, /WOULD REMOVE 1 of 2 classified path\(s\)/);
   assert.match(printed, /nothing has been removed; pass --apply/);
-  assert.match(printed, new RegExp(`${LIVE_SESSION}.*\\[scratchpad\\] -- this is the sweeping session's OWN`));
+  assert.match(printed, new RegExp(String.raw`${LIVE_SESSION}.*\[scratchpad\] -- this is the sweeping session's OWN`));
   assert.ok(!/removed 1 of/.test(printed), "a dry run must never print the word the applied run prints");
 });
 
 const CLI_URL = pathToFileURL(CLI);
 
+const listing: StandIn = ({ file }) => (file === "gh" ? { stdout: '[{"number":2049}]' } : undefined);
+
 /**
- * The command's entry run here with `args`, over a `gh` whose open-pull-request listing is `#2049`.
- * @param args the command's own arguments
+ * The command's entry run here with `commandArguments`, over a `gh` whose open-pull-request listing is `#2049`.
+ * @param commandArguments the command's own arguments
  */
-function cli(args: string[]) {
-  const listing: StandIn = ({ file }) => (file === "gh" ? { stdout: '[{"number":2049}]' } : undefined);
-  return answeringPrograms(listing, () => inProcess(asProgram(CLI_URL, args, crashingAsNode(main)), {}));
+function cli(commandArguments: string[]) {
+  return answeringPrograms(listing, () => inProcess(asProgram(CLI_URL, commandArguments, crashingAsNode(main)), {}));
 }
 
 test("the CLI's entry defaults to the listing, and only its --apply removes", async () => {
@@ -324,7 +328,7 @@ test("the CLI's entry defaults to the listing, and only its --apply removes", as
   const listed = await cli([`--tmp=${root}`]);
   assert.equal(listed.status, 0, listed.stderr);
   assert.match(listed.stdout, /WOULD REMOVE 1 of 2 classified path\(s\)/);
-  assert.match(listed.stdout, new RegExp(`${open}\\s+\\[review\\] -- pull request #2049 is OPEN`));
+  assert.match(listed.stdout, new RegExp(String.raw`${open}\s+\[review\] -- pull request #2049 is OPEN`));
   assert.ok(existsSync(dead), "the default run must not have removed anything");
 
   const removed = await cli([`--tmp=${root}`, "--apply"]);

@@ -270,7 +270,7 @@ const FIXED_FILES = [
   "src/packaging/review-attribution.e2e.test.ts",
   "src/packaging/trace-weekly-post.e2e.test.ts",
   "src/trace/ingest-state.test.ts",
-  "src/packaging/prune-tmp.test.ts",
+  "src/packaging/prune-temporary.test.ts",
   "src/packaging/host-units.test.ts",
 ];
 

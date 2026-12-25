@@ -7,6 +7,7 @@ import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { readLastCiRun } from "../lib/tool-version-agreement.ts";
+import type { VersionOrUnreadable } from "./tool-version-agreement-unreadable.e2e.test.types.ts";
 
 const WHERE = { checkout: "/c", tool: "/t", repo: "a11ign/a11ign" };
 /** The resolver's notice as GitHub prints it into a run's log. */
@@ -22,7 +23,7 @@ test("a real merge_group log is megabytes: the default `gh` reads one whole, wit
   chmodSync(join(bin, "gh"), 0o755);
   const before = process.env.PATH;
   process.env.PATH = `${bin}:${before}`;
-  const fact = readLastCiRun(WHERE, { git: noLock, toolGit: noLock }) as { version?: string | null; unreadable?: string };
+  const fact = readLastCiRun(WHERE, { git: noLock, toolGit: noLock }) as VersionOrUnreadable;
   process.env.PATH = before;
   assert.equal(fact.unreadable, undefined);
   assert.equal(fact.version, "v0.54.2");

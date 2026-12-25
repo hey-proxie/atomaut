@@ -1,4 +1,4 @@
-/** Test support: what `prune-tmp.test.ts` and its end-to-end file share. */
+/** Test support: what `prune-temporary.test.ts` and its end-to-end file share. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOUR_MS } from "./fixtures/prune-temporary-fixture.ts";
