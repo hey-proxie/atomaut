@@ -188,3 +188,36 @@ test("HEY-394: a red that is not the run's is left as it is, and the run is not 
   await withoutUnacquired(context, url, read);
   assert.equal(board.host.ciRuns.asked.length, 1);
 });
+
+test("HEY-394: one read that cannot say long after the job ended keeps the count, tells nothing, and a lasting one tells the red", async () => {
+  const board = boardOver();
+  board.clock.ms = ENDED + 20 * MINUTE;
+  await board.look();
+  board.seed(ciRun([macJob(REPOSITORY, { notAcquired: undefined }), gateJob(REPOSITORY)], { attempt: 2 }));
+  assert.deepEqual(await board.look(), { hidden: ["demo (macos)", "gate"], isHeld: true });
+  board.clock.ms += 60 * MINUTE;
+  assert.deepEqual(await board.look(), { hidden: [], isHeld: false });
+  assert.equal(board.record()?.tries, 1);
+});
+
+test("HEY-394: a real failure of a run still going is told, and the unacquired job beside it is not", async () => {
+  const board = boardOver(ciRun([macJob(REPOSITORY), ranTests(REPOSITORY)], { status: "in_progress", conclusion: null }));
+  board.seed(ciRun([macJob(REPOSITORY), { ...ranTests(REPOSITORY), createdAt: new Date(ENDED - MINUTE).toISOString() }], { status: "in_progress", conclusion: null }));
+  assert.deepEqual((await board.look()).hidden, ["demo (macos)"]);
+});
+
+test("HEY-394: two looks at once make one rerun", async () => {
+  const board = boardOver();
+  board.clock.ms = ENDED + 5 * MINUTE;
+  await Promise.all([board.look(), board.look()]);
+  assert.deepEqual([board.reruns(), board.record()?.tries], [1, 1]);
+});
+
+test("HEY-394: a held required check is pending beside another red, so it never reads as passed", async () => {
+  const board = boardOver();
+  const feedback = redFeedback(REPOSITORY);
+  const lint = { name: "lint", detailsUrl: null };
+  const { url } = board.host.seedPull(REPOSITORY, 7, { head: HEAD, feedback: { ...feedback, failing: ["gate", "lint"], failures: [...feedback.failures!, lint], pendingRequired: [] } });
+  const masked = await withoutUnacquired(board.context(), url, (await board.host.readPullFeedback(url, ""))!);
+  assert.deepEqual([masked.failing, masked.pendingRequired], [["lint"], ["gate"]]);
+});

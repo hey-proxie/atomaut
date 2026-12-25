@@ -39,23 +39,37 @@ const timeOf = (value: string | null | undefined): number => (value === null || 
 export function judge(run: CiRun, now: number, record: UnacquiredRecord | undefined): Judgement {
   if (run.headSha === undefined || run.jobList === undefined) return NONE;
   const failed = run.jobList.filter(({ conclusion }) => FAILED.has(conclusion ?? ""));
-  if (failed.some((job) => isUnsaid(job, now))) return { kind: "unsaid", hidden: namesOf(failed) };
   const unacquired = failed.filter(({ notAcquired }) => notAcquired === true);
   const facts = { run, failed, unacquired, record };
+  const unsaid = unsaidOf(facts, now);
+  if (unsaid !== null) return unsaid;
   return run.status === "completed" ? judgeEnded(facts, now) : judgeGoing(facts);
 }
 
-/** Whether, at `now`, the host cannot say of `job`, which ended recently enough to wait for it. */
-const isUnsaid = (job: CiJob, now: number): boolean => UNSTARTED.has(job.conclusion ?? "") && job.notAcquired === undefined && now < timeOf(job.completedAt) + UNSAID_HOLD_MS;
-
 type Facts = Readonly<{ run: CiRun; failed: readonly CiJob[]; unacquired: readonly CiJob[]; record: UnacquiredRecord | undefined }>;
+
+/**
+ * What a run is, at `now`, while the host cannot say of one of its `failed` jobs, or null when it says enough of them, of the `unacquired` ones and of the `record`. A job that ended recently holds every red of the run back. Past that, with no job known to be unacquired, what was held stays held only until
+ * shortly after its next look was due, so one failed read neither tells a red nor forgets the count, and a lasting one cannot hide it for good.
+ */
+function unsaidOf({ failed, unacquired, record }: Facts, now: number): Judgement | null {
+  const cannotSay = failed.filter(({ conclusion, notAcquired }) => UNSTARTED.has(conclusion ?? "") && notAcquired === undefined);
+  if (cannotSay.some(({ completedAt }) => now < timeOf(completedAt) + UNSAID_HOLD_MS)) return { kind: "unsaid", hidden: namesOf(failed) };
+  if (cannotSay.length === 0 || unacquired.length > 0) return null;
+  const isStillHeld = record !== undefined && now < (record.view?.at ?? 0) + UNSAID_HOLD_MS;
+  return { kind: "unsaid", hidden: isStillHeld ? record.hidden : [] };
+}
 
 const lastEndOf = (jobs: readonly CiJob[]): number => Math.max(0, ...jobs.map(({ completedAt }) => timeOf(completedAt)));
 
-/** A run that has not completed, with its `failed` and `unacquired` jobs and its `record`: nothing is asked of it. After a rerun it is that rerun, under way. */
+/** Whether a failed `job` is a failure of its own: neither unacquired nor one created once the last unacquired job had ended at `lastEnd`. */
+const isReal = (job: CiJob, lastEnd: number): boolean => job.notAcquired !== true && !(timeOf(job.createdAt) >= lastEnd);
+
+/** A run that has not completed, with its `failed` and `unacquired` jobs and its `record`: nothing is asked of it. After a rerun it is that rerun, under way. A real failure in it is told. */
 function judgeGoing({ failed, unacquired, record }: Facts): Judgement {
   if (record === undefined && unacquired.length === 0) return NONE;
-  const hidden = unacquired.length === 0 ? record!.hidden : namesOf(failed);
+  const lastEnd = lastEndOf(unacquired);
+  const hidden = unacquired.length === 0 ? record!.hidden.filter((name) => !failed.some((job) => job.name === name)) : namesOf(failed.filter((job) => !isReal(job, lastEnd)));
   return { kind: "held", hidden, unacquired, view: goingView(unacquired, record), due: false };
 }
 
@@ -64,12 +78,11 @@ function goingView(unacquired: readonly CiJob[], record: UnacquiredRecord | unde
   return unacquired.length === 0 ? null : { state: "waiting", try: 1, at: lastEndOf(unacquired) + waitAfter(0) };
 }
 
-/** What a completed `run` is at `now`, with its `failed` and `unacquired` jobs and its `record`: a failed job that is neither unacquired nor one that came after them is a real failure, and the run is then not this module's. */
+/** What a completed `run` is at `now`, with its `failed` and `unacquired` jobs and its `record`: a real failure among them means the run is not this module's. */
 function judgeEnded({ run, failed, unacquired, record }: Facts, now: number): Judgement {
   if (unacquired.length === 0) return NONE;
   const lastEnd = lastEndOf(unacquired);
-  const real = failed.filter((job) => job.notAcquired !== true && !(timeOf(job.createdAt) >= lastEnd));
-  if (real.length > 0) return { kind: "beside-real", hidden: namesOf(unacquired) };
+  if (failed.some((job) => isReal(job, lastEnd))) return { kind: "beside-real", hidden: namesOf(unacquired) };
   const view = endedView(run.attempt ?? 1, lastEnd, record);
   return { kind: "held", hidden: namesOf(failed), unacquired, view, due: view.state === "waiting" && now >= view.at };
 }

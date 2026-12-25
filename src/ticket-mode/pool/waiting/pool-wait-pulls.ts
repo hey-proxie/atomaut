@@ -10,6 +10,8 @@ import { freshAgentOnce } from "../../pool-resume/pool-fresh-agent.ts";
 import { escalationReason } from "../../decisions/escalation.ts";
 import { pullLabel } from "../../board-view/pull-label.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
+import { samePull } from "../../board-view/pull-url.ts";
+import { withoutUnacquired } from "../../unacquired-jobs/pull.ts";
 import { recordFed, recordOpened } from "../../queue/queue-wait-pulls.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
@@ -254,7 +256,7 @@ async function troublesOf(ctx: PoolContext, entry: Entry, self: string): Promise
   const unread = new Set<string>();
   const reads = new Map<string, PullFeedback>();
   for (const [url, wait] of watchedPulls(entry)) {
-    const read = await readOrLogFailure({ ctx, key: entry.ticket.key, url, self });
+    const read = await readOrLogFailure({ ctx, entry, url, self });
     sortRead({ found, unread, reads }, { url, read, trouble: read === null ? null : troubleOf(url, read, wait) });
   }
   return { found, unread, reads };
@@ -264,17 +266,24 @@ async function troublesOf(ctx: PoolContext, entry: Entry, self: string): Promise
  * Read one pull request for the wait; a read that fails is said in the log and comes back as null.
  * @param options what the read needs
  * @param options.ctx the pool's context
- * @param options.key the ticket the run works on, as the log names it
+ * @param options.entry the run that waits: a pull request of its own is read without the jobs no runner took (HEY-394)
  * @param options.url the pull request
  * @param options.self the GitHub account the workers use
  */
-async function readOrLogFailure({ ctx, key, url, self }: { ctx: PoolContext; key: string; url: string; self: string }): Promise<PullFeedback | null> {
+async function readOrLogFailure({ ctx, entry, url, self }: { ctx: PoolContext; entry: Entry; url: string; self: string }): Promise<PullFeedback | null> {
   try {
-    return await readFeedbackOf(ctx, url, self);
+    return await readForWait(ctx, entry, { url, self });
   } catch (err) {
-    log(`${key}: ${url} could not be read for the wait (${messageOf(err).split("\n")[0]}); the next watch asks again`);
+    log(`${entry.ticket.key}: ${url} could not be read for the wait (${messageOf(err).split("\n")[0]}); the next watch asks again`);
     return null;
   }
+}
+
+/** The feedback on `url` of the board of `ctx`, read as `self`, as the wait of `entry` is told of it. */
+async function readForWait(ctx: PoolContext, entry: Entry, { url, self }: Readonly<{ url: string; self: string }>): Promise<PullFeedback | null> {
+  const read = await readFeedbackOf(ctx, url, self);
+  const isOwn = openPulls(entry).some((pull) => samePull(pull.url, url));
+  return read === null || !isOwn ? read : withoutUnacquired(ctx, url, read);
 }
 
 /**

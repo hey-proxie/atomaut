@@ -71,7 +71,7 @@ function addAddress(runs: Map<string, SeenRun>, detailsUrl: string | null): void
   runs.set(key, { ...run, addresses: [...runs.get(key)?.addresses ?? [], detailsUrl!] });
 }
 
-/** `read` without the checks `hidden` names, by run: what is then red of nothing else is pending. */
+/** `read` without the checks `hidden` names, by run: a required one taken out is pending, so it never reads as passed. */
 function masked(read: PullFeedback, hidden: ReadonlyMap<string, ReadonlySet<string>>): PullFeedback {
   const isHidden = ({ name, detailsUrl }: FailingCheck): boolean => hidden.get(keyOf(detailsUrl) ?? "")?.has(name) === true;
   const shown = (checks: readonly FailingCheck[]): FailingCheck[] => checks.filter((check) => !isHidden(check));
@@ -81,7 +81,7 @@ function masked(read: PullFeedback, hidden: ReadonlyMap<string, ReadonlySet<stri
     ...read, failures, failing, ...(failing.length === 0 ? { failedAt: null } : {}),
     ...(read.cancelled === undefined ? {} : { cancelled: shown(read.cancelled) }),
     ...(read.cancelledRequired === undefined ? {} : { cancelledRequired: shown(read.cancelledRequired) }),
-    ...pendingOf(read, failing, isHidden),
+    ...pendingOf(read, isHidden),
   };
 }
 
@@ -91,10 +91,9 @@ function stillFailing(read: PullFeedback, failures: readonly FailingCheck[], isH
   return read.failing.filter((name) => !gone.has(name) || failures.some((check) => check.name === name));
 }
 
-/** The required checks of `read` that are pending once the hidden ones are: those `isHidden` names, when nothing is left `failing`. */
-function pendingOf(read: PullFeedback, failing: readonly string[], isHidden: (check: FailingCheck) => boolean): Pick<PullFeedback, "pendingRequired"> {
-  const cancelled = (read.cancelledRequired ?? []).filter(isHidden).map(({ name }) => name);
-  const held = [...read.failing, ...cancelled];
-  if (failing.length > 0 || held.length === 0) return {};
-  return { pendingRequired: [...new Set([...read.pendingRequired ?? [], ...held])] };
+/** The required checks of `read` that are pending once the hidden ones are: those `isHidden` names among the failing and the cancelled. */
+function pendingOf(read: PullFeedback, isHidden: (check: FailingCheck) => boolean): Pick<PullFeedback, "pendingRequired"> {
+  const failed = read.failures.filter((check) => isHidden(check) && read.failing.includes(check.name));
+  const held = [...failed, ...(read.cancelledRequired ?? []).filter(isHidden)].map(({ name }) => name);
+  return held.length === 0 ? {} : { pendingRequired: [...new Set([...read.pendingRequired ?? [], ...held])] };
 }

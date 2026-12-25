@@ -140,7 +140,7 @@ test("HEY-394: a job with no step and the not-acquired annotation is unacquired,
   assert.equal(run?.headSha, "abc");
   assert.deepEqual(run?.jobList, [{ name: "demo", status: "completed", conclusion: "cancelled", queuedAt: null, completedAt: UNTAKEN.completedAt, failedSteps: [], detailsUrl: UNTAKEN.url, notAcquired: true, createdAt: "2026-12-25T03:40:00Z", labels: ["macos-latest"] }]);
   await read(EMULATOR, EMULATOR_RUN);
-  assert.equal(calls.filter((call) => call.endsWith("/annotations")).length, 1, "an ended job's annotations are read once");
+  assert.equal(calls.filter((call) => call.startsWith("api ")).length, 2, "an ended job's annotations, and its attempt's job list, are read once");
 });
 
 test("HEY-394: a job any step of which ran is not one, whatever its annotations, and they are not read", async () => {

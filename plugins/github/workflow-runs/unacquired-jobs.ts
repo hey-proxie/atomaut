@@ -19,6 +19,9 @@ const KEPT_ANSWERS = 2000;
 /** The annotations answers already read, by the `gh` they were read with and then by repository and job. */
 const ANSWERS = new WeakMap<AsyncGh, Map<string, boolean>>();
 
+/** The job lists already read, by the `gh` they were read with and then by repository, run and the jobs' ids, which are new for each attempt. */
+const CREATED = new WeakMap<AsyncGh, Map<string, ReadonlyMap<number, Created>>>();
+
 /** A job as `gh run view --json jobs` lists it, as far as this reads it. */
 export type ListedJob = Readonly<{ databaseId?: unknown; steps?: unknown }> | null;
 
@@ -88,13 +91,27 @@ async function withCreated(jobs: readonly CiJob[], ask: UnstartedAsk, gh: AsyncG
 
 const unsaid = ({ notAcquired, ...job }: CiJob): CiJob => (notAcquired === false ? { ...job, notAcquired } : job);
 
-/** When each job of the latest attempt of run `runId` of `repository` was created and what labels it asked for, by job id, read with `gh`, or null when the list cannot be read. */
-async function readCreated(gh: AsyncGh, { repository, runId }: UnstartedAsk): Promise<ReadonlyMap<number, Created> | null> {
+/** When each job of the latest attempt of the run of `ask` was created and what labels it asked for, by job id, read with `gh` once for the jobs `repository`, `runId` and `listed` name, or null when the list cannot be read. */
+async function readCreated(gh: AsyncGh, ask: UnstartedAsk): Promise<ReadonlyMap<number, Created> | null> {
+  const key = `${ask.repository}#${ask.runId} ${ask.listed.map((job) => job?.databaseId).join(",")}`;
+  return CREATED.get(gh)?.get(key) ?? await askCreated(gh, ask, key);
+}
+
+/** {@link readCreated} from the host: the list of run `runId` of `repository`, asked with `gh` and kept under `key`, or null when it cannot be read. */
+async function askCreated(gh: AsyncGh, { repository, runId }: UnstartedAsk, key: string): Promise<ReadonlyMap<number, Created> | null> {
   try {
-    return createdIn(await gh(["api", `repos/${repository}/actions/runs/${runId}/jobs?filter=latest&per_page=100`]));
+    return keepCreated(gh, { key, created: createdIn(await gh(["api", `repos/${repository}/actions/runs/${runId}/jobs?filter=latest&per_page=100`])) });
   } catch {
     return null;
   }
+}
+
+/** Keep the job list `created`, read with `gh`, under `key`, and answer it. */
+function keepCreated(gh: AsyncGh, { key, created }: Readonly<{ key: string; created: ReadonlyMap<number, Created> }>): ReadonlyMap<number, Created> {
+  const lists = CREATED.get(gh) ?? new Map<string, ReadonlyMap<number, Created>>();
+  if (lists.size >= KEPT_ANSWERS) lists.clear();
+  CREATED.set(gh, lists.set(key, created));
+  return created;
 }
 
 /** The job list in `text`, by job id. THROWS for text that is none. */

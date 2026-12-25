@@ -74,7 +74,7 @@ async function readAndLook(ctx: LookContext, looking: Looking): Promise<Looked> 
   if (run === null) return record === undefined ? NOTHING : { hidden: record.hidden, isHeld: true };
   const judged = judge(run, ctx.now(), record);
   if (judged.kind === "held") await hold(ctx, looking, { run, judged });
-  if (judged.kind === "held" || judged.kind === "unsaid") return { hidden: judged.hidden, isHeld: true };
+  if (judged.kind === "held" || judged.kind === "unsaid") return { hidden: judged.hidden, isHeld: judged.kind === "held" || judged.hidden.length > 0 };
   return letGo(ctx, looking, { run, hidden: judged.kind === "none" ? [] : judged.hidden });
 }
 
@@ -88,9 +88,10 @@ function letGo(ctx: LookContext, { key, sight }: Looking, { run, hidden }: Reado
 
 type Held = Readonly<{ run: CiRun; judged: Extract<Judgement, { kind: "held" }> }>;
 
-/** Keep the record of the run of `looking` on `ctx` as `held` says it now stands, and make the rerun it is due. */
+/** Keep the record of the run of `looking` on `ctx` as `held` says it now stands, and make the rerun it is due. Another look that wrote it while this one read the run has the later word. */
 async function hold(ctx: LookContext, looking: Looking, held: Held): Promise<void> {
-  const { key } = looking;
+  const { key, record } = looking;
+  if (JSON.stringify(loadUnacquired(ctx.settings.stateDir)[key]) !== JSON.stringify(record)) return;
   const next = recordFor(looking, held);
   keep(ctx, key, next);
   const addresses = held.judged.unacquired.flatMap(({ detailsUrl }) => detailsUrl ?? []);

@@ -20,40 +20,63 @@ export async function lookAtWaiting(ctx: PoolContext): Promise<void> {
   writeUnacquiredSignals(ctx.settings.stateDir);
 }
 
-/** {@link lookAtWaiting} of one record of `ctx`: the run `runId` of `repository`, of the pull request `pull` or of a schedule. */
-async function lookAgain(ctx: PoolContext, { pull, repository, runId }: UnacquiredRecord): Promise<void> {
-  if (pull === null) await lookAtRun(ctx, { repository, runId, pull });
-  else if (!isStillWatched(ctx, pull)) forget(ctx, recordKey(repository, runId));
+/** {@link lookAtWaiting} of one record of `ctx`: the run `runId` of `repository`, of the pull request `pull` or of a schedule. A scheduled run out of tries is read again only with its listing, as `view` says it is. */
+async function lookAgain(ctx: PoolContext, { pull, repository, runId, view }: UnacquiredRecord): Promise<void> {
+  if (pull !== null) return forgetUnwatched(ctx, { pull, repository, runId });
+  if (view?.state !== "spent") await lookAtRun(ctx, { repository, runId, pull });
+}
+
+function forgetUnwatched(ctx: PoolContext, { pull, repository, runId }: Readonly<{ pull: string; repository: string; runId: number }>): void {
+  if (!isStillWatched(ctx, pull)) forget(ctx, recordKey(repository, runId));
 }
 
 const isStillWatched = (ctx: PoolContext, url: string): boolean =>
   isFollowedPull(ctx.settings.stateDir, url) || ctx.store.get().entries.some((entry) => openPulls(entry).some((pull) => samePull(pull.url, url)));
 
-/** The ids of the runs of `repository` among `runs` that the board of `ctx` holds for a machine; only the newest scheduled run of each workflow can be one, and what is kept of an older one is forgotten. */
-export async function heldScheduledRuns(ctx: PoolContext, repository: string, runs: readonly WorkflowRunBrief[]): Promise<ReadonlySet<number>> {
-  const newest = newestOfEach(runs);
-  forgetOlder(ctx, repository, newest);
-  const held = new Set<number>();
+/** Forget each scheduled run kept on `ctx` of a repository not among those `served`. An empty list is taken as not known. */
+export function forgetUnserved(ctx: PoolContext, served: readonly string[]): void {
+  if (served.length === 0) return;
+  for (const { repository, runId } of scheduledRecords(ctx).filter((record) => !served.includes(record.repository))) forget(ctx, recordKey(repository, runId));
+}
+
+const scheduledRecords = (ctx: PoolContext): UnacquiredRecord[] => Object.values(recordsOf(ctx) ?? {}).filter(({ pull }) => pull === null);
+
+/**
+ * The runs among the listed scheduled `runs` of `repository` that are not yet a red workflow's: for each workflow whose newest run the board of `ctx` holds for a machine, that run and those before it that did not pass.
+ * Only that newest run is ever rerun, and what is kept of any other is forgotten.
+ */
+export async function waitingRuns(ctx: PoolContext, repository: string, runs: readonly WorkflowRunBrief[]): Promise<(run: WorkflowRunBrief) => boolean> {
+  const newest = newestOfEach(runs, new Set(scheduledRecords(ctx).map(({ runId }) => runId)));
+  forgetOthers(ctx, repository, newest);
+  const held = new Map<string, number>();
   for (const run of newest.values()) await addHeld(ctx, { repository, run, held });
-  return held;
+  return ({ workflow, conclusion, createdAt }) => conclusion !== "success" && createdAt <= (held.get(workflow) ?? -Infinity);
 }
 
-/** The newest scheduled run of each workflow among `runs`. */
-function newestOfEach(runs: readonly WorkflowRunBrief[]): ReadonlyMap<string, WorkflowRunBrief> {
-  const oldestFirst = runs.filter(({ event }) => event === "schedule").sort((a, b) => a.createdAt - b.createdAt);
-  return new Map(oldestFirst.map((run) => [run.workflow, run]));
+/** The newest scheduled run of each workflow among `runs` that has ended or is `kept`: one still going, and not a rerun of ours, says nothing yet. */
+function newestOfEach(runs: readonly WorkflowRunBrief[], kept: ReadonlySet<number>): ReadonlyMap<string, WorkflowRunBrief> {
+  const saying = runs.filter(({ event, conclusion, runId }) => event === "schedule" && (conclusion !== null || kept.has(runId)));
+  return new Map(saying.sort((a, b) => a.createdAt - b.createdAt).map((run) => [run.workflow, run]));
 }
 
-/** Add `run` of `repository` to `held` when it ended red and the board of `ctx` holds it. */
-async function addHeld(ctx: PoolContext, { repository, run, held }: Readonly<{ repository: string; run: WorkflowRunBrief; held: Set<number> }>): Promise<void> {
-  const { runId, workflow, conclusion } = run;
-  if (!ENDED_RED.has(conclusion ?? "")) return;
-  const looked = await lookAtRun(ctx, { repository, runId, pull: null, workflow }, conclusion!);
-  if (looked.isHeld) held.add(runId);
+/** Note in `held` when `run` of `repository` was created, if it ended red or is under way again and the board of `ctx` holds it. */
+async function addHeld(ctx: PoolContext, { repository, run, held }: Readonly<{ repository: string; run: WorkflowRunBrief; held: Map<string, number> }>): Promise<void> {
+  const { runId, workflow, conclusion, createdAt } = run;
+  if (conclusion !== null && !ENDED_RED.has(conclusion)) return;
+  const looked = await lookAtRun(ctx, { repository, runId, pull: null, workflow });
+  if (looked.isHeld) held.set(workflow, createdAt);
 }
 
-/** Forget each scheduled run of `repository` kept on `ctx` whose workflow has another `newest` run. */
-function forgetOlder(ctx: PoolContext, repository: string, newest: ReadonlyMap<string, WorkflowRunBrief>): void {
-  const isOlder = ({ pull, repository: of, workflow, runId }: UnacquiredRecord): boolean => pull === null && of === repository && (newest.get(workflow)?.runId ?? runId) !== runId;
-  for (const { runId } of Object.values(recordsOf(ctx) ?? {}).filter(isOlder)) forget(ctx, recordKey(repository, runId));
+/** Forget each scheduled run of `repository` kept on `ctx` that is not the `newest` of its workflow. */
+function forgetOthers(ctx: PoolContext, repository: string, newest: ReadonlyMap<string, WorkflowRunBrief>): void {
+  const isOther = (record: UnacquiredRecord): boolean => record.repository === repository && newest.get(record.workflow)?.runId !== record.runId;
+  for (const { runId } of scheduledRecords(ctx).filter(isOther)) forget(ctx, recordKey(repository, runId));
 }
+
+/** Forget the scheduled runs of `repository` kept on `ctx` for one of the `workflows`, which can start no further scheduled run. */
+export function forgetWorkflows(ctx: PoolContext, repository: string, workflows: ReadonlySet<string>): void {
+  for (const { runId } of scheduledRecords(ctx).filter((record) => record.repository === repository && workflows.has(record.workflow))) forget(ctx, recordKey(repository, runId));
+}
+
+/** The workflows of `repository` that a run is kept of on `ctx`. */
+export const keptWorkflows = (ctx: PoolContext, repository: string): readonly string[] => scheduledRecords(ctx).filter((record) => record.repository === repository).map(({ workflow }) => workflow);
