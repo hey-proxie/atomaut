@@ -13,17 +13,17 @@ import { serveFakeBoard } from "../../mcp/fake-board.test.support.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { Connection } from "../remote-access/connections.ts";
-import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { planDone } from "../queue/queue-transitions.ts";
 import type { ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.types.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { moveRoute, type MoveRouteDeps } from "./move-route.ts";
+import { moveRoute, type MoveRouteDeps as MoveRouteDependencies } from "./move-route.ts";
 
 const NOW = new Date(2026, 11, 16, 12).getTime();
 const MOVED_TO = "hey-proxie/atomaut";
-const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: 1, configured: "a11ign/agent-org", movedTo: MOVED_TO };
+const TRANSFER: RepositoryHold = { kind: "transfer", reason: "moved", since: 1, configured: "a11ign/agent-org", movedTo: MOVED_TO };
 const OWNER: Connection = { name: "atomaut", kind: "https", origin: "https://atomaut.example", keyFile: "/k", repos: [MOVED_TO] };
 const FILED = { status: 200, body: JSON.stringify({ key: "B-9", url: "https://tracker.example.invalid/B-9" }) };
 const DESCRIPTION = "## Problem\n\nIt is red.\n\n## Decisions (the chairman, 2026-12-15)\n\n* **Decision:** keep it small\n";
@@ -33,7 +33,7 @@ const PARKED = { ticket: { key: "X-1" }, phase: "finished", repos: ["plugin"], w
 const seed = (description = DESCRIPTION) => createFakeTracker([fakeTicket("X-1", { team: "X", title: "Fix the red test", description, priority: 2 })]);
 
 /** What a test changes of its board: the run (null for none), the ticket's text, the connections, what the owning board answers, operations of the tracker, and the pool's Remove. */
-type Options = Readonly<{ entry?: Entry | null; publish?: boolean; unheld?: boolean; description?: string; connections?: readonly Connection[]; answer?: () => Promise<ForwardAnswer>; over?: Partial<TicketSource>; remove?: MoveRouteDeps["remove"] }>;
+type Options = Readonly<{ entry?: Entry | null; publish?: boolean; unheld?: boolean; description?: string; connections?: readonly Connection[]; answer?: () => Promise<ForwardAnswer>; over?: Partial<TicketSource>; remove?: MoveRouteDependencies["remove"] }>;
 
 /**
  * The route over a queue holding one run of the moved agent-org, or the run a test gives.
@@ -42,7 +42,7 @@ type Options = Readonly<{ entry?: Entry | null; publish?: boolean; unheld?: bool
  */
 function boardOf(options: Options = {}) {
   const tracker = seed(options.description);
-  const stateDir = tmpDir("moved-route-");
+  const stateDirectory = tmpDir("moved-route-");
   const dismissed: (Entry | undefined)[] = [];
   const starts: string[] = [];
   const publish = options.publish === true ? { publish: { keys: ["X-1"], phase: "running" } } : {};
@@ -50,7 +50,7 @@ function boardOf(options: Options = {}) {
   const sent: ForwardRequest[] = [];
   const woken: number[] = [];
   const source = { ...tracker, ...options.over } as TicketSource;
-  const deps: MoveRouteDeps = {
+  const dependencies: MoveRouteDependencies = {
     store: { get: () => queue, set: (next) => { queue = next; } },
     source,
     now: () => NOW,
@@ -64,7 +64,7 @@ function boardOf(options: Options = {}) {
       starts.push(`hold ${key}`);
       return () => { starts.push(`release ${key}`); };
     },
-    stateDir,
+    stateDir: stateDirectory,
     owning: {
       read: () => ({ connections: options.connections ?? [OWNER], refusal: null, migrated: null }),
       connect: () => ({ reach: async () => ({ key: "k", host: "h", address: { origin: "https://atomaut.example" }, terminal: (template) => template }), close: () => {} }),
@@ -75,15 +75,15 @@ function boardOf(options: Options = {}) {
     },
   };
   const move = async (body: Record<string, unknown> = { confirm: true, who: "the chairman" }, key = "X-1") => {
-    const answer = await moveRoute(deps, { method: "POST", path: `/api/tracker/${key}/move`, body });
+    const answer = await moveRoute(dependencies, { method: "POST", path: `/api/tracker/${key}/move`, body });
     assert.ok(answer);
     return answer;
   };
-  const record = join(stateDir, "moved-tickets.json");
+  const record = join(stateDirectory, "moved-tickets.json");
   const records = (): unknown => (existsSync(record) ? JSON.parse(readFileSync(record, "utf8")) : {});
   const runs = options.entry === null ? 0 : 1;
   const untouched = () => tracker.ticketOf("X-1")?.status === "Todo" && tracker.comments.length === 0 && queue.entries.length === runs;
-  return { deps, tracker, sent, woken, starts, dismissed, records, move, untouched, entries: () => queue.entries };
+  return { deps: dependencies, tracker, sent, woken, starts, dismissed, records, move, untouched, entries: () => queue.entries };
 }
 
 const DONE = ["comment", "decision", "state", "remove"];
@@ -337,14 +337,14 @@ function restoreConfigHome(before: string | undefined): void {
  * @param entry the run, of the moved agent-org unless the test gives another
  */
 function servedBoard(entry: Entry = HELD) {
-  const dir = tmpDir("moved-server-");
+  const directory = tmpDir("moved-server-");
   const tracker = seed();
-  const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: dir, tickets: {} });
-  writeFileSync(join(dir, "queue.json"), JSON.stringify({ entries: [entry], repoHolds: { "agent-org": TRANSFER }, max: 1, paused: true }));
+  const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: directory, tickets: {} });
+  writeFileSync(join(directory, "queue.json"), JSON.stringify({ entries: [entry], repoHolds: { "agent-org": TRANSFER }, max: 1, paused: true }));
   const removed: string[] = [];
   const pool = { tick: async () => {}, remove: async (ticket: string) => { removed.push(ticket); }, dismiss: async (ticket: string) => { removed.push(`dismissed ${ticket}`); } };
-  const { api } = createBoard({ settings, source: tracker, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool: pool as never, now: () => NOW });
-  return { api, tracker, removed, dir };
+  const { api } = createBoard({ settings, source: tracker, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool: pool as never, now: () => NOW });
+  return { api, tracker, removed, dir: directory };
 }
 
 test("HEY-138: the board's server sends file_ticket's repo and the move to the board connections.json names", async () => {

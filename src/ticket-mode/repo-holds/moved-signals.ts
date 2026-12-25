@@ -21,7 +21,7 @@ import { openPullsOf } from "./away-moves-found.ts";
 import { unconfirmedMoves } from "./unconfirmed-moves.ts";
 import { moveRecords } from "./move-record.ts";
 import { withoutSettled } from "../pool-settle/pool-settled-drop.ts";
-import { type MovedRepo, movedRunOf, owningConnection, startedWorkOf } from "./owning-board.ts";
+import { type MovedRepo as MovedRepository, movedRunOf, owningConnection, startedWorkOf } from "./owning-board.ts";
 
 /** What the act of a held run depends on: the ticket already filed elsewhere, the work a move would lose, where the repository went, and the connection that owns it. */
 type ActFacts = Readonly<{ refiled: Entry["refiled"]; work: string | undefined; movedTo: string; owner: string | undefined }>;
@@ -30,31 +30,31 @@ type ActFacts = Readonly<{ refiled: Entry["refiled"]; work: string | undefined; 
  * Write the repo-moves signals of `ctx`'s board, when they differ from the last pass's. A listed run whose ticket is Done, Canceled or a duplicate is taken off the queue first (HEY-211): its hold never lets it start, so
  * the start's settled check (`withoutSettled`, HEY-158) never reaches it, and its item would outlive its ticket.
  *
- * @param ctx the board
+ * @param context the board
  * @param read the connections file as read, the real one unless a test replaces it
  */
-export async function syncRepoMoves(ctx: PoolContext, read: typeof readConnections = readConnections): Promise<void> {
-  const { stateDir } = ctx.settings;
-  const before = ctx.store.get();
-  await withoutSettled(ctx, before.entries.filter((entry) => isListed(entry, before)));
+export async function syncRepoMoves(context: PoolContext, read: typeof readConnections = readConnections): Promise<void> {
+  const { stateDir } = context.settings;
+  const before = context.store.get();
+  await withoutSettled(context, before.entries.filter((entry) => isListed(entry, before)));
   let connections: ReturnType<typeof readConnections> | undefined;
-  const facts = { get read() { return (connections ??= read()); }, unconfirmed: unconfirmedMoves(stateDir), openPulls: (key: string) => openPullsOf(ctx.store, key) };
-  const held = movedSignals(ctx.store.get(), (movedTo) => owningConnection(movedTo, facts.read)?.name, facts);
+  const facts = { get read() { return (connections ??= read()); }, unconfirmed: unconfirmedMoves(stateDir), openPulls: (key: string) => openPullsOf(context.store, key) };
+  const held = movedSignals(context.store.get(), (movedTo) => owningConnection(movedTo, facts.read)?.name, facts);
   const last = loadSignals(stateDir).filter(isOwnSignal);
-  const signals = [...held, ...recordedSignals(ctx, { held, last })];
+  const signals = [...held, ...recordedSignals(context, { held, last })];
   if (JSON.stringify(last) !== JSON.stringify(signals)) setSignals(stateDir, "repo-moves", signals);
 }
 
 /**
  * The items of the unfinished moves no run's item covers. Each keeps the time it was first listed, so a pass that changes nothing writes nothing.
  *
- * @param ctx the board
+ * @param context the board
  * @param listed the items of the queued runs, and those of the last pass
  */
-function recordedSignals(ctx: PoolContext, listed: Readonly<{ held: readonly BoardSignal[]; last: readonly BoardSignal[] }>): BoardSignal[] {
+function recordedSignals(context: PoolContext, listed: Readonly<{ held: readonly BoardSignal[]; last: readonly BoardSignal[] }>): BoardSignal[] {
   const covered = new Set(listed.held.map(({ key }) => key));
-  return moveRecords(ctx.settings.stateDir).filter(([key]) => !covered.has(key)).map(([key, refiled]) => {
-    const since = listed.last.find((signal) => signal.key === key)?.since ?? ctx.now();
+  return moveRecords(context.settings.stateDir).filter(([key]) => !covered.has(key)).map(([key, refiled]) => {
+    const since = listed.last.find((signal) => signal.key === key)?.since ?? context.now();
     return { kind: "needs-you", key, target: key, since, reason: `${key} is filed as ${refiled.key} on ${refiled.board} and is not closed here`,
       act: actOf(key, { refiled, work: undefined, movedTo: refiled.movedTo, owner: undefined }) };
   });
@@ -124,7 +124,7 @@ function unfinishedSignal(entry: Entry, refiled: NonNullable<Entry["refiled"]>):
  * @param moved its repository and where it went
  * @param owner the connection that owns that repository, if one does
  */
-function signalOf(entry: Entry, moved: MovedRepo, owner: string | undefined): BoardSignal {
+function signalOf(entry: Entry, moved: MovedRepository, owner: string | undefined): BoardSignal {
   const { key } = entry.ticket;
   const facts = { refiled: entry.refiled, work: startedWorkOf(entry), movedTo: moved.movedTo, owner };
   return { kind: "needs-you", key, target: key, since: moved.hold.since, reason: holdWords(moved.repo, moved.hold), act: actOf(key, facts) };

@@ -20,7 +20,7 @@ import { queueView } from "../queue-view/queue-view.ts";
 import { logOf } from "../queue/run-log.ts";
 import { loadQueue, saveQueue } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
-import { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
+import { ticketDir as ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Git } from "../worktree-ready/worktree.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
@@ -63,9 +63,9 @@ async function pool(setup: Setup) {
 function refusingGit(push: (n: number, cwd: string) => string | undefined) {
   const head = { branch: "" };
   let pushes = 0;
-  const git: Git = async (cwd, args) => {
-    if (args[0] === "rev-parse") return `${head.branch}\n`;
-    if (args[0] !== "push") return "";
+  const git: Git = async (cwd, gitArguments) => {
+    if (gitArguments[0] === "rev-parse") return `${head.branch}\n`;
+    if (gitArguments[0] !== "push") return "";
     pushes += 1;
     const refusal = push(pushes, cwd);
     if (refusal !== undefined) throw Object.assign(new Error("Command failed"), { stderr: refusal });
@@ -86,7 +86,7 @@ async function handsBack(run: Run, key: string): Promise<void> {
   for (const other of run.keys.filter((candidate) => candidate !== key)) run.status.set(herdrName(other), "working");
   mkdirSync(join(ticketFolder(run.settings, key), CLONE), { recursive: true });
   writeFileSync(join(ticketFolder(run.settings, key), CLONE, ".git"), "gitdir: elsewhere\n");
-  writeFileSync(join(ticketDir(run.settings, key), "outcome.json"), JSON.stringify(CLAIM));
+  writeFileSync(join(ticketDirectory(run.settings, key), "outcome.json"), JSON.stringify(CLAIM));
   run.status.set(herdrName(key), "idle");
   await passes(run);
   if (run.entry(key)?.phase === "finished") await run.pool.dismiss(key);
@@ -124,10 +124,10 @@ function cardOf(run: Run, key: string): { entry: ViewEntry; entries: readonly Vi
  */
 function boardHolding(queue: Queue) {
   const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: `/repos/${CLONE}` } });
-  const dir = tmpDir("repo-hold-route-");
-  const queuePath = join(dir, "queue.json");
+  const directory = tmpDir("repo-hold-route-");
+  const queuePath = join(directory, "queue.json");
   saveQueue(queuePath, queue);
-  return createBoard({ settings: made.settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath, choicePath: join(dir, "choice.json"), pool: made.pool, now: () => 100 });
+  return createBoard({ settings: made.settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath, choicePath: join(directory, "choice.json"), pool: made.pool, now: () => 100 });
 }
 
 const HELD: Queue = { entries: [], max: 3, paused: false, repoHolds: { [CLONE]: { kind: "push", reason: FIRST_LINE, since: 50, by: "NBF-1" }, [OTHER]: { kind: "push", reason: FIRST_LINE, since: 60, by: "NBF-9" } } };
@@ -212,12 +212,12 @@ async function loggedBy(act: () => Promise<void>): Promise<string[]> {
 test("HEY-188: a push hold clears when its ticket is Done: releaseSettledHolds logs the release", async () => {
   const run = await pool({ keys: ["NBF-1", "NBF-2"], repos: { "NBF-1": CLONE, "NBF-2": CLONE }, push: () => undefined });
   run.store.set({ ...run.store.get(), repoHolds: { [CLONE]: { kind: "push", reason: "remote: denied", since: 100, by: "NBF-1" } } });
-  const ctx = { store: run.store } as unknown as PoolContext;
-  releaseSettledHolds(ctx);
+  const context = { store: run.store } as unknown as PoolContext;
+  releaseSettledHolds(context);
   assert.deepEqual(Object.keys(run.store.get().repoHolds ?? {}), [CLONE], "an open ticket keeps its hold");
   const queue = run.store.get();
   run.store.set({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === "NBF-1" ? { ...entry, trackerState: "completed" } : entry)) });
-  const lines = await loggedBy(async () => releaseSettledHolds(ctx));
+  const lines = await loggedBy(async () => releaseSettledHolds(context));
   assert.equal(run.store.get().repoHolds, undefined, "the hold is released");
   assert.ok(lines.some((line) => line.includes(`${CLONE} is no longer held: NBF-1 is Done`)), "and the log says so");
 });

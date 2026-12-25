@@ -8,14 +8,14 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { isPassedOn } from "../remote-access/remote-proxy.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDir as ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import { briefLessons, lessonsText } from "./lessons-brief.ts";
 import { type Lesson, LESSON_TEXT_MAX, lessonsPath, readLessons, writeLessons } from "./lessons-store.ts";
 import { LESSON_DELETE_PATH, LESSON_EDIT_PATH, LESSONS_PATH, lessonsRoute, type LessonsView } from "./lessons-route.ts";
-import { runRetro, type RetroDeps } from "./retro-job.ts";
+import { runRetro, type RetroDeps as RetroDependencies } from "./retro-job.ts";
 
 const CHANGESET = "A pull request that changes a published package carries a changeset; three reviews asked for one.";
 const lesson = (id: string, text: string, runs: readonly string[] = ["A11-1@1", "A11-2@2"]): Lesson => ({ id, text, runs, since: 1, confirmedAt: 2 });
@@ -37,7 +37,7 @@ async function briefOf(tickets: Record<string, unknown>, { plan = false, write =
     writeLessons(made.settings.stateDir, "toolchain", [lesson("T1", "A toolchain lesson no agent-org run needs.")]);
   }
   await made.pool.tick();
-  return { made, brief: readFileSync(join(ticketDir(made.settings, "NBF-1"), BRIEF_FILE), "utf8") };
+  return { made, brief: readFileSync(join(ticketDirectory(made.settings, "NBF-1"), BRIEF_FILE), "utf8") };
 }
 
 test("A11-432: with tickets.lessons on, a worker run starting in agent-org has agent-org's lessons in its brief, each with its runs, and no other repository's", async () => {
@@ -74,11 +74,11 @@ test("A11-432: a repository with no lessons file, or an empty one, adds no secti
 });
 
 test("A11-432: a lessons file that cannot be read is said and left out, and the run still starts", () => {
-  const dir = tmpDir("lessons-brief-");
-  writeLessons(dir, "agent-org", [lesson("L1", CHANGESET)]);
-  writeFileSync(lessonsPath(dir, "toolchain"), "{ not json");
+  const directory = tmpDir("lessons-brief-");
+  writeLessons(directory, "agent-org", [lesson("L1", CHANGESET)]);
+  writeFileSync(lessonsPath(directory, "toolchain"), "{ not json");
   const said: string[] = [];
-  const found = briefLessons({ stateDir: dir, repos: ["toolchain", "agent-org", null, "agent-org"], log: (line) => { said.push(line); } });
+  const found = briefLessons({ stateDir: directory, repos: ["toolchain", "agent-org", null, "agent-org"], log: (line) => { said.push(line); } });
   assert.deepEqual(found.map(({ repo }) => repo), ["agent-org"], "named once, in order, and the unreadable one left out");
   assert.match(said.join("\n"), /the lessons of toolchain are left out of the brief: .*is not JSON/);
 });
@@ -120,24 +120,24 @@ test("A11-432: a lesson a person edits on the board is in the next brief as they
 });
 
 test("A11-432: GET /api/lessons lists every repository's lessons, says whether briefs carry them, and names a file it cannot read rather than showing it empty", () => {
-  const dir = tmpDir("lessons-route-");
-  writeLessons(dir, "agent-org", [lesson("L1", CHANGESET)]);
-  writeLessons(dir, "a11ign/toolchain", [lesson("T1", "Another.")]);
-  writeFileSync(lessonsPath(dir, "corpus"), "[]");
-  const [status, body] = lessonsRoute({ stateDir: dir, on: false }, { method: "GET", path: LESSONS_PATH, body: {} }) ?? [0, null];
+  const directory = tmpDir("lessons-route-");
+  writeLessons(directory, "agent-org", [lesson("L1", CHANGESET)]);
+  writeLessons(directory, "a11ign/toolchain", [lesson("T1", "Another.")]);
+  writeFileSync(lessonsPath(directory, "corpus"), "[]");
+  const [status, body] = lessonsRoute({ stateDir: directory, on: false }, { method: "GET", path: LESSONS_PATH, body: {} }) ?? [0, null];
   const view = body as LessonsView;
   assert.equal(status, 200);
   assert.equal(view.on, false);
   assert.deepEqual(view.repos.map(({ repo, lessons }) => [repo, lessons.map(({ id }) => id)]), [["a11ign/toolchain", ["T1"]], ["agent-org", ["L1"]]]);
   assert.deepEqual(view.unreadable.map(({ repo }) => repo), ["corpus"]);
-  assert.equal(lessonsRoute({ stateDir: dir, on: false }, { method: "GET", path: "/api/lessons/other", body: {} }), undefined, "a path it does not name is another route's");
+  assert.equal(lessonsRoute({ stateDir: directory, on: false }, { method: "GET", path: "/api/lessons/other", body: {} }), undefined, "a path it does not name is another route's");
 });
 
 test("A11-432: an edit or delete naming no such lesson, no repository, an empty or overlong text, or an unreadable file is a 400 with its reason, and writes nothing", () => {
-  const dir = tmpDir("lessons-refuse-");
-  writeLessons(dir, "agent-org", [lesson("L1", CHANGESET)]);
-  writeFileSync(lessonsPath(dir, "corpus"), "{ not json");
-  const before = readFileSync(lessonsPath(dir, "agent-org"), "utf8");
+  const directory = tmpDir("lessons-refuse-");
+  writeLessons(directory, "agent-org", [lesson("L1", CHANGESET)]);
+  writeFileSync(lessonsPath(directory, "corpus"), "{ not json");
+  const before = readFileSync(lessonsPath(directory, "agent-org"), "utf8");
   const refusals: [string, Record<string, unknown>, RegExp][] = [
     [LESSON_EDIT_PATH, { repo: "agent-org", id: "L9", text: "x" }, /agent-org has no lesson L9/],
     [LESSON_DELETE_PATH, { repo: "agent-org", id: "L9" }, /agent-org has no lesson L9/],
@@ -148,9 +148,9 @@ test("A11-432: an edit or delete naming no such lesson, no repository, an empty 
     [LESSON_EDIT_PATH, { repo: "agent-org", id: "L1", text: "x".repeat(LESSON_TEXT_MAX + 1) }, /at most 300 characters/],
     [LESSON_EDIT_PATH, { repo: "corpus", id: "L1", text: "x" }, /corpus's lessons cannot be changed: .*is not JSON/],
   ];
-  for (const [path, body, reason] of refusals) assertRefused({ dir, path, body, reason });
-  assert.equal(readFileSync(lessonsPath(dir, "agent-org"), "utf8"), before);
-  assert.equal(readFileSync(lessonsPath(dir, "corpus"), "utf8"), "{ not json", "an unreadable file is never written over");
+  for (const [path, body, reason] of refusals) assertRefused({ dir: directory, path, body, reason });
+  assert.equal(readFileSync(lessonsPath(directory, "agent-org"), "utf8"), before);
+  assert.equal(readFileSync(lessonsPath(directory, "corpus"), "utf8"), "{ not json", "an unreadable file is never written over");
 });
 
 test("A11-432: the page's calls to the Lessons routes are passed on to an instance, and no other lessons path is", () => {
@@ -162,23 +162,23 @@ test("A11-432: the page's calls to the Lessons routes are passed on to an instan
 });
 
 test("A11-432: a person's edit or delete while the retro waits on its model is kept: the edited text stays, and the deleted lesson is not written back", async () => {
-  const dir = tmpDir("lessons-race-");
+  const directory = tmpDir("lessons-race-");
   const NOW = Date.UTC(2026, 10, 16, 6);
   const DAY = 24 * 60 * 60 * 1000;
-  writeLessons(dir, "agent-org", [{ ...lesson("L1", "Old wording."), confirmedAt: NOW - DAY }, { ...lesson("L2", "Wrong lesson."), confirmedAt: NOW - DAY }]);
+  writeLessons(directory, "agent-org", [{ ...lesson("L1", "Old wording."), confirmedAt: NOW - DAY }, { ...lesson("L2", "Wrong lesson."), confirmedAt: NOW - DAY }]);
   const runs = [1, 2].map((n) => outcomeRecordOf({ ticket: `A11-${n}`, model: "sonnet", effort: "high", repos: ["agent-org"], labels: [], prs: [] },
     { since: NOW - n * 60 * 60_000, rounds: [{ startedAt: NOW - n * 60 * 60_000, endedAt: NOW - n * 60 * 60_000 + 1, outcome: "ready-pr", tokens: {} }] }));
-  for (const run of runs) appendOutcome(outcomesPath(dir), run);
+  for (const run of runs) appendOutcome(outcomesPath(directory), run);
   const runLog: Record<string, RunEvent[]> = Object.fromEntries(runs.map((run) => [run.ticket, [{ kind: "round", cause: "feedback", reason: "add a changeset", at: run.rounds[0]!.startedAt! + 1 } as RunEvent]]));
   const ask = async (): Promise<ExecResult> => {
-    route({ dir, method: "POST", path: LESSON_EDIT_PATH, body: { repo: "agent-org", id: "L1", text: "The person's wording." } });
-    route({ dir, method: "POST", path: LESSON_DELETE_PATH, body: { repo: "agent-org", id: "L2" } });
+    route({ dir: directory, method: "POST", path: LESSON_EDIT_PATH, body: { repo: "agent-org", id: "L1", text: "The person's wording." } });
+    route({ dir: directory, method: "POST", path: LESSON_DELETE_PATH, body: { repo: "agent-org", id: "L2" } });
     const reply = { lessons: [{ id: "L1", text: "Model wording.", runs: runs.map(({ run }) => run) }, { id: "L2", text: "Wrong lesson.", runs: runs.map(({ run }) => run) }] };
     return { status: 0, stdout: JSON.stringify({ type: "result", is_error: false, result: JSON.stringify(reply) }), stderr: "" };
   };
-  const deps: RetroDeps = { on: () => true, stateDir: dir, runLog: () => runLog, now: () => NOW, log: () => {}, ask };
-  await runRetro(deps, NOW);
-  const after = readLessons(dir, "agent-org");
+  const dependencies: RetroDependencies = { on: () => true, stateDir: directory, runLog: () => runLog, now: () => NOW, log: () => {}, ask };
+  await runRetro(dependencies, NOW);
+  const after = readLessons(directory, "agent-org");
   assert.deepEqual(after.map(({ id, text }) => [id, text]), [["L1", "The person's wording."]]);
   assert.equal(after[0]!.confirmedAt, NOW, "POSITIVE CONTROL: the model's answer was read, and re-confirmed the edited lesson");
 });

@@ -12,7 +12,7 @@ import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
 import { currentSlug } from "../repo-moves/moves.ts";
 import type { TicketSettings } from "../settings/settings.ts";
-import { movedRepoNamed, movedRepoOfRepository, owningConnection } from "./owning-board.ts";
+import { movedRepoNamed as movedRepositoryNamed, movedRepoOfRepository as movedRepositoryOfRepository, owningConnection } from "./owning-board.ts";
 
 /** A repository another board owns: what this board calls it, and the `owner/name` to find its board by. The two differ when it moved. */
 export type Elsewhere = Readonly<{ repo: string; movedTo: string }>;
@@ -40,7 +40,7 @@ export type Ownership = Readonly<{ queue: Pick<Queue, "repoHolds" | "repoMoves">
 export function repositoryOwner(repository: string, ownership: Ownership): RepositoryOwner {
   const { queue, read } = ownership;
   const isSlug = repository.includes("/");
-  const moved = isSlug ? movedRepoOfRepository(queue, repository) : movedRepoNamed(queue, repository);
+  const moved = isSlug ? movedRepositoryOfRepository(queue, repository) : movedRepositoryNamed(queue, repository);
   if (moved !== undefined) return { kind: "elsewhere", target: { repo: moved.repo, movedTo: moved.movedTo } };
   const slug = isSlug ? repository : slugOfClone(repository, ownership);
   if (slug === undefined) return { kind: "unknown" };
@@ -89,6 +89,6 @@ const listedRepositories = (read: ConnectionsRead): readonly string[] => read.co
  * @param read the connections file as read
  */
 export function namedRepositories(text: string, read: ConnectionsRead): readonly string[] {
-  const once = [...new Map(listedRepositories(read).map((repo) => [repo.toLowerCase(), repo])).values()];
-  return once.filter((repo) => new RegExp(`(?<![\\w.-])${escapeRegExp(repo)}(?![\\w-]|\\.\\w)`, "i").test(text));
+  const once = [...new Map(listedRepositories(read).map((repository) => [repository.toLowerCase(), repository])).values()];
+  return once.filter((repository) => new RegExp(`(?<![\\w.-])${escapeRegExp(repository)}(?![\\w-]|\\.\\w)`, "i").test(text));
 }

@@ -2,7 +2,7 @@
 import { type Keywords, type Ticket } from "../ticket-mode/ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-mode/ticket-source/ticket-read.ts";
 import { firstPrompt, briefText, protectedPaths, workerFlags, workerSettings, type ParentTicket } from "../ticket-mode/worker-files/worker-files.ts";
-import { briefLessons, type RepoLessons } from "../ticket-mode/retro/lessons-brief.ts";
+import { briefLessons, type RepositoryLessons } from "../ticket-mode/retro/lessons-brief.ts";
 import { reposWithLessons } from "../ticket-mode/retro/lessons-store.ts";
 import { type Tokens, tokensOf } from "../trace/tokens.ts";
 import { STAND_INS } from "./sandbox.ts";
@@ -20,7 +20,7 @@ export const EVAL_SWITCHES: readonly string[] = ["tickets.drafts", "tickets.loca
  * request opens. `lessons` are the lessons its briefs carry (`hostLessons`): every repository's while `tickets.lessons` is on,
  * none while it is off.
  */
-export type HostBrief = Readonly<{ notes?: string; plugins: readonly string[]; drafts: boolean; prReview: string | null; localReview: boolean; lessons: readonly RepoLessons[]; keywords: Keywords; binDir: string }>;
+export type HostBrief = Readonly<{ notes?: string; plugins: readonly string[]; drafts: boolean; prReview: string | null; localReview: boolean; lessons: readonly RepositoryLessons[]; keywords: Keywords; binDir: string }>;
 
 /**
  * The lessons the host's briefs carry: while `on` (`tickets.lessons`), the lessons file of every repository in `stateDir`, read as the board's own `lessonsFor` reads them; none while
@@ -30,7 +30,7 @@ export type HostBrief = Readonly<{ notes?: string; plugins: readonly string[]; d
  * @param options.stateDir the board's state directory, which holds the lessons of every repository
  * @param options.log says a lesson file or folder that cannot be read
  */
-export function hostLessons({ on, stateDir, log }: Readonly<{ on: boolean; stateDir: string; log: (line: string) => void }>): RepoLessons[] {
+export function hostLessons({ on, stateDir, log }: Readonly<{ on: boolean; stateDir: string; log: (line: string) => void }>): RepositoryLessons[] {
   if (!on) return [];
   const lessons = attempt(() => briefLessons({ stateDir, repos: reposWithLessons(stateDir), log }));
   if (lessons.ok) return lessons.value;

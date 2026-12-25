@@ -14,20 +14,20 @@ export const UNCONFIRMED_MOVES_FILE = "unconfirmed-moves.json";
 /**
  * Record that a send of `key` has no answer.
  *
- * @param stateDir the board's state directory
+ * @param stateDirectory the board's state directory
  * @param key the ticket's key
  */
-export function noteUnconfirmed(stateDir: string, key: string): void {
-  save(stateDir, new Set([...unconfirmedMoves(stateDir), key]));
+export function noteUnconfirmed(stateDirectory: string, key: string): void {
+  save(stateDirectory, new Set([...unconfirmedMoves(stateDirectory), key]));
 }
 
 /**
  * The keys whose send has no answer, none for a missing file.
  *
- * @param stateDir the board's state directory
+ * @param stateDirectory the board's state directory
  */
-export function unconfirmedMoves(stateDir: string): ReadonlySet<string> {
-  const path = join(stateDir, UNCONFIRMED_MOVES_FILE);
+export function unconfirmedMoves(stateDirectory: string): ReadonlySet<string> {
+  const path = join(stateDirectory, UNCONFIRMED_MOVES_FILE);
   if (!existsSync(path)) return new Set();
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!Array.isArray(parsed) || !parsed.every((key) => typeof key === "string")) throw new Error(`${path} is not the board's record of unconfirmed moves`);
@@ -37,11 +37,11 @@ export function unconfirmedMoves(stateDir: string): ReadonlySet<string> {
 /**
  * Write the keys: to a temporary file beside the file, then renamed over it.
  *
- * @param stateDir the board's state directory
+ * @param stateDirectory the board's state directory
  * @param keys the keys to keep
  */
-function save(stateDir: string, keys: ReadonlySet<string>): void {
-  const path = join(stateDir, UNCONFIRMED_MOVES_FILE);
+function save(stateDirectory: string, keys: ReadonlySet<string>): void {
+  const path = join(stateDirectory, UNCONFIRMED_MOVES_FILE);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.next`, `${JSON.stringify([...keys])}\n`);
   renameSync(`${path}.next`, path);
@@ -50,11 +50,11 @@ function save(stateDir: string, keys: ReadonlySet<string>): void {
 /**
  * Drop the records of `keys`. Nothing is written when none is recorded.
  *
- * @param stateDir the board's state directory
+ * @param stateDirectory the board's state directory
  * @param keys the tickets' keys
  */
-export function dropUnconfirmed(stateDir: string, keys: readonly string[]): void {
-  const kept = unconfirmedMoves(stateDir);
+export function dropUnconfirmed(stateDirectory: string, keys: readonly string[]): void {
+  const kept = unconfirmedMoves(stateDirectory);
   const next = new Set([...kept].filter((key) => !keys.includes(key)));
-  if (next.size !== kept.size) save(stateDir, next);
+  if (next.size !== kept.size) save(stateDirectory, next);
 }

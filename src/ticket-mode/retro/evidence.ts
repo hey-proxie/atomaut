@@ -41,11 +41,11 @@ const startOf = (run: string): number => Number(run.slice(run.lastIndexOf("@") +
 export function retroEvidence({ records, runLog, since }: { records: readonly OutcomeRecord[]; runLog: Readonly<Record<string, readonly RunEvent[]>>; since: number }): Map<string, RetroItem[]> {
   const runsOf = new Map<string, OutcomeRecord[]>();
   for (const record of records.filter((each) => each.at >= since)) runsOf.set(record.ticket, [...(runsOf.get(record.ticket) ?? []), record]);
-  const byRepo = new Map<string, RetroItem[]>();
+  const byRepository = new Map<string, RetroItem[]>();
   for (const [ticket, events] of Object.entries(runLog)) {
-    for (const event of events.filter((each) => each.at >= since)) noteEvidence({ ticket, event, runsOf, byRepo });
+    for (const event of events.filter((each) => each.at >= since)) noteEvidence({ ticket, event, runsOf, byRepo: byRepository });
   }
-  return new Map([...byRepo].map(([repo, items]) => [repo, items.sort((a, b) => a.at - b.at).slice(-ITEMS_MAX)]));
+  return new Map([...byRepository].map(([repository, items]) => [repository, items.sort((a, b) => a.at - b.at).slice(-ITEMS_MAX)]));
 }
 
 function noteEvidence({ ticket, event, runsOf, byRepo }: { ticket: string; event: RunEvent; runsOf: Map<string, OutcomeRecord[]>; byRepo: Map<string, RetroItem[]>; }): void {
@@ -53,7 +53,7 @@ function noteEvidence({ ticket, event, runsOf, byRepo }: { ticket: string; event
   const record = runAt(runsOf.get(ticket) ?? [], event.at);
   if (item === null || record === undefined) return;
   const read: RetroItem = { run: record.run, at: event.at, source: item.source, text: oneLine(item.text) };
-  for (const repo of record.repos) byRepo.set(repo, [...(byRepo.get(repo) ?? []), read]);
+  for (const repository of record.repos) byRepo.set(repository, [...(byRepo.get(repository) ?? []), read]);
 }
 
 /**

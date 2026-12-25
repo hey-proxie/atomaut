@@ -9,11 +9,11 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
-import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { heldRepositoryOf, releaseRepository } from "./holds.ts";
 
-const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: 50, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };
+const TRANSFER: RepositoryHold = { kind: "transfer", reason: "moved", since: 50, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };
 const PLANNER = { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
 const PLAN = "NBF-1-0001-plan-move.md";
 const PLANNED = "Move it.";

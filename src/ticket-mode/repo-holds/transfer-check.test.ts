@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -17,8 +17,8 @@ import { heldRuns } from "../pool-start/pool-figures.ts";
 import { releaseRepository } from "./holds.ts";
 import { checkTransfers, clonesDueForTransferCheck, repositoriesDueForMoveCheck, TRANSFER_CHECK_EVERY_MS } from "./transfer-check.ts";
 import { realOriginRun, type OriginReader } from "../reviewer-port/reviewer-port.ts";
-import { repoHoldRoute, stillMovedWords } from "./release-route.ts";
-import type { PoolDeps } from "../pool/pool-context.ts";
+import { repoHoldRoute as repositoryHoldRoute, stillMovedWords } from "./release-route.ts";
+import type { PoolDeps as PoolDependencies } from "../pool/pool-context.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 
 const CLONE = "agent-org";
@@ -34,8 +34,8 @@ const HELD_SENTENCE = `${CLONE} is held: its origin ${OLD} now redirects to ${NE
  */
 function context(host = createFakeCodeHost(), at = { now: 1_000 }) {
   const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: `/repos/${CLONE}` }, now: () => at.now });
-  const ctx: PoolContext = newPoolContext(made.store, { settings: made.settings, source: {} as never, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", now: () => at.now, codeHost: host } as unknown as PoolDeps);
-  return { ...made, ctx, host, at };
+  const poolContext: PoolContext = newPoolContext(made.store, { settings: made.settings, source: {} as never, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", now: () => at.now, codeHost: host } as unknown as PoolDependencies);
+  return { ...made, ctx: poolContext, host, at };
 }
 
 /**
@@ -123,10 +123,10 @@ test("HEY-109: a clone whose origin cannot be read, or is not a GitHub address, 
 });
 
 test("HEY-109: the board's background start reads make the check: a clone whose real origin names a moved repository is held on the next pass", async () => {
-  const dir = tmpDir("transfer-clone-");
-  const clone = join(dir, CLONE);
-  execFileSync("git", ["init", "--quiet", clone], { env: sandboxGitEnv() });
-  execFileSync("git", ["-C", clone, "remote", "add", "origin", `https://github.com/${OLD}.git`], { env: sandboxGitEnv() });
+  const directory = tmpDir("transfer-clone-");
+  const clone = join(directory, CLONE);
+  execFileSync("git", ["init", "--quiet", clone], { env: sandboxGitEnvironment() });
+  execFileSync("git", ["-C", clone, "remote", "add", "origin", `https://github.com/${OLD}.git`], { env: sandboxGitEnvironment() });
   const host = createFakeCodeHost();
   host.seedRepositoryName(OLD, NEW);
   const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: clone } });
@@ -140,7 +140,7 @@ test("HEY-109: the board's background start reads make the check: a clone whose 
 test("HEY-109: the release route refuses a transfer hold while the origin still names the moved repository, and releases it once the origin is repointed", async () => {
   let queue = { entries: [], max: 3, paused: false, repoHolds: { [CLONE]: { kind: "transfer" as const, reason: "moved", since: 1, configured: OLD, movedTo: NEW } } } as import("../queue/queue-entries-and-outcomes.ts").Queue;
   const store = { get: () => queue, set: (next: typeof queue) => { queue = next; } };
-  const answer = (origin: string | undefined) => repoHoldRoute({ store, clones: { [CLONE]: "/x" }, origins: async () => originOf(origin), wake: () => {}, view: () => "view" }, "POST", `/api/repo-holds/${CLONE}/release`);
+  const answer = (origin: string | undefined) => repositoryHoldRoute({ store, clones: { [CLONE]: "/x" }, origins: async () => originOf(origin), wake: () => {}, view: () => "view" }, "POST", `/api/repo-holds/${CLONE}/release`);
   assert.deepEqual(await answer(`https://github.com/${OLD}.git`), [409, { error: `${CLONE}'s origin still names ${OLD}, which GitHub moved to ${NEW}: point the clone's origin at it first` }]);
   assert.ok(queue.repoHolds?.[CLONE], "the hold stands");
   assert.deepEqual(await answer(`https://github.com/${NEW}.git`), [200, "view"]);

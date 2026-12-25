@@ -43,171 +43,171 @@ const askedKey = (slug: string): string => `repo:${slug}`;
  * Ask the code host what each clone that is due names its repository now, and hold the clone whose origin names another, or release the hold of one whose origin names it again. A clone whose origin is unread or is not a GitHub
  * address, and a host that does not answer, change nothing. The same read then asks whether the board can push where it and its queued runs work (HEY-392, `push-access.ts`). Returns once the answers are recorded.
  *
- * @param ctx the pool
+ * @param context the pool
  * @param remote the reader of the clones' origins, as `warmOrigins` answers it
  */
-export async function checkTransfers(ctx: PoolContext, remote: OriginReader): Promise<void> {
-  const due = clonesDueForTransferCheck(ctx);
-  for (const clone of due) lastAsked(ctx).set(clone, ctx.now());
-  await Promise.all(due.map((clone) => checkClone(ctx, clone, remote(ctx.settings.clones[clone]))));
-  await checkRepositories(ctx);
-  await checkPushAccess(ctx, remote);
-  applyMoves(ctx);
+export async function checkTransfers(context: PoolContext, remote: OriginReader): Promise<void> {
+  const due = clonesDueForTransferCheck(context);
+  for (const clone of due) lastAsked(context).set(clone, context.now());
+  await Promise.all(due.map((clone) => checkClone(context, clone, remote(context.settings.clones[clone]))));
+  await checkRepositories(context);
+  await checkPushAccess(context, remote);
+  applyMoves(context);
 }
 
 /**
  * Ask the code host about each repository a held pull request names that is due, which is judged after the clones were asked: they record the names their origins carry, and a repository one of them names was asked with it.
  *
- * @param ctx the pool
+ * @param context the pool
  */
-async function checkRepositories(ctx: PoolContext): Promise<void> {
-  const named = repositoriesDueForMoveCheck(ctx);
-  for (const slug of named) lastAsked(ctx).set(askedKey(slug), ctx.now());
-  await Promise.allSettled(named.map((slug) => checkRepository(ctx, slug)));
+async function checkRepositories(context: PoolContext): Promise<void> {
+  const named = repositoriesDueForMoveCheck(context);
+  for (const slug of named) lastAsked(context).set(askedKey(slug), context.now());
+  await Promise.allSettled(named.map((slug) => checkRepository(context, slug)));
 }
 
 /**
  * The clones of the pool whose repository was last asked about an hour ago or more, or never: the keys {@link checkTransfers} would ask the code host about now. Empty for a code host that cannot be asked.
  *
- * @param ctx the pool
+ * @param context the pool
  */
-export function clonesDueForTransferCheck(ctx: PoolContext): string[] {
-  if (ctx.codeHost.currentRepositoryName === undefined) return [];
-  const asked = lastAsked(ctx);
-  return Object.keys(ctx.settings.clones).filter((clone) => ctx.now() - (asked.get(clone) ?? -Infinity) >= TRANSFER_CHECK_EVERY_MS);
+export function clonesDueForTransferCheck(context: PoolContext): string[] {
+  if (context.codeHost.currentRepositoryName === undefined) return [];
+  const asked = lastAsked(context);
+  return Object.keys(context.settings.clones).filter((clone) => context.now() - (asked.get(clone) ?? -Infinity) >= TRANSFER_CHECK_EVERY_MS);
 }
 
 /**
  * The repositories that a pull request held on the queue names, that no clone's origin is known to name and the board holds no move for, and that were last asked about an hour ago or more, or never: the `owner/name`s
  * (lower-cased) {@link checkTransfers} would ask the code host about now, after the clones. Empty for a code host that cannot be asked.
  *
- * @param ctx the pool
+ * @param context the pool
  */
-export function repositoriesDueForMoveCheck(ctx: PoolContext): string[] {
-  if (ctx.codeHost.currentRepositoryName === undefined) return [];
-  const { entries, repoMoves } = ctx.store.get();
-  const asked = lastAsked(ctx);
-  const origins = new Set(originsKept(ctx).values());
+export function repositoriesDueForMoveCheck(context: PoolContext): string[] {
+  if (context.codeHost.currentRepositoryName === undefined) return [];
+  const { entries, repoMoves } = context.store.get();
+  const asked = lastAsked(context);
+  const origins = new Set(originsKept(context).values());
   const named = new Set(entries.flatMap((entry) => pullsOf(entry).map((pull) => repositorySlugOf(pull.url)?.toLowerCase())).filter((slug): slug is string => slug !== undefined));
-  return [...named].filter((slug) => !origins.has(slug) && !Object.hasOwn(repoMoves ?? {}, slug) && ctx.now() - (asked.get(askedKey(slug)) ?? -Infinity) >= TRANSFER_CHECK_EVERY_MS);
+  return [...named].filter((slug) => !origins.has(slug) && !Object.hasOwn(repoMoves ?? {}, slug) && context.now() - (asked.get(askedKey(slug)) ?? -Infinity) >= TRANSFER_CHECK_EVERY_MS);
 }
 
 /**
  * The pool's record of the names its clones' origins carry.
  *
- * @param ctx the pool
+ * @param context the pool
  */
-function originsKept(ctx: PoolContext): Map<string, string> {
-  const kept = originsOf.get(ctx.startReads) ?? new Map<string, string>();
-  originsOf.set(ctx.startReads, kept);
+function originsKept(context: PoolContext): Map<string, string> {
+  const kept = originsOf.get(context.startReads) ?? new Map<string, string>();
+  originsOf.set(context.startReads, kept);
   return kept;
 }
 
 /**
  * The pool's record of when each clone was asked about.
  *
- * @param ctx the pool
+ * @param context the pool
  */
-function lastAsked(ctx: PoolContext): Map<string, number> {
-  const kept = askedAt.get(ctx.startReads) ?? new Map<string, number>();
-  askedAt.set(ctx.startReads, kept);
+function lastAsked(context: PoolContext): Map<string, number> {
+  const kept = askedAt.get(context.startReads) ?? new Map<string, number>();
+  askedAt.set(context.startReads, kept);
   return kept;
 }
 
 /**
  * Ask the code host about one clone, from the origin it was read to have, and record the answer.
  *
- * @param ctx the pool
+ * @param context the pool
  * @param clone the clone's key
  * @param origin the clone's `origin` URL, or undefined when it could not be read
  */
-async function checkClone(ctx: PoolContext, clone: string, origin: string | undefined): Promise<void> {
+async function checkClone(context: PoolContext, clone: string, origin: string | undefined): Promise<void> {
   const configured = origin === undefined ? undefined : repositoryOfRemoteUrl(origin);
   if (configured === undefined) return;
-  originsKept(ctx).set(clone, configured.toLowerCase());
-  const current = (await ctx.codeHost.currentRepositoryName?.(configured)) ?? null;
-  noteRepositoryName(ctx, configured, current);
-  recordAnswer(ctx, { clone, configured, current });
+  originsKept(context).set(clone, configured.toLowerCase());
+  const current = (await context.codeHost.currentRepositoryName?.(configured)) ?? null;
+  noteRepositoryName(context, configured, current);
+  recordAnswer(context, { clone, configured, current });
 }
 
 /**
  * Ask the code host what a repository that a held pull request names, and no clone's origin does, is called now, and record the move when it differs. No hold: no clone stands behind it.
  *
- * @param ctx the pool
+ * @param context the pool
  * @param slug the repository's `owner/name`, lower-cased
  */
-async function checkRepository(ctx: PoolContext, slug: string): Promise<void> {
-  const current = (await ctx.codeHost.currentRepositoryName?.(slug)) ?? null;
-  if (current !== null) learnMove(ctx, slug, current);
+async function checkRepository(context: PoolContext, slug: string): Promise<void> {
+  const current = (await context.codeHost.currentRepositoryName?.(slug)) ?? null;
+  if (current !== null) learnMove(context, slug, current);
 }
 
 /**
  * Record what the code host answered: a hold and a move for a different name, a release for the same one, nothing for none.
  *
- * @param ctx the pool
+ * @param context the pool
  * @param answer the clone, the name its origin carries, and the name the host gave
  */
-function recordAnswer(ctx: PoolContext, answer: Answer): void {
+function recordAnswer(context: PoolContext, answer: Answer): void {
   if (answer.current === null) return;
-  if (answer.current.toLowerCase() === answer.configured.toLowerCase()) return forgetStaleMoveAndRelease(ctx, answer);
-  learnMove(ctx, answer.configured, answer.current);
-  holdTransfer(ctx, answer);
+  if (answer.current.toLowerCase() === answer.configured.toLowerCase()) return forgetStaleMoveAndRelease(context, answer);
+  learnMove(context, answer.configured, answer.current);
+  holdTransfer(context, answer);
 }
 
 /**
  * The code host says the name the clone's origin carries is a repository of its own: a redirect would have answered the name it moved to. So the move recorded for that name is forgotten, and the clone's transfer hold is released.
  *
- * @param ctx the pool
+ * @param context the pool
  * @param answer what the host answered
  */
-function forgetStaleMoveAndRelease(ctx: PoolContext, answer: Answer): void {
-  const before = ctx.store.get();
+function forgetStaleMoveAndRelease(context: PoolContext, answer: Answer): void {
+  const before = context.store.get();
   const after = forgetMove(before, answer.configured);
   if (after !== before) {
-    update(ctx, () => after);
+    update(context, () => after);
     log(`${answer.configured} is a repository of its own again, so it no longer stands for ${before.repoMoves?.[answer.configured.toLowerCase()]}`);
   }
-  releaseTransfer(ctx, answer);
+  releaseTransfer(context, answer);
 }
 
 /**
  * Record that `from` is called `to` now, and say so in the log when that is new.
  *
- * @param ctx the pool
+ * @param context the pool
  * @param from the name that was asked about
  * @param to the name the code host gave
  */
-function learnMove(ctx: PoolContext, from: string, to: string): void {
-  const before = ctx.store.get();
+function learnMove(context: PoolContext, from: string, to: string): void {
+  const before = context.store.get();
   const after = recordMove(before, from, to);
   if (after === before) return;
-  update(ctx, () => after);
+  update(context, () => after);
   log(`${from} is called ${to} now; the pull requests held under the old name are found under the new one`);
 }
 
 /**
  * Release the clone's transfer hold, which its origin no longer stands behind; a hold of another kind is a passing push check's to clear.
  *
- * @param ctx the pool
+ * @param context the pool
  * @param answer what the host answered
  */
-function releaseTransfer(ctx: PoolContext, answer: Answer): void {
+function releaseTransfer(context: PoolContext, answer: Answer): void {
   const { clone, configured } = answer;
-  if (ctx.store.get().repoHolds?.[clone]?.kind !== "transfer") return;
-  update(ctx, (queue) => releaseRepository(queue, clone));
+  if (context.store.get().repoHolds?.[clone]?.kind !== "transfer") return;
+  update(context, (queue) => releaseRepository(queue, clone));
   log(`${clone}: its origin ${configured} is the repository's name again, so it is no longer held`);
 }
 
 /**
  * Hold the clone whose origin names a repository that moved, and say where it went in the log when that is new.
  *
- * @param ctx the pool
+ * @param context the pool
  * @param answer what the host answered
  */
-function holdTransfer(ctx: PoolContext, answer: Answer): void {
+function holdTransfer(context: PoolContext, answer: Answer): void {
   const { clone, configured, current } = answer;
-  const hold = transferHold(configured, current as string, ctx.now());
-  const standing = ctx.store.get().repoHolds?.[clone];
-  update(ctx, (queue) => holdRepository(queue, clone, hold));
+  const hold = transferHold(configured, current as string, context.now());
+  const standing = context.store.get().repoHolds?.[clone];
+  update(context, (queue) => holdRepository(queue, clone, hold));
   if (standing?.configured !== configured || standing.movedTo !== current) log(`${clone}: its origin ${configured} now redirects to ${current}; held (${holdWords(clone, hold)})`);
 }

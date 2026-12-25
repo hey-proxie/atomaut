@@ -11,7 +11,7 @@
  */
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type Connection, type Connections, type ConnectionsRead, createConnections, readConnections, type Target, via } from "../remote-access/connections.ts";
-import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { redact } from "../remote-access/remote.ts";
 import { httpForward } from "../remote-access/remote-proxy.ts";
 import type { Forward } from "../remote-access/remote-proxy.types.ts";
@@ -20,7 +20,7 @@ import type { Priority } from "../ticket-source/source.ts";
 import { heldRepositoryOf, reposOfEntry } from "./holds.ts";
 
 /** A clone whose repository moved: its key, the hold that says so, and where it went. */
-export type MovedRepo = Readonly<{ repo: string; hold: RepoHold; movedTo: string }>;
+export type MovedRepo = Readonly<{ repo: string; hold: RepositoryHold; movedTo: string }>;
 
 /** What another board is asked to file. */
 export type ElsewhereFiling = Readonly<{ title: string; description: string; priority: Priority; who: string; unlessCovered?: true }>;
@@ -78,7 +78,7 @@ export const movedRunOf = (entry: Entry, queue: Pick<Queue, "repoHolds">): Moved
  * @param queue the queue holding the repositories
  */
 export const movedRepoOf = (entry: Entry, queue: Pick<Queue, "repoHolds">): MovedRepo | undefined =>
-  queue.repoHolds === undefined ? undefined : reposOfEntry(entry).map((repo) => movedRepoNamed(queue, repo)).find((moved) => moved !== undefined);
+  queue.repoHolds === undefined ? undefined : reposOfEntry(entry).map((repository) => movedRepoNamed(queue, repository)).find((moved) => moved !== undefined);
 
 /**
  * The moved repository the board holds for a transfer when `repository` (`owner/name`, in any case) is its configured name, the name it moved to, or a name the record of moves leads to it, else undefined. A detector reads the repository
@@ -89,7 +89,7 @@ export const movedRepoOf = (entry: Entry, queue: Pick<Queue, "repoHolds">): Move
  */
 export function movedRepoOfRepository(queue: Pick<Queue, "repoHolds" | "repoMoves">, repository: string): MovedRepo | undefined {
   const names = [repository.toLowerCase(), currentSlug(queue.repoMoves, repository).toLowerCase()];
-  return Object.keys(queue.repoHolds ?? {}).map((repo) => movedRepoNamed(queue, repo)).find((moved) => moved !== undefined && names.some((name) => isNamedBy(moved, name)));
+  return Object.keys(queue.repoHolds ?? {}).map((repositoryKey) => movedRepoNamed(queue, repositoryKey)).find((moved) => moved !== undefined && names.some((name) => isNamedBy(moved, name)));
 }
 
 /**
@@ -117,30 +117,30 @@ export function startedWorkOf(entry: Entry): string | undefined {
  * The hold's repository and target when the board holds `repo` because it moved, else undefined. PURE.
  *
  * @param queue the queue holding the repositories
- * @param repo the clone key
+ * @param repository the clone key
  */
-export function movedRepoNamed(queue: Pick<Queue, "repoHolds">, repo: string): MovedRepo | undefined {
+export function movedRepoNamed(queue: Pick<Queue, "repoHolds">, repository: string): MovedRepo | undefined {
   const holds = queue.repoHolds ?? {};
-  const hold = Object.hasOwn(holds, repo) ? holds[repo] : undefined;
-  return hold !== undefined && saysWhere(hold) && hold.movedTo !== undefined ? { repo, hold, movedTo: hold.movedTo } : undefined;
+  const hold = Object.hasOwn(holds, repository) ? holds[repository] : undefined;
+  return hold !== undefined && saysWhere(hold) && hold.movedTo !== undefined ? { repo: repository, hold, movedTo: hold.movedTo } : undefined;
 }
 
 /** Whether a `hold` of this kind says where its repository went. PURE. */
-const saysWhere = (hold: RepoHold): boolean => hold.kind === "transfer" || hold.kind === "access";
+const saysWhere = (hold: RepositoryHold): boolean => hold.kind === "transfer" || hold.kind === "access";
 
 /**
  * File `filing` on the board that owns `movedTo`, and close what was opened to reach it.
  *
- * @param deps how that board is found and reached
+ * @param dependencies how that board is found and reached
  * @param movedTo the repository that moved, as `owner/name`
  * @param filing what to file
  */
-export async function fileOnOwningBoard(deps: OwningBoardDeps, movedTo: string, filing: ElsewhereFiling): Promise<OwnerAnswer> {
-  const read = deps.read();
+export async function fileOnOwningBoard(dependencies: OwningBoardDeps, movedTo: string, filing: ElsewhereFiling): Promise<OwnerAnswer> {
+  const read = dependencies.read();
   const owner = owningConnection(movedTo, read);
   if (owner === undefined) return { refused: `no connection owns ${movedTo}: ${ownerWanted(movedTo, read.refusal)}`, unowned: true };
-  const connections = deps.connect(read.connections);
-  return postFiling({ connections, forward: deps.forward, owner }, filing).finally(() => connections.close());
+  const connections = dependencies.connect(read.connections);
+  return postFiling({ connections, forward: dependencies.forward, owner }, filing).finally(() => connections.close());
 }
 
 /**
@@ -151,7 +151,7 @@ export async function fileOnOwningBoard(deps: OwningBoardDeps, movedTo: string, 
  */
 export function owningConnection(movedTo: string, read: ConnectionsRead): Connection | undefined {
   const wanted = movedTo.toLowerCase();
-  return read.connections.find((connection) => connection.kind !== "local" && (connection.repos ?? []).some((repo) => repo.toLowerCase() === wanted));
+  return read.connections.find((connection) => connection.kind !== "local" && (connection.repos ?? []).some((repository) => repository.toLowerCase() === wanted));
 }
 
 /**
@@ -186,8 +186,8 @@ async function reachOwner(to: Owner): Promise<Target | NotFiled> {
   const { connections, owner } = to;
   try {
     return await connections.reach(owner.name);
-  } catch (err) {
-    return notFiled(`cannot reach ${owner.name} ${via(owner)}: ${whyOf(err)}`);
+  } catch (error) {
+    return notFiled(`cannot reach ${owner.name} ${via(owner)}: ${whyOf(error)}`);
   }
 }
 
@@ -203,8 +203,8 @@ async function sendFiling(to: Owner, target: Target, filing: ElsewhereFiling): P
   try {
     const answer = await forward(target, { method: "POST", path: "/api/tracker/tickets", body: JSON.stringify({ ...filing, confirm: true }) });
     return answerOf(owner.name, answer.status, answer.body);
-  } catch (err) {
-    return { ...notFiled(`no answer from ${owner.name} ${via(owner)} (${whyOf(err)}): check that board before filing it again`), unanswered: true };
+  } catch (error) {
+    return { ...notFiled(`no answer from ${owner.name} ${via(owner)} (${whyOf(error)}): check that board before filing it again`), unanswered: true };
   }
 }
 
@@ -218,9 +218,9 @@ const notFiled = (words: string): NotFiled => ({ refused: words, unowned: false 
 /**
  * What an error says, with any key in it masked. PURE.
  *
- * @param err what was thrown
+ * @param error what was thrown
  */
-const whyOf = (err: unknown): string => redact(String((err as Error)?.message ?? err));
+const whyOf = (error: unknown): string => redact(String((error as Error)?.message ?? error));
 
 /**
  * The owning board's answer as this one reads it: the ticket it filed, or its own sentence.

@@ -9,35 +9,35 @@ import { attempt } from "../../lib/attempt.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { rememberReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import type { RepoMoves } from "./moves.ts";
+import type { RepoMoves as RepositoryMoves } from "./moves.ts";
 import { moveMap, moveMemoryInPlace, moveQueuePulls, moveReviewerFile, movedValue, moveSet } from "./rewrite.ts";
 
 /**
  * Brings every old address the board keeps up to the names the record of moves gives: the queue, the reviewer memory file, and the pool's own copies of it. Nothing to do, and nothing written, when the state is already right. Called after each transfer check
  * has recorded its answers, which catches an address a worker's outcome file brought back since the last pass.
  *
- * @param ctx the pool
+ * @param context the pool
  */
-export function applyMoves(ctx: PoolContext): void {
-  const queue = ctx.store.get();
+export function applyMoves(context: PoolContext): void {
+  const queue = context.store.get();
   const moves = queue.repoMoves;
   if (moves === undefined || Object.keys(moves).length === 0) return;
   const moved = moveQueuePulls(queue, moves);
-  if (moved !== queue) update(ctx, () => moved);
-  if (ctx.reviewerOn) moveMemoryFile(ctx, moves);
-  if (movePoolCopies(ctx, moves)) rememberReviewers(ctx);
+  if (moved !== queue) update(context, () => moved);
+  if (context.reviewerOn) moveMemoryFile(context, moves);
+  if (movePoolCopies(context, moves)) rememberReviewers(context);
   if (moved !== queue) log("the pull requests recorded under the name of a repository that moved are recorded under its current name now");
 }
 
 /**
  * Rewrites the reviewer memory file, which `rememberReviewers` takes in before it writes: left with the old spelling, the pool would read the old keys back as reviewers it did not know. A file that is missing or cannot be read is left alone.
  *
- * @param ctx the pool
+ * @param context the pool
  * @param moves the record of moves
  */
-function moveMemoryFile(ctx: PoolContext, moves: RepoMoves): void {
-  const written = attempt(() => moveReviewerFile(ctx.reviewerFile, moves));
-  if (!written.ok) log(`${ctx.reviewerFile} cannot be written, so the reviewers' memory keeps the old name of a moved repository: ${messageOf(written.error)}`);
+function moveMemoryFile(context: PoolContext, moves: RepositoryMoves): void {
+  const written = attempt(() => moveReviewerFile(context.reviewerFile, moves));
+  if (!written.ok) log(`${context.reviewerFile} cannot be written, so the reviewers' memory keeps the old name of a moved repository: ${messageOf(written.error)}`);
 }
 
 /**
@@ -45,13 +45,13 @@ function moveMemoryFile(ctx: PoolContext, moves: RepoMoves): void {
  * `reviewerRereviewed` are), the heads it dropped, the refusals it said, the fresh reviewers it already started for a stuck one, the replies it read, the waits it said, the green it saw, the pull requests it read settled, the reviewers it is closing, the re-reviews it owes, and what it did about a pull request's stack merge, base and restack. What the pool re-reads on every sweep (`pullReads`, `offPulls`,
  * the reviewers' waits) is left to be written again under the current name.
  *
- * @param ctx the pool
+ * @param context the pool
  * @param moves the record of moves
  */
-function movePoolCopies(ctx: PoolContext, moves: RepoMoves): boolean {
-  const changed = [moveMemoryInPlace(moves, ctx.reviewerMemory), moveSet(moves, ctx.reviewerDropped), moveSet(moves, ctx.refusedHeads), moveSet(moves, ctx.settledPulls),
-    moveSet(moves, ctx.reviewerDialogRestarts), moveSet(moves, ctx.repliesRead), moveSet(moves, ctx.fit.said),
-    moveMap(moves, ctx.greenSeen), moveMap(moves, ctx.fit.owed), moveMap(moves, ctx.closing), moveMap(moves, ctx.stackMergeAsked), moveMap(moves, ctx.baseMerges), moveMap(moves, ctx.restacked)];
-  for (const [key, ref] of ctx.closing) if (movedValue(moves, ref.pr) !== ref.pr) ctx.closing.set(key, { ...ref, pr: movedValue(moves, ref.pr) });
+function movePoolCopies(context: PoolContext, moves: RepositoryMoves): boolean {
+  const changed = [moveMemoryInPlace(moves, context.reviewerMemory), moveSet(moves, context.reviewerDropped), moveSet(moves, context.refusedHeads), moveSet(moves, context.settledPulls),
+    moveSet(moves, context.reviewerDialogRestarts), moveSet(moves, context.repliesRead), moveSet(moves, context.fit.said),
+    moveMap(moves, context.greenSeen), moveMap(moves, context.fit.owed), moveMap(moves, context.closing), moveMap(moves, context.stackMergeAsked), moveMap(moves, context.baseMerges), moveMap(moves, context.restacked)];
+  for (const [key, ref] of context.closing) if (movedValue(moves, ref.pr) !== ref.pr) context.closing.set(key, { ...ref, pr: movedValue(moves, ref.pr) });
   return changed.some(Boolean);
 }

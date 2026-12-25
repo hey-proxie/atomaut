@@ -9,13 +9,13 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { createPool } from "../pool/pool.ts";
-import { newPoolContext, type PoolContext, type PoolDeps } from "../pool/pool-context.ts";
-import type { Entry, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
+import { newPoolContext, type PoolContext, type PoolDeps as PoolDependencies } from "../pool/pool-context.ts";
+import type { Entry, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
 import { holdRepository, heldRepositoryOf, holdWords } from "./holds.ts";
 import { recordPushCheck } from "./push-hold.ts";
-import { repoHoldRoute } from "./release-route.ts";
-import { movedRepoNamed } from "./owning-board.ts";
+import { repoHoldRoute as repositoryHoldRoute } from "./release-route.ts";
+import { movedRepoNamed as movedRepositoryNamed } from "./owning-board.ts";
 import { isAwaitingPushAnswer, isRefusalFresh, PUSH_CHECK_EVERY_MS, PUSH_CHECK_RETRY_MS, repositoriesDueForPushCheck } from "./push-access.ts";
 import { checkTransfers } from "./transfer-check.ts";
 
@@ -36,7 +36,7 @@ function context(can: boolean | null, current: string = OLD) {
   host.seedPushAccess(current, can);
   const at = { now: 1_000 };
   const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: `/repos/${CLONE}` }, now: () => at.now });
-  const ctx: PoolContext = newPoolContext(made.store, { settings: made.settings, source: {} as never, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", now: () => at.now, codeHost: host } as unknown as PoolDeps);
+  const poolContext: PoolContext = newPoolContext(made.store, { settings: made.settings, source: {} as never, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", now: () => at.now, codeHost: host } as unknown as PoolDependencies);
   const queueRun = (over: Partial<Entry>): Entry => {
     const queue = made.store.get();
     const entry = { ...queue.entries[0], plannedRepo: CLONE, ...over } as Entry;
@@ -44,7 +44,7 @@ function context(can: boolean | null, current: string = OLD) {
     return entry;
   };
   const asked = () => host.calls.filter((call) => call.startsWith("canPushTo"));
-  return { ...made, ctx, host, at, queueRun, asked, check: () => checkTransfers(ctx, ORIGIN), holds: () => made.store.get().repoHolds };
+  return { ...made, ctx: poolContext, host, at, queueRun, asked, check: () => checkTransfers(poolContext, ORIGIN), holds: () => made.store.get().repoHolds };
 }
 
 test("HEY-392: a repository the board can push to is not held, and is asked about once an hour", async () => {
@@ -92,7 +92,7 @@ test("HEY-392: a redirect is asked about under the new name, and the hold says b
   assert.deepEqual(run.asked(), [`canPushTo ${NEW}`]);
   assert.equal(run.holds()![CLONE].movedTo, NEW);
   assert.equal(holdWords(CLONE, run.holds()![CLONE]), `${CLONE} is held: this board has no push access to ${NEW} (its origin ${OLD} now redirects there)`);
-  assert.equal(movedRepoNamed(run.store.get(), CLONE)?.movedTo, NEW, "findings still go to the board that owns it");
+  assert.equal(movedRepositoryNamed(run.store.get(), CLONE)?.movedTo, NEW, "findings still go to the board that owns it");
 });
 
 test("HEY-392: a plan that names an owner/name with no clone here is asked about and held", async () => {
@@ -114,7 +114,7 @@ test("HEY-392: a failed read holds nothing, releases nothing, lets the run start
   assert.equal(run.holds(), undefined);
   assert.equal(isAwaitingPushAnswer(run.ctx, entry), false);
   run.at.now += PUSH_CHECK_RETRY_MS;
-  const held: RepoHold = { kind: "access", reason: "r", since: 1, configured: OLD };
+  const held: RepositoryHold = { kind: "access", reason: "r", since: 1, configured: OLD };
   run.store.set(holdRepository(run.store.get(), CLONE, held));
   await run.check();
   assert.equal(run.asked().length, 2);
@@ -131,7 +131,7 @@ test("HEY-392: access that returns releases the hold, and a redirect that still 
 });
 
 test("HEY-392: no push access replaces a push and a transfer hold, and neither replaces it", () => {
-  const access: RepoHold = { kind: "access", reason: "r", since: 2 };
+  const access: RepositoryHold = { kind: "access", reason: "r", since: 2 };
   const kinds = (["push", "transfer"] as const).map((kind) => {
     const under = holdRepository({ repoHolds: { r: { kind, reason: "u", since: 1 } } } as never, "r", access);
     return [under.repoHolds?.r.kind, holdRepository(under, "r", { kind, reason: "u", since: 3 }).repoHolds?.r.kind];
@@ -152,7 +152,7 @@ test("HEY-392: a true answer releases no push hold, and a push that works releas
 test("HEY-392: release_repo refuses an access hold, which the board clears itself", async () => {
   const run = context(false);
   await run.check();
-  const [status] = (await repoHoldRoute({ store: run.store, clones: run.ctx.settings.clones, origins: async () => ORIGIN, wake: () => {}, view: () => ({}) }, "POST", `/api/repo-holds/${CLONE}/release`))!;
+  const [status] = (await repositoryHoldRoute({ store: run.store, clones: run.ctx.settings.clones, origins: async () => ORIGIN, wake: () => {}, view: () => ({}) }, "POST", `/api/repo-holds/${CLONE}/release`))!;
   assert.equal(status, 409);
   assert.equal(run.holds()![CLONE].kind, "access");
 });
@@ -167,8 +167,8 @@ function startingPool(canPushTo: () => Promise<boolean>) {
   const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: clone } });
   const queue = made.store.get();
   made.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, plannedRepo: CLONE })) });
-  const deps = made.deps({ codeHost: host, originRun: async () => ({ status: 0, stdout: `https://github.com/${OLD}.git` }) });
-  return { made, deps, phase: () => made.entry("NBF-1").phase };
+  const dependencies = made.deps({ codeHost: host, originRun: async () => ({ status: 0, stdout: `https://github.com/${OLD}.git` }) });
+  return { made, deps: dependencies, phase: () => made.entry("NBF-1").phase };
 }
 
 test("HEY-392: a pass does not start a run before the host has answered, and the answer wakes the pool to start it", async () => {
