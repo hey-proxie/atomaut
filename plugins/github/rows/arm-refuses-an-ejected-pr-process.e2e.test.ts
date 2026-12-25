@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { casesFor, EJECTED_3460, LAST_REMOVAL, REPO } from "./arm-refuses-an-ejected-pr.test.support.ts";
-import { processSweep } from "./sweep-drive.test.support.ts";
+import { processSweep } from "../../../src/pulls/auto-arm-sweep-process.test.support.ts";
 
 /** The sweep program over `ejection`, the queue read. */
 const driveSweep = (ejection: unknown) => processSweep(REPO, casesFor(ejection));

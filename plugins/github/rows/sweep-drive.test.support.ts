@@ -1,28 +1,10 @@
 /**
- * THE AUTO-ARM SWEEP OVER A STAND-IN `gh`, in this process or as a process. One table says what `gh` answers, so both ways of driving it answer alike.
- *
- * IN PROCESS: the real GitHub plugin, with `deps.exec` answering from the table, and `runSweep` called. No program is started.
- * AS A PROCESS: the real sweep program, with a `gh` script first on PATH that answers from the same table and records its calls.
+ * THE AUTO-ARM SWEEP OVER A STAND-IN `gh`, IN THIS PROCESS: the real GitHub plugin, with `deps.exec` answering from a table, and `runSweep` called. No program is started.
+ * `src/pulls/auto-arm-sweep-process.test.support.ts` runs the same table as a process, so both ways of driving the sweep answer alike.
  */
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-
-/** What `gh` answers a call: what it prints, or the line it prints on stderr as it exits 1. */
-export type GhReply = { out: string } | { fail: string };
-/** The calls `gh` answers, first match wins: a pattern over the arguments joined by spaces, `*` standing for any text. A call no pattern matches prints nothing and exits 0. */
-export type GhCases = readonly (readonly [pattern: string, reply: GhReply])[];
+import { sweptFrom, type GhCases, type GhReply, type Swept } from "../../../src/pulls/auto-arm-sweep-process.test.support.ts";
 
 export const printed = (text: string): GhReply => ({ out: `${text}\n` });
-
-/** What a sweep said, how it ended, and the writes it made. */
-export type Swept = { said: string; status: number | null; merged: boolean; commented: string[] };
-
-const sweptFrom = (said: readonly string[], status: number | null, calls: string[]): Swept => ({
-  said: said.join(""), status, merged: calls.some((call) => call.startsWith("pr merge")), commented: calls.filter((call) => call.startsWith("pr comment")),
-});
 
 const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const matches = (pattern: string, asked: string): boolean => new RegExp(`^${pattern.split("*").map(literal).join(".*")}$`, "s").test(asked);
@@ -124,46 +106,4 @@ function putBack(before: Record<string, string | undefined>): void {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
   }
-}
-
-const SWEEP = fileURLToPath(new URL("../../../src/pulls/auto-arm-sweep.ts", import.meta.url));
-/** The sweep's own name for its wait override, written out so this file imports nothing of the tool before a test has set its host file. */
-const WAIT_ENV = "ATOMAUT_SWEEP_WAIT_MS";
-
-/**
- * The real sweep program over `repo`, with a `gh` script answering from `cases`.
- * @param repo the repository swept
- * @param cases the table
- * @param env variables added to this process's, such as the host file
- */
-export function processSweep(repo: string, cases: GhCases, env: Record<string, string> = {}): Swept {
-  const dir = mkdtempSync(join(tmpdir(), "arm-sweep-"));
-  try {
-    writeGh(dir, cases);
-    return sweepProgram(dir, { ...env, GITHUB_REPOSITORY: repo });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function writeGh(dir: string, cases: GhCases): void {
-  mkdirSync(join(dir, "bin"));
-  const arms = cases.map((arm, index) => bashArm(dir, arm, index)).join("\n");
-  writeFileSync(join(dir, "bin", "gh"), `#!/bin/bash\necho "$*" >> "${dir}/calls"\ncase "$*" in\n${arms}\nesac\n`);
-  chmodSync(join(dir, "bin", "gh"), 0o755);
-}
-
-function bashArm(dir: string, [pattern, reply]: GhCases[number], index: number): string {
-  if ("fail" in reply) return `  ${bashPattern(pattern)}) echo ${quoted(reply.fail)} >&2; exit 1 ;;`;
-  writeFileSync(join(dir, `reply-${index}`), reply.out);
-  return `  ${bashPattern(pattern)}) cat "${dir}/reply-${index}" ;;`;
-}
-
-const quoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
-const bashPattern = (pattern: string): string => pattern.split("*").map((part) => (part === "" ? "" : quoted(part))).join("*");
-
-function sweepProgram(dir: string, env: Record<string, string>): Swept {
-  const run = spawnSync(process.execPath, [SWEEP], { encoding: "utf8", env: { ...process.env, ...env, [WAIT_ENV]: "0", PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
-  const calls = readFileSync(join(dir, "calls"), "utf8").split("\n").filter(Boolean);
-  return sweptFrom([run.stdout, run.stderr], run.status, calls);
 }

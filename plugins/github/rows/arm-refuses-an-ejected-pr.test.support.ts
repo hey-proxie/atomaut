@@ -1,5 +1,6 @@
 /** The sweep over one open pull request (#3460): the fixtures and what `gh` answers, shared by the unit and end-to-end tests. */
-import { printed, type GhCases } from "./sweep-drive.test.support.ts";
+import type { GhCases } from "../../../src/pulls/auto-arm-sweep-process.test.support.ts";
+import { printed } from "./sweep-drive.test.support.ts";
 
 const COMMIT = { __typename: "PullRequestCommit" };
 const added = (createdAt: string) => ({ __typename: "AddedToMergeQueueEvent", createdAt });

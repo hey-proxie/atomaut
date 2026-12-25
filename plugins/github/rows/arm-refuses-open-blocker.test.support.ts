@@ -1,5 +1,6 @@
 /** The sweep over one open pull request (#3507): #3422's edges and what `gh` answers, shared by the unit and end-to-end tests. */
-import { printed, type GhCases } from "./sweep-drive.test.support.ts";
+import type { GhCases } from "../../../src/pulls/auto-arm-sweep-process.test.support.ts";
+import { printed } from "./sweep-drive.test.support.ts";
 
 export const REPO = "a11ign/a11ign";
 const node = (number: number, state: string) => ({ number, state, title: `row ${number}`, url: `https://github.com/${REPO}/issues/${number}` });

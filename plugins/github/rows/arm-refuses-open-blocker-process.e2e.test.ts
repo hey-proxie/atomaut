@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { casesFor, EDGES_3422, REPO, type Fixture } from "./arm-refuses-open-blocker.test.support.ts";
-import { processSweep } from "./sweep-drive.test.support.ts";
+import { processSweep } from "../../../src/pulls/auto-arm-sweep-process.test.support.ts";
 
 const driveSweep = (fixture: Fixture) => processSweep(REPO, casesFor(fixture));
 

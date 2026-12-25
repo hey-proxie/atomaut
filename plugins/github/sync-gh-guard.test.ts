@@ -21,7 +21,6 @@ const SYNC_SPAWN = /\b(?:spawnSync|execFileSync|execSync)\s*\(/;
 
 /** The modules under `plugins/` that spawn synchronously, each with why it never runs on the instance's loop. Paths from the checkout's root. */
 const SPAWNING_MODULES: Readonly<Record<string, string>> = {
-  "plugins/github/rows/sweep-drive.test.support.ts": "a test's support: it starts the sweep's own program for the end-to-end tests, in the test's process, and no module of the instance imports it",
   "plugins/linear/key.ts": "the macOS keychain's `security`, once, as the Linear key is read before the instance listens; it is no `gh`",
 };
 
