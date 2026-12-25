@@ -47,6 +47,15 @@ test("A11-302: the verifier's brief carries the check's ticket, its line quoted,
   assert.deepEqual(["verify", "migrate", "quick", "grill"].map(isCheckRun), [true, true, false, false]);
 });
 
+test("HEY-412: the verifier's brief names the planted failure as the one change it may make, what its exits mean, and that its errors are not noise", () => {
+  const brief = verifierBriefSections(check("HEY-364#1", { runner: "agent", line: "A planted failure of a unit shows within a minute." }), "/d");
+  const paragraph = brief.split("\n").find((line) => line.includes("`atomaut ticket:plant-failure`")) ?? "";
+  for (const words of ["The one change you may make", "for a line that asks for a planted failure", "Exit 1: the check fails", "end `cannot-run-here` with `needs: \"plant-failing-unit\"`",
+    "Errors of `atomaut-planted-failure-` units are the plant, not noise the line counts"]) {
+    assert.ok(paragraph.includes(words), words);
+  }
+});
+
 test("HEY-15: the verifier's brief says how to read a ticket's card, and that the read changes nothing", () => {
   const brief = verifierBriefSections(check("A11-179#1", { runner: "agent", line: "The card of an unreviewed run does not read Ready to merge." }), "/d");
   assert.ok(brief.includes("run `atomaut ticket:card <KEY>`"), "the command");
