@@ -121,8 +121,6 @@
     "src/packaging/wake-keyed-stale-deps.test.ts",
     "src/packaging/wake/backlog-report.test.ts",
     "src/packaging/work-gate/host-drift-and-history-population.test.ts",
-    "src/packaging/work-tick-crash-exit.test.ts",
-    "src/packaging/work-tick-gate-budget.test.ts",
     "src/packaging/worktree-owner.test.ts",
     "src/plugins/check-child.test.ts",
     "src/plugins/health.test.ts",

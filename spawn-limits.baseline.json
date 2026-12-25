@@ -222,8 +222,6 @@
     "src/packaging/wake-keyed-stale-deps.test.ts": 16,
     "src/packaging/wake/backlog-report.test.ts": 10,
     "src/packaging/work-gate/host-drift-and-history-population.test.ts": 8,
-    "src/packaging/work-tick-crash-exit.test.ts": 40,
-    "src/packaging/work-tick-gate-budget.test.ts": 34,
     "src/packaging/worktree-owner.test.ts": 11,
     "src/plugins/active.test.ts": 7,
     "src/plugins/check-child.test.ts": 13,
