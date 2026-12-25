@@ -3,7 +3,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
 import { namesIn } from "./shipped-unit-texts-and-declarations.ts";
 import { remedy, type Finding } from "./host-drift-findings-and-notes.ts";
 import type { CheckoutReading, ReadDirectoryOption } from "./host-check-report.types.ts";
@@ -56,7 +56,7 @@ export function projectUnitsLine(directory: string | null, { read = readdirSync 
 function checkoutAndHead(directory: string): CheckoutReading {
   try {
     const [top, sha] = execFileSync("git", ["-C", directory, "rev-parse", "--show-toplevel", "--short", "HEAD"],
-      { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n", 2);
+      { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n", 2);
     return { checkout: top, head: sha };
   } catch {
     return { checkout: directory, head: "no HEAD (not a git checkout)" };

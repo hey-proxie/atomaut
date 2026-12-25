@@ -12,7 +12,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
 import type { WorkspacePackage } from "./control-plane-hygiene.types.ts";
 import type { UserQuota } from "./control-plane-hygiene.types.ts";
 import type { QuotaReading } from "./control-plane-hygiene.types.ts";
@@ -21,7 +21,7 @@ import type { DistributionTrap } from "./control-plane-hygiene.types.ts";
 import type { MountOptionsRead, PackagesNamedIn, QuotaRead, QuotaVerdict, ReadQuota, UsedVerdict } from "./control-plane-hygiene.types.ts";
 
 const REPO_ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"],
-  { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
+  { encoding: "utf8", env: sandboxGitEnv() }).trim();
 
 const TMP = "/tmp";
 const KIB = 1024;
@@ -334,7 +334,7 @@ export function packagesImportedByName(repositoryRoot: string, packages: Workspa
 
 function filesMatchingGrep(repositoryRoot: string, grepArguments: string[]): string[] {
   try {
-    return execFileSync("git", grepArguments, { cwd: repositoryRoot, encoding: "utf8", env: sandboxGitEnvironment() }).split("\n").filter(Boolean);
+    return execFileSync("git", grepArguments, { cwd: repositoryRoot, encoding: "utf8", env: sandboxGitEnv() }).split("\n").filter(Boolean);
   } catch {
     return [];
   }
@@ -367,7 +367,7 @@ export function linkState(path: string) {
  */
 export function worktrees(repositoryRoot = REPO_ROOT) {
   const out = execFileSync("git", ["worktree", "list", "--porcelain"],
-    { cwd: repositoryRoot, encoding: "utf8", env: sandboxGitEnvironment() });
+    { cwd: repositoryRoot, encoding: "utf8", env: sandboxGitEnv() });
   const paths: string[] = [];
   for (const line of out.split("\n")) {
     if (line.startsWith("worktree ")) paths.push(line.slice("worktree ".length));
