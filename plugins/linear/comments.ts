@@ -14,6 +14,14 @@ const CLAIMS = `comments(first: 50, filter: { body: { startsWith: ${JSON.stringi
 
 type Claims = { comments: { nodes: { body: string; createdAt: string }[] } };
 
+/** What tells whether a ticket must be taken out of the archive before a comment is posted on it. */
+const ARCHIVE = "archivedAt trashed state { type }";
+
+type Archivable = { id: string; archivedAt?: string | null; trashed?: boolean | null; state?: { type: string } };
+
+/** The state types of a ticket that is at work or waits for it. */
+const OPEN_TYPES: ReadonlySet<string> = new Set(["triage", "backlog", "unstarted", "started"]);
+
 /** A page of a ticket's comments, each with whoever wrote it: a person of the workspace, a person outside it whose comment an integration synced, or the integration itself. */
 const COMMENT_FIELDS = "nodes { body createdAt user { name } externalUser { name } botActor { name } } pageInfo { hasNextPage endCursor }";
 /** The most pages of comments read for one ticket: a thread past them is answered as incomplete, and the brief says so. */
@@ -92,9 +100,10 @@ export function latestClaimant({ comments }: Claims): string | undefined {
  * @param claimant the name of the claimant
  */
 export async function claimTicket(client: Client, identifier: string, claimant: string): Promise<void> {
-  const found = await issue<{ id: string } & Claims>(client, identifier, `id ${CLAIMS}`);
+  const found = await issue<Archivable & Claims>(client, identifier, `id ${ARCHIVE} ${CLAIMS}`);
   if (found === null) throw noSuchTicket(identifier);
   if (latestClaimant(found) === claimant) return;
+  await unarchiveOpen(client, identifier, found);
   await postComment(client, { identifier, id: found.id }, `${CLAIM_PREFIX}${claimant}`);
 }
 
@@ -124,7 +133,23 @@ export async function postComment(client: Client, { identifier, id }: Readonly<{
  * @param body the comment's text
  */
 export async function commentOn(client: Client, identifier: string, body: string): Promise<void> {
-  const found = await issue<{ id: string }>(client, identifier, "id");
+  const found = await issue<Archivable>(client, identifier, `id ${ARCHIVE}`);
   if (found === null) throw noSuchTicket(identifier);
+  await unarchiveOpen(client, identifier, found);
   await postComment(client, { identifier, id: found.id }, body);
+}
+
+/**
+ * Take a ticket that is open and archived out of the archive (A11-345). Linear refuses a comment on an archived ticket with `Entity not found`, so a ticket the board reopened after archiving it could be
+ * neither told why nor claimed, and after three refusals counted as gone. A closed ticket stays archived: the archive keeps it out of the plan's issue limit. So does a deleted one, which Linear also reads as
+ * archived (`trashed`): taking it out would undo a person's delete.
+ * @param client the Linear client
+ * @param identifier the ticket's key, for the error
+ * @param found the ticket as read, with whether it is archived and its state
+ */
+async function unarchiveOpen(client: Client, identifier: string, found: Archivable): Promise<void> {
+  const { id, archivedAt, trashed, state } = found;
+  if (!archivedAt || trashed || !OPEN_TYPES.has(state?.type ?? "")) return;
+  const { issueUnarchive } = await query<{ issueUnarchive: { success: boolean } }>(client, "mutation($id: String!) { issueUnarchive(id: $id) { success } }", { id });
+  if (!issueUnarchive.success) throw new Error(`Linear did not unarchive ${identifier}`);
 }

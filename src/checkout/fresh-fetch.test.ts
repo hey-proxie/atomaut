@@ -3,7 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import { createServer as createTcpServer, type AddressInfo, type LookupFunction, type Socket } from "node:net";
+import { once } from "node:events";
+import { Worker } from "node:worker_threads";
+import { connect, createServer as createTcpServer, type AddressInfo, type LookupFunction, type Socket } from "node:net";
 import { FRESH_FETCH_TIMEOUT_MS, freshFetch, freshFetchWith } from "./fresh-fetch.ts";
 
 /** A server on a free port, which counts the connections it is given and the requests each one carried, and hands each request to `answer`. */
@@ -178,4 +180,50 @@ test("HEY-272: a call that ran out of time names every phase it reached and the 
 
 test("HEY-272: a call is cut under the outside client's 10 s, so its own error is the one logged", () => {
   assert.equal(FRESH_FETCH_TIMEOUT_MS, 9_500);
+});
+
+/** How long the busy server takes to accept again: past Node's 250 ms for each address, and before the client's kernel sends its lost SYN again at 1 s. */
+const BUSY_MS = 600;
+
+/** A server in a thread of its own that, once asked, takes no connection for {@link BUSY_MS}: with its short queue full, the kernel drops the SYN of the next, as a lossy network does. */
+const BUSY_SERVER = `
+  const { parentPort, workerData } = require("node:worker_threads");
+  const server = require("node:http").createServer((request, response) => response.end("ok"));
+  server.listen({ port: 0, host: "127.0.0.1", backlog: 1 }, () => parentPort.postMessage(server.address().port));
+  parentPort.once("message", () => { parentPort.postMessage("busy"); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, workerData); });
+`;
+
+/** The addresses of a host as Linear's is from a machine with no IPv6 route, handed to `done`: two that are slow to accept, and one after each that cannot be reached. */
+const twoSlowAddresses: LookupFunction = (_host, _options, done) => {
+  (done as unknown as (error: null, addresses: { address: string; family: number }[]) => void)(null, [{ address: "127.0.0.1", family: 4 }, { address: "::1", family: 6 }, { address: "127.0.0.1", family: 4 }, { address: "::1", family: 6 }]);
+};
+
+/** What the busy server `server` answers a call made past its full queue; the server is ended either way. */
+async function answerOfBusyServer(server: Worker): Promise<string> {
+  try {
+    return await answerPastAFullQueue(await busyPortOf(server));
+  } finally {
+    await server.terminate();
+  }
+}
+
+/** What a call to the busy server on `port` answers, made once its short queue is full. */
+async function answerPastAFullQueue(port: number): Promise<string> {
+  const queued = [connect(port, "127.0.0.1"), connect(port, "127.0.0.1")];
+  await Promise.all(queued.map((socket) => once(socket, "connect")));
+  const response = await freshFetchWith(FRESH_FETCH_TIMEOUT_MS, twoSlowAddresses)(`http://linear.test:${port}/`);
+  for (const socket of queued) socket.destroy();
+  return response.text();
+}
+
+/** The port of `server`, once it takes no connection. */
+async function busyPortOf(server: Worker): Promise<number> {
+  const [port] = (await once(server, "message")) as [number];
+  server.postMessage("be busy");
+  await once(server, "message");
+  return port;
+}
+
+test("A11-345: a connection that loses its first SYN is still made, since each address has longer than the second that passes before it is sent again", { skip: process.platform !== "linux" && "the dropped SYN of a full queue is Linux's" }, async () => {
+  assert.equal(await answerOfBusyServer(new Worker(BUSY_SERVER, { eval: true, workerData: BUSY_MS })), "ok");
 });

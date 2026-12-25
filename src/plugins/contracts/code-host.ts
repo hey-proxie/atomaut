@@ -294,6 +294,12 @@ export interface CodeHost extends CodeHostPort {
    */
   readArtifactFile?(repository: string, artifactName: string, fileName: string): Promise<Readonly<{ text: string; createdAt: string }> | null>;
   /**
+   * Contract 5.3 (HEY-388). What {@link readArtifactFile} answers of the newest artifact, of every recent one: the text of `fileName` in each of the newest unexpired workflow artifacts named `artifactName` of `repository`, up to a
+   * limit of the host's own, newest first, with the time each was created. An empty list is "nothing to read"; null is "could not ask". An artifact that cannot be downloaded, or has no such file, is left out and does not lose the
+   * others. The same runs are trusted. The board reads with it where the host has it, so a reading replaced before the next read is still seen; else with `readArtifactFile`.
+   */
+  readArtifactFiles?(repository: string, artifactName: string, fileName: string): Promise<ReadonlyArray<Readonly<{ text: string; createdAt: string }>> | null>;
+  /**
    * Every pull request of `repositories` (`owner/name`) whose title or body names `key`, in any state, or null for "could not ask": a repository the host cannot read, an answer it cannot read, and a list cut short at the host's limit are all null.
    * Null is never "none names it". The host answers what it finds and judges nothing: a pull request that only mentions the key in passing is listed too, and the caller decides which of them are the ticket's. A host without it is read as one that
    * cannot be asked (contract 1.18).

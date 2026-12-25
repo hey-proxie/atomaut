@@ -59,7 +59,7 @@ test("A11-548: two targets missed in both periods are two signals, one for each,
   assert.equal(repeatedMisses(record, NOW).length, 3);
 });
 
-test("A11-548: a reading of the same period seen again replaces what was kept of it, and one of an earlier period is left out", () => {
+test("A11-548: a reading of the same period seen again replaces what was kept of it, and one older than both kept periods is left out", () => {
   const first = seen(readingOf("2026-11-23"), readingOf("2026-11-30", [QUEUE_FAILURES]));
   const rerun = recordReading(first, readingOf("2026-11-30", [PASS_RATE]));
   assert.deepEqual(rerun["ci-health"].map((each) => each.period), ["2026-11-23", "2026-11-30"]);
@@ -89,4 +89,10 @@ test("A11-548: the record is written whole and read back, a missing file is no r
     writeFileSync(readingsStatePath(dir), bad);
     assert.throws(() => loadReadings(dir));
   }
+});
+
+test("HEY-388: a period that arrives late takes its place between or before those held", () => {
+  const periods = (record: ReadingsRecord): string[] => record["ci-health"].map((each) => each.period);
+  assert.deepEqual(periods(seen(readingOf("2026-11-30"), readingOf("2026-11-23"))), ["2026-11-23", "2026-11-30"], "before the only one");
+  assert.deepEqual(periods(seen(readingOf("2026-11-16"), readingOf("2026-11-30"), readingOf("2026-11-23"))), ["2026-11-23", "2026-11-30"], "between the two");
 });

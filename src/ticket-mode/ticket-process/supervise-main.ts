@@ -6,16 +6,19 @@
  *
  * IT IMPORTS EVERYTHING AT ITS START, so an update that removes this version's folder does not break one that is running.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { attempt } from "../../lib/attempt.ts";
+import { commandEnv } from "./command-env.ts";
 import { serviceOfProcess } from "../jobserver/service.ts";
 import { isHealthy, portProblem } from "./machine.ts";
 import { outputLog } from "./output-log.ts";
 import { type ProcessSpec, readSpec, readState, TICKET_UNIT, writeState } from "./record.ts";
-import { PASSED_ENV } from "./request.ts";
-import { type Child, type Exit, supervise, type SupervisorSeams } from "./supervisor.ts";
+import { LastLine } from "./stderr-line.ts";
+import { type Child, supervise, type SupervisorSeams } from "./supervisor.ts";
+import { watched } from "./watched-child.ts";
+import { cleanExitDetail } from "./words.ts";
 
 /** How long what is told to end has before it is killed: less than the unit's own `TimeoutStopSec`. */
 const END_MS = 8_000;
@@ -77,37 +80,14 @@ function isStillOurs(dir: string, begun: number): boolean {
 /** Start the command of `spec`, its output going to `append`. */
 function startCommand(spec: ProcessSpec, append: (chunk: Uint8Array) => void): Child {
   const [file = "", ...args] = spec.command;
-  const env = Object.fromEntries([...PASSED_ENV, ...spec.env].flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])));
+  const env = commandEnv(spec, process.env);
   const child = spawn(file, args, { cwd: spec.dir, env, stdio: ["ignore", "pipe", "pipe"] });
+  const stderr = new LastLine();
   child.stdout.on("data", append);
   child.stderr.on("data", append);
-  return watched(child);
-}
-
-/** `child` as the supervisor sees it. Its end is over once everything it started has ended and its last output has been read. */
-function watched(child: ChildProcess): Child {
-  const exit = exitOf(child);
-  const drained = new Promise<true>((done) => void child.once("close", () => done(true)));
-  const end = async (): Promise<void> => {
-    await endOthers();
-    await within(drained, DRAIN_MS);
-  };
-  return { exitWithin: (ms) => within(exit, ms), end };
-}
-
-/** How `child` ends, or that it never started. */
-const exitOf = (child: ChildProcess): Promise<Exit> => new Promise((done) => {
-  child.once("error", (err) => done({ isClean: false, detail: `it did not start: ${err.message}` }));
-  child.once("exit", (code, signal) => done({ isClean: code === 0, detail: signal === null ? `exit ${code}` : `ended by ${signal}` }));
-});
-
-/** What `event` comes to, or null when it has not after `ms`. */
-async function within<T>(event: Promise<T>, ms: number): Promise<T | null> {
-  const timer = new AbortController();
-  const late = wait(ms, null, { signal: timer.signal }).catch(() => null);
-  const first = await Promise.race([event, late]);
-  timer.abort();
-  return first;
+  child.stderr.on("data", (chunk: Buffer) => stderr.take(chunk));
+  const secrets = spec.env.flatMap((name) => env[name] ?? []);
+  return watched(child, { drainMs: DRAIN_MS, endOthers, cleanDetail: () => cleanExitDetail(stderr.line, secrets) });
 }
 
 /** End every other process of this unit: SIGTERM, and SIGKILL for what still lives after {@link END_MS}. */
