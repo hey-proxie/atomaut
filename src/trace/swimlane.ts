@@ -1,19 +1,15 @@
 import { duration, waterfall } from "./waterfall.ts";
 import type { Wait } from "./waterfall.ts";
 import type { TraceEvent } from "./store.ts";
+import type { AxisBounds, Arrow, Bar, BarsAndWaits, ItemBounds, LabelCloser, LanePlacement, PackedItem, Repeat, StartsAt, SwimlaneInput, SwimlaneModel, WaitSegment } from "./swimlane.types.ts";
 
-type Repeat = { kind: string; at: number; phase: string; summary: string; evidence: string[] };
-type BarKind = "turn" | "order" | "ci" | "queue" | "review" | "compaction";
-type Bar = { id: string; lane: string; kind: BarKind; from: number; to: number; text: string; costUsd?: number | null; model?: string; cause?: string; note?: string; repeat?: Repeat };
-type WaitSegment = { lane: string; from: number; to: number; text: string; source: string; inferred: boolean; evidence: string[] };
-type Arrow = { order: Bar; turn: Bar };
 type Page = { title: string; now: number; wf: ReturnType<typeof waterfall>; model: ReturnType<typeof collect>; axis: ReturnType<typeof axisOf>; dearest: number; layout: ReturnType<typeof layoutOf>; };
 
 export const GATE = "gate";
 export const CI_LANE = "CI";
 export const QUEUE_LANE = "merge queue";
 /** The actors with a lane of their own name; `worker-<n>` and `reviewer-<n>` are the other two kinds. */
-const STANDING = ["product-manager", "ceo", "orchestrator"];
+const STANDING = new Set(["product-manager", "ceo", "orchestrator"]);
 const SEAT_LANE = /^(?:worker|reviewer)-\d+$/;
 const APPROVED = "APPROVED";
 const COST_STEPS = 5;
@@ -24,17 +20,18 @@ const LAYOUT = { labelWidth: 150, plotWidth: 1250, right: 20, top: 44, rowHeight
 const MS_PER_MINUTE = 60 * 1000;
 const NICE_STEPS_MS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10080].map((minutes) => minutes * MS_PER_MINUTE);
 
-export const esc = (text: string) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+export const esc = (text: string) => text.replaceAll('&', "&amp;").replaceAll('<', "&lt;").replaceAll('>', "&gt;").replaceAll('"', "&quot;").replaceAll('\'', "&#39;");
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null head sha is read from the store too, which a default parameter would not catch
 const short = (sha: string | undefined) => (sha ?? "?").slice(0, SHORT_SHA);
 const clock = (ms: number) => new Date(ms).toISOString().slice("YYYY-MM-DDT".length, "YYYY-MM-DDTHH:MM:SS".length);
 const stamp = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DDTHH:MM:SS".length).replace("T", " ");
-const byTime = (a: { from: number; }, b: { from: number; }) => a.from - b.from;
+const byTime = (a: StartsAt, b: StartsAt) => a.from - b.from;
 
 /**
  * The lane a session draws on, or `null` when it has none.
  * @param session the session's name, as the store records it
  */
-export const laneOf = (session: string) => (STANDING.includes(session) || SEAT_LANE.test(session) ? session : null);
+export const laneOf = (session: string) => (STANDING.has(session) || SEAT_LANE.test(session) ? session : null);
 
 const barClass = (bar: Bar, dearest: number) => ["bar", bar.kind, bar.kind === "turn" ? `cost${costStep(bar, dearest)}` : "", bar.repeat ? "repeat" : ""].filter(Boolean).join(" ");
 
@@ -93,7 +90,7 @@ const repeatRow = (repeat: Repeat) => `<li><span class="red">${esc(repeat.kind)}
  * @param input.now `now` is the reading's time, which an open run extends to
  * @param input.title the page's title
  */
-export function swimlane({ events, now, title }: { events: TraceEvent[]; now: number; title: string; }): string {
+export function swimlane({ events, now, title }: SwimlaneInput): string {
   const wf = waterfall({ events, now });
   const model = collect(events, wf, now);
   const axis = axisOf(wf, model, now);
@@ -105,8 +102,8 @@ function axisOf(wf: ReturnType<typeof waterfall>, model: ReturnType<typeof colle
   const all = [...model.bars, ...model.waits];
   const start = Math.min(wf.start ?? Infinity, ...all.map((item) => item.from));
   const end = Math.max(wf.end ?? -Infinity, ...all.map((item) => item.to));
-  const empty = !Number.isFinite(start);
-  return { start: empty ? now : start, end: empty ? now : end, empty };
+  const isEmpty = !Number.isFinite(start);
+  return { start: isEmpty ? now : start, end: isEmpty ? now : end, empty: isEmpty };
 }
 
 function pageOf(page: Page): string {
@@ -134,7 +131,7 @@ function subtitleOf({ axis, wf, model, now }: Page): string {
 }
 
 function waitsSection(model: ReturnType<typeof collect>): string {
-  return `<h2>Waits</h2><table><thead><tr><th>lane</th><th>from-to</th><th>for</th><th>source</th><th>what was waited on</th></tr></thead><tbody>${model.waits.sort(byTime).map(waitRow).join("") || '<tr><td colspan="5">none recorded</td></tr>'}</tbody></table>`;
+  return `<h2>Waits</h2><table><thead><tr><th>lane</th><th>from-to</th><th>for</th><th>source</th><th>what was waited on</th></tr></thead><tbody>${model.waits.toSorted(byTime).map(waitRow).join("") || '<tr><td colspan="5">none recorded</td></tr>'}</tbody></table>`;
 }
 
 function repeatsSection(wf: ReturnType<typeof waterfall>): string {
@@ -142,7 +139,7 @@ function repeatsSection(wf: ReturnType<typeof waterfall>): string {
 }
 
 function barsSection(model: ReturnType<typeof collect>): string {
-  return `<h2>Every bar</h2><table><thead><tr><th>lane</th><th>kind</th><th>at</th><th>for</th><th>cost</th><th>cause</th><th>model</th><th>what</th></tr></thead><tbody>${model.bars.sort(byTime).map(barRow).join("")}</tbody></table>`;
+  return `<h2>Every bar</h2><table><thead><tr><th>lane</th><th>kind</th><th>at</th><th>for</th><th>cost</th><th>cause</th><th>model</th><th>what</th></tr></thead><tbody>${model.bars.toSorted(byTime).map(barRow).join("")}</tbody></table>`;
 }
 
 function footnoteOf(model: ReturnType<typeof collect>): string {
@@ -151,7 +148,7 @@ function footnoteOf(model: ReturnType<typeof collect>): string {
 }
 
 function legendOf(dearest: number) {
-  const cost = (step: number) => `<span><i class="sw" style="background:var(--cost${step})"></i>${step === 1 ? "cheapest" : step === COST_STEPS ? `dearest${dearest > 0 ? ` ($${dearest.toFixed(COST_DECIMALS)})` : ""}` : ""}</span>`;
+  const cost = (step: number) => `<span><i class="sw" style="background:var(--cost${step})"></i>${step === 1 ? "cheapest" : (step === COST_STEPS ? `dearest${dearest > 0 ? ` ($${dearest.toFixed(COST_DECIMALS)})` : ""}` : "")}</span>`;
   return `<p class="legend"><span>Turn colour = $ per turn, in ${COST_STEPS} steps up to the dearest turn in this row:</span>${[1, 2, 3, 4, 5].map(cost).join("")}<span><i class="sw" style="background:var(--unpriced)"></i>no price ($?)</span>`
     + `<span><i class="sw" style="background:var(--hatchbg);border-color:var(--hatch)"></i>hatched = WAITING (named in the segment)</span><span><i class="sw" style="border-color:var(--infer);border-style:dashed"></i>dashed = INFERRED wait</span>`
     + `<span><i class="sw" style="border:3px solid var(--repeat)"></i>red outline = a REPEAT</span><span>&rarr; arrow = an order and the turn it woke</span></p>`;
@@ -168,7 +165,7 @@ function legendOf(dearest: number) {
  * @param axis.start the first instant the picture covers
  * @param axis.end the last instant the picture covers
  */
-function layoutOf(model: { bars: Bar[]; waits: WaitSegment[]; }, axis: { start: number; end: number; }) {
+function layoutOf(model: BarsAndWaits, axis: AxisBounds) {
   const span = Math.max(axis.end - axis.start, MS_PER_MINUTE);
   const xOf = (ms: number) => LAYOUT.labelWidth + ((ms - axis.start) / span) * LAYOUT.plotWidth;
   const lanes = lanesOf([...model.bars, ...model.waits].map((item) => item.lane));
@@ -181,12 +178,12 @@ function layoutOf(model: { bars: Bar[]; waits: WaitSegment[]; }, axis: { start: 
   return { x: xOf, lanes: placed, height: top + LAYOUT.top / 2, ticks: tickStep(span), span };
 }
 
-function placeLane({ name, top, model, xOf }: { name: string; top: number; model: { bars: Bar[]; waits: WaitSegment[]; }; xOf: (ms: number) => number; }) {
-  const packed = pack(model.bars.filter((bar) => bar.lane === name).sort(byTime).map((bar) => ({ bar, x0: xOf(bar.from), x1: Math.max(xOf(bar.to), xOf(bar.from) + LAYOUT.minBarWidth) })));
+function placeLane({ name, top, model, xOf }: LanePlacement) {
+  const packed = pack(model.bars.filter((bar) => bar.lane === name).toSorted(byTime).map((bar) => ({ bar, x0: xOf(bar.from), x1: Math.max(xOf(bar.to), xOf(bar.from) + LAYOUT.minBarWidth) })));
   const rows = Math.max(1, ...packed.map((item) => item.row + 1));
   const barHeight = rows > LAYOUT.compactAbove ? LAYOUT.compactRowHeight : LAYOUT.rowHeight;
   const bars = packed.map((item) => ({ ...item, h: barHeight, y: top + LAYOUT.lanePad / 2 + item.row * (barHeight + LAYOUT.rowGap) }));
-  const waits = model.waits.filter((wait) => wait.lane === name).sort(byTime).map((wait) => ({ wait, x0: xOf(wait.from), x1: Math.max(xOf(wait.to), xOf(wait.from) + LAYOUT.minBarWidth) }));
+  const waits = model.waits.filter((wait) => wait.lane === name).toSorted(byTime).map((wait) => ({ wait, x0: xOf(wait.from), x1: Math.max(xOf(wait.to), xOf(wait.from) + LAYOUT.minBarWidth) }));
   const height = rows * (barHeight + LAYOUT.rowGap) + LAYOUT.lanePad + (barHeight < LAYOUT.rowHeight ? LAYOUT.rowHeight - barHeight : 0);
   return { name, top, height, bars, waits };
 }
@@ -195,7 +192,7 @@ function placeLane({ name, top, model, xOf }: { name: string; top: number; model
  * A greedy packing of the items of one lane into rows so none overlaps another, each at least `minBarWidth` wide.
  * @param items sorted by `x0`
  */
-function pack<T extends { x0: number; x1: number }>(items: T[]): (T & { row: number; })[] {
+function pack<T extends ItemBounds>(items: T[]): PackedItem<T>[] {
   const ends: number[] = [];
   return items.map((item) => {
     let row = ends.findIndex((end) => end <= item.x0);
@@ -210,7 +207,7 @@ function pack<T extends { x0: number; x1: number }>(items: T[]): (T & { row: num
  * @returns the tick interval that gives about `tickTarget` ticks
  */
 function tickStep(span: number): number {
-  return NICE_STEPS_MS.find((step) => span / step <= LAYOUT.tickTarget) ?? NICE_STEPS_MS[NICE_STEPS_MS.length - 1];
+  return NICE_STEPS_MS.find((step) => span / step <= LAYOUT.tickTarget) ?? NICE_STEPS_MS.at(-1);
 }
 
 /**
@@ -218,7 +215,7 @@ function tickStep(span: number): number {
  * @param used the lane names in use, one per bar or wait
  */
 export function lanesOf(used: string[]) {
-  const numbered = (kind: string) => [...new Set(used.filter((lane) => lane.startsWith(`${kind}-`)))].sort((a, b) => Number(a.slice(kind.length + 1)) - Number(b.slice(kind.length + 1)));
+  const numbered = (kind: string) => [...new Set(used.filter((lane) => lane.startsWith(`${kind}-`)))].toSorted((a, b) => Number(a.slice(kind.length + 1)) - Number(b.slice(kind.length + 1)));
   return [GATE, ...STANDING, ...numbered("worker"), ...numbered("reviewer"), CI_LANE, QUEUE_LANE];
 }
 
@@ -258,7 +255,7 @@ function waitSvg(item: ReturnType<typeof layoutOf>["lanes"][number]["waits"][num
     + `<rect x="${x0.toFixed(1)}" y="${laneTop + 1}" width="${(x1 - x0).toFixed(1)}" height="${laneHeight - 2}" fill="url(#hatch)"/>${label ? `<text class="waittext" x="${(x0 + LAYOUT.textPad).toFixed(1)}" y="${laneTop + laneHeight - 5}">${esc(label)}</text>` : ""}</g>`;
 }
 
-function axisSvg(layout: ReturnType<typeof layoutOf>, axis: { start: number; }) {
+function axisSvg(layout: ReturnType<typeof layoutOf>, axis: Pick<AxisBounds, "start">) {
   const first = Math.ceil(axis.start / layout.ticks) * layout.ticks;
   const ticks = [];
   for (let at = first; at <= axis.start + layout.span; at += layout.ticks) ticks.push(tickSvg(layout, at));
@@ -286,8 +283,8 @@ function arrowSvg({ order, turn }: Arrow, layout: ReturnType<typeof layoutOf>) {
   return `<line class="arrow" data-order="${esc(order.id)}" data-turn="${esc(turn.id)}" x1="${from.x0.toFixed(1)}" y1="${from.y + from.h}" x2="${to.x0.toFixed(1)}" y2="${to.y}" marker-end="url(#head)"/>`;
 }
 
-function collect(events: TraceEvent[], wf: ReturnType<typeof waterfall>, now: number): { bars: Bar[]; waits: WaitSegment[]; arrows: Arrow[]; unlaned: Map<string, number>; } {
-  const sorted = events.filter((event) => event.kind !== "gh_call").sort((a, b) => a.at - b.at);
+function collect(events: TraceEvent[], wf: ReturnType<typeof waterfall>, now: number): SwimlaneModel {
+  const sorted = events.filter((event) => event.kind !== "gh_call").toSorted((a, b) => a.at - b.at);
   const wakes = sorted.filter((event) => event.kind === "wake");
   const orders = wakes.map((wake) => orderBar(wake, wf.repeats));
   const drawn = sorted.filter((event) => event.kind === "turn").map(turnBar);
@@ -300,7 +297,8 @@ function collect(events: TraceEvent[], wf: ReturnType<typeof waterfall>, now: nu
 
 function unlanedTurnsOf(events: TraceEvent[]): Map<string, number> {
   const unlaned: Map<string, number> = new Map();
-  for (const turn of events.filter((event) => event.kind === "turn" && laneOf(event.session) === null)) unlaned.set(turn.session, (unlaned.get(turn.session) ?? 0) + 1);
+  const unlanedTurns = events.filter((event) => event.kind === "turn" && laneOf(event.session) === null);
+  for (const turn of unlanedTurns) unlaned.set(turn.session, (unlaned.get(turn.session) ?? 0) + 1);
   return unlaned;
 }
 
@@ -334,15 +332,15 @@ function orderBar(wake: TraceEvent, repeats: Repeat[]): Bar {
  */
 function ciBars(events: TraceEvent[], now: number, repeats: Repeat[]): Bar[] {
   const runs: Map<string, TraceEvent> = new Map();
-  for (const run of events.filter((event) => event.kind === "ci_run")) {
+  for (const run of events) {
     const key = `${run.pr}\t${run.headSha}\t${run.name}\t${run.startedAt}`;
-    if (replacesSeen(runs.get(key), run)) runs.set(key, run);
+    if (run.kind === "ci_run" && doesReplaceHeld(runs.get(key), run)) runs.set(key, run);
   }
-  return [...runs.values()].map((run) => {
+  return runs.values().map((run) => {
     const from = run.startedAt ?? run.at;
     const repeat = repeats.find((one) => one.kind === "CI re-run at the same head" && one.at === from);
     return { id: run.id, lane: CI_LANE, kind: "ci", from, to: run.completedAt ?? now, text: `${run.name} ${run.state ?? "running"} at ${short(run.headSha)}`, ...(repeat ? { repeat } : {}) };
-  });
+  }).toArray();
 }
 
 /**
@@ -352,7 +350,7 @@ function ciBars(events: TraceEvent[], now: number, repeats: Repeat[]): Bar[] {
  * @param run the run just read
  * @returns whether the run replaces what is held
  */
-function replacesSeen(held: TraceEvent | undefined, run: TraceEvent): boolean {
+function doesReplaceHeld(held: TraceEvent | undefined, run: TraceEvent): boolean {
   return held === undefined || (run.completedAt !== null && run.completedAt !== undefined);
 }
 
@@ -363,10 +361,10 @@ function replacesSeen(held: TraceEvent | undefined, run: TraceEvent): boolean {
  * @param repeats the repeats the waterfall found in the row
  */
 function queueBars(events: TraceEvent[], now: number, repeats: Repeat[]): Bar[] {
-  const exits = events.filter((event) => event.kind === "removed_from_merge_queue" || event.kind === "merged").sort((a, b) => a.at - b.at);
+  const exits = events.filter((event) => event.kind === "removed_from_merge_queue" || event.kind === "merged").toSorted((a, b) => a.at - b.at);
   return events.filter((event) => event.kind === "added_to_merge_queue").map((add) => {
     const exit = exits.find((event) => event.at >= add.at && event.pr === add.pr);
-    const how = exit === undefined ? "still queued" : exit.kind === "merged" || exit.outcome === "merged" ? "merged" : "ejected";
+    const how = exit === undefined ? "still queued" : (exit.kind === "merged" || exit.outcome === "merged" ? "merged" : "ejected");
     const repeat = repeats.find((one) => one.kind === "re-queue at the same head" && one.at === add.at);
     return { id: add.id, lane: QUEUE_LANE, kind: "queue", from: add.at, to: exit?.at ?? now, text: `#${add.pr} in the merge queue: ${how}`, ...(repeat ? { repeat } : {}) };
   });
@@ -401,8 +399,8 @@ function arrowsOf(orders: Bar[], turns: Bar[], wakes: TraceEvent[]): Arrow[] {
   return orders.flatMap((order, index) => {
     const wake = wakes[index];
     const nextOrder = wakes.slice(index + 1).find((next) => next.session === wake.session);
-    const woken = turns.filter((turn) => turn.lane === wake.session && turn.to >= wake.at && (nextOrder === undefined || turn.to < nextOrder.at)).sort((a, b) => a.to - b.to)[0];
-    return woken ? [{ order, turn: woken }] : [];
+    const woken = turns.filter((turn) => turn.lane === wake.session && turn.to >= wake.at && (nextOrder === undefined || turn.to < nextOrder.at)).toSorted((a, b) => a.to - b.to)[0];
+    return woken ? { order, turn: woken } : [];
   });
 }
 
@@ -415,20 +413,32 @@ function recordedWaits(events: TraceEvent[], now: number): WaitSegment[] {
   const deferrals = events.filter((event) => event.kind === "deferral").map((event) => ({
     lane: laneOf(event.session) ?? GATE, from: event.startedAt ?? event.at, to: event.completedAt ?? event.at, source: "deferral-log", inferred: false, evidence: [event.id],
     text: `order ${event.causeKey} deferred for busy ${event.session} (${event.how})` }));
+  return [...deferrals, ...labelWaits(events, now)];
+}
+
+/**
+ * The waits of the labels: each one runs from the label's put to its take off, or to the reading when it is still on.
+ * @param events the row's events, in time order
+ * @param now the reading's time, which closes a label still on
+ */
+function labelWaits(events: TraceEvent[], now: number): WaitSegment[] {
   const on: Map<string, TraceEvent> = new Map();
   const labels: WaitSegment[] = [];
-  const close = (put: TraceEvent, to: number) => labels.push({ lane: GATE, from: put.at, to, source: "label", inferred: false, evidence: [put.id], text: `label ${put.name} on (put on by ${put.actor})` });
-  for (const event of events.filter((one) => one.source === "github" && (one.kind === "labeled" || one.kind === "unlabeled") && one.name)) pairLabelEvent(event, on, close);
+  const close: LabelCloser = (put, to) => {
+    labels.push({ lane: GATE, from: put.at, to, source: "label", inferred: false, evidence: [put.id], text: `label ${put.name} on (put on by ${put.actor})` });
+  };
+  const labelEvents = events.filter((one) => one.source === "github" && (one.kind === "labeled" || one.kind === "unlabeled") && one.name);
+  for (const event of labelEvents) pairLabelEvent(event, on, close);
   for (const put of on.values()) close(put, now);
-  return [...deferrals, ...labels];
+  return labels;
 }
 
 /** `event` put into `on` when it puts a label on, or `close`d against the event that did when it takes one off. */
-function pairLabelEvent(event: TraceEvent, on: Map<string, TraceEvent>, close: (put: TraceEvent, to: number) => void) {
+function pairLabelEvent(event: TraceEvent, on: Map<string, TraceEvent>, close: LabelCloser) {
   const key = `${event.row ?? ""}/${event.pr ?? ""}\t${event.name}`;
   const put = on.get(key);
-  if (event.kind === "labeled" && !put) on.set(key, event);
-  else if (event.kind === "unlabeled" && put) {
+  if (!put && event.kind === "labeled") on.set(key, event);
+  else if (put && event.kind === "unlabeled") {
     close(put, event.at);
     on.delete(key);
   }

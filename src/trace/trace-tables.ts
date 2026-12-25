@@ -6,7 +6,7 @@ import type { CostBy, CostRow } from "./store.types.ts";
 import { TICK_COST_FILE, tickHealthLine, tickHealthOf } from "../ticks/work-tick-health.ts";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
-import { MAX_DUPLICATES_SHOWN } from "./trace-args.ts";
+import { MAX_DUPLICATES_SHOWN } from "./trace-arguments.ts";
 import { COST_DECIMALS } from "./trace-row-report.ts";
 
 /**
