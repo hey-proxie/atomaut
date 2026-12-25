@@ -1,4 +1,4 @@
-import type { PullSnapshots } from "./pull-snapshot.ts";
+import type { PullSnapshots } from "./pull-snapshot.types.ts";
 
 /**
  * THE ADDRESSES OF THE OPEN PULL REQUESTS OF `repository`, or `null` for "could not ask": a repository that cannot be read, and a list the snapshot read in part (more were open than its pages held).

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { corePolicy } from "../../../src/plugins/policy.ts";
 import { readPullRecord } from "./pull-record.ts";
-import type { PullNode } from "./pull-snapshot.ts";
+import type { PullNode } from "./pull-snapshot.types.ts";
 import { snapshotsOf } from "./pull-snapshot-fixture.ts";
 
 const REPOSITORY = "o/r";
@@ -99,7 +99,8 @@ test("A11-477: the overlap is the other OPEN pull requests that change one of th
 
 test("A11-477: a merged pull request is read too, and an address that is no pull request, one the snapshots do not hold and a node without its branches are null", async () => {
   const snapshots = snapshotsOf({ [REPOSITORY]: [node(40, { state: "MERGED" }), node(41, { headRefName: null })] });
-  assert.equal((await readPullRecord(URL, snapshots, corePolicy()))?.state, "merged");
+  const merged = await readPullRecord(URL, snapshots, corePolicy());
+  assert.equal(merged?.state, "merged");
   assert.equal(await readPullRecord("https://github.com/o/r/issues/40", snapshots, corePolicy()), null);
   assert.equal(await readPullRecord("https://github.com/o/r/pull/99", snapshots, corePolicy()), null);
   assert.equal(await readPullRecord("https://github.com/o/r/pull/41", snapshots, corePolicy()), null);

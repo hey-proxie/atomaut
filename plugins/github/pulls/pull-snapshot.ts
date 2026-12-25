@@ -2,6 +2,7 @@ import { SWEEP_MS } from "../calls/call-counter.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { MERGE_BOT_FILE, MERGE_BOT_GATE, hasHeadMergeBotAsync } from "../merge-flow/merge-flow.ts";
 import { laterPageArguments, laterPageQuery, readRestOfRollup } from "./rollup-pages.ts";
+import type { Clock, FilesReadOptions, FlowGateAsk, HeadBotReading, OpenPage, OpenPageReader, PageInfoLike, ParsedRepository, PullNode, PullRead, PullReadOptions, PullSnapshotDependencies, PullSnapshots, ReadStarter, RepositoryReadOptions, RepositoryReads, RepositorySnapshot, RollupSummary, SettleOptions, SnapshotEntry, SnapshotState, SnapshotStateOptions, UnlistedPullRequest } from "./pull-snapshot.types.ts";
 
 /** How long a repository's snapshot is kept, in ms: one sweep. */
 export const SNAPSHOT_TTL_MS = SWEEP_MS;
@@ -102,50 +103,7 @@ const FILES_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $curs
   files(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { path } }
 } } }`;
 
-/** One pull request as GitHub's query answers it (`PULL_SELECTION`), with every page of its check list in its rollup, `isRequired` set on each check from the names its base requires, and `rollupCut` saying why when the list could not be read whole. */
-export type PullNode = Record<string, any>;
-
-/** Whether a repository is private and holds the merge bot on its default branch: what decides if its flow is the merge bot (`isMergeBotFlow`). */
-export type RepoFlow = Readonly<{ private: boolean; mergeBot: boolean }>;
-
-/** A pull request and the flow of its repository. */
-export type PullRead = Readonly<{ node: PullNode; flow: RepoFlow }>;
-
-/** A repository's open pull requests as they were read at `at` (ms). `complete` is false when more were open than the pages read held: the list is then no list of them all. */
-export type RepoSnapshot = Readonly<{ repository: string; at: number; complete: boolean; flow: RepoFlow; pulls: ReadonlyMap<number, PullNode> }>;
-
-export type PullSnapshots = Readonly<{
-  /** The open pull requests of `repository` (`owner/name`), or null for "could not ask". */
-  snapshot(repository: string): Promise<RepoSnapshot | null>;
-  /**
-   * Pull request `number` of `repository` from the snapshot, else read by number once; null for "could not ask" and for a pull request that is none. A pull request not in the snapshot is read by number, once. The plugin reads a pull request by number only here, apart from the modules `no-per-pull-reads.test.ts` names with their reasons.
-   */
-  pull(repository: string, number: number): Promise<PullRead | null>;
-  /** Drops the snapshot of `repository`: the next read of it is a fresh one. Call it after a write to the repository. */
-  invalidate(repository: string): void;
-  /**
-   * Whether the head `head` of pull request `number` holds the merge bot (`merge-flow/merge-flow.ts`): read once per head.
-   * @param repository the repository, as `owner/name`
-   * @param number the pull request's number
-   * @param head the head commit's SHA
-   */
-  headHoldsMergeBot(repository: string, number: number, head: string): Promise<boolean>;
-  /**
-   * The page of changed files of pull request `number` after `cursor`, as GitHub answers it. REJECTS when it cannot be read.
-   * @param repository the repository, as `owner/name`
-   * @param number the pull request's number
-   * @param cursor the cursor of the page before this one
-   */
-  moreFiles(repository: string, number: number, cursor: string): Promise<unknown>;
-}>;
-
-/** `ttlMs` is how long a repository's snapshot is kept (`SNAPSHOT_TTL_MS` when absent; the live check of the stacked retarget keeps none, because it reads what it just changed). */
-export type PullSnapshotDeps = Readonly<{ gh: AsyncGh; now?: () => number; ttlMs?: number }>;
-
-const holds = (file: unknown): boolean => file !== null && typeof file === "object";
-
-/** What {@link flowGateOf} is asked besides the repository's reader and name: the pull request and the repository's flow. */
-type FlowGateAsk = { node: PullNode; flow: RepoFlow };
+const isPresent = (file: unknown): boolean => file !== null && typeof file === "object";
 
 /**
  * The checks the pull request waits on where GitHub names none: `gate` in a repository whose flow is the merge bot, the default branch holding it or, for the pull request that adds it, the head (asked of `snapshots` once per head);
@@ -158,10 +116,12 @@ type FlowGateAsk = { node: PullNode; flow: RepoFlow };
  */
 export async function flowGateOf(snapshots: Pick<PullSnapshots, "headHoldsMergeBot">, repository: string, { node, flow }: FlowGateAsk): Promise<string[]> {
   if (!flow.private) return [];
-  return flow.mergeBot || await snapshots.headHoldsMergeBot(repository, node.number, String(node.headRefOid ?? "")) ? [MERGE_BOT_GATE] : [];
+  if (flow.mergeBot) return [MERGE_BOT_GATE];
+  const holdsBot = await snapshots.headHoldsMergeBot(repository, node.number, String(node.headRefOid ?? ""));
+  return holdsBot ? [MERGE_BOT_GATE] : [];
 }
 
-const isPullNode = (node: unknown): node is PullNode => node !== null && typeof node === "object" && Number.isInteger((node as PullNode).number) && typeof (node as PullNode).state === "string";
+const isPullNode = (node: unknown): node is PullNode => node !== null && typeof node === "object" && Number.isSafeInteger((node as PullNode).number) && typeof (node as PullNode).state === "string";
 
 /**
  * The snapshots of a plugin's repositories, read through `gh`. A read in flight is shared: callers that ask for a repository while it is being read wait for that one read, and a write that drops a repository while its read is in
@@ -171,10 +131,10 @@ const isPullNode = (node: unknown): node is PullNode => node !== null && typeof 
  * @param options.now the clock, in ms
  * @param options.ttlMs how long a repository's snapshot is kept, in ms
  */
-export function createPullSnapshots({ gh, now = Date.now, ttlMs = SNAPSHOT_TTL_MS }: PullSnapshotDeps): PullSnapshots {
+export function createPullSnapshots({ gh, now = Date.now, ttlMs = SNAPSHOT_TTL_MS }: PullSnapshotDependencies): PullSnapshots {
   const state = snapshotStateOf({ gh, now, ttlMs });
   return {
-    snapshot: async (repository) => (await entryOf(state, repository))?.snapshot ?? null,
+    snapshot: (repository) => snapshotOfEntry(state, repository),
     pull: (repository, number) => pullFromSnapshot(state, repository, number),
     invalidate: (repository) => invalidateSnapshot(state, repository),
     headHoldsMergeBot: headBotReader(gh, now),
@@ -182,21 +142,17 @@ export function createPullSnapshots({ gh, now = Date.now, ttlMs = SNAPSHOT_TTL_M
   };
 }
 
-type Entry = { snapshot: RepoSnapshot; opened: Map<number, PullNode>; expires: number };
+/**
+ * The open pull requests of `repository` as the cache holds them, or null when it cannot be read.
+ * @param state the cache of the snapshots
+ * @param repository the repository, as `owner/name`
+ */
+async function snapshotOfEntry(state: SnapshotState, repository: string): Promise<RepositorySnapshot | null> {
+  const entry = await entryOf(state, repository);
+  return entry?.snapshot ?? null;
+}
 
-type SnapshotState = {
-  reads: Reads;
-  now: () => number;
-  ttlMs: number;
-  entries: Map<string, Entry>;
-  loading: Map<string, Promise<Entry | null>>;
-  oneLoading: Map<string, Promise<PullRead | null>>;
-  dropped: Map<string, number>;
-  failedUntil: Map<string, number>;
-  notOpen: Map<string, { read: PullRead; until: number }>;
-};
-
-function snapshotStateOf({ gh, now, ttlMs }: { gh: AsyncGh; now: () => number; ttlMs: number }): SnapshotState {
+function snapshotStateOf({ gh, now, ttlMs }: SnapshotStateOptions): SnapshotState {
   return {
     reads: readsOf(gh, now), now, ttlMs,
     entries: new Map(), loading: new Map(), oneLoading: new Map(),
@@ -204,7 +160,7 @@ function snapshotStateOf({ gh, now, ttlMs }: { gh: AsyncGh; now: () => number; t
   };
 }
 
-async function entryOf(state: SnapshotState, repository: string): Promise<Entry | null> {
+async function entryOf(state: SnapshotState, repository: string): Promise<SnapshotEntry | null> {
   const kept = state.entries.get(repository);
   if (kept !== undefined && state.now() < kept.expires) return kept;
   const until = state.failedUntil.get(repository);
@@ -213,22 +169,22 @@ async function entryOf(state: SnapshotState, repository: string): Promise<Entry 
   return once(state.loading, repository, () => load(state, repository, kept));
 }
 
-function staleOf(state: SnapshotState, repository: string, kept: Entry | undefined): Entry | null {
+function staleOf(state: SnapshotState, repository: string, kept: SnapshotEntry | undefined): SnapshotEntry | null {
   if (kept !== undefined && state.now() < kept.snapshot.at + STALE_TTL_MS) return kept;
   state.entries.delete(repository);
   return null;
 }
 
-async function load(state: SnapshotState, repository: string, kept: Entry | undefined): Promise<Entry | null> {
+async function load(state: SnapshotState, repository: string, kept: SnapshotEntry | undefined): Promise<SnapshotEntry | null> {
   const generation = state.dropped.get(repository) ?? 0;
   const snapshot = await state.reads.repository(repository);
-  const written = (state.dropped.get(repository) ?? 0) !== generation;
+  const isWritten = (state.dropped.get(repository) ?? 0) !== generation;
   if (snapshot === null) {
-    if (!written) state.failedUntil.set(repository, state.now() + FAILURE_TTL_MS);
-    return staleOf(state, repository, written ? undefined : kept);
+    if (!isWritten) state.failedUntil.set(repository, state.now() + FAILURE_TTL_MS);
+    return staleOf(state, repository, isWritten ? undefined : kept);
   }
   const entry = { snapshot, opened: new Map<number, PullNode>(), expires: snapshot.at + state.ttlMs };
-  if (!written) state.entries.set(repository, entry);
+  if (!isWritten) state.entries.set(repository, entry);
   return entry;
 }
 
@@ -240,7 +196,7 @@ async function pullFromSnapshot(state: SnapshotState, repository: string, number
   return await readUnlisted(state, { repository, number, entry });
 }
 
-async function readUnlisted(state: SnapshotState, { repository, number, entry }: { repository: string; number: number; entry: Entry }): Promise<PullRead | null> {
+async function readUnlisted(state: SnapshotState, { repository, number, entry }: UnlistedPullRequest): Promise<PullRead | null> {
   const key = `${repository}#${number}`;
   const remembered = state.notOpen.get(key);
   if (remembered !== undefined && state.now() < remembered.until) return remembered.read;
@@ -279,14 +235,14 @@ function remember<V>(map: Map<string, V>, key: string, value: V): void {
  * @param gh the asynchronous executor each `gh` call goes through
  * @param now the clock, in ms
  */
-function headBotReader(gh: AsyncGh, now: () => number): PullSnapshots["headHoldsMergeBot"] {
-  const heads = new Map<string, { holds: boolean; until: number }>();
+function headBotReader(gh: AsyncGh, now: Clock): PullSnapshots["headHoldsMergeBot"] {
+  const heads = new Map<string, HeadBotReading>();
   return async (repository, number, head) => {
     const key = `${repository}#${number}@${head}`;
     const kept = heads.get(key);
     if (kept !== undefined && now() < kept.until) return kept.holds;
     const holdsBot = await hasHeadMergeBotAsync(repository, number, gh);
-    remember(heads, key, { holds: holdsBot, until: holdsBot ? Number.POSITIVE_INFINITY : now() + SNAPSHOT_TTL_MS });
+    remember(heads, key, { holds: holdsBot, until: holdsBot ? Infinity : now() + SNAPSHOT_TTL_MS });
     return holdsBot;
   };
 }
@@ -297,22 +253,36 @@ function headBotReader(gh: AsyncGh, now: () => number): PullSnapshots["headHolds
  * @param key the key the read is shared under
  * @param load starts the read
  */
-function once<T>(running: Map<string, Promise<T>>, key: string, load: () => Promise<T>): Promise<T> {
+function once<T>(running: Map<string, Promise<T>>, key: string, load: ReadStarter<T>): Promise<T> {
   const held = running.get(key);
   if (held !== undefined) return held;
-  const reading: Promise<T> = load().finally(() => { if (running.get(key) === reading) running.delete(key); });
+  const reading: Promise<T> = settleAndForget({ running, key, load, currentRead: () => reading });
   running.set(key, reading);
   return reading;
 }
 
-type Reads = Readonly<{ repository(repository: string): Promise<RepoSnapshot | null>; one(repository: string, number: number): Promise<PullRead | null>; files(repository: string, number: number, cursor: string): Promise<unknown> }>;
+/**
+ * Runs `load` and, once it settles, lets `key` go unless `currentRead` says a newer read took its place.
+ * @param options the reads in flight, the key the read is shared under, the read itself, and the read that is current for the key
+ * @param options.running the reads in flight, by key
+ * @param options.key the key the read is shared under
+ * @param options.load starts the read
+ * @param options.currentRead the read that is current under the key
+ */
+async function settleAndForget<T>({ running, key, load, currentRead }: SettleOptions<T>): Promise<T> {
+  try {
+    return await load();
+  } finally {
+    if (running.get(key) === currentRead()) running.delete(key);
+  }
+}
 
 /**
  * What is read of GitHub, through `gh`: a repository's open pull requests, one pull request by its number, and a page of a pull request's changed files. Each answers null (the last rejects) for what GitHub does not say.
  * @param gh the asynchronous executor each `gh` call goes through
  * @param now the clock, in ms, that says when a snapshot was taken
  */
-function readsOf(gh: AsyncGh, now: () => number): Reads {
+function readsOf(gh: AsyncGh, now: Clock): RepositoryReads {
   return {
     repository: (repository) => snapshotOfRepository({ gh, repository, now }),
     one: (repository, number) => readOnePull({ gh, repository, number }),
@@ -320,42 +290,38 @@ function readsOf(gh: AsyncGh, now: () => number): Reads {
   };
 }
 
-async function snapshotOfRepository({ gh, repository, now }: { gh: AsyncGh; repository: string; now: () => number }): Promise<RepoSnapshot | null> {
+async function snapshotOfRepository({ gh, repository, now }: RepositoryReadOptions): Promise<RepositorySnapshot | null> {
   const parsed = repositoryOf(repository);
   if (parsed === null) return null;
   return snapshotOrNull(repository, (after) => readOpenPage(gh, parsed, after), now);
 }
 
-async function readOpenPage(gh: AsyncGh, parsed: { owner: string; name: string }, after: string | null): Promise<OpenPage> {
+async function readOpenPage(gh: AsyncGh, parsed: ParsedRepository, after: string | null): Promise<OpenPage> {
   const answer = JSON.parse(await gh(["api", "graphql", "-f", `query=${LIST_QUERY}`, "-f", `owner=${parsed.owner}`, "-f", `repo=${parsed.name}`, ...(after === null ? [] : ["-f", `after=${after}`])]));
   const repository = answer?.data?.repository;
   const list = repository?.pullRequests;
-  if (typeof repository?.isPrivate !== "boolean" || !Array.isArray(list?.nodes)) throw new Error("the open pull requests were not in the answer");
+  if (typeof repository?.isPrivate !== "boolean" || !Array.isArray(list?.nodes)) throw new TypeError("the open pull requests were not in the answer");
   if (!list.nodes.every(isPullNode)) throw new Error("a pull request of the open list could not be read");
   const next = nextCursorOf(list.pageInfo);
-  return { flow: { private: repository.isPrivate, mergeBot: holds(repository.bot) }, nodes: await Promise.all(list.nodes.map((node: PullNode) => wholeNode(gh, parsed, node))), next };
+  const nodes: PullNode[] = await Promise.all(list.nodes.map((node: PullNode) => wholeNode(gh, parsed, node)));
+  return { flow: { private: repository.isPrivate, mergeBot: isPresent(repository.bot) }, nodes, next };
 }
 
-async function readOnePull({ gh, repository, number }: { gh: AsyncGh; repository: string; number: number }): Promise<PullRead | null> {
+async function readOnePull({ gh, repository, number }: PullReadOptions): Promise<PullRead | null> {
   const parsed = repositoryOf(repository);
   if (parsed === null) return null;
   return pullReadOrNull(gh, parsed, number);
 }
 
-async function readMoreFiles({ gh, repository, number, cursor }: { gh: AsyncGh; repository: string; number: number; cursor: string }): Promise<unknown> {
+async function readMoreFiles({ gh, repository, number, cursor }: FilesReadOptions): Promise<unknown> {
   const parsed = repositoryOf(repository);
   if (parsed === null) throw new Error(`${repository} is not owner/name`);
   const answer = JSON.parse(await gh(["api", "graphql", "-f", `query=${FILES_QUERY}`, "-f", `owner=${parsed.owner}`, "-f", `repo=${parsed.name}`, "-F", `number=${number}`, "-f", `cursor=${cursor}`]));
   return answer?.data?.repository?.pullRequest?.files;
 }
 
-/**
- * One page of a repository's open list: the flow the repository has, its pull requests, and the cursor of the page after it (null for the last). A page that cannot be read whole is no page: a node dropped or a missing cursor would make the list look complete while pull requests are missing from it.
- */
-type OpenPage = { flow: RepoFlow; nodes: PullNode[]; next: string | null };
-
 /** The snapshot of `repository` that `readPage` reads page by page, or null when GitHub will not answer, and the next sweep asks again. `now` says when the snapshot was taken. */
-async function snapshotOrNull(repository: string, readPage: (after: string | null) => Promise<OpenPage>, now: () => number): Promise<RepoSnapshot | null> {
+async function snapshotOrNull(repository: string, readPage: OpenPageReader, now: Clock): Promise<RepositorySnapshot | null> {
   try {
     return await snapshotOf(repository, readPage, now);
   } catch (error) {
@@ -365,7 +331,7 @@ async function snapshotOrNull(repository: string, readPage: (after: string | nul
 }
 
 /** The snapshot of `repository` that `readPage` reads, up to {@link MAX_PAGES} pages, taken at `now`. THROWS when a page cannot be read. */
-async function snapshotOf(repository: string, readPage: (after: string | null) => Promise<OpenPage>, now: () => number): Promise<RepoSnapshot | null> {
+async function snapshotOf(repository: string, readPage: OpenPageReader, now: Clock): Promise<RepositorySnapshot | null> {
   const pulls = new Map<number, PullNode>();
   let last: OpenPage | null = null;
   for (let page = 0; page < MAX_PAGES && last?.next !== null; page++) {
@@ -376,7 +342,7 @@ async function snapshotOf(repository: string, readPage: (after: string | null) =
 }
 
 /** The read of pull request `number` of the repository `parsed` through `gh`, or null when GitHub gives no reading. */
-async function pullReadOrNull(gh: AsyncGh, parsed: { owner: string; name: string }, number: number): Promise<PullRead | null> {
+async function pullReadOrNull(gh: AsyncGh, parsed: ParsedRepository, number: number): Promise<PullRead | null> {
   try {
     return await readPullNode(gh, parsed, number);
   } catch (error) {
@@ -386,21 +352,21 @@ async function pullReadOrNull(gh: AsyncGh, parsed: { owner: string; name: string
 }
 
 /** The pull request `number` of the repository `parsed` as `gh` reads it, or null for an answer that is not a whole pull request. THROWS for an answer that does not parse. */
-async function readPullNode(gh: AsyncGh, parsed: { owner: string; name: string }, number: number): Promise<PullRead | null> {
+async function readPullNode(gh: AsyncGh, parsed: ParsedRepository, number: number): Promise<PullRead | null> {
   const answer = JSON.parse(await gh(["api", "graphql", "-f", `query=${ONE_QUERY}`, "-f", `owner=${parsed.owner}`, "-f", `repo=${parsed.name}`, "-F", `number=${number}`]));
-  const repo = answer?.data?.repository;
-  const node: unknown = repo?.pullRequest;
-  if (!isPullNode(node) || typeof repo.isPrivate !== "boolean") return null;
-  return { node: await wholeNode(gh, parsed, node), flow: { private: repo.isPrivate, mergeBot: holds(repo.bot) } };
+  const repository = answer?.data?.repository;
+  const node: unknown = repository?.pullRequest;
+  if (!isPullNode(node) || typeof repository.isPrivate !== "boolean") return null;
+  return { node: await wholeNode(gh, parsed, node), flow: { private: repository.isPrivate, mergeBot: isPresent(repository.bot) } };
 }
 
 /** `node`, read through `gh` from the repository `parsed`, with its whole check list and `isRequired` marked on it, so a required check of a later page is marked too. */
-async function wholeNode(gh: AsyncGh, parsed: { owner: string; name: string }, node: PullNode): Promise<PullNode> {
+async function wholeNode(gh: AsyncGh, parsed: ParsedRepository, node: PullNode): Promise<PullNode> {
   return markRequired(await withEveryCheck(gh, parsed, node));
 }
 
 /** `node` with the later pages of its head's check list read into it through `gh` from `parsed`. A list that cannot be completed keeps what was read, stays cut and says why in `rollupCut`; it never rejects, so one pull request never blanks its repository. */
-async function withEveryCheck(gh: AsyncGh, parsed: { owner: string; name: string }, node: PullNode): Promise<PullNode> {
+async function withEveryCheck(gh: AsyncGh, parsed: ParsedRepository, node: PullNode): Promise<PullNode> {
   const commit = node.commits?.nodes?.[0]?.commit;
   const rollup = commit?.statusCheckRollup;
   if (rollup?.contexts?.pageInfo?.hasNextPage !== true) return node;
@@ -409,11 +375,11 @@ async function withEveryCheck(gh: AsyncGh, parsed: { owner: string; name: string
 }
 
 /** The cursor of the page after this one, or null when `pageInfo` says none follows. THROWS for a `pageInfo` that does not say, or says another page follows and names no cursor to read it by. */
-function nextCursorOf(pageInfo: unknown): string | null {
-  const { hasNextPage, endCursor } = (pageInfo ?? {}) as { hasNextPage?: unknown; endCursor?: unknown };
-  if (typeof hasNextPage !== "boolean") throw new Error("the open list does not say whether another page follows");
+function nextCursorOf(pageInfo: PageInfoLike = {}): string | null {
+  const { hasNextPage, endCursor } = pageInfo;
+  if (typeof hasNextPage !== "boolean") throw new TypeError("the open list does not say whether another page follows");
   if (!hasNextPage) return null;
-  if (typeof endCursor !== "string") throw new Error("the open list has another page and names no cursor for it");
+  if (typeof endCursor !== "string") throw new TypeError("the open list has another page and names no cursor for it");
   return endCursor;
 }
 
@@ -421,7 +387,7 @@ function nextCursorOf(pageInfo: unknown): string | null {
  * The owner and name of a repository written `owner/name`, or null for any other text.
  * @param repository the text to read, as `owner/name`
  */
-function repositoryOf(repository: string): { owner: string; name: string } | null {
+function repositoryOf(repository: string): ParsedRepository | null {
   const match = /^([^/\s"\\]+)\/([^/\s"\\]+)$/.exec(repository);
   return match === null ? null : { owner: match[1], name: match[2] };
 }
@@ -437,7 +403,7 @@ function markRequired(node: PullNode): PullNode {
  * The checks of the head commit's rollup as far as they were read (every page, unless one could not be), and whether more follow (the rollup is then not all seen). Absent contexts are an empty list.
  * @param node the pull request, as GitHub answered it
  */
-export function rollupOf(node: PullNode): Readonly<{ checks: readonly Record<string, any>[]; cut: boolean }> {
+export function rollupOf(node: PullNode): RollupSummary {
   const contexts = node.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts;
   return { checks: Array.isArray(contexts?.nodes) ? contexts.nodes : [], cut: contexts?.pageInfo?.hasNextPage === true };
 }
@@ -448,12 +414,21 @@ export function rollupOf(node: PullNode): Readonly<{ checks: readonly Record<str
  */
 export function requiredNamesOf(baseRef: any): Set<string> {
   const names = new Set<string>();
-  for (const rule of baseRef?.rules?.nodes ?? []) {
-    if (rule?.type !== "REQUIRED_STATUS_CHECKS") continue;
-    for (const check of rule.parameters?.requiredStatusChecks ?? []) requireContext(names, check);
-  }
-  for (const check of baseRef?.branchProtectionRule?.requiredStatusChecks ?? []) requireContext(names, check);
+  const rules: any[] = baseRef?.rules?.nodes ?? [];
+  for (const rule of rules) if (rule?.type === "REQUIRED_STATUS_CHECKS") requireRuleChecks(names, rule);
+  const protectionChecks: any[] = baseRef?.branchProtectionRule?.requiredStatusChecks ?? [];
+  for (const check of protectionChecks) requireContext(names, check);
   return names;
+}
+
+/**
+ * Adds the checks a required-status-checks rule names to the required names.
+ * @param names the required names gathered so far
+ * @param rule the rule, as the query answers it
+ */
+function requireRuleChecks(names: Set<string>, rule: any): void {
+  const ruleChecks: any[] = rule.parameters?.requiredStatusChecks ?? [];
+  for (const check of ruleChecks) requireContext(names, check);
 }
 
 /**

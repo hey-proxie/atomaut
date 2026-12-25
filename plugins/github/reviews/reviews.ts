@@ -1,6 +1,7 @@
 import type { Review, ReviewState } from "../../../src/plugins/contracts/code-host.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
-import { flowGateOf, rollupOf, type PullNode, type PullRead, type PullSnapshots, type RepoFlow } from "../pulls/pull-snapshot.ts";
+import { flowGateOf, rollupOf } from "../pulls/pull-snapshot.ts";
+import type { PullNode, PullRead, PullSnapshots, RepositoryFlow } from "../pulls/pull-snapshot.types.ts";
 import { labelsOf } from "../pulls/pull-record.ts";
 
 /** The fields of `gh pr view --json` that {@link ghViewOf} supplies: the policy may name no other (a field it names that is not here THROWS the read, which a test of the real policy holds to). */
@@ -186,7 +187,7 @@ export function pullOf(url: string): { repository: string; number: number } | nu
  * @param input.repository the repository, `owner/name`
  * @param input.snapshots the repository snapshots the gate is read from
  */
-async function waitedOnChecksOf({ node, flow, repository, snapshots }: { node: PullNode; flow: RepoFlow; repository: string; snapshots: PullSnapshots }): Promise<string[]> {
+async function waitedOnChecksOf({ node, flow, repository, snapshots }: { node: PullNode; flow: RepositoryFlow; repository: string; snapshots: PullSnapshots }): Promise<string[]> {
   const required = [...new Set<string>(rollupOf(node).checks.filter((check) => check?.isRequired === true).map((check) => String(check.name ?? check.context ?? "")).filter((name) => name !== ""))];
   return required.length > 0 ? required : await flowGateOf(snapshots, repository, { node, flow });
 }
