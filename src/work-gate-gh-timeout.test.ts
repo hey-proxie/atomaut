@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GH_READ_TIMEOUT_MS, ghWithin, readPrs } from "./work-gate/reads/read-memo-and-exit.ts";
 import { moduleSource } from "./lib/source-text-reads.ts";
+import type { GhRefusal, GhRun, StubBody } from "./work-gate-gh-timeout.types.ts";
 
 const BOUND_MS = 400;
 const HUNG_FOR_S = 60;
@@ -28,33 +29,33 @@ const SLACK_MS = 5_000;
  * A `gh` first on PATH: `pr list` hangs (`exec`, so the kill reaches the sleeper and not a shell that leaves it holding the pipe), `api` answers, anything else is refused.
  * @param body the code that runs while the stub is first on PATH
  */
-function withStubGh<T>(body: () => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "gate-gh-timeout-"));
+function withStubGh<T>(body: StubBody<T>): T {
+  const directory = mkdtempSync(join(tmpdir(), "gate-gh-timeout-"));
   const outerPath = process.env.PATH;
   try {
-    putStubGhFirstOnPath(dir, outerPath);
+    putStubGhFirstOnPath(directory, outerPath);
     return body();
   } finally {
     process.env.PATH = outerPath;
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function putStubGhFirstOnPath(dir: string, outerPath: string | undefined) {
-  writeFileSync(join(dir, "gh"),
+function putStubGhFirstOnPath(directory: string, outerPath: string | undefined) {
+  writeFileSync(join(directory, "gh"),
     `#!/bin/sh\ncase "$1 $2" in\n  "pr list") exec sleep ${HUNG_FOR_S} ;;\n  "api repos/o/r/labels") echo '[{"name":"ready"}]' ;;\n  *) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;\nesac\n`);
-  chmodSync(join(dir, "gh"), 0o755);
-  process.env.PATH = `${dir}:${outerPath}`;
+  chmodSync(join(directory, "gh"), 0o755);
+  process.env.PATH = `${directory}:${outerPath}`;
 }
 
-const refusalOf = (run: () => unknown): { code?: string, status?: number | null } | undefined => {
-  try { run(); return undefined; } catch (error) { return error as { code?: string }; }
+const refusalOf = (run: GhRun): GhRefusal | undefined => {
+  try { run(); return undefined; } catch (error) { return error as GhRefusal; }
 };
 
 test("(1) THE CONTROL: a `gh` that never returns ends at the bound, throws the timeout refusal, and the call is named", () => {
   withStubGh(() => {
     const told: string[] = [];
-    const run = ghWithin(BOUND_MS, { log: (line) => told.push(line) });
+    const run = ghWithin(BOUND_MS, { log: (line) => { told.push(line); } });
     const started = Date.now();
     const refusal = refusalOf(() => run(["pr", "list", "--json", "number"]));
     const tookMs = Date.now() - started;
@@ -69,7 +70,7 @@ test("(1) THE CONTROL: a `gh` that never returns ends at the bound, throws the t
 test("(2) the other lanes' reads are intact: a reader whose `gh` hung answers `null` and the next read is made as ever", () => {
   withStubGh(() => {
     const told: string[] = [];
-    const run = ghWithin(BOUND_MS, { log: (line) => told.push(line) });
+    const run = ghWithin(BOUND_MS, { log: (line) => { told.push(line); } });
     assert.equal(readPrs(run), null, "the lane whose `gh` hung is a refused read");
     assert.deepEqual(JSON.parse(run(["api", "repos/o/r/labels"])), [{ name: "ready" }], "the next lane's read is made and answered");
     assert.equal(told.length, 1, "one cut told, and the answered read tells nothing");
@@ -79,7 +80,7 @@ test("(2) the other lanes' reads are intact: a reader whose `gh` hung answers `n
 test("(3) the cut does not silence a `gh` that answers, and a refusal that is not a timeout is rethrown untold", () => {
   withStubGh(() => {
     const told: string[] = [];
-    const run = ghWithin(BOUND_MS, { log: (line) => told.push(line) });
+    const run = ghWithin(BOUND_MS, { log: (line) => { told.push(line); } });
     assert.equal(run(["api", "repos/o/r/labels"]).trim(), '[{"name":"ready"}]');
     const refusal = refusalOf(() => run(["api", "repos/o/r/nope"]));
     assert.equal(refusal?.status, 1);

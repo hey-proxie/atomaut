@@ -16,9 +16,8 @@ import { perPullRequestOrders } from "./work-gate/pr-orders.ts";
 import { DEAD_OWNER_FALLBACK } from "./work-gate/pr-orders/pr-gate-readings.ts";
 import { routeWithFallback } from "./wake/exit-and-limits.ts";
 import { deliver } from "./wake/fyi-queue.ts";
+import type { Agent, DeliveredPrompt, PullRequestOrder, RefusalRoute } from "./work-gate-dead-session-pr-order.types.ts";
 
-type Agent = { label: string, status: string };
-type Order = { session: string, fallback?: string, fallbackOnlyIfAbsent?: boolean, fallbackPrompt?: string, causeKey: string, prompt: string, cause: string };
 
 const RED = [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-10-02T20:00:00Z" }];
 const OWNER = "worker-3057";
@@ -27,13 +26,13 @@ const prOf = (over: Record<string, unknown> = {}) => ({
   number: 54, repoKey: "a11ign/agent-org", headRefOid: "24b0e94f00000000", isDraft: false, statusCheckRollup: RED,
   headRefName: "agent/some-slug-3057", labels: [{ name: `session:${OWNER}` }], closingIssuesReferences: [], ...over,
 });
-const redOrder = (over: Record<string, unknown> = {}): Order => {
-  const [order] = perPullRequestOrders([prOf(over)], null, { baseTip: null }) as Order[];
+const redOrder = (over: Record<string, unknown> = {}): PullRequestOrder => {
+  const [order] = perPullRequestOrders([prOf(over)], null, { baseTip: null }) as PullRequestOrder[];
   assert.ok(order, "a red pull request must yield an order -- or every control below is vacuous");
   return order;
 };
 const POOL: Agent[] = [{ label: "product-manager", status: "idle" }, { label: "worker-3047", status: "working" }];
-const route = (order: Order, agents: Agent[]) => routeWithFallback(order, agents, { roster: ["worker-3047"] });
+const route = (order: PullRequestOrder, agents: Agent[]) => routeWithFallback(order, agents, { roster: ["worker-3047"] });
 
 test("positive control: a red PR whose owner session is gone is DELIVERED to product-manager, not refused (#3078)", () => {
   assert.deepEqual(route(redOrder(), POOL), { label: "product-manager" });
@@ -49,7 +48,7 @@ test("positive control: the same PR with its owner WORKING is not bypassed eithe
 });
 
 test("with NO session able to take it, the refusal names both the session and the fallback", () => {
-  const routed = route(redOrder(), [{ label: DEAD_OWNER_FALLBACK, status: "working" }]) as { refusal: string };
+  const routed = route(redOrder(), [{ label: DEAD_OWNER_FALLBACK, status: "working" }]) as RefusalRoute;
   assert.match(routed.refusal, new RegExp(`no workspace labelled "${OWNER}"`));
   assert.match(routed.refusal, new RegExp(`fallback "${DEAD_OWNER_FALLBACK}"`));
 });
@@ -69,9 +68,9 @@ test("causeKey is byte for byte what it was: a live owner's key, and a red AND c
  * @param order the order to deliver
  * @param agents the agents the pool holds
  */
-const delivered = (order: Order, agents: Agent[]) => {
-  const prompts: { label: string, text: string }[] = [];
-  const run = (args: string[]) => { if (args.includes("prompt") && args.at(-1) !== "/clear") prompts.push({ label: args[args.indexOf("prompt") + 1], text: args.at(-1) as string }); return ""; };
+const delivered = (order: PullRequestOrder, agents: Agent[]) => {
+  const prompts: DeliveredPrompt[] = [];
+  const run = (arguments_: string[]) => { if (arguments_.includes("prompt") && arguments_.at(-1) !== "/clear") prompts.push({ label: arguments_[arguments_.indexOf("prompt") + 1], text: arguments_.at(-1) as string }); return ""; };
   const result = deliver([order], { agents, roster: [] }, { run, sleep: () => {} });
   return { prompts, result };
 };

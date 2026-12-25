@@ -13,6 +13,7 @@ import { sendToGitHub, unstampableRefusal, main as prOpen, EXIT_NOTHING_SENT } f
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
+import type { Fixture, RecordedCall, RecordedHandler, RecordedKind, RecorderOptions } from "./work-gate-cross-repo-pr-owner.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 
@@ -21,19 +22,18 @@ beforeEach(() => substituteCodeHost(createFakeCodeHost()));
  * @param body the text the acceptance file carries
  */
 const withAcceptanceFile = (body: string) => ({
-  git: (args: string[]) => (args[0] === "diff" ? ".acceptance/agent~example-1.md" : "x"), readFile: () => body,
+  git: (arguments_: string[]) => (arguments_[0] === "diff" ? ".acceptance/agent~example-1.md" : "x"), readFile: () => body,
 });
 
 /** The private directories the filing tests wrote state into, removed when the file is done (`private-tmp` refuses a test that leaves one). */
 const scratch: string[] = [];
-after(() => { for (const dir of scratch) rmSync(dir, { recursive: true, force: true }); });
+after(() => { for (const directory of scratch) rmSync(directory, { recursive: true, force: true }); });
 
 const HOME = "a11ign/a11ign";
 const AGENT_ORG = "a11ign/agent-org";
 const scope = scopesOf([{ tracker: [{ key: "", repo: HOME }], code: [{ key: "", repo: HOME }, { key: "agent-org", repo: AGENT_ORG }] }])
   .find((candidate) => candidate.key === "agent-org")!;
 
-type Fixture = Record<string, any>;
 const RED = [{ name: "ts", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-10-09T05:50:00Z" }];
 const row = (number: number, ...labels: string[]) => ({ number, labels: labels.map((name) => ({ name })) });
 const claimed = (number: number, session: string) => row(number, "in-progress", `session:${session}`);
@@ -66,6 +66,8 @@ const readings = {
   tracker: () => ({ claimedComments: [], epics: [], closedRows: [], closings: null }),
 } as unknown as NonNullable<NonNullable<Parameters<typeof scopeTick>[1]>["readings"]>;
 
+const closingRef = (repository: string) => ({ number: 4371, repository: { name: repository.split("/", 2)[1], owner: { login: repository.split("/", 1)[0] } } });
+
 const ownerOf = (prs: Fixture[], rows: Fixture[]) => failingOrders(prs, rows).orders.map((order: Fixture) => order.session);
 
 /**
@@ -89,7 +91,8 @@ test("(1) the #436 fixture is ordered to worker-4371 by the BRANCH NUMBER alone"
 });
 
 test("(1) NEGATIVE: a branch number naming a row nobody holds is owner-gone to product-manager (#5201); no rows read keeps the fallback order to ceo", () => {
-  for (const { orders } of [[row(4371, "in-progress")], [row(4371, "session:worker-4371")], [claimed(9999, "worker-9999")]].map((rows) => failingOrders([pr436({ body: "" })], rows))) {
+  const outcomes = [[row(4371, "in-progress")], [row(4371, "session:worker-4371")], [claimed(9999, "worker-9999")]].map((rows) => failingOrders([pr436({ body: "" })], rows));
+  for (const { orders } of outcomes) {
     assert.equal(orders[0].session, "product-manager");
     assert.doesNotMatch(orders[0].prompt, /NOBODY COULD BE NAMED/);
   }
@@ -108,9 +111,10 @@ test("(2) the `Row:` line alone resolves it; the same line naming ANOTHER reposi
 
 test("(3) a `Closes a11ign/a11ign#4371` line alone resolves it, and so does GitHub's own closing reference", () => {
   assert.deepEqual(ownerOf([nameless({ body: "Closes a11ign/a11ign#4371\n" })], LIVE_4371), ["worker-4371"]);
-  const ref = (repo: string) => ({ number: 4371, repository: { name: repo.split("/")[1], owner: { login: repo.split("/")[0] } } });
-  assert.deepEqual(ownerOf([nameless({ closingIssuesReferences: [ref(HOME)] })], LIVE_4371), ["worker-4371"]);
-  assert.deepEqual(ownerOf([nameless({ closingIssuesReferences: [ref(AGENT_ORG)] })], LIVE_4371), ["ceo"], "agent-org's own #4371 is not the tracker's");
+  const closedAtHome = nameless({ closingIssuesReferences: [closingRef(HOME)] });
+  assert.deepEqual(ownerOf([closedAtHome], LIVE_4371), ["worker-4371"]);
+  const closedAtAgentOrg = nameless({ closingIssuesReferences: [closingRef(AGENT_ORG)] });
+  assert.deepEqual(ownerOf([closedAtAgentOrg], LIVE_4371), ["ceo"], "agent-org's own #4371 is not the tracker's");
 });
 
 test("(4) the second fixture, agent-org#437: no row line at all, the branch number alone", () => {
@@ -138,7 +142,7 @@ test("(6) two different claimants across the lines are a split, not a guess", ()
 
 test("(7) a scope that declares no primary rows is returned as it was: nothing is invented from rows nobody read", () => {
   const read = { prs: [pr436()], readyRows: [], promotableRows: [], chairmanBlocked: [], openRows: [], codeRepo: AGENT_ORG, trackerRepo: undefined } as unknown as NonNullable<Parameters<typeof scopeTick>[1]>["read"];
-  const [order] = scopeTick(scope, { drain: false, read, readings, identities: DECLARED, ownerlessAsk: false }).orders.filter((o: Fixture) => o.cause === "pr-checks-failing");
+  const order = scopeTick(scope, { drain: false, read, readings, identities: DECLARED, ownerlessAsk: false }).orders.find((o: Fixture) => o.cause === "pr-checks-failing");
   assert.equal(order.session, "ceo");
 });
 
@@ -163,13 +167,13 @@ afterEach(() => forgetActivation());
  * The fake code host standing in for GitHub, and a recorder over what the gate asks of it; `open` is the OPEN `resolver-defect` rows its world holds (A11-160, step 6: the filing is the code host's `ensureLabel`,
  * `fileLabelledRow` and `commentOnRow`, and what the plugin sends for them is asserted in `plugins/github/rows/gate-reads.test.ts`). `refuse` makes the first read throw, as a refused `gh` did.
  */
-function recorder(open: number[], { refuse = false }: { refuse?: boolean } = {}) {
+function recorder(open: number[], { refuse = false }: RecorderOptions = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   for (const number of open) world.rows.set(number, fakeRow(world, number, { labels: ["resolver-defect"] }));
   if (refuse) world.failures.set("readRowsByLabel", new Error("HTTP 502"));
-  const calls: { kind: string; request: any }[] = [];
-  const rows = host.rows as unknown as Record<string, (request: unknown) => unknown>;
+  const calls: RecordedCall[] = [];
+  const rows = host.rows as unknown as Record<string, RecordedHandler>;
   for (const [name, kind] of [["readRowsByLabel", "by-label read"], ["ensureLabel", "label create"], ["fileLabelledRow", "issue create"], ["commentOnRow", "issue comment"]] as const) {
     const operation = rows[name];
     rows[name] = (request) => { calls.push({ kind, request }); return operation(request); };
@@ -181,14 +185,14 @@ function recorder(open: number[], { refuse = false }: { refuse?: boolean } = {})
  * What each recorded call was.
  * @param calls the recorded calls
  */
-const kindsOf = (calls: { kind: string }[]) => calls.map((call) => call.kind);
+const kindsOf = (calls: RecordedKind[]) => calls.map((call) => call.kind);
+const log = () => {};
 const defectOf = (number: number) => resolverDefectOf(pr436({ number }), LIVE_4371, HOME)!;
 
 test("(9) fileResolverDefects: the first defect files ONE row, later ones comment on it, and a PR is written once", () => {
-  const dir = mkdtempSync(join(tmpdir(), "resolver-defect-"));
-  scratch.push(dir);
-  const statePath = join(dir, "state.json");
-  const log = () => {};
+  const directory = mkdtempSync(join(tmpdir(), "resolver-defect-"));
+  scratch.push(directory);
+  const statePath = join(directory, "state.json");
   const first = recorder([]);
   assert.equal(fileResolverDefects([defectOf(436)], { run: first.run, statePath, log }), 1);
   assert.deepEqual(kindsOf(first.calls), ["by-label read", "label create", "issue create"]);
@@ -202,16 +206,17 @@ test("(9) fileResolverDefects: the first defect files ONE row, later ones commen
   const third = recorder([4400]);
   assert.equal(fileResolverDefects([defectOf(436), defectOf(437)], { run: third.run, statePath, log }), 0);
   assert.deepEqual(third.calls, [], "once per pull request: nothing is asked for a PR already written");
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(statePath, "utf8"))), ["a11ign/agent-org#436", "a11ign/agent-org#437"]);
+  const state = JSON.parse(readFileSync(statePath, "utf8"));
+  assert.deepEqual(Object.keys(state), ["a11ign/agent-org#436", "a11ign/agent-org#437"]);
 });
 
 test("(10) a refused gh is said, not remembered, and retried; no defect means no call at all", () => {
-  const dir = mkdtempSync(join(tmpdir(), "resolver-defect-"));
-  scratch.push(dir);
-  const statePath = join(dir, "state.json");
+  const directory = mkdtempSync(join(tmpdir(), "resolver-defect-"));
+  scratch.push(directory);
+  const statePath = join(directory, "state.json");
   const said: string[] = [];
   const refused = recorder([], { refuse: true });
-  assert.equal(fileResolverDefects([defectOf(436)], { run: refused.run, statePath, log: (line) => said.push(line) }), 0);
+  assert.equal(fileResolverDefects([defectOf(436)], { run: refused.run, statePath, log: (line) => { said.push(line); } }), 0);
   assert.match(said.join(""), /could not file a11ign\/agent-org#436 \(HTTP 502\); the next tick retries/);
   assert.equal(existsSync(statePath), false, "nothing was written, so the next tick asks again");
   const retried = recorder([]);
@@ -228,14 +233,14 @@ test("(11) pr:open: a create with no nameable owner is REFUSED before anything i
   assert.equal(unstampableRefusal("edit", null), null, "an edit never creates a label");
 
   const sent: string[][] = [];
-  const err: string[] = [];
+  const error: string[] = [];
   const body = "## Acceptance\n\nnode -e \"process.exit(0)\"\n\nCloses: none -- a test fixture\n";
   const open = (owner: string | null) => prOpen(["create", "--draft", "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`], { run: (a) => { sent.push(a); }, ...withAcceptanceFile(body),
     prHead: () => ({ ref: "x", oid: "x" }), runAcceptance: () => 0, runMutation: () => 0, owner: () => owner, rowLabels: () => [],
-    labelExists: () => false, out: () => {}, err: (line) => { err.push(line); } });
+    labelExists: () => false, out: () => {}, err: (line) => { error.push(line); } });
   assert.equal(open(null), EXIT_NOTHING_SENT);
   assert.equal(sent.length, 0, "nothing reached gh");
-  assert.match(err.join(""), /pr-open: REFUSED -- no session could be named/);
+  assert.match(error.join(""), /pr-open: REFUSED -- no session could be named/);
   assert.equal(open("ceo"), 0);
   assert.deepEqual(sent.map((a) => a.slice(0, 2).join(" ")), ["fake-pull-write create", "fake-label-create session:ceo", "fake-label session:ceo"], "the label is created in the repository the PR is opened in, then stamped (the steps the code host builds; their real argument lists are plugins/github/rows/pulls/pullwork-rows.test.ts)");
   assert.ok(sent[2].includes("session:ceo"));
@@ -245,11 +250,11 @@ test("A11-464: the person's interactive session opens a draft with no Draft-beca
   const body = "## Acceptance\n\nnode -e \"process.exit(0)\"\n\nCloses: none -- a test fixture\n";
   const open = (owner: string | null, argv: string[]) => {
     const sent: string[][] = [];
-    const err: string[] = [];
+    const error: string[] = [];
     const code = prOpen(["create", ...argv, "--body", body], { run: (a) => { sent.push(a); }, ...withAcceptanceFile(body),
       prHead: () => ({ ref: "x", oid: "x" }), runAcceptance: () => 0, runMutation: () => 0, owner: () => owner, rowLabels: () => [],
-      labelExists: () => true, out: () => {}, err: (line) => { err.push(line); } });
-    return { code, sent, said: err.join("") };
+      labelExists: () => true, out: () => {}, err: (line) => { error.push(line); } });
+    return { code, sent, said: error.join("") };
   };
   const draft = open("interactive", ["--draft"]);
   assert.equal(draft.code, 0, draft.said);

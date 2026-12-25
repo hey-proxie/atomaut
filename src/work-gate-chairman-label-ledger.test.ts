@@ -13,14 +13,15 @@ import { REPO } from "./project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
+import type { DirectoryBody, FixtureRow, HistoryReader, IgnoredOrder, TickInputs } from "./work-gate-chairman-label-ledger.types.ts";
 
 const CHAIRMAN = "DanBeckDev";
 const T0 = Date.parse("2026-10-10T19:00:00Z");
 const MIN = 60_000;
 const DECLARATION = { code: [{ key: "", repo: REPO }], dora: [{ repo: REPO, releasablePaths: ["src/"] }] };
 
-type Row = { number: number; title: string; labels: { name: string }[]; body: string };
-const ready = (number: number): Row => ({ number, title: `row ${number}`, labels: [{ name: "ready" }, { name: LABEL }],
+
+const ready = (number: number): FixtureRow => ({ number, title: `row ${number}`, labels: [{ name: "ready" }, { name: LABEL }],
   body: `## Region\n\n\`\`\`\nsrc/row-${number}.ts\n\`\`\`\n\n## Acceptance\n\nA command.\n\n## Open-check\n\nA check.\n` });
 
 /**
@@ -28,7 +29,7 @@ const ready = (number: number): Row => ({ number, title: `row ${number}`, labels
  *
  * @param who the logins that labelled row `n`, one per line, oldest first; it may throw
  */
-const history = (who: (n: number) => string) => who;
+const history = (who: HistoryReader) => who;
 const noGh = (): string => {
   throw new Error("the fake code host acts on its own state: no gh is run");
 };
@@ -39,10 +40,10 @@ afterEach(() => forgetActivation());
  *
  * @param body the test's steps, given the temporary directory they may write to
  */
-function withDir<T>(body: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "work-gate-chairman-label-ledger-"));
+function withDirectory<T>(body: DirectoryBody<T>): T {
+  const directory = mkdtempSync(join(tmpdir(), "work-gate-chairman-label-ledger-"));
   const write = silenceStderr();
-  try { return body(dir); } finally { process.stderr.write = write; rmSync(dir, { recursive: true, force: true }); }
+  try { return body(directory); } finally { process.stderr.write = write; rmSync(directory, { recursive: true, force: true }); }
 }
 
 function silenceStderr() {
@@ -56,13 +57,13 @@ function silenceStderr() {
  *
  * @param rows the open rows the tick reads
  * @param given the tick's inputs
- * @param given.dir the temporary state directory
+ * @param given.directory the temporary state directory
  * @param given.run the reader of each row's label history
  * @param given.minutes the minutes past the first tick at which this one runs
  */
-function tick(rows: Row[], { dir, run, minutes }: { dir: string; run: (n: number) => string; minutes: number }) {
+function tick(rows: FixtureRow[], { directory, run, minutes }: TickInputs) {
   holdHistory(rows, run);
-  const hierarchy = offerHierarchyNow(rows, rows, { run: noGh, stateDir: dir, now: T0 + minutes * MIN });
+  const hierarchy = offerHierarchyNow(rows, rows, { run: noGh, stateDir: directory, now: T0 + minutes * MIN });
   const orders = decide({ prs: [], readyRows: rows, engineerStarts: [], projectDeclaration: DECLARATION, shareLog: () => {}, offerHierarchy: hierarchy } as Parameters<typeof decide>[0]);
   return { hierarchy, ignoredOrders: orders.filter((order) => order.causeKey.startsWith("ceo/chairman-label-ignored/")) };
 }
@@ -73,7 +74,7 @@ function tick(rows: Row[], { dir, run, minutes }: { dir: string; run: (n: number
  * @param rows the rows the fake holds
  * @param who the logins that labelled each row, one per line, oldest first; it may throw
  */
-function holdHistory(rows: Row[], who: (n: number) => string): void {
+function holdHistory(rows: FixtureRow[], who: HistoryReader): void {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   for (const row of rows) {
@@ -88,9 +89,9 @@ function holdHistory(rows: Row[], who: (n: number) => string): void {
   substituteCodeHost(host);
 }
 
-const entriesIn = (dir: string) => existsSync(join(dir, FAILURE_LEDGER_FILE)) ? parseFailureLedger(readFileSync(join(dir, FAILURE_LEDGER_FILE), "utf8")) : [];
+const entriesIn = (directory: string) => existsSync(join(directory, FAILURE_LEDGER_FILE)) ? parseFailureLedger(readFileSync(join(directory, FAILURE_LEDGER_FILE), "utf8")) : [];
 
-function assertOrderSaysAlreadyRecorded(ignoredOrders: { session: unknown; causeKey: string; prompt: string }[]) {
+function assertOrderSaysAlreadyRecorded(ignoredOrders: IgnoredOrder[]) {
   assert.deepEqual(ignoredOrders.map((order) => [order.session, order.causeKey]), [["ceo", "ceo/chairman-label-ignored/4885-a11ign-ai-leads"]],
     "the order still goes to ceo each tick: the recording replaces the hand-typed line and not the order");
   const prompt = ignoredOrders[0].prompt;
@@ -99,58 +100,58 @@ function assertOrderSaysAlreadyRecorded(ignoredOrders: { session: unknown; cause
   assert.match(prompt, /take the label off/i);
 }
 
-test("a label somebody else added is ONE ledger line across three ticks, and ceo is told every tick that it is already written", () => withDir((dir) => {
+test("a label somebody else added is ONE ledger line across three ticks, and ceo is told every tick that it is already written", () => withDirectory((directory) => {
   const rows = [ready(4885)];
   const run = history(() => "a11ign-ai-leads\n");
-  const ticks = [0, 5, 10].map((minutes) => tick(rows, { dir, run, minutes }));
-  assert.deepEqual(entriesIn(dir), [{ classKey: CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND, at: T0, ref: `${REPO}#4885:a11ign-ai-leads` }],
+  const ticks = [0, 5, 10].map((minutes) => tick(rows, { directory, run, minutes }));
+  assert.deepEqual(entriesIn(directory), [{ classKey: CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND, at: T0, ref: `${REPO}#4885:a11ign-ai-leads` }],
     "one line, dated by the tick that first saw it, whose ref is <repo>#<number>:<actor>");
   assert.equal(CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND, "chairman-label-not-chairman");
   for (const { ignoredOrders } of ticks) assertOrderSaysAlreadyRecorded(ignoredOrders);
 }));
 
-test("the chairman's own label records nothing and orders nothing (the negative control of the test above)", () => withDir((dir) => {
-  const ticks = [0, 5].map((minutes) => tick([ready(4885)], { dir, run: history(() => `${CHAIRMAN}\n`), minutes }));
+test("the chairman's own label records nothing and orders nothing (the negative control of the test above)", () => withDirectory((directory) => {
+  const ticks = [0, 5].map((minutes) => tick([ready(4885)], { directory, run: history(() => `${CHAIRMAN}\n`), minutes }));
   assert.deepEqual([...(ticks[0].hierarchy.chairmanRows ?? [])], [4885], "control: the label WAS read, and it is the chairman's");
-  assert.deepEqual(entriesIn(dir), []);
-  assert.equal(existsSync(join(dir, FAILURE_LEDGER_FILE)), false, "not even an empty file: nothing was written");
+  assert.deepEqual(entriesIn(directory), []);
+  assert.equal(existsSync(join(directory, FAILURE_LEDGER_FILE)), false, "not even an empty file: nothing was written");
   assert.deepEqual(ticks.flatMap((t) => t.ignoredOrders), []);
 }));
 
 test("a history that names no actor records the actor `unknown`, and still yields the order", () => {
   for (const [what, printed] of [["no labeled event at all", ""], ["a labeled event whose actor is gone (jq prints null)", "null\n"]] as const) {
-    withDir((dir) => {
-      const { ignoredOrders } = tick([ready(4879)], { dir, run: history(() => printed), minutes: 0 });
-      assert.deepEqual(entriesIn(dir).map((entry) => entry.ref), [`${REPO}#4879:unknown`], what);
+    withDirectory((directory) => {
+      const { ignoredOrders } = tick([ready(4879)], { directory, run: history(() => printed), minutes: 0 });
+      assert.deepEqual(entriesIn(directory).map((entry) => entry.ref), [`${REPO}#4879:unknown`], what);
       assert.deepEqual(ignoredOrders.map((order) => order.causeKey), ["ceo/chairman-label-ignored/4879-unknown"], what);
     });
   }
 });
 
-test("the same row labelled by ANOTHER actor later is a new incident (a new ref); rows by one actor are a repeat of the class", () => withDir((dir) => {
+test("the same row labelled by ANOTHER actor later is a new incident (a new ref); rows by one actor are a repeat of the class", () => withDirectory((directory) => {
   let who = "a11ign-ai-leads";
-  tick([ready(4885)], { dir, run: history(() => `${who}\n`), minutes: 0 });
-  tick([ready(4885)], { dir, run: history(() => `${who}\n`), minutes: 5 });
+  tick([ready(4885)], { directory, run: history(() => `${who}\n`), minutes: 0 });
+  tick([ready(4885)], { directory, run: history(() => `${who}\n`), minutes: 5 });
   who = "somebody-else";
-  tick([ready(4885)], { dir, run: history(() => `a11ign-ai-leads\n${who}\n`), minutes: 10 });
-  tick([ready(4885)], { dir, run: history(() => `a11ign-ai-leads\n${who}\n`), minutes: 15 });
-  assert.deepEqual(entriesIn(dir).map((entry) => entry.ref), [`${REPO}#4885:a11ign-ai-leads`, `${REPO}#4885:somebody-else`]);
-  tick([ready(4879), ready(4877)], { dir, run: history(() => "a11ign-ai-leads\n"), minutes: 20 });
-  assert.deepEqual(repeatsIn(entriesIn(dir), { windowMs: 24 * 60 * MIN, now: T0 + 20 * MIN }).map((repeat) => [repeat.classKey, repeat.refs.length]),
+  tick([ready(4885)], { directory, run: history(() => `a11ign-ai-leads\n${who}\n`), minutes: 10 });
+  tick([ready(4885)], { directory, run: history(() => `a11ign-ai-leads\n${who}\n`), minutes: 15 });
+  assert.deepEqual(entriesIn(directory).map((entry) => entry.ref), [`${REPO}#4885:a11ign-ai-leads`, `${REPO}#4885:somebody-else`]);
+  tick([ready(4879), ready(4877)], { directory, run: history(() => "a11ign-ai-leads\n"), minutes: 20 });
+  assert.deepEqual(repeatsIn(entriesIn(directory), { windowMs: 24 * 60 * MIN, now: T0 + 20 * MIN }).map((repeat) => [repeat.classKey, repeat.refs.length]),
     [[CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND, 4]], "the counter sees every distinct ref, which is what the hand-typed lines never gave it");
 }));
 
-test("a history that cannot be READ is not an incident: nothing is recorded and no order is made (an outage must not forge a ledger line)", () => withDir((dir) => {
-  const { hierarchy, ignoredOrders } = tick([ready(4885)], { dir, run: () => { throw new Error("rate limited"); }, minutes: 0 });
-  assert.deepEqual(entriesIn(dir), []);
+test("a history that cannot be READ is not an incident: nothing is recorded and no order is made (an outage must not forge a ledger line)", () => withDirectory((directory) => {
+  const { hierarchy, ignoredOrders } = tick([ready(4885)], { directory, run: () => { throw new Error("rate limited"); }, minutes: 0 });
+  assert.deepEqual(entriesIn(directory), []);
   assert.deepEqual(ignoredOrders, []);
   assert.deepEqual([...(hierarchy.chairmanRows ?? [])], [], "and the label is not honoured either: it fails closed, as before");
 }));
 
-test("a ledger that cannot be written does not stop the tick, and the order then asks ceo to record it by hand", () => withDir((dir) => {
-  const blocker = join(dir, "not-a-directory");
+test("a ledger that cannot be written does not stop the tick, and the order then asks ceo to record it by hand", () => withDirectory((directory) => {
+  const blocker = join(directory, "not-a-directory");
   writeFileSync(blocker, "");
-  const { ignoredOrders } = tick([ready(4885)], { dir: blocker, run: history(() => "a11ign-ai-leads\n"), minutes: 0 });
+  const { ignoredOrders } = tick([ready(4885)], { directory: blocker, run: history(() => "a11ign-ai-leads\n"), minutes: 0 });
   assert.equal(ignoredOrders.length, 1, "the order is made");
   assert.match(ignoredOrders[0].prompt, /record it as one/, "and it does not claim a line that was never written");
   assert.doesNotMatch(ignoredOrders[0].prompt, /already (been )?recorded/i);

@@ -4,11 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { comparablePrFiles } from "./work-gate/vocabulary.ts";
 import { pipelineCodeownerReviewMissing } from "./work-gate/causes/pr-reviews.ts";
+import type { Pr, SiblingRepository } from "./work-gate-codeowner-review-repos.types.ts";
 
 const WORKFLOW = ".github/workflows/release-per-merge.yml";
 const DEPENDENCY_BUMP = "packages/lab/package.json";
-
-type Pr = Record<string, unknown>;
 
 /**
  * A pull request as the gate reads it; a sibling repository's carries `repo` and `repoKey`, the tracker's carries neither.
@@ -18,7 +17,7 @@ type Pr = Record<string, unknown>;
  * @param sibling.repo the repository's full name
  * @param sibling.repoKey the short key the gate files it under
  */
-const pr = (number: number, files: string[], sibling?: { repo: string; repoKey: string }): Pr => ({
+const pr = (number: number, files: string[], sibling?: SiblingRepository): Pr => ({
   number, files: files.map((path) => ({ path })), changedFiles: files.length,
   author: { login: "a11ign-ai-workers" }, reviews: [], ...sibling,
 });
@@ -71,26 +70,30 @@ const review = (state: string, oid: string, login = OWNER) => ({ author: { login
  */
 const reviewed = (...reviews: unknown[]): Pr => ({ ...pr(46, [WORKFLOW]), headRefOid: HEAD, reviews });
 
+const namedReviewed = (...reviews: unknown[]) => named([reviewed(...reviews)]);
+const noCommit = (state: string) => ({ author: { login: OWNER }, state });
+
 test("#483 retired: a pull request with NO review, or one reviewed only by someone else, is NOT named", () => {
-  assert.deepEqual(named([reviewed()]), []);
-  assert.deepEqual(named([reviewed(review("APPROVED", HEAD, "a11ign-ai-workers"), review("CHANGES_REQUESTED", HEAD, "somebody-else"))]), []);
+  assert.deepEqual(namedReviewed(), []);
+  assert.deepEqual(namedReviewed(review("APPROVED", HEAD, "a11ign-ai-workers"), review("CHANGES_REQUESTED", HEAD, "somebody-else")), []);
 });
 
 test("#483 retired: a CHANGES_REQUESTED on headRefOid, an APPROVED on any head, and a COMMENTED or DISMISSED review are NOT named", () => {
-  assert.deepEqual(named([reviewed(review("CHANGES_REQUESTED", HEAD))]), []);
-  assert.deepEqual(named([reviewed(review("APPROVED", HEAD))]), []);
-  assert.deepEqual(named([reviewed(review("APPROVED", OLD_HEAD))]), []);
-  assert.deepEqual(named([reviewed(review("CHANGES_REQUESTED", OLD_HEAD), review("CHANGES_REQUESTED", HEAD))]), []);
-  assert.deepEqual(named([reviewed(review("COMMENTED", HEAD))]), []);
-  assert.deepEqual(named([reviewed(review("DISMISSED", HEAD))]), []);
+  assert.deepEqual(namedReviewed(review("CHANGES_REQUESTED", HEAD)), []);
+  assert.deepEqual(namedReviewed(review("APPROVED", HEAD)), []);
+  assert.deepEqual(namedReviewed(review("APPROVED", OLD_HEAD)), []);
+  assert.deepEqual(namedReviewed(review("CHANGES_REQUESTED", OLD_HEAD), review("CHANGES_REQUESTED", HEAD)), []);
+  assert.deepEqual(namedReviewed(review("COMMENTED", HEAD)), []);
+  assert.deepEqual(namedReviewed(review("DISMISSED", HEAD)), []);
 });
 
 test("#483 retired: a review with no commit, or a pull request with no headRefOid, is NOT named", () => {
-  const noCommit = (state: string) => ({ author: { login: OWNER }, state });
-  assert.deepEqual(named([reviewed(noCommit("CHANGES_REQUESTED"))]), []);
-  assert.deepEqual(named([{ ...reviewed({ ...review("CHANGES_REQUESTED", ""), commit: {} }), headRefOid: undefined }]), []);
-  assert.deepEqual(named([{ ...reviewed(review("CHANGES_REQUESTED", HEAD)), headRefOid: undefined }]), []);
-  assert.deepEqual(named([reviewed(noCommit("APPROVED"))]), []);
+  const changedWithoutSha = { ...review("CHANGES_REQUESTED", ""), commit: {} };
+  const changed = review("CHANGES_REQUESTED", HEAD);
+  assert.deepEqual(namedReviewed(noCommit("CHANGES_REQUESTED")), []);
+  assert.deepEqual(named([{ ...reviewed(changedWithoutSha), headRefOid: undefined }]), []);
+  assert.deepEqual(named([{ ...reviewed(changed), headRefOid: undefined }]), []);
+  assert.deepEqual(namedReviewed(noCommit("APPROVED")), []);
 });
 
 test("#483 retired: a pull request the owner authored is NOT named, with or without a review", () => {

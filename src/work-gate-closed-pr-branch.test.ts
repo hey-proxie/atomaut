@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
+import type { ExecOptions, GitAnswers, NumberedRow, PullsReadCall, RanCall, RowOrder, TreeHost } from "./work-gate-closed-pr-branch.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "closed-pr-branch-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -51,6 +52,11 @@ const { createFakeCodeHost } = await import("./plugins/fakes/code-host.ts");
 
 after(() => forgetActivation());
 
+const page = (size: number, ...branches: string[]) => {
+  const { asked } = codeHostWith(...manyClosed(size));
+  return { limit: () => asked[0]?.limit ?? 0, read: () => readBranchPrs(branches.map((branch) => ({ branch }))) };
+};
+
 /**
  * The fake code host in place, with `branches`' pull requests as [branch, number, state] (a closed one is closed unmerged); `asked` records each `pullsOfBranch` read's branch and limit.
  * @param pulls the pull requests to seed, each as [branch, number, state]
@@ -61,13 +67,13 @@ function codeHostWith(...pulls: [string, number, "OPEN" | "MERGED" | "CLOSED"][]
     host.rowsWorld.pulls.set(number, { number, body: "", headRefName: branch, labels: [], isDraft: false, armed: false, merged: state === "MERGED", mergedAt: state === "MERGED" ? "2026-10-01T00:00:00Z" : null,
       createdAt: "2026-10-01T00:00:00Z", comments: [], closedAt: state === "CLOSED" ? "2026-10-02T00:00:00Z" : null });
   }
-  const asked: { branch: string; limit: number }[] = [];
+  const asked: PullsReadCall[] = [];
   const read = host.rows!.pullsOfBranch;
   host.rows!.pullsOfBranch = (request) => { asked.push({ branch: request.branch, limit: request.limit }); return read(request); };
   substituteCodeHost(host);
   return { host, asked };
 }
-const manyClosed = (branch: string, count: number): [string, number, "CLOSED"][] => Array.from({ length: count }, (_, i) => [branch, 5000 - i, "CLOSED"]);
+const manyClosed = (count: number): [string, number, "CLOSED"][] => Array.from({ length: count }, (_, i) => [BRANCH, 5000 - i, "CLOSED"]);
 
 const ROW = 3505;
 const BRANCH = "agent/the-split-move-3-3505";
@@ -75,15 +81,15 @@ const SHA = "992fadf81a27b0c3d1e2f3a4b5c6d7e8f9a0b1c2";
 const row = (n = ROW, labels: string[] = ["ready"]) =>
   ({ number: n, title: "The split move 3", body: "## Region\n\n- `docs/messaging.md`\n\n## Acceptance\n\nnone\n\n## Open-check\n\nnone\n", labels: labels.map((name) => ({ name })) });
 const onOrigin = (...branches: string[]) => branches.map((branch) => ({ branch, head: SHA, row: ROW }));
-const pr = (branch: string, number: number, state: string) => ({ branch, number, state });
+const pr = (number: number, state: string) => ({ branch: BRANCH, number, state });
 
-const closedUnmerged = [pr(BRANCH, 3834, "CLOSED")];
+const closedUnmerged = [pr(3834, "CLOSED")];
 const part = (rowBranches: ReturnType<typeof onOrigin> | null, branchPrs: ReturnType<typeof pr>[] | null) =>
   partitionUnclaimed([row()], new Map() as never, { rowBranches, branchPrs, openRows: [] });
 
 test("#3505's shape (one origin branch, a closed-unmerged PR, no open PR) is OFFERABLE", () => {
   const { offerable, blocked } = part(onOrigin(BRANCH), closedUnmerged);
-  assert.deepEqual(offerable.map((r: { number: number }) => r.number), [ROW]);
+  assert.deepEqual(offerable.map((r: NumberedRow) => r.number), [ROW]);
   assert.deepEqual(blocked, []);
 });
 
@@ -95,15 +101,15 @@ test("positive control: the same row with the branch's PR ABSENT from the answer
 });
 
 test("positive control: an OPEN pull request on the branch keeps the row shelved", () => {
-  assert.deepEqual(part(onOrigin(BRANCH), [pr(BRANCH, 3999, "OPEN")]).offerable, []);
+  assert.deepEqual(part(onOrigin(BRANCH), [pr(3999, "OPEN")]).offerable, []);
 });
 
 test("positive control: a MERGED pull request on the branch keeps the row shelved", () => {
-  assert.deepEqual(part(onOrigin(BRANCH), [pr(BRANCH, 3834, "MERGED")]).offerable, []);
+  assert.deepEqual(part(onOrigin(BRANCH), [pr(3834, "MERGED")]).offerable, []);
 });
 
 test("positive control: a closed PR beside a MERGED one on the same branch keeps the row shelved", () => {
-  assert.deepEqual(part(onOrigin(BRANCH), [pr(BRANCH, 3834, "CLOSED"), pr(BRANCH, 3900, "MERGED")]).offerable, []);
+  assert.deepEqual(part(onOrigin(BRANCH), [pr(3834, "CLOSED"), pr(3900, "MERGED")]).offerable, []);
 });
 
 test("positive control: one closed branch and one branch with no pull request keep the row shelved", () => {
@@ -119,7 +125,7 @@ test("a closed PR on a branch ends the shelving for that row only", () => {
   const rows = [row(), row(3600)];
   const branches = [...onOrigin(BRANCH), { branch: "agent/bare-3600", head: SHA, row: 3600 }];
   const { offerable } = partitionUnclaimed(rows, new Map() as never, { rowBranches: branches, branchPrs: closedUnmerged, openRows: [] });
-  assert.deepEqual(offerable.map((r: { number: number }) => r.number), [ROW]);
+  assert.deepEqual(offerable.map((r: NumberedRow) => r.number), [ROW]);
 });
 
 test("the replaced row gets NO `row-branch-unshipped` order; the control still does", () => {
@@ -127,11 +133,10 @@ test("the replaced row gets NO `row-branch-unshipped` order; the control still d
   assert.equal(rowBranchOrders([row()], { rowBranches: onOrigin(BRANCH), openPrs: [], branchPrs: [] }).length, 1, "the same row with no PR is asked about, so an empty answer above is not the harness's default");
 });
 
-type Order = { session: string; cause: string; causeKey: string; prompt: string; replaces?: { branch: string; head: string }[] };
-const decided = (branchPrs: ReturnType<typeof pr>[] | null): Order[] => decide({
+const decided = (branchPrs: ReturnType<typeof pr>[] | null): RowOrder[] => decide({
   prs: [], required: [], readyRows: [row()], promotableRows: [], chairmanBlocked: [], prFiles: new Map(), drain: false, openRows: [],
   claimedComments: [], rowBranches: onOrigin(BRANCH), branchPrs, hostDrift: null, primaryDrift: null, claimRefusals: [],
-} as never) as Order[];
+} as never) as RowOrder[];
 
 test("the order is a `ready-row-unclaimed` to the pool that names the branch and sha and says `--adopt`", () => {
   const offered = decided(closedUnmerged).filter((o) => o.cause === "ready-row-unclaimed");
@@ -154,23 +159,20 @@ test("positive control: with no PR in the answer the pool is offered nothing and
 });
 
 test("`spawnableRole` accepts that order for the engineer pool", () => {
-  const [order] = decided(closedUnmerged).filter((o) => o.cause === "ready-row-unclaimed");
+  const order = decided(closedUnmerged).find((o) => o.cause === "ready-row-unclaimed");
+  assert.ok(order, "the row order is decided");
   assert.deepEqual(spawnableRole(order, [], { roster: ["worker-capture"] }), { role: "worker-capture" });
 });
 
 test("readBranchPrs reads every pull request of each branch in any state, and a refused read is `null`, not `[]`", () => {
   const { host, asked } = codeHostWith([BRANCH, 3834, "CLOSED"]);
-  assert.deepEqual(readBranchPrs([{ branch: BRANCH }]), [pr(BRANCH, 3834, "CLOSED")]);
+  assert.deepEqual(readBranchPrs([{ branch: BRANCH }]), [pr(3834, "CLOSED")]);
   assert.deepEqual(asked.map((read) => read.branch), [BRANCH], "one read per branch");
   host.rowsWorld.failures.set("pullsOfBranch", new Error("rate limited"));
   assert.equal(readBranchPrs([{ branch: BRANCH }]), null);
 });
 
 test("readBranchPrs refuses a FULL page: `gh` cuts the oldest, so a merged pull request can hide beyond the limit (#3892 review)", () => {
-  const page = (size: number, ...branches: string[]) => {
-    const { asked } = codeHostWith(...manyClosed(BRANCH, size));
-    return { limit: () => asked[0]?.limit ?? 0, read: () => readBranchPrs(branches.map((branch) => ({ branch }))) };
-  };
   const one = page(1, BRANCH);
   assert.equal(one.read()?.length, 1);
   const limit = one.limit();
@@ -181,10 +183,10 @@ test("readBranchPrs refuses a FULL page: `gh` cuts the oldest, so a merged pull 
 });
 
 test("a full page leaves the row SHELVED through the tick's reader, not offered", () => {
-  codeHostWith(...manyClosed(BRANCH, 1000));
+  codeHostWith(...manyClosed(1000));
   assert.equal(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), null);
   codeHostWith([BRANCH, 3834, "CLOSED"]);
-  assert.deepEqual(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), [pr(BRANCH, 3834, "CLOSED")]);
+  assert.deepEqual(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), [pr(3834, "CLOSED")]);
 });
 
 test("readBranchPrsOfUnclaimed asks only about branches of UNCLAIMED ready rows, and nothing when there are none", () => {
@@ -197,14 +199,11 @@ test("readBranchPrsOfUnclaimed asks only about branches of UNCLAIMED ready rows,
 });
 
 test("branchesToReplace names the closed PRs per branch", () => {
-  assert.deepEqual(branchesToReplace(onOrigin(BRANCH), [pr(BRANCH, 3834, "CLOSED"), pr(BRANCH, 3700, "CLOSED")]).get(ROW),
+  assert.deepEqual(branchesToReplace(onOrigin(BRANCH), [pr(3834, "CLOSED"), pr(3700, "CLOSED")]).get(ROW),
     [{ branch: BRANCH, head: SHA, prs: [3834, 3700] }]);
 });
 
-
-type Ran = { cmd: string; args: string[]; cwd: string };
-
-function claimWith(tree: string, order: Record<string, unknown>, host: { treeDir: string; owner: string | null }) {
+function claimWith(tree: string, order: Record<string, unknown>, host: TreeHost) {
   if (host.owner !== null) stamp(join(host.treeDir, ".a11y-owner"), `${host.owner}\n`);
   const { exec, ran } = fakeHost(tree);
   const claimer = spawnClaimer({ exec, exists: () => true, worktreesDir: SCRATCH, primary: "/host/primary" });
@@ -219,15 +218,15 @@ function claimWith(tree: string, order: Record<string, unknown>, host: { treeDir
  * @param given.status the output of `git status`
  * @param given.ahead the commits ahead of origin, from `git rev-list`
  */
-function fakeHost(tree: string, { status = "", ahead = "0" }: { status?: string; ahead?: string } = {}) {
-  const ran: Ran[] = [];
-  const exec = (cmd: string, rawArgs: string[], { cwd }: { cwd: string }) => {
-    const args = rawArgs;
-    ran.push({ cmd, args, cwd });
-    if (cmd === "git" && args[0] === "worktree") return { status: 0, output: `worktree /host/primary\nHEAD abc\nbranch refs/heads/main\n\n${tree}\n` };
-    if (cmd === "git" && args[0] === "status") return { status: 0, output: status };
-    if (cmd === "git" && args[0] === "rev-list") return { status: 0, output: `${ahead}\n` };
-    if (cmd === "node") return { status: 0, output: "STARTED #3505" };
+function fakeHost(tree: string, { status = "", ahead = "0" }: GitAnswers = {}) {
+  const ran: RanCall[] = [];
+  const exec = (command: string, rawArguments: string[], { cwd }: ExecOptions) => {
+    const arguments_ = rawArguments;
+    ran.push({ cmd: command, args: arguments_, cwd });
+    if (command === "git" && arguments_[0] === "worktree") return { status: 0, output: `worktree /host/primary\nHEAD abc\nbranch refs/heads/main\n\n${tree}\n` };
+    if (command === "git" && arguments_[0] === "status") return { status: 0, output: status };
+    if (command === "git" && arguments_[0] === "rev-list") return { status: 0, output: `${ahead}\n` };
+    if (command === "node") return { status: 0, output: "STARTED #3505" };
     return { status: 0, output: "" };
   };
   return { exec, ran };
@@ -250,7 +249,7 @@ test("positive control: the SAME tree without `replaces` on the order is NOT ado
   const { ran } = claimWith(block, {}, { treeDir: TREE_DIR, owner: "worker-3505" });
   const claim = ran.find((r) => r.cmd === "node");
   assert.ok(claim);
-  assert.ok(!claim.args.some((a) => a.startsWith("--adopt")), claim.args.join(" "));
+  assert.ok(claim.args.every((a) => !a.startsWith("--adopt")), claim.args.join(" "));
   assert.equal(ran.filter((r) => r.args[0] === "worktree").length, 0, "the host is not even asked for its trees");
 });
 
@@ -259,5 +258,5 @@ test("positive control: an UNSTAMPED tree is not adopted either", () => {
   cpSync(PROJECT, unstamped, { recursive: true });
   const { ran } = claimWith(`worktree ${unstamped}\nHEAD ${SHA}\nbranch refs/heads/${BRANCH}`, { replaces: [{ branch: BRANCH, head: SHA }] }, { treeDir: unstamped, owner: null });
   const claim = ran.find((r) => r.cmd === "node");
-  assert.ok(claim && !claim.args.some((a) => a.startsWith("--adopt")), claim?.args.join(" "));
+  assert.ok(claim && claim.args.every((a) => !a.startsWith("--adopt")), claim?.args.join(" "));
 });

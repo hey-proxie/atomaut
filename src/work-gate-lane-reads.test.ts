@@ -12,11 +12,11 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
 import { askingRunFirst, standIn } from "./plugins/fakes/waves.test.support.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import type { Answer, Call, ChairmanRow, FakeBatchOptions, FullPageCheck, KindRequest, LabelRequest, LanesWorldOptions, NamedLabel, NumberedRow, PrefixRequest } from "./work-gate-lane-reads.types.ts";
 
 afterEach(() => forgetActivation());
 
-type Call = { args: string[], repo: string | undefined };
-type Answer = { stdout: string } | { failed: true, stdout: string, stderr: string, status: number | null, code?: string };
 
 const OPEN_ROWS = [{ number: 41, title: "open row", labels: [{ name: "ready" }], body: "", blockedBy: { nodes: [] }, milestone: null, updatedAt: "2026-10-06T05:00:00Z" }];
 const CLAIMED = { number: 42, title: "claimed", labels: [{ name: "in-progress" }, { name: "session:worker-42" }], body: "", blockedBy: { nodes: [{ number: 9, state: "CLOSED" }] }, updatedAt: "2026-10-06T05:00:00Z" };
@@ -25,16 +25,17 @@ const CLAIMED_ROWS = [...OPEN_ROWS, CLAIMED];
 
 /**
  * Does the call carry each word, as an argument or as the by-label read's `label=<word>`? A label travels as `-F label=X`, not as `--label X`.
- * @param args the argv of one call
+ * @param arguments_ the argv of one call
  * @param words the words the call must carry
  */
-const has = (args: string[], ...words: string[]) => words.every((word) => args.includes(word) || args.includes(`label=${word}`));
+const hasWords = (arguments_: string[], ...words: string[]) => words.every((word) => arguments_.includes(word) || arguments_.includes(`label=${word}`));
 const refused = (): never => { throw Object.assign(new Error("Command failed: gh"), { status: 1, stderr: "HTTP 502", stdout: "" }); };
 
 function assertStandInRefusalAlone(lanes: readonly (readonly string[])[], lane: string, word: string) {
   const together = readTrackerLanes(standInRun([], [word]) as never, standInBatch([], [word])) as Record<string, unknown>;
   assert.equal(together[lane], null, `${lane}: refused is null, never []`);
-  for (const [other] of lanes.filter(([name]) => name !== lane)) assert.notEqual(together[other], null, `${other} keeps its answer beside ${lane}'s refusal`);
+  const others = lanes.filter(([name]) => name !== lane);
+  for (const [other] of others) assert.notEqual(together[other], null, `${other} keeps its answer beside ${lane}'s refusal`);
   assert.deepEqual(together, readTrackerLanes(standInRun([], [word]) as never), `${lane}: the one-at-a-time read says the same`);
 }
 
@@ -42,7 +43,8 @@ function assertFullPageRefusalAlone(lanes: readonly (readonly string[])[], lane:
   const options = { open: FULL_PAGE, refuse: [word] };
   const together = readTrackerLanes(sequentialRun([], options) as never, fakeBatch([], options)) as Record<string, unknown>;
   assert.equal(together[lane], null, `${lane}: refused is null, never []`);
-  for (const [other] of lanes.filter(([name]) => name !== lane)) assert.notEqual(together[other], null, `${other} keeps its answer beside ${lane}'s refusal`);
+  const others = lanes.filter(([name]) => name !== lane);
+  for (const [other] of others) assert.notEqual(together[other], null, `${other} keeps its answer beside ${lane}'s refusal`);
   assert.deepEqual(together, readTrackerLanes(sequentialRun([], options) as never), `${lane}: the one-at-a-time read says the same`);
 }
 
@@ -52,42 +54,42 @@ function assertFullPageRefusalAlone(lanes: readonly (readonly string[])[], lane:
  * @param options what `ghAnswer` answers from
  */
 function sequentialRun(seen: Call[], options = {}) {
-  return (args: string[], repo?: string) => { seen.push({ args, repo }); return ghAnswer(args, options); };
+  return (arguments_: string[], repository?: string) => { seen.push({ args: arguments_, repo: repository }); return ghAnswer(arguments_, options); };
 }
 
 /**
  * What `gh` answers, by argv. An `api` call it does not know (a chairman row's events) is refused, so the row says so by `chairmanReadRefused`. A call that would be a SEARCH
  * (`--label`, `--search`) or a list nobody asks any more (`pr list`, `issue list --state closed`) THROWS rather than answering: the gate sends none of them. The fold into the label lists
  * is made of GitHub's own argument lists, so it is pinned over these stubbed answers, and an open list that carries a chairman row makes that lane.
- * @param args the argv of the call
+ * @param arguments_ the argv of the call
  * @param options what the call answers from
  * @param options.chairmanRows the chairman rows the needs:chairman read answers with
  * @param options.refuse the words whose calls are refused
  * @param options.open the open rows the open list answers with
  */
-function ghAnswer(args: string[], { chairmanRows = [] as unknown[], refuse = [] as string[], open = OPEN_ROWS as unknown[] } = {}): string {
-  if (refuse.some((word) => has(args, word))) return refused();
-  const labelled = byLabelAnswer(args, chairmanRows, open);
+function ghAnswer(arguments_: string[], { chairmanRows = [] as unknown[], refuse = [] as string[], open = OPEN_ROWS as unknown[] } = {}): string {
+  if (refuse.some((word) => hasWords(arguments_, word))) return refused();
+  const labelled = byLabelAnswer(arguments_, chairmanRows, open);
   if (labelled !== undefined) return labelled;
-  if (readsClosedAnswerRows(args) !== null) return closedAnswerConnection([]);
-  if (readsRecentlyClosed(args)) return recentlyClosedConnection([{ number: 9, closedAt: "2026-10-06T04:00:00Z", updatedAt: "2026-10-06T04:00:00Z" }]);
-  if (args[0] === "api") return refused();
-  if (args[0] === "label") return JSON.stringify([{ name: "answer:product-manager" }]);
-  if (isOpenIssueList(args)) return JSON.stringify(open);
-  throw new Error(`unexpected call: gh ${args.join(" ")}`);
+  if (readsClosedAnswerRows(arguments_) !== null) return closedAnswerConnection([]);
+  if (readsRecentlyClosed(arguments_)) return recentlyClosedConnection([{ number: 9, closedAt: "2026-10-06T04:00:00Z", updatedAt: "2026-10-06T04:00:00Z" }]);
+  if (arguments_[0] === "api") return refused();
+  if (arguments_[0] === "label") return JSON.stringify([{ name: "answer:product-manager" }]);
+  if (isOpenIssueList(arguments_)) return JSON.stringify(open);
+  throw new Error(`unexpected call: gh ${arguments_.join(" ")}`);
 }
 
-function byLabelAnswer(args: string[], chairmanRows: unknown[], open: unknown[]): string | undefined {
-  const byLabel = readsRowsByLabel(args);
+function byLabelAnswer(arguments_: string[], chairmanRows: unknown[], open: unknown[]): string | undefined {
+  const byLabel = readsRowsByLabel(arguments_);
   if (byLabel === null) return undefined;
-  if (byLabel.label === "needs:chairman") return connectionOfSelected(chairmanRows as never, args);
-  if (byLabel.label === "backlog") return connectionOfSelected((open as any[]).filter((row) => row.labels.some((label: { name: string }) => label.name === "backlog")), args);
-  if (byLabel.label === "in-progress") return connectionOfSelected([{ number: 42, comments: [] }], args);
+  if (byLabel.label === "needs:chairman") return connectionOfSelected(chairmanRows as never, arguments_);
+  if (byLabel.label === "backlog") return connectionOfSelected((open as any[]).filter((row) => row.labels.some((label: NamedLabel) => label.name === "backlog")), arguments_);
+  if (byLabel.label === "in-progress") return connectionOfSelected([{ number: 42, comments: [] }], arguments_);
   throw new Error(`unexpected by-label read: ${byLabel.state} rows labelled ${byLabel.label}`);
 }
 
-function isOpenIssueList(args: string[]): boolean {
-  return args[0] === "issue" && args.includes("--state") && args.includes("open") && !args.includes("--label") && !args.includes("--search");
+function isOpenIssueList(arguments_: string[]): boolean {
+  return arguments_[0] === "issue" && arguments_.includes("--state") && arguments_.includes("open") && !arguments_.includes("--label") && !arguments_.includes("--search");
 }
 
 /**
@@ -98,7 +100,7 @@ function isOpenIssueList(args: string[]): boolean {
  * @param options.refuse the words whose calls are refused
  * @param options.open the open rows the open list answers with
  */
-function fakeBatch(batches: Call[][], options: { chairmanRows?: unknown[], refuse?: string[], open?: unknown[] } = {}) {
+function fakeBatch(batches: Call[][], options: FakeBatchOptions = {}) {
   return (calls: Call[]): Answer[] => {
     batches.push(calls);
     return calls.map((call) => {
@@ -117,21 +119,21 @@ const FULL_PAGE = Array.from({ length: 500 }, (_, at) => ({ ...OPEN_ROWS[0], num
  * @param call the call the gate made
  * @param call.args the argv it was made with
  */
-function shape({ args }: Call): string {
-  const byLabel = readsRowsByLabel(args);
+function shape({ args: arguments_ }: Call): string {
+  const byLabel = readsRowsByLabel(arguments_);
   if (byLabel !== null) return `rows labelled ${byLabel.label}`;
-  const closedAnswer = readsClosedAnswerRows(args);
+  const closedAnswer = readsClosedAnswerRows(arguments_);
   if (closedAnswer !== null) return `closed ${closedAnswer.kind}`;
-  if (readsRecentlyClosed(args)) return "recently closed";
-  return args.slice(0, 2).join(" ");
+  if (readsRecentlyClosed(arguments_)) return "recently closed";
+  return arguments_.slice(0, 2).join(" ");
 }
 
 /** The stand-in call each operation of a lane makes: its name and what it is about. */
 const LANE_CALLS = {
-  readRowsByLabel: (request: { label: string; state: string }) => standIn("readRowsByLabel", request.label, request.state),
+  readRowsByLabel: (request: LabelRequest) => standIn("readRowsByLabel", request.label, request.state),
   openRowsOf: () => standIn("openRowsOf"),
-  labelNamesWithPrefix: (request: { prefix: string }) => standIn("labelNamesWithPrefix", request.prefix),
-  closedRowsCarryingLabels: (request: { kind: string }) => standIn("closedRowsCarryingLabels", request.kind),
+  labelNamesWithPrefix: (request: PrefixRequest) => standIn("labelNamesWithPrefix", request.prefix),
+  closedRowsCarryingLabels: (request: KindRequest) => standIn("closedRowsCarryingLabels", request.kind),
   recentlyClosedRowsOf: () => standIn("recentlyClosedRowsOf"),
 };
 
@@ -140,7 +142,7 @@ const LANE_CALLS = {
  * @param options the world's setup
  * @param options.claimed whether the claimed row 42 is added, blocked by the closed row 9
  */
-function lanesWorld({ claimed = false }: { claimed?: boolean } = {}): FakeRowsWorld {
+function lanesWorld({ claimed = false }: LanesWorldOptions = {}): FakeRowsWorld {
   const host = askingRunFirst(createFakeCodeHost(), LANE_CALLS);
   const world = host.rowsWorld;
   world.rows.set(41, fakeRow(world, 41, { title: "open row", labels: ["ready"], createdAt: "2026-10-06T05:00:00Z" }));
@@ -161,9 +163,9 @@ function addClaimedRowBlockedByClosedRow(world: FakeRowsWorld) {
  * @param refuse the words whose calls are refused
  */
 function standInRun(seen: Call[], refuse: string[] = []) {
-  return (args: string[], repo?: string) => {
-    seen.push({ args, repo });
-    if (refuse.some((word) => args.includes(word))) return refused();
+  return (arguments_: string[], repository?: string) => {
+    seen.push({ args: arguments_, repo: repository });
+    if (refuse.some((word) => arguments_.includes(word))) return refused();
     return "[]";
   };
 }
@@ -180,14 +182,14 @@ function standInBatch(batches: Call[][], refuse: string[] = []) {
   };
 }
 
-const named = ({ args }: Call): string => args.join(" ");
+const named = ({ args: arguments_ }: Call): string => arguments_.join(" ");
 
 test("wave 2 on the fake: the one-at-a-time read asks backlog, chairman and open in today's order, and a run handed in is not batched", () => {
   lanesWorld();
   const seen: Call[] = [];
   const lanes = readTrackerLanes(standInRun(seen) as never);
   assert.deepEqual(seen.map(named), ["fake:readRowsByLabel backlog OPEN", "fake:readRowsByLabel needs:chairman OPEN", "fake:openRowsOf"], "each lane once, with no rehearsal pass");
-  assert.deepEqual(lanes.openRowsRead?.map((row: { number: number }) => row.number), [41], "the open rows came from the open list");
+  assert.deepEqual(lanes.openRowsRead?.map((row: NumberedRow) => row.number), [41], "the open rows came from the open list");
   assert.deepEqual(lanes.chairmanBlocked, []);
 });
 
@@ -214,8 +216,8 @@ test("wave 3 on the fake: a claimed row with a cleared blocker asks comments, th
   const seen: Call[] = [];
   const together = readOpenRowFollowUps(CLAIMED_ROWS, { run: standInRun(seen) as never, batch: standInBatch(batches) });
   assert.equal(batches.length, 1);
-  assert.deepEqual(batches[0].map(named).sort(), ["fake:closedRowsCarryingLabels issues", "fake:closedRowsCarryingLabels pullRequests", "fake:labelNamesWithPrefix answer:", "fake:readRowsByLabel in-progress OPEN", "fake:recentlyClosedRowsOf"].sort());
-  assert.deepEqual(together.claimedComments?.map((row: { number: number }) => row.number), [42]);
+  assert.deepEqual(batches[0].map(named).toSorted(compareCodeUnits), ["fake:closedRowsCarryingLabels issues", "fake:closedRowsCarryingLabels pullRequests", "fake:labelNamesWithPrefix answer:", "fake:readRowsByLabel in-progress OPEN", "fake:recentlyClosedRowsOf"].toSorted(compareCodeUnits));
+  assert.deepEqual(together.claimedComments?.map((row: NumberedRow) => row.number), [42]);
   assert.ok(together.closings instanceof Map && together.closings.get(9) !== undefined, "the closings are the closings read, keyed by row");
   assert.deepEqual(seen, [], "and nothing is left to read one at a time");
   assert.deepEqual(together, readOpenRowFollowUps(CLAIMED_ROWS, { run: standInRun([]) as never }), "the same follow-ups");
@@ -253,13 +255,11 @@ test("wave 2: open arrives alone in the batch and backlog and needs:chairman are
   assert.equal(batches.length, 1, "one batch, not one per lane");
   assert.deepEqual(batches[0].map(shape), ["issue list"], "the open list alone: the two label lists are not asked");
   assert.deepEqual(seen, [], "and nothing is left over to read one at a time");
-  assert.deepEqual(together.promotableRows?.map((row: { number: number }) => row.number), [43], "POSITIVE CONTROL: the backlog lane is not empty, so equal means made from the list");
+  assert.deepEqual(together.promotableRows?.map((row: NumberedRow) => row.number), [43], "POSITIVE CONTROL: the backlog lane is not empty, so equal means made from the list");
   assert.deepEqual(together, readTrackerLanes(sequentialRun([], { open }) as never), "the same lanes as the one-at-a-time by-label reads give (the fake answers backlog from the open rows)");
 });
 
-type FullPageRead = { batches: Call[][]; seen: Call[]; together: ReturnType<typeof readTrackerLanes> };
-
-const FULL_PAGE_CHECKS: { name: string; check: (r: FullPageRead) => void }[] = [
+const FULL_PAGE_CHECKS: FullPageCheck[] = [
   {
     name: "the open list, then the lists it could not answer",
     check: ({ batches }) => assert.equal(batches.length, 2, "the open list, then the lists it could not answer"),
@@ -267,7 +267,7 @@ const FULL_PAGE_CHECKS: { name: string; check: (r: FullPageRead) => void }[] = [
   { name: "the open list alone first", check: ({ batches }) => assert.deepEqual(batches[0].map(shape), ["issue list"]) },
   {
     name: "the two label lists together in the second",
-    check: ({ batches }) => assert.deepEqual(batches[1].map(shape).sort(), ["rows labelled backlog", "rows labelled needs:chairman"]),
+    check: ({ batches }) => assert.deepEqual(batches[1].map(shape).toSorted(compareCodeUnits), ["rows labelled backlog", "rows labelled needs:chairman"]),
   },
   { name: "nothing left to read one at a time", check: ({ seen }) => assert.deepEqual(seen, [], "nothing left over to read one at a time") },
   {
@@ -296,7 +296,7 @@ test("#4899: a refused OPEN list is its null, and the label lanes it would have 
   assert.equal(together.openRowsRead, null, "refused is null");
   assert.notEqual(together.promotableRows, null, "the backlog lane was asked, and answered");
   assert.notEqual(together.chairmanBlocked, null, "and so was the chairman lane");
-  assert.deepEqual(batches[1].map(shape).sort(), ["rows labelled backlog", "rows labelled needs:chairman"], "asked together, as the fold's fall-through");
+  assert.deepEqual(batches[1].map(shape).toSorted(compareCodeUnits), ["rows labelled backlog", "rows labelled needs:chairman"], "asked together, as the fold's fall-through");
   assert.deepEqual(seen, [], "and not one by one");
 });
 
@@ -316,15 +316,15 @@ test("a chairman row's events are NOT foreseen by the batch: they run one at a t
   const open = [...OPEN_ROWS, ...chairmanRows];
   const together = readTrackerLanes(sequentialRun(seen, { chairmanRows, open }) as never, fakeBatch(batches, { chairmanRows, open }));
   assert.equal(batches[0].length, 1, "the open list went alone; the chairman lane was made from it");
-  assert.ok(seen.length > 0 && seen.every(({ args }) => args[0] === "api"), "the events calls were left to the one-at-a-time run");
-  assert.deepEqual(together.chairmanBlocked?.map((row: { number: number, chairmanReadRefused?: boolean }) => [row.number, row.chairmanReadRefused]), [[7, true]]);
+  assert.ok(seen.length > 0 && seen.every(({ args: arguments_ }) => arguments_[0] === "api"), "the events calls were left to the one-at-a-time run");
+  assert.deepEqual(together.chairmanBlocked?.map((row: ChairmanRow) => [row.number, row.chairmanReadRefused]), [[7, true]]);
 });
 
 test("wave 3: the closed-answer reads FOLLOW the label list when its answer is only known after the first batch, so they run one at a time while the comments, the label list and the closings go in ONE batch", () => {
   const asked = { batches: [] as Call[][], seen: [] as Call[] };
   const together = readOpenRowFollowUps(CLAIMED_ROWS, { run: sequentialRun(asked.seen) as never, batch: fakeBatch(asked.batches) });
   assert.equal(asked.batches.length, 1);
-  assert.deepEqual(asked.batches[0].map(shape).sort(), ["rows labelled in-progress", "recently closed", "label list"].sort());
+  assert.deepEqual(asked.batches[0].map(shape).toSorted(compareCodeUnits), ["rows labelled in-progress", "recently closed", "label list"].toSorted(compareCodeUnits));
   assert.deepEqual(together.claimedComments, [{ number: 42, comments: [] }]);
   assert.ok(together.closings instanceof Map && together.closings.get(9) !== undefined, "the closings are the closings read, keyed by row");
   assert.deepEqual(asked.seen.map(shape), ["closed issues", "closed pullRequests"], "the closed-answer reads follow the label list, so they run one at a time, as they did");
