@@ -6,12 +6,10 @@
  */
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
+import type { Adopted } from "./adopted.types.ts";
 import type { ObserveSpec } from "./observe.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
-
-/** A check the board takes on: what it watches for, and the ticket that asked it to. */
-export type Adopted = Readonly<{ spec: ObserveSpec; by: string }>;
 
 /** Each adopted check, by its id. A11-282's line was for a session that is no runner; the board holds the readings it asks about. */
 export const ADOPTED_CHECKS: Readonly<Record<string, Adopted>> = {
@@ -28,8 +26,8 @@ export const isToBeAdopted = (check: CheckRecord): boolean => check.state === "o
 export function adoptChecks(file: ChecksFile, now: number): ChecksFile {
   const taken = Object.entries(ADOPTED_CHECKS).flatMap(([id, { spec }]) => {
     const check = file.checks[id];
-    const free = check !== undefined && isToBeAdopted(check) && (check.verifier?.run ?? null) === null;
-    return free ? [[id, boardsOwn(check, spec, now)] as const] : [];
+    const isFree = check !== undefined && isToBeAdopted(check) && (check.verifier?.run ?? null) === null;
+    return isFree ? [[id, boardsOwn(check, spec, now)] as const] : [];
   });
   return taken.length === 0 ? file : { checks: { ...file.checks, ...Object.fromEntries(taken) } };
 }

@@ -4,7 +4,8 @@ import { ESCALATION_IDS } from "../decisions/escalation.ts";
 import { isBoardMoved, type Move } from "../pool-ticket-text/after-merge-move.ts";
 import { linesOf, sectionEnd, type Line } from "../decisions/ticket-decisions.ts";
 import { OBSERVE_FORMS, parseObserve, parseWindow, WINDOWED_KINDS, type ObserveSpec } from "./observe.ts";
-import { lineKey, namesLine, needsPlannedRunner, type PlannedCheck, type Runner } from "./checks.ts";
+import { lineKey, doesNameLine, isPlannedRunnerNeeded, type Runner } from "./checks.ts";
+import type { PlannedCheck } from "./checks.types.ts";
 
 /** The plan section the planner names each After-merge check's runner in. */
 export const AFTER_MERGE_CHECKS_HEADING = "## After-merge checks";
@@ -252,10 +253,10 @@ export function afterMergeChecksRefusal(plans: readonly string[], description: s
   const read = plannedChecks(plans);
   if ("refusal" in read) return read.refusal;
   const ticketLines = afterMergeLines(description);
-  const known = (quoted: string): boolean => moves.some(({ line }) => lineKey(line) === lineKey(quoted)) || ticketLines.some(({ line }) => namesLine(quoted, line));
+  const known = (quoted: string): boolean => moves.some(({ line }) => lineKey(line) === lineKey(quoted)) || ticketLines.some(({ line }) => doesNameLine(quoted, line));
   const stranger = read.checks.find(({ line }) => !known(line));
   if (stranger !== undefined) return `the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section quotes "${stranger.line}", which is not one of the ticket's After-merge lines`;
-  const unlisted = ticketLines.find(({ line, owner }) => needsPlannedRunner(owner) && !isBoardMoved(line) && !read.checks.some((check) => namesLine(check.line, line)));
+  const unlisted = ticketLines.find(({ line, owner }) => isPlannedRunnerNeeded(owner) && !isBoardMoved(line) && !read.checks.some((check) => doesNameLine(check.line, line)));
   return unlisted === undefined ? null
     : `the ticket's After-merge line "${unlisted.line}" has no runner in the plan: add it to the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section with its runner (\`board\`, \`agent\` or \`person\`)`;
 }

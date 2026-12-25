@@ -3,7 +3,8 @@
  * A server change that renames or drops a field the client reads therefore fails `pnpm ui:typecheck`.
  */
 export type { AfterMergeCheck, TicketCheck, ViewConnection } from "../../../src/ticket-mode/queue-view/board-view.ts";
-export type { CheckResult, CloseRequest } from "../../../src/ticket-mode/after-merge/checks.ts";
+export type { CheckResult } from "../../../src/ticket-mode/after-merge/checks.ts";
+export type { CloseRequest } from "../../../src/ticket-mode/after-merge/checks.types.ts";
 export type { CheckAnswer } from "../../../src/ticket-mode/after-merge/route.ts";
 export type { RunAction } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 export type { ConfigView, ChoiceView, PickView, QueueChildrenView, QueueEntryView, QueueListEntry, QueueView, RunDetailEntry, SavedChoice, TicketsPageView, TicketView, WritersView, ProjectView } from "../../../src/ticket-mode/server.ts";

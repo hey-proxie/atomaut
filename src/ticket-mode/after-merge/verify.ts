@@ -1,5 +1,6 @@
 // @ts-check
-import { closeCheck, evidenceRefusal, isUnmigrated, type CheckRecord, type ChecksFile, type PlannedCheck } from "./checks.ts";
+import { closeCheck, evidenceRefusal, isUnmigrated, type CheckRecord, type ChecksFile } from "./checks.ts";
+import type { PlannedCheck } from "./checks.types.ts";
 import { plannedFrom, PLANNED_EVIDENCE_CHARS } from "./plan-section.ts";
 import { ESCALATION_IDS } from "../decisions/escalation.ts";
 import { OBSERVE_FORMS } from "./observe.ts";

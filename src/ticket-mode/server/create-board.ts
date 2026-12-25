@@ -5,7 +5,8 @@
  * A browser's cookie opens nothing here, and nothing secret goes in a URL.
  * The Linear key never leaves this process.
  */
-import { createKeeper, type Keeper } from "../accepted-writes/keeper.ts";
+import { createKeeper } from "../accepted-writes/keeper.ts";
+import type { Keeper } from "../accepted-writes/keeper.types.ts";
 import { unwatched } from "../accepted-writes/scope.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";

@@ -2,13 +2,14 @@
 /** What a write that must answer in time knows of the calls it is making (HEY-272). `createOutsideClient` notes each call made inside a {@link watched} scope, and the keeper asks: the answer "not yet" names Linear only from that, and whether a failed write is tried again is read from the last call's failure, never from the wording of an answer. */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { CallService } from "../outside-calls/call-outcomes.ts";
+import type { CallFailure, WatchedCall, Work } from "./scope.types.ts";
 
 /** One try of a write, as its calls go. */
 export class Watch {
   /** When the write was first asked for, in ms, when this try repeats an earlier one that may have been applied; null on the first try. */
   readonly since: number | null;
   readonly #underway = new Map<CallService, number>();
-  #last: Readonly<{ service: CallService; failure: unknown }> | null = null;
+  #last: CallFailure | null = null;
   #failedTries = 0;
   #retry = false;
 
@@ -17,7 +18,7 @@ export class Watch {
   }
 
   /** The failure the last call to end ended with, or null when it was answered. */
-  get last(): Readonly<{ service: CallService; failure: unknown }> | null { return this.#last; }
+  get last(): CallFailure | null { return this.#last; }
 
   /** The attempts that failed. */
   get failedTries(): number { return this.#failedTries; }
@@ -58,17 +59,15 @@ export class Watch {
   }
 }
 
-/** A call as the outside client reports it. */
-export type WatchedCall = Readonly<{ tried: (failure: unknown) => void; ended: () => void }>;
-
 /** Made on first use: the pages' bundle loads this module with the outside client, and a browser has no `node:async_hooks`. */
 let scope: AsyncLocalStorage<Watch | undefined> | undefined;
 
 /** Run `run`, noting in `watch` the calls it makes. */
-export const watched = <T>(watch: Watch, run: () => T): T => (scope ??= new AsyncLocalStorage()).run(watch, run);
+// eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- the pages' bundle loads this module in a browser, which has no node:async_hooks, so the store is made on first use
+export const watched = <T>(watch: Watch, run: Work<T>): T => (scope ??= new AsyncLocalStorage()).run(watch, run);
 
 /** Start `work` that outlives the write asking for it, noted nowhere. */
-export const unwatched = (work: () => void): void => (scope === undefined ? work() : scope.run(undefined, work));
+export const unwatched = (work: Work): void => (scope === undefined ? work() : scope.run(undefined, work));
 
 /** When the write now being tried again was first asked for, or null when the code running is no repeat. */
 export const repeatedSince = (): number | null => scope?.getStore()?.since ?? null;

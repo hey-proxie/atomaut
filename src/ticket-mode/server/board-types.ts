@@ -1,7 +1,7 @@
 /**
  * The types the board is made from and the routes act on: `BoardDeps`, which a test may replace part of, and `Board`, the reads and writes the routes take.
  */
-import { type KeeperDeps } from "../accepted-writes/keeper.ts";
+import type { KeeperDependencies } from "../accepted-writes/keeper.types.ts";
 import { type TerminalMint } from "../remote-access/terminal-pair.ts";
 import { createPool, type PoolDeps } from "../pool/pool.ts";
 import { type QueuedChoice } from "../queue/queue-rechoose.ts";
@@ -29,7 +29,7 @@ type PoolGiven = Readonly<{ pool: BoardPool; poolDeps?: Partial<PoolDepsRest> }>
 
 export type BoardDeps = PoolGiven & Readonly<{
   /** The waits and limits of the writes answered "not yet" (HEY-272), which a test shortens. */
-  writeLimits?: Pick<KeeperDeps, "waitsMs" | "searchPauseMs" | "giveUpMs" | "heldMs">;
+  writeLimits?: Pick<KeeperDependencies, "waitsMs" | "searchPauseMs" | "giveUpMs" | "heldMs">;
   settings: TicketSettings;
   source: TicketSource;
   /** The enabled code host plugin's implementation, which the pool reads every pull request through (A11-160). */

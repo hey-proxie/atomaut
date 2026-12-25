@@ -224,7 +224,7 @@ async function namedBy(source: TicketSource, line: string): Promise<Named> {
 async function searchFor(source: TicketSource, line: string): Promise<Named> {
   try {
     const found = await source.search!(line);
-    return found.find(({ title, description }) => namesLine(`${title}\n${description}`, line))?.key ?? null;
+    return found.find(({ title, description }) => doesNameLine(`${title}\n${description}`, line))?.key ?? null;
   } catch (err) {
     log(`ticketless: the tracker could not be searched for ${JSON.stringify(line)}, so nothing is filed for it this sweep: ${messageOf(err)}`);
     return "unknown";
@@ -232,7 +232,7 @@ async function searchFor(source: TicketSource, line: string): Promise<Named> {
 }
 
 /** Whether `text` names `line` as a whole, not as the start or end of a longer run of the characters a key or an address is made of. PURE. */
-const namesLine = (text: string, line: string): boolean => new RegExp(`(?<![A-Za-z0-9_-])${escapeRegExp(line)}(?![A-Za-z0-9_-])`).test(text);
+const doesNameLine = (text: string, line: string): boolean => new RegExp(`(?<![A-Za-z0-9_-])${escapeRegExp(line)}(?![A-Za-z0-9_-])`).test(text);
 
 /**
  * The words of why the queue did not take `keys` on `after`, or null when it did. A refusal and a throw both come to words.

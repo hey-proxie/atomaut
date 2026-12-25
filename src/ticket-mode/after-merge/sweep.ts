@@ -15,7 +15,8 @@ import { ciDaysPath, emptyLedger, loadLedger, type CiLedger } from "../ci-spend/
 import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { loadState } from "../dependency-updates/filed.ts";
 import { reviewOnHead } from "../wait-on/wait-read.ts";
-import { claimPost, closeComment, listedIds, markUnpostable, pruneChecks, releasePost, seedChecks, ticketsToSeed, unpostedChecks, type CheckRecord, type ChecksFile, type PlannedCheck } from "./checks.ts";
+import { claimPost, closeComment, listedIds, markUnpostable, pruneChecks, releasePost, seedChecks, ticketsToSeed, unpostedChecks, type CheckRecord, type ChecksFile } from "./checks.ts";
+import type { PlannedCheck } from "./checks.types.ts";
 import { hostDoctorLines } from "./host-doctor.ts";
 import { handOverdueToAgent, markOverdue, markShownToPerson } from "./dispatch.ts";
 import { heldBySweep, isInstalled, mergesIn, type InstalledReads } from "./installed.ts";

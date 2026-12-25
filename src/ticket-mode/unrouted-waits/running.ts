@@ -1,7 +1,7 @@
 // @ts-check
 import { execFile } from "node:child_process";
 import { dirname } from "node:path";
-import { holdsChange } from "../after-merge/acceptance-file.ts";
+import { hasAcceptanceFile as holdsChange } from "../after-merge/acceptance-file.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { mirrorPath, versionNameOf } from "../../install/tool-copy/tool-versions.ts";
 import { isReleaseTag } from "../../lib/release-tag.ts";

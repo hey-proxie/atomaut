@@ -2,7 +2,8 @@
 /** Each route sits behind the instance's key, as every route does. */
 import type { Json } from "../board-routes/local-http.ts";
 import { afterMergeChecks, ticketChecks, type AfterMergeCheck, type TicketCheck } from "../queue-view/board-view.ts";
-import { auditChecks, checkIdOf, closeCheck, decideFollowUp, followUpText, orgCounts, type CheckRecord, type ChecksFile, type CheckResult, type Runner, type Transition } from "./checks.ts";
+import { auditChecks, checkIdOf, closeCheck, decideFollowUp, followUpText, orgCounts, type CheckRecord, type ChecksFile, type CheckResult, type Runner } from "./checks.ts";
+import type { Transition } from "./checks.types.ts";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 
 /** `GET /api/after-merge/audit` (A11-302): whether any open check is still on the retired runner or is an org check past three days outside its window: the runnable form of the ticket's After-merge line. */

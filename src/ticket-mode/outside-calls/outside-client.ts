@@ -1,6 +1,7 @@
 // @ts-check
 import { basename } from "node:path";
-import { watchCall, type WatchedCall } from "../accepted-writes/scope.ts";
+import { watchCall } from "../accepted-writes/scope.ts";
+import type { WatchedCall } from "../accepted-writes/scope.types.ts";
 import { boardWrites, type PersonWrites } from "./person-writes.ts";
 import { callOutcomes, type CallLedger, type CallService } from "./call-outcomes.ts";
 

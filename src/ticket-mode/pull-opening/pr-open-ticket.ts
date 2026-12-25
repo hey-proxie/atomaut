@@ -22,7 +22,8 @@ import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, readLoca
 import { hostSettingsOf, TICKET_ENV } from "../worktree-command.ts";
 import { baseRefusal, defaultBranchOf, namedBaseOf } from "./pr-base-rule.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
-import { afterMergeRunsOf, type AfterMergeRun } from "../after-merge/body-part.ts";
+import { afterMergeRunsOf } from "../after-merge/body-part.ts";
+import type { AfterMergeRun } from "../after-merge/body-part.types.ts";
 import type { TicketFacts } from "../paperwork/misses.ts";
 
 /**

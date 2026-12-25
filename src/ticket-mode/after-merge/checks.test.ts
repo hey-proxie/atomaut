@@ -2,6 +2,7 @@
 // no-token: none -- pure functions over records in memory
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { ClosedHow } from "./checks.types.ts";
 import { ageOf, claimPost, CLOSED_KEPT_MS, closeCheck, closeComment, decideFollowUp, emptyChecks, EVIDENCE_CHARS, followUpText, isOrgCheck, isUnmigrated, listedIds, markUnpostable, orgCounts, ORG_STALE_MS, pruneChecks, recordsOfListed, releasePost, seedChecks, staleOrgChecks, ticketsToSeed, UNPLANNED_RUNNER, type CheckRecord, type ChecksFile } from "./checks.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -17,7 +18,7 @@ const run = (key: string, lines: readonly string[], finishedAt?: number) => ({
  * @param how.result how the check closed, passed by default
  * @param how.at when it closed, in milliseconds
  */
-function closed(file: ChecksFile, id: string, how: { result?: "passed" | "failed" | "superseded"; at?: number } = {}): ChecksFile {
+function closed(file: ChecksFile, id: string, how: ClosedHow = {}): ChecksFile {
   const { result = "passed", at = 5_000 } = how;
   const answer = closeCheck(file, id, { request: { result, evidence: "the board showed it", by: "person" }, now: at });
   assert.ok(answer.ok, `${id} closes`);
@@ -60,7 +61,7 @@ test("A11-277: a person closes a check with one line of evidence, and a second c
 test("A11-277: evidence is one line of 1 to 300 characters", () => {
   const seeded = seedChecks(emptyChecks(), [run("A11-1", ["Chairman session: a check."])], { now: 1_000 });
   const close = (evidence: string) => closeCheck(seeded, "A11-1#1", { request: { result: "passed", evidence, by: "person" }, now: 2_000 });
-  assert.deepEqual(close("   "), { ok: false, status: 400, error: "evidence must say, in one line, what was seen" });
+  assert.deepEqual(close(" ".repeat(3)), { ok: false, status: 400, error: "evidence must say, in one line, what was seen" });
   assert.deepEqual(close("one\ntwo"), { ok: false, status: 400, error: "evidence must be one line" });
   assert.deepEqual(close("x".repeat(EVIDENCE_CHARS + 1)), { ok: false, status: 400, error: "evidence must be at most 300 characters" });
   assert.equal(close("x".repeat(EVIDENCE_CHARS)).ok, true);
@@ -86,7 +87,7 @@ test("A11-277: the close is posted from fixed words, the evidence (or the reason
   assert.equal(closeComment(superseded.check), [
     "After-merge check superseded: Chairman session: the board at / is Atomaut.", "Reason: the route this checked was replaced by A11-217's", "Closed by a verifier run on the ticket board.",
   ].join("\n"));
-  assert.equal(closeComment(closed(seeded, "A11-202#1").checks["A11-202#1"]).split("\n")[1], "Evidence: the board showed it");
+  assert.equal(closeComment(closed(seeded, "A11-202#1").checks["A11-202#1"]).split("\n", 2)[1], "Evidence: the board showed it");
 });
 
 test("A11-277: a closed check is kept 30 days once no run lists it, and an open one is never pruned", () => {
@@ -95,7 +96,8 @@ test("A11-277: a closed check is kept 30 days once no run lists it, and an open 
   const later = 1_000 + CLOSED_KEPT_MS + 1;
   assert.equal(pruneChecks(file, 1_000 + CLOSED_KEPT_MS, new Set()), file, "kept for 30 days");
   assert.equal(pruneChecks(file, later, listedIds(file, runs)), file, "kept while its run still lists it, so it is not copied again, open");
-  assert.deepEqual(Object.keys(pruneChecks(file, later, new Set()).checks), ["A11-1#2"], "then dropped; the open check stays");
+  const pruned = pruneChecks(file, later, new Set());
+  assert.deepEqual(Object.keys(pruned.checks), ["A11-1#2"], "then dropped; the open check stays");
 });
 
 test("A11-277: a row's age is in its largest whole unit", () => {
@@ -172,7 +174,7 @@ test("A11-277: a line its plan names takes the plan's runner, escalation item, w
   assert.deepEqual([...ticketsToSeed({ checks: seeded }, runs)], [], "a ticket whose lines are all seeded needs no plan read");
 });
 
-const record = (id: string, fields: Partial<CheckRecord> = {}): CheckRecord => ({ id, key: id.split("#")[0], url: null, line: "a line", owner: null, runner: "agent", listedAt: 0, state: "open", ...fields });
+const record = (id: string, fields: Partial<CheckRecord> = {}): CheckRecord => ({ id, key: id.split("#", 1)[0], url: null, line: "a line", owner: null, runner: "agent", listedAt: 0, state: "open", ...fields });
 const fileOf = (...checks: CheckRecord[]): ChecksFile => ({ checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
 
 test("A11-302: a check is the org's unless it waits on the person for an item of the escalation list", () => {

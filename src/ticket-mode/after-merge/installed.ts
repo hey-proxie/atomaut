@@ -2,11 +2,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "../pool/pool-state.ts";
-import { holdsChange } from "./acceptance-file.ts";
+import { hasAcceptanceFile } from "./acceptance-file.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import { commitsHeld } from "../unrouted-waits/running.ts";
 
-export { holdsChange };
+export { hasAcceptanceFile };
 
 /** How long a change merged into a repository other than the tool's has to be released and installed before it reads as installed. */
 export const OTHER_REPOSITORY_GRACE_MS = 60 * 60_000;
@@ -39,7 +39,7 @@ export function isInstalled(reads: InstalledReads, key: string): boolean {
   const { toolRoot } = reads;
   const own = toolRoot === undefined ? null : ownRepositoryOf(toolRoot);
   return merges.every((merge) => {
-    if (toolRoot !== undefined && isOwn(merge, own)) return holdsChange(toolRoot, key) || (merge.commit !== undefined && reads.held.has(merge.commit));
+    if (toolRoot !== undefined && isOwn(merge, own)) return hasAcceptanceFile(toolRoot, key) || (merge.commit !== undefined && reads.held.has(merge.commit));
     return reads.now() - merge.at >= OTHER_REPOSITORY_GRACE_MS;
   });
 }
@@ -78,7 +78,7 @@ function unnamedCommits(toolRoot: string, merges: InstalledReads["merges"], keys
   const commitsOf = (key: string): string[] => merges(key).flatMap((merge) => (isOwn(merge, own) && merge.commit !== undefined ? [merge.commit] : []));
   const unnamedOf = (key: string): string[] => {
     const commits = commitsOf(key);
-    return commits.length === 0 || holdsChange(toolRoot, key) ? [] : commits;
+    return commits.length === 0 || hasAcceptanceFile(toolRoot, key) ? [] : commits;
   };
   return [...new Set([...keys].flatMap(unnamedOf))];
 }

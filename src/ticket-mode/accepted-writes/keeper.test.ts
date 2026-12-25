@@ -6,16 +6,30 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { holdsDecision } from "../decisions/answer-decision.ts";
 import { createOutsideClient } from "../outside-calls/outside-client.ts";
-import { createKeeper, type KeeperDeps } from "./keeper.ts";
+import { createKeeper } from "./keeper.ts";
+import type { ErrorBody, KeeperDependencies, NotYetBody } from "./keeper.types.ts";
+import type { Answer } from "./index.types.ts";
 import { deferred } from "./deferred.ts";
 import { until } from "./until.test.support.ts";
 
-type Answer = [number, unknown];
 const COMMENT = "/api/tracker/HEY-1/comment";
 const CLOSE = "/api/pulls/close";
-const notYet = ([, body]: Answer): string => (body as { notYet: string }).notYet;
+const notYet = ([, body]: Answer): string => (body as NotYetBody).notYet;
+/**
+ * Make a Linear call that fails with a reset connection, and answer the failure.
+ * @param client the outside client the call is made with
+ */
+async function failedLinearCall(client: ReturnType<typeof createOutsideClient>): Promise<unknown> {
+  try {
+    await client.call("linear", async () => { throw Object.assign(new Error("reset"), { code: "ECONNRESET" }); });
+    return null;
+  } catch (error) {
+    return error;
+  }
+}
+const decisionEntry = (who: string) => `## Decisions (${who}, 2026-12-04)\n\n* **Decision:** Ship it.\n`;
 
-function keeper(run: KeeperDeps["run"], over: Partial<KeeperDeps> = {}) {
+function keeper(run: KeeperDependencies["run"], over: Partial<KeeperDependencies> = {}) {
   const path = join(tmpDir("keeper-"), "accepted-writes.json");
   const lines: string[] = [];
   return { path, lines, keeper: createKeeper({ path, run, waitsMs: [10], searchPauseMs: 10, log: (line) => void lines.push(line), ...over }) };
@@ -38,7 +52,7 @@ test("HEY-272: a write that is only answered goes on, is held in memory, and is 
   assert.equal(existsSync(path), false);
   gate.resolve([502, { error: "GitHub refused" }]);
   const [status, body] = await writes.answer(CLOSE, { pull: "o/r#1" }, 10)!;
-  assert.deepEqual([status, (body as { error: string }).error, runs], [502, "GitHub refused", 1]);
+  assert.deepEqual([status, (body as ErrorBody).error, runs], [502, "GitHub refused", 1]);
   createKeeper({ path, run }).resume();
   assert.equal(runs, 1, "a restarted board does not try it again");
 });
@@ -71,7 +85,7 @@ test("HEY-272: a second write on a ticket waits for the first, and says which it
 test("HEY-272: a write the tracker never lets through ends as not done, and a repeat is told so", async () => {
   const client = createOutsideClient({ retryWaitsMs: [], breakerFailures: 1000 });
   const run = async (): Promise<Answer> => {
-    await client.call("linear", async () => { throw Object.assign(new Error("reset"), { code: "ECONNRESET" }); }).catch(() => {});
+    await failedLinearCall(client);
     return [502, { error: "the tracker did not post the comment" }];
   };
   const { keeper: writes, lines } = keeper(run, { giveUpMs: 30 });
@@ -79,7 +93,7 @@ test("HEY-272: a write the tracker never lets through ends as not done, and a re
   await until(() => lines.some((line) => line.startsWith("accepted write comment HEY-1 ended: not done:")));
   const [status, body] = await writes.answer(COMMENT, { body: "hi" }, 10)!;
   assert.equal(status, 502);
-  assert.match((body as { error: string }).error, /^not done: comment HEY-1 was tried for 0 h\. The last cause: the tracker did not post the comment$/);
+  assert.match((body as ErrorBody).error, /^not done: comment HEY-1 was tried for 0 h\. The last cause: the tracker did not post the comment$/);
 });
 
 test("HEY-272: the end of a write is held for a repeat only for its time, then the same call is made anew", async () => {
@@ -88,7 +102,10 @@ test("HEY-272: the end of a write is held for a repeat only for its time, then t
   const { keeper: writes, lines } = keeper(async () => { runs += 1; await new Promise((done) => setTimeout(done, 20)); return [200, {}]; }, { now: () => clock, heldMs: 100 });
   const call = () => writes.answer(COMMENT, { body: "hi" }, 1)!;
   await call();
-  await until(async () => (await call())[0] === 200);
+  await until(async () => {
+    const [status] = await call();
+    return status === 200;
+  });
   assert.equal(runs, 1);
   clock = 100;
   await call();
@@ -124,7 +141,7 @@ test("HEY-272: a write the board cannot keep is not tried again", async () => {
   const lines: string[] = [];
   const writes = createKeeper({ path: "/dev/null/accepted-writes.json", waitsMs: [5], log: (line) => void lines.push(line), run: async () => {
     runs += 1;
-    await client.call("linear", async () => { throw Object.assign(new Error("reset"), { code: "ECONNRESET" }); }).catch(() => {});
+    await failedLinearCall(client);
     return [502, { error: "the tracker did not post the comment" }];
   } });
   const [status] = await writes.answer(COMMENT, { body: "hi" }, 1000)!;
@@ -133,8 +150,7 @@ test("HEY-272: a write the board cannot keep is not tried again", async () => {
 });
 
 test("HEY-272: a repeat finds its decision under a name the tracker could not be asked for, then or now", () => {
-  const entry = (who: string) => `## Decisions (${who}, 2026-12-04)\n\n* **Decision:** Ship it.\n`;
   const decision = { text: "Ship it.", date: "2026-12-04" };
-  assert.equal(holdsDecision(entry("Dana"), { ...decision, who: "a person" }), true);
-  assert.equal(holdsDecision(entry("a person"), { ...decision, who: "Dana" }), true);
+  assert.equal(holdsDecision(decisionEntry("Dana"), { ...decision, who: "a person" }), true);
+  assert.equal(holdsDecision(decisionEntry("a person"), { ...decision, who: "Dana" }), true);
 });

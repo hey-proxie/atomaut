@@ -24,10 +24,10 @@ import type { DrainRecord } from "../install/update/update-drain.ts";
  * @param minute the minute of the hour
  */
 const at = (hour: number, minute: number): number => new Date(2026, 9, 21, hour, minute).getTime();
-const record = (over: Partial<DrainRecord> = {}): DrainRecord => ({ target: "v0.280.0", since: new Date(at(12, 30)).toISOString(), deadline: new Date(at(14, 30)).toISOString(), stopped: [], ...over });
+const record = (): DrainRecord => ({ target: "v0.280.0", since: new Date(at(12, 30)).toISOString(), deadline: new Date(at(14, 30)).toISOString(), stopped: [] });
 /** A publish run that has had its one automatic retry (A11-494), so a stop for the update is its end. */
 const RETRY_SPENT = { retried: { failure: "earlier", at: 0 } };
-const starts = (calls: readonly string[][]) => calls.filter((args) => args.includes("agent") && args.includes("start"));
+const starts = (calls: readonly string[][]) => calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("start"));
 
 test("A11-169: with a drain record, fill starts no run and no round, and a record that cannot be read holds them as well", async () => {
   const drain = memoryDrain();
@@ -70,7 +70,7 @@ test("A11-169: at the deadline each live run is stopped and re-queued, the updat
   const drain = memoryDrain();
   const updates: string[] = [];
   let clock = at(13, 0);
-  const made = poolFixture({ keys: ["NBF-1", "NBF-2"], drain, now: () => clock, startUpdate: () => updates.push("started") });
+  const made = poolFixture({ keys: ["NBF-1", "NBF-2"], drain, now: () => clock, startUpdate: () => { updates.push("started"); } });
   await made.pool.tick();
   made.status.set("t-nbf-1", "working");
   made.status.set("t-nbf-2", "working");
@@ -85,7 +85,7 @@ test("A11-169: at the deadline each live run is stopped and re-queued, the updat
   await made.pool.tick();
   assert.deepEqual(["NBF-1", "NBF-2"].map((key) => made.entry(key).phase), ["queued", "queued"], "the live runs are stopped and queued again");
   assert.equal(made.entry("NBF-1").workspace, undefined, "their workspaces are closed");
-  assert.ok(made.herdr.calls.some((args) => args.includes("workspace") && args.includes("close")));
+  assert.ok(made.herdr.calls.some((arguments_) => arguments_.includes("workspace") && arguments_.includes("close")));
   assert.deepEqual(made.entry("NBF-1").stoppedForUpdate, { at: at(14, 31), target: "v0.280.0" });
   assert.equal(made.entry("NBF-1").session, "session-t-nbf-1", "the Claude session is kept for the next round");
   assert.deepEqual(updates, ["started"], "the auto-update service is started at once, once");
@@ -104,7 +104,7 @@ test("A11-169: at the deadline each live run is stopped and re-queued, the updat
   writeFileSync(join(made.root, "transcripts", "p", "session-t-nbf-1.jsonl"), "{}\n");
   const calls = made.herdr.calls.length;
   await made.restart({ hook: { node: "/node", bin: "/tool/versions/v0.280.0/src/bin.ts" } }).tick();
-  const round = starts(made.herdr.calls.slice(calls)).find((args) => args.includes("t-nbf-1"))!;
+  const round = starts(made.herdr.calls.slice(calls)).find((arguments_) => arguments_.includes("t-nbf-1"))!;
   assert.ok(round.includes("--resume") && round.includes("session-t-nbf-1"), "the round resumes the stopped run's own session");
   assert.equal(made.entry("NBF-1").toolVersion, "v0.280.0", "on the new version");
   assert.equal(made.entry("NBF-1").stoppedForUpdate, undefined, "the stopped line goes when its round starts");
@@ -125,11 +125,11 @@ test("A11-169: the publish run and a new-ticket run that are live at the deadlin
 });
 
 test("A11-169: /api/config tells the page the instance's version and the draining update, and /api/queue the same for its polling", async () => {
-  const dir = tmpDir("ticket-update-");
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir });
+  const directory = tmpDir("ticket-update-");
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory });
   const pool = { tick: async () => {}, reviewNewHeads: () => {}, stopWriterRun: () => {}, stop: () => {}, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: () => {}, respond: async () => {} };
   const drain = memoryDrain();
-  const { api } = createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool,
+  const { api } = createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool,
     poolDeps: { drain }, version: "v0.273.0", next: () => null, now: () => at(13, 0) });
   const [, calm] = await api("GET", "/api/config", { body: {} }) as [number, any];
   assert.equal(calm.version, "v0.273.0");
@@ -170,7 +170,7 @@ test("A11-169: the pin is recorded on a starting run only, and survives a save a
 test("A11-169: a run whose workspace herdr will not close is left running, not queued again beside its agent, and is stopped on the pass after herdr closes it", async () => {
   const drain = memoryDrain();
   const updates: string[] = [];
-  const made = poolFixture({ keys: ["NBF-1"], drain, now: () => at(14, 31), startUpdate: () => updates.push("started") });
+  const made = poolFixture({ keys: ["NBF-1"], drain, now: () => at(14, 31), startUpdate: () => { updates.push("started"); } });
   await made.pool.tick();
   made.status.set("t-nbf-1", "working");
   await made.pool.tick();

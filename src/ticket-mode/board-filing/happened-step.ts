@@ -6,7 +6,7 @@
  * `isInstalled` (`../after-merge/installed.ts`) is not proof here: it answers true for a ticket with no known merges, and an hour after a merge into any other repository. This asks for the pull request's own ticket in the run log, and
  * for that ticket's change in this tool's installed release.
  */
-import { holdsChange, mergesIn, ownRepositoryOf } from "../after-merge/installed.ts";
+import { hasAcceptanceFile, mergesIn, ownRepositoryOf } from "../after-merge/installed.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { repositorySlugOf, samePull } from "../board-view/pull-url.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
@@ -99,7 +99,7 @@ function isInInstalledRelease(reads: StepReads, url: string): boolean {
   const [key, ...others] = ticketsMerging(reads, url);
   if (key === undefined || others.length > 0) return false;
   const mergedThere = new Set(mergesIn(reads.runLog[key]).map((merge) => merge.url.toLowerCase()).filter((each) => repositorySlugOf(each) === own));
-  return mergedThere.size === 1 && holdsChange(root, key);
+  return mergedThere.size === 1 && hasAcceptanceFile(root, key);
 }
 
 /**
