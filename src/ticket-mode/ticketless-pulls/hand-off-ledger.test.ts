@@ -4,7 +4,7 @@ import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { WINDOW_MS } from "../board-filing/ledger.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HAND_OFF_FILE, filedOnDayOf, handOffId, handedOffTo, isQuiet, kept, loadHandOffs, saveHandOffs, seen, withKey, withQueued, withRefusal } from "./hand-off-ledger.ts";
 
 const NOW = 1_764_950_000_000;

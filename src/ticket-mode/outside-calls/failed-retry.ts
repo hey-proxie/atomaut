@@ -9,6 +9,7 @@
  */
 import { type PublishRun, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { queueWriter, STOPPED_ON_THE_BOARD, writerOf } from "../queue-store/queue.ts";
+import type { AskAgain, FailedRun, QueueWithRefusal, RequestRef } from "./failed-retry.types.ts";
 
 /** The id of the run that retries the writer run `id`. PURE. */
 export const retryIdOf = (id: string): string => `${id}-retry`;
@@ -17,9 +18,9 @@ export const retryIdOf = (id: string): string => `${id}-retry`;
  * Whether the finished writer run `run` may be retried once by the board: a `quick` run that failed for any reason but a person's stop, made no ticket, and is not itself a retry. A run with a `team` is the dependency
  * sweep's, which follows its run by id and asks again itself, so it is not retried either. The caller also checks that the record of the tickets it made was read: a run whose record cannot be read may have filed some. PURE.
  */
-export function writerRetryable(run: WriterRun): boolean {
-  const failed = run.failure !== undefined && !run.failure.startsWith(STOPPED_ON_THE_BOARD);
-  return run.phase === "finished" && run.mode === "quick" && failed && run.tickets.length === 0 && run.retryOf === undefined && run.team === undefined;
+export function isWriterRetryable(run: WriterRun): boolean {
+  const isFailed = run.failure !== undefined && !run.failure.startsWith(STOPPED_ON_THE_BOARD);
+  return run.phase === "finished" && run.mode === "quick" && isFailed && run.tickets.length === 0 && run.retryOf === undefined && run.team === undefined;
 }
 
 /**
@@ -33,10 +34,10 @@ export function writerRetryable(run: WriterRun): boolean {
  * @param ask.as the new request's id
  * @param ask.now the time (ms)
  */
-export function askedAgain(queue: Queue, id: string, { agent, as, now }: Readonly<{ agent: string; as: string; now: number }>): Queue {
+export function askedAgain(queue: Queue, id: string, { agent, as, now }: AskAgain): Queue {
   const run = writerOf(queue, id);
   if (run === undefined) throw new Error(`no new-ticket request ${id}`);
-  if (!failedForGood(run, queue.writers ?? [])) throw new Error(`request ${id} is not one that failed for good: only such a request is asked again without counting against the daily cap`);
+  if (!isFailedForGood(run, queue.writers ?? [])) throw new Error(`request ${id} is not one that failed for good: only such a request is asked again without counting against the daily cap`);
   if (run.tickets.length > 0) throw new Error(`request ${id} filed ${run.tickets.map(({ key }) => key).join(", ")}, so asking it whole would file them twice: write_tickets for only what is missing`);
   if (run.capFree === true) throw new Error(`request ${id} was already asked again once outside the daily cap: write_tickets with its text, which counts against the cap`);
   const again = { ...retryRequestOf(run, run.failure), id: as, agent, capFree: true as const };
@@ -49,16 +50,16 @@ export function askedAgain(queue: Queue, id: string, { agent, as, now }: Readonl
  * @param run the request
  * @param runs every new-ticket request of the board
  */
-export function failedForGood<Run extends Omit<WriterRun, "startedFrom">>(run: Run, runs: readonly Readonly<{ id: string }>[]): run is Run & Readonly<{ failure: string }> {
+export function isFailedForGood<Run extends Omit<WriterRun, "startedFrom">>(run: Run, runs: readonly RequestRef[]): run is Run & FailedRun {
   return run.phase === "finished" && run.mode === "quick" && run.failure !== undefined && !run.failure.startsWith(STOPPED_ON_THE_BOARD) && run.team === undefined
-    && run.retried !== true && !runs.some(({ id }) => id === retryIdOf(run.id));
+    && run.retried !== true && runs.every(({ id }) => id !== retryIdOf(run.id));
 }
 
 /**
  * The failed writer run `id` of `queue` queued again at `now` as a new run with the same request, `<id>-retry`, which records what it retries. The failed run keeps its record, marked `retried`, so its cause stays on the board. The cap on
  * unfinished requests still holds: when it refuses, the queue is returned unchanged with its words as `refused`. PURE.
  */
-export function retryWriter(queue: Queue, id: string, now: number): Readonly<{ queue: Queue; refused?: string }> {
+export function retryWriter(queue: Queue, id: string, now: number): QueueWithRefusal {
   const run = writerOf(queue, id);
   if (run === undefined || run.failure === undefined || writerOf(queue, retryIdOf(id)) !== undefined) return { queue };
   const queued = queuedOrRefused(queue, retryRequestOf(run, run.failure), now);
@@ -69,11 +70,11 @@ export function retryWriter(queue: Queue, id: string, now: number): Readonly<{ q
 const markedRetried = (queue: Queue, id: string): Queue => ({ ...queue, writers: (queue.writers ?? []).map((run) => (run.id === id ? { ...run, retried: true } : run)) });
 
 /** `queue` with `request` queued at `now`, or `queue` as it is with the words of the cap that refused it. PURE. */
-function queuedOrRefused(queue: Queue, request: Parameters<typeof queueWriter>[1], now: number): Readonly<{ queue: Queue; refused?: string }> {
+function queuedOrRefused(queue: Queue, request: Parameters<typeof queueWriter>[1], now: number): QueueWithRefusal {
   try {
     return { queue: queueWriter(queue, request, now) };
-  } catch (err) {
-    return { queue, refused: (err as Error).message };
+  } catch (error) {
+    return { queue, refused: (error as Error).message };
   }
 }
 
@@ -88,7 +89,7 @@ function retryRequestOf(run: WriterRun, failure: string): Parameters<typeof queu
  * Whether the finished publish run `publish` may be started again once by the board: it failed, has not been retried, and was never seen working. The caller also checks it wrote no links file: a run with one may have
  * posted. PURE.
  */
-export const publishRetryable = (publish: PublishRun): boolean =>
+export const isPublishRetryable = (publish: PublishRun): boolean =>
   publish.phase === "finished" && publish.failure !== undefined && publish.retried === undefined && publish.seenWorking !== true;
 
 /**

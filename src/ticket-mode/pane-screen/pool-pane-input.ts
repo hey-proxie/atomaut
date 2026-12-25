@@ -18,28 +18,20 @@ import { readDialogLines } from "../../sessions/pane-dialog-read.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import type { PaneKey } from "./pane-input-limits.ts";
 import { instanceLeakPatterns, redactPane } from "./pane-redact.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { noPaneWhy } from "./pool-pane-read.ts";
 import { agentTargetAsync, idleCleared, readScreen, sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { PaneInput, PaneTyped, Clean, Target, Picked, Typing, PaneTyping, ChoiceMatch, Refusal, Release } from "./pool-pane-input.types.ts";
 
 /** How long the board waits after it typed before it reads the pane again: long enough for a dialog to go or an agent to start. */
 const PANE_SETTLE_MS = 2000;
 
 /** The panes each pool is typing into now. */
 const typingInto = new WeakMap<PoolContext, Set<string>>();
-
-/** What a person types: one line of text, which is submitted; keys; or one choice of the dialog the pane shows, by its words. */
-export type PaneInput =
-  | Readonly<{ kind: "text"; text: string }>
-  | Readonly<{ kind: "keys"; keys: readonly PaneKey[] }>
-  | Readonly<{ kind: "choice"; choice: string }>;
-
-/** What was typed into a run's pane: the pane, what was sent in words, and the screen after (null when herdr could not read it), both redacted. */
-export type PaneTyped = Readonly<{ key: string; pane: string; sent: string; screen: string | null }>;
 
 /** Nothing was typed, or herdr did not take it: `status` is the route's (404 no run, 409 the run or its screen does not allow it, 502 herdr). */
 export class PaneInputRefusal extends Error {
@@ -50,53 +42,42 @@ export class PaneInputRefusal extends Error {
   }
 }
 
-type Clean = (text: string) => string;
-
-/** A run's pane as it is about to be typed into: the pool, the run's ticket and agent, its pane, and how text is redacted before it leaves. */
-type Target = Readonly<{ ctx: PoolContext; key: string; name: string; pane: string; clean: Clean }>;
-
-/** The choice of a dialog a person named, in the screen's words, and the keys that pick it. */
-type Picked = Readonly<{ choice: string; keys: PaneKey[] }>;
-
 /**
  * Type into the pane of a run, record it in the board's log and the run's log, and answer what was sent and the screen {@link PANE_SETTLE_MS} later. THROWS {@link PaneInputRefusal} for a ticket with no run,
  * a run that holds no workspace, a screen that does not allow the input, and an input herdr does not take.
  *
- * @param ctx the pool
+ * @param context the pool
  * @param key the run's ticket
  * @param input what to type
  */
-export const typeIntoPane = (ctx: PoolContext, key: string, input: PaneInput): Promise<PaneTyped> => typeAs(ctx, { key, input, by: "person" });
+export const typeIntoPane = (context: PoolContext, key: string, input: PaneInput): Promise<PaneTyped> => typeAs(context, { key, input, by: "person" });
 
 /**
  * Type one line into the pane of a run on the board's own account (HEY-141), by the same path as a person's, and recorded as the board's. THROWS as {@link typeIntoPane} does.
  *
- * @param ctx the pool
+ * @param context the pool
  * @param key the run's ticket
  * @param text the line
  */
-export const tellFromBoard = (ctx: PoolContext, key: string, text: string): Promise<PaneTyped> => typeAs(ctx, { key, input: { kind: "text", text }, by: "board" });
+export const tellFromBoard = (context: PoolContext, key: string, text: string): Promise<PaneTyped> => typeAs(context, { key, input: { kind: "text", text }, by: "board" });
 
 /**
  * Pick one choice of the dialog a run's pane shows on the board's own account (HEY-398), by the same path as a person's, and recorded as the board's. THROWS as {@link typeIntoPane} does.
  *
- * @param ctx the pool
+ * @param context the pool
  * @param key the run's ticket
  * @param choice the choice, by its words
  */
-export const chooseFromBoard = (ctx: PoolContext, key: string, choice: string): Promise<PaneTyped> => typeAs(ctx, { key, input: { kind: "choice", choice }, by: "board" });
+export const chooseFromBoard = (context: PoolContext, key: string, choice: string): Promise<PaneTyped> => typeAs(context, { key, input: { kind: "choice", choice }, by: "board" });
 
-/** Who typed: a person through `pane_input`, or the board itself. */
-type Typer = "person" | "board";
-
-/** One typing: the run, what is typed, and who typed it. */
-type Typing = Readonly<{ key: string; input: PaneInput; by: Typer }>;
-
-/** Type the `input` of `by` into the pane of the run of `key` in the pool `ctx`, as {@link typeIntoPane} says. */
-async function typeAs(ctx: PoolContext, { key, input, by }: Typing): Promise<PaneTyped> {
-  const entry = runWithPane(ctx, key);
+/**
+ * Type the `input` of `by` into the pane of the run of `key` in the pool `ctx`, as {@link typeIntoPane} says.
+ * @param context the pool context the run belongs to
+ */
+async function typeAs(context: PoolContext, { key, input, by }: Typing): Promise<PaneTyped> {
+  const entry = runWithPane(context, key);
   const patterns = await instanceLeakPatterns();
-  const target = await targetOf(ctx, entry, (text) => redactPane(text, patterns).text);
+  const target = await targetOf(context, entry, (text) => redactPane(text, patterns).text);
   const release = claimPane(target);
   try {
     return await typeAndRead(entry, target, { input, by });
@@ -108,11 +89,11 @@ async function typeAs(ctx: PoolContext, { key, input, by }: Typing): Promise<Pan
 /**
  * The entry of a run that holds a workspace: running, or parked.
  *
- * @param ctx the pool
+ * @param context the pool
  * @param key the run's ticket
  */
-function runWithPane(ctx: PoolContext, key: string): Entry {
-  const entry = ctx.store.get().entries.find((each) => each.ticket.key === key);
+function runWithPane(context: PoolContext, key: string): Entry {
+  const entry = context.store.get().entries.find((each) => each.ticket.key === key);
   if (entry === undefined) throw new PaneInputRefusal(404, `${key} has no run on the board`);
   if (entry.workspace === undefined || !(entry.phase === "running" || isParked(entry))) throw new PaneInputRefusal(409, noPaneWhy(key, entry.phase, "to type into"));
   return entry;
@@ -121,17 +102,17 @@ function runWithPane(ctx: PoolContext, key: string): Entry {
 /**
  * Where a run is typed into.
  *
- * @param ctx the pool
+ * @param context the pool
  * @param entry the run
  * @param clean how text is redacted
  */
-async function targetOf(ctx: PoolContext, entry: Entry, clean: Clean): Promise<Target> {
+async function targetOf(context: PoolContext, entry: Entry, clean: Clean): Promise<Target> {
   const { key } = entry.ticket;
-  const place = runPlace(ctx, entry);
+  const place = runPlace(context, entry);
   try {
-    return { ctx, key, clean, name: place.name, pane: await agentTargetAsync(ctx, place) };
-  } catch (err) {
-    throw new PaneInputRefusal(502, clean(`herdr could not reach ${key}'s pane: ${herdrReason(err)}`));
+    return { ctx: context, key, clean, name: place.name, pane: await agentTargetAsync(context, place) };
+  } catch (error) {
+    throw new PaneInputRefusal(502, clean(`herdr could not reach ${key}'s pane: ${herdrReason(error)}`));
   }
 }
 
@@ -140,7 +121,7 @@ async function targetOf(ctx: PoolContext, entry: Entry, clean: Clean): Promise<T
  *
  * @param target the pane
  */
-function claimPane(target: Target): () => void {
+function claimPane(target: Target): Release {
   const busy = typingInto.get(target.ctx) ?? new Set<string>();
   typingInto.set(target.ctx, busy);
   if (busy.has(target.pane)) throw new PaneInputRefusal(409, `${target.key}'s pane is being typed into by another call: read it with pane, then call again`);
@@ -219,8 +200,8 @@ async function sendKeys(target: Target, keys: readonly PaneKey[]): Promise<void>
   const { ctx, key, pane, clean } = target;
   try {
     await ctx.herdrCall(["--session", ctx.settings.herdrSession, "agent", "send-keys", pane, ...keys], HERDR_CALL_MS);
-  } catch (err) {
-    throw new PaneInputRefusal(502, clean(`herdr did not take the keys for ${key}'s pane: ${herdrRefusal(err)}`));
+  } catch (error) {
+    throw new PaneInputRefusal(502, clean(`herdr did not take the keys for ${key}'s pane: ${herdrRefusal(error)}`));
   }
 }
 
@@ -242,7 +223,7 @@ async function choiceKeys(target: Target, wanted: string): Promise<Picked> {
  * @param screen the pane's visible text
  * @param wanted the words the person gave
  */
-export function pickChoice(screen: string, wanted: string): Picked | Readonly<{ refusal: string }> {
+export function pickChoice(screen: string, wanted: string): Picked | Readonly<Refusal> {
   const read = readDialogLines(screen);
   if (read === null) return { refusal: "shows no dialog to choose from: read it with pane, and send text or keys" };
   const { choices } = read.dialog;
@@ -262,16 +243,16 @@ export function pickChoice(screen: string, wanted: string): Picked | Readonly<{ 
  */
 function matching(choices: readonly string[], wanted: string): number[] {
   const asked = comparable(wanted);
-  const where = (names: (choice: string) => boolean): number[] => choices.flatMap((choice, at) => (names(comparable(choice)) ? [at] : []));
+  const where = (names: ChoiceMatch): number[] => choices.flatMap((choice, at) => (names(comparable(choice)) ? [at] : []));
   const exact = where((choice) => choice === asked);
-  return exact.length > 0 ? exact : where((choice) => beginsWith(choice, asked));
+  return exact.length > 0 ? exact : where((choice) => doesBeginWith(choice, asked));
 }
 
 /** `words` as a choice is compared: case ignored, runs of space as one. PURE. */
-const comparable = (words: string): string => words.replace(/\s+/g, " ").trim().toLowerCase();
+const comparable = (words: string): string => words.replaceAll(/\s+/g, " ").trim().toLowerCase();
 
 /** Whether `choice` begins with the whole words `asked`: "no" begins "no, exit", and neither "nope" nor "yes, i know". PURE. */
-const beginsWith = (choice: string, asked: string): boolean => choice.startsWith(asked) && !/^[\p{L}\p{N}]/u.test(choice.slice(asked.length));
+const doesBeginWith = (choice: string, asked: string): boolean => choice.startsWith(asked) && !/^[\p{L}\p{N}]/u.test(choice.slice(asked.length));
 
 /** The `choices` as a refusal lists them: each in quotes. PURE. */
 const quoted = (choices: readonly string[]): string => choices.map((choice) => `"${choice}"`).join(", ");
@@ -280,16 +261,16 @@ const quoted = (choices: readonly string[]): string => choices.map((choice) => `
  * Record what was typed, on every ticket of the run: a board log line, which `board_log` reads as `operator` when a person typed, and a `pane-input` event in the run's log. A text or a choice answers an agent idle at its prompt, so its idle clock is
  * cleared and the idle watch does not also send its resume prompt. The run is read again, since herdr was asked without holding the loop and it may have ended meanwhile.
  *
- * @param ctx the pool
+ * @param context the pool
  * @param entry the run as it was typed into
  * @param typed the `pane` it went to, what was `sent`, `by` whom, and whether that `answersIdle`
  */
-function record(ctx: PoolContext, entry: Entry, typed: Readonly<{ pane: string; sent: string; by: Typer; answersIdle: boolean }>): void {
+function record(context: PoolContext, entry: Entry, typed: Readonly<PaneTyping>): void {
   const { key } = entry.ticket;
   const { pane, sent, by, answersIdle } = typed;
   log(`${by === "person" ? "operator" : "board"}: ${key} pane ${pane}: typed ${sent}`);
-  const held = ctx.store.get().entries.find((each) => each.ticket.key === key);
-  const at = ctx.now();
+  const held = context.store.get().entries.find((each) => each.ticket.key === key);
+  const at = context.now();
   const noted = (queue: Queue, member: string): Queue => logEvent(answersIdle ? idleCleared(queue, member) : queue, member, { at, body: { kind: "pane-input", by, sent } });
-  updateEach(ctx, held === undefined ? [entry] : runMembers(ctx, held), noted);
+  updateEach(context, held === undefined ? [entry] : runMembers(context, held), noted);
 }

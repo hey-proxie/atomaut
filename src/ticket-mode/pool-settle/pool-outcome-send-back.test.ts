@@ -11,9 +11,9 @@ import { join } from "node:path";
 import { outcomeExamples, type OutcomeKind } from "../ticket-source/outcome.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { clearRunDir } from "../pool-prepare/pool-prepare.ts";
+import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
 import { OUTCOME_SENT_BACK_FILE, outcomeKindsOf, refusedOutcomePrompt } from "./pool-outcome-send-back.ts";
-import type { PoolDeps } from "../pool/pool-context.ts";
+import type { PoolDeps } from "../pool/pool-seams.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -142,7 +142,7 @@ test("A11-489: a run's start removes the send-back an earlier run of the ticket 
   const dir = ticketDir(made.settings, KEY);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, OUTCOME_SENT_BACK_FILE), "{}\n");
-  clearRunDir({ deps: { pluginRecord: join(made.root, "none.json") }, settings: made.settings } as Parameters<typeof clearRunDir>[0], made.root, dir);
+  clearRunDirectory({ deps: { pluginRecord: join(made.root, "none.json") }, settings: made.settings } as Parameters<typeof clearRunDirectory>[0], made.root, dir);
   assert.equal(existsSync(join(dir, OUTCOME_SENT_BACK_FILE)), false);
 });
 

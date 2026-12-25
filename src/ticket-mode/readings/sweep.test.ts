@@ -10,7 +10,7 @@ import { createFakeProvider } from "../../messaging/providers/fake-provider.ts";
 import { AUDIENCE } from "../../messaging/providers/provider-contract.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { announceReadings } from "./announce.ts";
 import { putReading } from "./put-command.ts";
 import { GOOD, PASS_RATE, QUEUE_FAILURES, readingOf } from "./reading.test.support.ts";

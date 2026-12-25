@@ -8,15 +8,16 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import type { PoolContext } from "./pool-context.ts";
+import type { PoolContext } from "./pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { briefOf } from "../pool-reviewers/pool-reviewers.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const REPOS = ["a11ign/one", "a11ign/two", "a11ign/three"];
-const URLS = REPOS.map((repo) => `https://github.com/${repo}/pull/1`);
+const URLS = REPOS.map((repository) => `https://github.com/${repository}/pull/1`);
 const [FIRST, SECOND, THIRD] = URLS;
 const LAST_STEP = "Refs A11-253\n\nPartial: step 2 of 2\n";
 const LAST_PULL = "Closes A11-253\n";
@@ -28,41 +29,59 @@ const LAST_PULL = "Closes A11-253\n";
  */
 function holdingThree(states: Partial<Record<string, "open" | "merged" | "closed">> = {}, pullStates?: Entry["pullStates"]) {
   const host = createFakeCodeHost("worker-bot");
-  REPOS.forEach((repo, at) => host.seedPull(repo, 1, { state: states[URLS[at]] ?? "open" }));
-  const entry = { ticket: { key: "A11-253", description: "" }, review: REPOS.map((repo, at) => ({ repo, url: URLS[at] })), ...(pullStates === undefined ? {} : { pullStates }) } as unknown as Entry;
-  const ctx = { codeHost: host, settings: { plan: null, stateDir: tmpDir("brief-closing-") }, store: { get: () => ({ entries: [entry] }) } } as unknown as PoolContext;
-  return { ctx, host };
+  for (const [at, repository] of REPOS.entries()) host.seedPull(repository, 1, { state: states[URLS[at]] ?? "open" });
+  const entry = { ticket: { key: "A11-253", description: "" }, review: REPOS.map((repository, at) => ({ repo: repository, url: URLS[at] })), ...(pullStates === undefined ? {} : { pullStates }) } as unknown as Entry;
+  const context = { codeHost: host, settings: { plan: null, stateDir: tmpDir("brief-closing-") }, store: { get: () => ({ entries: [entry] }) } } as unknown as PoolContext;
+  return { ctx: context, host };
 }
 
 /**
- * `ctx` with its one run, of ticket `key`, holding the first pull request only.
- * @param ctx the context to copy
+ * `context` with its one run, of ticket `key`, holding the first pull request only.
+ * @param context the context to copy
  * @param key the ticket key of the run
  */
-const holdingOnlyFirst = (ctx: PoolContext, key: string): PoolContext =>
-  ({ ...ctx, store: { get: () => ({ entries: [{ ticket: { key, description: "" }, review: [{ repo: "a11ign/one", url: FIRST }] }] }) } }) as unknown as PoolContext;
+const holdingOnlyFirst = (context: PoolContext, key: string): PoolContext =>
+  ({ ...context, store: { get: () => ({ entries: [{ ticket: { key, description: "" }, review: [{ repo: "a11ign/one", url: FIRST }] }] }) } }) as unknown as PoolContext;
 
 const bodied = (body: string) => ({ view: { body } }) as unknown as ReviewState;
 
+/**
+ * The closing word of the brief `briefOf` writes, with the siblings it names.
+ * @param arguments_ the arguments `briefOf` is called with
+ */
+const closingOf = async (...arguments_: Parameters<typeof briefOf>) => {
+  const brief = await briefOf(...arguments_);
+  return brief.closing;
+};
+
+/**
+ * The closing word of the brief `briefOf` writes, when it has one.
+ * @param arguments_ the arguments `briefOf` is called with
+ */
+const wordOf = async (...arguments_: Parameters<typeof briefOf>) => {
+  const closing = await closingOf(...arguments_);
+  return closing?.word;
+};
+
 test("A11-274: a run holding three pull requests, two of them open, briefs the third's reviewer Refs, naming the two still open", async () => {
   const { ctx } = holdingThree();
-  assert.deepEqual((await briefOf(ctx, THIRD, bodied(LAST_STEP))).closing, { key: "A11-253", word: "refs", open: [FIRST, SECOND], merged: [] });
+  assert.deepEqual(await closingOf(ctx, THIRD, bodied(LAST_STEP)), { key: "A11-253", word: "refs", open: [FIRST, SECOND], merged: [] });
 });
 
 test("A11-274: once the other two have merged, the third's brief is Closes, naming them", async () => {
   const { ctx } = holdingThree({ [FIRST]: "merged", [SECOND]: "merged" });
-  assert.deepEqual((await briefOf(ctx, THIRD, bodied(LAST_PULL))).closing, { key: "A11-253", word: "closes", open: [], merged: [FIRST, SECOND] });
+  assert.deepEqual(await closingOf(ctx, THIRD, bodied(LAST_PULL)), { key: "A11-253", word: "closes", open: [], merged: [FIRST, SECOND] });
 });
 
 test("A11-274: a sibling the run read merged is merged, and the host is not asked for it", async () => {
   const { ctx, host } = holdingThree({}, { [FIRST]: "merged", [SECOND]: "merged" });
-  assert.equal((await briefOf(ctx, THIRD, bodied(LAST_PULL))).closing?.word, "closes", "the run read both merged, whatever the host's seed says");
+  assert.equal(await wordOf(ctx, THIRD, bodied(LAST_PULL)), "closes", "the run read both merged, whatever the host's seed says");
   assert.deepEqual(host.calls.filter((call) => call.startsWith("readPullState")), [], "a merge is final, so the host is not asked");
 });
 
 test("A11-274: a sibling the run read open or closed is read from the host again, since it may have merged or reopened since", async () => {
   const { ctx } = holdingThree({ [FIRST]: "merged", [SECOND]: "open" }, { [FIRST]: "open", [SECOND]: "closed" });
-  assert.deepEqual((await briefOf(ctx, THIRD, bodied(LAST_STEP))).closing, { key: "A11-253", word: "refs", open: [SECOND], merged: [FIRST] });
+  assert.deepEqual(await closingOf(ctx, THIRD, bodied(LAST_STEP)), { key: "A11-253", word: "refs", open: [SECOND], merged: [FIRST] });
 });
 
 test("A11-274: a sibling whose state cannot be read leaves the word out, and the reviewer judges it as before", async () => {
@@ -76,15 +95,15 @@ test("A11-274: a pull request no run holds has no word, and neither has a run's 
   assert.equal("closing" in await briefOf(ctx, "https://github.com/a11ign/four/pull/1", bodied(LAST_STEP)), false, "one a person opened");
   const alone = holdingOnlyFirst(ctx, "A11-1");
   assert.equal("closing" in await briefOf(alone, FIRST, bodied("Closes A11-1\n")), false);
-  assert.equal((await briefOf(alone, FIRST, bodied("Refs A11-1\n\nPartial: step 1 of 3\n"))).closing?.word, "refs", "a step that is not the last says Refs, with no sibling");
+  assert.equal(await wordOf(alone, FIRST, bodied("Refs A11-1\n\nPartial: step 1 of 3\n")), "refs", "a step that is not the last says Refs, with no sibling");
 });
 
 test("HEY-140: a pass of an open-ended loop, with no step and no sibling, is briefed Refs, and so is one whose siblings have all merged", async () => {
   const pass = bodied("Refs A11-253\n\nPartial: pass 2 of the development loop (open-ended)\n");
   const { ctx } = holdingThree({ [FIRST]: "merged", [SECOND]: "merged" });
-  assert.equal((await briefOf(ctx, THIRD, pass)).closing?.word, "refs");
+  assert.equal(await wordOf(ctx, THIRD, pass), "refs");
   const alone = holdingOnlyFirst(ctx, "A11-253");
-  assert.deepEqual((await briefOf(alone, FIRST, pass)).closing, { key: "A11-253", word: "refs", open: [], merged: [] });
+  assert.deepEqual(await closingOf(alone, FIRST, pass), { key: "A11-253", word: "refs", open: [], merged: [] });
 });
 
 test("HEY-140: a run's only recorded pull request whose Partial: line does not leave the ticket to do has no word, so the reviewer judges it as before", async () => {
@@ -106,6 +125,6 @@ test("A11-274: the word reaches the reviewer the pool starts on a sweep", async 
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", review: urls.map((url) => ({ repo: "nbl-ui-netbox", url })) }] });
   await fixture.restart({ codeHost: host, reviewer }).reviewNewHeads();
   const told = new Map(reviewer.started.map(({ pr }, at) => [pr, reviewer.briefs[at]?.closing]));
-  assert.deepEqual([...told.keys()].sort(), [...urls].sort(), "both heads are started");
+  assert.deepEqual(told.keys().toArray().toSorted(compareCodeUnits), urls.toSorted(compareCodeUnits), "both heads are started");
   assert.deepEqual(told.get(urls[1]), { key: "NBF-1", word: "refs", open: [urls[0]], merged: [] });
 });

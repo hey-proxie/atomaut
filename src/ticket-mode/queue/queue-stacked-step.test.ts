@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";

@@ -10,9 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { captureHost } from "../ui-server/capture.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
-import type { CallLedger } from "../outside-calls/call-outcomes.ts";
 import { createPool, herdrName } from "../pool/pool.ts";
-import type { Herdr, PoolDeps, QueueStore } from "../pool/pool.ts";
+import type { Herdr, QueueStore } from "../pool/pool.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { FEEDBACK_MS, TRACKER_MS } from "../server.ts";
@@ -29,6 +28,8 @@ import type { FaultyHerdr } from "./fault-herdr.ts";
 import { pullWorld } from "./fault-pulls.ts";
 import type { FaultSwitch } from "./fault-tracker.types.ts";
 import type { CodeHostWithRerunRuns, FixtureOptions, FixturePartBuilder, FixturePass, FixtureTracker, Clock, InstanceSetup, PoolAccessor, QueueHold, SweepWhenDue, ThrowawaySettings, TicketProviders, WorkersInput } from "./fixture-instance.types.ts";
+import type { CallLedger } from "../outside-calls/call-outcomes.types.ts";
+import type { PoolDeps } from "../pool/pool-seams.types.ts";
 
 /** When every scenario's clock starts: a fixed instant, so two runs of a scenario log the same times. */
 export const FIXTURE_START = Date.UTC(2026, 10, 1, 9, 0, 0);

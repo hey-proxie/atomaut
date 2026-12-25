@@ -2,17 +2,20 @@
 // no-token: none -- the gate runs an injected executor; the real one is driven in `preflight.e2e.test.ts`
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createGate, firstLine, reasonOf, runPreflights, REASON_CHARS, type Preflight, type PreflightExec } from "./preflight.ts";
+import { createGate, firstLine, reasonOf, runPreflights, REASON_CHARS } from "./preflight.ts";
+import type { ExitTable, Preflight, PreflightExec } from "./preflight.types.ts";
 
-const check = (name: string, run = name): Preflight => ({ name, run, timeoutSeconds: 5 });
-const exits = (table: Record<string, { status: number | null; output?: string; timedOut?: boolean }>): PreflightExec => async (command) => {
+const ESCAPE = "\u{1B}";
+
+const check = (name: string): Preflight => ({ name, run: name, timeoutSeconds: 5 });
+const exits = (table: ExitTable): PreflightExec => async (command) => {
   const row = table[command];
   if (row === undefined) throw new Error(`no such command: ${command}`);
   return { status: row.status, timedOut: row.timedOut ?? false, output: row.output ?? "" };
 };
 
 test("firstLine: the first line a command printed, with no colour or blank lines, cut to the longest reason", () => {
-  assert.equal(firstLine("\n  \n\u001b[31mEXPIRED\u001b[0m: run it\nthen this"), "EXPIRED: run it");
+  assert.equal(firstLine(`\n  \n${ESCAPE}[31mEXPIRED${ESCAPE}[0m: run it\nthen this`), "EXPIRED: run it");
   assert.equal(firstLine(""), null);
   assert.equal(firstLine("x".repeat(REASON_CHARS + 50))?.length, REASON_CHARS);
 });
@@ -37,7 +40,8 @@ test("runPreflights: every command must pass, in order, and the first that does 
 test("runPreflights: a command that cannot be started, or that times out, is a failure with a reason, never a pass", async () => {
   assert.deepEqual(await runPreflights([check("missing")], exits({})), { ok: false, name: "missing", reason: "no such command: missing" });
   assert.deepEqual(await runPreflights([check("slow")], exits({ slow: { status: null, timedOut: true } })), { ok: false, name: "slow", reason: "did not finish within 5 s" });
-  assert.equal((await runPreflights([check("ok-but-late")], exits({ "ok-but-late": { status: 0, timedOut: true } }))).ok, false, "a command killed for time is never a pass, whatever status it left");
+  const late = await runPreflights([check("ok-but-late")], exits({ "ok-but-late": { status: 0, timedOut: true } }));
+  assert.equal(late.ok, false, "a command killed for time is never a pass, whatever status it left");
 });
 
 test("createGate: a pass stands for a minute, a failure is tried again after a minute, and two asks at once share one run", async () => {
@@ -53,7 +57,8 @@ test("createGate: a pass stands for a minute, a failure is tried again after a m
   assert.equal(runs, 1, "a failure is not asked again inside a minute");
   status = 0;
   clock = 61_000;
-  assert.equal((await gate.check()).ok, true);
+  const passed = await gate.check();
+  assert.equal(passed.ok, true);
   assert.equal(runs, 2);
   clock = 100_000;
   await gate.check();

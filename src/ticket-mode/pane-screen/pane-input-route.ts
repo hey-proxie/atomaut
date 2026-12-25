@@ -6,19 +6,15 @@
  * keep their status. The path is a queued run's action, so the ticket hook refuses it to every run (`BOARD_ROUTE_REFUSAL`).
  */
 import { MAX_PANE_KEYS, MAX_PANE_TEXT, PANE_KEYS, type PaneKey } from "./pane-input-limits.ts";
-import { type PaneInput, PaneInputRefusal, type PaneTyped } from "./pool-pane-input.ts";
-
-/** The pool's typing into a run's pane. */
-export type PaneType = (key: string, input: PaneInput) => Promise<PaneTyped>;
-
-type Body = Readonly<Record<string, unknown>>;
-
-type Parsed = Readonly<{ input: PaneInput }> | Readonly<{ error: string }>;
+import { PaneInputRefusal } from "./pool-pane-input.ts";
+import type { PaneInput } from "./pool-pane-input.types.ts";
+import type { PaneType, Body, Parsed } from "./pane-input-route.types.ts";
+import type { ErrorBody, LineText } from "./pane-input-route.types.ts";
 
 const INPUTS = ["text", "keys", "choice"] as const;
 
 /** Any control character: a newline submits a line early, and an escape sequence is a key, not text. */
-const CONTROL = /[\x00-\x1f\x7f]/;
+const CONTROL = /[\u{0}-\u{1f}\u{7f}]/u;
 
 /**
  * The `input` action of a run: type what the body names into its pane.
@@ -68,7 +64,7 @@ const isKey = (value: unknown): value is PaneKey => (PANE_KEYS as readonly unkno
  * @param name the body's field, named in the reason
  * @param value what it holds
  */
-function lineOf(name: "text" | "choice", value: unknown): Readonly<{ line: string }> | Readonly<{ error: string }> {
+function lineOf(name: "text" | "choice", value: unknown): Readonly<LineText> | Readonly<ErrorBody> {
   if (typeof value !== "string" || value.trim() === "") return { error: `${name} must be a non-empty string` };
   if (CONTROL.test(value)) return { error: `${name} must be one line with no control character: a new line typed into a pane submits it early` };
   if (value.length > MAX_PANE_TEXT) return { error: `${name} must be at most ${MAX_PANE_TEXT} characters` };
@@ -85,8 +81,8 @@ function lineOf(name: "text" | "choice", value: unknown): Readonly<{ line: strin
 async function typedBy(type: PaneType, key: string, input: PaneInput): Promise<[number, unknown]> {
   try {
     return [200, await type(key, input)];
-  } catch (err) {
-    if (err instanceof PaneInputRefusal) return [err.status, { error: err.message }];
-    throw err;
+  } catch (error) {
+    if (error instanceof PaneInputRefusal) return [error.status, { error: error.message }];
+    throw error;
   }
 }

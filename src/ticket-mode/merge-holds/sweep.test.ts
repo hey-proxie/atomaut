@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { answerQueue } from "../pool-merge-queue/pool-merge-queue.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -34,9 +34,9 @@ function world(entry: Entry | null = round()) {
   const host = createFakeCodeHost();
   host.seedPull(REPO, 2603);
   let queue = { entries: entry === null ? [] : [entry] } as unknown as Queue;
-  const stateDir = tmpDir("merge-holds-");
-  const ctx = { codeHost: host, store: { get: () => queue }, settings: { stateDir }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
-  return { host, ctx, stateDir, set: (next: Entry | null) => { queue = { entries: next === null ? [] : [next] } as unknown as Queue; }, pass: async () => { await sweepMergeHolds(ctx); return host.queues.holds.splice(0); } };
+  const stateDirectory = tmpDir("merge-holds-");
+  const context = { codeHost: host, store: { get: () => queue }, settings: { stateDir: stateDirectory }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
+  return { host, ctx: context, stateDir: stateDirectory, set: (next: Entry | null) => { queue = { entries: next === null ? [] : [next] } as unknown as Queue; }, pass: async () => { await sweepMergeHolds(context); return host.queues.holds.splice(0); } };
 }
 
 test("HEY-305: a queued round holds its pull request, keeps it held while it runs, and releases it when it ends", async () => {

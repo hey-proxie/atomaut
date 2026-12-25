@@ -9,7 +9,7 @@ const ADDRESS = /(?:https?:\/\/)?github\.com\/[\w.-]+\/([\w.-]+?)(?:\.git)?\/?(?
  * @param summary the project's summary, or null or undefined when it has none
  * @param clones the names of this machine's clones
  */
-export function repoOfProject(summary: string | null | undefined, clones: readonly string[]): string | null {
+export function repositoryOfProject(summary: string | null | undefined, clones: readonly string[]): string | null {
   const repo = ADDRESS.exec(summary ?? "")?.[1];
   return repo !== undefined && clones.includes(repo) ? repo : null;
 }

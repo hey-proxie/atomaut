@@ -6,7 +6,7 @@ import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
 import { isFollowedPull } from "../followed-pulls/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { forget, lookAtRun, recordsOf, writeUnacquiredSignals } from "../unacquired-jobs/look.ts";
 import { recordKey, type UnacquiredRecord } from "../unacquired-jobs/store.ts";
 

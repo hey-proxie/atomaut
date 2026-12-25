@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { repositoryPathKey } from "../../plugins/fakes/code-host-repository-path.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { answerChecks } from "../pool-checks/pool-checks.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { BODY_RERUN_START_MS } from "./body-rerun.ts";

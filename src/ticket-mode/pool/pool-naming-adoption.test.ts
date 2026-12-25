@@ -15,11 +15,10 @@ import { logEvent } from "../queue/run-log.ts";
 import { recordPullStates } from "../queue/queue-transitions.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";
+import type { Reviewing } from "./pool-naming-adoption.types.ts";
+import type { Clock } from "./index.types.ts";
 
-/** The world, with its code host able to be asked about every repository the board reviews, and `person`: the pull request a person opened in the first of them (#2311, the open one of the incident). */
-type Reviewing = World & Readonly<{ person: string; repository: string }>;
-
-async function reviewing(now?: () => number): Promise<Reviewing> {
+async function reviewing(now?: Clock): Promise<Reviewing> {
   await loadReviewerGate();
   const made = world(now);
   const repositories = reviewedRepositoriesOf(made.settings.clones, await warmOrigins(made.settings.clones, programStandIns().originRun));
@@ -40,9 +39,9 @@ test("HEY-108: a needs-human run with no pull request, whose merged pull request
   accessHandBack(made, "Closes NBF-1");
   assert.equal(runStatus(run(made)), "needs-you", "the incident: the pull request merged and the card still asks");
   const lines = await logged(() => made.pool.refreshTracker());
-  assert.deepEqual(run(made).review, [{ repo: made.person.split("/")[4], url: made.person }]);
+  assert.deepEqual(run(made).review, [{ repo: made.person.split("/", 5)[4], url: made.person }]);
   assert.equal(runStatus(run(made)), "completed");
-  assert.deepEqual([closed(made).map((args) => args.at(-1)), run(made).workspace, made.tracker.ticketOf("NBF-1")?.statusType], [["w1"], undefined, "completed"]);
+  assert.deepEqual([closed(made).map((arguments_) => arguments_.at(-1)), run(made).workspace, made.tracker.ticketOf("NBF-1")?.statusType], [["w1"], undefined, "completed"]);
   assert.ok(lines.some((line) => line.includes(`NBF-1: ${made.repository} #2311, opened by a person and naming it with Closes/Refs, adopted`)), lines.join(""));
 });
 
@@ -156,7 +155,9 @@ const HELD = "https://github.com/hey-proxie/atomaut/pull/2311";
 const OTHER = "https://github.com/hey-proxie/atomaut/pull/1";
 
 /** The tracker's read of NBF-1 is `read`, and the queue has the run, finished on a question, with {@link HELD} recorded `merged` and held unless `own` says otherwise. */
-const queueOf = (read: Record<string, "open" | "merged" | "closed">, own: Partial<Entry> = { review: [{ repo: "atomaut", url: HELD }] }): Queue => {
+const DEFAULT_OWN: Partial<Entry> = { review: [{ repo: "atomaut", url: HELD }] };
+
+const queueOf = (read: Record<string, "open" | "merged" | "closed">, own: Partial<Entry> = DEFAULT_OWN): Queue => {
   const entry = { ticket: { key: "NBF-1" }, phase: "finished", outcome: { kind: "needs-human", reason: "x" }, pullStates: { [HELD]: "merged" }, ...own } as unknown as Entry;
   return recordPullStates({ entries: [entry], paused: false, max: 3 } as unknown as Queue, new Map([["NBF-1", read]]), 1000);
 };

@@ -11,7 +11,7 @@ import { runEnvOf } from "./run-env.ts";
 import { MAX_REMOVALS_PER_PASS, makeRunTemporary, runTemporaryDirectory, runTemporaryName, SWEEP_GRACE_MS, sweepRunTmp } from "./run-isolation.ts";
 import { newLegacySweepState } from "./legacy-tmp.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 

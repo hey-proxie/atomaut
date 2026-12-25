@@ -8,7 +8,7 @@ import { lookAtFollowed } from "../followed-pulls/look.ts";
 import { loadFollowed } from "../followed-pulls/store.ts";
 import type { FollowedPull } from "../followed-pulls/store.types.ts";
 import { boardPullsOf } from "../pull-reading/kept-pulls.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { startGreenReviewersOf } from "../pool-reviewers/pool-reviewers.ts";
 import { watchFeedback } from "../pool-watch/pool-watch.ts";
 import { recordPullStandingNow } from "../pull-merges/sweep.ts";

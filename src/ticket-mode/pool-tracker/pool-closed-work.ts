@@ -10,11 +10,11 @@ import { CLOSED_PULLS_DIR, closedWorkMarkdown, commentOf, isClosedWorkRecord, re
 import type { ClosedWork } from "../../plugins/contracts/code-host.types.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import type { PullState } from "../ticket-source/source.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import type { ClosedWorkRecord } from "../brief-text/closed-work.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /** The most closed pull requests one refresh reads and posts: each is a read of the code host and a comment, so a long backlog is worked through over several refreshes. */
 const MAX_PER_REFRESH = 10;

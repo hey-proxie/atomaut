@@ -1,4 +1,5 @@
 // @ts-check
+import type { PlanScan, StepsReading } from "./plan-step-count.types.ts";
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const STEP_HEADING = /^step\s+(\d{1,2})\b/i;
@@ -18,8 +19,6 @@ export function planStepCount(markdown: string): number {
   return scan.highest;
 }
 
-type PlanScan = { highest: number; stepsLevel: number | null; fenced: boolean };
-
 function scanPlanLine(line: string, scan: PlanScan): PlanScan {
   if (FENCE.test(line)) return { ...scan, fenced: !scan.fenced };
   if (scan.fenced) return scan;
@@ -31,7 +30,7 @@ function scanPlanLine(line: string, scan: PlanScan): PlanScan {
   return { ...scan, highest: Math.max(scan.highest, Number(item[1])) };
 }
 
-function noteHeading(heading: RegExpExecArray, stepsLevel: number | null, highest: number): { highest: number; stepsLevel: number | null } {
+function noteHeading(heading: RegExpExecArray, stepsLevel: number | null, highest: number): StepsReading {
   const [level, text] = [heading[1].length, heading[2]];
   const next = stepsLevel !== null && level <= stepsLevel ? null : stepsLevel;
   const numbered = STEP_HEADING.exec(text);

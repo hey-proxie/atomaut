@@ -9,10 +9,10 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { FIRST_UPDATE_MS, START_EVERY_MS, syncAutoUpdate } from "./sweep.ts";
 import type { StatusFile } from "../../install/update/update-safety.types.ts";
 import type { World, WorldCase, WorldOverride } from "./sweep.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;

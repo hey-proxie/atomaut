@@ -7,8 +7,9 @@ import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { isPullReadyToMerge } from "../board-view/pull-readiness.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { writeHolds } from "../merge-holds/store.ts";
-import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
+import type { AsyncAct } from "./pool-equal-patch.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const APPROVED_AT = "h1";
@@ -23,13 +24,13 @@ async function assertCarriesNothing(over: Parameters<typeof rebasedRun>[0]): Pro
 }
 
 /** Run `act` with the board's log captured, and return the lines it wrote. */
-async function captured(act: () => Promise<unknown>): Promise<string> {
+async function captured(act: AsyncAct): Promise<string> {
   const written: string[] = [];
   await withStderrRedirected(written, act);
   return written.join("");
 }
 
-async function withStderrRedirected(written: string[], act: () => Promise<unknown>): Promise<void> {
+async function withStderrRedirected(written: string[], act: AsyncAct): Promise<void> {
   const write = redirectStderr(written);
   try {
     await act();
@@ -40,7 +41,7 @@ async function withStderrRedirected(written: string[], act: () => Promise<unknow
 
 function redirectStderr(written: string[]): typeof process.stderr.write {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
   return write;
 }
 

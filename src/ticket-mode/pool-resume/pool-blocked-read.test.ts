@@ -61,7 +61,7 @@ test("HEY-214: no dialog is logged with the redacted tail", async () => {
   block(made, `building\nconnecting to ${PRIVATE_ADDRESS}\n\n\nwaiting\n`);
   const lines = sayings(await boardLogOf(() => made.pool.tick()));
   assert.equal(lines.length, 1);
-  assert.match(lines[0], new RegExp(`^${KEY}: its agent reads blocked and the board found no dialog on its pane; its last lines: building ⏎ connecting to \\[redacted: .*\\] ⏎ waiting`));
+  assert.match(lines[0], new RegExp(String.raw`^${KEY}: its agent reads blocked and the board found no dialog on its pane; its last lines: building ⏎ connecting to \[redacted: .*\] ⏎ waiting`));
   assert.ok(!lines[0].includes(PRIVATE_ADDRESS), "the private address is not logged");
   assert.equal(needsYou(made), 1);
 });

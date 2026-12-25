@@ -6,7 +6,7 @@
  */
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { answersOnlyBlocks, endApprovedRound, lastEndOf, queuedRounds } from "../queue/queue-round-pulls.ts";

@@ -10,7 +10,7 @@ import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { allowanceHolds, keptSlots } from "../queue-store/queue.ts";
 import { noteFillCompleted, noteFillEarly, noteFillHolding } from "./pool-figures.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isRebootHeld } from "./pool-drain.ts";
 import { withinTime } from "../../install/time-limit.ts";
 import { loginSentence } from "../claude-account/claude-login.ts";

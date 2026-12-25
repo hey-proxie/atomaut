@@ -3,7 +3,7 @@
 /** The attach of a planning run's plan to its ticket, the send-back or fresh planner a refused plan gets, and the hand-back of a plan the tracker refuses. */
 import { type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { join } from "node:path";
-import { log, messageOf, runMembers, runPlace, sameRun, update, updateEach } from "../pool/pool-state.ts";
+import { log, messageOf, runMembers, runPlace, isSameRun, update, updateEach } from "../pool/pool-state.ts";
 import { PLAN_DIR } from "../worker-files/worker-files.ts";
 import { ATTACH_TRIES, ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import { closedWorkOf } from "../brief-text/closed-work-account.ts";
@@ -13,7 +13,7 @@ import { noteWorking } from "../queue/queue-transitions.ts";
 import { escalationReason } from "../decisions/escalation.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { replanOnce } from "./pool-replan-once.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { type Refused, sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
 import { type Move } from "../pool-ticket-text/after-merge-move.ts";
 import { type TicketRead } from "../ticket-source/ticket-read.ts";
@@ -74,7 +74,7 @@ async function attachFoundPlan(ctx: PoolContext, entry: Entry, planDir: string):
   const found = planFiles(planDir, checksFor(runPlace(ctx, entry).dir, entry.ticket.key, { given: entry.findingsGiven, read: entry.briefedAgainst, ticket: entry.ticket, closed: closedWorkOf(ticketDir(settings, entry.ticket.key)) }));
   if ("refusal" in found) return await settleRefusedPlan(ctx, entry, found);
   if (source.attachPlan === undefined) return end(ctx, entry, { kind: "needs-human", reason: `${NO_PLANS}: attach the files in ${planDir} by hand` });
-  await attachTaken(ctx, entry, { found, taking: { current: () => sameRun(ctx, entry), ends: () => roundEndsAt(ctx, entry, { members: [entry], outcomeOf: () => "planned" }) } });
+  await attachTaken(ctx, entry, { found, taking: { current: () => isSameRun(ctx, entry), ends: () => roundEndsAt(ctx, entry, { members: [entry], outcomeOf: () => "planned" }) } });
 }
 
 
@@ -92,7 +92,7 @@ async function attachFoundPlan(ctx: PoolContext, entry: Entry, planDir: string):
  * @param failure.giveUp what is done when the board gives the attach up
  */
 export function attachFailed(ctx: PoolContext, entry: Entry, { err, failed, files, giveUp }: AttachFailure): void {
-  if (!sameRun(ctx, entry)) return;
+  if (!isSameRun(ctx, entry)) return;
   const { attachRetries } = ctx;
   const { name } = runPlace(ctx, entry);
   const failures = (attachRetries.get(name)?.failures ?? 0) + 1;
@@ -125,7 +125,7 @@ async function settleRefusedPlan(ctx: PoolContext, entry: Entry, found: Refused)
   const back = own === null ? [] : toSendBack(ctx, entry, [own]);
   if (back.length === 0) return parkOrReplan(ctx, entry, refusedFor(own === null ? found.refusal : pastSendBacks(found.refusal)));
   const unsent = await sendBack(ctx, entry, back);
-  if (unsent === null || !endsWhenUnsent(back) || !sameRun(ctx, entry)) return;
+  if (unsent === null || !endsWhenUnsent(back) || !isSameRun(ctx, entry)) return;
   parkOrReplan(ctx, entry, refusedFor(`${found.refusal} (it could not be sent back to its planner: ${unsent})`));
 }
 

@@ -2,17 +2,17 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { herdrName, ticketDir } from "./pool.ts";
-import { type Queue, type WriterForm } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolDeps } from "./pool-context.ts";
-import type { QueueAfter } from "../queue/queue-after-writing.ts";
 import { queueWriter, writerOf } from "../queue-store/queue.ts";
-import { writerDir } from "../ticket-source/ticket-paths.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
-import { REVIEWER_LOGIN, type RepostAnswer, type ReviewerPort, type ReviewerRef, type ReviewerSettled } from "../reviewer-port/reviewer-port.ts";
+import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
+import type { RepostAnswer, ReviewerPort, ReviewerRef, ReviewerSettled } from "../reviewer-port/reviewer-port.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { CREATED_FILE } from "../run-filing/writer.ts";
 import { source, ticket, endedOn, at, sweptPr, setup, agentIs, approvedPr } from "./run-setup-fixture.test.support.ts";
 import { idleVerdict, idleTeardown, roundStarted } from "./pull-and-reviewer-fixture.test.support.ts";
+import { writerDirectory } from "../ticket-source/ticket-paths.ts";
+import type { QueueStore } from "./run-setup-fixture.types.ts";
+import type { AttachedPlan, CreateFiling, DoneControl, DraftOptions, EndWithGiven, FilesThenEnds, RereviewControl, RestoreControl, ReviewerLife, ReviewerStart, ReviewerWithGiven, ReviewTime, PostedVerdict, TrackerCall, TicketTextUpdate, UnpostedAnswers, WatchedRun, WriterRequest, WritingGiven, StateMove } from "./tracker-and-writer-fixture.test.support.types.ts";
 
 /**
  * The run of NBF-1 ended on `outcome`, with its ticket held In Progress as the board holds a worked ticket.
@@ -30,7 +30,7 @@ export const doneRun = (outcome: Record<string, unknown>, made: ReturnType<typeo
  */
 export function doneTracker(title = "Old title") {
   const { tracker: base, current } = stateTracker();
-  const calls: { op: string; args: unknown[] }[] = [];
+  const calls: TrackerCall[] = [];
   const control: DoneControl = { hold: null, refuse: null, note: null, refuseUpdate: false, title };
   const tracker: TicketSource = { ...base,
     read: async (key) => ({ ...ticket(key), title: control.title, description: "Old description" }),
@@ -39,9 +39,7 @@ export function doneTracker(title = "Old title") {
   return { tracker, current, calls, control };
 }
 
-type DoneControl = { hold: Promise<void> | null; refuse: string | null; note: string | null; refuseUpdate: boolean; title: string };
-
-function completeDoneOf(current: Map<string, string>, calls: { op: string; args: unknown[] }[], control: DoneControl) {
+function completeDoneOf(current: Map<string, string>, calls: TrackerCall[], control: DoneControl) {
   return async (key: string, comment: string) => {
     calls.push({ op: "complete", args: [key, comment] });
     if (control.hold !== null) await control.hold;
@@ -52,8 +50,8 @@ function completeDoneOf(current: Map<string, string>, calls: { op: string; args:
   };
 }
 
-function updateTicketTextOf(calls: { op: string; args: unknown[] }[], control: DoneControl) {
-  return async (key: string, text: { title?: string }) => {
+function updateTicketTextOf(calls: TrackerCall[], control: DoneControl) {
+  return async (key: string, text: TicketTextUpdate) => {
     calls.push({ op: "updateTicketText", args: [key, text] });
     if (control.refuseUpdate) throw new Error("Linear refused the update");
     Object.assign(control, { title: text.title ?? control.title });
@@ -74,8 +72,6 @@ export function stateTracker() {
   return { tracker, current, control };
 }
 
-type RestoreControl = { refuseRestore: string | null; hold: Promise<void> | null };
-
 function moveToWorkingOf(current: Map<string, string>) {
   return async (key: string, state: string) => {
     const from = current.get(key) ?? "Todo";
@@ -86,7 +82,7 @@ function moveToWorkingOf(current: Map<string, string>) {
 }
 
 function restoreStateOf(current: Map<string, string>, control: RestoreControl) {
-  return async (key: string, move: { from: string; to: string }) => {
+  return async (key: string, move: StateMove) => {
     if (control.hold !== null) await control.hold;
     if (control.refuseRestore !== null) throw new Error(control.refuseRestore);
     if (current.get(key) === move.to) current.set(key, move.from);
@@ -110,20 +106,12 @@ export const reviewOn = (login: string, state: string, commit: string) => ({ sta
  * @param given.retire the answer to each retire, given the pull request
  * @param given.listedPulls the pull requests the session lists as its reviewers'
  */
-export function reviewerWith({ closeAnswers = ["closed"], retire = () => ({ retired: true as const, report: null }), listedPulls = () => [] as string[] }: {
-  closeAnswers?: ("busy" | "closed")[]; retire?: (pr: string) => { retired: true; report: string | null } | { refusal: string }; listedPulls?: () => string[];
-} = {}) {
+export function reviewerWith({ closeAnswers = ["closed"], retire = () => ({ retired: true as const, report: null }), listedPulls = () => [] as string[] }: ReviewerWithGiven = {}) {
   const log = { starts: [] as ReviewerRef[], closes: [] as ReviewerRef[], retired: [] as string[] };
-  let open = false;
-  const port = reviewerPortOf({ log, answers: [...closeAnswers], retire, listedPulls, isOpen: () => open, setOpen: (value: boolean) => { open = value; } });
+  let isOpen = false;
+  const port = reviewerPortOf({ log, answers: [...closeAnswers], retire, listedPulls, isOpen: () => isOpen, setOpen: (isOpenNow: boolean) => { isOpen = isOpenNow; } });
   return { port, starts: log.starts, closes: log.closes, retired: log.retired };
 }
-
-type ReviewerLife = {
-  log: { starts: ReviewerRef[]; closes: ReviewerRef[]; retired: string[] }; answers: ("busy" | "closed")[];
-  retire: (pr: string) => { retired: true; report: string | null } | { refusal: string }; listedPulls: () => string[];
-  isOpen: () => boolean; setOpen: (value: boolean) => void;
-};
 
 function reviewerPortOf(given: ReviewerLife): ReviewerPort {
   const { log, retire, listedPulls, isOpen, setOpen } = given;
@@ -160,7 +148,7 @@ export const TWO_PART_TICKET = [
  * @param given.commit the head commit the review is on
  * @param given.minute the minute into the hour the review is posted at
  */
-export const reviewAt = (login: string, state: string, given: { commit: string; minute: number }) => {
+export const reviewAt = (login: string, state: string, given: ReviewTime) => {
   const { commit, minute } = given;
   return { state, submittedAt: at(minute * 60_000), author: { login }, commit: { oid: commit } };
 };
@@ -179,7 +167,7 @@ export const BLOCK = (minute = 10) => reviewAt(REVIEWER_LOGIN, "CHANGES_REQUESTE
  * once it has (a close of one still working is busy). `refuse` makes the next start refuse.
  */
 export function rereviewer() {
-  const starts: { ref: ReviewerRef; brief: ReviewBrief | undefined }[] = [];
+  const starts: ReviewerStart[] = [];
   const closes: ReviewerRef[] = [];
   const reposts: string[] = [];
   const prompts: ReviewerRef[] = [];
@@ -188,9 +176,7 @@ export function rereviewer() {
   return { port, starts, closes, reposts, prompts, control, end: () => { control.turn = "ended"; } };
 }
 
-type RereviewControl = { open: boolean; turn: ReviewerSettled; refuse: string | null; file: string | null };
-
-function rereviewStartAndClose(starts: { ref: ReviewerRef; brief: ReviewBrief | undefined }[], closes: ReviewerRef[], control: RereviewControl): Pick<ReviewerPort, "start" | "live" | "close"> {
+function rereviewStartAndClose(starts: ReviewerStart[], closes: ReviewerRef[], control: RereviewControl): Pick<ReviewerPort, "start" | "live" | "close"> {
   return {
     async start(ref: ReviewerRef, brief: ReviewBrief | undefined) {
       starts.push({ ref, brief });
@@ -232,7 +218,7 @@ export const sweptClock = { ms: 25 * 60_000 };
  */
 export function unpostedReviewer({ file = "/work/verdict-1.md" as string | null, reposts = [] as RepostAnswer[], settled = "ended" as ReviewerSettled } = {}) {
   const starts: ReviewerRef[] = [];
-  const posts: { ref: ReviewerRef; file: string }[] = [];
+  const posts: PostedVerdict[] = [];
   const prompts: ReviewerRef[] = [];
   const answers = [...reposts];
   const port: ReviewerPort = { ...unpostedStart(starts), ...idleTeardown, ...unpostedAnswers({ posts, prompts, answers, file, settled }) };
@@ -246,7 +232,7 @@ function unpostedStart(starts: ReviewerRef[]): Pick<ReviewerPort, "start" | "liv
   };
 }
 
-function unpostedAnswers(given: { posts: { ref: ReviewerRef; file: string }[]; prompts: ReviewerRef[]; answers: RepostAnswer[]; file: string | null; settled: ReviewerSettled }): Pick<ReviewerPort, "settled" | "verdictFileOf" | "repostVerdict" | "reprompt"> {
+function unpostedAnswers(given: UnpostedAnswers): Pick<ReviewerPort, "settled" | "verdictFileOf" | "repostVerdict" | "reprompt"> {
   const { posts, prompts, answers, file, settled } = given;
   return {
     settled: async () => settled,
@@ -258,18 +244,17 @@ function unpostedAnswers(given: { posts: { ref: ReviewerRef; file: string }[]; p
 
 /**
  * One watch of the run's pull requests and the round it queues.
- * @param ctx the run's setup, whose pool is watched
- * @param ctx.pool the pool that is watched
- * @param ctx.pool.watchFeedback the watch of the pull requests the pool runs
+ * @param context the run's setup, whose pool is watched
+ * @param context.pool the pool that is watched
+ * @param context.pool.watchFeedback the watch of the pull requests the pool runs
  */
-export async function watched(ctx: { pool: { watchFeedback(): Promise<unknown> } }): Promise<void> {
-  await ctx.pool.watchFeedback();
+export async function watched(context: WatchedRun): Promise<void> {
+  await context.pool.watchFeedback();
   await roundStarted();
 }
 
 export const WRITER = { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } };
-export const WRITER_REQUEST: { id: string; request: string; mode: "quick" | "grill"; placement: "auto" | "manual"; form: WriterForm; team?: string; model?: string; effort?: string; ticket?: string; startedFrom?: string;
-  queueAfter?: QueueAfter } = { id: "w1", request: "Show the requests a person made", mode: "quick", placement: "manual", form: { repo: "nbl-ui-netbox" } };
+export const WRITER_REQUEST: WriterRequest = { id: "w1", request: "Show the requests a person made", mode: "quick", placement: "manual", form: { repo: "nbl-ui-netbox" } };
 
 /**
  * A new-ticket run started and seen working: its agent is under way, and the test drives what it does next.
@@ -292,12 +277,13 @@ export async function workingRun(request: Partial<typeof WRITER_REQUEST> = {}) {
  * @param given.now the clock the pool reads, or the default when omitted
  * @param given.queueWritten the board's callback that queues the run's tickets
  */
-export function writing(request: Partial<typeof WRITER_REQUEST> = {}, given: { tickets?: Record<string, unknown>; tracker?: TicketSource; now?: () => number; queueWritten?: PoolDeps["queueWritten"] } = {}) {
+// eslint-disable-next-line unicorn/prefer-options-parameter -- writing is called by position from test files outside this chunk, so its signature stays until those move with it
+export function writing(request: Partial<typeof WRITER_REQUEST> = {}, given: WritingGiven = {}) {
   const { tickets = WRITER, tracker = source, now, queueWritten } = given;
-  const ctx = setup(2, [], { tickets: tickets, source: tracker, now, queueWritten });
-  ctx.store.set(queueWriter(ctx.store.get(), { ...WRITER_REQUEST, ...request }, 0));
+  const context = setup(2, [], { tickets: tickets, source: tracker, now, queueWritten });
+  context.store.set(queueWriter(context.store.get(), { ...WRITER_REQUEST, ...request }, 0));
   const name = herdrName(`writer-${request.id ?? WRITER_REQUEST.id}`);
-  return { ...ctx, name, dir: writerDir(ctx.settings, request.id ?? WRITER_REQUEST.id), run: () => writerOf(ctx.store.get(), request.id ?? WRITER_REQUEST.id)! };
+  return { ...context, name, dir: writerDirectory(context.settings, request.id ?? WRITER_REQUEST.id), run: () => writerOf(context.store.get(), request.id ?? WRITER_REQUEST.id)! };
 }
 
 /**
@@ -308,11 +294,11 @@ export const recordOf = (keys: readonly string[]): string => keys.map((key) => `
 
 /**
  * The record the hook keeps as the run's agent files each ticket, written into the run's folder.
- * @param dir the run's folder
+ * @param directory the run's folder
  * @param keys the ticket keys the agent filed, in order
  */
-export function recordFiled(dir: string, keys: readonly string[]): void {
-  writeFileSync(join(dir, CREATED_FILE), recordOf(keys));
+export function recordFiled(directory: string, keys: readonly string[]): void {
+  writeFileSync(join(directory, CREATED_FILE), recordOf(keys));
 }
 
 /**
@@ -323,7 +309,7 @@ export function recordFiled(dir: string, keys: readonly string[]): void {
  * @param given.outcome the outcome the agent writes last
  * @param given.end the state the agent goes to once it has written it
  */
-export async function filesThenEnds(fixture: ReturnType<typeof writing>, given: { record: string; outcome: Record<string, unknown>; end: string }): Promise<void> {
+export async function filesThenEnds(fixture: ReturnType<typeof writing>, given: FilesThenEnds): Promise<void> {
   const { record, outcome, end } = given;
   await fixture.pool.tick();
   writeFileSync(join(fixture.dir, CREATED_FILE), record);
@@ -340,11 +326,11 @@ export async function writerSettled(): Promise<void> {
 
 /**
  * The outcome a writer run's agent writes last: `created` with the keys it filed, or `needs-human` with its reason.
- * @param dir the run's folder
+ * @param directory the run's folder
  * @param outcome the outcome to write
  */
-export function leaveOutcome(dir: string, outcome: Record<string, unknown>): void {
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
+export function leaveOutcome(directory: string, outcome: Record<string, unknown>): void {
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify(outcome));
 }
 
 /**
@@ -355,7 +341,7 @@ export const ticketOf = (key: string): Ticket => ({ key, title: `Title ${key}`, 
   statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 
 /** A tracker the board files a run's tickets through (HEY-285), each create answered by `create`. */
-export function filingTracker(create: () => Promise<{ key: string; url: string }> = async () => ({ key: "NBF-1", url: "https://linear.app/x/NBF-1" })): TicketSource {
+export function filingTracker(create: CreateFiling = async () => ({ key: "NBF-1", url: "https://linear.app/x/NBF-1" })): TicketSource {
   return { ...trackerOf({ "NBF-1": { url: "https://linear.app/x/NBF-1" } }), runFiling: { resolve: async () => ({ team: "NBF", input: {} }), create } };
 }
 
@@ -375,21 +361,21 @@ export function trackerOf(tickets: Record<string, Partial<Ticket>> = {}): Ticket
  * @param key the ticket key of the run
  * @param branch the branch the blocker's pull request is on
  */
-export function withBlockerOn(store: { get: () => Queue; set: (next: Queue) => void }, key: string, branch: string) {
+export function withBlockerOn(store: QueueStore, key: string, branch: string) {
   const queue = store.get();
   const blocker = { key: "NBF-0", state: "started", status: "In Review", branch, pulls: {} };
   store.set({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === key ? { ...entry, blockers: [blocker] } : entry)) });
 }
 
 /** NBF-1 planned by a planning run whose one plan file says `plan`, once the run is read: the plans the tracker took, and the ticket (A11-134). `ticket` is what the queued ticket says of itself, such as its description or its labels. */
-/** The board's words a planning run whose folder is `dir` was sent back to its planner with, in its send-back number `round` (A11-484); empty when none was sent. */
-export function sentBackWords(dir: string, round = 1): string {
-  const file = join(dir, `plan-refused-${round}.md`);
-  return existsSync(file) ? [...readFileSync(file, "utf8").matchAll(/^The board's words: (.*)$/gm)].map((match) => match[1]).join("\n") : "";
+/** The board's words a planning run whose folder is `directory` was sent back to its planner with, in its send-back number `round` (A11-484); empty when none was sent. */
+export function sentBackWords(directory: string, round = 1): string {
+  const file = join(directory, `plan-refused-${round}.md`);
+  return existsSync(file) ? readFileSync(file, "utf8").matchAll(/^The board's words: (.*)$/gm).map((match) => match[1]).toArray().join("\n") : "";
 }
 /** A tracker that records each plan it is asked to attach, and refuses with `refusal` when one is given. */
 export function planTracker(refusal: string | null = null) {
-  const attached: { key: string; files: string[]; state: string | null }[] = [];
+  const attached: AttachedPlan[] = [];
   const tracker: TicketSource = { ...source, attachPlan: async (key, files, state) => {
     if (refusal !== null) throw new Error(refusal);
     attached.push({ key, files: [...files], state });
@@ -406,7 +392,7 @@ export function planTracker(refusal: string | null = null) {
  * @param given.name the herdr name of the worker
  * @param given.outcome the outcome the worker writes
  */
-export async function endWith(run: Pick<ReturnType<typeof setup>, "pool" | "status">, given: { dir: string; name: string; outcome: Record<string, unknown> }) {
+export async function endWith(run: Pick<ReturnType<typeof setup>, "pool" | "status">, given: EndWithGiven) {
   const { dir, name, outcome } = given;
   writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
   await agentIs(run, name, "idle");
@@ -417,19 +403,19 @@ export async function endWith(run: Pick<ReturnType<typeof setup>, "pool" | "stat
  * @param options the options of the pool
  * @param options.transcript whether the run's transcript is written, true by default
  */
-export async function draftOfNbf1(options: { transcript?: boolean } = {}) {
-  const ctx = setup(1, ["NBF-1"]);
-  await ctx.pool.tick();
-  writeDraftOutcome(ctx);
-  if (options.transcript !== false) writeDraftTranscript(ctx.root);
-  await ctx.pool.tick();
-  clearAfterDraft(ctx);
-  return { ...ctx, dir: ticketDir(ctx.settings, "NBF-1") };
+export async function draftOfNbf1(options: DraftOptions = {}) {
+  const context = setup(1, ["NBF-1"]);
+  await context.pool.tick();
+  writeDraftOutcome(context);
+  if (options.transcript !== false) writeDraftTranscript(context.root);
+  await context.pool.tick();
+  clearAfterDraft(context);
+  return { ...context, dir: ticketDir(context.settings, "NBF-1") };
 }
 
-function writeDraftOutcome(ctx: ReturnType<typeof setup>) {
-  ctx.status.set(herdrName("NBF-1"), "idle");
-  writeFileSync(join(ticketDir(ctx.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
+function writeDraftOutcome(context: ReturnType<typeof setup>) {
+  context.status.set(herdrName("NBF-1"), "idle");
+  writeFileSync(join(ticketDir(context.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
 }
 
 function writeDraftTranscript(root: string) {
@@ -437,9 +423,9 @@ function writeDraftTranscript(root: string) {
   writeFileSync(join(root, "transcripts", "-Users-me-work", "session-t-nbf-1.jsonl"), "{}\n");
 }
 
-function clearAfterDraft(ctx: ReturnType<typeof setup>) {
-  ctx.status.delete(herdrName("NBF-1"));
-  const { calls } = ctx.fakeHerdr;
+function clearAfterDraft(context: ReturnType<typeof setup>) {
+  context.status.delete(herdrName("NBF-1"));
+  const { calls } = context.fakeHerdr;
   calls.length = 0;
 }
 

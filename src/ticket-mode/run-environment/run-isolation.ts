@@ -8,7 +8,7 @@ import { withoutKeys } from "../../lib/without-keys.ts";
 import { makeRunTemporary, RUN_TMP_PREFIX, runTemporaryName } from "../../test-host/session-tmp.ts";
 import { Budget, removeWithin } from "./bounded-removal.ts";
 import { sweepLegacyTmp } from "./legacy-tmp.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
 import { log } from "../pool/pool-state.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";

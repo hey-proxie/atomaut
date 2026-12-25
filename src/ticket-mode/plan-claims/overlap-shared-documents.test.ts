@@ -13,18 +13,20 @@ import type { Ticket } from "../ticket-source/source.ts";
 
 const REPO = "atomaut";
 const PULL = "https://github.com/hey-proxie/atomaut/pull/2596";
-const inRepo = (...paths: string[]): string[] => paths.map((path) => `${REPO}:${path}`);
+const inRepository = (...paths: string[]): string[] => paths.map((path) => `${REPO}:${path}`);
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "HEY", project: null, priority: 0 }) as Ticket;
 
 /** The files HEY-290's open pull request changed. */
 const LEARN_MEMORY_PULL = ["docs/guide/services.md", "src/ticket-mode/host-pressure/admission.test.ts", "src/ticket-mode/host-pressure/admission.ts", "src/ticket-mode/host-pressure/peaks.ts", "src/ticket-mode/jobserver/service.test.ts"];
-const OWN_RENAME_PLAN = inRepo("docs/adr/0025-a-moved-folder-leaves-a-link-at-its-old-path.md", "docs/guide/services.md", "src/install/doctor.test.ts", "src/install/doctor.ts", "src/install/service.ts", "src/mcp/attention/lanes.test.ts", "src/mcp/needs-attention.ts");
-const WRITER_FILING_PLAN = inRepo("docs/guide/ticket-mode.md", "src/mcp/attention/lanes.ts", "src/mcp/needs-attention.ts", "src/ticket-mode/hook.ts");
-const CI_LIMITS_PLAN = inRepo(".github/workflows/ci.yml", "src/install/doctor.test.ts", "plugins/github/code-host/code-host.ts");
+const OWN_RENAME_PLAN = inRepository("docs/adr/0025-a-moved-folder-leaves-a-link-at-its-old-path.md", "docs/guide/services.md", "src/install/doctor.test.ts", "src/install/doctor.ts", "src/install/service.ts", "src/mcp/attention/lanes.test.ts", "src/mcp/needs-attention.ts");
+const WRITER_FILING_PLAN = inRepository("docs/guide/ticket-mode.md", "src/mcp/attention/lanes.ts", "src/mcp/needs-attention.ts", "src/ticket-mode/hook.ts");
+const CI_LIMITS_PLAN = inRepository(".github/workflows/ci.yml", "src/install/doctor.test.ts", "plugins/github/code-host/code-host.ts");
 
 /** A queue of `plans`' tickets (key to paths), each plan read, with room for all of them. */
-const queued = (plans: Record<string, string[]>) =>
-  recordPaths(resumeQueue(enqueue(emptyQueue(Object.keys(plans).length), Object.keys(plans).map(ticket), { choice: { model: "opus", effort: "high" }, now: 1 })), new Map(Object.entries(plans)));
+const queued = (plans: Record<string, string[]>) => {
+  const keys = Object.keys(plans);
+  return recordPaths(resumeQueue(enqueue(emptyQueue(keys.length), keys.map(ticket), { choice: { model: "opus", effort: "high" }, now: 1 })), new Map(Object.entries(plans)));
+};
 
 /** HEY-290 finished with its pull request open. */
 const learnMemory = { ticket: ticket("HEY-290"), phase: "finished", paths: [], outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: PULL }] }, pullStates: { [PULL]: "open" }, pullFiles: { [PULL]: LEARN_MEMORY_PULL } };
@@ -39,7 +41,7 @@ test("HEY-297: HEY-280 starts at once beside HEY-290's open pull request, which 
 });
 
 test("HEY-297: two runs that change one source file still take turns", () => {
-  const source = inRepo("src/ticket-mode/queue-store/queue.ts", "src/ticket-mode/queue-store/queue.test.ts");
+  const source = inRepository("src/ticket-mode/queue-store/queue.ts", "src/ticket-mode/queue-store/queue.test.ts");
   const both = queued({ "A-1": source, "A-2": source });
   assert.deepEqual(started(both), ["A-1"], "only the first starts");
   const running = markRunning(markStarting(both, "A-1", { now: 2 }), "A-1", { workspace: "w1", pane: "w1:p1" });
@@ -49,15 +51,17 @@ test("HEY-297: two runs that change one source file still take turns", () => {
   assert.deepEqual(started(ended), ["A-2"]);
 });
 
-const PAGES = inRepo("docs/guide/services.md", "README.md", "src/a.test.ts", "ui/test/");
+const PAGES = inRepository("docs/guide/services.md", "README.md", "src/a.test.ts", "ui/test/");
 const run = (over: Record<string, unknown>) => ({ ticket: { key: "A" }, projectRepo: REPO, phase: "queued", ...over }) as unknown as ViewEntry;
 const NOTHING = { paths: [], repoWide: null };
 
 test("HEY-297: a plan of only docs and tests claims nothing, and not its repository, queued or running", () => {
   assert.deepEqual(claimOf(run({ paths: PAGES })), NOTHING);
   assert.deepEqual(holderClaimOf(run({ phase: "running", paths: PAGES })), NOTHING);
-  assert.deepEqual(claimOf(run({ paths: [...PAGES, ...inRepo(".changeset/a.md")] })), NOTHING, "a changeset beside them changes nothing");
-  assert.deepEqual(holderClaimOf(run({ phase: "running", paths: PAGES, committedFiles: inRepo("docs/guide/services.md") })), NOTHING);
+  const withChangeset = run({ paths: [...PAGES, ...inRepository(".changeset/a.md")] });
+  assert.deepEqual(claimOf(withChangeset), NOTHING, "a changeset beside them changes nothing");
+  const committedDoc = run({ phase: "running", paths: PAGES, committedFiles: inRepository("docs/guide/services.md") });
+  assert.deepEqual(holderClaimOf(committedDoc), NOTHING);
   assert.deepEqual(heldClaims([run({ phase: "running", paths: PAGES })], []), [], "and a planner is shown no path of it");
 });
 
@@ -70,12 +74,12 @@ test("HEY-297: a pull request or a Region of only docs claims nothing either, wh
 });
 
 test("HEY-297: a run at work with no plan that has committed only a test or a help page holds no repository, and keeps the source its Region names", () => {
-  const committed = inRepo("src/a.test.ts", "docs/a.md");
+  const committed = inRepository("src/a.test.ts", "docs/a.md");
   assert.deepEqual(holderClaimOf(run({ phase: "running", committedFiles: committed })), NOTHING);
-  assert.deepEqual(holderClaimOf(run({ phase: "running", committedFiles: committed, regionPaths: [":src/b.ts"] })), { paths: inRepo("src/b.ts"), repoWide: null });
+  assert.deepEqual(holderClaimOf(run({ phase: "running", committedFiles: committed, regionPaths: [":src/b.ts"] })), { paths: inRepository("src/b.ts"), repoWide: null });
 });
 
 test("HEY-297: a source folder claim holds its source files and no test file in it", () => {
-  const queue = queued({ "A-1": inRepo("src/x/"), "A-2": inRepo("src/x/a.test.ts"), "A-3": inRepo("src/x/a.ts") });
+  const queue = queued({ "A-1": inRepository("src/x/"), "A-2": inRepository("src/x/a.test.ts"), "A-3": inRepository("src/x/a.ts") });
   assert.deepEqual(started(queue), ["A-1", "A-2"]);
 });

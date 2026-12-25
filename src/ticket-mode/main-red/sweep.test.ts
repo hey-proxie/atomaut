@@ -7,13 +7,14 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
-import type { Entry, Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { boardDependencySweep, DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { RETRY_MS } from "../dependency-updates/sweep.ts";
 import { loadState } from "../dependency-updates/filed.ts";
 import { fixKey } from "./fix-record.ts";
+import type { BoardOptions, QueuedCall } from "./sweep.types.ts";
 
 const REPO = "a11ign/agent-org";
 /** The epic the board's settings name (`tickets.dependencyEpic`) in these tests. */
@@ -33,16 +34,16 @@ const held = (): Entry => ({
  * @param given the board's settings for the test
  * @param given.fixRedMain whether the board asks the writer for a fix of a check red on main
  */
-function board({ fixRedMain }: { fixRedMain: boolean }) {
-  const stateDir = tmpDir("main-red-sweep-");
-  mkdirSync(join(stateDir, "tickets"), { recursive: true });
-  const queuePath = join(stateDir, "tickets", "queue.json");
+function board({ fixRedMain }: BoardOptions) {
+  const stateDirectory = tmpDir("main-red-sweep-");
+  mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
+  const queuePath = join(stateDirectory, "tickets", "queue.json");
   let queue: Queue = { ...emptyQueue(2), paused: false, entries: [held()] };
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
-  const queued: { keys: string[]; choice: RunChoice; plan: boolean }[] = [];
+  const queued: QueuedCall[] = [];
   const clock = { at: 1_700_000_000_000 };
   const read = async (key: string): Promise<Ticket | null> => (key === DEPENDENCY_EPIC ? ({ key, title: "Dependencies", team: "A11" } as Ticket) : ({ key, title: key } as Ticket));
-  const settings = { clones: {}, stateDir, writer: { model: "opus", effort: "high" }, fixRedMain, dependencyEpic: DEPENDENCY_EPIC } as unknown as TicketSettings;
+  const settings = { clones: {}, stateDir: stateDirectory, writer: { model: "opus", effort: "high" }, fixRedMain, dependencyEpic: DEPENDENCY_EPIC } as unknown as TicketSettings;
   const sweep = boardDependencySweep({
     settings, source: { read } as never, codeHost: createFakeCodeHost("fake-worker"), store, queuePath, repositories: () => [],
     choice: () => ({ model: "sonnet", effort: "medium" }), queueTickets: (tickets, choice, options) => void queued.push({ keys: tickets.map(({ key }) => key), choice, plan: options.plan }),
@@ -52,7 +53,7 @@ function board({ fixRedMain }: { fixRedMain: boolean }) {
     const id = store.get().writers![index]!.id;
     store.set(writerEnded(store.get(), id, { ended: { tickets: keys.map((key) => ({ key, url: `https://linear.app/x/${key}`, inPick: true })) }, now: clock.at }));
   };
-  return { sweep, store, queued, clock, finish, record: () => loadState(join(stateDir, "tickets", DEPENDENCY_TICKETS_FILE)).tickets };
+  return { sweep, store, queued, clock, finish, record: () => loadState(join(stateDirectory, "tickets", DEPENDENCY_TICKETS_FILE)).tickets };
 }
 
 test("A11-428: the sweep asks the writer once for the held check's fix, quoting its error lines, and queues the one ticket it made on the saved choice", async () => {

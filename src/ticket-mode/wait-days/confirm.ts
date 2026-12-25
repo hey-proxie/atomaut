@@ -6,7 +6,7 @@
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { LONG_WAIT_MS } from "../board-view/long-waits.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { waitLength, type RecordedWait } from "./record.ts";
 

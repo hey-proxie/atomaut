@@ -18,7 +18,7 @@ import { replacedLine } from "../../outside-calls/fallback-once.ts";
 import { logOf } from "../../queue/run-log.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import type { PoolDeps } from "../pool-context.ts";
+import type { PoolDeps } from "../pool-seams.types.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";

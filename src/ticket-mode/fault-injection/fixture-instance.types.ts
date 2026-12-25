@@ -1,7 +1,8 @@
 import type { PullState } from "../../plugins/contracts/tracker.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { createPool, PoolDeps, QueueStore } from "../pool/pool.ts";
+import type { createPool, QueueStore } from "../pool/pool.ts";
+import type { PoolDeps } from "../pool/pool-seams.types.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 import type { FaultyHerdr } from "./fault-herdr.ts";
 

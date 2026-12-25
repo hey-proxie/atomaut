@@ -2,7 +2,7 @@
  * The page draws what the server returns: a plugin's state, checks, fix and control reasons come from the server's `pluginHealth`, and a Claude plugin's install and mismatches from its `pluginProblems`. This file only chooses between them.
  */
 import type { EditFile, PluginsAnswer, SettingsView } from "../api/types.ts";
-import { CONCERNS, controlsOf, isProviderLine, ofAnotherPlugin, type ControlName } from "../../../src/ticket-mode/plugin-settings/plugins-section.ts";
+import { CONCERNS, controlsOf, isProviderLine, isOfAnotherPlugin, type ControlName } from "../../../src/ticket-mode/plugin-settings/plugins-section.ts";
 import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.ts";
 import { isControlRow, visibleGroups, type RowGroup } from "../settings/settings-model.ts";
 import { since } from "../runs/runs-model.ts";
@@ -154,7 +154,7 @@ export function concernRows(view: SettingsView | null, concern: Concern): RowGro
   const group = CONCERNS.find((entry) => entry.concern === concern.concern)?.group ?? null;
   if (view === null || group === null) return [];
   const rows = (view.groups.find((entry) => entry.group === group)?.rows ?? []).filter((row) => row.editable && row.input !== null && !isProviderLine(row.key) && !isControlRow(row))
-    .map((row): Row => ({ ...row, inUse: row.inUse && !ofAnotherPlugin(concern.plugins, row.key) }));
+    .map((row): Row => ({ ...row, inUse: row.inUse && !isOfAnotherPlugin(concern.plugins, row.key) }));
   return visibleGroups([{ group, rows }], { query: "", showDefaults: true });
 }
 

@@ -6,13 +6,14 @@
 import { narrowReservationOf } from "../board-view/overlap-reserve.ts";
 import { overlapHits } from "../board-view/overlap-hold.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
-import { repoOfProject } from "../ticket-picking/project-repo.ts";
+import { repositoryOfProject } from "../ticket-picking/project-repo.ts";
 import { nextStarts } from "../queue-store/queue.ts";
-import { byIdentifier, type Entry, type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
+import { byIdentifier, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
 import { regionClaimsOf } from "../plan-claims/region-claims.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { priorityRank } from "../start-order/order.ts";
+import type { FillRequest, IdleReading } from "./detect.types.ts";
 
 /** The label that keeps a ticket off the idle fill, matched whatever its case. */
 export const DO_NOT_QUEUE = "do not queue";
@@ -24,9 +25,6 @@ const STARTABLE_TYPES: ReadonlySet<string> = new Set(["backlog", "unstarted"]);
 const FINISHED_TYPES: ReadonlySet<string> = new Set(["completed", "canceled", "duplicate"]);
 const ACCEPTANCE = /^#{1,6}\s*Acceptance\b/im;
 const DONE_WHEN = /^#{1,6}\s*Done[- ]when\b/im;
-
-/** What the board knows of the host when it asks whether slots are idle: the queue, the load against the cores, and the time. */
-export type IdleReading = Readonly<{ queue: Queue; load: number; cores: number; now: number }>;
 
 /**
  * How many slots are idle: free, while the queue runs, the host is not loaded past its cores, and no queued run can start in them (`nextStarts`, which holds back a run that waits on an overlap or on a reservation). Zero otherwise. PURE.
@@ -46,10 +44,10 @@ export function idleSlots(reading: IdleReading): number {
  * @param label the instance's ticket label
  */
 export function notReadyReason(ticket: Ticket, label: string): string | null {
-  const names = (ticket.labels ?? []).map(({ name }) => name.trim().toLowerCase());
-  if (!names.includes(label.trim().toLowerCase())) return `it does not carry the label ${label}`;
+  const names = new Set((ticket.labels ?? []).map(({ name }) => name.trim().toLowerCase()));
+  if (!names.has(label.trim().toLowerCase())) return `it does not carry the label ${label}`;
   if (ticket.statusType === undefined || !STARTABLE_TYPES.has(ticket.statusType)) return `it is ${ticket.status}, not Backlog or Todo`;
-  if (names.includes(DO_NOT_QUEUE)) return "it carries the label do not queue";
+  if (names.has(DO_NOT_QUEUE)) return "it carries the label do not queue";
   if (!ACCEPTANCE.test(ticket.description) || !DONE_WHEN.test(ticket.description)) return "it has no Acceptance and Done-when sections";
   if ((ticket.children ?? []).length > 0) return "it is a parent with open sub-issues";
   return null;
@@ -66,8 +64,8 @@ export const isOpenBlocker = (blocker: Pick<Blocker, "state">): boolean => !FINI
  * @param ticket the ticket as the tracker lists it
  */
 const createdMs = (ticket: Ticket): number => {
-  const at = ticket.createdAt === undefined ? Number.NaN : Date.parse(ticket.createdAt);
-  return Number.isNaN(at) ? Number.POSITIVE_INFINITY : at;
+  const at = ticket.createdAt === undefined ? NaN : Date.parse(ticket.createdAt);
+  return Number.isNaN(at) ? Infinity : at;
 };
 
 /**
@@ -75,7 +73,7 @@ const createdMs = (ticket: Ticket): number => {
  * @param tickets the ready tickets
  */
 export const inFillOrder = (tickets: readonly Ticket[]): Ticket[] =>
-  [...tickets].sort((first, second) => priorityRank(first.priority) - priorityRank(second.priority) || compareAge(first, second) || byIdentifier(first.key, second.key));
+  tickets.toSorted((first, second) => priorityRank(first.priority) - priorityRank(second.priority) || compareAge(first, second) || byIdentifier(first.key, second.key));
 
 /**
  * The older of two tickets first; equal ages (or neither known) tie. PURE.
@@ -84,11 +82,8 @@ export const inFillOrder = (tickets: readonly Ticket[]): Ticket[] =>
  */
 function compareAge(first: Ticket, second: Ticket): number {
   const [left, right] = [createdMs(first), createdMs(second)];
-  return left === right ? 0 : left < right ? -1 : 1;
+  return left === right ? 0 : (left < right ? -1 : 1);
 }
-
-/** What choosing needs: the ready tickets in fill order, how many may be taken, the queue they would join, the repositories this machine clones, and the choice they would be queued on. */
-export type FillRequest = Readonly<{ ready: readonly Ticket[]; room: number; queue: Queue; clones: readonly string[]; choice: RunChoice; now: number }>;
 
 /**
  * The tickets the fill takes: at most `room`, the ones whose repositories and files are disjoint from what runs first, each in fill order, and then, for any room that is left, the ones that overlap, in fill order. A ticket taken counts as
@@ -108,11 +103,12 @@ export function chooseFill(request: FillRequest): Ticket[] {
 function takeDisjoint(request: FillRequest): Ticket[] {
   const holders = [...holdersOf(request.queue)];
   const taken: Ticket[] = [];
+  const takeOne = (ticket: Ticket): void => {
+    taken.push(ticket);
+    holders.push({ ...candidateOf(ticket, request), phase: "starting" });
+  };
   for (const ticket of request.ready) {
-    if (taken.length < request.room && overlapHits(candidateOf(ticket, request), holders).length === 0) {
-      taken.push(ticket);
-      holders.push({ ...candidateOf(ticket, request), phase: "starting" });
-    }
+    if (taken.length < request.room && overlapHits(candidateOf(ticket, request), holders).length === 0) takeOne(ticket);
   }
   return taken;
 }
@@ -141,5 +137,5 @@ function holderWhileReserving(entry: ViewEntry): ViewEntry {
  */
 function candidateOf(ticket: Ticket, request: Pick<FillRequest, "clones" | "choice" | "now">): Entry {
   const { clones, choice, now } = request;
-  return { ticket, repos: [], ...choice, phase: "queued", queuedAt: now, regionPaths: regionClaimsOf(ticket.description, clones), projectRepo: repoOfProject(ticket.projectSummary, clones) };
+  return { ticket, repos: [], ...choice, phase: "queued", queuedAt: now, regionPaths: regionClaimsOf(ticket.description, clones), projectRepo: repositoryOfProject(ticket.projectSummary, clones) };
 }

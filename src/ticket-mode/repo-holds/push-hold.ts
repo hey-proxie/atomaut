@@ -6,7 +6,7 @@
  * hours of work and be refused at the end. A timeout or a network failure holds nothing, since it is no evidence the account lost the right to push. A check that passes clears the `push` hold of every checkout it pushed from.
  */
 import { log, update } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isAccessRefusal, type PushCheck } from "../pool-settle/pool-push-check.ts";
 import { holdRepo, holdWords, releaseRepo, releaseSettledPushHolds, settledBy, transferHold } from "./holds.ts";

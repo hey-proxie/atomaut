@@ -1,12 +1,12 @@
 /** Each running run's watch on one pass: its status from herdr's listing, its repositories and holds, its dialogs, and how it ends. */
 // @ts-check
 
-import { missedAgain, missedByLook, runMembers, runPlace, sameRun, update, updateEach } from "../pool/pool-state.ts";
+import { missedAgain, missedByLook, runMembers, runPlace, isSameRun, update, updateEach } from "../pool/pool-state.ts";
 import { end, recordWrittenStep, resettleRefusedPlans, settle, isRoundBeingChecked } from "../pool-settle/pool-settle.ts";
 import { worktreesIn } from "../pool/pool-paths.ts";
 import { observe, recordRepos } from "../queue/queue-transitions.ts";
 import { logUnreadBlock } from "../pool-resume/pool-blocked-read.ts";
-import { retellDeclined, untoldDecline } from "../pool-resume/pool-decline.ts";
+import { retellDeclined, isUntoldDecline } from "../pool-resume/pool-decline.ts";
 import { trustDefectLine } from "../run-environment/trust-defect.ts";
 import { join } from "node:path";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { outcomeWritten, parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { reseatMoved, resumeAfterRestart, watchIdle } from "../pool-resume/pool-resume.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readoptCrashed } from "../pool-start/pool-readopt.ts";
 import { recordOpenedPulls, watchWaitedPulls } from "../pool/waiting/pool-wait-pulls.ts";
 import { freshAgentOnce } from "../pool-resume/pool-fresh-agent.ts";
@@ -189,7 +189,7 @@ async function settleRunOutcome(ctx: PoolContext, after: RunSettle): Promise<voi
   const { run, seen, current, outOfAllowance } = after;
   const latest = () => ctx.store.get().entries.find((e) => e.ticket.key === run.entry.ticket.key) ?? run.entry;
   settle(ctx, current, parseOutcome(readFileSync(join(run.dir, OUTCOME_FILE), "utf8"), { talk: current.talk === true }));
-  if (!sameRun(ctx, current) || isRoundBeingChecked(ctx, current)) return;
+  if (!isSameRun(ctx, current) || isRoundBeingChecked(ctx, current)) return;
   if (run.quick || run.resumed.has(run.name) || outOfAllowance) return;
   if (!ctx.attachRetries.has(run.name) && !ctx.writeRetries.has(run.name)) await watchStall(ctx, current, seen);
   watchWaitedPulls(ctx, latest(), seen);
@@ -242,5 +242,5 @@ function endWithNoOutcome(ctx: PoolContext, entry: Entry): void {
 function stoppedWithNoOutcome(ctx: PoolContext, entry: Entry, seen: string): boolean {
   if (seen === "done") return true;
   if (seen !== "idle" || entry.seenWorking !== true) return false;
-  return !untoldDecline(ctx, entry);
+  return !isUntoldDecline(ctx, entry);
 }

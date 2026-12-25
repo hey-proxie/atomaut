@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pluginProblems, pluginStates, unreachablePlugins } from "./plugins.ts";
-import type { HostFacts } from "./plugin-contract.ts";
+import type { HostFacts } from "./plugin-contract.types.ts";
 
 const FOLDER = "/work/.tickets/NBF-1";
 /**
@@ -108,7 +108,7 @@ function problemsFor(installs: unknown[], files: Record<string, string>, host: H
     record: RECORD,
     read: (path) => {
       if (path === RECORD) return record;
-      if (path in files) return files[path];
+      if (Object.hasOwn(files, path)) return files[path];
       throw new Error(`ENOENT: ${path}`);
     },
     exists: (path) => path === CACHE,

@@ -6,12 +6,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
 import { finishedRun, logged } from "../stacked-pulls/stack-sweep-fixture.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
+import type { World } from "./pool-follow-below.types.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const BOTTOM = fakePullUrl(REPOSITORY, 1);
@@ -31,8 +32,6 @@ const CAPPED_NOTE = `${CONFLICT_LEAD}, and the conflict rounds are used up: Resp
 
 /** A run at the round cap whose last conflict round was started against the pushed head of the middle member's branch, recorded as the watch records a base: the commit alone. */
 const AT_CAP = { rounds: 3, conflictBase: { [TOP]: PUSHED_HEAD } };
-
-type World = Readonly<{ bottom?: "open" | "merged"; next?: Record<string, unknown>; top?: Record<string, unknown> }>;
 
 /** A world with #1 still open and `over` laid on it, whose members are up to date, after which #2 is pushed to and the merge into #3 is answered with `answer`. */
 async function pushedBelow(answer: "conflict" | "refused", over: World = {}) {
@@ -55,11 +54,11 @@ function world(over: World = {}) {
   const context = () => ({
     settings: { planner: null, stateDir: tmpDir("pool-state-") }, codeHost: host, store: { get: () => queue, set: (changed: Queue) => { queue = changed; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map(), baseMerges: new Map(),
   }) as unknown as PoolContext;
-  let ctx = context();
+  let context_ = context();
   const run = (key = "A11-3"): Entry => queue.entries.find((each) => each.ticket.key === key)!;
   const asked = () => host.branchUpdates.asked.map(({ url, expectedHead }) => `${url} ${expectedHead}`);
   const askedOfTop = () => asked().filter((update) => update.startsWith(TOP));
-  const sweep = () => retargetStacked(ctx);
+  const sweep = () => retargetStacked(context_);
   const push = () => { host.pullAt(NEXT)!.head = PUSHED_HEAD; };
   const sweepWithAllUpToDate = async () => {
     for (const url of [NEXT, TOP]) host.branchUpdates.answers.set(url, { kind: "up-to-date" });
@@ -67,7 +66,7 @@ function world(over: World = {}) {
     host.branchUpdates.answers.clear();
     host.branchUpdates.asked.length = 0;
   };
-  return { host, run, asked, askedOfTop, sweep, push, sweepWithAllUpToDate, restart: () => { ctx = context(); } };
+  return { host, run, asked, askedOfTop, sweep, push, sweepWithAllUpToDate, restart: () => { context_ = context(); } };
 }
 
 /** The fake host holding #1 on `main`, #2 on #1's branch and #3 on #2's branch. #1's head is its branch's name, which is how the fake knows the base on it has landed. An `updated` branch moves to {@link MERGED_HEAD}, as GitHub moves it. `bottom` is the state of #1. */
@@ -85,6 +84,8 @@ function stackedHost(bottom: "open" | "merged") {
   };
   return host;
 }
+
+const ready = (url: string) => ({ kind: "ready-pr" as const, prs: [{ repo: "agent-org", url }] });
 
 test("HEY-89: in a three-member stack the top member is given the middle member's branch once the restack has moved it", async () => {
   const { sweep, run, asked, askedOfTop } = world();
@@ -285,7 +286,6 @@ for (const [merge, state] of [["a follow", "open"], ["the restack after a merge"
     host.seedPull(REPOSITORY, 1, { head: branch, state });
     host.seedPull(REPOSITORY, 2, { head: NEXT_HEAD, base: branch });
     const fixture = poolFixture({ keys: ["A11-2"] });
-    const ready = (url: string) => ({ kind: "ready-pr" as const, prs: [{ repo: "agent-org", url }] });
     const stack = finishedWith("A11-2", ready(NEXT), { at: 20, queue: finishedWith("A11-1", ready(BOTTOM), { at: 10 }) });
     fixture.store.set(replace(stack, "A11-2", (entry) => ({ ...entry, outcomeHeads: { [NEXT]: NEXT_HEAD } })));
     const pool = fixture.restart({ codeHost: host });

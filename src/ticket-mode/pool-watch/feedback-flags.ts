@@ -11,7 +11,7 @@ import { decisionNoteOf, isDecisionVerdictNote } from "../decisions/decision-ver
 import { type Noted, recordDecisionVerdict } from "../queue/queue-decision-verdict.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { mergeNote } from "../board-view/not-merging.ts";
 import { recordMergeNote } from "../queue/queue-merge-note.ts";
 

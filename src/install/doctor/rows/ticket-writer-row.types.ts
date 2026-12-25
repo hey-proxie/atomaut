@@ -1,5 +1,5 @@
 import type { PluginContract } from "../../../ticket-mode/plugin-settings/plugins.ts";
-import type { SkillRef } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
+import type { SkillRef } from "../../../ticket-mode/plugin-settings/plugin-contract.types.ts";
 import type { Check } from "./check-row.types.ts";
 
 /** A tracker's connector lists in the host file: the path of the list, and what it holds. */

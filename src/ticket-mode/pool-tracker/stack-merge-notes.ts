@@ -1,12 +1,12 @@
 /** The stack merge of a finished run's open pull requests: each one is read, the arm bot is asked to merge it when that is due, and the note it shows is decided (A11-238, HEY-305). */
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import type { StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
 import { isPullReadyToMerge } from "../board-view/pull-readiness.ts";
 import { askRefusal } from "../merge-holds/person.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { handBackNote, isStackMergeNote, stackMergeRequestOf, stackMergeStep } from "../stacked-pulls/stack-merge.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /**
  * The stack merge of a finished run's open pull requests (A11-238): each one that is approved and green is read (`factsOf`) and goes through {@link stackMergeStep}, and when that asks, the arm bot is asked to merge it (`requestArmBot`) and the ask is

@@ -7,14 +7,17 @@
  */
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { restartLostRereview, restartLostReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
 import { adoptRememberedReviewers, oneLookAtATime } from "../pool-reviewers/pool-reviewers.ts";
 import { log } from "../pool/pool-state.ts";
-import { earlierBlock, reviewPostedAt, reviewPostedSince, splitHeadKey, type ReviewerPort, type ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { decide, MAX_CONTINUES, type Decision } from "./decide.ts";
-import { readStalls, writeStall, type StallRecord } from "./record.ts";
+import { earlierBlock, reviewPostedAt, reviewPostedSince, splitHeadKey } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
+import { decide, MAX_CONTINUES } from "./decide.ts";
+import type { Decision } from "./decide.ts";
+import { readStalls, writeStall } from "./record.ts";
+import type { StallRecord } from "./record.ts";
 import { clearSignals, reportUnreadable, say, showing, writeSignals } from "./signals.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /** One head's look: the pool, its reviewer, the head and its `url@head`. */
 type Head = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; ref: ReviewerRef; key: string }>;

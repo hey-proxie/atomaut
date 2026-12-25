@@ -2,7 +2,7 @@
 // no-token: none -- pure
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { HealthFigures } from "../instance-health/health-figures.ts";
+import type { HealthFigures } from "../instance-health/health-figures.types.ts";
 import { reliabilityRows } from "./rows.ts";
 import { advance, newWatch, type Facts, type Watch } from "./watch.ts";
 

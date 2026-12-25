@@ -1,7 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, git and the clock are all injected fakes; nothing is spawned and no push leaves the machine
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
@@ -15,7 +14,8 @@ import { briefText } from "../worker-files/worker-files.ts";
 import { mergedPullOf, openPullOf } from "../repo-holds/merged-pull.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
-import type { PoolDeps } from "../pool/pool-context.ts";
+import type { PoolDeps } from "../pool/pool-seams.types.ts";
+import assert from "node:assert/strict";
 
 const KEY = "NBF-1";
 const OLDER_THAN_THE_FIXTURE_CLOCK = 0;

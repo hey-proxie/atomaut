@@ -3,7 +3,7 @@ import type { Server } from "node:http";
 import type { Json } from "./board-routes/local-http.types.ts";
 import type { UpdateNote } from "./board-view/update-banner.types.ts";
 import type { PluginsApi } from "./plugin-settings/plugins-api.ts";
-import type { ProblemOptions } from "./plugin-settings/plugins.ts";
+import type { ProblemOptions } from "./plugin-settings/plugins.types.ts";
 import type { Pool } from "./pool/pool.ts";
 import type { Readiness } from "./readiness/readiness.ts";
 import type { pickEmptyText } from "./ticket-picking/pick-scope.ts";

@@ -1,4 +1,4 @@
-import type { HandReview } from "../pool-reviewers/pool-review-by-hand.ts";
+import type { HandReview } from "../pool-reviewers/pool-review-by-hand.types.ts";
 import type { FollowedLine } from "./words.types.ts";
 
 /** What the pool offers the route: the start, the end and the list. */

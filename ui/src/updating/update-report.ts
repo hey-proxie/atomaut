@@ -6,7 +6,8 @@
  * version, sends nothing, and so no half record exists. A Back the page did not see begin (the instance moved, but its last good read did not say an update was under way) is recorded as Back alone: the honest
  * record, which says Updating was not shown.
  */
-import type { PageName, PageReport } from "../../../src/ticket-mode/page-reports/page-reports.ts";
+import type { PageName } from "../../../src/ticket-mode/page-reports/page-reports.ts";
+import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.types.ts";
 import { TITLES, type Page } from "../shell/routes.ts";
 import type { UpdateView } from "./update-model.ts";
 

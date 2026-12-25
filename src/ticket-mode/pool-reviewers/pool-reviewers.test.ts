@@ -1,9 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a sweep over a hand-made context, with a code host that lists nothing and a gate that was never loaded in this file
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReviewBrief, Reviewer } from "../../plugins/contracts/reviewer.types.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
@@ -16,15 +14,18 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { AsyncAct, Undo, NoSettings } from "./pool-reviewers.types.ts";
+import assert from "node:assert/strict";
 
 /** Run `act` with stderr captured, and return the lines it wrote. */
-async function captureStderr(act: () => Promise<void>): Promise<string[]> {
+async function captureStderr(act: AsyncAct): Promise<string[]> {
   const written: string[] = [];
   await runThenRestore(act, redirectStderr(written));
   return written;
 }
 
-async function runThenRestore(act: () => Promise<void>, restore: () => void): Promise<void> {
+async function runThenRestore(act: AsyncAct, restore: Undo): Promise<void> {
   try {
     await act();
   } finally {
@@ -32,33 +33,33 @@ async function runThenRestore(act: () => Promise<void>, restore: () => void): Pr
   }
 }
 
-function redirectStderr(written: string[]): () => void {
+function redirectStderr(written: string[]): Undo {
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((line: string) => { written.push(line); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
-async function briefWithStderrRedirected(ctx: PoolContext, written: string[]): Promise<ReviewBrief> {
+async function briefWithStderrRedirected(context: PoolContext, written: string[]): Promise<ReviewBrief> {
   const restore = redirectStderr(written);
   try {
-    return await briefOf(ctx, HELD_PR, state);
+    return await briefOf(context, HELD_PR, state);
   } finally {
     restore();
   }
 }
 
 test("A11-161: where the gate does not load, a sweep with reviews required and the reviewer off says once that the pull requests cannot be listed, lists none, and keeps showing the runs' own", async () => {
-  const ctx = { reviewer: undefined, reviewerState: "off-required", codeHost: createFakeCodeHost(), offPulls: new Set<string>(), refusedHeads: new Set<string>(), settings: { clones: {} } } as unknown as PoolContext;
+  const context = { reviewer: undefined, reviewerState: "off-required", codeHost: createFakeCodeHost(), offPulls: new Set<string>(), refusedHeads: new Set<string>(), settings: { clones: {} } } as unknown as PoolContext;
   const said = await captureStderr(async () => {
-    for (let sweep = 0; sweep < 3; sweep += 1) await reviewNewHeads(ctx);
+    for (let sweep = 0; sweep < 3; sweep += 1) await reviewNewHeads(context);
   });
   assert.equal(said.filter((line) => /cannot be listed for the board/.test(line)).length, 1, "said once, across three sweeps");
-  assert.deepEqual([...ctx.offPulls], [], "nothing was listed");
+  assert.deepEqual([...context.offPulls], [], "nothing was listed");
 });
 
 const HELD_PR = "https://github.com/o/r/pull/7";
 const DESCRIPTION = "## Problem\n\nThe policy must reach the second repository.\n\nThis step widens the policy by the chairman's decision on 2026-10-24.\n\n## Done-when\n\n### Before merge\n\n- applied";
-const holding = (description: string, url = HELD_PR): PoolContext => ({ settings: { plan: null, stateDir: tmpDir("brief-held-") }, store: { get: () => ({ entries: [{ ticket: { key: "A11-203", description }, review: [{ repo: "r", url }] } as unknown as Entry] }) } }) as unknown as PoolContext;
+const holding = (description: string): PoolContext => ({ settings: { plan: null, stateDir: tmpDir("brief-held-") }, store: { get: () => ({ entries: [{ ticket: { key: "A11-203", description }, review: [{ repo: "r", url: HELD_PR }] } as unknown as Entry] }) } }) as unknown as PoolContext;
 const state = { view: { body: "" } } as unknown as ReviewState;
 
 test("A11-213: a brief carries the decisions of the ticket whose run holds the pull request, with its Done-when", async () => {
@@ -81,17 +82,18 @@ const CLOSED_COMMIT = "a".repeat(40);
 
 /** A context whose run holds the pull request, with a record of closed pull request #14 that held one commit and one file in the ticket's folder, and a record of #15 that held nothing. */
 function holdingWithClosedWork(): PoolContext {
-  const ctx = holding(DESCRIPTION);
-  const dir = join(ticketDir(ctx.settings, "A11-203"), "closed-pulls");
-  mkdirSync(dir, { recursive: true });
+  const context = holding(DESCRIPTION);
+  const directory = join(ticketDir(context.settings, "A11-203"), "closed-pulls");
+  mkdirSync(directory, { recursive: true });
   const base = { url: "https://github.com/o/r/pull/14", base: "main", branch: "admin/a11-229-x", head: CLOSED_COMMIT };
-  writeFileSync(join(dir, "o-r-14.json"), JSON.stringify({ kind: "unique", number: 14, ...base, commits: [{ sha: CLOSED_COMMIT, subject: "feat: refuse unknown options" }], files: ["src/check-report.ts"], filesComplete: true }));
-  writeFileSync(join(dir, "o-r-15.json"), JSON.stringify({ kind: "none", number: 15, ...base, url: "https://github.com/o/r/pull/15" }));
-  return ctx;
+  writeFileSync(join(directory, "o-r-14.json"), JSON.stringify({ kind: "unique", number: 14, ...base, commits: [{ sha: CLOSED_COMMIT, subject: "feat: refuse unknown options" }], files: ["src/check-report.ts"], filesComplete: true }));
+  writeFileSync(join(directory, "o-r-15.json"), JSON.stringify({ kind: "none", number: 15, ...base, url: "https://github.com/o/r/pull/15" }));
+  return context;
 }
 
 test("A11-249: a brief carries the closed work of the ticket's earlier pull requests, one line per commit and file, and leaves out a pull request that held nothing", async () => {
-  const closedWork = (await briefOf(holdingWithClosedWork(), HELD_PR, state)).closedWork ?? "";
+  const brief = await briefOf(holdingWithClosedWork(), HELD_PR, state);
+  const closedWork = brief.closedWork ?? "";
   assert.ok(closedWork.includes(`- commit ${CLOSED_COMMIT} feat: refuse unknown options`) && closedWork.includes("- file src/check-report.ts") && closedWork.includes("work not on main"), closedWork);
   assert.ok(!closedWork.includes("#15"), "a record of kind none asks for no account");
 });
@@ -109,9 +111,9 @@ const PLAN = "# Plan\n\n## Approach\n\nDo it.\n\n## Decisions made without a per
  */
 function holdingWithPlan(description: string, plans: Record<string, string>): PoolContext {
   const settings = { plan: "plan", stateDir: tmpDir("brief-plan-") };
-  const dir = join(ticketDir(settings as never, "A11-203"), "paths");
-  mkdirSync(dir, { recursive: true });
-  for (const [name, text] of Object.entries(plans)) writeFileSync(join(dir, name), text);
+  const directory = join(ticketDir(settings as never, "A11-203"), "paths");
+  mkdirSync(directory, { recursive: true });
+  for (const [name, text] of Object.entries(plans)) writeFileSync(join(directory, name), text);
   return { ...holding(description), settings } as unknown as PoolContext;
 }
 
@@ -130,10 +132,10 @@ test("A11-257: a plan that records no decision, no plan file, and a pull request
 });
 
 test("A11-257: a plan the board cannot read is not a plan with no decisions: the brief says so, and the reviewer is not left to re-raise what the plan may have decided", async () => {
-  const ctx = holdingWithPlan(DESCRIPTION, {});
-  mkdirSync(join(ticketDir((ctx as unknown as { settings: never }).settings, "A11-203"), "paths", "A11-203-0001-plan-x.md"));
+  const context = holdingWithPlan(DESCRIPTION, {});
+  mkdirSync(join(ticketDir((context as unknown as NoSettings).settings, "A11-203"), "paths", "A11-203-0001-plan-x.md"));
   const written: string[] = [];
-  const brief = await briefWithStderrRedirected(ctx, written);
+  const brief = await briefWithStderrRedirected(context, written);
   assert.match(brief.planDecisions ?? "", /^The board could not read this ticket's plan \(its plan file A11-203-0001-plan-x\.md could not be read/);
   assert.match(brief.planDecisions ?? "", /write a "Note \(not a finding\)" about it and approve on that point/);
   assert.equal(brief.escalation, escalationList(), "the list still goes with it");
@@ -178,28 +180,28 @@ test("HEY-341: the second head a seat reviews is remembered, in the pool and in 
 
 /** The parts of a pool that taking in and writing the reviewers' memory touch, over a file of its own. */
 function remembering() {
-  const ctx = { reviewerOn: true, reviewerFile: join(tmpDir("heads-"), "reviewers.json"), reviewerFileHeads: new Map<string, string>(), reviewerDropped: new Set<string>(), reviewerStarted: new Set<string>(), reviewerRereviewed: new Set<string>(),
+  const context = { reviewerOn: true, reviewerFile: join(tmpDir("heads-"), "reviewers.json"), reviewerFileHeads: new Map<string, string>(), reviewerDropped: new Set<string>(), reviewerStarted: new Set<string>(), reviewerRereviewed: new Set<string>(),
     reviewerMemory: readReviewerMemory("/nonexistent/reviewers.json").memory, now: () => 0 } as unknown as PoolContext;
-  ctx.reviewerMemory.heads.set(SEAT, "h1");
-  rememberReviewers(ctx);
-  return ctx;
+  context.reviewerMemory.heads.set(SEAT, "h1");
+  rememberReviewers(context);
+  return context;
 }
 
 test("HEY-341: a head ticket:review wrote to the memory file is taken in", () => {
-  const ctx = remembering();
-  const written = readReviewerMemory(ctx.reviewerFile).memory;
+  const context = remembering();
+  const written = readReviewerMemory(context.reviewerFile).memory;
   written.heads.set(SEAT, "h2");
-  writeReviewerMemory(ctx.reviewerFile, written);
-  adoptRememberedReviewers(ctx);
-  assert.equal(ctx.reviewerMemory.heads.get(SEAT), "h2");
+  writeReviewerMemory(context.reviewerFile, written);
+  adoptRememberedReviewers(context);
+  assert.equal(context.reviewerMemory.heads.get(SEAT), "h2");
 });
 
 test("HEY-341: a seat the pool removed does not come back from the memory file", () => {
-  const ctx = remembering();
-  ctx.reviewerMemory.heads.delete(SEAT);
-  rememberReviewers(ctx);
-  assert.equal(ctx.reviewerMemory.heads.has(SEAT), false);
-  assert.equal(readReviewerMemory(ctx.reviewerFile).memory.heads.has(SEAT), false);
+  const context = remembering();
+  context.reviewerMemory.heads.delete(SEAT);
+  rememberReviewers(context);
+  assert.equal(context.reviewerMemory.heads.has(SEAT), false);
+  assert.equal(readReviewerMemory(context.reviewerFile).memory.heads.has(SEAT), false);
 });
 
 test("HEY-397: a brief names the models that wrote the change, the run's own first and then its rounds'", async () => {

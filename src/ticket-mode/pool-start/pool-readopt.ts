@@ -3,7 +3,7 @@
 import { readAgentsAsync, rootPaneOf, type ListedAgent } from "../../agents/herdr-agents.ts";
 import { publishBoardFigures } from "../board-figures/publish.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { filedOf, recordPublishFailure, retryPublishOnce, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
 import { log, messageOf, publishPlace, runMembers, runPlace, update, updateEach, writerPlace } from "../pool/pool-state.ts";
 import { takeTicket } from "./pool-start.ts";

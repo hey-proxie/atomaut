@@ -1,11 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the histogram and the clock are injected; the one real monitor measures this worker's own loop; nothing is spawned
 import { test } from "node:test";
-import { type RecordableHistogram } from "node:perf_hooks";
+import type { RecordableHistogram } from "node:perf_hooks";
+import { HOUR_WINDOWS, LOOP_WINDOW_MS, startLoopMonitor } from "./loop-delay.ts";
+import type { LoopMonitorDependencies } from "./loop-delay.types.ts";
+import type { DelayHistogram, LoopReading, QuietWindow, StubHistogram, ValuesSource } from "./loop-delay.types.ts";
 import assert from "node:assert/strict";
-import { HOUR_WINDOWS, LOOP_WINDOW_MS, startLoopMonitor, type DelayHistogram, type LoopMonitorDependencies, type LoopReading } from "./loop-delay.ts";
 
 const MS = 1e6;
+
+/** The window timer a test has not started: calling it is a test error. */
+const noWindow = (): void => { throw new Error("no window timer was started"); };
 
 /**
  * A monitor over `delaysMs` whose clock and window timer the test moves.
@@ -15,11 +20,12 @@ const MS = 1e6;
 function monitorOver(delaysMs: number[], over: Partial<LoopMonitorDependencies> = {}) {
   const { histogram, asked } = histogramOf(delaysMs);
   let clock = 1_000;
-  let endWindow = (): void => { throw new Error("no window timer was started"); };
+  let endWindow = noWindow;
   let windowMs = 0;
-  let stopped = false;
-  const monitor = startLoopMonitor({ histogram: () => histogram, now: () => clock, every: (run, ms) => { endWindow = run; windowMs = ms; return () => { stopped = true; }; }, merge: mergeInto, keepHour: true, ...over });
-  return { monitor, histogram, asked, tick: (ms: number) => { clock += ms; }, endWindow: () => endWindow(), windowMs: () => windowMs, stopped: () => stopped };
+  let isStopped = false;
+  // eslint-disable-next-line unicorn/consistent-function-scoping -- the stand-in monitor's callbacks share this test's own clock, window and stop state, so they cannot move out
+  const monitor = startLoopMonitor({ histogram: () => histogram, now: () => clock, every: (run, ms) => { endWindow = run; windowMs = ms; return () => { isStopped = true; }; }, merge: mergeInto, keepHour: true, ...over });
+  return { monitor, histogram, asked, tick: (ms: number) => { clock += ms; }, endWindow: () => endWindow(), windowMs: () => windowMs, stopped: () => isStopped };
 }
 
 /**
@@ -28,7 +34,7 @@ function monitorOver(delaysMs: number[], over: Partial<LoopMonitorDependencies> 
  * @param from the histogram of one minute, real or a stand-in
  */
 function mergeInto(into: RecordableHistogram, from: DelayHistogram): void {
-  const values = (from as { values?: () => number[] }).values;
+  const values = (from as ValuesSource).values;
   if (values === undefined) into.add(from as unknown as RecordableHistogram);
   else for (const ms of values()) into.record(Math.round(ms * MS));
 }
@@ -40,11 +46,11 @@ function mergeInto(into: RecordableHistogram, from: DelayHistogram): void {
 function histogramOf(delaysMs: number[]) {
   const asked = { enabled: 0, disabled: 0, resets: 0 };
   let samples = [...delaysMs];
-  const histogram: DelayHistogram & { add: (ms: number) => void; values: () => number[] } = {
+  const histogram: StubHistogram = {
     values: () => samples,
     get count() { return samples.length; },
     get max() { return Math.max(...samples) * MS; },
-    percentile: (p) => [...samples].sort((a, b) => a - b)[Math.max(0, Math.ceil((p / 100) * samples.length) - 1)] * MS,
+    percentile: (p) => [...samples].toSorted((a, b) => a - b)[Math.max(0, Math.ceil((p / 100) * samples.length) - 1)] * MS,
     reset: () => { asked.resets += 1; samples = []; },
     enable: () => { asked.enabled += 1; },
     disable: () => { asked.disabled += 1; },
@@ -122,7 +128,7 @@ function assertHeldReading(reading: LoopReading): void {
   assert.ok(reading.sinceStartMaxMs >= reading.maxMs);
 }
 
-function endQuietWindow({ histogram, tick, endWindow }: { histogram: { add: (ms: number) => void }; tick: (ms: number) => void; endWindow: () => void }): void {
+function endQuietWindow({ histogram, tick, endWindow }: QuietWindow): void {
   histogram.add(10);
   tick(LOOP_WINDOW_MS);
   endWindow();

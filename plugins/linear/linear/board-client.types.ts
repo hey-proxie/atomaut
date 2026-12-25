@@ -1,4 +1,4 @@
-import type { CallLedger } from "../../../src/ticket-mode/outside-calls/call-outcomes.ts";
+import type { CallLedger } from "../../../src/ticket-mode/outside-calls/call-outcomes.types.ts";
 
 /** The seams a test gives the Linear source in place of its defaults: waits, ledger, attempt time, state folder, log and clock. */
 export type BoardSeams = Readonly<{ sleep?: (ms: number) => Promise<void>; ledger?: CallLedger; attemptMs?: number; stateDir?: string; log?: (line: string) => void; now?: () => number }>;

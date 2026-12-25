@@ -1,7 +1,7 @@
 /**
  * The first real word of a command, and whether a command needs a GitHub credential or a fleet this job lacks, with the capabilities a body grants.
  */
-import { type JobCapabilities, type Classification } from "./result-and-capability.types.ts";
+import type { JobCapabilities, Classification } from "./result-and-capability.types.ts";
 import { HISTORY_FULL_PATTERN } from "./body-declaration-lines.ts";
 
 /**

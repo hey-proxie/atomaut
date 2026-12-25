@@ -11,7 +11,7 @@ import { defaultSchema } from "../../plugins/schema.ts";
 const SCHEMA = defaultSchema();
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { PAGE_ORDER, settingsPageOf, settingsView, type Row, type Section, type View, type ViewInput } from "./settings-view.ts";
-import type { PluginState } from "../plugin-settings/plugins.ts";
+import type { PluginState } from "../plugin-settings/plugins.types.ts";
 
 const read = (file: string, raw: Record<string, unknown>): Section => ({ file, raw, refusal: null });
 const refused = (file: string, message: string): Section => ({ file, raw: null, refusal: message });

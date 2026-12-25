@@ -2,8 +2,8 @@ import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route
 import type { RepeatedError } from "../../ticket-mode/failure-alerts/errors.types.ts";
 import type { UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.ts";
 import type { AttentionLane } from "../attention/lanes.types.ts";
-import type { PaperworkHold } from "../../ticket-mode/paperwork/held-now.ts";
-import type { SendBackCounts } from "../../ticket-mode/paperwork/send-backs.ts";
+import type { PaperworkHold } from "../../ticket-mode/paperwork/held-now.types.ts";
+import type { SendBackCounts } from "../../ticket-mode/paperwork/send-backs.types.ts";
 import type { LanedItem } from "../needs-attention.types.ts";
 
 /** A starting or running run: how long ago it last did something (null when that is unread) and what it waits for (null for nothing). */

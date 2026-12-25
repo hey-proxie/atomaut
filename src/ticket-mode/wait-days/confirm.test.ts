@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate as settled } from "node:timers/promises";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { replace, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { loadWaitDays, noteWaitDay, waitDaysPath } from "./file.ts";
 import { isBreach, waitLength } from "./record.ts";

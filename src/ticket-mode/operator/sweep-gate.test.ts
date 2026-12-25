@@ -4,19 +4,18 @@ import { SweepGate } from "./sweep-gate.ts";
 
 /** A sweep that waits until its `finish` is called, then answers `value`. */
 function heldSweep<T>(value: T) {
-  let finish = (): void => undefined;
-  const sweep = () => new Promise<T>((resolve) => { finish = () => resolve(value); });
-  return { sweep, finish: () => finish() };
+  const held = Promise.withResolvers<T>();
+  return { sweep: () => held.promise, finish: () => held.resolve(value) };
 }
 
 test("a sweep asked for while one is under way is answered with the idle value and never runs", async () => {
   const gate = new SweepGate();
   const first = heldSweep(5);
   const running = gate.runAlone(0, first.sweep);
-  let secondRan = false;
-  const second = await gate.runAlone(0, async () => { secondRan = true; return 9; });
+  let isSecondRan = false;
+  const second = await gate.runAlone(0, async () => { isSecondRan = true; return 9; });
   first.finish();
-  assert.deepEqual([await running, second, secondRan], [5, 0, false]);
+  assert.deepEqual([await running, second, isSecondRan], [5, 0, false]);
 });
 
 test("the gate opens once a sweep ends, so the next one runs", async () => {

@@ -4,7 +4,7 @@
  */
 import { checkOutcome } from "../ticket-source/outcome.ts";
 import { HOOK_READ_MS } from "../paperwork/command-read.ts";
-import type { PaperworkAnswer } from "../paperwork/command-read.ts";
+import type { PaperworkAnswer } from "../paperwork/command-read.types.ts";
 import { missEntries, missList } from "../paperwork/list.ts";
 import type { Judgment, OutcomeRead, StopIo } from "./stop-types.types.ts";
 import type { PaperworkLists } from "./paperwork-stop.types.ts";

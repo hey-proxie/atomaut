@@ -8,9 +8,9 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isSamePull } from "../board-view/pull-url.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { WINDOW_MS } from "../board-filing/ledger.ts";
 import type { HandOffKind } from "./hand-off.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /** The ledger's file in the board's state directory. */
 export const HAND_OFF_FILE = "ticketless-hand-offs.json";

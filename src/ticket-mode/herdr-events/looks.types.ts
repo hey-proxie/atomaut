@@ -1,4 +1,4 @@
-import type { PoolDeps } from "../pool/pool.ts";
+import type { PoolDeps } from "../pool/pool-seams.types.ts";
 import type { poolFixture } from "../pool/pool-fixture.ts";
 import type { HerdrEvents } from "./subscription.types.ts";
 

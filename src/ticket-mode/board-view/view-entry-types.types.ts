@@ -5,8 +5,8 @@ import type { CancelledStop } from "./cancelled-rerun-words.types.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "./pull-declared.types.ts";
 import type { CiView } from "./ci-note.types.ts";
 import type { OverlapStackRecord } from "./overlap-stack.types.ts";
-import type { CrashRetry } from "../outside-calls/crash-retry.ts";
 import type { RerunRecord } from "./check-rerun-record.types.ts";
+import type { CrashRetry } from "../outside-calls/crash-retry.types.ts";
 
 /** A line of a ticket's After-merge section, and who runs it, or null when the line names no one (A11-173). */
 export type AfterMergeLine = Readonly<{ line: string; owner: string | null }>;

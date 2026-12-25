@@ -1,5 +1,5 @@
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
-import type { PoolDeps } from "../pool/pool.ts";
+import type { PoolDeps } from "../pool/pool-seams.types.ts";
 import type { followBoard } from "./fixture.ts";
 
 /** What a route answers, as the tests read it. */

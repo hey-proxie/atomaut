@@ -1,18 +1,17 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- a state file in a temporary directory; nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { boardSignalsPath, loadSignals, setSignals } from "./store.ts";
-import type { BoardSignal } from "./store.types.ts";
+import type { BoardSignal, DirectoryBody, DirectoryBodyAsync } from "./store.types.ts";
 import { boardSignalsRoute } from "./route.ts";
 import { syncBoardSignals } from "./sweep.ts";
 import type { BoardSignalSourceRun } from "./sweep.types.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
-import type { DirectoryBody, DirectoryBodyAsync } from "./store.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import assert from "node:assert/strict";
 
 const FULL: BoardSignal = { kind: "tracker-full", key: null, reason: "the tracker holds 248 of its 250 issues", since: 1, act: "archive closed issues" };
 const NOT_STARTING: BoardSignal = { kind: "workflow-not-starting", key: null, reason: "ci.yml ended in startup_failure 3 times", since: 2, act: "fix the workflow" };

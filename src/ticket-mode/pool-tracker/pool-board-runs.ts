@@ -2,7 +2,7 @@
 
 import { type PublishRun, type WriterRun, type WriterTicket } from "../queue/queue-entries-and-outcomes.ts";
 import { notQueued, type AfterWriting, type QueueAfter } from "../queue/queue-after-writing.ts";
-import { type RunPlace } from "../pool/pool-paths.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { CREATED_FILE, DECISIONS_FILE, parseWriterOutcome, readCreatedKeys } from "../run-filing/writer.ts";
 import { fileRunTickets, FILING_FILE } from "../run-filing/file.ts";
 import { type WrittenTicket } from "../run-filing/tickets.ts";
@@ -10,17 +10,18 @@ import { sectionsNeeded, settledDescription } from "../ticket-source/open-decisi
 import { type Ticket } from "../ticket-source/source.ts";
 import { inPickScope } from "../ticket-picking/pick-scope.ts";
 import { joined, writerOf } from "../queue-store/queue.ts";
-import { forgetRun, log, messageOf, publishPlace, update, writerPlace, writerAgentRunning } from "../pool/pool-state.ts";
+import { forgetRun, log, messageOf, publishPlace, update, writerPlace, isWriterAgentRunning } from "../pool/pool-state.ts";
 import { writerEnded, writerFiled, writerWaiting } from "../queue-store/queue.ts";
 import { QUESTION_CHARS } from "../pool-settle/pool-outcome.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { publishDone, publishFailed } from "../queue/queue-transitions.ts";
-import { type PoolContext, type PoolDeps } from "../pool/pool-context.ts";
+import type { PoolDeps } from "../pool/pool-seams.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { hasPlan } from "../board-view/view-types-and-filters.ts";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ASKED_FILE, OUTCOME_FILE, PUBLISHED_FILE, STOP_ACTIVE_FILE, STOP_ACTIVE_MS, WAITING_FILE } from "../worker-files/worker-files.ts";
-import { publishRetryable, retryIdOf, retryPublish, retryWriter, writerRetryable } from "../outside-calls/failed-retry.ts";
+import { isPublishRetryable, retryIdOf, retryPublish, retryWriter, isWriterRetryable } from "../outside-calls/failed-retry.ts";
 import { noteFiled } from "../tracker-upkeep/sweep.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 
@@ -88,9 +89,9 @@ async function applyOutcome(ctx: PoolContext, { run, place, text }: Readonly<{ r
  */
 async function fileAndEnd(ctx: PoolContext, run: WriterRun, { dir, tickets }: Readonly<{ dir: string; tickets: readonly WrittenTicket[] }>): Promise<void> {
   if (run.ticket !== undefined) return endWriter(ctx, run, `it grills ${run.ticket}, and a grill of an existing ticket files none`);
-  const filed = await fileRunTickets({ source: ctx.source, dir, tickets, team: run.team ?? null, stopped: () => !writerAgentRunning(ctx, run.id) });
+  const filed = await fileRunTickets({ source: ctx.source, dir, tickets, team: run.team ?? null, stopped: () => !isWriterAgentRunning(ctx, run.id) });
   countFiled(ctx.settings.stateDir, filed.keys);
-  if (!writerAgentRunning(ctx, run.id)) return update(ctx, (queue) => writerFiled(queue, run.id, filedOf(ctx, run).tickets));
+  if (!isWriterAgentRunning(ctx, run.id)) return update(ctx, (queue) => writerFiled(queue, run.id, filedOf(ctx, run).tickets));
   const made = await ticketsMade(ctx, { dir }, filed.keys);
   await endWithTickets(ctx, run, { made, reason: filed.problem ?? undefined });
 }
@@ -118,7 +119,7 @@ function countFiled(stateDir: string, keys: readonly string[]): void {
 async function endWithTickets(ctx: PoolContext, run: WriterRun, { made, reason }: Readonly<{ made: Made; reason: string | undefined }>): Promise<void> {
   const failure = [reason, ...made.problems].filter((part): part is string => part !== undefined).join("; ");
   const afterWriting = await queueAfterWriting(ctx, { run, tickets: made.tickets, failure });
-  if (!writerAgentRunning(ctx, run.id)) return;
+  if (!isWriterAgentRunning(ctx, run.id)) return;
   closeWriter(ctx, run);
   update(ctx, (queue) => writerEnded(queue, run.id, { ended: { tickets: made.tickets, failure: failure === "" ? undefined : failure, afterWriting }, now: ctx.now() }));
   retryWriterOnce(ctx, run.id, made.problems.length === 0 ? null : made.problems.join("; "));
@@ -156,7 +157,7 @@ async function queueAfterWriting(ctx: PoolContext, { run, tickets, failure }: Re
 async function addTickets(ctx: PoolContext, { run, keys, after }: Readonly<{ run: WriterRun; keys: readonly string[]; after: QueueAfter }>): Promise<AfterWriting | undefined> {
   const { queueWritten } = ctx.deps;
   if (queueWritten === undefined) return notQueued("this board cannot queue a request's tickets");
-  const stillRunning = (): boolean => writerAgentRunning(ctx, run.id);
+  const stillRunning = (): boolean => isWriterAgentRunning(ctx, run.id);
   if (!stillRunning()) return undefined;
   return queueKeys(queueWritten, { keys, after, stillRunning });
 }
@@ -293,7 +294,7 @@ async function readFreshTicket(ctx: PoolContext, key: string): Promise<Ticket | 
  */
 function endGrillSettled(ctx: PoolContext, run: WriterRun): void {
   const { now } = ctx;
-  if (!writerAgentRunning(ctx, run.id)) return;
+  if (!isWriterAgentRunning(ctx, run.id)) return;
   closeWriter(ctx, run);
   update(ctx, (queue) => writerEnded(queue, run.id, { ended: { tickets: [] }, now: now() }));
 }
@@ -314,7 +315,7 @@ async function writeGrillAnswers(ctx: PoolContext, run: WriterRun, { key, fresh,
   if (missing.length > 0) return endWriter(ctx, run, `${DECISIONS_FILE} has no ${missing.map((section) => `## ${section}`).join(" or ")} section, which ${key} still needs`);
   if (run.startedFrom === undefined || fresh.description !== run.startedFrom) return endWriter(ctx, run, `${key} changed while it was grilled, so nothing was written: Grill it again`);
   if (source.updateTicketText === undefined) return endWriter(ctx, run, `this tracker cannot edit ${key}'s text`);
-  if (!writerAgentRunning(ctx, run.id)) return;
+  if (!isWriterAgentRunning(ctx, run.id)) return;
   await source.updateTicketText(key, { description: settledDescription(fresh.description, answers) });
   closeWriter(ctx, run);
   update(ctx, (queue) => writerEnded(queue, run.id, { ended: { tickets: [] }, now: now() }));
@@ -332,7 +333,7 @@ async function writeGrillAnswers(ctx: PoolContext, run: WriterRun, { key, fresh,
  */
 function askPerson(ctx: PoolContext, { run, place, reason }: Readonly<{ run: WriterRun; place: RunPlace; reason: string }>): void {
   const { now } = ctx;
-  if (!writerAgentRunning(ctx, run.id)) return;
+  if (!isWriterAgentRunning(ctx, run.id)) return;
   if (stopHookRunning(place.dir, now())) return;
   const question = reason.slice(0, QUESTION_CHARS);
   writeFileSync(join(place.dir, WAITING_FILE), `${JSON.stringify({ question, at: now() })}\n`);
@@ -384,7 +385,7 @@ function closeWriter(ctx: PoolContext, run: WriterRun): void {
  */
 export function endWriter(ctx: PoolContext, run: WriterRun, failure: string): void {
   const { now } = ctx;
-  if (!writerAgentRunning(ctx, run.id)) return;
+  if (!isWriterAgentRunning(ctx, run.id)) return;
   const filed = filedOf(ctx, run);
   closeWriter(ctx, run);
   const afterWriting = run.queueAfter === undefined ? undefined : notQueued(`the run failed (${failure})`);
@@ -393,7 +394,7 @@ export function endWriter(ctx: PoolContext, run: WriterRun, failure: string): vo
 }
 
 /**
- * Queue the finished writer run `id` of the pool `ctx` again once, as `<id>-retry`, when it failed and {@link writerRetryable} holds (A11-494): the board's one automatic retry, whatever the cause. `filedProblem` is why
+ * Queue the finished writer run `id` of the pool `ctx` again once, as `<id>-retry`, when it failed and {@link isWriterRetryable} holds (A11-494): the board's one automatic retry, whatever the cause. `filedProblem` is why
  * the record of the tickets it made could not be read, or null. The failed run keeps its record, and the log says why it failed, or why the retry was refused.
  * A run the board began filing for is never queued again (HEY-285): it records an id before each create, so the ticket may be at the tracker, whatever the record of keys holds and however the run ended.
  */
@@ -407,7 +408,7 @@ export function retryWriterOnce(ctx: PoolContext, id: string, filedProblem: stri
 
 /** Why the ended writer `run` of the pool `ctx` is not queued again, as its log line ends, or null when it is. `filedProblem` is why the record of its tickets could not be read, or null. */
 function notTriedAgain(ctx: PoolContext, run: WriterRun, filedProblem: string | null): string | null {
-  if (filedProblem !== null || !writerRetryable(run)) return ": not queued again";
+  if (filedProblem !== null || !isWriterRetryable(run)) return ": not queued again";
   return existsSync(join(writerPlace(ctx, run).dir, FILING_FILE)) ? " after the board began filing its tickets: not queued again" : null;
 }
 
@@ -460,12 +461,12 @@ export function recordPublishFailure(ctx: PoolContext, failure: string): void {
 }
 
 /**
- * Start the failed publish run of the pool `ctx` again once, when {@link publishRetryable} holds (A11-494): it was never seen working and wrote no links file, so it posted nothing. The run records why it failed, and the
+ * Start the failed publish run of the pool `ctx` again once, when {@link isPublishRetryable} holds (A11-494): it was never seen working and wrote no links file, so it posted nothing. The run records why it failed, and the
  * log says it.
  */
 export function retryPublishOnce(ctx: PoolContext): void {
   const { publish } = ctx.store.get();
-  if (publish === undefined || !publishRetryable(publish) || existsSync(join(publishPlace(ctx, publish).dir, PUBLISHED_FILE))) return;
+  if (publish === undefined || !isPublishRetryable(publish) || existsSync(join(publishPlace(ctx, publish).dir, PUBLISHED_FILE))) return;
   update(ctx, (queue) => retryPublish(queue, ctx.now()));
   log("the publish run is started again once");
 }

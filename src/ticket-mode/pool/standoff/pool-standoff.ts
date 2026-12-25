@@ -6,7 +6,6 @@ import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
 import { samePullMoved } from "../../repo-moves/moves.ts";
 import { pullsOf } from "../../board-view/view-types-and-filters.ts";
 import { blockTextOf, REPLIES_KEPT, settleDecision } from "./pool-deciding.ts";
-import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf, runPlace, update } from "../pool-state.ts";
 import { planDecisions } from "../../pool-ticket-text/pool-ticket-text.ts";
 import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
@@ -24,6 +23,7 @@ import { isRereviewComment, rereviewComment, standoffPlannerFeedback, standoffWo
 import { attemptAsync } from "../../../lib/attempt.ts";
 import type { Verdict } from "../../../review/review-verdict.types.ts";
 import { isSamePull } from "../../board-view/pull-url.ts";
+import type { PoolContext } from "../pool-context.types.ts";
 
 /**
  * The run of the queue that holds the pull request at `url`, under the name it was recorded with or the one its repository has since moved to (HEY-152), or undefined when none does (one a person opened, or a run since removed).

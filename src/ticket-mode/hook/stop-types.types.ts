@@ -1,4 +1,4 @@
-import type { PaperworkAnswer } from "../paperwork/command-read.ts";
+import type { PaperworkAnswer } from "../paperwork/command-read.types.ts";
 import type { PullNow } from "../pull-now-command.types.ts";
 import type { WriterMode } from "../queue/queue-entries-and-outcomes.ts";
 import type { HookResult } from "./refusal.types.ts";

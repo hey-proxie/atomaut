@@ -4,27 +4,19 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { herdrName, type Herdr } from "./pool.ts";
-import type { PoolDeps } from "./pool-context.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import type { BeforeSettle, EndsOnParts, HeldTicket, ReaderParts, TrackerParts, WriterParts } from "./pool-answer-fixture.types.ts";
+import type { AnswerFixtureOptions } from "./pool-answer-fixture.types.ts";
+import type { Writes } from "./pool-answer-fixture.types.ts";
 
 const base = createFakeTracker();
 
-/** The in-memory ticket the fixture's tracker holds. */
-export type HeldTicket = { description: string; updatedAt: string };
 
 /** `2026-10-25`, at noon local time, in milliseconds: the board's local date is the same in every time zone. */
 export const NOON = new Date(2026, 9, 25, 12).getTime();
 
-/**
- * What a test sets: the description the ticket holds, and the name the tracker gives the key's person. The answerer's tests also set the ticket's parent (its key and description), the host file's `tickets`
- * settings and the answerer the pool asks.
- */
-export type AnswerFixtureOptions = Readonly<{
-  description?: string; viewer?: string | null; withoutUpdate?: boolean;
-  parent?: Readonly<{ key: string; description: string }>; tickets?: Readonly<Record<string, unknown>>; answerer?: PoolDeps["answerer"];
-}>;
 
 /**
  * Builds a pool over fakes with one run parked on a question. Each tracker write records how many herdr calls came before it, so a test can say the ticket was written before the run was told.
@@ -45,12 +37,10 @@ export function answerFixture({ description = "Fix the toast.", viewer = "Dana B
   const made = poolFixture({ keys: ["NBF-1"], max: 1, now: () => NOON, source: tracker, descriptions: { "NBF-1": description }, tickets });
   const pool = made.restart({ herdr: herdrOf(made, control), ...(answerer === undefined ? {} : { answerer }) });
   control.calls = () => made.herdr.calls.length;
-  const dir = ticketDir(made.settings, "NBF-1");
-  return { ...made, pool, held, writes, control, endsOn: (outcome: Record<string, unknown>, beforeSettle?: () => void) => endsOnRun({ pool, made, dir }, outcome, beforeSettle), dir, prompts: () => promptsOf(made) };
+  const directory = ticketDir(made.settings, "NBF-1");
+  return { ...made, pool, held, writes, control, endsOn: (outcome: Record<string, unknown>, beforeSettle?: BeforeSettle) => endsOnRun({ pool, made, directory }, outcome, beforeSettle), dir: directory, prompts: () => promptsOf(made) };
 }
 
-type Made = ReturnType<typeof poolFixture>;
-type Writes = { description: string; herdrCallsBefore: number }[];
 type FixtureControl = ReturnType<typeof controlOf>;
 
 function controlOf() {
@@ -62,7 +52,7 @@ function controlOf() {
   return control;
 }
 
-function trackerOf({ held, writes, control, parent, viewer, withoutUpdate }: Readonly<{ held: HeldTicket; writes: Writes; control: FixtureControl; parent: AnswerFixtureOptions["parent"]; viewer: string | null; withoutUpdate: boolean }>): TicketSource {
+function trackerOf({ held, writes, control, parent, viewer, withoutUpdate }: TrackerParts<FixtureControl>): TicketSource {
   return {
     assigned: base.assigned, download: base.download, keywords: base.keywords,
     read: readerOf({ held, parent, control }),
@@ -71,14 +61,14 @@ function trackerOf({ held, writes, control, parent, viewer, withoutUpdate }: Rea
   };
 }
 
-function readerOf({ held, parent, control }: Readonly<{ held: HeldTicket; parent: AnswerFixtureOptions["parent"]; control: FixtureControl }>): TicketSource["read"] {
-  return async (key) => (key === control.refuseRead ? Promise.reject(new Error("Linear timed out")) : key === control.missing ? null : {
+function readerOf({ held, parent, control }: ReaderParts<FixtureControl>): TicketSource["read"] {
+  return async (key) => (key === control.refuseRead ? Promise.reject(new Error("Linear timed out")) : (key === control.missing ? null : {
     key, title: key, description: key === parent?.key ? parent.description : held.description, updatedAt: held.updatedAt, url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF",
     project: null, priority: 0, ...(parent === undefined || key === parent.key ? {} : { parent: parent.key }),
-  } as Ticket);
+  } as Ticket));
 }
 
-function writerOf({ held, writes, control }: Readonly<{ held: HeldTicket; writes: Writes; control: FixtureControl }>): Pick<TicketSource, "updateTicketText"> {
+function writerOf({ held, writes, control }: WriterParts<FixtureControl>): Pick<TicketSource, "updateTicketText"> {
   return {
     updateTicketText: async (_key, text) => {
       if (control.refuseWrite !== null) throw new Error(control.refuseWrite);
@@ -88,23 +78,23 @@ function writerOf({ held, writes, control }: Readonly<{ held: HeldTicket; writes
   };
 }
 
-function herdrOf(made: Made, control: FixtureControl): Herdr {
-  return (args) => {
-    if (control.refuseMessage !== null && args.includes("prompt")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: control.refuseMessage } }) });
-    return made.herdr.run(args);
+function herdrOf(made: ReturnType<typeof poolFixture>, control: FixtureControl): Herdr {
+  return (arguments_) => {
+    if (control.refuseMessage !== null && arguments_.includes("prompt")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: control.refuseMessage } }) });
+    return made.herdr.run(arguments_);
   };
 }
 
-async function endsOnRun({ pool, made, dir }: Readonly<{ pool: Pick<ReturnType<Made["restart"]>, "tick">; made: Made; dir: string }>, outcome: Record<string, unknown>, beforeSettle: () => void = () => {}): Promise<void> {
+async function endsOnRun({ pool, made, directory }: EndsOnParts<ReturnType<typeof poolFixture>>, outcome: Record<string, unknown>, beforeSettle: BeforeSettle = () => {}): Promise<void> {
   await pool.tick();
   made.status.set(herdrName("NBF-1"), "working");
   await pool.tick();
   beforeSettle();
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify(outcome));
   made.status.set(herdrName("NBF-1"), "idle");
   await pool.tick();
 }
 
-function promptsOf(made: Made): string[][] {
-  return made.herdr.calls.filter((args) => args.includes("agent") && args.includes("prompt"));
+function promptsOf(made: ReturnType<typeof poolFixture>): string[][] {
+  return made.herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("prompt"));
 }

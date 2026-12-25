@@ -7,12 +7,13 @@ const HEAD = "a".repeat(40);
 const BASE_TIP = "b".repeat(40);
 const inRepository = gitStandIn(() => ({ head: HEAD, branch: "ticket", base: "main", refs: { "origin/main": BASE_TIP, "refs/heads/main": BASE_TIP } }));
 
+const ask = (...commandArguments: string[]) => inRepository("/repo", commandArguments);
+
 test("the git stand-in answers a command that reads git as git does outside a repository", async () => {
   await assert.rejects(gitStandIn()("/nowhere", ["rev-parse", "HEAD"]), { code: 128, stderr: /not a git repository/ });
 });
 
 test("the git stand-in answers the head, the branch, a ref, the remote's branches and its default from a repository's data", async () => {
-  const ask = (...args: string[]) => inRepository("/repo", args);
   assert.equal(await ask("rev-parse", "HEAD"), `${HEAD}\n`);
   assert.equal(await ask("rev-parse", "--abbrev-ref", "HEAD"), "ticket\n");
   assert.equal(await ask("rev-parse", "--verify", "--quiet", "origin/main"), `${BASE_TIP}\n`);

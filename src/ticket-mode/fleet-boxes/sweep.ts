@@ -7,12 +7,12 @@
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { boxRecordOf } from "./record.ts";
 import { FleetClientAbsent } from "./read.ts";
 import type { Answer, FleetBoxReads, Read } from "./sweep.types.ts";
 import type { BoxAlert } from "./record.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 const MS_PER_HOUR = 60 * 60 * 1000;
 /** How often the record is read. */

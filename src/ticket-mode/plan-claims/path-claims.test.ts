@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { heldClaims } from "../board-view/overlap-hold.ts";
 import { parseOrder } from "./batch-order.ts";
-import { claimsRetryAsk, claimsText, folderClaimAsk, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, type HeldClaim, parseClaimsGiven, planClaimPaths, siblingClaims } from "./path-claims.ts";
+import { claimsRetryAsk, claimsText, folderClaimAsk, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, parseClaimsGiven, planClaimPaths, siblingClaims } from "./path-claims.ts";
+import type { HeldClaim } from "./path-claims.types.ts";
 
 const TICKETS_RUN: HeldClaim = { key: "A11-196", state: "running", paths: ["agent-org:ui/src/shell/", "agent-org:ui/e2e/", "agent-org:ui/captures/", "agent-org:ui/src/pages/tickets/Tickets.tsx"] };
 const FIXTURES: HeldClaim = { key: "A11-198", state: "queued", paths: ["agent-org:ui/e2e/fixtures.ts"] };
@@ -90,7 +91,8 @@ test("A11-212: the list the board writes beside the run reads back as it was, an
 
 /** The `after` order of a batch, parsed as the board reads `order.json`. */
 function orderOf(after: Record<string, string[]>) {
-  const parsed = parseOrder(JSON.stringify(Object.fromEntries(Object.entries(after).map(([key, list]) => [key, { repo: "agent-org", after: list }]))), Object.keys(after));
+  const places = Object.fromEntries(Object.entries(after).map(([key, list]) => [key, { repo: "agent-org", after: list }]));
+  const parsed = parseOrder(JSON.stringify(places), Object.keys(after));
   assert.ok("order" in parsed);
   return parsed.order;
 }

@@ -1,9 +1,9 @@
 import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
-import type { ProgramExit } from "../../src/ticket-mode/outside-calls/outside-client.ts";
 import type { Account, AsyncProgramRunner, Program, ProgramRunner } from "./stack/stack-extension.types.ts";
 import type { RunnerOptions } from "./gh.types.ts";
 import type { Gh, AsyncGh } from "./index.types.ts";
 import type { ExecResult, ExecOptions } from "../../src/plugins/manifest.types.ts";
+import type { ProgramExit } from "../../src/ticket-mode/outside-calls/outside-client.types.ts";
 
 /** How long one `gh` call may run before it is cut: the same cut the instance has always given one. */
 export const GH_TIMEOUT_MS = 30_000;

@@ -30,9 +30,12 @@ import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { rereviewer, BLOCK, replyAt, sweptClock, TWO_PART_TICKET, writing, WRITER, filingTracker, leaveOutcome, writerSettled } from "./tracker-and-writer-fixture.test.support.ts";
 import { feedbackPull, REVIEWING, ghFor, idleTeardown, publishing } from "./pull-and-reviewer-fixture.test.support.ts";
-import { setup, sweptPr, source, ticket, SWEPT_REPO, World, startedRun, blockedOn, keysSent, promptsSent, agentIs } from "./run-setup-fixture.test.support.ts";
+import { setup, sweptPr, source, ticket, SWEPT_REPO, startedRun, blockedOn, keysSent, promptsSent, agentIs } from "./run-setup-fixture.test.support.ts";
+import type { World } from "./run-setup-fixture.types.ts";
 import { STEP_1_PR, finishedOn, stepsTracker, STEP_2_PR } from "./plan-and-ci-fixture.test.support.ts";
 import { eachCaseAsync } from "./each-case.test.support.ts";
+import type { AsyncAct } from "./run-setup-fixture.types.ts";
+import type { ChecksState, Restore, SaidRun, TrustedRun } from "./steps-pretrust-and-queue-continues.types.ts";
 
 /** A re-review of the same partial pull request carries the step too: `step` is what the first review was briefed with. */
 const rereviewedWithStep = async (step: ReviewBrief["step"] | undefined) => {
@@ -63,25 +66,25 @@ const PLAN_ROWS = [
 async function sweptWithPlan(port: ReviewerPort, pulls: Record<number, unknown>, plan: string | null) {
   await loadReviewerGate();
   sweptClock.ms = 25 * 60_000;
-  const ctx = setup(1, ["NBF-1"], { tickets: { ...REVIEWING, plan: "-plan-[^/]*\\.md$" }, gh: ghFor(pulls), reviewerPort: port, now: () => sweptClock.ms });
-  const queue = ctx.store.get();
-  ctx.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", ticket: { ...queue.entries[0].ticket, description: TWO_PART_TICKET }, outcome: { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url: sweptPr }] } as Outcome }] });
-  if (plan !== null) writePlanFile(ctx, plan);
-  return ctx;
+  const context = setup(1, ["NBF-1"], { tickets: { ...REVIEWING, plan: String.raw`-plan-[^/]*\.md$` }, gh: ghFor(pulls), reviewerPort: port, now: () => sweptClock.ms });
+  const queue = context.store.get();
+  context.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", ticket: { ...queue.entries[0].ticket, description: TWO_PART_TICKET }, outcome: { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url: sweptPr }] } as Outcome }] });
+  if (plan !== null) writePlanFile(context, plan);
+  return context;
 }
 
-function writePlanFile(ctx: ReturnType<typeof setup>, plan: string) {
-  const dir = join(ticketDir(ctx.settings, "NBF-1"), "paths");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "attachment-2-NBF-1-plan-x.md"), plan);
+function writePlanFile(context: ReturnType<typeof setup>, plan: string) {
+  const directory = join(ticketDir(context.settings, "NBF-1"), "paths");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "attachment-2-NBF-1-plan-x.md"), plan);
 }
 const PARTIAL_BODY = "Refs NBF-1\n\nPartial: step 3 of 3: reviews, checks and the verdict door. Steps 1 and 2 are merged.\n";
 
 test("A11-175: a pull request whose body says Partial: step 3 of 3 is briefed with step 3's section of the plan, and a re-review of it carries the same step", async () => {
   const { port, starts } = rereviewer();
   const pulls: Record<number, unknown> = { 1: feedbackPull({ body: PARTIAL_BODY }) };
-  const ctx = await sweptWithPlan(port, pulls, STEPPED_PLAN);
-  await ctx.pool.reviewNewHeads();
+  const context = await sweptWithPlan(port, pulls, STEPPED_PLAN);
+  await context.pool.reviewNewHeads();
   assert.equal(starts.length, 1);
   const step = starts[0].brief?.step;
   assert.deepEqual([step?.step, step?.of], [3, 3]);
@@ -105,7 +108,7 @@ test("A11-175: a step the plan numbers as a table row is quoted with its header,
   assert.deepEqual(noFile.starts[0].brief?.step, { step: 3, of: 3, section: null }, "no plan file is downloaded for the run");
   const orphan = rereviewer();
   await loadReviewerGate();
-  const none = setup(1, [], { tickets: { ...REVIEWING, plan: "-plan-[^/]*\\.md$" }, gh: ghFor({ 1: feedbackPull({ body: PARTIAL_BODY }) }), reviewerPort: orphan.port });
+  const none = setup(1, [], { tickets: { ...REVIEWING, plan: String.raw`-plan-[^/]*\.md$` }, gh: ghFor({ 1: feedbackPull({ body: PARTIAL_BODY }) }), reviewerPort: orphan.port });
   await none.pool.reviewNewHeads();
   assert.deepEqual(orphan.starts[0].brief, { doneWhen: null, step: { step: 3, of: 3, section: null } }, "a pull request no run holds still names its step, with no section and no Done-when");
 });
@@ -114,8 +117,8 @@ test("A11-175: a pull request without a Partial: step in its body is briefed as 
   const cases = [[undefined, ["doneWhen", "authorModels"]], ["Closes NBF-1\n\nThe whole ticket.", ["doneWhen", "authorModels"]], ["Refs NBF-1\n\nPartial: the settings page\n", ["doneWhen", "closing", "authorModels"]]] as const;
   await eachCaseAsync((cases), async ([body, keys]) => {
     const { port, starts } = rereviewer();
-    const ctx = await sweptWithPlan(port, { 1: feedbackPull(body === undefined ? {} : { body }) }, STEPPED_PLAN);
-    await ctx.pool.reviewNewHeads();
+    const context = await sweptWithPlan(port, { 1: feedbackPull(body === undefined ? {} : { body }) }, STEPPED_PLAN);
+    await context.pool.reviewNewHeads();
     assert.equal(starts.length, 1);
     assert.deepEqual(Object.keys(starts[0].brief ?? {}), keys, String(body));
   });
@@ -124,25 +127,25 @@ test("A11-175: a pull request without a Partial: step in its body is briefed as 
 test("A11-175: the unposted-verdict reprompt carries the step of the pull request too", async () => {
   const prompts: (ReviewBrief | undefined)[] = [];
   const port: ReviewerPort = { start: async () => ({ label: "reviewer-7" }), live: async () => false, ...idleTeardown, settled: async () => "ended", verdictFileOf: () => null, repostVerdict: async () => ({ posted: true }), reprompt: async (_ref, brief) => { prompts.push(brief); return { prompted: true }; } };
-  const ctx = await sweptWithPlan(port, { 1: feedbackPull({ body: PARTIAL_BODY }) }, STEPPED_PLAN);
-  await ctx.pool.reviewNewHeads();
-  await ctx.pool.reviewNewHeads();
+  const context = await sweptWithPlan(port, { 1: feedbackPull({ body: PARTIAL_BODY }) }, STEPPED_PLAN);
+  await context.pool.reviewNewHeads();
+  await context.pool.reviewNewHeads();
   assert.equal(prompts.length, 1, "a reviewer that ended without a verdict is prompted once");
   assert.equal(prompts[0]?.step?.step, 3);
   assert.ok(prompts[0]?.step?.section?.includes("Move the reviewer's GitHub calls"));
 });
 
 test("A11-175: a queued run's plan is read with the paths of each step section, and a step the plan lists none for records none", async () => {
-  const source175: TicketSource = { ...source, download: async (ticket, dir) => {
-    const file = join(dir, `${ticket.key}-plan-x.md`);
+  const source175: TicketSource = { ...source, download: async (ticket, directory) => {
+    const file = join(directory, `${ticket.key}-plan-x.md`);
     writeFileSync(file, ticket.key === "NBF-2" ? STEPPED_PLAN : "## Paths\n- `nbl-ui-netbox:src/a.ts`\n");
     return [file];
   } };
-  const ctx = setup(1, ["NBF-1", "NBF-2", "NBF-3"], { tickets: { plan: "-plan-[^/]*\\.md$" }, source: source175 });
-  await ctx.pool.tick();
-  assert.deepEqual(ctx.entry("NBF-2").paths, ["nbl-ui-netbox:host/gh", "nbl-ui-netbox:plugins/github/"], "## Paths is still the whole plan's, which pr:open reads");
-  assert.deepEqual(ctx.entry("NBF-2").stepPaths, { "2": ["nbl-ui-netbox:host/gh"], "3": ["nbl-ui-netbox:plugins/github/"] });
-  assert.equal(ctx.entry("NBF-3").stepPaths, undefined, "a plan with no step sections records none");
+  const context = setup(1, ["NBF-1", "NBF-2", "NBF-3"], { tickets: { plan: String.raw`-plan-[^/]*\.md$` }, source: source175 });
+  await context.pool.tick();
+  assert.deepEqual(context.entry("NBF-2").paths, ["nbl-ui-netbox:host/gh", "nbl-ui-netbox:plugins/github/"], "## Paths is still the whole plan's, which pr:open reads");
+  assert.deepEqual(context.entry("NBF-2").stepPaths, { "2": ["nbl-ui-netbox:host/gh"], "3": ["nbl-ui-netbox:plugins/github/"] });
+  assert.equal(context.entry("NBF-3").stepPaths, undefined, "a plan with no step sections records none");
 });
 
 
@@ -151,7 +154,7 @@ test("A11-175: a queued run's plan is read with the paths of each step section, 
  * tests, `plugins/github/code-host/code-host.test.ts`, and the judge's, `work-gate/pr-orders.test.ts`, hold that reading), and `unrequiredRed` names the red check that holds nothing. What this file
  * holds is what the board does with that verdict.
  */
-function checksWorld({ settled, unrequiredRed }: { settled: boolean; unrequiredRed?: string[] }) {
+function checksWorld({ settled, unrequiredRed }: ChecksState) {
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(SWEPT_REPO, 1, { head: "h1", settled, ...(unrequiredRed === undefined ? {} : { unrequiredRed }) });
   const codeHost: CodeHost = { ...host, openPullUrlsOf: async (repository) => (repository === SWEPT_REPO ? [sweptPr] : []) };
@@ -162,23 +165,23 @@ test("A11-175: a pull request whose only red check is not required gets its revi
   await loadReviewerGate();
   const { port, starts } = rereviewer();
   const { world } = checksWorld({ settled: true, unrequiredRed: ["checks (cross-repo)"] });
-  const ctx = setup(1, [], { tickets: REVIEWING, gh: world, reviewerPort: port });
-  await ctx.pool.reviewNewHeads();
+  const context = setup(1, [], { tickets: REVIEWING, gh: world, reviewerPort: port });
+  await context.pool.reviewNewHeads();
   assert.deepEqual(starts.map(({ ref }) => ref), [{ pr: sweptPr, head: "h1" }], "lab#144: every required check is green, so the reviewer starts");
-  assert.equal(ctx.pool.pullReviews()[sweptPr], "reviewing");
+  assert.equal(context.pool.pullReviews()[sweptPr], "reviewing");
   assert.ok(world.host.calls.includes(`readReviewState ${sweptPr}`), "the code host is asked whether the head has settled");
 });
 
 test("A11-175: a pull request whose checks have not settled (a required one red or running, or the required ones unreadable) is not started, and the board says it is waiting for checks", async () => {
   await loadReviewerGate();
   const { port, starts } = rereviewer();
-  const ctx = setup(1, [], { tickets: REVIEWING, gh: checksWorld({ settled: false }).world, reviewerPort: port });
-  await ctx.pool.reviewNewHeads();
+  const context = setup(1, [], { tickets: REVIEWING, gh: checksWorld({ settled: false }).world, reviewerPort: port });
+  await context.pool.reviewNewHeads();
   assert.deepEqual(starts, []);
-  assert.equal(ctx.pool.pullReviews()[sweptPr], "waiting for checks at h1");
+  assert.equal(context.pool.pullReviews()[sweptPr], "waiting for checks at h1");
 });
 
-const agentStarts = (calls: string[][]) => calls.flatMap((args, at) => (args.includes("agent") && args.includes("start") ? [at] : []));
+const agentStarts = (calls: string[][]) => calls.flatMap((arguments_, at) => (arguments_.includes("agent") && arguments_.includes("start") ? [at] : []));
 
 /**
  * The one pre-trust of a run that started, which came before herdr's `agent start` of it, and the `--add-dir` that start named.
@@ -186,15 +189,14 @@ const agentStarts = (calls: string[][]) => calls.flatMap((args, at) => (args.inc
  * @param given the pre-trusts and the herdr calls the run made
  * @param given.trusted the pre-trusts written, in order, with the time each was written
  * @param given.fakeHerdr the herdr calls the run made
- * @param given.fakeHerdr.calls the herdr calls, in order
  */
-function trustedBeforeStart({ trusted, fakeHerdr }: { trusted: { dirs: string[]; at: number }[]; fakeHerdr: { calls: string[][] } }) {
+function trustedBeforeStart({ trusted, fakeHerdr }: TrustedRun) {
   assert.equal(trusted.length, 1, "one pre-trust for the one start");
   const [{ dirs, at }] = trusted;
   const start = agentStarts(fakeHerdr.calls).find((index) => index >= at);
   assert.ok(start !== undefined && agentStarts(fakeHerdr.calls.slice(0, at)).length === 0, "the pre-trust comes before herdr starts Claude");
-  const args = fakeHerdr.calls[start];
-  return { dirs, addDir: args[args.indexOf("--add-dir") + 1] };
+  const arguments_ = fakeHerdr.calls[start];
+  return { dirs, addDir: arguments_[arguments_.indexOf("--add-dir") + 1] };
 }
 
 test("A11-468: a ticket run pre-trusts its folder and its ticket directory, the one --add-dir names, before Claude starts", async () => {
@@ -221,7 +223,7 @@ test("A11-468: a publish run pre-trusts its folder and its directory before Clau
 });
 
 /** What `run` resolves to, and the lines the board wrote to stderr while it ran. */
-async function saidWhile<T>(run: () => Promise<T>): Promise<{ value: T; said: string[] }> {
+async function saidWhile<T>(run: AsyncAct<T>): Promise<SaidRun<T>> {
   const said: string[] = [];
   const restore = stderrInto(said);
   try {
@@ -232,17 +234,18 @@ async function saidWhile<T>(run: () => Promise<T>): Promise<{ value: T; said: st
 }
 
 /** Send what the process writes to stderr into `said`, and give back the function that stops it. */
-function stderrInto(said: string[]): () => void {
+function stderrInto(said: string[]): Restore {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { said.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { said.push(chunk); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
+const refusesTrust = (directories: readonly string[]) => { throw new Error(`Claude Code's config does not trust ${directories[1]}: /home/x/.claude.json lost its trust records after a first write and a second`); };
+
 test("A11-468, A11-511: a pre-trust that fails is said, and Claude is not started: no workspace is opened, and the run's reason names the folder", async () => {
-  const notTrusted = (dirs: readonly string[]) => { throw new Error(`Claude Code's config does not trust ${dirs[1]}: /home/x/.claude.json lost its trust records after a first write and a second`); };
-  const { value: made, said } = await saidWhile(() => startedRun({}, { trustDirs: notTrusted }));
+  const { value: made, said } = await saidWhile(() => startedRun({}, { trustDirs: refusesTrust }));
   assert.equal(agentStarts(made.fakeHerdr.calls).length, 0, "Claude is not started");
-  assert.deepEqual(made.fakeHerdr.calls.filter((args) => args.includes("workspace") && args.includes("create")), [], "no workspace is opened");
+  assert.deepEqual(made.fakeHerdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("create")), [], "no workspace is opened");
   assert.notEqual(made.entry("NBF-1").phase, "running");
   const refused = `Claude was not started: Claude Code's config does not trust ${made.dir}: /home/x/.claude.json lost its trust records after a first write and a second (A11-511)`;
   assert.ok(said.some((line) => line.includes(`NBF-1: ${refused}`)), said.join("\n"));
@@ -261,18 +264,18 @@ test("A11-468: a run whose pane shows the add-dir trust dialog is sent no key an
 test("A11-511: a run whose pane shows the add-dir trust dialog for its own directory is named a pretrust defect, sent no key, and logged once over two passes", async () => {
   const { value: made, said } = await saidWhile(async () => {
     const blocked = await blockedOn("");
-    blocked.screen.text = ADD_DIR_TRUST.replace(ADD_DIR, ticketDir(blocked.settings, "NBF-1"));
+    blocked.screen.text = ADD_DIR_TRUST.replace(ADD_DIR, () => ticketDir(blocked.settings, "NBF-1"));
     await blocked.pool.tick();
     await blocked.pool.tick();
     return blocked;
   });
-  const dir = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDir(made.settings, "NBF-1");
   assert.deepEqual([keysSent(made.fakeHerdr.calls), promptsSent(made.fakeHerdr.calls)], [[], []], "trusting a directory stays a person's call");
-  const sentence = `Claude Code is asking to trust ${dir}, a folder the board made and pre-trusted: a defect of the board's pre-trust (A11-511); answer it in the terminal`;
+  const sentence = `Claude Code is asking to trust ${directory}, a folder the board made and pre-trusted: a defect of the board's pre-trust (A11-511); answer it in the terminal`;
   assert.deepEqual([made.entry("NBF-1").waiting, made.entry("NBF-1").prompt], [true, sentence]);
   const defects = said.filter((line) => line.includes("pretrust defect (A11-511)"));
   assert.equal(defects.length, 1, said.join(""));
-  assert.ok(defects[0].includes(`NBF-1: pretrust defect (A11-511): Claude Code asked to trust ${dir}, a folder the board made`), defects[0]);
+  assert.ok(defects[0].includes(`NBF-1: pretrust defect (A11-511): Claude Code asked to trust ${directory}, a folder the board made`), defects[0]);
 });
 
 const STEP_1_ONLY = [{ step: 1, of: 5, prs: ["https://github.com/netboxlabs/nbl-ui-platform-libs/pull/800"] }];
@@ -309,14 +312,14 @@ test("HEY-225: a partial run that merges and says which steps remain is queued f
 
 test("HEY-225: Queue continues a run whose integration-completed ticket could not be put back, and the ticket leaves Done as the run starts", async () => {
   const { tracker, source } = stepsTracker();
-  let refusing = true;
-  const flaky: TicketSource = { ...source, undoAutomaticCompletion: async (key, comment) => { if (refusing) throw new Error("the tracker refused"); return source.undoAutomaticCompletion!(key, comment); } };
+  let isRefusing = true;
+  const flaky: TicketSource = { ...source, undoAutomaticCompletion: async (key, comment) => { if (isRefusing) throw new Error("the tracker refused"); return source.undoAutomaticCompletion!(key, comment); } };
   const made = await finishedOn({ ...PARTIAL_RUN, partial: "step 1 of 3" }, flaky);
   tracker.linkPull("NBF-1", STEP_1_PR, "merged");
   tracker.completeAs("NBF-1", "integration");
   await made.pool.refreshTracker();
   assert.deepEqual([made.entry("NBF-1").phase, made.entry("NBF-1").trackerState], ["finished", "completed"], "the sweep left it finished, read Completed");
-  refusing = false;
+  isRefusing = false;
   assert.equal(queueAgain(made).outcome, "next-step");
   assert.equal(made.entry("NBF-1").phase, "queued");
   await made.pool.tick();

@@ -2,20 +2,20 @@
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { conflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
 import type { ConflictAt, ConflictOn } from "../queue/queue-conflict-rounds.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { isEmptyMemberNote, isRestackedNote, isRestackNote, restackedAfter, restackStep } from "../stacked-pulls/stack-restack.ts";
 import type { ConflictRound, RestackBelow, RestackDone } from "../stacked-pulls/stack-restack.types.ts";
 import { isMergeable } from "../stacked-pulls/stack-rebase.ts";
 import { applyRestackOutcome, settleWithoutRestack } from "../pool-base-merge/pool-restack-close.ts";
-import type { MemberRestack } from "../pool-base-merge/pool-restack-close.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";
 import { restackMembers } from "../pool-base-merge/pool-restack-members.ts";
-import type { FoundMember, StackMember } from "../pool-base-merge/pool-found-stack.ts";
 import { followBelow, isFollowNote } from "../pool-base-merge/pool-follow-below.ts";
-import type { FollowSweep } from "../pool-base-merge/pool-follow-below.ts";
 import { factsOf } from "./stack-merge-notes.ts";
 import type { StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
 import { doesMergeBase, doesResumeOnConflict } from "../board-view/pull-status-and-notes.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { MemberRestack } from "../pool-base-merge/pool-restack-close.types.ts";
+import type { FoundMember, StackMember } from "../pool-base-merge/pool-found-stack.types.ts";
+import type { FollowSweep } from "../pool-base-merge/pool-follow-below.types.ts";
 
 /** What {@link sweepRestacks} decided for a run: the note of each pull request, the pull requests whose branch it moved, found conflicting or has closed (or is to close), and the feedback of the conflict round to start. */
 type RestackSweep = Readonly<{ notes: Record<string, string>; moved: ReadonlySet<string>; feedback: readonly string[]; conflicts: ConflictOn }>;

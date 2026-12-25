@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { stopVerdict } from "../hook.ts";
-import type { PaperworkAnswer } from "../paperwork/command-read.ts";
 import type { PaperworkRead } from "./paperwork-stop.types.ts";
+import type { PaperworkAnswer } from "../paperwork/command-read.types.ts";
 
 const URL_ONE = "https://github.com/o/r/pull/1";
 const MISSES: PaperworkAnswer = {

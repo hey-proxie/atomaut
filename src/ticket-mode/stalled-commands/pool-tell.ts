@@ -9,7 +9,7 @@ import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { transcriptOf } from "../claude-account/allowance.ts";
 import { liveBackgroundWork } from "../background-work/background-work.ts";
 import { entryOfUnit } from "../host-pressure/pool-fit.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
 import { log } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

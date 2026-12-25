@@ -2,7 +2,7 @@
 // no-token: none -- pure
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { HealthFigures } from "./health-figures.ts";
+import type { HealthFigures } from "./health-figures.types.ts";
 import { CALL_FAILURES_WARN_PER_100, healthFlags, LOOP_P99_WARN_MS, RESTART_RATE_WARN } from "./health-flags.ts";
 
 const quiet: HealthFigures = {

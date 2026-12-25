@@ -12,7 +12,7 @@ import { DECISIONS_CHANGED } from "../decisions/decisions-change.ts";
 import { droppedRoundSignals } from "../dropped-rounds/detect.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { settleDecision } from "../pool/standoff/pool-deciding.ts";
 import { settled } from "../pool/standoff/pool-standoff-fixture.ts";
 

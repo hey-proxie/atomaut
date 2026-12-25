@@ -3,24 +3,19 @@
  * repository as data, so the stand-in cannot drift from git.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
-import { gitStandIn, type Repository } from "./git-stand-in.test.support.ts";
+import { gitStandIn } from "./git-stand-in.test.support.ts";
 import { gitIn } from "./real-git.test.support.ts";
+import type { Built, BranchChange, Case, FailedGit } from "./git-stand-in.e2e.types.ts";
+import assert from "node:assert/strict";
 
 const IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
 /** A commit id the repository does not have. */
 const NO_COMMIT = "f".repeat(40);
-
-/**
- * One command: its arguments, what the data says of the checkout beyond the built repository, and what has to be done to the real one first.
- * `outside` asks in a folder that is no repository.
- */
-type Case = Readonly<{ ask: string; data?: Partial<Repository>; outside?: true; first?: (built: Built) => void }>;
 
 const CONFLICT = { conflicts: ["a.txt"] } as const;
 const UNMERGED = { merge: { unmerged: ["a.txt"] } } as const;
@@ -57,8 +52,6 @@ const CASES: readonly Case[] = [
   { ask: "push origin HEAD:other", data: { pushRefused: "refused by the test" }, first: ({ origin }) => refusePushes(origin) },
 ];
 
-/** The built repository: its bare origin, the clone on branch `ticket`, a folder that is neither, and the same as data. */
-type Built = Readonly<{ origin: string; clone: string; outside: string; data: Repository }>;
 
 test("the git stand-in answers each command the pool asks as real git does in the same repository", async () => {
   const built = build(tmpDir("git-stand-in-contract-"));
@@ -85,13 +78,13 @@ async function assertAgrees(built: Built, each: Case): Promise<void> {
  * @param ask the arguments, with a space between each
  */
 async function answerOf(git: Git, cwd: string, ask: string) {
-  const args = [...IDENTITY, ...ask.split(" ")];
+  const commandArguments = [...IDENTITY, ...ask.split(" ")];
   const treeless = (out: string) => (ask.startsWith("merge-tree") ? out.replace(/^[0-9a-f]{40}\n/, "TREE\n") : out);
   try {
-    const out = await git(cwd, args);
+    const out = await git(cwd, commandArguments);
     return { out: treeless(ask.startsWith("push") || ask.startsWith("merge --") ? "" : out) };
-  } catch (err) {
-    const { code, stdout } = err as { code: number; stdout: string };
+  } catch (error) {
+    const { code, stdout } = error as FailedGit;
     return { code, out: ask.startsWith("merge-tree") ? treeless(stdout) : "" };
   }
 }
@@ -108,7 +101,7 @@ function build(root: string): Built {
   gitIn(root, ["init", "-q", "--bare", "-b", "main", origin]);
   gitIn(root, ["clone", "-q", origin, clone]);
   branchesIn(clone);
-  const [head, main] = gitIn(clone, ["rev-parse", "HEAD", "origin/main"]).split("\n");
+  const [head, main] = gitIn(clone, ["rev-parse", "HEAD", "origin/main"]).split("\n", 2);
   const refs = { "origin/main": main, "refs/heads/main": main };
   return { origin, clone, outside, data: { head, branch: "ticket", base: "main", refs, files: { "a.txt": "theirs\n" } } };
 }
@@ -135,7 +128,7 @@ function branchesIn(clone: string): void {
  * @param change.text what `a.txt` holds after
  * @param change.make the arguments that check the branch out
  */
-function changeAndPush(clone: string, { branch, text, make }: Readonly<{ branch: string; text: string; make: string[] }>): void {
+function changeAndPush(clone: string, { branch, text, make }: BranchChange): void {
   gitIn(clone, make);
   writeFileSync(join(clone, "a.txt"), text);
   gitIn(clone, [...IDENTITY, "commit", "-q", "-a", "-m", branch]);

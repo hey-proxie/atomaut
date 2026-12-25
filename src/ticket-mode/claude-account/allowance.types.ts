@@ -1,4 +1,4 @@
-import type { RunPlace } from "../pool/pool-paths.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 import type { SpentAllowance } from "../../accounts/account-limit-message.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.ts";

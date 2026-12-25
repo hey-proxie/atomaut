@@ -6,7 +6,8 @@ import { homedir } from "node:os";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { parseArgs, type ParseArgsConfig } from "node:util";
+import { parseArgs } from "node:util";
+import type { ParseArgsConfig } from "node:util";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
 import { chromiumProblems, hasMissingLibraries, PLAYWRIGHT_CLI } from "./programs/chromium.ts";
@@ -36,20 +37,20 @@ import type { ServiceOutcome } from "./onboard/service-starts.types.ts";
 import { conventionSettings, conventionsSetup } from "./onboard/conventions-setup.ts";
 import { consentOf, offerRepairs } from "./onboard/repair-offers.ts";
 import { currentHost, heldClones, readHostText, ticketsOf } from "./onboard/host-file.ts";
-import { askRepositories, cloneOrganisationAnswer, clonesOf, pickedRepositories } from "./onboard/repository-clones.ts";
-import { parseRepository } from "./onboard/repository-clones.ts";
+import { askRepositories, cloneOrganisationAnswer, clonesOf, pickedRepositories, parseRepository } from "./onboard/repository-clones.ts";
 import { inHome } from "./onboard/home-paths.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { firstLine } from "./onboard/program-lines.ts";
 import { runPluginSteps } from "./onboard/plugin-steps.ts";
 import { blocksOf, fill, providersWith } from "./onboard/provider-blocks.ts";
-
+import type { UpdateChannel } from "./service.ts";
 export type { HerdrStepDependencies, OnboardDependencies, OnboardOptions } from "./onboard/run-inputs.types.ts";
 export { OnboardRefusal } from "./onboard/run-inputs.ts";
 export type { ServiceOutcome } from "./onboard/service-starts.types.ts";
 export { onboardServices, startEach, startServices } from "./onboard/service-starts.ts";
 export { herdrStep } from "./onboard/herdr-setup.ts";
 export { whichOn } from "./onboard/machine-dependencies.ts";
+
 
 /** The command line's flags. */
 const FLAGS = {

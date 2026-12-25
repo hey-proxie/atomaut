@@ -61,7 +61,7 @@ const editByHand = async (tracker: ReturnType<typeof createFakeTracker>, line: s
   tracker.updateTicketText!("NBF-1", { description: `${(await tracker.read("NBF-1"))!.description}\n## Decisions (Hand, 2026-12-22)\n\n* **Decision:** ${line}\n` });
 
 /** Fails unless `decisions` holds a decision for each of `names`. */
-const holdsAll = (decisions: string | undefined, names: readonly string[]) => names.forEach((name) => assert.ok(decisions?.includes(`* **Decision:** ${name}`), `${name} is in ${decisions}`));
+const holdsAll = (decisions: string | undefined, names: readonly string[]) => { for (const name of names) assert.ok(decisions?.includes(`* **Decision:** ${name}`), `${name} is in ${decisions}`) };
 
 test("HEY-207: the next first review and the next re-review are each briefed with every Decisions section, those added while the run ran and one only the tracker holds", async () => {
   const run = await holding();

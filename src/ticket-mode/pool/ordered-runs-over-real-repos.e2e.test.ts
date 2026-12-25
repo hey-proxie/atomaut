@@ -52,5 +52,6 @@ test("HEY-184: two tickets of one project run in order over real repositories: t
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "running", "once the first has merged, the second starts");
   assert.equal(entry("NBF-2").stackBase, undefined, "stacked on nothing");
-  assert.equal(readFileSync(join(ticketDir(settings, "NBF-2"), "brief.md"), "utf8").includes("--from <branch>"), false, "and its brief tells it to branch from nothing");
+  const nbf2BriefPath = join(ticketDir(settings, "NBF-2"), "brief.md");
+  assert.equal(readFileSync(nbf2BriefPath, "utf8").includes("--from <branch>"), false, "and its brief tells it to branch from nothing");
 });

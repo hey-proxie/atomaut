@@ -31,6 +31,7 @@ import { ghFor, feedbackPull, REVIEWING, readyRun, readRatherReady } from "./pul
 import { finishedOn, stepsTracker, STEP_1_PR, STEP_2_PR, mergedWith } from "./plan-and-ci-fixture.test.support.ts";
 import { eachCaseAsync } from "./each-case.test.support.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const SWEPT_STARTED_PR = `https://github.com/${SWEPT_REPO}/pull/3`;
 
@@ -56,10 +57,10 @@ test("A11-161: switched back on, the reviewer resumes on the next head: one revi
   writeReviewerMemory(reviewerMemoryPath(made.settings.stateDir), { heads: new Map(), started: new Set([`${SWEPT_STARTED_PR}@h3`]), resumed: new Set(), reposts: new Map(), rereviewed: new Set(), seen: new Map(), unclaimed: new Map(), looks: new Map(), refusals: new Map(), carried: new Map(), starts: [] });
   const restarted = made.restart();
   await restarted.reviewNewHeads();
-  assert.deepEqual(fake.started.map(({ pr, head }) => `${pr}@${head}`).sort(), [`${sweptPr}@h1`, `${SWEPT_OTHER_PR}@h2`], "one for each head, and none for the head the memory says was started");
+  assert.deepEqual(fake.started.map(({ pr, head }) => `${pr}@${head}`).toSorted(compareCodeUnits), [`${sweptPr}@h1`, `${SWEPT_OTHER_PR}@h2`], "one for each head, and none for the head the memory says was started");
   await restarted.reviewNewHeads();
   await restarted.reviewNewHeads();
-  assert.deepEqual(fake.started.map(({ pr, head }) => `${pr}@${head}`).sort(), [`${sweptPr}@h1`, `${SWEPT_OTHER_PR}@h2`, `${SWEPT_STARTED_PR}@h3`].sort(),
+  assert.deepEqual(fake.started.map(({ pr, head }) => `${pr}@${head}`).toSorted(compareCodeUnits), [`${sweptPr}@h1`, `${SWEPT_OTHER_PR}@h2`, `${SWEPT_STARTED_PR}@h3`].toSorted(compareCodeUnits),
     "later sweeps start nothing more for h1 and h2; h3's reviewer is gone, ended with no verdict file and was prompted once, so one fresh reviewer starts for it (A11-459)");
   await restarted.reviewNewHeads();
   assert.equal(fake.started.length, 3, "and only one per head");
@@ -98,20 +99,20 @@ test("A11-161: a reviewer that refuses to start on this host is off, and require
 
 test("A11-161: with no reviewer and no requirement, a run's open pull requests read \"awaiting your review\" from the queue, with no read of GitHub, and no Pull requests section is listed", async () => {
   const world = ghFor({ 1: feedbackPull() });
-  const ctx = await readyRun(world, { tickets: { drafts: false } });
-  assert.equal(ctx.pool.reviewerState(), "none");
+  const context = await readyRun(world, { tickets: { drafts: false } });
+  assert.equal(context.pool.reviewerState(), "none");
   world.host.calls.length = 0;
-  await ctx.pool.reviewNewHeads();
-  assert.deepEqual(ctx.pool.pullReviews(), { [approvedPr.url]: "awaiting your review" }, "the run's own pull request, from the queue");
+  await context.pool.reviewNewHeads();
+  assert.deepEqual(context.pool.pullReviews(), { [approvedPr.url]: "awaiting your review" }, "the run's own pull request, from the queue");
   assert.deepEqual(world.host.calls, [], "nothing is read from GitHub to say it, and no repository's open pull requests are listed");
 });
 
 test("A11-161: with reviews required and the reviewer off, a run's open pull requests read waiting on the reviewer (off) too, listed or not", async () => {
-  const ctx = await readyRun(ghFor({ 1: feedbackPull() }), { tickets: PLUGIN_REVIEWER_OFF });
-  assert.equal(ctx.pool.reviewerState(), "off-required");
-  assert.equal(ctx.pool.pullReviews()[approvedPr.url], "waiting on the reviewer (off)", "the run's own pull request, before any sweep");
-  await ctx.pool.reviewNewHeads();
-  assert.deepEqual(ctx.pool.pullReviews(), { [approvedPr.url]: "waiting on the reviewer (off)", [sweptPr]: "waiting on the reviewer (off)" });
+  const context = await readyRun(ghFor({ 1: feedbackPull() }), { tickets: PLUGIN_REVIEWER_OFF });
+  assert.equal(context.pool.reviewerState(), "off-required");
+  assert.equal(context.pool.pullReviews()[approvedPr.url], "waiting on the reviewer (off)", "the run's own pull request, before any sweep");
+  await context.pool.reviewNewHeads();
+  assert.deepEqual(context.pool.pullReviews(), { [approvedPr.url]: "waiting on the reviewer (off)", [sweptPr]: "waiting on the reviewer (off)" });
 });
 
 test("A11-161: a reviewer that was running when it was switched off is not stopped: its workspace stays, and the board that has it on again retires it once its pull request closes", async () => {
@@ -143,7 +144,7 @@ test("A11-161: a run Ready to merge waits through the publisher being off, and e
     publisher: createFakePublisher(["^mcp__chat__send"]) });
   await board.tick();
   assert.equal(off.store.get().publish, undefined, "no publish run is queued by enabling the publisher");
-  assert.equal(off.fakeHerdr.calls.some((args) => args.includes("start")), false, "and none is started");
+  assert.equal(off.fakeHerdr.calls.some((arguments_) => arguments_.includes("start")), false, "and none is started");
   assert.equal(runStatus(off.entry("NBF-1")), "ready-to-merge", "the run is as it was: a person's Publish is what publishes");
 });
 

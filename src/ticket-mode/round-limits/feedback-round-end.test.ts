@@ -7,7 +7,7 @@ import { answersFeedback, type BlockedPull, stoppedRoundReason, stoppedRoundStop
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 const entry = (fields: Partial<Entry>): Entry => fields as Entry;
-const pull: BlockedPull = { url: "https://github.com/x/y/pull/7", head: "13bcfd82aaaa", blockedAt: 10, review: "Blocker: no records.", replies: 0, reviewerLooksAgain: false, standingOff: false };
+const pull: BlockedPull = { url: "https://github.com/x/y/pull/7", head: "13bcfd82aaaa", blockedAt: 10, review: "Blocker: no records.", replies: 0, isReviewerLookingAgain: false, standingOff: false };
 
 test("HEY-83: a round on feedback, on changed Decisions or on a person's ask is checked; an approval's round and a planner's or stand-off's round are not", () => {
   assert.deepEqual([{ feedback: "f" }, { asked: true }, { decisions: true }].map((fields) => answersFeedback(entry(fields))), [true, true, true]);
@@ -18,7 +18,7 @@ test("HEY-83: a round on feedback, on changed Decisions or on a person's ask is 
 
 test("HEY-83: a block from before the round with no reply, no stand-off and nothing for the reviewer to look at is unanswered", () => {
   assert.deepEqual(unanswered([pull], 20), [pull]);
-  assert.deepEqual(unanswered([{ ...pull, blockedAt: 25 }, { ...pull, replies: 1 }, { ...pull, reviewerLooksAgain: true }, { ...pull, standingOff: true }], 20), []);
+  assert.deepEqual(unanswered([{ ...pull, blockedAt: 25 }, { ...pull, replies: 1 }, { ...pull, isReviewerLookingAgain: true }, { ...pull, standingOff: true }], 20), []);
 });
 
 test("HEY-83: the reason names each pull request and its short head, and quotes its finding when there is one", () => {

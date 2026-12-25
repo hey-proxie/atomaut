@@ -3,12 +3,13 @@
  * The three types sit apart from the queue so each of those modules stays within the public API a module may have.
  */
 import type { BlockerPullDeclared } from "../board-view/pull-declared.types.ts";
-import type { PlanStamp } from "../plan-claims/plan-stamp.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.ts";
-import { find, replace, type Queue, type RunChoice } from "./queue-entries-and-outcomes.ts";
+import { find, replace } from "./queue-entries-and-outcomes.ts";
+import type { Queue, RunChoice } from "./queue-entries-and-outcomes.ts";
 import { logEvent } from "./run-log.ts";
 import { ticketTextRead } from "./queue-held-text.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { PlanStamp } from "../plan-claims/plan-stamp.types.ts";
 
 /** A change to a ticket's description the board noticed: when, the description before and the description after. */
 export type TicketChange = Readonly<{ at: number; from: string; to: string }>;

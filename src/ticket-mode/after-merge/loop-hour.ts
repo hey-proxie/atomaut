@@ -11,11 +11,11 @@
  * judged hour a half that fails fails the check; a pass needs both.
  */
 import { clock, counted, nearestRank } from "../../lib/reading-words.ts";
-import type { LoopMinute } from "../instance-health/loop-minutes.ts";
-import type { StoredDraw } from "../page-reports/page-draws.ts";
 import { PAGE_OWN_READS, SIDEBAR_PAGE_READS } from "./sidebar-reads.ts";
 import type { SidebarPage } from "./index.types.ts";
 import type { Half, Hour, LoopHourVerdict, LoopReadings, PageReading, PathRead, Result } from "./loop-hour.types.ts";
+import type { LoopMinute } from "../instance-health/loop-minute.types.ts";
+import type { StoredDraw } from "../page-reports/page-draws.types.ts";
 
 const MINUTE_MS = 60_000;
 /** How many minutes make the hour. */

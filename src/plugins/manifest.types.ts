@@ -1,6 +1,6 @@
 import type { TrackerWriting } from "./contracts/tracker.ts";
 import type { RenamedTools } from "./renamed-tools.types.ts";
-import type { CallOptions } from "../ticket-mode/outside-calls/outside-client.ts";
+import type { CallOptions } from "../ticket-mode/outside-calls/outside-client.types.ts";
 import type { ReviewTrust } from "./contracts/code-host.types.ts";
 import type { ReviewDiff } from "../ticket-mode/reviewer-gate/review-diff.ts";
 import type { CodeHost } from "./contracts/code-host.types.ts";

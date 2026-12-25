@@ -1,7 +1,7 @@
 // @ts-check
 import { pullLabel } from "../board-view/pull-label.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { queuedRounds, roundSettled, settleRoundPulls } from "../queue/queue-round-pulls.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

@@ -7,7 +7,7 @@ import { herdrName } from "../pool/pool.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { BACKGROUND_GONE, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
-import { RESUME_PROMPT } from "./pool-resume.ts";
+import { RESUME_PROMPT } from "./resume-prompt.ts";
 import { createdWith, liveRuns, MIN, PANES, T0 } from "./pool-resume-fixture.ts";
 
 const KEY = "NBF-1";

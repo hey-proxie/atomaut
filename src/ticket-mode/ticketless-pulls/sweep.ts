@@ -14,7 +14,6 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
@@ -28,6 +27,7 @@ import type { PullTries, RerunTries } from "./rerun-tries.ts";
 import { HandOffs } from "./hand-off-sweep.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { inPersonsHandsOf } from "../followed-pulls/following.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /** The repositories whose open pull requests are read: the reviewer's, which is what blocks a pull request no ticket holds. */
 export type WatchedRepositories = (ctx: PoolContext) => Promise<readonly string[]>;

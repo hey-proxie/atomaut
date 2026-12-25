@@ -1,7 +1,7 @@
 // @ts-check
 
 /** The checks a planning run's plan is held to before it is attached: the files it may hold, its text against the ticket, its folder claims, and the refusals the board gives for them. */
-import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { join } from "node:path";
 import { messageOf } from "../pool/pool-state.ts";
 import { FINDINGS_RETRIED_FILE } from "../worker-files/worker-files.ts";
@@ -9,15 +9,18 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { findingsMiss, findingsRefusal, retriedUrls } from "../plan-claims/blocker-findings-check.ts";
 import { accountRefusal } from "../brief-text/closed-work-account.ts";
 import type { KeptClosedWork } from "../brief-text/closed-work-account.types.ts";
-import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, type HeldClaim, parseClaimsGiven, planClaimPaths } from "../plan-claims/path-claims.ts";
-import { type TicketRead } from "../ticket-source/ticket-read.ts";
-import { type Move, plannedMoves } from "../pool-ticket-text/after-merge-move.ts";
+import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, parseClaimsGiven, planClaimPaths } from "../plan-claims/path-claims.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { Move } from "../pool-ticket-text/after-merge-move.ts";
+import { plannedMoves } from "../pool-ticket-text/after-merge-move.ts";
 import { afterMergeChecksRefusal } from "../after-merge/plan-section.ts";
-import { type FormatRefusal, formatRefusalOf } from "../pool-ticket-text/pool-plan-send-back.ts";
+import type { FormatRefusal } from "../pool-ticket-text/pool-plan-send-back.ts";
+import { formatRefusalOf } from "../pool-ticket-text/pool-plan-send-back.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
-import { type Ticket } from "../ticket-source/source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { missingBehaviour } from "../ticket-source/open-decisions.ts";
-import { statesConflict, ticketDecisionsDefect } from "../plan-claims/plan-ticket-decisions.ts";
+import { ticketDecisionsDefect, isConflictDefect } from "../plan-claims/plan-ticket-decisions.ts";
+import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
 
 /**
  * What a plan is checked against besides its files being plain markdown: the pull requests its brief listed and the addresses the stop hook's one automatic retry named for them (A11-207), and the paths other
@@ -173,7 +176,7 @@ function planTextRungs(texts: readonly string[], { screen, given, retried, close
  */
 function planMovesRungs(texts: readonly string[], { description, screen }: { description: string | undefined; screen: PlanChecks["screen"]; }): Refused | { moves: Move[] } {
   const defect = description === undefined ? null : ticketDecisionsDefect(texts, description);
-  if (defect !== null) return statesConflict(defect) ? { refusal: decisionsRefusal(defect), contradicts: true } : fixableByPlanner(decisionsRefusal(defect));
+  if (defect !== null) return isConflictDefect(defect) ? { refusal: decisionsRefusal(defect), contradicts: true } : fixableByPlanner(decisionsRefusal(defect));
   const planned = description ?? screen?.description;
   const moved = planned === undefined ? { moves: [] } : plannedMoves(texts, planned);
   if ("refusal" in moved) return fixableByPlanner(moved.refusal);

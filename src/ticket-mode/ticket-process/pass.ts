@@ -10,7 +10,7 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { tellFromBoard } from "../pane-screen/pool-pane-input.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { type Entry, find, SETTLED } from "../queue/queue-entries-and-outcomes.ts";

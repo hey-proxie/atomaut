@@ -1,15 +1,18 @@
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
-import { appendOutcome, outcomeRecordOf, type OutcomeRecord, outcomesPath } from "../outcomes/outcome-record.ts";
+import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import { retroEvidence } from "./evidence.ts";
-import { type Lesson, LESSON_TTL_MS, LESSONS_MAX, lessonsDir, lessonsPath, mergeLessons, readLessons, writeLessons } from "./lessons-store.ts";
+import type { Lesson } from "./lessons-store.ts";
+import { LESSON_TTL_MS, LESSONS_MAX, lessonsDir, lessonsPath, mergeLessons, readLessons, writeLessons } from "./lessons-store.ts";
 import { PERSONS_STEPS, proposalsOf, retroPrompt } from "./retro-prompt.ts";
-import { askClaude, claudeArgs, RETRO_ENV, type RetroDeps, retroStatePath, retroSweep } from "./retro-job.ts";
+import { askClaude, claudeArgs, RETRO_ENV, retroStatePath, retroSweep } from "./retro-job.ts";
+import type { RetroDeps } from "./retro-job.ts";
+import type { OutcomeRecord } from "../outcomes/index.types.ts";
+import assert from "node:assert/strict";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 14, 6);

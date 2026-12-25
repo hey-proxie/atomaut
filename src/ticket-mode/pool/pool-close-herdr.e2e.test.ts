@@ -26,8 +26,8 @@ function stubBusyHerdrOnPath(): string | undefined {
 /** The note a pool's own herdr call leaves for a close that herdr refuses. */
 async function refusedCloseNote(): Promise<string> {
   const made = poolFixture();
-  const ctx = newPoolContext(made.store, { settings: made.settings, source: NEVER_USED, codeHost: {} as never, ...programStandIns(), hook: { node: "n", bin: "b" } });
-  return closedNoteAsync((args) => ctx.herdrCall(args, 5_000), "w7", ctx.session);
+  const context = newPoolContext(made.store, { settings: made.settings, source: NEVER_USED, codeHost: {} as never, ...programStandIns(), hook: { node: "n", bin: "b" } });
+  return closedNoteAsync((arguments_) => context.herdrCall(arguments_, 5_000), "w7", context.session);
 }
 
 function assertRefusalSaidByReason(note: string): void {

@@ -2,7 +2,6 @@
 // no-token: none -- herdr, git, the tracker and the clock are injected; herdr's events come from a fake on a Unix socket in a temporary folder
 /** HEY-281: a run herdr says changed is looked at at once, and a quick look never ends a run for what is missing. */
 import { afterEach, test } from "node:test";
-import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -15,6 +14,7 @@ import type { AfterTest } from "./index.types.ts";
 import type { HeldStart, Over } from "./looks.types.ts";
 import { closedLine, exitedLine, fakeSocket, statusLine, within } from "./fake-socket.ts";
 import { herdrEvents } from "./subscription.ts";
+import assert from "node:assert/strict";
 
 /** What the running test started, stopped after it. */
 const stops: AfterTest[] = [];

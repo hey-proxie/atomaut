@@ -3,7 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { newPoolContext, type PoolContext, type PoolDeps } from "../pool/pool-context.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
+import type { PoolDeps } from "../pool/pool-seams.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { readReviewerMemory, noReviewerMemory, reviewerMemoryPath, writeReviewerMemory, type Look } from "../reviewer-port/reviewer-port.ts";

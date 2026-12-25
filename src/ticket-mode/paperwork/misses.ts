@@ -5,49 +5,15 @@
 import { endsInOperator, endsInsideQuote, extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { regionScopeOf, standingAgainstRegion } from "../../pulls/pr-open-region.ts";
 import { acceptanceFileForBranch, resolveAcceptanceSource } from "../../specs/acceptance-file.ts";
-import type { TreeRoot } from "../../region-paths/tree-root.types.ts";
 import { declaredRegionFiles, extractRegionSection, splitRegionEntry, unreadRegionItems } from "../../specs/region-paths.ts";
 import type { UnreadRegionItem } from "../../specs/region-paths.types.ts";
-import type { Title } from "../../test-titles/read-titles.types.ts";
 import { goneTitles, verdictOf } from "../../test-titles/test-titles.ts";
 import { hasAfterMergeSection, unfilledAfterMergeItems, unquotedAfterMergeLines } from "../after-merge/body-part.ts";
-import type { AfterMergeRun } from "../after-merge/body-part.types.ts";
 import { partialLineOf } from "../board-view/plan-steps.ts";
 import { isLeavingTicketOpen } from "../brief-text/closing-word.ts";
-import { DEFAULT_KEYWORDS, type Keywords } from "../ticket-source/source.ts";
+import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
+import type { Miss, Paperwork, PaperworkFacts } from "./misses.types.ts";
 
-export type MissKind = "region" | "after-merge" | "partial" | "tests-removed" | "acceptance";
-
-/** One thing missing: what it is, and the line or block to add. */
-export type Miss = Readonly<{ kind: MissKind; what: string; add: string }>;
-
-export type PaperworkFacts = Readonly<{
-  body: string;
-  /** The head branch, which names the acceptance file. */
-  branch: string;
-  author: string | undefined;
-  /** The clone name of the repository the diff is of. */
-  tree: string;
-  /** The changed paths, and those among them the head adds. */
-  changed: readonly string[];
-  added: readonly string[];
-  /** The files and folders at the root of the pull request's tree, head and base. */
-  root: TreeRoot;
-  /** What the run's ticket states, or null for a pull request no run holds, whose Region is its body's own. */
-  ticket: TicketFacts | null;
-  /** The titles of the test files that differ, on each side. */
-  titles: Readonly<{ base: readonly Title[]; head: readonly Title[] }>;
-  /** Whether the base has an `.acceptance/` folder, so a pull request owes a file there. */
-  owesAcceptance: boolean;
-  /** Reads one path of the head's tree. */
-  read: (path: string) => string;
-}>;
-
-/** The text the ticket and its plans state the Region in, its After-merge lines with who runs each, and the tracker's two words. */
-export type TicketFacts = Readonly<{ regionText: string; afterMerge: readonly AfterMergeRun[]; keywords: Keywords }>;
-
-/** What the check found: every miss, and what it could not check. */
-export type Paperwork = Readonly<{ misses: readonly Miss[]; unchecked: readonly string[] }>;
 
 const OUTSIDE_LINE = /^\s*(?:[-*>]\s+)?(?:\*\*|__)?Outside-Region:/i;
 const WHO_HOW = "  - **Who:** <who runs it>\n  - **How:** <how it is run>";
@@ -67,7 +33,7 @@ function regionMisses(facts: PaperworkFacts): Paperwork {
   const declared = declaredRegionFiles(regionText, root);
   if (declared === null) return { misses: [], unchecked: ["no Region is declared, so no changed path was checked against one"] };
   const unread = unreadRegionItems(regionText, root);
-  if (declared.length === 0 && ticket === null) return { misses: [unreadableRegion(regionText, changed, unread)], unchecked: [] };
+  if (ticket === null && declared.length === 0) return { misses: [unreadableRegion(regionText, changed, unread)], unchecked: [] };
   const scope = regionScopeOf(tree, declared, body);
   const outside = changed.filter((file) => standingAgainstRegion(file, { region: scope.region, declared: scope.escaped, treeKey: scope.tree }) === "outside");
   const ignored = scope.malformed.length === 0 ? "" : ` (ignored, an em dash and a reason are required: ${scope.malformed.join("; ")})`;
@@ -136,9 +102,9 @@ function titleMisses({ titles, body }: PaperworkFacts): Miss[] {
 function acceptanceMisses({ body, branch, author, added, read, owesAcceptance }: PaperworkFacts): Miss[] {
   if (!owesAcceptance) return [];
   const source = resolveAcceptanceSource({ body, added, read, author });
+  if (source.kind === "body") return [];
   const file = acceptanceFileForBranch(branch);
   const block = "Acceptance:\n```bash\n<a command that proves the change>\n```";
-  if (source.kind === "body") return [];
   if (source.kind === "refused") return [{ kind: "acceptance", what: `the head adds no acceptance file; add ${file}`, add: block }];
   if (source.kind === "duplicate") return [{ kind: "acceptance", what: `the head adds more than one acceptance file (${source.paths.join(", ")}); keep one`, add: file }];
   return commandMisses(source.path, extractAcceptanceSection(source.text), block);

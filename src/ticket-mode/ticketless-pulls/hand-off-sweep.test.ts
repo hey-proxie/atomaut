@@ -10,7 +10,7 @@ import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import { EMPTY_LEDGER, saveLedger, withFiled } from "../board-filing/ledger.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { handOffLine } from "./hand-off.ts";
 import { HAND_OFF_FILE, loadHandOffs } from "./hand-off-ledger.ts";

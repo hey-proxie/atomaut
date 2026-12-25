@@ -1,7 +1,7 @@
 import type { RequestHealthDependencies } from "./health-route.types.ts";
 // @ts-check
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
-import type { LoopRecorder } from "./instance-health/loop-minutes.ts";
+import type { LoopRecorder } from "./instance-health/loop-minutes.types.ts";
 import type { Api, ReadBoard } from "./read-routes.types.ts";
 import type { TicketSource } from "./ticket-source/source.ts";
 import type { BoardSnapshot, SnapshotPost, ToBoard, ToRequests } from "./thread-messages.types.ts";

@@ -11,8 +11,7 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { publisherStateOf, reviewerStateOf } from "./reviewer-port/concern-states.ts";
-import { API_BODY_BYTES, readJson, refusal, sendJson, sendJsonFor } from "./board-routes/local-http.ts";
-import { isSameSecret as sameSecret } from "./board-routes/local-http.ts";
+import { API_BODY_BYTES, readJson, refusal, sendJson, sendJsonFor, isSameSecret as sameSecret } from "./board-routes/local-http.ts";
 import { pickEmptyText, pickLabel } from "./ticket-picking/pick-scope.ts";
 import { inWork, takenState } from "./ticket-picking/pick-taken.ts";
 import { queueEntryView, queueView, shownWriter } from "./queue-view/queue-view.ts";

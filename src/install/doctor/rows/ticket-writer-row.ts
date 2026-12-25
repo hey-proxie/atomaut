@@ -4,11 +4,10 @@
  */
 
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
-import type { PluginProblems } from "../../../ticket-mode/plugin-settings/plugins.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { ok, failed, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
-import { providesSkill, notProvidedWhy, skillRefs, hostFactsOf } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
+import { notProvidedWhy, skillRefs, hostFactsOf, isSkillProvided } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
 import { fixOf } from "./claude-plugin-rows.ts";
 import type { Repair } from "../../../plugins/manifest.types.ts";
 import { guardedRepair } from "../doctor-repair.ts";
@@ -16,6 +15,7 @@ import type { Edit } from "../../../ticket-mode/settings-view/json-edit.ts";
 import { isRecord, namedBlock } from "./host-file-rows.ts";
 import { trackerWritingOf } from "../../../plugins/registry.ts";
 import type { ConnectorList, NamedWriter } from "./ticket-writer-row.types.ts";
+import type { PluginProblems } from "../../../ticket-mode/plugin-settings/plugins.types.ts";
 
 const escapeRegExp = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 
@@ -47,7 +47,7 @@ function writerSkillCheck(settings: TicketSettings, plugins: PluginProblems | nu
   const grill = settings.terminal === null ? "Grill is off until tickets.terminal is named" : "Grill is on";
   const writers = namedWriters(settings, plugins);
   if (writers.length === 0) return ok("ticket writer", `yes: New ticket is shown, and ${grill}; its skill is not checked against a plugin's contract`);
-  const unprovided = writers.find(({ contract, ref }) => !providesSkill(contract, ref));
+  const unprovided = writers.find(({ contract, ref }) => !isSkillProvided(contract, ref));
   if (unprovided !== undefined) return unprovidedSkillCheck(unprovided);
   return ok("ticket writer", `yes: New ticket is shown, and ${grill}; its skill is provided by ${writers[0].entry}`);
 }

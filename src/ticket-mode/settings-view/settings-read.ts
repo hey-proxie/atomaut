@@ -2,14 +2,18 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ChoicePart } from "../config-schema/config-schema.types.ts";
-import { pluginProblems, type ProblemOptions } from "../plugin-settings/plugins.ts";
+import { pluginProblems } from "../plugin-settings/plugins.ts";
 import { hostFactsOf } from "../plugin-settings/plugin-contract.ts";
 import { ticketFolder } from "../ticket-source/ticket-paths.ts";
-import { HOST_FILE_ENV, type TicketSettings } from "../settings/settings.ts";
-import { hostLevelRefusal, isTicketOnly, type Json, projectRefusal, refusalOf, ticketsRefusal } from "./settings-verdict.ts";
+import { HOST_FILE_ENV } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/settings.ts";
+import { hostLevelRefusal, isTicketOnly, projectRefusal, refusalOf, ticketsRefusal } from "./settings-verdict.ts";
+import type { Json } from "./settings-verdict.ts";
 import { isObject } from "./json-value.ts";
-import { settingsView, type Section, type View } from "./settings-view.ts";
+import { settingsView } from "./settings-view.ts";
+import type { Section, View } from "./settings-view.ts";
 import { defaultSchema, keysOfOtherPlugins } from "../../plugins/schema.ts";
+import type { ProblemOptions } from "../plugin-settings/plugins.types.ts";
 
 /** The models and efforts the board offers, which a saved choice is held to. */
 export const MODELS = ["opus", "sonnet", "haiku"];

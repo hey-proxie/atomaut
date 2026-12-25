@@ -1,14 +1,14 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fleet client is a fake in memory and the state is a temporary directory; nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { FleetClientAbsent } from "./read.ts";
 import { FAILING_FOR_MS, READ_EVERY_MS, RECORD_TARGET, spanOf, syncFleetBoxes } from "./sweep.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import assert from "node:assert/strict";
 
 const NOW = Date.parse("2026-12-19T12:00:00.000Z");
 const HOUR = 60 * 60 * 1000;

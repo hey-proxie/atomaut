@@ -13,7 +13,7 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 const KEY = "ABC-7";
 const THEORY = "Maybe the two services share one database.";
 const CAUSE = "This supersedes the description: the cause is the cache key, and the fix is one line in `cache.ts`.";
-const PLANNER = { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
+const PLANNER = { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
 
 /** A tracker holding ABC-7, whose description floats a theory and whose later comment gives the cause, beside one of the board's own After-merge comments. */
 function discussed() {

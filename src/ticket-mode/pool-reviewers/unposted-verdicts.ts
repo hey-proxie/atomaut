@@ -3,20 +3,23 @@
  */
 import { isHeld, isReviewerBlock, keepingHold } from "../paperwork/holds.ts";
 import { readFileSync } from "node:fs";
-import { answerableReview, type Blocked, earlierBlock, type Look, type Repost, type ReviewerPort, type ReviewState, reviewPostedAt, splitHeadKey, standingBlock, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import { answerableReview, earlierBlock, reviewPostedAt, splitHeadKey, standingBlock, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import type { Blocked, Look, Repost, ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { log } from "../pool/pool-state.ts";
 import { mayRereviewDecision } from "../queue/queue-rereview.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";
 import { heldBy, refusedNotConvincedSince } from "../pool/standoff/pool-standoff.ts";
-import { fileWrittenSince, type UnpostedRereview, unpostedRereviewOf } from "./pool-rereview-unposted.ts";
+import { fileWrittenSince, unpostedRereviewOf } from "./pool-rereview-unposted.ts";
 import { reviewVerdict as verdictOfText } from "../../review/review-verdict.ts";
 import type { ReviewBlock, ReviewBrief, ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { blockedFrom, blockedLine, couldNotRun } from "../review-blocks/block.ts";
-import { type StartAnswer, type ReviewedHead, rememberReviewers, type AnsweredBy, decisionsChangeSince, startAgain, type Answers, briefOf, startOnLookingAgain } from "./reviewer-start-attempts.ts";
+import type { StartAnswer, ReviewedHead, AnsweredBy, Answers } from "./reviewer-start-attempts.ts";
+import { rememberReviewers, decisionsChangeSince, startAgain, briefOf, startOnLookingAgain } from "./reviewer-start-attempts.ts";
 import { forgetAttempts, isAnswered, keptAskSince, sessionAnswersSince, sayOnce, personAnsweredSince, editedSince, repliesToQuote, startRereview, startBriefedRereview, bodyChangeSince } from "./rereview-starts.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { UnpostedRereview } from "./pool-rereview-unposted.types.ts";
 
 /**
  * The attempts the pool makes to post a reviewer's verdict that is not on its pull request, per head (A11-83): a re-post of the verdict file, or the

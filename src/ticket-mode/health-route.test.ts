@@ -5,23 +5,23 @@
  * The `startHealth` case runs in a process of its own, because `startHealth` puts its ledger on the process's `node:child_process` once.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import childProcess, { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.types.ts";
-import type { BlockingSite } from "./instance-health/blocking-ledger.ts";
 import { measuredOver } from "./instance-health/health-fixture.ts";
 import { figuresOf, snapshotOf } from "./board-thread.ts";
 import { cachedWatchdogView, emptyRecord, VIEW_CACHE_MS, withRestart, writeRecord } from "./instance-health/watchdog-record.ts";
 import { HEALTH_SITES, healthView, memoOver, requestHealthView, startRequestHealth } from "./health-route.ts";
 import type { HealthSource, HealthView } from "./health-route.types.ts";
-import type { LoopReading } from "./instance-health/loop-delay.ts";
 import { createBoard, intervalMs } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
+import type { BlockingSite } from "./instance-health/blocking-ledger.types.ts";
+import type { LoopReading } from "./instance-health/loop-delay.types.ts";
+import assert from "node:assert/strict";
+import childProcess, { spawnSync } from "node:child_process";
 
 const READING: LoopReading = { p50Ms: 1.5, p99Ms: 2_013, maxMs: 2_020, windowMs: 60_000, sinceStartMaxMs: 6_680, at: 1_761_400_000_000 };
 const SITES: BlockingSite[] = Array.from({ length: 12 }, (_, made) => ({ site: `plugins/github/pulls/pull-feedback.ts:${made + 1}`, program: "gh", count: 1, totalMs: 100 - made, maxMs: 100 - made }));

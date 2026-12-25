@@ -1,21 +1,24 @@
 /** Keeps a finished run's stacked branch merged with the branch it was stacked on, when that branch has moved (A11-116, A11-150). */
 import { existsSync } from "node:fs";
-import { find, type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { find } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { MAX_FEEDBACK_ROUNDS, recordStackBase } from "../queue/queue-transitions.ts";
-import { conflictRoundLeft, type ConflictOn } from "../queue/queue-conflict-rounds.ts";
+import { conflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
+import type { ConflictOn } from "../queue/queue-conflict-rounds.ts";
 import { moveOutcomeHeads } from "../queue/queue-pull-heads.ts";
-import { openPulls, type StackBaseRecord } from "../board-view/view-types-and-filters.ts";
+import { openPulls } from "../board-view/view-types-and-filters.ts";
+import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 import { doesResumeOnConflict } from "../board-view/pull-status-and-notes.ts";
 import { clearHandMerged, releaseSettledStack, stackBaseOf } from "../pool-base-merge/pool-stack-base.ts";
-import { settledRun } from "../pool-base-merge/pool-restack-close.ts";
 import { startStackConflictRound } from "../pool-watch/pool-watch.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { afterMerge, conflictFeedback, mergeBaseIn, isMergeDue, isMergeable, shouldMergeMovedBlocker, protectStack, remoteHead, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
 import type { MergeResult } from "../stacked-pulls/stack-rebase.types.ts";
 import { generatedOf } from "../generated-files/read.ts";
 import { worktreePath } from "../worktree-ready/worktree.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
+import { isSettledRun } from "../pool-base-merge/pool-restack-close.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 type MoveArgs = Parameters<typeof mergeMoved>[0];
 
@@ -56,7 +59,7 @@ async function rebaseOneStack(ctx: PoolContext, entry: Entry): Promise<void> {
   const clone = ctx.settings.clones[found.repo];
   if (clone === undefined) return;
   const worktree = worktreePath(ctx.settings.worktreeRoot, entry.ticket.key, found.repo);
-  if (settledRun(entry)) await releaseSettledStack(ctx, entry, { record: found, clone, worktree });
+  if (isSettledRun(entry)) await releaseSettledStack(ctx, entry, { record: found, clone, worktree });
   else if (existsSync(worktree)) await keepStackBase(ctx, entry, { found, clone, worktree });
 }
 

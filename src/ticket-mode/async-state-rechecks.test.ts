@@ -2,7 +2,7 @@
 // no-token: gh -- herdr, the tracker, the code host and the clock are injected; nothing is spawned
 /**
  * The board thread's herdr calls hold no loop, so the queue moves between a call and the code that follows it: a person stops a run, or another settle ends it.
- * The checks that make that code recheck the run are stillResumable (pool-resume.ts), stillRunning (pool-watch.ts), the parked set read again for each run (pool-sessions.ts) and sameRun (pool-settle.ts).
+ * The checks that make that code recheck the run are stillResumable (pool-resume.ts), stillRunning (pool-watch.ts), the parked set read again for each run (pool-sessions.ts) and isSameRun (pool-settle.ts).
  * A Talk session must not start beside the agent that holds its name, so that idle agent's workspace is a leftover that is closed.
  */
 import { test } from "node:test";

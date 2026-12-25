@@ -9,6 +9,7 @@ import { whyNothingStarts } from "../pool-start/pool-start.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { Blocker, TicketSource } from "../ticket-source/source.ts";
+import type { AsyncBody } from "./pool-bounded-reads.types.ts";
 
 const fake = createFakeTracker();
 const base: TicketSource = { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords };
@@ -16,7 +17,7 @@ const BLOCKED: Blocker = { key: "NBF-0", state: "started", status: "In Progress"
 const never = <T>(): Promise<T> => new Promise<T>(() => undefined);
 
 /** What the board said to its log while `run` ran. */
-async function logged(run: () => Promise<void>): Promise<string> {
+async function logged(run: AsyncBody): Promise<string> {
   const said: string[] = [];
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof process.stderr.write;
@@ -24,7 +25,7 @@ async function logged(run: () => Promise<void>): Promise<string> {
   return said.join("");
 }
 
-async function restoringStderr(run: () => Promise<void>, write: typeof process.stderr.write): Promise<void> {
+async function restoringStderr(run: AsyncBody, write: typeof process.stderr.write): Promise<void> {
   try {
     await run();
   } finally {
@@ -98,19 +99,19 @@ test("A11-359: a failed project read never stops a start, and says so", async ()
 test("A11-359: a run keeps the repository the last good project read gave it when the tracker cannot say which project it is in", async () => {
   const source: TicketSource = { ...base, blockers: async (keys) => none(keys), projectSummaries: async () => { throw new Error("Linear answered 503"); } };
   const { pool, entry, store } = world(["NBF-1", "NBF-2"], source);
-  store.set({ ...store.get(), entries: store.get().entries.map((e) => ({ ...e, projectRepo: "nbl-ui-netbox" })) });
+  store.set({ ...store.get(), entries: store.get().entries.map((item) => ({ ...item, projectRepo: "nbl-ui-netbox" })) });
   await logged(() => pool.tick());
   assert.deepEqual([entry("NBF-1").projectRepo, entry("NBF-2").projectRepo], ["nbl-ui-netbox", "nbl-ui-netbox"], "the ticket's own summary names no repository, and does not clear the one that was read");
 });
 
 test("A11-359: a plan that never downloads holds only its run, within the read's time, and the other plans are read and their runs start", async () => {
-  const source: TicketSource = { ...base, blockers: async (keys) => none(keys), download: async (ticket, dir) => {
+  const source: TicketSource = { ...base, blockers: async (keys) => none(keys), download: async (ticket, directory) => {
     if (ticket.key === "NBF-1") return never();
-    const file = join(dir, `${ticket.key}-plan-x.md`);
+    const file = join(directory, `${ticket.key}-plan-x.md`);
     writeFileSync(file, "## Paths\n- `nbl-ui-netbox:src/b.ts`\n");
     return [file];
   } };
-  const { pool, entry } = world(["NBF-1", "NBF-2"], source, { plan: "-plan-[^/]*\\.md$" });
+  const { pool, entry } = world(["NBF-1", "NBF-2"], source, { plan: String.raw`-plan-[^/]*\.md$` });
   const said = await logged(() => pool.tick());
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-2").phase], ["queued", "running"]);
   assert.match(entry("NBF-1").pathsFailure ?? "", /`the download of NBF-1's plan` did not finish within 0\.04s/);
@@ -119,36 +120,37 @@ test("A11-359: a plan that never downloads holds only its run, within the read's
 
 test("A11-359: a read that throws in a way nothing expected is logged and the pass goes on, where it used to return without a word", async () => {
   const source: TicketSource = { ...base, blockers: async (keys) => none(keys) };
-  const { pool, entry } = world(["NBF-1"], { ...source, download: () => { throw new Error("EACCES: the plan folder"); } }, { plan: "-plan-[^/]*\\.md$" });
+  const { pool, entry } = world(["NBF-1"], { ...source, download: () => { throw new Error("EACCES: the plan folder"); } }, { plan: String.raw`-plan-[^/]*\.md$` });
   const said = await logged(() => pool.tick());
   assert.equal(entry("NBF-1").phase, "queued");
   assert.match(said, /NBF-1: its plan could not be read \(EACCES: the plan folder\)/);
 });
 
 test("A11-359: a refresh that cannot reach the tracker keeps the blockers each queued run last had, and holds none of them", async () => {
-  let down = false;
+  let isDown = false;
   const source: TicketSource = { ...base, blockers: async (keys) => {
-    if (down) throw new Error("fetch failed (UND_ERR_SOCKET)");
+    if (isDown) throw new Error("fetch failed (UND_ERR_SOCKET)");
     return new Map(keys.map((key) => [key, key === "NBF-1" ? [BLOCKED] : []]));
   } };
   const { pool, entry, store } = world(["NBF-1", "NBF-2"], source);
   await pool.tick();
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-2").phase], ["queued", "running"], "NBF-1 waits on its blocker, NBF-2 starts");
-  down = true;
+  isDown = true;
   await logged(() => pool.refreshTracker());
   assert.deepEqual(entry("NBF-1").blockers, [BLOCKED], "the last good read stands");
   assert.doesNotMatch(waitNote(entry("NBF-1"), store.get().entries) ?? "", /unread/, "a run that has a read is not held by a failed refresh");
 });
 
 test("A11-359: a refresh that keeps failing is said once for its reason, not on every pass", async () => {
-  let down = false;
-  const source: TicketSource = { ...base, blockers: async (keys) => { if (down) throw new Error("fetch failed (UND_ERR_SOCKET)"); return new Map(keys.map((key) => [key, [BLOCKED]])); } };
+  let isDown = false;
+  const source: TicketSource = { ...base, blockers: async (keys) => { if (isDown) throw new Error("fetch failed (UND_ERR_SOCKET)"); return new Map(keys.map((key) => [key, [BLOCKED]])); } };
   const { pool } = world(["NBF-1", "NBF-2"], source);
   await pool.tick();
-  down = true;
+  isDown = true;
   const first = await logged(() => pool.refreshTracker());
   assert.match(first, /NBF-1, NBF-2: the tracker could not say which tickets block them \(fetch failed \(UND_ERR_SOCKET\)\); the board asks again at \d\d:\d\dZ/);
-  assert.equal((await logged(() => pool.refreshTracker())).includes("could not say which tickets"), false, "the same failure is not said again");
+  const said = await logged(() => pool.refreshTracker());
+  assert.equal(said.includes("could not say which tickets"), false, "the same failure is not said again");
 });
 
 
@@ -160,7 +162,7 @@ test("A11-359: whyNothingStarts says what holds the queue: nothing queued or no 
   assert.equal(whyNothingStarts({ ...queue, max: 0 }, { load: 1, cores: 4, now: NOW }), null, "a full board starts nothing and says nothing");
   assert.equal(whyNothingStarts({ ...queue, paused: true }, { load: 1, cores: 4, now: NOW }), "3 queued, and the queue is paused");
   assert.equal(whyNothingStarts(queue, { load: 5.25, cores: 4, now: NOW }), "3 queued, and the host's load is past its 4 cores", "the load is not in the line, which would then be new on every pass");
-  const held = { ...queue, entries: queue.entries.map((entry, at) => (at === 0 ? { ...entry, blockers: [BLOCKED], blockersReadAt: NOW, paths: [] } : at === 1 ? { ...entry, blockersFailure: { error: "Linear answered 500", retryAt: NOW + 25_000 } } : { ...entry, blockers: [], blockersReadAt: NOW, paths: undefined })) };
+  const held = { ...queue, entries: queue.entries.map((entry, at) => (at === 0 ? { ...entry, blockers: [BLOCKED], blockersReadAt: NOW, paths: [] } : (at === 1 ? { ...entry, blockersFailure: { error: "Linear answered 500", retryAt: NOW + 25_000 } } : { ...entry, blockers: [], blockersReadAt: NOW, paths: undefined }))) };
   assert.equal(whyNothingStarts({ ...held, entries: held.entries.map((entry, at) => (at === 2 ? { ...entry, plan: undefined, review: undefined } : entry)) }, { load: 1, cores: 4, now: NOW }),
     "3 queued with free slots, and none starts: NBF-1 (Waits for NBF-0: no repository is planned for this ticket, so it cannot stack); NBF-2 (blockers unread: Linear answered 500); NBF-3 (plan unread: not read yet)", "the time a retry is at is left out, so a read that keeps failing is said once");
 });

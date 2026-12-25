@@ -6,23 +6,20 @@ import { dirname, join } from "node:path";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { readBootId } from "../../install/update/reboot-hold.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
 import { log, runMembers } from "../pool/pool-state.ts";
-import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { writeFileAtomic } from "../../crash-recover.ts";
-import { owedAfter, triedAgain, without, type OwedRun, type OwedRuns, type Restart, type RestartRead } from "./owed-runs.ts";
+import { owedAfter, isTriedAgain, without } from "./owed-runs.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { OwedRun, OwedRuns, Restart, RestartRead } from "./owed-runs.types.ts";
+import type { RestartReads, RestartRecord, RestartRequest, RestartValues } from "./restart-reading.types.ts";
 
 /** The file in the state folder that holds what the board last read of a restart. */
 export const RESTARTS_FILE = "restarts.json";
 
-/** What the board reads a restart from: this boot's id, and when herdr's service last started on it. Either is null where it cannot be read (no `/proc`, launchd, a hand-run herdr). */
-export type RestartReads = Readonly<{ bootId: () => string | null | Promise<string | null>; herdrStart: () => string | null | Promise<string | null> }>;
 
-/** What `restarts.json` holds. */
-type RestartRecord = Readonly<{ bootId: string | null; herdrStartedAt: string | null; owed?: OwedRuns; reviewers?: OwedRun }>;
 
-export { type Restart, type RestartRead };
 
 /**
  * When `atomaut-herdr.service` last started, on the monotonic clock of this boot; null when it is not running under systemd, or the service manager cannot be asked. It is asked on every watch pass, and a
@@ -40,14 +37,15 @@ export const LIVE_RESTART_READS: RestartReads = { bootId: readBootId, herdrStart
 
 const isPromise = <T>(value: T | Promise<T>): value is Promise<T> => value instanceof Promise;
 
-export const restartsPath = (ctx: PoolContext): string => join(ctx.settings.stateDir, "tickets", RESTARTS_FILE);
+export const restartsPath = (context: PoolContext): string => join(context.settings.stateDir, "tickets", RESTARTS_FILE);
 
 /**
  * Whether this pass comes after a restart, and which: {@link readRestartOwed} without the runs still owed.
- * @param ctx The pool context.
+ * @param context The pool context.
  */
-export function readRestart(ctx: PoolContext): Restart | null | Promise<Restart | null> {
-  const read = readRestartOwed(ctx);
+export function readRestart(context: PoolContext): Restart | null | Promise<Restart | null> {
+  const read = readRestartOwed(context);
+  // eslint-disable-next-line unicorn/prefer-await -- a synchronous read returns its value, and async would make this always a promise
   return isPromise(read) ? read.then(({ restart }) => restart) : read.restart;
 }
 
@@ -56,37 +54,38 @@ export function readRestart(ctx: PoolContext): Restart | null | Promise<Restart 
  * restart is seen once, and the runs a boot or a herdr start owes a resume are written with it, in one write (HEY-357), as is the reviewer look it owes (HEY-382). A value that cannot be read this pass (the service manager timed out) keeps the one on record,
  * so the next good read is no restart, except herdr's start on a new boot ({@link valuesNow}). A record that cannot be written is said, and the next pass reads the restart again. A read that answers at once (the kernel's boot id, a test's) is worked on in this turn,
  * as it was before the service manager was asked beside the loop: the pass adds no turn for it (A11-282).
- * @param ctx The pool context.
+ * @param context The pool context.
  */
-export function readRestartOwed(ctx: PoolContext): RestartRead | Promise<RestartRead> {
-  const reads = ctx.deps.restartReads ?? LIVE_RESTART_READS;
+export function readRestartOwed(context: PoolContext): RestartRead | Promise<RestartRead> {
+  const reads = context.deps.restartReads ?? LIVE_RESTART_READS;
   const bootId = reads.bootId();
   const herdrStartedAt = reads.herdrStart();
-  if (!isPromise(bootId) && !isPromise(herdrStartedAt)) return recordRestart({ ctx, bootId, herdrStartedAt });
-  return Promise.all([bootId, herdrStartedAt]).then(([boot, herdr]) => recordRestart({ ctx, bootId: boot, herdrStartedAt: herdr }));
+  if (!isPromise(bootId) && !isPromise(herdrStartedAt)) return recordRestart({ ctx: context, bootId, herdrStartedAt });
+  // eslint-disable-next-line unicorn/prefer-await -- a synchronous read returns its record, and async would make this always a promise
+  return Promise.all([bootId, herdrStartedAt]).then(([boot, herdr]) => recordRestart({ ctx: context, bootId: boot, herdrStartedAt: herdr }));
 }
 
 /**
  * The restart the bootId and herdrStartedAt of the request say against the record, written as the new record when it changed.
  * @param request The context, with the values this pass read.
  */
-function recordRestart(request: Readonly<{ ctx: PoolContext; bootId: string | null; herdrStartedAt: string | null }>): RestartRead {
-  const { ctx } = request;
-  const path = restartsPath(ctx);
+function recordRestart(request: Readonly<RestartRequest>): RestartRead {
+  const { ctx: context } = request;
+  const path = restartsPath(context);
   const before = readRestartRecord(path);
   const now = valuesNow(request, before);
-  const seen = restartSeen(ctx, before, now);
-  const owed = owedAfter(before?.owed ?? {}, { restart: seen, entries: ctx.store.get().entries, at: ctx.now() });
-  const reviewers = seen === "boot" || seen === "herdr" ? { restart: seen, at: ctx.now() } : before?.reviewers;
+  const seen = restartSeen(context, before, now);
+  const owed = owedAfter(before?.owed ?? {}, { restart: seen, entries: context.store.get().entries, at: context.now() });
+  const reviewers = seen === "boot" || seen === "herdr" ? { restart: seen, at: context.now() } : before?.reviewers;
   const next = recordOf({ ...now, reviewers }, owed);
   if (JSON.stringify(before) !== JSON.stringify(next)) writeRestartRecord(path, next);
   return { restart: seen, owed, reviewers };
 }
 
-/** Which restart this pass of `ctx` comes after, by the record `before` and the values `now`: the instance's first pass is one when nothing else is. */
-function restartSeen(ctx: PoolContext, before: RestartRecord | null, now: RestartRecord): Restart | null {
-  const first = ctx.restart.isFirst();
-  ctx.restart.pass();
+/** Which restart this pass of `context` comes after, by the record `before` and the values `now`: the instance's first pass is one when nothing else is. */
+function restartSeen(context: PoolContext, before: RestartRecord | null, now: RestartRecord): Restart | null {
+  const first = context.restart.isFirst();
+  context.restart.pass();
   return restartBetween(before, now) ?? (first ? "instance" : null);
 }
 
@@ -94,9 +93,9 @@ function restartSeen(ctx: PoolContext, before: RestartRecord | null, now: Restar
  * The values of this pass: the `bootId` and `herdrStartedAt` read, each else the one the record `before` holds. PURE. A herdr start that cannot be read on a new boot is left unknown: the one on record belongs to the
  * boot before, and the next good read would pass for a herdr restart, which prompts the runs the boot left on their waits (HEY-357).
  */
-function valuesNow({ bootId, herdrStartedAt }: Readonly<{ bootId: string | null; herdrStartedAt: string | null }>, before: RestartRecord | null): RestartRecord {
-  const booted = bootId !== null && before !== null && bootId !== before.bootId;
-  return { bootId: bootId ?? before?.bootId ?? null, herdrStartedAt: herdrStartedAt ?? (booted ? null : before?.herdrStartedAt ?? null) };
+function valuesNow({ bootId, herdrStartedAt }: Readonly<RestartValues>, before: RestartRecord | null): RestartRecord {
+  const isBooted = bootId !== null && before !== null && bootId !== before.bootId;
+  return { bootId: bootId ?? before?.bootId ?? null, herdrStartedAt: herdrStartedAt ?? (isBooted ? null : before?.herdrStartedAt ?? null) };
 }
 
 /** The record of the `bootId`, the `herdrStartedAt`, the `owed` runs and the owed look at the `reviewers`; the last two are left out when nothing is owed. PURE. */
@@ -109,43 +108,43 @@ const recordOf = ({ bootId, herdrStartedAt, reviewers }: RestartRecord, owed: Ow
 
 /**
  * The run of `entry`, with every ticket of its batch, is owed nothing more.
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param entry The run's queue entry.
  */
-export const settleRun = (ctx: PoolContext, entry: Entry): void => settleOwed(ctx, runMembers(ctx, entry).map((member) => member.ticket.key));
+export const settleRun = (context: PoolContext, entry: Entry): void => settleOwed(context, runMembers(context, entry).map((member) => member.ticket.key));
 
 /**
- * The run of `key` was prompted or started again, or the start failed: it is owed nothing more, unless herdr refused a prompt that is tried again ({@link triedAgain}).
- * @param ctx The pool context.
+ * The run of `key` was prompted or started again, or the start failed: it is owed nothing more, unless herdr refused a prompt that is tried again ({@link isTriedAgain}).
+ * @param context The pool context.
  * @param key The ticket's key.
  */
-export function settleResumed(ctx: PoolContext, key: string): void {
-  const owed = readRestartRecord(restartsPath(ctx))?.owed?.[key];
-  const entry = ctx.store.get().entries.find((e) => e.ticket.key === key);
+export function settleResumed(context: PoolContext, key: string): void {
+  const owed = readRestartRecord(restartsPath(context))?.owed?.[key];
+  const entry = context.store.get().entries.find((error) => error.ticket.key === key);
   if (owed === undefined || entry === undefined) return;
-  if (triedAgain(entry.resume, owed)) return;
-  settleRun(ctx, entry);
+  if (isTriedAgain(entry.resume, owed)) return;
+  settleRun(context, entry);
 }
 
 /**
  * The runs of `keys` are owed nothing more: taken off the record, which is written only when it held one of them.
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param keys The ticket keys that are settled.
  */
-export function settleOwed(ctx: PoolContext, keys: readonly string[]): void {
-  const path = restartsPath(ctx);
+export function settleOwed(context: PoolContext, keys: readonly string[]): void {
+  const path = restartsPath(context);
   const held = readRestartRecord(path);
-  if (held === null || !keys.some((key) => held.owed?.[key] !== undefined)) return;
+  if (held === null || keys.every((key) => held.owed?.[key] === undefined)) return;
   writeRestartRecord(path, recordOf(held, without(held.owed ?? {}, keys)));
 }
 
 /**
  * The reviewer look `ended` is over: taken off the record, unless a later restart has put its own there since.
- * @param ctx The pool context.
+ * @param context The pool context.
  * @param ended The debt the look was made for.
  */
-export function settleReviewerLook(ctx: PoolContext, ended: OwedRun): void {
-  const path = restartsPath(ctx);
+export function settleReviewerLook(context: PoolContext, ended: OwedRun): void {
+  const path = restartsPath(context);
   const held = readRestartRecord(path);
   if (held?.reviewers?.restart !== ended.restart || held.reviewers.at !== ended.at) return;
   writeRestartRecord(path, recordOf({ ...held, reviewers: undefined }, held.owed ?? {}));
@@ -172,8 +171,8 @@ function writeRestartRecord(path: string, record: RestartRecord): void {
 function restartBetween(before: RestartRecord | null, now: RestartRecord): Restart | null {
   if (before === null) return null;
   if (now.bootId !== null && now.bootId !== before.bootId) return "boot";
-  const known = before.herdrStartedAt !== null && now.herdrStartedAt !== null;
-  return known && now.herdrStartedAt !== before.herdrStartedAt ? "herdr" : null;
+  const isKnown = before.herdrStartedAt !== null && now.herdrStartedAt !== null;
+  return isKnown && now.herdrStartedAt !== before.herdrStartedAt ? "herdr" : null;
 }
 
 /**

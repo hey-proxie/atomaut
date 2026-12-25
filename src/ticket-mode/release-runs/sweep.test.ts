@@ -8,7 +8,7 @@ import type { WorkflowStanding } from "../../plugins/contracts/code-host.types.t
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { ACT, READ_EVERY_MS, syncReleaseRuns, UNREAD_LINE } from "./sweep.ts";
 
 const NOW = Date.parse("2026-12-23T00:00:00.000Z");

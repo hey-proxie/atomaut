@@ -14,15 +14,14 @@
  * It ends by itself when the pull request is merged or closed, and when a run of the board takes it. A read that failed changes nothing: the last look stands.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { setSignals, loadSignals, type BoardSignalKind } from "../board-signals/store.ts";
+import { setSignals, loadSignals } from "../board-signals/store.ts";
+import type { BoardSignalKind } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { OTHER_RED } from "../body-checks/body-rerun.ts";
 import { readBodyRed } from "../body-checks/read.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { isSamePull } from "../board-view/pull-url.ts";
 import { reviewNoteOf } from "../merge-holds/person.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
-import { waitsOnlyForReview } from "../pool-reviewers/pool-approval-coverage.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { bodyChangedSinceReview, stillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
@@ -40,6 +39,8 @@ import { watchQueue } from "./queue-requeue.ts";
 import { dropFollowed, keepLook, loadFollowed } from "./store.ts";
 import type { FollowedPull, FollowedProblem } from "./store.types.ts";
 import type { Asked, AskedBody, FoundOf, HeldBody, RefusalInput, ReviewAsk, SayingAsk, SinceKey, SpentInput, StandingResult } from "./look.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { isWaitingOnlyForReview } from "../pool-reviewers/pool-approval-coverage.ts";
 
 /** How long after a refused start the same head is asked for again: 15 minutes. */
 export const RETRY_MS = 15 * 60_000;
@@ -101,7 +102,7 @@ async function feedbackOf(context: PoolContext, url: string): ReturnType<PoolCon
 
 /** The look's reads of the pull request at `url` on `context`: the `state` and `feedback` read already, whether it waits only for its review, and else what its red checks are to its description. */
 async function readOf(context: PoolContext, url: string, { state, feedback }: Pick<FollowedRead, "state" | "feedback">): Promise<FollowedRead> {
-  const isWaitingForReview = await waitsOnlyForReview(context, url, state);
+  const isWaitingForReview = await isWaitingOnlyForReview(context, url, state);
   const body = isWaitingForReview || feedback.failing.length === 0 ? OTHER_RED : await readBodyRed(context, url, feedback);
   return { state, feedback, isWaitingForReview, body };
 }

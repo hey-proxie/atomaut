@@ -1,5 +1,5 @@
-import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.ts";
-import type { HealthFigures } from "../../../src/ticket-mode/instance-health/health-figures.ts";
+import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.types.ts";
+import type { HealthFigures } from "../../../src/ticket-mode/instance-health/health-figures.types.ts";
 import { delayText } from "../../../src/ticket-mode/board-load/words.ts";
 import { ageText, figureDetails, loopLine, WARN_MS } from "./loop-line.ts";
 

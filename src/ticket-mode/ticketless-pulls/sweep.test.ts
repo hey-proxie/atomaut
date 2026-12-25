@@ -10,7 +10,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { syncTicketlessPulls } from "./sweep.ts";
 import { cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";

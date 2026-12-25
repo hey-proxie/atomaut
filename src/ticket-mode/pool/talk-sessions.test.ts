@@ -24,6 +24,10 @@ import { recordStackBase } from "../queue/queue-transitions.ts";
 import { talk } from "../queue/talk.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { PullState, TicketSource } from "../ticket-source/source.ts";
+
+/** The question a run that a person must answer is reserved to a person with, as the board words it. */
+const EM_DASH = "\u{2014}";
+const RESERVED_QUESTION = `reserved to the person ${EM_DASH} which colour?`;
 import { STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { draftOfNbf1, endWith, approvalAt, reviewOn } from "./tracker-and-writer-fixture.test.support.ts";
 import { agentIs, approvedPr, startedRun, source } from "./run-setup-fixture.test.support.ts";
@@ -36,7 +40,7 @@ test("a person who talks to a finished draft's run resumes its own session, told
   pool.talk("NBF-1");
   assert.equal(entry("NBF-1").talk, true);
   await pool.tick();
-  const start = fakeHerdr.calls.find((args) => args.includes("start"))!;
+  const start = fakeHerdr.calls.find((arguments_) => arguments_.includes("start"))!;
   const tail = start.slice(start.indexOf("--") + 1);
   assert.match(tail[0], /^A person has opened this session to talk to you\./);
   assert.deepEqual(tail.slice(tail.indexOf("--resume"), tail.indexOf("--resume") + 2), ["--resume", "session-t-nbf-1"]);
@@ -44,7 +48,7 @@ test("a person who talks to a finished draft's run resumes its own session, told
   assert.ok(entry("NBF-1").workspace !== undefined, "its terminal is open");
   assert.equal(existsSync(join(dir, "outcome.json")), true, "the outcome it ended on stays where it is");
   assert.equal(existsSync(join(dir, STALE_OUTCOME_FILE)), true, "and is marked stale, so the stop hook asks for a new one");
-  assert.equal(fakeHerdr.calls.filter((args) => args.includes("create")).length, 1);
+  assert.equal(fakeHerdr.calls.filter((arguments_) => arguments_.includes("create")).length, 1);
 });
 
 test("a talk session that ends on a new outcome ends the run as any run ends", async () => {
@@ -138,11 +142,11 @@ test("A11-153 done-when: a needs-human run goes from Needs you to Answered to Co
   assert.deepEqual(entry("NBF-1").outcomeHeads, { [approvedPr.url]: "h1" }, "the head the pull request was at when the run ended is recorded by the end of the run");
   await pool.watchFeedback();
   await pool.refreshTracker();
-  assert.deepEqual([runStatus(entry("NBF-1")), reasonOf(entry("NBF-1")).line], ["needs-you", "reserved to the person \u2014 which colour?"], "nothing has answered it: a watch of an unchanged pull request changes nothing");
+  assert.deepEqual([runStatus(entry("NBF-1")), reasonOf(entry("NBF-1")).line], ["needs-you", RESERVED_QUESTION], "nothing has answered it: a watch of an unchanged pull request changes nothing");
   pulls[1] = feedbackPull({ head: "h2" });
   await pool.watchFeedback();
   assert.deepEqual(entry("NBF-1").pullHeads, { [approvedPr.url]: { head: "h2", approved: false, review: "none", red: [], pending: [] } }, "the heads carry what the read said of readiness (A11-179)");
-  assert.deepEqual([runStatus(entry("NBF-1")), reasonOf(entry("NBF-1"))], ["awaiting-review", { line: "Answered: awaiting review", question: "reserved to the person \u2014 which colour?" }]);
+  assert.deepEqual([runStatus(entry("NBF-1")), reasonOf(entry("NBF-1"))], ["awaiting-review", { line: "Answered: awaiting review", question: RESERVED_QUESTION }]);
   assert.equal(completed.length, 0, "answered is not merged: the ticket is left open");
   pull.state = "merged";
   await pool.refreshTracker();
@@ -168,13 +172,13 @@ test("A11-258: a needs-human run records the pull requests it ended with changes
   const { pool, entry } = await parkedOnQuestion(ghFor(pulls), tracker);
   assert.deepEqual([entry("NBF-1").outcomeBlocks, entry("NBF-1").outcomeHeads], [{ [approvedPr.url]: "h1" }, { [approvedPr.url]: "h1" }], "the end of the run read the requested changes, and the head they were at");
   await pool.watchFeedback();
-  assert.deepEqual([runStatus(entry("NBF-1")), reasonOf(entry("NBF-1")).line], ["needs-you", "reserved to the person \u2014 which colour?"], "still blocked: nothing is cleared");
+  assert.deepEqual([runStatus(entry("NBF-1")), reasonOf(entry("NBF-1")).line], ["needs-you", RESERVED_QUESTION], "still blocked: nothing is cleared");
   pulls[1] = feedbackPull({ head: "h1", mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN" });
   await pool.watchFeedback();
   assert.equal(runStatus(entry("NBF-1")), "needs-you", "dismissed, but GitHub still computes whether it merges");
   pulls[1] = feedbackPull({ head: "h1" });
   await pool.watchFeedback();
-  assert.deepEqual(reasonOf(entry("NBF-1")), { line: `the blocker cleared: the requested changes on ${pullLabel(approvedPr.url)} were lifted`, question: "reserved to the person \u2014 which colour?" });
+  assert.deepEqual(reasonOf(entry("NBF-1")), { line: `the blocker cleared: the requested changes on ${pullLabel(approvedPr.url)} were lifted`, question: RESERVED_QUESTION });
   assert.equal(runStatus(entry("NBF-1")), "awaiting-review");
   assert.deepEqual([entry("NBF-1").workspace, completed.length], ["w2", 0], "the run stays parked, and lifting a review merges nothing");
   assert.equal(entry("NBF-1").pullHeads?.[approvedPr.url]?.mergeable, true, "the watch records mergeable for the run that was blocked");
@@ -188,7 +192,7 @@ test("A11-258: a needs-human run whose open pull request was not blocked at its 
   const { pool, entry } = await parkedOnQuestion(ghFor(pulls));
   assert.equal(entry("NBF-1").outcomeBlocks, undefined, "nothing was blocked at its end");
   await pool.watchFeedback();
-  assert.deepEqual([runStatus(entry("NBF-1")), reasonOf(entry("NBF-1")).line], ["needs-you", "reserved to the person \u2014 which colour?"]);
+  assert.deepEqual([runStatus(entry("NBF-1")), reasonOf(entry("NBF-1")).line], ["needs-you", RESERVED_QUESTION]);
   assert.equal(entry("NBF-1").pullHeads?.[approvedPr.url]?.mergeable, undefined, "mergeable is recorded only for a run that was blocked: GitHub recomputes it whenever a base moves, and nothing else reads it");
 });
 

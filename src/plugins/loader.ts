@@ -2,19 +2,18 @@
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
-import { type Concern, PROVIDER_BLOCKS, type ProviderBlock } from "./concerns.ts";
-import { type BlockReport, DEFAULT_PROVIDER, type Providers } from "../ticket-mode/providers/providers.ts";
-import type { PluginSettings } from "./manifest.types.ts";
-import type { PluginModule } from "./manifest.types.ts";
-import type { PluginDeps as PluginDependencies } from "./manifest.types.ts";
-import type { LoadedPlugin } from "./manifest.types.ts";
-import type { CatalogPlugin } from "./manifest.types.ts";
-import type { Catalog } from "./manifest.types.ts";
+import type { Concern, ProviderBlock } from "./concerns.ts";
+import { PROVIDER_BLOCKS } from "./concerns.ts";
+import type { BlockReport, Providers } from "../ticket-mode/providers/providers.ts";
+import { DEFAULT_PROVIDER } from "../ticket-mode/providers/providers.ts";
+import type { PluginSettings, PluginModule, PluginDeps as PluginDependencies, LoadedPlugin, CatalogPlugin, Catalog } from "./manifest.types.ts";
 import { blockSettings, pluginNamed } from "./registry.ts";
 import { finalRefusal, isFinalRefusal } from "./final-refusal.ts";
 import { doesReadConcernContract, unreadMajorRefusal } from "./version.ts";
-import { outsideClient, type OutsideClient, type OutsideService } from "../ticket-mode/outside-calls/outside-client.ts";
+import { outsideClient } from "../ticket-mode/outside-calls/outside-client.ts";
 import type { DefaultLoaded, DefaultLoaderOptions, ImportedEnabled, LoadResult, LoaderOptions, ModuleOfPlugin, Refusal, Enabled, Building, Loading, ImportModule } from "./loader.types.ts";
+import type { OutsideClient, OutsideService } from "../ticket-mode/outside-calls/outside-client.types.ts";
+export type { LoadResult } from "./loader.types.ts";
 
 /** The service whose figure a plugin of each concern calls through the outside client: core names no tracker's address, so the tracker's calls are the `linear` figure whichever plugin it is. */
 const SERVICE_OF: Partial<Readonly<Record<Concern, OutsideService>>> = { tracker: "linear", codeHost: "github" };
@@ -163,4 +162,3 @@ async function buildDefault({ plugin, report }: Enabled, { deps: dependencies, i
 }
 
 /** Re-exported for a held test that still imports it from here; the type lives in loader.types.ts. */
-export type { LoadResult } from "./loader.types.ts";

@@ -14,6 +14,8 @@ import { batchPlanDone, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { Release } from "./index.types.ts";
 
 const RUNNING = "A11-499";
 const HOUR_MS = 3_600_000;
@@ -32,7 +34,7 @@ const SHA_LENGTH = 40;
  * @param digit the hex digit the commit id repeats
  */
 const sha = (digit: string): string => digit.repeat(SHA_LENGTH);
-const turns = async (count = PASS_TURNS): Promise<void> => { for (let turn = 0; turn < count; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
+const turns = async (): Promise<void> => { for (let turn = 0; turn < PASS_TURNS; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
 /** A plan whose `## Paths` names `files`, as a batch's planner attaches it. */
 const planOf = (files: readonly string[]): string => `# Plan\n\n## Paths\n\n${files.map((file) => `- \`atomaut:${file}\``).join("\n")}\n`;
@@ -47,7 +49,7 @@ const planOf = (files: readonly string[]): string => `# Plan\n\n## Paths\n\n${fi
  */
 async function plannedBatch(plans: Readonly<Record<string, readonly string[]>>, after: Readonly<Record<string, readonly string[]>> = {}) {
   const root = tmpDir("ticket-parallel-starts-");
-  const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"), tickets: { max: SLOTS, plan: "-plan-[^/]*\\.md$" } });
+  const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"), tickets: { max: SLOTS, plan: String.raw`-plan-[^/]*\.md$` } });
   const keys = Object.keys(plans);
   const tracker = createFakeTracker([fakeTicket(RUNNING), ...keys.map((key) => fakeTicket(key))]);
   for (const key of keys) tracker.attach(key, `${key}-0001-plan-work.md`, planOf(plans[key]));
@@ -56,7 +58,7 @@ async function plannedBatch(plans: Readonly<Record<string, readonly string[]>>, 
   const store: QueueStore = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const status = new Map<string, string>();
   const herdr = fakeHerdr(status);
-  const gate = { closed: false, held: [] as (() => void)[] };
+  const gate = { closed: false, held: [] as Release[] };
   const wait = (): Promise<void> => (gate.closed ? new Promise((resolve) => { gate.held.push(resolve); }) : Promise.resolve());
   const pool = createPool(store, { settings, source: tracker, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => START,
     load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(),
@@ -65,9 +67,11 @@ async function plannedBatch(plans: Readonly<Record<string, readonly string[]>>, 
   await pool.startReadsSettled();
   status.set(herdrName(RUNNING), "working");
   const batch = { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch: true };
-  store.set(keys.reduce((next, key) => batchPlanDone(next, key, { repo: "agent-org", waitMerged: [], now: START }), enqueue(store.get(), keys.map((key) => fakeTicket(key)), { choice: { model: "sonnet", effort: "high" }, now: 1, planFirst: batch })));
-  const started = (): string[] => herdr.calls.filter((args) => args.includes("agent") && args.includes("start"))
-    .map((args) => String(args[args.indexOf("start") + 1])).filter((label) => label !== herdrName(RUNNING));
+  let next = enqueue(store.get(), keys.map((key) => fakeTicket(key)), { choice: { model: "sonnet", effort: "high" }, now: 1, planFirst: batch });
+  for (const key of keys) next = batchPlanDone(next, key, { repo: "agent-org", waitMerged: [], now: START });
+  store.set(next);
+  const started = (): string[] => herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("start"))
+    .map((arguments_) => String(arguments_[arguments_.indexOf("start") + 1])).filter((label) => label !== herdrName(RUNNING));
   const passHeld = async (): Promise<void> => {
     gate.closed = true;
     void pool.tick();
@@ -90,7 +94,7 @@ test("A11-442: a planned batch of five, three with no unfinished blocker, on fou
   );
   await batch.passHeld();
   assert.deepEqual(["A11-503", "A11-504"].map(batch.phaseOf), ["queued", "queued"], "the blocked tickets wait, as today");
-  assert.deepEqual(batch.started().sort(), ["A11-500", "A11-501", "A11-502"].map(herdrName),
+  assert.deepEqual(batch.started().toSorted(compareCodeUnits), ["A11-500", "A11-501", "A11-502"].map(herdrName),
     "every unblocked ticket's agent was started before the first of them settled: none waits for another's start");
   await batch.release();
   assert.deepEqual(["A11-500", "A11-501", "A11-502"].map(batch.phaseOf), ["running", "running", "running"]);
@@ -113,10 +117,10 @@ test("A11-442: two stacked review rounds in one clone, queued in one pass, still
   const base = { key: "A11-509", repo: "agent-org", branch: "admin/a11-509", sha: sha("1") };
   fixture.store.set({ ...fixture.store.get(), entries: fixture.store.get().entries.map((entry, at) => ({ ...entry, blockers: [], blockersReadAt: START, stackBase: base,
     review: [{ repo: "agent-org", url: `https://github.com/a11ign/agent-org/pull/${at + 1}` }] })) });
-  const fetching = { now: 0, most: 0, held: [] as (() => void)[] };
-  const git = async (_cwd: string, args: readonly string[]): Promise<string> => {
-    if (args[0] === "ls-remote") return `${sha("2")}\trefs/heads/${base.branch}\n`;
-    if (args[0] !== "fetch") throw new Error("the test's git does nothing past the fetch");
+  const fetching = { now: 0, most: 0, held: [] as Release[] };
+  const git = async (_cwd: string, arguments_: readonly string[]): Promise<string> => {
+    if (arguments_[0] === "ls-remote") return `${sha("2")}\trefs/heads/${base.branch}\n`;
+    if (arguments_[0] !== "fetch") throw new Error("the test's git does nothing past the fetch");
     fetching.now += 1;
     fetching.most = Math.max(fetching.most, fetching.now);
     await new Promise<void>((resolve) => { fetching.held.push(resolve); });

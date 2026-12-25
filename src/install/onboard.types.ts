@@ -1,4 +1,4 @@
-import type { Contract } from "../ticket-mode/plugin-settings/plugin-contract.ts";
+import type { Contract } from "../ticket-mode/plugin-settings/plugin-contract.types.ts";
 import type { ChromiumReport } from "./programs/chromium.types.ts";
 import type { ConventionsStep } from "./programs/plugin-install.types.ts";
 import type { HouseNotes } from "./host/house-notes.types.ts";

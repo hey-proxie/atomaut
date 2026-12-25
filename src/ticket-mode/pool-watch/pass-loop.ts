@@ -3,7 +3,7 @@
 
 import { fill } from "../pool-start/pool-start.ts";
 import { refreshStartReads } from "../pool-start/pool-start-reads.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { forceDrain } from "../pool-start/pool-drain.ts";
 import { releaseTicketWaits } from "../pool/waiting/pool-ticket-wait.ts";
 import { recordWaits } from "../queue/queue-long-waits.ts";

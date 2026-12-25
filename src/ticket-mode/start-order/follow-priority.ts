@@ -4,7 +4,7 @@
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, update } from "../pool/pool-state.ts";
 import { levelName, priorityRank } from "./order.ts";
 import { withTicketPriorities } from "./ticket-priority.ts";

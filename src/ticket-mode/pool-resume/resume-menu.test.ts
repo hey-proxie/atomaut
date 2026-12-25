@@ -12,7 +12,7 @@ import { herdrName } from "../pool/pool.ts";
 import { logOf } from "../queue/run-log.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
-import { RESUME_PROMPT } from "./pool-resume.ts";
+import { RESUME_PROMPT } from "./resume-prompt.ts";
 import { answerResumeMenu } from "./resume-menu.ts";
 import { createdWith, liveRuns, MIN, PANES, T0 } from "./pool-resume-fixture.ts";
 

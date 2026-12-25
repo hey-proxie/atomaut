@@ -14,12 +14,10 @@ import { defaultCatalog } from "../plugins/registry.ts";
 import { reviewerStateOf } from "./reviewer-port/concern-states.ts";
 import { startRequestHealth } from "./health-route.ts";
 import { createLoopRecorder, loopMinutesPath, timedAs } from "./instance-health/loop-minutes.ts";
-import type { LoopRecorder } from "./instance-health/loop-minutes.ts";
 import { isLive } from "./queue/queue-entries-and-outcomes.ts";
 import { cachedWatchdogView, watchdogPath } from "./instance-health/watchdog-record.ts";
 import { sendJson } from "./board-routes/local-http.ts";
 import { pluginsApi } from "./plugin-settings/plugins-api.ts";
-import type { ProblemOptions } from "./plugin-settings/plugins.ts";
 import { answerKeyed, readinessAnswer, readRoute, terminalRunFor, trackerReads, doesPlan } from "./read-routes.ts";
 import { instanceReadiness } from "./readiness/readiness.ts";
 import { hostFilePath } from "./settings/settings.ts";
@@ -31,6 +29,8 @@ import type { RequestThreadData } from "./thread-messages.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import type { Api, ReadBoard } from "./read-routes.types.ts";
 import type { AnswerHandler, AnswerTimedOptions, RequestListener, BoardPort, CommandOnPath, LatestReadParts, LatestSnapshot, ListenAnnounceOptions, PageRead, PageReadNoter, ReadBoardParts, Routes, Sender, SnapshotHandler, TerminalAddressParts, TerminalAddressRead, ServeSeams } from "./request-thread.types.ts";
+import type { LoopRecorder } from "./instance-health/loop-minutes.types.ts";
+import type { ProblemOptions } from "./plugin-settings/plugins.types.ts";
 
 /**
  * What a read is given for the Claude Code plugins' contracts in place of running a program: the release read on the board thread, and the PATH read from the disk.

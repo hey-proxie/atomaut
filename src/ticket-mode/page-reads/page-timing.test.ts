@@ -10,7 +10,9 @@ import { DRAW_BUDGET_MS, drawTime, PAGE_READS, roundsOf } from "./page-reads.ts"
 import { httpForward, proxy } from "../remote-access/remote-proxy.ts";
 import { hostShapedQueue, serveBoard, type Served } from "../queue-view/queue-view-fixture.ts";
 import { countingWire } from "./wire-fixture.ts";
-import type { PluginsAnswer } from "../plugin-settings/plugins-api.ts";
+import type { PluginsAnswer } from "../plugin-settings/plugins-api.types.ts";
+import type { Cost } from "./page-timing.types.ts";
+import type { OpenGate, Closable } from "./page-timing.types.ts";
 
 /** Far above any healthy read, so it ends only a read that would never answer. It is no time budget. */
 const HANG_GUARD_MS = 30_000;
@@ -28,15 +30,14 @@ const CHECK_ROWS = Array.from({ length: 6 }, (_, n) => ({ name: `check ${n}`, ok
  */
 function pluginsChecking(ended: Promise<unknown>, limitMs: number) {
   const plugin = (name: string) => ({ plugin: defaultCatalog().plugins.find((candidate) => candidate.name === name)!,
-    module: { doctorChecks: () => ended.then(() => CHECK_ROWS) } as unknown as PluginModule });
+    module: { doctorChecks: async () => { await ended; return CHECK_ROWS; } } as unknown as PluginModule });
   return { load: async () => ({ loaded: [], unbuilt: [plugin("linear"), plugin("github")], refusals: [] }), limitMs, version: "v0.0.0" };
 }
 
 const queue = hostShapedQueue();
 const key = queue.entries.at(-1)!.ticket.key;
-let tickets = gate();
-let listings = 0;
-const beforeTickets = () => { listings += 1; return tickets.opened; };
+const state = { tickets: gate(), listings: 0 };
+const beforeTickets = () => { state.listings += 1; return state.tickets.opened; };
 const checks = gate();
 const served = await serveBoard({ queue, beforeTickets, tickets: 120, plugins: pluginsChecking(checks.opened, LONGER_THAN_THE_GUARD_MS) });
 const wire = await countingWire(served.socket);
@@ -56,10 +57,10 @@ test("HEY-366: no read of a page waits for another: every read answers while the
  * @param page which page's reads
  */
 async function assertReadsBesideHeldTickets(page: PageName): Promise<void> {
-  tickets = gate();
+  state.tickets = gate();
   const held = reading(pathsOf(page).filter((path) => path === "/api/tickets"));
   await assertOthersAnswer(page);
-  assertAnswered(page, [...held.keys()], await answersOf(held));
+  assertAnswered(page, held.keys().toArray(), await answersOf(held));
 }
 
 /**
@@ -71,21 +72,23 @@ async function assertOthersAnswer(page: PageName): Promise<void> {
   try {
     assertAnswered(page, others, await answersOf(reading(others)));
   } finally {
-    tickets.open();
+    state.tickets.open();
   }
 }
 
 /**
+ * The served board, closed when the scope that holds it ends.
+ * @param served the board the test serves
+ */
+const disposable = <T extends Closable>(served: T): T & AsyncDisposable => Object.assign(served, { [Symbol.asyncDispose]: () => served.close() });
+
+/**
  * A promise and the call that settles it.
  */
-function gate(): Readonly<{ opened: Promise<void>; open: () => void }> {
-  let open = () => {};
-  const opened = new Promise<void>((done) => { open = done; });
+function gate(): Readonly<OpenGate> {
+  const { promise: opened, resolve: open } = Promise.withResolvers<void>();
   return { opened, open };
 }
-
-/** What one read cost: its requests to the instance, its askings of the tracker for the tickets, and the bytes of its answer on the wire and as JSON. */
-type Cost = Readonly<{ path: string; status: number; requests: number; listings: number; wireBytes: number; jsonBytes: number }>;
 
 async function costsOf(page: PageName): Promise<Cost[]> {
   const costs: Cost[] = [];
@@ -94,9 +97,9 @@ async function costsOf(page: PageName): Promise<Cost[]> {
 }
 
 async function costOf(path: string): Promise<Cost> {
-  const before = { requests: wire.requests(), received: wire.received(), listings };
+  const before = { requests: wire.requests(), received: wire.received(), listings: state.listings };
   const [[status, value]] = await answersOf(reading([path]));
-  return { path, status, requests: wire.requests() - before.requests, listings: listings - before.listings, wireBytes: wire.received() - before.received, jsonBytes: Buffer.byteLength(JSON.stringify(value)) };
+  return { path, status, requests: wire.requests() - before.requests, listings: state.listings - before.listings, wireBytes: wire.received() - before.received, jsonBytes: Buffer.byteLength(JSON.stringify(value)) };
 }
 
 /**
@@ -105,7 +108,13 @@ async function costOf(path: string): Promise<Cost> {
  */
 async function answersOf<T>(reads: ReadonlyMap<string, Promise<T>>): Promise<T[]> {
   const waiting = new Set(reads.keys());
-  const tracked = [...reads].map(([path, read]) => read.finally(() => waiting.delete(path)));
+  const tracked = [...reads].map(async ([path, read]) => {
+    try {
+      return await read;
+    } finally {
+      waiting.delete(path);
+    }
+  });
   let timer: NodeJS.Timeout | undefined;
   const guard = new Promise<never>((_, fail) => {
     timer = setTimeout(() => fail(new Error(`still waiting after ${HANG_GUARD_MS / 1000} s: ${[...waiting].join(", ")}`)), HANG_GUARD_MS);
@@ -138,7 +147,7 @@ function assertPageDraws(page: PageName, costs: readonly Cost[]): void {
 }
 
 test("HEY-366: every page draws within 1 s over SSH, computed from its rounds of reads and the bytes they send", async () => {
-  tickets.open();
+  state.tickets.open();
   checks.open();
   await answersOf(new Map([["/api/plugins", checkedAnswer(readOf)]]));
   for (const page of PAGE_NAMES) assertPageDraws(page, await costsOf(page));
@@ -149,12 +158,9 @@ test("HEY-366: every page draws within 1 s over SSH, computed from its rounds of
 });
 
 test("A11-270: a check that never ends or takes longer than its limit is shown as timed out, and the read still answers at once", async () => {
-  const limited = await serveBoard({ queue, plugins: pluginsChecking(new Promise(() => undefined), CHECK_LIMIT_MS) });
-  try {
-    await assertChecksTimedOut(readerOf(limited, limited.socket));
-  } finally {
-    await limited.close();
-  }
+  const served = await serveBoard({ queue, plugins: pluginsChecking(new Promise(() => undefined), CHECK_LIMIT_MS) });
+  await using limited = disposable(served);
+  await assertChecksTimedOut(readerOf(limited, limited.socket));
 });
 
 /**

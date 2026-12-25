@@ -11,8 +11,8 @@ import { rootPaneOf } from "../../agents/herdr-agents.ts";
 import { liveBackgroundWork, liveCount } from "./background-work.ts";
 import { remember, transcriptOf } from "../claude-account/allowance.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import type { ProcessStart, Read, TranscriptBackground } from "./transcript-background.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /** What each pool remembers of the transcripts it read, by path, kept with the pool and dropped with it. */
 const memories = new WeakMap<PoolContext, Map<string, Read>>();

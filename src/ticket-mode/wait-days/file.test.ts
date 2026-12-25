@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { loadWaitDays, noteWaitDay, waitDaysPath } from "./file.ts";

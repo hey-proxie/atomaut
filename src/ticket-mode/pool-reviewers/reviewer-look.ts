@@ -1,12 +1,12 @@
 /**
  * One look at a pull request and its reviewer: reads the head, records what the pool saw, starts or closes the reviewer, and says what the pool still owes it.
  */
-import { earlierBlock, earlierReviewWord, type ReviewerPort, type ReviewState, newestReviewOn, mayBeAnswered, reviewPostedAt, reviewVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
+import { earlierBlock, earlierReviewWord, newestReviewOn, mayBeAnswered, reviewPostedAt, reviewVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { rerunCoveredRefusal, startedUnsettledWords, waitsOnlyForReview } from "./pool-approval-coverage.ts";
-import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { rerunCoveredRefusal, startedUnsettledWords, isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
@@ -20,13 +20,15 @@ import { recordSendBacks } from "../paperwork/gate.ts";
 import { isHeld } from "../paperwork/holds.ts";
 import { missList } from "../paperwork/list.ts";
 import { REVIEW_BLOCKED_PREFIX } from "../review-blocks/block.ts";
-import { restartRefusalsOf, type ReviewedHead, reviewLabel, rememberReviewers, type StartAnswer, decisionsChangeSince, startWith, firstReviewKind, reviewerWait, startAgain, stillBlockedAt, paperworkHoldOf } from "./reviewer-start-attempts.ts";
+import { restartRefusalsOf, reviewLabel, rememberReviewers, decisionsChangeSince, startWith, firstReviewKind, reviewerWait, startAgain, stillBlockedAt, paperworkHoldOf } from "./reviewer-start-attempts.ts";
+import type { ReviewedHead, StartAnswer } from "./reviewer-start-attempts.ts";
 import { repliesAfter, startedOf, isAnswered, sayOnce } from "./rereview-starts.ts";
 import { unpostedOf, keepRefusedAsk, closeEndedReviewer, keptAskAnswer, awaitsAnswer } from "./unposted-verdicts.ts";
 import { recordReviewBeside } from "./review-token-record.ts";
 import type { Verdict } from "../../review/review-verdict.types.ts";
-
+import type { PoolContext } from "../pool/pool-context.types.ts";
 export { recordReview, reviewsRecorded } from "./review-token-record.ts";
+
 
 /** A dialog a reviewer is stopped on (A11-496): its first line, and whether one fresh reviewer may be tried in its place. */
 type StuckDialog = Readonly<{ first: string; restart: boolean }>;
@@ -84,7 +86,7 @@ async function lookStartsOf(on: ReviewedHead, given: Readonly<{ early?: boolean 
 
 async function startableOf({ ctx, url, state }: ReviewedHead, { posted }: Readonly<{ posted: boolean }>): Promise<boolean> {
   const key = `${url}@${state.head}`;
-  return !posted && !ctx.reviewerStarted.has(key) && !stillBlockedAt(ctx, url, state) && (state.settled || await waitsOnlyForReview(ctx, url, state));
+  return !posted && !ctx.reviewerStarted.has(key) && !stillBlockedAt(ctx, url, state) && (state.settled || await isWaitingOnlyForReview(ctx, url, state));
 }
 
 async function closeOwedOf(on: ReviewedHead): Promise<void> {

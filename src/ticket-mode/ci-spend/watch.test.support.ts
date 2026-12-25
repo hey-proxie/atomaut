@@ -12,7 +12,7 @@ import { herdrName } from "../pool/pool.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import type { PoolDeps as PoolDependencies } from "../pool/pool-context.ts";
+import type { PoolDeps as PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { BoardOptions, Clock, Prompting, Tick, World } from "./watch.types.ts";
 
 export const KEY = "NBF-1";

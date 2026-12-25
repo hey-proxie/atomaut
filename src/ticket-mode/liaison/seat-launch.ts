@@ -4,6 +4,8 @@
  * @module
  */
 
+import type { SeatFlagsSpec } from "./seat-launch.types.ts";
+
 /**
  * THE FLAGS A PERSISTENT SEAT IS STARTED WITH (#3539): the values `ceo` hand-started the `liaison` with on 2026-10-04, and the STARTING
  * values, not a finding. MODEL AND EFFORT ARE A CHOICE AND NOT A MEASUREMENT -- nobody has run the seat on another tier and recorded it
@@ -26,7 +28,7 @@ export const SEAT_START_FLAGS = Object.freeze(["--model", "sonnet", "--effort", 
  * "compact at ~90k" is declared as `HAIKU_AUTOCOMPACT_WINDOW_TOKENS`, not 90,000 (which would trigger at 55,000). It goes BEFORE
  * `--dangerously-skip-permissions` so `--disallowedTools`, a list, stays the last flag and can never be followed by one it would swallow.
  */
-export function seatStartFlags({ model, effort, autocompact }: { model?: string; effort?: string; autocompact?: number } = {}): string[] {
+export function seatStartFlags({ model, effort, autocompact }: SeatFlagsSpec = {}): string[] {
   const [modelFlag, defaultModel, effortFlag, defaultEffort, ...rest] = SEAT_START_FLAGS;
   const compact = autocompact === undefined ? [] : ["--autocompact", String(autocompact)];
   return [modelFlag, model ?? defaultModel, effortFlag, effort ?? defaultEffort, ...compact, ...rest];

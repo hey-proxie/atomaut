@@ -8,9 +8,9 @@ import { isFiled, loadLedger, detectorId } from "../board-filing/ledger.ts";
 import { loadMarks } from "../board-filing/marks.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { droppedRoundSignals } from "./detect.ts";
 import { settledSignals } from "./settled.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /**
  * Write the `round-not-done` signals of `context`'s board, without the settled ones (HEY-327). Nothing is written while nothing is, and was not, listed. The ledger and the marks are read again after the pull requests, since a person may have

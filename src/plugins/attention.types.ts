@@ -1,5 +1,6 @@
-import type { Contract, ContractRow } from "../ticket-mode/plugin-settings/plugin-contract.ts";
-import type { PluginInstall } from "../ticket-mode/plugin-settings/plugins.ts";
+import type { ContractRow } from "../ticket-mode/plugin-settings/plugin-contract.ts";
+import type { Contract } from "../ticket-mode/plugin-settings/plugin-contract.types.ts";
+import type { PluginInstall } from "../ticket-mode/plugin-settings/plugins.types.ts";
 
 /**
  * A plugin of `tickets.plugins`, as the page draws it. `loads` is true when a worker gets it, false when it does not (`why` names the fix), and null when the install record cannot be read, so

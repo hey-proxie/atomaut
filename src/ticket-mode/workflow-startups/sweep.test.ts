@@ -8,10 +8,10 @@ import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { repositoryPathKey } from "../../plugins/fakes/code-host-repository-path.ts";
 import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { ACT, cloneRepositories, NO_ERROR_TEXT, READ_EVERY_MS, RUNS_READ, syncWorkflowStartups } from "./sweep.ts";
 import { workflowStartupsPath } from "./state.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import assert from "node:assert/strict";
 
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");

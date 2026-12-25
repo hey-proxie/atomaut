@@ -3,7 +3,6 @@
  */
 
 import { idleFillText } from "../../ticket-mode/board-view/idle-fill-text.ts";
-import type { RunFigures } from "../../ticket-mode/instance-health/health-figures.ts";
 import { minuteText } from "../../ticket-mode/board-load/words.ts";
 import { eventSourceLines, liveRuns } from "../board-reads.ts";
 import type { HealthRead } from "../board-reads.types.ts";
@@ -13,6 +12,7 @@ import { queuedReason } from "../queued-reason.ts";
 import { shortRunLines } from "../attention/short-run-waiting.ts";
 import type { DetailFigures, StatusReads, SummaryFigures } from "./status-text.types.ts";
 import type { BoardSignal } from "../../ticket-mode/board-signals/store.types.ts";
+import type { RunFigures } from "../../ticket-mode/instance-health/health-figures.types.ts";
 
 const MINUTE_MS = 60_000;
 

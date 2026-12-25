@@ -2,12 +2,12 @@
 /**
  * module: an hour of minutes and page draws for the `loop-hour` checks (HEY-42): every minute live and fast, every sidebar page opened, unless a check says otherwise.
  */
-import type { LoopMinute } from "../instance-health/loop-minutes.ts";
-import type { StoredDraw } from "../page-reports/page-draws.ts";
 import type { LoopReadings } from "./loop-hour.types.ts";
 import type { HourShape } from "./loop-hour-fixture.types.ts";
 import { SIDEBAR_PAGE_READS } from "./sidebar-reads.ts";
 import type { SidebarPage } from "./index.types.ts";
+import type { LoopMinute } from "../instance-health/loop-minute.types.ts";
+import type { StoredDraw } from "../page-reports/page-draws.types.ts";
 
 export const MINUTE = 60_000;
 /** The end of the hour the fixtures make. */

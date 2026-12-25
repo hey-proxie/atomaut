@@ -12,23 +12,20 @@ import { fakeBoard } from "../../mcp/fake-board.test.support.ts";
 import type { Routes } from "../../mcp/fake-board.test.support.types.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { DEFAULT_OPERATOR } from "../settings/settings.ts";
-import type { OperatorSettings } from "../settings/settings.ts";
 import { kindsOf } from "../board-log/board-log-kinds.ts";
 import { saveLedger as saveFilingLedger, EMPTY_LEDGER as EMPTY_FILING, ledgerPath as filingLedgerPath, withFiled } from "../board-filing/ledger.ts";
-import type { OperatorDeps } from "./sweep.ts";
 import { operatorSweep } from "./sweep.ts";
-import type { Entry } from "./order.ts";
 import { ledgerPath } from "./ledger.ts";
-import type { OperatorLedger, RunRecord } from "./ledger.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { QueueDatabase } from "../queue-store/database.ts";
 import { recordRun, runsAfter } from "../queue-store/operator-runs.ts";
-import type { ExecResult } from "../../plugins/manifest.types.ts";
+import type { Entry, RunRecord } from "./index.types.ts";
+import type { AskedPrompt, ExecOutcome, OperatorDependencies, Setup } from "./sweep.types.ts";
 
-const dirs: string[] = [];
-afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+const directories: string[] = [];
+afterEach(() => { for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true }); });
 
-const runsOf = (stateDir: string): readonly RunRecord[] => runsAfter({ stateDir, log: () => {} }, 0)!.runs;
+const runsOf = (stateDirectory: string): readonly RunRecord[] => runsAfter({ stateDir: stateDirectory, log: () => {} }, 0)!.runs;
 
 const ticketOf = (key: string) => ({ key, title: `the ticket ${key}`, url: `https://linear.app/a11ign/issue/${key}/x`, branch: `admin/${key.toLowerCase()}-x` });
 const RED_URL = "https://github.com/a11ign/agent-org/pull/1950";
@@ -41,8 +38,6 @@ const CRASHED: ViewEntry = { ...A11_231, ticket: ticketOf("A11-2") };
 const NEEDS_YOU: ViewEntry = { ticket: ticketOf("A11-3"), phase: "finished", trackerState: "started", finishedAt: NOW - 2 * HOUR, outcome: { kind: "needs-human", reason: "Which retention period: 30 or 90 days?" } };
 
 const ASK = { kind: "waiting-run", key: "A11-4", url: "u", pullRequests: [], ask: "Run the doctor on the chairman's Mac", sentAt: NOW - 3 * HOUR, answer: "/api/session-asks/A11-4/answer" };
-
-type Setup = Readonly<{ entries?: readonly ViewEntry[]; asks?: readonly unknown[]; answer?: unknown; raw?: string; cfg?: Partial<OperatorSettings>; ledger?: OperatorLedger; extra?: Routes; now?: number; exec?: Partial<ExecResult> }>;
 
 const run = (item: number, doing: Entry["do"], more: Partial<Entry> = {}): Entry => ({ item, do: doing, why: "because", ...more });
 
@@ -68,9 +63,9 @@ test("a red pull request's failed checks are rerun through the board's rerun rou
 
 /** What a sweep over a list of only `alone`'s routed item did: the prompts it asked, what it sent, what it said and the runs it recorded. */
 async function routedAlone(alone: Setup) {
-  const { sweep, asked, sent, lines, stateDir } = setup(alone);
+  const { sweep, asked, sent, lines, stateDir: stateDirectory } = setup(alone);
   await sweep();
-  return { asked: asked.length, sent: sent(), said: lines.filter((line) => /^operator: A11-[34]: routed to the chairman \((needs-you|session-ask)\)$/.test(line)), runs: runsOf(stateDir) };
+  return { asked: asked.length, sent: sent(), said: lines.filter((line) => /^operator: A11-[34]: routed to the chairman \((needs-you|session-ask)\)$/.test(line)), runs: runsOf(stateDirectory) };
 }
 
 test("an escalation item is routed and not acted on: a list of only a needs-you run, or only a session ask, starts no session and sends nothing", async () => {
@@ -89,22 +84,22 @@ test("a routed item is never shown to the model, and an entry that names it by a
 });
 
 test("an empty list starts no session and records no run, and says so once", async () => {
-  const { sweep, asked, lines, stateDir, board } = setup();
+  const { sweep, asked, lines, stateDir: stateDirectory, board } = setup();
   await sweep();
   await sweep();
   assert.equal(asked.length, 0);
-  assert.deepEqual(runsOf(stateDir), []);
+  assert.deepEqual(runsOf(stateDirectory), []);
   assert.deepEqual(board.calls.filter(({ method }) => method === "POST"), []);
   assert.deepEqual(lines, ["operator: nothing to act on"]);
 });
 
 test("the cap holds: with actionsPerRun 2 and an answer of 3 actions, 2 are sent and the third is refused as over the cap", async () => {
-  const { sweep, sent, lines, stateDir } = setup({ entries: [RED, CRASHED], cfg: { actionsPerRun: 2 },
+  const { sweep, sent, lines, stateDir: stateDirectory } = setup({ entries: [RED, CRASHED], cfg: { actionsPerRun: 2 },
     answer: { actions: [run(2, "respond"), run(1, "retry"), run(2, "rerun")] } });
   await sweep();
   assert.deepEqual(sent().map(({ path }) => path), ["/api/queue/A11-1/respond", "/api/queue/A11-2/retry"]);
-  assert.ok(lines.some((line) => line === "operator: A11-1: refused rerun: over the cap of 2 actions a run"), lines.join("\n"));
-  const [record] = runsOf(stateDir);
+  assert.ok(lines.includes("operator: A11-1: refused rerun: over the cap of 2 actions a run"), lines.join("\n"));
+  const [record] = runsOf(stateDirectory);
   assert.equal(record.actions.length, 2);
   assert.equal(record.refused.length, 1);
 });
@@ -147,8 +142,9 @@ test("a do outside the item's allowed set is refused and nothing is sent: rerun 
   assert.ok(lines.some((line) => line.startsWith("operator: A11-2: refused rerun: rerun is not allowed for a crashed item")), lines.join("\n"));
 });
 
+const acted = (hoursAgo: number) => ({ at: NOW - hoursAgo * HOUR, model: "haiku", offered: [], routed: [], actions: [{ kind: "crashed", key: "A11-2", do: "retry" }], refused: [], state: "ok", costUsd: 0 } as const);
+
 test("an item acted on is not offered again for 2 hours, and is routed to the chairman after two actings in 24 hours", async () => {
-  const acted = (hoursAgo: number) => ({ at: NOW - hoursAgo * HOUR, model: "haiku", offered: [], routed: [], actions: [{ kind: "crashed", key: "A11-2", do: "retry" }], refused: [], state: "ok", costUsd: 0 } as const);
   const waiting = setup({ entries: [CRASHED], ledger: { runs: [acted(1)] } });
   await waiting.sweep();
   assert.equal(waiting.asked.length, 0);
@@ -163,23 +159,23 @@ test("an item acted on is not offered again for 2 hours, and is routed to the ch
 });
 
 test("a board tool's refusal is the board's sentence, counts as an attempt, and is not an action taken", async () => {
-  const { sweep, lines, stateDir } = setup({ entries: [CRASHED], extra: { "POST /api/queue/A11-2/retry": () => [409, { error: "A11-2 has a run at work" }] }, answer: { actions: [run(1, "retry")] } });
+  const { sweep, lines, stateDir: stateDirectory } = setup({ entries: [CRASHED], extra: { "POST /api/queue/A11-2/retry": () => [409, { error: "A11-2 has a run at work" }] }, answer: { actions: [run(1, "retry")] } });
   await sweep();
   assert.ok(lines.includes("operator: A11-2: refused retry: A11-2 has a run at work"), lines.join("\n"));
-  const [record] = runsOf(stateDir);
+  const [record] = runsOf(stateDirectory);
   assert.deepEqual(record.actions, []);
   assert.deepEqual(record.refused, [{ kind: "crashed", key: "A11-2", do: "retry", why: "A11-2 has a run at work", tried: true }]);
 });
 
 test("a filed, unqueued ticket is queued on the saved choice", async () => {
-  const stateDir = boardDir("operator-filing-");
-  saveFilingLedger(stateDir, withFiled(EMPTY_FILING, "stalled:A11-77", { key: "A11-9", now: NOW - 5 * HOUR, counted: true }));
+  const stateDirectory = boardDirectory("operator-filing-");
+  saveFilingLedger(stateDirectory, withFiled(EMPTY_FILING, "stalled:A11-77", { key: "A11-9", now: NOW - 5 * HOUR, counted: true }));
   const found = [{ key: "A11-9", title: "stalled: A11-77", status: "Todo", statusType: "unstarted", project: null }];
   const sent: unknown[] = [];
   const { sweep, board } = setup({ extra: { "GET /api/search?q=A11-9": found, "POST /api/queue": (body) => { sent.push(body); return [200, { entries: [] }]; } } });
   const lines: string[] = [];
   const asked: string[] = [];
-  const own = operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir, board, now: () => NOW, log: (line) => lines.push(line),
+  const own = operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, board, now: () => NOW, log: (line) => { lines.push(line); },
     ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: JSON.stringify({ result: JSON.stringify({ actions: [run(1, "queue")] }), total_cost_usd: 0.01 }), stderr: "" }; } });
   void sweep;
   await own();
@@ -188,62 +184,62 @@ test("a filed, unqueued ticket is queued on the saved choice", async () => {
 });
 
 test("a filed ticket already on the board, or one the search does not find open, is not offered", async () => {
-  const stateDir = boardDir("operator-filing-");
-  saveFilingLedger(stateDir, withFiled(withFiled(EMPTY_FILING, "stalled:A11-77", { key: "A11-9", now: NOW - HOUR, counted: true }), "stalled:A11-78", { key: "A11-10", now: NOW - HOUR, counted: true }));
+  const stateDirectory = boardDirectory("operator-filing-");
+  saveFilingLedger(stateDirectory, withFiled(withFiled(EMPTY_FILING, "stalled:A11-77", { key: "A11-9", now: NOW - HOUR, counted: true }), "stalled:A11-78", { key: "A11-10", now: NOW - HOUR, counted: true }));
   const onBoard: ViewEntry = { ticket: ticketOf("A11-9"), phase: "queued", queuedAt: NOW - HOUR };
   const { board } = setup({ entries: [onBoard], extra: { "GET /api/search?q=A11-10": [] } });
   const asked: string[] = [];
-  await operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir, board, now: () => NOW, log: () => {}, ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: "", stderr: "" }; } })();
+  await operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, board, now: () => NOW, log: () => {}, ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: "", stderr: "" }; } })();
   assert.deepEqual(asked, []);
 });
 
 test("HEY-161: a request handed to the ticket writer is no filed ticket: its ledger entry names a writer run, which the tracker is never asked for", async () => {
-  const stateDir = boardDir("operator-filing-");
-  saveFilingLedger(stateDir, withFiled(EMPTY_FILING, `writer-request:HEY-9:${"a".repeat(64)}`, { key: "w1abc", now: NOW - HOUR, counted: false }));
-  const { sweep, board, lines, asked } = filedSweep(stateDir, {});
+  const stateDirectory = boardDirectory("operator-filing-");
+  saveFilingLedger(stateDirectory, withFiled(EMPTY_FILING, `writer-request:HEY-9:${"a".repeat(64)}`, { key: "w1abc", now: NOW - HOUR, counted: false }));
+  const { sweep, board, lines, asked } = filedSweep(stateDirectory, {});
   await sweep();
   assert.deepEqual(board.calls.filter(({ path }) => path.startsWith("/api/search")), []);
   assert.deepEqual([asked, lines.filter((line) => line.includes("could not be checked"))], [[], []]);
 });
 
-/** A sweep over `stateDir`'s filing ledger and the fake board of `extra` routes and `entries`, with the lines it says and the prompts it asks. */
-function filedSweep(stateDir: string, extra: Routes, entries: readonly ViewEntry[] = []) {
+/** A sweep over `stateDirectory`'s filing ledger and the fake board of `extra` routes and `entries`, with the lines it says and the prompts it asks. */
+function filedSweep(stateDirectory: string, extra: Routes, entries: readonly ViewEntry[] = []) {
   const { board } = setup({ extra, entries });
   const lines: string[] = [];
   const asked: string[] = [];
-  const sweep = operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir, board, now: () => NOW, log: (line) => lines.push(line), ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: "", stderr: "" }; } });
+  const sweep = operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, board, now: () => NOW, log: (line) => { lines.push(line); }, ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: "", stderr: "" }; } });
   return { sweep, board, lines, asked };
 }
 
 test("a filing ledger that cannot be read is said once as a failed read, not read as no filings, and the other items are still offered", async () => {
-  const stateDir = boardDir("operator-filing-");
-  writeFileSync(filingLedgerPath(stateDir), "{ not json");
-  const { sweep, lines, asked } = filedSweep(stateDir, {}, [CRASHED]);
+  const stateDirectory = boardDirectory("operator-filing-");
+  writeFileSync(filingLedgerPath(stateDirectory), "{ not json");
+  const { sweep, lines, asked } = filedSweep(stateDirectory, {}, [CRASHED]);
   await sweep();
   await sweep();
   assert.match(asked[0], /\[crashed\] A11-2/);
-  assert.equal(lines.filter((line) => /^operator: filed tickets could not be checked: the filing ledger could not be read: /.test(line)).length, 1, lines.join("\n"));
+  assert.equal(lines.filter((line) => line.startsWith("operator: filed tickets could not be checked: the filing ledger could not be read: ")).length, 1, lines.join("\n"));
 });
 
 test("a failed search is said, not remembered as not open: the next turn asks the tracker again, and queues the ticket once it answers", async () => {
-  const stateDir = boardDir("operator-filing-");
-  saveFilingLedger(stateDir, withFiled(EMPTY_FILING, "stalled:A11-77", { key: "A11-9", now: NOW - 5 * HOUR, counted: true }));
-  let down = true;
+  const stateDirectory = boardDirectory("operator-filing-");
+  saveFilingLedger(stateDirectory, withFiled(EMPTY_FILING, "stalled:A11-77", { key: "A11-9", now: NOW - 5 * HOUR, counted: true }));
+  let isDown = true;
   const found = [{ key: "A11-9", title: "stalled: A11-77", status: "Todo", statusType: "unstarted", project: null }];
-  const { sweep, board, lines, asked } = filedSweep(stateDir, { "GET /api/search?q=A11-9": async () => (down ? [503, { error: "tracker down" }] : [200, found]) });
+  const { sweep, board, lines, asked } = filedSweep(stateDirectory, { "GET /api/search?q=A11-9": async () => (isDown ? [503, { error: "tracker down" }] : [200, found]) });
   await sweep();
   assert.ok(lines.includes("operator: filed tickets could not be checked: A11-9: the tracker's search failed: tracker down"), lines.join("\n"));
   assert.deepEqual(asked, []);
-  down = false;
+  isDown = false;
   await sweep();
   assert.equal(board.calls.filter(({ path }) => path === "/api/search?q=A11-9").length, 2);
   assert.match(asked[0], /\[filed-unqueued\] A11-9/);
 });
 
 test("cost is logged per run: the ledger's record carries the result's total_cost_usd and the end line names it", async () => {
-  const { sweep, stateDir, lines } = setup({ entries: [CRASHED], answer: { actions: [run(1, "retry")] } });
+  const { sweep, stateDir: stateDirectory, lines } = setup({ entries: [CRASHED], answer: { actions: [run(1, "retry")] } });
   await sweep();
-  const [record] = runsOf(stateDir);
+  const [record] = runsOf(stateDirectory);
   assert.equal(record.costUsd, 0.0123);
   assert.equal(record.model, "haiku");
   assert.equal(record.state, "ok");
@@ -260,9 +256,9 @@ function takingNothing(seen: Awaited<ReturnType<typeof recordOfRun>>): string {
 
 /** What a run over `from` sent and recorded: the calls it sent and its one record. */
 async function recordOfRun(from: Setup) {
-  const { sweep, sent, stateDir } = setup(from);
+  const { sweep, sent, stateDir: stateDirectory } = setup(from);
   await sweep();
-  return { sent: sent(), record: runsOf(stateDir)[0] };
+  return { sent: sent(), record: runsOf(stateDirectory)[0] };
 }
 
 test("an unreadable or schema-breaking answer takes no action and is recorded with its state", async () => {
@@ -272,18 +268,20 @@ test("an unreadable or schema-breaking answer takes no action and is recorded wi
     ["route with a retry", JSON.stringify({ result: JSON.stringify({ actions: [{ item: 1, do: "retry", why: "x", route: "chairman" }] }), total_cost_usd: 0.01 })],
     ["a comment with no body", JSON.stringify({ result: JSON.stringify({ actions: [{ item: 1, do: "comment", why: "x" }] }), total_cost_usd: 0.01 })],
   ];
-  const states = (await Promise.all(cases.map(([, raw]) => recordOfRun({ entries: [CRASHED], raw })))).map(takingNothing);
+  const seen = await Promise.all(cases.map(([, raw]) => recordOfRun({ entries: [CRASHED], raw })));
+  const states = seen.map(takingNothing);
   assert.deepEqual(states, ["unreadable", "schema-mismatch", "schema-mismatch", "schema-mismatch"]);
 });
 
 test("a session claude cut at its budget, its timeout or by failing is recorded as such and takes no action", async () => {
-  const outcomes: readonly [Partial<{ status: number | null; stdout: string; signal: string; spawnError: string }>, string][] = [
+  const outcomes: readonly [ExecOutcome, string][] = [
     [{ status: 1, stdout: JSON.stringify({ subtype: "error_max_budget_usd", total_cost_usd: 0.5 }) }, "over-budget"],
     [{ status: null, signal: "SIGTERM", spawnError: "spawn claude ETIMEDOUT" }, "timeout"],
     [{ status: 1, stdout: "" }, "exit-nonzero"],
     [{ status: null, spawnError: "spawn claude ENOENT" }, "exit-nonzero"],
   ];
-  const states = (await Promise.all(outcomes.map(([exec]) => recordOfRun({ entries: [CRASHED], exec: { stdout: "", ...exec } })))).map(takingNothing);
+  const seen = await Promise.all(outcomes.map(([exec]) => recordOfRun({ entries: [CRASHED], exec: { stdout: "", ...exec } })));
+  const states = seen.map(takingNothing);
   assert.deepEqual(states, outcomes.map(([, state]) => state));
 });
 
@@ -300,52 +298,52 @@ test("every line the operator writes starts with operator: and is of the operato
   const { sweep, lines } = setup({ entries: [CRASHED, NEEDS_YOU, RED], answer: { actions: [run(1, "retry"), run(2, "leave", { route: "filer" }), run(2, "retry")] } });
   await sweep();
   assert.ok(lines.length >= 4);
-  lines.forEach((line) => assert.ok(/^operator: /.test(line) && kindsOf("instance", line).includes("operator"), line));
+  for (const line of lines) assert.ok(line.startsWith("operator: ") && kindsOf("instance", line).includes("operator"), line);
 });
 
 test("the run is recorded before the model is asked, so a board that stops meanwhile still counts the run", async () => {
-  const stateDir = boardDir();
+  const stateDirectory = boardDirectory();
   const seen: string[] = [];
   const board = fakeBoard({ "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/queue": queueOf([CRASHED]), "GET /api/health": healthOf({}), "GET /api/board-signals": { signals: [] } });
-  await operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir, board, now: () => NOW, log: () => {},
-    ask: async () => { seen.push(runsOf(stateDir)[0].state); return { status: 0, stdout: "", stderr: "" }; } })();
+  await operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, board, now: () => NOW, log: () => {},
+    ask: async () => { seen.push(runsOf(stateDirectory)[0].state); return { status: 0, stdout: "", stderr: "" }; } })();
   assert.deepEqual(seen, ["asking"]);
 });
 
 test("a ledger that cannot be read stops the operator rather than being read as empty", async () => {
-  const { sweep, stateDir } = setup({ entries: [CRASHED] });
-  writeFileSync(ledgerPath(stateDir), "{ not json");
+  const { sweep, stateDir: stateDirectory } = setup({ entries: [CRASHED] });
+  writeFileSync(ledgerPath(stateDirectory), "{ not json");
   await assert.rejects(sweep());
 });
 
 test("with no board.db a turn starts no session and creates no file", async () => {
-  const stateDir = mkdtempSync(join(tmpdir(), "operator-"));
-  dirs.push(stateDir);
+  const stateDirectory = mkdtempSync(join(tmpdir(), "operator-"));
+  directories.push(stateDirectory);
   const board = fakeBoard({ "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/queue": queueOf([CRASHED]), "GET /api/health": healthOf({}), "GET /api/board-signals": { signals: [] } });
   const asked: string[] = [];
-  await operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir, board, now: () => NOW, log: () => {}, ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: "", stderr: "" }; } })();
-  assert.deepEqual([asked, board.calls, readdirSync(stateDir), existsSync(ledgerPath(stateDir))], [[], [], [], false]);
+  await operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, board, now: () => NOW, log: () => {}, ask: async (prompt) => { asked.push(prompt); return { status: 0, stdout: "", stderr: "" }; } })();
+  assert.deepEqual([asked, board.calls, readdirSync(stateDirectory), existsSync(ledgerPath(stateDirectory))], [[], [], [], false]);
 });
 
 test("the sweep does not start over itself while a session is under way", async () => {
-  const stateDir = boardDir();
+  const stateDirectory = boardDirectory();
   const board = fakeBoard({ "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/queue": queueOf([CRASHED]), "GET /api/health": healthOf({}), "GET /api/board-signals": { signals: [] } });
   let asks = 0;
-  let release: () => void = () => {};
-  const held = new Promise<void>((done) => { release = done; });
-  const sweep = operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir, board, now: () => NOW, log: () => {}, ask: async () => { asks += 1; await held; return { status: 0, stdout: "", stderr: "" }; } });
+  const held = Promise.withResolvers<void>();
+  const sweep = operatorSweep({ settings: () => DEFAULT_OPERATOR, stateDir: stateDirectory, board, now: () => NOW, log: () => {}, ask: async () => { asks += 1; await held.promise; return { status: 0, stdout: "", stderr: "" }; } });
   const first = sweep();
   await new Promise((done) => setTimeout(done, 20));
   await sweep();
-  release();
+  held.resolve();
   await first;
   assert.equal(asks, 1);
 });
 
-/** A sweep over a fake board and a fake model, as `setup` says (its `entries`, `asks`, `answer`, `raw` reply, `cfg`, `ledger`, `extra` routes, `now` and the `exec` result's own fields); `asked` holds each prompt, `lines` the board's log. */
-function setup({ entries = [], asks = [], answer = { actions: [] }, raw, cfg = {}, ledger, extra = {}, now = NOW, exec = {} }: Setup = {}) {
-  const stateDir = boardDir();
-  for (const each of ledger?.runs ?? []) recordRun({ stateDir, log: () => {} }, each);
+/** A sweep over a fake board and a fake model, as `setup` says (its `entries`, `asks`, `answer`, `raw` reply, `cfg` (its `config`), `ledger`, `extra` routes, `now` and the `exec` result's own fields); `asked` holds each prompt, `lines` the board's log. */
+function setup({ entries = [], asks = [], answer = { actions: [] }, raw, cfg: config = {}, ledger, extra = {}, now = NOW, exec = {} }: Setup = {}) {
+  const stateDirectory = boardDirectory();
+  const ledgerRuns = ledger?.runs ?? [];
+  for (const each of ledgerRuns) recordRun({ stateDir: stateDirectory, log: () => {} }, each);
   const routes: Routes = {
     "GET /api/session-asks": { at: now, asks }, "GET /api/queue": queueOf(entries), "GET /api/health": healthOf({}), "GET /api/board-signals": { signals: [] },
     "GET /api/config": { choice: { model: "sonnet", effort: "medium" } },
@@ -354,23 +352,23 @@ function setup({ entries = [], asks = [], answer = { actions: [] }, raw, cfg = {
     ...extra,
   };
   const board = fakeBoard(routes);
-  const asked: { prompt: string; model: string; maxBudgetUsd: number }[] = [];
+  const asked: AskedPrompt[] = [];
   const lines: string[] = [];
   const result = raw ?? JSON.stringify({ type: "result", is_error: false, result: JSON.stringify(answer), total_cost_usd: 0.0123 });
-  const deps: OperatorDeps = { settings: () => ({ ...DEFAULT_OPERATOR, ...cfg }), stateDir, board, now: () => now, log: (line) => lines.push(line),
+  const dependencies: OperatorDependencies = { settings: () => ({ ...DEFAULT_OPERATOR, ...config }), stateDir: stateDirectory, board, now: () => now, log: (line) => { lines.push(line); },
     ask: async (prompt, bounds) => { asked.push({ prompt, model: bounds.model, maxBudgetUsd: bounds.maxBudgetUsd }); return { status: 0, stdout: result, stderr: "", ...exec }; } };
-  const sweep = operatorSweep(deps);
+  const sweep = operatorSweep(dependencies);
   const sent = () => board.calls.filter(({ method }) => method === "POST");
-  return { sweep, board, asked, lines, stateDir, sent };
+  return { sweep, board, asked, lines, stateDir: stateDirectory, sent };
 }
 
 /** A state directory of a board that has saved its queue, so its database is there; its name starts with `prefix`. */
-function boardDir(prefix = "operator-"): string {
-  const stateDir = mkdtempSync(join(tmpdir(), prefix));
-  dirs.push(stateDir);
-  mkdirSync(join(stateDir, "tickets"));
-  QueueDatabase.make(join(stateDir, "tickets", "board.db"), emptyQueue(2), () => {}).close();
-  return stateDir;
+function boardDirectory(prefix = "operator-"): string {
+  const stateDirectory = mkdtempSync(join(tmpdir(), prefix));
+  directories.push(stateDirectory);
+  mkdirSync(join(stateDirectory, "tickets"));
+  QueueDatabase.make(join(stateDirectory, "tickets", "board.db"), emptyQueue(2), () => {}).close();
+  return stateDirectory;
 }
 
 test("HEY-364: a run that ended in any state but ok says its end line is an error", async () => {

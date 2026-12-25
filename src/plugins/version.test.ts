@@ -1,10 +1,10 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure: a version is text
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { CONCERNS } from "./concerns.ts";
 import { CONTRACT_VERSION, majorOf, READ_MAJORS, doesReadConcernContract, doesReadMajor, unreadMajorRefusal } from "./version.ts";
-import { READ_CONTRACT_MAJORS, readsContract } from "../ticket-mode/plugin-settings/plugin-contract.ts";
+import { READ_CONTRACT_MAJORS, isReadContract } from "../ticket-mode/plugin-settings/plugin-contract.ts";
+import assert from "node:assert/strict";
 
 const contract = (version: string) => ({ contract: version, agentOrg: ">=0.1.0 <1.0.0", provides: {}, needs: { connectors: [], commands: [] } });
 
@@ -44,6 +44,6 @@ test("the refusal names the plugin, the concern, the version it declares, what i
 
 test("the Claude plugin contract's rule is this one: its reader shares the parser", () => {
   assert.deepEqual(READ_CONTRACT_MAJORS, [1]);
-  assert.equal(readsContract(contract("1.4")), true);
-  assert.equal(readsContract(contract("2.0")), false);
+  assert.equal(isReadContract(contract("1.4")), true);
+  assert.equal(isReadContract(contract("2.0")), false);
 });

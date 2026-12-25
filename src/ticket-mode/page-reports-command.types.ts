@@ -1,5 +1,5 @@
 // @ts-check
-import type { ReportedUpdate } from "./page-reports/page-reports.ts";
+import type { ReportedUpdate } from "./page-reports/page-reports.types.ts";
 
 /** What the command answers: the version this host runs (null when unreadable), the last update with the pages that reported it (null when none did), and every update the file holds, the newest last. */
 export type PageReportsAnswer = Readonly<{ running: string | null; last: ReportedUpdate | null; updates: readonly ReportedUpdate[] }>;

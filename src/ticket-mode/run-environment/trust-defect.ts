@@ -2,10 +2,10 @@
 /** A folder-trust dialog for a folder the board made is a defect of the board's pre-trust (A11-511): named on the card, logged once per run, listed by `needs_attention`, never answered. */
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { isUnder, trustRoots } from "./claude-trust.ts";
-import type { RunPlace } from "../pool/pool-paths.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runPlace } from "../pool/pool-state.ts";
-import type { PanePrompt } from "../pane-screen/safety-prompt.ts";
+import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
 
 /** A trust dialog the board's pre-trust should have prevented, and the directory it names: null when the pane did not show one. */
 export type PretrustDefect = Readonly<{ dir: string | null }>;

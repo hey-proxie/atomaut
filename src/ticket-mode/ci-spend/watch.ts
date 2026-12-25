@@ -5,7 +5,7 @@ import { forgetRun, log, runPlace, update } from "../pool/pool-state.ts";
 import { find, isLive, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { budgetStep, holdDue, holdReason, warnPrompt } from "./budget.ts";
 import { requeueForCiHold, tellFinishedRun } from "./hold.ts";
 import { liveCiSettings } from "./live-settings.ts";

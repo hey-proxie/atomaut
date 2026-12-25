@@ -3,7 +3,6 @@
 import { REFUSED_EXIT } from "../install/refused-exit.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { budgetCard } from "./budget-waits/card.ts";
-import type { HealthFigures } from "./instance-health/health-figures.ts";
 import { healthFigures } from "./instance-health/health-figures.ts";
 import type { HealthView } from "./health-route.types.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
@@ -11,6 +10,7 @@ import { applyCopies, copiesOf, LISTEN_FAILED } from "./thread-messages.ts";
 import type { BoardSnapshot, CallMessage, ToBoard, ToRequests } from "./thread-messages.types.ts";
 import type { AnswerRequest, BoardThreadDependencies, BoardThreadHandle, Clock, FigureTimes, FiguresReading, LineSink, MayRestart, QueueCard, RequestSender, RequestThread, SnapshotOptions, SnapshotRequest, ThreadBoard, ThreadHooks } from "./board-thread.types.ts";
 import type { createBoard } from "./server.ts";
+import type { HealthFigures } from "./instance-health/health-figures.types.ts";
 
 /** How often a snapshot is posted when nothing changed, in ms. The request thread reads a snapshot's age as how long this thread has been held, so a quiet board must not look like a held one. */
 export const SNAPSHOT_MS = 1_000;

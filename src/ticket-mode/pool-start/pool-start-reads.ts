@@ -7,7 +7,7 @@ import { readCommittedFiles, readPushedHeads, takeBranchesToRead, takeWorktreesT
 import { declaredPaths, readGenerated, takeGeneratedToRead } from "../generated-files/read.ts";
 import { sameList } from "../queue/queue-overlap-stack.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { checkTransfers, clonesDueForTransferCheck } from "../repo-holds/transfer-check.ts";
 import { isAnyRunAwaitingPushAnswer, repositoriesDueForPushCheck } from "../repo-holds/push-access.ts";
 import { warmOrigins } from "../reviewer-port/reviewer-port.ts";

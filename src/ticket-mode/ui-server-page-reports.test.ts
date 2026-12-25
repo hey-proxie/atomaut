@@ -2,20 +2,21 @@
 // no-token: none -- the page's service is a real handler on 127.0.0.1 with a state directory of its own and a forward that records its calls; nothing reaches `gh`, `herdr` or `git`
 /** HEY-22: only a paired page writes a report of the update it showed, the report is checked and kept in the reports file, and it goes to no instance. */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
-import { createConnections, type ConnectionsRead } from "./remote-access/connections.ts";
-import type { PageReport } from "./page-reports/page-reports.ts";
+import { createConnections } from "./remote-access/connections.ts";
+import type { ConnectionsRead } from "./remote-access/connections.ts";
 import type { OptionalErrorBody } from "./accepted-writes/keeper.types.ts";
 import type { ReportsOptions, Service, ServiceCheck } from "./ui-server-page-reports.types.ts";
 import { pageReportsPath, readPageReports } from "./page-reports/page-reports-file.ts";
 import type { Forward } from "./remote-access/remote-proxy.ts";
 import { createUi } from "./ui-server.ts";
 import { listen, verdictOf } from "./board-routes/ui-server-fixture.ts";
+import type { PageReport } from "./page-reports/page-reports.types.ts";
+import assert from "node:assert/strict";
 
 const report = (): PageReport => ({
   id: "r1", connection: "local", page: "Tickets", from: "v0.323.0", to: "v0.324.0", views: ["updating", "back"], updatingAt: 1_000, slowAt: null, backAt: 2_000,

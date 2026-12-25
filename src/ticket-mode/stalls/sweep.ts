@@ -14,7 +14,6 @@ import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -28,6 +27,7 @@ import type { PullEvents } from "./detect.ts";
 import { frozenMatcher } from "../host-pressure/relief.ts";
 import { isWaitingOnPerson } from "../board-view/person-wait.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /** The pull requests of a sweep as read: each address to its state, null where it could not be read. */
 type Reads = ReadonlyMap<string, ReviewState | null>;

@@ -4,7 +4,6 @@ import type { CancelledStop } from "../../board-view/cancelled-rerun-words.types
 import type { AfterMergeLine, CheckHead, PullHead, StackBaseRecord, WaitOn } from "../../board-view/view-types-and-filters.ts";
 import type { OverlapStackRecord } from "../../board-view/overlap-stack.types.ts";
 import type { MergedStep, PlanStep, StepBase } from "../../board-view/plan-steps.types.ts";
-import type { PlannedStep } from "../../plan-claims/plan-step-sections.ts";
 import type { RunWorker } from "../queue-run-detail.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../../board-view/pull-declared.types.ts";
 import type { Blocker, PullState, StateMove, Ticket } from "../../ticket-source/source.ts";
@@ -12,7 +11,6 @@ import type { PluginCopy, StoppedForUpdate } from "../queue-pins.ts";
 import type { StoppedForBlocker } from "../queue-blocker-wait.ts";
 import type { TicketRead } from "../../ticket-source/ticket-read.ts";
 import type { Learned, PlannedAgainst, TicketChange } from "../queue-ticket-text.ts";
-import type { CrashRetry } from "../../outside-calls/crash-retry.ts";
 import type { Standoff } from "../standoff-types.ts";
 import type { ApprovedPull } from "../run-log.ts";
 import type { FindingRounds } from "../queue-finding-rounds.ts";
@@ -20,9 +18,11 @@ import type { CapRound, TicketWait } from "../queue-cap.ts";
 import type { BrokenBlocker, CycleRound } from "../queue-cycle.ts";
 import type { CiHold } from "../../ci-spend/store.types.ts";
 import type { AutoAnswer } from "../auto-answer-record.ts";
-import type { OutcomeRun } from "../../outcomes/outcome-record.ts";
-import type { FallbackSite, FreshAgent } from "../../outside-calls/fallback-once.ts";
 import type { Outcome, PullRequest, WorkingNote } from "./run-outcome-types.ts";
+import type { PlannedStep } from "../../plan-claims/plan-step-sections.types.ts";
+import type { CrashRetry } from "../../outside-calls/crash-retry.types.ts";
+import type { OutcomeRun } from "../../outcomes/index.types.ts";
+import type { FallbackSite, FreshAgent } from "../../outside-calls/fallback-once.types.ts";
 
 export type Phase = "queued" | "starting" | "running" | "finished";
 

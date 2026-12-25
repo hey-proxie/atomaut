@@ -13,9 +13,9 @@ import { join } from "node:path";
 import { herdrAnswer } from "../../agents/herdr-agents.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { HERDR_CALL_MS } from "../../ticket-mode/pool/pool-herdr.ts";
-import type { HerdrAsync } from "../../ticket-mode/pool/pool-herdr.ts";
 import type { ReadyCheck, RestartCheckSeams, Scratch } from "./herdr-restart-scratch.types.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
+import type { HerdrAsync } from "../../ticket-mode/pool/pool-herdr.types.ts";
 
 /** What ended the check before it could observe the pass. Its message is said as it is. */
 export class CheckFailed extends Error {}

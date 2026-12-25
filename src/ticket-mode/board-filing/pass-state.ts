@@ -2,7 +2,6 @@
 /** What one filing pass knows and writes (`sweep.ts`): the board's signals, the ledger as it stands, the person's marks, the room left under the tracker's issue limit, and what the pass holds so far. Every change to the ledger goes through it. */
 import { loadSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import type { OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { filingRoom } from "../tracker-upkeep/filing-room.ts";
@@ -19,6 +18,7 @@ import { comparedAt, comparedOnly, isFiled, isQuiet, loadLedger, observed, quiet
 import type { FilingLedger } from "./ledger.types.ts";
 import type { MovedPass } from "./moved.types.ts";
 import type { Say, Hold, Holding, LedgerChange } from "./pass-state.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /** How long a pass leaves an item alone after a search found it covered, or the tracker refused it: a lasting duplicate is not searched for at every refresh. */
 export const QUIET_MS = 30 * 60 * 1000;

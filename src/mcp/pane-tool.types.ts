@@ -1,5 +1,5 @@
-import type { PaneRead } from "../ticket-mode/pane-screen/pane-route.ts";
-import type { PaneTail } from "../ticket-mode/pane-screen/pool-pane-read.ts";
+import type { PaneRead } from "../ticket-mode/pane-screen/pane-route.types.ts";
+import type { PaneTail } from "../ticket-mode/pane-screen/pool-pane-read.types.ts";
 
 /** The source of a run's pane: the newest lines of its terminal, or null when the run has none. */
 export type PaneTailSource = (key: string, lines: number) => Promise<PaneTail | null>;

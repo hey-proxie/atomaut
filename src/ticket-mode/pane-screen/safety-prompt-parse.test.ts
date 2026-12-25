@@ -17,9 +17,9 @@ test("A11-509: a countdown that says \"automatically block\" is not quoted as th
 
 test("A11-509: a dashed rule closes the description above it across one blank line, as 2.1.337 draws it, and not across two, or a frame", () => {
   const description = " Split empty file output into array and print it\n\n";
-  const framed = PARSE_RM.replace(description, `${description.trimEnd()}\n${"─".repeat(PANE_COLUMNS)}\n`);
+  const framed = PARSE_RM.replace(description, () => `${description.trimEnd()}\n${"─".repeat(PANE_COLUMNS)}\n`);
   assert.equal(readSafetyPrompt(framed)?.kind, "unrecognised", "a frame between the description and the rule is not the 2.1.337 layout, so the bare No is not declined");
-  assert.equal(readSafetyPrompt(PARSE_RM.replace(description, `${description}\n`))?.kind, "unrecognised", "two blank lines do not join a block to the rule below them");
+  assert.equal(readSafetyPrompt(PARSE_RM.replace(description, () => `${description}\n`))?.kind, "unrecognised", "two blank lines do not join a block to the rule below them");
 });
 
 test("A11-509: the message for the parse warning says the command could not be parsed and to rewrite it in plain bash, for both wordings of the warning", () => {
@@ -32,6 +32,6 @@ function assertParseDeclineMessage(warning: string): void {
   const message = declineMessage({ command: PARSE_COMMAND, warning });
   assert.match(message, /^The board answered No to a Claude Code safety prompt on your command `FILES=\(\$\{\(f\)/);
   assert.match(message, /Claude Code could not parse the command, so rewrite it in plain bash that zsh also reads/, warning);
-  for (const part of ["`${(f)…}`", "`${=…}`", "`*(.)`", "`=(…)`", "xargs -d '\\n' cmd < file", "while IFS= read -r"]) assert.ok(message.includes(part), part);
+  for (const part of ["`${(f)…}`", "`${=…}`", "`*(.)`", "`=(…)`", String.raw`xargs -d '\n' cmd < file`, "while IFS= read -r"]) assert.ok(message.includes(part), part);
   assert.ok(!message.includes("${VAR:?}"), "no guard advice: nothing here is a variable path");
 }

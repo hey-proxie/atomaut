@@ -1,7 +1,7 @@
 // @ts-check
 import { markApprovedRounds } from "../decision-rounds/approved-rounds.ts";
 import { type Entry, leaveBatch } from "../queue/queue-entries-and-outcomes.ts";
-import { closesOut, closesSettled } from "../pool/pool-close.ts";
+import { hasClosesOut, closesSettled } from "../pool/pool-close.ts";
 import { settleSessions } from "./pool-sessions.ts";
 import { followOverlaps, recordStacks } from "./pool-overlap.ts";
 import { heldRuns, noteFillCompleted, noteFillHeld, noteFillHolding } from "./pool-figures.ts";
@@ -13,7 +13,7 @@ import { nextStarts } from "../queue-store/queue.ts";
 import { startsAfterLoginCheck } from "../claude-account/claude-login-hold.ts";
 import { availableParallelism, loadavg } from "node:os";
 import { log, messageOf, updateEach } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { startBatch, startOne, startTalkBatch } from "./ticket-run-starts.ts";
 import { isAwaitingPushAnswer } from "../repo-holds/push-access.ts";
 import { startPublish, startWriter } from "./writer-and-publish-starts.ts";
@@ -54,7 +54,7 @@ async function stoppedPass(ctx: PoolContext): Promise<void> {
 
 async function fillPass(ctx: PoolContext): Promise<void> {
   await Promise.resolve();
-  if (closesOut(ctx)) await closesSettled(ctx);
+  if (hasClosesOut(ctx)) await closesSettled(ctx);
   const settling = settleSessions(ctx);
   if (settling !== null) await settling;
   const board = boardAfterSettle(ctx);

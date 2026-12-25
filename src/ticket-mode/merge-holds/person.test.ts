@@ -13,11 +13,12 @@ import { AT_2328, HEAD, NEW_HEAD, PERSON_QUEUED, PERSON_READIED, push, review } 
 import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { finish } from "../queue/queue-transitions.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { answerQueue } from "../pool-merge-queue/pool-merge-queue.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { askRefusal, holdNoteOf, watchPersonHolds } from "./person.ts";
+import type { FinishedOptions, Pulls } from "./person.types.ts";
 import { mergeHoldsPath, readHolds } from "./store.ts";
 import { sweepMergeHolds } from "./sweep.ts";
 
@@ -26,8 +27,7 @@ const URL = `https://github.com/${REPO}/pull/2603`;
 const PR = { repo: "atomaut", url: URL };
 const LINE = "Held by DanBeckDev (taken out of the merge queue at 23:28 UTC): the board leaves it until a person marks it ready or a new commit is reviewed";
 
-const finished = (kind = "ready-pr", over: Partial<Entry> = {}): Entry => ({ ticket: { key: "HEY-299" }, phase: "finished", review: [PR], outcome: { kind, prs: [PR], reason: "r" }, ...over }) as unknown as Entry;
-type Pulls = Parameters<typeof answerQueue>[2];
+const finished = ({ kind = "ready-pr", ...over }: FinishedOptions = {}): Entry => ({ ticket: { key: "HEY-299" }, phase: "finished", review: [PR], outcome: { kind, prs: [PR], reason: "r" }, ...over }) as unknown as Entry;
 const openRead = { url: URL, read: { state: "open", head: HEAD, queue: { queued: false, removals: [] } } } as unknown as Pulls[number];
 
 function world(entry: Entry = finished()) {
@@ -35,12 +35,12 @@ function world(entry: Entry = finished()) {
   const seed = (events: readonly HoldEvent[] | undefined, head = HEAD) => host.seedPull(REPO, 2603, { record: { head, ...(events === undefined ? {} : { holdEvents: events }) } });
   seed(AT_2328);
   let entries = [entry];
-  const stateDir = tmpDir("person-holds-");
-  const ctx = { codeHost: host, store: { get: () => ({ entries }) as unknown as Queue }, settings: { stateDir }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
+  const stateDirectory = tmpDir("person-holds-");
+  const context = { codeHost: host, store: { get: () => ({ entries }) as unknown as Queue }, settings: { stateDir: stateDirectory }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
   return {
-    host, ctx, stateDir, seed,
+    host, ctx: context, stateDir: stateDirectory, seed,
     set: (next: Entry[]) => { entries = next; },
-    pass: async () => { await watchPersonHolds(ctx, entries.filter((each) => each.phase === "finished")); await sweepMergeHolds(ctx); return host.queues.holds.splice(0); },
+    pass: async () => { await watchPersonHolds(context, entries.filter((each) => each.phase === "finished")); await sweepMergeHolds(context); return host.queues.holds.splice(0); },
   };
 }
 
@@ -65,22 +65,22 @@ for (const [how, events, head] of [
     const board = world();
     await board.pass();
     const before = { head: HEAD, step: "named", removals: 1, note: "removed from the merge queue: manual" } as const;
-    const held = await answerQueue(board.ctx, finished("ready-pr", { queueHeads: { [URL]: before } }), [openRead]);
+    const held = await answerQueue(board.ctx, finished({ kind: "ready-pr", queueHeads: { [URL]: before } }), [openRead]);
     assert.deepEqual(held.heads[URL]?.holding, { before });
     board.seed(events, head);
     assert.deepEqual(await board.pass(), [{ url: URL, on: false }]);
     assert.deepEqual([readHolds(board.stateDir), askRefusal(board.stateDir, URL), holdNoteOf(board.stateDir, URL)], [{}, null, null]);
-    const lifted = await answerQueue(board.ctx, finished("ready-pr", { queueHeads: held.heads }), [openRead]);
+    const lifted = await answerQueue(board.ctx, finished({ kind: "ready-pr", queueHeads: held.heads }), [openRead]);
     assert.deepEqual([lifted.heads[URL]?.note === LINE, lifted.heads[URL]?.holding], [false, undefined]);
   });
 }
 
 test("HEY-305: a person who drafts it while a round runs keeps it held when the round ends", async () => {
-  const board = world(finished("ready-pr", { phase: "running" }));
+  const board = world(finished({ kind: "ready-pr", phase: "running" }));
   board.seed([]);
   assert.deepEqual(await board.pass(), [{ url: URL, on: true }]);
   board.seed(AT_2328);
-  board.set([finished("reviewed")]);
+  board.set([finished({ kind: "reviewed" })]);
   await sweepMergeHolds(board.ctx);
   assert.deepEqual(board.host.queues.holds.splice(0), [], "the label is not lifted");
   assert.equal(readHolds(board.stateDir)[URL]?.person?.by, "DanBeckDev");
@@ -101,9 +101,9 @@ test("HEY-305: a hold outlives its ticket, and is not lifted by a read that fail
 });
 
 test("HEY-305: a round that did not answer keeps the label after the person lets go", async () => {
-  const board = world(finished("crashed", { phase: "queued" }));
+  const board = world(finished({ kind: "crashed", phase: "queued" }));
   await board.pass();
-  board.set([finished("crashed")]);
+  board.set([finished({ kind: "crashed" })]);
   await board.pass();
   board.seed([...AT_2328, PERSON_READIED]);
   assert.deepEqual(await board.pass(), []);
@@ -118,7 +118,7 @@ test("HEY-305: a refused hold is on the card with why", async () => {
 });
 
 test("HEY-305: a refused round hold alone leaves the queue's removals answered", async () => {
-  const board = world(finished("ready-pr", { phase: "running" }));
+  const board = world(finished({ kind: "ready-pr", phase: "running" }));
   board.seed([]);
   board.host.queues.holdRefusal = "HTTP 403";
   await board.pass();
@@ -137,15 +137,15 @@ test("HEY-305: a person's hold the host refused is not asked again once the pers
 });
 
 test("HEY-305: a person who drafts it while the label is being lifted keeps the record, and the label goes back", async () => {
-  const board = world(finished("ready-pr", { phase: "running" }));
+  const board = world(finished({ kind: "ready-pr", phase: "running" }));
   board.seed([]);
   await board.pass();
-  board.set([finished("reviewed")]);
+  board.set([finished({ kind: "reviewed" })]);
   const hold = board.host.holdFromQueue!.bind(board.host);
   board.host.holdFromQueue = async (url, on) => {
     board.host.holdFromQueue = hold;
     board.seed(AT_2328);
-    await watchPersonHolds(board.ctx, [finished("reviewed")]);
+    await watchPersonHolds(board.ctx, [finished({ kind: "reviewed" })]);
     return hold(url, on);
   };
   await sweepMergeHolds(board.ctx);
@@ -156,7 +156,7 @@ test("HEY-305: a person who drafts it while the label is being lifted keeps the 
 test("HEY-305: the label of a pull request removed three times stays when a person held it too and lets go", async () => {
   const removed = { head: HEAD, step: "held", removals: 3, held: true } as const;
   const card = { head: HEAD, step: "named", removals: 3, note: LINE, holding: { before: removed } } as const;
-  const board = world(finished("ready-pr", { queueHeads: { [URL]: card } }));
+  const board = world(finished({ kind: "ready-pr", queueHeads: { [URL]: card } }));
   await board.pass();
   board.seed([...AT_2328, PERSON_READIED]);
   assert.deepEqual(await board.pass(), []);

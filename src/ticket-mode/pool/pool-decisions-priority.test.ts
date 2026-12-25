@@ -18,12 +18,12 @@ import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 const REPO = "a11ign/nbl-ui-netbox";
 const MINUTE = 60_000;
 const KEYS = ["NBF-1", "NBF-2", "NBF-3", "NBF-4"] as const;
-type Key = (typeof KEYS)[number];
 const BEFORE = "Rework the merge flow.\n\n## Decisions (the chairman, 2026-10-24)\n\n- Keep the ruleset.\n";
 const AFTER = `${BEFORE}\n## Decisions (the chairman, 2026-10-26)\n\n- Private repositories get a merge bot, not a ruleset.\n`;
 
 /** Four runs queued on one slot, over a tracker whose ticket texts a test changes with `addDecisions`. */
 function board() {
+  type Key = (typeof KEYS)[number];
   const clock = { ms: 30 * MINUTE };
   const texts = new Map<string, string>(KEYS.map((key) => [key, BEFORE]));
   const fake = createFakeTracker(KEYS.map((key) => fakeTicket(key, { description: BEFORE })));

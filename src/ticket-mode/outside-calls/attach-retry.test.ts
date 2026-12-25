@@ -4,7 +4,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ATTACH_TRIES, ATTACH_WAITS_MS, isTransient } from "./attach-retry.ts";
 
-const named = (name: string, message = "the operation failed") => Object.assign(new Error(message), { name });
+/** An error whose name is `name`, with `message`. */
+class NamedError extends Error {
+  constructor(name: string, message: string) {
+    super(message);
+    this.name = name;
+  }
+}
+const named = (name: string, message = "the operation failed") => new NamedError(name, message);
 const coded = (code: string) => Object.assign(new Error("socket error"), { code });
 const answered = (status: number) => Object.assign(new Error(`Linear answered ${status}: x`), { status });
 const fetchFailed = (cause?: unknown) => new TypeError("fetch failed", cause === undefined ? undefined : { cause });
@@ -23,12 +30,13 @@ test("a failure of the network is transient: fetch failed with or without its ca
     ["a name that did not resolve", coded("ENOTFOUND")],
     ["a broken pipe", coded("EPIPE")],
   ] as const;
-  for (const [what, err] of network) assert.equal(isTransient(err), true, what);
+  for (const [what, error] of network) assert.equal(isTransient(error), true, what);
 });
 
 test("a 5xx the tracker answered with is transient, on the error or on its cause", () => {
   for (const status of [500, 502, 503, 599]) assert.equal(isTransient(answered(status)), true, String(status));
-  assert.equal(isTransient(new Error("the upload failed", { cause: answered(503) })), true, "the cause carries it");
+  const withCause = new Error("the upload failed", { cause: answered(503) });
+  assert.equal(isTransient(withCause), true, "the cause carries it");
 });
 
 test("a refusal is not transient: a 4xx, a GraphQL error on a 200, an error with no status, and a message that only says a number", () => {
@@ -39,7 +47,8 @@ test("a refusal is not transient: a 4xx, a GraphQL error on a 200, an error with
   assert.equal(isTransient(new Error("Linear answered 503: upstream")), false, "the status is data on the error, never read from the message");
   assert.equal(isTransient(new TypeError("Failed to parse URL")), false, "a TypeError that is not fetch failed");
   assert.equal(isTransient(coded("ENOENT")), false, "a file the board cannot read");
-  assert.equal(isTransient(Object.assign(new Error("x"), { status: "503" })), false, "a status that is not a number");
+  const stringStatus = Object.assign(new Error("x"), { status: "503" });
+  assert.equal(isTransient(stringStatus), false, "a status that is not a number");
   for (const odd of [undefined, null, "fetch failed", 503]) assert.equal(isTransient(odd), false, String(odd));
 });
 

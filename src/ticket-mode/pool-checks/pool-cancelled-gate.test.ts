@@ -17,6 +17,7 @@ import { cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";
 import { cancelledGateRuns, MAX_CANCELLED_RUNS, MAX_REFUSALS } from "./pool-cancelled-gate.ts";
 import { replace, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { CancelledWorldOptions, RerunRunsOverride, AsyncStep, RunsInProgressOverride } from "./pool-cancelled-gate.types.ts";
 
 const NOW = 1_000_000;
 const REPOSITORY = "a11ign/announcement-emulator";
@@ -49,10 +50,10 @@ async function watchedWith(feedback: FakePull["feedback"]) {
  * @param given.feedback what the host says of pull request #32
  * @param given.rerunnable whether the host can rerun a whole run
  */
-function world({ feedback = incident(), rerunnable = true }: { feedback?: FakePull["feedback"]; rerunnable?: boolean } = {}) {
+function world({ feedback = incident(), rerunnable = true }: CancelledWorldOptions = {}) {
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(REPOSITORY, 32, { head: HEAD, feedback });
-  if (!rerunnable) delete (host as { rerunRuns?: unknown }).rerunRuns;
+  if (!rerunnable) delete (host as RerunRunsOverride).rerunRuns;
   const fixture = poolFixture({ keys: [KEY], now: () => NOW });
   fixture.store.set(finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "announcement-emulator", url: URL }] }, { at: NOW - 10 }));
   const hostFile = join(fixture.root, "host.json");
@@ -68,13 +69,13 @@ function world({ feedback = incident(), rerunnable = true }: { feedback?: FakePu
 const UNLISTED_LINE = /^.*no ticket holds could not be listed.*\n/m;
 
 /** What the board said to its own log while `run` ran. */
-async function logged(run: () => Promise<void>): Promise<string> {
+async function logged(run: AsyncStep): Promise<string> {
   const said: string[] = [];
   await runWithStderrSaidTo(said, run);
   return said.join("");
 }
 
-async function runWithStderrSaidTo(said: string[], run: () => Promise<void>): Promise<void> {
+async function runWithStderrSaidTo(said: string[], run: AsyncStep): Promise<void> {
   const write = captureStderr(said);
   try {
     await run();
@@ -282,7 +283,7 @@ test("A11-342: a code host that cannot rerun a whole run is left alone: nothing 
 
 test("A11-403: a code host that cannot say whether a run is in progress is read as one that has a quiet head: the board reruns as it did, under the same bound", async () => {
   const { host, pool, reruns, events } = world();
-  delete (host as { runsInProgress?: unknown }).runsInProgress;
+  delete (host as RunsInProgressOverride).runsInProgress;
   for (let watch = 0; watch < 4; watch += 1) await pool.watchFeedback();
   assert.equal(reruns().length, 2);
   assert.deepEqual(events().map((event) => (event.kind === "cancelled-rerun" ? event.stopped : null)), [undefined, undefined, true]);

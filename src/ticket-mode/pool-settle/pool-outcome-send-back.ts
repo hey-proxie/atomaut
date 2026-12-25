@@ -6,17 +6,17 @@
  * the board does not take, used to park its run Off the escalation list at once: a person was asked to fix what the worker could. The board now tells the live worker what was wrong and which kinds its run can end on, marks
  * the outcome stale so the stop hook asks for a new one, and leaves the run running. The second refused outcome of the same run parks it, with the reason the board always gave.
  *
- * ONCE PER RUN. The count is a file in the run's folder ({@link OUTCOME_SENT_BACK_FILE}), which `clearRunDir` removes when a run starts, as it removes the plan send-back's count. It is written before the prompt goes, so a
+ * ONCE PER RUN. The count is a file in the run's folder ({@link OUTCOME_SENT_BACK_FILE}), which `clearRunDirectory` removes when a run starts, as it removes the plan send-back's count. It is written before the prompt goes, so a
  * restart in the middle of a send-back never sends it twice. A talk session, whose stop waits in a person's terminal anyway, and a prompt herdr refuses, park as they always did.
  */
 import { existsSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type OutcomeKind } from "../ticket-source/outcome.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
-import { type RunPlace } from "../pool/pool-paths.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
-import { isPlanning, log, runMembers, runPlace, sameRun, updateEach } from "../pool/pool-state.ts";
+import { isPlanning, log, runMembers, runPlace, isSameRun, updateEach } from "../pool/pool-state.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";
 import { type Entry, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
@@ -54,7 +54,7 @@ const WORK_KINDS: readonly OutcomeKind[] = ["wrong-repo", "done", "checked", "ne
  */
 export async function sendBackBeforeParking(ctx: PoolContext, entry: Entry, refused: ParkedUnlessSentBack): Promise<void> {
   const place = runPlace(ctx, entry);
-  if (!sameRun(ctx, entry)) return refused.park(entry);
+  if (!isSameRun(ctx, entry)) return refused.park(entry);
   if (ctx.attaching.has(place.name)) return;
   const kinds = outcomeKindsOf(ctx, entry);
   if (kinds === null || existsSync(join(place.dir, OUTCOME_SENT_BACK_FILE))) return refused.park(entry);
@@ -97,7 +97,7 @@ async function sendOnce(ctx: PoolContext, send: SendBack): Promise<void> {
   const stale = writtenAt(place.dir, ctx.now());
   writeFileSync(join(place.dir, OUTCOME_SENT_BACK_FILE), `${JSON.stringify({ refusal: refused.refusal, at: ctx.now() })}\n`);
   const unsent = await sendToAgentAsync(ctx, place, refusedOutcomePrompt(refused, kinds));
-  if (!sameRun(ctx, entry)) return;
+  if (!isSameRun(ctx, entry)) return;
   if (unsent !== null) return parkUnsent(ctx, send, unsent);
   markOutcomeStale(place.dir, stale);
   updateEach(ctx, runMembers(ctx, entry), notSeenWorking);

@@ -8,7 +8,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 const URL_1 = "https://github.com/a11ign/agent-org/pull/1946";
 const HEAD = "fc707690".padEnd(40, "0");
@@ -31,11 +31,11 @@ test("A11-437: the rerun a reply asks for is stamped after the code host takes i
   const clock = { at: NOW };
   const rerunFailedChecks = host.rerunFailedChecks.bind(host);
   host.rerunFailedChecks = async (urls) => { clock.at += RERUN_TAKES; return rerunFailedChecks(urls); };
-  const ctx = { codeHost: host, now: () => clock.at, flakes: { record: () => undefined, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: WORKERS } } as unknown as PoolContext;
+  const context = { codeHost: host, now: () => clock.at, flakes: { record: () => undefined, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: WORKERS } } as unknown as PoolContext;
   const entry = (checkHeads: Readonly<Record<string, CheckHead>>): Entry =>
     ({ ticket: { key: "A11-294", description: "" }, paths: [], phase: "finished", startedAt: NOW - 30 * MINUTE, outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: URL_1 }] }, pullStates: { [URL_1]: "open" }, checkHeads }) as unknown as Entry;
-  const rerun = await answerChecks(ctx, entry({ [URL_1]: { head: HEAD, step: "round" } }), { open: [{ url: URL_1, read: red() }] });
+  const rerun = await answerChecks(context, entry({ [URL_1]: { head: HEAD, step: "round" } }), { open: [{ url: URL_1, read: red() }] });
   assert.deepEqual([rerun.heads[URL_1]?.rerun?.for, rerun.heads[URL_1]?.rerun?.at], ["reply", NOW + RERUN_TAKES], "stamped when the host had taken it");
-  const next = await answerChecks(ctx, entry(rerun.heads), { open: [{ url: URL_1, read: red({ failedAt: NOW + MINUTE }) }] });
+  const next = await answerChecks(context, entry(rerun.heads), { open: [{ url: URL_1, read: red({ failedAt: NOW + MINUTE }) }] });
   assert.deepEqual([next.heads[URL_1]?.step, host.checksAndClaims.reruns.length], ["rerun", 1]);
 });

@@ -1,15 +1,18 @@
 /** A running run's start and safety dialogs, answered without holding the loop, and a new-ticket run's start dialog answered the same way. */
 // @ts-check
 
-import { justLooked, runPlace } from "../pool/pool-state.ts";
-import { type RunPlace } from "../pool/pool-paths.ts";
+import { runPlace, wasJustLooked } from "../pool/pool-state.ts";
 import { answerStartDialog } from "../pool-start/pool-start.ts";
 import { answerResumeMenu, noResumeMenu, watchesResumeMenu } from "../pool-resume/resume-menu.ts";
-import { declineSafetyPrompt, readPane, type PaneRead } from "../pool-resume/pool-decline.ts";
-import { dialogGone, heldForPass, restartOnDialog } from "../pool-resume/pool-dialog-restart.ts";
-import { type PanePrompt } from "../pane-screen/safety-prompt.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
-import { type RunWatch, stillRunning } from "./run-state.ts";
+import { declineSafetyPrompt, readPane } from "../pool-resume/pool-decline.ts";
+import { dialogGone, restartOnDialog } from "../pool-resume/pool-dialog-restart.ts";
+import { isHeldForPass as heldForPass } from "../pool-resume/pool-dialog-restart.ts";
+import type { RunWatch } from "./run-state.ts";
+import { stillRunning } from "./run-state.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
+import type { PaneRead } from "../pool-resume/pool-decline.types.ts";
+import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /** What a running run's pane read: the read itself or null, and the dialog in it or null. `lane` is set on a resume menu the board could not answer, which waits for a person. */
 export type RunDialogs = { read: PaneRead | null; prompt: PanePrompt | null; lane?: true };
@@ -73,7 +76,7 @@ async function declineOnce(ctx: PoolContext, run: RunWatch, prompt: PanePrompt):
 function justDeclined(ctx: PoolContext, run: RunWatch, command: string): boolean {
   const declined = ctx.store.get().entries.find((e) => e.ticket.key === run.entry.ticket.key)?.declined;
   if (declined?.command !== command) return false;
-  return justLooked(run.quick ? declined.at : ctx.looks.declined.get(run.name), ctx.now());
+  return wasJustLooked(run.quick ? declined.at : ctx.looks.declined.get(run.name), ctx.now());
 }
 
 /**

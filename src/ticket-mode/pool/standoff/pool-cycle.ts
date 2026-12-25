@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { WaitCycle } from "../../board-view/wait-cycles.types.ts";
 import { parseCycleDecision } from "../../round-limits/cycle-decision.ts";
 import { CYCLE_DECISION_FILE } from "../../round-limits/cycle-files.ts";
-import { type PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool-context.types.ts";
 import { log, messageOf, runPlace, update } from "../pool-state.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { cycleDecided, cycleRoundStarted, type CycleDecision, type CycleEdge } from "../../queue/queue-cycle.ts";

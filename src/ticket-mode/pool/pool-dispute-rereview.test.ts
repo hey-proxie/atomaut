@@ -42,10 +42,10 @@ const statusOf = (run: Run) => runStatus(served(run).entries[0]);
 function cacheReplies({ host, pull }: Run): void {
   const cached = [...pull.replies];
   const { readReplies, refreshPull } = host;
-  let fresh = false;
+  let isFresh = false;
   Object.assign(host, {
-    refreshPull: (url: string) => { fresh = true; refreshPull?.(url); },
-    readReplies: async (url: string, asked: Parameters<typeof readReplies>[1]) => (fresh ? readReplies(url, asked) : cached.filter(({ at, author }) => at > asked.since && asked.authors.includes(author))),
+    refreshPull: (url: string) => { isFresh = true; refreshPull?.(url); },
+    readReplies: async (url: string, asked: Parameters<typeof readReplies>[1]) => (isFresh ? readReplies(url, asked) : cached.filter(({ at, author }) => at > asked.since && asked.authors.includes(author))),
   });
 }
 

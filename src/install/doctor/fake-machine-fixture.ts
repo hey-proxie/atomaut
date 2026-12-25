@@ -13,7 +13,6 @@ import { join } from "node:path";
 import { diagnose } from "./diagnose.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
-import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.ts";
 import type { Check } from "./rows/check-row.types.ts";
 import { report } from "./report.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";
@@ -21,6 +20,7 @@ import type { ShellReading } from "../shell-command/shell-command.types.ts";
 import type { RepairSeams } from "./doctor-repair.types.ts";
 import type { Answer, ExecOptions, FailedPluginInstall, GraphqlBody, MergeFlow, PluginsAsOptions, RecordedSeams, RepositoryStacks, RowExpectation } from "./fake-machine-fixture.types.ts";
 import type { ReviewerHelpers } from "../../plugins/manifest.types.ts";
+import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.types.ts";
 import assert from "node:assert/strict";
 
 export const NOW = Date.parse("2026-10-18T10:00:00.000Z");

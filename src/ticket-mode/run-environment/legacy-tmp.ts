@@ -3,7 +3,7 @@
 import { existsSync, lstatSync, opendirSync, readdirSync, readFileSync, readlinkSync, renameSync, unlinkSync, type Dirent, type Stats } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { type Budget, removeWithin } from "./bounded-removal.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 
 /** The shared temporary directory of the host, which every session used before it had a private one. */

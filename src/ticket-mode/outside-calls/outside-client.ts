@@ -1,16 +1,10 @@
 // @ts-check
 import { basename } from "node:path";
 import { watchCall } from "../accepted-writes/scope.ts";
-import type { WatchedCall } from "../accepted-writes/scope.types.ts";
-import { boardWrites, type PersonWrites } from "./person-writes.ts";
-import { callOutcomes, type CallLedger, type CallService } from "./call-outcomes.ts";
-
-/**
- * What a failure is, as far as trying again goes. `network`: the service was not reached or did not answer (a reset, a refused connection, a DNS failure, `fetch failed`, an undici socket error, a timeout).
- * `server`: the service answered that it failed (a 5xx). `rate-limit`: it asked to be called later (a 429). `unavailable`: the breaker refused the call because the service keeps failing. `refused`:
- * anything else, the service answering the request itself (a 4xx such as a 401, a GraphQL error, a programming error), which no retry can change.
- */
-export type FailureKind = "network" | "server" | "rate-limit" | "unavailable" | "refused";
+import { boardWrites } from "./person-writes.ts";
+import { callOutcomes } from "./call-outcomes.ts";
+import type { CallLedger } from "./call-outcomes.types.ts";
+import type { FailureKind, ProgramExit, OutsideService, CallOptions, OutsideClient, OutsideClientDependencies, Breaker, Outage, Tried, CallEnvironment, FirstFailure, Round, AttemptState, CallRequest, AttemptedTo, AttemptFunction, Settled, AttemptTold, OnceRequest, ErrorCause, ErrorFields, ExitFields, Admission, RetryDecision, BreakerSettings, AdmissionCheck, Clock, BreakerOf, OutageOf } from "./outside-client.types.ts";
 
 const NETWORK_ERROR_NAMES = new Set(["AbortError", "TimeoutError"]);
 const NETWORK_ERROR_CODES = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EAI_AGAIN", "ENOTFOUND", "EPIPE"]);
@@ -18,12 +12,6 @@ const NETWORK_ERROR_CODES = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", 
 const UNDICI_CODE_PREFIX = "UND_ERR_";
 const TOO_MANY_REQUESTS = 429;
 const SERVER_ERRORS = { from: 500, to: 599 } as const;
-
-/**
- * What a program that calls a service answered, as far as classing it needs: the status it exited with (null when it could not start or was cut at its time) and what it printed on stderr. A `gh` call is one:
- * it prints GitHub's answer (`HTTP 502`) or the network's (`connection reset`) on stderr, and that text is all a program says of why it failed.
- */
-export type ProgramExit = Readonly<{ status: number | null; stderr: string }>;
 
 /** What `gh` prints when the network failed the call, when GitHub failed it, and when GitHub asked to be called later. Anything else a `gh` that exited non-zero printed is GitHub answering the request. */
 const PROGRAM_SAYS: readonly (readonly [FailureKind, RegExp])[] = [
@@ -35,8 +23,24 @@ const PROGRAM_SAYS: readonly (readonly [FailureKind, RegExp])[] = [
 /** What a program that never answered says when no try can get past it: it is not installed or not runnable, its arguments are too long, or it printed more than it may. */
 const CANNOT_RUN = /\b(?:ENOENT|EACCES|E2BIG|ENOBUFS)\b/;
 
-/** `err` and the error it names as its `cause`, one level down: Node's `fetch` throws `TypeError("fetch failed")` and puts the reason in the cause. PURE. */
-export const withCause = (err: unknown): unknown[] => [err, (err as { cause?: unknown } | null | undefined)?.cause];
+/**
+ * `err` and the error it names as its `cause`, one level down: Node's `fetch` throws `TypeError("fetch failed")` and puts the reason in the cause. PURE.
+ * @param error the error to read, with its cause
+ */
+export const withCause = (error: unknown): unknown[] => [error, (error as ErrorCause | null | undefined)?.cause];
+
+/**
+ * What a call ends with: null when it answers, else the error it fails with.
+ * @param call the call to wait for
+ */
+const failureOf = async (call: Promise<unknown> | undefined): Promise<unknown> => {
+  try {
+    await call;
+    return null;
+  } catch (error: unknown) {
+    return error;
+  }
+};
 
 /** Which kind wins when an error and its cause are of different kinds: a transient one first, then a 429, then a refusal. */
 const KIND_ORDER: readonly FailureKind[] = ["unavailable", "network", "server", "rate-limit", "refused"];
@@ -47,30 +51,30 @@ const RETRIED: ReadonlySet<FailureKind> = new Set(["network", "server", "rate-li
 /**
  * Whether a failure is transient: the network, the service failing, or a service the breaker holds off for now. A run that crashed on one is started again by itself (`crash-retry.ts`), and a tracker write that
  * failed on one is tried again later (`attach-retry.ts`). A 429 is the service answering, and a caller that waits for it says so itself (`result-write-retry.ts`). PURE.
- * @param err the error a call failed with
+ * @param error the error a call failed with
  */
-export const isTransient = (err: unknown): boolean => ["network", "server", "unavailable"].includes(failureKindOf(err));
+export const isTransient = (error: unknown): boolean => ["network", "server", "unavailable"].includes(failureKindOf(error));
 
 /**
  * THE ONE RULE for what a failure of an outside call is ({@link FailureKind}). It reads the error and its cause: their type, their `code`, the numeric `status` a service's answer carries (an error a client
  * throws with the status on it, or `{ status }` for an answer that was not thrown), and the `exit` of a program that calls a service ({@link programKindOf}, the one place a program's stderr is read), never an
  * error's message text. Where the error and its cause differ, the kind earliest in {@link KIND_ORDER} wins, so an error
  * that is transient on either level is transient, as the plan attach's rule always read it (A11-216). PURE.
- * @param err the error a call failed with, read with its cause
+ * @param error the error a call failed with, read with its cause
  */
-export function failureKindOf(err: unknown): FailureKind {
-  const kinds = new Set(withCause(err).map(kindOfOne));
+export function failureKindOf(error: unknown): FailureKind {
+  const kinds = new Set(withCause(error).map(kindOfOne));
   return KIND_ORDER.find((kind) => kinds.has(kind)) ?? "refused";
 }
 
 /**
  * The kind of one error, not its cause. PURE.
- * @param err the error, read without its cause
+ * @param error the error, read without its cause
  */
-function kindOfOne(err: unknown): FailureKind {
-  if (err instanceof ServiceUnavailable) return "unavailable";
-  if (err instanceof TypeError && err.message === "fetch failed") return "network";
-  const { name, code, status, exit } = (err ?? {}) as { name?: unknown; code?: unknown; status?: unknown; exit?: unknown };
+function kindOfOne(error: unknown): FailureKind {
+  if (error instanceof ServiceUnavailable) return "unavailable";
+  if (error instanceof TypeError && error.message === "fetch failed") return "network";
+  const { name, code, status, exit } = (error ?? {}) as ErrorFields;
   if (isProgramExit(exit)) return programKindOf(exit) ?? "refused";
   if (typeof name === "string" && NETWORK_ERROR_NAMES.has(name)) return "network";
   const networkCode = typeof code === "string" && (NETWORK_ERROR_CODES.has(code) || code.startsWith(UNDICI_CODE_PREFIX));
@@ -88,7 +92,7 @@ function isServerStatus(status: unknown): boolean {
 /** Whether `exit` is a program's answer: an error a program runner throws carries it as `exit` (the GitHub plugin's `GhFailure`). PURE. */
 function isProgramExit(exit: unknown): exit is ProgramExit {
   if (typeof exit !== "object" || exit === null) return false;
-  const { status, stderr } = exit as { status?: unknown; stderr?: unknown };
+  const { status, stderr } = exit as ExitFields;
   return typeof stderr === "string" && (status === null || typeof status === "number");
 }
 
@@ -105,9 +109,6 @@ export function programKindOf({ status, stderr }: ProgramExit): FailureKind | nu
   const said = new Set(PROGRAM_SAYS.filter(([, says]) => says.test(stderr)).map(([kind]) => kind));
   return KIND_ORDER.find((kind) => said.has(kind)) ?? "refused";
 }
-
-/** The services the client calls. */
-export type OutsideService = CallService;
 
 /** How a service is named where a person reads it. */
 const SERVICE_NAMES: Readonly<Record<OutsideService, string>> = { linear: "Linear", github: "GitHub", herdr: "herdr" };
@@ -150,73 +151,7 @@ export class ServiceUnavailable extends Error {
  * @param service the service the attempt calls
  * @param ms how long the attempt was allowed, in ms
  */
-const attemptTimedOut = (service: OutsideService, ms: number): Error => Object.assign(new Error(`${SERVICE_NAMES[service]} did not answer within ${ms / MS_PER_SECOND} s`), { name: "TimeoutError" });
-
-/**
- * What one attempt came to, for a caller that keeps its own record of attempts: whether it failed, why and of what kind (null when it did not), whether it threw, and the wait before the next attempt (null when
- * there is none).
- */
-export type AttemptOutcome = Readonly<{ failed: boolean; failure: unknown; kind: FailureKind | null; threw: boolean; retryInMs: number | null }>;
-
-/** How a call reads its answer: the status of an answer that was not thrown, and what to do with an answer that is let go because the call is tried again. */
-export type CallOptions<T> = Readonly<{
-  /** The HTTP status of an answer, which the rule classes as a thrown error's would be. Without it every answer that is not thrown succeeded. */
-  statusOf?: (value: T) => number | undefined;
-  /** Lets go of an answer that is not used, because the call is tried again: a `fetch` answer's body is read so its connection closes now. */
-  release?: (value: T) => Promise<unknown>;
-  /** The exit of a program's answer, which the rule classes as {@link programKindOf} does: a call that runs a program (`gh`) answers its exit and never throws for one. */
-  exitOf?: (value: T) => ProgramExit | undefined;
-  /** How long each attempt may take, in ms, where the call names its own time; else its service's {@link ATTEMPT_MS}. */
-  attemptMs?: number;
-  /**
-   * The call is made once: a write a second try could repeat (a comment GitHub posted before its answer was lost, a workflow dispatched twice). The breaker still refuses it and the figure still counts it; a
-   * failure is the caller's at once.
-   */
-  once?: boolean;
-  /** Told of every attempt as it ends. */
-  onAttempt?: (outcome: AttemptOutcome) => void;
-}>;
-
-/** One call to `service`: `attempt` is run with a signal that aborts at the attempt's time, and is run again as {@link failureKindOf} says. */
-export type OutsideCall = <T>(service: OutsideService, attempt: (signal: AbortSignal) => Promise<T>, options?: CallOptions<T>) => Promise<T>;
-
-export type OutsideClient = Readonly<{ call: OutsideCall }>;
-
-/** The seams of the client: the ledger the call figure is counted in, the clock, the wait between attempts, and the times, which a test shortens. */
-export type OutsideClientDeps = Readonly<{
-  ledger?: CallLedger;
-  now?: () => number;
-  sleep?: (ms: number) => Promise<void>;
-  attemptMs?: Readonly<Record<OutsideService, number>>;
-  retryWaitsMs?: readonly number[];
-  breakerFailures?: number;
-  breakerOpenMs?: number;
-  outageCountedOnceMs?: number;
-  writes?: PersonWrites;
-}>;
-
-/** A service's circuit breaker: whether it refuses a call now, and what an attempt came to. */
-type Breaker = Readonly<{
-  /** The refusal for a call at this moment, or null when the call may be made. */
-  refusal: () => ServiceUnavailable | null;
-  /** Notes an attempt: a failure a retry could get past adds to the failures in a row, and anything else (an answer, or a refusal, which is the service answering) clears them. */
-  note: (kind: FailureKind | null) => void;
-}>;
-
-/**
- * A service's outage, as the call figure counts it: it begins when a call that is counted fails for good on a failure a retry could have got past, and ends at the service's next answer.
- */
-type Outage = Readonly<{
-  /** Whether an outage is going on now that began under {@link OUTAGE_COUNTED_ONCE_MS} ago: a call that fails in it is the failure already counted. */
-  brief: () => boolean;
-  /** A counted call whose first attempt failed at `firstFailedAt` has failed for good: the outage begins then, unless one is going on. */
-  begin: (firstFailedAt: number) => void;
-  /** The service answered: the outage is over. */
-  end: () => void;
-}>;
-
-/** What an attempt came to: its answer, or what failed it (a throw, or an answer whose status the rule classes as failed), and that failure's kind. */
-type Tried<T> = Readonly<{ value?: T; failure: unknown; kind: FailureKind | null; threw: boolean }>;
+const attemptTimedOut = (service: OutsideService, ms: number): Error => new DOMException(`${SERVICE_NAMES[service]} did not answer within ${ms / MS_PER_SECOND} s`, "TimeoutError");
 
 /** Whether a failure of `kind` is the service failing (the network, a 5xx, a 429, an open breaker), not the service answering (an answer, or a refusal such as a 401). PURE. */
 const isServiceFailing = (kind: FailureKind | null): boolean => kind !== null && kind !== "refused";
@@ -230,53 +165,25 @@ const isServiceFailing = (kind: FailureKind | null): boolean => kind !== null &&
  * every attempt that is tried again is only observed, so the ledger still learns that the service fails and answers again (A11-399). A call that starts while a brief outage goes on, and fails, is only observed
  * too: the outage is counted once ({@link OUTAGE_COUNTED_ONCE_MS}).
  * A refusal after failed attempts moves no last-call time, because the last failed attempt was already observed.
- * @param deps the seams of the client, each defaulting to the board's own
+ * @param dependencies the seams of the client, each defaulting to the board's own
  */
-export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient {
+export function createOutsideClient(dependencies: OutsideClientDependencies = {}): OutsideClient {
   const { ledger = callOutcomes, now = Date.now, sleep = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); }), attemptMs = ATTEMPT_MS, retryWaitsMs = RETRY_WAITS_MS,
-    breakerFailures = BREAKER_FAILURES, breakerOpenMs = BREAKER_OPEN_MS, outageCountedOnceMs = OUTAGE_COUNTED_ONCE_MS, writes = boardWrites } = deps;
-  const env: CallEnv = { ledger, now, sleep, attemptMs, retryWaitsMs, writes, breakerOf: breakersOf(breakerFailures, breakerOpenMs, now), outageOf: outagesOf(outageCountedOnceMs, now) };
-  return { call: (service, attempt, options = {}) => callService(env, { service, attempt, options }) };
+    breakerFailures = BREAKER_FAILURES, breakerOpenMs = BREAKER_OPEN_MS, outageCountedOnceMs = OUTAGE_COUNTED_ONCE_MS, writes = boardWrites } = dependencies;
+  const environment: CallEnvironment = { ledger, now, sleep, attemptMs, retryWaitsMs, writes, breakerOf: breakersOf(breakerFailures, breakerOpenMs, now), outageOf: outagesOf(outageCountedOnceMs, now) };
+  return { call: (service, attempt, options = {}) => callService(environment, { service, attempt, options }) };
 }
 
-type CallEnv = Readonly<{
-  ledger: CallLedger;
-  now: () => number;
-  sleep: (ms: number) => Promise<void>;
-  attemptMs: Readonly<Record<OutsideService, number>>;
-  retryWaitsMs: readonly number[];
-  writes: PersonWrites;
-  breakerOf: (service: OutsideService) => Breaker;
-  outageOf: (service: OutsideService) => Outage;
-}>;
-
-type FirstFailure = { at: number | null };
-
-type Round<T> = Readonly<{ done: true; value: T }> | Readonly<{ done: false }>;
-
-type AttemptState<T> = Readonly<{
-  env: CallEnv;
-  watch: WatchedCall;
-  service: OutsideService;
-  breaker: Breaker;
-  outage: Outage;
-  brief: boolean;
-  first: FirstFailure;
-  attempt: (signal: AbortSignal) => Promise<T>;
-  options: CallOptions<T>;
-  tries: number;
-}>;
-
-async function callService<T>(env: CallEnv, request: Readonly<{ service: OutsideService; attempt: (signal: AbortSignal) => Promise<T>; options: CallOptions<T> }>): Promise<T> {
+async function callService<T>(environment: CallEnvironment, request: CallRequest<T>): Promise<T> {
   const watch = watchCall(request.service);
   try {
-    return await attemptedUntilSettled({ env, watch, service: request.service }, request.attempt, request.options);
+    return await attemptedUntilSettled({ env: environment, watch, service: request.service }, request.attempt, request.options);
   } finally {
     watch.ended();
   }
 }
 
-async function attemptedUntilSettled<T>(to: Readonly<{ env: CallEnv; watch: WatchedCall; service: OutsideService }>, attempt: (signal: AbortSignal) => Promise<T>, options: CallOptions<T>): Promise<T> {
+async function attemptedUntilSettled<T>(to: AttemptedTo, attempt: AttemptFunction<T>, options: CallOptions<T>): Promise<T> {
   const { env, watch, service } = to;
   const breaker = env.breakerOf(service);
   const outage = env.outageOf(service);
@@ -305,47 +212,47 @@ function refusedPartWay<T>(round: AttemptState<T>, refusal: ServiceUnavailable):
   round.outage.begin(round.first.at ?? round.env.now());
 }
 
-async function settleAttempt<T>(round: AttemptState<T>, settled: Readonly<{ tried: Tried<T>; once: boolean | undefined }>): Promise<Round<T>> {
+async function settleAttempt<T>(round: AttemptState<T>, settled: Settled<T>): Promise<Round<T>> {
   const { tried } = settled;
-  const retry = recordAttempt(round, settled);
-  tellAttempt({ onAttempt: round.options.onAttempt, tried, failed: tried.failure !== null, retry, waits: round.env.retryWaitsMs, tries: round.tries });
-  if (!retry && tried.threw) throw tried.failure;
-  if (!retry) return { done: true, value: tried.value as T };
-  if (!tried.threw) await round.options.release?.(tried.value as T).catch(() => undefined);
+  const isRetry = willRetryAfterRecording(round, settled);
+  tellAttempt({ onAttempt: round.options.onAttempt, tried, failed: tried.failure !== null, retry: isRetry, waits: round.env.retryWaitsMs, tries: round.tries });
+  if (!isRetry && tried.threw) throw tried.failure;
+  if (!isRetry) return { done: true, value: tried.value as T };
+  if (!tried.threw) await failureOf(round.options.release?.(tried.value as T));
   await round.env.sleep(round.env.retryWaitsMs[round.tries]);
   return { done: false };
 }
 
-function recordAttempt<T>(round: AttemptState<T>, settled: Readonly<{ tried: Tried<T>; once: boolean | undefined }>): boolean {
+function willRetryAfterRecording<T>(round: AttemptState<T>, settled: Settled<T>): boolean {
   const { tried, once } = settled;
   const { first } = round;
   round.watch.tried(tried.failure);
   if (tried.failure !== null) first.at ??= round.env.now();
   round.breaker.note(tried.kind);
   if (!isServiceFailing(tried.kind)) round.outage.end();
-  const retry = willRetry({ kind: tried.kind, once, tries: round.tries, waits: round.env.retryWaitsMs });
-  if (retry) round.env.ledger.observe(round.service, tried.failure !== null);
+  const isRetry = willRetry({ kind: tried.kind, once, tries: round.tries, waits: round.env.retryWaitsMs });
+  if (isRetry) round.env.ledger.observe(round.service, tried.failure !== null);
   else endedCall(round, tried);
-  return retry;
+  return isRetry;
 }
 
 function endedCall<T>(round: AttemptState<T>, ended: Pick<Tried<T>, "failure" | "kind">): void {
-  const failed = ended.failure !== null;
-  const outageGoesOn = failed && isServiceFailing(ended.kind);
-  if (outageGoesOn && round.brief) {
+  const isFailed = ended.failure !== null;
+  const isOutageGoesOn = isFailed && isServiceFailing(ended.kind);
+  if (isOutageGoesOn && round.brief) {
     round.env.ledger.observe(round.service, true);
     return;
   }
-  round.env.ledger.record(round.service, failed);
-  if (outageGoesOn) round.outage.begin(round.first.at ?? round.env.now());
+  round.env.ledger.record(round.service, isFailed);
+  if (isOutageGoesOn) round.outage.begin(round.first.at ?? round.env.now());
 }
 
-function breakersOf(limit: number, openMs: number, now: () => number): (service: OutsideService) => Breaker {
+function breakersOf(limit: number, openMs: number, now: Clock): BreakerOf {
   const breakers = new Map<OutsideService, Breaker>();
   return (service) => breakers.get(service) ?? breakers.set(service, breakerFor({ service, limit, openMs, now })).get(service) as Breaker;
 }
 
-function outagesOf(countedOnceMs: number, now: () => number): (service: OutsideService) => Outage {
+function outagesOf(countedOnceMs: number, now: Clock): OutageOf {
   const outages = new Map<OutsideService, Outage>();
   return (service) => outages.get(service) ?? outages.set(service, outageFor(countedOnceMs, now)).get(service) as Outage;
 }
@@ -357,7 +264,7 @@ function outagesOf(countedOnceMs: number, now: () => number): (service: OutsideS
  * @param attempt.service the service it calls
  * @param attempt.breaker that service's breaker
  */
-async function admission({ writes, service, breaker }: { writes: PersonWrites; service: OutsideService; breaker: Breaker }): Promise<{ refusal: ServiceUnavailable | null; probe: boolean }> {
+async function admission({ writes, service, breaker }: AdmissionCheck): Promise<Admission> {
   if (service === "linear") await writes.turn();
   const refusal = breaker.refusal();
   const probe = refusal !== null && service === "linear" && writes.ahead();
@@ -372,7 +279,7 @@ async function admission({ writes, service, breaker }: { writes: PersonWrites; s
  * @param retry.tries how many attempts have been made, counting this one
  * @param retry.waits the waits before the retries, by attempt number
  */
-function willRetry({ kind, once, tries, waits }: { kind: FailureKind | null; once: boolean | undefined; tries: number; waits: readonly number[]; }): boolean {
+function willRetry({ kind, once, tries, waits }: RetryDecision): boolean {
   return once !== true && kind !== null && RETRIED.has(kind) && tries < waits.length;
 }
 
@@ -386,16 +293,16 @@ function willRetry({ kind, once, tries, waits }: { kind: FailureKind | null; onc
  * @param told.waits the waits before the retries, by attempt number
  * @param told.tries how many attempts have been made, counting this one
  */
-function tellAttempt<T>({ onAttempt, tried, failed, retry, waits, tries }: { onAttempt: CallOptions<T>["onAttempt"]; tried: Tried<T>; failed: boolean; retry: boolean; waits: readonly number[]; tries: number; }): void {
+function tellAttempt<T>({ onAttempt, tried, failed, retry, waits, tries }: AttemptTold<T>): void {
   onAttempt?.({ failed, failure: tried.failure, kind: tried.kind, threw: tried.threw, retryInMs: retry ? waits[tries] : null });
 }
 
-async function tryOnce<T>(to: Readonly<{ service: OutsideService; ms: number; attempt: (signal: AbortSignal) => Promise<T>; options: CallOptions<T> }>): Promise<Tried<T>> {
+async function tryOnce<T>(to: OnceRequest<T>): Promise<Tried<T>> {
   try {
     const value = await cut(to.service, to.ms, to.attempt);
     return triedAnswer(to.service, value, to.options);
-  } catch (err) {
-    return { failure: err, kind: failureKindOf(err), threw: true };
+  } catch (error) {
+    return { failure: error, kind: failureKindOf(error), threw: true };
   }
 }
 
@@ -411,7 +318,7 @@ function triedAnswer<T>(service: OutsideService, value: T, options: CallOptions<
  * @param ms how long the attempt may take, in ms
  * @param attempt the attempt to run, given the signal that aborts it
  */
-async function cut<T>(service: OutsideService, ms: number, attempt: (signal: AbortSignal) => Promise<T>): Promise<T> {
+async function cut<T>(service: OutsideService, ms: number, attempt: AttemptFunction<T>): Promise<T> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
@@ -435,10 +342,10 @@ function answerFailure<T>(service: OutsideService, value: T, options: CallOption
   if (status !== undefined) return Object.assign(new Error(`${SERVICE_NAMES[service]} answered ${status}`), { status });
   const exit = options.exitOf?.(value);
   if (exit === undefined || exit.status === 0) return null;
-  return Object.assign(new Error(`${SERVICE_NAMES[service]}: ${exit.stderr.trim().split("\n")[0] || `exit ${exit.status}`}`), { exit });
+  return Object.assign(new Error(`${SERVICE_NAMES[service]}: ${exit.stderr.trim().split("\n", 1)[0] || `exit ${exit.status}`}`), { exit });
 }
 
-function outageFor(countedOnceMs: number, now: () => number): Outage {
+function outageFor(countedOnceMs: number, now: Clock): Outage {
   let began: number | null = null;
   return {
     brief: () => began !== null && now() - began < countedOnceMs,
@@ -451,7 +358,7 @@ function outageFor(countedOnceMs: number, now: () => number): Outage {
  * A breaker that opens after `limit` failed attempts in a row and refuses calls for `openMs`; the first call after that goes through, and opens it again at once if it fails too.
  * @param to the service the breaker guards, how many failed attempts in a row open it, how long an open breaker refuses calls in ms, and the clock the breaker reads, in ms since the epoch
  */
-function breakerFor(to: Readonly<{ service: OutsideService; limit: number; openMs: number; now: () => number }>): Breaker {
+function breakerFor(to: Readonly<BreakerSettings>): Breaker {
   const { service, limit, openMs, now } = to;
   let failures = 0;
   let openUntil = 0;

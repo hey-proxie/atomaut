@@ -5,7 +5,6 @@
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { uptime } from "node:os";
-import type { HealthFigures } from "./instance-health/health-figures.ts";
 import { NO_START_MS, noStartForMs } from "./instance-health/no-start.ts";
 import { attempt } from "../lib/attempt.ts";
 import { REFUSED_EXIT } from "../install/refused-exit.ts";
@@ -14,8 +13,9 @@ import type { TicketSettings } from "./settings/settings.ts";
 import { reportPressure } from "./host-memory/report.ts";
 import { liveSampleSeams, takeSample } from "./host-pressure/sample.ts";
 import { DEFECT_RESTARTS, hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord, emptyRecord } from "./instance-health/watchdog-record.ts";
-import type { WatchdogRecord } from "./instance-health/watchdog-record.ts";
 import type { AnsweredHealth, CommandSeams, FillBody, FiguresBody, ErrorWithCause, HealthBody, LineLog, NoneVerdict, Observation, Probe, ProbeOptions, ReadKey, ReadSettings, RestartVerdict, RunVerdict, UnansweredContext, UnansweredProbe, Verdict, WatchdogDependencies } from "./watchdog.types.ts";
+import type { HealthFigures } from "./instance-health/health-figures.types.ts";
+import type { WatchdogRecord } from "./instance-health/watchdog-record.types.ts";
 export { NO_START_MS } from "./instance-health/no-start.ts";
 
 /** Queued runs could start and nothing has started for this long, in ms. Defined with the stall (`no-start.ts`), and still exported from here. */

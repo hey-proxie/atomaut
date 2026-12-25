@@ -3,7 +3,7 @@
  * @module
  */
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
-import type { ExecAsync } from "../../ticket-mode/pool/pool-herdr.ts";
+import type { ExecAsync } from "../../ticket-mode/pool/pool-herdr.types.ts";
 
 /** What a caller hands the check. A test replaces the programs (`systemd-run`, `systemctl`, `herdr`, `tailscale`), the environment, the waits and the read of `/proc`; aborting `stopped` ends the check. */
 export type RestartCheckSeams = Readonly<{

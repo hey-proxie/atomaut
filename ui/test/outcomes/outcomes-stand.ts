@@ -4,7 +4,8 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appendOutcome, outcomeRecordOf, outcomesPath, type OutcomeRecord, type OutcomeReview, type OutcomeRound } from "../../../src/ticket-mode/outcomes/outcome-record.ts";
+import { appendOutcome, outcomeRecordOf, outcomesPath } from "../../../src/ticket-mode/outcomes/outcome-record.ts";
+import type { OutcomeRecord, OutcomeReview, OutcomeRound } from "../../../src/ticket-mode/outcomes/index.types.ts";
 import { outcomesAnswer } from "../../../src/ticket-mode/outcomes/route.ts";
 import type { PriceRow } from "../../../src/trace/prices.ts";
 import type { Fetch } from "../../src/api/request.ts";

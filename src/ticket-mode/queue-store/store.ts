@@ -7,7 +7,7 @@
  * answers a write (`flush`), and as the process exits (`flushAtExit`), so only a SIGKILL loses readings, and the board reads those again.
  */
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
-import type { QueueStore } from "../pool/pool-context.ts";
+import type { QueueStore } from "../pool/pool-context.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isOnlyReadings } from "./readings.ts";
 import { settleQueue } from "./settle.ts";

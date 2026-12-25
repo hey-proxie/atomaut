@@ -5,14 +5,17 @@
  */
 import { loadSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { messageOf } from "../pool/pool-state.ts";
-import { downItem, downTarget, lastLineOf, type DownUnit, type LastLine } from "./items.ts";
+import { downItem, downTarget, lastLineOf } from "./items.ts";
+import type { DownUnit, LastLine } from "./items.ts";
 import { unitsDownLine, unitsDownOf } from "./line.ts";
-import { failedUnits, holderOf, type OwnUnit, type UnitsDownSeams } from "./own-host.ts";
-import { hostLines, storedLine, type HostLine } from "./store.ts";
-
+import { failedUnits, holderOf } from "./own-host.ts";
+import type { OwnUnit, UnitsDownSeams } from "./own-host.ts";
+import { hostLines, storedLine } from "./store.ts";
+import type { HostLine } from "./store.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 export type { UnitsDownSeams } from "./own-host.ts";
+
 
 /** How often the line is written again, and the port's holder looked up again. */
 export const AGAIN_MS = 600_000;

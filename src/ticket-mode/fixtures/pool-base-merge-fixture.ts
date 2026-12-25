@@ -5,7 +5,6 @@
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
-import type { Repository } from "../pool/git-stand-in.test.support.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { finishedWith, nextStepQueued } from "../pull-reading/kept-pulls-fixture.ts";
@@ -14,6 +13,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { KEY, NOW } from "../pool-base-merge/pool-base-merge-unheld-fixture.ts";
 import type { AsyncRun, IsDone, Restore, WorldOptions } from "./pool-base-merge-fixture.types.ts";
+import type { Repository } from "../pool/git-stand-in.test.support.types.ts";
 
 export const REPOSITORY = "a11ign/agent-org";
 

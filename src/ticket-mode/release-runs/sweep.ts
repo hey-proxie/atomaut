@@ -9,10 +9,10 @@
 import { firstErrorLine } from "../../lib/first-error-line.ts";
 import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { log } from "../pool/pool-state.ts";
 import { servedRepositories } from "../workflow-startups/sweep.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /** How often each repository's release runs are read. */
 export const READ_EVERY_MS = 10 * 60 * 1000;

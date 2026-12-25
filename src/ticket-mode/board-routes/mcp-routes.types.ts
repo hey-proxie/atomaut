@@ -1,6 +1,6 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { BoardLogAsk, BoardLogRead } from "../board-log/board-log.types.ts";
-import type { PaneTail } from "../pane-screen/pool-pane-read.ts";
+import type { PaneTail } from "../pane-screen/pool-pane-read.types.ts";
 import type { FollowRouteDependencies } from "../followed-pulls/route.types.ts";
 import type { PullRouteDependencies } from "../pull-routes/pull-route.ts";
 import type { SettingsKeyDependencies } from "../settings-view/settings-key-route.ts";

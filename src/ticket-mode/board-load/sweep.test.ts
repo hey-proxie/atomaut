@@ -7,11 +7,11 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import type { BoardLoadView, LoadMinute } from "./board-load.types.ts";
 import type { LoadCase, LoadState } from "./sweep.types.ts";
 import { BLOCK_LIMIT_MS, overLimits, STALL_LISTED_MS, WRITES_LIMIT } from "./signals.ts";
 import { syncBoardLoad } from "./sweep.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 const minute = (over: Partial<LoadMinute> = {}): LoadMinute => ({ endedAt: 0, writtenBytes: 0, blockMs: 0, ...over });
 

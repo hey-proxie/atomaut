@@ -9,17 +9,26 @@ import type { CheckRecord } from "../after-merge/checks.ts";
 import { CHECK_RUNNERS, parkCheck } from "../after-merge/capability.ts";
 import { herdrName } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { writerDir } from "../ticket-source/ticket-paths.ts";
+import { writerDirectory as writerDirectory } from "../ticket-source/ticket-paths.ts";
 import type { RunEvent } from "../queue/run-log.ts";
+import type { WorldOptions, AsyncBody } from "./pool-check-windows.types.ts";
+import type { Release } from "./index.types.ts";
 
 const HOUR = 60 * 60_000;
 const LINE = "On the agents host after the release, the doctor shows one version.";
 const EVIDENCE = "run the doctor on the host and quote the version line";
+const needs = (capability: string) => ({ capability, why: "this host lacks it" });
+/**
+ * Orders strings by their code units, as the default sort does.
+ * @param left the string that comes first
+ * @param right the string it is compared with
+ */
+const compareCodeUnits = (left: string, right: string): number => (left < right ? -1 : Number(left > right));
 
 const settledAll = async (): Promise<void> => { for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
 const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
-  id, key: id.split("#")[0], url: `https://linear.app/a11ign/issue/${id.split("#")[0]}`, line: LINE, owner: null, runner: "agent", evidence: EVIDENCE, listedAt: 1_000, state: "open", ...over,
+  id, key: id.split("#", 1)[0], url: `https://linear.app/a11ign/issue/${id.split("#", 1)[0]}`, line: LINE, owner: null, runner: "agent", evidence: EVIDENCE, listedAt: 1_000, state: "open", ...over,
 });
 
 /**
@@ -36,12 +45,11 @@ async function startVerifier(board: ReturnType<typeof world>): Promise<string> {
  * A pool over fakes whose clock `clock.at` the test moves, whose host names a ticket writer, and whose checks file holds `checks`; the queue's run log says which pull requests merged.
  * @param checks the checks the file starts with
  * @param options the fakes' settings
- * @param options.writer whether the host names a ticket writer
  * @param options.merged the run log's events, by ticket key
  */
-function world(checks: readonly CheckRecord[], { writer = true, merged = {} }: { writer?: boolean; merged?: Record<string, readonly RunEvent[]> } = {}) {
+function world(checks: readonly CheckRecord[], { merged = {} }: WorldOptions = {}) {
   const clock = { at: 10 * HOUR };
-  const made = poolFixture({ keys: [], max: 3, now: () => clock.at, tickets: writer ? { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } } : {} });
+  const made = poolFixture({ keys: [], max: 3, now: () => clock.at, tickets: { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } } });
   const path = afterMergeChecksPath(made.settings.stateDir);
   saveChecks(path, { checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
   made.store.set({ ...made.store.get(), runLog: merged });
@@ -49,15 +57,15 @@ function world(checks: readonly CheckRecord[], { writer = true, merged = {} }: {
   const run = (id: string) => writers().find((one) => one.id === id)!;
   const sweep = async () => { await made.pool.refreshTracker(); await settledAll(); };
   const tick = async () => { await made.pool.tick(); await settledAll(); };
-  const dirOf = (id: string) => writerDir(made.settings, id);
+  const directoryOf = (id: string) => writerDirectory(made.settings, id);
   const answers = async (id: string, outcome: Record<string, unknown>) => {
-    writeFileSync(join(dirOf(id), "outcome.json"), JSON.stringify(outcome));
+    writeFileSync(join(directoryOf(id), "outcome.json"), JSON.stringify(outcome));
     made.status.set(herdrName(`writer-${id}`), "working");
     await tick();
     made.status.set(herdrName(`writer-${id}`), "idle");
     await tick();
   };
-  return { ...made, clock, path, writers, run, sweep, tick, dirOf, answers, checks: () => loadChecks(path).checks };
+  return { ...made, clock, path, writers, run, sweep, tick, directoryOf, answers, checks: () => loadChecks(path).checks };
 }
 
 
@@ -141,10 +149,9 @@ test("A11-361: six checks that need two missing capabilities file two tickets, n
   const ids = ["A11-314", "A11-320", "A11-325", "A11-327", "A11-329", "A11-308"];
   const board = world(ids.map((key) => check(`${key}#1`)), { merged: Object.assign({}, ...ids.map(mergedOther)) });
   const parked = { run: null, tries: 1 };
-  const needs = (capability: string) => ({ capability, why: "this host lacks it" });
   saveChecks(board.path, { checks: Object.fromEntries(ids.map((key, at) => [`${key}#1`, check(`${key}#1`, { verifier: parked, needs: needs(at < 4 ? "chairman-mac" : "board-key") })])) });
   await board.sweep();
-  assert.deepEqual(quickRequests(board).map(({ request }) => request.split("\n")[0]).sort(), ["Runner needed: board-key.", "Runner needed: chairman-mac."]);
+  assert.deepEqual(quickRequests(board).map(({ request }) => request.split("\n", 1)[0]).toSorted(compareCodeUnits), ["Runner needed: board-key.", "Runner needed: chairman-mac."]);
   await board.sweep();
   assert.equal(quickRequests(board).length, 2, "filed once");
   saveChecks(board.path, parkCheck({ checks: { ...board.checks(), "A11-340#1": check("A11-340#1", { verifier: { run: "c9", tries: 1 } }) } }, "A11-340#1", { capability: "board-key", why: "this host lacks it" }));
@@ -154,7 +161,7 @@ test("A11-361: six checks that need two missing capabilities file two tickets, n
 });
 
 /** Run `body` with a runner that has `chairman-mac` registered, and take it away again. */
-async function withMacRunner(body: () => Promise<void>): Promise<void> {
+async function withMacRunner(body: AsyncBody): Promise<void> {
   const takeAway = addMacRunner();
   try {
     await body();
@@ -164,7 +171,7 @@ async function withMacRunner(body: () => Promise<void>): Promise<void> {
 }
 
 /** Registers the runner with `chairman-mac`, and returns the function that takes every runner away. */
-function addMacRunner(): () => void {
+function addMacRunner(): Release {
   CHECK_RUNNERS.push({ name: "mac-runner", has: ["chairman-mac"] });
   return () => {
     CHECK_RUNNERS.length = 0;
@@ -179,7 +186,8 @@ test("A11-361: a parked check whose capability a runner now has is routed to it 
     assert.deepEqual(board.writers().map(({ mode, checks }) => [mode, checks]), [["verify", ["A11-314#1"]]], "the routed check is queued, not left parked");
     assert.equal(board.checks()["A11-314#1"].verifier?.tries, 2);
     await board.tick();
-    assert.match(readFileSync(join(board.dirOf(board.writers()[0].id), "brief.md"), "utf8"), /Routed to you:.*chairman-mac.*mac-runner/);
+    const brief = join(board.directoryOf(board.writers()[0].id), "brief.md");
+  assert.match(readFileSync(brief, "utf8"), /Routed to you:.*chairman-mac.*mac-runner/);
   });
 });
 

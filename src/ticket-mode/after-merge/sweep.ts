@@ -10,7 +10,6 @@ import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import { fileCapabilityRequests, fileFollowUps, queueCheckRuns } from "../pool-tracker/pool-check-runs.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { StackSettle } from "../../plugins/contracts/code-host.types.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { planTexts } from "../pool-ticket-text/pool-ticket-text.ts";
 import { ciDaysPath, emptyLedger, loadLedger } from "../ci-spend/ledger.ts";
 import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
@@ -32,6 +31,7 @@ import type { CiLedger } from "../ci-spend/ledger.types.ts";
 import type { PlannedCheck } from "./checks.types.ts";
 import type { InstalledReads } from "./installed.types.ts";
 import type { CiWatch, DoctorRead, Installed, ReadRun, RememberCiRunRequest, SweepMemory } from "./sweep.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /**
  * One sweep, run at the end of each tracker refresh: every After-merge line a run listed that has no record yet becomes an open check, with what its ticket's plan says of it, so a check outlives its run's

@@ -3,7 +3,6 @@ import { BoardRefusal } from "./board-client.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { LogKind } from "../ticket-mode/board-log/board-log-kinds.ts";
 import { eventSourcesLine } from "../ticket-mode/change-hints/event-source.ts";
-import type { PaneRead } from "../ticket-mode/pane-screen/pane-route.ts";
 import type { FilingsView } from "../ticket-mode/board-filing/route.types.ts";
 import type { FilingState } from "../ticket-mode/board-filing/route.ts";
 import type { BoardClient } from "./board-client.types.ts";
@@ -11,6 +10,7 @@ import type { AsksRead, ConfigRead, EntryRead, FoundTicket, HealthRead, QueueRea
 import type { BoardLogRead } from "../ticket-mode/board-log/board-log.types.ts";
 import type { HostRead } from "../ticket-mode/board-routes/host-route.types.ts";
 import type { BoardSignalsView } from "../ticket-mode/board-signals/route.types.ts";
+import type { PaneRead } from "../ticket-mode/pane-screen/pane-route.types.ts";
 /** How many repositories have each source of GitHub changes (HEY-287); no line when `health` does not say. PURE. */
 export const eventSourceLines = (health: HealthRead | null): string[] => (health?.eventSources?.length ? [eventSourcesLine(health.eventSources)] : []);
 

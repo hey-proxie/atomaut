@@ -6,7 +6,7 @@
  */
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { update } from "../pool/pool-state.ts";
 import { type Entry, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { queuedRounds } from "../queue/queue-round-pulls.ts";

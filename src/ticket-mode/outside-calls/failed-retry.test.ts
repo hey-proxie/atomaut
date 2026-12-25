@@ -1,19 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { crashRetryAfter } from "./crash-retry.ts";
-import { publishRetryable, retryPublish, retryWriter, writerRetryable } from "./failed-retry.ts";
+import { retryPublish, retryWriter, isPublishRetryable, isWriterRetryable } from "./failed-retry.ts";
 import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
 import { finishCrashed, retryClosedRun } from "../pool-resume/pool-crash-retry.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
 import { herdrName } from "../pool/pool.ts";
-import { writerDir } from "../ticket-source/ticket-paths.ts";
-import { publishDir } from "../pool/pool-paths.ts";
 import { emptyQueue, queueWriter, writerOf, writerToStart } from "../queue-store/queue.ts";
-import { find, replace, type PublishRun, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import { find, replace } from "../queue/queue-entries-and-outcomes.ts";
+import type { PublishRun, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { finish, markStarting } from "../queue/queue-transitions.ts";
 import { LOST_IN_RESTART, loseInRestart } from "../queue/queue-readopt.ts";
 import { logOf } from "../queue/run-log.ts";
@@ -22,6 +19,11 @@ import { CREATED_FILE } from "../run-filing/writer.ts";
 import { PUBLISHED_FILE } from "../worker-files/worker-files.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import type { DrainRecord } from "../../install/update/update-drain.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { writerDirectory } from "../ticket-source/ticket-paths.ts";
+import { publishDirectory } from "../pool/pool-paths.ts";
+import type { FailureThrower, StderrRun } from "./failed-retry.types.ts";
+import assert from "node:assert/strict";
 
 const KEY = "NBF-1";
 const HOUR = 3_600_000;
@@ -36,7 +38,7 @@ const starting = (): Queue => markStarting(queuedOne(), KEY, { now: 0 });
 const queuedOne = (): Queue => ({ ...emptyQueue(2), entries: [{ ticket: { key: KEY }, repos: ["a"], model: "sonnet", effort: "high", phase: "queued", queuedAt: 0 } as unknown as Queue["entries"][number]] });
 
 /** NBF-1 queued over a tracker whose read of the ticket throws what `failure` makes while `failing.on`: the run's start reads the ticket first, so it crashes. `tick(after)` moves the clock and runs a pass. */
-function crashing(failure: () => unknown) {
+function crashing(failure: FailureThrower) {
   const tracker = createFakeTracker([fakeTicket(KEY)]);
   const failing = { on: true };
   const reads = { count: 0 };
@@ -68,8 +70,10 @@ test("A11-494: a run that crashes while starting, on an error that is not transi
 });
 
 test("A11-494: the one retry spends none of the transient retries, and a transient crash after it gets its usual wait", () => {
-  const crashedAt = (err: unknown, fallbacks?: readonly "failed-retry"[], count = 0) =>
-    find(finishCrashed(replace(starting(), KEY, (entry) => ({ ...entry, crashRetry: { count }, ...(fallbacks === undefined ? {} : { fallbacks }) })), KEY, { err, now: 1_000 }), KEY)?.crashRetry;
+  const crashedAt = (error: unknown, fallbacks?: readonly "failed-retry"[], count = 0) => {
+    const queue = replace(starting(), KEY, (entry) => ({ ...entry, crashRetry: { count }, ...(fallbacks === undefined ? {} : { fallbacks }) }));
+    return find(finishCrashed(queue, KEY, { err: error, now: 1_000 }), KEY)?.crashRetry;
+  };
   assert.deepEqual(crashedAt(new Error("bad plan")), { count: 0, retryAt: 1_000 + FIRST_WAIT, fallback: true });
   assert.deepEqual(crashedAt(new Error("bad plan"), undefined, 1), { count: 1, retryAt: 1_000 + FIRST_WAIT, fallback: true }, "the count is kept");
   assert.deepEqual(crashedAt(new Error("bad plan"), ["failed-retry"], 1), { count: 1 }, "with the retry used: nothing scheduled, as before");
@@ -80,7 +84,8 @@ test("A11-494: the one retry spends none of the transient retries, and a transie
 
 test("A11-494: a batch's start crash gives each of its tickets the one retry, and a ticket that used it gets none", () => {
   const both: Queue = { ...starting(), entries: [find(starting(), KEY)!, { ...find(starting(), KEY)!, ticket: { key: "NBF-2" } as never, fallbacks: ["failed-retry"] }] };
-  const ended = [KEY, "NBF-2"].reduce((queue, key) => finishCrashed(queue, key, { err: new Error("bad plan"), now: 5 }), both);
+  let ended = both;
+  for (const key of [KEY, "NBF-2"]) ended = finishCrashed(ended, key, { err: new Error("bad plan"), now: 5 });
   assert.deepEqual(find(ended, KEY)?.crashRetry, { count: 0, retryAt: 5 + FIRST_WAIT, fallback: true });
   assert.equal(find(ended, "NBF-2")?.crashRetry, undefined);
 });
@@ -95,8 +100,8 @@ test("A11-494: a reseat whose Claude could not start again, on an error that is 
 function reseatFailed(fallbacks: readonly "failed-retry"[] | undefined): Queue["entries"][number]["crashRetry"] {
   const ended = finish(starting(), KEY, { outcome: { kind: "crashed", reason: "no claude" }, now: 5 });
   let queue = fallbacks === undefined ? ended : replace(ended, KEY, (entry) => ({ ...entry, fallbacks }));
-  const ctx = { now: () => 7, store: { get: () => queue, set: (next: Queue) => { queue = next; } } } as unknown as PoolContext;
-  retryClosedRun(ctx, [KEY], new Error("claude: command not found"));
+  const context = { now: () => 7, store: { get: () => queue, set: (next: Queue) => { queue = next; } } } as unknown as PoolContext;
+  retryClosedRun(context, [KEY], new Error("claude: command not found"));
   return find(queue, KEY)?.crashRetry;
 }
 
@@ -124,7 +129,7 @@ const settle = async (): Promise<void> => {
 };
 
 test("A11-494: a quick writer run past its time with no tickets is queued again once, as its own run that names what it retries", async () => {
-  const made = await working();
+  const made = await working({});
   made.clock.now += 30 * 60_000 + 1;
   await made.pool.tick();
   assert.deepEqual([made.run()?.phase, made.run()?.failure], ["finished", "it did not finish within 30 minutes"], "the failed run keeps its record and its cause");
@@ -133,7 +138,7 @@ test("A11-494: a quick writer run past its time with no tickets is queued again 
 });
 
 test("A11-494: a quick writer run that ends needs-human with no tickets is queued again once; its retry, failing the same way, is not", async () => {
-  const made = await working();
+  const made = await working({});
   writeFileSync(join(made.dir, "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "Which goal does it serve?", created: [] }));
   made.status.set(made.name, "idle");
   await made.pool.tick();
@@ -144,7 +149,7 @@ test("A11-494: a quick writer run that ends needs-human with no tickets is queue
   const retryName = herdrName("writer-w1-retry");
   made.status.set(retryName, "working");
   await made.pool.tick();
-  writeFileSync(join(writerDir(made.settings, "w1-retry"), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "Still unclear", created: [] }));
+  writeFileSync(join(writerDirectory(made.settings, "w1-retry"), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "Still unclear", created: [] }));
   made.status.set(retryName, "idle");
   await made.pool.tick();
   await settle();
@@ -153,12 +158,12 @@ test("A11-494: a quick writer run that ends needs-human with no tickets is queue
 });
 
 test("A11-494: a writer run that filed a ticket, or whose record of what it filed cannot be read, is not retried: a second run would file again", async () => {
-  const filed = await working();
+  const filed = await working({});
   writeFileSync(join(filed.dir, CREATED_FILE), `${JSON.stringify({ identifier: "NBF-3" })}\n`);
   filed.clock.now += 30 * 60_000 + 1;
   await filed.pool.tick();
   assert.deepEqual([filed.run()?.failure, filed.writers().length], ["it did not finish within 30 minutes", 1]);
-  const unread = await working();
+  const unread = await working({});
   mkdirSync(join(unread.dir, CREATED_FILE));
   unread.clock.now += 30 * 60_000 + 1;
   await unread.pool.tick();
@@ -174,11 +179,11 @@ test("A11-494: a grill run's needs-human is still its question, and no grill run
   await settle();
   assert.deepEqual([made.run()?.phase, made.run()?.waiting?.question, made.writers().length], ["running", "Which goal does it serve?", 1]);
   const failedGrill: WriterRun = { ...made.run()!, phase: "finished", failure: "x" };
-  assert.equal(writerRetryable(failedGrill), false);
-  assert.equal(writerRetryable({ ...failedGrill, mode: "verify" }), false, "nor a check run");
-  assert.equal(writerRetryable({ ...failedGrill, mode: "quick", failure: "stopped on the board" }), false, "nor a run a person stopped");
-  assert.equal(writerRetryable({ ...failedGrill, mode: "quick", team: "A11" }), false, "nor a dependency sweep's run, which asks again itself");
-  assert.equal(writerRetryable({ ...failedGrill, mode: "quick" }), true, "POSITIVE CONTROL: a quick run");
+  assert.equal(isWriterRetryable(failedGrill), false);
+  assert.equal(isWriterRetryable({ ...failedGrill, mode: "verify" }), false, "nor a check run");
+  assert.equal(isWriterRetryable({ ...failedGrill, mode: "quick", failure: "stopped on the board" }), false, "nor a run a person stopped");
+  assert.equal(isWriterRetryable({ ...failedGrill, mode: "quick", team: "A11" }), false, "nor a dependency sweep's run, which asks again itself");
+  assert.equal(isWriterRetryable({ ...failedGrill, mode: "quick" }), true, "POSITIVE CONTROL: a quick run");
 });
 
 test("A11-494: a failed writer run is not retried past the cap on unfinished requests, and the failed run stays as it was", () => {
@@ -205,16 +210,16 @@ test("A11-494: a writer run whose start fails is queued again once; the retry fa
 });
 
 test("A11-494: a writer run a person stops while it starts is not retried when the start then fails", async () => {
-  const made = writing();
+  const made = writing({}, WRITER);
   let pool = made.pool;
-  const herdr = (args: string[]): string => {
-    if (args.includes("workspace") && args.includes("create")) {
+  const herdr = (commandArguments: string[]): string => {
+    if (commandArguments.includes("workspace") && commandArguments.includes("create")) {
       pool.stopWriterRun("w1");
       throw new Error("herdr exited 1");
     }
-    return made.herdr.run(args);
+    return made.herdr.run(commandArguments);
   };
-  pool = made.restart({ herdr, herdrAsync: async (args) => herdr(args) });
+  pool = made.restart({ herdr, herdrAsync: async (commandArguments) => herdr(commandArguments) });
   await pool.tick();
   assert.equal(made.run()?.phase, "finished");
   assert.deepEqual(made.writers().map(({ id }) => id), ["w1"], "no retry of a stopped run");
@@ -236,7 +241,7 @@ test("A11-494: a writer run lost in a restart is queued again once; one that fil
 
 /** A writer run that filed `filed` and that a restart lost: why it failed, and whether it was queued again. */
 async function lostWriter(filed: readonly string[]): Promise<readonly [string | undefined, boolean]> {
-  const made = await working();
+  const made = await working({});
   writeFileSync(join(made.dir, CREATED_FILE), filed.map((key) => `${JSON.stringify({ identifier: key })}\n`).join(""));
   made.status.delete(made.name);
   await made.restart({}).reconcile();
@@ -244,8 +249,8 @@ async function lostWriter(filed: readonly string[]): Promise<readonly [string | 
 }
 
 /** The writer run `request`, over `tickets`, started and seen working. */
-async function working(request: Partial<WriterRun> = {}, tickets: Record<string, unknown> = WRITER) {
-  const made = writing(request, tickets);
+async function working(request: Partial<WriterRun>) {
+  const made = writing(request, WRITER);
   await made.pool.tick();
   made.status.set(made.name, "working");
   await made.pool.tick();
@@ -253,13 +258,13 @@ async function working(request: Partial<WriterRun> = {}, tickets: Record<string,
 }
 
 /** A pool over `tickets` with the quick writer run `request` queued, and its herdr name, folder and record. */
-function writing(request: Partial<WriterRun> = {}, tickets: Record<string, unknown> = WRITER) {
+function writing(request: Partial<WriterRun>, tickets: Record<string, unknown>) {
   const clock = { now: 100 };
   const made = poolFixture({ keys: [], tickets, now: () => clock.now });
   const id = request.id ?? REQUEST.id;
   made.store.set(queueWriter(made.store.get(), { ...REQUEST, ...request }, 0));
   const writers = () => made.store.get().writers ?? [];
-  return { ...made, clock, id, name: herdrName(`writer-${id}`), dir: writerDir(made.settings, id), run: (which = id) => writerOf(made.store.get(), which), writers };
+  return { ...made, clock, id, name: herdrName(`writer-${id}`), dir: writerDirectory(made.settings, id), run: (which = id) => writerOf(made.store.get(), which), writers };
 }
 
 const at = (hour: number, minute: number): number => new Date(2026, 9, 21, hour, minute).getTime();
@@ -303,8 +308,8 @@ test("A11-494: a publish run seen working, or that wrote its links file, stays F
   await wrote.pool.tick();
   assert.deepEqual([wrote.store.get().publish?.phase, wrote.store.get().publish?.retried], ["finished", undefined], "its links file is there");
   const linked: PublishRun = { id: "p1", keys: [KEY], prs: [], phase: "finished", queuedAt: 1, failure: "it did not finish within 30 minutes" };
-  assert.equal(publishRetryable(linked), true);
-  assert.equal(publishRetryable({ ...linked, retried: { failure: "earlier", at: 0 } }), false, "and never twice");
+  assert.equal(isPublishRetryable(linked), true);
+  assert.equal(isPublishRetryable({ ...linked, retried: { failure: "earlier", at: 0 } }), false, "and never twice");
 });
 
 test("A11-494: a publish run caught starting by a restart is started again once; one already retried is not", async () => {
@@ -326,7 +331,7 @@ function publishingRun(over: Partial<PublishRun> = {}) {
   const made = poolFixture({ keys: [], now: () => clock.now });
   const publish: PublishRun = { id: "p1", keys: [KEY], prs: [], phase: "running", queuedAt: 1, startedAt: 50, workspace: "w9", pane: "w9:p1", ...over };
   made.store.set({ ...made.store.get(), publish });
-  return { ...made, clock, name: herdrName("publish-p1"), dir: publishDir(made.settings, "p1") };
+  return { ...made, clock, name: herdrName("publish-p1"), dir: publishDirectory(made.settings, "p1") };
 }
 
 test("A11-494: retryPublish keeps the run and its pull requests, and drops what its last start and end recorded", () => {
@@ -334,10 +339,25 @@ test("A11-494: retryPublish keeps the run and its pull requests, and drops what 
   assert.deepEqual(retryPublish({ ...emptyQueue(1), publish: failed }, 9).publish, { id: "p1", keys: [KEY], prs: [], phase: "queued", queuedAt: 9, checks: ["c1"], retried: { failure: "gone", at: 9 } });
 });
 
-test("HEY-289: a publish run caught by a restart still says why it failed in the board's log, under its code", async () => {
+/** What `run` writes to stderr while it runs, one chunk at a time. */
+async function stderrOf(run: StderrRun): Promise<string[]> {
   const written: string[] = [];
+  await writingTo(written, run);
+  return written;
+}
+
+/** Runs `run` with the writes to stderr collected into `written`, and puts stderr back after it. */
+async function writingTo(written: string[], run: StderrRun): Promise<void> {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  await lostPublish({}).finally(() => { process.stderr.write = write; });
+  try {
+    process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
+    await run();
+  } finally {
+    process.stderr.write = write;
+  }
+}
+
+test("HEY-289: a publish run caught by a restart still says why it failed in the board's log, under its code", async () => {
+  const written = await stderrOf(() => lostPublish({}));
   assert.ok(written.includes("ticket:serve: the publish run failed (the pool restarted while it was running) error=publish-run-failed run=p1\n"), written.join(""));
 });

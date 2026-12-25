@@ -4,13 +4,13 @@
  * TWO CLOCKS FEED IT. The jobserver looks at the host every five seconds: each look reads the counters and answers what the board causes. The board thread's loop monitor ends a minute: the minute takes its longest delay, and the bytes from
  * the counters as last read. Everything is in memory, so a restarted board starts with no minute.
  */
-import type { LoopReading } from "../instance-health/loop-delay.ts";
 import type { SetAside } from "../host-pressure/state.types.ts";
 import { causedBy, ShareWindow } from "./share.ts";
 import type { BoardShare, OwnResource } from "./share.types.ts";
 import { readUsage } from "./usage.ts";
 import type { BoardLoadView, LoadMinute, OwnStall } from "./board-load.types.ts";
 import type { Usage, UsageSeams } from "./usage.types.ts";
+import type { LoopReading } from "../instance-health/loop-delay.types.ts";
 
 /** How many whole minutes are kept: those the limits are judged over (`signals.ts`). */
 export const KEPT_MINUTES = 5;

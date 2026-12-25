@@ -22,8 +22,9 @@ import { type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import { source, setup, closes } from "./run-setup-fixture.test.support.ts";
 import { stackedRunOverStandIn, FINISHED_WATCHED, PULL } from "./pull-and-reviewer-fixture.test.support.ts";
-import { stackedRepoStandIn } from "./stacked-repo-stand-in.test.support.ts";
+import { stackedRepoStandIn as stackedRepositoryStandIn } from "./stacked-repository-stand-in.test.support.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
+import type { Release } from "./index.types.ts";
 
 test("HEY-184: a run whose blocker has an open pull request in its planned repository waits for it to merge instead of stacking on it, as one with no planned repository does", async () => {
   const draft = "https://github.com/acme/nbl-ui-netbox/pull/12";
@@ -31,7 +32,7 @@ test("HEY-184: a run whose blocker has an open pull request in its planned repos
   const tracker: TicketSource = { ...source, blockers: async (keys) => new Map(keys.map((key) => [key, key === "NBF-1" ? []
     : [{ key: "NBF-1", state: pulls[draft] === "merged" ? "completed" : "started", status: "In Review", branch: "nbf-1-fit", pulls: { ...pulls } }]])) };
   const { pool, entry, settings, store } = setup(3, ["NBF-2", "NBF-3"], { tickets: {}, source: tracker });
-  store.set({ ...store.get(), entries: store.get().entries.map((e) => (e.ticket.key === "NBF-2" ? { ...e, plannedRepo: "nbl-ui-netbox" } : e)) });
+  store.set({ ...store.get(), entries: store.get().entries.map((storeEntry) => (storeEntry.ticket.key === "NBF-2" ? { ...storeEntry, plannedRepo: "nbl-ui-netbox" } : storeEntry)) });
   await pool.tick();
   assert.deepEqual([entry("NBF-2").phase, entry("NBF-3").phase], ["queued", "queued"], "neither starts: a pull request open on the blocker is no base to stack on");
   for (const key of ["NBF-2", "NBF-3"]) {
@@ -40,36 +41,39 @@ test("HEY-184: a run whose blocker has an open pull request in its planned repos
   }
   assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits for NBF-1 to push its branch");
   assert.equal(waitNote(entry("NBF-3"), store.get().entries), "Waits for NBF-1: no repository is planned for this ticket, so it cannot stack");
-  assert.equal(existsSync(join(ticketDir(settings, "NBF-2"), "brief.md")), false, "no brief names a stack");
+  const nbf2BriefPath = join(ticketDir(settings, "NBF-2"), "brief.md");
+  assert.equal(existsSync(nbf2BriefPath), false, "no brief names a stack");
   pulls[draft] = "merged";
   await pool.refreshTracker();
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "running", "once the blocker's pull request has merged, the run starts on the default branch");
   assert.equal(entry("NBF-2").stackBase, undefined);
-  assert.equal(readFileSync(join(ticketDir(settings, "NBF-2"), "brief.md"), "utf8").includes("ticket:worktree nbl-ui-netbox --from <branch>"), false, "and is told to stack on nothing");
+  const nbf2BriefPathAfter = join(ticketDir(settings, "NBF-2"), "brief.md");
+  assert.equal(readFileSync(nbf2BriefPathAfter, "utf8").includes("ticket:worktree nbl-ui-netbox --from <branch>"), false, "and is told to stack on nothing");
 });
 
 test("HEY-184: a ticket in a project that names a repository is planned for it, and still waits for its blocker once that branch is pushed, with no pull request: it does not start on it", async () => {
-  const repo = stackedRepoStandIn();
+  const repository = stackedRepositoryStandIn();
   const clone = tmpDir("ticket-pool-stacked-branch-");
-  repo.forget("nbf-1-fit");
+  repository.forget("nbf-1-fit");
   const tracker: TicketSource = { ...source,
     blockers: async (keys) => new Map(keys.map((key) => [key, [{ key: "NBF-1", state: "started", status: "In Progress", branch: "nbf-1-fit", pulls: {} }]])),
     projectSummaries: async (keys) => new Map(keys.map((key) => [key, "github.com/a11ign/nbl-ui-netbox"])) };
-  const { pool, entry, settings, store } = setup(3, ["NBF-2"], { tickets: {}, source: tracker, clones: { "nbl-ui-netbox": clone }, git: repo.git });
+  const { pool, entry, settings, store } = setup(3, ["NBF-2"], { tickets: {}, source: tracker, clones: { "nbl-ui-netbox": clone }, git: repository.git });
   await pool.tick();
   assert.equal(entry("NBF-2").projectRepo, "nbl-ui-netbox", "the project's address names the repository, which is this machine's clone");
   assert.equal(entry("NBF-2").phase, "queued", "the blocker's branch is not pushed yet: the run waits");
   assert.equal(runStatus(entry("NBF-2"), store.get().entries), "blocked");
   assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits for NBF-1 to push its branch");
-  repo.moveBlocker("blocker.txt", "one\n");
+  repository.moveBlocker("blocker.txt", "one\n");
   await pool.refreshTracker();
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "queued", "pushed, with no pull request: the run still waits, and does not start on it");
   assert.equal(entry("NBF-2").stackBase, undefined);
   assert.equal(runStatus(entry("NBF-2"), store.get().entries), "blocked");
   assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits for NBF-1 to push its branch");
-  assert.equal(existsSync(join(ticketDir(settings, "NBF-2"), "brief.md")), false, "no brief is written for it");
+  const nbf2BriefPath = join(ticketDir(settings, "NBF-2"), "brief.md");
+  assert.equal(existsSync(nbf2BriefPath), false, "no brief is written for it");
 });
 
 /** Nothing was merged into the branch of the `swept` run or pushed, its blocker's head is only seen, and no round or note came of it. */
@@ -100,10 +104,10 @@ async function sweptAfterTheBlockerMoved(outcome: Outcome, file = "blocker.txt")
  * the recorded head was merged in by hand, which it does before it merges the newer one.
  */
 async function sweptWhileChanged(change: Record<string, unknown>) {
-  let changeRun = (): void => {};
-  const run = stackedRunOverStandIn((git) => (cwd, args) => {
-    if (args[0] === "merge-base" && args.at(-1) === "HEAD") changeRun();
-    return git(cwd, args);
+  let changeRun: Release | undefined;
+  const run = stackedRunOverStandIn((git) => (cwd, commandArguments) => {
+    if (commandArguments[0] === "merge-base" && commandArguments.at(-1) === "HEAD") changeRun?.();
+    return git(cwd, commandArguments);
   });
   const own = run.repo.head();
   const stackBase = conflictedBase(run.branchedAt, run.moveBlocker("blocker.txt", "one\ntwo\n"));

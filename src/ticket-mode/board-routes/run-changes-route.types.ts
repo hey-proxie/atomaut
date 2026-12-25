@@ -1,6 +1,6 @@
 import type { LastEvent } from "../stalls/detect.ts";
-import type { PaperworkHold } from "../paperwork/held-now.ts";
-import type { SendBackCounts } from "../paperwork/send-backs.ts";
+import type { PaperworkHold } from "../paperwork/held-now.types.ts";
+import type { SendBackCounts } from "../paperwork/send-backs.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 

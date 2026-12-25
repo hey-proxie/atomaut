@@ -6,8 +6,10 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { EMPTY_REPORTS, pageReportOf, pageReportsFileOf, PAGE_NAMES, withReport, type PageReport, type PageReportsFile } from "./page-reports.ts";
+import { EMPTY_REPORTS, pageReportOf, pageReportsFileOf, PAGE_NAMES, withReport } from "./page-reports.ts";
+import type { PageReport, PageReportsFile } from "./page-reports.types.ts";
 import { pageReportsPath, readPageReports, savePageReport } from "./page-reports-file.ts";
+import type { UpdatesFile } from "./page-reports.types.ts";
 
 const report = (over: Partial<PageReport> = {}): PageReport => ({
   id: "r1", connection: "local", page: "Tickets", from: "v0.323.0", to: "v0.324.0", views: ["updating", "back"], updatingAt: 1_000, slowAt: null, backAt: 2_000, ...over,
@@ -33,7 +35,7 @@ test("HEY-22: a Back whose Updating the page did not see is a report of its own,
 test("HEY-22: a report holds the page's name, the views, the versions and the times, so a key outside that shape is refused, never dropped", () => {
   for (const extra of ["ticket", "queue", "key", "title", "token"]) {
     const refused = pageReportOf({ ...report(), [extra]: "HEY-22: the text of a ticket" });
-    assert.match(String(refused), new RegExp(`no other key \\(it has "${extra}"\\)`), extra);
+    assert.match(String(refused), new RegExp(String.raw`no other key \(it has "${extra}"\)`), extra);
   }
   for (const missing of Object.keys(report())) {
     const rest = Object.fromEntries(Object.entries(report()).filter(([key]) => key !== missing));
@@ -41,40 +43,45 @@ test("HEY-22: a report holds the page's name, the views, the versions and the ti
   }
 });
 
+  const isRefused = (over: Record<string, unknown>) => typeof pageReportOf({ ...report(), ...over }) === "string";
+
+const byName = (first: string, second: string): number => {
+  if (first === second) return 0;
+  return first < second ? -1 : 1;
+};
+
 test("HEY-22: a page name outside the board's pages, a view that is not Updating, Slow or Back, and a version that is not one are each refused", () => {
-  const refused = (over: Record<string, unknown>) => typeof pageReportOf({ ...report(), ...over }) === "string";
-  assert.equal(refused({ page: "HEY-22: the grill of the ticket" }), true);
-  assert.equal(refused({ page: "Atomaut: Tickets" }), true, "the title with its prefix is not the page's name");
-  assert.equal(refused({ views: ["updating", "paused", "back"] }), true);
-  assert.equal(refused({ to: "v0.324" }), true);
-  assert.equal(refused({ to: `v0.324.0-${"x".repeat(40)}` }), true, "a version of more than 40 characters");
-  assert.equal(refused({ from: "see the key file" }), true);
-  assert.equal(refused({ connection: "../etc" }), true);
-  assert.equal(refused({ id: "x".repeat(65) }), true);
-  assert.equal(refused({ to: "v0.324.0-rc.1" }), false, "a pre-release is a version");
-  assert.equal(refused({ to: "0.324.0+build5" }), false, "a build is a version, with or without its v");
-  assert.equal(refused({}), false);
+  assert.equal(isRefused({ page: "HEY-22: the grill of the ticket" }), true);
+  assert.equal(isRefused({ page: "Atomaut: Tickets" }), true, "the title with its prefix is not the page's name");
+  assert.equal(isRefused({ views: ["updating", "paused", "back"] }), true);
+  assert.equal(isRefused({ to: "v0.324" }), true);
+  assert.equal(isRefused({ to: `v0.324.0-${"x".repeat(40)}` }), true, "a version of more than 40 characters");
+  assert.equal(isRefused({ from: "see the key file" }), true);
+  assert.equal(isRefused({ connection: "../etc" }), true);
+  assert.equal(isRefused({ id: "x".repeat(65) }), true);
+  assert.equal(isRefused({ to: "v0.324.0-rc.1" }), false, "a pre-release is a version");
+  assert.equal(isRefused({ to: "0.324.0+build5" }), false, "a build is a version, with or without its v");
+  assert.equal(isRefused({}), false);
 });
 
 test("HEY-22: the views are Back, Updating then Back, or Updating, Slow then Back, with a time for each one shown, in order", () => {
-  const refused = (over: Record<string, unknown>) => typeof pageReportOf({ ...report(), ...over }) === "string";
-  assert.equal(refused({ views: ["updating"] }), true, "a page that never reached Back leaves no record");
-  assert.equal(refused({ views: [] }), true);
-  assert.equal(refused({ views: [["updating", "back"]] }), true, "a list inside the list is not the views");
-  assert.equal(refused({ views: [["back"]], from: null, updatingAt: null }), true);
-  assert.equal(refused({ views: ["back", "updating"] }), true);
-  assert.equal(refused({ views: ["slow", "back"], from: "v0.323.0", slowAt: 1_500 }), true, "Slow follows Updating");
-  assert.equal(refused({ views: ["updating", "slow", "back"] }), true, "Slow with no time for it");
-  assert.equal(refused({ slowAt: 1_500 }), true, "a time for a view that was not shown");
-  assert.equal(refused({ views: ["back"], updatingAt: null }), true, "Back alone has no from");
-  assert.equal(refused({ views: ["back"], from: null }), true, "Back alone has no time for Updating");
-  assert.equal(refused({ from: null }), true, "a page that showed Updating knows where it moved from");
-  assert.equal(refused({ updatingAt: 3_000 }), true, "Back before Updating");
-  assert.equal(refused({ views: ["updating", "slow", "back"], slowAt: 2_500 }), true, "Slow after Back");
-  assert.equal(refused({ backAt: null }), true);
-  assert.equal(refused({ updatingAt: 1.5 }), true, "a time is whole milliseconds");
-  assert.equal(refused({ updatingAt: "1000" }), true);
-  assert.equal(refused({ updatingAt: -1 }), true);
+  assert.equal(isRefused({ views: ["updating"] }), true, "a page that never reached Back leaves no record");
+  assert.equal(isRefused({ views: [] }), true);
+  assert.equal(isRefused({ views: [["updating", "back"]] }), true, "a list inside the list is not the views");
+  assert.equal(isRefused({ views: [["back"]], from: null, updatingAt: null }), true);
+  assert.equal(isRefused({ views: ["back", "updating"] }), true);
+  assert.equal(isRefused({ views: ["slow", "back"], from: "v0.323.0", slowAt: 1_500 }), true, "Slow follows Updating");
+  assert.equal(isRefused({ views: ["updating", "slow", "back"] }), true, "Slow with no time for it");
+  assert.equal(isRefused({ slowAt: 1_500 }), true, "a time for a view that was not shown");
+  assert.equal(isRefused({ views: ["back"], updatingAt: null }), true, "Back alone has no from");
+  assert.equal(isRefused({ views: ["back"], from: null }), true, "Back alone has no time for Updating");
+  assert.equal(isRefused({ from: null }), true, "a page that showed Updating knows where it moved from");
+  assert.equal(isRefused({ updatingAt: 3_000 }), true, "Back before Updating");
+  assert.equal(isRefused({ views: ["updating", "slow", "back"], slowAt: 2_500 }), true, "Slow after Back");
+  assert.equal(isRefused({ backAt: null }), true);
+  assert.equal(isRefused({ updatingAt: 1.5 }), true, "a time is whole milliseconds");
+  assert.equal(isRefused({ updatingAt: "1000" }), true);
+  assert.equal(isRefused({ updatingAt: -1 }), true);
 });
 
 test("HEY-22: every page the board has is a name the report takes, and `Atomaut: ` is not part of one", () => {
@@ -105,52 +112,58 @@ test("HEY-22: the same id sent twice is kept once, and the file that comes back 
 });
 
 test("HEY-22: six updates that each had a page report leave the last five, the oldest gone", () => {
-  const file = [1, 2, 3, 4, 5, 6].reduce((held: PageReportsFile, n) => withReport(held, update(n)), EMPTY_REPORTS);
+  let file: PageReportsFile = EMPTY_REPORTS;
+  for (const n of [1, 2, 3, 4, 5, 6]) file = withReport(file, update(n));
   assert.deepEqual(file.updates.map(({ to }) => to), ["v0.3.0", "v0.4.0", "v0.5.0", "v0.6.0", "v0.7.0"]);
 });
 
 test("HEY-22: the updates are ordered by their newest Back, so a late page of an older update does not make it the last", () => {
-  const file = [update(1), update(2), update(1, { page: "Runs", backAt: 9_000 })].reduce(withReport, EMPTY_REPORTS);
+  let file: PageReportsFile = EMPTY_REPORTS;
+  for (const entry of [update(1), update(2), update(1, { page: "Runs", backAt: 9_000 })]) file = withReport(file, entry);
   assert.deepEqual(file.updates.map(({ to }) => to), ["v0.3.0", "v0.2.0"]);
 });
 
 test("HEY-22: eleven pages of one update leave the newest ten", () => {
   const pages = Array.from({ length: 11 }, (_, n) => report({ id: `p${n}`, backAt: 2_000 + n }));
-  const file = pages.reduce(withReport, EMPTY_REPORTS);
+  let file: PageReportsFile = EMPTY_REPORTS;
+  for (const page of pages) file = withReport(file, page);
   assert.equal(file.updates.length, 1);
   assert.deepEqual(file.updates[0].pages.map(({ id }) => id), pages.slice(1).map(({ id }) => id));
 });
 
 test("HEY-22: a file is read back only when every report in it is one", () => {
   const file = withReport(EMPTY_REPORTS, report());
-  assert.deepEqual(pageReportsFileOf(JSON.parse(JSON.stringify(file))), file);
-  assert.match(String(pageReportsFileOf({ updates: [{ from: "v0.1.0", to: "v0.2.0", pages: [{ ...report(), ticket: "x" }] }] })), /^update 1: .*no other key/);
+  // eslint-disable-next-line unicorn/prefer-structured-clone -- structuredClone would keep undefined fields that JSON drops
+  const stored = JSON.parse(JSON.stringify(file));
+  assert.deepEqual(pageReportsFileOf(stored), file);
+  const withExtraKey = { updates: [{ from: "v0.1.0", to: "v0.2.0", pages: [{ ...report(), ticket: "x" }] }] };
+  assert.match(String(pageReportsFileOf(withExtraKey)), /^update 1: .*no other key/);
   assert.match(String(pageReportsFileOf({ updates: "none" })), /updates/);
   assert.match(String(pageReportsFileOf([])), /updates/);
 });
 
 test("HEY-22: the file's own keys are exactly the shape: an update holds from, to and pages, and a page the nine keys of a report", () => {
-  const dir = tmpDir("page-reports-");
-  const path = pageReportsPath(dir);
+  const directory = tmpDir("page-reports-");
+  const path = pageReportsPath(directory);
   savePageReport(path, report({ views: ["updating", "slow", "back"], slowAt: 1_500 }));
-  const stored = JSON.parse(readFileSync(path, "utf8")) as { updates: { pages: object[] }[] };
+  const stored = JSON.parse(readFileSync(path, "utf8")) as UpdatesFile;
   assert.deepEqual(Object.keys(stored), ["updates"]);
-  assert.deepEqual(Object.keys(stored.updates[0]).sort(), ["from", "pages", "to"]);
-  assert.deepEqual(Object.keys(stored.updates[0].pages[0]).sort(), ["backAt", "connection", "from", "id", "page", "slowAt", "to", "updatingAt", "views"]);
+  assert.deepEqual(Object.keys(stored.updates[0]).toSorted(byName), ["from", "pages", "to"]);
+  assert.deepEqual(Object.keys(stored.updates[0].pages[0]).toSorted(byName), ["backAt", "connection", "from", "id", "page", "slowAt", "to", "updatingAt", "views"]);
 });
 
 test("HEY-22: the reports are kept at <state>/tickets/page-reports.json, and a file that is not there holds none", () => {
-  const dir = tmpDir("page-reports-");
-  assert.equal(pageReportsPath(dir), join(dir, "tickets", "page-reports.json"));
-  assert.deepEqual(readPageReports(pageReportsPath(dir)), EMPTY_REPORTS);
-  savePageReport(pageReportsPath(dir), report());
-  assert.deepEqual(readPageReports(pageReportsPath(dir)).updates[0].pages, [report()]);
-  assert.deepEqual(readdirSync(join(dir, "tickets")), ["page-reports.json"], "the temporary file is renamed away");
+  const directory = tmpDir("page-reports-");
+  assert.equal(pageReportsPath(directory), join(directory, "tickets", "page-reports.json"));
+  assert.deepEqual(readPageReports(pageReportsPath(directory)), EMPTY_REPORTS);
+  savePageReport(pageReportsPath(directory), report());
+  assert.deepEqual(readPageReports(pageReportsPath(directory)).updates[0].pages, [report()]);
+  assert.deepEqual(readdirSync(join(directory, "tickets")), ["page-reports.json"], "the temporary file is renamed away");
 });
 
 test("HEY-22: a report already in the file is not written again, and a file that cannot be read is said to be that and is replaced by the next report", () => {
-  const dir = tmpDir("page-reports-");
-  const path = pageReportsPath(dir);
+  const directory = tmpDir("page-reports-");
+  const path = pageReportsPath(directory);
   savePageReport(path, report());
   const before = readFileSync(path, "utf8");
   savePageReport(path, report());

@@ -5,10 +5,8 @@
  */
 
 import type { DenyRule } from "../settings/settings.ts";
-import { repoOfProject } from "../ticket-picking/project-repo.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { claimsText } from "../plan-claims/path-claims.ts";
-import type { HeldClaim } from "../plan-claims/path-claims.ts";
 import { closedWorkText } from "../brief-text/closed-work-account.ts";
 import { quoted, connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { PLANNER_SCOPE_RULE } from "../brief-text/brief-scope.ts";
@@ -30,6 +28,8 @@ import type { ParentTicket } from "./brief-sections.ts";
 import { instructionText } from "../brief-text/instruction-text.ts";
 import type { KeptClosedWork } from "../brief-text/closed-work-account.types.ts";
 import type { Replan, Finding } from "../brief-text/brief-ticket-text.types.ts";
+import { repositoryOfProject } from "../ticket-picking/project-repo.ts";
+import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
 
 export type PlanBriefInputs = {
   ticket: Ticket; ticketDir: string; planDir: string; attachments: readonly string[]; parent?: ParentTicket | null;
@@ -80,7 +80,7 @@ const cloneNames = (clones: Readonly<Record<string, string>>): string => Object.
  * @param uncloned the organisation's repositories with no clone on this machine
  */
 const projectRepoLine = (ticket: Ticket, clones: Readonly<Record<string, string>>, uncloned: readonly string[] = []): string => {
-  const repo = repoOfProject(ticket.projectSummary, [...Object.keys(clones), ...uncloned]);
+  const repo = repositoryOfProject(ticket.projectSummary, [...Object.keys(clones), ...uncloned]);
   const project = ticket.project === null ? "No project" : `Its project, ${ticket.project},`;
   return repo === null
     ? `${project} names no repository on this machine, so the plan names the one its work lands in.`

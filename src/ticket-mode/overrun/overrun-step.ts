@@ -10,6 +10,7 @@ import type { OverlongCheck, Overrun, RerunRecord } from "../board-view/check-re
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { checkNames, type CheckStep, MAX_REFUSALS, runIdOf, shortHead } from "../pr-state-machine/pr-state-machine.ts";
+import type { OverrunHead, OverrunFound, StopRead, StopStep } from "./overrun-step.types.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -25,9 +26,6 @@ export const MIN_DURATIONS = 5;
 /** How long a run may go on after the code host took its cancel before the card asks a person. */
 export const STOP_WAIT_MS = 15 * MINUTE_MS;
 
-/** The record of a head on which a check ran too long. */
-export type OverrunHead = CheckHead & Readonly<{ rerun: RerunRecord & Readonly<{ overrun: Overrun }> }>;
-
 /** The overrun the record `known` holds at `head`, or undefined when it holds none there. PURE. */
 export const overrunAt = (known: CheckHead | undefined, head: string | null): Overrun | undefined => (head !== null && known?.head === head ? known.rerun?.overrun : undefined);
 
@@ -37,7 +35,7 @@ export const overrunHead = (known: CheckHead | undefined, head: string | null): 
 /** The middle of `durations`, or null when there are fewer than {@link MIN_DURATIONS}, which say nothing. PURE. */
 export function usualOf(durations: readonly number[]): number | null {
   if (durations.length < MIN_DURATIONS) return null;
-  const sorted = [...durations].sort((a, b) => a - b);
+  const sorted = durations.toSorted((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
@@ -55,17 +53,14 @@ const bareRerun = (at: number): RerunRecord => ({ for: "code", at, candidates: [
 const AFTER_RERUN: ReadonlySet<CheckHead["step"]> = new Set(["rerun", "round", "named"]);
 
 /** Whether `known` says `head` has had its one rerun. PURE. */
-const hadItsRerun = (known: CheckHead, head: string): boolean => known.head === head && (AFTER_RERUN.has(known.step) || known.rerun !== undefined);
-
-/** The checks found running too long at a head, and when (epoch milliseconds). */
-export type OverrunFound = Readonly<{ head: string; overdue: readonly OverlongCheck[]; now: number }>;
+const hasItsRerun = (known: CheckHead, head: string): boolean => known.head === head && (AFTER_RERUN.has(known.step) || known.rerun !== undefined);
 
 /**
  * The record of a pull request once checks are `found` to run too long at a head, `known` being the one it had: their runs are to be stopped. At a head the board has not rerun at they are rerun after, and what ran too long is the flake if that passes; at any other the overrun is `final`. PURE.
  */
 export function overrunFound(known: CheckHead | undefined, found: OverrunFound): OverrunHead {
   const { head, overdue, now } = found;
-  if (known === undefined || !hadItsRerun(known, head)) {
+  if (known === undefined || !hasItsRerun(known, head)) {
     const candidates = overdue.map(({ name, detailsUrl }) => ({ test: `${name} ran too long`, check: name, run: detailsUrl }));
     return { head, step: "rerun", rerun: { for: "code", at: now, candidates, overrun: { stage: "stopping", checks: overdue, ...holdOf(known, head) } } };
   }
@@ -79,18 +74,6 @@ function holdOf(known: CheckHead | undefined, head: string): Pick<Overrun, "hold
   const hold = known?.head === head && known.step === "not-ours" ? withoutKeys(known, "rerun") : overrunAt(known, head)?.hold;
   return hold === undefined ? {} : { hold };
 }
-
-/** What the board reads of a head while it stops a check there: the pull request's feedback, the clock, and whether a run of the workflow has not completed (`unread` before it asked). */
-export type StopRead = Readonly<{ read: Pick<PullFeedback, "failing" | "failures" | "pendingRequired" | "running" | "cancelled">; now: number; busy: boolean | "unread" }>;
-
-/**
- * What the board does next about a check it is stopping:
- * - `cancel`: ask the code host to stop its run; `ask-busy`: ask whether the run has ended;
- * - `wait`: not yet; `stuck`: the run goes on long after the code host took the cancel, so the card asks a person;
- * - `passed` or `failed`: the check ended by itself, and its result is the answer;
- * - `rerun`: rerun it, once; `round`: ask the worker.
- */
-export type StopStep = "cancel" | "ask-busy" | "wait" | "stuck" | "passed" | "failed" | "rerun" | "round";
 
 /** Whether `running` still holds one of `checks`, by the address of its job: a rerun's job has another. PURE. */
 const isStillRunning = (checks: readonly OverlongCheck[], running: readonly RunningCheck[]): boolean =>
@@ -110,12 +93,12 @@ export function stopStep(overrun: Overrun, seen: StopRead): StopStep {
 /** What the board does once the runs of `overrun` have ended, from what it `read`. PURE. */
 function endedStep(overrun: Overrun, read: StopRead["read"]): StopStep {
   if (isGreen(read) && !wasCancelled(overrun, read)) return "passed";
-  if (failedByItself(overrun, read)) return "failed";
+  if (didFailByItself(overrun, read)) return "failed";
   return overrun.final === true ? "round" : "rerun";
 }
 
 /** Whether a check of `overrun` failed instead of being cancelled, and something the board answers is red in `read`. PURE. */
-const failedByItself = (overrun: Overrun, read: StopRead["read"]): boolean => read.failing.length > 0 && isAmongFailures(overrun, read);
+const didFailByItself = (overrun: Overrun, read: StopRead["read"]): boolean => read.failing.length > 0 && isAmongFailures(overrun, read);
 
 /** Whether a check of `overrun` is red in `read`, also where nothing the board answers is: the pull request does not wait on such a check. PURE. */
 export const isAmongFailures = (overrun: Overrun, read: Pick<PullFeedback, "failures">): boolean => read.failures.some(({ name }) => overrun.checks.some((check) => check.name === name));
@@ -128,7 +111,7 @@ const isCancelledIn = (check: OverlongCheck, cancelled: readonly FailingCheck[])
   cancelled.some(({ name, detailsUrl }) => name === check.name && detailsUrl !== null && runIdOf(detailsUrl) === runIdOf(check.detailsUrl));
 
 /** Whether a run cancelled at a head is one the board leaves alone, by the `overrun` recorded there and what is `read`: it is stopping a check, or the check it stopped is still cancelled, which only its one rerun answers, or runs again. PURE. */
-export const holdsCancelledRuns = (overrun: Overrun | undefined, read: Pick<PullFeedback, "cancelled" | "running">): boolean =>
+export const doesHoldCancelledRuns = (overrun: Overrun | undefined, read: Pick<PullFeedback, "cancelled" | "running">): boolean =>
   overrun !== undefined && (overrun.stage === "stopping" || read.cancelled === undefined || wasCancelled(overrun, read) || isRerunGoing(overrun, read.running ?? []));
 
 /** The addresses of the checks of `overrun` that did not pass by what is `read`, or of all when it does not say: a run that ended well refuses a rerun. PURE. */
@@ -158,7 +141,7 @@ export function carryOverrun(answer: CheckHead | null, known: CheckHead | undefi
   const overrun = answer.rerun?.overrun ?? overrunAt(known, answer.head);
   const isHold = answer.step === "not-ours";
   const before = known.rerun ?? bareRerun(now);
-  if (overrun === undefined) return isHold && hadItsRerun(known, answer.head) ? { ...answer, rerun: before } : answer;
+  if (overrun === undefined) return isHold && hasItsRerun(known, answer.head) ? { ...answer, rerun: before } : answer;
   const rerun = answer.rerun ?? (answer.step === "rerun" ? bareRerun(now) : before);
   return { ...answer, rerun: { ...rerun, overrun: { ...(isHold ? withoutKeys(overrun, "hold") : overrun), stage: "reran" } } };
 }
@@ -182,8 +165,8 @@ export const isUnsettled = (held: OverrunHead): boolean => held.rerun.passed !==
  */
 export function withoutHold(known: CheckHead): CheckHead {
   const { head, rerun } = known;
-  const saysMore = rerun !== undefined && (rerun.overrun !== undefined || rerun.candidates.length > 0);
-  return { head, step: "rerun", ...(saysMore ? { rerun } : {}) };
+  const hasRerunDetail = rerun !== undefined && (rerun.overrun !== undefined || rerun.candidates.length > 0);
+  return { head, step: "rerun", ...(hasRerunDetail ? { rerun } : {}) };
 }
 
 /** The record of the round that asks the worker about the check of `held`: it has no note, since the card shows the round. PURE. */

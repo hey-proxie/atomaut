@@ -3,13 +3,14 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { planStepCount } from "../plan-claims/plan-step-count.ts";
-import { type PlannedStep, planStepList } from "../plan-claims/plan-step-sections.ts";
+import { planStepList } from "../plan-claims/plan-step-sections.ts";
+import type { PlannedStep } from "../plan-claims/plan-step-sections.types.ts";
 import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
 import { planFiles, planTexts } from "./pool-ticket-text.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { planStepsUnread, recordPlanSteps } from "../queue/queue-next-step.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 
 /**

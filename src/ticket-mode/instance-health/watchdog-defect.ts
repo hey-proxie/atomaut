@@ -2,7 +2,8 @@
 import type { TicketRequest } from "../dependency-updates/request.types.ts";
 import { quotable } from "../dependency-updates/ticket-request.ts";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
-import { DAY_MS, DEFECT_RESTARTS, hourOf, restartsInHour, type WatchdogRecord, type WatchdogRestart } from "./watchdog-record.ts";
+import { DAY_MS, DEFECT_RESTARTS, hourOf, restartsInHour } from "./watchdog-record.ts";
+import type { WatchdogRecord, WatchdogRestart } from "./watchdog-record.types.ts";
 
 /** The Bucket every watchdog defect carries: a board that has to be restarted is keep-the-lights-on work. */
 export const WATCHDOG_BUCKET = "KTLO";
@@ -21,10 +22,10 @@ const when = (at: number): string => new Date(at).toISOString().slice(0, 19).rep
  * @param now the time the requests are made at, in milliseconds since the epoch
  */
 export function defectRequests(record: WatchdogRecord, now: number): readonly TicketRequest[] {
-  const hours = [...new Set(record.restarts.filter(({ at }) => at > now - DAY_MS).map(({ at }) => hourOf(at)))].sort((a, b) => a - b);
-  return hours.flatMap((hourStart) => {
+  const hours = [...new Set(record.restarts.filter(({ at }) => at > now - DAY_MS).map(({ at }) => hourOf(at)))].toSorted((a, b) => a - b);
+  return hours.filter((hourStart) => restartsInHour(record, hourStart).length > DEFECT_RESTARTS).map((hourStart) => {
     const restarts = restartsInHour(record, hourStart);
-    return restarts.length > DEFECT_RESTARTS ? [{ key: defectKey(hourStart), repository: null, request: (team: string) => defectRequest(hourStart, restarts, team) }] : [];
+    return { key: defectKey(hourStart), repository: null, request: (team: string) => defectRequest(hourStart, restarts, team) };
   });
 }
 

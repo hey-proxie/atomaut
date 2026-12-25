@@ -14,6 +14,8 @@ import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
 import { REVIEW_START_MS } from "../server.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import type { EndedRunGiven } from "./pool-review-start.types.ts";
+import type { Release, StderrAct } from "./index.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";
@@ -39,13 +41,13 @@ async function sweptAfterRefusal(run: Awaited<ReturnType<typeof refusedAtFirstLo
 }
 
 /** Run `act` with the board's log captured, and return the lines it wrote. */
-async function captured(act: () => Promise<void>): Promise<string[]> {
+async function captured(act: StderrAct): Promise<string[]> {
   const written: string[] = [];
   await runThenRestore(act, redirectStderr(written));
   return written;
 }
 
-async function runThenRestore(act: () => Promise<void>, restore: () => void): Promise<void> {
+async function runThenRestore(act: StderrAct, restore: Release): Promise<void> {
   try {
     await act();
   } finally {
@@ -53,9 +55,9 @@ async function runThenRestore(act: () => Promise<void>, restore: () => void): Pr
   }
 }
 
-function redirectStderr(written: string[]): () => void {
+function redirectStderr(written: string[]): Release {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
@@ -74,7 +76,7 @@ async function refusedAtFirstLook() {
  * @param given.feedback the feedback the host gives the pull request
  * @param given.withRun whether the queue holds the run
  */
-async function endedRun({ settled: green = true, feedback = {}, withRun = true }: { settled?: boolean; feedback?: Partial<PullFeedback>; withRun?: boolean } = {}) {
+async function endedRun({ settled: green = true, feedback = {}, withRun = true }: EndedRunGiven = {}) {
   await loadReviewerGate();
   const clock = { ms: 0 };
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
@@ -116,10 +118,11 @@ test("A11-306: a required check that goes red after the run ended starts a round
   const woken = run.entry();
   assert.notEqual(woken.phase, "finished", "red again after the rerun: the run is woken");
   assert.equal(woken.rounds, 1);
-  assert.match(woken.feedback ?? "", new RegExp(`^suite \\(1\\) failed on the head commit of ${run.url.replace(/[./]/g, "\\$&")}:$`, "m"));
+  assert.match(woken.feedback ?? "", new RegExp(String.raw`^suite \(1\) failed on the head commit of ${run.url.replaceAll(/[./]/g, String.raw`\$&`)}:$`, "m"));
   assert.match(woken.feedback ?? "", /^  not ok 3 - the push is the end of the round$/m, "the failing test");
   assert.match(woken.feedback ?? "", /^  AssertionError: expected 1 to equal 2$/m, "and its error line");
-  assert.match(readFileSync(join(ticketDir(run.fixture.settings, "NBF-1"), "brief.md"), "utf8"), /^>   AssertionError: expected 1 to equal 2$/m, "the round's brief quotes the log");
+  const briefText = readFileSync(join(ticketDir(run.fixture.settings, "NBF-1"), "brief.md"), "utf8");
+  assert.match(briefText, /^>   AssertionError: expected 1 to equal 2$/m, "the round's brief quotes the log");
 });
 
 test("A11-306: a required check that was already red when the run ended starts a round too: the run left, the board did not", async () => {
@@ -190,7 +193,8 @@ test("A11-306: the watch logs how long after the checks were first read green th
   assert.equal(first.some((line) => line.includes("the reviewer started")), false, "a start the host refused is no start");
   refused.reviewer.refuseWith(null);
   refused.clock.ms += 7 * MINUTE + 30 * SECOND;
-  assert.equal((await captured(async () => { await refused.pool.startGreenReviewers(); })).some((line) => line.includes("the reviewer started")), false, "a head whose start was refused is left to the full sweep");
+  const greenLines = await captured(async () => { await refused.pool.startGreenReviewers(); });
+  assert.equal(greenLines.some((line) => line.includes("the reviewer started")), false, "a head whose start was refused is left to the full sweep");
   const late = await captured(async () => { await refused.pool.reviewNewHeads(); });
   assert.equal(late.filter((line) => line.includes("the reviewer started 450 s after the checks of h1 were first read green, later than the 2 minutes it is to start within")).length, 1, late.join(""));
 
@@ -221,10 +225,10 @@ test("A11-306: the early look starts first reviews only: it counts no refusal to
   assert.equal(run.reviewer.started.length, 0);
   assert.equal(run.fixture.store.get().entries.length, 1);
   const memory = readReviewerMemory(reviewerMemoryPath(run.fixture.settings.stateDir)).memory;
-  assert.deepEqual([...memory.refusals.keys()], [], "herdr's refusal at the early look is not counted: the count of A11-241 stays one per full sweep");
+  assert.deepEqual(memory.refusals.keys().toArray(), [], "herdr's refusal at the early look is not counted: the count of A11-241 stays one per full sweep");
   await captured(async () => { await run.pool.reviewNewHeads(); });
   const counted = readReviewerMemory(reviewerMemoryPath(run.fixture.settings.stateDir)).memory;
-  assert.deepEqual([...counted.refusals.values()].map(({ count }) => count), [1], "and the full sweep counts it as it did");
+  assert.deepEqual(counted.refusals.values().map(({ count }) => count).toArray(), [1], "and the full sweep counts it as it did");
 
   const working = await endedRun({ withRun: false });
   await working.pool.startGreenReviewers();

@@ -7,34 +7,20 @@
  */
 import type { RunEvent, RunEventKind } from "../queue/run-log.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { IdleDay, Phase, Span, Stretch, Walk } from "./idle-time.types.ts";
 
 /** A day in ms; a UTC day starts at a whole multiple of it. */
 export const DAY_MS = 86_400_000;
-
-/** What a run was doing: waiting in the queue, or holding a slot. */
-type Phase = "queued" | "running";
-
-/** A stretch a run spent in one phase. */
-type Stretch = Readonly<{ phase: Phase; from: number; to: number }>;
-
-/** A stretch of time. */
-type Span = Readonly<{ from: number; to: number }>;
-
-/** The stretches of a run's log read so far, and the one the log has not closed. */
-type Walk = Readonly<{ closed: readonly Stretch[]; open: Readonly<{ phase: Phase; from: number }> | null }>;
 
 /** The phase each kind of event puts its run in: null for one that leaves the queue and the slots; a kind not named moves it nowhere. */
 const PHASE_AFTER: Readonly<Partial<Record<RunEventKind, Phase | null>>> = {
   queued: "queued", planned: "queued", requeued: "queued", round: "queued", started: "running", answered: "running", finished: null, removed: null, dismissed: null, "round-dropped": null,
 };
 
-/** One UTC day of a count: its date, its minutes of idle time, or null when the log begins after it, and whether it has not ended yet. */
-export type IdleDay = Readonly<{ date: string; minutes: number | null; isSoFar: boolean }>;
-
 /** The minutes of each of the last `days` UTC days up to `now`, today among them, in which a run of `queue` waited and a slot was free, oldest day first. PURE. */
 export function idleDays(queue: Queue, days: number, now: number): IdleDay[] {
   const spans = idleSpans(queue, now);
-  const logBegan = Math.min(...Object.values(queue.runLog ?? {}).flatMap((events) => events.slice(0, 1).map(({ at }) => at)));
+  const logBegan = Math.min(...Object.values(queue.runLog ?? {}).flatMap((events) => events.slice(0, 1)).map(({ at }) => at));
   const today = Math.floor(now / DAY_MS) * DAY_MS;
   return Array.from({ length: days }, (_unused, index) => {
     const start = today - (days - 1 - index) * DAY_MS;
@@ -45,22 +31,29 @@ export function idleDays(queue: Queue, days: number, now: number): IdleDay[] {
 }
 
 /** How much of `window` the `spans` cover, in ms. PURE. */
-const overlapMs = (spans: readonly Span[], window: Span): number =>
-  spans.reduce((sum, { from, to }) => sum + Math.max(0, Math.min(to, window.to) - Math.max(from, window.from)), 0);
+const overlapMs = (spans: readonly Span[], window: Span): number => {
+  let sum = 0;
+  for (const { from, to } of spans) sum += Math.max(0, Math.min(to, window.to) - Math.max(from, window.from));
+  return sum;
+};
 
 /** The stretches of time in which a run waited and a slot was free, by the run log of `queue` up to `now`, with today's slot count. PURE. */
 function idleSpans(queue: Queue, now: number): readonly Span[] {
   const stretches = Object.entries(queue.runLog ?? {}).flatMap(([key, events]) => stretchesOf(events, phaseNow(queue, key), now));
-  const edges = [...new Set(stretches.flatMap(({ from, to }) => [from, to]))].sort((a, b) => a - b);
-  return edges.slice(1).flatMap((to, index) => {
+  const edges = [...new Set(stretches.flatMap(({ from, to }) => [from, to]))].toSorted((a, b) => a - b);
+  const idle: Span[] = [];
+  for (const [index, to] of edges.slice(1).entries()) {
     const from = edges[index] as number;
-    return isIdle(stretches.filter((each) => each.from <= from && each.to >= to), queue.max) ? [{ from, to }] : [];
-  });
+    if (isIdle(stretches.filter((each) => each.from <= from && each.to >= to), queue.max)) idle.push({ from, to });
+  }
+  return idle;
 }
 
 /** The stretches one run's `events` show. The last is open until `now` when the board still has the run in that phase (`still`), and is dropped otherwise, since the log never closed it. PURE. */
 function stretchesOf(events: readonly RunEvent[], still: Phase | null, now: number): readonly Stretch[] {
-  const { closed, open } = events.reduce(walked, { closed: [], open: null } as Walk);
+  let walk: Walk = { closed: [], open: null };
+  for (const event of events) walk = walked(walk, event);
+  const { closed, open } = walk;
   return open !== null && open.phase === still ? [...closed, { ...open, to: now }] : closed;
 }
 
@@ -73,17 +66,17 @@ function walked(walk: Walk, event: RunEvent): Walk {
   return { closed, open: phase === null ? null : { phase, from: event.at } };
 }
 
-/** The phase `event` puts its run in ({@link PHASE_AFTER}), or undefined when it moves it nowhere ({@link movesNothing}). PURE. */
-const phaseAfter = (event: RunEvent): Phase | null | undefined => (movesNothing(event) ? undefined : PHASE_AFTER[event.kind]);
+/** The phase `event` puts its run in ({@link PHASE_AFTER}), or undefined when it moves it nowhere ({@link doesMoveNothing}). PURE. */
+const phaseAfter = (event: RunEvent): Phase | null | undefined => (doesMoveNothing(event) ? undefined : PHASE_AFTER[event.kind]);
 
-/** Whether `event` reads like a move and is none: it queues no work ({@link queuesNoWork}), or it is an answer that resumes no parked run: only one given through the board's answer route (`answer`) does. PURE. */
-const movesNothing = (event: RunEvent): boolean => (event.kind === "answered" && event.by !== "answer") || queuesNoWork(event);
+/** Whether `event` reads like a move and is none: it queues no work ({@link doesQueueNoWork}), or it is an answer that resumes no parked run: only one given through the board's answer route (`answer`) does. PURE. */
+const doesMoveNothing = (event: RunEvent): boolean => (event.kind === "answered" && event.by !== "answer") || doesQueueNoWork(event);
 
 /**
  * Whether `event` is worded as queueing a run and queues no waiting work: a choice made for a run already started (`next`), a re-review, which queues no worker, and a talk session, which a person opens and whose removal or failure the log
  * does not say. PURE.
  */
-const queuesNoWork = (event: RunEvent): boolean => (event.kind === "requeued" && event.next === true) || (event.kind === "round" && (event.cause === "rereview" || event.cause === "talk"));
+const doesQueueNoWork = (event: RunEvent): boolean => (event.kind === "requeued" && event.next === true) || (event.kind === "round" && (event.cause === "rereview" || event.cause === "talk"));
 
 /** The phase the run of `key` is in on the board of `queue` at this moment, or null when it is in neither or is not on it. PURE. */
 function phaseNow(queue: Queue, key: string): Phase | null {

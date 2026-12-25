@@ -1,4 +1,4 @@
-import type { CallLedger } from "../outside-calls/call-outcomes.ts";
+import type { CallLedger } from "../outside-calls/call-outcomes.types.ts";
 
 /** A fault that a scenario turns on and off between the board's passes. */
 export type FaultSwitch = { on: boolean };

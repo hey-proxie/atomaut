@@ -1,4 +1,4 @@
-import type { CallService } from "../outside-calls/call-outcomes.ts";
+import type { CallService } from "../outside-calls/call-outcomes.types.ts";
 
 /** The failure a call ended with, and the service it went to. */
 export type CallFailure = Readonly<{ service: CallService; failure: unknown }>;

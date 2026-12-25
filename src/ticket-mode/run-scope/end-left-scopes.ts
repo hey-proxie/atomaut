@@ -24,9 +24,9 @@
 import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, publishPlace, writerPlace } from "../pool/pool-state.ts";
-import { batchDir } from "../pool/pool-paths.ts";
+import { batchDirectory } from "../pool/pool-paths.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { isLive, type Phase } from "../queue/queue-entries-and-outcomes.ts";
 import { shellOf } from "./cap-pane.ts";
@@ -144,7 +144,7 @@ export type Board = Readonly<{ units: ReadonlySet<string>; live: ReadonlySet<str
 /** The board of `ctx`: the units of its run folders (a ticket's or a batch's) and of its live and parked runs, named as `runUnitName` names them, its herdr session and the scopes its passes saw in a pane. */
 export function boardOf(ctx: PoolContext): Board {
   const tickets = join(ctx.settings.stateDir, "tickets");
-  const folders = [...foldersIn(tickets), ...foldersIn(dirname(batchDir(ctx.settings, "x")))];
+  const folders = [...foldersIn(tickets), ...foldersIn(dirname(batchDirectory(ctx.settings, "x")))];
   return { units: new Set(folders.map(runUnitName)), live: new Set(liveRuns(ctx).map(runUnitName)), session: ctx.settings.herdrSession, seen: memoryOf(ctx).seen };
 }
 

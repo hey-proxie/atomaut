@@ -9,12 +9,12 @@ import type { Move } from "./after-merge-move.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { markOutcomeStale } from "../pool-settle/pool-outcome.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
-import { log, runMembers, runPlace, sameRun, updateEach } from "../pool/pool-state.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { log, runMembers, runPlace, isSameRun, updateEach } from "../pool/pool-state.ts";
 import { notSeenWorking } from "../pool-settle/pool-outcome-send-back.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { RunPlace } from "../pool/pool-paths.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 
 /**
  * How many times a refused plan goes back to the planner before the next refusal ends the run. The `## After-merge checks` section counts its own rounds against the same number, and its last round asks the planner to
@@ -214,7 +214,7 @@ async function sendToPlanner(ctx: PoolContext, round: Round): Promise<string | n
   writeFileSync(round.file, sendBackText(round));
   const refused = await sendToAgentAsync(ctx, round.place, promptFor(round));
   if (refused !== null) return logUnsentRound(round, refused);
-  if (!sameRun(ctx, round.entry)) return logStoppedRound(round);
+  if (!isSameRun(ctx, round.entry)) return logStoppedRound(round);
   closeRound(ctx, round);
   log(`${whoOf(round)}'s plan: the board refused it (${namedRefusals(round.refusals)}), sent back to its planner (${round.shown} of ${MAX_SEND_BACKS})`);
   return null;

@@ -1,50 +1,9 @@
 // @ts-check
 
-import { costAt, type PriceRow } from "./prices.ts";
-import type { ModelTokens } from "./round-tokens.ts";
-import type { OutcomeRecord } from "./outcome-record.ts";
-
-/** The window the rollups read: runs whose record ends at or after `from` and before `to`, in ms. */
-export type OutcomeWindow = Readonly<{ from: number; to: number }>;
-
-/**
- * Dollars at the configured prices, and whether they are a floor: some tokens behind them are unpriced or unread, so the dollars are a minimum and never a figure that looks whole.
- */
-export type Dollars = Readonly<{ usd: number; floor: boolean }>;
-
-/**
- * A rate, the runs that make it (`runs`) and the runs it is out of (`of`); `value` is null when `of` is empty. Every rate says its runs, so a figure links to the runs behind it.
- */
-export type Rate = Readonly<{ value: number | null; runs: readonly string[]; of: readonly string[] }>;
-
-/** One group's figures. `runs` are every run of the group, by run id (`<ticket>@<first start>`). */
-export type OutcomeGroup = Readonly<{
-  key: string;
-  runs: readonly string[];
-  cost: Dollars;
-  /** The reviewer's share of `cost`. */
-  reviewerCost: Dollars;
-  roundsPerPr: Readonly<{ value: number | null; rounds: number; prs: number; runs: readonly string[] }>;
-  firstPass: Rate;
-  needsYou: Rate;
-}>;
-
-/** One run as the rollups read it, for the runs a figure links to. */
-export type OutcomeRunView = Readonly<{
-  run: string; ticket: string; at: number; model: string; effort: string; repos: readonly string[]; labels: readonly string[]; prs: readonly string[];
-  rounds: number; needsYou: number; final: string; cost: Dollars; reviewerCost: Dollars; firstPass: boolean | null;
-}>;
-
-/** What `/api/outcomes` answers. */
-export type OutcomesView = Readonly<{
-  window: OutcomeWindow;
-  /** What every dollar figure is priced at. */
-  pricedAt: string;
-  byModel: readonly OutcomeGroup[];
-  byRepo: readonly OutcomeGroup[];
-  byLabel: readonly OutcomeGroup[];
-  runs: readonly OutcomeRunView[];
-}>;
+import { costAt } from "./prices.ts";
+import type { ModelTokens, PriceRow } from "./index.types.ts";
+import type { OutcomeRecord } from "./index.types.ts";
+import type { Dollars, OutcomeGroup, OutcomeRunView, OutcomesView, OutcomeWindow, Rate, RollupPricing, RunKeys, RunTest, UnreadMark } from "./rollup.types.ts";
 
 /** The group of a run with no label, or no repository. */
 export const NONE = "(none)";
@@ -53,12 +12,19 @@ const plus = (a: Dollars, b: Dollars): Dollars => ({ usd: a.usd + b.usd, floor: 
 
 const NO_DOLLARS: Dollars = { usd: 0, floor: false };
 
+/** The dollars of `parts`, added up. PURE. */
+const sumOf = (parts: readonly Dollars[]): Dollars => {
+  let total = NO_DOLLARS;
+  for (const part of parts) total = plus(total, part);
+  return total;
+};
+
 /**
  * `dollars`, made a floor when one of the rounds or reviews behind them could not be read. PURE.
  * @param dollars the dollars priced so far
  * @param spends the rounds or reviews behind them
  */
-const flooredByUnread = (dollars: Dollars, spends: readonly Readonly<{ unread?: string }>[]): Dollars =>
+const flooredByUnread = (dollars: Dollars, spends: readonly UnreadMark[]): Dollars =>
   ({ ...dollars, floor: dollars.floor || spends.some(({ unread }) => unread !== undefined) });
 
 const ids = (runs: readonly OutcomeRunView[]): string[] => runs.map(({ run }) => run);
@@ -71,7 +37,7 @@ const ids = (runs: readonly OutcomeRunView[]): string[] => runs.map(({ run }) =>
  * @param pricing.prices the configured prices
  * @param pricing.pricedAt what the dollars are priced at, as text
  */
-export function rollupOf(records: readonly OutcomeRecord[], window: OutcomeWindow, pricing: { prices: readonly PriceRow[]; pricedAt: string }): OutcomesView {
+export function rollupOf(records: readonly OutcomeRecord[], window: OutcomeWindow, pricing: RollupPricing): OutcomesView {
   const { prices, pricedAt } = pricing;
   const runs = records.filter(({ at }) => at >= window.from && at < window.to).map((record) => runViewOf(record, prices));
   return {
@@ -88,13 +54,22 @@ export function rollupOf(records: readonly OutcomeRecord[], window: OutcomeWindo
  * @param runs the runs to group
  * @param keysOf the keys of the groups a run is in
  */
-function groupsBy(runs: readonly OutcomeRunView[], keysOf: (run: OutcomeRunView) => readonly string[]): OutcomeGroup[] {
+
+function groupsBy(runs: readonly OutcomeRunView[], keysOf: RunKeys): OutcomeGroup[] {
   const groups = new Map<string, OutcomeRunView[]>();
   for (const run of runs) {
-    const keys = keysOf(run);
-    for (const key of keys.length === 0 ? [NONE] : keys) groups.set(key, [...(groups.get(key) ?? []), run]);
+    const keys = keysOrNone(keysOf(run));
+    for (const key of keys) groups.set(key, [...(groups.get(key) ?? []), run]);
   }
   return [...groups].map(([key, members]) => groupOf(key, members));
+}
+
+/**
+ * The keys of a run, or the group of a run with none. PURE.
+ * @param keys the keys the run is in
+ */
+function keysOrNone(keys: readonly string[]): readonly string[] {
+  return keys.length === 0 ? [NONE] : keys;
 }
 
 /**
@@ -105,8 +80,8 @@ function groupsBy(runs: readonly OutcomeRunView[], keysOf: (run: OutcomeRunView)
 function groupOf(key: string, runs: readonly OutcomeRunView[]): OutcomeGroup {
   return {
     key, runs: ids(runs),
-    cost: runs.reduce((sum, { cost }) => plus(sum, cost), NO_DOLLARS),
-    reviewerCost: runs.reduce((sum, { reviewerCost }) => plus(sum, reviewerCost), NO_DOLLARS),
+    cost: sumOf(runs.map(({ cost }) => cost)),
+    reviewerCost: sumOf(runs.map(({ reviewerCost }) => reviewerCost)),
     roundsPerPr: roundsPerPrOf(runs),
     firstPass: rateOf(runs.filter(({ firstPass }) => firstPass !== null), ({ firstPass }) => firstPass === true),
     needsYou: rateOf(runs, ({ needsYou }) => needsYou > 0),
@@ -120,9 +95,9 @@ function roundsPerPrOf(runs: readonly OutcomeRunView[]): OutcomeGroup["roundsPer
   return { value: prs === 0 ? null : rounds / prs, rounds, prs, runs: ids(opened) };
 }
 
-/** A rate over `of`, made by the runs `holds` accepts. PURE. */
-function rateOf(of: readonly OutcomeRunView[], holds: (run: OutcomeRunView) => boolean): Rate {
-  const made = of.filter(holds);
+/** A rate over `of`, made by the runs `isMade` accepts. PURE. */
+function rateOf(of: readonly OutcomeRunView[], isMade: RunTest): Rate {
+  const made = of.filter(isMade);
   return { value: of.length === 0 ? null : made.length / of.length, runs: ids(made), of: ids(of) };
 }
 
@@ -141,13 +116,13 @@ export function runViewOf(record: OutcomeRecord, prices: readonly PriceRow[]): O
 /** `tokens` priced at `prices`, model by model. A model with no price there makes the dollars a floor. PURE. */
 function priced(prices: readonly PriceRow[], tokens: ModelTokens): Dollars {
   let usd = 0;
-  let floor = false;
+  let isFloor = false;
   for (const [model, each] of Object.entries(tokens)) {
     const cost = costAt(prices, model, { tokens: each });
-    if (cost === null) floor = true;
+    if (cost === null) isFloor = true;
     else usd += cost;
   }
-  return { usd, floor };
+  return { usd, floor: isFloor };
 }
 
 /**
@@ -159,5 +134,5 @@ export function firstPassOf(record: OutcomeRecord): boolean | null {
   if (reviews.length === 0) return null;
   const first = new Map<string, string>();
   for (const { pr, verdict } of reviews) if (!first.has(pr)) first.set(pr, verdict);
-  return [...first.values()].every((verdict) => verdict === "convinced");
+  return first.values().every((verdict) => verdict === "convinced");
 }

@@ -1,15 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on text; nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { stopVerdict } from "./hook.ts";
 import { outcomeWritten } from "./pool-settle/pool-outcome.ts";
-import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, type HeldClaim } from "./plan-claims/path-claims.ts";
+import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "./plan-claims/path-claims.ts";
 import type { PlanningRunOptions, RetriedClaims } from "./hook-claims.types.ts";
 import { FINDINGS_GIVEN_FILE, ORDER_FILE, QUESTION_FILE } from "./worker-files/worker-files.ts";
+import type { HeldClaim } from "./plan-claims/path-claims.types.ts";
+import assert from "node:assert/strict";
 
 const PLANNED = { kind: "planned" };
 const SHELL_RUN: HeldClaim = { key: "A11-196", state: "running", paths: ["atomaut:ui/src/shell/App.tsx", "atomaut:ui/test/fixtures.ts"] };

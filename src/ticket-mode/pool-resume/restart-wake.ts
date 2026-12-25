@@ -4,12 +4,13 @@
  */
 import { redactForLog } from "../pane-screen/pane-redact.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
-import { type RunPlace } from "../pool/pool-paths.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { runMembers, updateEach } from "../pool/pool-state.ts";
 import { BACKGROUND_GONE, replace, type Entry, type Queue, type ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { noteLostEnvironment } from "./lost-environment.ts";
-import { type OwedRun, stillOwed } from "./owed-runs.ts";
+import type { OwedRun } from "./owed-runs.types.ts";
+import { isStillOwed as stillOwed } from "./owed-runs.ts";
 import { readRestartRecord, restartsPath } from "./restart-reading.ts";
 import { menuAnsweredSince } from "./resume-menu.ts";
 

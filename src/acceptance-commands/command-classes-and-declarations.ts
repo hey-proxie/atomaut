@@ -2,7 +2,7 @@ import { readFileSync, statSync } from "node:fs";
 import { basename, delimiter, join } from "node:path";
 import { blankComments } from "../lib/blank-comments.ts";
 import { importedNamesFor } from "../lib/local-import-closure.ts";
-import { type JobCapabilities } from "./command-classes-and-declarations/result-and-capability.types.ts";
+import type { JobCapabilities } from "./command-classes-and-declarations/result-and-capability.types.ts";
 import type { PatternMatchOptions, ClosureHit, ClosureScan, ClosureVisit, CorpusHitText, EntryTokenDeclaration, NoTokenHeader, NoTokenRemedyHit, PatternScanTarget, UnmetClosureRequirement, UnplacedHit } from "./command-classes-and-declarations.types.ts";
 import type { ClosureMemo, EntryCode } from "./command-classes-and-declarations/closure-scope-reading.types.ts";
 import { createClosureMemo, withoutStringContent, loadResolution, sourceOf, scopeFor, matchOf, closureEdges } from "./command-classes-and-declarations/closure-scope-reading.ts";

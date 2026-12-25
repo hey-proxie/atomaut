@@ -6,8 +6,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "./pool-context.ts";
+import type { PoolContext } from "./pool-context.types.ts";
 import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
+import type { RestackWorld } from "./pool-restack-found.types.ts";
 import { finishedRun, logged } from "../stacked-pulls/stack-sweep-fixture.ts";
 
 const REPOSITORY = "a11ign/agent-org";
@@ -26,12 +27,8 @@ const bottomRun = (): Entry => finishedRun({ key: "A11-1", branch: BOTTOM_BRANCH
 /** A run at the round cap whose last conflict round was started against the merged bottom member. */
 const AT_CAP = { rounds: 3, conflictBase: { [NEXT]: `merged ${BOTTOM}` } };
 
-type World = Readonly<{
-  next?: Record<string, unknown>; nextBase?: string; flowUnread?: true; bottom?: "open" | "merged"; runLog?: Queue["runLog"]; entries?: (bottom: Entry, next: Entry) => Entry[];
-}>;
-
 /** The world `over` describes: #1 (merged into `main` unless `over.bottom` says it is open), and #2, made by hand on #1's branch, or on `over.nextBase`, with a queue of their two runs, neither of which records a stack. */
-function world(over: World = {}) {
+function world(over: RestackWorld = {}) {
   const host = createFakeCodeHost();
   host.seedPull(REPOSITORY, 1, { head: BOTTOM_BRANCH, state: over.bottom ?? "merged" });
   host.seedPull(REPOSITORY, 2, { head: NEXT_BRANCH, base: over.nextBase ?? BOTTOM_BRANCH, files: ["src/the-next-member.ts"] });
@@ -43,11 +40,11 @@ function world(over: World = {}) {
   const context = () => ({
     settings: { planner: null, stateDir: tmpDir("pool-state-") }, codeHost: host, store: { get: () => queue, set: (changed: Queue) => { queue = changed; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map(), baseMerges: new Map(),
   }) as unknown as PoolContext;
-  let ctx = context();
+  let current = context();
   const run = (key = "A11-2"): Entry => queue.entries.find((each) => each.ticket.key === key)!;
   const updates = () => host.branchUpdates.asked.map(({ url, expectedHead }) => `${url} ${expectedHead}`);
   const mergeBottom = () => { host.pullAt(BOTTOM)!.state = "merged"; };
-  return { host, run, updates, mergeBottom, sweep: () => retargetStacked(ctx), restart: () => { ctx = context(); } };
+  return { host, run, updates, mergeBottom, sweep: () => retargetStacked(current), restart: () => { current = context(); } };
 }
 
 /** A run log in which the board merged the bottom branch into #2 before anything moved its base. */
@@ -222,7 +219,7 @@ test("HEY-44: a hand-made stack in a second repository of a run that records a s
   host.seedPull(pluginRepository, 5, { head: "a11-5-in-plugin", state: "merged" });
   host.seedPull(pluginRepository, 6, { head: "a11-2-in-plugin", base: "a11-5-in-plugin" });
   await sweep();
-  assert.deepEqual(updates().map((update) => update.split(" ")[0]), [NEXT, above]);
+  assert.deepEqual(updates().map((update) => update.split(" ", 1)[0]), [NEXT, above]);
 });
 
 test("HEY-44: an empty member is not closed while the run's own other pull request merges into its branch", async () => {

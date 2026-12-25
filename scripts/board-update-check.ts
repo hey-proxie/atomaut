@@ -19,7 +19,7 @@ import { didUpdate } from "../src/install/update.ts";
 import { didUpdate as update } from "../src/install/update.ts";
 import type { UpdateDependencies } from "../src/install/update.ts";
 import { captureHost } from "../src/ticket-mode/ui-server/capture.ts";
-import type { PageReport } from "../src/ticket-mode/page-reports/page-reports.ts";
+import type { PageReport } from "../src/ticket-mode/page-reports/page-reports.types.ts";
 import { pageReportsPath, readPageReports } from "../src/ticket-mode/page-reports/page-reports-file.ts";
 import { pairingCode } from "../src/ticket-mode/pair-command.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings/settings.ts";

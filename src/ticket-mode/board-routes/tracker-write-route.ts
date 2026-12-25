@@ -4,9 +4,11 @@ import { WHO_CHARS, withDecision, wordsOf } from "../decisions/answer-decision.t
 import { coveredBy } from "../board-filing/covering.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { LINK_MARK, UNLINK_MARK } from "../decisions/decisions-change.ts";
-import { badName, dateOf, nameOf } from "../pool/pool-answer.ts";
-import { ownerWanted, type OwnerAnswer } from "../repo-holds/owning-board.ts";
-import { LINK_KINDS, type LinkKind, PRIORITIES, type Priority, type Ticket, type TicketSource } from "../ticket-source/source.ts";
+import { dateOf, nameOf, isBadName } from "../pool/pool-answer.ts";
+import { ownerWanted } from "../repo-holds/owning-board.ts";
+import type { OwnerAnswer } from "../repo-holds/owning-board.ts";
+import { LINK_KINDS, PRIORITIES } from "../ticket-source/source.ts";
+import type { LinkKind, Priority, Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { Answer, Body } from "./index.types.ts";
 import type { ActedWrite, DecidedWrite, TitledTicket, WhoField, MovedClone, RecordedDecision, RelationChange, RelationPair, RelationTarget, RelationWords, RepeatedComment, RepeatedFiling, TicketFiling, TrackerWriteDependencies, TrackerWriteRequest } from "./tracker-write-route.types.ts";
 
@@ -180,7 +182,7 @@ async function actedAnswer({ key, heading, act, refused }: ActedWrite): Promise<
  */
 export function commonRefusal(body: Body, what: string): string | null {
   if (body.confirm !== true) return `refused: ${what} needs confirm: true, so it is never done by a default or a guess`;
-  const whoRefused = body.who !== undefined && (typeof body.who !== "string" || badName(body.who));
+  const whoRefused = body.who !== undefined && (typeof body.who !== "string" || isBadName(body.who));
   if (whoRefused) return `who is one line of at most ${WHO_CHARS} characters`;
   return null;
 }

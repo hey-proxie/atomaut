@@ -5,7 +5,7 @@
 import { availableParallelism, hostname, loadavg } from "node:os";
 import { sendSamples } from "../failure-alerts/remote-write.ts";
 import { reviewersUnderWay } from "../host-pressure/pool-fit.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isDraining, isRebootHeld } from "../pool-start/pool-drain.ts";
 import { PREFLIGHT_FAILING } from "../pool-start/pool-start.ts";
 import { log, messageOf } from "../pool/pool-state.ts";

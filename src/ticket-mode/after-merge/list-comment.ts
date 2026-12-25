@@ -8,7 +8,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import { boardGuard } from "../missing-tickets/board.ts";
 import { GONE, isGone, postOnTicket } from "../missing-tickets/post.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { namedOwner, recordsOfListed, runnerPhrase, type ChecksFile } from "./checks.ts";
 import { seedListedChecks } from "./sweep.ts";

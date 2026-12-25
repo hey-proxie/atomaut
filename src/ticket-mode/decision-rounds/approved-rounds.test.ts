@@ -4,13 +4,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PullRead, ReviewWord } from "../board-view/pull-review-state.types.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { APP_LOGIN, clock, HEAD, MINUTE, settled, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { markApprovedRounds } from "./approved-rounds.ts";
 import type { TestPool } from "./approved-rounds.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 const [ONE, TWO] = ["https://github.com/a/b/pull/1", "https://github.com/a/b/pull/2"];
 

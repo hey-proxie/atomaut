@@ -2,7 +2,7 @@
 import { listedOpenPulls } from "../board-view/listed-pulls.ts";
 import { find, replace, retry, type Entry, type Outcome, type Queue } from "./queue-entries-and-outcomes.ts";
 import { requeueStopped } from "./queue-pins.ts";
-import { FAILED_RETRY, fallbackLeft, replacedThisStart, withFallback } from "../outside-calls/fallback-once.ts";
+import { FAILED_RETRY, isFallbackLeft, replacedThisStart, withFallback } from "../outside-calls/fallback-once.ts";
 import { finish, markRunning } from "./queue-transitions.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
@@ -106,7 +106,7 @@ export function loseInRestart(queue: Queue, key: string, now: number): Queue {
 
 /** Whether the run of `entry`, lost in a restart a second time, is queued again as the ticket's one automatic retry after a failure (A11-494): it would have been on its first loss, and the ticket has not used that retry. PURE. */
 export const requeuesOnSecondLoss = (entry: Entry): boolean =>
-  entry.lostInRestart !== undefined && requeuesOnLoss({ ...entry, lostInRestart: undefined }) && fallbackLeft(entry, FAILED_RETRY);
+  entry.lostInRestart !== undefined && requeuesOnLoss({ ...entry, lostInRestart: undefined }) && isFallbackLeft(entry, FAILED_RETRY);
 
 /** How a lost run is queued again: ticket `key`, at `now`, for `why`, keeping the `fallbacks` the ticket has taken. */
 type LostRequeue = Readonly<{ key: string; now: number; why: "retry" | "fallback"; fallbacks: Entry["fallbacks"] }>;

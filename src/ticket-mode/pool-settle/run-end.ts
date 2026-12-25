@@ -2,23 +2,25 @@
 
 /** How a run is ended and held: the end of a run and what its end starts, the refusal of an outcome, and the restore of a ticket the board moved. */
 import { readEach } from "./pool-reads.ts";
-import { clearMove, type Entry, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { clearMove } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Outcome, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { forgetRun, log, messageOf, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
 import { finish, park, recordPullFiles, unpark } from "../queue/queue-transitions.ts";
-import { type RefusedOutcome, sendBackBeforeParking } from "./pool-outcome-send-back.ts";
+import type { RefusedOutcome } from "./pool-outcome-send-back.ts";
+import { sendBackBeforeParking } from "./pool-outcome-send-back.ts";
 import { recordOutcomeBlocks, recordOutcomeHeads } from "../queue/queue-pull-heads.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { CONCLUDED, HANDED_BACK, RESULT_KINDS, pullsOf } from "../board-view/view-types-and-filters.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
 import { reroute } from "../queue/queue-reroute.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
-import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { StateMove } from "../../plugins/contracts/tracker-records.types.ts";
-import { type RoundEnd } from "../outcomes/round-end.ts";
 import { headCommitsOf, blockedPullsOf, pullFilesOf } from "./pull-reads.ts";
 import { roundEndsAt, recordedRound, reportedUnread, appendOutcomes } from "./round-records.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { RoundEnd } from "../outcomes/round-end.types.ts";
 
 /**
  * Runs `work` while the run holds its place in `attaching`, so a tick that sees the same outcome file meanwhile does not start it twice. Does nothing when the run is held already.

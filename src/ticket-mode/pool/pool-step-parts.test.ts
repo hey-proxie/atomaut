@@ -76,8 +76,10 @@ test("HEY-353: the same body without `Part-of:` still queues nothing and reads a
 
 test("HEY-353: two merged parts of step 1 queue step 1 again, and the ticket is not completed", async () => {
   const made = await swept({ [FIRST]: body("step 0 of 4", 1), [SECOND]: body("step 0 of 4", 1) });
-  assert.deepEqual([run(made).phase, run(made).continues?.prs], ["queued", [FIRST, SECOND]]);
-  assert.notEqual((await made.tracker.assigned()).find(({ key }) => key === "NBF-1")?.statusType, "completed");
+  const continues = run(made).continues;
+  assert.deepEqual([run(made).phase, continues?.prs], ["queued", [FIRST, SECOND]]);
+  const assigned = await made.tracker.assigned();
+  assert.notEqual(assigned.find(({ key }) => key === "NBF-1")?.statusType, "completed");
 });
 
 test("HEY-353: a person's Queue gives the run the sweep gives", async () => {

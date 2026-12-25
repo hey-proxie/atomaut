@@ -1,4 +1,4 @@
-import type { LeakPattern } from "../pane-screen/pane-redact.ts";
+import type { LeakPattern } from "../pane-screen/pane-redact.types.ts";
 
 /** How long an excerpt may be, in characters, and the leak patterns hidden beside the token shapes. */
 export type ExcerptLimits = Readonly<{ chars: number; patterns: readonly LeakPattern[] }>;

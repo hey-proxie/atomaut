@@ -1,26 +1,29 @@
 /** The pull requests, feedback reads, ready and draft runs, publishing and reviewer fakes the watch and sweep tests share. */
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { Git } from "../worktree-ready/index.types.ts";
-import { stackedRepoStandIn } from "./stacked-repo-stand-in.test.support.ts";
-import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { stackBaseFile, writeStackBase } from "../stacked-pulls/stack-rebase.ts";
 import { worktreePath } from "../worktree-ready/worktree.ts";
-import { createPool, herdrName, publishDir, ticketDir } from "./pool.ts";
+import { createPool, herdrName, ticketDir, publishDirectory } from "./pool.ts";
 import { approve, queuePublish, pauseQueue } from "../queue/queue-transitions.ts";
 import { recordPullHeads } from "../queue/queue-pull-heads.ts";
-import { type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate, type ReviewerPort, type ReviewerRef } from "../reviewer-port/reviewer-port.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewerPort, ReviewerRef } from "../reviewer-port/reviewer-port.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { identity, setup, World, approvedPr, spendNoOutcomeFallback, SWEPT_REPO, source, settled } from "./run-setup-fixture.test.support.ts";
+import { identity, setup, approvedPr, spendNoOutcomeFallback, SWEPT_REPO, source, settled } from "./run-setup-fixture.test.support.ts";
 import { gitIn } from "./real-git.test.support.ts";
-import { feedbackOfDescribed, type Described } from "./pull-feedback-fixture.test.support.ts";
+import { feedbackOfDescribed } from "./pull-feedback-fixture.test.support.ts";
+import { stackedRepoStandIn } from "./stacked-repository-stand-in.test.support.ts";
+import type { World } from "./run-setup-fixture.types.ts";
+import type { ApprovedRunGiven, CommitGiven, CopiedRepository, DescribedOf, FinishRoundGiven, GitWrap, HoldOf, Holds, KeyStep, ReadyRunGiven } from "./pull-and-reviewer-fixture.test.support.types.ts";
+import type { Described } from "./pull-feedback-fixture.test.support.types.ts";
+import assert from "node:assert/strict";
 
 /**
  * Commit `text` to `file` in `cwd` as the test's committer, and return the new head.
@@ -30,7 +33,7 @@ import { feedbackOfDescribed, type Described } from "./pull-feedback-fixture.tes
  * @param given.text what the file holds after the commit
  * @param given.message the commit message
  */
-const commitTo = (cwd: string, given: { file: string; text: string; message: string }) => {
+const commitTo = (cwd: string, given: CommitGiven) => {
   const { file, text, message } = given;
   writeFileSync(join(cwd, file), text);
   gitIn(cwd, ["add", file]);
@@ -47,15 +50,15 @@ export const FINISHED_WATCHED = { phase: "finished", outcome: { kind: "ready-pr"
  * A stacked run of NBF-2 on its blocker's branch, over repositories kept in memory, which starts no program.
  * @param around wraps the stand-in's `git`, to act as the pool asks it something
  */
-export function stackedRunOverStandIn(around: (git: Git) => Git = (git) => git) {
-  const repo = stackedRepoStandIn();
+export function stackedRunOverStandIn(around: GitWrap = (git) => git) {
+  const repository = stackedRepoStandIn();
   const folder = tmpDir("ticket-pool-stack-");
   const [clone, worktreeRoot] = [join(folder, "clone"), join(folder, "tickets")];
   const worktree = worktreePath(worktreeRoot, "NBF-2", "nbl-ui-netbox");
-  [clone, worktree].forEach((path) => mkdirSync(path, { recursive: true }));
-  const made = setup(3, ["NBF-2"], { tickets: { worktreeRoot }, clones: { "nbl-ui-netbox": clone }, git: around(repo.git) });
-  writeStackBase(stackBaseFile(made.settings, "NBF-2"), { repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: repo.branchedAt });
-  return { ...made, repo, clone, worktree, branchedAt: repo.branchedAt, setRun: stackedSetRun(made), moveBlocker: repo.moveBlocker };
+  for (const path of [clone, worktree]) mkdirSync(path, { recursive: true });
+  const made = setup(3, ["NBF-2"], { tickets: { worktreeRoot }, clones: { "nbl-ui-netbox": clone }, git: around(repository.git) });
+  writeStackBase(stackBaseFile(made.settings, "NBF-2"), { repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: repository.branchedAt });
+  return { ...made, repo: repository, clone, worktree, branchedAt: repository.branchedAt, setRun: stackedSetRun(made), moveBlocker: repository.moveBlocker };
 }
 
 /** The repositories of {@link stackedRun}, built once per file: the origin, the clone with both branches pushed, and NBF-2's worktree. */
@@ -82,8 +85,8 @@ function stackWorktree(clone: string, worktreeRoot: string) {
 }
 
 function stackedSetRun(made: ReturnType<typeof setup>) {
-  return (fields: Record<string, unknown>) => made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((e) => (e.ticket.key === "NBF-2"
-    ? { ...e, blockers: [BLOCKER], ...fields } : e)) });
+  return (fields: Record<string, unknown>) => made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => (entry.ticket.key === "NBF-2"
+    ? { ...entry, blockers: [BLOCKER], ...fields } : entry)) });
 }
 
 export function moveBlockerOn(clone: string) {
@@ -98,7 +101,7 @@ export function moveBlockerOn(clone: string) {
  * A bare `origin` with `main` pushed, and a clone of it: the real repositories a stacked run is rebased in. Built once per file, and a copy for each call.
  * Its argument is the prefix of the folder the copy is made in.
  */
-export const originAndClone: (prefix: string) => { root: string; origin: string; clone: string } = copiedRepository("ticket-pool-origin-", originAndCloneIn);
+export const originAndClone: CopiedRepository = copiedRepository("ticket-pool-origin-", originAndCloneIn);
 
 function originAndCloneIn(root: string) {
   const origin = join(root, "origin.git");
@@ -112,19 +115,18 @@ function originAndCloneIn(root: string) {
 
 /** A review run, NBF-1, that ended with no outcome after it was seen working, and parked: its worker waited by ending its turn (NBF-1463). */
 export async function parkedReview() {
-  const ctx = await approvedRun();
-  ctx.status.set(herdrName("NBF-1"), "working");
-  await ctx.pool.tick();
-  spendNoOutcomeFallback(ctx.store);
-  ctx.status.set(herdrName("NBF-1"), "idle");
-  await ctx.pool.tick();
-  assert.deepEqual([ctx.entry("NBF-1").outcome?.kind, ctx.entry("NBF-1").workspace], ["no-outcome", "w2"], "parked mid-review");
-  return ctx;
+  const context = await approvedRun();
+  context.status.set(herdrName("NBF-1"), "working");
+  await context.pool.tick();
+  spendNoOutcomeFallback(context.store);
+  context.status.set(herdrName("NBF-1"), "idle");
+  await context.pool.tick();
+  assert.deepEqual([context.entry("NBF-1").outcome?.kind, context.entry("NBF-1").workspace], ["no-outcome", "w2"], "parked mid-review");
+  return context;
 }
 
 /**
  * A pool whose one run, NBF-1, ended with a draft pull request in a session herdr called `session-t-nbf-1`, then was approved.
- * @param tickets the ticket settings written into the machine's settings file
  * @param given the options of this pool, each one a field below
  * @param given.transcript whether the session's transcript is written
  * @param given.gh the fake GitHub world the code host reads
@@ -132,41 +134,41 @@ export async function parkedReview() {
  * @param given.tracker the tracker the pool reads tickets from
  * @param given.now the clock the pool reads
  */
-export async function approvedRun(tickets: Record<string, unknown> = {},
-  { transcript = true, gh, reviewerPort, tracker, now }: { transcript?: boolean; gh?: World; reviewerPort?: ReviewerPort; tracker?: TicketSource; now?: () => number } = {}) {
-  const ctx = setup(1, ["NBF-1"], { tickets: tickets, gh, reviewerPort, source: tracker, now });
-  await ctx.pool.tick();
-  finishFirstRun(ctx);
-  if (transcript) writeTranscript(ctx);
-  await ctx.pool.tick();
-  approveNbf1(ctx);
-  await ctx.pool.tick();
-  return { ...ctx, tail: startTail(ctx), dir: ticketDir(ctx.settings, "NBF-1") };
+export async function approvedRun(given: ApprovedRunGiven = {}) {
+  const { tickets = {}, transcript = true, gh, reviewerPort, tracker, now } = given;
+  const context = setup(1, ["NBF-1"], { tickets: tickets, gh, reviewerPort, source: tracker, now });
+  await context.pool.tick();
+  finishFirstRun(context);
+  if (transcript) writeTranscript(context);
+  await context.pool.tick();
+  approveNbf1(context);
+  await context.pool.tick();
+  return { ...context, tail: startTail(context), dir: ticketDir(context.settings, "NBF-1") };
 }
 
-function finishFirstRun(ctx: ReturnType<typeof setup>) {
-  ctx.status.set(herdrName("NBF-1"), "idle");
-  writeApprovedOutcome(ctx);
+function finishFirstRun(context: ReturnType<typeof setup>) {
+  context.status.set(herdrName("NBF-1"), "idle");
+  writeApprovedOutcome(context);
 }
 
-function startTail(ctx: ReturnType<typeof setup>) {
-  const start = ctx.fakeHerdr.calls.find((args) => args.includes("start"))!;
+function startTail(context: ReturnType<typeof setup>) {
+  const start = context.fakeHerdr.calls.find((arguments_) => arguments_.includes("start"))!;
   return start.slice(start.indexOf("--") + 1);
 }
 
-function writeApprovedOutcome(ctx: ReturnType<typeof setup>) {
-  writeFileSync(join(ticketDir(ctx.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
+function writeApprovedOutcome(context: ReturnType<typeof setup>) {
+  writeFileSync(join(ticketDir(context.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
 }
 
-function writeTranscript(ctx: ReturnType<typeof setup>) {
-  mkdirSync(join(ctx.root, "transcripts", "-Users-me-work"), { recursive: true });
-  writeFileSync(join(ctx.root, "transcripts", "-Users-me-work", "session-t-nbf-1.jsonl"), "{}\n");
+function writeTranscript(context: ReturnType<typeof setup>) {
+  mkdirSync(join(context.root, "transcripts", "-Users-me-work"), { recursive: true });
+  writeFileSync(join(context.root, "transcripts", "-Users-me-work", "session-t-nbf-1.jsonl"), "{}\n");
 }
 
-function approveNbf1(ctx: ReturnType<typeof setup>) {
-  ctx.status.delete(herdrName("NBF-1"));
-  ctx.store.set(approve(ctx.store.get(), "NBF-1", 200));
-  const { calls } = ctx.fakeHerdr;
+function approveNbf1(context: ReturnType<typeof setup>) {
+  context.status.delete(herdrName("NBF-1"));
+  context.store.set(approve(context.store.get(), "NBF-1", 200));
+  const { calls } = context.fakeHerdr;
   calls.length = 0;
 }
 
@@ -209,12 +211,12 @@ export async function watchRound(pool: ReturnType<typeof createPool>) {
  * A round's brief without the line that tells the worker how to say a failure is not its change's (A11-300).
  * @param feedback the round's brief, or nothing
  */
-export const briefWithoutAdvice = (feedback: string | undefined): string => (feedback ?? "").split("\n").filter((line) => !line.startsWith("If a check above failed for a reason that is not your change")).join("\n");
+export const briefWithoutAdvice = (feedback: string | undefined = ""): string => feedback.split("\n").filter((line) => !line.startsWith("If a check above failed for a reason that is not your change")).join("\n");
 
-export function planFiles(paths: Record<string, string[]>, refuse: (key: string) => void = () => {}): TicketSource {
-  return { ...source, download: async (ticket, dir) => {
+export function planFiles(paths: Record<string, string[]>, refuse: KeyStep = () => {}): TicketSource {
+  return { ...source, download: async (ticket, directory) => {
     refuse(ticket.key);
-    const file = join(dir, `${ticket.key}-plan-x.md`);
+    const file = join(directory, `${ticket.key}-plan-x.md`);
     writeFileSync(file, `## Paths\n${(paths[ticket.key] ?? []).map((path) => `- \`${path}\``).join("\n")}\n`);
     return [file];
   } };
@@ -222,20 +224,20 @@ export function planFiles(paths: Record<string, string[]>, refuse: (key: string)
 
 /** NBF-1 finished with a draft pull request, watched with `gh` and not approved: a draft is read for its footprint, and never woken. */
 export async function draftRun(gh: World) {
-  const ctx = await endedWithPulls(gh, {}, "draft-pr");
-  assert.equal(runStatus(ctx.entry("NBF-1")), "awaiting-review");
-  return ctx;
+  const context = await endedWithPulls(gh, {}, "draft-pr");
+  assert.equal(runStatus(context.entry("NBF-1")), "awaiting-review");
+  return context;
 }
 
 /** NBF-1 started on `tickets`, then ended on pull requests of `kind` (draft or ready), watched with `gh` and not approved. */
 async function endedWithPulls(gh: World, tickets: Record<string, unknown>, kind: "draft-pr" | "ready-pr") {
-  const ctx = setup(1, ["NBF-1"], { tickets: tickets, gh });
-  await ctx.pool.tick();
-  ctx.status.set(herdrName("NBF-1"), "idle");
-  writeFileSync(join(ticketDir(ctx.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind, prs: [approvedPr] }));
-  await ctx.pool.tick();
-  ctx.status.delete(herdrName("NBF-1"));
-  return ctx;
+  const context = setup(1, ["NBF-1"], { tickets: tickets, gh });
+  await context.pool.tick();
+  context.status.set(herdrName("NBF-1"), "idle");
+  writeFileSync(join(ticketDir(context.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind, prs: [approvedPr] }));
+  await context.pool.tick();
+  context.status.delete(herdrName("NBF-1"));
+  return context;
 }
 
 /**
@@ -243,9 +245,9 @@ async function endedWithPulls(gh: World, tickets: Record<string, unknown>, kind:
  * @param gh the fake GitHub world the pull requests are read from
  */
 export async function readyPrRun(gh: World) {
-  const ctx = await endedWithPulls(gh, { drafts: false }, "ready-pr");
-  assert.equal(runStatus(ctx.entry("NBF-1")), "awaiting-review");
-  return ctx;
+  const context = await endedWithPulls(gh, { drafts: false }, "ready-pr");
+  assert.equal(runStatus(context.entry("NBF-1")), "awaiting-review");
+  return context;
 }
 
 export const PUBLISH = { publish: { run: "Run the post-pr-to-slack skill on these pull requests, all in one go: {prs}. Then write {dir}/published.json",
@@ -253,13 +255,14 @@ export const PUBLISH = { publish: { run: "Run the post-pr-to-slack skill on thes
 
 /** NBF-1 Ready to merge on a machine that publishes, Publish pressed for it, and the publish run started. */
 export async function publishing() {
-  const ctx = await readyRun(ghFor({}), { tickets: PUBLISH });
-  const { pool, store, settings } = ctx;
-  store.set(pauseQueue(queuePublish(readRatherReady(store.get()), ["NBF-1"], { now: 300 })));
-  ctx.fakeHerdr.calls.length = 0;
+  const context = await readyRun(ghFor({}), { tickets: PUBLISH });
+  const { pool, store, settings } = context;
+  const readyQueue = readRatherReady(store.get());
+  store.set(pauseQueue(queuePublish(readyQueue, ["NBF-1"], { now: 300 })));
+  context.fakeHerdr.calls.length = 0;
   await pool.tick();
   const publish = store.get().publish!;
-  return { ...ctx, publish, name: herdrName(`publish-${publish.id}`), pdir: publishDir(settings, publish.id) };
+  return { ...context, publish, name: herdrName(`publish-${publish.id}`), pdir: publishDirectory(settings, publish.id) };
 }
 /**
  * NBF-1 Ready to merge at 100, its review run ended, watched with `gh`.
@@ -270,16 +273,16 @@ export async function publishing() {
  * @param given.reviewerPort the reviewer the pool uses, if one is given
  * @param given.now the clock the pool reads, which reads 100 by default
  */
-export async function readyRun(gh: World, given: { tickets?: Record<string, unknown>; reviewerPort?: ReviewerPort; now?: () => number } = {}) {
+export async function readyRun(gh: World, given: ReadyRunGiven = {}) {
   const { tickets = {}, reviewerPort, now = () => 100 } = given;
   await loadReviewerGate();
-  const ctx = await approvedRun(tickets, { gh, reviewerPort, now });
-  ctx.status.set(herdrName("NBF-1"), "idle");
-  writeFileSync(join(ctx.dir, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
-  await ctx.pool.tick();
-  ctx.status.delete(herdrName("NBF-1"));
-  assert.deepEqual([ctx.entry("NBF-1").outcome?.kind, runStatus(ctx.entry("NBF-1")), ctx.entry("NBF-1").finishedAt], ["reviewed", "awaiting-review", now()]);
-  return ctx;
+  const context = await approvedRun({ tickets, gh, reviewerPort, now });
+  context.status.set(herdrName("NBF-1"), "idle");
+  writeFileSync(join(context.dir, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
+  await context.pool.tick();
+  context.status.delete(herdrName("NBF-1"));
+  assert.deepEqual([context.entry("NBF-1").outcome?.kind, runStatus(context.entry("NBF-1")), context.entry("NBF-1").finishedAt], ["reviewed", "awaiting-review", now()]);
+  return context;
 }
 
 /**
@@ -292,15 +295,15 @@ export async function readyRun(gh: World, given: { tickets?: Record<string, unkn
 export function ghFor(pulls: Record<number, unknown>): World {
   const host = createFakeCodeHost("worker-bot");
   const described = describedIn(pulls);
-  const hold = holdOn(host, described);
-  return { codeHost: codeHostOf(host, pulls, { described, hold }), host };
+  const isHeld = holdOn(host, described);
+  return { codeHost: codeHostOf(host, pulls, { described, isHeld }), host };
 }
 
-function describedIn(pulls: Record<number, unknown>) {
-  return (url: string) => pulls[Number(/\/pull\/(\d+)/.exec(url)?.[1])] as Described | undefined;
+function describedIn(pulls: Record<number, unknown>): DescribedOf {
+  return (url) => pulls[Number(/\/pull\/(\d+)/.exec(url)?.[1])] as Described | undefined;
 }
 
-function holdOn(host: ReturnType<typeof createFakeCodeHost>, described: (url: string) => Described | undefined) {
+function holdOn(host: ReturnType<typeof createFakeCodeHost>, described: DescribedOf) {
   return (url: string, feedback: Partial<PullFeedback> = {}): boolean => {
     const pull = described(url);
     const match = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(url);
@@ -320,24 +323,21 @@ function seededPullOf(pull: Described, feedback: Partial<PullFeedback>) {
 }
 
 function codeHostOf(host: ReturnType<typeof createFakeCodeHost>, pulls: Record<number, unknown>, holds: Holds): CodeHost {
-  const { described, hold } = holds;
+  const { described, isHeld } = holds;
   return {
     ...host,
     updateBranch: async (url, expectedHead) => (described(url)?.mergeable === "CONFLICTING" || described(url)?.mergeStateStatus === "DIRTY" ? { kind: "refused", reason: "this world's host does not merge into a conflicting pull request" } : host.updateBranch!(url, expectedHead)),
-    readPullFeedback: readPullFeedbackOf(host, described, hold),
-    readReviewState: async (url) => (hold(url) ? host.readReviewState(url) : null),
-    readPullState: async (url) => (hold(url) ? host.readPullState(url) : null),
+    readPullFeedback: readPullFeedbackOf(host, described, isHeld),
+    readReviewState: async (url) => (isHeld(url) ? host.readReviewState(url) : null),
+    readPullState: async (url) => (isHeld(url) ? host.readPullState(url) : null),
     openPullUrlsOf: openPullUrlsOf(host, pulls),
   };
 }
 
-/** What `ghFor` holds a pull request by: the pull request at a url as it is described, and the hold that seeds it. */
-type Holds = { described: (url: string) => Described | undefined; hold: (url: string, feedback?: Partial<PullFeedback>) => boolean };
-
-function readPullFeedbackOf(host: ReturnType<typeof createFakeCodeHost>, described: (url: string) => Described | undefined, hold: (url: string, feedback?: Partial<PullFeedback>) => boolean): CodeHost["readPullFeedback"] {
+function readPullFeedbackOf(host: ReturnType<typeof createFakeCodeHost>, described: DescribedOf, isHeld: HoldOf): CodeHost["readPullFeedback"] {
   return async (url, self, options = {}) => {
     const pull = described(url);
-    if (pull === undefined || !hold(url, feedbackOfDescribed(pull, self, options.alsoIgnore ?? []))) {
+    if (pull === undefined || !isHeld(url, feedbackOfDescribed(pull, self, options.alsoIgnore ?? []))) {
       host.calls.push(`readPullFeedback ${url}`);
       return null;
     }
@@ -348,7 +348,7 @@ function readPullFeedbackOf(host: ReturnType<typeof createFakeCodeHost>, describ
 function openPullUrlsOf(host: ReturnType<typeof createFakeCodeHost>, pulls: Record<number, unknown>): CodeHost["openPullUrlsOf"] {
   return async (repository) => {
     host.calls.push(`openPullUrlsOf ${repository}`);
-    return repository !== SWEPT_REPO ? [] : Object.keys(pulls).filter((number) => (pulls[Number(number)] as Described).state === "OPEN").map((number) => `https://github.com/${SWEPT_REPO}/pull/${number}`);
+    return repository === SWEPT_REPO ? Object.keys(pulls).filter((number) => (pulls[Number(number)] as Described).state === "OPEN").map((number) => `https://github.com/${SWEPT_REPO}/pull/${number}`) : [];
   };
 }
 
@@ -373,10 +373,10 @@ export function fakeReviewer() {
 
 /** NBF-1 Ready to merge with `port` as its reviewer and its pull requests read from `pulls`, after one feedback watch. */
 export async function reviewedRun(port: ReviewerPort, pulls: Record<number, unknown>) {
-  const ctx = await readyRun(ghFor(pulls), { tickets: REVIEWING, reviewerPort: port });
-  await ctx.pool.watchFeedback();
+  const context = await readyRun(ghFor(pulls), { tickets: REVIEWING, reviewerPort: port });
+  await context.pool.watchFeedback();
   await roundStarted();
-  return ctx;
+  return context;
 }
 
 /**
@@ -385,9 +385,9 @@ export async function reviewedRun(port: ReviewerPort, pulls: Record<number, unkn
  * @param pulls the pull requests described by number, read from then on
  */
 export async function startedFor(port: ReviewerPort, pulls: Record<number, unknown>) {
-  const ctx = await readyRun(ghFor(pulls), { tickets: REVIEWING, reviewerPort: port });
-  await watchRound(ctx.pool);
-  return ctx;
+  const context = await readyRun(ghFor(pulls), { tickets: REVIEWING, reviewerPort: port });
+  await watchRound(context.pool);
+  return context;
 }
 
 /**
@@ -397,7 +397,7 @@ export async function startedFor(port: ReviewerPort, pulls: Record<number, unkno
  * @param given.status the state each agent reports, keyed by its herdr name
  * @param given.dir the ticket folder the worker writes its outcome into
  */
-export async function finishRound({ pool, status, dir }: { pool: ReturnType<typeof createPool>; status: Map<string, string>; dir: string }) {
+export async function finishRound({ pool, status, dir }: FinishRoundGiven) {
   status.set(herdrName("NBF-1"), "idle");
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
   await pool.tick();

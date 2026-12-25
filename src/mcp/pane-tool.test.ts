@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import { type PaneFixture, paneFixture, PRIVATE_ADDRESS } from "../ticket-mode/fixtures/pane/pane-fixtures.ts";
+import type { PaneFixture } from "../ticket-mode/fixtures/pane/pane-fixtures.ts";
+import { paneFixture, PRIVATE_ADDRESS } from "../ticket-mode/fixtures/pane/pane-fixtures.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
-import type { PaneTail } from "../ticket-mode/pane-screen/pool-pane-read.ts";
 import { queueOf } from "./board-cases.test.support.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { boardClientOf } from "./board-client.ts";
@@ -15,6 +15,7 @@ import type { Routes } from "./fake-board.test.support.types.ts";
 import { paneTools } from "./pane-tool.ts";
 import type { PaneReadAnswer, PaneTailSource } from "./pane-tool.types.ts";
 import { boardTools } from "./server.ts";
+import type { PaneTail } from "../ticket-mode/pane-screen/pool-pane-read.types.ts";
 
 const KEY = "k".repeat(48);
 const NOW = Date.parse("2026-12-04T21:01:10Z");

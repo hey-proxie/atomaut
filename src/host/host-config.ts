@@ -11,13 +11,13 @@ import { testRunStateDirectory as testRunStateDirectory } from "../lib/test-run-
 import { HostConfigRefusal, isObject, optionalPath, parseDeclarationJson, readDeclaration, requiredObject, requiredPath, requiredString } from "../host-config/declaration-fields.ts";
 import { readEvents } from "../host-config/events-declaration.ts";
 import { USER_ACCOUNTS, readGithub, type GithubRole } from "../host-config/github-identity.ts";
-import { type RoleIdentity } from "../host-config/github-identity.types.ts";
+import type { RoleIdentity } from "../host-config/github-identity.types.ts";
 import { readGh } from "../host-config/code-host-reading.ts";
 import { readTriage } from "../host-config/triage-declaration.ts";
 import type { UnitsDeclaration } from "../host-config/unit-declaration-reading.types.ts";
 import { checkToolForm, readMode, readToolVersion, UNIT_SAFE_PATH } from "../host-config/tool-and-mode-reading.ts";
 import { readClones, readProjects } from "../host-config/projects-and-clones-reading.ts";
-import { type HostProject } from "../host-config/projects-and-clones-reading.types.ts";
+import type { HostProject } from "../host-config/projects-and-clones-reading.types.ts";
 import type { CheckoutFields, HostConfig } from "./host-config.types.ts";
 import type { AssembledParts, HostConfigPathOptions, HostSpineParts, ReadHostFile, StateEntryOptions } from "./host-config.types.ts";
 

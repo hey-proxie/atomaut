@@ -4,12 +4,12 @@
 import { answerableReview, decisionVerdict, earlierBlock, type Look, replyAuthorsOf, reviewerLogin, type ReviewerPort, type ReviewState, mayBeAnswered, reviewVerdict, standingBlock } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { claimWaitsHeardBy } from "../outside-calls/claim-retry.ts";
-import { waitsOnlyForReview } from "./pool-approval-coverage.ts";
+import { isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
 import { type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { roundsLeft } from "../queue/queue-transitions.ts";
 import { bodyAnswersBlock, countRereview, logRereview, rereviewAtCap, mayRereview, mayRereviewDecision } from "../queue/queue-rereview.ts";
 import { answersSince, loadAnswers, MAX_RESULT_CHARS, sessionAnswersPath } from "../session-asks/session-answers.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isPlanUnreadable, planDecisions } from "../pool-ticket-text/pool-ticket-text.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { isRereviewComment } from "../round-limits/standoff-words.ts";
@@ -348,7 +348,7 @@ function unreviewedAtCap(ctx: PoolContext, held: Entry, answered: string): void 
 async function rereviewable(query: Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState; look: Look | undefined }>): Promise<boolean> {
   const { ctx, reviewer, url, state, look } = query;
   const spent = look === undefined && ctx.reviewerRereviewed.has(`${url}@${state.head}`);
-  return !spent && !stillBlockedAt(ctx, url, state) && (state.settled || await waitsOnlyForReview(ctx, url, state)) && !await reviewer.live({ pr: url, head: state.head });
+  return !spent && !stillBlockedAt(ctx, url, state) && (state.settled || await isWaitingOnlyForReview(ctx, url, state)) && !await reviewer.live({ pr: url, head: state.head });
 }
 
 /**

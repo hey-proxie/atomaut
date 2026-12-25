@@ -1,10 +1,11 @@
 // @ts-check
 import { readOpenedRecord } from "../../pull-reading/opened-record.ts";
 import { watchableOpened } from "./pool-opened-repos.ts";
-import { type PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool-context.types.ts";
 import { readFeedbackOf } from "../../pull-reading/read-feedback.ts";
-import { log, messageOf, runMembers, runPlace, sameRun, updateEach } from "../pool-state.ts";
-import { sendToAgentAsync, utcClock } from "../../pool-resume/pool-resume.ts";
+import { log, messageOf, runMembers, runPlace, isSameRun, updateEach } from "../pool-state.ts";
+import { sendToAgentAsync } from "../../pool-resume/pool-resume.ts";
+import { utcClock } from "../../pool-resume/resume-prompt.ts";
 import { end, isRoundBeingChecked } from "../../pool-settle/pool-settle.ts";
 import { freshAgentOnce } from "../../pool-resume/pool-fresh-agent.ts";
 import { escalationReason } from "../../decisions/escalation.ts";
@@ -159,7 +160,7 @@ function endOnStandingBlock({ ctx, entry, troubles, fed }: { ctx: PoolContext; e
   const { now } = ctx;
   const block = standingBlock(troubles, fed, now());
   const current = ctx.store.get().entries.find((each) => each.ticket.key === entry.ticket.key);
-  if (block === null || current === undefined || !sameRun(ctx, entry)) return;
+  if (block === null || current === undefined || !isSameRun(ctx, entry)) return;
   if (!freshAgentOnce(ctx, current, { site: "standing-block", why: block })) end(ctx, current, { kind: "needs-human", reason: escalationReason(undefined, block) });
 }
 

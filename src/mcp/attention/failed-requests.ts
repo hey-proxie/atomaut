@@ -4,10 +4,10 @@
  *
  * A FAILED REQUEST WAS LOST WITHOUT A WORD. On 2026-12-22 every new-ticket run failed for four hours, each with its one retry, and `needs_attention` listed none: a writer run is on the queue read's `writers`, not its `entries`, and only `entries` were read.
  */
-import { failedForGood } from "../../ticket-mode/outside-calls/failed-retry.ts";
 import type { AttentionItem } from "../needs-attention.types.ts";
 import type { QueueRead } from "../board-reads.types.ts";
 import type { ListedRun, FailedRun } from "./failed-requests.types.ts";
+import { isFailedForGood } from "../../ticket-mode/outside-calls/failed-retry.ts";
 
 /** The most characters of a request's text an item quotes, when it is the only request of its cause. */
 export const QUOTED_REQUEST_CHARS = 500;
@@ -30,7 +30,7 @@ export const causeOf = (failure: string): string => failure.toLowerCase()
 export function failedRequestItems(queue: Pick<QueueRead, "writers">): AttentionItem[] {
   const runs = queue.writers ?? [];
   const causes = new Map<string, FailedRun[]>();
-  const failedRuns = runs.filter((each): each is FailedRun => failedForGood(each, runs));
+  const failedRuns = runs.filter((each): each is FailedRun => isFailedForGood(each, runs));
   for (const run of failedRuns) {
     const cause = causeOf(run.failure);
     causes.set(cause, [...(causes.get(cause) ?? []), run]);

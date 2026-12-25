@@ -1,14 +1,14 @@
 /** The prompt a run's worker is sent once its declared wait ends, the prompt that its background work is gone, and the wake events the log keeps. */
 // @ts-check
 
-import { log, runMembers, runPlace, sameRun, updateEach } from "../pool/pool-state.ts";
+import { log, runMembers, runPlace, isSameRun, updateEach } from "../pool/pool-state.ts";
 import { type Entry, type Queue, replace, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { deadlineOf, wakeRefused } from "../wait-on/wait-note.ts";
 import { wakePrompt } from "../wait-on/wait-prompt.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import { type Judged } from "../wait-on/wait-verdict.ts";
 import { askCut, WAIT_ITEM_SEPARATOR, waitLabel, type Woke } from "../wait-on/wait-types.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { logEvent, shortReason } from "../queue/run-log.ts";
 
 /** What the board tells a worker whose run is idle with no background work to wake it, once (A11-85). */
@@ -46,7 +46,7 @@ type SentWake = Readonly<{ note: WorkingNote; woke: Woke; refusal: string | null
 /** Records the prompt `sent` on each ticket of the run of `entry` that `ctx` still holds as that run: its `wake` event, and, for a refusal, the try counted on the ticket's note. */
 function recordWake(ctx: PoolContext, entry: Entry, sent: SentWake): void {
   const { woke, refusal } = sent;
-  const members = runMembers(ctx, entry).filter((member) => sameRun(ctx, member));
+  const members = runMembers(ctx, entry).filter((member) => isSameRun(ctx, member));
   const at = ctx.now();
   const event = wakeEvent(sent);
   const marked = (queue: Queue, member: string): Queue =>

@@ -6,9 +6,10 @@
 import { CI_CLASS, errorLinesOfLog, LOG_TIMESTAMP, isRateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "../../ci/ci-log-lines.ts";
 import { rerunOn5xx } from "../../ci/ci-rerun-on-5xx.ts";
 import type { FailingCheck } from "../../plugins/contracts/code-host.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { type ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
+import type { LogReader, CheckFromLogInput } from "./check-log-reading.types.ts";
 
 /** The most error lines a round's brief quotes from the logs of all the checks that failed at a head, and the most characters of each: a brief names the failure, it is not the log. */
 export const QUOTED_LINES = 40;
@@ -40,31 +41,30 @@ export function registryCause(log: string): string | null {
   return tail.some((line) => REGISTRY_ERROR.test(line)) ? "the package registry did not serve a version the install asked for" : null;
 }
 
-
 /**
  * One failing check, with its job's log read. A check with no Actions job, or whose log cannot be read, is `readable: false` and is the code's to answer. `causeOf` says why a log shows the infrastructure
  * and not the code ({@link infrastructureCause} unless the caller knows more).
- * @param ctx the pool's context: the code host, the clock and the log
+ * @param context the pool's context: the code host, the clock and the log
  * @param check the failing check, as the pull request's checks read it
  * @param causeOf says why a log shows the infrastructure, or null
  */
-export async function readCheck(ctx: PoolContext, check: FailingCheck, causeOf: (log: string) => string | null = infrastructureCause): Promise<ReadCheck> {
+export async function readCheck(context: PoolContext, check: FailingCheck, causeOf: LogReader = infrastructureCause): Promise<ReadCheck> {
   const unread = { name: check.name, lines: [], refusals: [], infrastructure: null, readable: false, detailsUrl: check.detailsUrl } as const;
   if (check.detailsUrl === null) return unread;
-  return checkFromLog({ ctx, check, detailsUrl: check.detailsUrl, causeOf, unread });
+  return checkFromLog({ ctx: context, check, detailsUrl: check.detailsUrl, causeOf, unread });
 }
 
-async function checkFromLog({ ctx, check, detailsUrl, causeOf, unread }: { ctx: PoolContext; check: FailingCheck; detailsUrl: string; causeOf: (log: string) => string | null; unread: ReadCheck; }): Promise<ReadCheck> {
+async function checkFromLog({ ctx: context, check, detailsUrl, causeOf, unread }: CheckFromLogInput): Promise<ReadCheck> {
   try {
-    const text = await ctx.codeHost.readCheckLog(detailsUrl);
+    const text = await context.codeHost.readCheckLog(detailsUrl);
     return text === null ? unread : readableCheck(text, causeOf, unread);
-  } catch (err) {
-    log(`the log of ${check.name} on ${detailsUrl} could not be read: ${messageOf(err)}`);
+  } catch (error) {
+    log(`the log of ${check.name} on ${detailsUrl} could not be read: ${messageOf(error)}`);
     return unread;
   }
 }
 
-function readableCheck(text: string, causeOf: (log: string) => string | null, unread: ReadCheck): ReadCheck {
+function readableCheck(text: string, causeOf: LogReader, unread: ReadCheck): ReadCheck {
   return { ...unread, lines: errorLinesOfLog(text).slice(-QUOTED_LINES).map((line) => line.slice(0, LINE_CHARS)), refusals: refusalLinesOfLog(text), infrastructure: causeOf(text), readable: true };
 }
 

@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LIAISON_EVERY_MS, LIAISON_IDLE_BEFORE_COMPACT_MS, LIAISON_SEAT } from "./seat.ts";
 import { boardSeat, logged, SESSION, useLastTurn, writesOf } from "./seat.test.support.ts";
+import type { LastTurn } from "./index.types.ts";
+import type { SeatCompaction } from "./seat.types.ts";
 
 /** The writes of a seat started, then in `status` (idle by default) for `idleMs` over sweeps a minute apart, with its last turn `turn`. */
-async function writesWhenIdle(turn: { cacheRead: number; model: string } | null, { idleMs = LIAISON_IDLE_BEFORE_COMPACT_MS, status = "idle" } = {}): Promise<{ writes: string[]; prompts: string[][]; said: string[] }> {
+async function writesWhenIdle(turn: LastTurn | null, { idleMs = LIAISON_IDLE_BEFORE_COMPACT_MS, status = "idle" } = {}): Promise<SeatCompaction> {
   useLastTurn(turn);
   const board = boardSeat();
   await board.sweep();
@@ -17,7 +19,7 @@ async function writesWhenIdle(turn: { cacheRead: number; model: string } | null,
   }
   useLastTurn(null);
   const after = board.calls().slice(before);
-  return { writes: writesOf(after), prompts: after.filter((args) => args[2] === "agent" && args[3] === "prompt"), said };
+  return { writes: writesOf(after), prompts: after.filter((commandArguments) => commandArguments[2] === "agent" && commandArguments[3] === "prompt"), said };
 }
 
 test("a liaison idle for two sweeps and over half its Sonnet window is compacted then, once, and said; the next order does not wait for it", async () => {
@@ -29,9 +31,14 @@ test("a liaison idle for two sweeps and over half its Sonnet window is compacted
 });
 
 test("a liaison is not compacted while working, before two idle sweeps, or under the threshold for its model", async () => {
-  assert.deepEqual((await writesWhenIdle({ cacheRead: 600_000, model: "claude-sonnet-5-5" }, { status: "working" })).writes, [], "working");
-  assert.deepEqual((await writesWhenIdle({ cacheRead: 600_000, model: "claude-sonnet-5-5" }, { idleMs: LIAISON_IDLE_BEFORE_COMPACT_MS - 2 * LIAISON_EVERY_MS })).writes, [], "idle for one sweep");
-  assert.deepEqual((await writesWhenIdle({ cacheRead: 130_000, model: "claude-sonnet-5-5" })).writes, [], "a Sonnet seat at 130k is under half its window");
-  assert.deepEqual((await writesWhenIdle(null)).writes, [], "no transcript to read");
-  assert.deepEqual((await writesWhenIdle({ cacheRead: 130_000, model: "claude-opus-5" })).writes, ["agent prompt"], "another model keeps the 120k threshold");
+  const working = await writesWhenIdle({ cacheRead: 600_000, model: "claude-sonnet-5-5" }, { status: "working" });
+  assert.deepEqual(working.writes, [], "working");
+  const oneSweep = await writesWhenIdle({ cacheRead: 600_000, model: "claude-sonnet-5-5" }, { idleMs: LIAISON_IDLE_BEFORE_COMPACT_MS - 2 * LIAISON_EVERY_MS });
+  assert.deepEqual(oneSweep.writes, [], "idle for one sweep");
+  const underSonnet = await writesWhenIdle({ cacheRead: 130_000, model: "claude-sonnet-5-5" });
+  assert.deepEqual(underSonnet.writes, [], "a Sonnet seat at 130k is under half its window");
+  const noTranscript = await writesWhenIdle(null);
+  assert.deepEqual(noTranscript.writes, [], "no transcript to read");
+  const opus = await writesWhenIdle({ cacheRead: 130_000, model: "claude-opus-5" });
+  assert.deepEqual(opus.writes, ["agent prompt"], "another model keeps the 120k threshold");
 });

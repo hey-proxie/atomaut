@@ -1,18 +1,19 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over a queue built with the board's own transitions
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { unlistedPulls } from "../queue-view/board-view.ts";
 import { boardPullsOf, keptPullsOf, unwatchedPullsOf } from "./kept-pulls.ts";
 import { pullReviewsOf } from "../pool-reviewers/pool-reviewers.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { finishedWith, ticketOf } from "./kept-pulls-fixture.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import { enqueue, find, remove, retry, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue, find, remove, retry } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { queueNextStep } from "../queue/queue-next-step.ts";
 import { finish, markRunning, markStarting, recordPullStates } from "../queue/queue-transitions.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import assert from "node:assert/strict";
 
 const NOW = 1_000;
 const NONE: ReadonlySet<string> = new Set();

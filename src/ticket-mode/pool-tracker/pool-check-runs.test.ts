@@ -11,7 +11,7 @@ import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { writersViewOf } from "../read-routes.ts";
 import { ticketChecks } from "../queue-view/board-view.ts";
-import { writerDir } from "../ticket-source/ticket-paths.ts";
+import { writerDirectory } from "../ticket-source/ticket-paths.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 
@@ -52,7 +52,7 @@ function world(checks: readonly CheckRecord[], { writer = true, merged = {} }: {
   const run = (id: string) => writers().find((one) => one.id === id)!;
   const sweep = async () => { await made.pool.refreshTracker(); await settledAll(); };
   const tick = async () => { await made.pool.tick(); await settledAll(); };
-  const dirOf = (id: string) => writerDir(made.settings, id);
+  const dirOf = (id: string) => writerDirectory(made.settings, id);
   const answers = async (id: string, outcome: Record<string, unknown>) => {
     writeFileSync(join(dirOf(id), "outcome.json"), JSON.stringify(outcome));
     made.status.set(herdrName(`writer-${id}`), "working");

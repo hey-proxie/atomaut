@@ -12,6 +12,10 @@ import { MAX_FEEDBACK_ROUNDS } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { MAX_RESULT_CHARS, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import type { TimedAnswer } from "./pool-decision-rereview.types.ts";
+
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- the type reads standoffRun's return, and a types file that imports the standoff fixture would make the no-project-names scan count the fixture as product code
+type Run = Awaited<ReturnType<typeof standoffRun>>;
 
 const DESCRIPTION = "## Why\n\nScore it.";
 const DECIDED = "The speech is scored from a fresh fleet capture.";
@@ -20,7 +24,6 @@ const RESULT = "The owner decided: take the fresh capture.";
 
 const NEEDS_DECISION = { state: "COMMENTED", body: `**Review of #1 at \`${HEAD}\`, by reviewer-1: needs a decision (CI run 41)**\n\nReading 1: hold the plan. Reading 2: accept the departure.\n` };
 
-type Run = Awaited<ReturnType<typeof standoffRun>>;
 
 /** A finished run with no round left (`rounds` of them used), whose pull request the declared reviewer App asks a decision on at {@link HEAD}, with its card up. */
 async function askedRun(rounds: number = MAX_FEEDBACK_ROUNDS): Promise<Run> {
@@ -33,7 +36,7 @@ async function askedRun(rounds: number = MAX_FEEDBACK_ROUNDS): Promise<Run> {
 }
 
 /** Writes the answers file of `run`'s board as its answer route does, one answer for each of `answers`, given `minute` minutes on the test's clock. */
-function answerSession(run: Run, ...answers: readonly Readonly<{ minute: number; key?: string; ask?: string; result?: string }>[]): void {
+function answerSession(run: Run, ...answers: readonly TimedAnswer[]): void {
   const file = sessionAnswersPath(run.fixture.settings.stateDir);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify({ answers: answers.map(({ minute, key = "NBF-1", ask = ASK, result = RESULT }) => ({ key, ask, at: 0, result, answeredAt: minute * MINUTE })) }));
@@ -150,7 +153,7 @@ test("HEY-100: a worker's own reply to a needs-a-decision verdict counts as one 
 test("HEY-100: only the replies a re-review quotes are held up as unsupported claims, so a long thread does not swell its prompt", async () => {
   const run = await askedRun(0);
   const claims = Array.from({ length: 12 }, (_, index) => `The chairman decided it, as reply ${index} says.`);
-  claims.forEach((claim, index) => run.reply(claim, 21 + index));
+  for (const [index, claim] of claims.entries()) run.reply(claim, 21 + index);
   clock.ms = 40 * MINUTE;
   await run.pool.reviewNewHeads();
   assert.deepEqual(repliesOf(run).map(({ text }) => text), claims.slice(2), "the newest ten are quoted");

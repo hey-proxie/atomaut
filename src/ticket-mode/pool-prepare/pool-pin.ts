@@ -4,16 +4,17 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { toolVersionAt } from "../../install/tool-copy/tool-versions.ts";
 import { type PluginCopy, type ToolPin } from "../queue/queue-pins.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { PinRecord } from "./pool-pin.types.ts";
 
 /**
  * The tool folder a hook command runs: `<root>/src/bin.ts`'s root, and the version that folder is (its name under `versions/`, else its package's).
  * A run's hooks and brief commands name the version folder the instance runs from (`ctx.hook.bin`, which `server.ts` takes from its own real path, so an instance started through `<tool>/current` names `versions/<tag>`).
  * Recording that folder on the entry at each start and each round lets an update leave a live run on the copy it began with, and prune keep the folder while it is used.
- * @param ctx the pool context whose `hook.bin` is the path of the running tool's `src/bin.ts`
+ * @param context the pool context whose `hook.bin` is the path of the running tool's `src/bin.ts`
  */
-export function toolPinOf(ctx: Pick<PoolContext, "hook">): ToolPin {
-  const toolRoot = dirname(dirname(ctx.hook.bin));
+export function toolPinOf(context: Pick<PoolContext, "hook">): ToolPin {
+  const toolRoot = dirname(dirname(context.hook.bin));
   const toolVersion = toolVersionAt(toolRoot);
   return { toolRoot, ...(toolVersion === null ? {} : { toolVersion }) };
 }
@@ -36,7 +37,7 @@ export function pluginCopiesOf(wanted: readonly string[], folder: string, record
 
 function readInstalledPlugins(record: string): unknown {
   try {
-    return (JSON.parse(readFileSync(record, "utf8")) as { plugins?: unknown }).plugins;
+    return (JSON.parse(readFileSync(record, "utf8")) as PinRecord).plugins;
   } catch {
     return undefined;
   }

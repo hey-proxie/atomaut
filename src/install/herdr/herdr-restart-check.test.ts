@@ -9,7 +9,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { ExecOptions, ExecResult } from "../../plugins/manifest.ts";
-import { RESUME_PROMPT } from "../../ticket-mode/pool-resume/pool-resume.ts";
+import { RESUME_PROMPT } from "../../ticket-mode/pool-resume/resume-prompt.ts";
 import { main } from "./herdr-restart-check.ts";
 import type { AsyncWork, Call, CheckOptions, Faults, MaybeAsyncWork, Pane, PaneCall, ProgramCall, State, StderrCollection, TemporaryRun } from "./herdr-restart-check.types.ts";
 import type { RestartCheckSeams } from "./herdr-restart-scratch.types.ts";

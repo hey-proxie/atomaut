@@ -1,5 +1,5 @@
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.ts";
-import type { RunFigures } from "../../ticket-mode/instance-health/health-figures.ts";
+import type { RunFigures } from "../../ticket-mode/instance-health/health-figures.types.ts";
 import type { BoardSignal } from "../../ticket-mode/board-signals/store.ts";
 import type { ConfigRead, HealthRead, QueueRead } from "../board-reads.types.ts";
 

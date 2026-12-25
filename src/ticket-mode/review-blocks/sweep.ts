@@ -10,10 +10,11 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import { inPersonsHandsOf } from "../followed-pulls/following.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { splitHeadKey, type Blocked } from "../reviewer-port/reviewer-port.ts";
+import { splitHeadKey } from "../reviewer-port/reviewer-port.ts";
+import type { Blocked } from "../reviewer-port/reviewer-port.ts";
 import { couldNotRun } from "./block.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 const MS_PER_MINUTE = 60_000;
 /** How long a worker has to mend its acceptance before the block is an item: an hour from its round, or from the block when no round was asked. */

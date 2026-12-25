@@ -21,7 +21,7 @@ import { syncDeadBlockers } from "../dead-blockers/sweep.ts";
 import { firstLine } from "../dependency-updates/context.ts";
 import { DO_NOT_QUEUE } from "../idle-fill/detect.ts";
 import { inWork, takenState } from "../ticket-picking/pick-taken.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { find } from "../queue/queue-entries-and-outcomes.ts";
 import { leftToAPersonBy, markQueuedBy, type QueuedOrigin } from "../queue/run-log.ts";

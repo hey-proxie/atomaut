@@ -5,11 +5,11 @@
 
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
-import type { PluginProblems } from "../../../ticket-mode/plugin-settings/plugins.ts";
 import { ticketFolder } from "../../../ticket-mode/ticket-source/ticket-paths.ts";
 import { hostFactsOf } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
 import { failed, ok } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
+import type { PluginProblems } from "../../../ticket-mode/plugin-settings/plugins.types.ts";
 
 /** The contract mismatch's fix, as `preflight`'s: the board refuses a run while one stands. */
 const CONTRACT_FIX = "fix what the row says: the board refuses a run while a mismatch stands";

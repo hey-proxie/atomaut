@@ -1,7 +1,6 @@
 // @ts-check
 import type { Git } from "../worktree-ready/index.types.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
-import { type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { isPlanning, runPlace } from "../pool/pool-state.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
@@ -12,6 +11,7 @@ import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /** How many times the board tries the pair of pushes before it keeps the card: the first, and one retry. */
 export const PUSH_TRIES = 2;
