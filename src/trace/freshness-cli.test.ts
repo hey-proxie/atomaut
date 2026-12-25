@@ -1,15 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the CLI cases run with a PATH whose `gh` is a recorder that exits 1; the incident's own `gh` is injected as a recording effect
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { DEFERRAL_LOG_FILE } from "../queue/deferral-log.ts";
 import { readStore } from "./store.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { MINUTE, turn, writeStore, message, setMtime } from "./freshness-fixture.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
-import { SCRATCH, PROJECT, HOST_FILE, GH_BIN, GH_CALLS, wakeRecord, blockRecord } from "./freshness-cli.test.support.ts";
+import { PROJECT, HOST_FILE, GH_BIN, GH_CALLS, wakeRecord, blockRecord } from "./freshness-cli.test.support.ts";
 
 afterEach(() => forgetActivation());
 
@@ -22,7 +23,7 @@ type CliHome = ReturnType<typeof cliHome>;
 
 /** A scratch HOME for the CLI: a wake ledger, one transcript of one turn, and the places a run would write. */
 function cliHome() {
-  const dir = mkdtempSync(join(SCRATCH, "home-"));
+  const dir = tmpDir("freshness-cli-home-");
   mkdirSync(join(dir, ".cache", "atomaut"), { recursive: true });
   writeFileSync(join(dir, ".cache", "atomaut", "wake-ledger"), "");
   mkdirSync(join(dir, ".claude", "projects", "-proj"), { recursive: true });

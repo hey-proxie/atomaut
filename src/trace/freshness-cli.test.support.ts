@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after } from "node:test";
 
-export const SCRATCH = mkdtempSync(join(tmpdir(), "freshness-cli-"));
+const SCRATCH = mkdtempSync(join(tmpdir(), "freshness-cli-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 export const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("../packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
