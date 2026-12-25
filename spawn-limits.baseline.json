@@ -65,7 +65,6 @@
     "src/ticket-mode/board-filing/other-board.test.ts": 72,
     "src/ticket-mode/hook/check-gate.test.ts": 108,
     "src/ticket-mode/project-checkout/mover.test.ts": 158,
-    "src/ticket-mode/project-checkout/reading.test.ts": 107,
     "src/ticket-mode/request-thread-load.test.ts": 172,
     "src/ticket-mode/serve-ticket-only-host.test.ts": 139,
     "src/ticket-mode/stacked-pulls/stack-rebase.test.ts": 339,
