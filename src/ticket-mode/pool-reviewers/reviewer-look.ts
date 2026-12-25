@@ -3,7 +3,7 @@
  */
 import { earlierBlock, earlierReviewWord, type ReviewerPort, type ReviewState, newestReviewOn, mayBeAnswered, reviewPostedAt, reviewVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { onlyApprovalRed, rerunCoveredRefusal, startedOnApprovalRedWords } from "./pool-approval-coverage.ts";
+import { rerunCoveredRefusal, startedUnsettledWords, waitsOnlyForReview } from "./pool-approval-coverage.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
@@ -84,7 +84,7 @@ async function lookStartsOf(on: ReviewedHead, given: Readonly<{ early?: boolean 
 
 async function startableOf({ ctx, url, state }: ReviewedHead, { posted }: Readonly<{ posted: boolean }>): Promise<boolean> {
   const key = `${url}@${state.head}`;
-  return !posted && !ctx.reviewerStarted.has(key) && !stillBlockedAt(ctx, url, state) && (state.settled || await onlyApprovalRed(ctx, state));
+  return !posted && !ctx.reviewerStarted.has(key) && !stillBlockedAt(ctx, url, state) && (state.settled || await waitsOnlyForReview(ctx, url, state));
 }
 
 async function closeOwedOf(on: ReviewedHead): Promise<void> {
@@ -156,14 +156,14 @@ function greenSeenOf(on: ReviewedHead, { posted, startable }: Readonly<{ posted:
 
 /**
  * The first start a look of the head of `on` makes: a reviewer for a head `startable` says no review has been seen to yet, and only while the pull request
- * still reads open -- early when `early` says so -- and the line that a head started while its checks are still red was started.
+ * still reads open -- early when `early` says so -- and the line that a head started while its checks are still not green was started.
  */
 async function firstStartOf(on: ReviewedHead, { startable, early }: Readonly<{ startable: boolean; early?: boolean }>): Promise<StartAnswer | null> {
   const { ctx, reviewer, url, state } = on;
   const key = `${url}@${state.head}`;
   if (!startable || (await ctx.codeHost.readPullState(url)) !== "OPEN") return null;
   const first = await (early === true ? startEarlyFor(on) : startFor(ctx, reviewer, { url, state }));
-  if (first !== null && !state.settled && ctx.reviewerStarted.has(key)) log(startedOnApprovalRedWords(url, state.head));
+  if (first !== null && !state.settled && ctx.reviewerStarted.has(key)) log(await startedUnsettledWords(ctx, url, state));
   return first;
 }
 
