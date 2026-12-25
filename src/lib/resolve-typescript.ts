@@ -20,7 +20,7 @@ export function tryResolveTypescript(where: { from?: string; } = {}): Typescript
 }
 
 /**
- * The project's own `typescript` is read first, since the tool parses the project's code. The tool's own tree is second: a project that did not install the peer gets pnpm's auto-installed copy there, and an installed tool finds it beside itself. `lib/tree-wide-guard.ts` holds a checked copy of that lookup, so change the two together.
+ * The project's own `typescript` is read first, since the tool parses the project's code. The tool's own tree is second: a project without one gets the copy the tool is installed with, beside itself. `lib/tree-wide-guard.ts` holds a checked copy of that lookup, so change the two together.
  * @param where where the parser is looked for
  * @param where.from the project's directory, which is the directory the command runs in by default
  * @throws {Error} naming each place it looked and why it was rejected, when none holds a `typescript` with the JS compiler API
@@ -32,7 +32,7 @@ export function resolveTypescript({ from = process.cwd() }: { from?: string; } =
     if (tried instanceof Error) failures.push(tried);
     else return tried;
   }
-  throw new Error(`\`typescript\` with the JS compiler API is a peer dependency of atomaut and none was usable: add it with \`pnpm add -D typescript\` (5 or 6). Rejected: ${failures.map((failure) => failure.message).join("; ")}`,
+  throw new Error(`no \`typescript\` with the JS compiler API was usable: add it with \`pnpm add -D typescript\` (5 or 6). Rejected: ${failures.map((failure) => failure.message).join("; ")}`,
     { cause: new AggregateError(failures, "each place `typescript` was looked for") });
 }
 

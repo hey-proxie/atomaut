@@ -45,12 +45,15 @@ export function paperworkAnswerOf(out: string): PaperworkAnswer {
   return { head: read.head, misses: read.misses, unchecked: read.unchecked ?? [] };
 }
 
+const ERROR_LINE = /^\w*Error\b.*: /;
+
 /**
- * Why there is no answer: the last line of what the command wrote to standard error, else of `error` itself. PURE.
+ * Why there is no answer: the line of standard error that names an error, since Node ends a crash with its own version, else its last line, else the last line of `error` itself. PURE.
  * @param error what starting or reading the command threw
  */
 export function unreadOf(error: unknown): PaperworkAnswer {
   const said = (error as { stderr?: unknown }).stderr;
   const words = typeof said === "string" && said.trim() !== "" ? said : (error as Error).message;
-  return { unread: words.trim().split("\n").at(-1) ?? "" };
+  const lines = words.trim().split("\n");
+  return { unread: lines.find((line) => ERROR_LINE.test(line)) ?? lines.at(-1) ?? "" };
 }
