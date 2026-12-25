@@ -3,7 +3,7 @@
 /** The test support that runs a command's entry in this process shows what a start would have shown, and leaves this process as it found it. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asProgram, inProcess } from "./in-process-command.test.support.ts";
+import { asProgram, crashingAsNode, inProcess } from "./in-process-command.test.support.ts";
 
 test("process.exit ends the run with its code, and not this process; process.exit is put back", async () => {
   const real = process.exit;
@@ -42,4 +42,11 @@ test("the run is in the directory given, and this process is put back", async ()
   const ran = await inProcess(() => console.log(process.cwd() === import.meta.dirname), {}, import.meta.dirname);
   assert.equal(ran.stdout, "true\n");
   assert.equal(process.cwd(), before);
+});
+
+test("an error nobody catches ends a `crashingAsNode` run with exit 1, and a process.exit keeps its code", async () => {
+  const crashed = await inProcess(crashingAsNode(() => Promise.reject(new Error("broke"))));
+  assert.equal(crashed.status, 1);
+  assert.match(crashed.stderr, /broke/);
+  assert.equal((await inProcess(crashingAsNode(() => process.exit(3)))).status, 3);
 });

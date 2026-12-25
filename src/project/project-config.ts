@@ -322,8 +322,16 @@ export function toolRepoIn(entries: readonly { key: string; repo: string }[]): s
   return repo === undefined || repo === "" ? null : repo;
 }
 
+let substituted: Readonly<ProjectDeclaration> | null = null;
+
+/** Puts `declaration` where {@link homeProjectDeclaration} answers it, for a test that runs a command over another project in this process; `null` puts the read one back. */
+export function substituteProjectDeclaration(declaration: Readonly<ProjectDeclaration> | null): void {
+  substituted = declaration;
+}
+
 /** The declaration of the project this tool is running in, read once. @returns {Readonly<ProjectDeclaration>} */
 export function homeProjectDeclaration(): Readonly<ProjectDeclaration> {
+  if (substituted !== null) return substituted;
   if (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT) return TICKET_ONLY_DECLARATION;
   homeProject ??= readProjectDeclaration(HOME_SETTINGS);
   return homeProject;

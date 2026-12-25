@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { duplicateIds, PRICES, type TraceEvent, costBy, costOf, repriceEvents } from "../trace/store.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { asProgram, crashingAsNode, inProcess } from "../lib/in-process-command.test.support.ts";
 import { mainOrReportStop } from "../trace/trace.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -251,15 +251,9 @@ const ENV_HOST = "ATOMAUT_HOST";
  * @param args the arguments after the script path
  */
 async function trace(dir: string, ...args: string[]) {
-  const command = asProgram(new URL("../trace/trace.ts", import.meta.url), args, () => mainOrReportStop().catch(endAsAProgram));
-  const run = await inProcess(command, hostEnv(dir), ROOT);
+  const command = asProgram(new URL("../trace/trace.ts", import.meta.url), args, () => mainOrReportStop());
+  const run = await inProcess(crashingAsNode(command), hostEnv(dir), ROOT);
   return { status: run.status, out: run.stdout, err: run.stderr };
-}
-
-/** What node does with an `error` nobody catches: it prints it and exits 1. */
-function endAsAProgram(error: unknown): void {
-  console.error(error);
-  process.exitCode = 1;
 }
 
 /**

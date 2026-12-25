@@ -47,6 +47,26 @@ async function putBack(argv: string[], run: () => unknown): Promise<unknown> {
   }
 }
 
+/**
+ * `run`, with an error nobody catches ending it as node ends a program: printed, and exit 1.
+ * @param run the command's entry
+ */
+export function crashingAsNode(run: () => unknown): () => Promise<void> {
+  return async () => {
+    try {
+      await run();
+    } catch (error) {
+      printCrash(error);
+    }
+  };
+}
+
+function printCrash(error: unknown): void {
+  if (error instanceof Exited) throw error;
+  console.error(error);
+  process.exitCode = 1;
+}
+
 /** What `process.exit` throws while a command runs here, carrying the code the process would have ended with. */
 class Exited {
   readonly code: number;
