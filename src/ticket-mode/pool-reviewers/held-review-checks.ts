@@ -1,0 +1,108 @@
+// @ts-check
+/**
+ * What the checks of a head say when the board's own review hold may be what keeps them from green (HEY-391): pure readings of the check list, for `pool-approval-coverage.ts`, which reads the hold's record and the job's log.
+ *
+ * A required `gate` may need `deliberateRefusals`, whose step waits while `hold:board` is the only hold and then fails, and the hold ends only with a review the board starts on a head whose checks have settled.
+ *
+ * SKIPPED RUNS HIDE NOTHING HERE. One head holds more than one run of a workflow (a code run and a `labeled` or `edited` one that skips the heavy jobs), so each name is read by its newest run that is not skipped.
+ */
+import { newestPerName, normaliseConclusion, workflowRunIdOf } from "../../ci/newest-check-run.ts";
+import { HOLD_OWN_JOBS, isBrokenRed } from "../../pulls/red-pr.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.ts";
+
+/** The job that runs `merge-guard --ci-gate`, and so holds the refusal. */
+export const REFUSAL_JOB = "deliberateRefusals";
+
+/** The job that is red only because it needs {@link REFUSAL_JOB}, or another of its workflow. */
+const GATE_JOB = "gate";
+
+/** The conclusions of a check that holds nothing: it passed, or had nothing to say. Any other, and a check with none yet (still running), holds the head. */
+export const HOLDS_NOTHING: readonly string[] = ["success", "skipped", "neutral"];
+
+/** The one reason a `deliberateRefusals` job gives that the board's own hold, and no other holder, made. */
+export const BOARD_HOLD_REASON = /^#\S+ IS HELD by board, so it must not merge\b/;
+
+/** One check of the head: its name, its conclusion in lower case (null while it has none), and the address and times of its run. */
+type Check = Readonly<{ name: string; conclusion: string | null; detailsUrl: string | null; startedAt?: string; completedAt?: string }>;
+
+/** A `deliberateRefusals` run that is not green: its job's address (null when the host names none), and whether it failed, so that its log has the reason. */
+export type Refusal = Readonly<{ detailsUrl: string | null; failed: boolean }>;
+
+/** A `deliberateRefusals` run that may be rerun: its job's address, the workflow run it belongs to, and whether it failed (else it was cancelled). */
+export type RerunCandidate = Readonly<{ detailsUrl: string; run: string; failed: boolean }>;
+
+/** A commit status's state as a check run's conclusion: null while it is pending. */
+const STATUS_CONCLUSIONS: Readonly<Record<string, string>> = { SUCCESS: "success", FAILURE: "failure", ERROR: "failure" };
+
+/** Whether `check` concluded and holds nothing. PURE. */
+const isGreen = (check: Check): boolean => HOLDS_NOTHING.includes(check.conclusion ?? "");
+
+/** Whether `check` concluded red, as the org's one decider reads it (`red-pr.ts`), with no hold excusing any job. PURE. */
+const isFailed = (check: Check): boolean => isBrokenRed({ statusCheckRollup: [{ name: check.name, conclusion: (check.conclusion ?? "").toUpperCase() }] }, { holdStands: () => false });
+
+/**
+ * The `deliberateRefusals` of the head of `state` when it is failed, cancelled, running or queued and nothing but it and `gate` is not green ({@link otherChecksPass}), or null. It reads no log, and says nothing of who holds the head. PURE.
+ */
+export function heldRefusalOf(state: ReviewState): Refusal | null {
+  const refusal = newestUnskipped(checksOf(state)).find((check) => check.name === REFUSAL_JOB);
+  if (refusal === undefined || isGreen(refusal)) return null;
+  const failed = isFailed(refusal);
+  if (!failed && refusal.conclusion !== null && refusal.conclusion !== "cancelled") return null;
+  return otherChecksPass(state) ? { detailsUrl: refusal.detailsUrl, failed } : null;
+}
+
+/**
+ * Whether nothing but `deliberateRefusals` and `gate` keeps the head of `state` from green: the check list is whole, every other required check has reported, and every other check has passed. A failed or cancelled one is let be only when the
+ * branch does not require it (`state.unrequiredRed`) and its workflow run holds neither job, since `gate` can only need jobs of its own workflow. PURE.
+ */
+export function otherChecksPass(state: ReviewState): boolean {
+  if (state.view.checksCut !== undefined) return false;
+  const checks = checksOf(state);
+  if (isRequiredMissing(state, checks)) return false;
+  const holdRuns = new Set<number | null>(checks.filter((check) => HOLD_OWN_JOBS.includes(check.name)).map(workflowRunIdOf).filter((run) => run !== null));
+  const isExcused = (check: Check): boolean => check.conclusion !== null && (state.unrequiredRed ?? []).includes(check.name) && !holdRuns.has(workflowRunIdOf(check));
+  return newestUnskipped(checks).every((check) => HOLD_OWN_JOBS.includes(check.name) || isGreen(check) || isExcused(check));
+}
+
+/** Whether a required check of `state` other than `gate` is not among `checks`, which is all that has reported: it may yet fail. PURE. */
+function isRequiredMissing(state: ReviewState, checks: readonly Check[]): boolean {
+  const required = Array.isArray(state.view.requiredChecks) ? (state.view.requiredChecks as string[]) : [];
+  return required.some((name) => name !== GATE_JOB && !checks.some((check) => check.name === name));
+}
+
+/** Every check of the head of `state`, superseded runs included. PURE. */
+function checksOf(state: ReviewState): Check[] {
+  return Array.isArray(state.view.statusCheckRollup) ? state.view.statusCheckRollup.map(checkOfEntry) : [];
+}
+
+/** `entry` of the rollup as a {@link Check}: a check run by its `name`, a commit status by its `context` and `state`. PURE. */
+function checkOfEntry(entry: any): Check {
+  const conclusion = entry?.state === undefined ? normaliseConclusion(entry?.conclusion) : STATUS_CONCLUSIONS[String(entry.state)] ?? null;
+  const detailsUrl = typeof entry?.detailsUrl === "string" ? entry.detailsUrl : null;
+  return { name: String(entry?.name ?? entry?.context ?? ""), conclusion, detailsUrl, startedAt: entry?.startedAt, completedAt: entry?.completedAt };
+}
+
+/** The newest run of each name among the `checks` that are not skipped. PURE. */
+function newestUnskipped(checks: readonly Check[]): Check[] {
+  return newestPerName(checks.filter((check) => check.conclusion !== "skipped") as never) as unknown as Check[];
+}
+
+/**
+ * The newest `deliberateRefusals` of each workflow run of the head of `state` that failed, or was cancelled while the head's newest `gate` was not (`pool-cancelled-gate.ts` has that case), oldest run first. PURE.
+ */
+export function rerunCandidatesOf(state: ReviewState): RerunCandidate[] {
+  const checks = checksOf(state);
+  const isGateCancelled = newestUnskipped(checks).some((check) => check.name === GATE_JOB && check.conclusion === "cancelled");
+  const runs = Map.groupBy(checks.filter((check) => check.name === REFUSAL_JOB), (check) => workflowRunIdOf(check));
+  const oldestFirst = [...runs].sort(([first], [second]) => (first ?? 0) - (second ?? 0));
+  return oldestFirst.flatMap(([run, attempts]) => newestUnskipped(attempts).flatMap((check) => candidateOf(check, { run, isGateCancelled })));
+}
+
+/** `check`, of the workflow run `run`, as a list of one candidate, or none when it is not one to rerun; `isGateCancelled` says the head's newest `gate` was cancelled. PURE. */
+function candidateOf(check: Check, { run, isGateCancelled }: Readonly<{ run: number | null; isGateCancelled: boolean }>): RerunCandidate[] {
+  const { detailsUrl } = check;
+  const failed = isFailed(check);
+  const isCancelledAlone = check.conclusion === "cancelled" && !isGateCancelled;
+  if (detailsUrl === null || !(failed || isCancelledAlone)) return [];
+  return [{ detailsUrl, run: String(run ?? detailsUrl), failed }];
+}

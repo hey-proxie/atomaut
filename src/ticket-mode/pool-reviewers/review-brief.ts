@@ -2,7 +2,7 @@
  * The brief a reviewer is started with for a pull request (A11-156): the ticket's Done-when and Acceptance, its decisions and the plan's, the closed work of its earlier pull requests, the step a partial pull request is judged against, and the word its ticket is named with.
  */
 import { type ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { onlyApprovalRed } from "./pool-approval-coverage.ts";
+import { waitsOnlyForReview } from "./pool-approval-coverage.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
@@ -40,7 +40,7 @@ export async function briefOf(ctx: PoolContext, url: string, state: ReviewState)
   const held = await refreshedHeldBy(ctx, url);
   const ticket = ticketPartOf(ctx, { url, state, held });
   const closing = held === undefined ? null : await closingOf({ ctx, url, held, body: bodyOf(state) });
-  return briefOfParts(ticket, { approvalOnlyRed: await onlyApprovalRed(ctx, state), closing });
+  return briefOfParts(ticket, { approvalOnlyRed: await waitsOnlyForReview(ctx, url, state), closing });
 }
 
 /**

@@ -191,3 +191,10 @@ test("A11-365: a policy that reads a field of the pull request the snapshot does
   const labels = corePolicy(() => ({ fields: "headRefOid,labels", trustOf: () => "inside", settledOf: () => true, unrequiredRedOf: () => [] }));
   await assert.rejects(() => readsOver(gh).state(urlOf(1), labels), /reads labels of a pull request, which the snapshot of its repository does not hold/);
 });
+
+test("HEY-391: the view names the pull request's labels, and none at all when GitHub cut the list short", async () => {
+  const labelled = (pageInfo: { hasNextPage: boolean }) => ({ ...pull(1), labels: { pageInfo, nodes: [{ name: "hold:board" }] } }) as unknown as ReturnType<typeof pull>;
+  const read = async (pageInfo: { hasNextPage: boolean }) => (await readsOver(github({ [REPO]: [labelled(pageInfo)] }).gh).state(urlOf(1), policy))?.view.labels;
+  assert.deepEqual(await read({ hasNextPage: false }), ["hold:board"]);
+  assert.equal(await read({ hasNextPage: true }), undefined);
+});

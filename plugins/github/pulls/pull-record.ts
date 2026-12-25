@@ -171,7 +171,7 @@ function inlineCommentsOf(node: PullNode): PullRecordComment[] {
 /**
  * The names of `node`'s labels (contract 4.6): none when it lists none, and no list at all when GitHub cut it short (more than the first page), since a `hold:` label past the page would read as no hold. PURE.
  */
-function labelsOf(node: PullNode): Readonly<{ labels?: string[] }> {
+export function labelsOf(node: PullNode): Readonly<{ labels?: string[] }> {
   if ((node.labels as { pageInfo?: { hasNextPage?: unknown } } | null | undefined)?.pageInfo?.hasNextPage === true) return {};
   return { labels: nodesOf(node.labels).map((label) => text(label.name)).filter((name) => name !== "") };
 }

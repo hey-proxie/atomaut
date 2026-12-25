@@ -17,13 +17,13 @@
  *
  * A REVIEWER A RESTART TOOK IS STARTED AGAIN BY THE BOARD (HEY-141): {@link restartLostReviewer}, and for a re-review, of a block as of a request for a decision, {@link restartLostRereview}. A person's ask is as above: it leaves a blocked head alone.
  *
- * A HEAD THE SWEEPS WOULD NOT START IS NOT ASKED FOR, one whose required checks have not settled green, unless they are red only for want of an approval: the reviewer refuses it, a refused head drops out of the early sweep until the board
+ * A HEAD THE SWEEPS WOULD NOT START IS NOT ASKED FOR, one whose required checks have not settled green, unless they wait only for that review (`waitsOnlyForReview`): the reviewer refuses it, a refused head drops out of the early sweep until the board
  * restarts, and a restart would retire a reviewer with none to follow it.
  */
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";
 import { checkVerdict } from "../pull-reading/check-verdict.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import { onlyApprovalRed } from "./pool-approval-coverage.ts";
+import { waitsOnlyForReview } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isReviewBlocked, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor, bodyChangedSinceReview } from "./pool-reviewers.ts";
 import { paperworkHoldOf } from "./reviewer-start-attempts.ts";
@@ -149,7 +149,7 @@ async function rereviewUnderWayWords(ask: Ask, state: ReviewState, { restartable
   const { ctx, reviewer, url } = ask;
   const { head } = state;
   if (!ctx.reviewerRereviewed.has(`${url}@${head}`) || hasRereviewPosted(ask, state) || !await reviewer.live({ pr: url, head })) return null;
-  const advice = restartable && await isStartable(ctx, state) ? `; ${STUCK_ADVICE}` : "";
+  const advice = restartable && await isStartable(ctx, url, state) ? `; ${STUCK_ADVICE}` : "";
   return `a re-review of ${url} at ${shortOf(head)} is under way, so nothing is started${advice}`;
 }
 
@@ -245,7 +245,7 @@ async function startUnlessStanding(ask: Ask, state: ReviewState): Promise<HandRe
  * @param state what the code host says of it
  */
 async function requireStartable(ask: Ask, state: ReviewState): Promise<void> {
-  const missing = await isStartable(ask.ctx, state) ? await paperworkHoldOf(ask.ctx, ask.url, state) : undefined;
+  const missing = await isStartable(ask.ctx, ask.url, state) ? await paperworkHoldOf(ask.ctx, ask.url, state) : undefined;
   if (missing === null) return;
   if (missing !== undefined) throw new HandReviewRefusal(409, missing);
   throw new HandReviewRefusal(409, `${ask.url} at ${shortOf(state.head)}: ${notGreenWords(state)}, so nothing is started or retired`);
@@ -265,10 +265,11 @@ function notGreenWords(state: ReviewState): string {
  * Whether a sweep would start a reviewer on the head, as far as its checks say.
  *
  * @param ctx the pool
+ * @param url the pull request's address
  * @param state what the code host says of the pull request
  */
-async function isStartable(ctx: PoolContext, state: ReviewState): Promise<boolean> {
-  return state.settled || onlyApprovalRed(ctx, state);
+async function isStartable(ctx: PoolContext, url: string, state: ReviewState): Promise<boolean> {
+  return state.settled || waitsOnlyForReview(ctx, url, state);
 }
 
 /**
@@ -352,7 +353,7 @@ async function retireReviewer(ask: Ask, head: string): Promise<void> {
 async function stateAfterRetire(ask: Ask, before: ReviewState): Promise<ReviewState> {
   const { ctx, url } = ask;
   const state = await ctx.codeHost.readReviewState(url, { fresh: true }) ?? before;
-  if (await isStartable(ctx, state)) return state;
+  if (await isStartable(ctx, url, state)) return state;
   throw refusedStart(`review ${url} at ${shortOf(state.head)}`, "restart", notGreenWords(state));
 }
 

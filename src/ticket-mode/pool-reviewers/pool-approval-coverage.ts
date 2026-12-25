@@ -10,8 +10,11 @@
  * `REFUSING to auto-arm` block, and answers true only when every one of them is `APPROVAL_NOT_COVERING_HEAD` by `reasonKind`, the classification `merge-guard` already owns, and no other check of the head is red or running (a check the branch
  * does not require and that failed holds nothing, as it does for `settled`). A log that cannot be read, or has no such block, is not approval-only.
  *
- * ONCE THE HEAD IS APPROVED THE BOARD RERUNS THE REFUSAL ({@link rerunCoveredRefusal}), since `ci.yml` does not run on a review event ("`gate` does not rerun on a review event"), once per head and with at most {@link MAX_RERUN_REFUSALS}
- * refusals by the host.
+ * THE BOARD'S OWN REVIEW HOLD MAKES THE SAME CIRCLE (HEY-391): `deliberateRefusals` waits while `hold:board` is on and then fails, the hold ends only with an approval (HEY-371), and no reviewer started on an unsettled head. So
+ * {@link waitsOnlyForReview} also answers true for a head the board holds for a review, with no other hold, where nothing but that job and its `gate` is not green (`held-review-checks.ts`).
+ *
+ * ONCE THE HEAD IS APPROVED THE BOARD RERUNS THE REFUSAL ({@link rerunCoveredRefusal}), since `ci.yml` does not run on a review event ("`gate` does not rerun on a review event"), once for each workflow run of a head and with at most
+ * {@link MAX_RERUN_REFUSALS} refusals by the host for a head. While a hold is on, nothing is asked: the job would only refuse again.
  *
  * THE DETECTOR ({@link syncApprovalCoverage}) lists what this does not unstick, whatever the cause: a pull request whose newest approval by the reviewer is at an older commit than its head, with no review at the head and no reviewer started
  * for it, for more than `needs_attention`'s {@link STUCK_MINUTES}. The clock is read from GitHub, the head's first check run to start (CI starting on the head is the push), so a restart of the board neither loses nor restarts it.
@@ -21,6 +24,7 @@
 import { ZERO_DATE, newestPerName, normaliseConclusion } from "../../ci/newest-check-run.ts";
 import { withoutColour, LOG_TIMESTAMP } from "../../ci/ci-log-lines.ts";
 import { HOLD_OWN_JOBS, brokenChecks } from "../../pulls/red-pr.ts";
+import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../../holds/hold-label.ts";
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
 import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.ts";
@@ -32,9 +36,9 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import { repositoryLead } from "../ticketless-pulls/detect.ts";
 import { reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";
 import { isReviewerAuthor, reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
-
-/** The job that runs `merge-guard --ci-gate`, and so holds the refusal. */
-const REFUSAL_JOB = "deliberateRefusals";
+import { isForSomeone } from "../merge-holds/decide.ts";
+import { recordedHolds } from "../merge-holds/store.ts";
+import { BOARD_HOLD_REASON, HOLDS_NOTHING, REFUSAL_JOB, heldRefusalOf, otherChecksPass, rerunCandidatesOf, type RerunCandidate } from "./held-review-checks.ts";
 
 /** How many times the host may refuse the rerun of a head's refusal before the board stops asking, as `pool-cancelled-gate.ts` bounds its own. */
 export const MAX_RERUN_REFUSALS = 3;
@@ -47,20 +51,17 @@ const SHORT_HEAD = 8;
 /** The first line of the refusal block `merge-guard --ci-gate` prints: `REFUSING to auto-arm #<n>:`, one reason a line after it. */
 const REFUSAL_HEADER = /^REFUSING to auto-arm #\S+:$/;
 
-/** The conclusions of a check that holds nothing: it passed, or had nothing to say. Any other, and a check with none yet (still running), holds the head. */
-const HOLDS_NOTHING: readonly string[] = ["success", "skipped", "neutral"];
-
 /** How long a log that could not be read waits before it is read again: the early pass looks every minute, and a log GitHub refuses (expired, forbidden) would be asked for at every look. */
 const UNREAD_ASK_AGAIN_MS = 5 * 60_000;
 
 /** The reason kind `merge-guard`'s `reasonKind` gives a refusal for an approval that does not cover the head. */
 const APPROVAL_KIND = "APPROVAL_NOT_COVERING_HEAD";
 
-/** What the board asked of the host for one head: whether the rerun was taken, and how many times the host refused it. */
-type Rerun = Readonly<{ taken: boolean; refused: number }>;
+/** What the board asked of the host for one head: the workflow runs whose rerun it took, and how many times the host refused one. */
+type Rerun = Readonly<{ taken: readonly string[]; refused: number }>;
 
-/** What the board remembers for the life of its process: which job logs it classified, and when a log last could not be read (by the job's address), and the reruns it made (by `url@head`). */
-type Memory = Readonly<{ classified: Map<string, boolean>; unreadAt: Map<string, number>; reruns: Map<string, Rerun> }>;
+/** What the board remembers for the life of its process: the refusal reasons of the job logs it read, and when a log last could not be read (by the job's address), and the reruns it made (by `url@head`). */
+type Memory = Readonly<{ reasons: Map<string, readonly string[]>; unreadAt: Map<string, number>; reruns: Map<string, Rerun> }>;
 
 /** The address of the failing `deliberateRefusals` job (null when the host names none), as {@link refusalCheckOf} found it. */
 type RefusalCheck = Readonly<{ detailsUrl: string | null }>;
@@ -74,18 +75,49 @@ type Looked = Readonly<{ url: string; state: ReviewState; started: boolean; key:
 const memories = new WeakMap<PoolContext, Memory>();
 
 /**
- * Once the reviewer's approval is posted at the head of `url` and the head is still red only for approval coverage, reruns the failed jobs of that run (`rerunFailedChecks`: `deliberateRefusals` and the `gate` that needs it), so the approval
- * turns the head green with no person acting (`ci.yml` does not run on a review event). `ctx` is the pool and `state` what it read of the pull request. Once per head: the next look finds the rerun running, or the head green. A refusal by the
- * host is logged with its reason and asked again at the next look, up to {@link MAX_RERUN_REFUSALS} times for a head; then the board says it stopped.
+ * Once the reviewer's approval is posted at the head of `url` and the head is still red for approval coverage, or for the board's review hold that the approval ended, reruns the failed jobs of that run (`rerunFailedChecks`:
+ * `deliberateRefusals` and the `gate` that needs it), so the approval turns the head green with no person acting (`ci.yml` does not run on a review event). `ctx` is the pool and `state` what it read of the pull request. One run a look, once
+ * for each workflow run of a head: the next look finds the rerun running, or the head green. A refusal by the host is logged with its reason and asked again at the next look, up to {@link MAX_RERUN_REFUSALS} times for a head; then the board
+ * says it stopped.
  */
 export async function rerunCoveredRefusal(ctx: PoolContext, url: string, state: ReviewState): Promise<void> {
-  if (reviewVerdict(state.reviews, state.head) !== "convinced") return;
+  if (state.settled || reviewVerdict(state.reviews, state.head) !== "convinced" || holdLabelsOf(state).length > 0) return;
   const tried = triesOf(ctx, `${url}@${state.head}`);
-  if (tried.taken || tried.refused >= MAX_RERUN_REFUSALS) return;
-  const detailsUrl = refusalCheckOf(state)?.detailsUrl;
-  if (detailsUrl === null || detailsUrl === undefined || !(await onlyApprovalRed(ctx, state))) return;
-  if ((await ctx.codeHost.readPullState(url)) !== "OPEN" || await headIsBusy(ctx, detailsUrl, state.head)) return;
-  recordRerun(ctx, { url, head: state.head }, await rerunOf(ctx, detailsUrl));
+  if (tried.refused >= MAX_RERUN_REFUSALS) return;
+  const job = await nextToRerun(ctx, state, tried.taken);
+  if (job === null || (await ctx.codeHost.readPullState(url)) !== "OPEN") return;
+  if (!isUnheld(ctx, url) || await headIsBusy(ctx, job.detailsUrl, state.head)) return;
+  recordRerun(ctx, { url, head: state.head, run: job.run }, await rerunOf(ctx, job.detailsUrl));
+}
+
+/** The oldest workflow run of the head of `state`, read through the pool `ctx`, that is not among `taken` and whose `deliberateRefusals` a rerun would mend, or null. */
+async function nextToRerun(ctx: PoolContext, state: ReviewState, taken: readonly string[]): Promise<RerunCandidate | null> {
+  for (const job of rerunCandidatesOf(state)) {
+    if (!taken.includes(job.run) && await isMendedByRerun(ctx, state, job)) return job;
+  }
+  return null;
+}
+
+/**
+ * Whether a rerun of `job`, its log read through the pool `ctx`, would turn the head of `state` green once no hold is on: it was cancelled, or its refusal holds nothing but the board's hold and approval coverage, and no other check of the head is not green. A head red only for
+ * approval coverage is judged as {@link refusalCheckOf} judges it, which excuses every check the branch does not require.
+ */
+async function isMendedByRerun(ctx: PoolContext, state: ReviewState, job: RerunCandidate): Promise<boolean> {
+  if (!job.failed) return otherChecksPass(state);
+  const reasons = await reasonsAt(ctx, job.detailsUrl);
+  if (isApprovalOnly(reasons) && refusalCheckOf(state) !== null) return true;
+  return isHoldOrApprovalOnly(reasons) && otherChecksPass(state);
+}
+
+/** Whether the record of held pull requests of the pool `ctx` can be read and has no hold on `url`. */
+function isUnheld(ctx: PoolContext, url: string): boolean {
+  const held = recordedHolds(ctx.settings.stateDir);
+  return held !== null && held[url] === undefined;
+}
+
+/** The `hold:` labels on the pull request of `state`, or none when the host names no labels. PURE. */
+function holdLabelsOf(state: ReviewState): string[] {
+  return Array.isArray(state.view.labels) ? holdersOf(state.view.labels as string[]) : [];
 }
 
 /**
@@ -102,35 +134,75 @@ async function headIsBusy(ctx: PoolContext, detailsUrl: string, head: string): P
 }
 
 /**
+ * Whether the unsettled head of `state`, the pull request at `url` in the pool `ctx`, may be reviewed: its checks that are not green wait for that review, either directly ({@link onlyApprovalRed}) or through the board's review hold ({@link isHeldForReviewOnly}).
+ * False for a settled head, which needs no such reading.
+ */
+export async function waitsOnlyForReview(ctx: PoolContext, url: string, state: ReviewState): Promise<boolean> {
+  return await onlyApprovalRed(ctx, state) || await isHeldForReviewOnly(ctx, url, state);
+}
+
+/**
+ * Whether the head of `state`, the pull request at `url` in the pool `ctx`, is kept from green by the board's review hold alone: nothing but `deliberateRefusals` and its `gate` is not green, `hold:board` is the one `hold:` label, the record of the hold is for a review and is nobody's own, and
+ * a `deliberateRefusals` that failed did so for that hold, or for approval coverage, and nothing else. A running or cancelled one has no reason to read.
+ */
+async function isHeldForReviewOnly(ctx: PoolContext, url: string, state: ReviewState): Promise<boolean> {
+  if (state.settled) return false;
+  const refusal = heldRefusalOf(state);
+  if (refusal === null || !isBoardReviewHold(ctx, url, state)) return false;
+  if (!refusal.failed) return true;
+  return refusal.detailsUrl !== null && isHoldOrApprovalOnly(await reasonsAt(ctx, refusal.detailsUrl));
+}
+
+/** Whether the only `hold:` label of `state` is the board's and the record of the pool `ctx` says the board holds `url` for a review, and for nobody else. A record that cannot be read is a no. */
+function isBoardReviewHold(ctx: PoolContext, url: string, state: ReviewState): boolean {
+  if (holdLabelsOf(state).join() !== `${HOLD_PREFIX}${BOARD_HOLDER}`) return false;
+  const hold = recordedHolds(ctx.settings.stateDir)?.[url];
+  return hold?.review !== undefined && !isForSomeone(hold);
+}
+
+/**
  * Whether the head of `state`, read by the pool `ctx`, is red ONLY because its approval does not cover it: nothing is pending, nothing but `deliberateRefusals` and its `gate` (and the checks that are not required) is red, and the log of the
  * failing `deliberateRefusals` job holds at least one reason and nothing but `APPROVAL_NOT_COVERING_HEAD` reasons (`reasonKind`). False for a hold, a head that is not the branch tip, a tests-first refusal, a reason `reasonKind` does not know, a
- * log that cannot be read and one with no refusal block. A log is read once per job: its answer is kept for the life of the process. A log that could not be read is not kept as an answer, and is asked for again after {@link UNREAD_ASK_AGAIN_MS}.
+ * log that cannot be read and one with no refusal block.
  */
 export async function onlyApprovalRed(ctx: PoolContext, state: ReviewState): Promise<boolean> {
   if (state.settled) return false;
   const detailsUrl = refusalCheckOf(state)?.detailsUrl;
   if (detailsUrl === null || detailsUrl === undefined) return false;
-  return memoryOf(ctx).classified.get(detailsUrl) ?? (await classify(ctx, detailsUrl));
+  return isApprovalOnly(await reasonsAt(ctx, detailsUrl));
 }
 
-/** Reads the log of the job at `detailsUrl` through the pool `ctx` and keeps whether it refuses for nothing but approval coverage; false when the log cannot be read, which is asked again only after {@link UNREAD_ASK_AGAIN_MS}. */
-async function classify(ctx: PoolContext, detailsUrl: string): Promise<boolean> {
-  if (ctx.now() - (memoryOf(ctx).unreadAt.get(detailsUrl) ?? -Infinity) < UNREAD_ASK_AGAIN_MS) return false;
+/** Whether `reason` is a refusal for an approval that does not cover the head. PURE. */
+const isApprovalReason = (reason: string): boolean => reasonKind(reason) === APPROVAL_KIND;
+
+/** Whether `reasons` are at least one and all for approval coverage. PURE. */
+const isApprovalOnly = (reasons: readonly string[]): boolean => reasons.length > 0 && reasons.every(isApprovalReason);
+
+/** Whether `reasons` are at least one and each is the board's hold or approval coverage. PURE. */
+const isHoldOrApprovalOnly = (reasons: readonly string[]): boolean => reasons.length > 0 && reasons.every((reason) => BOARD_HOLD_REASON.test(reason) || isApprovalReason(reason));
+
+/**
+ * The refusal reasons of the job at `detailsUrl`, read through the pool `ctx`; none when the log cannot be read. A log is read once per job and its reasons kept for the life of the process. A log that could not be read is not kept, and is asked
+ * for again after {@link UNREAD_ASK_AGAIN_MS}.
+ */
+async function reasonsAt(ctx: PoolContext, detailsUrl: string): Promise<readonly string[]> {
+  const { reasons, unreadAt } = memoryOf(ctx);
+  const kept = reasons.get(detailsUrl);
+  if (kept !== undefined) return kept;
+  return ctx.now() - (unreadAt.get(detailsUrl) ?? -Infinity) < UNREAD_ASK_AGAIN_MS ? [] : readReasons(ctx, detailsUrl);
+}
+
+/** The reasons of the log at `detailsUrl`, read now through the pool `ctx` and kept; none, noted as unread, when it cannot be read. */
+async function readReasons(ctx: PoolContext, detailsUrl: string): Promise<readonly string[]> {
+  const { reasons, unreadAt } = memoryOf(ctx);
   const text = await readLog(ctx, detailsUrl);
-  return text === null ? noteUnread(ctx, detailsUrl) : keepAnswer(ctx, detailsUrl, refusalReasonsOf(text));
-}
-
-/** Notes in the pool `ctx` that the log at `detailsUrl` could not be read now, and answers false: it is not approval-only. */
-function noteUnread(ctx: PoolContext, detailsUrl: string): false {
-  memoryOf(ctx).unreadAt.set(detailsUrl, ctx.now());
-  return false;
-}
-
-/** Keeps in the pool `ctx`, for the job at `detailsUrl`, whether its refusal's `reasons` are at least one and all for approval coverage, and answers it. */
-function keepAnswer(ctx: PoolContext, detailsUrl: string, reasons: readonly string[]): boolean {
-  const answer = reasons.length > 0 && reasons.every((reason) => reasonKind(reason) === APPROVAL_KIND);
-  memoryOf(ctx).classified.set(detailsUrl, answer);
-  return answer;
+  if (text === null) {
+    unreadAt.set(detailsUrl, ctx.now());
+    return [];
+  }
+  const read = refusalReasonsOf(text);
+  reasons.set(detailsUrl, read);
+  return read;
 }
 
 /** The log behind `detailsUrl` as the pool `ctx`'s code host reads it, or null when the host could not read it (said in the board's log when it threw). */
@@ -177,11 +249,11 @@ async function rerunOf(ctx: PoolContext, detailsUrl: string): Promise<string | n
   }
 }
 
-/** Keeps what the host answered (`refused`: why it refused, or null when it took the rerun) for `pull`'s head in the pool `ctx`'s memory, and says it in the board's log. */
-function recordRerun(ctx: PoolContext, pull: Readonly<{ url: string; head: string }>, refused: string | null): void {
+/** Keeps what the host answered (`refused`: why it refused, or null when it took the rerun) for the workflow run `pull.run` of `pull`'s head in the pool `ctx`'s memory, and says it in the board's log. */
+function recordRerun(ctx: PoolContext, pull: Readonly<{ url: string; head: string; run: string }>, refused: string | null): void {
   const key = `${pull.url}@${pull.head}`;
   const tried = triesOf(ctx, key);
-  const next = refused === null ? { ...tried, taken: true } : { ...tried, refused: tried.refused + 1 };
+  const next = refused === null ? { ...tried, taken: [...tried.taken, pull.run] } : { ...tried, refused: tried.refused + 1 };
   memoryOf(ctx).reruns.set(key, next);
   log(`${pull.url}: ${rerunWords(pull.head, refused, next.refused)}`);
 }
@@ -196,21 +268,22 @@ function rerunWords(head: string, refused: string | null, refusals: number): str
 
 /** What the pool `ctx`'s board asked of the host for the head under `key` (`url@head`): nothing yet when it asked none. */
 function triesOf(ctx: PoolContext, key: string): Rerun {
-  return memoryOf(ctx).reruns.get(key) ?? { taken: false, refused: 0 };
+  return memoryOf(ctx).reruns.get(key) ?? { taken: [], refused: 0 };
 }
 
 /** The memory of the pool `ctx`, made on first use: no field of the pool's context holds it, so the pool's shape is unchanged. */
 function memoryOf(ctx: PoolContext): Memory {
   const kept = memories.get(ctx);
   if (kept !== undefined) return kept;
-  const made = { classified: new Map<string, boolean>(), unreadAt: new Map<string, number>(), reruns: new Map<string, Rerun>() };
+  const made = { reasons: new Map<string, readonly string[]>(), unreadAt: new Map<string, number>(), reruns: new Map<string, Rerun>() };
   memories.set(ctx, made);
   return made;
 }
 
-/** The words the board's log says when a reviewer starts for `head` of the pull request at `url` though it is red only for its approval. PURE. */
-export function startedOnApprovalRedWords(url: string, head: string): string {
-  return `${url}: the reviewer started for ${head.slice(0, SHORT_HEAD)}, whose only red is ${REFUSAL_JOB} refusing for approval coverage`;
+/** The words the board's log says when a reviewer starts for the unsettled head of `state`, the pull request at `url` in the pool `ctx`: which of the two circles it breaks. */
+export async function startedUnsettledWords(ctx: PoolContext, url: string, state: ReviewState): Promise<string> {
+  const why = await onlyApprovalRed(ctx, state) ? `whose only red is ${REFUSAL_JOB} refusing for approval coverage` : `whose checks that are not green wait only for the board's review hold`;
+  return `${url}: the reviewer started for ${state.head.slice(0, SHORT_HEAD)}, ${why}`;
 }
 
 /**
