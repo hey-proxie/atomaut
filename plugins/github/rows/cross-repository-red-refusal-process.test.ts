@@ -14,7 +14,8 @@ import { FILES, LAB } from "../../../src/packaging/fixtures/cross-repository-red
 import { answeringPrograms, type StandIn } from "../../../src/lib/stand-in-programs.test.support.ts";
 import { asProgram, inProcess } from "../../../src/lib/in-process-command.test.support.ts";
 import { runSweep } from "../../../src/pulls/auto-arm-sweep.ts";
-import { didOf, ghSays, type Lab81 } from "./cross-repo-red-refusal.test.support.ts";
+import { actionsOf, ghSays } from "./cross-repository-red-refusal.test.support.ts";
+import type { Lab81 } from "./cross-repository-red-refusal.test.support.types.ts";
 
 const SWEEP = new URL("../../../src/pulls/auto-arm-sweep.ts", import.meta.url);
 
@@ -26,7 +27,7 @@ async function driveSweep(world: Lab81) {
   const calls: string[] = [];
   const gh: StandIn = ({ file, args }) => (file === "gh" ? (calls.push(args.join(" ")), ghSays(args, world)) : undefined);
   const ran = await answeringPrograms(gh, () => inProcess(asProgram(SWEEP, [], () => runSweep()), { GITHUB_REPOSITORY: LAB }));
-  return { said: ran.stdout + ran.stderr, status: ran.status, ...didOf(calls) };
+  return { said: ran.stdout + ran.stderr, status: ran.status, ...actionsOf(calls) };
 }
 
 test("#992 (5) sweep, its entry run here: lab#81's reading is SKIPPED naming the files, nothing is merged, one comment is posted", async () => {

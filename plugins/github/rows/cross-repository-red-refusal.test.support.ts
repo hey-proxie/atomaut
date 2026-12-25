@@ -1,9 +1,7 @@
 /** Test support: what `gh` answers a sweep over ONE open lab pull request (#81) whose cross-repo leg fails on a test file the newest trunk run passed. */
 import { BODY, LAB, LAB81_LEG_LOG, LEG, PR_HEAD, PR_RUN, TRUNK_RUN } from "../../../src/packaging/fixtures/cross-repository-red-world.ts";
 import type { Said } from "../../../src/lib/stand-in-programs.test.support.ts";
-
-/** The pull request's body, and the comment it already carries. */
-export type Lab81 = { body?: string; existingComment?: string };
+import type { Lab81 } from "./cross-repository-red-refusal.test.support.types.ts";
 
 const runsOf = (event: string) => (event === "push" ? [{ id: TRUNK_RUN, head_sha: "77283f6e", status: "completed", conclusion: "success",
   html_url: `https://github.com/${LAB}/actions/runs/${TRUNK_RUN}`, created_at: "2026-10-11T15:35:54Z", event: "push" }] : []);
@@ -35,12 +33,12 @@ const RUN_ANSWERS: [string, string][] = [
 ];
 
 /**
- * What `gh` says to `args`. A read of another issue is a 404, and anything not listed succeeds and prints nothing.
- * @param args the arguments of the call
+ * What `gh` says to `commandArguments`. A read of another issue is a 404, and anything not listed succeeds and prints nothing.
+ * @param commandArguments the arguments of the call
  * @param world the pull request's body and comment
  */
-export function ghSays(args: readonly string[], world: Lab81): Said {
-  const asked = args.join(" ");
+export function ghSays(commandArguments: readonly string[], world: Lab81): Said {
+  const asked = commandArguments.join(" ");
   const found = [...pullAnswers(world), ...RUN_ANSWERS].find(([piece]) => asked.includes(piece));
   if (found) return { stdout: found[1] };
   return asked.includes("issue view") ? { status: 1, stderr: "HTTP 404\n" } : {};
@@ -50,4 +48,4 @@ export function ghSays(args: readonly string[], world: Lab81): Said {
  * What the sweep did, from the calls it made: whether it merged, and the comments it posted.
  * @param calls each call's arguments, joined by spaces
  */
-export const didOf = (calls: string[]) => ({ merged: calls.some((c) => c.startsWith("pr merge")), commented: calls.filter((c) => c.startsWith("pr comment")) });
+export const actionsOf = (calls: string[]) => ({ merged: calls.some((c) => c.startsWith("pr merge")), commented: calls.filter((c) => c.startsWith("pr comment")) });

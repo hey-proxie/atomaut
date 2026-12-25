@@ -7,14 +7,15 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { releaseHoldViaModule } from "../work-gate/org-health.ts";
-import { BOTH_HELD, FIRST, KEYED, PR, heldPr, type Repos } from "./pr-hold-any-declared-repository.test.support.ts";
+import { BOTH_HELD, FIRST, KEYED, PR, heldPr } from "./pr-hold-any-declared-repository.test.support.ts";
+import type { FakeState } from "./pr-hold-any-declared-repository.types.ts";
+
+const EXECUTABLE = 0o755;
 
 /**
  * Answers `pr-hold.ts`'s calls for the repository `--repo` names, or the first's when a call carries none (a real `gh` would use the working directory's). No fake code host can reach `releaseHoldViaModule`, which starts `pr-hold.ts` as a process of its own, so this gh runs the release through the real plugin.
  */
-const EXECUTABLE = 0o755;
-
-const FAKE_GH = `#!/usr/bin/env node
+const FAKE_GH = String.raw`#!/usr/bin/env node
 const fs = require("node:fs");
 const file = process.env.FAKE_GH_STATE;
 const state = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -22,7 +23,7 @@ const args = process.argv.slice(2);
 const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
 state.calls.push(args);
 const save = () => fs.writeFileSync(file, JSON.stringify(state));
-const pr = (state.repos[flag("--repo") ?? "${FIRST}"] ?? { prs: {} }).prs[args.find((a) => /^\\d+$/.test(a))];
+const pr = (state.repos[flag("--repo") ?? "${FIRST}"] ?? { prs: {} }).prs[args.find((a) => /^\d+$/.test(a))];
 if (!pr) { save(); process.stderr.write("fake gh: no such pull request: " + args.join(" ")); process.exit(1); }
 const json = flag("--json");
 if (args[0] === "pr" && args[1] === "view") {
@@ -40,15 +41,12 @@ if (args[0] === "pr" && args[1] === "view") {
 save();
 `;
 
-
-type FakeState = { repos: Repos; calls: string[][] };
-
-function releaseThroughFakeGh(dir: string): FakeState {
-  const state = join(dir, "state.json");
+function releaseThroughFakeGh(directory: string): FakeState {
+  const state = join(directory, "state.json");
   writeFileSync(state, JSON.stringify({ repos: BOTH_HELD(), calls: [] }));
-  writeFileSync(join(dir, "gh"), FAKE_GH);
-  chmodSync(join(dir, "gh"), EXECUTABLE);
-  process.env.PATH = `${dir}:${process.env.PATH}`;
+  writeFileSync(join(directory, "gh"), FAKE_GH);
+  chmodSync(join(directory, "gh"), EXECUTABLE);
+  process.env.PATH = `${directory}:${process.env.PATH}`;
   process.env.FAKE_GH_STATE = state;
   assert.equal(releaseHoldViaModule(Number(PR), "ceo", "agent-org"), true);
   const after = JSON.parse(readFileSync(state, "utf8")) as FakeState;
@@ -57,13 +55,23 @@ function releaseThroughFakeGh(dir: string): FakeState {
   return after;
 }
 
+/**
+ * Puts the environment variable `key` back to `value`, or removes it when there was none.
+ * @param key the name of the variable
+ * @param value what it was before, or undefined when it was not set
+ */
+function restoreVariable(key: string, value: string | undefined): void {
+  if (value === undefined) delete process.env[key];
+  else process.env[key] = value;
+}
+
 test("THROUGH THE REAL RELEASE: `releaseHoldViaModule` given the key releases and re-arms `a11ign/agent-org`'s pull request and not the first's", () => {
-  const dir = temporaryDirectory("pr-hold-3479-lift-");
+  const directory = temporaryDirectory("pr-hold-3479-lift-");
   const previous = { PATH: process.env.PATH, FAKE_GH_STATE: process.env.FAKE_GH_STATE };
   try {
-    const after = releaseThroughFakeGh(dir);
+    const after = releaseThroughFakeGh(directory);
     assert.deepEqual(after.repos[KEYED].prs[PR], { labels: [], comments: [], armed: true });
   } finally {
-    Object.entries(previous).forEach(([key, value]) => { if (value === undefined) delete process.env[key]; else process.env[key] = value; });
+    for (const [key, value] of Object.entries(previous)) restoreVariable(key, value);
   }
 });
