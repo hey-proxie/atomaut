@@ -18,7 +18,7 @@ const downloading = readdirSync(WORKFLOWS)
   .filter(({ text }) => /actions\/checkout|git clone|git fetch/.test(text))
   .map(({ name, text }) => ({ name, workflow: yaml.parse(text) as Workflow }));
 
-/** Whether `workflow` ends a stopped download in time. Git ignores the time where no limit is set, so both must be there. */
+/** Whether a workflow with these settings in its `env` ends a stopped download in time. Git ignores the time where no limit is set, so both must be there. */
 function givesUpAStall({ env }: Workflow): boolean {
   const [limit, seconds] = SETTINGS.map((setting) => Number(env?.[setting]));
   return limit > 0 && seconds > 0 && seconds <= LONGEST_STALL_SECONDS;
