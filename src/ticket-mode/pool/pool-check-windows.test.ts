@@ -183,7 +183,7 @@ test("A11-361: a parked check whose capability a runner now has is routed to it 
   });
 });
 
-test("HEY-412: a check parked on plant-failing-unit, its ticket filed and one try left, is given to a verifier run by the sweep, and no further ticket is filed", async () => {
+test("HEY-412: a check parked on plant-failing-unit, its ticket filed and one try left, is given to a verifier run by the sweep, and no further ticket is filed", { skip: process.platform !== "linux" }, async () => {
   const needs = { capability: "plant-failing-unit", why: "no permitted way to make a failure", request: "f7" };
   const board = world([check("A11-314#1", { verifier: { run: null, tries: 1 }, needs })], { merged: mergedOther("A11-314") });
   await board.sweep();

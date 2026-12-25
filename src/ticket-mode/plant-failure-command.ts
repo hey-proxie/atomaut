@@ -25,6 +25,8 @@ const SINCE_SLACK_MS = 5_000;
 /** How often the successful run is tried: systemd may still hold the failed unit for a moment. */
 const CLEAR_TRIES = 5;
 const CLEAR_RETRY_MS = 1_000;
+/** How often the read before the plant is tried: a busy board refuses one for a moment, and giving up costs the check a try. */
+const READ_TRIES = 3;
 /** A oneshot has no time limit of its own. */
 const UNIT_LIMIT = "TimeoutStartSec=30";
 const MS_PER_SECOND = 1_000;
@@ -60,13 +62,19 @@ async function runCommand(argv: readonly string[]): Promise<void> {
 export async function main(argv: readonly string[], deps: PlantDeps): Promise<PlantResult> {
   if (argv.length > 0) return { code: EXIT.usage, out: USAGE, refused: true };
   const unit = `${UNIT_PREFIX}${deps.suffix()}.service`;
-  const read = await attemptAsync(async () => {
-    const board = deps.board();
-    await errorsOf(board, unit, deps.machine.now());
-    return board;
-  });
+  const read = await attemptAsync(() => readingBoard(unit, deps));
   if (!read.ok) return cannot(`the board's errors read did not answer, so nothing was planted: ${messageOf(read.error)}`);
   return plant(read.value, unit, deps);
+}
+
+/** The board of `deps`, once its errors read for `unit` has answered in one of `tries`. THROWS what the last try said. */
+async function readingBoard(unit: string, deps: PlantDeps, tries: number = READ_TRIES): Promise<BoardClient> {
+  const board = deps.board();
+  const answer = await attemptAsync(() => errorsOf(board, unit, deps.machine.now()));
+  if (answer.ok) return board;
+  if (tries <= 1) throw answer.error;
+  await deps.machine.wait(POLL_MS);
+  return readingBoard(unit, deps, tries - 1);
 }
 
 const cannot = (why: string): PlantResult => ({ code: EXIT.cannot, out: `ticket:plant-failure: ${why}`, refused: true });

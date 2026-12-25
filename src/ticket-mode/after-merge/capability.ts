@@ -14,7 +14,15 @@ export type CheckRunner = Readonly<{ name: string; has: readonly string[] }>;
  * missing, and is filed as a ticket. A runner that is added here takes the checks parked on what it has from the next sweep: they are marked routed and given to a verifier run (`queueVerifiers`), once for each try the check
  * has left. A test registers one and removes it.
  */
-export const CHECK_RUNNERS: CheckRunner[] = [{ name: "this host's verifier run", has: ["plant-failing-unit"] }];
+export const CHECK_RUNNERS: CheckRunner[] = hostRunners(process.platform);
+
+/**
+ * The runners a board on `platform` starts with. `ticket:plant-failure` plants a systemd user unit, so only a Linux host's verifier runs have it: elsewhere the capability stays missing, and its ticket is filed.
+ * @param platform the operating system the board runs on
+ */
+export function hostRunners(platform: NodeJS.Platform): CheckRunner[] {
+  return platform === "linux" ? [{ name: "this host's verifier run", has: ["plant-failing-unit"] }] : [];
+}
 
 /** The longest a capability's name may be. */
 export const CAPABILITY_CHARS = 40;

@@ -97,6 +97,13 @@ test("HEY-412: a board that does not answer the errors read gets no plant, is na
   assert.match(unconfigured.out, /no board key/);
 });
 
+test("HEY-412: a read before the plant that fails once is asked again, and the plant is made", async () => {
+  let reads = 0;
+  const here = world({ read: () => { reads += 1; if (reads === 1) throw new Error("busy"); return "listed"; } });
+  assert.equal((await main([], here.deps)).code, 0);
+  assert.deepEqual(here.ran(), ["/bin/false", "/bin/true"]);
+});
+
 test("HEY-412: a host with no systemd user units is named, exit 3, and nothing more is started", async () => {
   const here = world({ refuses: () => true });
   const result = await main([], here.deps);
