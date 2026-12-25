@@ -17,9 +17,10 @@ import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { buildImporterMap, filesReaching, type ImporterMap, loadSources, readImportsOf, type SourceText } from "../../scripts/rstest/import-graph.ts";
+import { buildImporterMap, filesReaching, loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
 import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { chainToRowMode, mixedCycles, rowModeEdges, seamDrift, type MixedCycle } from "../lib/import-cycles.ts";
+import type { Graphs, SourcedGraphs } from "./row-mode-cycle.types.ts";
 
 /** The modules ADR 0019 names as row mode, which it retires (`docs/adr/0019-row-mode-is-retired-its-useful-parts-move-into-ticket-mode-and-plugins.md`), by the start of their paths. */
 export const ROW_MODE = ["src/work-gate", "src/wake", "src/row-claim", "src/row-file", "src/decision-run/", "src/org-health", "src/org-retro", "src/trace/", "src/work-tick"] as const;
@@ -42,12 +43,6 @@ const isRowMode = startsWithOneOf(ROW_MODE);
 /** One edge of each side that stays, as `[imported, importer]`. */
 const CONTROL_EDGES = [["src/work-gate/tick/tick-decisions-and-flags.ts", "src/work-gate.ts"], ["src/messaging/converse.ts", "src/messaging/answers.ts"]] as const;
 
-/** One graph both ways round: `importers` maps each file to what imports it, `forward` to what it imports. */
-interface Graphs {
-  importers: ImporterMap;
-  forward: ReadonlyMap<string, string[]>;
-}
-
 /** THE CONTROL: a graph with no edges has no cycle and no seam, so `importers` and `forward` must each hold {@link CONTROL_EDGES}. */
 function assertTheGraphHoldsEdges({ importers, forward }: Graphs): void {
   for (const [imported, importer] of CONTROL_EDGES) {
@@ -62,7 +57,7 @@ const describeCycle = ({ ticketSide, chain }: MixedCycle): string =>
 const graphs = readGraph();
 const { sources, importers, forward } = graphs;
 
-function readGraph(): Graphs & { sources: SourceText[] } {
+function readGraph(): SourcedGraphs {
   const listed = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, env: sandboxGitEnvironment(), encoding: "utf8", maxBuffer: 1 << 26 });
   const sources = loadSources(ROOT, listed.split("\n").filter((path) => GRAPH_FILE.test(path)));
   const forward = new Map(sources.map((source) => [source.path, readImportsOf(ROOT, source)]));
@@ -78,7 +73,7 @@ test("no import cycle holds both a row-mode module and a ticket-side module", ()
 
 test("the reviewer gate and its port reach no row-mode module at any depth", () => {
   assertTheGraphHoldsEdges(graphs);
-  const entries = CLOSED.map((prefix) => [...forward.keys()].filter((path) => path.startsWith(prefix) && !NOT_RUNTIME.test(path)));
+  const entries = CLOSED.map((prefix) => forward.keys().filter((path) => path.startsWith(prefix) && !NOT_RUNTIME.test(path)).toArray());
   assert.deepEqual(CLOSED.filter((_, at) => entries[at].length === 0), [], "no file of the tree is under these entries, so nothing was walked from them");
 
   const chains = entries.flat().flatMap((entry) => chainToRowMode(forward, entry, isRowMode)?.join(" -> ") ?? []);

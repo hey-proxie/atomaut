@@ -9,14 +9,16 @@ import { subjectAndRegionFacts, symbolOnMain, proveOriginMainReadable, onMain, r
 import { declaredRegionFiles, regionPathsFromBody, standInTrackedListing } from "../../specs/region-paths.ts";
 import { standInRootListing } from "../../region-paths/root-file-reading.ts";
 import { branchWith, commitTo, memoryRows } from "./row-git-memory.test.support.ts";
-
-type Rows = ReturnType<typeof memoryRows>;
+import type { GitRunner } from "./index.types.ts";
+import type { HeldByOptions, Rows } from "./region-walk.types.ts";
 
 standInTrackedListing(() => "docs/guide.md\nelsewhere.mjs\n");
 standInRootListing(() => `100644 blob ${"0".repeat(40)}\telsewhere.mjs\n`);
 
+/** A git runner whose every command fails, as an unreadable `origin/main` does. */
+const throwing = () => { throw new Error("fatal: bad revision"); };
+
 test("#772: `onMain` THROWS when `origin/main` cannot be read -- it never reports the path absent", () => {
-  const throwing = () => { throw new Error("fatal: bad revision"); };
   assert.throws(() => onMain("packages/lab/src/dataset-paths.mjs", { run: throwing }), /bad revision/,
     "an unreadable origin/main must reach main()'s CANNOT_ASK path, never `return false` -- `cat-file -e` "
     + "gives 128 for a missing PATH and a missing REVISION alike, so `false` here would report the whole "
@@ -43,7 +45,7 @@ function assertDirectoryRegionHeld(rows: Rows): void {
     regionFiles: (body: string) => declaredRegionFiles(body, { rootFiles: new Set<string>() }),
   });
   assert.equal(facts.examined.region, 1, "the declared prefix must reach the walk as one entry");
-  assert.deepEqual(facts.heldRegions.map((h: { path: string }) => h.path), ["docs/"],
+  assert.deepEqual(facts.heldRegions.map((h) => h.path), ["docs/"],
     "a branch changing a file UNDER the declared directory holds that directory");
 }
 
@@ -100,12 +102,12 @@ function proseMentionFacts(rows: Rows, body: string) {
   return { facts, asked };
 }
 
-function recordingDiffs(run: (args: string[]) => string, asked: string[]): (args: string[]) => string {
-  return (args: string[]) => {
-    if (args[0] === "diff") {
-      asked.push(args[args.length - 1]);
+function recordingDiffs(run: GitRunner, asked: string[]): GitRunner {
+  return (arguments_: string[]) => {
+    if (arguments_[0] === "diff") {
+      asked.push(arguments_.at(-1)!);
     }
-    return run(args);
+    return run(arguments_);
   };
 }
 
@@ -118,7 +120,7 @@ function assertProseMentionIgnored(facts: ReturnType<typeof subjectAndRegionFact
 const GUIDE_REGION = "## Region\n\n```\ndocs/guide.md\n```\n";
 
 /** The paths the walk finds held over `rows` by the branch `feature`, for a `body`, a PR `state` and a `run`. */
-function heldBy(rows: Rows, { body = GUIDE_REGION, state = "no PR", run = rows.run }: { body?: string; state?: string; run?: Rows["run"] } = {}): string[] {
+function heldBy(rows: Rows, { body = GUIDE_REGION, state = "no PR", run = rows.run }: HeldByOptions = {}): string[] {
   const facts = subjectAndRegionFacts(body, {
     run, refs: () => ["feature"], state: () => state, regionFiles: (b: string) => declaredRegionFiles(b, { rootFiles: new Set<string>() }),
   });
@@ -157,9 +159,9 @@ test("a branch whose PR is merged holds nothing, and one whose PR is open holds"
 test("a diff git cannot make does not hold a path", () => {
   const rows = memoryRows();
   branchWith(rows, "feature", { path: "docs/guide.md" });
-  const run = (args: string[]) => {
-    if (args[0] === "diff") throw new Error("fatal: bad revision");
-    return rows.run(args);
+  const run = (arguments_: string[]) => {
+    if (arguments_[0] === "diff") throw new Error("fatal: bad revision");
+    return rows.run(arguments_);
   };
   assert.deepEqual(heldBy(rows, { run }), []);
 });
@@ -170,8 +172,10 @@ test("a symbol only the checked-out commit holds is not on main", () => {
   assert.equal(symbolOnMain("onlyLocal", { run: rows.run }), false);
 });
 
+/** A git runner that fails with exit status 128, as a revision that cannot be read does. */
+const unreadable = () => { throw Object.assign(new Error("fatal: bad revision"), { status: 128 }); };
+
 test("a main that cannot be searched throws, and never reads as the symbol absent", () => {
-  const unreadable = () => { throw Object.assign(new Error("fatal: bad revision"), { status: 128 }); };
   assert.throws(() => symbolOnMain("anySymbol", { run: unreadable }), /bad revision/);
 });
 

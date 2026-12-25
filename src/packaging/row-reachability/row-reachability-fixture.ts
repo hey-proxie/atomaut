@@ -6,6 +6,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import type { GitRunner } from "./index.types.ts";
+import type { BranchSpec, CommitFileSpec, RepositoryRunner, SyntheticRepository } from "./row-reachability-fixture.types.ts";
 
 /**
  * Checked at RUN time and reported, never as a `{ skip }` option: a skipped test is invisible in an
@@ -65,25 +67,26 @@ function originMainReadable(): boolean {
  * A real git repository with a real `origin/main`, so the two-diff conjunction is exercised, not faked.
  * It also keeps the test off the checkout's own `origin/main`, which a fresh clone may lack.
  */
-export function syntheticRepo(): { repo: string; run: (args: string[]) => string; cleanup: () => void } {
-  const repo = realpathSync(mkdtempSync(join(tmpdir(), "a11y-region-walk-")));
-  const run = gitRunnerFor(repo);
-  writeBaseCommit(repo, run);
-  return { repo, run, cleanup: () => rmSync(repo, { recursive: true, force: true }) };
+export function syntheticRepository(): SyntheticRepository {
+  const scratch = mkdtempSync(join(tmpdir(), "a11y-region-walk-"));
+  const repository = realpathSync(scratch);
+  const run = gitRunnerFor(repository);
+  writeBaseCommit(repository, run);
+  return { repo: repository, run, cleanup: () => rmSync(repository, { recursive: true, force: true }) };
 }
 
-function gitRunnerFor(repo: string): (args: string[]) => string {
-  return (args: string[]) =>
-    execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env: sandboxGitEnvironment(), stdio: "pipe" });
+function gitRunnerFor(repository: string): GitRunner {
+  return (arguments_: string[]) =>
+    execFileSync("git", ["-C", repository, ...arguments_], { encoding: "utf8", env: sandboxGitEnvironment(), stdio: "pipe" });
 }
 
-function writeBaseCommit(repo: string, run: (args: string[]) => string): void {
+function writeBaseCommit(repository: string, run: GitRunner): void {
   run(["init", "--quiet", "-b", "main"]);
   run(["config", "user.email", "t@t"]);
   run(["config", "user.name", "t"]);
-  mkdirSync(resolve(repo, "docs"));
-  writeFileSync(resolve(repo, "docs/guide.md"), "one\n");
-  writeFileSync(resolve(repo, "elsewhere.mjs"), "export const a = 1;\n");
+  mkdirSync(resolve(repository, "docs"));
+  writeFileSync(resolve(repository, "docs/guide.md"), "one\n");
+  writeFileSync(resolve(repository, "elsewhere.mjs"), "export const a = 1;\n");
   run(["add", "-A"]);
   run(["commit", "--quiet", "-m", "base"]);
   run(["update-ref", "refs/remotes/origin/main", "HEAD"]);
@@ -99,7 +102,7 @@ function writeBaseCommit(repo: string, run: (args: string[]) => string): void {
  * @param spec.text the contents to write
  * @param spec.message the commit message
  */
-export function commitFileIn(fixture: { repo: string, run: (args: string[]) => string }, spec: { file: string, text: string, message: string }) {
+export function commitFileIn(fixture: RepositoryRunner, spec: CommitFileSpec) {
   writeFileSync(resolve(fixture.repo, spec.file), spec.text);
   fixture.run(["add", "-A"]);
   fixture.run(["commit", "--quiet", "-m", spec.message]);
@@ -113,7 +116,7 @@ export function commitFileIn(fixture: { repo: string, run: (args: string[]) => s
  * @param given.name the branch to create
  * @param given.path the file the branch changes
  */
-export function branchTouching({ run, repo, name, path }: { run: (args: string[]) => string; repo: string; name: string; path: string }): void {
+export function branchTouching({ run, repo, name, path }: BranchSpec): void {
   run(["checkout", "--quiet", "-b", name, "origin/main"]);
   writeFileSync(resolve(repo, path), "changed\n");
   run(["add", "-A"]);

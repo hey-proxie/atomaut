@@ -2,6 +2,7 @@
  * The ref-population floor of the row-reachability walk: how many remote branches besides `main` a checkout holds, and whether the search read them. The verdicts take their counts as arguments, so both outcomes can be driven from a test.
  */
 import { execFileSync } from "node:child_process";
+import type { RefPopulationCounts, RemoteRefsGiven } from "./ref-floor.types.ts";
 
 /**
  * #1064: THE REF POPULATION, AND WHY ITS FLOOR NEEDS THE SAME TREATMENT `origin/main` GOT.
@@ -49,7 +50,7 @@ import { execFileSync } from "node:child_process";
  * @param given.run the listing of remote branches, `git branch -r` by default
  */
 export function remoteRefsBesidesMain(
-  { run = defaultRemoteBranchListing }: { run?: () => string } = {},
+  { run = defaultRemoteBranchListing }: RemoteRefsGiven = {},
 ): number {
   try {
     return run().split("\n").map((r) => r.trim())
@@ -75,7 +76,7 @@ export const defaultRemoteBranchListing = (): string =>
  * @param given.examined the refs the search read, or undefined when none was reported
  */
 export function refPopulationVerdict(
-  { available, examined }: { available: number; examined: number | undefined },
+  { available, examined }: RefPopulationCounts,
 ): "skip" | "held" | "vacuous" {
   if (available === 0) return "skip";
   return examined !== undefined && examined > 0 ? "held" : "vacuous";
