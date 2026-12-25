@@ -49,7 +49,7 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
  * `rv2-` is reviewer-2's prefix, so `rv2-1554-corpus.mjs.orig` is pull request 1554 and NOT pull request
  * 2 -- which is what a naive leading-digit read gives, and which would compare the leftovers of a live
  * reviewer against the state of an ancient pull request. `npm-cache-rv2-2184` is the same trap nested one
- * deeper. Every spelling here was read off the host rather than imagined; `prune-tmp.test.ts` pins the
+ * deeper. Every spelling here was read off the host rather than imagined; `prune-temporary.test.ts` pins the
  * ambiguous pair by name.
  */
 export const REVIEW_PREFIXES = [

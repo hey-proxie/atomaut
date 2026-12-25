@@ -79,7 +79,7 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
       expect((await host.readMergedDescription!(probe.pull)) === null, "readMergedDescription must answer null for a pull request that has not merged");
       if (probe.merged === undefined) return;
       const found = (await host.readMergedDescription!(probe.merged));
-      expect(isObject(found) && isString(found.title) && Number.isInteger(found.number) && isString(found.body), `readMergedDescription(${probe.merged}) must read { title, number, body }`);
+      expect(isObject(found) && isString(found.title) && Number.isSafeInteger(found.number) && isString(found.body), `readMergedDescription(${probe.merged}) must read { title, number, body }`);
     },
   },
   "readPullMerge answers null for a pull request it cannot read, and how a pull request ended otherwise": {

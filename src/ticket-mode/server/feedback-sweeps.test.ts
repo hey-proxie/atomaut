@@ -13,7 +13,7 @@ import { FEEDBACK_MS, idleBlockersOf, REVIEW_START_MS, retroOf, startFeedbackSwe
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { ticket, KEY, board, inProgress, sayingOnStderr, sayingOnStderrSync } from "./board-fixture.ts";
-import type { QueuedLogLine, ScheduledSweep, TurnRun } from "./feedback-sweeps.types.ts";
+import type { QueuedLogLine, ScheduledSweep, Settled, TurnRun } from "./feedback-sweeps.types.ts";
 
 test("A11-106: the feedback sweeps are each scheduled on the feedback cadence, and a sweep that throws does not stop the others", () => {
   const calls: string[] = [];
@@ -198,7 +198,7 @@ test("HEY-324: a queue request from the operator run is logged as the board's ow
 test("HEY-410: a scheduled sweep does not run on a stopping board", async () => {
   const calls: string[] = [];
   const swept = (name: string) => () => { calls.push(name); };
-  const scheduled: (() => void)[] = [];
+  const scheduled: Settled[] = [];
   startFeedbackSweeps({ watchFeedback: swept("watchFeedback"), releaseReviewers: swept("releaseReviewers"), retargetStacked: swept("retargetStacked"), rebaseStacked: async () => {}, reviewNewHeads: swept("reviewNewHeads") },
     (run) => { scheduled.push(run); });
   await duringBoardStop(() => { for (const run of scheduled) run(); });

@@ -1,5 +1,8 @@
 import type { MergedDescription, MergedFindings } from "../../plugins/contracts/code-host.types.ts";
 
+/** A read that is asked once and answers with a value; a refusal is thrown again to each caller. */
+export type Ask<T> = () => Promise<T>;
+
 /** Reads a merged pull request's description by its web address, or null for "could not ask". */
 export type DescriptionRead = (url: string) => Promise<MergedDescription | null>;
 
