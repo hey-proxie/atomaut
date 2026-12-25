@@ -27,7 +27,7 @@ import { migrateThroughCurrent } from "../update-units.ts";
 import { isAlive, listenerRelease, restartsItself } from "../../messaging/watch/release-watch.ts";
 import { defaultLedgerPath } from "../../messaging/ledger/state.ts";
 import { findBun } from "../programs/bun.ts";
-import { gitRemoteTags, herdrStatusPath, herdrUpkeep, readHerdrStatus, runHerdr, writeHerdrStatus, type HerdrNewest, type HerdrRun, type PluginReinstallDeps } from "../herdr-upkeep.ts";
+import { gitRemoteTags, herdrStatusPath, herdrUpkeep, readHerdrStatus, runHerdr, writeHerdrStatus, type HerdrNewest, type HerdrRun, type PluginReinstallDependencies } from "../herdr-upkeep.ts";
 import { standingFacts, standingFactsPath } from "../migration/standing-facts.ts";
 import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
 import { runPluginAction, type PluginActionRun } from "../herdr/herdr-program.ts";
@@ -243,14 +243,14 @@ type HerdrSeams = Readonly<{ herdr?: HerdrRun; remoteTags?: (repo: string) => st
  * @param services the service manager, files and env the wiring runs on
  * @param seams a stand-in `herdr` or git for a test
  */
-export function herdrPluginWiring(services: ServiceDeps, seams: HerdrSeams = {}): PluginReinstallDeps {
+export function herdrPluginWiring(services: ServiceDeps, seams: HerdrSeams = {}): PluginReinstallDependencies {
   return {
     ...herdrCommandWiring(seams),
     ...herdrMachineWiring(services),
   };
 }
 
-function herdrCommandWiring(seams: HerdrSeams): Pick<PluginReinstallDeps, "herdr" | "remoteTags" | "pluginAction"> {
+function herdrCommandWiring(seams: HerdrSeams): Pick<PluginReinstallDependencies, "herdr" | "remoteTags" | "pluginAction"> {
   return {
     herdr: seams.herdr ?? runHerdr,
     remoteTags: seams.remoteTags ?? gitRemoteTags,
@@ -258,7 +258,7 @@ function herdrCommandWiring(seams: HerdrSeams): Pick<PluginReinstallDeps, "herdr
   };
 }
 
-function herdrMachineWiring(services: ServiceDeps): Pick<PluginReinstallDeps, "pluginsJson" | "bunDir" | "path" | "exists" | "terminalState" | "restartTerminal" | "now"> {
+function herdrMachineWiring(services: ServiceDeps): Pick<PluginReinstallDependencies, "pluginsJson" | "bunDir" | "path" | "exists" | "terminalState" | "restartTerminal" | "now"> {
   const { env, home } = services;
   return {
     pluginsJson: () => services.read(join(herdrConfigDir(env, home), "plugins.json")),

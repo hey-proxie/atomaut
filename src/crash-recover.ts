@@ -24,15 +24,17 @@ import { herdrRun } from "./agents/herdr-agents.ts";
 import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 import { attempt, attemptAsync } from "./lib/attempt.ts";
-import { importLaunchModules, launchFlags, type LaunchModules } from "./crash-recover/launch-flags.ts";
-import { planPaneActions, resumeCommand, type LaunchProfile } from "./crash-recover/pane-plan.ts";
+import { importLaunchModules, launchFlags } from "./crash-recover/launch-flags.ts";
+import type { LaunchModules } from "./crash-recover/launch-flags.types.ts";
+import { planPaneActions, resumeCommand } from "./crash-recover/pane-plan.ts";
+import type { LaunchProfile } from "./crash-recover/pane-plan.types.ts";
 import { repairGit, restoreTruncated } from "./crash-recover/git-repair.ts";
 import type { BootReadings, CrashStep, Detection, GitReading, HostFile, HostStateOptions, IncidentRecord, PaneNote, Ports, Report, SessionRoster, StatePortsOptions, UnitSpawner, ExitStatusError } from "./crash-recover.types.ts";
 
 export { emptyGitFiles, moveAside, repairGit, restoreTruncated, truncatedTracked } from "./crash-recover/git-repair.ts";
 export { planPaneActions, resumeCommand } from "./crash-recover/pane-plan.ts";
-export type { Git, GitRepair } from "./crash-recover/git-repair.ts";
-export type { HerdrAgent, LaunchProfile, PaneAction } from "./crash-recover/pane-plan.ts";
+export type { Git, GitRepair } from "./crash-recover/git-repair.types.ts";
+export type { HerdrAgent, LaunchProfile, PaneAction } from "./crash-recover/pane-plan.types.ts";
 
 export const HARD_CRASH_CLASS = "host-hard-crash";
 const WEEK_MS = 7 * 24 * 3_600_000;

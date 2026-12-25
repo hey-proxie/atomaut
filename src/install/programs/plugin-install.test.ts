@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installConventions, marketplacesOf, pluginVersion, runProgram, type ConventionsDeps, type Run, updateConventions } from "./plugin-install.ts";
-import type { ProgramRunner } from "../gh-account.ts";
+import type { ProgramRunner } from "../gh-account.types.ts";
 import { conventionsWiring, update } from "../update.ts";
 import { updateFixture } from "../update/update-fixture.ts";
 import { pluginCopiesOf } from "../../ticket-mode/pool-prepare/pool-pin.ts";

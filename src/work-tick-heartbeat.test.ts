@@ -4,6 +4,8 @@
  * The tick's heartbeat over fake trackers and the fake code host: the variable and the standing comment, in every declared repository.
  */
 import { afterEach, test } from "node:test";
+import type { Restore } from "./index.types.ts";
+import type { TestStep, TextSink, TrackerRef } from "./work-tick-heartbeat.types.ts";
 import assert from "node:assert/strict";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
@@ -18,23 +20,23 @@ afterEach(() => forgetActivation());
  * @param trackers the declared trackers, each with its key and repository
  * @param refuse the repositories whose writes the code host refuses
  */
-function heartbeatTo(trackers: { key: string; repo: string }[], refuse: string[] = []) {
+function heartbeatTo(trackers: TrackerRef[], refuse: string[] = []) {
   const host = createFakeCodeHost();
   const standing = fakeRow(host.rowsWorld, 1);
   standing.comments.push({ id: HEARTBEAT_COMMENT_ID, body: "the standing comment", createdAt: new Date(host.rowsWorld.now()).toISOString() });
   host.rowsWorld.rows.set(1, standing);
-  for (const repo of refuse) {
-    for (const operation of ["writeHeartbeatVariable", "editComment"]) host.rowsWorld.failures.set(`${operation} ${repo}`, Object.assign(new Error("boom"), { stderr: "gh: HTTP 403" }));
+  for (const repository of refuse) {
+    for (const operation of ["writeHeartbeatVariable", "editComment"]) host.rowsWorld.failures.set(`${operation} ${repository}`, Object.assign(new Error("boom"), { stderr: "gh: HTTP 403" }));
   }
   const watched = watchedRows(host);
   substituteCodeHost(watched.host);
   const said: string[] = [];
-  withStderrTo((text) => said.push(text), () => writeHeartbeat(1_700_000_000_000, () => trackers));
+  withStderrTo((text) => { said.push(text); }, () => writeHeartbeat(1_700_000_000_000, () => trackers));
   const calls = watched.calls.filter(({ op }) => op === "writeHeartbeatVariable" || op === "editComment").map(({ op, request }) => `${op} ${request.repo}`);
   return { calls, said, audit: host.rowsWorld.tail.audit, standingBody: standing.comments[0]!.body };
 }
 
-function withStderrTo(say: (text: string) => void, action: () => void): void {
+function withStderrTo(say: TextSink, action: TestStep): void {
   const restore = redirectStderr(say);
   try {
     action();
@@ -43,9 +45,9 @@ function withStderrTo(say: (text: string) => void, action: () => void): void {
   }
 }
 
-function redirectStderr(say: (text: string) => void): () => void {
+function redirectStderr(say: TextSink): Restore {
   const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((chunk: string) => { say(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { say(chunk); return true; }) as typeof process.stderr.write;
   return () => {
     process.stderr.write = write;
   };
@@ -53,8 +55,8 @@ function redirectStderr(say: (text: string) => void): () => void {
 
 const HOME = { key: "", repo: "a11ign/a11ign" };
 const ORG = { key: "agent-org", repo: "a11ign/agent-org" };
-const variableOf = (repo: string) => `writeHeartbeatVariable ${repo}`;
-const commentOf = (repo: string) => `editComment ${repo}`;
+const variableOf = (repository: string) => `writeHeartbeatVariable ${repository}`;
+const commentOf = (repository: string) => `editComment ${repository}`;
 
 test("#4080 CONTROL: with ONE declared tracker the heartbeat is the two writes it always was, the variable then the standing comment, both to that repository", () => {
   const { calls, said, audit, standingBody } = heartbeatTo([HOME]);

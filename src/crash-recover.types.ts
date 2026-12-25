@@ -1,5 +1,5 @@
-import type { Git, GitRepair } from "./crash-recover/git-repair.ts";
-import type { HerdrAgent, LaunchProfile, PaneAction } from "./crash-recover/pane-plan.ts";
+import type { Git, GitRepair } from "./crash-recover/git-repair.types.ts";
+import type { HerdrAgent, LaunchProfile, PaneAction } from "./crash-recover/pane-plan.types.ts";
 
 /** What the boot found on the last run: whether it was unclean, the new pstore entries, and the reasons. */
 export type Detection = { unclean: boolean; newPstore: string[]; reasons: string[] };

@@ -26,7 +26,8 @@ import { herdrPluginRows } from "../doctor/rows/herdr-rows.ts";
 import { report } from "../doctor/report.ts";
 import type { Check } from "../doctor/rows/check-row.ts";
 import { afterRun, OLD_ID, REPO, webUi, world, type Start } from "./herdr-upkeep-fixture.ts";
-import type { HerdrStatusFile, HerdrUpkeep } from "../herdr-upkeep.ts";
+import type { HerdrStatusFile } from "../herdr-upkeep.ts";
+import type { HerdrUpkeep } from "../herdr-upkeep.types.ts";
 
 const OK = 0;
 const NOT_AS_EXPECTED = 1;

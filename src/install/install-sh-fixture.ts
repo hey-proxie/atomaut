@@ -66,7 +66,7 @@ function commitRelease({ work, tag, manifest, bin }: { work: string; tag: string
  * A folder holding a `node` that says it is v22.11.0.
  * @param root the scratch folder the node folder is made in
  */
-export function oldNodeDir(root: string): string {
+export function oldNodeDirectory(root: string): string {
   const dir = join(root, "old-node");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "node"), "#!/bin/sh\necho v22.11.0\n", { mode: 0o755 });
@@ -116,7 +116,7 @@ export function fixture({ herdr = true }: { herdr?: boolean } = {}) {
   const root = tmpDir("install-sh-");
   const home = join(root, "home");
   mkdirSync(home);
-  const bare = `${nodeDir(root)}:${toolsDir(root)}${herdr ? `:${herdrDir(root)}` : ""}`;
+  const bare = `${nodeDir(root)}:${toolsDirectory(root)}${herdr ? `:${herdrDir(root)}` : ""}`;
   return { root, home, repo: releaseRepo(root), bare, path: `${stub({ root, folder: "default-npm", name: "npm" })}:${bare}` };
 }
 
@@ -162,7 +162,7 @@ function nodeDir(root: string): string {
  * A folder holding only the programs install.sh runs, linked in, so a PATH made of it finds no npm and no corepack.
  * @param root the scratch folder the tools folder is made in
  */
-export function toolsDir(root: string): string {
+export function toolsDirectory(root: string): string {
   const dir = join(root, "tools");
   if (!existsSync(dir)) {
     mkdirSync(dir);

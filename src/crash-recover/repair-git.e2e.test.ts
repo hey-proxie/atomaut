@@ -9,19 +9,23 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { restoreTruncated, type Git } from "./git-repair.ts";
+import { restoreTruncated } from "./git-repair.ts";
+import type { Git } from "./git-repair.types.ts";
+import type { CheckoutWorld, CheckoutWorldMaker } from "./repair-git.types.ts";
 import { layCheckout, memoryRepairGit } from "./repair-git-memory.test.support.ts";
+
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));
 
 const FILES = { "project.json": "{}\n", "empty-by-design.txt": "" };
 
-const real: Git = (cwd, args) => {
+const real: Git = (cwd, commandArguments) => {
   try {
-    return { ok: true, out: execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] }) };
-  } catch (cause) {
-    return { ok: false, out: String(cause) };
+    return { ok: true, out: execFileSync("git", commandArguments, { cwd, encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] }) };
+  } catch (error) {
+    return { ok: false, out: String(error) };
   }
 };
 
@@ -35,7 +39,7 @@ const clones = copiedRepository("repair-git-contract-", (root) => {
   return { clone };
 });
 
-const worlds: [string, () => { git: Git; clone: string }][] = [
+const worlds: [string, CheckoutWorldMaker][] = [
   ["git", () => ({ git: real, clone: clones().clone })],
   ["memory", () => {
     const clone = tmpDir("repair-git-memory-");
@@ -46,7 +50,7 @@ const worlds: [string, () => { git: Git; clone: string }][] = [
 
 for (const [name, world] of worlds) casesFor(name, world);
 
-function casesFor(name: string, world: () => { git: Git; clone: string }): void {
+function casesFor(name: string, world: CheckoutWorldMaker): void {
   test(`${name}: the tracked files are listed, each with its size at HEAD, and a path HEAD lacks has none`, () => assertListing(world()));
 
   test(`${name}: checkout HEAD -- writes a truncated file back`, () => {
@@ -63,8 +67,8 @@ function casesFor(name: string, world: () => { git: Git; clone: string }): void 
   });
 }
 
-function assertListing({ git, clone }: { git: Git; clone: string }): void {
-  assert.deepEqual(git(clone, ["ls-files", "-z"]).out.split("\0").filter(Boolean).toSorted(), Object.keys(FILES).toSorted());
+function assertListing({ git, clone }: CheckoutWorld): void {
+  assert.deepEqual(git(clone, ["ls-files", "-z"]).out.split("\0").filter(Boolean).toSorted(byCodeUnit), Object.keys(FILES).toSorted(byCodeUnit));
   assert.equal(git(clone, ["cat-file", "-s", "HEAD:project.json"]).out.trim(), "3");
   assert.equal(git(clone, ["cat-file", "-s", "HEAD:absent"]).ok, false);
 }

@@ -4,11 +4,8 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import type { PaneAction } from "./pane-plan.ts";
-
-export type LaunchModules = { release?: any; profile?: any; hostConfig?: any };
-
-type ResumeAction = Extract<PaneAction, { kind: "resume" }>;
+import type { LaunchModules } from "./launch-flags.types.ts";
+import type { ResumeAction } from "../crash-recover.types.ts";
 
 /**
  * Each module is kept as soon as it is imported, so a later one that fails leaves the earlier ones usable.

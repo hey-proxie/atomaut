@@ -4,10 +4,11 @@
 // command: doctor -- check an install: Node, the launcher on PATH, the host file, herdr, the tracker key, Linear's MCP and each service, each with its fix
 
 import { parseArgs } from "node:util";
-import { defaultDoctorDeps } from "./doctor/machine-deps.ts";
+import { defaultDoctorDeps as defaultDoctorDependencies } from "./doctor/machine-deps.ts";
 import { diagnose } from "./doctor/diagnose.ts";
 import { report } from "./doctor/report.ts";
-import type { DoctorDeps } from "./doctor/doctor-deps.ts";
+import type { DoctorDeps as DoctorDependencies } from "./doctor/doctor-deps.ts";
+import type { RepairFailingRowsOptions } from "./doctor.types.ts";
 import { repairAll } from "./doctor/doctor-repair.ts";
 import { readLiveRuns } from "./instance-queue.ts";
 import { pathToFileURL } from "node:url";
@@ -20,16 +21,21 @@ async function doctorCommand(): Promise<void> {
     console.error("doctor: --dry-run says what --fix would repair, so it needs --fix");
     process.exit(2);
   }
-  const deps = defaultDoctorDeps();
-  if (values.fix === true) await repairFailingRows(deps, { dryRun: values["dry-run"] === true });
-  const checks = await diagnose(deps);
+  const dependencies = defaultDoctorDependencies();
+  if (values.fix === true) await repairFailingRows(dependencies, { dryRun: values["dry-run"] === true });
+  const checks = await diagnose(dependencies);
   console.log(report(checks));
   process.exitCode = checks.every((check) => check.ok) ? 0 : 1;
 }
 
-/** A11-500: the repair of every failing row of `deps`, after which the caller diagnoses again for the report; with `dryRun` the process ends here. A queue that cannot be read is taken as live, so the herdr move waits. */
-async function repairFailingRows(deps: DoctorDeps, { dryRun }: { dryRun: boolean }): Promise<void> {
-  const lines = await repairAll(await diagnose(deps), { context: "doctor", dryRun, runsLive: () => (readLiveRuns() ?? 1) > 0 });
+/**
+ * A11-500: the repair of every failing row of `dependencies`, after which the caller diagnoses again for the report; with `dryRun` the process ends here. A queue that cannot be read is taken as live, so the herdr move waits.
+ * @param dependencies the doctor's dependencies, whose failing rows are repaired
+ * @param options whether the repair only says what it would repair
+ * @param options.dryRun whether the repair only says what it would repair
+ */
+async function repairFailingRows(dependencies: DoctorDependencies, { dryRun }: RepairFailingRowsOptions): Promise<void> {
+  const lines = await repairAll(await diagnose(dependencies), { context: "doctor", dryRun, runsLive: () => (readLiveRuns() ?? 1) > 0 });
   console.log(lines.length === 0 ? "nothing to repair" : lines.join("\n"));
   if (dryRun) process.exit(0);
 }

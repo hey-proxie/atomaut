@@ -8,11 +8,14 @@ import {
   describeInstalled, fetchHerdrNewest, reinstallPlugin, herdrBehind, herdrOutput, herdrStatusPath, herdrUpkeep, herdrVersionOf, installedPlugin, integrationStates, isBehind, newestPluginTag, newestReleaseTag, pluginEntries,
   readHerdrStatus, writeHerdrStatus, type HerdrStatus, type HerdrStatusFile, type PluginFailure,
 } from "./herdr-upkeep.ts";
+import type { PluginIdentity } from "./herdr-upkeep.types.ts";
 import { REPO, OK, TAGS, OLD_ID, NEW_ID, OLD_ROOT, webUi, pluginsJson, statusText, afterRun, world, installs, NEWER } from "./herdr-upkeep/herdr-upkeep-fixture.ts";
 
+const states = (text: string) => integrationStates(text).map(({ name, state, detail }) => [name, state, detail]);
+
+const installedAt = (ref: string | null) => installedPlugin(pluginsJson(ref), REPO)!;
 
 test("A11-184: the integration status is read per agent: current, outdated (v8 < v10), not installed, no line, and a line that is not a state", () => {
-  const states = (text: string) => integrationStates(text).map(({ name, state, detail }) => [name, state, detail]);
   assert.deepEqual(states(statusText("current (v10)", "current (v8)")), [["claude", "current", "current (v10)"], ["codex", "current", "current (v8)"], ["opencode", "current", "current (v13)"]]);
   assert.deepEqual(states("claude: outdated (v8 < v10)\ncodex: current (v8) (/h/.codex/x.sh)\n"), [["claude", "outdated", "outdated (v8 < v10)"], ["codex", "current", "current (v8)"], ["opencode", "missing", "not listed by herdr"]]);
   assert.deepEqual(states("claude: not installed (/h/.claude/hooks/x.sh)\n"), [["claude", "missing", "not installed"], ["codex", "missing", "not listed by herdr"], ["opencode", "missing", "not listed by herdr"]]);
@@ -24,8 +27,8 @@ test("A11-184: an installed plugin is read from plugins.json by its source, and 
   const pinned = installedPlugin(pluginsJson(null), REPO);
   assert.deepEqual(pinned, { pluginId: OLD_ID, ref: null, commit: "35bf28fa1234567890abcdef1234567890abcdef", root: OLD_ROOT });
   assert.equal(describeInstalled(pinned!), "@35bf28fa");
-  assert.equal(describeInstalled(installedPlugin(pluginsJson("v0.4.13"), REPO)!), "v0.4.13");
-  assert.equal(describeInstalled(installedPlugin(pluginsJson("main"), REPO)!), "@35bf28fa", "a branch is not where it is: the commit is");
+  assert.equal(describeInstalled(installedAt("v0.4.13")), "v0.4.13");
+  assert.equal(describeInstalled(installedAt("main")), "@35bf28fa", "a branch is not where it is: the commit is");
   assert.equal(installedPlugin(pluginsJson(null), "someone/else"), null);
   assert.equal(installedPlugin(null, REPO), null);
   assert.equal(installedPlugin("not json", REPO), null);
@@ -33,8 +36,8 @@ test("A11-184: an installed plugin is read from plugins.json by its source, and 
 });
 
 test("A11-184: a plugin is behind when it is on no release tag, or an older one", () => {
-  const at = (ref: string | null) => installedPlugin(pluginsJson(ref), REPO)!;
-  assert.deepEqual([null, "35bf28fa", "main", "v0.4.12", "v0.4.9", "v0.4.13", "v0.5.0"].map((ref) => isBehind(at(ref), "v0.4.13")), [true, true, true, true, true, false, false]);
+  const behinds = [null, "35bf28fa", "main", "v0.4.12", "v0.4.9", "v0.4.13", "v0.5.0"].map((ref) => isBehind(installedAt(ref), "v0.4.13"));
+  assert.deepEqual(behinds, [true, true, true, true, true, false, false]);
 });
 
 test("A11-184: the newest release tag is numeric and release-only: a branch, a pre-release and a moving name are never chosen, and a remote with none is a refusal", () => {
@@ -79,7 +82,7 @@ test("A11-184: a herdr build that prints NO opencode line is left alone by the u
   const { said, failed } = preOpenCode.run();
   assert.deepEqual(said, [], "nothing is reinstalled and nothing is said: the quiet ten-minute run stays quiet on a herdr that predates OpenCode");
   assert.deepEqual(failed, [], "unlisted is not a failure the upkeep retries: a failed reinstall every ten minutes is the noise `unknownToHerdr` exists to avoid");
-  assert.ok(!preOpenCode.calls.some((call) => call.includes("integration install")), `no install is attempted: ${preOpenCode.calls.join(", ")}`);
+  assert.ok(preOpenCode.calls.every((call) => !call.includes("integration install")), `no install is attempted: ${preOpenCode.calls.join(", ")}`);
   const listed = world({ opencode: "outdated (v12 < v13)" });
   listed.run();
   assert.ok(listed.calls.includes("integration install opencode"));
@@ -104,7 +107,7 @@ test("A11-184: a plugin pinned to a commit moves to the newest release tag with 
   assert.deepEqual(said, ["moved the herdr plugin devswha/herdr-web-ui from @35bf28fa to v0.4.13", "restarted the terminal service so it runs herdr web ui v0.4.13"]);
   assert.deepEqual(failed, []);
   assert.deepEqual(upkeep.restarts, ["terminal after v0.4.13"]);
-  assert.ok(!upkeep.calls.some((call) => /^(update|server|stop|start|restart)/.test(call)), "herdr itself is never upgraded or restarted");
+  assert.ok(upkeep.calls.every((call) => !/^(update|server|stop|start|restart)/.test(call)), "herdr itself is never upgraded or restarted");
 });
 
 test("A11-184: a plugin on an older release tag moves to the newest one", () => {
@@ -116,7 +119,7 @@ test("A11-184: a plugin on an older release tag moves to the newest one", () => 
 test("A11-184: a plugin already at the newest tag runs no install and no restart", () => {
   const upkeep = world({ ref: "v0.4.13" });
   assert.deepEqual(upkeep.run(), { said: [], failed: [], newFailures: 0 });
-  assert.ok(!upkeep.calls.some((call) => call.startsWith("plugin install")));
+  assert.ok(upkeep.calls.every((call) => !call.startsWith("plugin install")));
   assert.deepEqual(upkeep.restarts, []);
 });
 
@@ -131,8 +134,8 @@ function assertMovesWithoutRestart(upkeep: ReturnType<typeof world>, terminal: s
 
 test("A11-184: a terminal that refuses to restart is a failure with the command to run; the move stands", () => {
   const upkeep = world({ ref: null });
-  const deps = { ...upkeep.deps, restartTerminal: () => { throw new Error("systemctl --user restart atomaut-terminal.service failed: no\nmore"); } };
-  const { said, failed } = herdrUpkeep(deps);
+  const dependencies = { ...upkeep.deps, restartTerminal: () => { throw new Error("systemctl --user restart atomaut-terminal.service failed: no\nmore"); } };
+  const { said, failed } = herdrUpkeep(dependencies);
   assert.deepEqual(said, ["moved the herdr plugin devswha/herdr-web-ui from @35bf28fa to v0.4.13"]);
   assert.deepEqual(failed, ["the herdr web ui moved, but the terminal service did not restart: systemctl --user restart atomaut-terminal.service failed: no. Run `atomaut start terminal`"]);
 });
@@ -142,7 +145,7 @@ test("A11-184: a remote with only main, a pre-release and `latest` moves nothing
   const { said, failed } = upkeep.run();
   assert.deepEqual(said, []);
   assert.deepEqual(failed, ["devswha/herdr-web-ui has no release tag, and atomaut installs a plugin only at a release tag, never a branch, so the herdr plugin devswha/herdr-web-ui stays at @35bf28fa"]);
-  assert.ok(!upkeep.calls.some((call) => call.startsWith("plugin install")));
+  assert.ok(upkeep.calls.every((call) => !call.startsWith("plugin install")));
   assert.deepEqual(upkeep.restarts, []);
 });
 
@@ -158,13 +161,13 @@ test("A11-184: with no bun the plugin is not moved, and the failure says how to 
   const upkeep = world({ ref: null, bun: null });
   const { failed } = upkeep.run();
   assert.match(failed[0], /^the herdr plugin devswha\/herdr-web-ui is at @35bf28fa, and v0\.4\.13 is out; it builds with bun, which this machine has none of.*atomaut onboard/);
-  assert.ok(!upkeep.calls.some((call) => call.startsWith("plugin install")));
+  assert.ok(upkeep.calls.every((call) => !call.startsWith("plugin install")));
 });
 
 test("A11-184: a plugin that is not installed is not installed by upkeep, and a plugin a person installed by hand is never touched", () => {
   const absent = world({ installed: false });
   assert.deepEqual(absent.run(), { said: [], failed: [], newFailures: 0 });
-  assert.ok(!absent.calls.some((call) => call.startsWith("plugin install") || call.startsWith("git ls-remote")));
+  assert.ok(absent.calls.every((call) => !(call.startsWith("plugin install") || call.startsWith("git ls-remote"))));
   const byHand = { plugin_id: "someone.else", source: { kind: "github", owner: "someone", repo: "else", resolved_commit: "abc" } };
   const upkeep = world({ ref: "v0.4.13", extraPlugins: [byHand] });
   upkeep.run();
@@ -197,10 +200,11 @@ test("A11-184: upkeep never throws: a herdr that cannot start, or a status file 
   assert.deepEqual(unwritable.failed, ["could not write herdr-status.json: EACCES: permission denied"]);
 });
 
+const channel = (name: string) => (commandArguments: string[]): RunResult => (commandArguments.join(" ") === "channel show" ? { status: 0, stdout: `${name}\n`, stderr: "" } : OK);
+
 test("A11-184: herdr's newest version is read from the file its channel names: stable from latest.json, preview from preview.json", async () => {
   const asked: string[] = [];
   const recordingJson = async (url: string) => { asked.push(url); return { version: "0.9.5", notes: "x" }; };
-  const channel = (name: string) => (args: string[]): RunResult => (args.join(" ") === "channel show" ? { status: 0, stdout: `${name}\n`, stderr: "" } : OK);
   assert.deepEqual(await fetchHerdrNewest(channel("stable"), recordingJson), { version: "0.9.5" });
   await fetchHerdrNewest(channel("preview"), recordingJson);
   await fetchHerdrNewest(() => ({ status: 1, stdout: "", stderr: "no" }), recordingJson);
@@ -233,7 +237,7 @@ test("A11-287: an install that adds the renamed entry is read back at the new ta
   ]);
   assert.deepEqual([failed, newFailures], [[], 0]);
   assert.deepEqual(upkeep.calls.filter((call) => /^(plugin|terminal)/.test(call)), ["plugin install devswha/herdr-web-ui --ref v0.4.13 -y", "terminal restarted", "plugin uninstall devswha.herdr-web-ui"], "the terminal runs the new copy before the old one goes");
-  assert.deepEqual(upkeep.state.plugins.map((plugin) => (plugin as { plugin_id: string }).plugin_id), [NEW_ID]);
+  assert.deepEqual(upkeep.state.plugins.map((plugin) => (plugin as PluginIdentity).plugin_id), [NEW_ID]);
   const again = world({ plugins: upkeep.state.plugins, ref: "v0.4.13" });
   assert.deepEqual(again.run(), { said: [], failed: [], newFailures: 0 });
   assert.deepEqual(installs(again.calls), [], "the second run installs nothing and adds no line");
@@ -373,12 +377,14 @@ test("A11-287: a plugin a person installed by hand is not touched when the web U
   assert.deepEqual(upkeep.calls.filter((call) => call.startsWith("plugin uninstall")), ["plugin uninstall devswha.herdr-web-ui"]);
 });
 
+const entry = (id: string, ref: string | null, at?: number) => webUi(id, ref, { commit: "c".repeat(40), installedAt: at });
+const status = (plugin: object) => JSON.stringify({ checkedAt: "x", herdr: { newest: "0.9.5" }, plugins: [plugin] });
+
 test("A11-287: of several copies of a repository the current one has the highest release tag, then the latest install, then the last in the file; an entry with no source matches on its id", () => {
   const ids = (json: object[]) => {
     const found = pluginEntries(JSON.stringify(json), REPO)!;
     return [found.current.pluginId, found.stale.map(({ pluginId }) => pluginId)];
   };
-  const entry = (id: string, ref: string | null, at?: number) => webUi(id, ref, { commit: "c".repeat(40), installedAt: at });
   assert.deepEqual(ids([entry("a", "v0.4.16", 1), entry("b", "v0.4.13", 9)]), ["a", ["b"]], "the higher tag wins over the later install");
   assert.deepEqual(ids([entry("a", "v0.4.9", 1), entry("b", "v0.4.10", 1)]), ["b", ["a"]], "numeric, not lexical");
   assert.deepEqual(ids([entry("a", "v0.4.13", 5), entry("b", "v0.4.13", 2), entry("c", "v0.4.13", 3)]), ["a", ["b", "c"]], "a tie goes to the latest install");
@@ -390,13 +396,14 @@ test("A11-287: of several copies of a repository the current one has the highest
   assert.deepEqual(ids([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/linked" }, entry(NEW_ID, "v0.4.16", 2)]), [NEW_ID, []], "a copy with no source is a link or a fixture, never stale");
   assert.deepEqual(ids([entry(NEW_ID, "v0.4.16", 2), { plugin_id: "devswha.herdr-web-ui", plugin_root: "/linked", source: { kind: "local", owner: "me", repo: "fork" } }]), [NEW_ID, []], "a copy from another repository is not this plugin");
   assert.equal(pluginEntries(JSON.stringify([{ plugin_id: "someone.else", source: { owner: "someone", repo: "else" } }]), REPO), null);
-  assert.equal(installedPlugin(JSON.stringify([entry(OLD_ID, "v0.4.12", 1), entry(NEW_ID, "v0.4.16", 2)]), REPO)?.ref, "v0.4.16");
+  const json = JSON.stringify([entry(OLD_ID, "v0.4.12", 1), entry(NEW_ID, "v0.4.16", 2)]);
+  assert.equal(installedPlugin(json, REPO)?.ref, "v0.4.16");
 });
 
 test("A11-287: herdr's output is stdout then stderr, trimmed, the last 20 lines and at most 2,000 characters, and says the exit when it printed nothing", () => {
   assert.equal(herdrOutput({ status: 1, stdout: "out\n", stderr: "err\n" }), "out\nerr");
   const many = Array.from({ length: 30 }, (_, index) => `line ${index + 1}`).join("\n");
-  assert.equal(herdrOutput({ status: 1, stdout: many, stderr: "" }).split("\n").join(","), Array.from({ length: 20 }, (_, index) => `line ${index + 11}`).join(","));
+  assert.equal(herdrOutput({ status: 1, stdout: many, stderr: "" }).replaceAll('\n', ','), Array.from({ length: 20 }, (_, index) => `line ${index + 11}`).join(","));
   const long = herdrOutput({ status: 1, stdout: "x".repeat(5000), stderr: "tail" });
   assert.equal(long.length, 2000);
   assert.ok(long.endsWith("x\ntail"), "the tail is kept");
@@ -406,7 +413,6 @@ test("A11-287: herdr's output is stdout then stderr, trimmed, the last 20 lines 
 test("A11-287: the status file is read with and without a recorded failure, and a failure that is not one makes it unreadable", () => {
   const failed: PluginFailure = { command: "herdr plugin install devswha/herdr-web-ui --ref v0.4.13 -y", tag: "v0.4.13", output: "a\nb", at: "2026-10-24T10:00:00.000Z" };
   const path = herdrStatusPath({ ATOMAUT_HOME: tmpDir("herdr-status-") }, "/unused");
-  const status = (plugin: object) => JSON.stringify({ checkedAt: "x", herdr: { newest: "0.9.5" }, plugins: [plugin] });
   writeHerdrStatus(path, { checkedAt: "2026-10-24T10:00:00.000Z", herdr: { newest: "0.9.5" }, plugins: [{ repo: REPO, newest: "v0.4.13", failed }, { repo: "a/b", why: "no release tag", failed }] });
   const read = readHerdrStatus(path);
   assert.deepEqual(read.kind === "status" ? read.status.plugins : read, [{ repo: REPO, newest: "v0.4.13", failed }, { repo: "a/b", why: "no release tag", failed }]);
@@ -459,7 +465,7 @@ test("A11-500: reinstallPlugin, doctor's repair, reinstalls at the plugin's tag 
   const upkeep = world({ ref: "v0.4.13", unbuilt: ["node_modules", "dist"] });
   assert.equal(reinstallPlugin(upkeep.deps, REPO), `reinstalled the herdr plugin ${REPO} at v0.4.13, since it had no prebuilt release (.ovis/server/bin) and no node_modules/dist; restarted the terminal service so it runs herdr web ui v0.4.13`);
   assert.deepEqual(installs(upkeep.calls), [`plugin install ${REPO} --ref v0.4.13 -y`]);
-  assert.ok(!upkeep.calls.some((call) => call.startsWith("git ls-remote")), "a plugin on a release tag is reinstalled there, with no network read for the newest");
+  assert.ok(upkeep.calls.every((call) => !call.startsWith("git ls-remote")), "a plugin on a release tag is reinstalled there, with no network read for the newest");
   assert.deepEqual(upkeep.statuses, [], "it records nothing: the next upkeep run reads plugins.json and the folder");
   const pinned = world({ ref: null, unbuilt: ["dist"] });
   reinstallPlugin(pinned.deps, REPO);
