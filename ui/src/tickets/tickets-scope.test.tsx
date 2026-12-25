@@ -12,7 +12,7 @@ const dialog = () => screen.getByRole("dialog", { name: "Project and goal" });
 const sidebarProject = (name: string) => within(document.querySelector<HTMLElement>(".filter-group-projects")!).getByRole("button", { name: new RegExp(`^${name}`) });
 
 async function openScope() {
-  await openPage(standOf(answers(TICKETS)));
+  await openPage(standOf(answers({ tickets: TICKETS })));
   await waitFor(() => chips().getByRole("button", { name: /^Project/ }));
   fireEvent.click(chips().getByRole("button", { name: /^Project/ }));
   return within(dialog());
@@ -20,7 +20,7 @@ async function openScope() {
 
 describe("the Project and Goal chips", () => {
   it("name the project and the goal shown", async () => {
-    await openPage(standOf(answers(TICKETS)));
+    await openPage(standOf(answers({ tickets: TICKETS })));
     await waitFor(() => expect(chips().getAllByRole("button").map(textOf)).toEqual(["Project a11ign", "Goal All goals"]));
     expect(chips().getByRole("button", { name: /^Goal/ }).getAttribute("aria-haspopup")).toBe("dialog");
   });

@@ -41,5 +41,5 @@ export type SignalContext = {
   waitClearedAt: (row: any) => number | null;
 };
 
-/** The options of `liveClaudeTurns`: the clock, and the age past which a transcript is not read. */
-export type LiveTurnsOptions = { now?: number; horizonMs?: number; };
+/** The options of `liveClaudeTurns`: the folder of transcripts, the clock, and the age past which a transcript is not read. */
+export type LiveTurnsOptions = { root?: string; now?: number; horizonMs?: number; };

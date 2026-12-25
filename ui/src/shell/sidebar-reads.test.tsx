@@ -46,7 +46,7 @@ const settings = (section: "models" | "workers" | "machine"): Fetched => {
  * what makes every conditional read happen, and the table is held to what it asked for. Tickets is drawn with tickets, which reads their parents, and empty, which reads `/api/pick`.
  */
 const PAGES: Readonly<Record<SidebarPage, SidebarPageCase>> = {
-  Tickets: { path: "/tickets", open: () => [tickets(answers(BACKLOG, everything())), tickets(answers([], everything()))] },
+  Tickets: { path: "/tickets", open: () => [tickets(answers({ tickets: BACKLOG, ...everything() })), tickets(answers({ tickets: [], ...everything() }))] },
   Runs: { path: "/runs", open: () => {
     const fetchWith = standFetch(runsHere());
     render(<RunsApp fetchWith={fetchWith} />);

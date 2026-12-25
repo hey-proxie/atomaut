@@ -6,10 +6,8 @@ import { answers, BACKLOG, bar, openPage, posts, standOf, textOf, tick } from ".
 const SONNET: Suggestion = { model: "sonnet", effort: "medium", firstPass: 94, n: 31, label: "dependency-update", repo: "agent-org", reason: "94% first-pass, n=31, on dependency-update tickets in agent-org" };
 
 const asked: string[][] = [];
-const suggesting = (suggestion: Suggestion | null) => standOf(answers(BACKLOG, {
-  suggestion: (keys) => { asked.push([...keys]); return { suggestion }; },
-  post: () => ({ entries: [], paused: false }),
-}));
+const suggesting = (suggestion: Suggestion | null) => standOf(answers({ tickets: BACKLOG, suggestion: (keys) => { asked.push([...keys]); return { suggestion }; },
+  post: () => ({ entries: [], paused: false }) }));
 
 beforeEach(() => { asked.length = 0; });
 
@@ -44,14 +42,14 @@ describe("the suggested model and effort", () => {
   });
 
   it("says why there is none when the outcome log cannot be read", async () => {
-    const unreadable = standOf(answers(BACKLOG, { suggestion: () => ({ status: 400, error: "line 3 of the outcome log /state/tickets/outcomes.jsonl is not JSON" }) }));
+    const unreadable = standOf(answers({ tickets: BACKLOG, suggestion: () => ({ status: 400, error: "line 3 of the outcome log /state/tickets/outcomes.jsonl is not JSON" }) }));
     await openPage(unreadable);
     tick("A11-1");
     await waitFor(() => expect(textOf(bar())).toContain("No suggestion: line 3 of the outcome log /state/tickets/outcomes.jsonl is not JSON"));
   });
 
   it("shows nothing from an instance from before the route", async () => {
-    const { fetchWith } = await openPage(standOf(answers(BACKLOG)));
+    const { fetchWith } = await openPage(standOf(answers({ tickets: BACKLOG })));
     tick("A11-1");
     await waitFor(() => expect(fetchWith.paths.some((path) => path.includes("/api/suggestion"))).toBe(true));
     expect(textOf(bar())).not.toContain("uggestion");

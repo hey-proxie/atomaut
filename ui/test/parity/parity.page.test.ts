@@ -116,7 +116,7 @@ function settingsScenes(): Scene[] {
   const instance = machineWithModels;
   return [
     {
-      name: "settings-models-notes", path: "/settings/models", stand: instance, routes: (context) => routeSettings(context, settingsOf({ view: () => viewOf({ ...BOARD_FILES, notes: [SETTINGS_NOTE] }) })),
+      name: "settings-models-notes", path: "/settings/models", stand: instance, routes: (context) => routeSettings(context, settingsOf({ view: () => viewOf({ files: { ...BOARD_FILES, notes: [SETTINGS_NOTE] } }) })),
       ready: (page) => page.getByText(SETTINGS_NOTE).waitFor(),
     },
     {

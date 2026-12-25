@@ -38,7 +38,7 @@ const prOf = (number: number, paths: string[], over: PrOverrides = {}): Pr => {
 const keyed = (n: number, paths: string[], over: PrOverrides = {}) => prOf(n, paths, { repoKey: "agent-org", repo: "a11ign/agent-org", ...over });
 const INCIDENT = () => [prOf(148, BUTTONS_FILES, { session: "worker-3423" }), prOf(149, INCIDENT_FILES, { session: "worker-3419" }), prOf(150, MILESTONE_FILES, { session: "worker-3414" })];
 const quiet = () => undefined;
-const ordersOf = (prs: Pr[], say: SayLine = quiet) => sharedFileOrders(prs, say) as Order[];
+const ordersOf = (prs: Pr[], say: SayLine = quiet) => sharedFileOrders(prs, { say }) as Order[];
 
 function assertSharedFileOrder(order: OrderText): void {
   assert.equal(order.cause, "pr-merge-conflict", "filed under an existing cause, not a new one");
@@ -184,8 +184,8 @@ testEach("(8) a pull request with no `session:` label routes to product-manager,
 test("a pull request with no files read at all, or none handed in, is not an accusation and says nothing", () => {
   const said: string[] = [];
   const unread = { number: 150, labels: [], body: "", comments: [] };
-  assert.deepEqual(sharedFileOrders([prOf(148, BUTTONS_FILES), unread, null as unknown as Pr], (line) => { said.push(line); }), []);
-  assert.deepEqual(sharedFileOrders(null as unknown as Pr[], quiet), []);
+  assert.deepEqual(sharedFileOrders([prOf(148, BUTTONS_FILES), unread, null as unknown as Pr], { say: (line) => { said.push(line); } }), []);
+  assert.deepEqual(sharedFileOrders(null as unknown as Pr[], { say: quiet }), []);
   assert.deepEqual(said, []);
 });
 

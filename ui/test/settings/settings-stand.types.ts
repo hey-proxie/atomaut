@@ -40,8 +40,8 @@ export type SettingsStand = {
   change: (fields: Partial<Omit<SettingsStand, "change">>) => void;
 };
 
-/** The options of `viewOf`: the keys the view has rows for, the workers the queue has, and the choice saved over the defaults. */
-export type ViewOfOptions = Readonly<{ keys?: readonly string[]; max?: number; saved?: Partial<SavedChoice> }>;
+/** The options of `viewOf`: the host and project files, the keys the view has rows for, the workers the queue has, and the choice saved over the defaults. */
+export type ViewOfOptions = Readonly<{ files?: Files; keys?: readonly string[]; max?: number; saved?: Partial<SavedChoice> }>;
 
 /** The reply a stand-in gives a call: its status and its JSON body. */
 export type SettingsReply = { status: number; body: string };

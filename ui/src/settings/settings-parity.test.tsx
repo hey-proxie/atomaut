@@ -94,7 +94,7 @@ describe("returning a key to its default", () => {
 
   it("takes a switch back to its default, which the switch itself cannot", async () => {
     const files = { ...BOARD_FILES, host: { ...BOARD_FILES.host, tickets: { ...(BOARD_FILES.host.tickets as object), drafts: true } } };
-    const { fetchWith } = await pageOn("workers", { state: settingsOf({ view: () => viewOf(files) }) });
+    const { fetchWith } = await pageOn("workers", { state: settingsOf({ view: () => viewOf({ files: files }) }) });
     expect((inputOf("tickets.drafts") as HTMLInputElement).checked).toBe(true);
     fireEvent.click(within(rowOf("tickets.drafts")).getByRole("button", { name: /^Return \S+ to default$/ }));
     expect(within(rowOf("tickets.drafts")).getByText("default")).toBeTruthy();
@@ -111,13 +111,13 @@ describe("returning a key to its default", () => {
 
   it("settles when the switch is saved removed: the file holds no value, so nothing stays staged", async () => {
     const files = { ...BOARD_FILES, host: { ...BOARD_FILES.host, tickets: { ...(BOARD_FILES.host.tickets as object), drafts: true } } };
-    const state = settingsOf({ view: () => viewOf(files) });
+    const state = settingsOf({ view: () => viewOf({ files: files }) });
     await pageOn("workers", { state });
     fireEvent.click(within(rowOf("tickets.drafts")).getByRole("button", { name: "Return tickets.drafts to default" }));
     fireEvent.click(within(screen.getByRole("region", { name: /^Unsaved changes/ })).getByRole("button", { name: "Review changes" }));
     fireEvent.click(await screen.findByLabelText("I am changing tickets.drafts"));
     fireEvent.click(screen.getByRole("button", { name: "Save to host.json" }));
-    state.view = () => viewOf(BOARD_FILES);
+    state.view = () => viewOf({ files: BOARD_FILES });
     await screen.findByText("Saved to host.json.");
     await waitFor(() => expect(screen.queryByRole("region", { name: /^Unsaved changes/ })).toBeNull());
   });

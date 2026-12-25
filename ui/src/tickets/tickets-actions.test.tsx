@@ -10,7 +10,7 @@ describe("Queue its children and Grill", () => {
   const decision = ticket({ key: "A11-2", title: "Needs a ruling", needsDecision: { kind: "open", reason: "why" } } as never);
 
   it("queues a parent's children on the batch's choice, and says what was queued above the list", async () => {
-    const instance = answers([epic], { post: postQueuedChildren });
+    const instance = answers({ tickets: [epic], post: postQueuedChildren });
     const { fetchWith } = await openPage(standOf(instance));
     fireEvent.click(within(rowOf("A11-5")).getByRole("button", { name: "Queue its children" }));
     const notice = await screen.findByText("Queued A11-5's children: A11-6, A11-7. Note: ordered by identifier.");
@@ -19,14 +19,14 @@ describe("Queue its children and Grill", () => {
   });
 
   it("says when none of them could be queued", async () => {
-    const instance = answers([epic], { post: postNoChildren });
+    const instance = answers({ tickets: [epic], post: postNoChildren });
     await openPage(standOf(instance));
     fireEvent.click(within(rowOf("A11-5")).getByRole("button", { name: "Queue its children" }));
     expect(await screen.findByText("None of A11-5's sub-issues could be queued.")).toBeTruthy();
   });
 
   it("shows the server's sentence when it refuses to queue the children", async () => {
-    const instance = answers([epic], { post: () => ({ status: 400, error: "A11-5 has no open sub-issues" }) });
+    const instance = answers({ tickets: [epic], post: () => ({ status: 400, error: "A11-5 has no open sub-issues" }) });
     await openPage(standOf(instance));
     fireEvent.click(within(rowOf("A11-5")).getByRole("button", { name: "Queue its children" }));
     expect(textOf(await screen.findByRole("alert"))).toContain("A11-5 has no open sub-issues");
@@ -37,7 +37,7 @@ describe("Queue its children and Grill", () => {
     const open = rstest.spyOn(globalThis, "open").mockReturnValue(tab as never);
     const run = { id: "grill-1", request: "Grill A11-2", mode: "grill", placement: "auto", phase: "running", status: "writing", form: {}, workspace: "w1", pane: "p1", tickets: [], ticket: "A11-2" };
     const post = (path: string) => (path === "/api/grill-ticket" ? { runs: [run] } : undefined);
-    const instance = answers([decision], { config: queueingConfig({ terminal: "https://terminal.example/{workspace}/{pane}" } as never), post, writer: { runs: [run] } as never });
+    const instance = answers({ tickets: [decision], config: queueingConfig({ terminal: "https://terminal.example/{workspace}/{pane}" } as never), post, writer: { runs: [run] } as never });
     const { fetchWith } = await openPage(standOf(instance));
     fireEvent.click(within(rowOf("A11-2")).getByRole("button", { name: "Grill" }));
     expect(open).toHaveBeenCalledWith("", "_blank");
@@ -49,7 +49,7 @@ describe("Queue its children and Grill", () => {
   it("closes the blank tab when the Grill is refused, and says why", async () => {
     const tab = standInTab();
     const open = rstest.spyOn(globalThis, "open").mockReturnValue(tab as never);
-    const instance = answers([decision], { post: () => ({ status: 400, error: "no terminal" }) });
+    const instance = answers({ tickets: [decision], post: () => ({ status: 400, error: "no terminal" }) });
     await openPage(standOf(instance));
     fireEvent.click(within(rowOf("A11-2")).getByRole("button", { name: "Grill" }));
     expect(textOf(await screen.findByRole("alert"))).toContain("no terminal");
@@ -58,13 +58,13 @@ describe("Queue its children and Grill", () => {
   });
 
   it("disables Grill, with the reason, where the machine writes no tickets or has no terminal", async () => {
-    const instance = answers([decision], { config: queueingConfig({ writer: false }) });
+    const instance = answers({ tickets: [decision], config: queueingConfig({ writer: false }) });
     const { unmount } = await openPage(standOf(instance));
     const grill = within(rowOf("A11-2")).getByRole("button", { name: "Grill" }) as HTMLButtonElement;
     expect(grill.disabled).toBe(true);
     expect(grill.title).toContain("names no tickets.writer");
     unmount();
-    const noTerminal = answers([decision], { config: queueingConfig({ writerGrill: false }) });
+    const noTerminal = answers({ tickets: [decision], config: queueingConfig({ writerGrill: false }) });
     await openPage(standOf(noTerminal));
     expect((within(rowOf("A11-2")).getByRole("button", { name: "Grill" }) as HTMLButtonElement).title).toBe("Grill needs a terminal: name tickets.terminal in the host file");
   });

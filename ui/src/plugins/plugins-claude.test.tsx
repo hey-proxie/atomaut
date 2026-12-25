@@ -127,7 +127,7 @@ describe("removing a Claude plugin, and a change that does not go through", () =
   });
 
   it("says what the readers refused, with the server's sentence, and the file changed", async () => {
-    const settings = pluginsSettings(PLUGIN_FILES, { answers: { preview: () => ({ status: 400, error: "ticket mode: tickets.plugins must be a list" }) } });
+    const settings = pluginsSettings({ files: PLUGIN_FILES, answers: { preview: () => ({ status: 400, error: "ticket mode: tickets.plugins must be a list" }) } });
     await tabOver({ plugins: plugins(a11ign()), settings });
     removeA11ign();
     const banner = await screen.findByText("Nothing was changed.");
@@ -150,7 +150,7 @@ describe("removing a Claude plugin, and a change that does not go through", () =
 describe("which skill does each job", () => {
   it("changes the review skill by saving tickets.prReview, at once because it is not a dangerous key", async () => {
     const files = { ...PLUGIN_FILES, host: { tickets: { ...(PLUGIN_FILES.host.tickets as object), prReview: "other:review" } } };
-    const { fetchWith } = await tabOver({ plugins: plugins(a11ign()), settings: pluginsSettings(files) });
+    const { fetchWith } = await tabOver({ plugins: plugins(a11ign()), settings: pluginsSettings({ files }) });
     const select = skillSelect(/Review before a pull request/);
     expect([...select.options].map((option) => option.value)).toEqual(["other:review", "a11ign:clean-code-review"]);
     fireEvent.change(select, { target: { value: "a11ign:clean-code-review" } });
@@ -171,7 +171,7 @@ describe("which skill does each job", () => {
 
   it("shows the key's text, not a select, when the writer's instruction names no single skill of the plugin", async () => {
     const files = { ...PLUGIN_FILES, host: { tickets: { ...(PLUGIN_FILES.host.tickets as object), writer: { run: "Write the ticket for {request} in {dir}." } } } };
-    await tabOver({ plugins: plugins(a11ign()), settings: pluginsSettings(files) });
+    await tabOver({ plugins: plugins(a11ign()), settings: pluginsSettings({ files }) });
     expect(within(card("a11ign")).queryByLabelText(/Writing a new ticket/)).toBeNull();
     expect(within(card("a11ign")).getByText("Write the ticket for {request} in {dir}.")).toBeTruthy();
   });

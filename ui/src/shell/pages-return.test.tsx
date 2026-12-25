@@ -94,7 +94,7 @@ function held(inner: Fetch) {
 const startedSince = () => standFetch(runsStand({ runs: [...boardRuns(), working({ key: "A11-999", title: "Started since", startedAgo: 1_000 })] }));
 
 /** Plugins whose settings read keeps failing. */
-const failingSettings = () => pluginsFetch(here(), pluginsOf({ answer: () => answerOf({ host: WITH_SLACK }) }), pluginsSettings(PLUGIN_FILES, { viewFails: { status: 500, error: "the settings cannot be read" } }));
+const failingSettings = () => pluginsFetch(here(), pluginsOf({ answer: () => answerOf({ host: WITH_SLACK }) }), pluginsSettings({ files: PLUGIN_FILES, viewFails: { status: 500, error: "the settings cannot be read" } }));
 
 /** A ticket that needs a decision, which the Grill control is drawn for. */
 const DECISION_TICKET = ticket({ key: "A11-6", title: "Needs a decision", needsDecision: { kind: "open", reason: "Two readings" } } as never);
@@ -150,10 +150,10 @@ const WRITERS: Readonly<Record<string, WriterControl>> = {
   "Models: the selects": { page: PAGES.Models, controls: () => [document.getElementById("new-runs-model"), document.getElementById("new-runs-effort")] },
   "Workers: Pause and the number of workers": { page: PAGES.Workers, controls: () => [document.getElementById("workers-at-once"), screen.getByRole("button", { name: "Pause" })] },
   "Tickets: Grill": {
-    page: { ...PAGES.Tickets, serve: () => standFetch(ticketsStand(answers([...BACKLOG, DECISION_TICKET]))) },
+    page: { ...PAGES.Tickets, serve: () => standFetch(ticketsStand(answers({ tickets: [...BACKLOG, DECISION_TICKET] }))) },
     open: () => fireEvent.click(screen.getByRole("button", { name: "Expand Backlog" })), controls: () => screen.getAllByRole("button", { name: GRILL }) },
   "Tickets: a ticket request's Stop": {
-    page: { ...PAGES.Tickets, serve: () => standFetch(ticketsStand(answers(undefined, { writer: { runs: [WRITER_RUN] } }))),
+    page: { ...PAGES.Tickets, serve: () => standFetch(ticketsStand(answers({ writer: { runs: [WRITER_RUN] } }))),
       drawn: () => waitFor(() => expect(document.querySelector(".run-stop")).not.toBeNull()),
     },
     controls: () => [...document.querySelectorAll(".run-stop")],

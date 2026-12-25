@@ -20,7 +20,7 @@ describe("the states", () => {
 
   it("is the empty panel when nothing is assigned to you, and Show anyone's tickets chooses Anyone", async () => {
     const elsewhere = [ticket({ key: "A11-9", title: "Someone else's", assignee: OTHER })];
-    const instance = answers(elsewhere);
+    const instance = answers({ tickets: elsewhere });
     await pageOn(standOf(instance));
     expect(screen.getByText("Nothing is assigned to you")).toBeTruthy();
     expect(screen.getByText("Describe what you need and the ticket writer will file it. Or look at tickets assigned to anyone, or to no one.")).toBeTruthy();
@@ -39,7 +39,7 @@ describe("the states", () => {
   });
 
   it("says why another scope holds none, with no buttons", async () => {
-    const instance = answers([ticket({ key: "A11-1" })]);
+    const instance = answers({ tickets: [ticket({ key: "A11-1" })] });
     await pageOn(standOf(instance));
     fireEvent.click(screen.getByRole("button", { name: "Unassigned" }));
     expect(screen.getByText("Nothing is unassigned")).toBeTruthy();
@@ -49,7 +49,7 @@ describe("the states", () => {
 
   it("gives the instance's own sentence when it lists no ticket at all", async () => {
     const pick = { empty: "No open tickets are assigned to Me, whose Linear key this board reads with." };
-    const instance = answers([], { pick });
+    const instance = answers({ tickets: [], pick });
     const { fetchWith } = await pageOn(standOf(instance));
     expect(await screen.findByText(pick.empty)).toBeTruthy();
     expect(fetchWith.paths).toContain("/c/here/api/pick");
@@ -57,7 +57,7 @@ describe("the states", () => {
   });
 
   it("falls back to a plain line when the instance cannot say why", async () => {
-    const instance = answers([]);
+    const instance = answers({ tickets: [] });
     await pageOn(standOf(instance));
     expect(await screen.findByText("No open tickets to list.")).toBeTruthy();
   });
@@ -66,7 +66,7 @@ describe("the states", () => {
 
 describe("the paused, error and unreachable states", () => {
   it("is the paused banner, with a link to start workers on Runs, above the list", async () => {
-    const instance = answers(BACKLOG, { queue: { ...queueOf(), paused: true } as unknown as QueueView });
+    const instance = answers({ tickets: BACKLOG, queue: { ...queueOf(), paused: true } as unknown as QueueView });
     await openPage(standOf(instance));
     const banner = screen.getByText("Workers are paused. Tickets you queue wait until you start workers.");
     expect(banner.closest("[role=status]")).toBeTruthy();
@@ -111,7 +111,7 @@ describe("the paused, error and unreachable states", () => {
   it("keeps the last good list beneath the frame when a later read finds the instance unreachable", async () => {
     const ssh = { name: "personal", kind: "ssh" } as const;
     let isDown = false;
-    const instance: InstanceAnswers = { ...answers(BACKLOG, { post: () => ({ status: 409, error: "refused" }) }), get ticketsFail() { return isDown ? { status: 502, error: "cannot reach personal: ssh: timed out" } : undefined; } };
+    const instance: InstanceAnswers = { ...answers({ tickets: BACKLOG, post: () => ({ status: 409, error: "refused" }) }), get ticketsFail() { return isDown ? { status: 502, error: "cannot reach personal: ssh: timed out" } : undefined; } };
     render(<ShellProvider fetchWith={standFetch({ connections: [ssh], instances: { personal: instance } })}><ShellFrame page="tickets"><TicketsPage /></ShellFrame></ShellProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "Expand Backlog" }));
     tick("A11-1");

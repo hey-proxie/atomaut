@@ -9,7 +9,7 @@ import type { Release } from "./tickets-queueing.types.ts";
 import { TicketsPage } from "./TicketsPage.tsx";
 
 const queued: QueueView = { entries: [{ ticket: { key: "A11-1" }, phase: "queued" }], paused: false } as unknown as QueueView;
-const standWith = (post: InstanceAnswers["post"] = () => queued) => standOf(answers(BACKLOG, { post }));
+const standWith = (post: InstanceAnswers["post"] = () => queued) => standOf(answers({ tickets: BACKLOG, post }));
 const cog = () => screen.getByRole("button", { name: "Run options" });
 
 describe("the Run options popover", () => {
@@ -60,7 +60,7 @@ describe("the Run options popover", () => {
   });
 
   it("offers Plan first only while a selected ticket has no plan of its own", async () => {
-    const instance = answers([ticket({ key: "A11-1", uploads: ["plan.md"] } as never), ticket({ key: "A11-2" })], { post: () => queued });
+    const instance = answers({ tickets: [ticket({ key: "A11-1", uploads: ["plan.md"] } as never), ticket({ key: "A11-2" })], post: () => queued });
     await openPage(standOf(instance));
     tick("A11-1");
     fireEvent.click(cog());
@@ -111,7 +111,7 @@ describe("queueing from the popover", () => {
   });
 
   it("sends no plan when no selected ticket needs one", async () => {
-    const instance = answers([ticket({ key: "A11-1", uploads: ["plan.md"] } as never)], { post: () => queued });
+    const instance = answers({ tickets: [ticket({ key: "A11-1", uploads: ["plan.md"] } as never)], post: () => queued });
     const { fetchWith } = await openPage(standOf(instance));
     tick("A11-1");
     fireEvent.click(within(bar()).getByRole("button", { name: "Queue 1 ticket" }));

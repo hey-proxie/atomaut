@@ -118,7 +118,7 @@ describe("the states of the page's read", () => {
 
   it("says the readers' refusals of a file when it was read, and the notes, above the rest", async () => {
     const files = { ...BOARD_FILES, hostRefusal: "host.json is not valid JSON", notes: ["this machine declares no project, so there is no project.json"] };
-    await pageOn("machine", { state: settingsOf({ view: () => viewOf(files) }) });
+    await pageOn("machine", { state: settingsOf({ view: () => viewOf({ files: files }) }) });
     expect(screen.getByRole("alert").textContent).toContain("host.json: host.json is not valid JSON");
     expect(screen.getByText("this machine declares no project, so there is no project.json")).toBeTruthy();
     expect(keysShown()).toEqual([]);
@@ -126,7 +126,7 @@ describe("the states of the page's read", () => {
 
   it("draws the project file's keys under their own heading when the machine declares a project", async () => {
     const files = { ...BOARD_FILES, project: { units: { prefix: "a11" } } };
-    await pageOn("machine", { state: settingsOf({ view: () => viewOf(files) }) });
+    await pageOn("machine", { state: settingsOf({ view: () => viewOf({ files: files }) }) });
     expect(screen.getByRole("heading", { name: "Project file project.json" })).toBeTruthy();
     expect(section("Project").textContent).toContain("units.prefix");
   });

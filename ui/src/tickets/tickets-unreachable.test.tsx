@@ -171,7 +171,7 @@ describe("a page opened while the connection is already unreachable", () => {
 
   it("returns to live data once the connection answers again", async () => {
     const link = { down: true };
-    const live = answers([...BACKLOG, ticket({ key: "A11-9", title: "Live" })]);
+    const live = answers({ tickets: [...BACKLOG, ticket({ key: "A11-9", title: "Live" })] });
     const instance: InstanceAnswers = {
       config: live.config, tickets: live.tickets, queue: live.queue, writer: live.writer,
       get configFail() { return link.down ? gone(answers().config) : undefined; },

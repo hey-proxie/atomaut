@@ -27,7 +27,7 @@ const here = (): Stand => ({ connections: [HERE], instances: { here: { config: m
 
 /** Each page, at its address, drawn over an instance whose read the page waits on fails as `fails`. */
 const PAGES: Readonly<Record<string, PageFixture>> = {
-  Tickets: { path: "/tickets", draw: (fails) => { renderOn(ticketsStand(answers([], { ticketsFail: fails }))); } },
+  Tickets: { path: "/tickets", draw: (fails) => { renderOn(ticketsStand(answers({ tickets: [], ticketsFail: fails }))); } },
   Runs: { path: "/runs", draw: (fails) => { render(<RunsApp fetchWith={standFetch(runsStand({ queueFails: fails }))} />); } },
   "Run detail": { path: "/runs/A11-183", draw: (fails) => { render(<RunsApp fetchWith={standFetch(detailStand("running", { queueFails: fails }))} />); } },
   Outcomes: { path: "/outcomes", draw: (fails) => { render(<OutcomesApp fetchWith={outcomesFetch(outcomesFiles(), { fails })} />); } },

@@ -15,7 +15,7 @@ import type { Files } from "../settings/settings-stand.types.ts";
 import type { SettingsStand } from "../settings/settings-stand.types.ts";
 import { standFetch } from "../fixtures.ts";
 import type { Failure, Request, Stand } from "../fixtures.types.ts";
-import type { ActionBody, AnswerOptions, PluginCall, PluginReply, PluginServeInputs, PluginsFetch, PluginsStand, SecretBody } from "./plugins-stand.types.ts";
+import type { ActionBody, AnswerOptions, PluginCall, PluginReply, PluginServeInputs, PluginsFetch, PluginsSettingsOptions, PluginsStand, SecretBody } from "./plugins-stand.types.ts";
 
 /** What a fresh machine's onboard writes: explicit tracker and code host blocks, and the exposure on Tailscale. */
 export const BOARD_HOST = { tickets: { providers: { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", enabled: true } } } };
@@ -38,10 +38,10 @@ export const PLUGIN_FILES: Files = {
 
 /**
  * The Settings stand-in of the Plugins page: its view holds the provider groups' rows and the Claude plugins' keys.
- * @param files the host and project files the view is read from
- * @param fields the stand-in's fields to override
+ * @param options the stand-in's files and the fields to override
+ * @param options.files the host and project files the view is read from
  */
-export const pluginsSettings = (files: Files = PLUGIN_FILES, fields: Partial<SettingsStand> = {}): SettingsStand => settingsOf({ view: () => viewOf(files, { keys: PLUGIN_KEYS }), ...fields });
+export const pluginsSettings = ({ files = PLUGIN_FILES, ...fields }: PluginsSettingsOptions = {}): SettingsStand => settingsOf({ view: () => viewOf({ files, keys: PLUGIN_KEYS }), ...fields });
 
 /** A Claude plugin that a worker gets, with no contract; `fields` change it. */
 export const claudePlugin = (fields: Partial<ClaudePlugin> = {}): ClaudePlugin => ({ entry: "a11ign@applied-ai", name: "a11ign", loads: true, why: null, installs: [{ scope: "user", projectPath: null }], contract: null, rows: [], ...fields });

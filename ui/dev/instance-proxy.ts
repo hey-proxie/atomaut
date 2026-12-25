@@ -41,7 +41,22 @@ export function instanceProxy(readRemoteInfo: ReadRemoteInfo): InstanceProxy {
 async function passOn({ req, res, instance, forget }: PassOnRequest): Promise<void> {
   const used = instance();
   const call: Call = { req, res, forget: () => forget(used) };
-  await used.then((target) => forwardTo(target, call), (error: Error) => answerUnread(call, error));
+  const target = await targetOf(used, call);
+  if (target !== undefined) await forwardTo(target, call);
+}
+
+/**
+ * The instance a call is passed to, or `undefined` when it cannot be reached: then the call is answered as unreachable here, and no failure of the call itself is caught.
+ * @param used the instance being read
+ * @param call the call that asks for it
+ */
+async function targetOf(used: Promise<Instance>, call: Call): Promise<Instance | undefined> {
+  try {
+    return await used;
+  } catch (error) {
+    answerUnread(call, error as Error);
+    return undefined;
+  }
 }
 
 function answerUnread({ res, forget }: Call, error: Error): void {

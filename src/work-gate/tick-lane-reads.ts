@@ -10,13 +10,13 @@ import { readLanes } from "./tick/tick-decisions-and-flags.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { type Scope, scopesOf } from "./vocabulary.ts";
 import type { GhRunInRepository } from "./index.types.ts";
-import type { ScopeLanesRead } from "./tick-lane-reads.types.ts";
+import type { ScopeLanesRead, TickPoolState } from "./tick-lane-reads.types.ts";
 
 /**
  * (agent-org#1240) THE POOL THIS TICK LEFT, read ONCE PER PROCESS: `readOtherScopes` (inside the first wave, which asks it twice) and `main` both
  * ask it, so the probe is one call. Flag off, it reads nothing and paces nothing.
  */
-let tickPool: Pacing | undefined;
+const tickPool: TickPoolState = {};
 
 /**
  * (#3566, slice 6) THE TRACKER LANES AND THE OTHER REPOSITORIES' LISTS, ONE WAVE. `readTrackerLanes` and `readOtherScopes` each made their first reads
@@ -47,8 +47,8 @@ export function readOtherScopes(run: GhRunInRepository = defaultRun, batch: type
 }
 
 export function tickPacing(): Pacing {
-  tickPool ??= pacingOn() ? pacingNow(defaultRun) : unpacedNow();
-  return tickPool;
+  tickPool.pacing ??= pacingOn() ? pacingNow(defaultRun) : unpacedNow();
+  return tickPool.pacing;
 }
 
 /** The primary's own scope: the declaration's key `""`, which `scopesOf` gives first. `undefined` if the declaration names none, and the primary is then always read. */

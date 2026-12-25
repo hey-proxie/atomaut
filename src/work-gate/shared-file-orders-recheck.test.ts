@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { sharedFileOrders, RECHECK_FLAG } from "./shared-file-orders.ts";
 import { testEach } from "../lib/test-each.ts";
-import type { DirtyCheck, RecheckOrder, RecheckSwitch } from "./shared-file-orders-recheck.types.ts";
+import type { DirtyCheck, RecheckOrder, RecheckPr, RecheckPrOverrides, RecheckSwitch } from "./shared-file-orders-recheck.types.ts";
 
 
 const GREEN = [{ name: "test", status: "COMPLETED", conclusion: "SUCCESS" }];
@@ -24,16 +24,14 @@ const APPROVED = { reviewDecision: "APPROVED", statusCheckRollup: GREEN };
 const HOLD = { name: "hold:worker-149" };
 const WAIT = "Waiting-for: merged #148";
 
-const prOf = (number: number, paths: string[], over: Partial<RecheckPr> & { session?: string | null } = {}): RecheckPr => {
+const prOf = (number: number, paths: string[], over: RecheckPrOverrides = {}): RecheckPr => {
   const { session = `worker-${number}`, ...rest } = over;
   return { number, files: paths.map((path) => ({ path })), changedFiles: paths.length, headRefName: `agent/some-slug-${number}`,
     labels: session === null ? [] : [{ name: `session:${session}` }], body: "", comments: [], mergeStateStatus: "CLEAN", statusCheckRollup: [], reviewDecision: null,
     isDraft: false, ...rest };
 };
-const ordersOf = (prs: RecheckPr[], { recheck }: RecheckSwitch): RecheckOrder[] => sharedFileOrders(prs, () => undefined, { recheck }) as RecheckOrder[];
+const ordersOf = (prs: RecheckPr[], { recheck }: RecheckSwitch): RecheckOrder[] => sharedFileOrders(prs, { say: () => undefined, recheck }) as RecheckOrder[];
 const quiet = () => undefined;
-type RecheckPr = { number: number, files: { path: string }[], changedFiles: number, labels: { name: string }[], body: string, comments: unknown[],
-  headRefName: string, reviewDecision?: string | null, isDraft?: boolean, mergeStateStatus?: string, statusCheckRollup?: unknown[] };
 const pairAfterDrop = () => [prOf(148, ["src/a.ts"]), prOf(149, ["src/shared.ts"], { labels: [{ name: "session:worker-149" }, HOLD], body: WAIT })];
 const pairApprovedLater = () => [prOf(148, ["src/a.ts", "src/shared.ts"]), prOf(149, ["src/shared.ts"], APPROVED)];
 const pairBothApproved = () => [prOf(148, ["src/shared.ts"], APPROVED), prOf(149, ["src/shared.ts"], APPROVED)];
@@ -139,9 +137,9 @@ test(`(4) ${RECHECK_FLAG} OFF is today's ordering byte for byte, on every fixtur
     () => [prOf(148, ["src/a.ts", "src/shared.ts"]), prOf(149, ["src/shared.ts"], { mergeStateStatus: "DIRTY" })],
     () => [prOf(148, ["src/a.ts", "src/shared.ts"]), prOf(149, ["src/shared.ts"])],
   ];
-  const off = fixtures.map((fixture) => sharedFileOrders(fixture(), quiet, { recheck: IS_OFF }));
+  const off = fixtures.map((fixture) => sharedFileOrders(fixture(), { say: quiet, recheck: IS_OFF }));
   assert.equal(createHash("sha256").update(JSON.stringify(off)).digest("hex"), HEAD_OFF_SHA256, "OFF is not today's ordering");
-  assert.deepEqual(off, fixtures.map((fixture) => sharedFileOrders(fixture(), quiet)), "the default is OFF");
+  assert.deepEqual(off, fixtures.map((fixture) => sharedFileOrders(fixture(), { say: quiet })), "the default is OFF");
 });
 
 test(`(4) ${RECHECK_FLAG} ON changes nothing for an ordinary overlap that nobody holds, approves or marks DIRTY`, () => {

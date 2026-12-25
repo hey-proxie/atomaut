@@ -4,6 +4,7 @@ import type { MessagingState } from "../../../src/plugins/view.types.ts";
 import type { PluginActionDone, PluginsAnswer, SecretDone } from "../../src/api/types.ts";
 import type { Fetch } from "../../src/api/request.types.ts";
 import type { Failure, Request } from "../fixtures.types.ts";
+import type { Files, SettingsStand } from "../settings/settings-stand.types.ts";
 
 /** What a secret saved on the page carries (A11-445). */
 export type SecretBody = Readonly<{ name: string; setting: string; value: string; base: string }>;
@@ -44,6 +45,9 @@ export type PluginCall = Readonly<{ method: string; body?: unknown }>;
 
 /** The `fetch` of the plugins component checks, which also records the paths and requests it is called with. */
 export type PluginsFetch = Fetch & Readonly<{ paths: string[]; requests: Request[] }>;
+
+/** The options of `pluginsSettings`: the host and project files the view is read from, and the Settings stand-in fields to override. */
+export type PluginsSettingsOptions = Partial<SettingsStand> & { files?: Files };
 
 /** The inputs of one call to the plugins `fetch`: the call itself, the stand-ins it is answered from, and what it records into. */
 export type PluginServeInputs = Readonly<{ input: RequestInfo | URL; init?: RequestInit; state: PluginsStand; inner: Fetch; settled: Fetch; paths: string[]; requests: Request[] }>;

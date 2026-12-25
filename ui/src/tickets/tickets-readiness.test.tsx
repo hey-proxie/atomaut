@@ -10,16 +10,14 @@ const READY: ReadinessView = { state: "scored", score: 90, reasons: [], low: fal
 /** An instance with tickets.readiness `on` (and a writer unless `writer` is false), whose readiness route answers `scores` for the keys asked. */
 function scoring(scores: Record<string, ReadinessView>, { on = true, writer = true } = {}) {
   const asked: string[][] = [];
-  const stand = standOf(answers(BACKLOG, {
-    config: queueingConfig({ readiness: on, writer }),
+  const stand = standOf(answers({ tickets: BACKLOG, config: queueingConfig({ readiness: on, writer }),
     post: (path, body) => {
       if (!path.endsWith("/api/readiness")) return { entries: [], paused: false };
       const keys = (body as QueuedKeysBody).keys;
       asked.push(keys);
       const answer: ReadinessAnswer = { on: true, scores: Object.fromEntries(keys.flatMap((key) => (scores[key] === undefined ? [] : [[key, scores[key]]]))) };
       return answer;
-    },
-  }));
+    } }));
   return { stand, asked };
 }
 

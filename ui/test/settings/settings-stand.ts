@@ -61,13 +61,13 @@ export const standOf = (fields: Partial<SettingsStand> = {}): SettingsStand => {
 /**
  * The settings view of `files`, over the entries of `keys`, with the saved choice and the queue's number of workers.
  * The view is made by the real `settingsView` over the real schema's entries, so a row, its page, its default and its in-force words are the backend's.
- * @param files what the instance has in its files, the boards' by default
  * @param options the view's settings, all of them optional
+ * @param options.files what the instance has in its files, the boards' by default
  * @param options.keys the keys the view has rows for, the boards' by default
  * @param options.max the number of workers the queue has
  * @param options.saved the choice the instance has saved, over the defaults
  */
-export function viewOf(files: Files = BOARD_FILES, { keys = BOARD_KEYS, max = 10, saved = {} }: ViewOfOptions = {}): SettingsView {
+export function viewOf({ files = BOARD_FILES, keys = BOARD_KEYS, max = 10, saved = {} }: ViewOfOptions = {}): SettingsView {
   const tickets = files.host.tickets as Record<string, unknown> | undefined;
   return settingsView({
     entries: byKey(keys), host: section("host.json", files.hostRefusal === null ? files.host : null, files.hostRefusal), tickets: section("host.json (tickets)", files.hostRefusal === null ? (tickets ?? {}) : null, files.hostRefusal),

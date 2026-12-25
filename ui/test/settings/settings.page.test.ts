@@ -92,7 +92,7 @@ const BOARDS: readonly Board[] = [
     drive: async (page, state) => {
       await reviewingWriter(page);
       await page.getByRole("button", { name: "Save to host.json" }).click();
-      state.change({ view: () => viewOf({ ...BOARD_FILES, host: { ...BOARD_FILES.host, tickets: { ...(BOARD_FILES.host.tickets as object), writer: { run: "write", model: "sonnet" } } } }) });
+      state.change({ view: () => viewOf({ files: { ...BOARD_FILES, host: { ...BOARD_FILES.host, tickets: { ...(BOARD_FILES.host.tickets as object), writer: { run: "write", model: "sonnet" } } } } }) });
       await page.getByText("Saved to host.json.").waitFor();
     },
   },
