@@ -66,6 +66,7 @@ function printUnknownFlags(unknown: string[], known: string[], command: string |
  * @param known every flag this command reads, `--name` or `--name=`
  */
 function acceptedFlagsLine(known: string[]): string {
+  // eslint-disable-next-line unicorn/prefer-simple-sort-comparator -- the order must stay code-unit order, which localeCompare would change
   const accepted = known.map(nameOf).toSorted((left, right) => (left < right ? -1 : 1));
   return accepted.length === 0
     ? "  It takes no flags at all."

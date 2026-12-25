@@ -22,7 +22,8 @@
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { attempt } from "./attempt.ts";
 import type { RemovalPlan, RemovalRounds, RemovalStep, RemoveDirectory, SandboxBody } from "./git-sandbox.types.ts";
-import { withGitSandbox as toolchainWithGitSandbox, type GitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
+import { withGitSandbox as toolchainWithGitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
+import type { GitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
 export {type GitSandbox} from "@hey-proxie/toolchain/lib/git-sandbox";
 
 export { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
@@ -122,6 +123,7 @@ function isGoneAfterSettle(directory: string, settleMs: number): boolean {
  */
 export function describeSurvivor(directory: string): string {
   try {
+    // eslint-disable-next-line unicorn/prefer-simple-sort-comparator -- the order must stay code-unit order, which localeCompare would change
     const names = readdirSync(directory, { recursive: true }).map(String).toSorted((left, right) => (left < right ? -1 : 1));
     return `${directory} holds ${names.length} entr${names.length === 1 ? "y" : "ies"} after its removal: ${names.slice(0, ENTRIES_NAMED).join(", ")}${names.length > ENTRIES_NAMED ? ", ..." : ""}`;
   } catch (error) {
