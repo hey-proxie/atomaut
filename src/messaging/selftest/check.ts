@@ -5,7 +5,8 @@ import { pathToFileURL } from "node:url";
 
 import { hostFilePath } from "../../install/paths.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
-import { hostMessagingConfig, MessagingConfigRefusal, type MessagingSite, messagingOffPlace, messagingSiteOf } from "../config.ts";
+import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
+import type { MessagingSite } from "../config.types.ts";
 import { secretFileProblem } from "../providers/secret.ts";
 import { MilestonesRefusal, readMilestonesFile } from "../sources/milestones.ts";
 
@@ -33,7 +34,7 @@ export function runMessagingCheck({ root, hostPath, home, uid, exists }: { root:
   return judgeEnabled(config, { uid, exists });
 }
 
-function judgeEnabled(config: import("../config.ts").MessagingOn, ports: { uid?: number; exists?: (path: string) => boolean; }): Verdict {
+function judgeEnabled(config: import("../config.types.ts").MessagingOn, ports: { uid?: number; exists?: (path: string) => boolean; }): Verdict {
   const files = judgeFiles(config, ports);
   const milestones = judgeMilestones(config.milestones);
   const failed = files.failed || milestones.failed;
@@ -71,7 +72,7 @@ function judgeMilestonesFile(path: string): { failed: boolean; lines: string[]; 
   }
 }
 
-function judgeFiles(config: import("../config.ts").MessagingOn, ports: { uid?: number; exists?: (path: string) => boolean; }): Judged {
+function judgeFiles(config: import("../config.types.ts").MessagingOn, ports: { uid?: number; exists?: (path: string) => boolean; }): Judged {
   const token = judgeTokenFile(config, ports);
   const chairman = judgeChairmanFile(config, ports);
   return { failed: token.failed || chairman.failed, lines: [...token.lines, ...chairman.lines] };
@@ -82,7 +83,7 @@ type Judged = { failed: boolean; lines: string[]; };
 /**
  * A `provider` that declares no `tokenFile` keeps no secret, and that is not a failure; otherwise the file must be the `uid` user's alone. It never reads the secret's content: `secretFileProblem` judges the file's descriptor and stops, so the worst this command can print is a path, a mode and an owner.
  */
-function judgeTokenFile({ provider, tokenFile }: import("../config.ts").MessagingOn, { uid }: { uid?: number; }): Judged {
+function judgeTokenFile({ provider, tokenFile }: import("../config.types.ts").MessagingOn, { uid }: { uid?: number; }): Judged {
   if (tokenFile === null) return { failed: false, lines: [`token file: none (the provider ${provider} keeps no secret)`] };
   const token = secretFileProblem(tokenFile, { uid });
   return { failed: token !== null, lines: [token === null ? `token file: ok (${tokenFile}, mode 0600, owned by the running user)` : `token file: REFUSED -- ${token}`] };
@@ -91,7 +92,7 @@ function judgeTokenFile({ provider, tokenFile }: import("../config.ts").Messagin
 /**
  * A `provider` that declares no `chairmanFile` says itself who is speaking; otherwise the file, when it `exists`, must be the `uid` user's alone. A missing file is not a failure: the pairing command writes it, and a check that failed before pairing would be red on the day the feature is first configured.
  */
-function judgeChairmanFile({ provider, chairmanFile }: import("../config.ts").MessagingOn, { uid, exists = existsSync }: { uid?: number; exists?: (path: string) => boolean; }): Judged {
+function judgeChairmanFile({ provider, chairmanFile }: import("../config.types.ts").MessagingOn, { uid, exists = existsSync }: { uid?: number; exists?: (path: string) => boolean; }): Judged {
   if (chairmanFile === null) return { failed: false, lines: [`chairman file: none (the provider ${provider} declares its identity)`] };
   if (!exists(chairmanFile)) return { failed: false, lines: [`chairman file: NOT YET PAIRED (${chairmanFile} is absent; the pairing command writes it)`] };
   const chairman = secretFileProblem(chairmanFile, { uid });

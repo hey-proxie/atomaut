@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { hostFilePath } from "../../install/paths.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "../config.ts";
 import { createGithubWriter } from "../replies/github-writer.ts";
-import type { GithubWriter, RowRef } from "../answers.ts";
+import type { GithubWriter, RowRef } from "../answers.types.ts";
 import { createLedger, describeError } from "./ledger.ts";
 import { requestKey } from "../sources/requests.ts";
 import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./state.ts";

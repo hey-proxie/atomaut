@@ -6,7 +6,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildCatalog } from "../../plugins/registry.ts";
-import type { MessagingOn } from "../config.ts";
+import type { MessagingOn } from "../config.types.ts";
 import { isSpokenProvider, loadMessagingModule, messagingListener, messagingPluginDeps, messagingProvider, MessagingPluginRefusal, pluginProviders, pluginSettingsOf } from "./plugin.ts";
 import { SecretFileRefusal } from "./secret.ts";
 

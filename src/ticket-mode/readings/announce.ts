@@ -13,7 +13,7 @@
  * (`sweep.ts`): needs-attention does not depend on Telegram.
  */
 import { homedir } from "node:os";
-import type { MessagingOn } from "../../messaging/config.ts";
+import type { MessagingOn } from "../../messaging/config.types.ts";
 import type { createMessenger } from "../../messaging/core.ts";
 import type { messagingProvider } from "../../messaging/providers/plugin.ts";
 import { AUDIENCE } from "../../messaging/providers/provider-contract.ts";

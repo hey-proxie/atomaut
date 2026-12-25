@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
-import type { RowRef } from "../answers.ts";
+import type { RowRef } from "../answers.types.ts";
 import { checkMessage, runCommand } from "../ledger/record.ts";
 import type { Ledger, Outcome } from "../ledger/record.ts";
 

@@ -10,7 +10,7 @@ import { parseArgs } from "node:util";
 
 import { gitIn, liveToolVersion } from "../../lib/tool-version.ts";
 import { ACKNOWLEDGEMENT, FALLBACK_RECIPIENT, RECIPIENT, createConverse, realQueue } from "../converse.ts";
-import type { QueuePort } from "../converse.ts";
+import type { QueuePort } from "../converse.types.ts";
 import { createInbound } from "../inbound.ts";
 import { createLedger, describeError } from "../ledger/ledger.ts";
 import { RETRY_AFTER_MS, SELFTEST_LEDGER_FILE, SELFTEST_STATE_FILE, TAKEN_WITHIN_MS, readState, selftestPaths, worthAChild } from "./selftest-state.ts";

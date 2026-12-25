@@ -48,10 +48,7 @@
  * regex for the `chairman-options` HTML comment, so a reply is written as a blockquote with its HTML comment markers escaped.
  */
 
-import type { Readers } from "./placeholders.ts";
-import type { Walk } from "./sources/requests.types.ts";
 import type { WalkReply } from "./watch/walk.ts";
-import { PROVENANCE } from "./answers/answer-provenance.ts";
 import { RECIPIENT } from "./converse.ts";
 import { isAccepted, parseButtonData } from "./inbound.ts";
 import { describeError, STATUS } from "./ledger/ledger.ts";
@@ -60,6 +57,7 @@ import { latestBrief, NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, rea
 import { createWalk, stepMessageOf, stepOf, walkProgress } from "./watch/walk.ts";
 import { ACTION_LABELS, buttonsOf, RESOLVING, SIDE_ACTIONS } from "./answers/keyboards.ts";
 import { answerComment, askOf, FORME_ALREADY, FORME_QUEUED, ORDER_LOST, quoted } from "./answers/answer-texts.ts";
+import type { Answered, AnswerLedger, AnswersSetup, Chairman, GatedPress, OrderPress, Orders, Press, PressDependencies, ReplyFields, RowFacts, RowRef, WalkPress, Walks, Writing, CarryPress, GatedReading, OptionChoice, OrderSend, PressTarget, RequestProgress, RowComment, StepLineFields, WriteStepsRequest, AnswerPress } from "./answers.types.ts";
 
 export { ACTION_LABELS, buttonData, requestActions, walkActions } from "./answers/keyboards.ts";
 export { answerComment } from "./answers/answer-texts.ts";
@@ -70,58 +68,7 @@ export const STEPS = Object.freeze(["comment", "remove-label", "set-answer"]);
 const ANSWER_DIRECTION = "answer";
 /** How long `later` holds a request's reminders back. */
 export const SNOOZE_MS = 24 * 60 * 60 * 1000;
-export { PROVENANCE };
-
-export type RowRef = { repo: string; number: number };
-/**
- * What answers need of GitHub. `readRow` is read fresh for every answer (never remembered); `removeLabel` must resolve
- * when the label is already absent, because a resumed answer may repeat it.
- */
-export type GithubWriter = {
-  readRow: (row: RowRef) => Promise<{ state: string; labels: string[]; comments: { body: string; createdAt: string; authorAssociation?: string }[] }>;
-  comment: (row: RowRef, body: string) => Promise<void>;
-  removeLabel: (row: RowRef, label: string) => Promise<void>;
-  addLabel: (row: RowRef, label: string) => Promise<void>;
-};
-
-/**
- * The one thing a press may ask the organisation for: an order to the liaison. `converse.ts` is the only module that queues, so it builds this.
- * `say` is the queue's own words, for the LEDGER only; `taker` is who holds the order (the fallback when the liaison's queue refused) and `told` is what the chairman is told when it
- * went to the fallback.
- */
-export type Orders = {
-  liaison: (order: { text: string; messageRef: string }) => Promise<{ queued: boolean; say: string; handoff: string | null; taker?: string | null; told?: string | null }>;
-};
-
-/**
- * `clearKeyboard` is the bot message whose keyboard the caller takes off, or null: set when the message can no longer be answered, so a second press cannot happen. `actions` are the buttons the
- * reply's own message carries (a walk's next step), and `recordSent` is called with that message's ref once it is sent, so the ledger knows what a press under it is about.
- */
-export type Answered = { action: "not-an-answer" }
-  | { action: "reply"; reason: string; request: string | null; text: string; chatId: number; callbackQueryId: string | null; clearKeyboard: string | null;
-      actions?: { label: string; data: string }[]; recordSent?: (messageRef: string) => void };
-
-/** The ledger the presses read and write, as `createAnswers` is handed it. */
-type AnswerLedger = { append: (entry: Record<string, unknown>) => Record<string, any>; read: () => Record<string, any>[]; };
-type Chairman = { userId: number; chatId: number; };
-type AnswersSetup = {
-  ledger: AnswerLedger; github: GithubWriter; chairman: Chairman; answerLabel: string; now: () => number; orders?: Orders;
-  readers?: Readers;
-};
-type Walks = ReturnType<typeof createWalk>;
-/** What the presses share with `createAnswers`: the ledger, GitHub, the clock, the liaison's port, and the walk reader when there is one. */
-type PressDeps = {
-  ledger: AnswerLedger; github: GithubWriter; answerLabel: string; now: () => number; orders: Orders | undefined;
-  walks: Walks | undefined;
-};
-type Press = { accepted: Readonly<Record<string, any>>; request: string; ref: string; name: string; lines: Record<string, any>[]; sent: Record<string, any> };
-type WalkPress = Press & { walk: Walk; row: RowRef; done: Set<string>; };
-type OrderPress = Press & { step: "explain" | "stuck"; walkStep?: number; stepCount?: number; };
-type Writing = { row: RowRef; request: string; ref: string; done: Set<string>; option: { id: string; label: string; } | null; text: string | null; };
-type GatedRow = Awaited<ReturnType<GithubWriter["readRow"]>>;
-type GatedPress = { accepted: Readonly<Record<string, any>>; request: string; progress: { done: Set<string>; option: string | null; }; parsed: RowRef; name: string; ref: string; lines: Record<string, any>[]; sent: Record<string, any>; };
-type RowFacts = { state: string; labels: string[]; };
-type ReplyFields = { accepted: Readonly<Record<string, any>>; reason: string; request: string | null; text: string; clearKeyboard?: string | null; };
+export { PROVENANCE } from "./answers/answer-provenance.ts";
 
 const refOf = (id: number | null): string | null => (Number.isSafeInteger(id) ? String(id) : null);
 
@@ -136,7 +83,7 @@ const refOf = (id: number | null): string | null => (Number.isSafeInteger(id) ? 
  */
 export function createAnswers(setup: AnswersSetup) {
   checkAnswersSetup(setup);
-  return { answer: queuedAnswer(pressDepsOf(setup), setup.chairman) };
+  return { answer: queuedAnswer(pressDependenciesOf(setup), setup.chairman) };
 }
 
 function checkAnswersSetup({ chairman, answerLabel }: AnswersSetup): void {
@@ -144,18 +91,18 @@ function checkAnswersSetup({ chairman, answerLabel }: AnswersSetup): void {
   if (typeof answerLabel !== "string" || answerLabel === "") throw new TypeError("createAnswers needs the answerLabel to set (a non-empty string)");
 }
 
-function pressDepsOf({ ledger, github, answerLabel, now, orders, readers }: AnswersSetup): PressDeps {
+function pressDependenciesOf({ ledger, github, answerLabel, now, orders, readers }: AnswersSetup): PressDependencies {
   const walks = readers === undefined ? undefined : createWalk({ ledger, readers, now });
   return { ledger, github, answerLabel, now, orders, walks };
 }
 
-function queuedAnswer(deps: PressDeps, chairman: Chairman): (accepted: unknown) => Promise<Answered> {
+function queuedAnswer(dependencies: PressDependencies, chairman: Chairman): AnswerPress {
   let queue = Promise.resolve();
   return (accepted: unknown) => {
     refuseUnlessAccepted(accepted, chairman);
     const value = accepted as Readonly<Record<string, any>>;
-    const run = queue.then(() => resolve(deps, value));
-    queue = run.then(() => undefined, () => undefined);
+    const run = (async () => { await queue; return resolve(dependencies, value); })();
+    queue = (async () => { try { await run; } catch (error) { void error; } })();
     return run;
   };
 }
@@ -164,12 +111,12 @@ function refuseUnlessAccepted(accepted: unknown, chairman: Chairman): void {
   if (!isAccepted(accepted, chairman)) throw new TypeError("only a value minted by createInbound for this chairman may write to a row");
 }
 
-async function resolve(deps: PressDeps, accepted: Readonly<Record<string, any>>): Promise<Answered> {
+async function resolve(dependencies: PressDependencies, accepted: Readonly<Record<string, any>>): Promise<Answered> {
   const isButton = accepted.kind === "button";
-  const lines = deps.ledger.read();
+  const lines = dependencies.ledger.read();
   const target = targetOf(lines, accepted);
   if (target === null) return isButton ? reply({ accepted, reason: "unknown-message", request: null, text: "That message is not a request I can resolve. Nothing was written." }) : { action: "not-an-answer" };
-  return pressOn(deps, { accepted, isButton, lines, ref: target.ref, sent: target.sent });
+  return pressOn(dependencies, { accepted, isButton, lines, ref: target.ref, sent: target.sent });
 }
 
 /**
@@ -184,41 +131,39 @@ function targetOf(lines: Record<string, any>[], accepted: Readonly<Record<string
   return sent === null || ref === null ? null : { ref, sent };
 }
 
-async function pressOn(deps: PressDeps, { accepted, isButton, lines, ref, sent }: { accepted: Readonly<Record<string, any>>; isButton: boolean; lines: Record<string, any>[]; ref: string; sent: Record<string, any>; }): Promise<Answered> {
+async function pressOn(dependencies: PressDependencies, { accepted, isButton, lines, ref, sent }: PressTarget): Promise<Answered> {
   const request = sent.key;
   const progress = progressOn(lines, request, ref);
   const parsed = parseRequestKey(request) as RowRef;
   const name = `${parsed.repo}#${parsed.number}`;
-  const gated = await gatedRead(deps, { accepted, request, progress, parsed, name, ref, lines, sent });
+  const gated = await gatedRead(dependencies, { accepted, request, progress, parsed, name, ref, lines, sent });
   if ("action" in gated) return gated;
-  return pressAndCarry(deps, { accepted, isButton, started: gated.started, progress, current: gated.current, request, ref, name, parsed, lines, sent });
+  return pressAndCarry(dependencies, { accepted, isButton, started: gated.started, progress, current: gated.current, request, ref, name, parsed, lines, sent });
 }
 
 /**
  * The row as it is NOW, read fresh, unless the press is answered already or the row is no longer asking. A started answer is finished whether or not the label is
  * still there: the label is what its second step removed.
- * @param deps the presses' shared dependencies
+ * @param dependencies the presses' shared dependencies
  * @param press the press, its request and the row it names
  */
-async function gatedRead(deps: PressDeps, press: GatedPress): Promise<Answered | { current: GatedRow; started: boolean }> {
+async function gatedRead(dependencies: PressDependencies, press: GatedPress): Promise<Answered | GatedReading> {
   const { accepted, request, progress, parsed, name, ref, lines, sent } = press;
   if (progress.done.size === STEPS.length) return reply({ accepted, reason: "already-answered", request, text: `${name} was already answered${progress.option ? ` (${progress.option})` : ""}. Nothing was written.`, clearKeyboard: ref });
-  const current = await deps.github.readRow(parsed);
+  const current = await dependencies.github.readRow(parsed);
   if (progress.done.size === 0 && !current.labels.includes(NEEDS_CHAIRMAN)) return reply({ accepted, reason: "no-longer-asking", request, text: stateText(name, current), clearKeyboard: ref });
   const { walk } = readWalk(latestBrief(current.comments)?.body ?? "");
-  if (walk !== null) return walkPress(deps, { accepted, request, ref, name, lines, sent, walk, row: parsed, done: progress.done });
+  if (walk !== null) return walkPress(dependencies, { accepted, request, ref, name, lines, sent, walk, row: parsed, done: progress.done });
   return { current, started: progress.done.size > 0 };
 }
 
-async function pressAndCarry(deps: PressDeps, { accepted, isButton, started, progress, current, request, ref, name, parsed, lines, sent }: { accepted: Readonly<Record<string, any>>; isButton: boolean; started: boolean; progress: { done: Set<string>; option: string | null; }; current: GatedRow; request: string; ref: string; name: string; parsed: RowRef; lines: Record<string, any>[]; sent: Record<string, any>; }): Promise<Answered> {
+async function pressAndCarry(dependencies: PressDependencies, { accepted, isButton, started, progress, current, request, ref, name, parsed, lines, sent }: CarryPress): Promise<Answered> {
   const press = isButton ? parseButtonData(accepted.data) : null;
-  if (!started && press?.kind === "action" && SIDE_ACTIONS.has(press.name)) return sideAction(deps, { accepted, request, ref, name, lines, sent }, press.name);
-  const option = started ? recordedOption(progress.option) : isButton ? optionFor(press, current.comments) : null;
+  if (!started && press?.kind === "action" && SIDE_ACTIONS.has(press.name)) return sideAction(dependencies, { accepted, request, ref, name, lines, sent }, press.name);
+  const option = started ? recordedOption(progress.option) : (isButton ? optionFor(press, current.comments) : null);
   if (!started && isButton && option === null) return reply({ accepted, reason: "option-not-offered", request, text: `${name} does not offer that option any more. Nothing was written.` });
-  const failed = await carryOut(deps, { row: parsed, request, ref, done: progress.done, option, text: isButton ? null : accepted.text });
-  return failed === null
-    ? reply({ accepted, reason: "answered", request, text: `Recorded on ${name}: ceo has it.`, clearKeyboard: ref })
-    : reply({ accepted, reason: "write-failed", request, text: `Could not finish writing to ${name} (at ${failed}). Do it again to retry; nothing is written twice.` });
+  const failed = await carryOut(dependencies, { row: parsed, request, ref, done: progress.done, option, text: isButton ? null : accepted.text });
+  return reply(failed === null ? { accepted, reason: "answered", request, text: `Recorded on ${name}: ceo has it.`, clearKeyboard: ref } : { accepted, reason: "write-failed", request, text: `Could not finish writing to ${name} (at ${failed}). Do it again to retry; nothing is written twice.` });
 }
 
 /**
@@ -231,7 +176,7 @@ function sentRequest(lines: Record<string, any>[], ref: string): Record<string, 
     && line.providerMessageId === ref && typeof line.key === "string" && parseRequestKey(line.key) !== null) ?? null;
 }
 
-function progressOn(lines: Record<string, any>[], request: string, ref: string): { done: Set<string>; option: string | null; } {
+function progressOn(lines: Record<string, any>[], request: string, ref: string): RequestProgress {
   const mine = lines.filter((line) => line.direction === ANSWER_DIRECTION && line.request === request && line.messageRef === ref && STEPS.includes(line.step));
   return { done: new Set(mine.map((line) => line.step)), option: mine.find((line) => line.step === STEPS[0])?.option ?? null };
 }
@@ -259,26 +204,27 @@ function reply(fields: ReplyFields): Answered {
  * Does the steps `done` lacks, each recorded the moment it succeeds. A GitHub failure is recorded and returned, never thrown: the update
  * is already in the ledger (at-most-once), so the chairman is told and the next press resumes from the last recorded step.
  * Resolves to the step that failed, or null.
- * @param deps the presses' shared dependencies
+ * @param dependencies the presses' shared dependencies
  * @param writing the row, the request and its message, the steps done, and the option or the reply's text
  */
-async function carryOut(deps: PressDeps, writing: Writing): Promise<string | null> {
+async function carryOut(dependencies: PressDependencies, writing: Writing): Promise<string | null> {
   const { request, ref, done, option } = writing;
   const via = option ? "button" : "reply";
-  const writes = writesOf(deps, writing);
-  return writeSteps(deps.ledger, { request, ref, via, option, writes, steps: STEPS.filter((candidate) => !done.has(candidate)) });
+  const writes = writesOf(dependencies, writing);
+  return writeSteps(dependencies.ledger, { request, ref, via, option, writes, steps: STEPS.filter((candidate) => !done.has(candidate)) });
 }
 
-function writesOf({ github, answerLabel, now }: PressDeps, writing: Writing) {
+function writesOf({ github, answerLabel, now }: PressDependencies, writing: Writing) {
   const { row, ref, option, text } = writing;
+  const isoNow = () => new Date(now()).toISOString();
   return {
-    comment: () => github.comment(row, answerComment({ ref, at: new Date(now()).toISOString(), option, text })),
+    comment: () => github.comment(row, answerComment({ ref, at: isoNow(), option, text })),
     "remove-label": () => github.removeLabel(row, NEEDS_CHAIRMAN),
     "set-answer": () => github.addLabel(row, answerLabel),
   };
 }
 
-async function writeSteps(ledger: AnswerLedger, { request, ref, via, option, steps, writes }: { request: string; ref: string; via: string; option: { id: string; label: string; } | null; steps: string[]; writes: ReturnType<typeof writesOf>; }): Promise<string | null> {
+async function writeSteps(ledger: AnswerLedger, { request, ref, via, option, steps, writes }: WriteStepsRequest): Promise<string | null> {
   for (const step of steps) {
     try {
       await writes[step as keyof typeof writes]();
@@ -291,28 +237,28 @@ async function writeSteps(ledger: AnswerLedger, { request, ref, via, option, ste
   return null;
 }
 
-function stepLine(ledger: AnswerLedger, { request, ref, step, via, option }: { request: string; ref: string; step: string; via: string; option: string | null; }) {
+function stepLine(ledger: AnswerLedger, { request, ref, step, via, option }: StepLineFields) {
   ledger.append({ direction: ANSWER_DIRECTION, request, messageRef: ref, step, via, option });
 }
 
 /**
  * A press that leaves the request asking. `action` is one of SIDE_ACTIONS.
- * @param deps the presses' shared dependencies
+ * @param dependencies the presses' shared dependencies
  * @param press the press, its request and the row it names
  */
-async function sideAction(deps: PressDeps, press: Press, action: string): Promise<Answered> {
-  if (action === "later") return snooze(deps, press);
-  if (action === "forme") return doItForMe(deps, press);
-  return orderLiaison(deps, { ...press, step: action as "explain" | "stuck" });
+async function sideAction(dependencies: PressDependencies, press: Press, action: string): Promise<Answered> {
+  if (action === "later") return snooze(dependencies, press);
+  if (action === "forme") return doItForMe(dependencies, press);
+  return orderLiaison(dependencies, { ...press, step: action as "explain" | "stuck" });
 }
 
 /**
  * `forme`: one ledger line that `chairman:queue add` accepts as his OK for the message the press sat under; the row is untouched, because a press is a request and not an answer.
- * @param deps the presses' shared dependencies
+ * @param dependencies the presses' shared dependencies
  * @param press the press, its request and the row it names
  */
-function doItForMe(deps: PressDeps, press: Press): Answered {
-  const { ledger } = deps;
+function doItForMe(dependencies: PressDependencies, press: Press): Answered {
+  const { ledger } = dependencies;
   const { accepted, request, ref, lines } = press;
   const again = lines.some((line) => line.direction === ANSWER_DIRECTION && line.step === FORME_STEP && line.messageRef === ref);
   if (again) return reply({ accepted, reason: "already-queued", request, text: FORME_ALREADY });
@@ -322,11 +268,11 @@ function doItForMe(deps: PressDeps, press: Press): Answered {
 
 /**
  * `later`: one ledger line, and the row is untouched.
- * @param deps the presses' shared dependencies
+ * @param dependencies the presses' shared dependencies
  * @param press the press, its request and the row it names
  */
-function snooze(deps: PressDeps, press: Press): Answered {
-  const { now, ledger } = deps;
+function snooze(dependencies: PressDependencies, press: Press): Answered {
+  const { now, ledger } = dependencies;
   const { accepted, request, ref, name, lines } = press;
   const held = snoozedUntil(lines, request, now());
   if (held !== null) return reply({ accepted, reason: "already-snoozed", request, text: `Already snoozed until ${new Date(held).toISOString()}. ${name} still needs you.` });
@@ -353,20 +299,20 @@ export function snoozedUntil(lines: Record<string, any>[], request: string, nowM
 
 function answerUntil(line: Record<string, any>, until: number | null): number | null {
   if (line.step === "snooze") return Date.parse(line.until);
-  if (line.step === STEPS[STEPS.length - 1]) return null;
+  if (line.step === STEPS.at(-1)) return null;
   return until;
 }
 
 /**
  * The order to the liaison, recorded when it is queued and a failure recorded as one: a press that failed is retried by the next, and one that
  * succeeded is not repeated. A walk's step is `walkStep`: it is asked ONCE PER STEP, because a step that was not seen is sent again under a message of its own, and its order names the step.
- * @param deps the presses' shared dependencies
+ * @param dependencies the presses' shared dependencies
  * @param press the press, its request, and the step the order is about
  */
-async function orderLiaison(deps: PressDeps, press: OrderPress): Promise<Answered> {
-  const { orders, ledger } = deps;
+async function orderLiaison(dependencies: PressDependencies, press: OrderPress): Promise<Answered> {
+  const { orders, ledger } = dependencies;
   const { accepted, request, ref, name, lines, sent, step, walkStep } = press;
-  if (askedBefore(lines, press)) return reply({ accepted, reason: "already-asked", request, text: `The liaison already has that for ${name}. Nothing was sent again.` });
+  if (wasAskedBefore(lines, press)) return reply({ accepted, reason: "already-asked", request, text: `The liaison already has that for ${name}. Nothing was sent again.` });
   if (orders === undefined) return reply({ accepted, reason: "no-liaison", request, text: "I cannot reach the liaison from here. Nothing was sent." });
   const lead = orderLead(press);
   const result = await sendOrder(orders, { lead, sent, ref });
@@ -381,7 +327,7 @@ async function orderLiaison(deps: PressDeps, press: OrderPress): Promise<Answere
  * @param lines the ledger's lines
  * @param press the press, its request, the step and where it is
  */
-function askedBefore(lines: Record<string, any>[], press: OrderPress): boolean {
+function wasAskedBefore(lines: Record<string, any>[], press: OrderPress): boolean {
   const { request, step, ref, walkStep } = press;
   return lines.some((line) => line.direction === ANSWER_DIRECTION && line.request === request && line.step === step
     && (walkStep === undefined ? line.messageRef === ref : line.walkStep === walkStep));
@@ -404,7 +350,7 @@ function refusedOrder(ledger: AnswerLedger, press: OrderPress, say: string): Ans
   return reply({ accepted, reason: "order-refused", request, text: ORDER_LOST });
 }
 
-async function sendOrder(orders: Orders, { lead, sent, ref }: { lead: string; sent: Record<string, any>; ref: string; }): ReturnType<Orders["liaison"]> {
+async function sendOrder(orders: Orders, { lead, sent, ref }: OrderSend): ReturnType<Orders["liaison"]> {
   try {
     return await orders.liaison({ text: `${lead}:\n\n${quoted(askOf(sent))}`, messageRef: ref });
   } catch (error) {
@@ -414,19 +360,18 @@ async function sendOrder(orders: Orders, { lead, sent, ref }: { lead: string; se
 
 /**
  * A press on a request whose brief is a procedure. Done is the walk's; Stuck is the liaison's, once per step; Later and Explain more are as they are everywhere; anything else is not a button of a walk.
- * @param deps the presses' shared dependencies
+ * @param dependencies the presses' shared dependencies
  * @param press the press, its request, the row and the walk
  */
-async function walkPress(deps: PressDeps, press: WalkPress): Promise<Answered> {
+async function walkPress(dependencies: PressDependencies, press: WalkPress): Promise<Answered> {
   const { accepted, request, ref, lines } = press;
   if (accepted.kind !== "button") return { action: "not-an-answer" };
-  const button = parseButtonData(accepted.data);
-  const { walks } = deps;
+  const { walks } = dependencies;
   if (walks === undefined) return reply({ accepted, reason: "no-walk", request, text: "I cannot read a step back from here, so I cannot walk you through this. Nothing was written." });
-  const step = stepAt(lines, request, ref);
-  if (button?.kind === "action" && button.name === "done") return walkDone(deps, walks, press);
-  if (button?.kind === "action" && button.name === "stuck") return orderLiaison(deps, { ...press, step: "stuck", walkStep: step, stepCount: press.walk.steps.length });
-  if (button?.kind === "action" && SIDE_ACTIONS.has(button.name)) return sideAction(deps, press, button.name);
+  const button = parseButtonData(accepted.data);
+  if (button?.kind === "action" && button.name === "done") return walkDone(dependencies, walks, press);
+  if (button?.kind === "action" && button.name === "stuck") return orderLiaison(dependencies, { ...press, step: "stuck", walkStep: stepAt(lines, request, ref), stepCount: press.walk.steps.length });
+  if (button?.kind === "action" && SIDE_ACTIONS.has(button.name)) return sideAction(dependencies, press, button.name);
   return reply({ accepted, reason: "not-a-step-button", request, text: `That is not one of the buttons of this walk-through. Nothing was written.` });
 }
 
@@ -443,13 +388,13 @@ function stepAt(lines: Record<string, any>[], request: string, ref: string): num
 
 /**
  * The walk's Done: the walk reads the step's `Verify:`, and the last verified step makes the three writes.
- * @param deps the presses' shared dependencies
+ * @param dependencies the presses' shared dependencies
  * @param walks the walk reader
  * @param press the press, its request, the row and the walk
  */
-async function walkDone(deps: PressDeps, walks: Walks, press: WalkPress): Promise<Answered> {
+async function walkDone(dependencies: PressDependencies, walks: Walks, press: WalkPress): Promise<Answered> {
   const { accepted, request, ref, walk, row, done } = press;
-  const finish = () => carryOut(deps, { row, request, ref, done, option: { id: "done", label: ACTION_LABELS.done }, text: null });
+  const finish = () => carryOut(dependencies, { row, request, ref, done, option: { id: "done", label: ACTION_LABELS.done }, text: null });
   return walkReply(accepted, request, await walks.done({ request, ref, walk, finish }));
 }
 
@@ -470,7 +415,7 @@ function walkReply(accepted: Readonly<Record<string, any>>, request: string, wal
  * @param press the parsed button data
  * @param comments the row's comments
  */
-function optionFor(press: ReturnType<typeof parseButtonData>, comments: { body: string; createdAt: string; authorAssociation?: string; }[]): { id: string; label: string; } | null {
+function optionFor(press: ReturnType<typeof parseButtonData>, comments: RowComment[]): OptionChoice | null {
   if (press === null) return null;
   if (press.kind === "option") return offeredOption(comments, press.id);
   return RESOLVING.has(press.name) ? { id: press.name, label: ACTION_LABELS[press.name] } : null;
@@ -481,7 +426,7 @@ function optionFor(press: ReturnType<typeof parseButtonData>, comments: { body: 
  * @param comments the row's comments
  * @param id the option's id
  */
-function offeredOption(comments: { body: string; createdAt: string; authorAssociation?: string; }[], id: string): { id: string; label: string; } | null {
+function offeredOption(comments: RowComment[], id: string): OptionChoice | null {
   const brief = latestBrief(comments);
   return brief === null ? null : parseChairmanOptions(brief.body).options.find((option) => option.id === id) ?? null;
 }
@@ -490,6 +435,6 @@ function offeredOption(comments: { body: string; createdAt: string; authorAssoci
  * The option the started answer was made with; its comment is already written, so the label is not needed.
  * @param option the option id the first step recorded, or null
  */
-function recordedOption(option: string | null): { id: string; label: string; } | null {
+function recordedOption(option: string | null): OptionChoice | null {
   return option === null ? null : { id: option, label: "" };
 }

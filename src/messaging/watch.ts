@@ -3,7 +3,8 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { MessagingConfigRefusal, type MessagingOn, PROJECT_FILE, readMessagingConfig, ticketHostSetsMessaging } from "./config.ts";
+import { MessagingConfigRefusal, PROJECT_FILE, readMessagingConfig, doesTicketHostSetMessaging } from "./config.ts";
+import type { MessagingOn } from "./config.types.ts";
 import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG, createMessenger } from "./core.ts";
 import { createLedger, describeError, redact } from "./ledger/ledger.ts";
 import type { Readers } from "./placeholders.ts";
@@ -209,7 +210,7 @@ function configToWatch({ root, home, env, out, err }: WatchSite): { exit: number
 /** The exit code of a host with no project, which has nothing to watch: one OFF line on `out` when no messaging is set in the host file at `hostPath` (HEY-374), silent when there is (a timer would repeat it), and a refusal on `err` when the file cannot be read. */
 function exitWithNoProject(hostPath: string, { out, err }: Pick<WatchSite, "out" | "err">): number {
   try {
-    if (!ticketHostSetsMessaging(hostPath)) out(`messaging: OFF (no messaging is set in ${hostPath}); nothing to watch`);
+    if (!doesTicketHostSetMessaging(hostPath)) out(`messaging: OFF (no messaging is set in ${hostPath}); nothing to watch`);
     return EXIT.ok;
   } catch (error) {
     reportRefusal(error, MessagingConfigRefusal, err);

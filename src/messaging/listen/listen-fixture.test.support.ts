@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after } from "node:test";
 
-import type { QueuePort } from "../converse.ts";
+import type { QueuePort } from "../converse.types.ts";
 import type { Handled } from "../inbound.ts";
 
 /** The listener's own imports read the project's declaration, so it must be findable before the first of them runs. */

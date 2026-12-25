@@ -3,7 +3,7 @@
 // @ts-check
 
 import assert from "node:assert/strict";
-import type { Answered } from "./answers.ts";
+import type { Answered } from "./answers.types.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";

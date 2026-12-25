@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { chatsSeen } from "./inbound.ts";
 import { describeError, readLedgerLines } from "./ledger/ledger.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
+import type { ChatsListing, ChatsOptions, LineSink } from "./chats.types.ts";
 
 export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
 
@@ -19,24 +20,22 @@ export const NONE_SEEN = "no chat has been seen yet: add the bot to the channel 
  * @param options.out receives each line of the list
  * @param options.err receives the error text
  */
-export function main(argv: string[], { home = homedir(), out = (line: string) => console.log(line), err = (line: string) => console.error(line) }: {
-        home?: string; out?: (line: string) => void; err?: (line: string) => void;
-    } = {}): number {
-  if (!takesNoArguments(argv, err)) return EXIT.refused;
-  return listChats({ home, out, err });
+export function main(argv: string[], { home = homedir(), out = (line: string) => console.log(line), err: error = (line: string) => console.error(line) }: ChatsOptions = {}): number {
+  if (!takesNoArguments(argv, error)) return EXIT.refused;
+  return listChats({ home, out, err: error });
 }
 
-function takesNoArguments(argv: string[], err: (line: string) => void): boolean {
+function takesNoArguments(argv: string[], writeError: LineSink): boolean {
   try {
     parseArgs({ args: argv, allowPositionals: false, options: {} });
     return true;
   } catch (error) {
-    err(`messaging:chats: ${describeError(error)} (it takes no arguments)`);
+    writeError(`messaging:chats: ${describeError(error)} (it takes no arguments)`);
     return false;
   }
 }
 
-function listChats({ home, out, err }: { home: string; out: (line: string) => void; err: (line: string) => void; }): number {
+function listChats({ home, out, err }: ChatsListing): number {
   try {
     printChats(home, out);
     return EXIT.ok;
@@ -53,9 +52,10 @@ function listChats({ home, out, err }: { home: string; out: (line: string) => vo
  * @param home the directory the ledger lives under
  * @param out receives each line
  */
-function printChats(home: string, out: (line: string) => void): void {
+function printChats(home: string, out: LineSink): void {
   const chats = chatsSeen(readLedgerLines(defaultLedgerPath(home)));
-  for (const line of chats.length === 0 ? [NONE_SEEN] : chats.map((chat) => `${chat.chatId}\t${chat.type}`)) out(line);
+  const lines = chats.length === 0 ? [NONE_SEEN] : chats.map((chat) => `${chat.chatId}\t${chat.type}`);
+  for (const line of lines) out(line);
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {

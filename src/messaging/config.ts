@@ -5,8 +5,10 @@ import { folderOf, settingsRootOf } from "../lib/settings-root.ts";
 import type { DeclaredFolders } from "../lib/settings-root.types.ts";
 import { hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
 
-export { TICKET_ONLY_CHECKOUT };
+export { TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
+export type { MessagingOff, MessagingOn, MessagingSite } from "./config.types.ts";
 import { blockSettings, defaultCatalog, pluginNamed, pluginsOfConcern } from "../plugins/registry.ts";
+import type { KeyContext, MessagingOff, MessagingOn, MessagingSite, ParseOptions, Place, ConfigReadOptions, HostMessagingOptions, MessagingRootOptions, MessagingSiteOptions, ReadMessagingOptions, RefusalOptions, SecretAnchor, SummaryConfig, TicketSetsOptions, UnknownKeysCheck } from "./config.types.ts";
 
 /**
  * This module is a leaf: it imports nothing from the tool, so it states its own refusal and its own read rather than using `ProjectDeclarationRefusal`.
@@ -28,7 +30,7 @@ const CORE_KEYS = ["provider", "enabled"];
 /** Core's settings, beside the two keys that name the provider and switch it: they stay when `atomaut plugin` changes the provider. */
 export const CORE_MESSAGING_SETTINGS: readonly string[] = ["summary", "milestones", "liveDelivery"];
 /** The provider settings core reads itself, as confined paths. */
-const FILE_KEYS = ["tokenFile", "chairmanFile", "announcementsFile"];
+const FILE_KEYS = new Set(["tokenFile", "chairmanFile", "announcementsFile"]);
 /** The recipients `liveDelivery` may name. `ceo`, the fallback, is never typed into mid-turn. */
 const LIVE_RECIPIENTS: readonly string[] = ["liaison"];
 const ALLOWED_SUMMARY_KEYS = new Set(["at", "timezone"]);
@@ -38,7 +40,7 @@ const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 export class MessagingConfigRefusal extends Error {
   field: string;
 
-  constructor(field: string, reason: string, { source = PROJECT_FILE, options = {} }: { source?: string; options?: { cause?: unknown; } } = {}) {
+  constructor(field: string, reason: string, { source = PROJECT_FILE, options = {} }: RefusalOptions = {}) {
     super(`${source}: ${field}: ${reason}`, options);
     this.name = "MessagingConfigRefusal";
     this.field = field;
@@ -46,20 +48,6 @@ export class MessagingConfigRefusal extends Error {
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-
-/**
- * `{ enabled: false }` carries no provider, path or timezone, so a caller that forgot to check `enabled` has nothing to send through or read.
- */
-export type MessagingOff = { enabled: false };
-export type MessagingOn = {
-  enabled: true; provider: string; tokenFile: string | null; chairmanFile: string | null; announcementsFile: string | null; summary: { at: string; timezone: string } | null; milestones: string | null;
-  liveDelivery: readonly string[];
-  /** The provider's own keys as the file holds them, for the plugin to read and refuse. */
-  plugin: Readonly<Record<string, unknown>>;
-};
-
-/** Where the `messaging` key is read: the file a refusal names (`source`) and the dotted path of the key in it (`key`). */
-type Place = Readonly<{ source: string; key: string }>;
 
 /** The name of the key in the object that holds it (a project's declaration, or the host file's `tickets` block). */
 const KEY_NAME = "messaging";
@@ -81,7 +69,7 @@ const refusalAt = (place: Place, field: string, reason: string): MessagingConfig
  * `messaging` key. An absent key is off in both places. `home` anchors the secret directory.
  * `hostPath` is a parameter and not read here, because this module is a leaf: the caller says which host file it means (`listen.ts` through `hostFilePath`, `reply-cli.ts` through `$ATOMAUT_HOST`).
  */
-export function hostMessagingConfig({ root, hostPath, home }: { root: string; hostPath: string; home?: string; }): MessagingOff | MessagingOn {
+export function hostMessagingConfig({ root, hostPath, home }: HostMessagingOptions): MessagingOff | MessagingOn {
   return root === TICKET_ONLY_CHECKOUT ? readTicketHostMessagingConfig(hostPath, { home }) : readMessagingConfig(root, { home });
 }
 
@@ -90,21 +78,18 @@ export function hostMessagingConfig({ root, hostPath, home }: { root: string; ho
  * else `cwd`. The shape of the file decides, as it does for `HOME_CHECKOUT`. An unset, unreadable or unparseable file is not a ticket host's, so a project's own refusals apply as before.
  * `read` reads the file.
  */
-export function messagingRootOf({ cwd, hostPath, read = readFileSync }: { cwd: string; hostPath: string | undefined; read?: typeof readFileSync; }): string {
+export function messagingRootOf({ cwd, hostPath, read = readFileSync }: MessagingRootOptions): string {
   return isTicketOnlyHostFile(hostPath, read) ? TICKET_ONLY_CHECKOUT : cwd;
 }
-
-/** Where a command reads its messaging: the `root` (blank on a ticket-only host), the host file `hostPath` it was decided against, and whether that host is `ticketOnly`. */
-export type MessagingSite = Readonly<{ root: string; hostPath: string; ticketOnly: boolean }>;
 
 /**
  * THE ONE RULE FOR WHERE A COMMAND READS MESSAGING (HEY-175). A command that runs from any directory names the directory it was started in (`cwd`) and the host file it runs on
  * (`hostPath`, from `hostFilePath`); the answer is the blank {@link TICKET_ONLY_CHECKOUT} when that file is a ticket-only host's, else `resolve(cwd)`. It never reads the project's file from a
  * blank root, and a stray `.agent-org/project.json` in `cwd` is not a ticket host's project. Hand the result to {@link hostMessagingConfig}. `read` reads the host file.
  */
-export function messagingSiteOf({ cwd, hostPath, read = readFileSync }: { cwd: string; hostPath: string; read?: typeof readFileSync; }): MessagingSite {
-  const ticketOnly = isTicketOnlyHostFile(hostPath, read);
-  return { root: ticketOnly ? TICKET_ONLY_CHECKOUT : resolve(cwd), hostPath, ticketOnly };
+export function messagingSiteOf({ cwd, hostPath, read = readFileSync }: MessagingSiteOptions): MessagingSite {
+  const isTicketOnly = isTicketOnlyHostFile(hostPath, read);
+  return { root: isTicketOnly ? TICKET_ONLY_CHECKOUT : resolve(cwd), hostPath, ticketOnly: isTicketOnly };
 }
 
 /** The one wording of where messaging is set and was found off, for the `ticketOnly` host whose file is `hostPath`: a command that refuses or reports OFF names it. */
@@ -115,7 +100,8 @@ export function messagingOffPlace({ ticketOnly, hostPath }: Pick<MessagingSite, 
 /** Whether `hostPath`, read with `read`, is the file of a ticket-only host. A path that is unset, or a file that cannot be read or parsed, is not. */
 function isTicketOnlyHostFile(hostPath: string | undefined, read: typeof readFileSync): boolean {
   try {
-    return hostPath !== undefined && hostPath !== "" && hasTicketOnlyShape(JSON.parse(String(read(hostPath, "utf8"))));
+    const text = hostPath === undefined || hostPath === "" ? "" : String(read(hostPath, "utf8"));
+    return text !== "" && hasTicketOnlyShape(JSON.parse(text));
   } catch (error) {
     void error;
     return false;
@@ -126,10 +112,10 @@ function isTicketOnlyHostFile(hostPath: string | undefined, read: typeof readFil
  * Read the `messaging` key of the declaration of the project checked out at `root`: `<root>/.agent-org/project.json`, or the same file under the
  * settings root the host file declares for that checkout (HEY-2, `settingsRootOf`). An unreadable or unparseable file is a refusal and not "off": the file
  * that says whether to message the chairman being unreadable is not the same fact as its saying no.
- * `home` anchors the secret directory, `read` reads the files and `env` names the host file the settings root is looked up in.
+ * `home` anchors the secret directory, `read` reads the files and `environment` names the host file the settings root is looked up in.
  */
-export function readMessagingConfig(root: string, { home, read = readFileSync, env = process.env }: { home?: string; read?: typeof readFileSync; env?: Record<string, string | undefined>; } = {}): MessagingOff | MessagingOn {
-  const settings = settingsRootOf(root, { env, read: (path) => String(read(path, "utf8")) });
+export function readMessagingConfig(root: string, { home, read = readFileSync, env: environment = process.env }: ReadMessagingOptions = {}): MessagingOff | MessagingOn {
+  const settings = settingsRootOf(root, { env: environment, read: (path) => String(read(path, "utf8")) });
   const path = join(settings, PROJECT_FILE);
   return parseMessagingConfig(parsedFile(path, read), { home, source: path, root, settings });
 }
@@ -137,15 +123,15 @@ export function readMessagingConfig(root: string, { home, read = readFileSync, e
 /**
  * Read the `tickets.messaging` key of the host file at `hostPath`, which is the messaging of a ticket-only host (HEY-102): it has no project, so the key is not in a `project.json`.
  * The keys and the refusals are the project's own, and a refusal names the host file and `tickets.messaging.<field>`. An absent key is off, as a project's is: a caller that must
- * tell an absent key from a switched-off one asks {@link ticketHostSetsMessaging}. An unreadable or unparseable file is a refusal and not "off". `home` anchors the secret
+ * tell an absent key from a switched-off one asks {@link doesTicketHostSetMessaging}. An unreadable or unparseable file is a refusal and not "off". `home` anchors the secret
  * directory and `read` reads the file.
  */
-export function readTicketHostMessagingConfig(hostPath: string, { home, read = readFileSync }: { home?: string; read?: typeof readFileSync; } = {}): MessagingOff | MessagingOn {
+export function readTicketHostMessagingConfig(hostPath: string, { home, read = readFileSync }: ConfigReadOptions = {}): MessagingOff | MessagingOn {
   return parseTicketHostMessaging(parsedFile(hostPath, read), hostPath, home);
 }
 
 /** Whether the host file at `hostPath`, read with `read`, holds a `tickets.messaging` key at all: a host that sets none has not asked for messaging, which `messaging:listen` says and does not read as OFF. */
-export function ticketHostSetsMessaging(hostPath: string, { read = readFileSync }: { read?: typeof readFileSync; } = {}): boolean {
+export function doesTicketHostSetMessaging(hostPath: string, { read = readFileSync }: TicketSetsOptions = {}): boolean {
   const host = parsedFile(hostPath, read);
   return isObject(host) && isObject(host.tickets) && Object.hasOwn(host.tickets, KEY_NAME);
 }
@@ -173,34 +159,18 @@ function parsedFile(path: string, read: typeof readFileSync): unknown {
 function declarationText(path: string, read: typeof readFileSync): string {
   try {
     return String(read(path, "utf8"));
-  } catch (cause) {
-    throw new MessagingConfigRefusal("(file)", "the declaration cannot be read", { source: path, options: { cause } });
+  } catch (error) {
+    throw new MessagingConfigRefusal("(file)", "the declaration cannot be read", { source: path, options: { cause: error } });
   }
 }
 
 function parsedDeclaration(text: string, path: string): unknown {
   try {
     return JSON.parse(text);
-  } catch (cause) {
-    throw new MessagingConfigRefusal("(file)", "it is not valid JSON", { source: path, options: { cause } });
+  } catch (error) {
+    throw new MessagingConfigRefusal("(file)", "it is not valid JSON", { source: path, options: { cause: error } });
   }
 }
-
-/** What {@link parseMessagingConfig} reads the key against: where `home` anchors the secret directory, `root` and `settings` the project's folders, and where the key is. */
-type ParseOptions = Readonly<{
-  home?: string;
-  /** The file a refusal names. */
-  source?: string;
-  /** The dotted path of the key in that file, which a refusal names. */
-  key?: string;
-  root?: string;
-  settings?: string;
-  /** True for a ticket-only host: there is no project, so no `milestones` file to hold. */
-  projectless?: boolean;
-}>;
-
-/** What reading the key needs besides the key: where it is read from (`place`), `home`, and the project's folders, or null for a host with no project. */
-type KeyContext = Readonly<{ place: Place; home: string; folders: Readonly<DeclaredFolders> | null }>;
 
 /**
  * PURE: a test drives every refusal with a plain object. `parsed` is the object that holds the `messaging` key: the whole parsed `project.json`, or the `tickets` block of a ticket-only host's host file.
@@ -247,11 +217,11 @@ function readOnConfig(holder: Record<string, unknown>, { home, place, folders }:
     summary: readSummary(holder.summary, place),
     milestones: readMilestonesPath(holder.milestones, folders, place),
     liveDelivery: readLiveDelivery(holder.liveDelivery, place),
-    plugin: Object.fromEntries(declared.filter((name) => !FILE_KEYS.includes(name) && holder[name] !== undefined).map((name) => [name, holder[name]])),
+    plugin: Object.fromEntries(declared.filter((name) => !FILE_KEYS.has(name) && holder[name] !== undefined).map((name) => [name, holder[name]])),
   };
 }
 
-function fileSettingsOf(holder: Record<string, unknown>, anchor: Readonly<{ home: string; place: Place }>, declared: string[]): Pick<MessagingOn, "tokenFile" | "chairmanFile" | "announcementsFile"> {
+function fileSettingsOf(holder: Record<string, unknown>, anchor: SecretAnchor, declared: string[]): Pick<MessagingOn, "tokenFile" | "chairmanFile" | "announcementsFile"> {
   return {
     tokenFile: declared.includes("tokenFile") ? readSecretReference(holder.tokenFile, "tokenFile", anchor) : null,
     chairmanFile: declared.includes("chairmanFile") ? readSecretReference(holder.chairmanFile, "chairmanFile", anchor) : null,
@@ -297,7 +267,7 @@ function readProvider(provider: unknown, place: Place): string {
  * @param anchor.home the home directory that `~` and the secret directory are under
  * @param anchor.place the file and dotted key a refusal names
  */
-function readSecretReference(value: unknown, field: string, { home, place }: Readonly<{ home: string; place: Place }>): string {
+function readSecretReference(value: unknown, field: string, { home, place }: SecretAnchor): string {
   if (typeof value !== "string" || value === "") {
     throw refusalAt(place, field, `it must be a non-empty string, not ${describe(value)}`);
   }
@@ -316,7 +286,7 @@ function readSecretReference(value: unknown, field: string, { home, place }: Rea
  * @param field the key's name, which a refusal names
  * @param anchor the home directory and the place the key is read from
  */
-function readOptionalSecretReference(value: unknown, field: string, anchor: Readonly<{ home: string; place: Place }>): string | null {
+function readOptionalSecretReference(value: unknown, field: string, anchor: SecretAnchor): string | null {
   return value === undefined ? null : readSecretReference(value, field, anchor);
 }
 
@@ -324,7 +294,7 @@ function readOptionalSecretReference(value: unknown, field: string, anchor: Read
  * Refuses the first key of `holder` that is not in `allowed`: `where` is its path below the key of `place` (empty for the key's own).
  * A key with a leading underscore is prose, not a setting, so it is never refused.
  */
-function refuseUnknownKeys({ holder, allowed, place, where }: Readonly<{ holder: Record<string, unknown>; allowed: Set<string>; place: Place; where: string }>) {
+function refuseUnknownKeys({ holder, allowed, place, where }: UnknownKeysCheck) {
   for (const key of Object.keys(holder)) {
     if (key.startsWith("_") || allowed.has(key)) continue;
     throw refusalAt(place, where === "" ? key : `${where}.${key}`, `unknown key (known: ${[...allowed].join(", ")})`);
@@ -338,7 +308,7 @@ function refuseUnknownKeys({ holder, allowed, place, where }: Readonly<{ holder:
  * @param summary the `summary` value as the file holds it, or undefined when the key is absent
  * @param place the file and dotted key a refusal names
  */
-function readSummary(summary: unknown, place: Place): { at: string; timezone: string; } | null {
+function readSummary(summary: unknown, place: Place): SummaryConfig | null {
   if (summary === undefined) return null;
   if (!isObject(summary)) throw refusalAt(place, "summary", `it must be an object, not ${describe(summary)}`);
   const holder = summary;
@@ -365,8 +335,8 @@ function readTimezone(timezone: unknown, place: Place) {
 function refuseUnknownTimezone(timezone: string, place: Place): void {
   try {
     new Intl.DateTimeFormat("en-GB", { timeZone: timezone });
-  } catch (cause) {
-    throw new MessagingConfigRefusal(`${place.key}.summary.timezone`, `\`${timezone}\` is not a timezone this runtime knows`, { source: place.source, options: { cause } });
+  } catch (error) {
+    throw new MessagingConfigRefusal(`${place.key}.summary.timezone`, `\`${timezone}\` is not a timezone this runtime knows`, { source: place.source, options: { cause: error } });
   }
 }
 

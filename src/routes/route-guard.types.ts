@@ -1,5 +1,5 @@
 import type { Delivery } from "../decision-confidence-post.ts";
-import type { MessagingOn } from "../messaging/config.ts";
+import type { MessagingOn } from "../messaging/config.types.ts";
 import type { Route, renderRouteGuardPost } from "./route-guard.ts";
 
 /** A route that is not Sonnet/high: the lower tiers whose first-pass merge the guard compares. */

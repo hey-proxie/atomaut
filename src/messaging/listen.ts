@@ -38,10 +38,12 @@ import { toolVersionLine } from "../lib/tool-version.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { createAnswers } from "./answers.ts";
-import type { Answered, GithubWriter } from "./answers.ts";
+import type { Answered, GithubWriter } from "./answers.types.ts";
 import { interruptSession } from "../sessions/interrupt-session.ts";
-import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, TICKET_HOST_SETS_MESSAGING, ticketHostSetsMessaging } from "./config.ts";
-import { converseFor, createConverse, heardFrom, inboundRef, RECIPIENT, type QueuePort } from "./converse.ts";
+import { hostMessagingConfig, MessagingConfigRefusal, TICKET_HOST_SETS_MESSAGING, doesTicketHostSetMessaging } from "./config.ts";
+import type { MessagingOn } from "./config.types.ts";
+import { converseFor, createConverse, heardFrom, inboundRef, RECIPIENT } from "./converse.ts";
+import type { QueuePort } from "./converse.types.ts";
 import { createGithubWriter } from "./replies/github-writer.ts";
 import { createInbound } from "./inbound.ts";
 import { createIntentHandler } from "./intent.ts";
@@ -417,7 +419,7 @@ function configOrExit(resolved: ListenerDeps): MessagingOn | number {
     const config = hostMessagingConfig({ root, hostPath, home });
     return config.enabled ? config : exitSaying(EXIT.ok, out, "messaging: OFF (no `messaging` key in .agent-org/project.json); nothing to listen for");
   }
-  if (!ticketHostSetsMessaging(hostPath)) return exitSaying(EXIT.ok, out, `messaging: OFF (no messaging is set in ${hostPath}); nothing to listen for. ${TICKET_HOST_SETS_MESSAGING}`);
+  if (!doesTicketHostSetMessaging(hostPath)) return exitSaying(EXIT.ok, out, `messaging: OFF (no messaging is set in ${hostPath}); nothing to listen for. ${TICKET_HOST_SETS_MESSAGING}`);
   const config = hostMessagingConfig({ root, hostPath, home });
   return config.enabled ? config : exitSaying(EXIT.ok, out, `messaging: OFF (\`tickets.messaging.enabled\` is false in ${hostPath}); nothing to listen for`);
 }
