@@ -43,7 +43,7 @@ export async function settleStart(context: PoolContext, started: RunPlace): Prom
 async function didSettleAttempt(context: PoolContext, place: RunPlace): Promise<boolean> {
   const { session, startedHere, wait } = context;
   await wait(1500);
-  const agents = await readAgentsAsync(readRunner(context), session);
+  const agents = await readAgentsAsync({ run: readRunner(context), ...session });
   const status = agents?.find((agent) => agent.label === place.name)?.status;
   if (status !== undefined && ["working", "idle", "done"].includes(status)) {
     startedHere.delete(place.name);

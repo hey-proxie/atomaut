@@ -45,7 +45,11 @@ function boardOf(collaborators: BoardCollaborators, seen: Map<string, number>): 
     runAsync: collaborators.runAsync ?? ((commandArguments) => herdrRunAsync(commandArguments)),
     seen,
     attribution: { reviewerInstance, reviewerSeat, cloneKeys },
-    herdr: { ORG_SESSION, firstLine, agentName: herdrAgentName, readAgents, readAgentsAsync, readDialogLines },
+    herdr: {
+      ORG_SESSION, firstLine, agentName: herdrAgentName, readDialogLines,
+      readAgents: (run, options) => readAgents({ run, ...options }),
+      readAgentsAsync: (run, options) => readAgentsAsync({ run, ...options }),
+    },
     claims: { REVIEW_LEASE_MS, claimHead, othersSeenIn, releasedDescriptionOf },
     verdict: { headMatches, reviewVerdict, isReviewerAuthor },
   };

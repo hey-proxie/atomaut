@@ -66,7 +66,7 @@ function main() {
   const { stance, label, text } = commandOrder(process.argv.slice(2));
   const queue = handoffQueuePath(ledgerPathFrom(process.argv));
   const session = homeSeatSessionOrExit();
-  const agents = readAgents(defaultRun, { session });
+  const agents = readAgents({ run: defaultRun, session });
   const sender = resolveSender(defaultRun, process.env.HERDR_WORKSPACE_ID, session);
   process.exit(promptOrQueue({ run: defaultRun, label, text, agents, path: queue, stance, sender, session }));
 }

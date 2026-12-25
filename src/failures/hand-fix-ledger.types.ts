@@ -86,5 +86,5 @@ export type FirstParentCommit = ParentedCommit & { at: string; };
 /** The inputs of recording one first-parent commit as a change. */
 export type RecordCommitInput = { git: Run; commit: FirstParentCommit; prs: Map<number, MergedPullRead>; logins: Map<string, string | null>; changes: Map<string, Change>; };
 
-/** The inputs of {@link main}: the changes reader, the clock and where the lines go. */
-export type HandFixMainSeams = { read?: ChangeReader; now?: Date; out?: LineWriter; };
+/** The inputs of {@link main}: the command-line arguments, the changes reader, the clock and where the lines go. */
+export type HandFixMainOptions = { argv?: string[]; read?: ChangeReader; now?: Date; out?: LineWriter; };

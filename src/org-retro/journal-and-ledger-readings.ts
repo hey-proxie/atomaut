@@ -5,7 +5,7 @@ import type { JournalLine, LedgerEntry, TimeWindow } from "./index.types.ts";
 import type { CauseOfDelivery, IdleStats, LedgerStats, ReleaseMaps, ReleaseStats, TickOffer } from "./journal-and-ledger-readings.types.ts";
 
 /**
- * What a `RELEASED #N (session, reason)` line's reason means for the retro (#4689). Keyed by `ReleaseRequest["why"]` in `claim-stall.ts`,
+ * What a `RELEASED #N (session, reason)` line's reason means for the retro (#4689). Keyed by `ReleaseRequest["why"]` in `claim-stall.types.ts`,
  * whose union `org-retro-release-reasons.test.ts` parses, so a reason added there without a classification here fails.
  * `voiding` is a claim that stopped moving (the holder went quiet, or its session vanished); the rest are releases that are not stalls:
  * a row finishing (`merged`), a row closed under the holder (`closed`), and a holder who declared a native edge or a date (`blocked`, `wait`).

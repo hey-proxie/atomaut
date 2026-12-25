@@ -142,7 +142,7 @@ function cliFacts(body: string, prNumber: number, prRepository: string): ClosesF
     resolved: () => lookupClosingIssues(prNumber, prRepository),
     claimed: { head: lookupPrHead, rows: (repository) => lookupClaimedRowsOfTrackers(trackerReposFor(repository)) },
     acceptance: () => {
-      const source = acceptanceSourceOfThisPullRequest(body, process.cwd(), { author: prAuthorFromEnvironment(process.env) });
+      const source = acceptanceSourceOfThisPullRequest(body, { cwd: process.cwd(), author: prAuthorFromEnvironment(process.env) });
       return { text: source.kind === "file" || source.kind === "body" ? source.text : null, named: sourceLine(source) };
     },
     consumerFile: lookupConsumerFile,

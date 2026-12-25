@@ -44,11 +44,11 @@ test("#2997 THE CLI: `--on 2988 --check ...` records; no check is refused with e
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /name the state/);
   assert.equal(existsSync(join(state, RULINGS_FILE)), false);
-  const recorded = await inProcess(() => recordMain(["--session=ceo", "--on", "2988", "--check", PR_CHECK, "--check=closed #2867", "--at=2026-10-02T06:50:00Z"], { stateDir: state }));
+  const recorded = await inProcess(() => recordMain({ argv: ["--session=ceo", "--on", "2988", "--check", PR_CHECK, "--check=closed #2867", "--at=2026-10-02T06:50:00Z"], stateDir: state }));
   assert.equal(recorded.status, 0, recorded.stderr);
   assert.match(recorded.stdout, /^RECORDED r2988-/);
   const [only] = readRulings(state).rulings;
   assert.deepEqual([only.on, only.by, only.checks, only.grace], [2988, "ceo", [PR_CHECK, "closed #2867"], 20]);
-  assert.equal(recordMain(["--session=ceo", "--on=2988", "--check", PR_CHECK, "--check=closed #2867", "--at=2026-10-02T06:50:00Z"], { stateDir: state }), 0);
+  assert.equal(recordMain({ argv: ["--session=ceo", "--on=2988", "--check", PR_CHECK, "--check=closed #2867", "--at=2026-10-02T06:50:00Z"], stateDir: state }), 0);
   assert.equal(readFileSync(join(state, RULINGS_FILE), "utf8").split("\n").filter(Boolean).length, 1, "the same ruling twice is one line");
 }));

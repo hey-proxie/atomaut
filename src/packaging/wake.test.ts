@@ -98,10 +98,10 @@ test("an order missing session, causeKey or prompt is REFUSED, never skipped", (
 });
 
 test("readAgents: herdr not answering is null, and an empty org is [] -- they are different answers", () => {
-  assert.equal(readAgents(() => { throw new Error("no socket"); }), null);
-  assert.equal(readAgents(() => "not json"), null);
-  assert.deepEqual(readAgents(() => JSON.stringify({ result: { workspaces: [] } })), []);
-  assert.deepEqual(readAgents(() => JSON.stringify({ result: { workspaces: [{ label: "ceo" }] } })),
+  assert.equal(readAgents({ run: () => { throw new Error("no socket"); } }), null);
+  assert.equal(readAgents({ run: () => "not json" }), null);
+  assert.deepEqual(readAgents({ run: () => JSON.stringify({ result: { workspaces: [] } }) }), []);
+  assert.deepEqual(readAgents({ run: () => JSON.stringify({ result: { workspaces: [{ label: "ceo" }] } }) }),
     [{ label: "ceo", status: "unknown" }], "a workspace with no agent_status reads as unknown, not as idle");
 });
 

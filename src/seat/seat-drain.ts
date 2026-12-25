@@ -69,7 +69,7 @@ async function drainAfter(freed: SessionWait, queued: Queued, dependencies: Drai
  * Delivers what `queuePath` holds for `seat`, in herdr's `session`. An FYI rides only with a real order, as on a tick. `agents` is herdr's roster,
  * `deliver` the delivery to one seat, `run` the herdr they ask, `log` where each of its lines goes, and the other `limits` say who is out of allowance.
  */
-function deliverQueued({ seat, queuePath }: Queued, { session, run, agents = () => readAgents(run, { session }), deliver = deliverToSeat, log, ...limits }: DrainDependencies & DeliveryOptions): void {
+function deliverQueued({ seat, queuePath }: Queued, { session, run, agents = () => readAgents({ run, session }), deliver = deliverToSeat, log, ...limits }: DrainDependencies & DeliveryOptions): void {
   const live = agents();
   if (live === null) throw new Error("herdr did not say which seats exist");
   const waiting = foldFyis(readHandoffs(queuePath).filter((entry) => entry.session === seat)).deliver;

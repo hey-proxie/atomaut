@@ -78,7 +78,7 @@ function reconcileLiveRun(context: PoolContext, entry: Entry, { name, listed, wi
  * @param context the pool whose herdr agents are read
  */
 async function listedByName(context: PoolContext): Promise<ReadonlyMap<string, ListedAgent> | null> {
-  const agents = await readAgentsAsync((arguments_) => context.herdrCall(arguments_, HERDR_CALL_MS), context.session);
+  const agents = await readAgentsAsync({ run: (arguments_) => context.herdrCall(arguments_, HERDR_CALL_MS), ...context.session });
   return agents === null ? null : new Map(agents.map((agent) => [agent.label, agent]));
 }
 

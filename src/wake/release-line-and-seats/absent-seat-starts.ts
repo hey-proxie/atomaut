@@ -37,7 +37,7 @@ import type { PersistentEntry } from "../../project/project-roles.types.ts";
 export function startAbsentSeats({ run = defaultRun, env: environment = spawnEnvironment(), checkout = HOME_CHECKOUT, sessionsPath = sessionsFile(), now = Date.now }: AbsentSeatStartOptions = {}): string[] {
   const roster = readRoster(sessionsPath);
   if ("notChecked" in roster) return [roster.notChecked];
-  const agents = readAgents(run);
+  const agents = readAgents({ run });
   if (agents === null) return ["SEATS NOT CHECKED: herdr could not be asked, so no persistent seat was looked for or started."];
   return startAbsentFrom({ seats: roster.seats, agents, run, env: environment, checkout, now });
 }
@@ -106,13 +106,13 @@ function startSeat(run: CommandRunner, { name, brief, refusal, ...launch }: Pers
 }
 
 function startedLine({ run, name, workspace, checkout }: StartedLineGiven): string {
-  const isListed = readAgents(run)?.some((a) => a.label === name) === true;
+  const isListed = readAgents({ run })?.some((a) => a.label === name) === true;
   return isListed ? `SEAT STARTED ${name} (workspace ${workspace}, in ${checkout}), and herdr lists it.`
     : `SEAT STARTED ${name} (workspace ${workspace}) but herdr does not list it on read-back: look at the workspace before the next tick, which would start a second.`;
 }
 
 function presentRefusal({ run, name }: SeatNameRun): string | null {
-  const again = readAgents(run);
+  const again = readAgents({ run });
   if (again === null || !listingIsComplete(again)) return `SEAT NOT STARTED ${name}: herdr's listing could not be confirmed at the moment of the start, so it was left for the next tick.`;
   if (again.some((a) => a.label === name)) return `SEAT NOT STARTED ${name}: herdr lists it on a second reading, so it is present and nothing was written.`;
   return null;

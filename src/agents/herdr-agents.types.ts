@@ -20,6 +20,13 @@ export type HerdrRunAsync = (commandArguments: string[]) => Promise<string>;
 /** Where the paneless line goes: the stderr by default, or the function a caller gives. */
 export type SayOption = { say?: (line: string) => void; };
 
+/** The options of {@link readAgents}: the runner, the session it lists and where the paneless line goes. */
+export type ReadAgentsOptions = SessionOption & SayOption & { run?: HerdrRun; };
+/** The options of {@link readAgentsAsync}: as {@link ReadAgentsOptions}, over an async runner. */
+export type ReadAgentsAsyncOptions = SessionOption & SayOption & { run?: HerdrRunAsync; };
+/** The options of {@link readAgentSessions}: the runner and the session it lists. */
+export type ReadAgentSessionsOptions = SessionOption & { run?: HerdrRun; };
+
 /** The agents a herdr listing gives, and each workspace's root pane by its label. */
 export type AgentsAndPanes = { agents: ListedAgent[]; panes: Map<string, string> };
 

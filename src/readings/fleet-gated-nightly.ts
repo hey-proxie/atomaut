@@ -125,7 +125,7 @@ function postExaminedComment(comment: string): string | null {
  * A prompt that never reached the seat is not a landed wake, so it is reported as not woken.
  */
 function wakeSeat(comment: string, issues: NumberedRow[], { herdrRun, allowance, sleep }: WakeSeams): FiringResult {
-  const why = promptable(SESSION, readAgents(herdrRun)) ?? allowance(SESSION);
+  const why = promptable(SESSION, readAgents({ run: herdrRun })) ?? allowance(SESSION);
   if (why) {
     return { kind: "not-woken", comment, why };
   }

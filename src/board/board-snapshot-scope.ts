@@ -10,7 +10,7 @@ import { refusalCause, PROJECT_UNREADABLE } from "../settle-closed-status.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { PROJECT_OWNER, PROJECT_NUMBER, readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
 import type { BoardItem } from "../board-snapshot/touched-item-reading.types.ts";
-import type { GitFs, HeldScopedSnapshot, LaunchCheckOptions, LaunchCheckTarget, LaunchDecision, LaunchDecisionOptions, LaunchGateOptions, Mutation, ReadAction, ScopedSnapshotDependencies, ScopedSnapshotRecordInput, ScopedWriteDependencies, SnapshotHandle, SnapshotRouteInput, SnapshotTouchedDependencies, SnapshotWriters, TouchedSnapshot } from "./board-snapshot-scope.types.ts";
+import type { GitFs, ProjectRefusalState, HeldScopedSnapshot, LaunchCheckOptions, LaunchCheckTarget, LaunchDecision, LaunchDecisionOptions, LaunchGateOptions, Mutation, ReadAction, ScopedSnapshotDependencies, ScopedSnapshotRecordInput, ScopedWriteDependencies, SnapshotHandle, SnapshotRouteInput, SnapshotTouchedDependencies, SnapshotWriters, TouchedSnapshot } from "./board-snapshot-scope.types.ts";
 export { PROJECT_OWNER, PROJECT_NUMBER, readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
 export type { BoardItem, GhRequest } from "../board-snapshot/touched-item-reading.types.ts";
 export type { GraphqlError } from "../board-snapshot/graphql-error-reading.types.ts";
@@ -189,9 +189,8 @@ const scopedSnapshots: Map<number, HeldScopedSnapshot> = new Map();
  * ONLY THAT REFUSAL IS RECORDED. Any other failure, a transient exit or a bad answer about one item, is read again,
  * because it says nothing about the next read. Both routes share it: `board-snapshot.ts` reads through
  * `readUnlessProjectUnreadable` too.
- * @type {Error | null}
  */
-let projectUnreadable: Error | null = null;
+const projectRefusal: ProjectRefusalState = { unreadable: null };
 
 /**
  * #1275: the items `issueNumbers` name, written to `runs/board-snapshots/<stamp>-issue-<n>.json` -- the issue in the
@@ -262,10 +261,10 @@ function takenBeforeText(issueNumbers: number[], maxAgeMs: number): string {
  * @param subject what the read was for, in the refusal's words
  */
 export function readUnlessProjectUnreadable<T>(read: ReadAction<T>, subject: string): T {
-  if (projectUnreadable !== null) {
+  if (projectRefusal.unreadable !== null) {
     throw new Error(`board-snapshot: not reading Project ${PROJECT_NUMBER} again for ${subject} -- an earlier read in `
       + "this process was refused because this token cannot read the Project, so no request was made (#1425). "
-      + `The earlier refusal: ${projectUnreadable.message}`, { cause: projectUnreadable });
+      + `The earlier refusal: ${projectRefusal.unreadable.message}`, { cause: projectRefusal.unreadable });
   }
   return readRecordingProjectRefusal(read);
 }
@@ -275,7 +274,7 @@ function readRecordingProjectRefusal<T>(read: ReadAction<T>): T {
     return read();
   } catch (error) {
     if (refusalCause((error as Error).message) === PROJECT_UNREADABLE) {
-      projectUnreadable = (error as Error);
+      projectRefusal.unreadable = (error as Error);
     }
     throw error;
   }
@@ -430,5 +429,5 @@ function defaultMkdir(path: string) { mkdirSync(path, { recursive: true }); }
  */
 export function forgetScopedSnapshots() {
   scopedSnapshots.clear();
-  projectUnreadable = null;
+  projectRefusal.unreadable = null;
 }

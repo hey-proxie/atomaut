@@ -157,7 +157,7 @@ class SeatKeeper {
 
   /** Every workspace herdr lists in the host's session, or null when it cannot be asked. */
   #agents(): Promise<ListedAgent[] | null> {
-    return readAgentsAsync(this.#call, { session: this.#session, say: () => {} });
+    return readAgentsAsync({ run: this.#call, session: this.#session, say: () => {} });
   }
 
   /**

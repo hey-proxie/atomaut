@@ -1,7 +1,7 @@
 /**
  * The comments a release leaves on its row: what happened, what was kept, and what happens next, each sentence chosen by the reason of the release.
  */
-import type { ReleaseRequest } from "../../claims/claim-stall.ts";
+import type { ReleaseRequest } from "../../claims/claim-stall.types.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { READY_LABEL } from "../../project/project-vocabulary.ts";
 import { mergedPrMention, openPrMentions } from "../../claims/claim-stall.ts";

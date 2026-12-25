@@ -162,6 +162,6 @@ function sessionOf(context: PoolContext, entry: Entry): string | undefined {
  */
 async function workspaceOf(context: PoolContext, entry: Entry, place: RunPlace): Promise<string | undefined> {
   if (entry.workspace !== undefined) return entry.workspace;
-  const agents = await readAgentsAsync((arguments_) => context.herdrCall(arguments_, HERDR_CALL_MS), context.session);
+  const agents = await readAgentsAsync({ run: (arguments_) => context.herdrCall(arguments_, HERDR_CALL_MS), ...context.session });
   return agents?.find((agent) => agent.label === place.name)?.workspace;
 }

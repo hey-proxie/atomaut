@@ -127,7 +127,7 @@ function registryClaudeVersion(runProgram: ProgramRunner): string | undefined {
  * @param herdr runs `herdr` with its arguments and returns its output
  */
 function workingSeats(herdr: HerdrRunner): string[] | null {
-  return readAgents(herdr)?.filter((a) => a.status === "working").map((a) => a.label) ?? null;
+  return readAgents({ run: herdr })?.filter((a) => a.status === "working").map((a) => a.label) ?? null;
 }
 
 /**

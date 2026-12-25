@@ -11,7 +11,7 @@ import { ownsPr } from "../pulls/pr-ownership.ts";
 import type { Claim } from "../pulls/pr-ownership.types.ts";
 import { pausedNow } from "../accounts/account-limit.ts";
 import { claimRecordOf } from "./claim-record.ts";
-import type { AccountPausedOption, ClosedClaimedRow, ClosedClaims, ClosedClaimsInput, ClosedReleaseDependencies, ClosedRowOrder, ClosedRowSeams, IdleNudgeInput, IdleNudgePromptInput, LogSink, MergedPrMemory, MergedPrNamed, OpenPrMemory, OpenPrsNamed, OwnCloseOf, ReadingOfClaim, ReleaseReading, RestartNotices, RestartNoticesInput, RestartStep, RestartStepResult, StallOrder, StallOrderInput } from "./claim-stall.types.ts";
+import type { AccountPausedOption, ClosedClaimedRow, ClosedClaims, ClosedClaimsInput, ClosedReleaseDependencies, ClosedRowOrder, ClosedRowSeams, IdleNudgeInput, IdleNudgePromptInput, LogSink, MergedPrMemory, MergedPrNamed, OpenPrMemory, OpenPrsNamed, OwnCloseOf, ReadingOfClaim, ReleaseReading, ReleaseRequest, RestartNotices, RestartNoticesInput, RestartStep, RestartStepResult, StallOrder, StallOrderInput } from "./claim-stall.types.ts";
 import { CLAIM_STALLED, MINUTE_MS, STALL_INTERVAL_MS, prMention, type ClaimFacts, type Reading, withRedChecks } from "../claim-stall/stall-causes-and-claim-readings.ts";
 export { killedDeliveries, isPaneInterrupted, isPaneThrashed, doesPathExist, readHerdrRestart, statMtime } from "./pane-and-restart-reads.ts";
 export { CLAIMED_WORKER_STALLED, recordStalledNudges, stalledNudgeEvents } from "./stalled-nudge-events.ts";
@@ -62,9 +62,6 @@ function applyLedgerLine(times: number[], line: string, key: string): void {
  * @param given the optional settings
  * @param given.accountPaused whether the account is limited, so no release is ordered; by default read from the account at `now`
  */
-/** Why and for what a claim is released, carried by a stall order so the performer can act. */
-export type ReleaseRequest = { row: number, tracker?: string, session: string, why: "stalled" | "blocked" | "merged" | "gone" | "closed" | "wait", branch: string | null, worktree: string | null, idleMinutes: number | null, nudgedAt: number | null, edges?: number[], waiting?: string, mergedPr?: number, mergedPrRepoKey?: string, mergedPrHead?: string, openPrs?: number[], openPrRepoKeys?: (string | undefined)[], answer?: string, interrupt?: boolean, nudges?: number };
-
 export function claimStalledOrders(readings: ReadingOfClaim[] | undefined, now: number, { accountPaused = pausedNow(now) !== null }: AccountPausedOption = {}): StallOrder[] {
   const orders: StallOrder[] = [];
   const pairs = readings ?? [];

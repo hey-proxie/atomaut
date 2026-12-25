@@ -39,7 +39,7 @@ function reportRefusal(error: unknown): void {
  */
 export async function readListings(context: PoolContext) {
   const { claudeSessions, session } = context;
-  const agents = await readAgentsAsync(listingRun(context), session);
+  const agents = await readAgentsAsync({ run: listingRun(context), ...session });
   if (agents === null) return null;
   const status = new Map(agents.map((agent) => [agent.label, agent.status]));
   const sessionIds = await readSessionIds(context);

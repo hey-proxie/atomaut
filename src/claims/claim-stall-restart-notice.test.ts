@@ -165,9 +165,9 @@ test("readAgentSessions: name to session id, an agent without an id left out, an
     { name: "worker-9", agent: "claude", agent_session: { value: "bbb" } }, { name: "ceo", agent: "claude", agent_session: { value: "ccc" } },
     { name: "worker-4", agent: "claude" }, { agent: "claude", agent_session: { value: "ddd" } },
   ] } });
-  assert.deepEqual([...readAgentSessions(() => listing)!], [["worker-9", "bbb"], ["ceo", "ccc"]]);
-  assert.equal(readAgentSessions(() => { throw new Error("no herdr"); }), null);
-  assert.equal(readAgentSessions(() => "not json"), null);
-  assert.equal(readAgentSessions(() => JSON.stringify({ result: {} })), null);
-  assert.deepEqual([...readAgentSessions(() => JSON.stringify({ result: { agents: [] } }))!], [], "[] is an answer: herdr listed nobody");
+  assert.deepEqual([...readAgentSessions({ run: () => listing })!], [["worker-9", "bbb"], ["ceo", "ccc"]]);
+  assert.equal(readAgentSessions({ run: () => { throw new Error("no herdr"); } }), null);
+  assert.equal(readAgentSessions({ run: () => "not json" }), null);
+  assert.equal(readAgentSessions({ run: () => JSON.stringify({ result: {} }) }), null);
+  assert.deepEqual([...readAgentSessions({ run: () => JSON.stringify({ result: { agents: [] } }) })!], [], "[] is an answer: herdr listed nobody");
 });

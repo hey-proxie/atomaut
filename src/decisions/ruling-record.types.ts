@@ -16,7 +16,7 @@ export type RecordText = { status: "none" | "unreadable" } | { status: "read"; t
 export type PostFirstLineOptions = { stateDirectory: string; ruling: Ruling; reading: Reading; now: number; comment: (issue: number, line: string) => void; log: (line: string) => void; };
 
 /** How the command runs: the state directory it records in, and the clock it reads. */
-export type MainOptions = { stateDir?: string; now?: () => string; };
+export type MainOptions = { argv?: string[]; stateDir?: string; now?: () => string; };
 
 /** A ruling as the command line gave it. */
 export type RecordRulingInput = { stateDir: string; by: string | undefined; on: number; checks: string[]; at: string; grace?: number; };

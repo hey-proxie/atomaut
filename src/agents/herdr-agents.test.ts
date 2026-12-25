@@ -166,8 +166,8 @@ for (const [name, answer] of READ_CASES) {
     const later = scripted(answer);
     const saidSync: string[] = [];
     const saidAsync: string[] = [];
-    const expected = readAgents(sync.sync, { say: (line) => { saidSync.push(line); } });
-    const actual = await readAgentsAsync(later.later, { say: (line) => { saidAsync.push(line); } });
+    const expected = readAgents({ run: sync.sync, say: (line) => { saidSync.push(line); } });
+    const actual = await readAgentsAsync({ run: later.later, say: (line) => { saidAsync.push(line); } });
     assert.deepEqual(actual, expected);
     assert.deepEqual(later.calls, sync.calls);
     assert.deepEqual(saidAsync, saidSync);
@@ -175,13 +175,13 @@ for (const [name, answer] of READ_CASES) {
 }
 
 test("readAgentsAsync keeps null (herdr did not answer) apart from [] (the org has no workspaces)", async () => {
-  assert.equal(await readAgentsAsync(async () => { throw new Error("no herdr"); }), null);
-  assert.deepEqual(await readAgentsAsync(async () => listing()), []);
+  assert.equal(await readAgentsAsync({ run: async () => { throw new Error("no herdr"); } }), null);
+  assert.deepEqual(await readAgentsAsync({ run: async () => listing() }), []);
 });
 
 test("readAgentsAsync marks a pane herdr no longer has as paneless, and only then", async () => {
   const run = herdrOf([{ label: "worker-2", status: "unknown", id: "w4" }, { label: "worker-3", status: "unknown", id: "w5" }], { gone: ["w4:p1"], broken: ["w5:p1"] });
-  const agents = await readAgentsAsync(async (arguments_) => run(arguments_), { say: () => {} });
+  const agents = await readAgentsAsync({ run: async (arguments_) => run(arguments_), say: () => {} });
   assert.equal(agents?.find((a) => a.label === "worker-2")?.paneless, true);
   assert.equal(agents?.find((a) => a.label === "worker-3")?.paneless, undefined);
 });
@@ -189,8 +189,8 @@ test("readAgentsAsync marks a pane herdr no longer has as paneless, and only the
 test("readAgentsAsync says the paneless line once per change in the set, through one sink", async () => {
   const said: string[] = [];
   const say = (line: string) => { said.push(line); };
-  await readAgentsAsync(goneRun, { say });
-  await readAgentsAsync(goneRun, { say });
+  await readAgentsAsync({ run: goneRun, say });
+  await readAgentsAsync({ run: goneRun, say });
   assert.deepEqual(said, ["treated 1 listed agents with no pane as ended: worker-2"]);
 });
 

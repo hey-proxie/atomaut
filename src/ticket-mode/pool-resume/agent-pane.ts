@@ -29,7 +29,7 @@ export async function readScreen(context: PoolContext, place: Pick<RunPlace, "na
  */
 export async function agentTargetAsync(context: PoolContext, place: Pick<RunPlace, "name" | "pane">): Promise<string> {
   if (place.pane !== undefined) return place.pane;
-  return rootPaneOfListed(await readAgentsAsync((arguments_) => context.herdrCall(arguments_, PROMPT_MS), context.session), place.name);
+  return rootPaneOfListed(await readAgentsAsync({ run: (arguments_) => context.herdrCall(arguments_, PROMPT_MS), ...context.session }), place.name);
 }
 
 /**
