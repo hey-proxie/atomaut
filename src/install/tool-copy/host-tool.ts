@@ -5,6 +5,7 @@
  */
 import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname } from "node:path";
+import { UNIT_SAFE_PATH } from "../../host-config/tool-and-mode-reading.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { toolVersionAt } from "../../lib/version-folder-name.ts";
 
@@ -23,6 +24,13 @@ function textOrNothing(path: string): string {
 
 /** The reads over this machine's disk. A file that cannot be read says nothing. */
 export const DISK_READS: HostToolReads = { readFile: textOrNothing, realpath: (path) => realpathSync(path) };
+
+/**
+ * Why host.json's `tool` may not be `link`, or null when it may: the file's reader refuses a path a unit line cannot carry.
+ * @param link the installed tool's `current` link
+ */
+export const linkRefusal = (link: string): string | null =>
+  UNIT_SAFE_PATH.test(link) ? null : `\`tool\` may not hold a space or a systemd specifier, so it cannot be ${JSON.stringify(link)}`;
 
 /**
  * Where host.json's `tool` stands against the installed `current` link.

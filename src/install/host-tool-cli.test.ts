@@ -49,7 +49,9 @@ test("`--fix` sets `tool` to the link and rewrites the gh wrapper, and nothing e
   const outcome = await mendTool(io);
   assert.equal(outcome.code, 0, outcome.lines.join("\n"));
   const backup = `${hostPath}.before-repair-2026-12-25T00-00-00-000Z`;
-  assert.deepEqual(changed(before, snapshot(home)), [gh, hostPath, backup].sort());
+  const kept = changed(before, snapshot(home)).filter((path) => path.startsWith(`${gh}.bak-`));
+  assert.equal(snapshot(home)[kept[0] ?? ""], before[gh], "the old wrapper is kept");
+  assert.deepEqual(changed(before, snapshot(home)), [gh, ...kept, hostPath, backup].sort());
   assert.equal(readFileSync(hostPath, "utf8"), hostText.replace(JSON.stringify(checkout), JSON.stringify(link)));
   assert.equal(readFileSync(backup, "utf8"), hostText);
   assert.ok(readFileSync(gh, "utf8").includes(join(link, "plugins/github/app-token.ts")), "the wrapper mints with the link's copy");
@@ -78,7 +80,7 @@ test("a second run mends a wrapper left behind, and a third changes nothing (HEY
   writeFileSync(gh, `${rendered}# stale\n`);
   const before = snapshot(home);
   await mendTool(io);
-  assert.deepEqual(changed(before, snapshot(home)), [gh]);
+  assert.deepEqual(changed(before, snapshot(home)).filter((path) => !path.startsWith(`${gh}.bak-`)), [gh]);
   const mended = snapshot(home);
   await mendTool(io);
   assert.deepEqual(changed(mended, snapshot(home)), []);
@@ -92,4 +94,13 @@ test("with no wrapper installed it changes `tool` and creates none (HEY-400)", a
   assert.match(outcome.lines.join("\n"), /there is no gh wrapper at .*does not create one/);
   assert.equal(existsSync(join(bare, "gh")), false);
   assert.equal(JSON.parse(readFileSync(hostPath, "utf8")).tool, link);
+});
+
+test("a link the host file may not name is not written, on a host with no project either (HEY-400)", async () => {
+  const { home, io, hostPath } = oldHost();
+  const link = join(home, "with space", "current");
+  writeFileSync(hostPath, JSON.stringify({ tool: "/old", tickets: {} }));
+  const before = snapshot(home);
+  await assert.rejects(mendTool({ ...io, link }), /may not hold a space.*so nothing is written/);
+  assert.deepEqual(changed(before, snapshot(home)), []);
 });

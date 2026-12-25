@@ -7,6 +7,7 @@ import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { type HostConfig, parseHostConfig } from "../host/host-config.ts";
 import { writeGhWrapper } from "../host-units/gh-wrapper-and-notes.ts";
+import { keepPrevious } from "../host-units/keep-previous.ts";
 import { wrapperFile, wrapperOf } from "../host-units/host-drift-findings-and-notes.ts";
 import { textOf } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { activateCodeHost } from "../plugins/activate-host.ts";
@@ -18,7 +19,7 @@ import { editHostFile } from "./doctor/doctor-repair.ts";
 import type { Check } from "./doctor/rows/check-row.ts";
 import { hostToolCheck } from "./doctor/rows/host-tool-row.ts";
 import { hostFilePath, readOrNull } from "./paths.ts";
-import { DISK_READS, type HostTool, judgeHostTool } from "./tool-copy/host-tool.ts";
+import { DISK_READS, type HostTool, judgeHostTool, linkRefusal } from "./tool-copy/host-tool.ts";
 import { installedToolLink, toolDir } from "./tool-copy/tool-versions.ts";
 
 const OK = 0;
@@ -84,12 +85,20 @@ const nothingToCheck = ({ hostPath }: ToolCheckIo): ToolCheckOutcome => ({ lines
 
 const rowLine = (row: Check): string => `${row.ok ? "✓" : "✗"} ${row.name}: ${row.detail}`;
 
+/** The edit of the host file that points a `judged` tool at the link, or none for one that is there. THROWS for a link the host file may not name. */
+function editsOf(judged: Extract<HostTool, { kind: "elsewhere" | "link" }>) {
+  if (judged.kind === "link") return [];
+  const reason = linkRefusal(judged.link);
+  if (reason !== null) throw new Error(`${reason}, so nothing is written`);
+  return [{ path: ["tool"], value: judged.link }];
+}
+
 /**
  * Plans the wrapper from the host file `text` as it will read, so a refusal stops before anything is written, then writes the two files through `io`.
  * A `judged` tool that is already the link has only its wrapper to write, which mends a run that stopped between the two.
  */
 async function mend(judged: Extract<HostTool, { kind: "elsewhere" | "link" }>, text: string, io: ToolCheckIo): Promise<string[]> {
-  const edits = judged.kind === "elsewhere" ? [{ path: ["tool"], value: judged.link }] : [];
+  const edits = editsOf(judged);
   const plan = await wrapperPlan(spliceJson(text, edits), io);
   const lines: string[] = [];
   if (edits.length > 0) {
@@ -120,12 +129,14 @@ function installedPlan(wrapper: CodeHostWrapper, host: HostConfig): WrapperPlan 
   if (expected === null) throw new Error("the shipped gh wrapper could not be read, so nothing is written");
   const refusal = wrapper.refusal({ inputs: wrapperInputsOf(host), target, text: expected, installed, allowNoApps: false });
   if (refusal !== null) throw new Error(`${refusal}, so nothing is written`);
-  return writing({ target, mode, text: expected, host, wrapper });
+  return writing({ target, mode, text: expected, host, wrapper }, installed);
 }
 
-const writing = (write: Parameters<typeof writeGhWrapper>[0]): WrapperPlan => ({ write: () => {
+/** The plan to `write` the wrapper, keeping the `previous` text beside it as `host:install` does; running it answers what it did. */
+const writing = (write: Parameters<typeof writeGhWrapper>[0], previous: string): WrapperPlan => ({ write: () => {
   writeGhWrapper(write);
-  return write.target;
+  const kept = keepPrevious(write.target, { previous, next: write.text }, { mode: write.mode, out: () => {} });
+  return kept === null ? write.target : `${write.target}, and kept the old one at ${kept}`;
 } });
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {

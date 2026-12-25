@@ -11,5 +11,9 @@ test("a run may not run `tool:check --fix`, which writes the host's gh wrapper (
 });
 
 test("a run may still run `tool:check` alone (HEY-400)", () => {
-  for (const command of ["atomaut tool:check", "atomaut tool:check; npm run lint -- --fix"]) assert.equal(code(command), 0, command);
+  for (const command of ["atomaut tool:check", "atomaut tool:check; npm run lint -- --fix", "npx eslint src/install/host-tool-cli.ts --fix", "rg -- 'host-tool-cli.ts --fix' docs"]) assert.equal(code(command), 0, command);
+});
+
+test("a run may not run `doctor --fix`, which runs `tool:check --fix` for a failing row, and may preview it (HEY-400)", () => {
+  assert.deepEqual(["atomaut doctor --fix", "node src/bin.ts doctor --fix", "atomaut doctor --fix --dry-run", "atomaut doctor"].map(code), [2, 2, 0, 0]);
 });
