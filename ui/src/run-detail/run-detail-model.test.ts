@@ -77,8 +77,8 @@ describe("the callout of a run Awaiting review that is not a draft (HEY-377)", (
   const PULL = "https://github.com/a11ign/plugin/pull/10";
   const head = { head: "58848c34d0a1", approved: false, review: "none", red: [] as string[], pending: [] as string[] };
 
-  const calloutFor = (outcome: object, pull: object) => {
-    const entry = { ...runFor("awaiting"), outcome, pullHeads: { [PULL]: pull } } as unknown as RunEntry;
+  const calloutFor = (outcome: object, pull: object, fields: object = {}) => {
+    const entry = { ...runFor("awaiting"), ...fields, outcome, pullHeads: { [PULL]: pull } } as unknown as RunEntry;
     const queue = queueOf([entry as never]);
     expect(boardOf(entry, queue)).toBe("awaiting");
     return calloutOf(entry, queue, "awaiting");
@@ -97,10 +97,8 @@ describe("the callout of a run Awaiting review that is not a draft (HEY-377)", (
   });
 
   it("titles a needs-human run whose pull request was answered Awaiting review", () => {
-    const entry = { ...runFor("awaiting"), outcome: { kind: "needs-human", reason: "Which one?" }, review: [{ repo: "plugin", url: PULL }], outcomeHeads: { [PULL]: "91cfe96d0a1b" }, pullHeads: { [PULL]: head } } as unknown as RunEntry;
-    const queue = queueOf([entry as never]);
-    expect(boardOf(entry, queue)).toBe("awaiting");
-    expect(calloutOf(entry, queue, "awaiting").title).toBe("Awaiting review");
+    const answered = { review: [{ repo: "plugin", url: PULL }], outcomeHeads: { [PULL]: "91cfe96d0a1b" } };
+    expect(calloutFor({ kind: "needs-human", reason: "Which one?" }, head, answered).title).toBe("Awaiting review");
   });
 });
 
