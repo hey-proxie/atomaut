@@ -6,16 +6,18 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStackBase } from "../queue/queue-transitions.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
 import { update } from "../pool/pool-state.ts";
 import { afterConflictCleared, mergeable, mergedIn, readStackBase, releaseStack, stackBaseFile, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
+import type { ReleaseStackInput, ClearHandMergedInput } from "./pool-stack-base.types.ts";
 
 /**
- * The branch the run `entry` was branched from, as the pool `ctx` keeps it: the one it recorded, or the one `ticket:worktree --from` wrote, matched to its blocker or, for a plan step stacked on the open pull request of the step before it (A11-557),
+ * The branch the run `entry` was branched from, as the pool `context` keeps it: the one it recorded, or the one `ticket:worktree --from` wrote, matched to its blocker or, for a plan step stacked on the open pull request of the step before it (A11-557),
  * to that step's branch, which is named by {@link stepBaseKey}, since it is no ticket on the board.
  */
-export function stackBaseOf(ctx: PoolContext, entry: Entry): StackBaseRecord | undefined {
+export function stackBaseOf(context: PoolContext, entry: Entry): StackBaseRecord | undefined {
   if (entry.stackBase !== undefined) return entry.stackBase;
-  const file = readStackBase(stackBaseFile(ctx.settings, entry.ticket.key));
+  const file = readStackBase(stackBaseFile(context.settings, entry.ticket.key));
   if (file === null) return undefined;
   const key = baseKeyOf(entry, file.branch);
   return key === undefined ? undefined : { key, repo: file.repo, branch: file.branch, sha: file.sha };
@@ -32,7 +34,7 @@ function baseKeyOf(entry: Entry, branch: string): string | undefined {
  * Whether the base of the run `entry`'s pull request may be moved now: it is finished, or it is a plan step stacked on the step before it (A11-557), whose pull request is open while the step still runs and whose base the board moves
  * the moment the step below merges. Only the base is moved for a run that is not finished: its notes, restack and stack merge wait for it to finish. PURE.
  */
-export const mayMoveBase = (entry: Entry): boolean => entry.phase === "finished" || entry.stepBase !== undefined;
+export const canMoveBase = (entry: Entry): boolean => entry.phase === "finished" || entry.stepBase !== undefined;
 
 /**
  * The pull requests of the run `entry`'s stack below it, in the stack's repository, which `stack` names: those of its blocker `blocker`, or, for a plan step stacked on the open pull request of the step before it (A11-557), that one pull request, which no ticket on the board owns. PURE.
@@ -43,21 +45,21 @@ export function basePullsOf(entry: Entry, stack: StackBaseRecord, blocker: Entry
 }
 
 /**
- * Let go of the stack base `record` of the run `entry`, which is settled, as the pool `ctx` keeps it: a conflict merged in by hand into `worktree` is cleared first, where no worker is in
+ * Let go of the stack base `record` of the run `entry`, which is settled, as the pool `context` keeps it: a conflict merged in by hand into `worktree` is cleared first, where no worker is in
  * the run, and the ref that kept the base reachable in `clone` is deleted.
  */
-export async function releaseSettledStack(ctx: PoolContext, entry: Entry, { record, clone, worktree }: Readonly<{ record: StackBaseRecord; clone: string; worktree: string }>): Promise<void> {
+export async function releaseSettledStack(context: PoolContext, entry: Entry, { record, clone, worktree }: Readonly<ReleaseStackInput>): Promise<void> {
   const key = entry.ticket.key;
-  if (mergeable(entry)) await clearHandMerged(ctx, { key, record, worktree });
-  await releaseStack(ctx.git, clone, stackRef(key, record.key)).catch(() => undefined);
+  if (mergeable(entry)) await clearHandMerged(context, { key, record, worktree });
+  await attemptAsync(() => releaseStack(context.git, clone, stackRef(key, record.key)));
 }
 
 /**
- * The stack base `record` of the run `key`, with its conflict cleared from the queue of `ctx` when the head it names is already in the branch of `worktree`,
+ * The stack base `record` of the run `key`, with its conflict cleared from the queue of `context` when the head it names is already in the branch of `worktree`,
  * where a merge by hand put it. Nothing is merged or pushed. Returns `record` as it was when it names no conflict, or one still to resolve.
  */
-export async function clearHandMerged(ctx: PoolContext, { key, record, worktree }: Readonly<{ key: string; record: StackBaseRecord; worktree: string }>): Promise<StackBaseRecord> {
-  if (record.conflict === undefined || !await mergedIn({ git: ctx.git, worktree, head: record.conflict.head })) return record;
-  update(ctx, (queue) => recordStackBase(queue, key, afterConflictCleared(stackBaseIn(queue, key, record))));
+export async function clearHandMerged(context: PoolContext, { key, record, worktree }: Readonly<ClearHandMergedInput>): Promise<StackBaseRecord> {
+  if (record.conflict === undefined || !await mergedIn({ git: context.git, worktree, head: record.conflict.head })) return record;
+  update(context, (queue) => recordStackBase(queue, key, afterConflictCleared(stackBaseIn(queue, key, record))));
   return afterConflictCleared(record);
 }

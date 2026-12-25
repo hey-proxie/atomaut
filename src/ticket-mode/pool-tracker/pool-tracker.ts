@@ -11,7 +11,7 @@ import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type ConflictOn } from "../queue/queue-conflict-rounds.ts";
 import { earlyCompletions } from "../queue/queue-next-step.ts";
 import { queueSteps } from "../pool-base-merge/pool-step-stack.ts";
-import { mayMoveBase } from "../pool-base-merge/pool-stack-base.ts";
+import { canMoveBase } from "../pool-base-merge/pool-stack-base.ts";
 import { noteAfterMerge } from "../after-merge/list-comment.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { restoreStranded } from "../pool-settle/pool-settle.ts";
@@ -27,7 +27,8 @@ import { adoptNamedBlockers, adoptNamingPulls, releaseMergedBlockers } from "./p
 export { rebaseStacked } from "./stacked-branch-merge.ts";
 import { recordClosedWork } from "./pool-closed-work.ts";
 import { isFollowNote } from "../pool-base-merge/pool-follow-below.ts";
-import { findStacks, sayUnplaced, type FoundMember } from "../pool-base-merge/pool-found-stack.ts";
+import { findStacks, sayUnplaced } from "../pool-base-merge/pool-found-stack.ts";
+import type { FoundMember } from "../pool-base-merge/pool-found-stack.types.ts";
 import { stackedBranchesOf } from "../pool-base-merge/pool-restack-members.ts";
 import { isRestackNote, isRestackProblemNote } from "../stacked-pulls/stack-restack.ts";
 import { isStackMergeNote } from "../stacked-pulls/stack-merge.ts";
@@ -208,7 +209,7 @@ function cannotRestackSayer(): () => void {
 }
 
 /**
- * One run's share of a pass. Only a finished run is asked, or a step stacked on the open step before it (`mayMoveBase`): the board shows its note on a finished run alone, and a run that is not finished is not written to here. Only a run stacked on a blocker's branch, or found on another run's branch (HEY-44), has a base the board moves; any other pull request's base is the worker's own, and is left as it is.
+ * One run's share of a pass. Only a finished run is asked, or a step stacked on the open step before it (`canMoveBase`): the board shows its note on a finished run alone, and a run that is not finished is not written to here. Only a run stacked on a blocker's branch, or found on another run's branch (HEY-44), has a base the board moves; any other pull request's base is the worker's own, and is left as it is.
  * The sweep of the bases waited on GitHub without holding the loop (A11-282), and a person's Respond, Retry or Remove may have landed meanwhile: what follows is decided on the run as it is now, and not on a run that is no longer finished.
  * The sweep of the bases keeps the note of a pull request it cannot read, so it is handed only the notes it wrote: one the stack merge, the restack or the follow wrote is theirs to keep or clear.
  * @param ctx the pool's context
@@ -218,7 +219,7 @@ function cannotRestackSayer(): () => void {
  * @param pass.sayCannotRestack says once that the code host cannot restack
  */
 async function retargetEntry(ctx: PoolContext, listed: Entry, pass: { defaults: Map<string, string>; sayCannotRestack: () => void }): Promise<void> {
-  if (!mayMoveBase(listed)) return;
+  if (!canMoveBase(listed)) return;
   const urls = openPulls(listed).map(({ url }) => url);
   if (urls.length === 0) return;
   const found = await findStacks(ctx, listed);

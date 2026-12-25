@@ -13,6 +13,7 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { updateRefusal } from "../merge-holds/person.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
+import type { FixUpdate, WaitingOnMain, FixesRecord, UpdateOnFixInput, MergedFixesInput, FixUpdateAnswerInput, FixAnswerInput, UpdateHeldInput, HeldAnswer, HeldMainInput, UpdateFromMainInput, MainUpdateAnswer, MainUpdateInput, RefusedMainInput } from "./held-pull-update.types.ts";
 
 /**
  * The card's note for checks held as red on main, with the ticket that owns each when one is named, or the board's fix ticket for it (A11-428). PURE.
@@ -42,7 +43,7 @@ const UPDATED_NOTE = "main is green again: updated from main";
  * @param known the record the board holds for the pull request, if any
  * @param head the pull request's head commit now
  */
-const isHeldOnMain = (known: CheckHead | undefined, head: string): known is CheckHead & { waitingOnMain: readonly string[] } =>
+const isHeldOnMain = (known: CheckHead | undefined, head: string): known is CheckHead & WaitingOnMain =>
   known?.step === "not-ours" && known.head === head && (known.waitingOnMain ?? []).length > 0;
 
 /**
@@ -50,7 +51,7 @@ const isHeldOnMain = (known: CheckHead | undefined, head: string): known is Chec
  * @param known the record the board holds for the pull request, if any
  * @param head the pull request's head commit now
  */
-const isHeldOnFix = (known: CheckHead | undefined, head: string): known is CheckHead & { fixes: Readonly<Record<string, string>> } =>
+const isHeldOnFix = (known: CheckHead | undefined, head: string): known is CheckHead & FixesRecord =>
   known?.step === "not-ours" && known.head === head && known.fixes !== undefined;
 
 /**
@@ -58,12 +59,7 @@ const isHeldOnFix = (known: CheckHead | undefined, head: string): known is Check
  * @param entry the run of the pull request
  * @param read what the board read of the pull request
  */
-const waitsToUpdate = (entry: Entry, read: PullFeedback): boolean => read.conflicting || entry.workspace !== undefined;
-
-/**
- * What {@link updateOnFix} did: the answer for the pull request; or, for the hold made next, the merged fixes it found the pull request already has (`applied`), or why the board cannot update it (`why`), which its card says.
- */
-type FixUpdate = { lines: string[]; answer: CheckHead } | Readonly<{ applied?: readonly string[]; why?: string }>;
+const isWaitingToUpdate = (entry: Entry, read: PullFeedback): boolean => read.conflicting || entry.workspace !== undefined;
 
 /**
  * THE RULE OF A11-428: a pull request held as red on main on a check the board filed a fix ticket for is brought up to date with main once that ticket's pull request merges, whether or not main runs the check, so its checks run
@@ -78,27 +74,27 @@ type FixUpdate = { lines: string[]; answer: CheckHead } | Readonly<{ applied?: r
  * @param given.known the record the board holds for the pull request at its head, if any
  * @param given.reds what the board read of the checks red where the run's files are not
  */
-export async function updateOnFix({ ctx, entry, pull, known, reds }: { ctx: PoolContext; entry: Entry; pull: Readonly<{ url: string; read: PullFeedback }>; known: CheckHead | undefined; reds: ForeignRedsRead; }): Promise<FixUpdate | null> {
+export async function updateOnFix({ ctx: context, entry, pull, known, reds }: UpdateOnFixInput): Promise<FixUpdate | null> {
   const { read } = pull;
   if (read.head === null || !isHeldOnFix(known, read.head)) return null;
-  const reads = ctx.fixes?.();
+  const reads = context.fixes?.();
   if (reads === undefined) return null;
   const merged = Object.entries(known.fixes).filter(([, ticket]) => reads.merged(ticket) && !(known.applied ?? []).includes(ticket));
   const { mainBranch } = reds;
-  if (merged.length === 0 || mainBranch === null || waitsToUpdate(entry, read)) return null;
-  return updateForMergedFixes({ ctx, entry, pull, head: read.head, known, merged, mainBranch });
+  if (mainBranch === null || merged.length === 0 || isWaitingToUpdate(entry, read)) return null;
+  return updateForMergedFixes({ ctx: context, entry, pull, head: read.head, known, merged, mainBranch });
 }
 
-async function updateForMergedFixes({ ctx, entry, pull, head, known, merged, mainBranch }: { ctx: PoolContext; entry: Entry; pull: Readonly<{ url: string; read: PullFeedback }>; head: string; known: CheckHead; merged: [string, string][]; mainBranch: string; }): Promise<FixUpdate> {
+async function updateForMergedFixes({ ctx: context, entry, pull, head, known, merged, mainBranch }: MergedFixesInput): Promise<FixUpdate> {
   const { url, read } = pull;
   const tickets = [...new Set(merged.map(([, ticket]) => ticket))];
   const applied = [...(known.applied ?? []), ...tickets];
-  const blocked = cannotUpdate(ctx, read, mainBranch);
+  const blocked = cannotUpdate(context, read, mainBranch);
   if (blocked !== null) return { why: `${tickets.join(", ")} merged, but the board cannot update from main (${blocked}): a person updates it` };
-  return answerOfFixUpdate({ entry, url, head, read, known, merged, tickets, applied, result: await askUpdate(ctx, url, head) });
+  return answerOfFixUpdate({ entry, url, head, read, known, merged, tickets, applied, result: await askUpdate(context, url, head) });
 }
 
-function answerOfFixUpdate({ entry, url, head, read, known, merged, tickets, applied, result }: { entry: Entry; url: string; head: string; read: PullFeedback; known: CheckHead; merged: [string, string][]; tickets: string[]; applied: string[]; result: UpdateBranchResult; }): FixUpdate {
+function answerOfFixUpdate({ entry, url, head, read, known, merged, tickets, applied, result }: FixUpdateAnswerInput): FixUpdate {
   if (result.kind === "updated") return updatedFixAnswer({ entry, url, head, merged, tickets, applied });
   if (result.kind === "up-to-date") return { applied };
   if (result.kind === "refused") return { why: `${tickets.join(", ")} merged, but the board could not update from main (${result.reason}), asked again next watch` };
@@ -106,7 +102,7 @@ function answerOfFixUpdate({ entry, url, head, read, known, merged, tickets, app
   return { lines: [conflictLine(url, read.base)], answer: known };
 }
 
-function updatedFixAnswer({ entry, url, head, merged, tickets, applied }: { entry: Entry; url: string; head: string; merged: [string, string][]; tickets: string[]; applied: string[]; }): FixUpdate {
+function updatedFixAnswer({ entry, url, head, merged, tickets, applied }: FixAnswerInput): FixUpdate {
   const note = `${tickets.join(", ")} merged with the fix for ${merged.map(([name]) => name).join(", ")}: updated from main, so the checks run again`;
   log(`${entry.ticket.key}: ${note} (${url})`);
   return { lines: [], answer: { head, step: "updated", note, applied } };
@@ -114,33 +110,33 @@ function updatedFixAnswer({ entry, url, head, merged, tickets, applied }: { entr
 
 /**
  * Why the board cannot bring a held pull request up to date with main itself, or null when it can: the host has no update, or the pull request is stacked on another branch, which an update would give it in place of main. PURE.
- * @param ctx the pool's context: the code host
+ * @param context the pool's context: the code host
  * @param read what the board read of the pull request
  * @param mainBranch the default branch's name
  */
-function cannotUpdate(ctx: PoolContext, read: PullFeedback, mainBranch: string): string | null {
-  if (ctx.codeHost.updateBranch === undefined) return "the code host cannot update a branch";
+function cannotUpdate(context: PoolContext, read: PullFeedback, mainBranch: string): string | null {
+  if (context.codeHost.updateBranch === undefined) return "the code host cannot update a branch";
   return read.base === mainBranch ? null : `it is based on ${read.base ?? "another branch"}, not on ${mainBranch}`;
 }
 
 /**
  * The update of a branch, as the code host answers it, or a refusal when the host throws, which the contract says it does not.
- * @param ctx the pool's context: the code host and the refusals of the repository
+ * @param context the pool's context: the code host and the refusals of the repository
  * @param url the pull request's address
  * @param head the pull request's head commit that the update is read at
  */
-export async function askUpdate(ctx: PoolContext, url: string, head: string): Promise<UpdateBranchResult> {
-  const held = await updateRefusal(ctx, url);
+export async function askUpdate(context: PoolContext, url: string, head: string): Promise<UpdateBranchResult> {
+  const held = await updateRefusal(context, url);
   if (held !== null) return { kind: "refused", reason: held };
-  return updateAnswerOf(ctx, url, head);
+  return updateAnswerOf(context, url, head);
 }
 
-/** What the code host of `ctx` answers the update of the pull request at `url`, read at `head`: its refusal when it throws. */
-async function updateAnswerOf(ctx: PoolContext, url: string, head: string): Promise<UpdateBranchResult> {
+/** What the code host of `context` answers the update of the pull request at `url`, read at `head`: its refusal when it throws. */
+async function updateAnswerOf(context: PoolContext, url: string, head: string): Promise<UpdateBranchResult> {
   try {
-    return await ctx.codeHost.updateBranch!(url, head);
-  } catch (err) {
-    return { kind: "refused", reason: messageOf(err) };
+    return await context.codeHost.updateBranch!(url, head);
+  } catch (error) {
+    return { kind: "refused", reason: messageOf(error) };
   }
 }
 
@@ -158,21 +154,21 @@ async function updateAnswerOf(ctx: PoolContext, url: string, head: string): Prom
  * @param given.known the record the board holds for the pull request at its head
  * @param given.reds what the board read of the checks red where the run's files are not
  */
-export async function updateHeld({ ctx, entry, pull, known, reds }: { ctx: PoolContext; entry: Entry; pull: Readonly<{ url: string; read: PullFeedback }>; known: CheckHead | undefined; reds: ForeignRedsRead; }): Promise<{ lines: string[]; answer: CheckHead | null } | null> {
+export async function updateHeld({ ctx: context, entry, pull, known, reds }: UpdateHeldInput): Promise<HeldAnswer | null> {
   const { read } = pull;
-  if (read.head === null || !isHeldOnMain(known, read.head) || ctx.codeHost.updateBranch === undefined) return null;
+  if (read.head === null || !isHeldOnMain(known, read.head) || context.codeHost.updateBranch === undefined) return null;
   const checks = checksToAnswer(read);
-  if (checks.length === 0 || !checks.every(({ name }) => known.waitingOnMain.includes(name))) return null;
-  return heldMainAnswer({ ctx, entry, pull, known, checks, reds });
+  if (checks.length === 0 || checks.some(({ name }) => !known.waitingOnMain.includes(name))) return null;
+  return heldMainAnswer({ ctx: context, entry, pull, known, checks, reds });
 }
 
-async function heldMainAnswer({ ctx, entry, pull, known, checks, reds }: { ctx: PoolContext; entry: Entry; pull: Readonly<{ url: string; read: PullFeedback }>; known: CheckHead & { waitingOnMain: readonly string[] }; checks: readonly FailingCheck[]; reds: ForeignRedsRead; }): Promise<{ lines: string[]; answer: CheckHead | null } | null> {
+async function heldMainAnswer({ ctx: context, entry, pull, known, checks, reds }: HeldMainInput): Promise<HeldAnswer | null> {
   const says = mainSays(checks, reds);
-  if (says === "failing" || says === "unsaid" || says === "absent") return null;
+  if (["failing", "unsaid", "absent"].includes(says)) return null;
   if (says === "unsettled" || pull.read.conflicting) return { lines: [], answer: known };
   if (pull.read.base !== reds.mainBranch) return null;
   if (entry.workspace !== undefined) return { lines: [], answer: known };
-  return updateFromMain({ ctx, entry, pull, known, checks });
+  return updateFromMain({ ctx: context, entry, pull, known, checks });
 }
 
 /**
@@ -195,13 +191,13 @@ export function checksToAnswer(read: PullFeedback): readonly FailingCheck[] {
  * @param given.known the record the board holds for the pull request, waiting on main
  * @param given.checks the checks the pull request has red, which main's checks must mend
  */
-async function updateFromMain({ ctx, entry, pull, known, checks }: { ctx: PoolContext; entry: Entry; pull: Readonly<{ url: string; read: PullFeedback }>; known: CheckHead & { waitingOnMain: readonly string[] }; checks: readonly FailingCheck[]; }): Promise<{ lines: string[]; answer: CheckHead } | null> {
+async function updateFromMain({ ctx: context, entry, pull, known, checks }: UpdateFromMainInput): Promise<MainUpdateAnswer | null> {
   const { url, read } = pull;
   const head = read.head!;
-  return answerOfMainUpdate({ entry, url, head, read, known, checks, result: await askUpdate(ctx, url, head) });
+  return answerOfMainUpdate({ entry, url, head, read, known, checks, result: await askUpdate(context, url, head) });
 }
 
-function answerOfMainUpdate({ entry, url, head, read, known, checks, result }: { entry: Entry; url: string; head: string; read: PullFeedback; known: CheckHead & { waitingOnMain: readonly string[] }; checks: readonly FailingCheck[]; result: UpdateBranchResult; }): { lines: string[]; answer: CheckHead } | null {
+function answerOfMainUpdate({ entry, url, head, read, known, checks, result }: MainUpdateInput): MainUpdateAnswer | null {
   if (result.kind === "updated") {
     log(`${entry.ticket.key}: ${UPDATED_NOTE} (${url})`);
     return { lines: [], answer: { head, step: "updated", note: UPDATED_NOTE } };
@@ -214,7 +210,7 @@ function answerOfMainUpdate({ entry, url, head, read, known, checks, result }: {
   return refusedMainUpdate({ entry, known, checks, reason: result.reason });
 }
 
-function refusedMainUpdate({ entry, known, checks, reason }: { entry: Entry; known: CheckHead; checks: readonly FailingCheck[]; reason: string; }): { lines: string[]; answer: CheckHead } {
+function refusedMainUpdate({ entry, known, checks, reason }: RefusedMainInput): MainUpdateAnswer {
   const note = `${heldNote(checks.map(({ name }) => name), known.notOurs ?? {})}; could not update from main (${reason}), asked again next watch`;
   if (known.note !== note) log(`${entry.ticket.key}: ${note}`);
   return { lines: [], answer: { ...known, note } };
@@ -233,5 +229,5 @@ function mainSays(checks: readonly FailingCheck[], reds: ForeignRedsRead): "fail
   if (mainPassing === null) return "unsaid";
   const notPassing = checks.filter(({ name }) => !mainPassing.has(name));
   if (notPassing.length === 0) return "passing";
-  return reds.mainBranch === null || mainPending === null || notPassing.some(({ name }) => mainPending.has(name)) ? "unsettled" : "absent";
+  return mainPending === null || reds.mainBranch === null || notPassing.some(({ name }) => mainPending.has(name)) ? "unsettled" : "absent";
 }

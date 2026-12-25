@@ -3,9 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import type { CodeHost, UpdateBranchResult } from "../../plugins/contracts/code-host.ts";
+import type { UpdateBranchResult } from "../../plugins/contracts/code-host.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import type { WorldOptions } from "./pool-restack-close.types.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const BOTTOM = fakePullUrl(REPOSITORY, 1);
@@ -50,7 +51,7 @@ const nextRun = (over: Record<string, unknown> = {}): Entry => ({
  * @param over.codeHost the code host to use in place of the fake
  * @param over.next the fields that replace the defaults of the next run
  */
-function world(over: { codeHost?: (host: ReturnType<typeof createFakeCodeHost>) => CodeHost; next?: Record<string, unknown> } = {}) {
+function world(over: WorldOptions = {}) {
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(REPOSITORY, 1, { head: BOTTOM_BRANCH, state: "merged" });
   host.seedPull(REPOSITORY, 2, { head: NEXT_BRANCH, base: BOTTOM_BRANCH, files: [".acceptance/admin~a11-2.md", "src/the-next-member.ts"] });
@@ -214,13 +215,13 @@ test("HEY-90: after a restart, a ticket the tracker settles while the member's f
 });
 
 test("HEY-90: an empty member whose ticket the tracker settles while its files are read is left open", async () => {
-  let settling = false;
+  let isSettling = false;
   const { host, pool, next, closes, emptyOnce } = world({ codeHost: (fake) => ({ ...fake, readPullFeedback: async (url, account) => {
-    if (settling) Object.assign(next(), { trackerState: "completed" });
+    if (isSettling) Object.assign(next(), { trackerState: "completed" });
     return fake.readPullFeedback(url, account);
   } }) });
   await emptyOnce();
-  settling = true;
+  isSettling = true;
   await pool.retargetStacked();
   await assertKeptOpen({ host, next, closes });
 });

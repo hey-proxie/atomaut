@@ -8,7 +8,7 @@ import type { PullFeedback, RunningCheck } from "../../plugins/contracts/code-ho
 import type { OverlongCheck } from "../board-view/check-rerun-record.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { repositoryOfPull } from "../main-red/fix-request.ts";
-import { headIsBusy } from "../pool-checks/pool-cancelled-gate.ts";
+import { isHeadBusy } from "../pool-checks/pool-cancelled-gate.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
@@ -74,7 +74,7 @@ async function doesShowTheAttemptBefore(watched: WatchedPull, held: OverrunHead)
   const { overrun, at } = held.rerun;
   if (isRerunGoing(overrun, read.running ?? [])) return true;
   const isOldFailure = read.failing.length > 0 && read.failedAt !== null && read.failedAt <= at;
-  return (isOldFailure || wasCancelled(overrun, read)) && headIsBusy(ctx, addressesOf(held), held.head);
+  return (isOldFailure || wasCancelled(overrun, read)) && isHeadBusy(ctx, addressesOf(held), held.head);
 }
 
 /** The addresses of the jobs of `held` that ran too long. PURE. */
@@ -86,7 +86,7 @@ async function stopping(watched: WatchedPull, held: OverrunHead): Promise<Overru
   const seen = { read, now: ctx.now() };
   const step = stopStep(held.rerun.overrun, { ...seen, busy: "unread" });
   if (step !== "ask-busy") return act(watched, held, step);
-  const busy = await headIsBusy(ctx, addressesOf(held), held.head);
+  const busy = await isHeadBusy(ctx, addressesOf(held), held.head);
   return act(watched, held, stopStep(held.rerun.overrun, { ...seen, busy }));
 }
 

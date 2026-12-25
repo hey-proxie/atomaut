@@ -3,12 +3,12 @@
  * The cancelled run that blocks an approved, armed pull request no ticket holds (A11-618): the board reruns it, as it does for a ticket's pull request (`../pool-checks/pool-cancelled-gate.ts`, A11-342, A11-403).
  *
  * a11ign/a11ign#5771 was a Dependabot bump approved at its head, armed, and BLOCKED behind three cancelled runs of `gate` (the group of `ci.yml`'s meta runs cancels the runs of a pull request's first labels). A ticket's pull request has them rerun, and
- * a pull request no ticket holds has no run to do it, so it sat BLOCKED and out of the merge queue. THE CASE, THE QUIET-HEAD TEST AND THE BOUNDS ARE THE TICKET PATH'S, NOT A SECOND RULE: {@link cancelledGateRuns}, {@link headIsBusy} and
+ * a pull request no ticket holds has no run to do it, so it sat BLOCKED and out of the merge queue. THE CASE, THE QUIET-HEAD TEST AND THE BOUNDS ARE THE TICKET PATH'S, NOT A SECOND RULE: {@link cancelledGateRuns}, {@link isHeadBusy} and
  * {@link cancelledStep}. Only where the tries are kept differs (`rerun-tries.ts`).
  */
 import { messageOf, log } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { checksOf, cancelledGateRuns, headIsBusy } from "../pool-checks/pool-cancelled-gate.ts";
+import { checksOf, cancelledGateRuns, isHeadBusy } from "../pool-checks/pool-cancelled-gate.ts";
 import { cancelledStep, type CancelledTries } from "../pr-state-machine/pr-state-machine.ts";
 import { cancelledRerunWords, type CancelledRerun } from "../board-view/cancelled-rerun-words.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
@@ -49,7 +49,7 @@ export async function answerCancelledGate(ctx: PoolContext, pull: OpenPull, kept
 async function nextStep(ctx: PoolContext, target: Case, before: PullTries | undefined): Promise<PullTries | undefined> {
   const tries: CancelledTries = before ?? NO_TRIES;
   if (cancelledStep(tries, "unread").do === "leave") return before;
-  const step = cancelledStep(tries, await headIsBusy(ctx, target.runs, target.head));
+  const step = cancelledStep(tries, await isHeadBusy(ctx, target.runs, target.head));
   if (step.do === "stop") return stopped(target, tries, ctx.now());
   if (step.do === "rerun") return rerun(target, tries);
   return before;

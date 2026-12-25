@@ -6,20 +6,18 @@
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { MAX_LINES } from "../dependency-updates/ticket-request.ts";
 import { isRollUpCheck } from "../../ci/newest-check-run.ts";
-import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { FixOwner, FixReads } from "../main-red/fix-owners.types.ts";
+
+import type { FixOwner } from "../main-red/fix-owners.types.ts";
 import { repositoryOfPull } from "../main-red/fix-request.ts";
 import { type CheckHead } from "../board-view/view-types-and-filters.ts";
-import { type ForeignRedsRead } from "./pool-foreign-checks.ts";
+
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
-import { SETTLED, type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { ownerOfRed } from "../ticket-source/ticket-references.ts";
 import { heldNote } from "./held-pull-update.ts";
 import { readCheck } from "./check-log-reading.ts";
-
-/** A held check as the watch reads it: the ticket a `Blocked-by:` line or its refusal names as its owner, or null, and, when the log was read, its last error lines (A11-428), else null. */
-type HeldRead = Readonly<{ owner: string | null; lines: readonly string[] | null }>;
+import type { HeldRead, HeldOwners, HeldOwnersPr, NotOursHeadPr, NotOursAnswerInput, HeldReadsInput, NamedCheck, OwnersFixInput, HeldCheckInput } from "./held-check-owners.types.ts";
 
 /**
  * The record for a head whose red checks are all ones the run cannot mend (A11-179): they fail on the default branch, or on pull requests that touch none of the run's files. No round is started and
@@ -36,24 +34,18 @@ type HeldRead = Readonly<{ owner: string | null; lines: readonly string[] | null
  * @param given.known the record the board holds for the pull request at its head, if any
  * @param given.reds what the board read of the checks red where the run's files are not
  */
-export async function notOursAnswer({ ctx, entry, pull, outside, known, reds }: { ctx: PoolContext; entry: Entry; pull: Readonly<{ url: string; read: PullFeedback }>; outside: readonly FailingCheck[]; known: CheckHead | undefined; reds: ForeignRedsRead; }): Promise<CheckHead> {
+export async function notOursAnswer({ ctx: context, entry, pull, outside, known, reds }: NotOursAnswerInput): Promise<CheckHead> {
   const { url, read } = pull;
-  const sameHead = known?.head === read.head && known.step === "not-ours";
-  const reads = ctx.fixes?.();
-  const { owners, unowned } = await heldOwnersOf({ ctx, key: entry.ticket.key, body: read.body ?? "", outside, previous: sameHead ? known : undefined, reads });
+  const isSameHead = known?.head === read.head && known.step === "not-ours";
+  const reads = context.fixes?.();
+  const { owners, unowned } = await heldOwnersOf({ ctx: context, key: entry.ticket.key, body: read.body ?? "", outside, previous: isSameHead ? known : undefined, reads });
   const owner = Object.values(owners).find((name) => name !== null) ?? null;
-  for (const name of read.failing.filter((failing) => isRollUpCheck(failing) && !Object.hasOwn(owners, failing))) owners[name] = owner;
-  const answer = notOursHead({ url, read, outside, known, reds, owners, unowned, reads, sameHead });
+  for (const name of read.failing) if (isRollUpCheck(name) && !Object.hasOwn(owners, name)) owners[name] = owner;
+  const answer = notOursHead({ url, read, outside, known, reds, owners, unowned, reads, sameHead: isSameHead });
   const before = known === undefined ? undefined : withoutKeys(known, "rerun");
   if (JSON.stringify(before) !== JSON.stringify(answer)) log(`${entry.ticket.key}: ${answer.note}`);
   return answer;
 }
-
-/** What the held checks read: the owner of each outside check, and the error lines of those no ticket owns, when the board files fixes. */
-type HeldOwners = Readonly<{ owners: Record<string, string | null>; unowned: Record<string, readonly string[]>; }>;
-
-/** What the held owners read runs over: the pool, the ticket's key, the pull request's body, the outside checks, the record at this head that answers a check again, and the board's fix tickets. */
-type HeldOwnersPr = Readonly<{ ctx: PoolContext; key: string; body: string; outside: readonly FailingCheck[]; previous: CheckHead | undefined; reads: FixReads | undefined; }>;
 
 /**
  * The owner of each check outside the run's files, read at this head -- the record at `previous` answers a check again when the head is the same one -- and the error
@@ -61,24 +53,22 @@ type HeldOwnersPr = Readonly<{ ctx: PoolContext; key: string; body: string; outs
  * @param pr the pool, the ticket's key, the pull request's body, the outside checks, the record at this head, and the board's fix tickets
  */
 async function heldOwnersOf(pr: HeldOwnersPr): Promise<HeldOwners> {
-  const { ctx, key, body, outside, previous, reads } = pr;
+  const { ctx: context, key, body, outside, previous, reads } = pr;
   const owners: Record<string, string | null> = {};
   const unowned: Record<string, readonly string[]> = {};
-  for (const { name, owner, lines } of await heldReadsOf({ ctx, key, body, outside, previous })) {
+  const heldReads = await heldReadsOf({ ctx: context, key, body, outside, previous });
+  for (const { name, owner, lines } of heldReads) {
     owners[name] = owner;
-    if (reads !== undefined && owner === null) unowned[name] = lines ?? [];
+    if (reads !== undefined && owner === null) unowned[name] = lines === null ? [] : lines;
   }
   return { owners, unowned };
 }
 
-async function heldReadsOf({ ctx, key, body, outside, previous }: { ctx: PoolContext; key: string; body: string; outside: readonly FailingCheck[]; previous: CheckHead | undefined; }): Promise<(HeldRead & { name: string })[]> {
-  const reads: (HeldRead & { name: string })[] = [];
-  for (const check of outside) reads.push({ name: check.name, ...(await heldCheckOf({ ctx, key, body, check, previous })) });
+async function heldReadsOf({ ctx: context, key, body, outside, previous }: HeldReadsInput): Promise<(HeldRead & NamedCheck)[]> {
+  const reads: (HeldRead & NamedCheck)[] = [];
+  for (const check of outside) reads.push({ name: check.name, ...(await heldCheckOf({ ctx: context, key, body, check, previous })) });
   return reads;
 }
-
-/** What the not-ours record runs over: the pull request, the outside checks, the record at this head, the readings of red on main, what the held checks read, and the board's fix tickets. */
-type NotOursHeadPr = Readonly<{ url: string; read: PullFeedback; outside: readonly FailingCheck[]; known: CheckHead | undefined; reds: ForeignRedsRead; owners: Record<string, string | null>; unowned: Record<string, readonly string[]>; reads: FixReads | undefined; sameHead: boolean; }>;
 
 /**
  * The record for a head whose red checks are all ones the run cannot mend: the owners the held checks read, the fixes the board filed for the checks no ticket owns,
@@ -108,12 +98,12 @@ function notOursHead(pr: NotOursHeadPr): CheckHead {
  * @param given.unowned the held checks that no ticket owns
  * @param given.applied the fix tickets the pull request has taken
  */
-function fixOwnersOf({ reads, url, unowned, applied }: { reads: FixReads | undefined; url: string; unowned: readonly string[]; applied: readonly string[]; }): Record<string, FixOwner> {
+function fixOwnersOf({ reads, url, unowned, applied }: OwnersFixInput): Record<string, FixOwner> {
   const repository = repositoryOfPull(url);
   if (reads === undefined || repository === null) return {};
   return Object.fromEntries(unowned.flatMap((name) => {
     const merged = reads.lastMerged(repository, name);
-    const fix = reads.ownerOf(repository, name) ?? (merged !== null && !applied.includes(merged) ? { ticket: merged } : null);
+    const fix = reads.ownerOf(repository, name) ?? (merged === null || applied.includes(merged) ? null : { ticket: merged });
     return fix === null ? [] : [[name, fix]];
   }));
 }
@@ -130,29 +120,29 @@ function fixOwnersOf({ reads, url, unowned, applied }: { reads: FixReads | undef
  * @param given.check the failing check
  * @param given.previous the record at this head, if any
  */
-async function heldCheckOf({ ctx, key, body, check, previous }: { ctx: PoolContext; key: string; body: string; check: FailingCheck; previous: CheckHead | undefined; }): Promise<HeldRead> {
+async function heldCheckOf({ ctx: context, key, body, check, previous }: HeldCheckInput): Promise<HeldRead> {
   const viaBody = ownerOfRed(key, body, []);
   if (viaBody !== null) return { owner: viaBody, lines: null };
   const owners = previous?.notOurs ?? {};
   const known = previous?.unowned?.[check.name] ?? null;
-  const answeredBefore = Object.hasOwn(owners, check.name) && (owners[check.name] !== null || known !== null || ctx.fixes === undefined);
+  const isAnsweredBefore = Object.hasOwn(owners, check.name) && (owners[check.name] !== null || known !== null || context.fixes === undefined);
   const before = owners[check.name] ?? null;
-  const stillOwned = liveOwner(ctx, before) === before;
-  if (answeredBefore && stillOwned) return { owner: before, lines: known };
-  const read = await readCheck(ctx, check);
-  return { owner: liveOwner(ctx, ownerOfRed(key, "", read.refusals)), lines: read.lines.slice(-MAX_LINES) };
+  const isStillOwned = liveOwner(context, before) === before;
+  if (isAnsweredBefore && isStillOwned) return { owner: before, lines: known };
+  const read = await readCheck(context, check);
+  return { owner: liveOwner(context, ownerOfRed(key, "", read.refusals)), lines: read.lines.slice(-MAX_LINES) };
 }
 
 /**
  * An owner the error lines name, kept only while the board does not hold that ticket as settled (completed, canceled or a duplicate). A failing test's title names the ticket it was written for (`… (A11-211)`), and that
  * ticket was done long ago: held under it, the check got no fix ticket (A11-428 files one only for a check with no owner), and the hold was never let go, because a done ticket never merges again (A11-429). A ticket the
  * board does not hold is kept as named: the board cannot say it is done. A context built without the queue knows of no ticket as settled.
- * @param ctx the pool's context, which holds the queue
+ * @param context the pool's context, which holds the queue
  * @param named the ticket the error lines name, or null
  */
-function liveOwner(ctx: PoolContext, named: string | null): string | null {
+function liveOwner(context: PoolContext, named: string | null): string | null {
   if (named === null) return null;
-  const held = (ctx.store as PoolContext["store"] | undefined)?.get().entries.find((entry) => entry.ticket.key === named);
+  const held = (context.store as PoolContext["store"] | undefined)?.get().entries.find((entry) => entry.ticket.key === named);
   return held !== undefined && SETTLED.has(held.trackerState ?? "") ? null : named;
 }
 

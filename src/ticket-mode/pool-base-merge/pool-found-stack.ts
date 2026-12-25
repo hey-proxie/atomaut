@@ -20,74 +20,64 @@ import { mergeFlowOf } from "../pool-watch/pool-watch.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf, type RunEvent } from "../queue/run-log.ts";
 import { isRestackedNote, memberNamedBy } from "../stacked-pulls/stack-restack.ts";
+import type { StackMember, UnplacedPull, FoundStacks, Below, PlacedPulls, LogBaseQuery, PlacedPullInput, MemberBelowQuery } from "./pool-found-stack.types.ts";
 
 /** A read for a pull request's base or files, which no account's own words change, so it names no account as the board's own. */
 const NO_ACCOUNT = "";
 
-/** An open pull request of a stack: its address, the ticket of the member below it, and that ticket's pull requests in the same repository, one of which is the member it is stacked on. */
-export type StackMember = Readonly<{ url: string; key: string; candidates: readonly string[] }>;
-
-/** A {@link StackMember} the board found, with the branch of the member below. */
-export type FoundMember = StackMember & Readonly<{ branch: string }>;
-
-/** An open pull request that merges into a branch of no run on the queue, or, once `moved` to the default branch, merged into one. */
-export type UnplacedPull = Readonly<{ url: string; branch: string; moved?: true }>;
-
-export type FoundStacks = Readonly<{ members: readonly FoundMember[]; unplaced: readonly UnplacedPull[] }>;
-
 const NONE: FoundStacks = { members: [], unplaced: [] };
 
-/** The branch below a pull request, and whether it was `moved` off it to the default branch. */
-type Below = Readonly<{ branch: string; moved?: true }>;
-
 /**
- * The stacks of the finished run `entry` that the board of `ctx` holds no record of: its open pull requests that sit, or sat, on another run's branch. A repository the run records a stack in (`stackBase`, `stepBase`) has its record, and is not read for.
+ * The stacks of the finished run `entry` that the board of `context` holds no record of: its open pull requests that sit, or sat, on another run's branch. A repository the run records a stack in (`stackBase`, `stepBase`) has its record, and is not read for.
  */
-export async function findStacks(ctx: PoolContext, entry: Entry): Promise<FoundStacks> {
+export async function findStacks(context: PoolContext, entry: Entry): Promise<FoundStacks> {
   if (!mergesBase(entry)) return NONE;
   const recorded = new Set([entry.stackBase?.repo, entry.stepBase?.repo]);
   const below = new Map<string, Below>();
-  for (const { url } of openPulls(entry).filter((pull) => !recorded.has(pull.repo))) {
-    const found = await branchBelow(ctx, entry, url);
+  const unrecorded = openPulls(entry).filter((pull) => !recorded.has(pull.repo));
+  for (const { url } of unrecorded) {
+    const found = await branchBelow(context, entry, url);
     if (found !== undefined) below.set(url, found);
   }
-  return matchBases(ctx.store.get(), entry, below);
+  return matchBases(context.store.get(), entry, below);
 }
 
-/** The branch other than the default that the pull request of `entry` at `url` merges into, or merged into before it was moved to the default branch, as `ctx` can tell; undefined for none. */
-async function branchBelow(ctx: PoolContext, entry: Entry, url: string): Promise<Below | undefined> {
-  const live = (await ctx.codeHost.readPullFeedback(url, NO_ACCOUNT))?.base ?? null;
-  const seen = seenBy(ctx);
-  if (live !== null && await isStackBase(ctx, url, live)) {
+/** The branch other than the default that the pull request of `entry` at `url` merges into, or merged into before it was moved to the default branch, as `context` can tell; undefined for none. */
+async function branchBelow(context: PoolContext, entry: Entry, url: string): Promise<Below | undefined> {
+  const feedback = await context.codeHost.readPullFeedback(url, NO_ACCOUNT);
+  const live = feedback?.base ?? null;
+  const seen = seenBy(context);
+  if (live !== null && await isStackBase(context, url, live)) {
     seen.set(url, live);
     return { branch: live };
   }
-  const logged = live === null ? undefined : logBaseOf(ctx.store.get(), entry.ticket.key, { url, defaultBranch: live });
-  const branch = seen.get(url) ?? notedBranchOf(ctx.store.get(), entry, url) ?? logged;
-  return branch === undefined || isDoneWith(ctx.store.get(), entry.retargets?.[url], branch) ? undefined : { branch, moved: true };
+  const logged = live === null ? undefined : logBaseOf(context.store.get(), entry.ticket.key, { url, defaultBranch: live });
+  const branch = seen.get(url) ?? notedBranchOf(context.store.get(), entry, url) ?? logged;
+  return branch === undefined || isDoneWith(context.store.get(), entry.retargets?.[url], branch) ? undefined : { branch, moved: true };
 }
 
 /** Whether a pull request moved off `branch` needs nothing more said: `note` says it was restacked, and no run in `queue` is on the branch any more, its card dismissed. PURE. */
-const isDoneWith = (queue: Queue, note: string | undefined, branch: string): boolean => isRestackedNote(note ?? "") && !holdsBranch(queue, branch);
+const isDoneWith = (queue: Queue, note: string | undefined, branch: string): boolean => isRestackedNote(note ?? "") && !doesHoldBranch(queue, branch);
 
 /** Whether a run `queue` holds is on `branch`. PURE. */
-const holdsBranch = (queue: Queue, branch: string): boolean => queue.entries.some((run) => run.ticket.branch === branch);
+const doesHoldBranch = (queue: Queue, branch: string): boolean => queue.entries.some((run) => run.ticket.branch === branch);
 
 /** The branch other than the default one that this process last saw each pull request merge into, by the pull request's address. */
 const SEEN = new WeakMap<PoolContext, Map<string, string>>();
 
-/** What {@link SEEN} holds for the pool `ctx`. */
-function seenBy(ctx: PoolContext): Map<string, string> {
-  const kept = SEEN.get(ctx) ?? new Map<string, string>();
-  SEEN.set(ctx, kept);
+/** What {@link SEEN} holds for the pool `context`. */
+function seenBy(context: PoolContext): Map<string, string> {
+  const kept = SEEN.get(context) ?? new Map<string, string>();
+  SEEN.set(context, kept);
   return kept;
 }
 
-/** Whether `branch`, which `url` merges into, is one a pull request can be stacked on: a ticket branch of a run `ctx` holds is, the default branch is not, and one the board cannot tell apart from the default branch is taken for it. */
-async function isStackBase(ctx: PoolContext, url: string, branch: string): Promise<boolean> {
+/** Whether `branch`, which `url` merges into, is one a pull request can be stacked on: a ticket branch of a run `context` holds is, the default branch is not, and one the board cannot tell apart from the default branch is taken for it. */
+async function isStackBase(context: PoolContext, url: string, branch: string): Promise<boolean> {
   if (branch === "main") return false;
-  if (holdsBranch(ctx.store.get(), branch)) return true;
-  const defaultBranch = (await mergeFlowOf(ctx, repositoryOf(url)))?.defaultBranch;
+  if (doesHoldBranch(context.store.get(), branch)) return true;
+  const flow = await mergeFlowOf(context, repositoryOf(url));
+  const defaultBranch = flow?.defaultBranch;
   return defaultBranch !== undefined && defaultBranch !== branch;
 }
 
@@ -102,8 +92,8 @@ function notedBranchOf(queue: Queue, entry: Entry, url: string): string | undefi
 }
 
 /** The branch other than `defaultBranch` in the newest `base-merge` event the run log of `key` in `queue` holds for `url`, or undefined when there is none. PURE. */
-export function logBaseOf(queue: Queue, key: string, { url, defaultBranch }: Readonly<{ url: string; defaultBranch: string }>): string | undefined {
-  return logOf(queue, key).flatMap((event) => mergedFrom(event, url)).filter((branch) => branch !== defaultBranch).at(-1);
+export function logBaseOf(queue: Queue, key: string, { url, defaultBranch }: Readonly<LogBaseQuery>): string | undefined {
+  return logOf(queue, key).flatMap((event) => mergedFrom(event, url)).findLast((branch) => branch !== defaultBranch);
 }
 
 /** The branch a `base-merge` `event` of the pull request at `url` names, and nothing for any other event. PURE. */
@@ -114,36 +104,43 @@ function mergedFrom(event: RunEvent, url: string): string[] {
 
 /** Each open pull request of `entry` that `bases` gives a branch below, placed on the run of `queue` whose ticket branch it is (its own included) and that holds another pull request in the same repository, or unplaced when there is none. PURE. */
 export function matchBases(queue: Queue, entry: Entry, bases: ReadonlyMap<string, Below>): FoundStacks {
-  const placed = openPulls(entry).flatMap(({ url, repo }) => {
-    const base = bases.get(url);
-    return base === undefined ? [] : [{ pull: { url, ...base }, member: memberBelow(queue, { url, repo, branch: base.branch }) }];
-  });
-  return {
-    members: placed.flatMap(({ pull: { url, branch }, member }) => (member === undefined ? [] : [{ url, branch, ...member }])),
-    unplaced: placed.flatMap(({ pull, member }) => (member === undefined ? [pull] : [])),
-  };
+  const found: PlacedPulls = { members: [], unplaced: [] };
+  for (const pull of openPulls(entry)) {
+    const base = bases.get(pull.url);
+    if (base !== undefined) placeOn(found, queue, { url: pull.url, repo: pull.repo, base });
+  }
+  return found;
+}
+
+/**
+ * Adds the pull request at `url` in `repo`, which sits on `base`, to `found` as a member of the run of `queue` whose branch it is, or as unplaced when there is none.
+ */
+function placeOn(found: PlacedPulls, queue: Queue, { url, repo, base }: Readonly<PlacedPullInput>): void {
+  const member = memberBelow(queue, { url, repo, branch: base.branch });
+  if (member === undefined) found.unplaced.push({ url, ...base });
+  else found.members.push({ url, branch: base.branch, ...member });
 }
 
 /** The run of `queue` on `branch` that holds a pull request of `repo` other than the one at `url`, with those pull requests, or undefined when there is none. PURE. */
-function memberBelow(queue: Queue, { url, repo, branch }: Readonly<{ url: string; repo: string; branch: string }>): Pick<StackMember, "key" | "candidates"> | undefined {
+function memberBelow(queue: Queue, { url, repo, branch }: Readonly<MemberBelowQuery>): Pick<StackMember, "key" | "candidates"> | undefined {
   const onBranch = queue.entries.filter((run) => run.ticket.branch === branch);
   return onBranch.map((run) => ({ key: run.ticket.key, candidates: otherPullsIn(run, repo, url) })).find(({ candidates }) => candidates.length > 0);
 }
 
-/** The addresses of the pull requests of `run` in `repo`, the one at `url` aside. PURE. */
-const otherPullsIn = (run: Entry, repo: string, url: string): string[] => pullsOf(run).filter((pull) => pull.repo === repo && pull.url !== url).map((pull) => pull.url);
+/** The addresses of the pull requests of `run` in `repository`, the one at `url` aside. PURE. */
+const otherPullsIn = (run: Entry, repository: string, url: string): string[] => pullsOf(run).filter((pull) => pull.repo === repository && pull.url !== url).map((pull) => pull.url);
 
-/** Says in the log why each pull request in `unplaced`, of the run `key`, is left as it is, once for each pull request and branch that `ctx` has not said it for. */
-export function sayUnplaced(ctx: PoolContext, key: string, unplaced: readonly UnplacedPull[]): void {
-  for (const pull of unplaced) sayOnce(ctx, key, pull);
+/** Says in the log why each pull request in `unplaced`, of the run `key`, is left as it is, once for each pull request and branch that `context` has not said it for. */
+export function sayUnplaced(context: PoolContext, key: string, unplaced: readonly UnplacedPull[]): void {
+  for (const pull of unplaced) sayOnce(context, key, pull);
 }
 
-/** {@link sayUnplaced} for the one `pull` of the run `key`, as `ctx` remembers what it said. */
-function sayOnce(ctx: PoolContext, key: string, pull: UnplacedPull): void {
+/** {@link sayUnplaced} for the one `pull` of the run `key`, as `context` remembers what it said. */
+function sayOnce(context: PoolContext, key: string, pull: UnplacedPull): void {
   const said = `${key}:${pull.url}:${pull.branch}`;
-  if (ctx.restackSaid.has(said)) return;
+  if (context.restackSaid.has(said)) return;
   log(`${key}: ${whyLeft(pull)}`);
-  ctx.restackSaid.add(said);
+  context.restackSaid.add(said);
 }
 
 /** Why the pull request at `url`, on `branch`, or `moved` off it, is left as it is. PURE. */
@@ -154,28 +151,28 @@ function whyLeft({ url, branch, moved }: UnplacedPull): string {
 }
 
 /**
- * Whether another open pull request a run of `ctx` holds, in the repository of `url`, merges into the branch of `entry`, recorded as stacked on it or not: one of `entry`'s own counts. One that cannot be read may, and is said once: the caller closes the
+ * Whether another open pull request a run of `context` holds, in the repository of `url`, merges into the branch of `entry`, recorded as stacked on it or not: one of `entry`'s own counts. One that cannot be read may, and is said once: the caller closes the
  * pull request at `url` on this answer, which the next sweep does not undo.
  */
-export async function isBaseOfAnother(ctx: PoolContext, entry: Entry, url: string): Promise<boolean> {
-  const others = ctx.store.get().entries.flatMap((run) => openPulls(run)).filter((pull) => pull.url !== url && repositoryOf(pull.url) === repositoryOf(url));
+export async function isBaseOfAnother(context: PoolContext, entry: Entry, url: string): Promise<boolean> {
+  const others = context.store.get().entries.flatMap((run) => openPulls(run)).filter((pull) => pull.url !== url && repositoryOf(pull.url) === repositoryOf(url));
   for (const other of others) {
-    if (await mayMergeInto(ctx, other.url, entry.ticket.branch)) return true;
+    if (await isMergingInto(context, other.url, entry.ticket.branch)) return true;
   }
   return false;
 }
 
-/** Whether the pull request at `url` is open and merges into `branch`, or `ctx` cannot read it. */
-async function mayMergeInto(ctx: PoolContext, url: string, branch: string): Promise<boolean> {
-  const read = await ctx.codeHost.readPullFeedback(url, NO_ACCOUNT);
+/** Whether the pull request at `url` is open and merges into `branch`, or `context` cannot read it. */
+async function isMergingInto(context: PoolContext, url: string, branch: string): Promise<boolean> {
+  const read = await context.codeHost.readPullFeedback(url, NO_ACCOUNT);
   if (read !== null) return read.state === "open" && read.base === branch;
-  sayUnreadable(ctx, url, branch);
+  sayUnreadable(context, url, branch);
   return true;
 }
 
-/** Says once for `ctx` that the pull request at `url` cannot be read, so no member on `branch` is closed. */
-function sayUnreadable(ctx: PoolContext, url: string, branch: string): void {
+/** Says once for `context` that the pull request at `url` cannot be read, so no member on `branch` is closed. */
+function sayUnreadable(context: PoolContext, url: string, branch: string): void {
   const said = `unreadable:${url}:${branch}`;
-  if (!ctx.restackSaid.has(said)) log(`${url} could not be read, so no pull request on ${branch} is closed as empty: it may merge into that branch`);
-  ctx.restackSaid.add(said);
+  if (!context.restackSaid.has(said)) log(`${url} could not be read, so no pull request on ${branch} is closed as empty: it may merge into that branch`);
+  context.restackSaid.add(said);
 }

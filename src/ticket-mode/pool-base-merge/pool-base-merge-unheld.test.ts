@@ -18,6 +18,8 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 
 const TEN_MINUTES = 10 * 60_000;
 
+const unnamed = () => Promise.reject(new Error("the host names no primary\n  at load"));
+
 test("HEY-31: a conflict the host merges is said as the merge", async () => {
   const { sweep, asked } = await loneWorld({ pull: { conflicting: true } });
   assert.deepEqual([await sweep(), asked()], [["a11ign/auth-capture-check #1 conflicts with main: merging main in"], 1]);
@@ -73,9 +75,9 @@ test("HEY-31: a pull request a ticket holds under the repository's name before a
 test("HEY-31: a pull request a running run has opened, and the watch has not put on the run yet, is not pushed to", async () => {
   const running = markRunning(markStarting(queuedWithNoPull(), KEY, { now: NOW - 3 }), KEY, { workspace: "w1", pane: "w1:p1" });
   const { sweep, asked, fixture } = await loneWorld({ queue: running });
-  const dir = ticketDir(fixture.settings, KEY);
-  mkdirSync(dir, { recursive: true });
-  recordOpenedPull(dir, { repo: LONE_REPOSITORY, url: LONE });
+  const directory = ticketDir(fixture.settings, KEY);
+  mkdirSync(directory, { recursive: true });
+  recordOpenedPull(directory, { repo: LONE_REPOSITORY, url: LONE });
   await sweep();
   assert.equal(asked(), 0);
 });
@@ -120,11 +122,10 @@ test("HEY-31: an org pull request that cannot be read is said once, and an outsi
 });
 
 test("HEY-31: where the repositories cannot be named, the pass says so once and does nothing", async () => {
-  const ctx = { codeHost: { updateBranch: async () => ({ kind: "updated" as const }) }, refusedHeads: new Set<string>() } as unknown as PoolContext;
-  const unnamed = () => Promise.reject(new Error("the host names no primary\n  at load"));
+  const context = { codeHost: { updateBranch: async () => ({ kind: "updated" as const }) }, refusedHeads: new Set<string>() } as unknown as PoolContext;
   const said = await logged(async () => {
-    await sweepUnheldPulls(ctx, unnamed);
-    await sweepUnheldPulls(ctx, unnamed);
+    await sweepUnheldPulls(context, unnamed);
+    await sweepUnheldPulls(context, unnamed);
   });
   assert.deepEqual(linesOf(said), ["the open pull requests no ticket holds could not be listed: the host names no primary"]);
 });

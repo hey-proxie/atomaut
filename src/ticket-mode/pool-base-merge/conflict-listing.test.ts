@@ -37,7 +37,7 @@ async function listedWith(git: Git) {
 
 test("A11-374: a conflict whose base commit cannot be read is recorded with no base, so no commit is made up for it", async () => {
   const listing = gitStandIn(() => CLONE);
-  const noBase: Git = (cwd, args) => (args[0] === "rev-parse" && args[1] === "origin/main" ? gitStandIn()(cwd, args) : listing(cwd, args));
+  const noBase: Git = (cwd, arguments_) => (arguments_[0] === "rev-parse" && arguments_[1] === "origin/main" ? gitStandIn()(cwd, arguments_) : listing(cwd, arguments_));
   const { entry } = await listedWith(noBase);
   assert.match(entry().feedback ?? "", /conflicted in a\.txt/, "the files are listed all the same");
   assert.deepEqual(entry().conflictBase, {}, "no base is recorded");
@@ -45,7 +45,7 @@ test("A11-374: a conflict whose base commit cannot be read is recorded with no b
 
 test("A11-286: a dry merge that fails for another reason than a conflict is not listed as one: it is said, and no base is recorded", async () => {
   const listing = gitStandIn(() => CLONE);
-  const broken: Git = (cwd, args) => (args[0] === "merge-tree" ? gitStandIn()(cwd, args) : listing(cwd, args));
+  const broken: Git = (cwd, arguments_) => (arguments_[0] === "merge-tree" ? gitStandIn()(cwd, arguments_) : listing(cwd, arguments_));
   const { entry, said } = await listedWith(broken);
   assert.match(said, /agent-org #7: the files its conflict touches could not be listed/);
   assert.equal((entry().feedback ?? "").includes("conflicted in"), false, "no file is named");

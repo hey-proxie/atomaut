@@ -7,7 +7,7 @@ import { moveOutcomeHeads } from "../queue/queue-pull-heads.ts";
 import { openPulls, type StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 import { resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
 import { clearHandMerged, releaseSettledStack, stackBaseOf } from "../pool-base-merge/pool-stack-base.ts";
-import { settledRun } from "../pool-base-merge/pool-restack-close.ts";
+import { isSettledRun } from "../pool-base-merge/pool-restack-close.ts";
 import { startStackConflictRound } from "../pool-watch/pool-watch.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -55,7 +55,7 @@ async function rebaseOneStack(ctx: PoolContext, entry: Entry): Promise<void> {
   const clone = ctx.settings.clones[found.repo];
   if (clone === undefined) return;
   const worktree = worktreePath(ctx.settings.worktreeRoot, entry.ticket.key, found.repo);
-  if (settledRun(entry)) await releaseSettledStack(ctx, entry, { record: found, clone, worktree });
+  if (isSettledRun(entry)) await releaseSettledStack(ctx, entry, { record: found, clone, worktree });
   else if (existsSync(worktree)) await keepStackBase(ctx, entry, { found, clone, worktree });
 }
 
