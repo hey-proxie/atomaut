@@ -160,20 +160,20 @@ test("HEY-391: a deliberateRefusals still running, and one refused for another r
   assert.deepEqual(await rerunsAfterApproval({ rollup: [...FAILED, check("ts", "FAILURE")], unrequiredRed: ["ts"] }), [], "another job of the run failed");
 });
 
+/** The reruns asked for after two looks at an approved, unheld head with both jobs cancelled, on a pull request the code host reads as `feedback`. */
+async function rerunsWithBothCancelled(feedback: object) {
+  const run = await approvedWithBothCancelled(feedback);
+  await run.pool.reviewNewHeads();
+  await run.pool.reviewNewHeads();
+  return run.reruns();
+}
+
 /** An approved, unheld head with both jobs cancelled, on a pull request the code host reads as `feedback`. */
 async function approvedWithBothCancelled(feedback: object) {
   const run = await world({ rollup: CANCELLED });
   run.approve();
   run.pull.feedback = feedback;
   return run;
-}
-
-/** The reruns asked for after two looks at such a head. */
-async function rerunsWithBothCancelled(feedback: object) {
-  const run = await approvedWithBothCancelled(feedback);
-  await run.pool.reviewNewHeads();
-  await run.pool.reviewNewHeads();
-  return run.reruns();
 }
 
 /** What the cancelled-gate rerun acts on: armed, and BLOCKED behind the cancelled `gate` of `run`. */
