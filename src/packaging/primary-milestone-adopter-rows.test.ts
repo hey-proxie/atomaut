@@ -10,6 +10,7 @@ import { parseProjectDeclaration } from "../project/project-config.ts";
 import { declaredRegionFiles } from "../specs/region-paths.ts";
 import { connectionOf, readsRowsByLabel } from "./rows-by-label-fixtures.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import type { CapturedWork, ClockDetail, DoraDeclaration, OpenRowOptions, StderrCapture } from "./primary-milestone-adopter-rows.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 
@@ -36,9 +37,9 @@ const FINDINGS_DOC = "docs/unfamiliar-ui-findings.md";
 /** The declaration as it stands today, plus the findings doc as releasable for `a11ign/a11ign`, and no `adopterFacing` key anywhere. */
 const NO_KEY = declare(DORA_AS_LIVE.map((entry) => (entry.repo === "a11ign/a11ign" ? { ...entry, releasablePaths: [...entry.releasablePaths, FINDINGS_DOC] } : entry)));
 /** The no-key declaration with `toolchain` and `control` declared not adopter-facing, since they are the org's own tooling. */
-const TOOLING_FALSE = declare((NO_KEY as { dora: { repo: string }[] }).dora.map((entry) => (["a11ign/toolchain", "a11ign/control"].includes(entry.repo) ? { ...entry, adopterFacing: false } : entry)));
+const TOOLING_FALSE = declare((NO_KEY as DoraDeclaration).dora.map((entry) => (["a11ign/toolchain", "a11ign/control"].includes(entry.repo) ? { ...entry, adopterFacing: false } : entry)));
 /** The same declaration with the lab declared not adopter-facing too. */
-const LAB_FALSE = declare((TOOLING_FALSE as { dora: { repo: string }[] }).dora.map((entry) => (entry.repo === "a11ign/lab" ? { ...entry, adopterFacing: false } : entry)));
+const LAB_FALSE = declare((TOOLING_FALSE as DoraDeclaration).dora.map((entry) => (entry.repo === "a11ign/lab" ? { ...entry, adopterFacing: false } : entry)));
 
 /** Each row's `## Region` block, verbatim. The line after the fence is part of the block where the row has one. */
 const REGION = {
@@ -97,7 +98,7 @@ function filing(argv: string[], declaration: never, { titles = [PRIMARY] as stri
   substituteCodeHost(host);
   let creates = 0;
   const filed = { body: "", milestone: "" };
-  const deps = {
+  const dependencies = {
     spawnGh: (sent: string[]) => {
       creates += 1;
       filed.body = sent[sent.indexOf("--body") + 1];
@@ -107,11 +108,12 @@ function filing(argv: string[], declaration: never, { titles = [PRIMARY] as stri
       world.filing.rowMilestones.set(`${world.repo}#${number}`, filed.milestone);
       return `https://github.com/a11ign/a11ign/issues/${number}`;
     },
-    run: (_cmd: string, args: string[]) => (readsRowsByLabel(args) !== null ? connectionOf([]) : ""),    milestones: () => [PRIMARY, "Out of release", "CI reset"], primaryMilestones: () => titles, declaration,
+    run: (_command: string, arguments_: string[]) => (readsRowsByLabel(arguments_) === null ? "" : connectionOf([])),
+    milestones: () => [PRIMARY, "Out of release", "CI reset"], primaryMilestones: () => titles, declaration,
     loadLanesConfig: () => ({ lanes: [] }), ensureLabels: () => {}, fetchBoardStatus: () => "Backlog",
     fetchLabels: () => ({ number: 0, title: "", labels: ["backlog", "lane:any", ...(filed.milestone === "Out of release" ? ["out-of-release"] : [])] }), moveStatus: () => ({ moved: true as const }),
   };
-  const captured = captureStderr(() => createIssue(argv, deps as never));
+  const captured = captureStderr(() => createIssue(argv, dependencies as never));
   return { code: captured.result, stderr: captured.stderr, creates };
 }
 
@@ -119,7 +121,7 @@ function filing(argv: string[], declaration: never, { titles = [PRIMARY] as stri
  * Runs `body` with what it writes to standard error captured, and returns its result beside that text.
  * @param body the work whose standard error is captured
  */
-function captureStderr<T>(body: () => T): { result: T; stderr: string } {
+function captureStderr<T>(body: CapturedWork<T>): StderrCapture<T> {
   let stderr = "";
   const original = swapStderrWrite(((chunk: string) => { stderr += chunk; return true; }) as typeof process.stderr.write);
   try {
@@ -147,7 +149,7 @@ test("(negative control) #4348 is refused BECAUSE toolchain is declared adopterF
   const refused = filing(intoPrimary(REGION[4348]), TOOLING_FALSE);
   assert.equal(refused.code, 1, refused.stderr);
   assert.match(refused.stderr, /`toolchain:src\/js-to-ts\.ts` lies under a releasable path of a11ign\/toolchain, which is declared `adopterFacing: false`/);
-  const controlOnly = declare((NO_KEY as { dora: { repo: string }[] }).dora.map((entry) => (entry.repo === "a11ign/control" ? { ...entry, adopterFacing: false } : entry)));
+  const controlOnly = declare((NO_KEY as DoraDeclaration).dora.map((entry) => (entry.repo === "a11ign/control" ? { ...entry, adopterFacing: false } : entry)));
   const accepted = filing(intoPrimary(REGION[4348]), controlOnly);
   assert.equal(accepted.code, 0, accepted.stderr);
   assert.equal(accepted.creates, 1);
@@ -198,7 +200,7 @@ test("the primary milestone is read from the DESCRIPTION line, and an unreadable
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-10-09T09:00:00Z");
 const MILESTONE = { number: 8, title: PRIMARY, description: "Primary: yes" };
-const openRow = ({ number, region, labels = [], createdAt = "2026-10-09T02:00:00Z" }: { number: number; region: string; labels?: string[]; createdAt?: string }) =>
+const openRow = ({ number, region, labels = [], createdAt = "2026-10-09T02:00:00Z" }: OpenRowOptions) =>
   ({ number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: bodyOf(region), milestone: MILESTONE, createdAt, updatedAt: createdAt });
 const EPIC = openRow({ number: 4084, region: CONTAINER, labels: ["epic", "lane:ceo"], createdAt: "2026-10-08T00:00:00Z" });
 const EIGHT = [EPIC, ...ORG_ROWS.map((number) => openRow({ number, region: REGION[number], labels: ["ready"] })), openRow({ number: 4356, region: REGION[4356], labels: ["ready"], createdAt: "2026-10-09T03:08:33Z" })];
@@ -208,13 +210,13 @@ const reading = (fact: ReturnType<typeof read>) => milestoneClockReading({ now: 
 test("(clock) with all eight rows in the milestone and none claimed, the reading names ONLY #4356 as the open product row; the epic is a container", () => {
   assert.deepEqual(read(EIGHT)?.rows.map((row) => row.number), [4084, 4343, 4344, 4348, 4357, 4360, 4369, 4356], "BEFORE: every open row counts (no declaration asked)");
   const after = read(EIGHT, TOOLING_FALSE);
-  assert.deepEqual(after?.rows.map((row) => row.number).filter((n) => n !== 4344 && n !== 4357 && n !== 4369), [4084, 4356], "AFTER: the org rows are out");
+  assert.deepEqual(after?.rows.map((row) => row.number).filter((n) => !UNREADABLE_ROWS.includes(n as never)), [4084, 4356], "AFTER: the org rows are out");
   const readable = read(EIGHT.filter((row) => !UNREADABLE_ROWS.includes(row.number as never)), TOOLING_FALSE);
   assert.deepEqual(readable?.rows.map((row) => row.number), [4084, 4356]);
   const named = reading(readable);
   assert.equal(named.status, "tripped");
-  assert.match(String((named as { detail: string }).detail), /The oldest open row is #4356, ready, unclaimed/);
-  assert.match(String((named as { detail: string }).detail), /has 2 open row\(s\)/);
+  assert.match(String((named as ClockDetail).detail), /The oldest open row is #4356, ready, unclaimed/);
+  assert.match(String((named as ClockDetail).detail), /has 2 open row\(s\)/);
 });
 
 test("(clock) with only the six org rows in it the clock reads 'no open row', not 'idle with open rows'", () => {
@@ -223,15 +225,16 @@ test("(clock) with only the six org rows in it the clock reads 'no open row', no
   assert.equal(before.status, "tripped", "BEFORE: three org rows read as an idle milestone");
   const after = reading(read(orgOnly, TOOLING_FALSE));
   assert.equal(after.status, "clear");
-  assert.match(String((after as { detail: string }).detail), /milestone 8 has no open row/);
+  assert.match(String((after as ClockDetail).detail), /milestone 8 has no open row/);
 });
 
 test("(clock) a CLAIMED org row neither holds the alarm quiet nor makes it fire", () => {
   const claimed = openRow({ number: 4360, region: REGION[4360], labels: ["in-progress", "session:worker-4360"] });
-  assert.equal(reading(read([claimed, openRow({ number: 4356, region: REGION[4356], labels: ["ready"] })])).status, "clear", "BEFORE: the misfiled claim kept the alarm quiet");
-  const after = reading(read([claimed, openRow({ number: 4356, region: REGION[4356], labels: ["ready"] })], TOOLING_FALSE));
+  const rows = [claimed, openRow({ number: 4356, region: REGION[4356], labels: ["ready"] })];
+  assert.equal(reading(read(rows)).status, "clear", "BEFORE: the misfiled claim kept the alarm quiet");
+  const after = reading(read(rows, TOOLING_FALSE));
   assert.equal(after.status, "tripped", "AFTER: only the adopter row is read, and nobody holds it");
-  assert.match(String((after as { detail: string }).detail), /#4356/);
+  assert.match(String((after as ClockDetail).detail), /#4356/);
 });
 
 test("(clock) an unreadable Region is UNKNOWN, never product, and the epic is not judged", () => {
@@ -260,7 +263,10 @@ test("(F, ceo's ruling) #4356 counts because the findings doc is releasable, NOT
   assert.equal(adopterRowKind(entries, LAB_FALSE).kind, "adopter", "the findings doc counts it with the lab, control and toolchain all declared false");
   assert.equal(filing(intoPrimary(REGION[4356]), LAB_FALSE).code, 0, "...and row-file accepts it");
   assert.equal(read([openRow({ number: 4356, region: REGION[4356], labels: ["ready"] })], LAB_FALSE)?.rows.length, 1, "...and the clock counts it");
-  for (const number of ORG_ROWS) assert.equal(adopterRowKind(declaredRegionFiles(bodyOf(REGION[number]), { rootFiles: ROOT_FILES }), LAB_FALSE).kind, "org", `#${number} stays org`);
+  for (const number of ORG_ROWS) {
+    const entries = declaredRegionFiles(bodyOf(REGION[number]), { rootFiles: ROOT_FILES });
+    assert.equal(adopterRowKind(entries, LAB_FALSE).kind, "org", `#${number} stays org`);
+  }
 });
 
 const PROJECT = { schema: 1, tracker: TRACKERS, code: [{ key: "", repo: "a11ign/a11ign" }, { key: "toolchain", repo: "a11ign/toolchain" }] };
@@ -269,6 +275,7 @@ const withDora = (extra: object) => JSON.stringify({ ...PROJECT, dora: [{ repo: 
 test("(declaration) adopterFacing is read when named, must be a boolean, and an entry that omits it reads exactly as before (no key is added)", () => {
   assert.equal(parseProjectDeclaration(withDora({ adopterFacing: false }), "fixture").dora[0].adopterFacing, false);
   assert.equal(parseProjectDeclaration(withDora({ adopterFacing: true }), "fixture").dora[0].adopterFacing, true);
-  assert.equal(Object.hasOwn(parseProjectDeclaration(withDora({}), "fixture").dora[0], "adopterFacing"), false, "absent stays absent: nothing existing changes");
+  const absent = parseProjectDeclaration(withDora({}), "fixture").dora[0];
+  assert.equal(Object.hasOwn(absent, "adopterFacing"), false, "absent stays absent: nothing existing changes");
   assert.throws(() => parseProjectDeclaration(withDora({ adopterFacing: "false" }), "fixture"), /dora\[0\]\.adopterFacing.*must be true or false/);
 });

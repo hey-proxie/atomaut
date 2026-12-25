@@ -41,7 +41,7 @@ test("MUTATION TARGET: SKIPPED and NEUTRAL are not red -- otherwise every path-f
     { name: "python", conclusion: "SKIPPED" }, { name: "docs", conclusion: "NEUTRAL" },
     { name: "gate", conclusion: "SUCCESS" }, { name: "audit", conclusion: "FAILURE" },
   ] }]);
-  assert.deepEqual([...byName.keys()], ["audit"]);
+  assert.deepEqual(byName.keys().toArray(), ["audit"]);
 });
 
 test("section 4 counts BY NAME, so one check red on ten PRs and ten checks red on one PR differ", () => {
@@ -63,7 +63,7 @@ test("newestPerName takes the NEWEST run of a name, never the first (#498/#500/#
     { name: "gate", conclusion: "SUCCESS", completedAt: "2026-09-09T07:30:00Z" },
   ];
   assert.equal(newestPerName(rollup)[0].conclusion, "SUCCESS");
-  assert.equal(newestPerName([...rollup].reverse())[0].conclusion, "SUCCESS",
+  assert.equal(newestPerName(rollup.toReversed())[0].conclusion, "SUCCESS",
     "and the answer must not depend on the order GitHub happened to return them in");
 });
 
@@ -117,7 +117,7 @@ test("MUTATION TARGET: a FAILED fetch says so and exits INCOMPLETE -- every coun
 test("fetchRefs asks for every branch, not just main -- a PR head that was never fetched cannot be "
   + "counted against anything", () => {
   const calls: string[][] = [];
-  assert.equal(fetchRefs((args: string[]) => { calls.push(args); return { status: 0, stdout: "" }; }), true);
+  assert.equal(fetchRefs((commandArguments: string[]) => { calls.push(commandArguments); return { status: 0, stdout: "" }; }), true);
   assert.deepEqual(calls, [["fetch", "--quiet", "origin", "+refs/heads/*:refs/remotes/origin/*"]]);
   assert.equal(fetchRefs(() => ({ status: 1, stdout: "" })), false,
     "a failed fetch must be reported to the caller, never silently tolerated");
@@ -256,9 +256,9 @@ test("#784 the SAME list serves section 2 and section 4 -- it existed twice and 
 });
 
 test("#784 MUTATION TARGET: restoring the list without CANCELLED reproduces the over-count exactly", () => {
-  const pre = ["SUCCESS", "SKIPPED", "NEUTRAL", ""];
+  const pre = new Set(["SUCCESS", "SKIPPED", "NEUTRAL", ""]);
   const wouldCount = ["CANCELLED", "cancelled"]
-    .filter((c) => !pre.includes(c.toUpperCase()));
+    .filter((c) => !pre.has(c.toUpperCase()));
   assert.deepEqual(wouldCount, ["CANCELLED", "cancelled"],
     "the pre-fix list reports a superseded run as red, which is the six-of-ten that was quoted");
 });

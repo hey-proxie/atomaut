@@ -7,7 +7,9 @@
 const setting = (text: string, name: string): string | undefined => new RegExp(`^${name}=(.*)$`, "m").exec(text)?.[1];
 
 /** Whether the unit `text` says to start its service again. */
-export const restarts = (text: string): boolean => !["no", undefined].includes(setting(text, "Restart"));
+export function restarts(text: string): boolean {
+  return !["no", undefined].includes(setting(text, "Restart"));
+}
 
 /** Why the restarts of the unit `text` are not limited as they should be, or null. */
 export function limitFault(text: string): string | null {

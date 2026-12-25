@@ -19,23 +19,23 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
+import type { WorkingDirectoryRead } from "./region-paths-checkout.types.ts";
 
 /**
  * #1400: this file's git sandboxes are made in a directory of its own, and the `after` removes it. The run's private TMPDIR (`private-tmp.ts`) is
  * then never asked to remove anything this file made: a sandbox left behind here (CI named one, `region-paths-checkout.test.ts left 1 in its
- * TMPDIR`, on 2026-10-11 and 2026-10-13) is removed by this file's own cleanup. The run's TMPDIR is put back first; nothing outside `ownTmp` is touched.
+ * TMPDIR`, on 2026-10-11 and 2026-10-13) is removed by this file's own cleanup. The run's TMPDIR is put back first; nothing outside `temporaries.own` is touched.
  */
-let runTmp: string | undefined;
-let ownTmp = "";
+const temporaries = { run: undefined as string | undefined, own: "" };
 before(() => {
-  runTmp = process.env.TMPDIR;
-  ownTmp = mkdtempSync(join(tmpdir(), "region-paths-checkout-"));
-  process.env.TMPDIR = ownTmp;
+  temporaries.run = process.env.TMPDIR;
+  temporaries.own = mkdtempSync(join(tmpdir(), "region-paths-checkout-"));
+  process.env.TMPDIR = temporaries.own;
 });
 after(() => {
-  if (runTmp === undefined) delete process.env.TMPDIR;
-  else process.env.TMPDIR = runTmp;
-  rmSync(ownTmp, { recursive: true, force: true });
+  if (temporaries.run === undefined) delete process.env.TMPDIR;
+  else process.env.TMPDIR = temporaries.run;
+  rmSync(temporaries.own, { recursive: true, force: true });
 });
 
 /** Commit `files` (paths with a directory) into `box`. */
@@ -48,15 +48,15 @@ function seed(box: GitSandbox, files: string[]): void {
   box.commit("seed");
 }
 
-/** Run `body` with the process working directory in `dir`, restored after. */
-function inDirectory<T>(dir: string, body: () => T): T {
-  const before = enterDirectory(dir);
+/** Run `body` with the process working directory in `directory`, restored after. */
+function inDirectory<T>(directory: string, body: WorkingDirectoryRead<T>): T {
+  const before = enterDirectory(directory);
   try { return body(); } finally { process.chdir(before); }
 }
 
-function enterDirectory(dir: string): string {
+function enterDirectory(directory: string): string {
   const previous = process.cwd();
-  process.chdir(dir);
+  process.chdir(directory);
   return previous;
 }
 
@@ -69,11 +69,11 @@ test("contract: git lists the directories of the checkout asked about, from anot
     seed(project, PROJECT_FILES);
     assert.deepEqual(inDirectory(tool.dir, () => trackedTopLevelDirectories({ checkout: project.dir })), ["onlyProject", "packages", "scripts"]);
   }));
-  assert.throws(() => trackedTopLevelDirectories({ checkout: ownTmp }), /not a git repository/);
+  assert.throws(() => trackedTopLevelDirectories({ checkout: temporaries.own }), /not a git repository/);
 });
 
 test("#1400 CONTROL: this file's git sandboxes are made in the directory the file owns, so its `after` removes them", () => {
   withGitSandbox((box) => {
-    assert.equal(dirname(box.dir), realpathSync(ownTmp), "the sandbox sits in the file's own directory, not the run's private TMPDIR");
+    assert.equal(dirname(box.dir), realpathSync(temporaries.own), "the sandbox sits in the file's own directory, not the run's private TMPDIR");
   });
 });

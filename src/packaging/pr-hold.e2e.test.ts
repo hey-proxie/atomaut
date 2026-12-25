@@ -17,6 +17,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PR_HOLD_CLI, DISPLACED_NOT_HELD_EXIT, PR } from "./pr-hold.test.support.ts";
+import type { HoldStubFinalState, HoldStubState } from "./pr-hold.e2e.types.ts";
 
 const EXECUTABLE = 0o755;
 
@@ -24,12 +25,12 @@ const EXECUTABLE = 0o755;
  * The stub: `pr view --json labels` reads the state; `pr edit` writes it, or exits 1 where the state says to.
  * A process stub is the only way to test a CLI against the program it starts.
  */
-const STUB_GH = `#!/usr/bin/env node
+const STUB_GH = String.raw`#!/usr/bin/env node
 const fs = require("fs");
 const path = require("path");
 const statePath = path.join(__dirname, "state.json");
 const args = process.argv.slice(2);
-fs.appendFileSync(path.join(__dirname, "argv.log"), args.join(" ") + "\\n");
+fs.appendFileSync(path.join(__dirname, "argv.log"), args.join(" ") + "\n");
 const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
 const flag = (name) => { const at = args.indexOf(name); return at < 0 ? null : args[at + 1]; };
 if (args[0] === "pr" && args[1] === "view") {
@@ -45,7 +46,7 @@ if (args[0] === "pr" && args[1] === "comment") {
   process.exit(0);
 }
 if (args[0] === "label" && args[1] === "create") {
-  if (state.failCreate) { process.stderr.write("simulated: label create is forbidden\\n"); process.exit(1); }
+  if (state.failCreate) { process.stderr.write("simulated: label create is forbidden\n"); process.exit(1); }
   state.repoLabels = (state.repoLabels || []).concat([args[2]]);
   state.descriptions = Object.assign({}, state.descriptions, { [args[2]]: flag("--description") });
   fs.writeFileSync(statePath, JSON.stringify(state));
@@ -54,19 +55,16 @@ if (args[0] === "label" && args[1] === "create") {
 if (args[0] === "pr" && args[1] === "edit") {
   const remove = flag("--remove-label");
   const add = flag("--add-label");
-  if (remove !== null && state.failRemoveOf === remove) { process.stderr.write("simulated: removing " + remove + " failed\\n"); process.exit(1); }
+  if (remove !== null && state.failRemoveOf === remove) { process.stderr.write("simulated: removing " + remove + " failed\n"); process.exit(1); }
   if (remove !== null) state.labels = state.labels.filter((label) => label !== remove);
-  if (add !== null && state.failAdd) { process.stderr.write("simulated: API rate limit already exceeded\\n"); process.exit(1); }
-  if (add !== null && state.repoLabels && !state.repoLabels.includes(add)) { process.stderr.write("'" + add + "' not found\\n"); process.exit(1); }
+  if (add !== null && state.failAdd) { process.stderr.write("simulated: API rate limit already exceeded\n"); process.exit(1); }
+  if (add !== null && state.repoLabels && !state.repoLabels.includes(add)) { process.stderr.write("'" + add + "' not found\n"); process.exit(1); }
   if (add !== null) state.labels.push(add);
   fs.writeFileSync(statePath, JSON.stringify(state));
   process.exit(0);
 }
 process.exit(1);
 `;
-
-/** `repoLabels`, when given, is the set of labels the repository HAS: `pr edit --add-label` of any other answers "not found", as `gh` does. */
-type HoldStubState = { labels: string[], failAdd?: boolean, failRemoveOf?: string, repoLabels?: string[], failCreate?: boolean };
 
 /**
  * Runs `pr-hold.ts` for PR 9001 with the stub first on PATH and no token in the environment.
@@ -75,28 +73,27 @@ type HoldStubState = { labels: string[], failAdd?: boolean, failRemoveOf?: strin
  * @param argv the command's arguments after the PR number
  */
 function withStubbedHold(state: HoldStubState, ...argv: string[]) {
-  const dir = mkdtempSync(join(tmpdir(), "pr-hold-1481-"));
+  const directory = mkdtempSync(join(tmpdir(), "pr-hold-1481-"));
   try {
-    writeStubFiles(dir, state);
-    return runHoldCli(dir, argv);
+    writeStubFiles(directory, state);
+    return runHoldCli(directory, argv);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function writeStubFiles(dir: string, state: HoldStubState) {
-  writeFileSync(join(dir, "state.json"), JSON.stringify(state));
-  writeFileSync(join(dir, "gh"), STUB_GH);
-  chmodSync(join(dir, "gh"), EXECUTABLE);
+function writeStubFiles(directory: string, state: HoldStubState) {
+  writeFileSync(join(directory, "state.json"), JSON.stringify(state));
+  writeFileSync(join(directory, "gh"), STUB_GH);
+  chmodSync(join(directory, "gh"), EXECUTABLE);
 }
 
-function runHoldCli(dir: string, argv: string[]) {
+function runHoldCli(directory: string, argv: string[]) {
   const spawned = spawnSync(process.execPath, [PR_HOLD_CLI, PR, ...argv],
-    { encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "",
+    { encoding: "utf8", env: { PATH: `${directory}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "",
       ...(process.env.ATOMAUT_HOST && { ATOMAUT_HOST: process.env.ATOMAUT_HOST }) } });
-  const after = JSON.parse(readFileSync(join(dir, "state.json"), "utf8")) as
-    { labels: string[]; comments?: string[]; repoLabels?: string[]; descriptions?: Record<string, string> };
-  const calls = readFileSync(join(dir, "argv.log"), "utf8").split("\n").filter(Boolean);
+  const after = JSON.parse(readFileSync(join(directory, "state.json"), "utf8")) as HoldStubFinalState;
+  const calls = readFileSync(join(directory, "argv.log"), "utf8").split("\n").filter(Boolean);
   return { status: spawned.status, stdout: spawned.stdout, stderr: spawned.stderr, labels: after.labels, comments: after.comments ?? [], calls,
     repoLabels: after.repoLabels ?? [], descriptions: after.descriptions ?? {} };
 }

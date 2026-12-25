@@ -11,25 +11,18 @@ import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
-import { planGitCli, type BenchGit } from "../../scripts/plan-git.ts";
+import { planGitCli } from "../../scripts/plan-git.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
-
-/**
- * `main` holds `base`, then a merge of `side` (which edits `a.ts`), then `tip`; `feature` leaves at `base` and commits `feature.ts`. The checkout is on `feature`, with `b.ts` edited, `gone.ts` deleted
- * and `loose.ts` untracked, none committed.
- */
-type World = { root: string; git: BenchGit; base: string; side: string; merge: string; tip: string; feature: string };
+import type { Acts, World, WorldMaker } from "./plan-git.e2e.types.ts";
 
 const write = (root: string, path: string, text: string): void => {
   mkdirSync(dirname(join(root, path)), { recursive: true });
   writeFileSync(join(root, path), text);
 };
 
-/** The acts a repository is built with, in either world. */
-type Acts = { commit: (message: string) => string; branch: (name: string, from: string) => void; checkout: (name: string) => void; merge: (name: string) => string };
-
 const real = copiedRepository("plan-git-contract-", (root) => {
-  const git = (...args: string[]) => fixtureGit(root, ...args).trim();
+  const git = (...arguments_: string[]) => fixtureGit(root, ...arguments_).trim();
   const sha = () => git("rev-parse", "HEAD");
   git("init", "-q", "-b", "main");
   return { root, ...build(root, {
@@ -75,21 +68,21 @@ function leaveUncommitted(root: string): void {
   write(root, "loose.ts", "loose\n");
 }
 
-const worlds: [string, () => World][] = [["git", () => ({ ...real(), git: planGitCli })], ["memory", memory]];
+const worlds: [string, WorldMaker][] = [["git", () => ({ ...real(), git: planGitCli })], ["memory", memory]];
 
 for (const [name, world] of worlds) {
   treeCases(name, world);
   historyCases(name, world);
 }
 
-function treeCases(name: string, world: () => World): void {
+function treeCases(name: string, world: WorldMaker): void {
   test(`${name}: the listed files are the tracked ones, a deleted one among them, and the untracked`, () => {
     const { root, git } = world();
-    assert.deepEqual(git.listedFiles(root).sort(), ["a.ts", "b.ts", "feature.ts", "gone.ts", "loose.ts"]);
+    assert.deepEqual(git.listedFiles(root).toSorted(compareCodeUnits), ["a.ts", "b.ts", "feature.ts", "gone.ts", "loose.ts"]);
   });
   test(`${name}: the changed names are the tracked paths that differ, committed or not, and not the untracked`, () => {
     const { root, git, base } = world();
-    assert.deepEqual(git.changedNames(root, base).sort(), ["b.ts", "feature.ts", "gone.ts"]);
+    assert.deepEqual(git.changedNames(root, base).toSorted(compareCodeUnits), ["b.ts", "feature.ts", "gone.ts"]);
     assert.throws(() => git.changedNames(root, "no-such-ref"));
   });
   test(`${name}: the untracked files are those git does not track`, () => {
@@ -104,7 +97,7 @@ function treeCases(name: string, world: () => World): void {
   });
 }
 
-function historyCases(name: string, world: () => World): void {
+function historyCases(name: string, world: WorldMaker): void {
   test(`${name}: the merge base is named, and is null for what is no commit`, () => {
     const { root, git, base } = world();
     assert.equal(git.mergeBase(root, { head: "HEAD", other: "main" }), base);

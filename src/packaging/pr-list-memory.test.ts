@@ -14,8 +14,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { narrowedPrList, readPrList, writePrList, type PrEntry, type PrListRead } from "../pulls/pr-list-memory.ts";
+import type { PrView } from "../pulls/pr-list-memory.types.ts";
 import { readTickScopes, writeTickScopes } from "../ticks/tick-scopes.ts";
 import type { Scope } from "../events/event-queue.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 const REPO = "a11ign/agent-org";
 const OTHER = "a11ign/a11y-witness";
@@ -25,16 +27,16 @@ const READ_AT = NOW - 60_000;
 
 const made: string[] = [];
 const file = () => {
-  const dir = mkdtempSync(join(tmpdir(), "pr-list-memory-"));
-  made.push(dir);
-  return join(dir, "memory.json");
+  const directory = mkdtempSync(join(tmpdir(), "pr-list-memory-"));
+  made.push(directory);
+  return join(directory, "memory.json");
 };
-after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
+after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
 
 const pr = (number: number, extra: Record<string, unknown> = {}): PrEntry => ({ number, title: `pull request ${number}`, headRefOid: `sha${number}`, labels: [], ...extra });
 const REMEMBERED = [pr(30), pr(20), pr(12), pr(5)];
-const memory = (prs: PrEntry[] = REMEMBERED, readAtMs = READ_AT): PrListRead => ({ ok: true, readAtMs, prs });
-const prScope = (number: number, repo = REPO): Scope => ({ repo, kind: "pr", number });
+const memory = (): PrListRead => ({ ok: true, readAtMs: READ_AT, prs: REMEMBERED });
+const prScope = (number: number, repository = REPO): Scope => ({ repo: repository, kind: "pr", number });
 
 function assertWholeWithUnnamedScope(scope: Scope): void {
   const { calls, view } = recorder();
@@ -156,13 +158,18 @@ test("every way the memory cannot be trusted is whole, each with a reason of its
   const unnamed = narrowedPrList({ repo: REPO, memory: memory(), scopes: [{ repo: REPO, kind: "sha", sha: "?" }], view });
   assert.equal(unnamed.mode === "whole" && unnamed.reason, "unnamed-scope");
   if (unnamed.mode === "whole") reasons.add(unnamed.reason);
-  assert.deepEqual([...reasons].sort(), ["missing", "too-old", "unnamed-scope", "unreadable", "view-failed"]);
+  assert.deepEqual([...reasons].toSorted(compareCodeUnits), ["missing", "too-old", "unnamed-scope", "unreadable", "view-failed"]);
 });
+
+/**
+ * A view that throws for pull request 12 and answers every other pull request as merged.
+ * @param number the pull request the view is asked for
+ */
+const second: PrView = (number) => { if (number === 12) throw new Error("rate limited"); return { ...pr(number), state: "MERGED" }; };
 
 test("a view that throws, answers another pull request, or answers an unknown state is whole, and nothing of the patch survives", () => {
   const scopes = [prScope(20), prScope(12)];
-  const failing = (answer: (number: number) => unknown) => narrowedPrList({ repo: REPO, memory: memory(), scopes, view: answer });
-  const second = (number: number) => { if (number === 12) throw new Error("rate limited"); return { ...pr(number), state: "MERGED" }; };
+  const failing = (answer: PrView) => narrowedPrList({ repo: REPO, memory: memory(), scopes, view: answer });
   for (const result of [failing(second), failing((number) => ({ ...pr(number + 1), state: "OPEN" })), failing((number) => ({ ...pr(number), state: "DRAFT?" })),
     failing(() => null), failing(() => undefined)]) {
     assert.equal(result.mode, "whole");
@@ -227,7 +234,8 @@ test("tick scopes: a file written by writeTickScopes reads back the same scopes 
   assert.deepEqual(readTickScopes(path), scopes);
   writeTickScopes({ path, scopes: [] });
   assert.deepEqual(readTickScopes(path), []);
-  assert.equal(readTickScopes(join(dirname(path), "absent.json")), null);
+  const absent = join(dirname(path), "absent.json");
+  assert.equal(readTickScopes(absent), null);
 });
 
 test("tick scopes: a corrupt, half-written or wrong-shaped file is null and never throws; a bad scope is refused before the file is touched", () => {

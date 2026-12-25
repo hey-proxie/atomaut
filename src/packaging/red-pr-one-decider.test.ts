@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { blankComments } from "../lib/blank-comments.ts";
+import type { AgentOrgModule } from "./red-pr-one-decider.types.ts";
 
 const ATOMAUT_SRC = fileURLToPath(new URL("../", import.meta.url));
 /** The decider, which defines red and so cannot be asked to import itself -- excluded in CODE, with the reason beside it. */
@@ -62,8 +63,9 @@ const TEST_FIXTURE = /^packaging\/.*-fixture\.ts$|\.test\.support\.ts$|\.types\.
 /**
  * Every atomaut module outside the tests and their fixtures, with its source. A module split into a directory of its own is in the population through any of its files.
  */
-function agentOrgModules(): { file: string; source: string }[] {
-  const listed = readdirSync(ATOMAUT_SRC, { recursive: true, encoding: "utf8" }).filter((f) => /\.(mjs|ts)$/.test(f) && !f.includes("node_modules"));
+function agentOrgModules(): AgentOrgModule[] {
+  const listed
+ = readdirSync(ATOMAUT_SRC, { recursive: true, encoding: "utf8" }).filter((f) => /\.(mjs|ts)$/.test(f) && !f.includes("node_modules"));
   return listed.filter((f) => !/\.test\.(mjs|ts)$/.test(f) && !TEST_FIXTURE.test(f) && f !== SELF).map((file) => ({ file, source: readFileSync(join(ATOMAUT_SRC, file), "utf8") }));
 }
 
@@ -75,7 +77,7 @@ test("#2956 ONE DECIDER: every atomaut module that reads red PR state imports `i
     assert.ok(readers.some((file) => file === control || file.startsWith(`${stem}/`)), `POSITIVE CONTROL: ${control} must be in the scanned population (${readers.join(", ")})`);
   }
   assert.deepEqual(modules.flatMap((m) => redOffence(m.file, m.source) ?? []), []);
-  assert.deepEqual(Object.keys(EXEMPT).filter((exempt) => !readers.some((file) => isPartOf(file, exempt))), [], "a stale exemption: that module no longer reads red state, so remove the entry");
+  assert.deepEqual(Object.keys(EXEMPT).filter((exempt) => readers.every((file) => !isPartOf(file, exempt))), [], "a stale exemption: that module no longer reads red state, so remove the entry");
   assert.ok(Object.values(EXEMPT).every((why) => why.length > 20), "every exemption names its reason");
   assert.ok(Object.keys(EXEMPT).length <= EXEMPT_CEILING, `the exemption list may shrink, never grow: ${EXEMPT_CEILING}`);
 });

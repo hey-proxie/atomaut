@@ -17,7 +17,7 @@ test("updatePrimary in the primary calls fetch, then checkout --detach origin/ma
   const primary = temporaryDirectory("a11y-primary-calls-");
   mkdirSync(join(primary, ".git"));
   const calls: string[][] = [];
-  const run = (args: string[]) => { calls.push(args); return "abc123\n"; };
+  const run = (arguments_: string[]) => { calls.push(arguments_); return "abc123\n"; };
   const sha = updatePrimary(primary, { run: run, runAt: () => {} });
   assert.equal(sha, "abc123");
   assert.deepEqual(calls, UPDATE_PRIMARY_ARGV.map((argv) => [...argv]),

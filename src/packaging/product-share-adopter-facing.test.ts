@@ -19,12 +19,15 @@ import { join } from "node:path";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { rowKind, productRegionsOf, offeredByShare, recordEngineerStarts } from "../work-gate/causes/rows-offer.ts";
 import { adopterRowKind } from "../work-gate/org-health.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { ReadyRowOrder, OfferedRow } from "./index.types.ts";
+import type { RecordedStartKind, ToolingSettings } from "./product-share-adopter-facing.types.ts";
 
 const CODE = [
   { key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }, { key: "documents", repo: "a11ign/documents" },
   { key: "control", repo: "a11ign/control" }, { key: "lab", repo: "a11ign/lab" }, { key: "toolchain", repo: "a11ign/toolchain" },
 ];
-const dora = (tooling: { adopterFacing?: boolean }) => [
+const dora = (tooling: ToolingSettings) => [
   { repo: "a11ign/a11ign", releasablePaths: ["packages/cli/", "packages/judge/"] },
   { repo: "a11ign/agent-org", releasablePaths: ["src/"] },
   { repo: "a11ign/documents", releasablePaths: ["src/"], adopterFacing: true },
@@ -39,11 +42,13 @@ const UNDECLARED = { code: CODE, dora: dora({}) };
 
 const TOOLING_ENTRIES = ["toolchain:src/js-to-ts.ts", "control:src/fleet.ts", "lab:src/gate.ts"];
 
+const ready = (number: number, region: string) => ({ number, title: `row ${number}`, labels: [{ name: "ready" }], body: `## Region\n\n\`\`\`\n${region}\n\`\`\`\n\n## Acceptance\n\nA command.\n\n## Open-check\n\nA check.\n` });
+
 test("a Region whose every entry sits under a repository declared adopterFacing: false is org", () => {
   const regions = productRegionsOf(DECLARED);
   for (const entry of TOOLING_ENTRIES) assert.equal(rowKind([entry], regions).kind, "org", entry);
   assert.equal(rowKind(TOOLING_ENTRIES, regions).kind, "org", "all three together");
-  assert.deepEqual(regions.map((region) => region.key).sort(), ["", "documents"], "the tooling keys contribute no paths, and the tool's own never did");
+  assert.deepEqual(regions.map((region) => region.key).toSorted(compareCodeUnits), ["", "documents"], "the tooling keys contribute no paths, and the tool's own never did");
 });
 
 test("(positive control) the same entries with NO adopterFacing key are product, as before", () => {
@@ -64,14 +69,13 @@ test("an explicit adopterFacing: true reads exactly as the key absent", () => {
 });
 
 test("the gate offers a tooling row as ORG: with the share below the floor the product row is offered alone, and with none the shelf-empty line prints", () => {
-  const ready = (number: number, region: string) => ({ number, title: `row ${number}`, labels: [{ name: "ready" }], body: `## Region\n\n\`\`\`\n${region}\n\`\`\`\n\n## Acceptance\n\nA command.\n\n## Open-check\n\nA check.\n` });
   const SWEEP = ready(20, "toolchain:src/js-to-ts.ts");
   const PRODUCT = ready(30, "packages/judge/src/score.ts");
   const starts = Array.from({ length: 10 }, (_, at) => ({ at, kind: "org" }));
   const run = (rows: unknown[], declaration: typeof DECLARED) => {
     const lines: string[] = [];
-    const orders = decide({ prs: [], readyRows: rows, engineerStarts: starts, projectDeclaration: declaration, shareLog: (line: string) => lines.push(line) });
-    return { subjects: orders.filter((o: { cause: string }) => o.cause === "ready-row-unclaimed").map((o: { subject: string }) => o.subject), lines };
+    const orders = decide({ prs: [], readyRows: rows, engineerStarts: starts, projectDeclaration: declaration, shareLog: (line: string) => { lines.push(line); } });
+    return { subjects: orders.filter((o: ReadyRowOrder) => o.cause === "ready-row-unclaimed").map((o: ReadyRowOrder) => o.subject), lines };
   };
   assert.deepEqual(run([SWEEP, PRODUCT], DECLARED).subjects, ["row-30"], "declared: the sweep is org, so only the product row is offered");
   assert.deepEqual(run([SWEEP, PRODUCT], UNDECLARED).subjects, ["row-20", "row-30"], "(control) undeclared: the sweep counted as product, so nothing was held back");
@@ -79,7 +83,7 @@ test("the gate offers a tooling row as ORG: with the share below the floor the p
   assert.deepEqual(empty.subjects, ["row-20"], "an engineer is never left idle to hold a ratio");
   assert.deepEqual(empty.lines, ["NO PRODUCT ROW OFFERABLE (share 0/10)\n"], "and product-manager is told the shelf is empty");
   assert.deepEqual(run([SWEEP], UNDECLARED).lines, [], "(control) undeclared: the sweep was product, so the shelf was never empty");
-  assert.deepEqual(offeredByShare([SWEEP, PRODUCT], { starts, declaration: DECLARED, shareLog: () => undefined }).map((r: { number: number }) => r.number), [30]);
+  assert.deepEqual(offeredByShare([SWEEP, PRODUCT], { starts, declaration: DECLARED, shareLog: () => undefined }).map((r: OfferedRow) => r.number), [30]);
 });
 
 test("a start on a tooling row is RECORDED as org, so it no longer counts toward the floor", () => {
@@ -93,7 +97,7 @@ test("a start on a tooling row is RECORDED as org, so it no longer counts toward
 
 function assertClaimedStartKinds(stateDir: string) {
   const claimed = { number: 7, labels: [{ name: "in-progress" }, { name: "session:worker-7" }], body: "## Region\n\n```\ntoolchain:src/js-to-ts.ts\n```\n" };
-  const kinds = (declaration: typeof DECLARED, name: string) => recordEngineerStarts([claimed], { stateDir: join(stateDir, name), declaration, now: 1, log: () => undefined }).map((s: { kind: string }) => s.kind);
+  const kinds = (declaration: typeof DECLARED, name: string) => recordEngineerStarts([claimed], { stateDir: join(stateDir, name), declaration, now: 1, log: () => undefined }).map((s: RecordedStartKind) => s.kind);
   assert.deepEqual(kinds(DECLARED, "declared"), ["org"]);
   assert.deepEqual(kinds(UNDECLARED, "undeclared"), ["product"], "(control) the key absent: the same start was product");
 }
@@ -102,8 +106,8 @@ test("the share and #4378's milestone rule agree on every entry, because the sha
   const entries = [...TOOLING_ENTRIES, "packages/judge/src/score.ts", "documents:src/parse.ts", "atomaut:src/work-gate.ts", "docs/x.md"];
   for (const declaration of [DECLARED, UNDECLARED]) {
     for (const entry of entries) {
-      const share = rowKind([entry], productRegionsOf(declaration)).kind === "product";
-      assert.equal(adopterRowKind([entry], declaration).kind === "adopter", share, entry);
+      const isShare = rowKind([entry], productRegionsOf(declaration)).kind === "product";
+      assert.equal(adopterRowKind([entry], declaration).kind === "adopter", isShare, entry);
     }
   }
 });

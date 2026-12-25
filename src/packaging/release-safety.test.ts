@@ -8,8 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-
-interface Workflow { jobs: Record<string, unknown> }
+import type { PackageJsonVersion, Workflow } from "./release-safety.types.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const README = readFileSync(`${REPO}README.md`, "utf8");
@@ -25,8 +24,8 @@ test("the real release.yml is valid YAML, and a plain scalar holding `: ` is see
 });
 
 test("the real CHANGELOG.md carries an entry for the package.json version, and the README says how a release happens", () => {
-  const version = (JSON.parse(readFileSync(`${REPO}package.json`, "utf8")) as { version: string }).version;
-  assert.match(readFileSync(`${REPO}CHANGELOG.md`, "utf8"), new RegExp(`^## ${version.replace(/\./g, "\\.")}$`, "m"));
+  const version = (JSON.parse(readFileSync(`${REPO}package.json`, "utf8")) as PackageJsonVersion).version;
+  assert.match(readFileSync(`${REPO}CHANGELOG.md`, "utf8"), new RegExp(`^## ${version.replaceAll('.', String.raw`\.`)}$`, "m"));
   assert.ok(README.includes("## Releases"));
   const releases = README.slice(README.indexOf("## Releases"));
   for (const phrase of ["never moved or deleted", "release commit", "changeset", "#semver:", "toolVersion", "lag"]) assert.ok(releases.includes(phrase), `README's Releases section lacks "${phrase}"`);

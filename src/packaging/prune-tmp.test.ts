@@ -7,22 +7,18 @@
  * Path matching is by substring on purpose, because an argv carries a path mid-string and over-refusing is the safer error.
  */
 import { afterEach, test } from "node:test";
-import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  ACTIVITY_WINDOW_MS, REVIEW_PREFIXES, SCRATCHPAD_ROOT,
-  classifyEntry, familyOf, formatDryRunReport, formatAppliedReport, heldEntries, newestMtimeMs, openPullRequests,
-  processStrings, removePath, selfSessions, sweepablePaths,
-} from "../prune-tmp.ts";
+import { ACTIVITY_WINDOW_MS, REVIEW_PREFIXES, SCRATCHPAD_ROOT, classifyEntry, familyOf, formatDryRunReport, formatAppliedReport, heldEntries, newestMtimeMs, openPullRequests, processStrings, removePath, selfSessions, sweepablePaths } from "../prune-tmp.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTemporary, rootWithDeadScratchpad, scratchpad } from "./fixtures/prune-temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
+import assert from "node:assert/strict";
 
 afterEach(() => forgetActivation());
 

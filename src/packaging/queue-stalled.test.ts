@@ -24,6 +24,7 @@ import { newestConclusion } from "../ci/newest-check-run.ts";
 import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { thrownBy } from "../lib/thrown-by.ts";
 import { forgetActivation } from "../plugins/active.ts";
+import type { CommandFailure, GateRunLink } from "./queue-stalled.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -140,26 +141,26 @@ test("mergeTreeConflict: the tree-oid line itself is never reported as a conflic
 test("mergeTreeConflict: runs the REAL git binary against real objects in this repo -- own head vs. own "
   + "head is trivially clean", () => {
   const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
-  const result = mergeTreeConflict(head, head, (args) => {
+  const result = mergeTreeConflict(head, head, (commandArguments) => {
     try {
-      const stdout = execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnvironment() });
+      const stdout = execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() });
       return { status: 0, stdout };
-    } catch (cause) {
-      const err = cause as { status?: number, stdout?: string };
-      return { status: err.status ?? 1, stdout: err.stdout ?? "" };
+    } catch (error) {
+      const failure = error as CommandFailure;
+      return { status: failure.status ?? 1, stdout: failure.stdout ?? "" };
     }
   });
   assert.equal(result.conflict, false);
 });
 
 test("behindByCount: zero when base and head are the same object", () => {
-  const behind = behindByCount("origin/main", "origin/main", (args) => {
+  const behind = behindByCount("origin/main", "origin/main", (commandArguments) => {
     try {
-      const stdout = execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnvironment() });
+      const stdout = execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() });
       return { status: 0, stdout };
-    } catch (cause) {
-      const err = cause as { status?: number, stdout?: string };
-      return { status: err.status ?? 1, stdout: err.stdout ?? "" };
+    } catch (error) {
+      const failure = error as CommandFailure;
+      return { status: failure.status ?? 1, stdout: failure.stdout ?? "" };
     }
   });
   assert.equal(behind, 0);
@@ -245,8 +246,8 @@ const HEAD_COMMITTED_AT = {
   [FRESH_HEAD]: "2026-09-20T19:31:00Z",
   [FORCE_PUSHED_HEAD]: "2026-09-20T20:05:57Z",
 };
-const fakeHeadGit = (args: string[]) => {
-  const sha = args.at(-1);
+const fakeHeadGit = (commandArguments: string[]) => {
+  const sha = commandArguments.at(-1);
   const date = sha === undefined ? undefined : HEAD_COMMITTED_AT[sha as keyof typeof HEAD_COMMITTED_AT];
   return date === undefined ? { status: 1, stdout: "" } : { status: 0, stdout: `${date}\n` };
 };
@@ -322,19 +323,19 @@ test("headCommittedAt: empty stdout on a successful exit is also `null`, not an 
 
 
 test("queue-stalled.ts refuses an unknown flag rather than silently ignoring it", () => {
-  const err = thrownBy(() => execFileSync("node", [SCRIPT, "--bogus"], { encoding: "utf8", stdio: "pipe" }));
-  assert.ok(err, "an unknown flag must exit non-zero, not silently run the default");
-  assert.equal(err.status, 2);
-  assert.match(String(err.stderr), /unknown flag --bogus/);
+  const error = thrownBy(() => execFileSync("node", [SCRIPT, "--bogus"], { encoding: "utf8", stdio: "pipe" }));
+  assert.ok(error, "an unknown flag must exit non-zero, not silently run the default");
+  assert.equal(error.status, 2);
+  assert.match(String(error.stderr), /unknown flag --bogus/);
 });
 
 test("queue-stalled.ts refuses to run without GITHUB_REPOSITORY -- CANNOT ASK, never a guessed default", () => {
-  const env = { ...process.env };
-  delete env.GITHUB_REPOSITORY;
-  const err = thrownBy(() => execFileSync("node", [SCRIPT], { encoding: "utf8", stdio: "pipe", env }));
-  assert.ok(err, "with no repo to examine, the script must refuse rather than guess one");
-  assert.equal(err.status, 2);
-  assert.match(String(err.stderr), /GITHUB_REPOSITORY is unset/);
+  const environment = { ...process.env };
+  delete environment.GITHUB_REPOSITORY;
+  const error = thrownBy(() => execFileSync("node", [SCRIPT], { encoding: "utf8", stdio: "pipe", env: environment }));
+  assert.ok(error, "with no repo to examine, the script must refuse rather than guess one");
+  assert.equal(error.status, 2);
+  assert.match(String(error.stderr), /GITHUB_REPOSITORY is unset/);
 });
 
 /**
@@ -367,14 +368,14 @@ const PR_1605_GATES = [
  * The same entries with no run id -- what completion-time ordering alone sees.
  * @param runs the gate runs, each with the link to its run
  */
-const withoutRunIds = (runs: { detailsUrl?: string }[]) => runs.map(({ detailsUrl, ...rest }) => {
+const withoutRunIds = (runs: GateRunLink[]) => runs.map(({ detailsUrl, ...rest }) => {
   void detailsUrl;
   return rest;
 });
 
 test("#1623 ACCEPTANCE: #1617's recorded shape is blocked by a superseding cancelled gate -- both runs and the re-run "
   + "named, in either order", () => {
-  for (const runs of [PR_1617_GATES, [...PR_1617_GATES].reverse()]) {
+  for (const runs of [PR_1617_GATES, PR_1617_GATES.toReversed()]) {
     assertSupersededVerdict(runs);
   }
 });
@@ -397,7 +398,7 @@ test("#1623 WIRING: the report's per-PR examination names #1617 by number and ne
 
 test("#1623 CONTROL: #1605's shape -- the cancelled gate in the OLDER run, the success in a later one -- is not reported", () => {
   assert.equal(supersedingGateVerdict({ armed: true, runs: PR_1605_GATES }).code, "GREEN");
-  assert.equal(supersedingGateVerdict({ armed: true, runs: [...PR_1605_GATES].reverse() }).code, "GREEN");
+  assert.equal(supersedingGateVerdict({ armed: true, runs: PR_1605_GATES.toReversed() }).code, "GREEN");
 });
 
 test("#1623 CONTROL: a lone cancelled gate, with no success on the head, is an ordinary red and not this shape", () => {

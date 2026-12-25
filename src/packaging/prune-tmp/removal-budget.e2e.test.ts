@@ -17,14 +17,14 @@ import { main } from "../../prune-tmp.ts";
 
 test("#3849: the CLI over a fixture root, dry by default and removing under --apply", async () => {
   const root = fresh("cli");
-  const dir = fixture(root, "watch-cli-cli1", { hoursOld: 6 });
-  const env = { ...process.env, ATOMAUT_HOST: HOST };
+  const directory = fixture(root, "watch-cli-cli1", { hoursOld: 6 });
+  const environment = { ...process.env, ATOMAUT_HOST: HOST };
   const listed = await inProcess(asProgram(pathToFileURL(CLI), [`--tmp=${root}`, "--fixtures-only"], () => main()), { ATOMAUT_HOST: HOST });
   assert.equal(listed.status, 0, listed.stderr);
   assert.match(listed.stdout, /WOULD REMOVE 1 of 1/);
-  assert.ok(existsSync(dir));
-  const applied = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--fixtures-only", "--apply"], { encoding: "utf8", env });
+  assert.ok(existsSync(directory));
+  const applied = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--fixtures-only", "--apply"], { encoding: "utf8", env: environment });
   assert.equal(applied.status, 0, applied.stderr);
   assert.match(applied.stdout, /removed 1 of 1/);
-  assert.equal(existsSync(dir), false);
+  assert.equal(existsSync(directory), false);
 });

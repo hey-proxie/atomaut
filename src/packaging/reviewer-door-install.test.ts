@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import "./host-units-project.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
+import type { HostUnitDrift, TemporaryBinBody } from "./reviewer-door-install.types.ts";
 
 const { reviewerDoorDrift, reviewerDoorInstall, reviewerDoorState } = await import("../host-units/gh-wrapper-and-notes.ts");
 const { activeCodeHost } = await import("../plugins/active.ts");
@@ -33,7 +34,7 @@ function installerDefault(): string {
   return `${spelled[1]}/${spelled[2]}`;
 }
 
-function inTemporaryBin(body: (reviewerBin: string) => void): void {
+function inTemporaryBin(body: TemporaryBinBody): void {
   const root = mkdtempSync(join(tmpdir(), "reviewer-door-3316-"));
   try {
     body(join(root, "reviewer", "bin"));
@@ -83,10 +84,10 @@ test("1. `host:check` is WIRED to it: hostUnitDrift carries the door finding, an
   inTemporaryBin((reviewerBin) => {
     const target = plant(reviewerBin, PRE_3030);
     const asked = { reviewerBin, systemctl: () => "LANG=C\n", shippedDir: reviewerBin, installedDir: reviewerBin };
-    const mine = (deps: object) => (hostUnitDrift(deps as never) as { unit: string, problem: string }[]).filter((d) => d.unit === target);
-    assert.deepEqual(mine(asked).map((d) => d.problem), ["DRIFTED"]);
+    const mine = () => (hostUnitDrift(asked as never) as HostUnitDrift[]).filter((d) => d.unit === target);
+    assert.deepEqual(mine().map((d) => d.problem), ["DRIFTED"]);
     writeFileSync(target, readFileSync(REVIEWER_DOOR_SOURCE));
-    assert.deepEqual(mine(asked), []);
+    assert.deepEqual(mine(), []);
   });
 });
 
@@ -97,7 +98,7 @@ test("the spelling orders print is the installer's default, read from the script
       `${file} keeps the spelling it prints in step with the installer's default`);
   }
   const home = "/home/somebody";
-  assert.equal(reviewerDoorPath({ host: { home } } as never), installerDefault().replace("$HOME", home),
+  assert.equal(reviewerDoorPath({ host: { home } } as never), installerDefault().replace("$HOME", () => home),
     "host:check compares the file the installer writes, not a second opinion about where it is");
 });
 
@@ -106,13 +107,17 @@ test("the spelling orders print is the installer's default, read from the script
  * A line that regressed to the bare name still matches, so it can be found.
  * @param line the source line to check
  */
-const instructsToPost = (line: string) => /pr-review-verdict(?!\.sh)|\$\{REVIEWER_DOOR\}/.test(line)
-  && !/^\s*(\*|\/\/|\/\*)/.test(line) && !/^\s*(export )?const REVIEWER_DOOR =/.test(line);
+function instructsToPost(line: string): boolean {
+  return /pr-review-verdict(?!\.sh)|\$\{REVIEWER_DOOR\}/.test(line)
+    && !/^\s*(\*|\/\/|\/\*)/.test(line) && !/^\s*(export )?const REVIEWER_DOOR =/.test(line);
+}
 /**
  * A line in an order that names the door by a spelling that cannot resolve: the bare name, not preceded by the install path.
  * @param line the line of an order to check
  */
-const bareDoorName = (line: string) => /(^|[\s`])pr-review-verdict(?=[\s`])/.test(line.replace(/\$HOME\/reviewer\/bin\/pr-review-verdict/g, ""));
+function bareDoorName(line: string): boolean {
+  return /(^|[\s`])pr-review-verdict(?=[\s`])/.test(line.replaceAll('$HOME/reviewer/bin/pr-review-verdict', ""));
+}
 
 test("2. the detector refuses the bare name and accepts the installed path (both directions)", () => {
   assert.equal(bareDoorName("post it as `A11Y_REVIEWER_SESSION=reviewer-6 pr-review-verdict <n>`"), true);
@@ -133,7 +138,7 @@ test("3. host:install's door step leaves a byte-identical, executable door at th
   inTemporaryBin((reviewerBin) => {
     const printed: string[] = [];
     const target = plant(reviewerBin, PRE_3030);
-    const installed = reviewerDoorInstall({ ...NO_HOST, reviewerBin, out: (line: string) => printed.push(line) });
+    const installed = reviewerDoorInstall({ ...NO_HOST, reviewerBin, out: (line: string) => { printed.push(line); } });
     assert.equal(installed, target);
     assert.ok(readFileSync(target).equals(readFileSync(REVIEWER_DOOR_SOURCE)), "byte-identical to the source");
     assert.ok((statSync(target).mode & 0o111) !== 0, "executable");
@@ -146,7 +151,7 @@ test("3. the changed lines the door step prints leave out what a secret is set t
   inTemporaryBin((reviewerBin) => {
     const printed: string[] = [];
     plant(reviewerBin, "GH_TOKEN=made-up-value\n");
-    reviewerDoorInstall({ ...NO_HOST, reviewerBin, out: (line: string) => printed.push(line) });
+    reviewerDoorInstall({ ...NO_HOST, reviewerBin, out: (line: string) => { printed.push(line); } });
     assert.match(printed.join(""), /: - GH_TOKEN=<not logged>/);
     assert.doesNotMatch(printed.filter((line) => line.startsWith("  ")).join(""), /made-up-value/);
   });

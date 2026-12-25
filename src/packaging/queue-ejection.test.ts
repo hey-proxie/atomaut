@@ -12,6 +12,7 @@ import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { stallReasonOf, greenUnarmedOrders, STALL_REASON } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { DecidedOrder, FakeGhOptions } from "./queue-ejection.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -49,21 +50,23 @@ test("#3019 done-when 2: no events, another removal reason, or a removal followe
   const forcePushedSince = { mergeQueueEntry: null, timelineItems: { nodes: [...COMMITS_OF_16, ...QUEUE_EVENTS_OF_16, { __typename: "HeadRefForcePushedEvent" }] } };
   const reQueued = { mergeQueueEntry: { state: "AWAITING_CHECKS" }, timelineItems: { nodes: [...COMMITS_OF_16, ...QUEUE_EVENTS_OF_16, added("2026-10-02T13:40:00Z")] } };
   const stillInTheQueue = { ...EJECTED_16, mergeQueueEntry: { state: "AWAITING_CHECKS" } };
-  for (const [what, pr] of Object.entries({ manual, pushedSince, forcePushedSince, reQueued, stillInTheQueue })) {
+  const candidates = Object.entries({ manual, pushedSince, forcePushedSince, reQueued, stillInTheQueue });
+  for (const [what, pr] of candidates) {
     assert.equal(queueEjectionOf(pr)?.ejected, false, `${what} is not an ejection to answer`);
   }
   assert.equal(queueEjectionOf({ mergeQueueEntry: null, timelineItems: { nodes: [] } })?.ejected, false, "no queue history at all");
 });
 
+const refused = () => { throw new Error("HTTP 403: rate limit exceeded"); };
+
 test("#3019 done-when 4: a refused read yields no order -- null, never an all-clear and never an accusation", () => {
   assert.equal(queueEjectionOf(null), null);
   assert.equal(queueEjectionOf({ mergeQueueEntry: null }), null, "an answer carrying no timeline is unreadable, not empty");
   assert.equal(readEjections(null), null, "the candidates themselves were refused: the existing `null` rule");
-  const refused = () => { throw new Error("HTTP 403: rate limit exceeded"); };
   const split = readEjections([16], refused);
   assert.deepEqual(split?.unarmed, [], "a candidate whose own read was refused is not called unarmed either");
   assert.equal(split?.ejections.size, 0, "and not called ejected");
-  assert.deepEqual(decide({ prs: [], readyRows: [], unarmed: null }).filter((o: { cause: string }) => o.cause === "pr-green-unarmed"), []);
+  assert.deepEqual(decide({ prs: [], readyRows: [], unarmed: null }).filter((o: DecidedOrder) => o.cause === "pr-green-unarmed"), []);
   assert.deepEqual(greenUnarmedOrders(split?.unarmed ?? null), [], "an empty remainder sends no order");
 });
 
@@ -80,7 +83,7 @@ test("#3019 done-when 1, the ORDER: it goes to the PR's owner, names the failed 
   const pr = { ...GREEN_16, armed: false, ejection };
   assert.equal(stallReasonOf(pr, ["gate"]), STALL_REASON.EJECTED);
   assert.equal(stallReasonOf({ ...pr, ejection: undefined }, ["gate"]), STALL_REASON.UNARMED, "THE CONTROL: without the stamp it is `unarmed` as before");
-  const orders = decide({ prs: [pr], readyRows: [], required: ["gate"], unarmed: split?.unarmed }) as { session: string, cause: string, prompt: string }[];
+  const orders = decide({ prs: [pr], readyRows: [], required: ["gate"], unarmed: split?.unarmed }) as DecidedOrder[];
   const [order, ...rest] = orders.filter((o) => o.cause === "pr-checks-failing" || o.cause === "pr-green-unarmed");
   assert.ok(orders.length > 0, "THE CONTROL on the population: the PR was ordered at all, so `rest` below is not empty for want of an order");
   assert.deepEqual(rest, [], "one order, and none of it is pr-green-unarmed");
@@ -95,7 +98,7 @@ test("#3019 the order says so when the run or the subtests could not be read, an
   const unreadable = fakeGh({ "16": EJECTED_16 }, { runs: "throw" });
   const ejection = readEjections([16], unreadable)?.ejections.get(16);
   assert.deepEqual(ejection, { removedAt: "2026-10-02T13:15:05Z", runId: null, failingTests: null });
-  const orders = decide({ prs: [{ ...GREEN_16, armed: false, ejection }], readyRows: [], required: ["gate"] }) as { cause: string, prompt: string }[];
+  const orders = decide({ prs: [{ ...GREEN_16, armed: false, ejection }], readyRows: [], required: ["gate"] }) as DecidedOrder[];
   const order = orders.find((o) => o.cause === "pr-checks-failing");
   assert.match(order?.prompt ?? "", /run id could NOT be read/);
   assert.match(order?.prompt ?? "", /failing subtests could NOT be read/);
@@ -115,7 +118,7 @@ test("#3019 the query names the three things the reading depends on", () => {
  * @param options how the merge_group runs are read
  * @param options.runs `throw` refuses the merge_group runs, `ok` answers them
  */
-function fakeGh(timelines: Record<string, unknown>, { runs = "ok" }: { runs?: "ok" | "throw" } = {}) {
+function fakeGh(timelines: Record<string, unknown>, { runs = "ok" }: FakeGhOptions = {}) {
   const host = createFakeCodeHost();
   const { gate, ci } = host.rowsWorld;
   gate.mergeGroupRuns = runs === "throw" ? new Error("HTTP 403") : [
@@ -129,8 +132,8 @@ function fakeGh(timelines: Record<string, unknown>, { runs = "ok" }: { runs?: "o
     "gate\tTest\t2026-10-02T13:14:02Z not ok 302 - the count of non-test files carrying the literal",
     "gate\tTest\t2026-10-02T13:14:03Z # fail 2"].join("\n"));
   substituteCodeHost(host);
-  return (args: string[]) => {
-    if (args[0] === "fake-ejection-query") return JSON.stringify(timelines[args[2]]);
-    throw new Error(`no gh: ${args.join(" ")}`);
+  return (commandArguments: string[]) => {
+    if (commandArguments[0] === "fake-ejection-query") return JSON.stringify(timelines[commandArguments[2]]);
+    throw new Error(`no gh: ${commandArguments.join(" ")}`);
   };
 }

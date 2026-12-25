@@ -22,15 +22,17 @@ import { join } from "node:path";
 import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
 import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { importHistory } from "./fixtures/git-history.ts";
-import { CI, consumerStep, jobOf, releaseCall, touchedStep, versionStep, type Step } from "./release-dry-run-fixture.ts";
+import { CI, consumerStep, jobOf, releaseCall, touchedStep, versionStep } from "./release-dry-run-fixture.ts";
+import type { Step } from "./release-dry-run-fixture.types.ts";
+import type { BranchesOfOneBase, Fixture, ShimPaths, StepRunOptions, TouchedCase } from "./release-dry-run.e2e.types.ts";
 
 const SCRATCH = temporaryDirectoryForFile("release-dry-run-");
 const REAL_PNPM = spawnSync("bash", ["-c", "command -v pnpm"], { encoding: "utf8" }).stdout.trim();
-let counter = 0;
-const fresh = (label: string): string => { const dir = join(SCRATCH, `${label}-${counter++}`); mkdirSync(dir, { recursive: true }); return dir; };
+const counter = { next: 0 };
+const fresh = (label: string): string => { const directory = join(SCRATCH, `${label}-${counter.next++}`); mkdirSync(directory, { recursive: true }); return directory; };
 
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };
-function assertTouchedOutput({ path, dir }: { path: string; dir: string }, outputs: string): void {
+function assertTouchedOutput({ path, dir }: TouchedCase, outputs: string): void {
   const ran = runStep(touchedStep(CI), dir);
   assert.equal(ran.status, 0, `${path}: ${ran.output}`);
   assert.equal(ran.outputs, outputs, `${path} should give ${outputs}`);
@@ -43,22 +45,20 @@ const LOCK_WITH_CLI = `${LOCKFILE_HEAD}  .:\n    devDependencies:\n      '@chang
 /** #885's shape: a lockfile exists, and it names no `@changesets/cli`, so the release's `pnpm exec changeset` has nothing to run. */
 const LOCK_WITHOUT_CLI = `${LOCKFILE_HEAD}  .: {}\n`;
 
-type Fixture = "with-cli" | "without-cli" | "no-lockfile" | "lockfile-disagrees";
-
 /**
  * A repository whose last commit changes `changedPath` on top of a base commit: what a pull request's merge ref looks like to `git diff HEAD^1 HEAD`.
  * The change is a blank line, because git records it and every fixture format accepts it. No file is checked out: the steps clone it, or ask git for the diff.
  * @param kind the fixture to build, one of the kinds `files` takes
  * @param changedPath the file the last commit adds a blank line to
  */
-function repo(kind: Fixture, changedPath: string): string {
-  const dir = fresh("repo");
+function repository(kind: Fixture, changedPath: string): string {
+  const directory = fresh("repo");
   const base = baseFiles(kind);
-  importHistory(dir, [
+  importHistory(directory, [
     { ref: "refs/heads/main", message: "base", files: base },
     { ref: "refs/heads/main", message: "change", files: { [changedPath]: `${base[changedPath] ?? ""}\n` } },
   ]);
-  return dir;
+  return directory;
 }
 
 const baseFiles = (kind: Fixture): Record<string, string> => ({ ...files(kind), "src/a.ts": "export const a = 1;\n" });
@@ -67,14 +67,14 @@ const baseFiles = (kind: Fixture): Record<string, string> => ({ ...files(kind), 
  * One repository for all the paths `touched` is asked about: each is a branch off the same base, and `HEAD` is pointed at one without a checkout.
  * @param paths the file each branch's one commit changes
  */
-function branchesOfOneBase(paths: readonly string[]): { dir: string; on: (index: number) => string } {
-  const dir = fresh("touched");
+function branchesOfOneBase(paths: readonly string[]): BranchesOfOneBase {
+  const directory = fresh("touched");
   const base = baseFiles("with-cli");
-  importHistory(dir, [
+  importHistory(directory, [
     { ref: "refs/heads/main", message: "base", files: base },
     ...paths.map((path, index) => ({ ref: `refs/heads/case-${index}`, message: "change", from: 1, files: { [path]: `${base[path] ?? ""}\n` } })),
   ]);
-  return { dir, on: (index) => { writeFileSync(join(dir, ".git", "HEAD"), `ref: refs/heads/case-${index}\n`); return dir; } };
+  return { dir: directory, on: (index) => { writeFileSync(join(directory, ".git", "HEAD"), `ref: refs/heads/case-${index}\n`); return directory; } };
 }
 
 /**
@@ -92,7 +92,7 @@ function files(kind: Fixture): Record<string, string> {
   }
 }
 
-function runStep(step: Step, cwd: string, options: { fake?: string[] } = {}) {
+function runStep(step: Step, cwd: string, options: StepRunOptions = {}) {
   assert.ok(step.run, "the step to run was not found in ci.yml");
   const { dir, log } = shims(options);
   const outputFile = join(dir, "github-output");
@@ -119,15 +119,15 @@ function runStep(step: Step, cwd: string, options: { fake?: string[] } = {}) {
  * @param options the recorder settings
  * @param options.fake the commands that log and exit 0 instead of running
  */
-function shims(options: { fake?: string[] } = {}): { dir: string; log: string } {
-  const dir = fresh("shims");
-  const log = join(dir, "log");
+function shims(options: StepRunOptions = {}): ShimPaths {
+  const directory = fresh("shims");
+  const log = join(directory, "log");
   writeFileSync(log, "");
-  const script = (name: string, body: string) => { writeFileSync(join(dir, name), `#!/bin/bash\n${body}\n`); chmodSync(join(dir, name), 0o755); };
+  const script = (name: string, body: string) => { writeFileSync(join(directory, name), `#!/bin/bash\n${body}\n`); chmodSync(join(directory, name), 0o755); };
   script("npx", `echo "npx $*" >> "$SHIM_LOG"\ncase "$1" in pnpm@*) shift; exec "${REAL_PNPM}" "$@";; esac\necho "unexpected npx $*" >&2; exit 97`);
   script("pnpm", `echo "pnpm $*" >> "$SHIM_LOG"\n${options.fake?.includes("pnpm") ? "exit 0" : `exec "${REAL_PNPM}" "$@"`}`);
   script("npm", `echo "npm $*" >> "$SHIM_LOG"\nexit 0`);
-  return { dir, log };
+  return { dir: directory, log };
 }
 
 test("pnpm is on PATH for the behaviour checks (the suite job installs it before the tests; a runner image carries npm, not pnpm)", () => {
@@ -155,7 +155,7 @@ test("`touched` is true for each of the four paths and false for a change that c
 });
 
 test("the version step passes on a tree whose lockfile carries @changesets/cli, in the release's order", () => {
-  const ran = runStep(versionStep(CI), repo("with-cli", "package.json"));
+  const ran = runStep(versionStep(CI), repository("with-cli", "package.json"));
   assert.equal(ran.status, 0, ran.output);
   assert.match(ran.output, /stub changeset version/, "the repository's own `changeset version` was not what ran");
   const pnpmCalls = ran.calls.filter((c) => c.startsWith("pnpm "));
@@ -163,32 +163,32 @@ test("the version step passes on a tree whose lockfile carries @changesets/cli, 
 });
 
 test("the version step FAILS on a fixture whose lockfile omits @changesets/cli (agent-org#885)", () => {
-  const ran = runStep(versionStep(CI), repo("without-cli", "pnpm-lock.yaml"));
+  const ran = runStep(versionStep(CI), repository("without-cli", "pnpm-lock.yaml"));
   assert.notEqual(ran.status, 0, `the dry run passed a tree whose release would fail:\n${ran.output}`);
   assert.match(ran.output, /changeset/);
   assert.ok(ran.calls.includes("pnpm exec changeset version"), `the version command never ran: ${ran.calls}`);
 });
 
 test("a tree with no lockfile takes the release's `pnpm dlx @changesets/cli@<version> version` path", () => {
-  const ran = runStep(versionStep(CI), repo("no-lockfile", "package.json"), { fake: ["pnpm"] });
+  const ran = runStep(versionStep(CI), repository("no-lockfile", "package.json"), { fake: ["pnpm"] });
   assert.equal(ran.status, 0, ran.output);
   assert.deepEqual(ran.calls.filter((c) => c.startsWith("pnpm ")), [`pnpm dlx @changesets/cli@${String(releaseCall()["changesets-version"])} version`]);
 });
 
 test("the consumer step installs a tree with a lockfile as `pnpm@<release's pnpm> install --frozen-lockfile --ignore-scripts`", () => {
-  const ran = runStep(consumerStep(CI), repo("with-cli", "package.json"));
+  const ran = runStep(consumerStep(CI), repository("with-cli", "package.json"));
   assert.equal(ran.status, 0, ran.output);
   assert.deepEqual(ran.calls, [`npx pnpm@${String(releaseCall()["pnpm-version"])} install --frozen-lockfile --ignore-scripts`]);
 });
 
 test("the consumer step FAILS where the lockfile disagrees with package.json, which a consumer's frozen install refuses", () => {
-  const ran = runStep(consumerStep(CI), repo("lockfile-disagrees", "package.json"));
+  const ran = runStep(consumerStep(CI), repository("lockfile-disagrees", "package.json"));
   assert.notEqual(ran.status, 0, `the consumer's install passed a tree it cannot install:\n${ran.output}`);
   assert.ok(ran.calls.some((c) => c.includes("--frozen-lockfile --ignore-scripts")), `the frozen install never ran: ${ran.calls}`);
 });
 
 test("the consumer step falls back to npm's fresh resolution for a tree with no lockfile, as the consumer does", () => {
-  const ran = runStep(consumerStep(CI), repo("no-lockfile", "package.json"));
+  const ran = runStep(consumerStep(CI), repository("no-lockfile", "package.json"));
   assert.equal(ran.status, 0, ran.output);
   assert.deepEqual(ran.calls, ["npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund"]);
 });

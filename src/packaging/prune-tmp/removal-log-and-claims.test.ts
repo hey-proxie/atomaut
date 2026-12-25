@@ -2,7 +2,6 @@
  * The removal log and the claims that refuse a removal: a removal is logged before its delete, and a scratchpad holding a claimed row's worktree is refused whole.
  */
 import { afterEach, test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claimRefusal, recordRemoval, REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
@@ -11,6 +10,8 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { age, DEAD_SESSION, makeRoot, pruneTemporary, rootWithDeadScratchpad, scratchpad } from "../fixtures/prune-temporary-fixture.ts";
+import type { PlantedWorktree } from "./removal-log-and-claims.types.ts";
+import assert from "node:assert/strict";
 
 afterEach(() => forgetActivation());
 
@@ -22,7 +23,7 @@ afterEach(() => forgetActivation());
  * @param planted.branch the branch its `HEAD` points at
  * @param planted.owner the text of its owner file, or `null` for none
  */
-function plantWorktree({ dir, name, branch, owner }: { dir: string; name: string; branch: string; owner: string | null; }): string {
+function plantWorktree({ dir, name, branch, owner }: PlantedWorktree): string {
   const tree = join(dir, "scratchpad", name);
   const gitdir = join(dir, "scratchpad", ".gitdirs", name);
   mkdirSync(tree, { recursive: true });

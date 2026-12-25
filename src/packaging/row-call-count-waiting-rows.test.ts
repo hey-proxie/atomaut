@@ -15,6 +15,7 @@ import type { FakeRowEvent } from "../plugins/fakes/code-host-gate.ts";
 import { rowCallCountSignals, ROW_CALL_COUNT_SPLIT_THRESHOLD } from "../work-gate/row-call-count-orders.ts";
 import { readWaitClearedAt, rowDeclaresWait } from "../work-gate/row-call-count-orders.ts";
 import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
+import type { CapturedBody, ClaimedRowWait, LiftedLabel, RestoreConsole } from "./row-call-count-waiting-rows.types.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 
 const SESSION = "orchestrator";
@@ -42,12 +43,13 @@ const claimRecord = (row: number, session = SESSION, at = CLAIMED_AT) => ({ numb
  * @param extra.body the row's body, where a Not-before or hold line may sit
  * @param extra.blockedBy the rows that block this one
  */
-const claimedRow = (number: number, extra: { labels?: string[], body?: string, blockedBy?: any } = {}) => ({
+const claimedRow = (number: number, extra: ClaimedRowWait = {}) => ({
   number, body: extra.body ?? "", blockedBy: extra.blockedBy ?? { nodes: [] },
   labels: ["in-progress", `session:${SESSION}`, ...(extra.labels ?? [])].map((name) => ({ name })),
 });
 
 const neverCleared = () => 0;
+const read = (row: any) => readWaitClearedAt(row);
 
 afterEach(() => forgetActivation());
 
@@ -56,7 +58,7 @@ afterEach(() => forgetActivation());
  * @param number the row whose history is set
  * @param lifted the labels taken off the row, each with the time it was taken off
  */
-function historyOf(number: number, ...lifted: { name: string, at: string }[]) {
+function historyOf(number: number, ...lifted: LiftedLabel[]) {
   const host = createFakeCodeHost();
   host.rowsWorld.gate.events.set(number, lifted.map(({ name, at }): FakeRowEvent => ({ event: "unlabeled", label: name, actor: "ceo", at })));
   substituteCodeHost(host);
@@ -110,7 +112,7 @@ test("(3) a row whose wait CLEARED is counted from the clearing: 300 calls durin
  * @param body what to run while console.error is captured
  * @param lines the array the messages are pushed into
  */
-function runCollectingErrors(body: () => void, lines: string[]): void {
+function runCollectingErrors(body: CapturedBody, lines: string[]): void {
   const restore = captureConsoleError(lines);
   try {
     body();
@@ -123,9 +125,9 @@ function runCollectingErrors(body: () => void, lines: string[]): void {
  * Sends console.error's messages into `lines`; returns the function that puts the original back.
  * @param lines the array the messages are pushed into
  */
-function captureConsoleError(lines: string[]): () => void {
+function captureConsoleError(lines: string[]): RestoreConsole {
   const original = console.error;
-  console.error = (m: string) => { lines.push(String(m)); };
+  console.error = (m: unknown) => { lines.push(String(m)); };
   return () => { console.error = original; };
 }
 
@@ -176,7 +178,6 @@ test("an EXPIRED Fleet-hold-until is a clearing too: calls made during the hold 
   const body = "Fleet-hold-until: 2026-10-03T12:00:00Z";
   const now = Date.parse("2026-10-04T00:00:00Z");
   historyOf(1);
-  const read = (row: any) => readWaitClearedAt(row);
   assert.equal(read(claimedRow(1, { body })), holdEnds, "a hold that has passed is dated by its own instant");
   assert.equal(read(claimedRow(1)), 0, "no hold, no clearing");
   const during = turnsFrom(CLAIMED_AT + 1, OVER);

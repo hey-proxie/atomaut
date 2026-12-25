@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { claudeTurns } from "../accounts/token-audit.ts";
 import { claimedRowSession, rowCallCountSignals, rowCallCountOrders, ROW_CALL_COUNT_SPLIT_THRESHOLD, ROW_CALL_COUNT_ASSESSED_MARKER, formatRowCallCountAssessment, rowCallCountAssessedCalls } from "../work-gate/row-call-count-orders.ts";
 import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
+import type { ClaimedRowEntry } from "./row-call-count-signal.types.ts";
 
 /**
  * A transcript naming `session` (via the wake prompt's own words), one call per given timestamp.
@@ -60,7 +61,7 @@ const assessmentComment = (calls: number, at: string) =>
  * comment among them, exactly what the gate hands `rowCallCountSignals` today.
  * @param entries one `{ row, session, at }` per claimed row
  */
-const claimedComments = (...entries: { row: number, session: string, at: string }[]) =>
+const claimedComments = (...entries: ClaimedRowEntry[]) =>
   entries.map(({ row, session, at }) => ({ number: row, comments: [claimRecordComment(session, at)] }));
 
 test("positive control: a session over the threshold is reported, one at or under it is not", () => {
@@ -228,14 +229,16 @@ test("#2762: positive control -- the hand-typed prose posted on #1756/#2623 read
     "a marker without a count is unreadable and re-signals rather than guessing");
 });
 
+const withComments = (body: string) => [{ number: 510, comments: [
+  claimRecordComment("worker-510", "2026-09-27T09:00:00Z"), { body, createdAt: "2026-09-27T09:30:00Z" }] }];
+
 test("#2762: a formatted verdict engages the doubling dedup that a hand-typed one left inert", () => {
   const over = ROW_CALL_COUNT_SPLIT_THRESHOLD + 10;
   const turns = claudeTurns(transcriptOf("worker-510", sameInstant(over + 5)));
   const openRows = [rowFixture(510, "worker-510")];
-  const withComments = (body: string) => [{ number: 510, comments: [
-    claimRecordComment("worker-510", "2026-09-27T09:00:00Z"), { body, createdAt: "2026-09-27T09:30:00Z" }] }];
+  const formatted = formatRowCallCountAssessment({ calls: over, split: false });
   assert.deepEqual(
-    rowCallCountSignals(openRows, turns, { claimedComments: withComments(formatRowCallCountAssessment({ calls: over, split: false })) }), [],
+    rowCallCountSignals(openRows, turns, { claimedComments: withComments(formatted) }), [],
     "formatted verdict: exempt until the count doubles");
   assert.equal(rowCallCountSignals(openRows, turns, { claimedComments: withComments("One unit, not split.") }).length, 1,
     "hand-typed verdict: re-signals, which is the incident");

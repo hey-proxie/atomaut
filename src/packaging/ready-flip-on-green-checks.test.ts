@@ -7,6 +7,7 @@ import { performActions } from "../work-gate/orders.ts";
 import { requiredWhenNeeded } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { PrOrder, PullRequestReport } from "./ready-flip-on-green-checks.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -16,21 +17,18 @@ const REQUIRED = ["gate"];
 const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }];
 const RED_STAMP = { state: "red", reasons: ["no worktree of a11ign is at head aaaaaaaaa, so there is no stamp for it"], project: "a11ign" };
 
-type Pr = Record<string, unknown>;
-type Order = { session: string, cause: string, prompt: string, action?: { kind: string, pr: number } };
-
 const verdict = (head: string, by: string, word: string) => ({ body: `Review of #7 at \`${head.slice(0, 8)}\`, by \`${by}\`: ${word}.` });
 /**
  * The positive control: a convinced draft at HEAD, a RED stamp, and the one required check green at HEAD.
  * @param over the fields a test sets differently from the positive control
  */
-const draft = (over: Pr = {}): Pr => ({
+const draft = (over: PullRequestReport = {}): PullRequestReport => ({
   number: 7, isDraft: true, headRefOid: HEAD, body: "b", headRefName: "agent/x",
   statusCheckRollup: GREEN, author: { login: "a11ign-ai-workers" }, isCrossRepository: false, labels: [{ name: "session:worker-1" }],
   comments: [verdict(HEAD, "reviewer-7", "convinced")], verifyStamp: RED_STAMP, ...over,
 });
 
-const noFlip = (pr: Pr, required: string[] | null = REQUIRED) => tick(pr, required).calls;
+const noFlip = (pr: PullRequestReport, required: string[] | null = REQUIRED) => tick(pr, required).calls;
 /**
  * What the tick does with the pull request: the orders `decide` builds, and then what `performActions` runs and delivers.
  * Over a convinced draft, CI's verdict on the required checks stands in for the verify stamp, which is red when the author's worktree is not on the stamping host.
@@ -38,14 +36,14 @@ const noFlip = (pr: Pr, required: string[] | null = REQUIRED) => tick(pr, requir
  * @param pr the pull request as the code host reports it
  * @param required the required check names, or null when they were not read
  */
-function tick(pr: Pr, required: string[] | null = REQUIRED) {
-  const orders = decide({ prs: [pr], readyRows: [], required }) as Order[];
+function tick(pr: PullRequestReport, required: string[] | null = REQUIRED) {
+  const orders = decide({ prs: [pr], readyRows: [], required }) as PrOrder[];
   const host = createFakeCodeHost();
   host.rowsWorld.pulls.set(7, { number: 7, body: "", headRefName: "agent/x", labels: [], isDraft: true, armed: false, merged: false, mergedAt: null, createdAt: "t", comments: [] });
   substituteCodeHost(host);
   const { delivered } = performActions(orders, undefined, () => {});
   const calls = host.rowsWorld.calls.filter((call) => call.startsWith("markPullReady ")).map((call) => call.slice("markPullReady ".length));
-  return { calls, delivered: delivered as Order[] };
+  return { calls, delivered: delivered as PrOrder[] };
 }
 
 test("#3448 (1): a convinced draft with a RED stamp and every required check green at its head is marked ready, and no session is woken", () => {
@@ -64,8 +62,10 @@ test("#3448 (1): one field differing from the positive control withholds the fli
   const olderHead = draft({ comments: [verdict(OLDER, "reviewer-7", "convinced")] });
   const ownVerdict = draft({ comments: [verdict(HEAD, "a11ign-ai-workers", "convinced")] });
   const notConvinced = draft({ comments: [verdict(HEAD, "reviewer-7", "not convinced")] });
-  for (const [why, pr] of Object.entries({ "a required check red": redRequired, "a required check still running": running,
-    "the verdict is at an older head": olderHead, "the verdict is the author's own": ownVerdict, "the verdict is not convinced": notConvinced })) {
+  const withWhy = Object.entries({ "a required check red": redRequired, "a required check still running": running,
+    "the verdict is at an older head": olderHead, "the verdict is the author's own": ownVerdict, "the verdict is not convinced": notConvinced });
+  for (const [why, pr] of withWhy) {
+
     assert.deepEqual(tick(pr).calls, [], `${why}: no \`gh pr ready\``);
   }
 });

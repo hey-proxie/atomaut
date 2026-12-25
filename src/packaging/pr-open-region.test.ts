@@ -13,6 +13,8 @@ import { main, checkRegion, outsideRegionDeclarations, standingAgainstRegion, RE
   from "../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { Drive, RegionDriveOptions, ReplayCase } from "./pr-open-region.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
@@ -44,15 +46,13 @@ const ACCEPTANCE_FILE = ".acceptance/agent~x-1.md";
  * @param changed the paths the diff changes
  * @param origin what the `remote` read answers with
  */
-const gitFor = (changed: string[], origin = "deadbeef") => (args: string[]) => {
-  if (args[0] === "diff") return (args.includes("--diff-filter=A") ? [ACCEPTANCE_FILE] : changed).join("\0");
-  if (args[0] === "remote") return origin;
-  if (args.includes("--abbrev-ref")) return "agent/x";
-  if (args.includes("--short")) return "abc1234";
+const gitFor = (changed: string[], origin = "deadbeef") => (arguments_: string[]) => {
+  if (arguments_[0] === "diff") return (arguments_.includes("--diff-filter=A") ? [ACCEPTANCE_FILE] : changed).join("\0");
+  if (arguments_[0] === "remote") return origin;
+  if (arguments_.includes("--abbrev-ref")) return "agent/x";
+  if (arguments_.includes("--short")) return "abc1234";
   return "deadbeef";
 };
-
-interface Drive { code: number; sent: string[][]; acceptance: number; out: string; err: string }
 
 function assertNoHintFromOrigin(origin: string) {
   const result = drive(create(prBody("Closes #2417")), { rows: ROW, changed: [...IN_REGION, "docs/x.md"], origin });
@@ -66,33 +66,31 @@ function assertNoHintFromOrigin(origin: string) {
  * @param given what the seams answer
  * @param given.rows the row bodies by number
  * @param given.changed the paths the diff changes
- * @param given.rowBody reads a row's body, in place of `rows`
  * @param given.origin what the `remote` read answers with
  */
-function drive(argv: string[], { rows, changed, rowBody, origin }: { rows?: Record<number, string>, changed: string[],
-  rowBody?: (n: number) => string, origin?: string }): Drive {
+function drive(argv: string[], { rows, changed, origin }: RegionDriveOptions): Drive {
   const sent: string[][] = [];
   let acceptance = 0;
   const out: string[] = [];
-  const err: string[] = [];
+  const error: string[] = [];
   const code = main(argv, {
-    run: (args: string[]) => { if (args[0] !== "fake-label") sent.push(args); },
+    run: (arguments_: string[]) => { if (arguments_[0] !== "fake-label") sent.push(arguments_); },
     git: gitFor(changed, origin),
     prHead: () => ({ ref: "agent/x", oid: "deadbeef" }),
     runAcceptance: () => { acceptance += 1; return 0; },
     readFile: () => argv[argv.indexOf("--body") + 1],
-    rowBody: rowBody ?? ((n: number) => { if (rows?.[n] === undefined) throw new Error(`no row ${n}`); return rows[n]; }),
+    rowBody: (n: number) => { if (rows?.[n] === undefined) throw new Error(`no row ${n}`); return rows[n]; },
     rootFiles: NO_ROOT_FILES,
     owner: () => "ceo",
     login: () => "a11ign-ai-workers",
     out: (line: string) => { out.push(line); },
-    err: (line: string) => { err.push(line); },
+    err: (line: string) => { error.push(line); },
   });
-  return { code, sent, acceptance, out: out.join(""), err: err.join("") };
+  return { code, sent, acceptance, out: out.join(""), err: error.join("") };
 }
 
 const create = (body: string) => ["create", "--draft", "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`];
-const CREATE_ONLY = (sent: string[][]) => sent.map((args) => args.slice(0, 2));
+const CREATE_ONLY = (sent: string[][]) => sent.map((arguments_) => arguments_.slice(0, 2));
 
 const IN_REGION = ["packages/agent-org/src/pulls/pr-open.ts", "packages/lab/src/packaging/pr-open-region.test.ts"];
 const ROW = { 2417: regionBody(IN_REGION) };
@@ -208,7 +206,6 @@ const PR_2408_AT_A0FFB58A = ["packages/agent-org/docs/roles/README.md", "package
   "packages/lab/CLAUDE.md", "packages/lab/src/packaging/wake-engineer-brief.test.ts",
   "packages/lab/src/packaging/wake.test.ts", "packages/nvda-worker/CLAUDE.md"];
 
-type ReplayCase = { name: string; closes: string; rows: Record<number, string>; changed: string[]; refused: RegExp; refusedPath: RegExp; clearing: { body: string; changed: string[] }; clearedMessage?: string };
 const replayCases: ReplayCase[] = [
   {
     name: "#2253 at a308b8b6: the amendment line clears it",
@@ -264,8 +261,9 @@ test("#2417 decision 1: `Closes: none` has no row and so no Region: it is NOT ch
 
 test("#2417 decision 1: several rows closed means the UNION of their Regions", () => {
   const rows = { 1: regionBody(["a/one.md"]), 2: regionBody(["b/two.md"]) };
-  assert.equal(drive(create(prBody("Closes #1, #2")), { rows, changed: ["a/one.md", "b/two.md"] }).code, 0);
-  assert.equal(drive(create(prBody("Closes #1, #2")), { rows, changed: ["a/one.md", "c/three.md"] }).code, EXIT_NOTHING_SENT);
+  const closesBoth = create(prBody("Closes #1, #2"));
+  assert.equal(drive(closesBoth, { rows, changed: ["a/one.md", "b/two.md"] }).code, 0);
+  assert.equal(drive(closesBoth, { rows, changed: ["a/one.md", "c/three.md"] }).code, EXIT_NOTHING_SENT);
 });
 
 test("#2417 decision 3: a row that cannot be READ refuses (absence is not proof), and one with no Region section says so", () => {
@@ -413,7 +411,7 @@ test("#3149 done-when 1: no hint when origin is the project's own repository, is
     assertNoHintFromOrigin(origin);
   }
   const unreadable = checkRegion(CLOSES_PREFIXED_ROW, [], { rowBody: () => PREFIXED_ROW, rootFiles: NO_ROOT_FILES,
-    git: (args) => { if (args[0] === "remote") throw new Error("no origin"); return FILE_PATHS.join("\0"); } });
+    git: (arguments_) => { if (arguments_[0] === "remote") throw new Error("no origin"); return FILE_PATHS.join("\0"); } });
   assert.match(unreadable.refusal ?? "", /changed outside/, "an unreadable origin loses the hint and keeps the refusal");
   assert.doesNotMatch(unreadable.refusal ?? "", /was not passed/);
 });
@@ -422,7 +420,7 @@ test("#3149 done-when 2: a Region path written with a trailing `(new)` is read a
   const body = regionBody(["agent-org:src/packaging/x.test.ts (new)", "- `packages/lab/src/y.ts` (new file)", "agent-org:src/z.mjs",
     "agent-org:src/w.mjs is the file to change (new)"]);
   const declared = declaredRegionFiles(body, { rootFiles: NO_ROOT_FILES }) ?? [];
-  assert.deepEqual([...declared].sort(), ["agent-org:src/packaging/x.test.ts", "agent-org:src/z.mjs", "packages/lab/src/y.ts"]);
+  assert.deepEqual([...declared].toSorted(compareCodeUnits),["agent-org:src/packaging/x.test.ts", "agent-org:src/z.mjs", "packages/lab/src/y.ts"]);
 });
 
 test("#3149 done-when 2: the row #3134 was filed with is read whole -- its `(new)` path is INSIDE, not refused", () => {
@@ -435,12 +433,13 @@ test("#3149 done-when 2: the row #3134 was filed with is read whole -- its `(new
   assert.match(result.out, /3 inside, 0 exempt, 0 cleared/);
 });
 
+const HEY_393_ROW_BODY = () => "## Region\n\n- `middleware/bundle/build.sh`\n- `middleware/bundle/test_bundle.py`\n";
+
 test("HEY-393: a row's exact files are read by the root folders of the tree `pr:open` runs in, not the project's", () => {
   const files = ["middleware/bundle/build.sh", "middleware/bundle/test_bundle.py"];
   const changes = gitFor(files);
-  const git = (args: string[]) => (args[0] === "ls-tree" ? "040000 tree aa\tmiddleware\0" : changes(args));
-  const rowBody = () => "## Region\n\n- `middleware/bundle/build.sh`\n- `middleware/bundle/test_bundle.py`\n";
-  const verdict = checkRegion(prBody("Closes #2417"), [], { git, rowBody, rootFiles: NO_ROOT_FILES, code: [] });
+  const git = (arguments_: string[]) => (arguments_[0] === "ls-tree" ? "040000 tree aa\tmiddleware\0" : changes(arguments_));
+  const verdict = checkRegion(prBody("Closes #2417"), [], { git, rowBody: HEY_393_ROW_BODY, rootFiles: NO_ROOT_FILES, code: [] });
   assert.equal(verdict.refusal, null, String(verdict.refusal));
   assert.match(String(verdict.note), /2 inside, 0 exempt, 0 cleared/);
 });

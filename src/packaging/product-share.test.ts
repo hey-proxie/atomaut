@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { rowKind, productRegionsOf, productShare, offeredByShare, recordEngineerStarts, PRODUCT_SHARE_WINDOW, PRODUCT_SHARE_FLOOR, ENGINEER_STARTS_FILE } from "../work-gate/causes/rows-offer.ts";
+import type { ReadyRowOrder, OfferedRow } from "./index.types.ts";
+import type { EngineerStart, RecordedStart } from "./product-share.types.ts";
 
 const DECLARATION = {
   code: [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }, { key: "lab", repo: "a11ign/lab" }],
@@ -22,6 +24,7 @@ const DECLARATION = {
   ],
 };
 const PRODUCT_REGIONS = productRegionsOf(DECLARATION);
+const log = () => undefined;
 
 const PRODUCT = ready(30, "packages/judge/src/score.ts");
 const ORG = ready(20, "packages/guards/src/rule.ts");
@@ -30,10 +33,10 @@ const starts = (product: number, org: number) => [
   ...Array.from({ length: org }, (_, i) => ({ at: i, kind: "org" })),
   ...Array.from({ length: product }, (_, i) => ({ at: org + i, kind: "product" })),
 ];
-const offered = (rows: unknown[], engineerStarts: { at: number; kind: string }[]) => {
+const offered = (rows: unknown[], engineerStarts: EngineerStart[]) => {
   const lines: string[] = [];
-  const orders = decide({ prs: [], readyRows: rows, engineerStarts, projectDeclaration: DECLARATION, shareLog: (line: string) => lines.push(line) });
-  return { subjects: orders.filter((o: { cause: string }) => o.cause === "ready-row-unclaimed").map((o: { subject: string }) => o.subject), lines };
+  const orders = decide({ prs: [], readyRows: rows, engineerStarts, projectDeclaration: DECLARATION, shareLog: (line: string) => { lines.push(line); } });
+  return { subjects: orders.filter((o: ReadyRowOrder) => o.cause === "ready-row-unclaimed").map((o: ReadyRowOrder) => o.subject), lines };
 };
 
 test("(a) a Region under packages/judge/ is a product row", () => {
@@ -73,7 +76,7 @@ test("(e) six of ten starts product: the unrestricted order, oldest first", () =
 test("the window is the last ten starts, newest by `at`, and the product count is over those", () => {
   const old = Array.from({ length: 5 }, (_, i) => ({ at: i - 100, kind: "product" }));
   assert.deepEqual(productShare([...old, ...starts(0, 10)]), { product: 0, of: 10 }, "five older product starts have left the window");
-  assert.deepEqual(productShare(starts(10, 0).reverse()), { product: 10, of: 10 }, "order of the array is not the order of the starts");
+  assert.deepEqual(productShare(starts(10, 0).toReversed()), { product: 10, of: 10 }, "order of the array is not the order of the starts");
   assert.deepEqual(productShare([]), { product: 0, of: 10 }, "no history reads as none of ten, which offers product first");
 });
 
@@ -88,8 +91,8 @@ test("a row with no Region, or an empty one, is org and is NAMED in the line, ne
 test("a gate not given the starts or the declaration offers as it always did", () => {
   const lines: string[] = [];
   const orders = decide({ prs: [], readyRows: [ORG, PRODUCT] });
-  assert.deepEqual(orders.map((o: { subject: string }) => o.subject), ["row-20", "row-30"]);
-  assert.deepEqual(offeredByShare([ORG, PRODUCT], { shareLog: (line: string) => lines.push(line) }).map((r: { number: number }) => r.number), [20, 30]);
+  assert.deepEqual(orders.map((o: ReadyRowOrder) => o.subject), ["row-20", "row-30"]);
+  assert.deepEqual(offeredByShare([ORG, PRODUCT], { shareLog: (line: string) => { lines.push(line); } }).map((r: OfferedRow) => r.number), [20, 30]);
   assert.deepEqual(lines, []);
 });
 
@@ -105,9 +108,8 @@ test("recording starts: a worker's in-progress row once, never a seat's, and onl
 
 function assertFirstStartsRecorded(stateDir: string) {
   const open = openStartRows();
-  const log = () => undefined;
   const first = recordEngineerStarts(open, { stateDir, declaration: DECLARATION, now: 1000, log });
-  assert.deepEqual(first.map((s: { row: string; kind: string }) => [s.row, s.kind]), [["1", "product"], ["2", "org"]], "ceo holds a row and starts nothing; an unclaimed row is not a start, even one still carrying a worker label");
+  assert.deepEqual(first.map((s: RecordedStart) => [s.row, s.kind]), [["1", "product"], ["2", "org"]], "ceo holds a row and starts nothing; an unclaimed row is not a start, even one still carrying a worker label");
   const again = recordEngineerStarts(open, { stateDir, declaration: DECLARATION, now: 2000, log });
   assert.deepEqual(again, first, "a row already recorded is not a second start, and keeps its first time");
   return open;
@@ -119,11 +121,11 @@ function openStartRows() {
 }
 
 function assertLastTenKept(stateDir: string, open: ReturnType<typeof openStartRows>) {
-  const log = () => undefined;
   const many = Array.from({ length: 12 }, (_, i) => claimedRow(10 + i, `worker-${10 + i}`, "packages/cli/a.ts"));
   const last = recordEngineerStarts([...open, ...many], { stateDir, declaration: DECLARATION, now: 3000, log });
   assert.equal(last.length, PRODUCT_SHARE_WINDOW);
-  assert.equal(Object.keys(JSON.parse(readFileSync(join(stateDir, ENGINEER_STARTS_FILE), "utf8"))).length, PRODUCT_SHARE_WINDOW, "and what is kept on disk is the same ten");
+  const kept = JSON.parse(readFileSync(join(stateDir, ENGINEER_STARTS_FILE), "utf8"));
+  assert.equal(Object.keys(kept).length, PRODUCT_SHARE_WINDOW, "and what is kept on disk is the same ten");
 }
 
 function claimedRow(number: number, session: string, region: string) {
@@ -131,19 +133,19 @@ function claimedRow(number: number, session: string, region: string) {
 }
 
 test("recording starts never throws: an unwritable directory says so and reads as no history", () => {
-  const dir = mkdtempSync(join(tmpdir(), "product-share-"));
+  const directory = mkdtempSync(join(tmpdir(), "product-share-"));
   try {
-    assertUnwritableReadsAsNoHistory(dir);
+    assertUnwritableReadsAsNoHistory(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertUnwritableReadsAsNoHistory(dir: string) {
-  writeFileSync(join(dir, "not-a-directory"), "");
+function assertUnwritableReadsAsNoHistory(directory: string) {
+  writeFileSync(join(directory, "not-a-directory"), "");
   const lines: string[] = [];
   const claimed = { ...ready(1, "packages/judge/a.ts"), labels: [{ name: "in-progress" }, { name: "session:worker-1" }] };
-  const read = recordEngineerStarts([claimed], { stateDir: join(dir, "not-a-directory"), declaration: DECLARATION, now: 1, log: (line: string) => lines.push(line) });
+  const read = recordEngineerStarts([claimed], { stateDir: join(directory, "not-a-directory"), declaration: DECLARATION, now: 1, log: (line: string) => { lines.push(line); } });
   assert.deepEqual(read, []);
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^engineer-starts: could not run/);
