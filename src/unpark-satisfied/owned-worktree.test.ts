@@ -8,18 +8,20 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { commandProgram } from "../command-program.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import * as unpark from "../queue/unpark-satisfied.ts";
 import { githubIo } from "../queue/unpark-satisfied.ts";
+import type { PromotionFixture, PromotionSeams, ProcessRedirect, WorktreeFixture, WorktreeFixtureBody } from "./owned-worktree.types.ts";
 
 /**
  * Runs `git` with a test identity and returns its trimmed output.
- * @param args the `git` arguments
+ * @param commandArguments the `git` arguments
  * @param cwd the directory to run in
  */
-const git = (args: string[], cwd: string) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8", env: sandboxGitEnv() }).trim();
+const git = (commandArguments: string[], cwd: string) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...commandArguments], { cwd, encoding: "utf8", env: sandboxGitEnv() }).trim();
 
-function withFixture(body: (fx: { root: string; primary: string; fakeBin: string; }) => void): void {
+function withFixture(body: WorktreeFixtureBody): void {
   const fx = fixture();
   try {
     body(fx);
@@ -32,8 +34,9 @@ function withFixture(body: (fx: { root: string; primary: string; fakeBin: string
  * A primary checkout with one commit, where `.git` is a directory as the tool checkout's is, and a `gh` that always fails: a launch that gets past the guard stops at its first read and writes nothing to GitHub.
  * @returns the root, the primary checkout and the directory holding the fake `gh`
  */
-function fixture(): { root: string; primary: string; fakeBin: string; } {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "unpark-4202-")));
+function fixture(): WorktreeFixture {
+  const temporary = tmpdir();
+  const root = realpathSync(mkdtempSync(join(temporary, "unpark-4202-")));
   const primary = join(root, "agent-org");
   mkdirSync(primary);
   git(["init", "-q", "-b", "main"], primary);
@@ -52,17 +55,17 @@ function fixture(): { root: string; primary: string; fakeBin: string; } {
  * @param fx the fixture of the promotion
  * @param fx.primary the primary checkout the tick runs in
  * @param fx.fakeBin the directory holding the fake `gh`
- * @param deps the seams of the promotion
- * @param deps.worktree returns the tick's owned worktree
+ * @param dependencies the seams of the promotion
+ * @param dependencies.worktree returns the tick's owned worktree
  */
-function promoteFromPrimary(fx: { primary: string; fakeBin: string; }, deps?: { worktree?: () => any; }) {
+function promoteFromPrimary(fx: PromotionFixture, dependencies?: PromotionSeams) {
   const logged: string[] = [];
   const was = redirectFromPrimary(fx, logged);
   try {
-    const answer = githubIo(() => "", deps).promote(1);
+    const answer = githubIo(() => "", dependencies).promote(1);
     return { answer, logged: logged.join("") };
   } catch (error) {
-    return { answer: { thrown: error instanceof Error ? error.message : String(error) }, logged: logged.join("") };
+    return { answer: { thrown: Error.isError(error) ? error.message : String(error) }, logged: logged.join("") };
   } finally {
     restoreRun(was);
   }
@@ -75,15 +78,15 @@ function promoteFromPrimary(fx: { primary: string; fakeBin: string; }, deps?: { 
  * @param fx.fakeBin the directory holding the fake `gh`
  * @param logged the array the stderr text is appended to
  */
-function redirectFromPrimary(fx: { primary: string; fakeBin: string; }, logged: string[]) {
+function redirectFromPrimary(fx: PromotionFixture, logged: string[]) {
   const was = { cwd: process.cwd(), path: process.env.PATH, write: process.stderr.write };
   process.chdir(fx.primary);
   process.env.PATH = `${fx.fakeBin}:${was.path}`;
-  process.stderr.write = (((chunk: string) => { logged.push(String(chunk)); return true; }) as any);
+  process.stderr.write = (((chunk: string) => { logged.push(chunk); return true; }) as any);
   return was;
 }
 
-function restoreRun(was: { cwd: string; path: string | undefined; write: typeof process.stderr.write; }) {
+function restoreRun(was: ProcessRedirect) {
   process.stderr.write = was.write;
   process.env.PATH = was.path;
   process.chdir(was.cwd);
@@ -141,10 +144,10 @@ test("(#4202) PIN: every script the gate starts that carries a launch guard is r
   const source = new URL("../", import.meta.url);
   const read = (f: string) => readFileSync(new URL(f, source), "utf8");
   const sourceRoot = fileURLToPath(source);
-  const byPath = (f: string) => [...read(f).matchAll(/new URL\("(?:\.\/|\.\.\/)([a-z-]+\.ts)", import\.meta\.url\)/g)].map((m) => m[1]);
-  const byCommand = (f: string) => [...read(f).matchAll(/commandProgram\("([a-z:-]+)"\)/g)].map((m) => relative(sourceRoot, commandProgram(m[1])));
+  const byPath = (f: string) => read(f).matchAll(/new URL\("(?:\.\/|\.\.\/)([a-z-]+\.ts)", import\.meta\.url\)/g).map((m) => m[1]).toArray();
+  const byCommand = (f: string) => read(f).matchAll(/commandProgram\("([a-z:-]+)"\)/g).map((m) => relative(sourceRoot, commandProgram(m[1]))).toArray();
   const starters = ["./work-gate.ts", "./queue/unpark-satisfied.ts", "./work-gate/tick/tick-decisions-and-flags.ts"];
-  const children = [...new Set(starters.flatMap((f) => [...byPath(f), ...byCommand(f)]))].sort();
+  const children = [...new Set(starters.flatMap((f) => [...byPath(f), ...byCommand(f)]))].toSorted(compareCodeUnits);
   const guarded = children.filter((c) => /\blaunchGate\(/.test(read(`./${c}`)));
   assert.deepEqual(children.map((child) => `../${child}`), GATE_CHILDREN);
   assert.deepEqual(guarded, ["row-file.ts"], "a new guarded child needs the owned worktree too: add it here and run it from tickWorktree()");

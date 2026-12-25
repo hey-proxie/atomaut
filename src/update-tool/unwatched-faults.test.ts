@@ -12,10 +12,10 @@ import { dependencyDrift, installDependencies, updateTool } from "../update-tool
 /** A git that answers the status, the tags and HEAD, and records what it was asked. */
 function recordedGit() {
   const calls: string[][] = [];
-  const run = (args: string[]): string => {
-    calls.push(args);
-    if (args[0] === "tag") return "v1.0.0\n";
-    return args[0] === "rev-parse" ? "0123abc\n" : "";
+  const run = (commandArguments: string[]): string => {
+    calls.push(commandArguments);
+    if (commandArguments[0] === "tag") return "v1.0.0\n";
+    return commandArguments[0] === "rev-parse" ? "0123abc\n" : "";
   };
   return { run, calls };
 }
@@ -39,11 +39,11 @@ test("a linked worktree is never detached: it is refused before anything is fetc
 
 /**
  * git for a release that declares `left-pad` at `^2.0.0`, over a checkout whose own tree declares none.
- * @param args git's arguments
+ * @param commandArguments git's arguments
  */
-const declaresLeftPad = (args: string[]): string => {
-  if (args[0] === "ls-tree") return "package.json\n";
-  return args[0] === "show" && args[1]?.startsWith("refs/tags/") ? "{\"dependencies\":{\"left-pad\":\"^2.0.0\"}}" : "{}";
+const declaresLeftPad = (commandArguments: string[]): string => {
+  if (commandArguments[0] === "ls-tree") return "package.json\n";
+  return commandArguments[0] === "show" && commandArguments[1]?.startsWith("refs/tags/") ? "{\"dependencies\":{\"left-pad\":\"^2.0.0\"}}" : "{}";
 };
 
 /**
@@ -54,7 +54,7 @@ function installThatCannotBeMovedIn(root: string): ReturnType<typeof installDepe
   const fresh = `${root}-deps-v2.0.0`;
   const exec = () => { writeLeftPad(fresh, "2.0.0"); chmodSync(fresh, 0o555); };
   try {
-    return installDependencies({ root, tag: "v2.0.0", run: declaresLeftPad, exec, pnpm: (args) => ({ command: "pnpm", args }) });
+    return installDependencies({ root, tag: "v2.0.0", run: declaresLeftPad, exec, pnpm: (commandArguments) => ({ command: "pnpm", args: commandArguments }) });
   } finally {
     chmodSync(fresh, 0o755);
   }
@@ -69,7 +69,8 @@ test("a finished node_modules that cannot be moved in leaves the one that was th
   const root = join(tmpDir("update-tool-swap-"), "tool");
   writeLeftPad(root, "1.0.0");
   assert.equal(installThatCannotBeMovedIn(root).state, "failed");
-  assert.equal(JSON.parse(readFileSync(join(root, "node_modules", "left-pad", "package.json"), "utf8")).version, "1.0.0");
+  const manifest = join(root, "node_modules", "left-pad", "package.json");
+  assert.equal(JSON.parse(readFileSync(manifest, "utf8")).version, "1.0.0");
 });
 
 test("an installed dependency that cannot be read is not an absent one: the question throws", () => {

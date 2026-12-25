@@ -2,7 +2,7 @@ import type { NodeStripFact } from "../host/node-strips-types.ts";
 import type { boardTruthTable } from "../board/board-truth-audit.ts";
 import type { FlagLedger } from "../flags/flag-switch-ledger.ts";
 import type { TickHealth, TickRecordState } from "../ticks/work-tick-health.ts";
-import type { RepoFact as RepositoryFact } from "../trunk/release-behind-main.ts";
+import type { RepositoryFact } from "../trunk/release-behind-main.types.ts";
 import type { ClassRepeatFact } from "../failures/class-repeat.ts";
 import type { IdleRows } from "../idle-with-open-rows.ts";
 import type { ToolAgreement } from "./index.types.ts";

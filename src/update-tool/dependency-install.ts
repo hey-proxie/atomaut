@@ -4,15 +4,9 @@ import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { basename, delimiter, dirname, join } from "node:path";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
-
-/** One dependency the release declares that `node_modules` does not hold: the range wanted and the version found there (`null` when none). */
-export type DependencyDrift = { name: string; wanted: string; installed: string | null };
-
-/** What `installDependencies` did: nothing was needed, the release's dependencies are now in `node_modules`, or the install failed and the move must be held. */
-export type DependencyInstall =
-  | { state: "current" }
-  | { state: "installed"; names: string[] }
-  | { state: "failed"; names: string[]; command: string; reason: string };
+import type {
+  DependencyDrift, DependencyDriftOptions, DependencyInstall, DependencyInstallOptions, FailedInstallInput, FreshInstallInput, GitRun, InstallRunner,
+  PackageManifestVersion, PendingFindingUnit, PendingFindingWhere, SupersededNodeModules, DependencyManifest } from "./dependency-install.types.ts";
 
 /**
  * The package manager is pnpm (this repository's `no-npm-spawn` guard: a spawn of `npm` from `src/` is refused), reached through `pnpmCliInvocation`. The release carries no lockfile, so
@@ -52,25 +46,22 @@ export const installCommand = (root: string, tag: string): string =>
  * @param where.pnpm the function
  * @param where.read the read
  */
-export function installDependencies({ root, tag, run, exec = execFileSync, pnpm = pnpmCliInvocation, read }: {
-  root: string; tag: string; run: (args: string[]) => string; exec?: (file: string, args: string[], options: object) => unknown;
-  pnpm?: (args: string[]) => { command: string; args: string[] }; read?: typeof readFileSync;
-}): DependencyInstall {
+export function installDependencies({ root, tag, run, exec = execFileSync, pnpm = pnpmCliInvocation, read }: DependencyInstallOptions): DependencyInstall {
   const drift = dependencyDrift({ root, tag, run, read });
   if (drift.length === 0) return { state: "current" };
   return installOrFail({ root, tag, run, names: drift.map(({ name }) => name), runner: { exec, pnpm } });
 }
 
-function installOrFail({ root, tag, run, names, runner }: { root: string; tag: string; run: (args: string[]) => string; names: string[]; runner: InstallRunner }): DependencyInstall {
+function installOrFail({ root, tag, run, names, runner }: FreshInstallInput): DependencyInstall {
   try {
     return installIntoFreshTree({ root, tag, run, names, runner });
-  } catch (err) {
+  } catch (error) {
     discardFreshTree(run, freshTreeFor(root, tag));
-    return failedInstall({ err, names, command: installCommand(root, tag) });
+    return failedInstall({ err: error, names, command: installCommand(root, tag) });
   }
 }
 
-function installIntoFreshTree({ root, tag, run, names, runner }: { root: string; tag: string; run: (args: string[]) => string; names: string[]; runner: InstallRunner }): DependencyInstall {
+function installIntoFreshTree({ root, tag, run, names, runner }: FreshInstallInput): DependencyInstall {
   const fresh = freshTreeFor(root, tag);
   discardFreshTree(run, fresh);
   run(["worktree", "add", "--detach", fresh, `refs/tags/${tag}`]);
@@ -80,12 +71,6 @@ function installIntoFreshTree({ root, tag, run, names, runner }: { root: string;
   return { state: "installed", names };
 }
 
-/** How the install is run: `pnpm` gives the command, `exec` runs it. */
-type InstallRunner = {
-  exec: (file: string, args: string[], options: object) => unknown;
-  pnpm: (args: string[]) => { command: string; args: string[] };
-};
-
 /**
  * pnpm's shim is `#!/usr/bin/env node`, and a systemd unit's PATH need not hold the node this process runs on: its directory goes first.
  * @param fresh the fresh tree the install runs in
@@ -94,9 +79,9 @@ type InstallRunner = {
  * @param runner.pnpm gives the command for pnpm
  */
 function runPnpmInstall(fresh: string, { exec, pnpm }: InstallRunner): void {
-  const env = { ...process.env, PATH: [dirname(process.execPath), process.env.PATH ?? ""].filter((dir) => dir !== "").join(delimiter) };
+  const environment = { ...process.env, PATH: [dirname(process.execPath), process.env.PATH ?? ""].filter((directory) => directory !== "").join(delimiter) };
   const invocation = pnpm(PNPM_INSTALL);
-  exec(invocation.command, invocation.args, { cwd: fresh, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: INSTALL_TIMEOUT_MS });
+  exec(invocation.command, invocation.args, { cwd: fresh, env: environment, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: INSTALL_TIMEOUT_MS });
 }
 
 function swapInNodeModules(root: string, fresh: string): void {
@@ -112,13 +97,13 @@ function swapInNodeModules(root: string, fresh: string): void {
 function renameFinishedIntoPlace(finished: string, live: string, superseded: string): void {
   try {
     renameSync(finished, live);
-  } catch (err) {
+  } catch (error) {
     restoreSuperseded({ superseded, live });
-    throw err;
+    throw error;
   }
 }
 
-function restoreSuperseded({ superseded, live }: { superseded: string; live: string; }): void {
+function restoreSuperseded({ superseded, live }: SupersededNodeModules): void {
   if (existsSync(superseded)) renameSync(superseded, live);
 }
 
@@ -127,12 +112,12 @@ function restoreSuperseded({ superseded, live }: { superseded: string; live: str
  * @param run git, run in the tool's checkout
  * @param fresh the fresh tree
  */
-function discardFreshTree(run: (args: string[]) => string, fresh: string): void {
+function discardFreshTree(run: GitRun, fresh: string): void {
   unregisterFreshTree(run, fresh);
   deleteFreshTree(run, fresh);
 }
 
-function unregisterFreshTree(run: (args: string[]) => string, fresh: string): boolean {
+function unregisterFreshTree(run: GitRun, fresh: string): boolean {
   try {
     run(["worktree", "remove", "--force", fresh]);
     return true;
@@ -141,7 +126,7 @@ function unregisterFreshTree(run: (args: string[]) => string, fresh: string): bo
   }
 }
 
-function deleteFreshTree(run: (args: string[]) => string, fresh: string): boolean {
+function deleteFreshTree(run: GitRun, fresh: string): boolean {
   try {
     deleteAndPrune(run, fresh);
     return true;
@@ -150,12 +135,12 @@ function deleteFreshTree(run: (args: string[]) => string, fresh: string): boolea
   }
 }
 
-function deleteAndPrune(run: (args: string[]) => string, fresh: string): void {
+function deleteAndPrune(run: GitRun, fresh: string): void {
   rmSync(fresh, { recursive: true, force: true });
   run(["worktree", "prune"]);
 }
 
-function failedInstall({ err, names, command }: { err: unknown; names: string[]; command: string }): DependencyInstall {
+function failedInstall({ err, names, command }: FailedInstallInput): DependencyInstall {
   const text = String((err as any)?.stderr || (err as any)?.message || err).trim();
   return { state: "failed", names, command, reason: text.split("\n").filter((line) => line.trim() !== "").slice(-3).join(" | ") || "no output" };
 }
@@ -170,15 +155,13 @@ function failedInstall({ err, names, command }: { err: unknown; names: string[];
  * @param where.run the function
  * @param where.read the read
  */
-export function dependencyDrift({ root, tag, run, read = readFileSync }: { root: string; tag: string; run: (args: string[]) => string; read?: typeof readFileSync }): DependencyDrift[] {
+export function dependencyDrift({ root, tag, run, read = readFileSync }: DependencyDriftOptions): DependencyDrift[] {
   const wanted = dependenciesAt(run, `refs/tags/${tag}`);
   if (Object.keys(wanted).length === 0) return [];
   const before = dependenciesAt(run, "HEAD");
-  return Object.entries(wanted).flatMap(([name, range]) => {
-    const installed = installedVersion(root, name, read);
-    const held = installed !== null && (satisfies(installed, range) ?? range === before[name]);
-    return held ? [] : [{ name, wanted: range, installed }];
-  });
+  return Object.entries(wanted)
+    .map(([name, range]) => ({ name, wanted: range, installed: installedVersion(root, name, read) }))
+    .filter(({ name, wanted: range, installed }) => installed === null || !(satisfies(installed, range) ?? range === before[name]));
 }
 
 /**
@@ -188,12 +171,13 @@ export function dependencyDrift({ root, tag, run, read = readFileSync }: { root:
  * @param read how the `package.json` is read
  */
 function installedVersion(root: string, name: string, read: typeof readFileSync): string | null {
+  const manifestPath = join(root, "node_modules", name, "package.json");
   try {
-    const { version } = JSON.parse(String(read(join(root, "node_modules", name, "package.json"), "utf8"))) as { version?: unknown };
+    const { version } = JSON.parse(String(read(manifestPath, "utf8"))) as PackageManifestVersion;
     return typeof version === "string" ? version : null;
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT") return null;
-    throw err;
+  } catch (error) {
+    if ((error as any)?.code === "ENOENT") return null;
+    throw error;
   }
 }
 
@@ -207,10 +191,10 @@ export function satisfies(version: string, range: string): boolean | null {
   const isUnusableSpec = !isReleaseTag(`v${version}`) || (spec !== "*" && (named === null || !isReleaseTag(`v${named[2]}`)));
   if (isUnusableSpec) return null;
   if (named === null) return true;
-  return namedRangeHolds(version, named[1], named[2]);
+  return isNamedRangeSatisfied(version, named[1], named[2]);
 }
 
-function namedRangeHolds(version: string, operator: string, wanted: string): boolean {
+function isNamedRangeSatisfied(version: string, operator: string, wanted: string): boolean {
   const order = compareReleaseTags(`v${version}`, `v${wanted}`);
   if (operator === "") return order === 0;
   if (order < 0) return false;
@@ -225,13 +209,13 @@ function namedRangeHolds(version: string, operator: string, wanted: string): boo
  * @param run git, run in the tool's checkout
  * @param ref the commit or tag to read
  */
-export function dependenciesAt(run: (args: string[]) => string, ref: string): Record<string, string> {
+export function dependenciesAt(run: GitRun, ref: string): Record<string, string> {
   if (run(["ls-tree", "--name-only", ref, "--", "package.json"]).trim() === "") return {};
-  return (JSON.parse(run(["show", `${ref}:package.json`])) as { dependencies?: Record<string, string> }).dependencies ?? {};
+  return (JSON.parse(run(["show", `${ref}:package.json`])) as DependencyManifest).dependencies ?? {};
 }
 
 /** @param drift @returns {string} */
-const describeDrift = (drift: DependencyDrift[]): string => drift.map(({ name, wanted, installed }) => `${name}@${wanted} (node_modules holds ${installed ?? "none"})`).join(", ");
+const describeDrift = (drift: DependencyDrift[]): string => drift.map(({ name, wanted, installed }) => `${name}@${wanted} (node_modules holds ${installed === null ? "none" : installed})`).join(", ");
 
 /**
  * @param drift the dependencies `node_modules` does not hold
@@ -239,7 +223,7 @@ const describeDrift = (drift: DependencyDrift[]): string => drift.map(({ name, w
  * @param where.tag the release
  * @param where.tool the tool's checkout
  */
-export function dependenciesPendingFinding(drift: DependencyDrift[], { tag, tool }: { tag: string; tool: string }): { unit: string; problem: string; detail: string } {
+export function dependenciesPendingFinding(drift: DependencyDrift[], { tag, tool }: PendingFindingWhere): PendingFindingUnit {
   return { unit: "package.json", problem: "host-install-pending",
     detail: `release ${tag} declares dependencies the tool's \`node_modules\` (${tool}) does not hold: ${describeDrift(drift)}, so \`update-tool\` HOLDS the checkout where it is and the tick runs the last good version. `
       + "THE CHECKOUT MAY NOT BE ADVANCED FIRST: that is the tick crash of 2026-10-09. \`update-tool\` installs into a fresh tree and advances on every run, so this stands because that install failed. "

@@ -14,7 +14,8 @@ import { readFixRow } from "../messaging/sources/readers.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { trunkRunsKey } from "../plugins/fakes/code-host-queue.ts";
-import { NO_WORKFLOW_RECHECK_EVERY_MS, PRIMARY_TRUNK, readTrunkRed, trunkOfCodeRepository, trunkRedOrders, type TrunkSource } from "./trunk-red.ts";
+import { NO_WORKFLOW_RECHECK_EVERY_MS, PRIMARY_TRUNK, readTrunkRed, trunkOfCodeRepository, trunkRedOrders } from "./trunk-red.ts";
+import type { FakeGhState, RunRef, RunSpec, TrunkSource } from "./trunk-red.types.ts";
 
 const SHA = "a1b2c3d4e5f6789012345678901234567890abcd";
 const red = (more: Record<string, unknown> = {}) => ({
@@ -33,11 +34,12 @@ test("both prompts the order can carry (own path and routed path) name the label
   assert.notEqual(OWN(), ROUTED(), "positive control: the two paths ARE different prompts, so each assertion above read its own");
 });
 
+const listing = (body: string) => ({ api: (path: string) => (path.includes("issues?labels=incident&state=open") ? [{ number: 3600, body: `## Fix\n\n${body}\n`, comments: 0,
+  pull_request: {}, labels: [{ name: "incident" }, { name: "session:worker-1" }] }] : []) });
+
 test("the line the order names is the line readFixRow matches: a PR opened as told is found, and one without it is not", async () => {
   const [, named] = /`(Incident: incident:trunk-red)`/.exec(OWN()) ?? [];
   assert.ok(named, "the order quotes a line");
-  const listing = (body: string) => ({ api: (path: string) => (path.includes("issues?labels=incident&state=open") ? [{ number: 3600, body: `## Fix\n\n${body}\n`, comments: 0,
-    pull_request: {}, labels: [{ name: "incident" }, { name: "session:worker-1" }] }] : []) });
   const found = await readFixRow({ github: listing(named!) as never, repo: "a11ign/a11ign", key: "incident:trunk-red" });
   assert.deepEqual(found, { number: 3600, holder: "worker-1" });
   assert.equal(await readFixRow({ github: listing("no marker") as never, repo: "a11ign/a11ign", key: "incident:trunk-red" }), null, "negative control: the same PR without the line");
@@ -57,7 +59,7 @@ const job = (name: string, conclusion: string) => ({ id: 1, name, status: "compl
  * @param own the conclusion of the own job
  */
 const jobsOf = (leg: string, gate = "success", own = "success") => [job("checks (own)", own), job(LEG, leg), job("changeset", "skipped"), job("gate", gate)];
-const runOf = ({ id, event, conclusion, createdAt }: { id: number; event: string; conclusion: string; createdAt: string }) =>
+const runOf = ({ id, event, conclusion, createdAt }: RunSpec) =>
   ({ id, head_sha: `${id}`.padEnd(40, "0"), status: "completed", conclusion, html_url: `https://github.com/a11ign/lab/actions/runs/${id}`, created_at: createdAt, event });
 
 afterEach(() => forgetActivation());
@@ -76,7 +78,7 @@ const NO_RUN = (): string => {
  * @param state.refuse the read that is refused with a 403: all the runs reads, the `push` one only, or the jobs
  * @returns `read` installs the world and reads `main`'s trunk for `source`; `calls` are the code host's, and `jobsAsked` the runs whose jobs were read. The argument list of the runs read is the plugin's, held by `plugins/github/rows/gate/queue-rows.test.ts`.
  */
-function fakeGh(state: { push: unknown[], schedule?: unknown[], jobs: Record<number, unknown[]>, refuse?: "runs" | "push" | "jobs" }) {
+function fakeGh(state: FakeGhState) {
   const host = createFakeCodeHost();
   const { tail, ci } = host.rowsWorld;
   const jobsAsked: string[] = [];
@@ -84,14 +86,16 @@ function fakeGh(state: { push: unknown[], schedule?: unknown[], jobs: Record<num
   const get = jobs.get.bind(jobs);
   jobs.get = (id) => { jobsAsked.push(id); return get(id); };
   ci.jobs = jobs;
-  for (const run of [...state.push, ...(state.schedule ?? [])] as { id: number, head_sha: string }[]) {
+  for (const run of [...state.push, ...(state.schedule ?? [])] as RunRef[]) {
     jobs.set(String(run.id), state.refuse === "jobs" ? new Error("HTTP 403") : (state.jobs[run.id] ?? []) as any[]);
     tail.queue.originPulls.set(run.head_sha, { number: 7, title: "a lab merge", labels: ["session:worker-3"] });
   }
+  // eslint-disable-next-line unicorn/prefer-options-parameter -- the reader takes a source and its options positionally, as readTrunkRed does, and the held packaging tests call readTrunkRed that way
   const read = (source: TrunkSource = PRIMARY_TRUNK, options: Parameters<typeof readTrunkRed>[2] = {}) => {
-    for (const filter of source.eventFilters.length === 0 ? [null] : source.eventFilters) {
-      const refused = state.refuse === "runs" || (state.refuse === "push" && filter === "event=push");
-      tail.queue.trunkRuns.set(trunkRunsKey(source.repo, source.workflow, filter), refused ? new Error("HTTP 403") : (filter === "event=schedule" ? state.schedule ?? [] : state.push));
+    const filters = source.eventFilters.length === 0 ? [null] : source.eventFilters;
+    for (const filter of filters) {
+      const isRefused = state.refuse === "runs" || (state.refuse === "push" && filter === "event=push");
+      tail.queue.trunkRuns.set(trunkRunsKey(source.repo, source.workflow, filter), isRefused ? new Error("HTTP 403") : (filter === "event=schedule" ? state.schedule ?? [] : state.push));
     }
     substituteCodeHost(host);
     return readTrunkRed(NO_RUN, source, options);
@@ -215,8 +219,10 @@ const NOT_FOUND = () => Object.assign(new Error("Command failed: gh api --method
  */
 const refusing = (error: Error) => {
   const host = createFakeCodeHost();
+  // eslint-disable-next-line unicorn/prefer-options-parameter -- the reader takes a source and its options positionally, as readTrunkRed does, and the held packaging tests call readTrunkRed that way
   const read = (source: TrunkSource = PRIMARY_TRUNK, options: Parameters<typeof readTrunkRed>[2] = {}) => {
-    for (const filter of source.eventFilters.length === 0 ? [null] : source.eventFilters) host.rowsWorld.tail.queue.trunkRuns.set(trunkRunsKey(source.repo, source.workflow, filter), error);
+    const filters = source.eventFilters.length === 0 ? [null] : source.eventFilters;
+    for (const filter of filters) host.rowsWorld.tail.queue.trunkRuns.set(trunkRunsKey(source.repo, source.workflow, filter), error);
     substituteCodeHost(host);
     return readTrunkRed(NO_RUN, source, options);
   };
@@ -231,12 +237,14 @@ const NO_WORKFLOW_LINE = "a11ign/.github: no ci.yml on main, so its trunk is not
 /** One directory under the private TMPDIR, removed once the file is done; each call gives a state directory of its own. */
 const SCRATCH = mkdtempSync(join(tmpdir(), "trunk-red-693-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
-let scratchCount = 0;
-const freshState = () => {
-  const dir = join(SCRATCH, String(scratchCount++));
-  mkdirSync(dir);
-  return dir;
-};
+const freshState = (() => {
+  let count = 0;
+  return () => {
+    const directory = join(SCRATCH, String(count++));
+    mkdirSync(directory);
+    return directory;
+  };
+})();
 
 const assertRefusalSaysNothing = (name: string, error: Error) => {
   const quiet = told();
@@ -260,55 +268,55 @@ test("no trunk workflow: a 404 on the runs read of a repository that never had r
 });
 
 test("no trunk workflow: the second read inside a day makes no call and prints no line, and a read a day later asks and says it again", () => {
-  const stateDir = freshState();
+  const stateDirectory = freshState();
   const first = told();
   const gh = refusing(NOT_FOUND());
-  assert.equal(gh.read(DOT_GITHUB, { stateDir, now: NOW, report: first.report }), null);
+  assert.equal(gh.read(DOT_GITHUB, { stateDir: stateDirectory, now: NOW, report: first.report }), null);
   assert.deepEqual([gh.calls.length, first.lines], [1, [NO_WORKFLOW_LINE]], "POSITIVE CONTROL: the first read paid its call and said its line");
   const again = told();
   for (const later of [2 * 60_000, 60 * 60_000, NO_WORKFLOW_RECHECK_EVERY_MS - 1]) {
-    assert.equal(gh.read(DOT_GITHUB, { stateDir, now: NOW + later, report: again.report }), null, "still null");
+    assert.equal(gh.read(DOT_GITHUB, { stateDir: stateDirectory, now: NOW + later, report: again.report }), null, "still null");
   }
   assert.deepEqual([gh.calls.length, again.lines], [1, []], "no call and no line inside the day");
   const nextDay = told();
-  assert.equal(gh.read(DOT_GITHUB, { stateDir, now: NOW + NO_WORKFLOW_RECHECK_EVERY_MS, report: nextDay.report }), null);
+  assert.equal(gh.read(DOT_GITHUB, { stateDir: stateDirectory, now: NOW + NO_WORKFLOW_RECHECK_EVERY_MS, report: nextDay.report }), null);
   assert.deepEqual([gh.calls.length, nextDay.lines], [2, [NO_WORKFLOW_LINE]]);
 });
 
-const assertUnreadTickSaysAgain = (gh: ReturnType<typeof refusing>, stateDir: string, minutes: number) => {
+const assertUnreadTickSaysAgain = (gh: ReturnType<typeof refusing>, stateDirectory: string, minutes: number) => {
   const said = told();
-  assert.equal(gh.read(DOT_GITHUB, { stateDir, now: NOW + minutes * 60_000, report: said.report }), undefined,
+  assert.equal(gh.read(DOT_GITHUB, { stateDir: stateDirectory, now: NOW + minutes * 60_000, report: said.report }), undefined,
     "unread, not green: the failure ledger must not end a standing red on a workflow that went missing");
   assert.deepEqual(said.lines, ["a11ign/.github: ci.yml on main answered 404 though it had runs before, so its trunk is not read"], `tick +${minutes}m says it again`);
 };
 
 test("no trunk workflow: a repository the marker knows had the workflow, now 404, is unread and says so every tick", () => {
-  const stateDir = freshState();
+  const stateDirectory = freshState();
   const push = [runOf({ id: 80, event: "push", conclusion: "success", createdAt: "2026-10-10T09:00:00Z" })];
   const had = told();
-  assert.equal(fakeGh({ push, jobs: { 80: jobsOf("success") } }).read(DOT_GITHUB, { stateDir, now: NOW, report: had.report }), null, "POSITIVE CONTROL: it answered 200 and was green");
+  assert.equal(fakeGh({ push, jobs: { 80: jobsOf("success") } }).read(DOT_GITHUB, { stateDir: stateDirectory, now: NOW, report: had.report }), null, "POSITIVE CONTROL: it answered 200 and was green");
   assert.deepEqual(had.lines, []);
   const gh = refusing(NOT_FOUND());
-  for (const minutes of [2, 4, 6]) assertUnreadTickSaysAgain(gh, stateDir, minutes);
+  for (const minutes of [2, 4, 6]) assertUnreadTickSaysAgain(gh, stateDirectory, minutes);
   assert.equal(gh.calls.length, 3, "and asks again every tick: it is not the quiet case");
   const never = told();
   const neverAsked = refusing(NOT_FOUND());
   for (const minutes of [2, 4, 6]) neverAsked.read(DOT_GITHUB, { stateDir: freshState(), now: NOW + minutes * 60_000, report: never.report });
   assert.equal(neverAsked.calls.length, 3, "three states, three first reads");
   const quiet = told();
-  const sharedDir = freshState();
-  for (const minutes of [2, 4, 6]) neverAsked.read(DOT_GITHUB, { stateDir: sharedDir, now: NOW + minutes * 60_000, report: quiet.report });
+  const sharedDirectory = freshState();
+  for (const minutes of [2, 4, 6]) neverAsked.read(DOT_GITHUB, { stateDir: sharedDirectory, now: NOW + minutes * 60_000, report: quiet.report });
   assert.deepEqual([neverAsked.calls.length, quiet.lines], [4, [NO_WORKFLOW_LINE]], "one state directory: one call and one line for three ticks");
 });
 
 test("no trunk workflow: a workflow that appears after a 404 is read again, and a 404 after that is the loud case", () => {
-  const stateDir = freshState();
-  assert.equal(refusing(NOT_FOUND()).read(DOT_GITHUB, { stateDir, now: NOW, report: told().report }), null);
+  const stateDirectory = freshState();
+  assert.equal(refusing(NOT_FOUND()).read(DOT_GITHUB, { stateDir: stateDirectory, now: NOW, report: told().report }), null);
   const push = [runOf({ id: 81, event: "push", conclusion: "failure", createdAt: "2026-10-10T09:00:00Z" })];
-  const red = fakeGh({ push, jobs: { 81: jobsOf("success", "failure", "failure") } }).read(DOT_GITHUB, { stateDir, now: NOW + NO_WORKFLOW_RECHECK_EVERY_MS, report: told().report });
+  const red = fakeGh({ push, jobs: { 81: jobsOf("success", "failure", "failure") } }).read(DOT_GITHUB, { stateDir: stateDirectory, now: NOW + NO_WORKFLOW_RECHECK_EVERY_MS, report: told().report });
   assert.equal(red?.runId, 81, "a day later the workflow exists, and its red is read");
   const said = told();
-  assert.equal(refusing(NOT_FOUND()).read(DOT_GITHUB, { stateDir, now: NOW + NO_WORKFLOW_RECHECK_EVERY_MS + 120_000, report: said.report }), undefined);
+  assert.equal(refusing(NOT_FOUND()).read(DOT_GITHUB, { stateDir: stateDirectory, now: NOW + NO_WORKFLOW_RECHECK_EVERY_MS + 120_000, report: said.report }), undefined);
   assert.match(said.lines[0], /answered 404 though it had runs before/);
 });
 
@@ -324,15 +332,15 @@ test("no trunk workflow: a state directory that cannot be written is said and ne
 
 test("no trunk workflow: `gh`'s own stderr line is captured in the call, not filtered after it, and a refusal that is not a 404 is still heard", () => {
   const run = (answer: string) => {
-    const binDir = freshState();
-    writeFileSync(join(binDir, "gh"), `#!/bin/sh\necho '${answer}' >&2\nexit 1\n`);
-    chmodSync(join(binDir, "gh"), 0o755);
+    const binDirectory = freshState();
+    writeFileSync(join(binDirectory, "gh"), `#!/bin/sh\necho '${answer}' >&2\nexit 1\n`);
+    chmodSync(join(binDirectory, "gh"), 0o755);
     const script = `const m = await import(${JSON.stringify(new URL("./trunk-red.ts", import.meta.url).href)});
       const said = [];
       const answer = m.readTrunkRed(undefined, m.trunkOfCodeRepository("dot-github", "a11ign/.github"), { stateDir: process.argv[1], report: (l) => said.push(l) });
       process.stdout.write(JSON.stringify({ answer: answer === undefined ? "undefined" : answer, said }));`;
     const child = spawnSync(process.execPath, ["--input-type=module", "-e", script, freshState()],
-      { encoding: "utf8", env: { ...process.env, PATH: `${binDir}:${process.env.PATH}` }, cwd: fileURLToPath(new URL("../..", import.meta.url)) });
+      { encoding: "utf8", env: { ...process.env, PATH: `${binDirectory}:${process.env.PATH}` }, cwd: fileURLToPath(new URL("../..", import.meta.url)) });
     assert.equal(child.status, 0, child.stderr);
     return { stderr: child.stderr, ...JSON.parse(child.stdout) };
   };

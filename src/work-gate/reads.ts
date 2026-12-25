@@ -13,7 +13,7 @@ import { recordDueInstants } from "./due-index-write.ts";
 import { NOT_STARTABLE, PARKED_LABEL, ROW_BLOCKED_BY, ROW_LABELS, type Scope, type ScopeRepository, labelledRows, labelsOf, scopesOf, sessionOf, tagged } from "./vocabulary.ts";
 import { OPEN_ROWS_LIMIT, conditionalFor, conditionalOpenRows, defaultRun, defaultSpawn, holdReadMemo, isAmbientRun, isGateProcess, isGhRun, readMemo, readMemoReading, readOpenRowsAsListed, readPrs, readWithFirstWaveTogether, releaseReadMemo, repoNow, runBatch, type ConditionalReads } from "./reads/read-memo-and-exit.ts";
 export { eventGateOf, eventUnreadForTick, otherScopesForTick, otherScopesToRead, primaryDue, primaryLanes, rememberOtherScopesRead, unreadScopes, webhookMode } from "./event-gate.ts";
-export type { EventGate, GateFacts } from "./event-gate.ts";
+export type { EventGate, GateFacts } from "./event-gate.types.ts";
 
 if (isGateProcess()) holdReadMemo();
 else releaseReadMemo();

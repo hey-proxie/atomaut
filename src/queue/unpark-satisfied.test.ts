@@ -354,14 +354,14 @@ test("(#1618) the deferral is kept in a file a LATER TICK (another process) read
 
 function assertDeferralKeptInFile(dir: string, path: string) {
   const horizon = Date.now() + BUDGET_DEFER_MS;
-  fileDeferral(path, "a11ign/agent-org").hold(40, horizon);
-  assert.equal(fileDeferral(path, "a11ign/agent-org").until(40), horizon, "a new instance (the next tick) reads it");
-  assert.equal(fileDeferral(path, "a11ign/other").until(40), null, "another repository's row 40 is not held");
-  assert.equal(fileDeferral(path, "a11ign/agent-org").until(41), null);
-  fileDeferral(path, "a11ign/agent-org").hold(42, 1);
-  fileDeferral(path, "a11ign/agent-org").hold(43, horizon);
+  fileDeferral({ path, repository: "a11ign/agent-org" }).hold(40, horizon);
+  assert.equal(fileDeferral({ path, repository: "a11ign/agent-org" }).until(40), horizon, "a new instance (the next tick) reads it");
+  assert.equal(fileDeferral({ path, repository: "a11ign/other" }).until(40), null, "another repository's row 40 is not held");
+  assert.equal(fileDeferral({ path, repository: "a11ign/agent-org" }).until(41), null);
+  fileDeferral({ path, repository: "a11ign/agent-org" }).hold(42, 1);
+  fileDeferral({ path, repository: "a11ign/agent-org" }).hold(43, horizon);
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(path, "utf8"))).sort(), ["a11ign/agent-org#40", "a11ign/agent-org#43"], "42 was past when 43 was written, so it is gone");
-  assert.equal(fileDeferral(join(dir, "absent.json"), "a11ign/agent-org").until(40), null, "no file is nothing held");
+  assert.equal(fileDeferral({ path: join(dir, "absent.json"), repository: "a11ign/agent-org" }).until(40), null, "no file is nothing held");
   writeFileSync(join(dir, "torn.json"), "{ not json");
-  assert.equal(fileDeferral(join(dir, "torn.json"), "a11ign/agent-org").until(40), null, "a torn file is nothing held, never a throw in the tick");
+  assert.equal(fileDeferral({ path: join(dir, "torn.json"), repository: "a11ign/agent-org" }).until(40), null, "a torn file is nothing held, never a throw in the tick");
 }

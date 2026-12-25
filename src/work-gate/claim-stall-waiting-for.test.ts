@@ -12,6 +12,7 @@ import { STALL_UNTOLD_RELEASE_MS } from "../claim-stall/stall-causes-and-claim-r
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
 import { STOPPED_CLAIMANT_MINUTES } from "../claims/idle-claimant.ts";
 import type { WaitFacts } from "../holds/wait-condition.ts";
+import type { DirectoryBody, Comment, Facts, Order, RecordedReading, TimedOrder, TimedReading } from "./claim-stall-waiting-for.types.ts";
 
 const MIN = 60_000;
 const T0 = Date.parse("2026-10-10T09:00:00Z");
@@ -30,13 +31,9 @@ const PARENT = 4437;
 const STANDING = [{ label: "ceo", status: "done" }, { label: "orchestrator", status: "done" }];
 const noGit = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
 /** A holder with an uncommitted file touched two minutes before the tick: work the gate can see, so `waitReading` has a tree to read. */
-const withWork = { git: (_dir: string, args: string[]) => ({ status: 0, out: args[0] === "status" ? " M src/x.ts\n" : "" }), exists: () => true, mtime: () => T0 - 2 * MIN };
+const withWork = { git: (_directory: string, commandArguments: string[]) => ({ status: 0, out: commandArguments[0] === "status" ? " M src/x.ts\n" : "" }), exists: () => true, mtime: () => T0 - 2 * MIN };
 
 const WAITING = `Waiting-for: merged #${PARENT}`;
-
-type Comment = { body: string; createdAt: string; author: { login: string } };
-type Order = { session: string; causeKey: string; release?: { why: string } };
-type Facts = WaitFacts | null;
 
 /** The claim record as `row-claim.ts` writes it, twenty minutes before T0: the holder has been quiet since it claimed. */
 const claimComment = (): Comment => ({
@@ -53,12 +50,12 @@ const factsOf = (state: "open" | "merged" | "closed"): WaitFacts => ({
   items: { [`#${PARENT}`]: { state, labels: [], resolvedAt: null, changedAt: null } }, releases: {},
 });
 
-function withDir<T>(body: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "claim-stall-waiting-for-"));
-  try { return body(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+function withDirectory<T>(body: DirectoryBody<T>): T {
+  const directory = mkdtempSync(join(tmpdir(), "claim-stall-waiting-for-"));
+  try { return body(directory); } finally { rmSync(directory, { recursive: true, force: true }); }
 }
 
-const entriesIn = (dir: string) => existsSync(join(dir, FAILURE_LEDGER_FILE)) ? parseFailureLedger(readFileSync(join(dir, FAILURE_LEDGER_FILE), "utf8")) : [];
+const entriesIn = (directory: string) => existsSync(join(directory, FAILURE_LEDGER_FILE)) ? parseFailureLedger(readFileSync(join(directory, FAILURE_LEDGER_FILE), "utf8")) : [];
 
 /**
  * The first minute the gate orders a nudge or a release for the holder.
@@ -74,32 +71,33 @@ const firstOrderMinute = (r: ReturnType<typeof runWindow>) => r.orders.length ==
  * @param options the row's body and the facts, the directory and the reads the tick makes
  * @param options.body the row's body, which may declare a wait
  * @param options.facts the facts about the referenced rows, or a function of the minute that gives them
- * @param options.dir the directory the failure ledger is written in
+ * @param options.directory the directory the failure ledger is written in
  * @param options.io the git and file reads the tick makes
  */
-function runWindow({ body, facts, dir, io = noGit }: { body: string; facts: Facts | ((minute: number) => Facts); dir: string; io?: typeof noGit | typeof withWork; }) {
+function runWindow({ body, facts, directory, io = noGit }: { body: string; facts: Facts | ((minute: number) => Facts); directory: string; io?: typeof noGit | typeof withWork; }) {
   const memory: Record<string, unknown> = {};
   const store = {
+    // eslint-disable-next-line unicorn/prefer-structured-clone -- the read must come back as the disk gives it, and JSON is that disk: undefined values and functions are dropped
     read: () => JSON.parse(JSON.stringify(memory)),
     write: (_path: string, state: object) => { for (const k of Object.keys(memory)) delete memory[k]; Object.assign(memory, state); },
   };
   const comments = [claimComment()];
-  const orders: { minute: number; order: Order; }[] = [];
-  const readings: { minute: number; kind: string; waiting?: string; }[] = [];
+  const orders: TimedOrder[] = [];
+  const readings: TimedReading[] = [];
   for (let minute = 0; minute <= HORIZON; minute++) {
-    tickMinute({ minute, body, facts, dir, io, store, comments, orders, readings });
+    tickMinute({ minute, body, facts, directory, io, store, comments, orders, readings });
   }
-  return { orders, readings, entries: entriesIn(dir) };
+  return { orders, readings, entries: entriesIn(directory) };
 }
 
-function tickMinute({ minute, body, facts, dir, io, store, comments, orders, readings }: { minute: number; body: string; facts: Facts | ((minute: number) => Facts); dir: string; io: typeof noGit | typeof withWork; store: { read: () => unknown; write: (path: string, state: object) => void; }; comments: Comment[]; orders: { minute: number; order: Order; }[]; readings: { minute: number; kind: string; waiting?: string; }[]; }): void {
-  const logPath = join(dir, FAILURE_LEDGER_FILE);
-  const seen: { reading: { kind: string; waiting?: string; }; }[] = [];
+function tickMinute({ minute, body, facts, directory, io, store, comments, orders, readings }: { minute: number; body: string; facts: Facts | ((minute: number) => Facts); directory: string; io: typeof noGit | typeof withWork; store: { read: () => unknown; write: (path: string, state: object) => void; }; comments: Comment[]; orders: { minute: number; order: Order; }[]; readings: { minute: number; kind: string; waiting?: string; }[]; }): void {
+  const logPath = join(directory, FAILURE_LEDGER_FILE);
+  const seen: RecordedReading[] = [];
   const found = claimStallTick({
     rows: [{ number: ROW, title: `row ${ROW}`, body, blockedBy: { nodes: [] }, labels: ["in-progress", `session:${SESSION}`].map((name) => ({ name })) }],
     claimedComments: [{ number: ROW, comments }],
     openPrs: [], mergedPrs: null, io, repo: "/repo", now: T0 + minute * MIN, restartAt: null,
-    agents: [...STANDING, { label: SESSION, status: "idle" }], stateDir: dir, ledger: () => "", log: () => undefined,
+    agents: [...STANDING, { label: SESSION, status: "idle" }], stateDir: directory, ledger: () => "", log: () => undefined,
     read: store.read,
     write: store.write,
     waitFacts: typeof facts === "function" ? facts(minute) : facts,
@@ -112,37 +110,38 @@ function tickMinute({ minute, body, facts, dir, io, store, comments, orders, rea
   for (const { reading } of seen) readings.push({ minute, kind: reading.kind, waiting: reading.waiting });
 }
 
-test("#1183 an UNMET Waiting-for excuses the holder: read `waiting` naming the condition, no order, and no ledger line", () => withDir((dir) => {
-  const windowRun = runWindow({ body: `Ready.\n\n${WAITING}\n`, facts: factsOf("open"), dir });
+test("#1183 an UNMET Waiting-for excuses the holder: read `waiting` naming the condition, no order, and no ledger line", () => withDirectory((directory) => {
+  const windowRun = runWindow({ body: `Ready.\n\n${WAITING}\n`, facts: factsOf("open"), directory });
   assert.deepEqual(windowRun.orders, [], "no nudge and no release while the condition stands");
   assert.ok(windowRun.readings.length > 0, "the holder WAS read (not vacuous): the tick evaluated it every minute");
+  const kinds = [...new Set(windowRun.readings.map((x) => `${x.kind}:${x.waiting}`))];
   assert.ok(windowRun.readings.every((x) => x.kind === "waiting" && x.waiting === `Waiting-for: merged #${PARENT}`),
-    `every reading is \`waiting\` on the declared condition: ${JSON.stringify([...new Set(windowRun.readings.map((x) => `${x.kind}:${x.waiting}`))])}`);
+    `every reading is \`waiting\` on the declared condition: ${JSON.stringify(kinds)}`);
   assert.deepEqual(windowRun.entries, [], "a holder that declared its wait writes NO claimed-worker-stalled line");
 }));
 
-test("#1183 a holder with work and an UNMET Waiting-for is read `waiting`, never released", () => withDir((dir) => {
-  const windowRun = runWindow({ body: WAITING, facts: factsOf("open"), dir, io: withWork });
+test("#1183 a holder with work and an UNMET Waiting-for is read `waiting`, never released", () => withDirectory((directory) => {
+  const windowRun = runWindow({ body: WAITING, facts: factsOf("open"), directory, io: withWork });
   assert.ok(windowRun.readings.length > 0, "read every minute");
   assert.ok(windowRun.readings.every((x) => x.kind === "waiting"), "the work it holds keeps it `waiting`, as it does for every declared wait");
   assert.deepEqual(windowRun.orders.filter((o) => o.order.release !== undefined), [], "and nothing is released");
 }));
 
-test("#1183 CONTROL: the same holder with NO Waiting-for line is nudged at the figure, and ledgered once it is released unanswered", () => withDir((dir) => {
-  const windowRun = runWindow({ body: "Ready.\n", facts: factsOf("open"), dir });
+test("#1183 CONTROL: the same holder with NO Waiting-for line is nudged at the figure, and ledgered once it is released unanswered", () => withDirectory((directory) => {
+  const windowRun = runWindow({ body: "Ready.\n", facts: factsOf("open"), directory });
   assert.equal(firstOrderMinute(windowRun), NUDGE_AT, "nudged at the figure: the stall clock, untouched by the wait");
   assert.equal(windowRun.entries.length, 1, "and the one unanswered nudge is one ledger line");
 }));
 
-test("#1183 the condition MET: the same row with the Waiting-for line is nudged at the SAME minute as the control, and ledgered the same", () => withDir((dir) => {
-  const control = runWindow({ body: "Ready.\n", facts: factsOf("open"), dir: join(dir, "control") });
-  const windowRun = runWindow({ body: WAITING, facts: factsOf("merged"), dir });
+test("#1183 the condition MET: the same row with the Waiting-for line is nudged at the SAME minute as the control, and ledgered the same", () => withDirectory((directory) => {
+  const control = runWindow({ body: "Ready.\n", facts: factsOf("open"), directory: join(directory, "control") });
+  const windowRun = runWindow({ body: WAITING, facts: factsOf("merged"), directory });
   assert.equal(firstOrderMinute(windowRun), firstOrderMinute(control), "nudged at the control's minute: a met condition lifts the excuse the same tick");
   assert.equal(windowRun.entries.length, 1, "and the unanswered nudge is ledgered as the control's is");
 }));
 
-test("#1183 a condition that becomes TRUE while the holder is quiet lifts the excuse the same tick it flips", () => withDir((dir) => {
-  const windowRun = runWindow({ body: WAITING, facts: (minute) => factsOf(minute < FLIP ? "open" : "merged"), dir });
+test("#1183 a condition that becomes TRUE while the holder is quiet lifts the excuse the same tick it flips", () => withDirectory((directory) => {
+  const windowRun = runWindow({ body: WAITING, facts: (minute) => factsOf(minute < FLIP ? "open" : "merged"), directory });
   assert.equal(firstOrderMinute(windowRun), FLIP + NUDGE_AT, "nudged the grace after the flip, which is when the holder is first read idle");
   assert.ok(FLIP > NUDGE_AT, "the flip is after the figure, so the excuse is what held the nudge back");
   assert.ok(windowRun.readings.filter((x) => x.minute < FLIP).every((x) => x.kind === "waiting"), "read `waiting` for every minute before the flip");
@@ -156,8 +155,8 @@ test("#1183 an UNKNOWN condition (manual, an unread reference, an unreadable lin
     [WAITING, null],
   ];
   for (const [body, facts] of cases) {
-    withDir((dir) => {
-      const windowRun = runWindow({ body, facts, dir });
+    withDirectory((directory) => {
+      const windowRun = runWindow({ body, facts, directory });
       assert.equal(firstOrderMinute(windowRun), NUDGE_AT, `\`${body}\` with ${facts === null ? "no facts" : "the facts it cannot read"} is NOT an excuse`);
       assert.ok(windowRun.readings.every((x) => x.kind !== "waiting"), `\`${body}\` is never read as \`waiting\``);
     });

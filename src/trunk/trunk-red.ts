@@ -3,7 +3,9 @@
  * A red `main` must wake a fixer without anyone looking, so `readTrunkRed` runs once per `work-gate.ts` tick, never on a cron or a retry loop.
  */
 import { refusalStatus } from "../lib/gh-status.ts";
-import { markerPathOf, readMarker, writeMarker, type WorkflowMarker } from "../trunk-red/trunk-marker-file.ts";
+import { markerPathOf, readMarker, writeMarker } from "../trunk-red/trunk-marker-file.ts";
+import type { WorkflowMarker } from "../trunk-red/trunk-marker-file.types.ts";
+import type { Addressee, AttributionInput, Attribution, CheckAnnotation, FactsSeams, KeyedRepository, NewestAfterRunsSeams, NoSuchWorkflowSeams, OriginPr, ReadAttempt, RecheckAnswer, RunListsAnswers, RunListsError, TrunkReadOptions, TrunkRedFacts, TrunkRedOrder, TrunkSource, VerdictInput, VerdictRun, VerdictRunPayload } from "./trunk-red.types.ts";
 import { summarizeTestLog, testIdentity } from "../queue/parent-recheck-summary.ts";
 import { REPO } from "../project/project-identity.ts";
 import { subjectRef } from "../review/review-attribution.ts";
@@ -26,14 +28,6 @@ export const RECHECK_ANNOTATION_TITLE = "trunk-recheck";
 /** `trunkBuildTest` is a reusable-workflow call, so GitHub names its inner job `<caller> / <callee>`. */
 const BUILD_TEST_JOB = "trunkBuildTest / run";
 
-/**
- * WHAT TO READ TO KNOW WHETHER A REPOSITORY'S `main` IS RED (#3079). `recheckJob` is `null` where no workflow re-runs the suite at the parent.
- * `eventFilters` are the `event=<name>` filters asked for, one call each, and `[]` asks for none (the primary's `trunk.yml` runs on `main` only). `crossRepoLeg`
- * says a red `cross-repo` job counts as red `main` although the run reads `success` (agent-org#539).
- */
-export type TrunkSource = { repo: string, repoKey: string, workflow: string, testJob: string, recheckJob: string | null, eventFilters: readonly string[],
-  crossRepoLeg: boolean };
-
 /** The primary project's: `trunk.yml` in `REPO`, read exactly as it always was. */
 export const PRIMARY_TRUNK = Object.freeze({ repo: REPO, repoKey: "", workflow: TRUNK_WORKFLOW, testJob: BUILD_TEST_JOB,
   recheckJob: RECHECK_JOB, eventFilters: Object.freeze([]), crossRepoLeg: false });
@@ -54,12 +48,12 @@ const CROSS_REPO_LEG = /(^|[\s(/])cross-repo\)?$/;
 /**
  * A declared code repository's: its `ci.yml`, whose one job `gate` is the required check and runs the suite. A repository declared with no
  * `ci.yml` answers 404, which is a refused read (`undefined`, nothing emitted) and never a red.
- * @param repoKey the key the repository is declared under
- * @param repo the repository's owner and name
+ * @param repositoryKey the key the repository is declared under
+ * @param repository the repository's owner and name
  * @returns the source the repository's trunk is read from
  */
-export function trunkOfCodeRepository(repoKey: string, repo: string): TrunkSource {
-  return { repo, repoKey, workflow: "ci.yml", testJob: "gate", recheckJob: null, eventFilters: CODE_REPOSITORY_EVENT_FILTERS, crossRepoLeg: true };
+export function trunkOfCodeRepository(repositoryKey: string, repository: string): TrunkSource {
+  return { repo: repository, repoKey: repositoryKey, workflow: "ci.yml", testJob: "gate", recheckJob: null, eventFilters: CODE_REPOSITORY_EVENT_FILTERS, crossRepoLeg: true };
 }
 
 /** The most parent failures the recheck records: an annotation is bounded, and a parent this broken is named by its first few. */
@@ -67,11 +61,11 @@ export const MAX_RECORDED_PARENT_FAILURES = 30;
 
 /**
  * Runs `gh` with its stderr captured. A refusal that is not a 404 still writes what `gh` said; the 404 is the caller's to say, once.
- * @param args the arguments `gh` is run with
+ * @param commandArguments the arguments `gh` is run with
  */
-const defaultRun: RowsRun = (args) => {
+const defaultRun: RowsRun = (commandArguments) => {
   try {
-    return rows().runnerWith({ maxBuffer: 32 * 1024 * 1024, echo: false })(args);
+    return rows().runnerWith({ maxBuffer: 32 * 1024 * 1024, echo: false })(commandArguments);
   } catch (error: any) {
     if (refusalStatus(error) !== 404 && error?.stderr) process.stderr.write(String(error.stderr));
     throw error;
@@ -80,9 +74,6 @@ const defaultRun: RowsRun = (args) => {
 
 /** How long a repository found to have NO such workflow is not asked again, and how often it is said. */
 export const NO_WORKFLOW_RECHECK_EVERY_MS = 86_400_000;
-
-/** Where the markers live, and the seams a test moves: the state directory, the clock and the line's destination. */
-export type TrunkReadOptions = { stateDir?: string, now?: number, report?: (line: string) => void };
 
 /**
  * The policy as data, so a test can pin it: while a fix is in flight, other pull requests keep merging.
@@ -95,18 +86,6 @@ export const RED_TRUNK_POLICY = Object.freeze({
   fixOrderIsFirst: true,
   fixPrJumpsQueue: false,
 });
-
-type TrunkRedOrder = {
-    session: string; fallback?: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-};
-
-type TrunkRedFacts = {
-    runId: number; url: string; sha: string; failedJobs: string[]; failingTests: string[] | null;
-    recheck: "pass" | "fail" | "unknown"; parentFailingTests: string[] | null;
-    originPr: { number: number; title: string; session: string | null; } | null;
-    repo?: string; repoKey?: string; event?: string; leg?: string;
-};
 
 /**
  * The one order a red `main` produces -- or `[]` when it is not red. The order fixes forward and never reverts, and it is never withheld for being inherited.
@@ -128,17 +107,17 @@ function orderOf(red: TrunkRedFacts): TrunkRedOrder {
     causeKey: `${addressing.session}/trunk-red/${subject}/${sha8}` };
 }
 
-function promptOf(red: TrunkRedFacts, sha8: string, attribution: ReturnType<typeof attributionOf>): string {
-  const keyed = isKeyed(red);
-  return `**MAIN IS RED${keyed ? ` IN \`${red.repo}\`` : ""}. FIX FORWARD -- DO NOT REVERT.** This is the top of every queue: put down what you are doing.\n`
+function promptOf(red: TrunkRedFacts, sha8: string, attribution: Attribution): string {
+  const isKeyedRepository = isKeyed(red);
+  return `**MAIN IS RED${isKeyedRepository ? ` IN \`${red.repo}\`` : ""}. FIX FORWARD -- DO NOT REVERT.** This is the top of every queue: put down what you are doing.\n`
     + `${red.event === "schedule" ? "The newest merge" : "The merge"} is ${mergedOf(red, sha8)}, at \`${sha8}\`. The failing job(s): ${red.failedJobs.map((j) => `\`${j}\``).join(", ") || "not readable"}.\n`
     + `The failing test(s): ${testsOf(red)}.\n`
     + `The run: ${red.url}\n`
     + (red.leg === undefined ? "" : legParagraph(red.leg))
     + (red.event === "schedule" ? NIGHTLY_PARAGRAPH : "")
-    + `${keyed ? NO_RECHECK_PARAGRAPH : attributionParagraph(attribution)}\n`
+    + `${isKeyedRepository ? NO_RECHECK_PARAGRAPH : attributionParagraph(attribution)}\n`
     + RULING_PARAGRAPH
-    + (keyed ? ROUTED_INSTRUCTIONS : OWN_INSTRUCTIONS);
+    + (isKeyedRepository ? ROUTED_INSTRUCTIONS : OWN_INSTRUCTIONS);
 }
 
 function mergedOf(red: TrunkRedFacts, sha8: string): string {
@@ -166,10 +145,7 @@ function testsOf(red: TrunkRedFacts): string {
  * @param given.pushFailingTests the tests the merge's run failed, or null when they could not be named
  * @param given.parentFailingTests the tests the parent fails now, or null when they could not be named
  */
-export function attributionOf({ recheck, pushFailingTests, parentFailingTests }: {
-        recheck: "pass" | "fail" | "unknown"; pushFailingTests: string[] | null;
-        parentFailingTests: string[] | null;
-    }): { kind: "own" | "inherited" | "unknown"; shared: string[]; } {
+export function attributionOf({ recheck, pushFailingTests, parentFailingTests }: AttributionInput): Attribution {
   if (recheck === "pass") return { kind: "own", shared: [] };
   if (recheck === "unknown" || pushFailingTests === null || parentFailingTests === null) {
     return { kind: "unknown", shared: [] };
@@ -178,7 +154,7 @@ export function attributionOf({ recheck, pushFailingTests, parentFailingTests }:
   return { kind: shared.length === 0 ? "own" : "inherited", shared };
 }
 
-function attributionParagraph(attribution: ReturnType<typeof attributionOf>) {
+function attributionParagraph(attribution: Attribution) {
   if (attribution.kind === "own") return OWN_ATTRIBUTION;
   if (attribution.kind === "inherited") return inheritedAttribution(attribution.shared);
   return UNKNOWN_ATTRIBUTION;
@@ -197,6 +173,7 @@ function attributionParagraph(attribution: ReturnType<typeof attributionOf>) {
  * @param source the repository read; omitted for the primary project, whose calls are then exactly what they were
  * @param options where the markers live, and the clock and the line's destination
  */
+// eslint-disable-next-line unicorn/prefer-options-parameter -- readTrunkRed is called positionally by the held packaging tests and by work-gate.ts, and a source and options object would change every one of those calls
 export function readTrunkRed(run: RowsRun = defaultRun, source: TrunkSource = PRIMARY_TRUNK, options: TrunkReadOptions = {}): TrunkRedFacts | null | undefined {
   const { now = Date.now(), report = (line) => process.stderr.write(`${line}\n`) } = options;
   const markerPath = markerPathOf(source.repo, source.workflow, options.stateDir);
@@ -207,15 +184,12 @@ export function readTrunkRed(run: RowsRun = defaultRun, source: TrunkSource = PR
   return verdictOf({ run, source, answers: lists.answers, marker, markerPath, now, report });
 }
 
-function verdictOf({ run, source, answers, marker, markerPath, now, report }: {
-    run: RowsRun; source: TrunkSource; answers: (any[] | null)[]; marker: WorkflowMarker | null;
-    markerPath: string | null; now: number; report: (line: string) => void;
-}): TrunkRedFacts | null | undefined {
+function verdictOf({ run, source, answers, marker, markerPath, now, report }: VerdictInput): TrunkRedFacts | null | undefined {
   const newest = newestAfterRuns(answers, { marker, markerPath, now, report });
   if (newest === null) return undefined;
-  const runRed = newest.conclusion === "failure";
-  if (!runRed && !source.crossRepoLeg) return null;
-  return factsOfNewestRun({ run, source, repo: source.repo, newest, runRed });
+  const isRunRed = newest.conclusion === "failure";
+  if (!isRunRed && !source.crossRepoLeg) return null;
+  return factsOfNewestRun({ run, source, repo: source.repo, newest, runRed: isRunRed });
 }
 
 /**
@@ -225,15 +199,15 @@ function verdictOf({ run, source, answers, marker, markerPath, now, report }: {
  * An answer with no run list is `null`: the workflow exists, or the answer is not about a workflow.
  * @param run how `gh` is run
  * @param source the repository read
- * @param repo the source's repository
+ * @param repository the source's repository
  * @returns the run lists, or the error a refused read threw
  */
-function readRunLists(run: RowsRun, source: TrunkSource, repo: string): { answers: (any[] | null)[] } | { error: unknown } {
+function readRunLists(run: RowsRun, source: TrunkSource, repository: string): RunListsAnswers | RunListsError {
   const filters = source.eventFilters.length === 0 ? [null] : source.eventFilters;
   const answers: (any[] | null)[] = [];
   for (const filter of filters) {
     try {
-      answers.push(rows().trunkRunsOf({ repo, workflow: source.workflow, eventFilter: filter, run }));
+      answers.push(rows().trunkRunsOf({ repo: repository, workflow: source.workflow, eventFilter: filter, run }));
     } catch (error) {
       return { error };
     }
@@ -252,13 +226,10 @@ function readRunLists(run: RowsRun, source: TrunkSource, repo: string): { answer
  * @param seams.report where a line that cannot be unsaid is written
  * @returns the newest verdict run, or `null` when there is none
  */
-function newestAfterRuns(answers: (any[] | null)[], { marker, markerPath, now, report }: { marker: WorkflowMarker | null; markerPath: string | null; now: number; report: (line: string) => void; }): { id: number; head_sha: string; conclusion: string; html_url: string; event?: string; } | null {
+function newestAfterRuns(answers: (any[] | null)[], { marker, markerPath, now, report }: NewestAfterRunsSeams): VerdictRun | null {
   if (marker?.state !== "present" && answers.some((a) => a !== null)) writeMarker(markerPath, { state: "present", at: now }, report);
-  return newestVerdictRun({ workflow_runs: answers.flatMap((a) => a ?? []) });
+  return newestVerdictRun({ workflow_runs: answers.filter((list): list is any[] => list !== null).flat() });
 }
-
-/** What the facts of the newest verdict run are read from: the read, the source and its repository, the run itself, and whether it read red. */
-type FactsSeams = { run: RowsRun; source: TrunkSource; repo: string; newest: { id: number; head_sha: string; conclusion: string; html_url: string; event?: string; }; runRed: boolean };
 
 /**
  * The facts of the newest verdict run: the jobs it carries and the red leg a green run hides, then the re-check, the failing tests and the origin PR,
@@ -279,7 +250,7 @@ function factsOfNewestRun({ run, source, repo, newest, runRed }: FactsSeams): Tr
   const jobs = jobsRead ?? [];
   const failedJobs = jobs.filter((j: any) => j.conclusion === "failure").map((j: any) => String(j.name));
   const leg = runRed ? undefined : failedJobs.find((name: string) => CROSS_REPO_LEG.test(name));
-  if (!runRed && leg === undefined) return jobsRead !== null ? null : undefined;
+  if (!runRed && leg === undefined) return jobsRead === null ? undefined : null;
   const recheck = recheckOf(run, source, jobs);
   const failingTests = failedJobs.includes(source.testJob) ? readFailingTests(run, source, newest.id) : null;
   const facts = { runId: newest.id, url: newest.html_url, sha: newest.head_sha, failedJobs, failingTests, recheck: recheck.result, parentFailingTests: recheck.parentFailingTests, originPr: readOriginPr(run, repo, newest.head_sha) };
@@ -292,7 +263,7 @@ function factsOfNewestRun({ run, source, repo, newest, runRed }: FactsSeams): Tr
  * @param read the read to make
  * @returns what the read answered, or `null` when it was refused or its answer was not the shape asked for
  */
-function tryRead<T>(read: () => T): T | null {
+function tryRead<T>(read: ReadAttempt<T>): T | null {
   try {
     return read();
   } catch {
@@ -304,11 +275,11 @@ function tryRead<T>(read: () => T): T | null {
  * Which merged PR introduced `sha`, and which session it carried -- resolved by GitHub itself (the commit's
  * associated-PR list), never parsed out of the merge message.
  * @param run how `gh` is run
- * @param repo the repository the commit is in
+ * @param repository the repository the commit is in
  * @param sha the commit to find the pull request of
  */
-function readOriginPr(run: RowsRun, repo: string, sha: string): { number: number; title: string; session: string | null; } | null {
-  const pull = tryRead(() => rows().originPullOfCommit({ repo, sha, run }));
+function readOriginPr(run: RowsRun, repository: string, sha: string): OriginPr | null {
+  const pull = tryRead(() => rows().originPullOfCommit({ repo: repository, sha, run }));
   if (pull === null) return null;
   const session = pull.labels.find((n: string) => n.startsWith(SESSION_PREFIX));
   return { number: pull.number, title: pull.title, session: session ? session.slice(SESSION_PREFIX.length) : null };
@@ -366,15 +337,16 @@ function recheckOf(run: RowsRun, source: TrunkSource, jobs: any[]) {
  * is not a pass, and a pass is the only answer that blames the merge.
  * @param annotations the check run's annotations, or `null` when they could not be read
  */
-export function recheckFromAnnotations(annotations: { message?: string; }[] | null): { result: "pass" | "fail" | "unknown"; parentFailingTests: string[] | null; } {
-  for (const { message } of annotations ?? []) {
+export function recheckFromAnnotations(annotations: CheckAnnotation[] | null): RecheckAnswer {
+  if (annotations === null) return { result: "unknown", parentFailingTests: null };
+  for (const { message } of annotations) {
     const recorded = recheckRecordedIn(message);
     if (recorded !== null) return recorded;
   }
   return { result: "unknown", parentFailingTests: null };
 }
 
-function recheckRecordedIn(message: string | undefined): { result: "pass" | "fail" | "unknown"; parentFailingTests: string[] | null; } | null {
+function recheckRecordedIn(message: string | undefined): RecheckAnswer | null {
   const match = /^RECHECK_RESULT=(pass|fail|unknown)$/m.exec(String(message ?? ""));
   if (!match) return null;
   const named = String(message).split("\n").filter((line) => /^not ok \d+/.test(line)).map(testIdentity);
@@ -393,7 +365,7 @@ function recheckRecordedIn(message: string | undefined): { result: "pass" | "fai
  * @param given.now the clock's reading
  * @param given.report where a line that cannot be unsaid is written
  */
-function noSuchWorkflow(source: TrunkSource, marker: WorkflowMarker | null, { markerPath, now, report }: { markerPath: string | null, now: number, report: (line: string) => void }): null | undefined {
+function noSuchWorkflow(source: TrunkSource, marker: WorkflowMarker | null, { markerPath, now, report }: NoSuchWorkflowSeams): null | undefined {
   if (marker?.state === "present") {
     report(`${source.repo}: ${source.workflow} on main answered 404 though it had runs before, so its trunk is not read`);
     return undefined;
@@ -414,15 +386,10 @@ function noSuchWorkflow(source: TrunkSource, marker: WorkflowMarker | null, { ma
  *
  * @param payload the `actions/workflows/<f>/runs` body
  */
-export function newestVerdictRun(payload: {
-        workflow_runs?: {
-            id: number; head_sha: string; status: string; conclusion: string | null;
-            html_url: string; created_at: string; event?: string;
-        }[];
-    } | null): { id: number; head_sha: string; conclusion: string; html_url: string; event?: string; } | null {
+export function newestVerdictRun(payload: VerdictRunPayload): VerdictRun | null {
   const runs = (payload?.workflow_runs ?? [])
     .filter((r) => r.status === "completed" && (r.conclusion === "success" || r.conclusion === "failure"))
-    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    .toSorted((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   return runs.length === 0 ? null : (runs[0] as any);
 }
 
@@ -430,7 +397,7 @@ export function newestVerdictRun(payload: {
  * @param red a repository other than the primary's carries its key
  * @param red.repoKey the string
  */
-const isKeyed = (red: { repoKey?: string; }) => (red.repoKey ?? "") !== "";
+const isKeyed = (red: KeyedRepository) => (red.repoKey ?? "") !== "";
 
 /**
  * WHO OWES IT. The primary's own: the merged PR's session, else `engineers`, with `engineers` as the way out. An inherited failure goes to `engineers`, because waking the merged pull request's author for a failure they did not cause is the misattribution the old revert made.
@@ -439,13 +406,13 @@ const isKeyed = (red: { repoKey?: string; }) => (red.repoKey ?? "") !== "";
  * @param red the red run's facts
  * @param attribution whose failure it is
  */
-function addressee(red: NonNullable<ReturnType<typeof readTrunkRed>>, attribution: ReturnType<typeof attributionOf>): { session: string; fallback?: string; } {
+function addressee(red: NonNullable<ReturnType<typeof readTrunkRed>>, attribution: Attribution): Addressee {
   const owner = red.originPr?.session ?? null;
-  if (isKeyed(red) && red.event === "schedule") return { session: ROUTER };
+  if (red.event === "schedule" && isKeyed(red)) return { session: ROUTER };
   if (isKeyed(red)) {
     return owner === null || owner === ROUTER ? { session: ROUTER } : { session: owner, fallback: ROUTER };
   }
-  const session = attribution.kind === "inherited" || owner === null ? "engineers" : owner;
+  const session = owner === null || attribution.kind === "inherited" ? "engineers" : owner;
   return session === "engineers" ? { session } : { session, fallback: "engineers" };
 }
 

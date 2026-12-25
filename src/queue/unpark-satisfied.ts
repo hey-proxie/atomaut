@@ -4,7 +4,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BUDGET_DEFER_MS, BUDGET_REFUSAL, fileDeferral, type Deferral } from "../unpark-satisfied/budget-deferral.ts";
+import { BUDGET_DEFER_MS, BUDGET_REFUSAL, fileDeferral } from "../unpark-satisfied/budget-deferral.ts";
+import type { Deferral } from "../unpark-satisfied/budget-deferral.types.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { PARKED_LABEL, conditionHolds, declaredWaitsOf, isItemWait, waitFieldsOf, waitItemOf } from "../holds/wait-condition.ts";
 import { machineryFlagOn, type CanaryState } from "../org-health/fleet-build-readings.ts";
@@ -16,7 +17,8 @@ import { REPO } from "../project/project-identity.ts";
 import { templateFieldsReason } from "../row-claim/template-fields-rule.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
-export { BUDGET_DEFER_MS, BUDGET_REFUSAL, DEFERRED_FILE, fileDeferral, type Deferral } from "../unpark-satisfied/budget-deferral.ts";
+export { BUDGET_DEFER_MS, BUDGET_REFUSAL, DEFERRED_FILE, fileDeferral } from "../unpark-satisfied/budget-deferral.ts";
+export type { Deferral } from "../unpark-satisfied/budget-deferral.types.ts";
 
 /** The label `work-gate.ts` exports as `PARKED_LABEL`; restated because that file imports this one. `unpark-satisfied.test.ts` pins the two equal. */
 export const PARKED = "parked";
@@ -426,7 +428,7 @@ export const AUTO_UNPARK_FLAG = "rows.autoUnpark";
  * @param options.log writes each line of the report
  * @param options.deferralOf the deferrals of one repository
  */
-export function unparkOtherTrackers({ state, scopes, facts, now, run, log, deferralOf = (repo) => fileDeferral(undefined, repo) }: { state: CanaryState; scopes: { repo: string; rows: any[] | null; }[]; facts: WaitFacts | null; now: number; run: (args: string[]) => string; log: (line: string) => void; deferralOf?: (repo: string) => Deferral; }): void {
+export function unparkOtherTrackers({ state, scopes, facts, now, run, log, deferralOf = (repo) => fileDeferral({ repository: repo }) }: { state: CanaryState; scopes: { repo: string; rows: any[] | null; }[]; facts: WaitFacts | null; now: number; run: (args: string[]) => string; log: (line: string) => void; deferralOf?: (repo: string) => Deferral; }): void {
   if (!machineryFlagOn(state, AUTO_UNPARK_FLAG)) return;
   for (const { repo, rows } of scopes) unparkScope({ repo, rows, facts, now, run, log, deferralOf });
 }

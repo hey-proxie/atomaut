@@ -63,8 +63,10 @@ import { LATEST, chooseReleaseTag, isReleaseTag } from "./lib/release-tag.ts";
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 import { gitIn } from "./lib/tool-version.ts";
 import { isPrimaryWorktree } from "./lib/primary-worktree.ts";
-import { dependenciesPendingFinding, dependencyDrift, type DependencyInstall, installDependencies } from "./update-tool/dependency-install.ts";
-export { dependenciesAt, dependencyDrift, type DependencyDrift, type DependencyInstall, installCommand, installDependencies, satisfies } from "./update-tool/dependency-install.ts";
+import { dependenciesPendingFinding, dependencyDrift, installDependencies } from "./update-tool/dependency-install.ts";
+import type { DependencyInstall } from "./update-tool/dependency-install.types.ts";
+export { dependenciesAt, dependencyDrift, installCommand, installDependencies, satisfies } from "./update-tool/dependency-install.ts";
+export type { DependencyDrift, DependencyInstall } from "./update-tool/dependency-install.types.ts";
 
 /** The directory this file is in, real-pathed: the tool is reached through a symlink on some hosts, and git resolves the real one. */
 const HERE = dirname(realpathSync(fileURLToPath(import.meta.url)));
