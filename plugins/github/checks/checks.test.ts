@@ -124,3 +124,12 @@ test("A11-145: a host that sets stack to false is asked nothing: no row, and gh 
   assert.deepEqual(asked, []);
   assert.equal((await stackChecks({ stack: true }, deps)).length > 0, true, "CONTROL: true, and an absent setting, require it");
 });
+
+test("HEY-75: a repository unread for another reason keeps the stacked row a failure beside one a rate limit left unread, which it does not name", async () => {
+  const stacks: Stacks = (repo) => ({ status: 1, stdout: "", stderr: repo === "a11ign/limited" ? "rate limited, retry after 2027-01-15T08:00:00Z" : "gh: Bad credentials" });
+  const { deps } = machine({ stacks });
+  const rows = await stackChecks({ gh: WORKERS, repos: ["a11ign/limited", "a11ign/refused"] }, { ...deps, clones: { limited: "/src/limited", refused: "/src/refused" },
+    execAsync: (file, args, options) => (file === "git" ? Promise.resolve({ status: 0, stdout: `git@github.com:a11ign/${String(options?.cwd ?? args[1]).split("/").at(-1)}.git\n`, stderr: "" }) : deps.execAsync(file, args, options)) });
+  assert.equal(rows[1].ok, false);
+  assert.equal(rows[1].detail, "GitHub's answer could not be read for a11ign/refused: gh: Bad credentials");
+});
