@@ -15,6 +15,7 @@ import { unitState, unitDrift, identityDrift, unitsSpendingGh, humanLoginOnHost,
 import { hostUnitDrift } from "../../host-units.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
 import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import type { GhHostFiles } from "./gh-account-declarations.types.ts";
 
 /**
  * A one-unit shipped directory and the deps `identityDrift` takes for it.
@@ -25,33 +26,33 @@ import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 const oneUnit = (body: string, extra: Record<string, unknown> = {}) => ({
   shippedDir: "/shipped",
   readDir: (() => ["a11ign-x.service"]) as never,
-  read: ((p: string) => (String(p).startsWith("/shipped") ? body : "execFileSync(\"gh\", [])")) as never,
+  read: ((p: string) => (p.startsWith("/shipped") ? body : "execFileSync(\"gh\", [])")) as never,
   ...extra,
 });
 
 test("#2332: nothing shipped declares the person's account", () => {
   const declared = shippedUnits().filter((f) => f.endsWith(".service"))
     .map((f) => [f, /^Environment=GH_CONFIG_DIR=(.*)$/m.exec(shippedText(f))?.[1] ?? null]);
-  assert.ok(declared.filter(([, dir]) => dir !== null).length >= 5, `too few units declare an account: ${JSON.stringify(declared)}`);
-  assert.deepEqual(declared.filter(([, dir]) => dir !== null && /\.config\/gh/.test(String(dir))), [],
+  assert.ok(declared.filter(([, directory]) => directory !== null).length >= 5, `too few units declare an account: ${JSON.stringify(declared)}`);
+  assert.deepEqual(declared.filter(([, directory]) => directory !== null && /\.config\/gh/.test(String(directory))), [],
     "no shipped unit declares the person's config");
   assert.deepEqual(HUMAN_ACCOUNT_ALLOWED, {}, "and nothing is exempted: an entry needs `ceo`'s ruling");
 });
 
-const assertDeclaresHumanAccount = (dir: string) => {
-  const [finding, ...rest] = identityDrift(oneUnit(`[Service]\nExecStart=/usr/bin/true\nEnvironment=GH_CONFIG_DIR=${dir}\n`));
-  assert.deepEqual(rest, [], `${JSON.stringify(dir)}: one finding`);
-  assert.equal(finding?.problem, "DECLARES THE HUMAN ACCOUNT", `${JSON.stringify(dir)} is the person`);
+const assertDeclaresHumanAccount = (directory: string) => {
+  const [finding, ...rest] = identityDrift(oneUnit(`[Service]\nExecStart=/usr/bin/true\nEnvironment=GH_CONFIG_DIR=${directory}\n`));
+  assert.deepEqual(rest, [], `${JSON.stringify(directory)}: one finding`);
+  assert.equal(finding?.problem, "DECLARES THE HUMAN ACCOUNT", `${JSON.stringify(directory)} is the person`);
   assert.equal(finding?.unit, "a11ign-x.service");
   assert.match(finding.detail, /HUMAN_ACCOUNT_ALLOWED/, "and says how a ruled exception is recorded");
 };
 
 test("#2332 NEGATIVE CONTROL: a unit that declares the person's config IS a finding, however it spells the home", () => {
-  for (const dir of ["/home/agent/.config/gh", "/home/agent/.config/gh/", "%h/.config/gh", "$HOME/.config/gh",
-    "~/.config/gh", ""]) assertDeclaresHumanAccount(dir);
-  for (const dir of ["/home/agent/workers/gh", "/home/agent/leads/gh"]) {
-    assert.deepEqual(identityDrift(oneUnit(`[Service]\nExecStart=/usr/bin/true\nEnvironment=GH_CONFIG_DIR=${dir}\n`)), [],
-      `CONTROL: ${dir} is an org account`);
+  for (const directory of ["/home/agent/.config/gh", "/home/agent/.config/gh/", "%h/.config/gh", "$HOME/.config/gh",
+    "~/.config/gh", ""]) assertDeclaresHumanAccount(directory);
+  for (const directory of ["/home/agent/workers/gh", "/home/agent/leads/gh"]) {
+    assert.deepEqual(identityDrift(oneUnit(`[Service]\nExecStart=/usr/bin/true\nEnvironment=GH_CONFIG_DIR=${directory}\n`)), [],
+      `CONTROL: ${directory} is an org account`);
   }
   assert.deepEqual(identityDrift(oneUnit("[Service]\nExecStart=/usr/bin/true\nEnvironment=GH_CONFIG_DIR=/home/agent/.config/gh-bot\n")), []);
 });
@@ -75,7 +76,7 @@ test("#2332 (review): systemd's OTHER `Environment=` spellings declare the perso
     const [finding, ...rest] = identityDrift(oneUnit(`[Service]\nExecStart=/usr/bin/true\n${line}\n`));
     assert.deepEqual(rest, [], `${JSON.stringify(line)}: one finding`);
     assert.equal(finding?.problem, "DECLARES THE HUMAN ACCOUNT", `${JSON.stringify(line)} is the person`);
-    assert.match(finding.detail, new RegExp(`GH_CONFIG_DIR=${human.replaceAll("/", "\\/")}`), "and names the value it read");
+    assert.match(finding.detail, new RegExp(`GH_CONFIG_DIR=${human.replaceAll("/", String.raw`\/`)}`), "and names the value it read");
   };
   for (const line of [`Environment="GH_CONFIG_DIR=${human}"`, `Environment=PATH=/usr/bin GH_CONFIG_DIR=${human}`,
     `Environment=GH_CONFIG_DIR="${human}"`, `Environment='GH_CONFIG_DIR=${human}'`,
@@ -107,7 +108,7 @@ test("#2332: `host:check` REFUSES an undeclared gh unit and a human-declaring on
     "CONTROL: the declaring fixture unit reads clean, so what follows is the unit's doing");
   const unit = "a11ign-board-report.service";
   const body = (line: string) => UNIT_BODY(join(clean.shippedDir, "..", "repo")).replace(
-    "Environment=GH_CONFIG_DIR=/home/agent/workers/gh\n", line);
+    "Environment=GH_CONFIG_DIR=/home/agent/workers/gh\n", () => line);
   const writeUnitCopies = (line: string) => {
     writeFileSync(join(clean.shippedDir, unit), body(line));
     writeFileSync(join(clean.installedDir, unit), body(line));
@@ -137,9 +138,9 @@ test("#3643: a shipped unit that declares no GH_CONFIG_DIR is a finding EVEN WHE
   assert.match(spawning[0].detail, /UNKNOWN rather than no/);
 });
 
-const writeHostsYml = (dir: string, text: string) => {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "hosts.yml"), text);
+const writeHostsYml = (directory: string, text: string) => {
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "hosts.yml"), text);
 };
 
 /**
@@ -150,14 +151,15 @@ const writeHostsYml = (dir: string, text: string) => {
  * @param files.workers the text of the workers' bot config
  * @param files.leads the text of the leads' bot config
  */
-const ghHost = (files: { person: string | null, workers?: string | null, leads?: string | null }) => {
+const ghHost = (files: GhHostFiles) => {
   const root = temporaryDirectory("host-units-3643-");
-  const dirs = { person: join(root, "home", ".config", "gh"), workers: join(root, "workers", "gh"), leads: join(root, "leads", "gh") };
-  for (const [name, text] of Object.entries({ workers: "user: workers-bot\n", leads: "user: leads-bot\n", ...files })) {
+  const directories = { person: join(root, "home", ".config", "gh"), workers: join(root, "workers", "gh"), leads: join(root, "leads", "gh") };
+  const texts = { workers: "user: workers-bot\n", leads: "user: leads-bot\n", ...files };
+  for (const [name, text] of Object.entries(texts)) {
     if (text === null) continue;
-    writeHostsYml(dirs[name as keyof typeof dirs], text);
+    writeHostsYml(directories[name as keyof typeof directories], text);
   }
-  return { host: { ...homeHostConfig(), home: join(root, "home"), gh: { ...homeHostConfig().gh, workers: join(root, "workers"), leads: join(root, "leads") } } as never, dirs };
+  return { host: { ...homeHostConfig(), home: join(root, "home"), gh: { ...homeHostConfig().gh, workers: join(root, "workers"), leads: join(root, "leads") } } as never, dirs: directories };
 };
 
 const hostsYml = (user: string) => `github.com:\n    users:\n        ${user}:\n            oauth_token: gho_x\n    git_protocol: https\n    user: ${user}\n`;
@@ -184,8 +186,10 @@ test("#3643: a human login in ~/.config/gh is a finding, however the person is n
 });
 
 test("#3643 CONTROLS: a bot login passes, a missing ~/.config/gh passes, an empty one passes", () => {
-  assert.deepEqual(humanLoginOnHost(ghHost({ person: hostsYml("workers-bot") })), [], "the workers account");
-  assert.deepEqual(humanLoginOnHost(ghHost({ person: hostsYml("leads-bot") })), [], "the leads account");
+  const workersBot = hostsYml("workers-bot");
+  assert.deepEqual(humanLoginOnHost(ghHost({ person: workersBot })), [], "the workers account");
+  const leadsBot = hostsYml("leads-bot");
+  assert.deepEqual(humanLoginOnHost(ghHost({ person: leadsBot })), [], "the leads account");
   assert.deepEqual(humanLoginOnHost(ghHost({ person: null })), [], "no ~/.config/gh is a pass, not an unknown");
   assert.deepEqual(humanLoginOnHost(ghHost({ person: "" })), [], "a hosts.yml with no login in it");
   assert.deepEqual(humanLoginOnHost(ghHost({ person: "github.com:\n    users: {}\n" })), []);
@@ -215,7 +219,7 @@ test("#3643: `host:check` REFUSES a human login on the host -- the check is wire
 test("#2332: a shipped unit that changes the account is a reviewed change, NOT 'installed identity the repo lacks'", () => {
   const state = unitState("a11ign-corpus-release-nightly.service", {
     exists: (() => true) as never,
-    read: ((p: string) => (String(p).startsWith(SHIPPED_DIR)
+    read: ((p: string) => (p.startsWith(SHIPPED_DIR)
       ? "[Service]\nEnvironment=GH_CONFIG_DIR=/home/agent/leads/gh\n"
       : "[Service]\nEnvironment=GH_CONFIG_DIR=/home/agent/.config/gh\n")) as never,
   });

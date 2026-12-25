@@ -6,6 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { readFileSync, readdirSync, realpathSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "../host-units-project.ts";
@@ -38,13 +39,13 @@ test("#1998: the dispatch ships here, and it is the program that actually runs",
 });
 
 test("A11-160: the scripts that run `gh` are the GitHub plugin's, listed by name, found in its `host/`, and the host directory holds none", () => {
-  const inPlugin = readdirSync(PLUGIN_HOST_DIR).filter((name) => name.endsWith(".sh")).sort();
-  assert.deepEqual(inPlugin, [...PLUGIN_HOST_SCRIPTS].sort(), "the plugin's directory holds exactly the scripts the tool records for it");
+  const inPlugin = readdirSync(PLUGIN_HOST_DIR).filter((name) => name.endsWith(".sh")).toSorted(compareCodeUnits);
+  assert.deepEqual(inPlugin, [...PLUGIN_HOST_SCRIPTS].toSorted(compareCodeUnits), "the plugin's directory holds exactly the scripts the tool records for it");
   assert.deepEqual(readdirSync(SHIPPED_DIR).filter((name) => name.endsWith(".sh")), [], "and `host/` holds no script: the units stay there, their programs are the plugin's");
-  assert.deepEqual(shippedHostScripts(), [...PLUGIN_HOST_SCRIPTS].sort(), "`shippedHostScripts` reads both directories");
+  assert.deepEqual(shippedHostScripts(), [...PLUGIN_HOST_SCRIPTS].toSorted(compareCodeUnits), "`shippedHostScripts` reads both directories");
   assert.deepEqual(shippedHostScripts("/stand-in", { read: (() => ["x.sh", "y.in"]) as never }), ["x.sh"], "a directory a test stands in for the tool's is read alone: the plugin's is not added to it");
   const starts: Record<string, string> = { "board-report-dispatch.sh": "board-report.service.in", "manager-spend-post.sh": "manager-spend-post.service.in", "trace-weekly-post.sh": "trace-weekly.service.in" };
-  assert.deepEqual(Object.keys(starts).sort(), [...PLUGIN_HOST_SCRIPTS].sort(), "POSITIVE CONTROL: every script has the unit that starts it named here");
+  assert.deepEqual(Object.keys(starts).toSorted(compareCodeUnits), [...PLUGIN_HOST_SCRIPTS].toSorted(compareCodeUnits), "POSITIVE CONTROL: every script has the unit that starts it named here");
   for (const [script, unit] of Object.entries(starts)) {
     assert.ok(readFileSync(join(SHIPPED_DIR, unit), "utf8").split("\n").includes(`ExecStart=/usr/bin/bash packages/agent-org/plugins/github/host/${script}`), `${unit} starts ${script} where the plugin keeps it`);
   }
@@ -80,17 +81,17 @@ test("#1998: `unitEntryPoints` follows a shell interpreter exactly as it follows
 });
 
 test("#581: `node -e \"<code>\"` is inline code, not a script path, so a load check is no missing program", () => {
-  const deps = { repoRoot: "/repo", scripts: {} };
+  const dependencies = { repoRoot: "/repo", scripts: {} };
   const code = "\"import('./packages/control/src/fleet-watch.ts')\"";
-  assert.deepEqual(programCandidates("%h/.local/bin/node ./packages/control/src/fleet-watch.ts", deps),
+  assert.deepEqual(programCandidates("%h/.local/bin/node ./packages/control/src/fleet-watch.ts", dependencies),
     ["/repo/packages/control/src/fleet-watch.ts"],
     "POSITIVE CONTROL: the same file named as a script IS a candidate, so the empty results below are not an empty reader");
   for (const flag of ["-e", "--eval", "-p", "--print"]) {
-    assert.deepEqual(programCandidates(`%h/.local/bin/node ${flag} ${code}`, deps), [],
+    assert.deepEqual(programCandidates(`%h/.local/bin/node ${flag} ${code}`, dependencies), [],
       `\`${flag}\` hands node CODE: the eval string is not a program and must not be resolved against the WorkingDirectory`);
   }
-  assert.deepEqual(programCandidates(`%h/.local/bin/node --eval=${code}`, deps), [], "the `=` form is inline code as well");
-  assert.deepEqual(programCandidates("%h/.local/bin/node --import tsx ./packages/control/src/fleet-watch.ts", deps),
+  assert.deepEqual(programCandidates(`%h/.local/bin/node --eval=${code}`, dependencies), [], "the `=` form is inline code as well");
+  assert.deepEqual(programCandidates("%h/.local/bin/node --import tsx ./packages/control/src/fleet-watch.ts", dependencies),
     ["/repo/packages/control/src/fleet-watch.ts"],
     "an option that is NOT inline code still falls through to the script after it, so the early return is not a blanket skip");
   const unit = `[Service]\nWorkingDirectory=/repo\nExecStartPre=%h/.local/bin/node -e ${code}\nExecStart=%h/.local/bin/node ./packages/control/src/fleet-watch.ts\n`;
@@ -139,14 +140,15 @@ test("#1998: a shell script spawns `gh` as a WORD, which the JavaScript pattern 
     "POSITIVE CONTROL: past a keyword, past a separator, and by basename");
 });
 
+const scripts = (hostText: string | null) => ({
+  shippedDir: "/shipped",
+  scriptDir: "/home/agent/.local/bin",
+  readDir: (() => ["board-report-dispatch.sh", "a11ign-x.service"]) as never,
+  exists: ((p: string) => hostText !== null || !p.startsWith("/home/agent")) as never,
+  read: ((p: string) => (p.startsWith("/shipped") ? "shipped\n" : hostText)) as never,
+});
+
 test("#1998: a leftover copy at ~/.local/bin is a finding, and says which way it differs", () => {
-  const scripts = (hostText: string | null) => ({
-    shippedDir: "/shipped",
-    scriptDir: "/home/agent/.local/bin",
-    readDir: (() => ["board-report-dispatch.sh", "a11ign-x.service"]) as never,
-    exists: ((p: string) => hostText !== null || !String(p).startsWith("/home/agent")) as never,
-    read: ((p: string) => (String(p).startsWith("/shipped") ? "shipped\n" : hostText)) as never,
-  });
   assert.deepEqual(supersededHostScripts(scripts(null)), [],
     "POSITIVE CONTROL: no copy on the host is the correct state and must not be a finding, or this "
     + "check fires for ever and gets the whole report ignored");
@@ -166,7 +168,7 @@ test("#1998: `host:check` ACTUALLY ASKS -- the check is wired, not merely writte
     shippedDir: "/shipped", scriptDir: "/home/agent/.local/bin", systemctl: SYSTEMD_OK,
     readDir: (() => ["board-report-dispatch.sh"]) as never,
     exists: (() => true) as never,
-    read: ((p: string) => (String(p).startsWith("/shipped") ? "a\n" : "b\n")) as never,
+    read: ((p: string) => (p.startsWith("/shipped") ? "a\n" : "b\n")) as never,
   });
   assert.ok(drift.some((d) => d.problem.startsWith("SUPERSEDED COPY")),
     "the command a reader actually runs is `host:check`, and it reaches `hostUnitDrift` -- a finding "
@@ -184,7 +186,7 @@ test("#1998: the REMEDY LINE says the shared remedy does NOT fix it", () => {
     shippedDir: "/shipped", scriptDir: "/home/agent/.local/bin",
     readDir: (() => ["board-report-dispatch.sh"]) as never,
     exists: (() => true) as never,
-    read: ((p: string) => (String(p).startsWith("/shipped") ? "a\n" : "b\n")) as never,
+    read: ((p: string) => (p.startsWith("/shipped") ? "a\n" : "b\n")) as never,
   }));
   assert.match(report, /is NOT fixed by the remedy below/);
   assert.ok(report.indexOf("NOT fixed by the remedy") < report.indexOf("pnpm run host:install\n"),
