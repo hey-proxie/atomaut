@@ -25,7 +25,7 @@ const REAL = ["ceo", "worker-2909", "reviewer-3", "product-manager"];
 
 test("every real session label still resolves to itself (the positive control: a function returning null for all fails here)", () => {
   const workspaces = list(...REAL);
-  REAL.forEach((label, i) => assert.equal(senderName(workspaces, `w${i + 1}`), label));
+  for (const [i, label] of REAL.entries()) assert.equal(senderName(workspaces, `w${i + 1}`), label);
 });
 
 test("a workspace labelled `chairman via Telegram` is an unknown sender, not the chairman", () => {

@@ -12,6 +12,11 @@ import { claudeProjectFolder, DEFAULT_HERDR_SESSION, homeSeatSession, liaisonTra
 const TICKET_HOST = { tickets: { herdrSession: "board-x" } };
 const PROJECT_HOST = { primary: "app", projects: [{ name: "app" }], tickets: { herdrSession: "board-x" } };
 
+/** A reader for a test that must not read: reaching it fails the test. */
+const mustNotRead = (): never => { throw new Error("must not read"); };
+/** A reader for a host file that is absent. */
+const missingFile = (): never => { throw new Error("ENOENT"); };
+
 test("the leaf's own `org` is herdr-agents.ts's, and the default board session is `tickets`", () => {
   assert.equal(ORG_SESSION, HERDR_ORG_SESSION);
   assert.equal(DEFAULT_HERDR_SESSION, "tickets");
@@ -50,14 +55,12 @@ test("homeSeatSession reads the file $ATOMAUT_HOST names", () => {
 });
 
 test("with $ATOMAUT_HOST unset or empty the answer is `org`, and nothing is read", () => {
-  const read = () => { throw new Error("must not read"); };
-  assert.equal(homeSeatSession({ env: {}, read }), "org");
-  assert.equal(homeSeatSession({ env: { ATOMAUT_HOST: "" }, read }), "org");
+  assert.equal(homeSeatSession({ env: {}, read: mustNotRead }), "org");
+  assert.equal(homeSeatSession({ env: { ATOMAUT_HOST: "" }, read: mustNotRead }), "org");
 });
 
 test("a host file that is set and cannot be read or parsed is refused, naming the path, never guessed as `org`", () => {
-  const missing = () => { throw new Error("ENOENT"); };
-  assert.throws(() => homeSeatSession({ env: { ATOMAUT_HOST: "/h/gone.json" }, read: missing }), (error: unknown) => error instanceof SeatSessionRefusal && error.message.includes("/h/gone.json"));
+  assert.throws(() => homeSeatSession({ env: { ATOMAUT_HOST: "/h/gone.json" }, read: missingFile }), (error: unknown) => error instanceof SeatSessionRefusal && error.message.includes("/h/gone.json"));
   assert.throws(() => homeSeatSession({ env: { ATOMAUT_HOST: "/h/bad.json" }, read: () => "{not json" }), (error: unknown) => error instanceof SeatSessionRefusal && error.message.includes("/h/bad.json"));
 });
 
@@ -68,12 +71,12 @@ test("the process's own answer, from the test run's fixture host, is `org` and i
 
 test("a ticket host's liaison transcripts are the Claude Code project folder of its own folder, and nowhere else", () => {
   const ticketHost = JSON.stringify({ clones: {}, tickets: { herdrSession: "work" } });
-  const env = { ATOMAUT_HOST: "/h/host.json", HOME: "/Users/dan" };
-  assert.equal(liaisonTranscripts({ env, read: () => ticketHost }), "/Users/dan/.claude/projects/-Users-dan--local-state-atomaut-liaison");
-  assert.equal(liaisonTranscripts({ env: { ...env, CLAUDE_CONFIG_DIR: "/Users/dan/.claude-work" }, read: () => ticketHost }),
+  const environment = { ATOMAUT_HOST: "/h/host.json", HOME: "/Users/dan" };
+  assert.equal(liaisonTranscripts({ env: environment, read: () => ticketHost }), "/Users/dan/.claude/projects/-Users-dan--local-state-atomaut-liaison");
+  assert.equal(liaisonTranscripts({ env: { ...environment, CLAUDE_CONFIG_DIR: "/Users/dan/.claude-work" }, read: () => ticketHost }),
     "/Users/dan/.claude-work/projects/-Users-dan--local-state-atomaut-liaison");
   const ownState = JSON.stringify({ clones: {}, stateDir: "/srv/state", tickets: {} });
-  assert.equal(liaisonTranscripts({ env, read: () => ownState }), "/Users/dan/.claude/projects/-srv-state-liaison");
+  assert.equal(liaisonTranscripts({ env: environment, read: () => ownState }), "/Users/dan/.claude/projects/-srv-state-liaison");
 });
 
 test("a host with a project, or no host file, keeps the machine-wide transcript search", () => {

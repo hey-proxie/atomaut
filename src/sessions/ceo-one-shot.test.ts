@@ -16,7 +16,7 @@ import { readStandIns, writeStandIn } from "../row-claim/lane-stand-in.ts";
 import { CEO_ONE_SHOT_SPAWN_CAUSES, createCeoOneShot, ceoOneShotEnabled, withCeoOneShot } from "./ceo-one-shot.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { trackedTopLevelDirs as trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
 
 const STANDING = ["worker-capture", "worker-judge", "worker-tooling"];
@@ -54,8 +54,8 @@ function withScratch(run: (store: ReturnType<typeof scratch>) => void) {
 
 /** A scratch directory and its record file. */
 function scratch() {
-  const dir = mkdtempSync(join(tmpdir(), "ceo-one-shot-"));
-  return { dir, path: join(dir, "lane-stand-ins.json"), done: () => rmSync(dir, { recursive: true, force: true }) };
+  const directory = mkdtempSync(join(tmpdir(), "ceo-one-shot-"));
+  return { dir: directory, path: join(directory, "lane-stand-ins.json"), done: () => rmSync(directory, { recursive: true, force: true }) };
 }
 
 function assertFlagOffDeliversLikeBefore(path: string) {
@@ -95,18 +95,18 @@ function drive(orders: readonly object[], { path, body = PLAIN_BODY, live = [], 
 function herdr() {
   const calls: string[][] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args);
-    const answered = pane(args);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    const answered = pane(arguments_);
     if (answered !== null) return answered;
-    return args.join(" ").includes("workspace create")
+    return arguments_.join(" ").includes("workspace create")
       ? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } }) : "{}";
   };
   return { run, calls, prompt: (label: string) => calls.find((a) => a[3] === "prompt" && a[4] === label && a[5] !== "/clear")?.[5] };
 }
 
 /** These subtests drive a spawn for agent-org#914 or read the vocabulary the fixture declares empty. The fixture has ONE tracker (key ""), so `worker-agent-org-914` names no spare (arm-pr.ts `familyMember`) and the spawn is refused; its `vocabulary.resources` is `[]`, so FLEET_LAB_PATTERNS is empty and `fleetOrLabAcceptance` matches nothing. a11ign's declarations carry both, and the subtests run there. */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture declares ONE tracker (key \"\"), so worker-agent-org-914 names no spare family member and the spawn is refused; its vocabulary.resources is [], so FLEET_LAB_PATTERNS is empty and fleetOrLabAcceptance matches no command";
 
 test("flag OFF: the order is byte-identical to the order at origin/main, and so is what deliver does with it", () => {
@@ -201,13 +201,14 @@ test("flag ON: a row that cannot be read is held, not guessed", () => {
   assert.match(String(unreadable.hold({ key: "agent-org", number: 914 }, SEAT, [])), /could not be read \(gh: rate limited\).*held, not guessed/);
 });
 
+const problems = (source: string) => (source.includes('export const SPAWN_CAUSES = Object.freeze(["ready-row-unclaimed"]);') ? [] : ["SPAWN_CAUSES is not exactly [\"ready-row-unclaimed\"]"]);
+
 test("SPAWN_CAUSES is still exactly [\"ready-row-unclaimed\"], and a fixture copy that adds the new cause to it fails the check", { skip: SKIP_FIXTURE }, () => {
-  const problems = (source: string) => (source.includes('export const SPAWN_CAUSES = Object.freeze(["ready-row-unclaimed"]);') ? [] : ["SPAWN_CAUSES is not exactly [\"ready-row-unclaimed\"]"]);
   assert.deepEqual([...SPAWN_CAUSES], ["ready-row-unclaimed"]);
-  assert.ok(!SPAWN_CAUSES.some((cause) => CEO_ONE_SHOT_SPAWN_CAUSES.includes(cause)), "the two lists share no cause");
+  assert.ok(SPAWN_CAUSES.every((cause) => !CEO_ONE_SHOT_SPAWN_CAUSES.includes(cause)), "the two lists share no cause");
   const source = moduleSource("wake.ts");
   assert.deepEqual(problems(source), []);
-  const widened = source.replace('Object.freeze(["ready-row-unclaimed"])', `Object.freeze(["ready-row-unclaimed", "${CEO_ONE_SHOT_SPAWN_CAUSES[0]}"])`);
+  const widened = source.replace('Object.freeze(["ready-row-unclaimed"])', () => `Object.freeze(["ready-row-unclaimed", "${CEO_ONE_SHOT_SPAWN_CAUSES[0]}"])`);
   assert.notEqual(widened, source, "the negative control's fixture really differs");
   assert.deepEqual(problems(widened), ["SPAWN_CAUSES is not exactly [\"ready-row-unclaimed\"]"]);
   assert.match(String((spawnableRole({ ...GATE_ORDER, cause: CEO_ONE_SHOT_SPAWN_CAUSES[0], session: "ceo" }, [], { roster: STANDING }) as { refusal: string }).refusal), /pilot covers the engineer pool/);
@@ -224,7 +225,8 @@ test("flag ON: the spawn path writes a record naming the seat, the row and ceo B
 
 function assertRecordWrittenBeforeClaim(path: string, live: string[], labels: string[]) {
   assert.equal(readStandIns(path).length, 0, "premise: no record yet");
-  assert.match(String(laneReason(labels, SEAT, { liveSessions: live, standIns: readStandIns(path), row: 914 })), /ceo's lane/, "the positive control: with no record the seat is refused");
+  const standIns = readStandIns(path);
+  assert.match(String(laneReason(labels, SEAT, { liveSessions: live, standIns, row: 914 })), /ceo's lane/, "the positive control: with no record the seat is refused");
   const run = drive([GATE_ORDER], { path });
   assert.equal(run.got.sent.length, 1, JSON.stringify(run.got));
   assert.equal(run.heldAtClaim.length, 1);
@@ -272,7 +274,7 @@ function assertNoRecordWritten({ enabledInTransform, path }: { enabledInTransfor
 
 test("the flag is exactly `true` in the host declaration: absent, false, a string and an unreadable file are off", () => {
   const said: string[] = [];
-  const read = (json: string) => ({ path: "host.json", read: () => json, log: (line: string) => said.push(line) });
+  const read = (json: string) => ({ path: "host.json", read: () => json, log: (line: string) => { said.push(line); } });
   assert.equal(ceoOneShotEnabled(read('{"workers":{"ceoOneShot":true}}')), true);
   assert.equal(ceoOneShotEnabled(read("{}")), false);
   assert.equal(ceoOneShotEnabled(read('{"workers":{"ceoOneShot":false}}')), false);
@@ -291,10 +293,10 @@ const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 function untouchedRules(workGate: string, acceptance: string): Record<string, string> {
   const routed = /^export const ROUTED_TO = .*;$/m.exec(workGate)?.[0] ?? "";
   const start = acceptance.indexOf("export function fleetOrLabAcceptance(");
-  const fn = start === -1 ? "" : acceptance.slice(start, acceptance.indexOf("\n}\n", start) + 3);
+  const function_ = start === -1 ? "" : acceptance.slice(start, acceptance.indexOf("\n}\n", start) + 3);
   const binding = /^(?:export )?const \{ patterns: FLEET_LAB_PATTERNS.*$/m.exec(acceptance)?.[0] ?? "";
   const values = RESOURCES.map(({ pattern, reason, named }) => `${pattern.source}/${pattern.flags}\t${reason}\t${named}`).join("\n");
-  return { ROUTED_TO: sha(routed), fleetOrLabAcceptance: sha(fn), "FLEET_LAB_PATTERNS binding": sha(binding), "FLEET_LAB_PATTERNS values": sha(values) };
+  return { ROUTED_TO: sha(routed), fleetOrLabAcceptance: sha(function_), "FLEET_LAB_PATTERNS binding": sha(binding), "FLEET_LAB_PATTERNS values": sha(values) };
 }
 
 const PINNED = {
@@ -347,7 +349,7 @@ test("#914: the filter fails closed: no row reader, no row, or a row that cannot
 test("#914: the ceo and the orchestrator build their orders from ONE factory; a fixture copy of the duplicate body fails the check", () => {
   const orchestrator = readFileSync(new URL("./orchestrator-one-shot.ts", import.meta.url), "utf8");
   const ceo = readFileSync(new URL("./ceo-one-shot.ts", import.meta.url), "utf8");
-  const builtFromFactory = (src: string) => src.includes("oneShotFactory(") && !/session: "engineers"/.test(src);
+  const builtFromFactory = (source: string) => source.includes("oneShotFactory(") && !/session: "engineers"/.test(source);
   assert.ok(builtFromFactory(orchestrator), "orchestrator-one-shot.ts builds its lane from oneShotFactory and writes no order of its own");
   assert.ok(ceo.includes("export function oneShotFactory("), "the factory is defined in ceo-one-shot.ts");
   assert.equal(ceo.split('session: "engineers"').length - 1, 1, "the order literal is written once, in the factory");

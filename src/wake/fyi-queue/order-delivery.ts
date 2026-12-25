@@ -3,8 +3,6 @@
  */
 import type { ServedRecord } from "../../readings/serve-by-run.ts";
 import type { AccountLimit } from "../../accounts/account-limit.ts";
-import type { OrchestratorOneShot } from "../../sessions/orchestrator-one-shot.ts";
-import type { CeoOneShot } from "../../sessions/ceo-one-shot.ts";
 import { armOf, tripsArmOf } from "../../worker-profile.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
 import { firstLine } from "../../agents/herdr-agents.ts";
@@ -15,6 +13,8 @@ import { type ReviewerDeps } from "../reviewer-tokens-and-checkouts.ts";
 import { defaultRun } from "../exit-and-limits.ts";
 import { AGENT_ABSENT, NO_CLEAR_NOTE, wakeIdOf } from "../../ticket-mode/seat-prompt/seat-delivery.ts";
 import { contextBefore, promptTarget } from "./prompt-delivery.ts";
+import type { CeoOneShot } from "../../sessions/ceo-one-shot.types.ts";
+import type { OrchestratorOneShot } from "../../sessions/orchestrator-one-shot.types.ts";
 
 /** `deliver`'s options: the seams a caller may replace, on top of the reviewer's own (`Partial<ReviewerDeps>`). */
 type DeliverDeps = {

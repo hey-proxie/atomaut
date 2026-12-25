@@ -1,0 +1,22 @@
+/** What interrupting a seat came to. */
+export type InterruptOutcome = "interrupted" | "not-working" | "blocked" | "absent" | "refused" | "failed";
+/** The outcome of one interrupt, with the reason when it failed or was refused. */
+export type Interrupted = { outcome: InterruptOutcome; error?: string };
+/** The seats herdr lists, with their status, or null when herdr says nothing. */
+export type Roster = { label: string; status: string; }[] | null;
+/** What the interrupt takes in place of herdr: the sender, the roster and the session. */
+export type InterruptDependencies = {
+  run?: (arguments_: string[]) => string; agents?: () => Roster;
+  /** The herdr session the seat lives in: this host's ({@link homeSeatSession}) by default. */
+  session?: string;
+};
+/** Where the command's success and failure lines go. */
+export type Streams = { out?: (line: string) => void; err?: (line: string) => void };
+/** The seat an interrupt is asked for. */
+export type InterruptLabel = { label: string; };
+
+/** Sends the Escape key to the seat. */
+export type EscapeSender = () => void;
+
+/** The options a test gives the fake herdr command it runs. */
+export type CommandOptions = { fails?: string; };

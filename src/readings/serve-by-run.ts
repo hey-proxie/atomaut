@@ -21,7 +21,8 @@ import type { AccountLimit } from "../accounts/account-limit.ts";
 import { githubTicketAdapter } from "../ticket-port/github-adapter.ts";
 import type { ItemRef, TicketPort } from "../ticket-port/port.ts";
 import { tierFor } from "./serve-by-run-tier.ts";
-import { applicable, type RowPlan } from "../serve-by-run/row-plans.ts";
+import { applicable } from "../serve-by-run/row-plans.ts";
+import type { RowPlan } from "../serve-by-run/row-plans.types.ts";
 
 /** The tiers a run is started at: model aliases `claude --model` reads. A run is NEVER a standing seat, so there is no tier above Sonnet here. */
 export const TIER_HAIKU = "haiku";

@@ -27,7 +27,7 @@ import { readStandIns, writeStandIn } from "../row-claim/lane-stand-in.ts";
 import { ONE_SHOT_SPAWN_CAUSES, createOrchestratorOneShot, orchestratorOneShotEnabled, withOrchestratorOneShot } from "./orchestrator-one-shot.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { trackedTopLevelDirs as trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
 
 const STANDING = ["worker-capture", "worker-judge", "worker-tooling"];
@@ -73,12 +73,12 @@ function withScratch(body: (scratchHandle: ReturnType<typeof scratch>) => void):
 
 /** A scratch directory and its record file; removed by the caller's `finally`. */
 function scratch() {
-  const dir = mkdtempSync(join(tmpdir(), "orchestrator-one-shot-"));
-  return { dir, path: join(dir, "lane-stand-ins.json"), done: () => rmSync(dir, { recursive: true, force: true }) };
+  const directory = mkdtempSync(join(tmpdir(), "orchestrator-one-shot-"));
+  return { dir: directory, path: join(directory, "lane-stand-ins.json"), done: () => rmSync(directory, { recursive: true, force: true }) };
 }
 
 /** #1650: these subtests drive a spawn for agent-org#832 or read the vocabulary the fixture declares empty. The fixture has ONE tracker (key ""), so `worker-agent-org-832` names no spare (arm-pr.ts `familyMember`) and the spawn is refused; its `vocabulary.resources` is `[]`, so FLEET_LAB_PATTERNS is empty and `fleetOrLabAcceptance` matches nothing. a11ign's declarations carry both, and the subtests run there. */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture declares ONE tracker (key \"\"), so worker-agent-org-832 names no spare family member and the spawn is refused; its vocabulary.resources is [], so FLEET_LAB_PATTERNS is empty and fleetOrLabAcceptance matches no command";
 
 test("flag OFF: the order is byte-identical to the order at origin/main, and so is what deliver does with it", () => {
@@ -154,11 +154,11 @@ function drive(orders: readonly object[], { path, body = PLAIN_BODY, live = [], 
 function herdr() {
   const calls: string[][] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args);
-    const answered = pane(args);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    const answered = pane(arguments_);
     if (answered !== null) return answered;
-    return args.join(" ").includes("workspace create")
+    return arguments_.join(" ").includes("workspace create")
       ? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } }) : "{}";
   };
   return { run, calls, prompt: (label: string) => calls.find((a) => a[3] === "prompt" && a[4] === label && a[5] !== "/clear")?.[5] };
@@ -231,7 +231,7 @@ test("flag ON: a row that cannot be read is held, not guessed", () => {
 test("SPAWN_CAUSES is still exactly [\"ready-row-unclaimed\"], and a fixture copy that adds the new cause to it fails the check", { skip: SKIP_FIXTURE }, () => {
   const problems = (source: string) => (source.includes('export const SPAWN_CAUSES = Object.freeze(["ready-row-unclaimed"]);') ? [] : ["SPAWN_CAUSES is not exactly [\"ready-row-unclaimed\"]"]);
   assert.deepEqual([...SPAWN_CAUSES], ["ready-row-unclaimed"]);
-  assert.ok(!SPAWN_CAUSES.some((cause) => ONE_SHOT_SPAWN_CAUSES.includes(cause)), "the two lists share no cause");
+  assert.ok(SPAWN_CAUSES.every((cause) => !ONE_SHOT_SPAWN_CAUSES.includes(cause)), "the two lists share no cause");
   const source = moduleSource("wake.ts");
   assert.deepEqual(problems(source), []);
   const widened = source.replace('Object.freeze(["ready-row-unclaimed"])', `Object.freeze(["ready-row-unclaimed", "${ONE_SHOT_SPAWN_CAUSES[0]}"])`);
@@ -288,7 +288,7 @@ test("flag OFF: no record is written (the writer is not called); the control tha
 
 test("the flag is exactly `true` in the host declaration: absent, false, a string and an unreadable file are off", () => {
   const said: string[] = [];
-  const read = (json: string) => ({ path: "host.json", read: () => json, log: (line: string) => said.push(line) });
+  const read = (json: string) => ({ path: "host.json", read: () => json, log: (line: string) => { said.push(line); } });
   assert.equal(orchestratorOneShotEnabled(read('{"workers":{"orchestratorOneShot":true}}')), true);
   assert.equal(orchestratorOneShotEnabled(read("{}")), false);
   assert.equal(orchestratorOneShotEnabled(read('{"workers":{"orchestratorOneShot":false}}')), false);
@@ -307,10 +307,10 @@ const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 function untouchedRules(workGate: string, acceptance: string): Record<string, string> {
   const routed = /^export const ROUTED_TO = .*;$/m.exec(workGate)?.[0] ?? "";
   const start = acceptance.indexOf("export function fleetOrLabAcceptance(");
-  const fn = start === -1 ? "" : acceptance.slice(start, acceptance.indexOf("\n}\n", start) + 3);
+  const function_ = start === -1 ? "" : acceptance.slice(start, acceptance.indexOf("\n}\n", start) + 3);
   const binding = /^(?:export )?const \{ patterns: FLEET_LAB_PATTERNS.*$/m.exec(acceptance)?.[0] ?? "";
   const values = RESOURCES.map(({ pattern, reason, named }) => `${pattern.source}/${pattern.flags}\t${reason}\t${named}`).join("\n");
-  return { ROUTED_TO: sha(routed), fleetOrLabAcceptance: sha(fn), "FLEET_LAB_PATTERNS binding": sha(binding), "FLEET_LAB_PATTERNS values": sha(values) };
+  return { ROUTED_TO: sha(routed), fleetOrLabAcceptance: sha(function_), "FLEET_LAB_PATTERNS binding": sha(binding), "FLEET_LAB_PATTERNS values": sha(values) };
 }
 
 const PINNED = {

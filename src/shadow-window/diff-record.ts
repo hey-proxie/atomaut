@@ -2,6 +2,7 @@
  * The diff record's rows: how a tick row is told apart, how the rows are read in file order, and how one is appended.
  */
 import { existsSync, readFileSync } from "node:fs";
+import type { LastRecordedTick, RecordRowPosition } from "./diff-record.types.ts";
 
 /**
  * A TICK row is the one a tick wrote, which has no `kind`; a window row (`gap`, `refused`, `stop`) names its kind.
@@ -25,11 +26,11 @@ export const ticksRecorded = (rows: any[], t0Ms: number = 0): number => new Set(
  * @param t0Ms the window's T0 in UTC milliseconds, 0 when there is no window
  * @returns the last tick's UTC milliseconds and boot id, or null
  */
-export function lastRecorded(recordPath: string, t0Ms: number = 0): { tickMs: number; bootId: string | null; } | null {
+export function lastRecorded(recordPath: string, t0Ms: number = 0): LastRecordedTick | null {
   const ticks = readRecordRows(recordPath).filter((row) => isTickRow(row) && row.tickMs >= t0Ms);
   if (ticks.length === 0) return null;
-  const { tickMs, bootId } = ticks[ticks.length - 1];
-  return { tickMs, bootId: bootId ?? null };
+  const { tickMs, bootId = null } = ticks.at(-1);
+  return { tickMs, bootId };
 }
 
 /**
@@ -43,10 +44,10 @@ export function readRecordRows(recordPath: string): any[] {
   return readFileSync(recordPath, "utf8").split("\n").flatMap((line, index) => (line.trim() === "" ? [] : [parsedRecordRow(line, { index, recordPath })]));
 }
 
-function parsedRecordRow(line: string, { index, recordPath }: { index: number; recordPath: string; }) {
+function parsedRecordRow(line: string, { index, recordPath }: RecordRowPosition) {
   try {
     return JSON.parse(line);
-  } catch (cause) {
-    throw new Error(`REFUSING: line ${index + 1} of the diff record ${recordPath} is not JSON, so the ticks recorded cannot be counted`, { cause });
+  } catch (error) {
+    throw new Error(`REFUSING: line ${index + 1} of the diff record ${recordPath} is not JSON, so the ticks recorded cannot be counted`, { cause: error });
   }
 }

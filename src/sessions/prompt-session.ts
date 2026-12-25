@@ -13,11 +13,12 @@ import { promptable } from "../ticket-mode/seat-prompt/seat-delivery.ts";
 import { attempt } from "../lib/attempt.ts";
 import { queueHandoff, handoffQueuePath, ledgerPathFrom, readHandoffs, isLeadSeat, FYI_STALE_MS } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { repointedForReviewer } from "../reviewer/reviewer-gate-sync.ts";
-import { type LedgerIo, recordDirectDelivery, recordOrder } from "../prompt-session/order-records.ts";
+import { recordDirectDelivery, recordOrder } from "../prompt-session/order-records.ts";
 import { NOT_QUEUED_PREFIX, queueDepthNote, queueDepth, deepQueueRefusal } from "../prompt-session/queue-depth-refusals.ts";
 import { attributed, resolveSender } from "../prompt-session/sender-identity.ts";
 import { PROMPT_REFUSED_PREFIX, promptWithContext, typePrompt, deliveredText } from "../prompt-session/terminal-prompt.ts";
-import { DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, type Stance, STANCE, stanceNote, parseStance } from "../prompt-session/stance-declaration.ts";
+import { DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, STANCE, stanceNote, parseStance } from "../prompt-session/stance-declaration.ts";
+import type { RosterListing, AllowanceRead, CommandOrder, ParsedArguments, LedgerAndClock, PromptOrder, TypingRefusalInput, QueueOrderInput, AppendOrderInput, QueueWrite, WriteQueuedInput, QueueRefusalInput, QueuedWarningInput, HoldFyiInput } from "./prompt-session.types.ts";
 export { promptable } from "../ticket-mode/seat-prompt/seat-delivery.ts";
 export { DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, STANCE, type Stance, parseStance, stanceNote } from "../prompt-session/stance-declaration.ts";
 export { DEEP_QUEUE, NOT_QUEUED_PREFIX, deepQueueRefusal, queueDepth, queueDepthNote } from "../prompt-session/queue-depth-refusals.ts";
@@ -39,9 +40,9 @@ export const EXIT = { OK: 0, REFUSED: 1, QUEUED: 2 };
 
 /**
  * herdr, one call, as `prompt:session` runs it. Exported so `converse.ts` can hand `promptOrQueue` the same runner without spawning anything itself (the no-executor scan bounds that).
- * @param args the herdr command words, as `herdrRun` takes them
+ * @param arguments_ the herdr command words, as `herdrRun` takes them
  */
-export const defaultRun = (args: string[]) => herdrRun(args);
+export const defaultRun = (arguments_: string[]) => herdrRun(arguments_);
 
 /** The seats that take a chat message while working (HEY-69, {@link promptable}). Its whole job is the chat, so a message that waits for its turn to end is late. */
 export const LIVE_SEATS: readonly string[] = Object.freeze(["liaison"]);
@@ -53,32 +54,6 @@ const CONTEXT_WORDS = Object.freeze({
   [CONTEXT_ACTION.CLEARED]: "on a cleared context",
 });
 
-/**
- * Deliver the order if the session is between tasks, queue it if not. Returns the exit code.
- *
- * AN ORDER IS TYPED ONLY INTO A SEAT WITH USAGE ALLOWANCE (HEY-79): one typed during a limit is answered with the limit message and offered to nobody
- * again, so it is queued, for the tick to deliver once the allowance is back. A seat that may not be prompted is queued without asking.
- *
- * ONE ORDER, ONE RECORD: an order leaves a queue entry ({@link queueOrLose}) or a direct line
- * ({@link recordDirectDelivery}), never both, and the direct line is written only once the prompt landed.
- *
- * @param {{run: (args: string[]) => string, label: string, text: string, agents: {label: string, status: string}[] | null,
- *          path: string, stance: Stance, sender: string | null, sleep?: (ms: number) => void,
- *          checkout?: import("../wake.ts").CheckoutDeps, contextRoot?: string, clock?: import("../wake.ts").OrderClock}} order
- *   `live` types it into a working seat of {@link LIVE_SEATS} (HEY-69), `clock` is the seat's last-order record, beside the queue by default (#3440), and `contextRoot` the transcript root it is read against; `sleep` is the clear's settle, passed to {@link clearThenPrompt} (#2546); `checkout` is {@link repointedForReviewer}'s seams
- * @returns {number}
- */
-type PromptOrder = {
-        run: (args: string[]) => string; label: string; text: string; agents: { label: string; status: string; }[] | null;
-        path: string; stance: Stance; sender: string | null; sleep?: (ms: number) => void;
-        checkout?: import("../ticket-mode/reviewer-gate/review-checkout.ts").CheckoutDeps; contextRoot?: string; clock?: import("../ticket-mode/seat-prompt/order-clock.ts").OrderClock;
-        /** Type the order into a working seat of {@link LIVE_SEATS}. No command-line flag sets it. */
-        live?: boolean;
-        /** The herdr session the seat lives in, `org` unless a caller that means this host's seats passes {@link homeSeatSession} (HEY-103): the tick's callers read an `org` roster. */
-        session?: string;
-        /** Why a seat is out of usage allowance, or `null`; {@link allowanceRead} by default. */
-        allowance?: (label: string) => string | null;
-    };
 
 /**
  * The `--ledger` flag must mean here what it means to `wake.ts`, because both halves of the handoff queue must read the same directory. The text may come on stdin, because a shell argument holding backticks runs as command substitution.
@@ -96,11 +71,11 @@ function main() {
 
 const USAGE_MESSAGE = "usage: pnpm run prompt:session <label> \"<text>\"   (or text on stdin)\n";
 
-/** @param args the command-line arguments after the program name */
-function commandOrder(args: string[]): { stance: Stance; label: string; text: string; } {
-  const parsed = parseStance(args);
+/** @param arguments_ the command-line arguments after the program name */
+function commandOrder(arguments_: string[]): CommandOrder {
+  const parsed = parseStance(arguments_);
   if ("refusal" in parsed && parsed.refusal) refuseAndExit(parsed.refusal);
-  const { stance, rest: operands } = parsed as { stance: Stance; rest: string[] };
+  const { stance, rest: operands } = parsed as ParsedArguments;
   const [label, ...rest] = operands;
   const text = rest.join(" ") || readFileSync(0, "utf8").trim();
   if (!label || !text) refuseAndExit(USAGE_MESSAGE);
@@ -116,18 +91,18 @@ function refuseAndExit(message: string): never {
 function homeSeatSessionOrExit(): string {
   try {
     return homeSeatSession();
-  } catch (err) {
-    return exitRefusing(err);
+  } catch (error) {
+    return exitRefusing(error);
   }
 }
 
 /**
  * Says a {@link SeatSessionRefusal} and ends the command with `EXIT.REFUSED`; anything else was not expected, and is thrown on.
- * @param err the thrown value
+ * @param error the thrown value
  */
-function exitRefusing(err: unknown): never {
-  if (!(err instanceof SeatSessionRefusal)) throw err;
-  process.stderr.write(`${err.message}\n`);
+function exitRefusing(error: unknown): never {
+  if (!(error instanceof SeatSessionRefusal)) throw error;
+  process.stderr.write(`${error.message}\n`);
   return process.exit(EXIT.REFUSED);
 }
 
@@ -136,7 +111,7 @@ function exitRefusing(err: unknown): never {
  * (`EXIT.REFUSED`) is recorded nowhere, as it is in no queue. `ledger` and `now` are for a test.
  * @param order the order to deliver, with its ledger and time when a test supplies them
  */
-export function promptOrQueue(order: PromptOrder & { ledger?: LedgerIo; now?: number }): number {
+export function promptOrQueue(order: PromptOrder & LedgerAndClock): number {
   const { ledger = {}, now = Date.now(), ...delivery } = order;
   const code = deliverOrQueue(delivery);
   if (code !== EXIT.REFUSED) recordOrder(order.path, { label: order.label, text: order.text, sender: order.sender, now, io: ledger });
@@ -169,7 +144,7 @@ function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep,
   allowance = allowanceRead(run, dirname(path), { session }) }: PromptOrder): number {
   const leadFyi = (stance === STANCE.FYI || stance === STANCE.UNDECLARED) && isLeadSeat(label);
   if (leadFyi) return holdFyi({ label, text, agents, path, stance, sender });
-  const typedLive = live && takesChatWhileBusy(label, agents);
+  const typedLive = live && isTakingChatWhileBusy(label, agents);
   const why = typingRefusal({ label, agents, typedLive, allowance });
   if (why) return queueOrLose({ label, text, why, agents, path, stance, sender });
   if (typedLive) return promptLive({ run, label, text, agents, path, stance, sender, clock, session });
@@ -196,20 +171,20 @@ function reportRefusedClear(report: string): number {
  * working live seat passes), or it is out of usage allowance. `allowance` is asked only of an order that would be typed, so a seat that may not be prompted
  * is queued without the herdr and transcript read (HEY-79).
  */
-function typingRefusal({ label, agents, typedLive, allowance }: { label: string; agents: PromptOrder["agents"]; typedLive: boolean; allowance: (label: string) => string | null; }): string | null {
+function typingRefusal({ label, agents, typedLive, allowance }: TypingRefusalInput): string | null {
   return (typedLive ? null : promptable(label, agents)) ?? allowance(label);
 }
 
 /**
- * The production allowance read: the account's pause as recorded in `stateDir`, which the tick owns and writes, else the seat's own word, asked through
+ * The production allowance read: the account's pause as recorded in `stateDirectory`, which the tick owns and writes, else the seat's own word, asked through
  * `run`, in herdr's `session` (`org` by default). Nothing is read until a seat is asked about.
  */
-export function allowanceRead(run: PromptOrder["run"], stateDir: string, { session }: SessionOption = {}): (label: string) => string | null {
-  return (label) => allowanceRefusal(pausedNow(Date.now(), { dir: stateDir }), (seat) => unavailableReason(seat, { run, session }))(label);
+export function allowanceRead(run: PromptOrder["run"], stateDirectory: string, { session }: SessionOption = {}): AllowanceRead {
+  return (label) => allowanceRefusal(pausedNow(Date.now(), { dir: stateDirectory }), (seat) => unavailableReason(seat, { run, session }))(label);
 }
 
 /** Whether `label` is a seat of {@link LIVE_SEATS} that `agents` reports working: a `blocked` or `unknown` one is refused and queued as any seat is. */
-const takesChatWhileBusy = (label: string, agents: PromptOrder["agents"]): boolean =>
+const isTakingChatWhileBusy = (label: string, agents: PromptOrder["agents"]): boolean =>
   LIVE_SEATS.includes(label) && agents?.find((agent) => agent.label === label)?.status === "working";
 
 /**
@@ -271,10 +246,7 @@ function overtakenNote(label: string, path: string): string {
  * @param order.sender the session that asked, or null
  * @returns the exit code
  */
-export function queueOrLose({ label, text, why, agents, path, stance = STANCE.UNDECLARED, sender = null }: {
-        label: string; text: string; why: string; agents: { label: string; status: string; }[] | null;
-        path: string; stance?: Stance; sender?: string | null;
-    }): number {
+export function queueOrLose({ label, text, why, agents, path, stance = STANCE.UNDECLARED, sender = null }: QueueOrderInput): number {
   const queued = appendOrder({ label, text, why, agents, path, stance, sender });
   if ("code" in queued) return queued.code;
   process.stderr.write(queuedWarning({ id: queued.entry.id, label, why }));
@@ -283,7 +255,7 @@ export function queueOrLose({ label, text, why, agents, path, stance = STANCE.UN
   return EXIT.QUEUED;
 }
 
-function queuedWarning({ id, label, why }: { id: string; label: string; why: string; }): string {
+function queuedWarning({ id, label, why }: QueuedWarningInput): string {
   return `NOT PROMPTED NOW: ${why}.\n`
     + `QUEUED ${id} -- the next \`pnpm run work:tick\` delivers it to "${label}" once the gate judges `
     + "that session between tasks. DO NOT RETRY: a retry that lands the instant it goes idle is a second "
@@ -307,31 +279,28 @@ function queuedWarning({ id, label, why }: { id: string; label: string; why: str
  * @param order.sender the string or literal
  * @param order.fyi `fyi` marks an entry {@link holdFyi} wrote, for the tick to hold
  */
-function appendOrder({ label, text, why, agents, path, stance, sender, fyi = false }: {
-        label: string; text: string; why: string; agents: { label: string; status: string; }[] | null;
-        path: string; stance: Stance; sender: string | null; fyi?: boolean;
-    }): { entry: { id: string; }; } | { code: number; } {
-  const decision = stance === STANCE.DECISION;
-  const refusal = queueRefusalOf({ label, text, why, agents, path, decision });
+function appendOrder({ label, text, why, agents, path, stance, sender, fyi = false }: AppendOrderInput): QueueWrite {
+  const isDecision = stance === STANCE.DECISION;
+  const refusal = queueRefusalOf({ label, text, why, agents, path, decision: isDecision });
   if (refusal !== null) {
     process.stderr.write(refusal);
     return { code: EXIT.REFUSED };
   }
-  return writeQueued({ label, text, why, path, sender, decision, fyi });
+  return writeQueued({ label, text, why, path, sender, decision: isDecision, fyi });
 }
 
-function queueRefusalOf({ label, text, why, agents, path, decision }: { label: string; text: string; why: string; agents: { label: string; status: string; }[] | null; path: string; decision: boolean; }): string | null {
+function queueRefusalOf({ label, text, why, agents, path, decision }: QueueRefusalInput): string | null {
   if (!queueable(label, agents)) return `${NOT_QUEUED_PREFIX}${why}. Nothing will retry this -- a name the org `
       + "does not know is an author error, not a busy session. Fix the name and run it again.\n";
   return deepQueueRefusal(queueDepth(label, path).mine, { label, text, decision });
 }
 
-function writeQueued({ label, text, why, path, sender, decision, fyi }: { label: string; text: string; why: string; path: string; sender: string | null; decision: boolean; fyi: boolean; }): { entry: { id: string; }; } | { code: number; } {
+function writeQueued({ label, text, why, path, sender, decision, fyi }: WriteQueuedInput): QueueWrite {
   try {
     return { entry: queueHandoff(path, { session: label, prompt: attributed(text, sender), decision, fyi }) };
-  } catch (err) {
+  } catch (error) {
     process.stderr.write(`NOT PROMPTED, AND NOT QUEUED: ${why}; and the queue at ${path} could not be `
-      + `written (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)}). `
+      + `written (${String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, 120)}). `
       + "THIS ORDER IS LOST -- nothing else holds a copy. Send it again.\n");
     return { code: EXIT.REFUSED };
   }
@@ -353,7 +322,7 @@ function writeQueued({ label, text, why, path, sender, decision, fyi }: { label:
  * @param label the seat the order is for
  * @param agents the roster read from herdr, or null when it could not be read
  */
-export function queueable(label: string, agents: { label: string; status: string; }[] | null): boolean {
+export function queueable(label: string, agents: RosterListing): boolean {
   if (agents === null) return true;
   return agents.some((a) => a.label === label);
 }
@@ -371,7 +340,7 @@ export function queueable(label: string, agents: { label: string; status: string
  * @param order.stance the sender's declaration
  * @param order.sender the session that asked, or null
  */
-export function holdFyi({ label, text, agents, path, stance, sender }: { label: string; text: string; agents: { label: string; status: string; }[] | null; path: string; stance: Stance; sender: string | null; }): number {
+export function holdFyi({ label, text, agents, path, stance, sender }: HoldFyiInput): number {
   const why = `an order that declares no decision never wakes or clears "${label}"`;
   const queued = appendOrder({ label, text, why, agents, path, stance, sender, fyi: true });
   if ("code" in queued) return queued.code;
@@ -382,5 +351,6 @@ export function holdFyi({ label, text, agents, path, stance, sender }: { label: 
   process.stderr.write(queueDepthNote(label, path));
   return EXIT.QUEUED;
 }
+
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

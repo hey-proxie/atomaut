@@ -23,7 +23,7 @@ const SESSION = "11111111-2222-3333-4444-555555555555";
 const FAKE_CHECKOUT = { git: () => `${"d".repeat(40)}\n`, exists: () => true, link: () => null, root: "/fake-reviews", repoRoot: "/fake-primary" };
 
 /** A state directory of its own, holding the queue a case writes. */
-const stateDir = (): string => mkdtempSync(join(scratch, "state-"));
+const stateDirectory = (): string => mkdtempSync(join(scratch, "state-"));
 
 type Case = {
   label: string; status?: string; live?: boolean; stance?: Stance; dir?: string;
@@ -43,15 +43,15 @@ function assertHeld(result: ReturnType<typeof send>, label: string, why: RegExp)
 
 /** Sends the order `sent` describes over a herdr that records each call. */
 function send(sent: Case) {
-  const { label, status = "idle", live, stance = STANCE.ORDER, dir = stateDir(), allowance, got = "{}" } = sent;
-  const path = join(dir, "queue");
+  const { label, status = "idle", live, stance = STANCE.ORDER, dir: directory = stateDirectory(), allowance, got = "{}" } = sent;
+  const path = join(directory, "queue");
   const calls: string[][] = [];
-  const run = (args: string[]) => {
-    calls.push(args);
-    return args[3] === "get" ? got : "";
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    return arguments_[3] === "get" ? got : "";
   };
   const { code, stderr } = quietly(() => promptOrQueue({ run, label, text: "use the other branch", agents: [{ label, status }], path, stance, sender: "liaison", sleep: () => {}, contextRoot: scratch, checkout: FAKE_CHECKOUT, live, allowance }));
-  const prompts = calls.filter((args) => args[2] === "agent" && args[3] === "prompt").map((args) => args[5]);
+  const prompts = calls.filter((arguments_) => arguments_[2] === "agent" && arguments_[3] === "prompt").map((arguments_) => arguments_[5]);
   return { code, stderr, calls, prompts, direct: linesOf(directRecordPath(path)), queued: existsSync(path) ? readHandoffs(path).map((entry) => entry.session) : [] };
 }
 
@@ -60,11 +60,11 @@ const linesOf = (path: string): string[] => (existsSync(path) ? readFileSync(pat
 /** Runs `body` with what it prints kept off the suite's output, and returns what it wrote on stderr. */
 function quietly(body: () => number): { code: number; stderr: string; } {
   const written: string[] = [];
-  const restore = [mute(process.stdout, () => {}), mute(process.stderr, (chunk) => written.push(chunk))];
+  const restore = [mute(process.stdout, () => {}), mute(process.stderr, (chunk) => { written.push(chunk); })];
   try {
     return { code: body(), stderr: written.join("") };
   } finally {
-    restore.forEach((undo) => undo());
+    for (const undo of restore) undo();
   }
 }
 
@@ -76,10 +76,10 @@ function mute(stream: NodeJS.WriteStream, keep: (chunk: string) => void): () => 
 }
 
 /** A state directory holding what {@link writePause} writes under `options`. */
-function pausedDir(options: Parameters<typeof writePause>[1] = {}): string {
-  const dir = stateDir();
-  writePause(dir, options);
-  return dir;
+function pausedDirectory(options: Parameters<typeof writePause>[1] = {}): string {
+  const directory = stateDirectory();
+  writePause(directory, options);
+  return directory;
 }
 
 test("an order to an idle seat that is out of allowance is queued with the reason, and nothing is typed", () => {
@@ -109,7 +109,7 @@ test("a busy seat that is not live, and an FYI held for a lead seat, never ask t
 test("by default the seat's own `agent get` is asked before anything is typed", () => {
   const result = send({ label: "worker-11" });
   assert.equal(result.code, EXIT.OK);
-  assert.deepEqual(result.calls.map((args) => args.slice(2, 4)), [["agent", "get"], ["agent", "prompt"]]);
+  assert.deepEqual(result.calls.map((arguments_) => arguments_.slice(2, 4)), [["agent", "get"], ["agent", "prompt"]]);
 });
 
 test("by default a seat whose own transcript ends on the limit message is queued", () => {
@@ -118,34 +118,34 @@ test("by default a seat whose own transcript ends on the limit message is queued
 });
 
 test("by default the pause recorded beside the queue holds an order for any Claude seat", () => {
-  assertHeld(send({ label: "worker-11", dir: pausedDir() }), "worker-11", /allowance is spent on "ceo"/);
-  assertHeld(send({ label: "liaison", status: "working", live: true, dir: pausedDir() }), "liaison", /allowance is spent on "ceo"/);
+  assertHeld(send({ label: "worker-11", dir: pausedDirectory() }), "worker-11", /allowance is spent on "ceo"/);
+  assertHeld(send({ label: "liaison", status: "working", live: true, dir: pausedDirectory() }), "liaison", /allowance is spent on "ceo"/);
 });
 
 test("by default a record that cannot be read holds the order", () => {
-  assertHeld(send({ label: "worker-11", dir: pausedDir({ record: "{ not json" }) }), "worker-11", /account-limit\.json cannot be read/);
+  assertHeld(send({ label: "worker-11", dir: pausedDirectory({ record: "{ not json" }) }), "worker-11", /account-limit\.json cannot be read/);
 });
 
-/** `label` is typed into once, by an order over the state directory `dir`. */
-function assertTyped(label: string, dir: string): void {
-  const result = send({ label, dir });
+/** `label` is typed into once, by an order over the state directory `directory`. */
+function assertTyped(label: string, directory: string): void {
+  const result = send({ label, dir: directory });
   assert.equal(result.code, EXIT.OK, label);
   assert.equal(result.prompts.length, 1, label);
 }
 
 test("by default a Codex reviewer is typed into during a pause, and so is every seat with the flag off", () => {
-  assertTyped("reviewer-18", pausedDir());
-  assertTyped("worker-11", pausedDir({ flag: false }));
+  assertTyped("reviewer-18", pausedDirectory());
+  assertTyped("worker-11", pausedDirectory({ flag: false }));
 });
 
 test("an out-of-allowance order joins the queue as any order does: one too deep for it is refused and not typed, and a decision still queues", () => {
-  const dir = stateDir();
-  for (let held = 0; held < DEEP_QUEUE; held += 1) queueHandoff(join(dir, "queue"), { session: "worker-11", prompt: `held order ${held}` });
-  const refused = send({ label: "worker-11", dir, allowance: () => SPENT });
+  const directory = stateDirectory();
+  for (let held = 0; held < DEEP_QUEUE; held += 1) queueHandoff(join(directory, "queue"), { session: "worker-11", prompt: `held order ${held}` });
+  const refused = send({ label: "worker-11", dir: directory, allowance: () => SPENT });
   assert.equal(refused.code, EXIT.REFUSED);
   assert.deepEqual(refused.prompts, []);
   assert.equal(refused.queued.length, DEEP_QUEUE);
-  const decision = send({ label: "worker-11", dir, stance: STANCE.DECISION, allowance: () => SPENT });
+  const decision = send({ label: "worker-11", dir: directory, stance: STANCE.DECISION, allowance: () => SPENT });
   assert.equal(decision.code, EXIT.QUEUED);
   assert.equal(decision.queued.length, DEEP_QUEUE + 1);
 });
