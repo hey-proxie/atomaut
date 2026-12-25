@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the `gh` here is a stand-in; nothing reaches GitHub
 /**
- * #3544, THE SWEEP OVER ONE OPEN PULL REQUEST WHOSE CLOSING ROW HAS AN OPEN `blocked-by` EDGE, with a stub `gh` answering from its arguments.
+ * #3544, THE SWEEP OVER ONE OPEN PULL REQUEST WHOSE CLOSING ROW HAS AN OPEN `blocked-by` EDGE, with `gh` answering from its arguments.
  *
  * Moved from `src/packaging/` (A11-160, step 5). The sweep runs IN THIS PROCESS over the real GitHub plugin with a table for `gh` (`sweep-drive.test.support.ts`); a title that says "as a process" is from before (titles are not changed), and the program itself is run by the `.e2e.test.ts` beside this file.
  */
