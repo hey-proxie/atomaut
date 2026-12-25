@@ -28,7 +28,6 @@
     "src/ci/ci-health-liveness.test.ts",
     "src/close-rows-for-merged-pr-closes-none.test.ts",
     "src/closes-mismatch-check.test.ts",
-    "src/crash-recover.test.ts",
     "src/decisions/provider-confidence.test.ts",
     "src/decisions/provider-low-confidence.test.ts",
     "src/failures/class-repeat-files-row.test.ts",

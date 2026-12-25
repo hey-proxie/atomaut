@@ -14,7 +14,6 @@
     "src/acceptance-keyed-checkout.test.ts": 56,
     "src/acceptance-runs-in-worktree.test.ts": 52,
     "src/ci-changeset-on-push.test.ts": 84,
-    "src/crash-recover.test.ts": 52,
     "src/gh-secondary-burst.test.ts": 86,
     "src/install/doctor/repairs.test.ts": 56,
     "src/install/install-sh-command.test.ts": 141,
