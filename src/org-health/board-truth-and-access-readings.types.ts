@@ -1,6 +1,6 @@
 import type { NodeStripFact } from "../host/node-strips-types.ts";
 import type { boardTruthTable } from "../board/board-truth-audit.ts";
-import type { IdleRows } from "../idle-with-open-rows.ts";
+import type { IdleRows } from "../idle-with-open-rows.types.ts";
 import type { ToolAgreement } from "./index.types.ts";
 
 /** An open row as the state-label rule reads it: its number, its state, its creation time, and its labels. */

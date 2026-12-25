@@ -25,16 +25,16 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 /** The two lines of the real `account-limit.ndjson` on the org's host, verbatim except for the account. */
 const REAL_LOG = [
-  `{"kind":"enter","account":"/home/agent","at":"2026-10-13T20:54:14.786Z","limitedUntil":1792047600000,"seenOn":"ceo","text":"You've hit your weekly limit · resets Oct 15, 8am (Europe/London)","line":"Claude allowance spent on \\"ceo\\" until 2026-10-15T07:00:00.000Z: Claude work is paused account-wide; Codex reviews and merges go on, and Claude work resumes by itself at that reset."}`,
-  `{"kind":"leave","account":"/home/agent","at":"2026-10-15T07:01:12.074Z","limitedUntil":1792047600000,"seenOn":"ceo","text":"You've hit your weekly limit · resets Oct 15, 8am (Europe/London)","line":"Claude allowance spent on \\"ceo\\" until 2026-10-15T07:00:00.000Z: Claude work is paused account-wide; Codex reviews and merges go on, and Claude work resumes by itself at that reset."}`,
+  String.raw`{"kind":"enter","account":"/home/agent","at":"2026-10-13T20:54:14.786Z","limitedUntil":1792047600000,"seenOn":"ceo","text":"You've hit your weekly limit · resets Oct 15, 8am (Europe/London)","line":"Claude allowance spent on \"ceo\" until 2026-10-15T07:00:00.000Z: Claude work is paused account-wide; Codex reviews and merges go on, and Claude work resumes by itself at that reset."}`,
+  String.raw`{"kind":"leave","account":"/home/agent","at":"2026-10-15T07:01:12.074Z","limitedUntil":1792047600000,"seenOn":"ceo","text":"You've hit your weekly limit · resets Oct 15, 8am (Europe/London)","line":"Claude allowance spent on \"ceo\" until 2026-10-15T07:00:00.000Z: Claude work is paused account-wide; Codex reviews and merges go on, and Claude work resumes by itself at that reset."}`,
 ].join("\n") + "\n";
 
 const made: string[] = [];
-after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
-function madeDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "org-retro-account-pause-"));
-  made.push(dir);
-  return dir;
+after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
+function madeDirectory(): string {
+  const directory = mkdtempSync(join(tmpdir(), "org-retro-account-pause-"));
+  made.push(directory);
+  return directory;
 }
 
 const enter = (at: number) => JSON.stringify({ kind: "enter", account: "/home/agent", at: iso(at), limitedUntil: at + 1, seenOn: "ceo", text: "limit", line: "entered" });
@@ -43,10 +43,9 @@ const leave = (at: number) => JSON.stringify({ kind: "leave", account: "/home/ag
 /**
  * The report's inputs for the journal and a pause log; every other read is nobody's, which the report says `unknown`. An enter before the window is shown from the window's start.
  * @param accountLimitLog the pause log's text, or `null` when it cannot be read
- * @param text the journal text, by default the 20-tick journal
  */
-function reportWith(accountLimitLog: string | null | undefined, text: string = journal()) {
-  return buildReport({ merged: null, openPrs: null, journal: text, ledger: null, turns: null, handFixes: null, accountLimitLog }, NOW);
+function reportWith(accountLimitLog: string | null | undefined) {
+  return buildReport({ merged: null, openPrs: null, journal: journal(), ledger: null, turns: null, handFixes: null, accountLimitLog }, NOW);
 }
 
 /**
@@ -87,22 +86,22 @@ test("a line that does not parse is UNKNOWN (null), never not paused", () => {
 });
 
 test("the real file reader: a readable log is its text, no file is no pause, and a directory at its path is unknown", () => {
-  const dir = madeDir();
-  writeFileSync(join(dir, "account-limit.ndjson"), REAL_LOG);
-  assert.equal(readAccountLimitLog(dir), REAL_LOG);
+  const directory = madeDirectory();
+  writeFileSync(join(directory, "account-limit.ndjson"), REAL_LOG);
+  assert.equal(readAccountLimitLog(directory), REAL_LOG);
 
-  const empty = madeDir();
+  const empty = madeDirectory();
   assert.equal(readAccountLimitLog(empty), "");
 
-  const unreadable = madeDir();
+  const unreadable = madeDirectory();
   mkdirSync(join(unreadable, "account-limit.ndjson"));
   assert.equal(readAccountLimitLog(unreadable), null);
 });
 
 test("the real log, read from a file, is paused for most of the day that ends at its leave", () => {
-  const dir = madeDir();
-  writeFileSync(join(dir, "account-limit.ndjson"), REAL_LOG);
-  const pause = pauseOf(readAccountLimitLog(dir), NOW);
+  const directory = madeDirectory();
+  writeFileSync(join(directory, "account-limit.ndjson"), REAL_LOG);
+  const pause = pauseOf(readAccountLimitLog(directory), NOW);
   assert.ok(pause !== null);
   assert.ok(pause.current > 0.9, `current share ${pause.current}`);
 });

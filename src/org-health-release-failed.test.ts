@@ -15,6 +15,8 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { watchedRows } from "./plugins/fakes/watched-rows.test.support.ts";
 import { changesetNamesOf } from "../plugins/github/rows/reports/health-rows.ts";
+import type { ReleaseRun, ReleaseRunOptions, ReleaseRunsReader, ReleaseWorldOptions, SignalOrder, WatchedHostWorld } from "./org-health-release-failed.types.ts";
+import type { TickOrder } from "./tick-order.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -40,12 +42,11 @@ const REPO = "a11ign/a11ign";
 const NOW = Date.parse("2026-10-07T15:30:00Z");
 const SHA = "bcc3429b6fd11128ed5b16c7b342239265ef4417";
 
-type Run = { id: number; event: string; status: string; conclusion: string | null; sha: string; createdAt: string; updatedAt: string; url: string };
-const run = ({ id, event, conclusion, at, status = "completed" }: { id: number; event: string; conclusion: string | null; at: string; status?: string }): Run =>
+const run = ({ id, event, conclusion, at, status = "completed" }: ReleaseRunOptions): ReleaseRun =>
   ({ id, event, status, conclusion, sha: SHA, createdAt: at, updatedAt: at.replace(/:(\d\d)Z$/, ":59Z"), url: `https://github.com/${REPO}/actions/runs/${id}` });
 
 /** 2026-10-07's list, NEWEST FIRST as the API returns it. */
-const THAT_DAY: Run[] = [
+const THAT_DAY: ReleaseRun[] = [
   run({ id: 37643562214, event: "workflow_dispatch", conclusion: "failure", at: "2026-10-07T15:23:52Z" }),
   run({ id: 37641239003, event: "status", conclusion: "skipped", at: "2026-10-07T14:59:02Z" }),
   run({ id: 37639207735, event: "status", conclusion: "skipped", at: "2026-10-07T14:44:13Z" }),
@@ -57,7 +58,7 @@ const THAT_DAY: Run[] = [
 ];
 const GUARDS = [{ name: "guards", steps: ["Coverage — the whole-repo threshold"] }];
 const PENDING = ["the-release-guards-3991.md", "consumer-gate-yml-3992.md"];
-const failedWith = (runs: Run[] = THAT_DAY) => ({ runs, jobs: GUARDS, pending: PENDING });
+const failedWith = (runs: ReleaseRun[] = THAT_DAY) => ({ runs, jobs: GUARDS, pending: PENDING });
 const reading = (releaseRuns: unknown) => releaseFailedReading({ releaseRuns: releaseRuns as never });
 
 
@@ -79,7 +80,8 @@ test("the same list with a LATER SUCCESS clears; a success older than the failur
 });
 
 test("a status run's SUCCESS newer than the failure does not clear it (a11ign/agent-org#1273)", () => {
-  assert.equal(reading(failedWith([run({ id: 37650000000, event: "status", conclusion: "success", at: "2026-10-07T15:40:00Z" }), ...THAT_DAY])).status, "tripped");
+  const success = run({ id: 37650000000, event: "status", conclusion: "success", at: "2026-10-07T15:40:00Z" });
+  assert.equal(reading(failedWith([success, ...THAT_DAY])).status, "tripped");
 });
 
 function assertInertRunNeitherTripsNorClears(conclusion: string | null, status: string): void {
@@ -94,7 +96,7 @@ test("a cancelled, skipped or still-running run NEITHER trips NOR clears", () =>
 });
 
 test("the newest verdict is chosen by creation time, not by the order the list arrived in", () => {
-  assert.equal(newestReleaseVerdict([...THAT_DAY].reverse())?.id, 37643562214);
+  assert.equal(newestReleaseVerdict(THAT_DAY.toReversed())?.id, 37643562214);
 });
 
 test("a read it cannot make is UNKNOWN, never clear: a refused list, an empty one, and a window of skipped runs", () => {
@@ -139,11 +141,11 @@ test("the signal is in the readings only when the fact is given, and the order s
 
 test("the tick says an unread release on stderr and offers nothing; a cleared one is silent", () => {
   const said: string[] = [];
-  assert.deepEqual(orgHealthTick({ ...QUIET, releaseRuns: null } as never, { log: (line) => said.push(line), readAutoOff: () => undefined as never }), []);
+  assert.deepEqual(orgHealthTick({ ...QUIET, releaseRuns: null } as never, { log: (line) => { said.push(line); }, readAutoOff: () => undefined as never }), []);
   assert.match(said.join(""), /org-health: release-run-failed UNKNOWN -- the runs of release\.yml on main could not be read/);
   const silent: string[] = [];
   const clearRuns = { runs: [run({ id: 37650000000, event: "push", conclusion: "success", at: "2026-10-07T15:40:00Z" })] };
-  assert.deepEqual(orgHealthTick({ ...QUIET, releaseRuns: clearRuns } as never, { log: (line) => silent.push(line), readAutoOff: () => undefined as never }), []);
+  assert.deepEqual(orgHealthTick({ ...QUIET, releaseRuns: clearRuns } as never, { log: (line) => { silent.push(line); }, readAutoOff: () => undefined as never }), []);
   assert.deepEqual(silent, []);
 });
 
@@ -155,16 +157,16 @@ test("the tick says an unread release on stderr and offers nothing; a cleared on
  * @param options.jobs the jobs of each run, keyed by run id
  * @param options.changesets the files of `.changeset/`
  */
-function world({ runs, jobs = {}, changesets }: { runs?: Run[]; jobs?: Record<number, { name: string; conclusion: string | null; failedSteps?: string[] }[]>; changesets?: string[] }) {
+function world({ runs, jobs = {}, changesets }: ReleaseWorldOptions) {
   const watched = watchedRows(createFakeCodeHost());
   substituteCodeHost(watched.host);
-  const health = (watched.host as unknown as { rowsWorld: ReturnType<typeof createFakeCodeHost>["rowsWorld"] }).rowsWorld;
+  const health = (watched.host as unknown as WatchedHostWorld).rowsWorld;
   if (runs !== undefined) health.reports.health.releaseRuns.set(REPO, runs);
   for (const [id, held] of Object.entries(jobs)) health.reports.health.releaseJobs.set(`${REPO}#${id}`, held.map((job, at) => ({ id: at + 1, ...job })));
   if (changesets !== undefined) health.reports.health.changesets.set(REPO, changesets);
   return { world: health, asked: () => watched.calls.map((call) => call.op), read: () => readReleaseRuns(neverRun, REPO) };
 }
-const neverRun = (args: string[]): string => { throw new Error(`the code host answers this, not a gh: ${args.join(" ")}`); };
+const neverRun = (arguments_: string[]): string => { throw new Error(`the code host answers this, not a gh: ${arguments_.join(" ")}`); };
 const FAILED_GUARDS = [{ name: "guards", conclusion: "failure", failedSteps: GUARDS[0].steps }];
 const failedJobsOf = [{ id: 1, name: "guards", steps: GUARDS[0].steps }];
 
@@ -240,7 +242,7 @@ test("the reader's refusals are nulls, never an empty answer: the list, the jobs
 
 test("A11-540: a `.changeset/` list GitHub says it cut short is a stated unknown (`pending: null`), never a shorter list read as the whole one", () => {
   let cut: unknown;
-  assert.throws(() => changesetNamesOf({ repo: "a11ign/agent-org", run: () => JSON.stringify({ truncated: true, names: ["a.md"] }) }), (error) => (cut = error) instanceof Error);
+  assert.throws(() => changesetNamesOf({ repo: "a11ign/agent-org", run: () => JSON.stringify({ truncated: true, names: ["a.md"] }) }), (error) => Error.isError(cut = error));
   const truncated = world({ runs: THAT_DAY, jobs: { 37643562214: FAILED_GUARDS } });
   truncated.world.failures.set("changesetNamesOf", cut as Error);
   const read = truncated.read();
@@ -248,12 +250,13 @@ test("A11-540: a `.changeset/` list GitHub says it cut short is a stated unknown
 });
 
 
+const ofSignal = <T extends SignalOrder>(orders: T[]) => orders.filter((o) => o.subject === SIGNAL);
+
 test("orgHealthNow offers the order from the reader it is given, and nothing when the reader is not asked or the release is clean", () => {
-  const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
-  const tick = (readReleaseRuns?: () => unknown) => orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs, decided: [] } as never,
+  const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
+  const tick = (readReleaseRuns?: ReleaseRunsReader) => orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided: [] } as never,
     { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readRefusals: () => [], readLabJobs: () => [], log: () => {}, teamAccess: () => undefined,
-      readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }), ...(readReleaseRuns && { readReleaseRuns }) } as never) as { subject: string; session: string; prompt: string }[];
-  const ofSignal = <T extends { subject: string }>(orders: T[]) => orders.filter((o) => o.subject === SIGNAL);
+      readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }), ...(readReleaseRuns && { readReleaseRuns }) } as never) as TickOrder[];
   const order = ofSignal(tick(() => failedWith()))[0];
   assert.ok(order, "a failed release is offered by the tick");
   assert.match(order.prompt, /job `guards`/);

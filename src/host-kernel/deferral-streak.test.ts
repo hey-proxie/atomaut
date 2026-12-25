@@ -8,9 +8,9 @@ import { describe, test } from "node:test";
 import { rebootAndReport } from "../host-kernel.ts";
 import { lastLineOf } from "../ticket-mode/units-down/items.ts";
 import { followStreak, rebootExitCode, type StreakSeams } from "./deferral-streak.ts";
-import { HOUR, NOW, host, scratchDir } from "./fake-host.test.support.ts";
+import { HOUR, NOW, host, scratchDirectory } from "./fake-host.test.support.ts";
 
-const root = scratchDir();
+const root = scratchDirectory();
 let files = 0;
 
 function assertStartsAgain(text: string): void {

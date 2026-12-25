@@ -1,6 +1,6 @@
 // @ts-check
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: clearContext -- every herdr call is the injected `run`, the claim's rows are the fake code host's, and the roster is a temp-dir fixture; nothing here reaches a pane, `gh` or a network
+// no-token: clearContext -- every herdr call is the injected `run`, the claim's rows are the fake code host's, and the roster is a temp-directory fixture; nothing here reaches a pane, `gh` or a network
 /**
  * The roster is a fixture, never the host's, and nothing here starts a process. A standing seat is cleared however large its transcript is, since the compact branch is for a seat that keeps its window.
  */
@@ -45,20 +45,20 @@ const NO_TRANSCRIPTS = join(scratch, "no-transcripts");
  * @param model the model the turn ran on
  */
 function transcriptRootFor(label: string, cacheRead: number, model = "claude-opus-5") {
-  const dir = mkdtempSync(join(scratch, "t-"));
-  writeFileSync(join(dir, "t.jsonl"), `${[
+  const directory = mkdtempSync(join(scratch, "t-"));
+  writeFileSync(join(directory, "t.jsonl"), `${[
     JSON.stringify({ type: "user", message: { role: "user", content: `You are \`${label}\`, an org session in this repository.` } }),
     JSON.stringify({ type: "assistant", message: { id: "m1", model,
       usage: { input_tokens: 5, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0, output_tokens: 12 } } }),
   ].join("\n")}\n`);
-  return dir;
+  return directory;
 }
 
 /** A `run` recording every herdr call; `typed()` is what each session was sent, in order. */
 function recorder() {
   const calls: string[][] = [];
   return { calls,
-    run: (args: string[]) => { calls.push(args); return "{}"; },
+    run: (arguments_: string[]) => { calls.push(arguments_); return "{}"; },
     typed: () => calls.filter((c) => c[2] === "agent" && c[3] === "prompt").map((c) => `${c[4]}: ${c[5]}`) };
 }
 
@@ -122,12 +122,13 @@ describe("clearBeforeOrder", () => {
   });
 
   test("a refused /compact is passed through, and the order is still not preceded by a /clear", () => {
-    const refusing = () => { throw new Error("herdr: no such agent"); };
     const got = clearBeforeOrder(refusing, SEAT, { sleep: noSettle, contextRoot: transcriptRootFor(SEAT, COMPACT_THRESHOLD_TOKENS + 1), sessions: SESSIONS });
     assert.equal(got.sent, false);
     assert.match(String(got.refusal), /no such agent/);
   });
 });
+
+const refusing = () => { throw new Error("herdr: no such agent"); };
 
 describe("clearThenPrompt (the prompt:session path goes through the same function)", () => {
   test("a persistent seat's order is typed with no /clear, as a follow-up; `ceo`'s is typed after a /clear", () => {
@@ -135,7 +136,7 @@ describe("clearThenPrompt (the prompt:session path goes through the same functio
     assert.equal(clearThenPrompt(seat.run, { label: SEAT, text: "the chairman says hello" }, { sleep: noSettle, contextRoot: NO_TRANSCRIPTS, sessions: SESSIONS }), null);
     assert.equal(seat.typed().length, 1, "one prompt and no /clear");
     assert.match(seat.typed()[0], /^liaison: .*the chairman says hello/s);
-    assert.ok(!seat.typed().some((t) => t.endsWith(": /clear")));
+    assert.ok(seat.typed().every((t) => !t.endsWith(": /clear")));
 
     const ceo = recorder();
     clearThenPrompt(ceo.run, { label: "ceo", text: "the chairman says hello" }, { sleep: noSettle, contextRoot: NO_TRANSCRIPTS, sessions: SESSIONS });
@@ -144,15 +145,16 @@ describe("clearThenPrompt (the prompt:session path goes through the same functio
   });
 });
 
+const eligibility = () => engineerEligibility({ persistent: (label) => isPersistentRole(label, SESSIONS), drained: ["worker-tooling"],
+  lookup: () => [] });
+
 describe("the seat is never offered a row, and cannot claim one", () => {
-  const eligibility = () => engineerEligibility({ persistent: (label) => isPersistentRole(label, SESSIONS), drained: ["worker-tooling"],
-    lookup: () => [] });
 
   test("(4) `route` skips an idle persistent seat for the pool and names why", () => {
     const agents = [{ label: SEAT, status: "idle" }];
     const got = route("engineers", agents, { roster: [SEAT], ineligibleReason: eligibility() });
     assert.ok("refusal" in got, "no engineer is free");
-    assert.match(got.refusal, new RegExp(PERSISTENT_SEEN.replace(/[()#]/g, "\\$&")));
+    assert.match(got.refusal, new RegExp(PERSISTENT_SEEN.replaceAll(/[()#]/g, String.raw`\$&`)));
   });
 
   test("(4) CONTROL: the same pool offers an idle engineer, and the seat is skipped in favour of it", () => {

@@ -14,6 +14,8 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { holdRepository, withRepositoryReads } from "./plugins/fakes/code-host-health.ts";
 import { parseProjectDeclaration } from "./project/project-config.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
+import type { ReportInputsOptions } from "./org-retro-merged-repositories.types.ts";
+import { compareCodeUnits } from "./org-health/code-unit-order.ts";
 
 afterEach(() => forgetActivation());
 
@@ -39,9 +41,9 @@ const MERGED_BY_REPOSITORY: Record<string, any[]> = {
   [AGENT_ORG]: [pr(1, 20), pr(2, 30), pr(3, 40), pr(4, 60), pr(5, 90), pr(6, 15, "2026-10-03T12:00:00Z")],
   [LAB]: [pr(1, 5), pr(2, 15), pr(3, 25)],
 };
-const readsFrom = (table: Record<string, any[] | null>) => (repo: string) => table[repo] ?? null;
+const readsFrom = (table: Record<string, any[] | null>) => (repository: string) => table[repository] ?? null;
 
-const dora = (repo: string) => ({ repo, release: { kind: "tag" }, releasablePaths: ["src/"] });
+const dora = (repository: string) => ({ repo: repository, release: { kind: "tag" }, releasablePaths: ["src/"] });
 const declare = (repos: string[]) => parseProjectDeclaration(JSON.stringify({
   schema: 1,
   tracker: [{ key: "", repo: PRIMARY, board: { owner: "a11ign", number: 1 } }],
@@ -54,13 +56,13 @@ const ONE = declare([PRIMARY]);
 
 /** Everything `buildReport` needs besides the merged reads, so a test varies only the merged reads. */
 const rest = { openPrs: [], journal: "", ledger: "", turns: [], handFixes: null };
-const reportInputs = (declaration: ReturnType<typeof declare>, table: Record<string, any[] | null> = MERGED_BY_REPOSITORY, extra: object = {}) => {
+const reportInputs = (declaration: ReturnType<typeof declare>, { table = MERGED_BY_REPOSITORY, extra = {} }: ReportInputsOptions = {}) => {
   const mergedRepositories = windowPatterns.readMerged({ declaration, since: WINDOW.since, readPrs: readsFrom(table) });
   const primary = mergedRepositories.find((r: any) => r.repo === PRIMARY)?.prs ?? null;
   return { ...rest, merged: primary, mergedRepositories, ...extra };
 };
 const reportOf = (declaration: ReturnType<typeof declare>, table: Record<string, any[] | null>, extra: object = {}) =>
-  journalStats.buildReport(reportInputs(declaration, table, extra) as any, NOW);
+  journalStats.buildReport(reportInputs(declaration, { table, extra }) as any, NOW);
 
 test("CONTROL: a single-repository project's reading, through the path that exists today, is 2 merges and a median of 30", () => {
   const report = journalStats.buildReport({ ...rest, merged: MERGED_BY_REPOSITORY[PRIMARY] } as any, NOW);
@@ -79,7 +81,7 @@ test("a single-repository project through the multi-repository path reads the co
 test("the population is DERIVED from the declaration: the primary plus every dora entry, the primary once, and it has at least three", () => {
   const population = windowPatterns.mergedPopulation(THREE);
   assert.ok(population.length >= 3, `an emptiness assertion needs its positive control: the fixture declares ${population.length}`);
-  assert.deepEqual([...population].sort(), [PRIMARY, AGENT_ORG, LAB], "the same three whatever order they were declared in");
+  assert.deepEqual([...population].toSorted(compareCodeUnits), [PRIMARY, AGENT_ORG, LAB], "the same three whatever order they were declared in");
   assert.equal(population[0], PRIMARY, "the primary is read first, so the old definition is the first entry's");
   assert.deepEqual(windowPatterns.mergedPopulation(declare([PRIMARY, AGENT_ORG])), [PRIMARY, AGENT_ORG], "declared in dora AND as the primary, it is one repository, not two");
   assert.deepEqual(windowPatterns.mergedPopulation(ONE), [PRIMARY]);
@@ -129,7 +131,7 @@ test("the read pages past 200 and says so when it hits its limit: a full page is
   const inWindow = (count: number) => Array.from({ length: count }, (_, i) => ({ ...pr(i + 1, 10), updatedAt: "2026-10-04T12:00:00Z" }));
   const host = withRepositoryReads(createFakeCodeHost());
   substituteCodeHost(host);
-  const hold = (repo: string, rows: any[]) => holdRepository(host.rowsWorld, repo, { pulls: rows.map((row) => ({ number: row.number, body: "", headRefName: `agent/p-${row.number}`, labels: [], isDraft: false, armed: false, merged: true,
+  const hold = (repository: string, rows: any[]) => holdRepository(host.rowsWorld, repository, { pulls: rows.map((row) => ({ number: row.number, body: "", headRefName: `agent/p-${row.number}`, labels: [], isDraft: false, armed: false, merged: true,
     mergedAt: row.mergedAt, createdAt: row.createdAt, updatedAt: row.updatedAt, comments: [] })) });
   hold(AGENT_ORG, inWindow(150));
   assert.equal((windowPatterns.readMergedSince(AGENT_ORG, WINDOW.since) as any[]).length, 150, "the read pages past one page of a hundred");
@@ -141,7 +143,7 @@ test("the read pages past 200 and says so when it hits its limit: a full page is
   host.rowsWorld.failures.clear();
   hold(AGENT_ORG, inWindow(limit + 1));
   assert.equal(windowPatterns.readMergedSince(AGENT_ORG, WINDOW.since), windowPatterns.MERGED_LIMIT_HIT, "a window of more rows than the pages hold says it hit the limit");
-  for (const repo of [PRIMARY, LAB]) hold(repo, inWindow(limit + 1));
+  for (const repository of [PRIMARY, LAB]) hold(repository, inWindow(limit + 1));
   const hit = windowPatterns.readMerged({ declaration: THREE, since: WINDOW.since });
   assert.deepEqual(hit.map((r: any) => [r.prs, r.limitHit]), [[null, true], [null, true], [null, true]]);
 
@@ -154,20 +156,22 @@ test("the read pages past 200 and says so when it hits its limit: a full page is
 });
 
 test("the first reading after the change prints the old (primary only) and the new total once, then stops", () => {
-  const stateDir = tmpDir("retro-3593-");
+  const stateDirectory = tmpDir("retro-3593-");
   const yesterday = { date: "2026-10-04", numbers: { prsMerged: 47 } };
   const before = { status: "read" as const, entries: [yesterday], ioError: false, text: "" };
 
   const first = journalStats.buildReport({ ...reportInputs(THREE), readings: before } as any, NOW);
   assert.match(orgRetro.renderReport(first), /PRs merged CHANGED DEFINITION: through 2026-10-04 it counted a11ign\/a11ign only \(previous reading 47\); this reading counts every declared repository \(10\); read the old way this window is 2/);
 
-  assert.equal(orgRetro.recordReading({ stateDir, date: first.date, numbers: first.numbers, mergedRepositories: first.mergedRepositories?.map((r: any) => r.repo) }), "recorded");
-  const recorded = journalStats.readReadings(join(stateDir, journalStats.READINGS_FILE));
+  assert.equal(orgRetro.recordReading({ stateDir: stateDirectory, date: first.date, numbers: first.numbers, mergedRepositories: first.mergedRepositories?.map((r: any) => r.repo) }), "recorded");
+  const recorded = journalStats.readReadings(join(stateDirectory, journalStats.READINGS_FILE));
   const tomorrow = journalStats.buildReport({ ...reportInputs(THREE), readings: recorded } as any, NOW + 24 * 3_600_000);
   assert.equal(tomorrow.previous.status, "read");
   assert.doesNotMatch(orgRetro.renderReport(tomorrow), /CHANGED DEFINITION/, "once a reading counted the repositories, the note has done its work");
 
-  assert.doesNotMatch(orgRetro.renderReport(journalStats.buildReport({ ...reportInputs(THREE), readings: journalStats.parseReadings("") } as any, NOW)), /CHANGED DEFINITION/, "no earlier reading, nothing to read across");
-  assert.doesNotMatch(orgRetro.renderReport(journalStats.buildReport({ ...reportInputs(ONE), readings: before } as any, NOW)), /CHANGED DEFINITION/, "a single-repository project's definition did not change");
+  const noEarlier = journalStats.buildReport({ ...reportInputs(THREE), readings: journalStats.parseReadings("") } as any, NOW);
+  assert.doesNotMatch(orgRetro.renderReport(noEarlier), /CHANGED DEFINITION/, "no earlier reading, nothing to read across");
+  const single = journalStats.buildReport({ ...reportInputs(ONE), readings: before } as any, NOW);
+  assert.doesNotMatch(orgRetro.renderReport(single), /CHANGED DEFINITION/, "a single-repository project's definition did not change");
   assert.deepEqual(journalStats.undeclaredDirections(first.numbers), [], "every number has a declared direction");
 });

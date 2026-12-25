@@ -13,6 +13,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { scopesOf } from "./work-gate/vocabulary.ts";
 import { readLanes, scopeTick } from "./work-gate/tick/tick-decisions-and-flags.ts";
+import type { CauseOrder, TickReadings } from "./keyed-scope-without-tracker.types.ts";
 
 const TRACKER = "a11ign/a11ign";
 const CLOSED_ROW = { number: 3423, state: "CLOSED", labels: [{ name: "answer:product-manager" }] };
@@ -24,10 +25,8 @@ const scopes = scopesOf([{
 }]);
 const scopeOf = (key: string) => scopes.find((scope) => scope.key === key)!;
 
-type Readings = NonNullable<NonNullable<Parameters<typeof scopeTick>[1]>["readings"]>;
-
 const ordersOf = (scope: ReturnType<typeof scopeOf>, readings: ReturnType<typeof stubTracker>["readings"]) =>
-  (scopeTick(scope, { drain: false, read: readLanes(scope, () => "[]"), readings }).orders as { cause: string, causeKey: string, prompt: string }[])
+  (scopeTick(scope, { drain: false, read: readLanes(scope, () => "[]"), readings }).orders as CauseOrder[])
     .filter((order) => order.cause === "answer-owed");
 
 /**
@@ -38,7 +37,7 @@ function stubTracker() {
   return { calls, readings: {
     code: (prs: unknown[]) => ({ prs, required: null, baseTip: null, unarmed: null }),
     tracker: (lists: unknown) => { calls.push(lists); return { claimedComments: [], epics: [], closedRows: [CLOSED_ROW], closings: null }; },
-  } as unknown as Readings };
+  } as unknown as TickReadings };
 }
 
 function owedOf(key: string) {

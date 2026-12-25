@@ -7,6 +7,7 @@ import { SESSION_PREFIX, LANE_PREFIX } from "./project/project-vocabulary.ts";
 import { waitingOn } from "./holds/waiting-condition.ts";
 import { parseWaits } from "./holds/wait-condition.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
+import type { DeclaredReasonContext, IdleFinding, IdleReadingInput, IdleRows, OpenRow, ReasonContext, RowReason } from "./idle-with-open-rows.types.ts";
 
 /**
  * THE CLOSED LIST OF REASONS A ROW IS NOT BEING BUILT. Every reason but `READY_UNOFFERED` is a state the org chose and says on the row, so `READY_UNOFFERED`
@@ -24,11 +25,6 @@ const REASON_OF_STATE = (Object.freeze({
   backlog: IDLE_REASONS.BACKLOG, parked: IDLE_REASONS.PARKED, epic: IDLE_REASONS.EPIC, blocked: IDLE_REASONS.BLOCKED_LABEL,
 }) as Readonly<Record<string, string>>);
 
-export type OpenRow = { number: number, state?: string, body?: string, labels?: (string | { name?: string })[], blockedBy?: { nodes?: { number?: number, state?: string }[] } };
-/** `kind` is the closed key and `reason` its printed form, with the thing it names (`BLOCKED_BY #3920`) */
-export type IdleFinding = { number: number, reason: string, kind: string };
-export type IdleRows = { kind: "idle", findings: IdleFinding[], dateHeld: number } | { kind: "unread", why: string } | null;
-
 const names = (row: OpenRow) => (row.labels ?? []).map((label) => (typeof label === "string" ? label : String(label?.name)));
 
 const SHELVED_TEXT_CHARS = 100;
@@ -45,7 +41,7 @@ const SHELVED_TEXT_CHARS = 100;
  * @param given.openRows the open rows the tick read, or null when that read was refused
  * @param given.shelved the shelving reason of each row number, from `partitionUnclaimed(...).blocked`
  */
-export function idleWithOpenRowsReading({ now, engineers, openRows, shelved = new Map() }: { now: number; engineers: readonly string[] | null; openRows: OpenRow[] | null; shelved?: ReadonlyMap<number, string>; }): IdleRows {
+export function idleWithOpenRowsReading({ now, engineers, openRows, shelved = new Map() }: IdleReadingInput): IdleRows {
   if (openRows === null) return { kind: "unread", why: "the open rows could not be read, so an idle org cannot be told from a refused read" };
   if (engineers === null) return { kind: "unread", why: "the roster of engineer seats could not be read, so no row is known to be held by one" };
   const seats = new Set(engineers);
@@ -57,8 +53,8 @@ export function idleWithOpenRowsReading({ now, engineers, openRows, shelved = ne
   return { kind: "idle", findings, dateHeld: dateHeld.length };
 }
 
-function findingsOf(rows: readonly OpenRow[], ctx: { now: number; engineers: ReadonlySet<string>; shelved: ReadonlyMap<number, string>; }): IdleFinding[] {
-  return rows.map((row) => ({ number: row.number, ...reasonOf(row, ctx) })).sort((a, b) => a.number - b.number);
+function findingsOf(rows: readonly OpenRow[], context: ReasonContext): IdleFinding[] {
+  return rows.map((row) => ({ number: row.number, ...reasonOf(row, context) })).toSorted((a, b) => a.number - b.number);
 }
 
 /**
@@ -71,7 +67,7 @@ function findingsOf(rows: readonly OpenRow[], ctx: { now: number; engineers: Rea
  * @param ctx.engineers the names of the engineer seats
  * @param ctx.shelved the gate's shelving reason of each row number
  */
-function reasonOf(row: OpenRow, { now, engineers, shelved }: { now: number; engineers: ReadonlySet<string>; shelved: ReadonlyMap<number, string>; }): { kind: string; reason: string; } {
+function reasonOf(row: OpenRow, { now, engineers, shelved }: ReasonContext): RowReason {
   const labels = names(row);
   const held = STATE_LABELS.filter((s) => labels.includes(s));
   if (held.length === 0) return { kind: IDLE_REASONS.NO_STATE_LABEL, reason: IDLE_REASONS.NO_STATE_LABEL };
@@ -92,7 +88,7 @@ function reasonOf(row: OpenRow, { now, engineers, shelved }: { now: number; engi
  * @param ctx.shelved the gate's shelving reason of each row number
  * @param ctx.labels the row's label names
  */
-function declaredReasonOf(row: OpenRow, { now, engineers, shelved, labels }: { now: number; engineers: ReadonlySet<string>; shelved: ReadonlyMap<number, string>; labels: string[]; }): { kind: string; reason: string; } {
+function declaredReasonOf(row: OpenRow, { now, engineers, shelved, labels }: DeclaredReasonContext): RowReason {
   const waiting = waitingOn(row, new Date(now).toISOString().slice(0, 10), now);
   if (waiting?.kind === "row") return { kind: IDLE_REASONS.BLOCKED_BY, reason: `${IDLE_REASONS.BLOCKED_BY} ${waiting.numbers.map((n) => `#${n}`).join(",")}` };
   if (waiting?.kind === "answer") return { kind: IDLE_REASONS.ANSWER_OWED, reason: `${IDLE_REASONS.ANSWER_OWED} ${waiting.session}` };
@@ -117,7 +113,7 @@ function laneOwnerOf(labels: readonly string[], engineers: ReadonlySet<string>):
 function gateReasonOf(text: string) {
   const overlap = /^overlaps (?:the Region of )?(\S*#\d+)/.exec(text);
   if (overlap) return { kind: IDLE_REASONS.B4_OVERLAPS, reason: `${IDLE_REASONS.B4_OVERLAPS} ${overlap[1]}` };
-  return { kind: IDLE_REASONS.SHELVED, reason: `${IDLE_REASONS.SHELVED} ${text.split(" -- ")[0].slice(0, SHELVED_TEXT_CHARS)}` };
+  return { kind: IDLE_REASONS.SHELVED, reason: `${IDLE_REASONS.SHELVED} ${text.split(" -- ", 1)[0].slice(0, SHELVED_TEXT_CHARS)}` };
 }
 
 /**
@@ -154,7 +150,7 @@ function heldByEngineer(row: OpenRow, engineers: ReadonlySet<string>) {
 export function idleLine(findings: IdleFinding[], dateHeld: number) {
   const groups = new Map<string, IdleFinding[]>();
   for (const f of findings) groups.set(f.kind, [...(groups.get(f.kind) ?? []), f]);
-  const ordered = [...groups].sort(([a, x], [b, y]) =>
+  const ordered = [...groups].toSorted(([a, x], [b, y]) =>
     Number(b === IDLE_REASONS.READY_UNOFFERED) - Number(a === IDLE_REASONS.READY_UNOFFERED) || y.length - x.length || a.localeCompare(b));
   const counts = ordered.map(([kind, rows]) => `${rows.length} ${kind}`).join(", ");
   const detail = ordered.map(([, rows]) => rows.map((f) => `${f.reason} #${f.number}`).join("; ")).join("; ");

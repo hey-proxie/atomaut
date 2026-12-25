@@ -4,7 +4,7 @@ import type { FlagLedger } from "../flags/flag-switch-ledger.ts";
 import type { TickHealth, TickRecordState } from "../ticks/work-tick-health.ts";
 import type { RepoFact as RepositoryFact } from "../trunk/release-behind-main.ts";
 import type { ClassRepeatFact } from "../failures/class-repeat.ts";
-import type { IdleRows } from "../idle-with-open-rows.ts";
+import type { IdleRows } from "../idle-with-open-rows.types.ts";
 import type { ToolAgreement } from "./index.types.ts";
 import type { staleWaitReading, waitWithoutReasonReading } from "./overdue-readings.ts";
 import type { AutoOffFact, FleetCaptures, FleetWaiting, OverdueCandidate } from "./overdue-readings.types.ts";

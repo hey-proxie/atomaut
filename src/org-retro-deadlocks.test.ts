@@ -15,6 +15,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildReport } from "./org-retro/journal-stats-and-verdicts.ts";
 import { renderReport } from "./org-retro.ts";
+import type { DeadlockRecordOptions } from "./org-retro-deadlocks.types.ts";
 
 const NOW = Date.parse("2026-10-12T00:22:00Z");
 const HOUR = 3_600_000;
@@ -31,7 +32,7 @@ const lineOf = (blockingRecord: string | null | undefined) => lines(blockingReco
  * @param given.standing the cycles still standing, each with the time it began
  * @param given.broken the cycles the gate stopped reading, each with its minutes and the time it was read
  */
-function recordOf({ standing = [], broken = [] }: { standing?: { since: number }[]; broken?: { minutes: number; at: number }[] }): string {
+function recordOf({ standing = [], broken = [] }: DeadlockRecordOptions): string {
   return JSON.stringify({
     at: NOW, episodes: {}, samples: [],
     deadlocks: Object.fromEntries(standing.map(({ since }, i) => [`pr-a/row-${7 + i}`, { shelved: 7 + i, pr: `#${50 + i}`, since, woke: null, escalated: false }])),

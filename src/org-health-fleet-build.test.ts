@@ -11,6 +11,7 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { FleetBuildIncident } from "./org-health-fleet-build.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "org-health-fleet-build-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -30,11 +31,9 @@ const REPO = "a11ign/a11ign";
 const NOW = Date.parse("2026-10-11T12:00:00Z");
 const HOUR = 60 * 60_000;
 
-/** One open incident issue as `readFleetBuildIncidents` projects it: its body was read for the line and is not kept. */
-type Incident = { number: number; title: string; createdAt: string };
 const TITLE = "Mixed Windows build across the fleet: 3 boxes behind 26100.2033";
-const incident = (number: number, createdAt: string, title = TITLE): Incident => ({ number, title, createdAt });
-const reading = (list: Incident[] | null) => fleetBuildMixedReading({ now: NOW, incident: list });
+const incident = (number: number, createdAt: string, title = TITLE): FleetBuildIncident => ({ number, title, createdAt });
+const reading = (list: FleetBuildIncident[] | null) => fleetBuildMixedReading({ now: NOW, incident: list });
 
 test("the bound is four hours and the line is the one the control row files, verbatim", () => {
   assert.equal(FLEET_BUILD_MIXED_HOURS, 4);
@@ -99,9 +98,9 @@ test("a read it cannot make is UNKNOWN, never clear: a refused list is null, and
  */
 function fakeGh(answer: string | Error) {
   const calls: string[][] = [];
-  const gh = (args: string[]) => {
-    calls.push(args);
-    if (answer instanceof Error) throw answer;
+  const gh = (arguments_: string[]) => {
+    calls.push(arguments_);
+    if (Error.isError(answer)) throw answer;
     return answer;
   };
   return { gh, calls };
@@ -116,13 +115,14 @@ test("the reader makes ONE call for the open incident issues, filtered to the la
   ]));
   assert.deepEqual(readFleetBuildIncidents(fake.gh, REPO), [{ number: 4450, title: TITLE, createdAt: "2026-10-11T05:00:00Z" }]);
   assert.equal(fake.calls.length, 1);
-  const [args] = fake.calls;
-  assert.ok(args.includes(`repos/${REPO}/issues`) && args.includes("labels=incident") && args.includes("state=open"));
-  assert.ok(args.some((a) => a.includes("select(.pull_request | not)")), "a pull request is not an incident");
+  const [arguments_] = fake.calls;
+  assert.ok(arguments_.includes(`repos/${REPO}/issues`) && arguments_.includes("labels=incident") && arguments_.includes("state=open"));
+  assert.ok(arguments_.some((a) => a.includes("select(.pull_request | not)")), "a pull request is not an incident");
 });
 
 test("the reader's refusals are nulls, never an empty answer: a failed call, text that is not JSON, and an object where a list was projected", () => {
-  assert.equal(readFleetBuildIncidents(fakeGh(new Error("HTTP 403")).gh, REPO), null);
+  const refusal = new Error("HTTP 403");
+  assert.equal(readFleetBuildIncidents(fakeGh(refusal).gh, REPO), null);
   assert.equal(readFleetBuildIncidents(fakeGh("not json").gh, REPO), null);
   assert.equal(readFleetBuildIncidents(fakeGh("{}").gh, REPO), null);
   assert.deepEqual(readFleetBuildIncidents(fakeGh("[]").gh, REPO), [], "an empty list is a true answer: no incident");

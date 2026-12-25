@@ -17,8 +17,10 @@ import { copyFileSync, mkdirSync, readdirSync, realpathSync, writeFileSync } fro
 import { join } from "node:path";
 import { PROJECT_ROOT } from "./packaging/host-units-project.ts";
 import { driftReport, emptyProjectUnitsFinding, hostUnitsInstall, projectUnitsLine } from "./host-units.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { compareCodeUnits } from "./org-health/code-unit-order.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
+import type { CheckoutFixture } from "./host-units-project-checkout.types.ts";
 
 /** The fixture project's own units: two files, a timer and the service it starts. */
 const PROJECT_UNITS = join(PROJECT_ROOT, ".agent-org/units");
@@ -27,44 +29,43 @@ const PROJECT_UNITS = join(PROJECT_ROOT, ".agent-org/units");
 const ON_NO_REF = (() => "") as never;
 
 /** A checkout with one commit, and that commit's short sha. */
-function checkout(): { dir: string; sha: string } {
-  const dir = tmpDir("project-checkout-");
-  git(dir, ["init", "-q"]);
-  git(dir, ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-q", "--allow-empty", "-m", "init"]);
-  return { dir, sha: git(dir, ["rev-parse", "--short", "HEAD"]) };
+function checkout(): CheckoutFixture {
+  const directory = tmpDir("project-checkout-");
+  git(directory, ["init", "-q"]);
+  git(directory, ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-q", "--allow-empty", "-m", "init"]);
+  return { directory, sha: git(directory, ["rev-parse", "--short", "HEAD"]) };
 }
 
-function git(dir: string, args: string[]): string {
-  return execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", env: sandboxGitEnv() }).trim();
+function git(directory: string, arguments_: string[]): string {
+  return execFileSync("git", ["-C", directory, ...arguments_], { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
 }
 
 /**
- * An installed directory holding copies of `names`, read from the fixture project's units.
- * @param names the unit files to copy from the fixture project
+ * An installed directory holding copies of every fixture unit, and empty files named by `extra`.
  * @param extra the names of empty files to add beside them
  */
-function installedWith(names: string[], extra: string[] = []): string {
+function installedWith(extra: string[] = []): string {
   const installed = tmpDir("installed-units-");
-  for (const name of names) copyFileSync(join(PROJECT_UNITS, name), join(installed, name));
+  for (const name of PROJECT_FILES) copyFileSync(join(PROJECT_UNITS, name), join(installed, name));
   for (const name of extra) writeFileSync(join(installed, name), "");
   return installed;
 }
 
-const PROJECT_FILES = readdirSync(PROJECT_UNITS).sort();
+const PROJECT_FILES = readdirSync(PROJECT_UNITS).toSorted(compareCodeUnits);
 
 test("#1505: the first line of the project-units reading names the checkout and its HEAD", () => {
-  const { dir, sha } = checkout();
-  const units = join(dir, ".agent-org/units");
+  const { directory, sha } = checkout();
+  const units = join(directory, ".agent-org/units");
   mkdirSync(units, { recursive: true });
   for (const name of PROJECT_FILES) writeFileSync(join(units, name), "");
-  assert.equal(projectUnitsLine(units), `project units read from ${realpathSync(dir)} @ ${sha}, ${PROJECT_FILES.length} files\n`);
+  assert.equal(projectUnitsLine(units), `project units read from ${realpathSync(directory)} @ ${sha}, ${PROJECT_FILES.length} files\n`);
   const bare = tmpDir("no-checkout-");
   assert.equal(projectUnitsLine(bare), `project units read from ${bare} @ no HEAD (not a git checkout), 0 files\n`);
   assert.equal(projectUnitsLine(null), "project units: none read -- this run reads no project units directory.\n");
 });
 
 test("#1505: host:install prints the project reading as its first line, and lists each orphan before it removes it", () => {
-  const installed = installedWith(PROJECT_FILES, ["a11ign-retired.timer"]);
+  const installed = installedWith(["a11ign-retired.timer"]);
   const out: string[] = [];
   const removed: string[] = [];
   hostUnitsInstall({
@@ -74,7 +75,7 @@ test("#1505: host:install prints the project reading as its first line, and list
     systemctl: (() => "") as never,
     write: (() => undefined) as never,
     mkdir: (() => undefined) as never,
-    rm: ((path: string) => { removed.push(String(path)); }) as never,
+    rm: ((path: string) => { removed.push(path); }) as never,
     git: ON_NO_REF,
     out: (line: string) => { out.push(line); },
   });
@@ -88,7 +89,7 @@ test("#1505: host:install prints the project reading as its first line, and list
 });
 
 test("#1505: a project units directory that holds none of its units, with units installed, is a PROBLEM line", () => {
-  const installed = installedWith(PROJECT_FILES);
+  const installed = installedWith();
   const empty = tmpDir("empty-project-units-");
   const findings = emptyProjectUnitsFinding({ projectUnitsDir: empty, installedDir: installed });
   assert.equal(findings.length, 1);
@@ -98,7 +99,7 @@ test("#1505: a project units directory that holds none of its units, with units 
 });
 
 test("#1505: a project units directory that exists and cannot be read is a PROBLEM line, never silence; a missing one is silence", () => {
-  const installed = installedWith(PROJECT_FILES);
+  const installed = installedWith();
   const denied = Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
   const unreadable = emptyProjectUnitsFinding({ projectUnitsDir: PROJECT_UNITS, installedDir: installed, readDir: (() => { throw denied; }) as never });
   assert.equal(unreadable.length, 1);
@@ -110,7 +111,7 @@ test("#1505: a project units directory that exists and cannot be read is a PROBL
 
 test("#1505: an unreadable installed directory is unknown, not an empty install; an unreadable project directory withholds the install remedy", () => {
   const empty = tmpDir("empty-project-units-");
-  const installed = installedWith(PROJECT_FILES);
+  const installed = installedWith();
   const denied = Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
   const onlyInstalledDenied = (path: unknown) => { if (String(path) === installed) throw denied; return readdirSync(String(path)); };
   const findings = emptyProjectUnitsFinding({ projectUnitsDir: empty, installedDir: installed, readDir: onlyInstalledDenied as never });

@@ -30,8 +30,8 @@ const hourSample = (hoursBefore: number, value: number | null): CanarySample => 
   from: ON - (hoursBefore + 1) * HOUR, to: ON - hoursBefore * HOUR, values: { [CLAIMS]: value },
 });
 
-/** The day before the flag: 24 hours, the one before quiet at `0` and the other 23 at `perHour`. */
-const dayBefore = (perHour: number): CanarySample[] => Array.from({ length: 24 }, (_, k) => hourSample(k, k === 0 ? 0 : perHour));
+/** The day before the flag: 24 hours, the one before quiet at `0` and the other 23 at 3. */
+const dayBefore = (): CanarySample[] => Array.from({ length: 24 }, (_, k) => hourSample(k, k === 0 ? 0 : 3));
 
 const after = (count: number, minutes = 34): CanarySample => ({ from: ON, to: ON + minutes * MINUTE, values: { [CLAIMS]: count } });
 
@@ -39,14 +39,14 @@ const read = (samples: CanarySample[], count: number) =>
   signalReading({ signal: CLAIMS, samples: [...samples, after(count)], onAt: ON, now: ON + 34 * MINUTE, options: OPTIONS });
 
 test("#5444 (1) 0 BEFORE, 3 AFTER, A DAY AT 3 AN HOUR: `ok`, and the detail names the baseline", () => {
-  const reading = read(dayBefore(3), 3);
+  const reading = read(dayBefore(), 3);
   assert.equal(reading.status, "ok", reading.detail);
   assert.equal(reading.before, 0, "the hour before is still reported as it was");
   assert.match(reading.detail, /0 in the hour before; 24 h mean 2\.9\/h is the baseline, 3 since \(34 min\): stayed under 5\.9/);
 });
 
 test("#5444 (2) 0 BEFORE, 20 AFTER, THE SAME DAY: still `degraded`, the storm the canary exists to catch", () => {
-  const reading = read(dayBefore(3), 20);
+  const reading = read(dayBefore(), 20);
   assert.equal(reading.status, "degraded", reading.detail);
   assert.match(reading.detail, /reached 5\.9 \(2x and \+3\)/);
 });
@@ -64,6 +64,8 @@ test("#5444 (3b) A DAY LESS THAN HALF RECORDED: no baseline from it, so today's 
   assert.doesNotMatch(reading.detail, /24 h mean/);
 });
 
+const facts = (refusalsAt: number[]): CanaryFacts => ({ claimRefusals: refusalsAt.map((at) => ({ at, reason: "B4" })), unread: [], deferredWakes: 0, unarmed: [], releaseRuns: { runs: [] } as any });
+
 test("#5444 (4) THROUGH THE TICK: a quiet hour after a day at 3 an hour does not revert the flag, and the samples reach back a day", () => {
   const refusals: number[] = [];
   for (let hour = -24; hour <= -2; hour += 1) refusals.push(ON + (hour * 60 + 10) * MINUTE, ON + (hour * 60 + 30) * MINUTE, ON + (hour * 60 + 50) * MINUTE);
@@ -75,20 +77,20 @@ test("#5444 (4) THROUGH THE TICK: a quiet hour after a day at 3 an hour does not
     fileIncident: (title) => { filed.push(title); return "https://github.com/a11ign/a11ign/issues/1"; },
     log: () => {},
   };
-  const dir = "/state";
-  const facts = (refusalsAt: number[]): CanaryFacts => ({ claimRefusals: refusalsAt.map((at) => ({ at, reason: "B4" })), unread: [], deferredWakes: 0, unarmed: [], releaseRuns: { runs: [] } as any });
-  const tickAt = (minute: number, refusalsAt: number[]) => machineryCanaryTick({ now: ON + minute * MINUTE, facts: facts(refusalsAt), suppressed: [], dir, options: OPTIONS, io });
-  const state = () => parseCanaryState(files.get(`${dir}/${CANARY_STATE_FILE}`) ?? null);
+  const directory = "/state";
+  const tickAt = (minute: number) => machineryCanaryTick({ now: ON + minute * MINUTE, facts: facts(refusals), suppressed: [], dir: directory, options: OPTIONS, io });
+  const state = () => parseCanaryState(files.get(`${directory}/${CANARY_STATE_FILE}`) ?? null);
 
-  for (let minute = -1440; minute <= -10; minute += 10) tickAt(minute, refusals);
+  for (let minute = -1440; minute <= -10; minute += 10) tickAt(minute);
   const earliest = state().samples[0];
   assert.ok(earliest.from <= ON - 24 * HOUR, `the samples reach back a day (earliest from ${new Date(earliest.from).toISOString()})`);
 
-  files.set(`${dir}/${CANARY_STATE_FILE}`, JSON.stringify(withMachineryFlag(state(), { name: FLAG, on: true, signals: [CLAIMS] })));
-  tickAt(0, refusals);
+  const armed = withMachineryFlag(state(), { name: FLAG, on: true, signals: [CLAIMS] });
+  files.set(`${directory}/${CANARY_STATE_FILE}`, JSON.stringify(armed));
+  tickAt(0);
   for (const minute of [10, 20, 30]) {
     refusals.push(ON + (minute - 5) * MINUTE);
-    tickAt(minute, refusals);
+    tickAt(minute);
   }
 
   assert.equal(machineryFlagOn(state(), FLAG), true, "THE FLAG STAYS ON");
@@ -135,15 +137,15 @@ test("board-disagrees-with-reality is a number when the audit was read", () => {
   assert.equal(recorded(null), null, "the audit was not read: unknown, never zero");
   assert.equal(recorded(undefined), null, "facts that carry no count are unknown too");
 
-  const sixMinutesBefore = (value: number | null): CanarySample => ({ from: ON - 6 * MINUTE, to: ON, values: { [BOARD]: value } });
+  const sixMinutesBefore = (): CanarySample => ({ from: ON - 6 * MINUTE, to: ON, values: { [BOARD]: 0 } });
   const quietHour: CanarySample = { from: ON, to: ON + HOUR, values: { [BOARD]: 0 } };
   const offers: CanarySample = { from: ON, to: ON + HOUR, values: { [BOARD]: OPTIONS.minRise } };
   const reading = (samples: CanarySample[]) => signalReading({ signal: BOARD, samples, onAt: ON, now: ON + HOUR, options: OPTIONS });
-  assert.equal(reading([sixMinutesBefore(0), quietHour]).status, "ok");
-  assert.equal(reading([sixMinutesBefore(0), offers]).status, "degraded");
+  assert.equal(reading([sixMinutesBefore(), quietHour]).status, "ok");
+  assert.equal(reading([sixMinutesBefore(), offers]).status, "degraded");
   const record = { on: true, signals: [BOARD], onAt: ON, verdict: "watching" as const, decidedAt: null, readings: [], incident: null };
-  assert.equal(evaluateFlag({ record, samples: [sixMinutesBefore(0), quietHour], now: ON + HOUR, options: OPTIONS }).verdict, "passed");
-  assert.equal(evaluateFlag({ record, samples: [sixMinutesBefore(0), offers], now: ON + HOUR, options: OPTIONS }).verdict, "reverted");
+  assert.equal(evaluateFlag({ record, samples: [sixMinutesBefore(), quietHour], now: ON + HOUR, options: OPTIONS }).verdict, "passed");
+  assert.equal(evaluateFlag({ record, samples: [sixMinutesBefore(), offers], now: ON + HOUR, options: OPTIONS }).verdict, "reverted");
 
   const audit = { findings: [{ question: "wait-already-true", number: 5577, field: "status", detail: "", route: "" }], unread: [] };
   const quiet = { now: ON, lastMergedAt: ON - MINUTE, work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {}, drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null, copies: [] };
@@ -151,7 +153,7 @@ test("board-disagrees-with-reality is a number when the audit was read", () => {
     const seen: (number | null)[] = [];
     orgHealthTick({ ...quiet, boardTruth } as never, {
       log: () => {}, readCopies: () => null, readAutoOff: () => undefined as any, readRefusals: () => null,
-      boardTruthIo: { readCanary: () => null, readPairs: () => null, writePairs: () => {} }, onBoardTruthOffers: (count) => seen.push(count),
+      boardTruthIo: { readCanary: () => null, readPairs: () => null, writePairs: () => {} }, onBoardTruthOffers: (count) => { seen.push(count); },
     });
     return seen;
   };
