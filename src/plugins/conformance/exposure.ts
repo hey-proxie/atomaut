@@ -1,9 +1,11 @@
 // @ts-check
 import type { Address, Exposure } from "../contracts/exposure.ts";
-import { type Conditional, type ConformanceResult, expect, hasFunctions, isString, runChecks } from "./suite.ts";
+import { expect, hasFunctions, isString, runChecks } from "./suite.ts";
+import type { ConformanceResult } from "./suite.types.ts";
+import type { Conditional } from "./suite.types.ts";
+import type { ExposureOptions } from "./exposure.types.ts";
+import type { Subject } from "./exposure.types.ts";
 
-export type ExposureOptions = Readonly<{ sandboxed?: boolean }>;
-type Subject = Readonly<{ exposure: Exposure; options: ExposureOptions }>;
 
 const OPERATIONS = ["machineName", "hosts", "origins", "terminal", "serve", "unserve", "portState", "ports", "readiness", "claim", "served"] as const;
 const PORT = 9443;
@@ -160,5 +162,5 @@ function expectFunnelPathRoundTrip(exposure: Exposure): void {
 /** A port `exposure` serves for the board is the board's to claim, and is listed under the machine's `name`. */
 function expectListed(exposure: Exposure, name: string): void {
   expect(exposure.claim(PORT, LOCAL, "ui") === null, "claim() must be null for a port the board's own proxy holds");
-  expect(exposure.served().some((entry) => entry === `${name}:${PORT}`), "served() must list the host:port entry just served");
+  expect(exposure.served().includes(`${name}:${PORT}`), "served() must list the host:port entry just served");
 }

@@ -5,7 +5,9 @@ import { messageOf } from "../lib/attempt.ts";
 import { type BlockReport, providersOfText } from "../ticket-mode/providers/providers.ts";
 import type { CodeHost } from "./contracts/code-host.ts";
 import { isPluginModule, refusalOf, settingsOfBlock } from "./loader.ts";
-import type { Catalog, CatalogPlugin, PluginModule } from "./manifest.ts";
+import type { PluginModule } from "./manifest.types.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
+import type { Catalog } from "./manifest.types.ts";
 import type { CodeHostLoadOptions, HostPlugin, PluginDependenciesSource } from "./activate-host-sync.types.ts";
 import { defaultCatalog, pluginNamed } from "./registry.ts";
 

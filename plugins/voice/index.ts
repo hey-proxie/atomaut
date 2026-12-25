@@ -11,7 +11,9 @@ import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
 import type { ListenOptions, MessagingPair, MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
-import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
 import { captureFrames } from "./capture.ts";
 import { Front, type FrontAnswer } from "./front.ts";
 import { type CheckPorts, voiceChecks } from "./checks.ts";

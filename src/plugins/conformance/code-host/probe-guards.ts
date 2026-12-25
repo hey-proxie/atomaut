@@ -1,8 +1,8 @@
 /** Guards that run a conformance check only when the probe names what the check needs: a change, a wrapper's inputs, a check's address, a head to claim, or a repositories group the host has. */
 
 import type { ChangeRef, CodeHost, WrapperInputs } from "../../contracts/code-host.ts";
-import type { Subject } from "../rows-support.ts";
-import type { Conditional } from "../suite.ts";
+import type { Subject } from "../rows-support.types.ts";
+import type { Conditional } from "../suite.types.ts";
 import type { CodeHostProbe } from "./probe.ts";
 
 export const withChange = (reason: string, run: (subject: Subject & { change: ChangeRef }) => unknown): Conditional<Subject> => ({

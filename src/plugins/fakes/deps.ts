@@ -1,5 +1,9 @@
 // @ts-check
-import type { ExecResult, MessagingHelpers, PluginDeps, PublishingHelpers, ReviewerHelpers } from "../manifest.ts";
+import type { ReviewerHelpers } from "../manifest.types.ts";
+import type { PublishingHelpers } from "../manifest.types.ts";
+import type { PluginDeps } from "../manifest.types.ts";
+import type { MessagingHelpers } from "../manifest.types.ts";
+import type { ExecResult } from "../manifest.types.ts";
 import { corePolicy } from "../policy.ts";
 import { coreRowsHelpers } from "../code-host-slot.ts";
 import "../rows.ts";

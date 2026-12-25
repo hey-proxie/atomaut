@@ -7,9 +7,9 @@ import { blockOf } from "./concerns.ts";
 import { pluginHealth } from "./health.ts";
 import type { PluginHealth } from "./health.types.ts";
 import { settingsOfBlock } from "./loader.ts";
-import type { PluginCheck } from "./manifest.ts";
+import type { PluginCheck } from "./manifest.types.ts";
 import { pluginNamed } from "./registry.ts";
-import type { MessagingState } from "./view.ts";
+import type { MessagingState } from "./view.types.ts";
 import type { CheckRun, Checked, Deferred, HealthSources, Loaded, MessagingCheck, MessagingChecked, OutOfProcess, Target, Task } from "./health-read.types.ts";
 
 export const CHECK_MS = 10_000;

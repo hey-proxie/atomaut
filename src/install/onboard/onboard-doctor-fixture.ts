@@ -10,7 +10,7 @@ import { editHostFile, type RepairSeams } from "../doctor/doctor-repair.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
 import { editProjectDeclaration } from "../../ticket-mode/settings-view/settings-edit.ts";
 import { newTeam, stubLinear } from "../../../plugins/linear/stub.ts";
-import { type ExecResult } from "../../plugins/manifest.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { PromptCancelled, type Prompts } from "../prompts.ts";
 import { KEY, PEM, pluginWorld, BROWSERS_READY, linearKnowsTheKey, hostOf, deps, NO_PROMPTS, STACK_LISTED } from "./onboard-world-fixture.ts";

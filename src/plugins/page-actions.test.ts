@@ -22,9 +22,9 @@ async function opened(providers: Record<string, unknown> = BLOCKS) {
   const hostPath = join(dir, "host.json");
   writeFileSync(hostPath, `${JSON.stringify({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { providers } }, null, 2)}\n`);
   const released: string[] = [];
-  const deps: PluginCliDependencies = { hostPath, catalog: defaultCatalog(), log: () => undefined, error: () => undefined,
+  const dependencies: PluginCliDependencies = { hostPath, catalog: defaultCatalog(), log: () => undefined, error: () => undefined,
     outgoing: async (plugin) => ({ machineName: null, release: () => { released.push(plugin.name); return { ok: true, detail: "" }; } }) };
-  return { deps, hostPath, released, base: await baseOf({ hostPath }, "host.json"), providers: () => JSON.parse(readFileSync(hostPath, "utf8")).tickets.providers };
+  return { deps: dependencies, hostPath, released, base: await baseOf({ hostPath }, "host.json"), providers: () => JSON.parse(readFileSync(hostPath, "utf8")).tickets.providers };
 }
 const request = (action: "install" | "enable" | "disable" | "uninstall", name: string, { base, confirmed = false }: { base: string; confirmed?: boolean }) => actionRequestOf({ action, name, base, confirmed });
 
@@ -175,10 +175,10 @@ async function openedMessaging(messaging: Record<string, unknown> | undefined, {
   writeFileSync(hostPath, `${JSON.stringify(host, null, 2)}\n`);
   if (!ticketOnly) writeFileSync(projectPath, PROJECT(messaging));
   const released: string[] = [];
-  const deps: PluginCliDependencies = { hostPath, catalog: defaultCatalog(), log: () => undefined, error: () => undefined, ...(ticketOnly ? {} : { projectPath }),
+  const dependencies: PluginCliDependencies = { hostPath, catalog: defaultCatalog(), log: () => undefined, error: () => undefined, ...(ticketOnly ? {} : { projectPath }),
     outgoing: async (plugin) => ({ machineName: null, release: () => { released.push(plugin.name); return { ok: true, detail: "" }; } }) };
   const file = ticketOnly ? "host.json" : "project.json";
   const messagingNow = () => (ticketOnly ? JSON.parse(readFileSync(hostPath, "utf8")).tickets.messaging : JSON.parse(readFileSync(projectPath, "utf8")).messaging);
   const text = () => readFileSync(ticketOnly ? hostPath : projectPath, "utf8");
-  return { deps, released, messagingNow, text, base: () => baseOf(ticketOnly ? { hostPath } : { hostPath, projectPath }, file) };
+  return { deps: dependencies, released, messagingNow, text, base: () => baseOf(ticketOnly ? { hostPath } : { hostPath, projectPath }, file) };
 }

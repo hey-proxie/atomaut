@@ -17,7 +17,12 @@ import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.
 import { realPluginDeps } from "./active.ts";
 import { readsConcernContract, unreadMajorRefusal } from "./version.ts";
 import type { ImportModule } from "./loader.types.ts";
-import type { Catalog, CatalogPlugin, PluginDeps as PluginDependencies, PluginModule, PluginSettings, StepResult } from "./manifest.ts";
+import type { StepResult } from "./manifest.types.ts";
+import type { PluginSettings } from "./manifest.types.ts";
+import type { PluginModule } from "./manifest.types.ts";
+import type { PluginDeps as PluginDependencies } from "./manifest.types.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
+import type { Catalog } from "./manifest.types.ts";
 import { configLines, planConfig, planDisable, planEnable, planInstall, PluginCommandRefusal, planUninstall } from "./manage.ts";
 import type { Plan, PlanContext, PlanMaker } from "./manage.types.ts";
 import { messagingStateOf } from "./messaging-state.ts";

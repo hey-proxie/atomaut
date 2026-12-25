@@ -4,19 +4,13 @@ import { planContextOf, writePlan } from "./cli.ts";
 import { planDisable, planEnable, planInstallOrSwitch, PluginCommandRefusal, planUninstall, replacementOf } from "./manage.ts";
 import type { GivenSettings, Plan, PlanContext } from "./manage.types.ts";
 import { pluginNamed } from "./registry.ts";
+import type { ActionDone } from "./page-actions.types.ts";
+import type { ActionRequest } from "./page-actions.types.ts";
 
 export const PAGE_ACTIONS = ["install", "enable", "disable", "uninstall"] as const;
 export type PageAction = (typeof PAGE_ACTIONS)[number];
 
-/**
- * What a request to act on a plugin asks: the action, the plugin, the `base` of the file it changes as the page last read it, and the confirmation of the actions that need one. `settings` is
- * what an install was given for the settings its manifest asks at install (`atInstall`, HEY-239), trimmed, or undefined when the request carried none. The page asks the person to confirm a
- * replacing install first, and the request that names the replaced plugin carries that confirmation as `confirmed`.
- */
-export type ActionRequest = Readonly<{ action: PageAction; name: string; base: string; confirmed: boolean; settings?: GivenSettings }>;
 
-/** What a request did: the sentence that says it, when it is in force, and the file the save kept (null when nothing was changed, so nothing was saved). */
-export type ActionDone = Readonly<{ said: string; changed: boolean; inForce: readonly string[]; backup: string | null }>;
 
 /**
  * What each action plans. The page's Install differs from the CLI's in one way: a plugin that takes a block another plugin holds replaces it through the switch (`enable`), which keeps the settings both declare, where `install --replace` drops them.
@@ -44,7 +38,7 @@ export function actionRequestOf(body: Readonly<Record<string, unknown>>): Action
 function givenOf(settings: unknown): GivenSettings {
   const isMap = typeof settings === "object" && settings !== null && !Array.isArray(settings);
   const entries = isMap ? Object.entries(settings) : [];
-  if (!isMap || !entries.every(([, value]) => typeof value === "string")) throw new PluginCommandRefusal("settings must be a map of setting name to text");
+  if (!isMap || entries.some(([, value]) => typeof value !== "string")) throw new PluginCommandRefusal("settings must be a map of setting name to text");
   return Object.fromEntries(entries.map(([name, value]) => [name, (value as string).trim()]));
 }
 

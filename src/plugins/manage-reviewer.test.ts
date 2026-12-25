@@ -6,7 +6,8 @@ import type { KeyedChange } from "./manage-reviewer.types.ts";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { planEnable, planInstall, replacementOf } from "./manage.ts";
 import type { PlanContext } from "./manage.types.ts";
-import { buildCatalog, type PackageFiles } from "./registry.ts";
+import { buildCatalog } from "./registry.ts";
+import type { PackageFiles } from "./registry.types.ts";
 
 const ROOT = "/checkout";
 /** The plugins the catalog names: only one reviewer plugin exists in this checkout, so the catalog here has two. */

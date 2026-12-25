@@ -7,7 +7,7 @@ import { closeSync, mkdirSync, openSync, renameSync, unlinkSync, writeSync } fro
 import { dirname } from "node:path";
 
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
-import type { RedactingFetch } from "../../src/plugins/manifest.ts";
+import type { RedactingFetch } from "../../src/plugins/manifest.types.ts";
 import { TELEGRAM_API } from "./send.ts";
 
 export const PAIRING_TTL_MS = 10 * 60 * 1000;

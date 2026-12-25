@@ -2,7 +2,7 @@
 // no-token: none -- the sync and the async form of each operation run over the same canned `gh` answers: no GitHub CLI runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { CodeHostPolicy } from "../../src/plugins/manifest.ts";
+import type { CodeHostPolicy } from "../../src/plugins/manifest.types.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import { readCheckLog, readCheckLogAsync, rerunFailedChecks, rerunFailedChecksAsync } from "./checks/check-runs.ts";
 import { readCiRun, readCiRunAsync } from "./workflow-runs/ci-run.ts";

@@ -10,7 +10,7 @@ import type { UiAttached } from "./ui-asset.ts";
 import type { ServiceName, ServiceState } from "../service.ts";
 import type { UpdateStatus } from "./update-safety.ts";
 import type { Drain, DrainRecord } from "./update-drain.ts";
-import type { StepResult } from "../../plugins/manifest.ts";
+import type { StepResult } from "../../plugins/manifest.types.ts";
 
 export type Channel = "release" | "main";
 

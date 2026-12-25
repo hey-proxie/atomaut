@@ -1,5 +1,8 @@
 // @ts-check
-import type { PluginCheck, PluginDeps, PluginSettings, Repair } from "../../src/plugins/manifest.ts";
+import type { Repair } from "../../src/plugins/manifest.types.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
 import { tailnetPortsOf } from "./exposure.ts";
 import { parseServeStatus, parseStatus, portState, serveStatusArgv, statusArgv, TAILSCALE_MS, tailnetHosts, type PortState, type Self, type ServeStatus } from "./tailnet.ts";
 import type { ServedPorts } from "../../src/plugins/contracts/exposure.ts";

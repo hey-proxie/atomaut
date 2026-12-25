@@ -9,7 +9,11 @@ import type { ImportModule } from "./loader.types.ts";
 import type { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import type { buildCatalog } from "./registry.ts";
 import type { loadActive } from "./active.ts";
-import type { Catalog, CodeHostPolicy, LoadedPlugin, PluginDeps, ReviewerHelpers } from "./manifest.ts";
+import type { ReviewerHelpers } from "./manifest.types.ts";
+import type { PluginDeps } from "./manifest.types.ts";
+import type { LoadedPlugin } from "./manifest.types.ts";
+import type { CodeHostPolicy } from "./manifest.types.ts";
+import type { Catalog } from "./manifest.types.ts";
 import type { PickScope } from "../ticket-mode/settings/settings.ts";
 
 /** The plugins the host enabled, loaded: ask for a concern's implementation. */

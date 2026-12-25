@@ -16,7 +16,7 @@ import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import type { ReviewWord } from "../board-view/pull-review-state.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.ts";
-import type { ReviewJudge } from "../../plugins/manifest.ts";
+import type { ReviewJudge } from "../../plugins/manifest.types.ts";
 import type { ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../../plugins/contracts/reviewer.ts";
 import type { ReviewerApp } from "../reviewer-gate/reviewer-environment.ts";
 

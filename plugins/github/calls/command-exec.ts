@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable } from "node:stream";
-import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
+import type { ExecResult } from "../../../src/plugins/manifest.types.ts";
+import type { ExecOptions } from "../../../src/plugins/manifest.types.ts";
 
 /** The most a program may print before the command stops reading it. */
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;

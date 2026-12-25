@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { publishingHelpers } from "../../src/plugins/publishing-helpers.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
-import type { OnboardStepDeps } from "../../src/plugins/manifest.ts";
+import type { OnboardStepDeps } from "../../src/plugins/manifest.types.ts";
 import * as plugin from "./index.ts";
 import { create, DEFAULT_EFFORT, DEFAULT_MODEL, doctorChecks, onboardSteps } from "./index.ts";
 

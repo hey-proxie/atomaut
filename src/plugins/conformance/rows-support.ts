@@ -1,10 +1,8 @@
 // @ts-check
-import type { CodeHost } from "../contracts/code-host.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
-import type { CodeHostProbe } from "./code-host.ts";
-import type { Conditional } from "./suite.ts";
+import type { Conditional } from "./suite.types.ts";
+import type { Subject } from "./rows-support.types.ts";
 
-export type Subject = Readonly<{ host: CodeHost; probe: CodeHostProbe }>;
 
 /** A `run` the host refuses: every call throws, as `gh` does for a call it cannot make. */
 export const refused = (): string => {

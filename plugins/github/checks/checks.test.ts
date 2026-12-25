@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";
 import type { Runnable } from "../../../src/install/doctor/doctor-repair.ts";
-import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
+import type { ExecResult } from "../../../src/plugins/manifest.types.ts";
+import type { ExecOptions } from "../../../src/plugins/manifest.types.ts";
 import { stackChecks } from "./checks.ts";
 
 const LISTING = "gh stack  github/gh-stack  v0.2.1\n";

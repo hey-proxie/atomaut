@@ -1,7 +1,9 @@
 // @ts-check
 import type { CodeHost, PullFeedback } from "../contracts/code-host.ts";
-import { type Conditional, type ConformanceResult, expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
-import type { Subject } from "./rows-support.ts";
+import { expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
+import type { ConformanceResult } from "./suite.types.ts";
+import type { Conditional } from "./suite.types.ts";
+import type { Subject } from "./rows-support.types.ts";
 import { TAIL_CHECKS } from "./rows-tail.ts";
 import { ROWS_CHECKS, ROWS_RULE_CHECKS } from "./code-host/rows-checks.ts";
 import { OPTIONAL_OPERATION_CHECKS } from "./code-host/optional-operation-checks.ts";
@@ -11,7 +13,7 @@ export type { CodeHostProbe } from "./code-host/probe.ts";
 
 const OPERATIONS = ["repoViewArgs", "repoCloneArgs", "readOwnLogin", "readPullFeedback", "readReplies", "readReviewState", "readPullState", "openPullUrlsOf", "sweepRetargets", "readCheckLog", "rerunFailedChecks", "readReviewClaims", "writeReviewClaim", "readChange", "requestReview", "armMerge", "subscribe"] as const;
 
-const PULL_STATES = ["OPEN", "MERGED", "CLOSED"];
+const PULL_STATES = new Set(["OPEN", "MERGED", "CLOSED"]);
 
 const isCommentReview = (named: unknown): boolean => named === undefined || named === null || (isObject(named) && isString(named.author) && Number.isFinite(named.at) && isString(named.url));
 
@@ -51,7 +53,7 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
     expect((await host.readReplies(probe.missing, { since: 0, authors: [probe.self] })) === null, "readReplies must answer null for what it cannot read: null is never 'no replies'");
   },
   "readPullState names the state or answers null": async ({ host, probe }) => {
-    expect(PULL_STATES.includes(String((await host.readPullState(probe.pull)))), `readPullState(${probe.pull}) must be OPEN, MERGED or CLOSED`);
+    expect(PULL_STATES.has(String((await host.readPullState(probe.pull)))), `readPullState(${probe.pull}) must be OPEN, MERGED or CLOSED`);
     expect((await host.readPullState(probe.missing)) === null, "readPullState must answer null for a pull request it cannot read");
   },
   "readReviewState reads the head, the reviews and whether the checks settled": async ({ host, probe }) => {

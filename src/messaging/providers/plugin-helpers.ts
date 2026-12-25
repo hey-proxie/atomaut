@@ -1,5 +1,5 @@
 // @ts-check
-import type { MessagingHelpers } from "../../plugins/manifest.ts";
+import type { MessagingHelpers } from "../../plugins/manifest.types.ts";
 import { readAnnouncementsChatId, readChairman } from "../ledger/state.ts";
 import { readSecretFile, redactingFetch, secretFileProblem } from "./secret.ts";
 import type { Sleep } from "./plugin.types.ts";

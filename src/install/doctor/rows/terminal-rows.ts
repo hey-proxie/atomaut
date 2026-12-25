@@ -9,7 +9,7 @@ import { type Check, ok, withRepair, failed } from "./check-row.ts";
 import { loopbackPort, DEFAULT_TERMINAL_PORT, terminalAddress } from "../../terminal.ts";
 import { registeredCheck } from "./service-rows.ts";
 import { startRepair } from "../atomaut-repairs.ts";
-import type { Repair } from "../../../plugins/manifest.ts";
+import type { Repair } from "../../../plugins/manifest.types.ts";
 import { guardedRepair } from "../doctor-repair.ts";
 import { namedBlock } from "./host-file-rows.ts";
 

@@ -1,8 +1,10 @@
 // @ts-check
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { RowsPlumbing } from "../contracts/code-host-rows-plumbing.ts";
-import { expect, type Conditional } from "./suite.ts";
-import { refused, throws, withRows, withRunRows, type Subject } from "./rows-support.ts";
+import { expect } from "./suite.ts";
+import type { Conditional } from "./suite.types.ts";
+import { refused, throws, withRows, withRunRows } from "./rows-support.ts";
+import type { Subject } from "./rows-support.types.ts";
 
 /** The operations of this section, each a function of the rows. */
 export const PLUMBING_OPERATIONS = ["releasePublishedAtOf", "gatingCiRunOf", "ciRunLogOf", "restLabelNamesOf", "graphqlPoolProbeArgs", "answeringRunnerWith", "pullForReviewEvalOf", "rowForReviewEvalOf"] as const satisfies readonly (keyof RowsPlumbing & keyof CodeHostRows)[];
@@ -10,11 +12,11 @@ export const PLUMBING_OPERATIONS = ["releasePublishedAtOf", "gatingCiRunOf", "ci
 /** The checks of this section: a refused read throws or answers null, a refused write throws. Each is `withRunRows(...)` or `withRows(...)` of `rows-support.ts`. */
 export const PLUMBING_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   "a read the rows could not make for the tool-version agreement, the host check and the review eval throws, never an empty answer": withRunRows("no refused read is asked", ({ rows, probe }) => {
-    const { repository: repo } = probe;
+    const { repository: repository } = probe;
     const reads: Record<string, () => unknown> = {
-      releasePublishedAtOf: () => rows.releasePublishedAtOf({ repo, tag: "v1.0.0", run: refused }), gatingCiRunOf: () => rows.gatingCiRunOf({ repo, run: refused }),
-      ciRunLogOf: () => rows.ciRunLogOf({ repo, id: 1, run: refused }), restLabelNamesOf: () => rows.restLabelNamesOf({ repo, number: 1, run: refused }),
-      pullForReviewEvalOf: () => rows.pullForReviewEvalOf({ repo, number: 1, run: refused }), rowForReviewEvalOf: () => rows.rowForReviewEvalOf({ repo, number: 1, run: refused }),
+      releasePublishedAtOf: () => rows.releasePublishedAtOf({ repo: repository, tag: "v1.0.0", run: refused }), gatingCiRunOf: () => rows.gatingCiRunOf({ repo: repository, run: refused }),
+      ciRunLogOf: () => rows.ciRunLogOf({ repo: repository, id: 1, run: refused }), restLabelNamesOf: () => rows.restLabelNamesOf({ repo: repository, number: 1, run: refused }),
+      pullForReviewEvalOf: () => rows.pullForReviewEvalOf({ repo: repository, number: 1, run: refused }), rowForReviewEvalOf: () => rows.rowForReviewEvalOf({ repo: repository, number: 1, run: refused }),
     };
     for (const [name, read] of Object.entries(reads)) expect(throws(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
   }),

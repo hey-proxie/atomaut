@@ -9,7 +9,7 @@ import { Readable } from "node:stream";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import type { PluginModule } from "../plugins/manifest.ts";
+import type { PluginModule } from "../plugins/manifest.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { readJson } from "./board-routes/local-http.ts";
 import { createBoard } from "./server.ts";

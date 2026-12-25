@@ -2,8 +2,10 @@ import type { Providers } from "../ticket-mode/providers/providers.ts";
 import type { ProviderBlock } from "./concerns.ts";
 import type { Failure } from "./health.types.ts";
 import type { LoadResult } from "./loader.types.ts";
-import type { Catalog, PluginCheck, PluginDeps as PluginDependencies } from "./manifest.ts";
-import type { MessagingState } from "./view.ts";
+import type { PluginDeps as PluginDependencies } from "./manifest.types.ts";
+import type { PluginCheck } from "./manifest.types.ts";
+import type { Catalog } from "./manifest.types.ts";
+import type { MessagingState } from "./view.types.ts";
 
 export type HealthSources = Readonly<{
   catalog: Catalog;

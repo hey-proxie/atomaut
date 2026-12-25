@@ -3,7 +3,7 @@
  * A read answers `null` for "could not ask", never for "there is none".
  */
 import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../../src/plugins/contracts/code-host.ts";
-import type { PluginDeps } from "../../../src/plugins/manifest.ts";
+import type { PluginDeps } from "../../../src/plugins/manifest.types.ts";
 import { asyncGhRunner, GhFailure, ghRunner, type AsyncGh, type Gh } from "../gh.ts";
 import { readOwnLogin } from "../pulls/pull-feedback.ts";
 import { repoCloneArgs } from "./repo-args.ts";

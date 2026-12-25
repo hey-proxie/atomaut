@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { ExecResult } from "../../plugins/manifest.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { passedOn } from "../remote-access/remote-proxy.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";

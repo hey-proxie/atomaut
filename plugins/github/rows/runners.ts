@@ -1,6 +1,7 @@
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import type { AnsweringRun, AsyncRowsRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
-import type { ExecOptions, PluginDeps } from "../../../src/plugins/manifest.ts";
+import type { PluginDeps } from "../../../src/plugins/manifest.types.ts";
+import type { ExecOptions } from "../../../src/plugins/manifest.types.ts";
 import { failureOf, printedByGh } from "./gate/gate-runner.ts";
 
 /** Each runner goes through `deps.exec` or `deps.execAsync`, so a test injects the answer and core's real seams are the ones that spawn. */

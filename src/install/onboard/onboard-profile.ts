@@ -1,6 +1,6 @@
 import { isAbsolute, join } from "node:path";
 import type { ProviderBlock } from "../../plugins/concerns.ts";
-import type { Catalog } from "../../plugins/manifest.ts";
+import type { Catalog } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { choosable } from "../../ticket-mode/providers/providers.ts";
 import { agentOrgHome, type Env } from "../paths.ts";

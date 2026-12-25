@@ -8,9 +8,11 @@ import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { fillCommand, pluginHealth, sectionHeader, sectionPlugins } from "./health.ts";
 import type { PluginHealth } from "./health.types.ts";
 import type { LoadResult } from "./loader.types.ts";
-import type { CatalogPlugin, PluginCheck } from "./manifest.ts";
+import type { PluginCheck } from "./manifest.types.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
 import { buildCatalog, defaultCatalog } from "./registry.ts";
-import { HOST_MESSAGING, type MessagingState } from "./view.ts";
+import { HOST_MESSAGING } from "./view.ts";
+import type { MessagingState } from "./view.types.ts";
 
 const NO_LOAD: Pick<LoadResult, "loaded" | "unbuilt" | "refusals"> = { loaded: [], unbuilt: [], refusals: [] };
 const NO_MESSAGING: MessagingState = { provider: null, why: "project.json has no messaging key, so messaging is off" };

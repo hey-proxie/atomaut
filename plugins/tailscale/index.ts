@@ -3,7 +3,9 @@
  * Every `tailscale` call is made in this folder and nowhere else. Imports core's types only (ADR 0001).
  */
 import type { Exposure } from "../../src/plugins/contracts/exposure.ts";
-import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
 import { tailnetChecks } from "./checks.ts";
 import { createExposure } from "./exposure.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";

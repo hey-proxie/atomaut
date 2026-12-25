@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
-import type { PluginDeps } from "../../../src/plugins/manifest.ts";
+import type { PluginDeps } from "../../../src/plugins/manifest.types.ts";
 import { corePolicy } from "../../../src/plugins/policy.ts";
 import { REVIEW_PULL_FIELDS, settledGreenOf, unrequiredRedOf } from "../../../src/ticket-mode/reviewer-gate/verdict-orders.ts";
 import { createCodeHost } from "./code-host.ts";

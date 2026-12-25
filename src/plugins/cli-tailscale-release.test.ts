@@ -8,7 +8,9 @@ import type { Outgoing } from "./cli.types.ts";
 import { HOST, scratch, settingsOf, statusOf } from "./cli-fixture.ts";
 import type { Left } from "./cli-fixture.types.ts";
 import type { ReleaseOutcome } from "./cli-tailscale-release.types.ts";
-import type { CatalogPlugin, PluginSettings, StepResult } from "./manifest.ts";
+import type { StepResult } from "./manifest.types.ts";
+import type { PluginSettings } from "./manifest.types.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
 import { buildCatalog } from "./registry.ts";
 
 /** Switching to `local` from a host whose terminal is `terminal` leaves `expected` as the exposure's terminal. */

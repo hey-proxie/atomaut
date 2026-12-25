@@ -1,6 +1,7 @@
 // @ts-check
 import { isAbsolute } from "node:path";
-import type { PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
 
 /** Where the token is read from: the macOS Keychain by service name, or a mode-600 file. */
 export type TokenSource = Readonly<{ keychain: string } | { path: string }>;

@@ -1,6 +1,9 @@
 import type { SwitchListener } from "../install/listener-switch.ts";
 import type { Change, saveEdit } from "../ticket-mode/settings-view/settings-edit.ts";
-import type { Catalog, CatalogPlugin, PluginSettings, StepResult } from "./manifest.ts";
+import type { StepResult } from "./manifest.types.ts";
+import type { PluginSettings } from "./manifest.types.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
+import type { Catalog } from "./manifest.types.ts";
 import type { Plan, PlanContext } from "./manage.types.ts";
 
 /** A plugin that is about to stop being the enabled one of its concern, loaded: the name it answers to on this machine (null when it has none), and its release. */

@@ -1,17 +1,17 @@
 // @ts-check
-import type { ReviewBlock, Reviewer, ReviewerRef } from "../contracts/reviewer.ts";
-import { type ConformanceResult, expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
+import type { ReviewBlock, Reviewer } from "../contracts/reviewer.ts";
+import { expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
+import type { ConformanceResult } from "./suite.types.ts";
+import type { ReviewerProbe } from "./reviewer.types.ts";
+import type { Subject } from "./reviewer.types.ts";
 
-/** The pull request, at its head, that the suite starts a reviewer for. */
-export type ReviewerProbe = Readonly<{ ref: ReviewerRef }>;
-type Subject = Readonly<{ reviewer: Reviewer; probe: ReviewerProbe }>;
 
 const OPERATIONS = ["start", "live", "close", "retire", "listedPulls", "settled", "verdictFileOf", "repostVerdict", "reprompt", "load", "refusal"] as const;
-const SETTLED = ["working", "ended", "gone"];
+const SETTLED = new Set(["working", "ended", "gone"]);
 
-const FAULTS = ["acceptance", "environment"];
+const FAULTS = new Set(["acceptance", "environment"]);
 
-const isBlock = ({ fault, command, reason, at }: ReviewBlock): boolean => FAULTS.includes(fault) && isString(command) && isString(reason) && Number.isFinite(at);
+const isBlock = ({ fault, command, reason, at }: ReviewBlock): boolean => FAULTS.has(fault) && isString(command) && isString(reason) && Number.isFinite(at);
 
 /**
  * Whether a call's answer is a promise. A reviewer that answers a plain value holds the board's loop for every program it runs.
@@ -54,8 +54,8 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
     const refusal = await ready(reviewer);
     const answer = await reviewer.start(probe.ref);
     expect(isObject(answer) && ("label" in answer ? isString(answer.label) : isString((answer as { refusal?: unknown }).refusal)), "start() must answer { label } or { refusal }");
-    if (refusal !== null) expect("refusal" in answer, "start() must refuse while refusal() says the reviewer cannot start here");
-    else expect("label" in answer, `start() must start a reviewer for ${probe.ref.pr}: ${"refusal" in answer ? answer.refusal : ""}`);
+    if (refusal === null) {expect("label" in answer, `start() must start a reviewer for ${probe.ref.pr}: ${"refusal" in answer ? answer.refusal : ""}`);}
+    else {expect("refusal" in answer, "start() must refuse while refusal() says the reviewer cannot start here");}
     if ("label" in answer) await expectStarted({ reviewer, probe });
   },
   "verdictFileOf is a path or null": ({ reviewer, probe }) => {
@@ -111,7 +111,7 @@ export function runReviewerConformance(reviewer: Reviewer, probe: ReviewerProbe)
 async function expectStarted({ reviewer, probe }: Subject): Promise<void> {
   expect(await reviewer.live(probe.ref) === true, "live() must be true once start() answered a label");
   expect((await reviewer.listedPulls()).includes(probe.ref.pr), "listedPulls() must list the pull request a reviewer was started for");
-  expect(SETTLED.includes(await reviewer.settled(probe.ref)), "settled() must be working, ended or gone");
+  expect(SETTLED.has(await reviewer.settled(probe.ref)), "settled() must be working, ended or gone");
 }
 
 async function expectPlanStepReprompts({ reviewer, probe }: Subject): Promise<void> {

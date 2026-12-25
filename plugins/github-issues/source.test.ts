@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import type { TicketSource } from "../../src/plugins/contracts/tracker.ts";
-import type { ServiceCall } from "../../src/plugins/manifest.ts";
+import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 import { FAKE_REPO, type FakeIssue, fakeGitHub, fakeIssue } from "./fake-github.ts";
 import { create, doctorChecks } from "./index.ts";
 import { numberOf, priorityOf, stateOf, ticketLabelsOf } from "./mapping.ts";

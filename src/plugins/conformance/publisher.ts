@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PUBLISHED_FILE, type Publisher } from "../contracts/publisher.ts";
-import { type ConformanceResult, expect, hasFunctions, isString, runChecks } from "./suite.ts";
+import { expect, hasFunctions, isString, runChecks } from "./suite.ts";
+import type { ConformanceResult } from "./suite.types.ts";
 
 const OPERATIONS = ["briefText", "connectors", "agent", "result"] as const;
 const PULLS = [{ repo: "owner/one", url: "https://github.com/owner/one/pull/1" }, { repo: "owner/two", url: "https://github.com/owner/two/pull/2" }];

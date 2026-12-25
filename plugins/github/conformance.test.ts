@@ -12,7 +12,7 @@ import { runCodeHostConformance } from "../../src/plugins/conformance/code-host.
 import { ContractError } from "../../src/plugins/conformance/suite.ts";
 import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
-import type { PluginDeps } from "../../src/plugins/manifest.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import "../../src/plugins/row-mode.ts";
 

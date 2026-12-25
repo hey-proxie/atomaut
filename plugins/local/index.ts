@@ -3,7 +3,9 @@
  * IT IMPORTS CORE'S TYPES ONLY (ADR 0001), and it never calls Tailscale.
  */
 import type { Exposure } from "../../src/plugins/contracts/exposure.ts";
-import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
 import { localChecks } from "./checks.ts";
 import { createExposure } from "./exposure.ts";
 

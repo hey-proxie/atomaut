@@ -3,7 +3,8 @@
  * What this plugin serves for the board never opens a port to the internet, except a path a caller asks for with `funnel: true` (the event receiver's, contract 1.1). Imports core's types only (ADR 0001).
  */
 import type { Address, Exposure, PortState, ServedPorts, ServeOptions, ServeResult } from "../../src/plugins/contracts/exposure.ts";
-import type { PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
 import {
   cachedTailnetName, noName, notRunning, parseServeStatus, parseStatus, pathState, portState, refused, removeArgv, serveArgv, serveStatusArgv,
   statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MISSING, TAILSCALE_MS, tailnetHosts, tailnetOrigins, tailnetTerminal, type ServeStatus, type TailscaleResult, type TailscaleRun,

@@ -14,7 +14,7 @@ import { privateBase } from "../test-host/private-tmp.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import { reviewingBeforeActivation } from "../plugins/reviewing-helpers.ts";
 import type { Reviewer } from "../plugins/contracts/reviewer.ts";
-import type { Catalog } from "../plugins/manifest.ts";
+import type { Catalog } from "../plugins/manifest.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import type { Providers } from "./providers/providers.ts";
 import { enableReviewerCommand } from "./reviewer-port/concern-states.ts";

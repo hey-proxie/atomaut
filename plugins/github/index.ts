@@ -1,6 +1,8 @@
 // @ts-check
 import type { CodeHost } from "../../src/plugins/contracts/code-host.ts";
-import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
 import { stackChecks } from "./checks/checks.ts";
 import { createCodeHost } from "./code-host/code-host.ts";
 import { wrapperChecks } from "./checks/identity-checks.ts";

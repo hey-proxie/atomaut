@@ -6,7 +6,9 @@ import { runReviewerConformance } from "../../src/plugins/conformance/reviewer.t
 import { ContractError } from "../../src/plugins/conformance/suite.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
-import type { PluginDeps, ReviewerGate, ReviewerHelpers } from "../../src/plugins/manifest.ts";
+import type { ReviewerHelpers } from "../../src/plugins/manifest.types.ts";
+import type { ReviewerGate } from "../../src/plugins/manifest.types.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { create } from "./index.ts";
 

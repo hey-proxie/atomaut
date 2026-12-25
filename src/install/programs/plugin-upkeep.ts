@@ -1,6 +1,7 @@
 import { providersOfText } from "../../ticket-mode/providers/providers.ts";
 import type { TicketSettings } from "../../ticket-mode/settings/settings.ts";
-import type { PluginDeps, StepResult } from "../../plugins/manifest.ts";
+import type { StepResult } from "../../plugins/manifest.types.ts";
+import type { PluginDeps } from "../../plugins/manifest.types.ts";
 import { realPluginDeps } from "../../plugins/active.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { importEnabled, settingsOfBlock } from "../../plugins/loader.ts";

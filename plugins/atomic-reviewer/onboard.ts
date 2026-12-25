@@ -2,7 +2,8 @@
 /**
  * No step prompts: onboard installs and logs in to neither Codex nor its account.
  */
-import type { OnboardStep, StepResult } from "../../src/plugins/manifest.ts";
+import type { StepResult } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStep } from "../../src/plugins/manifest.types.ts";
 import { codexPath, codexStatus } from "./checks.ts";
 import { ensureTrusted, hostRepositories, type Ensured } from "./codex-trust.ts";
 

@@ -1,5 +1,7 @@
 import type { GithubCallCounts } from "../../../src/plugins/contracts/call-counts.ts";
-import type { ExecOptions, ExecResult, PluginDeps } from "../../../src/plugins/manifest.ts";
+import type { PluginDeps } from "../../../src/plugins/manifest.types.ts";
+import type { ExecResult } from "../../../src/plugins/manifest.types.ts";
+import type { ExecOptions } from "../../../src/plugins/manifest.types.ts";
 
 export type { GithubCallCounts };
 

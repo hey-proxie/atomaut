@@ -13,8 +13,8 @@ const RUN = { [RUN_ROOT_ENV]: "/nowhere/run-1", PATH: "/nowhere/bin" };
 const OWN = { ...RUN, [SERVICE_UNITS_ENV]: "atomaut-ticket-HEYTEST_1-,io.github.atomaut.test-" };
 const LABEL = "gui/501/io.github.atomaut.listener";
 
-const systemctl = (words: string, env: Record<string, string> = RUN) => refuseServiceManager("systemctl", words.split(" "), env);
-const launchctl = (words: string, env: Record<string, string> = RUN) => refuseServiceManager("launchctl", words.split(" "), env);
+const systemctl = (words: string, environment: Record<string, string> = RUN) => refuseServiceManager("systemctl", words.split(" "), environment);
+const launchctl = (words: string, environment: Record<string, string> = RUN) => refuseServiceManager("launchctl", words.split(" "), environment);
 
 function assertRefusedEach(refusals: Record<string, string | null>): void {
   for (const [call, refusal] of Object.entries(refusals)) assert.match(refusal ?? "it ran", /^refused: /, call);
@@ -24,7 +24,7 @@ function assertRanEach(refusals: Record<string, string | null>): void {
   for (const [call, refusal] of Object.entries(refusals)) assert.equal(refusal, null, call);
 }
 
-const asked = (ask: (words: string, env?: Record<string, string>) => string | null, calls: readonly string[], env?: Record<string, string>) => Object.fromEntries(calls.map((words) => [words, ask(words, env)]));
+const asked = (ask: (words: string, environment?: Record<string, string>) => string | null, calls: readonly string[], environment?: Record<string, string>) => Object.fromEntries(calls.map((words) => [words, ask(words, environment)]));
 
 test("every change, unknown verb and call naming a shipped unit is refused", () => {
   assertRefusedEach(asked(systemctl, ["--user daemon-reload", "--user reset-failed", "--user stop other.service", "--user frobnicate", "--user is-active atomaut-instance.service",
@@ -54,8 +54,8 @@ test("a test with units of its own still reads no shipped unit, and lists only w
 });
 
 test("an entry without `test` in it opens nothing", () => {
-  const env = { ...RUN, [SERVICE_UNITS_ENV]: "atomaut-,io.github." };
-  assertRefusedEach({ ...asked(systemctl, ["--user stop atomaut-instance.service"], env), ...asked(launchctl, [`bootout ${LABEL}`], env) });
+  const environment = { ...RUN, [SERVICE_UNITS_ENV]: "atomaut-,io.github." };
+  assertRefusedEach({ ...asked(systemctl, ["--user stop atomaut-instance.service"], environment), ...asked(launchctl, [`bootout ${LABEL}`], environment) });
 });
 
 test("each marker makes a test run, and with none of them nothing is refused", () => {
@@ -75,7 +75,7 @@ test("the program is read by its base name and behind sudo, and no other program
 
 test("no form of sudo's flags hides the manager behind it", () => {
   const forms = [["-nu", "root", "systemctl", "reboot"], ["-p", "", "systemctl", "reboot"], ["--prompt", "word", "systemctl", "reboot"], ["-h", "elsewhere", "-C", "3", "/usr/bin/systemctl", "reboot"]];
-  assertRefusedEach(Object.fromEntries(forms.map((args) => [args.join(" "), refuseServiceManager("sudo", args, RUN)])));
+  assertRefusedEach(Object.fromEntries(forms.map((commandArguments) => [commandArguments.join(" "), refuseServiceManager("sudo", commandArguments, RUN)])));
 });
 
 /** A directory holding an executable file for each of `names`, standing for a program. */
@@ -116,9 +116,9 @@ test("behind a real sudo a stand-in on PATH covers nothing, and a stand-in sudo 
 
 test("the refusal names the call, the test file and the variable to set", () => {
   const runRoot = tmpDir("run-root-");
-  const tmp = join(runRoot, "src@-install@-some.test.ts", "made");
-  mkdirSync(tmp, { recursive: true });
-  const refusal = systemctl("--user stop atomaut-ui.service", { [RUN_ROOT_ENV]: runRoot, TMPDIR: tmp, PATH: "/nowhere" }) ?? "";
+  const temporary = join(runRoot, "src@-install@-some.test.ts", "made");
+  mkdirSync(temporary, { recursive: true });
+  const refusal = systemctl("--user stop atomaut-ui.service", { [RUN_ROOT_ENV]: runRoot, TMPDIR: temporary, PATH: "/nowhere" }) ?? "";
   assert.match(refusal, /^refused: src\/install\/some\.test\.ts may not run `systemctl --user stop atomaut-ui\.service`/);
   assert.match(refusal, new RegExp(SERVICE_UNITS_ENV));
   assert.match(systemctl("--user daemon-reload") ?? "", /^refused: a test may not run/);

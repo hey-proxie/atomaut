@@ -7,7 +7,7 @@ import { loadActive } from "../../src/plugins/active.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { fakePluginRepairs } from "../../src/plugins/fakes/repairs.ts";
 import type { Runnable } from "../../src/install/doctor/doctor-repair.ts";
-import type { ProbeRequest } from "../../src/plugins/manifest.ts";
+import type { ProbeRequest } from "../../src/plugins/manifest.types.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
 import { localChecks } from "./checks.ts";

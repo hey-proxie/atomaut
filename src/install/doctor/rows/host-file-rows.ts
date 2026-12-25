@@ -7,7 +7,7 @@ import { type TicketSettings, parseTicketSettings } from "../../../ticket-mode/s
 import type { DoctorDeps } from "../doctor-deps.ts";
 import { type Check, withRepair, failed, ok } from "./check-row.ts";
 import { hostFilePath, readOrNull } from "../../paths.ts";
-import type { Repair } from "../../../plugins/manifest.ts";
+import type { Repair } from "../../../plugins/manifest.types.ts";
 import type { ProviderBlock } from "../../../ticket-mode/providers/providers.ts";
 import { hasTicketOnlyShape } from "../../../ticket-mode/settings/ticket-only-shape.ts";
 import { describeMoves, writeHostFix, type HostFix, planHostFix } from "../../migration/migrate-host.ts";

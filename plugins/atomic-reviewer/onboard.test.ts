@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { parse } from "smol-toml";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
-import type { OnboardStepDeps } from "../../src/plugins/manifest.ts";
+import type { OnboardStepDeps } from "../../src/plugins/manifest.types.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";
 
 const step = ONBOARD_STEPS.find(({ name }) => name === "codex trust")!;

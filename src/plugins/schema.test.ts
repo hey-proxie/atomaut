@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
 import { defaultSchema, keysOfOtherPlugins, schemaOf } from "./schema.ts";
-import { buildCatalog, defaultCatalog, pluginNamed, type PackageFiles } from "./registry.ts";
+import { buildCatalog, defaultCatalog, pluginNamed } from "./registry.ts";
+import type { PackageFiles } from "./registry.types.ts";
 
 const entry = (key: string) => ({ key, file: "host.json", group: "Tracker", type: "text", absent: "unset", default: null, explanation: "e", breaks: "b", edit: { editable: false, why: "w" } });
 const files = (settings: Record<string, unknown>): PackageFiles => ({

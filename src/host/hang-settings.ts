@@ -3,7 +3,7 @@
  * This file imports nothing from `host-kernel.ts` or `project-config.ts`: project-config refuses at import when no project is declared, and an instance must still say a sysctl differs.
  */
 import { readFileSync, readdirSync } from "node:fs";
-import type { Repair } from "../plugins/manifest.ts";
+import type { Repair } from "../plugins/manifest.types.ts";
 
 /**
  * `manualFix`: `host:install` writes no line of it (the chairman runs a root command), so the host-drift gate must not wake a session every tick to run `host:install` (#3703). `repair` (A11-500): what

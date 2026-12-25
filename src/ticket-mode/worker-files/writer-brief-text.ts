@@ -5,7 +5,8 @@
  */
 
 import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
-import { newNamesOf, type RenamedTools } from "../../plugins/renamed-tools.ts";
+import { newNamesOf } from "../../plugins/renamed-tools.ts";
+import type { RenamedTools } from "../../plugins/renamed-tools.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "../queue/writer-modes.ts";

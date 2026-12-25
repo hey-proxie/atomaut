@@ -1,7 +1,7 @@
 /** Builds the ticket settings from a host file's parsed JSON, one group of fields at a time, in the order the file's keys are read and refused. This module imports neither host-config.ts nor project-config.ts: both resolve a project declaration at import, and ticket mode runs on a machine that declares none. */
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
-import type { Catalog } from "../../plugins/manifest.ts";
+import type { Catalog } from "../../plugins/manifest.types.ts";
 import { defaultCatalog, isTrackerConnector, pluginNamed } from "../../plugins/registry.ts";
 import { eventSourcesOf } from "../change-hints/setting.ts";
 import { defaultTicketStateDirectory } from "../jobserver/ticket-state-directory.ts";

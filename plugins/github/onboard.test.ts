@@ -3,7 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
-import type { ExecOptions, ExecResult, OnboardStepDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStepDeps } from "../../src/plugins/manifest.types.ts";
+import type { ExecResult } from "../../src/plugins/manifest.types.ts";
+import type { ExecOptions } from "../../src/plugins/manifest.types.ts";
 import { keep, ONBOARD_STEPS } from "./onboard.ts";
 
 const LISTED = "gh stack  github/gh-stack  v0.2.1\n";

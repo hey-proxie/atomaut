@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { A11_231, healthOf, HOUR, MINUTE, NOW, queueOf } from "../../mcp/board-cases.test.support.ts";
 import { type Routes, fakeBoard } from "../../mcp/fake-board.test.support.ts";
-import type { ExecResult } from "../../plugins/manifest.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { DEFAULT_OPERATOR, type OperatorSettings } from "../settings/settings.ts";
 import { kindsOf } from "../board-log/board-log-kinds.ts";

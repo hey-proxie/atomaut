@@ -1,5 +1,5 @@
 // @ts-check
-import type { PluginDeps } from "../manifest.ts";
+import type { PluginDeps } from "../manifest.types.ts";
 
 export type { ListenOptions, MessagingProvider, MessagingCapabilities, Intent, InboundEvent } from "../../messaging/providers/provider-contract.types.ts";
 

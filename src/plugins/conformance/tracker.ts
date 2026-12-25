@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Blocker, PRIORITIES, type Ticket, type TicketSource, type TrackerSetup, type TrackerWriting } from "../contracts/tracker.ts";
 import { createdKeyOf } from "../../ticket-mode/run-filing/writer.ts";
-import { type Conditional, type ConformanceResult, expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
+import { expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
+import type { ConformanceResult } from "./suite.types.ts";
+import type { Conditional } from "./suite.types.ts";
 
 /**
  * What the caller has seeded: the key of a ticket the tracker holds, a key it holds none of, a second ticket the write checks may relate to the first, a closed ticket the archive check may archive (contract 1.11), and the key of a team the setup

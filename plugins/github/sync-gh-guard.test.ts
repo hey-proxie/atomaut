@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
-import type { ExecResult } from "../../src/plugins/manifest.ts";
+import type { ExecResult } from "../../src/plugins/manifest.types.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import { stackChecks } from "./checks/checks.ts";
 import { createCodeHost } from "./code-host/code-host.ts";

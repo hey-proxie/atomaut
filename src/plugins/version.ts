@@ -11,7 +11,7 @@ export const CONTRACT_VERSION = /^\d+\.\d+$/;
  * The major of a `<major>.<minor>` version: the digits before the dot.
  * @param version a contract version such as `1.0`
  */
-export const majorOf = (version: string): number => Number(version.split(".")[0]);
+export const majorOf = (version: string): number => Number(version.split(".", 1)[0]);
 
 /**
  * Whether `version` has a major in `majors`.

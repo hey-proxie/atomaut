@@ -6,7 +6,8 @@
 import type { DoctorDeps } from "../doctor-deps.ts";
 import { type Check, ok, withRepair, failed, warned } from "./check-row.ts";
 import { TOOL_HERDR_VERSION, handInstallCommand } from "../../herdr/herdr-install.ts";
-import type { Repair, RepairResult } from "../../../plugins/manifest.ts";
+import type { RepairResult } from "../../../plugins/manifest.types.ts";
+import type { Repair } from "../../../plugins/manifest.types.ts";
 import { guardedRepair, programRepair, type Runnable } from "../doctor-repair.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { ServiceState } from "../../service.ts";

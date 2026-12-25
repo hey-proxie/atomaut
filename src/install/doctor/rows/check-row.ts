@@ -3,7 +3,7 @@
  * What a doctor row is, and how one is made.
  */
 
-import type { Repair } from "../../../plugins/manifest.ts";
+import type { Repair } from "../../../plugins/manifest.types.ts";
 import { needsFix } from "../doctor-repair.ts";
 
 /**

@@ -1,7 +1,7 @@
 // @ts-check
 import { SCHEMA, type SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
 import { blockOf, type ProviderBlock } from "./concerns.ts";
-import type { Catalog } from "./manifest.ts";
+import type { Catalog } from "./manifest.types.ts";
 import { defaultCatalog } from "./registry.ts";
 
 /**

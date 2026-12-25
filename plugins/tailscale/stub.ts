@@ -4,7 +4,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import type { ExecResult } from "../../src/plugins/manifest.ts";
+import type { ExecResult } from "../../src/plugins/manifest.types.ts";
 
 /** What the stub holds: the machine it pretends to be, whether it may change the serve config, and the serve config itself. */
 export type TailscaleState = {

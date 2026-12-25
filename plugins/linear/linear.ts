@@ -1,5 +1,5 @@
 // @ts-check
-import type { ServiceCall } from "../../src/plugins/manifest.ts";
+import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
 import type { Keywords, TicketSource } from "../../src/plugins/contracts/tracker.ts";
 import { upkeepOf } from "./archive.ts";

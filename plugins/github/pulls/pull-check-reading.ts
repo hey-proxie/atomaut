@@ -4,7 +4,7 @@
  */
 import { jobOfDetails } from "../checks/check-runs.ts";
 import type { FailingCheck, RunningCheck } from "../../../src/plugins/contracts/code-host.ts";
-import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
+import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 
 /** The conclusions of a check run that are neither a pass nor red (`red-pr.ts`'s `RED_CONCLUSIONS`): GitHub holds a merge on them, and the board does not read them as green. */
 const NOT_PASSED_CONCLUSIONS: ReadonlySet<string> = new Set(["CANCELLED", "STALE"]);

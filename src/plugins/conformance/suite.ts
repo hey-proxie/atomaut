@@ -1,14 +1,13 @@
 // @ts-check
 import { ConformanceError } from "../../messaging/providers/provider-contract.ts";
 import type { Concern } from "../concerns.ts";
+import type { Conditional } from "./suite.types.ts";
+import type { ConformanceResult } from "./suite.types.ts";
+import type { Run } from "./suite.types.ts";
+import type { Skipped } from "./suite.types.ts";
+import type { Tally } from "./suite.types.ts";
 
-export type Skipped = Readonly<{ check: string; reason: string }>;
-export type ConformanceResult = Readonly<{ passed: readonly string[]; skipped: readonly Skipped[] }>;
 
-/** One check: it throws (or rejects) with a message when the implementation is wrong. */
-export type Run<Subject> = (subject: Subject) => unknown;
-/** A check that applies only to an implementation that has the operation: `applies` says so, and `reason` is what a skip says. */
-export type Conditional<Subject> = Readonly<{ applies: (subject: Subject) => boolean; reason: string; run: Run<Subject> }>;
 
 /** What a suite throws: the concern, every failed check with its message, and what passed and was skipped before it. */
 export class ContractError extends ConformanceError {
@@ -55,7 +54,6 @@ export async function runChecks<Subject>(concern: Concern, subject: Subject, tab
   return { passed: tally.passed, skipped: tally.skipped };
 }
 
-type Tally = { failures: { check: string; message: string }[]; passed: string[]; skipped: Skipped[] };
 
 async function runEveryCheck<Subject>({ subject, tables, tally }: Readonly<{ subject: Subject; tables: Readonly<{ always: Readonly<Record<string, Run<Subject>>>; conditional?: Readonly<Record<string, Conditional<Subject>>> }>; tally: Tally }>): Promise<void> {
   for (const [check, run] of Object.entries(tables.always)) {
@@ -72,7 +70,7 @@ async function attempt(check: string, run: () => unknown, failures: { check: str
     await run();
     return true;
   } catch (error) {
-    failures.push({ check, message: error instanceof Error ? error.message : String(error) });
+    failures.push({ check, message: Error.isError(error) ? error.message : String(error) });
     return false;
   }
 }

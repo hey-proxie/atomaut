@@ -5,7 +5,8 @@ import { isActive, type BlockReport } from "../ticket-mode/providers/providers.t
 import { blockOf, CONCERN_LABEL, CONCERNS, type Concern, REQUIRED_CONCERNS } from "./concerns.ts";
 import { installCommandOf, messagingReport, planDisable, planEnable, planInstallOrSwitch, PluginCommandRefusal, planUninstall, replacementOf } from "./manage.ts";
 import type { PlanContext, PlanMaker } from "./manage.types.ts";
-import type { CatalogPlugin, PluginCheck } from "./manifest.ts";
+import type { PluginCheck } from "./manifest.types.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
 import { pluginsOfConcern } from "./registry.ts";
 import { enableRefusal } from "./rules.ts";
 import { heldValue, isPlace, pointerOf, secretPlace } from "./secret-place.ts";

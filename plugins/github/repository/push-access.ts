@@ -6,7 +6,7 @@
  * A WRONG "NO" STOPS A REPOSITORY'S WORK, so only a refusal GitHub words as one, seen twice in a row, is `false`. A timeout, a network or server error, a rate limit, `Repository not found`, a failed login and a broken
  * checkout are all `null`, "could not ask". The push check's `isAccessRefusal` is not reused: it matches any `remote:` line, so a server error would read as a "no".
  */
-import type { PluginDeps } from "../../../src/plugins/manifest.ts";
+import type { PluginDeps } from "../../../src/plugins/manifest.types.ts";
 
 /** How long one dry run may take. */
 const PUSH_TIMEOUT_MS = 30_000;

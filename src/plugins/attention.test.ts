@@ -8,7 +8,7 @@ import type { ClaudePlugin, ClaudePlugins } from "./attention.types.ts";
 import { pluginHealth } from "./health.ts";
 import type { PluginHealth } from "./health.types.ts";
 import type { LoadResult } from "./loader.types.ts";
-import type { PluginCheck } from "./manifest.ts";
+import type { PluginCheck } from "./manifest.types.ts";
 import { defaultCatalog } from "./registry.ts";
 
 const NO_LOAD: Pick<LoadResult, "loaded" | "unbuilt" | "refusals"> = { loaded: [], unbuilt: [], refusals: [] };

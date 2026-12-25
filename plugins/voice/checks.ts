@@ -9,7 +9,8 @@
  */
 import { join } from "node:path";
 
-import type { PluginCheck, PluginDeps } from "../../src/plugins/manifest.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
 import { captureArgs, NO_SOUND_DEVICE } from "./capture.ts";
 import { HELPER_PROTOCOL_VERSION, type HelperClient } from "./helper-client.ts";
 import { readMicrophoneState } from "./microphone-state.ts";

@@ -1,8 +1,11 @@
 // @ts-check
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { RowsClasses } from "../contracts/code-host-rows-classes.ts";
-import { expect, type Conditional } from "./suite.ts";
-import { refused, throws, withRows, withRunRows, type Subject } from "./rows-support.ts";
+import { expect } from "./suite.ts";
+import type { Conditional } from "./suite.types.ts";
+import { refused, throws, withRows, withRunRows } from "./rows-support.ts";
+import type { Subject } from "./rows-support.types.ts";
+import type { Repository } from "./rows-classes.types.ts";
 
 /** The operations of this section, each a function of the rows. */
 export const CLASSES_OPERATIONS = [
@@ -14,46 +17,45 @@ export const CLASSES_OPERATIONS = [
 /** An answer that is JSON but no comment: GitHub's error document, printed to standard output as the program exits non-zero (#563). */
 const NOT_FOUND = JSON.stringify({ message: "Not Found", documentation_url: "https://docs.github.com/rest" });
 
-type Repo = Subject["probe"]["repository"];
 
-function refusedClassRunReads(rows: CodeHostRows, repo: Repo): Record<string, () => unknown> {
+function refusedClassRunReads(rows: CodeHostRows, repository: Repository): Record<string, () => unknown> {
   return {
-    redCheckOf: () => rows.redCheckOf({ repo, number: 1, head8: "abcdef12", run: refused }), recentRunsOf: () => rows.recentRunsOf({ repo, kind: "on-main", limit: 10, run: refused }),
-    jobFailedStepOf: () => rows.jobFailedStepOf({ repo, jobId: 1, run: refused }), jobLogTextOf: () => rows.jobLogTextOf({ repo, jobId: 1, run: refused }),
-    changedFilesPageOf: () => rows.changedFilesPageOf({ repo, number: 1, perPage: 100, run: refused }), pullMergedAtOf: () => rows.pullMergedAtOf({ repo, number: 1, run: refused }),
-    openPullBehindBy: () => rows.openPullBehindBy({ repo, number: 1, run: refused }),
+    redCheckOf: () => rows.redCheckOf({ repo: repository, number: 1, head8: "abcdef12", run: refused }), recentRunsOf: () => rows.recentRunsOf({ repo: repository, kind: "on-main", limit: 10, run: refused }),
+    jobFailedStepOf: () => rows.jobFailedStepOf({ repo: repository, jobId: 1, run: refused }), jobLogTextOf: () => rows.jobLogTextOf({ repo: repository, jobId: 1, run: refused }),
+    changedFilesPageOf: () => rows.changedFilesPageOf({ repo: repository, number: 1, perPage: 100, run: refused }), pullMergedAtOf: () => rows.pullMergedAtOf({ repo: repository, number: 1, run: refused }),
+    openPullBehindBy: () => rows.openPullBehindBy({ repo: repository, number: 1, run: refused }),
   };
 }
 
-function refusedClassRowReads(rows: CodeHostRows, repo: Repo): Record<string, () => unknown> {
+function refusedClassRowReads(rows: CodeHostRows, repository: Repository): Record<string, () => unknown> {
   return {
     sharedFailureRowsOf: () => rows.sharedFailureRowsOf({ label: "x", state: "open", newest: 20, run: refused }),
-    closedClassRowsOf: () => rows.closedClassRowsOf({ repo, classLabel: null, perPage: 100, run: refused }), closedRowsTitledOf: () => rows.closedRowsTitledOf({ repo, perPage: 100, run: refused }),
-    labelledRowsOf: () => rows.labelledRowsOf({ repo, label: "x", run: refused }),
-    mainCommitLoginsSince: () => rows.mainCommitLoginsSince({ repo, since: new Date(0), run: refused }), mergedPullsSince: () => rows.mergedPullsSince({ repo, since: new Date(0), maxPages: 1, run: refused }),
-    commentBodyOf: () => rows.commentBodyOf({ repo, id: 1, run: refused }),
-    openRowsCarryingLabel: () => rows.openRowsCarryingLabel({ repo, label: "x", limit: 10, run: refused }),
+    closedClassRowsOf: () => rows.closedClassRowsOf({ repo: repository, classLabel: null, perPage: 100, run: refused }), closedRowsTitledOf: () => rows.closedRowsTitledOf({ repo: repository, perPage: 100, run: refused }),
+    labelledRowsOf: () => rows.labelledRowsOf({ repo: repository, label: "x", run: refused }),
+    mainCommitLoginsSince: () => rows.mainCommitLoginsSince({ repo: repository, since: new Date(0), run: refused }), mergedPullsSince: () => rows.mergedPullsSince({ repo: repository, since: new Date(0), maxPages: 1, run: refused }),
+    commentBodyOf: () => rows.commentBodyOf({ repo: repository, id: 1, run: refused }),
+    openRowsCarryingLabel: () => rows.openRowsCarryingLabel({ repo: repository, label: "x", limit: 10, run: refused }),
   };
 }
 
 /** The checks of this section: a refused read throws or answers null, a refused write throws. Each is `withRunRows(...)` or `withRows(...)` of `rows-support.ts`. */
 export const CLASSES_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   "a read the rows could not make for the classes section throws, never an empty answer": withRunRows("no refused read is asked", ({ rows, probe }) => {
-    const { repository: repo } = probe;
-    const reads = { ...refusedClassRunReads(rows, repo), ...refusedClassRowReads(rows, repo) };
+    const { repository: repository } = probe;
+    const reads = { ...refusedClassRunReads(rows, repository), ...refusedClassRowReads(rows, repository) };
     for (const [name, read] of Object.entries(reads)) expect(throws(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
   }),
   "a write the rows could not make for the classes section throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
-    const { repository: repo } = probe;
+    const { repository: repository } = probe;
     const writes: Record<string, () => unknown> = {
-      updatePullBranch: () => rows.updatePullBranch({ repo, number: 1, run: refused }), fileSharedFailureRow: () => rows.fileSharedFailureRow({ label: "x", description: "d", title: "t", body: "b", run: refused }),
-      postMarkedIssueComment: () => rows.postMarkedIssueComment({ repo, issue: 1, marker: "<!-- m -->", day: "2026-10-24", text: "t", run: refused }),
+      updatePullBranch: () => rows.updatePullBranch({ repo: repository, number: 1, run: refused }), fileSharedFailureRow: () => rows.fileSharedFailureRow({ label: "x", description: "d", title: "t", body: "b", run: refused }),
+      postMarkedIssueComment: () => rows.postMarkedIssueComment({ repo: repository, issue: 1, marker: "<!-- m -->", day: "2026-10-24", text: "t", run: refused }),
     };
     for (const [name, write] of Object.entries(writes)) expect(throws(write), `${name} must throw when the write is refused`);
   }),
   "an answer that is JSON and not a comment is never a comment's body": withRunRows("no answer is handed to the read", ({ rows, probe }) => {
-    const { repository: repo } = probe;
-    const read = (answer: string) => rows.commentBodyOf({ repo, id: 1, run: () => answer });
+    const { repository: repository } = probe;
+    const read = (answer: string) => rows.commentBodyOf({ repo: repository, id: 1, run: () => answer });
     expect(read(NOT_FOUND).kind === "not-a-comment", "an error document is not a comment");
     expect(read("<html>502</html>").kind === "not-json", "an answer that is not JSON is not a comment");
     const empty = read(JSON.stringify({ body: "" }));

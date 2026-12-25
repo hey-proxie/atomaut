@@ -1,14 +1,5 @@
-/**
- * A TRACKER'S MCP SERVER MAY RENAME ITS TOOLS (HEY-285). On 2026-12-22 Linear's did (`save_issue` became `CreateIssue`), and every new-ticket run failed: the board grants and
- * refuses tools by name. A tracker's manifest (`agentOrg.tooling.renamedTools`) says which old name each new one stands for, and the hook judges a call under the old name, so
- * every rule and every host's connector pattern applies as before. A name the table does not list is judged under its own name. Pure data: the hook reads it from the manifests.
- */
+import type { RenamedTools } from "./renamed-tools.types.ts";
 
-/** A new tool name's entry: the name it stands for, and the inputs it is limited to, each a dotted path with the values it may hold. */
-export type RenamedTool = Readonly<{ as: string; only?: Readonly<Record<string, readonly string[]>> }>;
-
-/** The renamed tools, by new name. */
-export type RenamedTools = Readonly<Record<string, RenamedTool>>;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -18,7 +9,7 @@ export function judgedName(toolName: string, input: Record<string, unknown>, ren
   const only = name === toolName ? {} : renamed[toolName].only ?? {};
   const outside = Object.entries(only).find(([path, allowed]) => {
     const values = inputValues(input, path);
-    return values.length === 0 || !values.every((value) => allowed.includes(value as string));
+    return values.length === 0 || values.some((value) => !allowed.includes(value as string));
   });
   return outside === undefined ? { name } : { refusal: `${toolName} may be called only with \`${outside[0]}\` ${outside[1].join(" or ")}` };
 }

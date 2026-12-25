@@ -4,7 +4,8 @@ import { tmpdir, userInfo } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CodeHostWrapper, HostPlace, RoleIdentity, WrapperFile, WrapperInputs, WrapperWrite } from "../../src/plugins/contracts/code-host.ts";
-import type { PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
 import { GITHUB_ROLES } from "./app-token.ts";
 
 /** The wrapper's template, shipped beside this file. */

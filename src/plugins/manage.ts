@@ -5,10 +5,12 @@ import { singleQuoted } from "../lib/single-quoted.ts";
 import type { Change } from "../ticket-mode/settings-view/settings-edit.ts";
 import { concernSettingsOf, DEFAULT_PROVIDER, isActive, type BlockReport, type Providers } from "../ticket-mode/providers/providers.ts";
 import { blockOf, CONCERN_LABEL, type Concern, type ProviderBlock } from "./concerns.ts";
-import type { Catalog, CatalogPlugin } from "./manifest.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
+import type { Catalog } from "./manifest.types.ts";
 import { blockSettings, pluginNamed } from "./registry.ts";
 import { enableRefusal, fakeRefusal, onlyOneSentence } from "./rules.ts";
-import { messagingPlaceOf, type MessagingState } from "./view.ts";
+import { messagingPlaceOf } from "./view.ts";
+import type { MessagingState } from "./view.types.ts";
 import type { ConfigOptions, GivenSettings, InstallOptions, Plan, PlanContext, Place, ReplacementOf, Target, UninstalledSaid } from "./manage.types.ts";
 
 /** A command the plugin CLI refuses, with the sentence that says why and what to do. */

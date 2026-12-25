@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "smol-toml";
-import type { PluginDeps } from "../../src/plugins/manifest.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
 
 /** What the trust code reads of the machine: the environment (`CODEX_HOME`, `HOME`) and the host file's checkouts by repository name. */
 export type TrustSeams = Readonly<{ env: Readonly<Record<string, string | undefined>>; clones: Readonly<Record<string, string>> }>;

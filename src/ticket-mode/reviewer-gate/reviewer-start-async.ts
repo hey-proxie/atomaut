@@ -10,7 +10,7 @@ import { type CheckoutDeps, reviewTreeLocation, reviewRepoRootOf, reviewRefsOf }
 import { giveRootPackages, ownStoreArgs } from "./own-packages.ts";
 import { type LinkResult, REAL_LINK_FS, type LinkFs, unlinkModules, reviewDependencyStep, linkReviewDependencies, withOwnSources, linkCloneEntries, keyedPlan } from "./review-links.ts";
 import { fetchReviewHead, type ExpectedHead } from "./review-head-fetch.ts";
-import type { ExecOptions } from "../../plugins/manifest.ts";
+import type { ExecOptions } from "../../plugins/manifest.types.ts";
 import { GIT_TIMEOUT_MS, TREE_INSTALL_TIMEOUT_MS, REVIEW_GIT, checkoutMismatch, OUTSIDE_CHECKOUT_NOTE, linkedCheckout, checkoutRefusal, checkoutRefusedBecause, baseNameRefusal, reviewDiffRefusal, changedPathsOf, removalLine, uncommittedPathsIn, UNCOMMITTED_STATUS, mintedRefusal, tokenIsStale, mintEnvironment, mintRefusal, tokenCacheRefusal } from "./reviewer-start-steps.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";

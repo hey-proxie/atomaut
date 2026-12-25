@@ -1,5 +1,9 @@
 import type { CodeHostWrapper, HostPlace, RoleIdentity, WrapperInputs } from "../../../src/plugins/contracts/code-host.ts";
-import type { CodeHostPolicy, ExecResult, PluginCheck, PluginDeps, PluginSettings } from "../../../src/plugins/manifest.ts";
+import type { PluginSettings } from "../../../src/plugins/manifest.types.ts";
+import type { PluginDeps } from "../../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../../src/plugins/manifest.types.ts";
+import type { ExecResult } from "../../../src/plugins/manifest.types.ts";
+import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import { GH_TIMEOUT_MS } from "../gh.ts";
 import { githubRepoOf } from "../stack/stack-extension.ts";
 import { appsOfSettings, appRolesOf, createWrapper, identityOfRole, inputsOfSettings, mintScriptOf, MINTER, probeMint, probePermissions, wrapperRoles } from "../wrapper.ts";

@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
 import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
 import { trackerRenamedTools } from "../../plugins/registry.ts";
-import { newNamesOf, type RenamedTools } from "../../plugins/renamed-tools.ts";
+import { newNamesOf } from "../../plugins/renamed-tools.ts";
+import type { RenamedTools } from "../../plugins/renamed-tools.types.ts";
 
 /** The host's programs a worker may not write, by name in its bin directory: the routing `gh` and the launcher `atomaut`. Their writers are the host's (`host:install`). */
 export const PROTECTED_PROGRAMS = ["gh", "atomaut"] as const;

@@ -4,7 +4,9 @@
  * The plugin is named `atomic` though its folder is `atomic-reviewer`: live host files name it `atomic`, so its manifest's `agentOrg.name` keeps the name and no host file is migrated.
  */
 import type { Reviewer } from "../../src/plugins/contracts/reviewer.ts";
-import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
 import { atomicChecks } from "./checks.ts";
 import { codexTrustSeam } from "./codex-trust.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";

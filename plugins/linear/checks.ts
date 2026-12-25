@@ -1,5 +1,9 @@
 // @ts-check
-import type { PluginCheck, PluginDeps, PluginRepairs, PluginSettings, Repair } from "../../src/plugins/manifest.ts";
+import type { Repair } from "../../src/plugins/manifest.types.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginRepairs } from "../../src/plugins/manifest.types.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
 import type { NewStateType, TrackerSetup } from "../../src/plugins/contracts/tracker.ts";
 import { join } from "node:path";
 import { CALLS_FILE, describeCounts, isFlagged, readCounts } from "./call-log.ts";

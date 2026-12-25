@@ -2,7 +2,7 @@
  * The token is in the URL (`/bot<token>/`), so every `fetch` goes through `redactingFetch`, and every line this module logs or throws is scrubbed again by the secret's own value.
  */
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
-import type { RedactingFetch } from "../../src/plugins/manifest.ts";
+import type { RedactingFetch } from "../../src/plugins/manifest.types.ts";
 
 /**
  * The two destinations of a message, as the messaging contract names them (`AUDIENCE` in `src/messaging/providers/provider-contract.ts`). They are written out here because

@@ -44,7 +44,7 @@ import { defaultCatalog } from "../../plugins/registry.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 import { messagingStateOfFile, messagingChecksOfFile } from "../../plugins/messaging-state.ts";
 import { realRepairSeams } from "./doctor-repair.ts";
-import type { DeclaredProject } from "../../plugins/manifest.ts";
+import type { DeclaredProject } from "../../plugins/manifest.types.ts";
 import { pinnedPnpm } from "../programs/pnpm.ts";
 import { viewOfFile, watchdogPath } from "../../ticket-mode/instance-health/watchdog-record.ts";
 import type { HealthFigures } from "../../ticket-mode/instance-health/health-figures.ts";

@@ -2,8 +2,9 @@
 
 import { DEPENDENCY_PULL_AUTHOR, type CodeHost } from "../../contracts/code-host.ts";
 import type { RepoPathEntry } from "../../contracts/code-host-repo-path.ts";
-import type { Subject } from "../rows-support.ts";
-import { type Conditional, expect, hasFunctions, isObject, isString } from "../suite.ts";
+import type { Subject } from "../rows-support.types.ts";
+import { expect, hasFunctions, isObject, isString } from "../suite.ts";
+import type { Conditional } from "../suite.types.ts";
 import { withChange, withCheck, withClaim, withRepositories, withWrapper } from "./probe-guards.ts";
 
 /** The statuses a workflow run may be in (contract 1.17), and a run id no host holds. */

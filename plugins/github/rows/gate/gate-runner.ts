@@ -1,5 +1,6 @@
 import type { BatchAnswer, BatchCall, GateRunOptions } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { ExecResult, PluginDeps } from "../../../../src/plugins/manifest.ts";
+import type { PluginDeps } from "../../../../src/plugins/manifest.types.ts";
+import type { ExecResult } from "../../../../src/plugins/manifest.types.ts";
 import { GhFailure } from "../../gh.ts";
 
 /** The most one `gh` call may print before it is refused: 32 MiB, as the gate has always allowed. */

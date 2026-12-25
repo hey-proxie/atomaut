@@ -7,7 +7,7 @@
  * A reply that holds no object is `unreadable`, one that breaks the shape is `schema-mismatch`, a run `claude` cut at its budget is `over-budget`, one it cut at the timeout is `timeout`, and a failed one is `exit-nonzero`. Each takes no action.
  */
 import { checkAgainstSchema, type JsonSchema } from "../../lib/json-schema-check.ts";
-import type { ExecResult } from "../../plugins/manifest.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { objectIn, replyOf } from "../retro/retro-prompt.ts";
 import { LINK_KINDS } from "../ticket-source/source.ts";
 import { type Action, ACTIONS, nameOf, type Offered, type Route, ROUTES } from "./items.ts";

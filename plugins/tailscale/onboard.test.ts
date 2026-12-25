@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
-import type { OnboardStepDeps, PluginDeps } from "../../src/plugins/manifest.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStepDeps } from "../../src/plugins/manifest.types.ts";
 import { NOT_ON_PATH, ONBOARD_STEPS, release, restore } from "./onboard.ts";
 import { createTailscale, freshState, type TailscaleState } from "./stub.ts";
 

@@ -2,7 +2,8 @@
 // no-token: none -- `exec` is a recorder: no GitHub CLI runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ExecOptions, ExecResult } from "../../src/plugins/manifest.ts";
+import type { ExecResult } from "../../src/plugins/manifest.types.ts";
+import type { ExecOptions } from "../../src/plugins/manifest.types.ts";
 import { dependenciesFor } from "../../src/plugins/loader.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { createCallLedger } from "../../src/ticket-mode/outside-calls/call-outcomes.ts";

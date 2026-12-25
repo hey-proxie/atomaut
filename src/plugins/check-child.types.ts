@@ -1,5 +1,5 @@
 import type { PickScope } from "../ticket-mode/settings/settings.ts";
-import type { PluginCheck } from "./manifest.ts";
+import type { PluginCheck } from "./manifest.types.ts";
 
 /** What the checks run on: this machine's state folder, Pick scope, clones and dependency epic, as the board started with them. */
 export type CheckScope = Readonly<{ stateDir: string; pick: PickScope; clones: Readonly<Record<string, string>>; dependencyEpic?: string | null }>;

@@ -1,7 +1,7 @@
 // @ts-check
 import { GITHUB_ROLES, HostConfigRefusal, type HostConfig, homeHostConfig, roleIdentity, stateEntryPath } from "../host/host-config.ts";
 import type { HostPlace, RoleIdentity, WrapperInputs } from "./contracts/code-host.ts";
-import type { HostPlaceReading } from "./manifest.ts";
+import type { HostPlaceReading } from "./manifest.types.ts";
 import type { HostConfigReader } from "./host-place.types.ts";
 
 /**

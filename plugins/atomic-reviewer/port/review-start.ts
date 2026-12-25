@@ -4,7 +4,9 @@
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
 import type { ReviewState } from "../../../src/plugins/contracts/code-host.ts";
 import type { PromptAnswer, ReviewBrief, ReviewerPort, ReviewerRef, StartHow } from "../../../src/plugins/contracts/reviewer.ts";
-import type { ReviewDiff, ReviewerBoard, ReviewerGate } from "../../../src/plugins/manifest.ts";
+import type { ReviewDiff } from "../../../src/plugins/manifest.ts";
+import type { ReviewerGate } from "../../../src/plugins/manifest.types.ts";
+import type { ReviewerBoard } from "../../../src/plugins/manifest.types.ts";
 import { approvalOnlyRedWords, checkoutNoteWords, reviewDiffWords, reviewWords, rereviewWords, standingBlockCommit } from "../prompt.ts";
 import { boardOf, checkoutSeam, codeHostOf, gateOf, onClone, reviewDiffSeam, spawnOf, type Context, type Seat } from "./port-context.ts";
 import { closeWorkspace, herdrOf, listedOf } from "./herdr-reads.ts";

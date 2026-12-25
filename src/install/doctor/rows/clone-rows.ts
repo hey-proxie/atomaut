@@ -10,7 +10,7 @@ import { messageOf, type RepairSeams } from "../doctor-repair.ts";
 import { repositoryOfClone, type DeclaredRepository, cloneOfDeclared } from "../../../project/declared-clone.ts";
 import { reviewerSeat, reviewerInstance } from "../../../review/review-attribution.ts";
 import { isAbsolute } from "node:path";
-import type { Repair } from "../../../plugins/manifest.ts";
+import type { Repair } from "../../../plugins/manifest.types.ts";
 
 /**
  * The repair of a declared repository with no clone (A11-500): cloned beside the others and recorded in `clones`, as the board clones one a plan names when it may. A clone the code host refuses is the account's to grant, so that

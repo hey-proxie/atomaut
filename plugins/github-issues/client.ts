@@ -1,5 +1,5 @@
 // @ts-check
-import type { ServiceCall } from "../../src/plugins/manifest.ts";
+import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 
 export const GITHUB_API = "https://api.github.com";
 

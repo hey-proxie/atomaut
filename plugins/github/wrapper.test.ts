@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ExecOptions, ExecResult } from "../../src/plugins/manifest.ts";
+import type { ExecResult } from "../../src/plugins/manifest.types.ts";
+import type { ExecOptions } from "../../src/plugins/manifest.types.ts";
 import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
 import { appRolesOf, appsOfSettings, createWrapper, inputsOfSettings, wrapperIdentity, wrapperRoles } from "./wrapper.ts";
 

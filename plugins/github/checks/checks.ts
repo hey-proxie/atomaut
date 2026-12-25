@@ -1,4 +1,8 @@
-import type { PluginCheck, PluginDeps, PluginRepairs, PluginSettings, Repair } from "../../../src/plugins/manifest.ts";
+import type { Repair } from "../../../src/plugins/manifest.types.ts";
+import type { PluginSettings } from "../../../src/plugins/manifest.types.ts";
+import type { PluginRepairs } from "../../../src/plugins/manifest.types.ts";
+import type { PluginDeps } from "../../../src/plugins/manifest.types.ts";
+import type { PluginCheck } from "../../../src/plugins/manifest.types.ts";
 import { asyncAccountRunner } from "../gh.ts";
 import { ensured } from "../onboard.ts";
 import { type Account, githubRepoOf, installCommand, STACK_EXTENSION, stackExtensionIn, stackRequired, stacksOf, workerAccount } from "../stack/stack-extension.ts";

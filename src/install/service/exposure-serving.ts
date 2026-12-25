@@ -3,7 +3,7 @@
 import { join } from "node:path";
 import { loadActive, realPluginDeps } from "../../plugins/active.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.ts";
-import type { PluginDeps } from "../../plugins/manifest.ts";
+import type { PluginDeps } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { resolveProviders } from "../../ticket-mode/providers/providers.ts";

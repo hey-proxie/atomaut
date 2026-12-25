@@ -1,6 +1,6 @@
 import type { FailingCheck, PullFeedback, PullQueue, QueueRemoval, ReviewDecision } from "../../../src/plugins/contracts/code-host.ts";
 import type { CommentReview, ReviewCommentMatcher } from "../../../src/plugins/contracts/review-comments.ts";
-import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
+import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import { writtenByNamed, type Authored } from "../account-match.ts";
 import type { AsyncGh } from "../gh.ts";
 import { flowGateOf, MAX_FILE_PAGES, requiredNamesOf, rollupOf, type PullSnapshots, type RepoFlow } from "./pull-snapshot.ts";

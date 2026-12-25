@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { herdrAnswer } from "../../agents/herdr-agents.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.ts";
-import type { ExecResult } from "../../plugins/manifest.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { HERDR_CALL_MS, type ExecAsync, type HerdrAsync } from "../../ticket-mode/pool/pool-herdr.ts";
 

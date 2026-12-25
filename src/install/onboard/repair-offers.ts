@@ -1,7 +1,7 @@
 /**
  * The doctor repairs onboard offers at its end: each one that is run, asking first for each repair that creates something, unless the profile is the consent.
  */
-import type { RunnableRepair } from "../../plugins/manifest.ts";
+import type { RunnableRepair } from "../../plugins/manifest.types.ts";
 import type { Check } from "../doctor/rows/check-row.ts";
 import { messageOf, needsFix } from "../doctor/doctor-repair.ts";
 import { PromptCancelled, type Prompts } from "../prompts.ts";

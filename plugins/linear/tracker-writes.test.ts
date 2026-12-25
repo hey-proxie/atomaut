@@ -2,7 +2,7 @@
 // no-token: none -- Linear is a recorded `fetch` that answers GraphQL from pages in order; nothing reaches Linear
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ServiceCall } from "../../src/plugins/manifest.ts";
+import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { createCallLedger } from "../../src/ticket-mode/outside-calls/call-outcomes.ts";
 import { createOutsideClient } from "../../src/ticket-mode/outside-calls/outside-client.ts";

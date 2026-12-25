@@ -14,8 +14,9 @@ import { NO_MESSAGING_HELPERS, NO_PUBLISHING_HELPERS } from "./code-host-slot.ts
 import { fakePluginDeps as fakePluginDependencies } from "./fakes/deps.ts";
 import { createFakeCodeHost } from "./fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "./fakes/tracker.ts";
-import type { PluginModule } from "./manifest.ts";
-import { buildCatalog, defaultCatalog, type PackageFiles } from "./registry.ts";
+import type { PluginModule } from "./manifest.types.ts";
+import { buildCatalog, defaultCatalog } from "./registry.ts";
+import type { PackageFiles } from "./registry.types.ts";
 import type { AccessorCall, AskActive, ProbeCheck, ProvidersAndCatalog, RefusedConcern } from "./active.types.ts";
 
 const ROOT = "/checkout";

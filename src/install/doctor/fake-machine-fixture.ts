@@ -5,7 +5,7 @@
  */
 
 import type { HerdrPlace } from "../herdr/herdr-place.ts";
-import type { ReviewerHelpers } from "../../plugins/manifest.ts";
+import type { ReviewerHelpers } from "../../plugins/manifest.types.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import type { DoctorDeps } from "./doctor-deps.ts";
 import { tmpDirForFile } from "../../lib/tmp-fixture.ts";

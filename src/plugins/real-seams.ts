@@ -8,7 +8,10 @@ import { RUN_ROOT_ENV } from "../test-host/private-tmp.ts";
 import { countProgram } from "../ticket-mode/outside-calls/outside-client.ts";
 import { blankRepositoryIn, blankRepositoryRefusal } from "./blank-repository.ts";
 import { refuseServiceManager } from "./service-manager-under-tests.ts";
-import type { ExecOptions, ExecResult, HostPlaceReading, ProbeRequest } from "./manifest.ts";
+import type { ProbeRequest } from "./manifest.types.ts";
+import type { HostPlaceReading } from "./manifest.types.ts";
+import type { ExecResult } from "./manifest.types.ts";
+import type { ExecOptions } from "./manifest.types.ts";
 
 /** How long a program may run when its caller names no limit: a Keychain prompt a person is reading, or a marketplace add, takes minutes. */
 const DEFAULT_EXEC_MS = 600_000;
@@ -55,14 +58,14 @@ function refuseBlankRepository(file: string, args: readonly string[], options: E
   if (reason !== null) throw blankRepositoryRefusal(args, reason);
 }
 
-function execOnce(file: string, args: readonly string[], options: ExecOptions): ExecResult {
+function execOnce(file: string, commandArguments: readonly string[], options: ExecOptions): ExecResult {
   const timeout = options.timeoutMs ?? DEFAULT_EXEC_MS;
-  const env = envOf(options);
-  const refused = refuseUnderTests(file, env, args);
+  const environment = environmentOf(options);
+  const refused = refuseUnderTests(file, environment, commandArguments);
   if (refused !== null) return notStarted(refused);
   const result = options.inherit === true
-    ? spawnSync(file, [...args], { stdio: "inherit", encoding: "utf8", env, ...(options.cwd === undefined ? {} : { cwd: options.cwd }) })
-    : spawnSync(file, [...args], { encoding: "utf8", timeout, env, maxBuffer: options.maxBuffer ?? EXEC_MAX_BUFFER, stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"], ...(options.input === undefined ? {} : { input: options.input }),
+    ? spawnSync(file, [...commandArguments], { stdio: "inherit", encoding: "utf8", env: environment, ...(options.cwd === undefined ? {} : { cwd: options.cwd }) })
+    : spawnSync(file, [...commandArguments], { encoding: "utf8", timeout, env: environment, maxBuffer: options.maxBuffer ?? EXEC_MAX_BUFFER, stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"], ...(options.input === undefined ? {} : { input: options.input }),
       ...(options.cwd === undefined ? {} : { cwd: options.cwd }), ...(options.killSignal === undefined ? {} : { killSignal: options.killSignal }) });
   if (result.error !== undefined) return { status: null, stdout: "", stderr: result.error.message, spawnError: result.error.message, signal: result.signal };
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "", signal: result.signal };
@@ -72,10 +75,10 @@ function execOnce(file: string, args: readonly string[], options: ExecOptions): 
  * The environment a program runs in: this process's, with `env` laid over it and `withoutEnv` taken out.
  * @param options the call's options, whose `env` and `withoutEnv` are used
  */
-function envOf(options: ExecOptions): NodeJS.ProcessEnv {
-  const env = { ...process.env, ...options.env };
-  for (const name of options.withoutEnv ?? []) delete env[name];
-  return env;
+function environmentOf(options: ExecOptions): NodeJS.ProcessEnv {
+  const environment = { ...process.env, ...options.env };
+  for (const name of options.withoutEnv ?? []) delete environment[name];
+  return environment;
 }
 
 /**
@@ -116,17 +119,17 @@ export async function realExecAsync(file: string, args: readonly string[], optio
  * @param options the call's options
  */
 function execAsyncOnce(file: string, args: readonly string[], options: ExecOptions): Promise<ExecResult> {
-  const env = envOf(options);
-  const refused = refuseUnderTests(file, env, args);
+  const environment = environmentOf(options);
+  const refused = refuseUnderTests(file, environment, args);
   if (refused !== null) return Promise.resolve(notStarted(refused));
   return new Promise((done) => {
-    const child = execFile(file, [...args], execAsyncOptionsOf(options, env), (error, stdout, stderr) => done(execAsyncAnswer({ file, error, stdout, stderr })));
+    const child = execFile(file, [...args], execAsyncOptionsOf(options, environment), (error, stdout, stderr) => done(execAsyncAnswer({ file, error, stdout, stderr })));
     if (options.input !== undefined) child.stdin?.end(options.input);
   });
 }
 
-function execAsyncOptionsOf(options: ExecOptions, env: NodeJS.ProcessEnv): ExecFileOptionsWithStringEncoding {
-  return { encoding: "utf8", timeout: options.timeoutMs ?? DEFAULT_EXEC_MS, env, maxBuffer: options.maxBuffer ?? EXEC_MAX_BUFFER, ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+function execAsyncOptionsOf(options: ExecOptions, environment: NodeJS.ProcessEnv): ExecFileOptionsWithStringEncoding {
+  return { encoding: "utf8", timeout: options.timeoutMs ?? DEFAULT_EXEC_MS, env: environment, maxBuffer: options.maxBuffer ?? EXEC_MAX_BUFFER, ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
     ...(options.killSignal === undefined ? {} : { killSignal: options.killSignal }), ...(options.signal === undefined ? {} : { signal: options.signal }) };
 }
 
@@ -134,7 +137,7 @@ function execAsyncAnswer({ file, error, stdout, stderr }: { file: string; error:
   if (error === null) return { status: 0, stdout, stderr, signal: null };
   const failure = error as NodeJS.ErrnoException & { killed?: boolean; signal?: NodeJS.Signals | null };
   if (typeof failure.code === "number") return { status: failure.code, stdout, stderr, signal: failure.signal ?? null };
-  const code = failure.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" ? "ENOBUFS" : failure.killed === true ? "ETIMEDOUT" : undefined;
+  const code = failure.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" ? "ENOBUFS" : (failure.killed === true ? "ETIMEDOUT" : undefined);
   if (code === undefined && failure.signal !== undefined && failure.signal !== null) return { status: null, stdout, stderr, signal: failure.signal };
   const spawnError = code === undefined ? failure.message : `spawn ${file} ${code}`;
   return { status: null, stdout, stderr: spawnError, spawnError, signal: failure.signal ?? null };
@@ -178,4 +181,4 @@ export function realProbe({ host, port, tls, servername, hostHeader, timeoutMs }
 
 /** Where this machine's host file says it keeps what a code host's wrapper is rendered from: read when asked, so the host file's reader is imported only by a process that asks (doctor's rows). */
 export const realPlace = (): Promise<HostPlaceReading> => import("./host-place.ts").then(({ readHostPlace }) => readHostPlace())
-  .catch((cause: unknown): HostPlaceReading => ({ kind: "unreadable", reason: String((cause as Error)?.message ?? cause).split("\n")[0] }));
+  .catch((error: unknown): HostPlaceReading => ({ kind: "unreadable", reason: String((error as Error)?.message ?? error).split("\n", 1)[0] }));

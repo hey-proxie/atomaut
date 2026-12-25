@@ -8,9 +8,17 @@ import { blockOf, CONCERNS, type Concern } from "./concerns.ts";
 import { FAKES } from "./built-in.ts";
 import type { Providers } from "../ticket-mode/providers/providers.ts";
 import { PRIORITIES, type TrackerWriting } from "./contracts/tracker.ts";
-import { type RenamedTools, renamedToolsRefusal } from "./renamed-tools.ts";
-import { type Catalog, type CatalogPlugin, type CatalogRefusal, type ManifestData, NO_TOOLING, type Tooling } from "./manifest.ts";
+import { renamedToolsRefusal } from "./renamed-tools.ts";
+import type { RenamedTools } from "./renamed-tools.types.ts";
+import { NO_TOOLING } from "./manifest.ts";
+import type { Tooling } from "./manifest.types.ts";
+import type { ManifestData } from "./manifest.types.ts";
+import type { CatalogRefusal } from "./manifest.types.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
+import type { Catalog } from "./manifest.types.ts";
 import { CONTRACT_VERSION } from "./version.ts";
+import type { PackageFiles } from "./registry.types.ts";
+import type { SettingsPlace } from "./registry.types.ts";
 
 /** The tool's checkout: this file is `<root>/src/plugins/registry.ts`. Computed here, since `install/paths.ts` imports the readers that import this. */
 export const TOOL_CHECKOUT = fileURLToPath(new URL("../../", import.meta.url));
@@ -24,11 +32,6 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const isInsidePackage = (path: string): boolean => path !== "" && resolve("/package", path).startsWith(`/package${sep}`);
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 
-/**
- * What reading a package costs the registry: the directory listing and a file's text, so a test reads a fixture without a disk. A path that is not there is `[]` or `null`: that is
- * "no plugin here". A path that is there and cannot be read THROWS, and the registry refuses it by name: an unreadable plugin is never taken for an absent one.
- */
-export type PackageFiles = Readonly<{ directories(path: string): readonly string[]; text(path: string): string | null; isFile(path: string): boolean }>;
 
 const isAbsent = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT";
 
@@ -218,8 +221,8 @@ function manifestOf(declared: unknown, entryExists: (entry: string) => boolean):
   if (typeof entry !== "string" || !isInsidePackage(entry)) return "agentOrg.entry must be the entry module's path inside the package, such as \"index.ts\"";
   if (!entryExists(entry)) return `agentOrg.entry ${JSON.stringify(entry)} is not a file in the package`;
   const { setUp } = declared;
-  const setUpRefused = setUp !== undefined && (typeof setUp !== "string" || setUp === "");
-  if (setUpRefused) return "agentOrg.setUp must be a sentence saying what is set up, such as \"Linear connected as the tracker\"";
+  const isSetUpRefused = setUp !== undefined && (typeof setUp !== "string" || setUp === "");
+  if (isSetUpRefused) return "agentOrg.setUp must be a sentence saying what is set up, such as \"Linear connected as the tracker\"";
   return manifestDetailsOf(declared, entry, setUp);
 }
 
@@ -259,7 +262,7 @@ function toolingOf(declared: unknown, concern: Concern): Tooling | string {
   if (!isObject(declared)) return "agentOrg.tooling must be an object of mcpServers, connectors and skills";
   const { mcpServers = [], connectors = [], skills = [], connectorServers, writer, renamedTools } = declared;
   if (!isStrings(mcpServers)) return "agentOrg.tooling.mcpServers must be a list of server names";
-  if (!isStrings(connectors) || !connectors.every((pattern) => pattern.startsWith("^mcp__"))) return "agentOrg.tooling.connectors must be a list of patterns anchored at \"^mcp__\"";
+  if (!isStrings(connectors) || connectors.some((pattern) => !pattern.startsWith("^mcp__"))) return "agentOrg.tooling.connectors must be a list of patterns anchored at \"^mcp__\"";
   if (!isStrings(skills)) return "agentOrg.tooling.skills must be a list of Claude Code skill names";
   if (connectorServers !== undefined && !isStrings(connectorServers)) return "agentOrg.tooling.connectorServers must be a list of server names";
   const tooling = toolingWithWriter({ mcpServers, connectors, skills, connectorServers, writer, concern });
@@ -341,7 +344,7 @@ function writerOf(declared: Record<string, unknown>): TrackerWriting | string {
 function writerToolsRefusal({ createTool, attachTools, filingTools }: { createTool: unknown; attachTools: unknown; filingTools: unknown; }): string | null {
   const at = "agentOrg.tooling.writer";
   if (!isText(createTool) || !createTool.startsWith("mcp__")) return `${at}.createTool must be a tool name starting \"mcp__\"`;
-  if (!isStrings(attachTools) || !attachTools.every((tool) => tool.startsWith("mcp__"))) return `${at}.attachTools must be a list of tool names starting \"mcp__\"`;
+  if (!isStrings(attachTools) || attachTools.some((tool) => !tool.startsWith("mcp__"))) return `${at}.attachTools must be a list of tool names starting \"mcp__\"`;
   if (!isAnchoredPattern(filingTools)) return `${at}.filingTools must be a regular expression anchored with ^ and $`;
   const filing = new RegExp(filingTools);
   const ungranted = [createTool, ...attachTools].find((tool) => !filing.test(tool));
@@ -370,8 +373,6 @@ function settingsOf(concern: Concern, declared: unknown): Readonly<Record<string
   return declared as Readonly<Record<string, SchemaEntry>>;
 }
 
-/** Where a manifest's settings are configured: the `concern`, the `keyPrefix` of each key, the `file`, and all it `declared`. */
-type SettingsPlace = Readonly<{ concern: Concern; keyPrefix: string; file: string; declared: Record<string, unknown> }>;
 
 /**
  * Why the setting `name`, declared as `entry`, is wrong for its `place`, or null.
@@ -461,3 +462,6 @@ export const pluginNamed = (catalog: Catalog, name: string): CatalogPlugin | und
  * @param concern the concern the plugins have
  */
 export const pluginsOfConcern = (catalog: Catalog, concern: Concern): readonly CatalogPlugin[] => catalog.plugins.filter((plugin) => plugin.concern === concern);
+
+/** Re-exported for the held test files that import it from here. */
+export type { PackageFiles } from "./registry.types.ts";

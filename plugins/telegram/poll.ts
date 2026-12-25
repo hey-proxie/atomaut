@@ -1,7 +1,7 @@
 import type { Handled } from "../../src/messaging/inbound.ts";
 import type { ListenOptions } from "../../src/messaging/providers/provider-contract.types.ts";
 import type { Secret } from "../../src/messaging/providers/secret.types.ts";
-import type { RedactingFetch } from "../../src/plugins/manifest.ts";
+import type { RedactingFetch } from "../../src/plugins/manifest.types.ts";
 import { createTelegramProvider, TELEGRAM_API } from "./send.ts";
 import { TelegramApiError } from "./telegram-api-error.ts";
 

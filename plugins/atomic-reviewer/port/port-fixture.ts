@@ -5,7 +5,7 @@ import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
 import type { ReviewerPort } from "../../../src/plugins/contracts/reviewer.ts";
 import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
-import type { DoorRunAsync } from "../../../src/plugins/manifest.ts";
+import type { DoorRunAsync } from "../../../src/plugins/manifest.types.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
 import { atomicReviewerPort as portOver, type Seams, verdictFileIn as verdictFileOver } from "../port.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";

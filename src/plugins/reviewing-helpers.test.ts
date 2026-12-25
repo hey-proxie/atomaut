@@ -34,7 +34,7 @@ test("A11-379: a board that names no async herdr is given core's, and one that n
   const given = reviewingHelpers({ ...COLLABORATORS, codeHost: () => createFakeCodeHost() }).board();
   assert.equal(typeof given.runAsync, "function", "the reviewer port runs every herdr call through runAsync, so a board always has one");
   assert.equal(typeof given.herdr.readAgentsAsync, "function");
-  const own = async (args: string[]) => args.join(" ");
+  const own = async (commandArguments: string[]) => commandArguments.join(" ");
   const board = reviewingHelpers({ ...COLLABORATORS, runAsync: own, codeHost: () => createFakeCodeHost() }).board();
   assert.equal(await board.runAsync(["agent", "list"]), "agent list", "the board's own is the one the port gets");
 });

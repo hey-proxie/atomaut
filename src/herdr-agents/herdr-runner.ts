@@ -3,7 +3,7 @@
  * A probe of an ended seat is quiet (stderr of {@link GONE_CODES} is not echoed), and every other refusal is written out.
  */
 import { execFileSync } from "node:child_process";
-import type { ExecResult } from "../plugins/manifest.ts";
+import type { ExecResult } from "../plugins/manifest.types.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import { countProgram, type ProgramExit } from "../ticket-mode/outside-calls/outside-client.ts";
 

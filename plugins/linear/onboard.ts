@@ -3,7 +3,10 @@
  * Never echoes a key: it goes to `claude` as an argument and is never printed, a message that would carry it carries `<key>` instead, and a stored key is reported by where it is, never what it is.
  */
 import { isAbsolute, join } from "node:path";
-import type { OnboardStepDeps, OnboardStep, PluginSettings, StepResult } from "../../src/plugins/manifest.ts";
+import type { StepResult } from "../../src/plugins/manifest.types.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStepDeps } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStep } from "../../src/plugins/manifest.types.ts";
 import { keyOf } from "./checks.ts";
 import { CONNECTORS, MCP_NAME, MCP_URL } from "./connectors.ts";
 import { DEFAULT_KEYCHAIN_SERVICE, keySource, placeOf, type KeySource } from "./key.ts";

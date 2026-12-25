@@ -4,7 +4,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { type OnboardDeps, type OnboardOptions } from "../onboard.ts";
-import { type ExecOptions } from "../../plugins/manifest.ts";
+import type { ExecOptions } from "../../plugins/manifest.types.ts";
 import { type RunResult } from "../service.ts";
 import { type ProgramRunner, type Program } from "../gh-account.ts";
 import { type ProfileRepo } from "./onboard-profile.ts";

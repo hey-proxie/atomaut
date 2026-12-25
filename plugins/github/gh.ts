@@ -1,4 +1,6 @@
-import type { ExecOptions, ExecResult, PluginDeps } from "../../src/plugins/manifest.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
+import type { ExecResult } from "../../src/plugins/manifest.types.ts";
+import type { ExecOptions } from "../../src/plugins/manifest.types.ts";
 import type { ProgramExit } from "../../src/ticket-mode/outside-calls/outside-client.ts";
 import type { Account, AsyncProgramRunner, Program, ProgramRunner } from "./stack/stack-extension.ts";
 

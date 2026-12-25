@@ -1,7 +1,7 @@
 /**
  * How a call reaches Linear: the request that sends it through the board's outside client, and the call made once. The key never leaves the Linear plugin: it is sent only to api.linear.app and uploads.linear.app. Workers write nothing, and a new-ticket run files its own ticket through its own tracker tools, not through these modules.
  */
-import type { ServiceCall } from "../../src/plugins/manifest.ts";
+import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 import { failureOf, logged } from "./call-line.ts";
 import { describeCounts, type CallLog } from "./call-log.ts";
 

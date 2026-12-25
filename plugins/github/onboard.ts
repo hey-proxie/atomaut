@@ -1,5 +1,8 @@
 import { isAbsolute, join } from "node:path";
-import type { OnboardStep, PluginDeps, PluginSettings, StepResult } from "../../src/plugins/manifest.ts";
+import type { StepResult } from "../../src/plugins/manifest.types.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStep } from "../../src/plugins/manifest.types.ts";
 import { accountRunner } from "./gh.ts";
 import { type Account, ensureStackExtension, installCommand, STACK_EXTENSION, type StackExtension, stackRequired, workerAccount } from "./stack/stack-extension.ts";
 

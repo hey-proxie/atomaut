@@ -3,7 +3,9 @@
  */
 import { existsSync } from "node:fs";
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
-import type { DoorRunAsync, ReviewerGate, ReviewerHelpers } from "../../../src/plugins/manifest.ts";
+import type { ReviewerHelpers } from "../../../src/plugins/manifest.types.ts";
+import type { ReviewerGate } from "../../../src/plugins/manifest.types.ts";
+import type { DoorRunAsync } from "../../../src/plugins/manifest.types.ts";
 import type { Ensured } from "../codex-trust.ts";
 
 /** The host's checkouts by repository name (`host.json`'s `clones`), which carry no owner: a name is one of this org's repositories. */

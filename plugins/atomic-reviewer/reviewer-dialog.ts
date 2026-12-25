@@ -1,6 +1,6 @@
 // @ts-check
 import type { ReviewerDialog } from "../../src/plugins/contracts/reviewer.ts";
-import type { ReviewerBoard } from "../../src/plugins/manifest.ts";
+import type { ReviewerBoard } from "../../src/plugins/manifest.types.ts";
 import type { Ensured } from "./codex-trust.ts";
 
 /** The trust answers a seat's head gets before the dialog is reported as stuck: a dialog that comes back after two answers is not one an answer cures, and a loop must reach a person. */

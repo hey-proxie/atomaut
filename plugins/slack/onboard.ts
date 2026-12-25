@@ -1,5 +1,7 @@
 // @ts-check
-import type { OnboardStep, PluginSettings, StepResult } from "../../src/plugins/manifest.ts";
+import type { StepResult } from "../../src/plugins/manifest.types.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStep } from "../../src/plugins/manifest.types.ts";
 import { isConnectors, isRun } from "./checks.ts";
 
 /** The command that sets both, said when onboard cannot ask. */

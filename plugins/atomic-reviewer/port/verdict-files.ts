@@ -3,7 +3,7 @@
  */
 import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { ReviewerBoard } from "../../../src/plugins/manifest.ts";
+import type { ReviewerBoard } from "../../../src/plugins/manifest.types.ts";
 import { boardOf, type Context } from "./port-context.ts";
 
 /** The pull request and head a verdict file must be for, and the board's reader of verdict lines. */

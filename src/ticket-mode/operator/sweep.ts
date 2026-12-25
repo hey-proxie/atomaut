@@ -15,7 +15,7 @@ import { levelLine } from "../../lib/level-line.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { type BoardClient, boardClientOf } from "../../mcp/board-client.ts";
 import { readAsks, readBoardSignals, readHealth, readQueue, type QueueRead } from "../../mcp/board-reads.ts";
-import type { ExecResult } from "../../plugins/manifest.ts";
+import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { askHeadless, type ClaudeBounds } from "../readiness/headless-claude.ts";

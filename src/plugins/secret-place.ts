@@ -1,12 +1,10 @@
 // @ts-check
 import type { BlockReport } from "../ticket-mode/providers/providers.ts";
-import type { CatalogPlugin } from "./manifest.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
+import type { NotEntered } from "./secret-place.types.ts";
+import type { SecretPlace } from "./secret-place.types.ts";
 
-/** Where a secret goes: a file or a Keychain service, as the setting holds or defaults it (a path may start `~`), and whether the setting already holds it. */
-export type SecretPlace = Readonly<{ kind: "path" | "keychain"; place: string; held: boolean }>;
 
-/** Why the page does not take a secret, as a sentence that ends in what to do instead. */
-export type NotEntered = Readonly<{ why: string }>;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -48,10 +46,10 @@ export function secretPlace(plugin: CatalogPlugin, setting: string, options: { r
 }
 
 function heldOrFallbackPlace({ plugin, setting, report, kind, setCommand, command }: Readonly<{ plugin: CatalogPlugin; setting: string; report: BlockReport; kind: SecretPlace["kind"]; setCommand: string | undefined; command: string }>): SecretPlace | NotEntered {
-  const named = report.provider === plugin.name;
-  const held = named ? heldValue(setting, report) : undefined;
+  const isNamed = report.provider === plugin.name;
+  const held = isNamed ? heldValue(setting, report) : undefined;
   if (typeof held === "string" && held !== "") return { kind, place: held, held: true };
-  const reads = named ? siblingsOf(plugin, setting).find((sibling) => heldValue(sibling, report) !== undefined) : undefined;
+  const reads = isNamed ? siblingsOf(plugin, setting).find((sibling) => heldValue(sibling, report) !== undefined) : undefined;
   if (reads !== undefined) return { why: `${plugin.name} reads its secret from ${reads}, not ${setting}` };
   const fallback = fallbackOf(setCommand);
   if (fallback === null) return { why: `${setting} of ${plugin.name} names no place for the secret${command}` };

@@ -2,7 +2,7 @@
  * How the port gets a seat's reviewer moving again: answering the trust dialog that blocks it, and continuing a reviewer by interrupting its turn when it is working and telling it to go on.
  */
 import type { PromptAnswer, ReviewerDialog, ReviewerRef } from "../../../src/plugins/contracts/reviewer.ts";
-import type { ReviewerBoard } from "../../../src/plugins/manifest.ts";
+import type { ReviewerBoard } from "../../../src/plugins/manifest.types.ts";
 import { answerDialog, readPaneDialog, type PaneDialog } from "../reviewer-dialog.ts";
 import { listedOf, readPane } from "./herdr-reads.ts";
 import { BLOCKED_STATUS, forgetIdle, isSeatWorking } from "./reviewer-status.ts";

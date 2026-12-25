@@ -1,7 +1,9 @@
 import type { Change, EditFile } from "../ticket-mode/settings-view/settings-edit.ts";
 import type { BlockReport, Providers } from "../ticket-mode/providers/providers.ts";
-import type { Catalog, CatalogPlugin, PluginSettings } from "./manifest.ts";
-import type { MessagingState } from "./view.ts";
+import type { PluginSettings } from "./manifest.types.ts";
+import type { CatalogPlugin } from "./manifest.types.ts";
+import type { Catalog } from "./manifest.types.ts";
+import type { MessagingState } from "./view.types.ts";
 
 /**
  * What the command would do: the keys to write (in `file`, the host file unless it says `project.json`), and the sentence that says what it did. No changes is a command that found

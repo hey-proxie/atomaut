@@ -3,7 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { CodeHostPolicy, HostPlaceReading, PluginDeps } from "../../../src/plugins/manifest.ts";
+import type { PluginDeps } from "../../../src/plugins/manifest.types.ts";
+import type { HostPlaceReading } from "../../../src/plugins/manifest.types.ts";
+import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import type { WrapperInputs } from "../../../src/plugins/contracts/code-host.ts";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 import { wrapperChecks } from "./identity-checks.ts";

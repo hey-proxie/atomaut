@@ -9,10 +9,12 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { dependenciesFor, importEnabled, importPlugin, loadEnabled, settingsOfBlock } from "./loader.ts";
 import { createCallLedger } from "../ticket-mode/outside-calls/call-outcomes.ts";
 import { createOutsideClient } from "../ticket-mode/outside-calls/outside-client.ts";
-import type { PluginDeps as PluginDependencies, PluginModule } from "./manifest.ts";
+import type { PluginModule } from "./manifest.types.ts";
+import type { PluginDeps as PluginDependencies } from "./manifest.types.ts";
 import { fakePluginDeps as fakePluginDependencies } from "./fakes/deps.ts";
 import { isFinalRefusal } from "./final-refusal.ts";
-import { buildCatalog, type PackageFiles, pluginNamed } from "./registry.ts";
+import { buildCatalog, pluginNamed } from "./registry.ts";
+import type { PackageFiles } from "./registry.types.ts";
 
 const ROOT = "/checkout";
 const DEPS: PluginDependencies = fakePluginDependencies();

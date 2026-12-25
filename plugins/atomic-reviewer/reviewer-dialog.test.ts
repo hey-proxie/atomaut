@@ -13,7 +13,7 @@ import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-p
 import { codexTrustSeam } from "./codex-trust.ts";
 import { atomicReviewerPort } from "./port.ts";
 import { DIALOG_TEXT_CHARS, MAX_TRUST_ANSWERS, answerDialog, readPaneDialog } from "./reviewer-dialog.ts";
-import type { PluginDeps } from "../../src/plugins/manifest.ts";
+import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
 
 const PR_URL = `https://github.com/${REPO}/pull/7`;
 const REF = { pr: PR_URL, head: "h1" };
