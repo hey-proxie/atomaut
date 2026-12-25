@@ -3,18 +3,24 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { type OnboardDeps, type OnboardOptions } from "../onboard.ts";
+import { type OnboardDeps as OnboardDependencies, type OnboardOptions } from "../onboard.ts";
 import { type ExecOptions } from "../../plugins/manifest.ts";
 import { type RunResult } from "../service.ts";
 import { type ProgramRunner, type Program } from "../gh-account.ts";
-import { type ProfileRepo } from "./onboard-profile.ts";
+import type { ProfileRepository } from "./onboard-profile.types.ts";
+import type { CallRecord, Fake, HomeOf, Marketplace, ProgramCall, RunOverride, RunProgram, Seen } from "./onboard-world-fixture.types.ts";
 import { type ChromiumReport } from "../programs/chromium.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { type Prompts } from "../prompts.ts";
 
 export const STACK_LISTED = "gh stack  github/gh-stack  v0.2.1\n";
 /** The GitHub CLI as the tests see it by default: the stack extension is listed, and nothing else is asked. */
-const listedGh = (): ProgramRunner => (args: string[]): Program => ({ status: 0, stdout: args[1] === "list" ? STACK_LISTED : "", stderr: "" });
+/**
+ * The GitHub CLI's answer to `commandArguments`: the stack extension is listed for `gh ... list`.
+ * @param commandArguments the arguments `gh` is run with
+ */
+const listGhStacks = (commandArguments: string[]): Program => ({ status: 0, stdout: commandArguments[1] === "list" ? STACK_LISTED : "", stderr: "" });
+const listedGh = (): ProgramRunner => listGhStacks;
 const OK: RunResult = { status: 0, stdout: "", stderr: "" };
 /**
  * The lines onboard printed, without the indent a ✓ or ✗ line puts on its details, so a sentence is compared as it was written.
@@ -38,25 +44,25 @@ const MANIFEST = {
 };
 /**
  * A profile with invented names, as the README's example shows one: no secret, and the App's identity, which is not one.
- * @param repo the repository the profile lists under `repos`
+ * @param repository the repository the profile lists under `repos`
  */
-export const profileOf = (repo: ProfileRepo) => ({
+export const profileOf = (repository: ProfileRepository) => ({
   schema: 1,
   tracker: { provider: "linear", pick: { team: "ZZ" }, workingState: "In Progress", plannedState: "Planned" },
   codeHost: { provider: "github", reviewerApp: { slug: "example-reviewer", appId: 111, installationId: 222 } },
   publish: { provider: "none" }, reviewer: { provider: "atomic" }, exposure: { provider: "local" },
-  conventions: { plugin: PLUGIN, marketplace: REPO }, repos: [repo],
+  conventions: { plugin: PLUGIN, marketplace: REPO }, repos: [repository],
 });
 
 /**
  * A stand-in for `claude` and `gh` for the example plugin: the marketplace and the install record live in the fake home, as Claude Code keeps them. `homeOf`
- * is read when a program runs, since the home is made by `deps` after this is.
+ * is read when a program runs, since the home is made by `onboardWorld` after this is.
  */
-export function pluginWorld(homeOf: () => string) {
+export function pluginWorld(homeOf: HomeOf) {
   const calls: string[] = [];
-  const marketplaces: { name: string; source: string; repo: string | null }[] = [];
-  const runOver = (file: string, args: string[]): RunResult | undefined => {
-    const line = [file, ...args].join(" ");
+  const marketplaces: Marketplace[] = [];
+  const runOver = (file: string, commandArguments: string[]): RunResult | undefined => {
+    const line = [file, ...commandArguments].join(" ");
     if (!line.startsWith("gh repo view") && !line.startsWith("claude plugin")) return undefined;
     calls.push(line);
     return pluginAnswer(line, marketplaces, homeOf);
@@ -64,7 +70,7 @@ export function pluginWorld(homeOf: () => string) {
   return { calls, runOver };
 }
 
-function pluginAnswer(line: string, marketplaces: { name: string; source: string; repo: string | null }[], homeOf: () => string): RunResult {
+function pluginAnswer(line: string, marketplaces: Marketplace[], homeOf: HomeOf): RunResult {
   if (line === "claude plugin marketplace list --json") return { status: 0, stdout: JSON.stringify(marketplaces), stderr: "" };
   if (line === `claude plugin marketplace add ${REPO}`) {
     marketplaces.push({ name: "example-marketplace", source: "github", repo: REPO });
@@ -104,9 +110,9 @@ export const NO_PROMPTS: Prompts = {
 export const hostOf = (home: string) => JSON.parse(readFileSync(join(home, ".atomaut", "host.json"), "utf8")) as Record<string, any>;
 
 /** A machine whose `gh` lists the stacking extension once `install` has run, recording each call's environment and command, and whose host file names the workers' account. */
-export function stackDeps(install: Program) {
-  const calls: { command: string; env: unknown }[] = [];
-  const base = deps();
+export function stackDependencies(install: Program) {
+  const calls: CallRecord[] = [];
+  const base = onboardWorld();
   const exec = stackingExtensionExec(base.deps.exec, install, calls);
   const workers = join(base.home, "workers");
   mkdirSync(join(base.home, ".atomaut"), { recursive: true });
@@ -114,16 +120,16 @@ export function stackDeps(install: Program) {
   return { ...base, deps: { ...base.deps, exec }, calls, workers };
 }
 
-function stackingExtensionExec(fallback: OnboardDeps["exec"], install: Program, calls: { command: string; env: unknown }[]): OnboardDeps["exec"] {
-  let listed = false;
-  return (file, args, options) => {
-    if (file !== "gh") return fallback(file, args, options);
-    calls.push({ command: args.join(" "), env: options?.env });
-    if (args[1] === "install") {
-      if (install.status === 0) listed = true;
+function stackingExtensionExec(fallback: OnboardDependencies["exec"], install: Program, calls: CallRecord[]): OnboardDependencies["exec"] {
+  let isListed = false;
+  return (file, commandArguments, options) => {
+    if (file !== "gh") return fallback(file, commandArguments, options);
+    calls.push({ command: commandArguments.join(" "), env: options?.env });
+    if (commandArguments[1] === "install") {
+      if (install.status === 0) isListed = true;
       return install;
     }
-    return { status: 0, stdout: listed ? STACK_LISTED : "", stderr: "" };
+    return { status: 0, stdout: isListed ? STACK_LISTED : "", stderr: "" };
   };
 }
 
@@ -133,25 +139,18 @@ function stackingExtensionExec(fallback: OnboardDeps["exec"], install: Program, 
  * @param answers the replies the prompts give, in order
  * @param runOver answers a program run before the fake does, or returns undefined to let the fake run it
  */
-export function deps(over: Partial<OnboardDeps> = {}, answers: string[] = [], runOver: (file: string, args: string[]) => RunResult | undefined = () => undefined) {
+export function onboardWorld(over: Partial<OnboardDependencies> = {}, answers: string[] = [], runOver: RunOverride = () => undefined) {
   const home = tmpDir("onboard-");
-  const repo = join(home, "src", "nbl-ui-netbox");
-  mkdirSync(repo, { recursive: true });
+  const repository = join(home, "src", "nbl-ui-netbox");
+  mkdirSync(repository, { recursive: true });
   mkdirSync(join(home, ".config", "opencode"), { recursive: true });
   const seen = newSeen();
-  const value: OnboardDeps = {
+  const value: OnboardDependencies = {
     ...fakeMachine(home, seen), ...fakeReads(), ...fakeWrites(seen), ...fakeAnswers(seen, answers), ...fakeCatalog(seen),
-    ...fakeCodeHost(), ...fakeHerdr(), ...fakeServices(seen), ...fakePrograms(seen, runOver, (file, args) => value.run(file, args)), ...over,
+    ...fakeCodeHost(), ...fakeHerdr(), ...fakeServices(seen), ...fakePrograms(seen, runOver, (file, commandArguments) => value.run(file, commandArguments)), ...over,
   };
-  return { deps: value, home, repo, stored: seen.stored, printed: seen.printed, started: seen.started, ran: seen.ran, asked: seen.asked, hidden: seen.hidden, written: seen.written, answers: seen.programAnswers, setPlugins: seen.setPlugins };
+  return { deps: value, home, repo: repository, stored: seen.stored, printed: seen.printed, started: seen.started, ran: seen.ran, asked: seen.asked, hidden: seen.hidden, written: seen.written, answers: seen.programAnswers, setPlugins: seen.setPlugins };
 }
-
-type Seen = {
-  stored: Map<string, string>; printed: string[]; started: string[]; ran: string[]; asked: string[]; hidden: string[]; written: string[];
-  programAnswers: Record<string, (args: string[]) => RunResult>; currentPlugins: () => string | null; setPlugins: (text: string | null) => void;
-};
-type Fake<K extends keyof OnboardDeps> = Pick<OnboardDeps, K>;
-type ProgramCall = { seen: Seen; file: string; args: readonly string[]; execOptions: ExecOptions | undefined };
 
 function newSeen(): Seen {
   let plugins: string | null = null;
@@ -164,13 +163,13 @@ function newSeen(): Seen {
 function fakeMachine(home: string, seen: Seen): Fake<"env" | "home" | "platform" | "arch" | "interactive" | "cwd" | "now" | "which" | "isRoot" | "color" | "out" | "shell"> {
   return {
     env: {}, home, platform: "darwin", arch: "arm64", interactive: false, cwd: join(home, "repos"), now: () => new Date("2026-10-20T10:00:00.000Z"),
-    which: () => "/usr/local/bin/tool", isRoot: () => false, color: false, out: { log: (line: string) => seen.printed.push(line) },
+    which: () => "/usr/local/bin/tool", isRoot: () => false, color: false, out: { log: (line: string) => { seen.printed.push(line); } },
     shell: { env: {}, home, type: () => null, read: () => null, readlink: () => null, which: () => null, compare: () => ({ kind: "no-install" }), hasInstall: () => false },
   };
 }
 
 function fakeReads(): Fake<"readFile" | "exists" | "isDirectory" | "listDir"> {
-  return { readFile: (path) => readFileSync(path, "utf8"), exists: (path) => existsSync(path), isDirectory: (path) => isDirectoryAt(path), listDir: (path) => listDirAt(path) };
+  return { readFile: (path) => readFileSync(path, "utf8"), exists: (path) => existsSync(path), isDirectory: (path) => isDirectoryAt(path), listDir: (path) => listDirectoryAt(path) };
 }
 
 function isDirectoryAt(path: string): boolean {
@@ -181,7 +180,7 @@ function isDirectoryAt(path: string): boolean {
   }
 }
 
-function listDirAt(path: string): string[] {
+function listDirectoryAt(path: string): string[] {
   try {
     return readdirSync(path);
   } catch (error) {
@@ -212,7 +211,7 @@ function fakeAnswers(seen: Seen, answers: string[]): Fake<"ask" | "askHidden" | 
 function fakeCatalog(seen: Seen): Fake<"catalog" | "loadPlugins" | "herdrPlugins" | "newestPluginTag"> {
   return {
     catalog: defaultCatalog,
-    loadPlugins: (providers, pluginDeps) => loadEnabled(providers, defaultCatalog(), { deps: pluginDeps }),
+    loadPlugins: (providers, pluginDependencies) => loadEnabled(providers, defaultCatalog(), { deps: pluginDependencies }),
     herdrPlugins: () => seen.currentPlugins(),
     newestPluginTag: () => "v0.4.13",
   };
@@ -248,9 +247,9 @@ function fakeServices(seen: Seen): Fake<"diagnose" | "chromium" | "startServices
   };
 }
 
-function fakePrograms(seen: Seen, runOver: (file: string, args: string[]) => RunResult | undefined, run: (file: string, args: string[]) => RunResult): Fake<"exec" | "run"> {
+function fakePrograms(seen: Seen, runOver: RunOverride, run: RunProgram): Fake<"exec" | "run"> {
   return {
-    exec: (file, args, execOptions) => answerProgram({ seen, file, args, execOptions }) ?? run(file, [...args]),
+    exec: (file, commandArguments, execOptions) => answerProgram({ seen, file, args: commandArguments, execOptions }) ?? run(file, [...commandArguments]),
     run: recordedRun(seen, runOver),
   };
 }
@@ -263,8 +262,8 @@ function answerProgram({ seen, file, args, execOptions }: ProgramCall): RunResul
   return undefined;
 }
 
-function keychainRead(seen: Seen, args: readonly string[]): RunResult {
-  const key = seen.stored.get(`keychain:${args[2]}`);
+function keychainRead(seen: Seen, commandArguments: readonly string[]): RunResult {
+  const key = seen.stored.get(`keychain:${commandArguments[2]}`);
   return key === undefined ? { status: 44, stdout: "", stderr: "could not be found" } : { status: 0, stdout: `${key}\n`, stderr: "" };
 }
 
@@ -273,30 +272,35 @@ function keychainWrite(seen: Seen, execOptions: ExecOptions | undefined): RunRes
   return OK;
 }
 
-function recordedRun(seen: Seen, runOver: (file: string, args: string[]) => RunResult | undefined): (file: string, args: string[]) => RunResult {
-  return (file, args) => {
-    const override = runOver(file, args);
+function recordedRun(seen: Seen, runOver: RunOverride): RunProgram {
+  return (file, commandArguments) => {
+    const override = runOver(file, commandArguments);
     if (override !== undefined) return override;
-    seen.ran.push([file, ...args].join(" "));
-    if (file === "herdr" && args[0] === "plugin" && args[1] === "install") seen.setPlugins(PLUGINS);
-    return (seen.programAnswers[`${file} ${args[0]} ${args[1]}`] ?? (() => OK))(args);
+    seen.ran.push([file, ...commandArguments].join(" "));
+    if (file === "herdr" && commandArguments[0] === "plugin" && commandArguments[1] === "install") seen.setPlugins(PLUGINS);
+    return (seen.programAnswers[`${file} ${commandArguments[0]} ${commandArguments[1]}`] ?? (() => OK))(commandArguments);
   };
 }
 
-/** Every file under `dir`, with its text: what a second run must leave exactly as it was. */
-export function snapshot(dir: string): Record<string, string> {
+/** Every file under `directory`, with its text: what a second run must leave exactly as it was. */
+export function snapshot(directory: string): Record<string, string> {
   const files: Record<string, string> = {};
-  for (const name of readdirSync(dir, { recursive: true, withFileTypes: false }) as string[]) {
-    const path = join(dir, name);
+  const names = readdirSync(directory, { recursive: true, withFileTypes: false }) as string[];
+  for (const name of names) {
+    const path = join(directory, name);
     if (statSync(path).isFile()) files[name] = readFileSync(path, "utf8");
   }
   return files;
 }
 
-/** A profile for the example laptop in `home`, naming `repo` as its one checkout. */
-export function seedProfile(home: string, repo: string): void {
+/**
+ * A profile for the example laptop in `home`, naming `repository` as its one checkout.
+ * @param home the fake home the profile is written into
+ * @param repository the checkout the profile names
+ */
+export function seedProfile(home: string, repository: string): void {
   mkdirSync(join(home, ".atomaut", "profiles"), { recursive: true });
-  writeFileSync(join(home, ".atomaut", "profiles", "example-laptop.json"), JSON.stringify(profileOf({ name: "example-app", path: repo })));
+  writeFileSync(join(home, ".atomaut", "profiles", "example-laptop.json"), JSON.stringify(profileOf({ name: "example-app", path: repository })));
 }
 
 export const seedExposure = (home: string, exposure: Record<string, unknown>) => {
@@ -309,8 +313,8 @@ export const seedExposure = (home: string, exposure: Record<string, unknown>) =>
  * @param over replaces the fake onboard's deps, field by field
  * @param answers the replies the prompts give, in order
  */
-export function laptop(over: Partial<OnboardDeps> = {}, answers: string[] = []) {
-  const world = deps({ interactive: true, platform: "linux", prompts: pressEnter(), ...over }, answers);
+export function laptop(over: Partial<OnboardDependencies> = {}, answers: string[] = []) {
+  const world = onboardWorld({ interactive: true, platform: "linux", prompts: pressEnter(), ...over }, answers);
   checkoutAt(join(world.home, "repos", "agent-org"), "https://github.com/a11ign/agent-org.git");
   checkoutAt(join(world.home, "repos", "docs-site"), "git@github.com:a11ign/documents.git");
   return world;

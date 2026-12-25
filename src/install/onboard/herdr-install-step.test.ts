@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { HerdrInstallRefusal } from "../herdr/herdr-install.ts";
 import { onboard, OnboardRefusal, type OnboardDeps as OnboardDependencies } from "../onboard.ts";
-import { options, deps as dependencies } from "./onboard-world-fixture.ts";
+import { options, onboardWorld } from "./onboard-world-fixture.ts";
 import type { InstallHerdr } from "./herdr-install-step.types.ts";
 
 /**
@@ -15,7 +15,7 @@ import type { InstallHerdr } from "./herdr-install-step.types.ts";
 function noHerdr(over: Partial<OnboardDependencies> = {}, install: InstallHerdr = async () => ({ path: "/h/.local/bin/herdr", version: "0.9.3" })) {
   let isPresent = false;
   const calls: string[] = [];
-  const harness = dependencies({
+  const harness = onboardWorld({
     which: (name) => (name === "herdr" ? (isPresent ? "/h/.local/bin/herdr" : null) : "/usr/local/bin/tool"),
     installHerdr: async () => { calls.push("install"); const done = await install(); isPresent = true; return done; },
     putOnPath: (directory) => { calls.push(`path ${directory}`); },
@@ -46,7 +46,7 @@ test("A11-223: a herdr directory that is not on PATH is put on it for the run, a
 });
 
 test("A11-223: a herdr that is already on PATH is not installed again, at any version, and nothing is said of it", async () => {
-  const harness = dependencies();
+  const harness = onboardWorld();
   await onboard(options({ repos: [harness.repo] }), harness.deps);
   assert.ok(harness.printed.every((line) => !line.includes("Installed herdr")));
   assert.deepEqual(harness.started, ["herdr", "instance", "ui", "terminal", "auto-update", "watchdog"]);
@@ -74,7 +74,7 @@ test("A11-223: an install that is not a refusal (a bug, not a network) is not hi
 });
 
 test("A11-223: an install that wrote herdr where PATH still cannot find it stops the same way", async () => {
-  const harness = dependencies({ which: (name) => (name === "herdr" ? null : "/usr/local/bin/tool"), installHerdr: async () => ({ path: "/h/.local/bin/herdr", version: "0.9.3" }), putOnPath: () => undefined });
+  const harness = onboardWorld({ which: (name) => (name === "herdr" ? null : "/usr/local/bin/tool"), installHerdr: async () => ({ path: "/h/.local/bin/herdr", version: "0.9.3" }), putOnPath: () => undefined });
   await assert.rejects(onboard(options({ repos: [harness.repo] }), harness.deps), OnboardRefusal);
   assert.ok(harness.printed.includes("  ✗ herdr was not installed: /h/.local/bin/herdr is there, but `herdr` is still not found on PATH"), harness.printed.join("\n"));
   assert.deepEqual([harness.started, harness.written, harness.ran], [[], [], []]);
@@ -82,7 +82,7 @@ test("A11-223: an install that wrote herdr where PATH still cannot find it stops
 
 test("A11-223: herdr gone by the time the services would start keeps all of them from starting, and says so with the hand command", async () => {
   let asked = 0;
-  const harness = dependencies({ which: (name) => (name === "herdr" ? (asked++ < 3 ? "/usr/local/bin/herdr" : null) : "/usr/local/bin/tool") });
+  const harness = onboardWorld({ which: (name) => (name === "herdr" ? (asked++ < 3 ? "/usr/local/bin/herdr" : null) : "/usr/local/bin/tool") });
   await assert.rejects(onboard(options({ repos: [harness.repo], terminal: false }), harness.deps), (error: unknown) => error instanceof OnboardRefusal && error.message.startsWith("stopped at herdr, after the host file was written"));
   assert.deepEqual(harness.started, []);
   assert.ok(harness.printed.includes("  ✗ herdr was not installed: `herdr` is no longer on PATH"), harness.printed.join("\n"));
@@ -91,7 +91,7 @@ test("A11-223: herdr gone by the time the services would start keeps all of them
 
 test("A11-223: with --no-start, nothing is started, so a herdr that is missing at the end is not a stop", async () => {
   let asked = 0;
-  const harness = dependencies({ which: (name) => (name === "herdr" ? (asked++ < 3 ? "/usr/local/bin/herdr" : null) : "/usr/local/bin/tool") });
+  const harness = onboardWorld({ which: (name) => (name === "herdr" ? (asked++ < 3 ? "/usr/local/bin/herdr" : null) : "/usr/local/bin/tool") });
   await onboard(options({ repos: [harness.repo], terminal: false, start: false }), harness.deps);
   assert.deepEqual(harness.started, []);
 });

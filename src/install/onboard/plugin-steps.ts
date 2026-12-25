@@ -9,12 +9,14 @@ import { corePolicy } from "../../plugins/policy.ts";
 import { publishingHelpers } from "../../plugins/publishing-helpers.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { blockOf, CONCERN_LABEL, CONCERN_OF_BLOCK, PROVIDER_BLOCKS, type ProviderBlock } from "../../plugins/concerns.ts";
-import type { CatalogPlugin, OnboardStep, OnboardStepDeps, PluginDeps, PluginSettings, StepResult } from "../../plugins/manifest.ts";
+import type { CatalogPlugin, OnboardStep, OnboardStepDeps as OnboardStepDependencies, PluginDeps as PluginDependencies, PluginSettings, StepResult } from "../../plugins/manifest.ts";
 import { type BlockReport, type Providers } from "../../ticket-mode/providers/providers.ts";
 import { agentOrgHome } from "../paths.ts";
 import type { OnboardOutput } from "./onboard-output.types.ts";
 import { type OnboardOptions, OnboardRefusal, type Session } from "./run-inputs.ts";
-import { plannedProviders, type PlannedBlocks } from "./provider-blocks.ts";
+import { plannedProviders } from "./provider-blocks.ts";
+import type { PlannedBlocks } from "./provider-blocks.types.ts";
+import type { PluginContext, PluginDependencyInput, PluginSayInput, PluginStepInput } from "./plugin-steps.types.ts";
 
 /**
  * What a person named for a plugin's settings, on the command line or in the profile: the tracker's key (`--linear-keychain`, `--linear-key-file`), and the App the profile names for the reviewer
@@ -63,16 +65,16 @@ const isSwitchedOff = (held: BlockReport, provider: string): boolean => held.fro
  * @param input.answered whether a profile answered the questions
  * @param input.clones the repositories' clone paths
  * @param input.existing the blocks the host file already names
- * @param deps the session's dependencies
+ * @param dependencies the session's dependencies
  */
-export async function runPluginSteps({ options, host, tickets, planned, answered, clones, existing }: Readonly<{ options: OnboardOptions; host: Record<string, unknown>; tickets: Record<string, unknown>; planned: PlannedBlocks | null; answered: boolean; clones: Readonly<Record<string, string>>; existing: Providers["blocks"] }>,
-  deps: Session): Promise<Record<string, Record<string, unknown>>> {
-  const providers = plannedProviders({ host, tickets, planned, catalog: deps.catalog() });
-  sayDisabled(providers, existing, deps);
-  const pluginDeps = pluginDepsOf({ host, clones }, deps);
-  const result = await deps.loadPlugins(providers, pluginDeps);
+export async function runPluginSteps({ options, host, tickets, planned, answered, clones, existing }: PluginStepInput,
+  dependencies: Session): Promise<Record<string, Record<string, unknown>>> {
+  const providers = plannedProviders({ host, tickets, planned, catalog: dependencies.catalog() });
+  sayDisabled(providers, existing, dependencies);
+  const pluginDependencies = pluginDependenciesOf({ host, clones }, dependencies);
+  const result = await dependencies.loadPlugins(providers, pluginDependencies);
   refuseRefusedPlugins(result);
-  return setUpEachPlugin(result, { options, planned, answered, providers, existing, pluginDeps, deps });
+  return setUpEachPlugin(result, { options, planned, answered, providers, existing, pluginDependencies, dependencies });
 }
 
 /**
@@ -82,40 +84,56 @@ export async function runPluginSteps({ options, host, tickets, planned, answered
  */
 async function setUpEachPlugin(result: LoadResult, context: PluginContext): Promise<Record<string, Record<string, unknown>>> {
   const chosen: Record<string, Record<string, unknown>> = {};
-  for (const loaded of [...result.loaded, ...result.unbuilt].sort((a, b) => inBlockOrder(a.plugin) - inBlockOrder(b.plugin))) {
+  const loadedInOrder = [...result.loaded, ...result.unbuilt].toSorted((a, b) => inBlockOrder(a.plugin) - inBlockOrder(b.plugin));
+  for (const loaded of loadedInOrder) {
     const block = blockOf(loaded.plugin.concern);
     if (block !== null) chosen[block] = await setUpPlugin(loaded, block, context);
   }
   return chosen;
 }
 
-type PluginContext = Readonly<{ options: OnboardOptions; planned: PlannedBlocks | null; answered: boolean; providers: Providers; existing: Providers["blocks"]; pluginDeps: PluginDeps; deps: Session }>;
-
 /**
  * Runs the steps of `plugin`'s `module` for its `block`, with what onboard knows in `context`, and says what they came to. @returns the settings the steps chose
  * A plugin's step never echoes a key: it stores one only when none is readable and a person is at the terminal, and says where it is, never what it is.
  */
 async function setUpPlugin({ plugin, module }: LoadResult["unbuilt"][number], block: ProviderBlock, context: PluginContext): Promise<Record<string, unknown>> {
-  const { options, planned, answered, providers, existing, pluginDeps, deps } = context;
-  const stepDeps = { ...pluginDeps, interactive: deps.interactive, answered, ask: deps.ask, askSecret: deps.askHidden, writeFile: deps.writeFile, platform: deps.platform, home: deps.home,
-    agentOrgHome: agentOrgHome(deps.env, deps.home), flags: flagsOf(block, options, planned) };
-  const answers = await runSteps(module.onboardSteps, settingsOfBlock(providers.blocks[block]), stepDeps);
-  sayPlugin({ plugin, answers, installed: installedWords(block, providers, existing) }, deps.say);
+  const { options, planned, answered, providers, existing, pluginDependencies, dependencies } = context;
+  const stepDependencies = { ...pluginDependencies, interactive: dependencies.interactive, answered, ask: dependencies.ask, askSecret: dependencies.askHidden, writeFile: dependencies.writeFile, platform: dependencies.platform, home: dependencies.home,
+    agentOrgHome: agentOrgHome(dependencies.env, dependencies.home), flags: flagsOf(block, options, planned) };
+  const answers = await runSteps(module.onboardSteps, settingsOfBlock(providers.blocks[block]), stepDependencies);
+  sayPlugin({ plugin, answers, installed: installedWords(block, providers, existing) }, dependencies.say);
   return decidedBy(answers);
 }
 
 /**
- * Runs `steps` in order through `stepDeps`, each given the block's `settings` as the steps before it left them.
+ * Runs `steps` in order through `stepDependencies`, each given the block's `settings` as the steps before it left them.
  * A step that throws refuses onboard by its sentence: it asked for something that cannot be done, and nothing is written.
+ * @param steps the steps of the plugin's module, in order
+ * @param settings the block's settings before the first step
+ * @param stepDependencies what the steps are run with
  */
-async function runSteps(steps: readonly OnboardStep[], settings: PluginSettings, stepDeps: OnboardStepDeps): Promise<StepResult[]> {
+async function runSteps(steps: readonly OnboardStep[], settings: PluginSettings, stepDependencies: OnboardStepDependencies): Promise<StepResult[]> {
   const answers: StepResult[] = [];
   let current = settings;
   for (const step of steps) {
-    answers.push(await step.run(current, stepDeps).catch((error: unknown) => { throw new OnboardRefusal(error instanceof Error ? error.message : String(error)); }));
+    answers.push(await runStep(step, current, stepDependencies));
     current = { ...current, ...decidedBy(answers.slice(-1)) };
   }
   return answers;
+}
+
+/**
+ * Runs one step, and refuses onboard by its sentence when the step throws.
+ * @param step the step to run
+ * @param settings the block's settings as the steps before it left them
+ * @param stepDependencies what the step is run with
+ */
+async function runStep(step: OnboardStep, settings: PluginSettings, stepDependencies: OnboardStepDependencies): Promise<StepResult> {
+  try {
+    return await step.run(settings, stepDependencies);
+  } catch (error) {
+    throw new OnboardRefusal(Error.isError(error) ? error.message : String(error));
+  }
 }
 
 /**
@@ -142,15 +160,15 @@ function installedWords(block: ProviderBlock, providers: Providers, existing: Pr
  * Says each plugin the host file names that is installed and switched off, which onboard leaves off. It is not loaded, so its steps do not run.
  * @param providers the providers onboard will write
  * @param existing the blocks the host file already names
- * @param deps the session's dependencies
+ * @param dependencies the session's dependencies
  */
-function sayDisabled(providers: Providers, existing: Providers["blocks"], deps: Session): void {
-  for (const block of PROVIDER_BLOCKS) sayIfSwitchedOff(providers.blocks[block].provider, existing[block], deps);
+function sayDisabled(providers: Providers, existing: Providers["blocks"], dependencies: Session): void {
+  for (const block of PROVIDER_BLOCKS) sayIfSwitchedOff(providers.blocks[block].provider, existing[block], dependencies);
 }
 
-function sayIfSwitchedOff(provider: string, held: BlockReport, deps: Session): void {
-  const plugin = deps.catalog().plugins.find(({ name }) => name === provider);
-  if (plugin !== undefined && isSwitchedOff(held, provider)) deps.say.note(`${setUpWords(plugin)}: switched off; onboard leaves it off`);
+function sayIfSwitchedOff(provider: string, held: BlockReport, dependencies: Session): void {
+  const plugin = dependencies.catalog().plugins.find(({ name }) => name === provider);
+  if (plugin !== undefined && isSwitchedOff(held, provider)) dependencies.say.note(`${setUpWords(plugin)}: switched off; onboard leaves it off`);
 }
 
 /**
@@ -162,7 +180,7 @@ function sayIfSwitchedOff(provider: string, held: BlockReport, deps: Session): v
  * @param input.installed the sentence of what onboard did to the block
  * @param say where the lines are said
  */
-function sayPlugin({ plugin, answers, installed }: Readonly<{ plugin: CatalogPlugin; answers: readonly StepResult[]; installed: string }>, say: OnboardOutput): void {
+function sayPlugin({ plugin, answers, installed }: PluginSayInput, say: OnboardOutput): void {
   say.detail(installed);
   sayEachStep(answers, say);
   const failing = answers.filter(({ ok }) => !ok);
@@ -208,11 +226,11 @@ function refuseRefusedPlugins(result: LoadResult): void {
  * @param input the host file as an object and the clones
  * @param input.host the host file as an object
  * @param input.clones the repositories' clone paths
- * @param deps the session's dependencies
+ * @param dependencies the session's dependencies
  */
-function pluginDepsOf({ host, clones }: Readonly<{ host: Record<string, unknown>; clones: Readonly<Record<string, string>> }>, deps: Session): PluginDeps {
-  const stateDir = typeof host.stateDir === "string" ? host.stateDir : join(deps.home, ".local", "state", "atomaut");
-  return { env: deps.env, stateDir, log: (line) => deps.say.note(line), fetch: (input, init) => deps.fetch(input, init),
-    exec: deps.exec, execAsync: (file, args, options) => Promise.resolve(deps.exec(file, args, options)), readFile: deps.readFile, mode: realMode, probe: realProbe, messaging: messagingHelpers(), pick: "assigned", clones, policy: corePolicy(),
+function pluginDependenciesOf({ host, clones }: PluginDependencyInput, dependencies: Session): PluginDependencies {
+  const stateDirectory = typeof host.stateDir === "string" ? host.stateDir : join(dependencies.home, ".local", "state", "atomaut");
+  return { env: dependencies.env, stateDir: stateDirectory, log: (line) => dependencies.say.note(line), fetch: (input, init) => dependencies.fetch(input, init),
+    exec: dependencies.exec, execAsync: (file, commandArguments, options) => Promise.resolve(dependencies.exec(file, commandArguments, options)), readFile: dependencies.readFile, mode: realMode, probe: realProbe, messaging: messagingHelpers(), pick: "assigned", clones, policy: corePolicy(),
     publishing: publishingHelpers(), reviewing: gateHelpers(), rows: coreRowsHelpers, place: realPlace };
 }

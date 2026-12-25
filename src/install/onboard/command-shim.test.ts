@@ -7,7 +7,7 @@ import { shimTextFor } from "../shell-command/launcher.ts";
 import { judgeShellCommand, readShellCommand, realShellDeps as realShellDependencies, shellContext } from "../shell-command/shell-command.ts";
 import { type CopyComparison } from "../tool-copy/tool-copy.ts";
 import { type Prompts } from "../prompts.ts";
-import { KEY, options, deps as dependencies, NO_PROMPTS } from "./onboard-world-fixture.ts";
+import { KEY, options, onboardWorld, NO_PROMPTS } from "./onboard-world-fixture.ts";
 import type { CommandWorldOptions } from "./command-shim.types.ts";
 
 /**
@@ -18,7 +18,7 @@ import type { CommandWorldOptions } from "./command-shim.types.ts";
  */
 function commandWorld(worldOptions: CommandWorldOptions = {}) {
   const { host = {}, over = {} } = worldOptions;
-  const base = dependencies({ platform: "linux", ...over });
+  const base = onboardWorld({ platform: "linux", ...over });
   const tool = join(base.home, ".atomaut", "tool");
   mkdirSync(join(tool, "versions", "v0.304.1", "src"), { recursive: true });
   writeFileSync(join(tool, "versions", "v0.304.1", "src", "bin.ts"), "");
@@ -91,7 +91,7 @@ test("A11-285: on an org host, whose launcher host:install owns, onboard writes 
   const org = commandWorld({ host: { primary: "p", projects: [] } });
   await org.run({ diagnose: async () => [] });
   assert.equal(existsSync(org.shim), false, "an org host's launcher is host:install's");
-  const bare = dependencies({ platform: "linux" });
+  const bare = onboardWorld({ platform: "linux" });
   bare.stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ repos: [`netbox=${bare.repo}`], keychain: "agent-org-linear", start: false }), { ...bare.deps, diagnose: async () => [] });
   assert.equal(existsSync(join(bare.home, ".local", "bin", "agent-org")), false, "no current link, so a shim would run nothing");

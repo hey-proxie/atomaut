@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { onboard, type OnboardDeps as OnboardDependencies } from "../onboard.ts";
 import { createTailscale, freshState } from "../../../plugins/tailscale/stub.ts";
-import { STACK_LISTED, trimmed, options, hostOf, stackDeps as stackDependencies, deps as dependencies, seedExposure } from "./onboard-world-fixture.ts";
+import { STACK_LISTED, trimmed, options, hostOf, stackDependencies, onboardWorld, seedExposure } from "./onboard-world-fixture.ts";
 
 test("A11-160: onboard runs the code host plugin's step, which installs the stacking extension for the workers' account when it is missing, and says so", async () => {
   const { deps: onboardDependencies, repo, printed, calls, workers } = stackDependencies({ status: 0, stdout: "", stderr: "" });
@@ -16,7 +16,7 @@ test("A11-160: onboard runs the code host plugin's step, which installs the stac
 });
 
 test("A11-160: onboard does not install the stacking extension again where it is listed", async () => {
-  const base = dependencies();
+  const base = onboardWorld();
   const commands: string[] = [];
   const exec: OnboardDependencies["exec"] = (file, arguments_, options) => {
     if (file !== "gh") return base.deps.exec(file, arguments_, options);
@@ -37,7 +37,7 @@ test("A11-160: a stacking extension that fails to install is said with its reaso
 });
 
 test("A11-145: a host that sets codeHost.stack to false is not asked for the stacking extension", async () => {
-  const base = dependencies();
+  const base = onboardWorld();
   const asked: string[] = [];
   const exec: OnboardDependencies["exec"] = (file, arguments_, options) => {
     if (file === "gh") asked.push(arguments_.join(" "));
@@ -51,7 +51,7 @@ test("A11-145: a host that sets codeHost.stack to false is not asked for the sta
 });
 
 test("A11-158: a disabled tailscale exposure and a disabled atomic reviewer ask for neither Tailscale nor Codex", async () => {
-  const base = dependencies({ which: (name) => (name === "herdr" ? "/usr/local/bin/herdr" : null) });
+  const base = onboardWorld({ which: (name) => (name === "herdr" ? "/usr/local/bin/herdr" : null) });
   mkdirSync(join(base.home, ".atomaut"), { recursive: true });
   writeFileSync(join(base.home, ".atomaut", "host.json"), JSON.stringify({ tickets: { providers: {
     exposure: { provider: "tailscale", enabled: false }, reviewer: { provider: "atomic", enabled: false } } } }));
@@ -63,7 +63,7 @@ test("A11-158: a disabled tailscale exposure and a disabled atomic reviewer ask 
 });
 
 test("A11-162: onboarding a tailscale exposure with no Tailscale installed says so in the words it always did, and leaves the block's ports alone", async () => {
-  const base = dependencies({}, [], (file) => (file === "tailscale" ? { status: null, stdout: "", stderr: "ENOENT" } : undefined));
+  const base = onboardWorld({}, [], (file) => (file === "tailscale" ? { status: null, stdout: "", stderr: "ENOENT" } : undefined));
   seedExposure(base.home, { provider: "tailscale" });
   await onboard(options({ repos: [base.repo], keychain: "agent-org-linear", start: false }), base.deps);
   assert.ok(base.printed.includes("  ✗ Tailscale is not installed"));
@@ -77,14 +77,14 @@ test("A11-162: a Tailscale that will not let this user change its serve config s
   const state = freshState({ operator: false });
   state.web["agents.tail1234.ts.net:9443"] = { Handlers: { "/": { Proxy: "http://127.0.0.1:9999" } } };
   const stub = createTailscale(state);
-  const base = dependencies({ env: { USER: "agent" } }, [], (file, arguments_) => (file === "tailscale" ? (arguments_[0] === "serve" && arguments_[1] === "status" ? { status: 1, stdout: "", stderr: "Access denied: serve config denied" } : stub(file, arguments_)) : undefined));
+  const base = onboardWorld({ env: { USER: "agent" } }, [], (file, arguments_) => (file === "tailscale" ? (arguments_[0] === "serve" && arguments_[1] === "status" ? { status: 1, stdout: "", stderr: "Access denied: serve config denied" } : stub(file, arguments_)) : undefined));
   seedExposure(base.home, { provider: "tailscale", tailnetPorts: { ui: 9443, terminal: 9444 } });
   await onboard(options({ repos: [base.repo], keychain: "agent-org-linear", start: false }), base.deps);
   assert.ok(base.printed.some((line) => /agent is not the operator of this machine's Tailscale.*run `sudo tailscale set --operator=agent`/.test(line)), base.printed.join("\n"));
 });
 
 test("A11-162: onboarding the local exposure asks Tailscale nothing, and writes no tailnet port into the exposure block", async () => {
-  const base = dependencies({}, [], (file) => { if (file === "tailscale") throw new Error("the local exposure must not run tailscale"); return undefined; });
+  const base = onboardWorld({}, [], (file) => { if (file === "tailscale") throw new Error("the local exposure must not run tailscale"); return undefined; });
   seedExposure(base.home, { provider: "local" });
   await onboard(options({ repos: [base.repo], keychain: "agent-org-linear", start: false }), base.deps);
   assert.deepEqual(hostOf(base.home).tickets.providers.exposure, { provider: "local", enabled: true, terminal: "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal" });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { onboard, onboardServices, startServices } from "../onboard.ts";
 import { ServiceRefusal, TailnetRefusal } from "../service.ts";
 import { PLAYWRIGHT_CLI, type ChromiumReport } from "../programs/chromium.ts";
-import { KEY, options, BROWSERS_READY, hostOf, deps as dependencies } from "./onboard-world-fixture.ts";
+import { KEY, options, BROWSERS_READY, hostOf, onboardWorld } from "./onboard-world-fixture.ts";
 
 const LACKING: ChromiumReport = {
   builds: [BROWSERS_READY.builds[0], { build: "chromium-headless-shell", binary: "/cache/shell", missing: ["libatk-1.0.so.0"] }],
@@ -17,7 +17,7 @@ const unitNamed = (name: string) => ({ manager: "systemd" as const, id: name, pa
 const servedNamed = (name: string) => ({ manager: "systemd" as const, id: `atomaut-${name}.service`, path: name, text: "", log: null, companion: null, interval: false, address: "https://agents.tail1234.ts.net:9443/" });
 
 test("onboard installs the browsers as the person, and sets tickets.capture where both builds start", async () => {
-  const { deps: onboardDependencies, home, repo, stored, ran } = dependencies();
+  const { deps: onboardDependencies, home, repo, stored, ran } = onboardWorld();
   stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", start: false }), onboardDependencies);
   assert.ok(ran.includes(`node ${PLAYWRIGHT_CLI} install chromium`), "the browsers are installed without root");
@@ -25,7 +25,7 @@ test("onboard installs the browsers as the person, and sets tickets.capture wher
 });
 
 test("onboard keeps tickets.capture out, and says the command, when a library is missing and sudo needs a password", async () => {
-  const { deps: onboardDependencies, home, repo, stored, ran, printed } = dependencies({ chromium: () => LACKING }, [], (file) => (file === "sudo" ? { status: 1, stdout: "", stderr: "a password is required" } : undefined));
+  const { deps: onboardDependencies, home, repo, stored, ran, printed } = onboardWorld({ chromium: () => LACKING }, [], (file) => (file === "sudo" ? { status: 1, stdout: "", stderr: "a password is required" } : undefined));
   stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", start: false }), onboardDependencies);
   assert.equal(hostOf(home).tickets.capture, undefined);
@@ -35,7 +35,7 @@ test("onboard keeps tickets.capture out, and says the command, when a library is
 
 test("onboard installs a missing library through sudo -n when sudo needs no password, then checks again", async () => {
   let checks = 0;
-  const { deps: onboardDependencies, home, repo, stored, ran } = dependencies({ chromium: () => (checks++ === 0 ? LACKING : BROWSERS_READY) });
+  const { deps: onboardDependencies, home, repo, stored, ran } = onboardWorld({ chromium: () => (checks++ === 0 ? LACKING : BROWSERS_READY) });
   stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", start: false }), onboardDependencies);
   assert.ok(ran.includes(`sudo -n node ${PLAYWRIGHT_CLI} install-deps chromium`));
@@ -44,7 +44,7 @@ test("onboard installs a missing library through sudo -n when sudo needs no pass
 
 test("onboard installs a missing library without sudo when it runs as root", async () => {
   let checks = 0;
-  const { deps: onboardDependencies, repo, stored, ran } = dependencies({ chromium: () => (checks++ === 0 ? LACKING : BROWSERS_READY), isRoot: () => true });
+  const { deps: onboardDependencies, repo, stored, ran } = onboardWorld({ chromium: () => (checks++ === 0 ? LACKING : BROWSERS_READY), isRoot: () => true });
   stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", start: false }), onboardDependencies);
   assert.ok(ran.includes(`node ${PLAYWRIGHT_CLI} install-deps chromium`));
@@ -95,7 +95,7 @@ test("a terminal the exposure does not reach is said as running on loopback, not
 });
 
 test("--no-start: onboard writes the host file and starts no service", async () => {
-  const { deps: onboardDependencies, repo, started, stored } = dependencies();
+  const { deps: onboardDependencies, repo, started, stored } = onboardWorld();
   stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ repos: [repo], start: false }), onboardDependencies);
   assert.deepEqual(started, []);

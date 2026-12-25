@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { onboard, OnboardRefusal } from "../onboard.ts";
-import { trimmed, TERMINAL, options, PLUGINS, hostOf, deps } from "./onboard-world-fixture.ts";
+import { trimmed, TERMINAL, options, PLUGINS, hostOf, onboardWorld } from "./onboard-world-fixture.ts";
 
 test("onboard installs herdr web ui when herdr lists it not, with bun's directory first on PATH, and writes the exposure block's terminal", async () => {
-  const { deps: onboardDeps, home, repo, ran, printed } = deps({ env: { PATH: "/usr/bin" }, ensureBun: async () => ({ path: "/h/.bun/bin/bun", installed: true }) });
+  const { deps: onboardDeps, home, repo, ran, printed } = onboardWorld({ env: { PATH: "/usr/bin" }, ensureBun: async () => ({ path: "/h/.bun/bin/bun", installed: true }) });
   let pathGiven = "";
   const run = onboardDeps.run;
   await onboard(options({ repos: [repo], verbose: true }), { ...onboardDeps, run: (file, args, env) => { if (file === "herdr" && args[0] === "plugin") pathGiven = env?.PATH ?? ""; return run(file, args, env); } });
@@ -19,7 +19,7 @@ test("onboard installs herdr web ui when herdr lists it not, with bun's director
 });
 
 test("onboard keeps an existing terminal address, moving the old key into its block with a backup, and does not reinstall an installed plugin", async () => {
-  const { deps: onboardDeps, home, repo, ran, setPlugins } = deps();
+  const { deps: onboardDeps, home, repo, ran, setPlugins } = onboardWorld();
   setPlugins(PLUGINS);
   mkdirSync(join(home, ".atomaut"), { recursive: true });
   const mine = "http://127.0.0.1:9000/?ws={workspace}";
@@ -32,32 +32,32 @@ test("onboard keeps an existing terminal address, moving the old key into its bl
 });
 
 test("a terminal that cannot be set up is said, writes no terminal address and starts no terminal service; --no-terminal does not try", async () => {
-  const failing = deps({}, [], (file) => (file === "herdr" ? { status: 1, stdout: "", stderr: "herdr: no network\nmore" } : undefined));
+  const failing = onboardWorld({}, [], (file) => (file === "herdr" ? { status: 1, stdout: "", stderr: "herdr: no network\nmore" } : undefined));
   await onboard(options({ repos: [failing.repo] }), failing.deps);
   assert.ok(failing.printed.includes("  ✗ Worker terminal not set up"));
   assert.ok(trimmed(failing.printed).some((line) => line.startsWith("`herdr plugin install devswha/herdr-web-ui --ref v0.4.13 --yes` failed: herdr: no network. The board shows no terminal link until it is")));
   assert.equal(hostOf(failing.home).tickets.providers.exposure.terminal, undefined);
   assert.deepEqual(failing.started, ["herdr", "instance", "ui", "auto-update", "watchdog"]);
-  const off = deps({ ensureBun: async () => { throw new Error("must not be asked"); } });
+  const off = onboardWorld({ ensureBun: async () => { throw new Error("must not be asked"); } });
   await onboard(options({ repos: [off.repo], terminal: false, autoUpdate: false }), off.deps);
   assert.ok(!off.ran.some((line) => line.startsWith("herdr plugin")));
   assert.deepEqual(off.started, ["herdr", "instance", "ui", "watchdog"]);
 });
 
 test("A11-184: onboard installs herdr's claude, codex and opencode integrations, one line each, with or without the terminal", async () => {
-  const full = deps();
+  const full = onboardWorld();
   await onboard(options({ repos: [full.repo], verbose: true }), full.deps);
   assert.deepEqual(full.ran.filter((line) => line.startsWith("herdr integration")), ["herdr integration install claude", "herdr integration install codex", "herdr integration install opencode"]);
   assert.ok(full.printed.includes("  ✓ herdr knows Claude, Codex and OpenCode"), "one line for all three");
   assert.deepEqual(trimmed(full.printed.filter((line) => line.includes("integration"))), ["installed herdr's claude integration", "installed herdr's codex integration", "installed herdr's opencode integration"], "and each integration under --verbose");
-  const off = deps({ ensureBun: async () => { throw new Error("must not be asked"); } });
+  const off = onboardWorld({ ensureBun: async () => { throw new Error("must not be asked"); } });
   await onboard(options({ repos: [off.repo], terminal: false, verbose: true }), off.deps);
   assert.deepEqual(off.ran.filter((line) => line.startsWith("herdr")), ["herdr integration install claude", "herdr integration install codex", "herdr integration install opencode"], "--no-terminal does not skip them");
   assert.ok(off.printed.includes("  ✓ herdr knows Claude, Codex and OpenCode"));
 });
 
 test("HEY-341: onboard on a machine without opencode installs only claude's and codex's integrations, and does not mention OpenCode", async () => {
-  const harness = deps();
+  const harness = onboardWorld();
   rmSync(join(harness.home, ".config", "opencode"), { recursive: true });
   await onboard(options({ repos: [harness.repo], verbose: true }), harness.deps);
   assert.deepEqual(harness.ran.filter((line) => line.startsWith("herdr integration")), ["herdr integration install claude", "herdr integration install codex"]);
@@ -66,7 +66,7 @@ test("HEY-341: onboard on a machine without opencode installs only claude's and 
 });
 
 test("A11-184: an integration that does not install is said with its reason and the command to run, and onboard still finishes", async () => {
-  const harness = deps({}, [], (file, args) => (file === "herdr" && args.join(" ") === "integration install codex" ? { status: 1, stdout: "", stderr: "herdr: no write access to ~/.codex\nmore" } : undefined));
+  const harness = onboardWorld({}, [], (file, args) => (file === "herdr" && args.join(" ") === "integration install codex" ? { status: 1, stdout: "", stderr: "herdr: no write access to ~/.codex\nmore" } : undefined));
   const hostFile = await onboard(options({ repos: [harness.repo] }), harness.deps);
   assert.ok(harness.printed.includes("  ✓ herdr knows Claude and OpenCode"));
   assert.ok(harness.printed.includes("  ✗ herdr does not know Codex yet"));
@@ -77,7 +77,7 @@ test("A11-184: an integration that does not install is said with its reason and 
 
 test("A11-184: with herdr gone after the first step every integration line says so, with onboard's command and the same integration commands, and nothing is run", async () => {
   let asked = 0;
-  const harness = deps({ which: (name) => (name === "herdr" ? (asked++ === 0 ? "/usr/local/bin/herdr" : null) : "/usr/local/bin/tool") });
+  const harness = onboardWorld({ which: (name) => (name === "herdr" ? (asked++ === 0 ? "/usr/local/bin/herdr" : null) : "/usr/local/bin/tool") });
   await assert.rejects(onboard(options({ repos: [harness.repo], terminal: false }), harness.deps), OnboardRefusal);
   assert.deepEqual(harness.printed.filter((line) => line.includes("integration")), [
     "    herdr is not on PATH. Run `atomaut onboard`, which installs herdr 0.9.3, then run `herdr integration install claude`.",
@@ -89,7 +89,7 @@ test("A11-184: with herdr gone after the first step every integration line says 
 });
 
 test("A11-184: a web UI release tag that cannot be read fails the terminal step, installs nothing, and never falls back to the default branch", async () => {
-  const harness = deps({ newestPluginTag: () => { throw new Error("devswha/herdr-web-ui has no release tag, and atomaut installs a plugin only at a release tag, never a branch"); } });
+  const harness = onboardWorld({ newestPluginTag: () => { throw new Error("devswha/herdr-web-ui has no release tag, and atomaut installs a plugin only at a release tag, never a branch"); } });
   await onboard(options({ repos: [harness.repo] }), harness.deps);
   assert.ok(!harness.ran.some((line) => line.startsWith("herdr plugin")), "no install at all, with or without a ref");
   assert.ok(harness.printed.includes("  ✗ Worker terminal not set up"));

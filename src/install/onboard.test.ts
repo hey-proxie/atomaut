@@ -6,10 +6,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONNECTORS as LINEAR_CONNECTORS } from "../../plugins/linear/connectors.ts";
 import { onboard } from "./onboard.ts";
-import { KEY, TERMINAL, options, deps } from "./onboard/onboard-world-fixture.ts";
+import { KEY, TERMINAL, options, onboardWorld } from "./onboard/onboard-world-fixture.ts";
 
 test("onboard writes clones and the key source from flags, keeps the host file's other keys in their blocks, and starts the instance service", async () => {
-  const { deps: onboardDeps, home, repo, stored, printed, started } = deps();
+  const { deps: onboardDeps, home, repo, stored, printed, started } = onboardWorld();
   stored.set("keychain:agent-org-linear", KEY);
   const hostFile = join(home, ".atomaut", "host.json");
   mkdirSync(join(home, ".atomaut"));
@@ -32,19 +32,19 @@ test("onboard writes clones and the key source from flags, keeps the host file's
 });
 
 test("onboard refuses to write over a host file that is not JSON", async () => {
-  const { deps: onboardDeps, home, repo } = deps();
+  const { deps: onboardDeps, home, repo } = onboardWorld();
   mkdirSync(join(home, ".atomaut"));
   writeFileSync(join(home, ".atomaut", "host.json"), "{ not json");
   await assert.rejects(onboard(options({ repos: [repo] }), onboardDeps), /is not valid JSON, so onboard will not write over it/);
 });
 
 test("onboard refuses a Keychain service name a shell would not read as it is", async () => {
-  const { deps: onboardDeps, repo } = deps();
+  const { deps: onboardDeps, repo } = onboardWorld();
   await assert.rejects(onboard(options({ repos: [repo], keychain: "x; touch pwned" }), onboardDeps), /is not a Keychain service name/);
 });
 
 test("onboard records the host file's path for shells with no ATOMAUT_HOST, and the update channel it is given", async () => {
-  const { deps: onboardDeps, home, repo } = deps({ env: { ATOMAUT_HOST: "/elsewhere/host.json" } });
+  const { deps: onboardDeps, home, repo } = onboardWorld({ env: { ATOMAUT_HOST: "/elsewhere/host.json" } });
   const writes = new Map<string, string>();
   const write = onboardDeps.writeFile;
   await onboard(options({ repos: [repo], updateChannel: "main" }), { ...onboardDeps, writeFile: (path, text) => { writes.set(path, text); if (!path.startsWith("/elsewhere")) write(path, text); } });
@@ -54,10 +54,10 @@ test("onboard records the host file's path for shells with no ATOMAUT_HOST, and 
 });
 
 test("HEY-280: onboard --no-auto-update marks updates as off on purpose, and onboard without it does not", async () => {
-  const opted = deps();
+  const opted = onboardWorld();
   await onboard(options({ repos: [opted.repo], autoUpdate: false }), opted.deps);
   assert.equal(existsSync(join(opted.home, ".atomaut", "auto-update-off")), true);
-  const kept = deps();
+  const kept = onboardWorld();
   await onboard(options({ repos: [kept.repo] }), kept.deps);
   assert.equal(existsSync(join(kept.home, ".atomaut", "auto-update-off")), false);
 });

@@ -14,7 +14,7 @@ import { type ExecResult } from "../../plugins/manifest.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { PromptCancelled, type Prompts } from "../prompts.ts";
 import type { DiagnoseRun, GraphqlOf, GreenPart, HomeOf, NewTrackerTeamOptions, ProjectMachineParts, RealDoctorParts } from "./onboard-doctor-fixture.types.ts";
-import { KEY, PEM, pluginWorld, BROWSERS_READY, linearKnowsTheKey, hostOf, deps as dependencies, NO_PROMPTS, STACK_LISTED } from "./onboard-world-fixture.ts";
+import { KEY, PEM, pluginWorld, BROWSERS_READY, linearKnowsTheKey, hostOf, onboardWorld, NO_PROMPTS, STACK_LISTED } from "./onboard-world-fixture.ts";
 
 export const TRACKER_ROWS = ["tracker states", "ticket label", "dependency epic"];
 
@@ -30,7 +30,7 @@ export function newTrackerTeam({ confirm, over = {}, team = newTeam("ZZ"), refus
   let home = "";
   const rows: Check[][] = [];
   const answers: string[] = [];
-  const base = dependencies({ platform: "linux", diagnose: realDoctorOf({ home: () => home, world, rows, machine }), prompts: offeringPrompts(offered, confirm), fetch: linearKnowsTheKey, ...over }, answers, pluginWorld(() => home).runOver);
+  const base = onboardWorld({ platform: "linux", diagnose: realDoctorOf({ home: () => home, world, rows, machine }), prompts: offeringPrompts(offered, confirm), fetch: linearKnowsTheKey, ...over }, answers, pluginWorld(() => home).runOver);
   home = base.home;
   seedTrackerHome(home, base.stored, answers);
   const startedOn: unknown[] = [];

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { onboard } from "../onboard.ts";
 import { type Check } from "../doctor/rows/check-row.ts";
-import { KEY, options, deps, seedProfile } from "./onboard-world-fixture.ts";
+import { KEY, options, onboardWorld, seedProfile } from "./onboard-world-fixture.ts";
 
 test("onboard ends with a clear line that this machine is set up and the commands to run next, whether or not services start", async () => {
   await assertEndsWithNext({ start: true }, ["  open the board        http://127.0.0.1:4748/"]);
@@ -10,7 +10,7 @@ test("onboard ends with a clear line that this machine is set up and the command
 });
 
 async function assertEndsWithNext(services: { start: boolean }, boardRows: readonly string[]): Promise<void> {
-  const { deps: onboardDeps, repo, stored, printed } = deps();
+  const { deps: onboardDeps, repo, stored, printed } = onboardWorld();
   stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", ...services }), onboardDeps);
   const end = printed.slice(printed.indexOf("atomaut is set up on this machine."));
@@ -21,7 +21,7 @@ async function assertEndsWithNext(services: { start: boolean }, boardRows: reado
 
 test("a doctor check that only warns is drawn as a ! line with its fix, and does not make the machine incomplete", async () => {
   const warned: Check[] = [{ name: "ui build", ok: true, detail: "no build is installed", fix: "run `pnpm ui:build`", warning: true }];
-  const { deps: onboardDeps, repo, stored, printed } = deps({ diagnose: async () => warned });
+  const { deps: onboardDeps, repo, stored, printed } = onboardWorld({ diagnose: async () => warned });
   stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear" }), onboardDeps);
   assert.ok(printed.includes("  ! ui build: no build is installed") && printed.includes("    run `pnpm ui:build`"), printed.join("\n"));
@@ -29,7 +29,7 @@ test("a doctor check that only warns is drawn as a ! line with its fix, and does
 });
 
 test("browsers that start but whose install reported a problem are ready, with the problem drawn as a warning", async () => {
-  const { deps: onboardDeps, repo, stored, printed } = deps({}, [], (file, args) => (file === "node" && args.includes("install") ? { status: 1, stdout: "", stderr: "download interrupted" } : undefined));
+  const { deps: onboardDeps, repo, stored, printed } = onboardWorld({}, [], (file, args) => (file === "node" && args.includes("install") ? { status: 1, stdout: "", stderr: "download interrupted" } : undefined));
   stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear" }), onboardDeps);
   assert.ok(printed.includes("  ✓ Browsers for page captures installed"));
@@ -38,7 +38,7 @@ test("browsers that start but whose install reported a problem are ready, with t
 });
 
 test("an unattended onboard whose profile names a reviewer App with no key says so as a ✗, and does not call the machine set up", async () => {
-  const { deps: onboardDeps, home, repo, stored, printed } = deps({ platform: "linux" });
+  const { deps: onboardDeps, home, repo, stored, printed } = onboardWorld({ platform: "linux" });
   stored.set("keychain:agent-org-linear", KEY);
   seedProfile(home, repo);
   await onboard(options({ profile: "example-laptop", keychain: "agent-org-linear", start: false }), onboardDeps);
@@ -57,7 +57,7 @@ test("a doctor check that fails ends onboard with its ✗ line and fix, and says
 /** Onboards a machine with one failing check, printing as `output` says, and asserts how the failure is said. @returns everything printed */
 async function assertFailedCheckSaid(output: { verbose: boolean }): Promise<string[]> {
   const failing: Check[] = [{ name: "instance", ok: true, detail: "running", fix: null }, { name: "board key", ok: false, detail: "no key is set", fix: "run `atomaut ticket:pair`" }];
-  const { deps: onboardDeps, repo, stored, printed } = deps({ diagnose: async () => failing });
+  const { deps: onboardDeps, repo, stored, printed } = onboardWorld({ diagnose: async () => failing });
   stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", ...output }), onboardDeps);
   assert.ok(printed.includes("  ✗ board key: no key is set") && printed.includes("    run `atomaut ticket:pair`"), printed.join("\n"));

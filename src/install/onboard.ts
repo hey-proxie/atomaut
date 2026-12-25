@@ -24,7 +24,8 @@ import { COMMAND_CHECK_NAME, shellContext, type ShellContext } from "./shell-com
 import { currentLink } from "./tool-copy/tool-versions.ts";
 import { houseNotes } from "./host/house-notes.ts";
 import type { HouseNotes } from "./host/house-notes.types.ts";
-import { askProfile, parseProfile, profilePathOf, type Profile, type ProfileRepo, ProfileRefusal, profileText, providerBlocksOf } from "./onboard/onboard-profile.ts";
+import { askProfile, parseProfile, profilePathOf, ProfileRefusal, profileText, providerBlocksOf } from "./onboard/onboard-profile.ts";
+import type { Profile, ProfileRepository } from "./onboard/onboard-profile.types.ts";
 import type { ConventionsStep } from "./programs/plugin-install.ts";
 import { OnboardRefusal, type OnboardDeps, type OnboardOptions, type Session } from "./onboard/run-inputs.ts";
 import { ensureHerdr, refuseWithoutHerdr, setUpHerdrIntegrations, isTerminalSetUp } from "./onboard/herdr-setup.ts";
@@ -33,11 +34,12 @@ import { onboardServices, sayServices, type ServiceOutcome } from "./onboard/ser
 import { conventionSettings, conventionsSetup } from "./onboard/conventions-setup.ts";
 import { consentOf, offerRepairs } from "./onboard/repair-offers.ts";
 import { currentHost, heldClones, readHostText, ticketsOf } from "./onboard/host-file.ts";
-import { askRepositories, cloneOrganisationAnswer, clonesOf, parseRepo, pickedRepositories } from "./onboard/repository-clones.ts";
+import { askRepositories, cloneOrganisationAnswer, clonesOf, parseRepository, pickedRepositories } from "./onboard/repository-clones.ts";
 import { inHome } from "./onboard/home-paths.ts";
 import { firstLine } from "./onboard/program-lines.ts";
 import { runPluginSteps } from "./onboard/plugin-steps.ts";
-import { blocksOf, fill, providersWith, type PlannedBlocks } from "./onboard/provider-blocks.ts";
+import { blocksOf, fill, providersWith } from "./onboard/provider-blocks.ts";
+import type { PlannedBlocks } from "./onboard/provider-blocks.types.ts";
 
 export type { HerdrStepDeps, OnboardDeps, OnboardOptions } from "./onboard/run-inputs.ts";
 export { OnboardRefusal } from "./onboard/run-inputs.ts";
@@ -328,8 +330,8 @@ function readSavedProfile({ path, deps }: { path: string; deps: Session; }): Pro
  * @param held the host file's clones, kept as they are
  * @param deps the session's dependencies
  */
-async function profileRepos(options: OnboardOptions, held: Readonly<Record<string, string>>, deps: Session): Promise<ProfileRepo[]> {
-  const byPath = (repos: readonly string[]): ProfileRepo[] => repos.map((text) => parseRepo(text, deps)).map(([name, path]) => ({ name, path }));
+async function profileRepos(options: OnboardOptions, held: Readonly<Record<string, string>>, deps: Session): Promise<ProfileRepository[]> {
+  const byPath = (repos: readonly string[]): ProfileRepository[] => repos.map((text) => parseRepository(text, deps)).map(([name, path]) => ({ name, path }));
   if (options.repos.length > 0) return byPath(options.repos);
   const picked = await pickedRepositories(held, deps);
   if (picked !== null) return picked.map(({ name, path, fullName }) => ({ name, remote: fullName, path: inHome(path, deps.home) }));
