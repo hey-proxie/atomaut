@@ -1,5 +1,5 @@
 /**
- * module: the board `crash.test.ts` ends by a signal (HEY-274), a process of its own: `node crash-child-fixture.ts <folder> answered|waiting`
+ * module: the board `crash.e2e.test.ts` ends by a signal (HEY-274), a process of its own: `node crash-child-fixture.ts <folder> answered|waiting`
  *
  * `answered` queues NBF-2, reads NBF-1's state, answers a write, and then says so. `waiting` leaves the reading waiting, and says so. The first `set` of a board is always saved, so each makes one that changes nothing first. Both then stay up until they are ended.
  */
