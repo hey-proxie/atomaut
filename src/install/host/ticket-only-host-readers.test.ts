@@ -11,12 +11,11 @@
  *  3. `blankRepositoryIn`, `realExec`, `gateRunner` and `runGhTogether` refuse a blank repository before a `gh` starts.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { projectRepositoryOrRefuse, projectRootOrRefuse, settingsRootOf, TicketOnlyHostRefusal } from "../../lib/settings-root.ts";
 import { answeringProgramsSync } from "../../lib/stand-in-programs.test.support.ts";
 import type { StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
-import { inProjectDirectory, freshDir } from "./ticket-only-host-readers.test.support.ts";
+import { inProjectDirectory, freshDirectory } from "./ticket-only-host-readers.test.support.ts";
 import { decisionSwitchesPath } from "../../decisions/decision-provider.ts";
 import { readProjectDeclaration } from "../../project/project-config.ts";
 import { homeRolesDirectory } from "../../project/project-roles.ts";
@@ -29,8 +28,10 @@ import { blankRepositoryIn } from "../../plugins/blank-repository.ts";
 import { realExec, realExecAsync } from "../../plugins/real-seams.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import { gateRunner, runGhTogether } from "../../../plugins/github/rows/gate/gate-runner.ts";
+import type { Run } from "./ticket-only-host-readers.types.ts";
+import assert from "node:assert/strict";
 
-function assertRefused(run: () => unknown, what: string | RegExp): void {
+function assertRefused(run: Run<unknown>, what: string | RegExp): void {
   assert.throws(run, (error: unknown) => error instanceof TicketOnlyHostRefusal && (typeof what === "string" ? error.what.includes(what) : what.test(error.message)));
 }
 
@@ -64,7 +65,7 @@ test("HEY-149: settingsRootOf, decisionSwitchesPath, readProjectDeclaration and 
 
 test("HEY-149: readMessagingConfig and trackerRepository refuse a blank root and read no file, though the working directory holds a project", () => {
   const reads: string[] = [];
-  const read = ((path: string) => { reads.push(String(path)); return "{}"; }) as unknown as typeof readFileSync;
+  const read = ((path: string) => { reads.push(path); return "{}"; }) as unknown as typeof readFileSync;
   inProjectDirectory(() => {
     assertRefused(() => readMessagingConfig("", { read, env: {} }), "settings");
     assertRefused(() => trackerRepository(""), "settings");
@@ -74,15 +75,15 @@ test("HEY-149: readMessagingConfig and trackerRepository refuse a blank root and
 
 test("HEY-149: updatePrimary refuses a blank root before git, and readPrimaryDrift answers null and runs no git", () => {
   const asked: string[][] = [];
-  const run = (args: string[]): string => { asked.push(args); return ""; };
+  const run = (arguments_: string[]): string => { asked.push(arguments_); return ""; };
   assertRefused(() => updatePrimary("", { run: run }), "primary:update");
   assert.equal(readPrimaryDrift("", run), null);
   assert.deepEqual(asked, []);
 });
 
 test("HEY-149: blankRepositoryIn answers a reason for each way a gh call is aimed at a blank repository, and null for a named one", () => {
-  for (const args of [["issue", "list", "--repo", ""], ["pr", "list", "-R", ""], ["label", "create", "x", "--repo="], ["label", "create", "x", "-R="], ["api", "repos//pulls"]]) {
-    assert.equal(typeof blankRepositoryIn(args), "string", args.join(" "));
+  for (const arguments_ of [["issue", "list", "--repo", ""], ["pr", "list", "-R", ""], ["label", "create", "x", "--repo="], ["label", "create", "x", "-R="], ["api", "repos//pulls"]]) {
+    assert.equal(typeof blankRepositoryIn(arguments_), "string", arguments_.join(" "));
   }
   assert.equal(typeof blankRepositoryIn(["issue", "list"], { GH_REPO: "" }), "string");
   assert.equal(blankRepositoryIn(["issue", "list", "--repo", "o/r"]), null);
@@ -94,13 +95,13 @@ test("HEY-149: blankRepositoryIn answers a reason for each way a gh call is aime
 /**
  * Runs `run` with `PATH` and `GH_REPO` set in this process's environment, then puts both back.
  * @param path the value of `PATH`
- * @param ambientRepo the value of `GH_REPO`, or `undefined` for none
+ * @param ambientRepository the value of `GH_REPO`, or `undefined` for none
  * @param run what to run
  */
-function withGhEnvironment<T>(path: string, ambientRepo: string | undefined, run: () => T): T {
+function withGhEnvironment<T>(path: string, ambientRepository: string | undefined, run: Run<T>): T {
   const saved = { path: process.env.PATH, repo: process.env.GH_REPO };
   try {
-    setVariable("PATH", path), setVariable("GH_REPO", ambientRepo);
+    setVariable("PATH", path), setVariable("GH_REPO", ambientRepository);
     return run();
   } finally {
     setVariable("PATH", saved.path), setVariable("GH_REPO", saved.repo);
@@ -113,14 +114,14 @@ function setVariable(name: string, value: string | undefined): void {
 }
 
 test("HEY-149: realExec throws the refusal for a blank repository before gh starts, with no gh on PATH", () => {
-  withGhEnvironment(freshDir("empty-path"), undefined, () => {
-    assert.throws(() => realExec("gh", ["issue", "list", "--repo", ""]), (error: unknown) => error instanceof Error && /REFUSED: .*names an empty repository/.test(error.message) && !/ENOENT/.test(error.message));
+  withGhEnvironment(freshDirectory("empty-path"), undefined, () => {
+    assert.throws(() => realExec("gh", ["issue", "list", "--repo", ""]), (error: unknown) => Error.isError(error) && /REFUSED: .*names an empty repository/.test(error.message) && !/ENOENT/.test(error.message));
     assert.throws(() => realExec("gh", ["issue", "list"], { env: { GH_REPO: "" } }), /GH_REPO is set to an empty repository/);
   });
 });
 
 test("HEY-149: realExecAsync rejects with the refusal for a blank repository before gh starts", async () => {
-  const rejection = withGhEnvironment(freshDir("empty-path"), undefined, () => assert.rejects(realExecAsync("gh", ["api", "repos//pulls"]), /REFUSED: .*empty repository/));
+  const rejection = withGhEnvironment(freshDirectory("empty-path"), undefined, () => assert.rejects(realExecAsync("gh", ["api", "repos//pulls"]), /REFUSED: .*empty repository/));
   await rejection;
 });
 
@@ -128,10 +129,10 @@ test("HEY-149: realExec runs a gh that names a repository, and an ambient blank 
   const asked: string[] = [];
   const failing: StandIn = ({ file, args }) => (file === "gh" ? (asked.push(args.join(" ")), { status: 1 }) : undefined);
   answeringProgramsSync(failing, () => {
-    const named: ExecResult = withGhEnvironment(freshDir("bin"), undefined, () => realExec("gh", ["issue", "list", "--repo", "o/r"]));
+    const named: ExecResult = withGhEnvironment(freshDirectory("bin"), undefined, () => realExec("gh", ["issue", "list", "--repo", "o/r"]));
     assert.equal(named.status, 1);
     assert.deepEqual(asked, ["issue list --repo o/r"]);
-    const ambient: ExecResult = withGhEnvironment(freshDir("bin"), "", () => realExec("gh", ["auth", "status"]));
+    const ambient: ExecResult = withGhEnvironment(freshDirectory("bin"), "", () => realExec("gh", ["auth", "status"]));
     assert.equal(ambient.status, 1);
     assert.deepEqual(asked, ["issue list --repo o/r", "auth status"]);
   });
@@ -139,11 +140,11 @@ test("HEY-149: realExec runs a gh that names a repository, and an ambient blank 
 
 test("HEY-149: gateRunner and runGhTogether throw for a blank repository before deps.exec is called", () => {
   let calls = 0;
-  const deps = { exec: (): ExecResult => { calls += 1; return { status: 0, stdout: "[]", stderr: "", signal: null }; }, log: () => {} };
-  assert.throws(() => gateRunner(deps, { timeoutMs: 1000, capture: false })(["pr", "list"], ""), /REFUSED: GH_REPO is set to an empty repository/);
-  assert.throws(() => runGhTogether(deps, { calls: [{ args: ["pr", "list"], repo: "o/r" }, { args: ["issue", "list"], repo: "" }], env: {}, callMs: 1000, graceMs: 1000, maxBuffer: 1024 }), /REFUSED/);
+  const dependencies = { exec: (): ExecResult => { calls += 1; return { status: 0, stdout: "[]", stderr: "", signal: null }; }, log: () => {} };
+  assert.throws(() => gateRunner(dependencies, { timeoutMs: 1000, capture: false })(["pr", "list"], ""), /REFUSED: GH_REPO is set to an empty repository/);
+  assert.throws(() => runGhTogether(dependencies, { calls: [{ args: ["pr", "list"], repo: "o/r" }, { args: ["issue", "list"], repo: "" }], env: {}, callMs: 1000, graceMs: 1000, maxBuffer: 1024 }), /REFUSED/);
   assert.equal(calls, 0);
-  assert.equal(gateRunner(deps, { timeoutMs: 1000, capture: false })(["pr", "list"], "o/r"), "[]");
-  assert.equal(gateRunner(deps, { timeoutMs: 1000, capture: false })(["pr", "list"]), "[]");
+  assert.equal(gateRunner(dependencies, { timeoutMs: 1000, capture: false })(["pr", "list"], "o/r"), "[]");
+  assert.equal(gateRunner(dependencies, { timeoutMs: 1000, capture: false })(["pr", "list"]), "[]");
   assert.equal(calls, 2);
 });

@@ -15,6 +15,7 @@ import { join } from "node:path";
 import {
   holdForMemory, parseMemAvailableKb, readMemAvailable, spawnMemoryGate, SPAWN_MEMORY_FLOOR_KB, MEMINFO_PATH, MEMINFO_ENV,
 } from "./spawn-memory-floor.ts";
+import type { ClaimOrder } from "./spawn-memory-floor.types.ts";
 import { DEFAULT_MEMORY_MAX } from "@hey-proxie/toolchain/lib/test-memory-cap";
 import { deliver } from "../wake/fyi-queue.ts";
 import { INSIDE } from "../review/review-trust.ts";
@@ -49,20 +50,20 @@ const ROW_ORDER = {
   session: "engineers", cause: "ready-row-unclaimed", causeKey: "engineers/ready-row-unclaimed/2131",
   prompt: "Ready row #2131 is unclaimed.",
 };
-const reviewOrder = (prNumber: number) => ({
-  session: `reviewer-${prNumber}`, cause: "draft-awaiting-verdict", causeKey: `reviewer-${prNumber}/draft-awaiting-verdict/pr-${prNumber}/abc12345`,
-  prompt: `Draft #${prNumber} is green with no verdict at its head.`, trust: INSIDE,
+const reviewOrder = () => ({
+  session: "reviewer-2398", cause: "draft-awaiting-verdict", causeKey: "reviewer-2398/draft-awaiting-verdict/pr-2398/abc12345",
+  prompt: "Draft #2398 is green with no verdict at its head.", trust: INSIDE,
 });
 
 /** A `herdr` that records every call and answers `workspace create` as the live org does. */
 function recordingHerdr() {
   const calls: string[] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args.join(" "));
-    const answered = pane(args);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_.join(" "));
+    const answered = pane(arguments_);
     if (answered !== null) return answered;
-    return args.join(" ").includes("workspace create")
+    return arguments_.join(" ").includes("workspace create")
       ? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } }) : "{}";
   };
   return { calls, run };
@@ -75,7 +76,7 @@ function recordingHerdr() {
 function recordingClaimer() {
   const asked: string[] = [];
   const claimer = {
-    claim: (order: { causeKey: string }, role: string) => {
+    claim: (order: ClaimOrder, role: string) => {
       asked.push(`${order.causeKey} -> ${role}`);
       return { row: 2131, worktree: "/wt/wt-2131", branch: "agent/x-2131", session: role };
     },
@@ -141,7 +142,7 @@ test("#2508 (3b): AT the floor the order spawns exactly as it did -- a pane, a c
   const claimer = recordingClaimer();
   const recorded: string[] = [];
   const out = deliver([ROW_ORDER], { agents: agents({}), roster: [] }, {
-    run: herdr.run, claimer: claimer.claimer, record: (k) => recorded.push(k),
+    run: herdr.run, claimer: claimer.claimer, record: (k) => { recorded.push(k); },
     memory: spawnMemoryGate({ read: () => meminfo(FLOOR_KB) }),
   });
 
@@ -165,7 +166,7 @@ test("#2508 (4): an unreadable /proc/meminfo spawns as today AND says the readin
   const out = deliver([ROW_ORDER], { agents: agents({}), roster: [] }, {
     run: herdr.run, claimer: recordingClaimer().claimer,
     memory: spawnMemoryGate({ read: () => { throw new Error("ENOENT: no such file or directory, open '/proc/meminfo'\nat x"); },
-      warn: (line) => warned.push(line) }),
+      warn: (line) => { warned.push(line); } }),
   });
   assert.match(out.sent[0] ?? "", /STARTED/, "no reading is not a hold");
   assert.equal(warned.length, 1);
@@ -187,15 +188,15 @@ test("#2508 (5): a held order is NOT consumed -- tick one is below the floor and
   const herdr = recordingHerdr();
   const claimer = recordingClaimer();
   const recorded: string[] = [];
-  const deps = { run: herdr.run, claimer: claimer.claimer, memory, record: (k: string) => recorded.push(k) };
+  const dependencies = { run: herdr.run, claimer: claimer.claimer, memory, record: (k: string) => { recorded.push(k); } };
 
-  const first = deliver([ROW_ORDER], { agents: agents({}), roster: [] }, deps);
+  const first = deliver([ROW_ORDER], { agents: agents({}), roster: [] }, dependencies);
   assert.equal(first.refused.length, 1, "tick one refuses the order by name");
   assert.deepEqual(recorded, [], "and writes NOTHING to the ledger, which is what lets tick two see it again");
   assert.equal(claimer.asked.length, 0);
 
   reading = IDLE_HOST_KB;
-  const second = deliver([ROW_ORDER], { agents: agents({}), roster: [] }, deps);
+  const second = deliver([ROW_ORDER], { agents: agents({}), roster: [] }, dependencies);
   assert.deepEqual(second.refused, []);
   assert.equal(second.sent.length, 1, "tick two spawns");
   assert.equal(claimer.asked.length, 1, "exactly once");
@@ -210,28 +211,30 @@ test("#2508 (reviewer): a NEW `reviewer-<n>` is held below the floor BEFORE its 
     exists: () => true, root: "/reviews-root", repoRoot: "/primary" };
   const memory = spawnMemoryGate({ read: () => meminfo(RUNAWAY_KB) });
 
-  const held = deliver([reviewOrder(2398)], { agents: agents({ ceo: "working" }), roster: [] }, { run: herdr.run, checkout, memory });
+  const held = deliver([reviewOrder()], { agents: agents({ ceo: "working" }), roster: [] }, { run: herdr.run, checkout, memory });
   assert.deepEqual(held.sent, []);
   assert.match(held.refused[0], /no spawn: held for memory: the host's MemAvailable is 351 MB/);
   assert.deepEqual(herdr.calls, [], "no pane");
   assert.deepEqual(git, [], "and no fetch or worktree: the checkout is the first thing a reviewer would have cost");
 
-  const live = deliver([reviewOrder(2398)], { agents: agents({ "reviewer-2398": "idle" }), roster: [] }, { run: herdr.run, checkout: { ...checkout,
+  const live = deliver([reviewOrder()], { agents: agents({ "reviewer-2398": "idle" }), roster: [] }, { run: herdr.run, checkout: { ...checkout,
     git: (_c: string, a: string[]) => (a.join(" ").includes("rev-parse") ? `${"a".repeat(40)}\n` : "") }, memory });
   assert.deepEqual(live.refused, [], live.refused.join(" | "));
   assert.equal(live.sent.length, 1);
 });
 
-async function assertHeldBelowFloor(dir: string) {
-  const low = await tick(dir, meminfo(RUNAWAY_KB));
+async function assertHeldBelowFloor(directory: string) {
+  const low = await tick(directory, meminfo(RUNAWAY_KB));
   assert.match(low.ran.stderr, /UNDELIVERED engineers\/ready-row-unclaimed\/2131: .*no spawn: held for memory: the host's MemAvailable is 351 MB/, low.ran.stderr);
   assert.doesNotMatch(low.calls, /workspace create/, "no pane was opened");
-  assert.equal(existsSync(join(dir, "wake-ledger")) ? /ready-row-unclaimed/.test(readFileSync(join(dir, "wake-ledger"), "utf8")) : false, false,
+  const ledgerPath = join(directory, "wake-ledger");
+  const ledgerHoldsOrder = existsSync(ledgerPath) && /ready-row-unclaimed/.test(readFileSync(ledgerPath, "utf8"));
+  assert.equal(ledgerHoldsOrder, false,
     "and the ledger holds nothing of the order, so the next tick offers it again");
 }
 
-async function assertWarnsWhenReadingBlind(dir: string) {
-  const none = await tick(dir, null);
+async function assertWarnsWhenReadingBlind(directory: string) {
+  const none = await tick(directory, null);
   assert.match(none.ran.stderr, /memory reading unavailable/, none.ran.stderr);
   assert.doesNotMatch(none.ran.stderr, /held for memory/, "unreadable is not a hold");
   assert.match(none.ran.stderr, /no spawn: git fetch origin failed/, "the spawner went on to the claim, as before");
@@ -252,16 +255,16 @@ const stubHost = (calls: string[]): StandIn => ({ file, args }) => {
  * Run the `wake.ts` entry here with one order on its input and those programs; returns what the tick said and what herdr saw.
  * `A11Y_HOST_LOAD=0` switches off the load refusal, so the spawn is not refused for the load of the machine this runs on.
  *
- * @param dir the scratch directory the ledger and the worktrees live in
+ * @param directory the scratch directory the ledger and the worktrees live in
  * @param meminfoText the meminfo text to read, or null for a file that does not exist
  */
-async function tick(dir: string, meminfoText: string | null) {
+async function tick(directory: string, meminfoText: string | null) {
   const calls: string[] = [];
-  if (meminfoText !== null) writeFileSync(join(dir, "meminfo"), meminfoText);
-  const env = { HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDirectory(), A11Y_HOST_LOAD: "0", [MEMINFO_ENV]: join(dir, meminfoText === null ? "no-such-meminfo" : "meminfo") };
-  const argv = [`--ledger=${join(dir, "wake-ledger")}`, `--worktrees-dir=${join(dir, "wts")}`];
+  if (meminfoText !== null) writeFileSync(join(directory, "meminfo"), meminfoText);
+  const environment = { HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), A11Y_HOST_LOAD: "0", [MEMINFO_ENV]: join(directory, meminfoText === null ? "no-such-meminfo" : "meminfo") };
+  const argv = [`--ledger=${join(directory, "wake-ledger")}`, `--worktrees-dir=${join(directory, "wts")}`];
   const entry = asProgram(pathToFileURL(WAKE_ENTRY), argv, () => main(() => `${JSON.stringify(ROW_ORDER)}\n`));
-  const ran = await answeringPrograms(stubHost(calls), () => inProcess(entry, env));
+  const ran = await answeringPrograms(stubHost(calls), () => inProcess(entry, environment));
   return { ran, calls: calls.join("\n") };
 }
 
