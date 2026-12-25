@@ -1,11 +1,12 @@
 /**
  * The format number of `host.json` and the numbered migrations that change its shape (HEY-399, ADR 0032). `formatVersion` absent means 1. An added setting takes no number; a rename, a move or a removal
- * is one entry of {@link HOST_MIGRATIONS}, run once at update by the new release's code. An entry waits while a run holds a version that cannot read the new form, since that run reads the file at once.
+ * is one entry of {@link HOST_MIGRATIONS}, run once at update by the new release's code. An entry that changes the file waits while a run holds a version that cannot read the new form, since that run reads the file at once.
  */
 import { lstatSync, readFileSync } from "node:fs";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
 import { versionNameOf } from "../../lib/version-folder-name.ts";
+import { knownHostFile } from "../../ticket-mode/settings/unknown-settings.ts";
 import { hostFileRefusal } from "../host/host-file-paths.ts";
 import { nameStamp, replaceKeepingCopy } from "../write-atomic.ts";
 import { migrateHost, planHostFix } from "./migrate-host.ts";
@@ -29,7 +30,7 @@ export type HostMigration = Readonly<{
 
 /** Migration 2: the old keys of a host file's `text` that `tickets.providers` replaced (A11-144) move into their blocks. They are still read, so it removes none. With nothing to move, `planHostFix` is not asked, since it also refuses a shape for its own reasons. */
 async function moveIntoProviderBlocks(text: string): Promise<FormatChange> {
-  if (migrateHost(JSON.parse(text)).moves.length === 0) return { kind: "unchanged" };
+  if (migrateHost(knownHostFile(JSON.parse(text)).host as Record<string, unknown>).moves.length === 0) return { kind: "unchanged" };
   const fix = await planHostFix(text);
   if (fix.kind === "nothing") return { kind: "unchanged" };
   return fix.kind === "refused" ? fix : { kind: "changed", text: fix.text };
@@ -118,10 +119,11 @@ async function afterEntries(entries: readonly HostMigration[], run: EntryRun): P
 
 type EntryRun = Readonly<{ done: Applied; roots: readonly string[] | null; warn: HostFormatMove["warn"] }>;
 
-/** What is done once `migration` ran after what was `done`, or null when it has to wait for the held `roots` or is refused, which `warn` is told. */
+/** What is done once `migration` ran after what was `done`, or null when its change has to wait for the held `roots` or is refused, which `warn` is told. An entry that changes nothing in the file waits for no run. */
 async function afterEntry(migration: HostMigration, { done, roots, warn }: EntryRun): Promise<Applied | null> {
-  const wait = waitFor(migration, roots);
-  const change: FormatChange = wait === null ? await migration.change(done.text) : { kind: "refused", reason: wait };
+  const planned = await migration.change(done.text);
+  const wait = planned.kind === "changed" ? waitFor(migration, roots) : null;
+  const change: FormatChange = wait === null ? planned : { kind: "refused", reason: wait };
   if (change.kind === "refused") {
     warn(`atomaut update: the host file was not migrated to format ${migration.to}: ${change.reason}`);
     return null;

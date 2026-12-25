@@ -73,7 +73,7 @@ test("waits when the queue cannot be read", async () => {
 });
 
 test("a later entry waits behind one that waits, and the number stops at the last that ran", async () => {
-  const entry = (to: number, readableFrom: string): HostMigration => ({ to, says: `entry ${to}`, readableFrom, removes: [], change: async () => ({ kind: "unchanged" }) });
+  const entry = (to: number, readableFrom: string): HostMigration => ({ to, says: `entry ${to}`, readableFrom, removes: [], change: async (text) => ({ kind: "changed", text }) });
   const host = hostOf({}, { heldRoots: () => [HELD], migrations: [entry(2, "v0.100.0"), entry(3, "v0.300.0"), entry(4, "v0.100.0")] });
   await host.run();
   assert.equal(JSON.parse(host.read()).formatVersion, 2);
@@ -120,11 +120,24 @@ test("the number is 1 when absent, and null when it is not a whole number of 1 o
   assert.deepEqual([formatOf({}), formatOf({ formatVersion: 3 }), formatOf({ formatVersion: 1.5 }), formatOf(null)], [1, 3, null, 1]);
 });
 
-test("moves a root `gh` of a file with no `tickets` block", async () => {
-  const gh = { workers: "/g/w", leads: "/g/l", leadsHeader: ["header"], leadsWorkspaces: [{ id: "w", role: "ceo" }] };
-  const host = hostOf({ clones: { app: "/r/app" }, gh });
+test("leaves a root `gh` of a file with no `tickets` block where it is, so a bare host does not become a ticket-only one", async () => {
+  const bare = { clones: { app: "/r/app" }, gh: { workers: "/g/w", leads: "/g/l", leadsHeader: ["header"], leadsWorkspaces: [{ id: "w", role: "ceo" }] } };
+  const host = hostOf(bare);
+  await host.run();
+  assert.deepEqual(JSON.parse(host.read()), { ...bare, formatVersion: FORMAT_VERSION });
+  assert.deepEqual(host.warned, []);
+});
+
+test("a setting this version does not know does not hold back a file with nothing to move", async () => {
+  const host = hostOf({ clones: { app: "/r/app" }, tickets: { providers: { reviewer: { provider: "atomic", addedSetting: 1 } } } });
+  await host.run();
+  assert.equal(JSON.parse(host.read()).formatVersion, FORMAT_VERSION);
+  assert.deepEqual(host.warned, []);
+});
+
+test("an entry that changes nothing in the file waits for no run", async () => {
+  const host = hostOf({ clones: { app: "/r/app" } }, { heldRoots: () => null });
   assert.equal((await host.run()).length, 1);
-  assert.deepEqual(JSON.parse(host.read()).tickets.providers.codeHost, { provider: "github", gh });
 });
 
 test("a file with nothing to move gets the number even in a shape `doctor --fix` refuses", async () => {
