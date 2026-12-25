@@ -8,7 +8,8 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { forgetActivation } from "../../plugins/active.ts";
 import { inBuildReason, lookupHeldRows, unansweredRefusal, lookupOpenPrReviewHealth, OPEN_PR_LIMIT } from "../../row-claim/own-pr-health-rule.ts";
-import { depsOf, HELD_BODY, pullOf, fakeWorld, heldRow, REFUSED_HEAD, refusedPr, proposedRow } from "./own-pr-health-fixture.ts";
+import type { ReviewedPull } from "./review-refusal.types.ts";
+import { dependenciesOf, HELD_BODY, pullOf, fakeWorld, heldRow, REFUSED_HEAD, refusedPr, proposedRow } from "./own-pr-health-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -68,8 +69,7 @@ const BOT_MERGES = ["787aecd4", "5a9981d0", "d45c1b00", "6541b1ee"].map((oid) =>
  * @param pr.headRefOid the commit the pull request is at
  * @param pr.reviews the reviews GitHub reports, each with its state and commit
  */
-const refusesOnHeadIdentity = (pr: { headRefOid: string,
-  reviews: { state: string, commit: { oid: string } }[] }) =>
+const refusesOnHeadIdentity = (pr: ReviewedPull) =>
   pr.reviews.some((r) => r.state === "CHANGES_REQUESTED" && r.commit.oid === pr.headRefOid);
 
 test("#2126 (3): four bot merges and NO author commit do not clear the refusal", () => {
@@ -77,7 +77,7 @@ test("#2126 (3): four bot merges and NO author commit do not clear the refusal",
     "the fixture's own claim: every commit after the verdict is an automated merge. Its positive control "
     + "is the head move it produces, asserted two lines down -- if this list ever holds an author commit "
     + "the case below stops being about a bot at all");
-  assert.notEqual(BOT_MERGES[BOT_MERGES.length - 1].oid, VERDICT_HEAD.slice(0, 8),
+  assert.notEqual(BOT_MERGES.at(-1)?.oid, VERDICT_HEAD.slice(0, 8),
     "and they MOVED the head off the verdict, which is the whole mechanism");
 
   const reason = inBuildReason([proposedRow]);
@@ -102,20 +102,19 @@ test("#2126 (3): the REJECTED discriminator is measured against this fixture and
 /**
  * A world where `worker-tooling` holds row 2083 (the claim being 2126), whose pull request 2107 is `state` and is read as `reviewDecision`.
  * @param state the state of pull request 2107
- * @param reviewDecision the review decision GitHub reports for it
  */
-function reviewWorld(state: "OPEN" | "MERGED" | "CLOSED" = "OPEN", reviewDecision: string | null = "CHANGES_REQUESTED") {
+function reviewWorld(state: "OPEN" | "MERGED" | "CLOSED" = "OPEN") {
   const world = fakeWorld();
   heldRow({ world, session: "worker-tooling", number: 2083, over: { body: HELD_BODY } });
-  pullOf(world, 2107, { state, closes: [2083], headRefOid: REFUSED_HEAD, reviewDecision });
+  pullOf(world, 2107, { state, closes: [2083], headRefOid: REFUSED_HEAD, reviewDecision: "CHANGES_REQUESTED" });
   return world;
 }
 
 test("#2126/#2316: with no pull request CHANGES_REQUESTED the review-health read is exactly ONE call", () => {
   const world = fakeWorld();
   for (const number of [2107, 2108, 2109]) pullOf(world, number, { headRefOid: REFUSED_HEAD, reviewDecision: number === 2109 ? "APPROVED" : null });
-  const health = lookupOpenPrReviewHealth(depsOf(world));
-  assert.deepEqual(world.calls.map((call) => call.split(" ")[0]), ["openPullReviewsOf"], "one read of the queue and no read of any commits");
+  const health = lookupOpenPrReviewHealth(dependenciesOf(world));
+  assert.deepEqual(world.calls.map((call) => call.split(" ", 1)[0]), ["openPullReviewsOf"], "one read of the queue and no read of any commits");
   assert.equal(health?.length, 3);
 });
 
@@ -124,7 +123,7 @@ test("#2316: `commits` is read PER PULL REQUEST, and only for a CHANGES_REQUESTE
   pullOf(world, 2107, { headRefOid: REFUSED_HEAD, reviewDecision: "CHANGES_REQUESTED" });
   pullOf(world, 2108, { headRefOid: REFUSED_HEAD, reviewDecision: "APPROVED" });
   pullOf(world, 2109, { headRefOid: REFUSED_HEAD, reviewDecision: null });
-  lookupOpenPrReviewHealth(depsOf(world));
+  lookupOpenPrReviewHealth(dependenciesOf(world));
   assert.equal(world.calls.length, 2, "one list, one view");
   assert.deepEqual(world.calls.filter((call) => call.startsWith("commitsOfPull")), [`commitsOfPull ${world.repo}#2107`], "the refused pull request and no other");
 });
@@ -136,19 +135,19 @@ const NODE_LIMIT = "GraphQL: By the time this query traverses to the authors con
 test("#2316: a read GitHub REFUSES is REPORTED with GitHub's reason, and a healthy read prints nothing", () => {
   const lines: string[] = [];
   const world = fakeWorld();
-  const healthy = lookupOpenPrReviewHealth(depsOf(world, (line) => lines.push(line)));
+  const healthy = lookupOpenPrReviewHealth(dependenciesOf(world, (line) => { lines.push(line); }));
   assert.deepEqual(healthy, []);
   assert.equal(lines.length, 0, "a healthy read is silent");
 
   const refused = Object.assign(new Error("Command failed: gh pr list --json ..."), { stderr: `${NODE_LIMIT}\n` });
   world.failures.set("openPullReviewsOf", refused);
-  const failed = lookupOpenPrReviewHealth(depsOf(world, (line) => lines.push(line)));
+  const failed = lookupOpenPrReviewHealth(dependenciesOf(world, (line) => { lines.push(line); }));
   assert.equal(failed, null, "still `null`: an unanswerable read refuses nothing");
   assert.deepEqual(lines, [`B2 review-health read FAILED: ${NODE_LIMIT}; claims are not being checked for unanswered refusals`]);
 
   const viewFails = reviewWorld();
   viewFails.failures.set("commitsOfPull", new Error("gh: 502"));
-  assert.equal(lookupOpenPrReviewHealth(depsOf(viewFails, (line) => lines.push(line))), null);
+  assert.equal(lookupOpenPrReviewHealth(dependenciesOf(viewFails, (line) => { lines.push(line); })), null);
   assert.match(lines[1], /^B2 review-health read FAILED: gh: 502; claims are not/);
 });
 
@@ -156,7 +155,7 @@ test("#2316: through the claim path, the failure reaches the log and B2 still re
   const lines: string[] = [];
   const world = reviewWorld();
   world.failures.set("openPullReviewsOf", new Error(NODE_LIMIT));
-  const rows = lookupHeldRows("worker-tooling", 2126, depsOf(world, (line) => lines.push(line)));
+  const rows = lookupHeldRows("worker-tooling", 2126, dependenciesOf(world, (line) => { lines.push(line); }));
   assert.equal(rows?.[0].openPrReview, undefined);
   assert.equal(lines.length, 1, "the read failed once and said so once");
   assert.match(lines[0], /1,000,000 possible nodes/);
@@ -164,7 +163,7 @@ test("#2316: through the claim path, the failure reaches the log and B2 still re
 
 test("#2126: `gh pr list`'s own default of THIRTY is overridden, or the window would be invisible", () => {
   const world = fakeWorld();
-  lookupOpenPrReviewHealth(depsOf(world));
+  lookupOpenPrReviewHealth(dependenciesOf(world));
   assert.deepEqual(world.calls, [`openPullReviewsOf ${world.repo} limit ${OPEN_PR_LIMIT}`],
     "the bound SENT is the declared one -- a `pr list` with no `--limit` silently applies thirty");
 });
@@ -172,8 +171,8 @@ test("#2126: `gh pr list`'s own default of THIRTY is overridden, or the window w
 test("#2126: a FAILED review-health read refuses nothing -- the clause fails to not refusing", () => {
   const world = reviewWorld();
   world.failures.set("openPullReviewsOf", new Error("gh: 502"));
-  assert.equal(lookupOpenPrReviewHealth(depsOf(world, () => {})), null);
-  const rows = lookupHeldRows("worker-tooling", 2126, depsOf(world, () => {}));
+  assert.equal(lookupOpenPrReviewHealth(dependenciesOf(world, () => {})), null);
+  const rows = lookupHeldRows("worker-tooling", 2126, dependenciesOf(world, () => {}));
   assert.notEqual(rows, null, "the HELD reading answered, so the claim is not inconclusive overall");
   assert.equal(rows?.[0].openPrReview, undefined);
   assert.equal(inBuildReason(rows ?? []), null, "this clause can only ever CREATE a refusal, so an "
@@ -183,16 +182,17 @@ test("#2126: a FAILED review-health read refuses nothing -- the clause fails to 
 test("#2126: no held row has an open pull request -- the review-health call is not made at all", () => {
   const world = fakeWorld();
   heldRow({ world, session: "worker-tooling", number: 2083, over: { body: HELD_BODY } });
-  assert.ok(inBuildReason(lookupHeldRows("worker-tooling", 2126, depsOf(world)) ?? []));
+  const rows = lookupHeldRows("worker-tooling", 2126, dependenciesOf(world));
+  assert.ok(inBuildReason(rows ?? []));
   assert.equal(world.calls.some((call) => call.startsWith("openPullReviewsOf")), false);
 });
 
 test("#2126: the open pull request's NUMBER is carried, and only while it is OPEN", () => {
-  const open = lookupHeldRows("worker-tooling", 2126, depsOf(reviewWorld("OPEN")));
+  const open = lookupHeldRows("worker-tooling", 2126, dependenciesOf(reviewWorld("OPEN")));
   assert.equal(open?.[0].openPrNumber, 2107);
   assert.ok(inBuildReason(open ?? []), "#2126's own live shape, end to end through the lookup");
 
-  const merged = lookupHeldRows("worker-tooling", 2126, depsOf(reviewWorld("MERGED")));
+  const merged = lookupHeldRows("worker-tooling", 2126, dependenciesOf(reviewWorld("MERGED")));
   assert.equal(merged?.[0].openPrNumber, undefined,
     "a MERGED pull request is delivered, so its last verdict is nobody's outstanding work");
   assert.equal(inBuildReason(merged ?? []), null);

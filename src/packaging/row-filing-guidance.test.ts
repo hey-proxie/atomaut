@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { declaredRegionFiles, trackedTopLevelDirectories } from "../specs/region-paths.ts";
+import type { GuidanceMutation } from "./row-filing-guidance.types.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 const GUIDANCE = join(HOME_CHECKOUT, "docs/row-filing.md");
@@ -83,7 +84,7 @@ test("the guidance states both rules, each with the mechanism rather than only t
 /**
  * The guidance page wraps at 110 characters, so a load-bearing phrase often spans a line break, and a match on the raw text fails silently, reading as an absent phrase.
  */
-const flat = () => guidance().replace(/\s+/g, " ");
+const flat = () => guidance().replaceAll(/\s+/g, " ");
 
 testEachWith({ title: "#1163: the acceptance rule says which POPULATION the files come from, not only that files are named", skip: SKIP_FIXTURE, cases: [
   {
@@ -189,8 +190,8 @@ test("#2037: a reading against live origin names its ref, and says whether the r
     + "Acceptance rules above are held to, each of which carries its own check");
 });
 
-function assertMutationGoesRed(text: string, { name, pattern, replacement }: { name: string; pattern: RegExp; replacement: string }): void {
-  const mutated = text.replace(pattern, replacement);
+function assertMutationGoesRed(text: string, { name, pattern, replacement }: GuidanceMutation): void {
+  const mutated = text.replace(pattern, () => replacement);
   assert.notEqual(mutated, text, `the ${name} mutation must LAND, or it proves nothing`);
   assert.doesNotMatch(mutated, pattern,
     `${name}: the assertions above must fail on this page, because what is under test is what the page `

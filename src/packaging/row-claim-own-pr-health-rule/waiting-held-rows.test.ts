@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { forgetActivation } from "../../plugins/active.ts";
 import { fakeRow, type FakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { inBuildReason, isInBuild, lookupHeldRows } from "../../row-claim/own-pr-health-rule.ts";
-import { depsOf, fakeWorld, heldRow, proposedRow } from "./own-pr-health-fixture.ts";
+import { dependenciesOf, fakeWorld, heldRow, proposedRow } from "./own-pr-health-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -31,7 +31,8 @@ test("#2241 (1): each of the three waiting conditions `waitingOn` reads lifts th
   const dated = { ...shelved1926, body: "Not-before: 2099-01-01" };
   const blocked = { ...shelved1926, body: "", blockedBy: { nodes: [{ number: 1918, state: "OPEN" }] } };
   const answer = { ...shelved1926, body: "", labels: [{ name: "answer:ceo" }] };
-  for (const [name, row] of Object.entries({ dated, blocked, answer })) {
+  const waitingRows = Object.entries({ dated, blocked, answer });
+  for (const [name, row] of waitingRows) {
     assert.equal(inBuildReason([row], EVENING), null, `${name}: the gate shelves it, so B2 must not hand it back`);
   }
 });
@@ -117,7 +118,7 @@ function shelvedWorld(over: Partial<FakeRow>) {
 test("#2241: the lookup carries body, labels and blockedBy on the SAME read of the row", () => {
   const body = "## Region\n\n```\nscripts/held.mjs\n```\n\nNot-before: 2099-01-01\n";
   const world = shelvedWorld({ body, labels: ["in-progress", "session:worker-tooling"] });
-  const rows = lookupHeldRows("worker-tooling", 2241, depsOf(world));
+  const rows = lookupHeldRows("worker-tooling", 2241, dependenciesOf(world));
   assert.equal(rows?.[0].body, body);
   assert.deepEqual(rows?.[0].labels, [{ name: "in-progress" }, { name: "session:worker-tooling" }]);
   assert.deepEqual(rows?.[0].blockedBy, { nodes: [] });
@@ -130,11 +131,11 @@ test("#2241: a lookup that carried a Region but NO wait fields leaves the row in
   const region = "## Region\n\n```\nscripts/held.mjs\n```\n";
   const uncarriedWorld = shelvedWorld({ body: region });
   uncarriedWorld.rules.uncarried.add(1926);
-  const uncarried = lookupHeldRows("worker-tooling", 2241, depsOf(uncarriedWorld));
+  const uncarried = lookupHeldRows("worker-tooling", 2241, dependenciesOf(uncarriedWorld));
   assert.ok(inBuildReason(uncarried ?? []), "a wait that could not be read is not a wait");
   const carriedWorld = shelvedWorld({ body: region });
   carriedWorld.rows.set(1918, fakeRow(carriedWorld, 1918));
   carriedWorld.rows.get(1926)!.blockedBy = [1918];
-  const carried = lookupHeldRows("worker-tooling", 2241, depsOf(carriedWorld));
+  const carried = lookupHeldRows("worker-tooling", 2241, dependenciesOf(carriedWorld));
   assert.equal(inBuildReason(carried ?? []), null, "and the same row with the blocker CARRIED is the other direction");
 });

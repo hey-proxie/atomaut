@@ -7,7 +7,8 @@ import { decide as decideOnHost } from "../../work-gate/tick/tick-decisions-and-
 import { readPromotableRows } from "../../work-gate/reads.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { connectionOf, type FakeRow } from "../rows-by-label-fixtures.ts";
+import { connectionOf } from "../rows-by-label-fixtures.ts";
+import type { FakeRow } from "../rows-by-label-fixtures.types.ts";
 
 /**
  * A11-160 (step 6): the readers this file tests that moved into the GitHub plugin's rows (the required checks, `main`'s tip, the closed answer rows, the recently closed rows, a row's timeline, a pull request's commits and

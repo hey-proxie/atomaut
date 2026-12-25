@@ -5,24 +5,24 @@
  * (`test-spawn-limit.ts`); what is held here is the list itself.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { withGitSandbox } from "../lib/git-sandbox.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
-import { isEndToEnd, SPAWN_LIST_FILE, TEST_SPAWN_LIMIT, withMargin, type SpawnList } from "../test-host/test-spawn-limit.ts";
+import { isEndToEnd, SPAWN_LIST_FILE, TEST_SPAWN_LIMIT, withMargin } from "../test-host/test-spawn-limit.ts";
+import type { SpawnList } from "../test-host/test-spawn-limit.ts";
 import { grownEntries, renamedSince } from "./moved-entries-fixture.ts";
-import type { ListChange } from "./moved-entries-fixture.types.ts";
 import { branchOffList, ROOT, textAtBase } from "./shrinking-list-fixture.ts";
-
-type Limits = Record<string, number>;
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { FileCheck, GrowthJudgement, GrownSinceArguments, Limits, LimitsFile, WaitingList } from "./spawn-limits-ratchet.types.ts";
+import assert from "node:assert/strict";
 
 /** The size of the first list, in files and in programs: the most it may hold wherever no base can be read. Lower both when the list has shrunk a long way. */
 const FIRST = { files: 149, programs: 23_968, waits: 5 };
 /** The same for both keys together, as they were when `light` came in: a heavy file that gets lighter moves its entry from `files` to `light`, so only their sum is held. */
 const FIRST_BOTH = { files: 709, programs: 24_621 };
 
-const limitsIn = (text: string): Limits => (JSON.parse(text) as { files: Limits }).files;
+const limitsIn = (text: string): Limits => (JSON.parse(text) as LimitsFile).files;
 const committed = (): SpawnList => JSON.parse(readFileSync(join(ROOT, SPAWN_LIST_FILE), "utf8")) as SpawnList;
 const listed = (): Limits => limitsIn(readFileSync(join(ROOT, SPAWN_LIST_FILE), "utf8"));
 const listText = (files: Limits): string => JSON.stringify({ files });
@@ -31,11 +31,11 @@ test("the list says only what is true: every listed file exists and its number i
   const files = Object.keys(listed());
   assert.deepEqual(files.filter((file) => !existsSync(join(ROOT, file))), [], `these files are gone: take them out of ${SPAWN_LIST_FILE}`);
   assert.deepEqual(files.filter((file) => withMargin(listed()[file]!) <= TEST_SPAWN_LIMIT), [], `these entries allow no more than the limit does: take them out of ${SPAWN_LIST_FILE}`);
-  assert.deepEqual(files, files.toSorted(), "the files are sorted, so two pull requests that each drop one merge without a conflict");
+  assert.deepEqual(files, files.toSorted(compareCodeUnits), "the files are sorted, so two pull requests that each drop one merge without a conflict");
 });
 
 test("the files that wait by asking again are listed files, and no more of them than the first list had", () => {
-  const { files, waits } = JSON.parse(readFileSync(join(ROOT, SPAWN_LIST_FILE), "utf8")) as { files: Limits; waits: string[] };
+  const { files, waits } = JSON.parse(readFileSync(join(ROOT, SPAWN_LIST_FILE), "utf8")) as WaitingList;
   assert.deepEqual(waits.filter((file) => files[file] === undefined), [], `these are not in \`files\`: take them out of \`waits\``);
   assert.ok(waits.length <= FIRST.waits, "a test that waits is given a clock or an answer, not more room");
 });
@@ -53,7 +53,7 @@ test("`light` says only what is true: each entry is a unit test file that exists
   const list = committed();
   assert.deepEqual(untrueLight(list, (file) => existsSync(join(ROOT, file))), [], `take these out of \`light\` in ${SPAWN_LIST_FILE}`);
   const light = Object.keys(list.light!);
-  assert.deepEqual(light, light.toSorted(), "sorted, as `files` is");
+  assert.deepEqual(light, light.toSorted(compareCodeUnits), "sorted, as `files` is");
 });
 
 test("NEGATIVE CONTROL: a `light` entry that is gone, end to end, also heavy, over the limit or zero is named, and a good one is not", () => {
@@ -106,11 +106,11 @@ test("NEGATIVE CONTROL: a branch that adds a file or raises a number is refused 
 /**
  * The entries of `light` in `list` that may not be there.
  * @param list the committed list
- * @param exists whether a file of the list is in the tree
+ * @param isPresent whether a file of the list is in the tree
  */
-function untrueLight(list: SpawnList, exists: (file: string) => boolean): string[] {
-  const good = (file: string, programs: number): boolean => exists(file) && !isEndToEnd(file) && list.files[file] === undefined && programs >= 1 && programs <= TEST_SPAWN_LIMIT;
-  return Object.entries(list.light ?? {}).filter(([file, programs]) => !good(file, programs)).map(([file]) => file);
+function untrueLight(list: SpawnList, isPresent: FileCheck): string[] {
+  const isGood = (file: string, programs: number): boolean => isPresent(file) && !isEndToEnd(file) && list.files[file] === undefined && programs >= 1 && programs <= TEST_SPAWN_LIMIT;
+  return Object.entries(list.light ?? {}).filter(([file, programs]) => !isGood(file, programs)).map(([file]) => file);
 }
 
 /**
@@ -119,20 +119,20 @@ function untrueLight(list: SpawnList, exists: (file: string) => boolean): string
  * @param change.base the list at the base
  * @param change.current the list now
  */
-function grownSince({ base, current, ...moved }: Omit<ListChange, "earlier" | "current"> & { base: SpawnList; current: SpawnList }): string[] {
+function grownSince({ base, current, ...moved }: GrownSinceArguments): string[] {
   const held = base.light === undefined ? current.files : { ...current.files, ...current.light };
   return grownEntries({ ...moved, earlier: { ...base.files, ...base.light }, current: held });
 }
 
 /**
  * What the list of `repo` allows that its base did not, a moved file's new path not among them. A base with no list yet, or none to read, leaves only the first size to hold it.
- * @param repo the checkout whose change is judged
- * @param env the environment the base is resolved under
+ * @param repository the checkout whose change is judged
+ * @param environment the environment the base is resolved under
  */
-function growth(repo: string, env: NodeJS.ProcessEnv = process.env): { grown: string[]; judged: string } {
-  const atBase = textAtBase(repo, SPAWN_LIST_FILE, env);
+function growth(repository: string, environment: NodeJS.ProcessEnv = process.env): GrowthJudgement {
+  const atBase = textAtBase(repository, SPAWN_LIST_FILE, environment);
   if ("unreadable" in atBase) return { grown: [], judged: atBase.unreadable };
   if (atBase.text === null) return { grown: [], judged: "against the base, which has no list yet" };
-  const current = JSON.parse(readFileSync(join(repo, SPAWN_LIST_FILE), "utf8")) as SpawnList;
-  return { grown: grownSince({ base: JSON.parse(atBase.text) as SpawnList, current, repo, renamed: renamedSince(repo, atBase.ref) }), judged: "against the base" };
+  const current = JSON.parse(readFileSync(join(repository, SPAWN_LIST_FILE), "utf8")) as SpawnList;
+  return { grown: grownSince({ base: JSON.parse(atBase.text) as SpawnList, current, repo: repository, renamed: renamedSince(repository, atBase.ref) }), judged: "against the base" };
 }

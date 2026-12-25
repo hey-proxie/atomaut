@@ -19,8 +19,11 @@ import {
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { RESTING_STATUS } from "../board/board-status-health.ts";
+import type { ClosedRowsPage, HostOperation, Item, MoveAnswer } from "./settle-closed-status.types.ts";
 
 afterEach(() => forgetActivation());
+
+const runner = (): string => "";
 
 /** CAPTURED, not composed: the reason `moveProjectStatus` gave for #1299 in trunk run 34769927592 (`02ae7420`). */
 const CAPTURED_PROJECT_UNREADABLE = "could not move #1299's Status to \"Done\" -- board-snapshot: could not read "
@@ -29,7 +32,7 @@ const CAPTURED_PROJECT_UNREADABLE = "could not move #1299's Status to \"Done\" -
 
 test("#1227: the three outcomes are reported distinctly, never folded into one success", () => {
   const said: string[] = [];
-  const log = (line: string) => { said.push(String(line)); };
+  const log = (line: string) => { said.push(line); };
   const settled = [
     settleClosedStatus(1, { moveStatus: () => ({ moved: true }), log }),
     settleClosedStatus(2, { moveStatus: () => ({ moved: false, notOnBoard: true, reason: "not an item" }), log }),
@@ -92,7 +95,7 @@ test("#1360 ACCEPTANCE: a row whose held Status is already Done issues NO move, 
   const move = countingMove();
   const said: string[] = [];
   const outcome = settleClosedStatus(1298, { moveStatus: move.moveStatus, currentStatus: () => "Done",
-    log: (line) => said.push(line) });
+    log: (line) => { said.push(line); } });
   assert.equal(move.calls.length, 0, "no GraphQL mutation for a Status that is already where it rests");
   assert.deepEqual(outcome, { settled: true, refused: [] }, "and it is settled, not refused -- nothing is wrong");
   assert.match(said.join("\n"), /#1298 Status is already Done -- no move/, "the skip is said, never silent");
@@ -110,7 +113,9 @@ function assertLiveRowIsMovedToDone(live: string): void {
  *
  * @param answer the result every call to `moveStatus` returns
  */
-function countingMove(answer: { moved: true } | { moved: false, notOnBoard: boolean, reason: string } = { moved: true }) {
+const MOVED_ANSWER: MoveAnswer = { moved: true };
+
+function countingMove(answer: MoveAnswer = MOVED_ANSWER) {
   const calls: Array<[number, string]> = [];
   return { calls, moveStatus: (n: number, s: string) => { calls.push([n, s]); return answer; } };
 }
@@ -176,7 +181,7 @@ test("#1996: the imported constant is the same name the move was always sent, sp
 test("#1996: the skip and the log line follow the constant rather than a second literal", () => {
   const calls: string[] = [];
   const said: string[] = [];
-  const outcome = settleClosedStatus(13, { currentStatus: () => RESTING_STATUS, log: (line) => said.push(line),
+  const outcome = settleClosedStatus(13, { currentStatus: () => RESTING_STATUS, log: (line) => { said.push(line); },
     moveStatus: (_n, s) => { calls.push(s); return { moved: true }; } });
   assert.equal(calls.length, 0, "#1360's skip still fires, now keyed on the imported name");
   assert.deepEqual(outcome, { settled: true, refused: [] });
@@ -197,8 +202,8 @@ const source = (file: string) => readFileSync(new URL(`../${file}`, import.meta.
  */
 const codeOnly = (text: string) => text.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
 
-/** The board as `board-snapshot.ts` records it, narrowed to the three fields the classifier reads. */
-type Item = { number: number | null, state: string | null, status: string | null };
+const isPrListReading = (text: string) => /\["pr", "list"|closingIssuesReferences/.test(codeOnly(text));
+
 const item = (number: number | null, state: string | null, status: string | null): Item => ({ number, state, status });
 
 /**
@@ -230,7 +235,7 @@ function recordingSettle() {
 test("#2081 ACCEPTANCE: a row closed BY HAND is settled from the board alone -- no PR anywhere in the data", () => {
   const move = recordingSettle();
   const said: string[] = [];
-  const outcome = settleBoardRows(HAND_CLOSED_BOARD, { settle: move.settle, log: (line) => said.push(line) });
+  const outcome = settleBoardRows(HAND_CLOSED_BOARD, { settle: move.settle, log: (line) => { said.push(line); } });
   assert.deepEqual(outcome.attempted, [2061, 1976, 1978],
     "every CLOSED row whose Status is not Done, and only those -- #2061 and #1976 have no closing PR at "
     + "all, which is exactly why both merged-PR-keyed paths leave them drifted forever");
@@ -244,13 +249,13 @@ test("#2081 ACCEPTANCE: a row closed BY HAND is settled from the board alone -- 
 test("#2081 NEGATIVE: a closed row already at Done, an OPEN row, and a numberless item produce no move at all", () => {
   const move = recordingSettle();
   settleBoardRows(HAND_CLOSED_BOARD, { settle: move.settle, log: () => {} });
-  const touched = move.calls.map(([n]) => n);
-  assert.equal(touched.includes(2037), false, "a closed row ALREADY at Done is not written again (#1360's budget)");
-  assert.equal(touched.includes(2081), false, "an OPEN row at a live Status is live work, whatever this pass thinks");
-  assert.equal(touched.includes(1234), false,
+  const touched = new Set(move.calls.map(([n]) => n));
+  assert.equal(touched.has(2037), false, "a closed row ALREADY at Done is not written again (#1360's budget)");
+  assert.equal(touched.has(2081), false, "an OPEN row at a live Status is live work, whatever this pass thinks");
+  assert.equal(touched.has(1234), false,
     "an OPEN row at Done is #1228's OTHER contradiction -- reported by the health check, never repaired by "
     + "moving it to Done, which is where it already is");
-  assert.equal(touched.includes(null as unknown as number), false,
+  assert.equal(touched.has(null as unknown as number), false,
     "and NOTHING WITHOUT AN ISSUE NUMBER is ever moved: `gh project item-edit --url` has no URL to name. The "
     + "second numberless row is CLOSED at a live Status, so it reaches the offender list and only the "
     + "narrowing keeps it out -- today's producer cannot emit that pairing (number and state both come from "
@@ -278,8 +283,8 @@ test("#2081 the two lists stay apart (#1228), and both are settled", () => {
 test("#2081 a row that is not an item on the Project is REPORTED and skipped, never refused", () => {
   const said: string[] = [];
   const outcome = settleBoardRows([item(393, "CLOSED", "In progress")], {
-    log: (line) => said.push(line),
-    settle: (n) => settleClosedStatus(n, { log: (line) => said.push(line), prefix: "SETTLE-BOARD",
+    log: (line) => { said.push(line); },
+    settle: (n) => settleClosedStatus(n, { log: (line) => { said.push(line); }, prefix: "SETTLE-BOARD",
       moveStatus: () => ({ moved: false, notOnBoard: true, reason: "issue #393 is not an item in project 1" }) }),
   });
   assert.deepEqual(outcome.unsettled, [],
@@ -317,22 +322,21 @@ test("#2081 the BOARD READ's own refusal is classified too: CI is stopped before
 
 test("#2081 the log prefix says which path did the work, and the two older paths are unchanged", () => {
   const said: string[] = [];
-  settleClosedStatus(1, { moveStatus: () => ({ moved: true }), log: (line) => said.push(line), prefix: "SETTLE-BOARD" });
-  settleClosedStatus(2, { moveStatus: () => ({ moved: true }), log: (line) => said.push(line) });
+  settleClosedStatus(1, { moveStatus: () => ({ moved: true }), log: (line) => { said.push(line); }, prefix: "SETTLE-BOARD" });
+  settleClosedStatus(2, { moveStatus: () => ({ moved: true }), log: (line) => { said.push(line); } });
   assert.deepEqual(said, ["SETTLE-BOARD: #1 Status -> Done.", "CLOSE-ROWS: #2 Status -> Done."],
     "close-rows-sweep.ts's own rule -- which path did the work is a fact about the pipeline's health -- and "
     + "the default is the literal both close paths have always logged");
 });
 
 test("#2081 the board-keyed command reads no PR list -- and the same check DOES fire on the path that does", () => {
-  const readsPrList = (text: string) => /\["pr", "list"|closingIssuesReferences/.test(codeOnly(text));
-  assert.equal(readsPrList(source("settle-closed-rows.ts")), false, "the board-keyed pass keys on the board alone");
-  assert.equal(readsPrList(source("settle-closed-status.ts")), false,
+  assert.equal(isPrListReading(source("settle-closed-rows.ts")), false, "the board-keyed pass keys on the board alone");
+  assert.equal(isPrListReading(source("settle-closed-status.ts")), false,
     "AND the pure module the floor's own `gh` argv moved into on review -- the done-when follows the "
     + "population read wherever it is built, or the check protects the file rather than the pass");
-  assert.equal(readsPrList(source("../plugins/github/rows/row-lifecycle/closed-row-page.ts")), false,
+  assert.equal(isPrListReading(source("../plugins/github/rows/row-lifecycle/closed-row-page.ts")), false,
     "AND the GitHub plugin's file the floor's population read moved into (A11-160, step 9): the done-when follows the read wherever it is built");
-  assert.equal(readsPrList(source("../plugins/github/rows/pulls/closing-pull-reads.ts")), true,
+  assert.equal(isPrListReading(source("../plugins/github/rows/pulls/closing-pull-reads.ts")), true,
     "THE POSITIVE CONTROL: the read the sweep this pass complements makes (it moved into the plugin with the rest of the sweep's GitHub calls) does read one, so the checks above are not vacuous");
 });
 
@@ -350,7 +354,8 @@ test("#2081 the pass refuses a board read that came back without a CLOSED row Gi
 test("#2081 the floor credits nothing to a numberless item, and an empty population cannot satisfy it", () => {
   assert.equal(shortReadRefusal([item(null, null, null)], []), null,
     "nothing boarded and nothing read is not a short read -- it is the empty case, and it is stated");
-  assert.match(String(shortReadRefusal([item(null, null, null)], [7])),
+  const refusal = String(shortReadRefusal([item(null, null, null)], [7]));
+  assert.match(refusal,
     /#7/, "a draft item in the read does not stand in for the closed row that is missing from it");
 });
 
@@ -378,16 +383,18 @@ test("#2081 the floor credits nothing to a numberless item, and an empty populat
  *
  * @param pages the pages to answer with, in order; an Error entry fails that read
  */
-function hostWithPages(pages:({ numbers: number[]; hasNextPage: boolean; endCursor: string | null } | Error)[] | null) {
+function hostWithPages(pages: (ClosedRowsPage | Error)[] | null) {
   const host = createFakeCodeHost();
   host.rowsWorld.tail.closing.closedRowPages = pages;
   substituteCodeHost(host);
   return host.rowsWorld;
 }
 
+const pageOf = (from: number, endCursor: string | null) => ({ numbers: Array.from({ length: 40 }, (_, i) => from + i), hasNextPage: endCursor !== null, endCursor });
+const rowOnBoard = (number: number, state: "OPEN" | "CLOSED") => ({ number, title: `Row ${number}`, body: "", state, labels: [], createdAt: "2026-10-01T00:00:00Z", closedAt: null, comments: [], blockedBy: [], onBoard: true, boardStatus: null });
+
 test("#2719 THE ACCEPTANCE CASE: a population larger than any single page is read completely, paged rather than truncated or refused", async () => {
   const { closedRowsOnProject } = await import("../settle-closed-rows.ts");
-  const pageOf = (from: number, endCursor: string | null) => ({ numbers: Array.from({ length: 40 }, (_, i) => from + i), hasNextPage: endCursor !== null, endCursor });
   const world = hostWithPages([pageOf(1000, "c1"), pageOf(1040, "c2"), pageOf(1080, null)]);
   const numbers = closedRowsOnProject();
   assert.equal(numbers.length, 120, "all three pages' rows came back -- none dropped at any page boundary");
@@ -425,7 +432,6 @@ test("#2719 a page the code host could not read fails the walk, never a short po
 test("#2719 with no pages seeded, the walk reads the closed rows of the board the world holds", async () => {
   const { closedRowsOnProject } = await import("../settle-closed-rows.ts");
   const world = hostWithPages(null);
-  const rowOnBoard = (number: number, state: "OPEN" | "CLOSED") => ({ number, title: `Row ${number}`, body: "", state, labels: [], createdAt: "2026-10-01T00:00:00Z", closedAt: null, comments: [], blockedBy: [], onBoard: true, boardStatus: null });
   const rowOffBoard = (number: number, state: "OPEN" | "CLOSED") => ({ ...rowOnBoard(number, state), onBoard: false });
   world.rows.set(1, rowOnBoard(1, "CLOSED"));
   world.rows.set(2, rowOffBoard(2, "CLOSED"));
@@ -466,9 +472,8 @@ test("A11-160 THE RUNNER: each page is read through a runner the code host makes
   const { closedRowsOnProject } = await import("../settle-closed-rows.ts");
   const host = createFakeCodeHost();
   host.rowsWorld.tail.closing.closedRowPages = [{ numbers: [7], hasNextPage: true, endCursor: "c1" }, { numbers: [8], hasNextPage: false, endCursor: null }];
-  const operations = host.rows as unknown as Record<string, (request: { run?: unknown }) => unknown>;
+  const operations = host.rows as unknown as Record<string, HostOperation>;
   const requested: unknown[] = [];
-  const runner = (): string => "";
   const given: unknown[] = [];
   operations.runnerWith = ((request: unknown) => { requested.push(request); return runner; }) as never;
   const page = operations.closedRowPageOf;

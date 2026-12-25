@@ -10,7 +10,8 @@ import { rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { main, shadowTick } from "../shadow-window.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
-import { lines, rig, T1, type Rig, withRig, writeClosingsTick, writeTick } from "./shadow-window.test.support.ts";
+import { lines, rig, T1, withRig, writeClosingsTick, writeTick } from "./shadow-window.test.support.ts";
+import type { Rig } from "./shadow-window.test.support.types.ts";
 
 const RUNNER = new URL("../shadow-window.ts", import.meta.url);
 
@@ -34,7 +35,8 @@ async function assertCommandLine(fixture: Rig): Promise<void> {
   assert.equal(first.status, 0, first.stderr);
   assert.match(first.stdout, /^RECORDED tick \d+ .*: 0 difference\(s\)/);
   const here = (copy: string) => inProcess(asProgram(RUNNER, flags(copy), main));
-  assert.match((await here(fixture.copy)).stdout, /^QUIET/);
+  const copied = await here(fixture.copy);
+  assert.match(copied.stdout, /^QUIET/);
   const refused = await here(fixture.live);
   assert.equal(refused.status, 2);
   assert.match(refused.stderr, /REFUSING/);

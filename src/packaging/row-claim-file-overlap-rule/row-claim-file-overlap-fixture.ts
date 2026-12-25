@@ -12,6 +12,7 @@ import { after, afterEach } from "node:test";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import type { OpenPullOptions } from "./row-claim-file-overlap-fixture.types.ts";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnvironment } from "../../lib/git-env.ts";
@@ -31,9 +32,9 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
-for (const dir of TRACKED_DIRS) {
-  mkdirSync(join(PROJECT, dir), { recursive: true });
-  writeFileSync(join(PROJECT, dir, "tracked"), "");
+for (const directory of TRACKED_DIRS) {
+  mkdirSync(join(PROJECT, directory), { recursive: true });
+  writeFileSync(join(PROJECT, directory, "tracked"), "");
 }
 execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnvironment() });
 execFileSync("git", ["add", "-A"], { cwd: PROJECT, env: sandboxGitEnvironment() });
@@ -63,7 +64,7 @@ export type World = ReturnType<typeof fakeWorld>;
  * @param pull.files the paths the pull request changes
  * @param pull.over fields that replace the defaults, such as the body or the labels
  */
-export function openPull({ world, number, files, over = {} }: { world: World; number: number; files: string[]; over?: Record<string, unknown>; }): void {
+export function openPull({ world, number, files, over = {} }: OpenPullOptions): void {
   world.pulls.set(number, { number, body: "", headRefName: "", labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "2026-10-01T00:00:00Z", comments: [], files, ...over });
 }
 

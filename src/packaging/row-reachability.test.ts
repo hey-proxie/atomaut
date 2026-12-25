@@ -24,6 +24,7 @@
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
+import type { UnaskedLookup } from "./row-reachability.types.ts";
 import { startability, subjectAndRegionFacts, heldRefsSummary } from "../row-reachability.ts";
 import { declaresNoCommit } from "../specs/region-paths.ts";
 export { remoteRefsBesidesMain, defaultRemoteBranchListing, refPopulationVerdict, refFloorSkipped } from "./row-reachability/ref-floor.ts";
@@ -68,7 +69,7 @@ test("EXAMINED NOTHING is inconclusive, never startable — the sharpest case he
   assert.match(verdict.lines.join("\n"), /names no source path and no symbol/);
 });
 
-function assertLookupCannotSay(broken: { subjectsMissing: null } | { heldRegions: null }): void {
+function assertLookupCannotSay(broken: UnaskedLookup): void {
   const verdict = startability({ ...clear, ...broken });
   assert.equal(verdict.code, 2, "null is 'I could not ask', never 'there is nothing there'");
   assert.match(verdict.lines.join("\n"), /CANNOT SAY/);

@@ -18,6 +18,7 @@ import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import type { ExitCodeRun, FilingResult, StderrCapture, TrackerRow } from "./row-file-refuses-duplicate-title.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -37,8 +38,6 @@ const BODY = "## Region\n\npackages/lab/src/packaging/foo.ts\npackages/cli/src/f
 const RELEASE = ["--milestone", "CI reset"];
 /** The duplicate-title read's own limit: the newest 200 open rows, since the read sends no search. */
 const DUPLICATE_READ_LIMIT = 200;
-
-type Row = { number: number; title: string; state: "OPEN" | "CLOSED" };
 
 function assertVariantRefused(variant: string): void {
   const stub = tracker([{ number: 4222, title: TITLE, state: "OPEN" }]);
@@ -64,24 +63,20 @@ function assertSpellingIsRead(argv: string[]): void {
 }
 
 /**
- * The fake code host with `rows` open or closed in the tracker `a11ign/a11ign`, and `creates` counting the create calls. The list of newest open rows honours the open state, so the closed-row case proves the tool asked for open rows. The claimed rows are read by label through `run`, not from the code host, and an outage fails them too. The fake host has no network, so nothing here reaches a real tracker.
+ * The fake code host with `rows` open or closed in the tracker `a11ign/a11ign`, and `creates` counting the create calls. The list of newest open rows honours the open state, so the closed-row case proves the tool asked for open rows. The claimed rows are read by label through `run`, not from the code host. The fake host has no network, so nothing here reaches a real tracker.
  * @param rows the tracker's rows, each open or closed
- * @param options the tracker's settings
- * @param options.outage when true, a read of the open rows fails
  */
-function tracker(rows: Row[], { outage = false } = {}) {
+function tracker(rows: TrackerRow[]) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = "a11ign/a11ign";
   for (const row of rows) world.rows.set(row.number, fakeRow(world, row.number, { title: row.title, state: row.state }));
-  if (outage) world.filing.openRowsAnswer = Object.assign(new Error("HTTP 502: Bad gateway"), { status: 1 });
   substituteCodeHost(host);
   const calls: string[][] = [];
   let creates = 0;
-  const run = (_cmd: string, args: string[]) => {
-    calls.push(args);
-    if (readsRowsByLabel(args) !== null) {
-      if (outage) throw Object.assign(new Error("HTTP 502: Bad gateway"), { status: 1 });
+  const run = (_command: string, arguments_: string[]) => {
+    calls.push(arguments_);
+    if (readsRowsByLabel(arguments_) !== null) {
       return connectionOf([]);
     }
     return "";
@@ -93,12 +88,12 @@ function tracker(rows: Row[], { outage = false } = {}) {
     world.filing.rowMilestones.set(`${world.repo}#${number}`, "CI reset");
     return `https://github.com/a11ign/a11ign/issues/${number}`;
   };
-  const deps = {
+  const dependencies = {
     spawnGh, run, milestones: () => ["CI reset"], loadLanesConfig: () => ({ lanes: [] }), ensureLabels: () => {},
     fetchBoardStatus: () => "Backlog", fetchLabels: () => ({ number: 0, title: "", labels: ["backlog", "lane:any"] }),
     moveStatus: () => ({ moved: true as const }),
   };
-  return { deps, world, calls, creates: () => creates, listCalls: () => world.calls.filter((call) => call.startsWith("newestOpenRowsText ")) };
+  return { deps: dependencies, world, calls, creates: () => creates, listCalls: () => world.calls.filter((call) => call.startsWith("newestOpenRowsText ")) };
 }
 
 const file = (title: string, extra: string[] = []) => ["--title", title, "--body", BODY, `--session=${SESSION}`, ...RELEASE, ...extra];
@@ -106,13 +101,13 @@ const file = (title: string, extra: string[] = []) => ["--title", title, "--body
 /**
  * Runs `createIssue`, capturing what it wrote to stderr.
  * @param argv the arguments the filing runs with
- * @param deps the collaborators `createIssue` is given
+ * @param dependencies the collaborators `createIssue` is given
  */
-function filing(argv: string[], deps: Parameters<typeof createIssue>[1]) {
-  return capturingStderr(() => createIssue(argv, deps));
+function filing(argv: string[], dependencies: Parameters<typeof createIssue>[1]) {
+  return capturingStderr(() => createIssue(argv, dependencies));
 }
 
-function capturingStderr(run: () => number): { code: number; stderr: string } {
+function capturingStderr(run: ExitCodeRun): FilingResult {
   const capture = captureStderr();
   try {
     return { code: run(), stderr: capture.text() };
@@ -121,7 +116,7 @@ function capturingStderr(run: () => number): { code: number; stderr: string } {
   }
 }
 
-function captureStderr(): { text: () => string; restore: () => void } {
+function captureStderr(): StderrCapture {
   let stderr = "";
   const original = process.stderr.write;
   process.stderr.write = ((chunk: string) => { stderr += chunk; return true; }) as typeof process.stderr.write;
@@ -158,7 +153,7 @@ test("3. a title equal to a CLOSED row's is not refused (a reopened-and-refiled 
 });
 
 test("4. a title differing only in case or surrounding space IS refused", { skip: SKIP_NO_PACKAGES }, () => {
-  for (const variant of [TITLE.toUpperCase(), `  ${TITLE}  `, `${TITLE}\t`, TITLE.replace(/ /g, "  ")]) assertVariantRefused(variant);
+  for (const variant of [TITLE.toUpperCase(), `  ${TITLE}  `, `${TITLE}\t`, TITLE.replaceAll(' ', "  ")]) assertVariantRefused(variant);
 });
 
 test("5. a failed list read REFUSES rather than files, and says so (CANNOT_ASK, never \"no duplicate\")", { skip: SKIP_NO_PACKAGES }, () => {
@@ -190,7 +185,7 @@ test("7. `--allow-same-title` files the second row, asks nothing, and is not pas
 
 test("8. `--promote --allow-same-title` is refused, naming the flag, and nothing is read or written", () => {
   const calls: string[][] = [];
-  const { code, stderr } = capturingStderr(() => promoteRow(["--promote=4294", "--allow-same-title"], { run: (_cmd: string, args: string[]) => { calls.push(args); return ""; } }));
+  const { code, stderr } = capturingStderr(() => promoteRow(["--promote=4294", "--allow-same-title"], { run: (_command: string, arguments_: string[]) => { calls.push(arguments_); return ""; } }));
   assert.equal(code, 1);
   assert.match(stderr, /REFUSING to promote[\s\S]*--allow-same-title/);
   assert.deepEqual(calls, [], "a refused promotion reads and writes nothing");

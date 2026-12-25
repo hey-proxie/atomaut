@@ -5,16 +5,17 @@
  * ONE CASE RUNS THE GATE AS A PROCESS, so the wiring from its claimed-rows read to its order is run on the real thing. The others call the same three steps in this process.
  */
 import { test, after } from "node:test";
-import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync, chmodSync, cpSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sandboxGitEnvironment } from "../lib/git-env.ts";
-import { connectionOf, type FakeRow } from "./rows-by-label-fixtures.ts";
+import { connectionOf } from "./rows-by-label-fixtures.ts";
 import type { OrgHealthOrder } from "./index.types.ts";
 import type { GateRun, GateStubReads, Row, TickReads } from "./outcome-clock-feed.types.ts";
+import type { FakeRow } from "./rows-by-label-fixtures.types.ts";
+import assert from "node:assert/strict";
 
 const PROJECT_SCRATCH = mkdtempSync(join(tmpdir(), "outcome-clock-feed-project-"));
 after(() => rmSync(PROJECT_SCRATCH, { recursive: true, force: true }));

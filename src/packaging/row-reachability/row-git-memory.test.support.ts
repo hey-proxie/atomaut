@@ -6,8 +6,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { differing, MemoryRepository } from "../../lib/memory-repository.test.support.ts";
 import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import type { BranchWrite, CommandAnswer } from "./row-git-memory.test.support.types.ts";
 
-/** The repository `syntheticRepo` builds with git: `docs/guide.md` and `elsewhere.mjs` on `main`, published as `origin/main`. */
+/** The repository `syntheticRepository` builds with git: `docs/guide.md` and `elsewhere.mjs` on `main`, published as `origin/main`. */
 export function memoryRows() {
   const repository = new MemoryRepository(temporaryDirectory("row-git-memory-"));
   write(repository, "docs/guide.md", "one\n");
@@ -26,7 +27,7 @@ function write(repository: MemoryRepository, file: string, text: string): void {
 }
 
 /** A branch `name` off `origin/main` in `rows` that writes `text` to `path`, left unmerged, with `main` checked out again. */
-export function branchWith(rows: Rows, name: string, { path, text = "changed\n" }: { path: string; text?: string }): void {
+export function branchWith(rows: Rows, name: string, { path, text = "changed\n" }: BranchWrite): void {
   rows.repository.branch(name, "origin/main");
   commitTo(rows, path, text);
   rows.repository.checkout("main");
@@ -41,22 +42,22 @@ export function commitTo({ repository }: Rows, file: string, text: string): void
 /** git's refusal, with its exit `status`. */
 const failure = (status: number): Error => Object.assign(new Error(`fatal: exit ${status}`), { status });
 
-const unknown = (args: readonly string[]): Error => new Error(`the stand-in git does not answer \`git ${args.join(" ")}\``);
+const unknown = (arguments_: readonly string[]): Error => new Error(`the stand-in git does not answer \`git ${arguments_.join(" ")}\``);
 
 /** The answer of each call by the words it begins with, each taking what follows them. */
-const COMMANDS: [string, (repository: MemoryRepository, rest: readonly string[]) => string][] = [
+const COMMANDS: [string, CommandAnswer][] = [
   ["rev-parse --verify --quiet", (repository, [rev]) => `${read(repository, rev!, 1)}\n`],
   ["cat-file -e", existence],
   ["grep -q -F -e", search],
   ["diff --numstat", numstat],
 ];
 
-const rowGit = (repository: MemoryRepository) => (args: string[]): string => {
-  const line = args.join(" ");
+const rowGit = (repository: MemoryRepository) => (arguments_: string[]): string => {
+  const line = arguments_.join(" ");
   const found = COMMANDS.find(([words]) => line.startsWith(`${words} `));
-  if (found === undefined) throw unknown(args);
+  if (found === undefined) throw unknown(arguments_);
   const [words, command] = found;
-  return command(repository, args.slice(words.split(" ").length));
+  return command(repository, arguments_.slice(words.split(" ").length));
 };
 
 /** The paths of `paths` that are `path` or under it, a folder being named with its `/`. */
@@ -82,7 +83,7 @@ function read(repository: MemoryRepository, rev: string, status: number): string
 /** `grep -q -F -e <text> <rev>`, the `text` and `rev` asked of `repository`: exit 1 for no match, 128 for a revision that cannot be read. */
 function search(repository: MemoryRepository, [text, rev]: readonly string[]): string {
   const files = repository.files(read(repository, rev!, 128));
-  if (![...files.values()].some((content) => content.includes(text!))) throw failure(1);
+  if (files.values().every((content) => !content.includes(text!))) throw failure(1);
   return "";
 }
 

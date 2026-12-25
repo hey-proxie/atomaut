@@ -11,7 +11,8 @@ import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vo
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { connectionOf, readsRowsByLabel, type FakeRow } from "../rows-by-label-fixtures.ts";
+import { connectionOf, readsRowsByLabel } from "../rows-by-label-fixtures.ts";
+import type { FakeRow } from "../rows-by-label-fixtures.types.ts";
 import { promotableNumbers, blockedRow, IN_WINDOW, readyRow, COMPLETE_BODY, decide } from "./gate-builders-fixture.ts";
 
 afterEach(() => forgetActivation());

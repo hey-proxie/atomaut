@@ -38,8 +38,13 @@ const withSpec = (block: string) => `${ROW}\n\`\`\`spec\n${block}\`\`\`\n`;
  * @param block the spec block's YAML, without its fence
  */
 const refusal = (block: string) => fileRefusalReason(withSpec(block), { specBlock: true });
+/**
+ * The refusal of a block as text, `null` read as `"null"`.
+ * @param block the spec block's YAML, without its fence
+ */
+const refusedAs = (block: string): string => String(refusal(block));
 /** `COMPLETE` with the top-level field `name` (and its indented lines) cut out. */
-const without = (name: string) => COMPLETE.replace(new RegExp(`^${name}:.*\\n(?:[ ]+.*\\n)*`, "m"), "");
+const without = (name: string) => COMPLETE.replace(new RegExp(String.raw`^${name}:.*\n(?:[ ]+.*\n)*`, "m"), "");
 
 test("the control block is fileable on its own, and the hand parser agrees with yaml about it", { skip: SKIP_NO_PACKAGES }, () => {
   assert.equal(refusal(COMPLETE), null);
@@ -51,20 +56,20 @@ test("a block missing each required field is refused naming the field path", { s
     const reason = String(refusal(without(name)));
     assert.match(reason, new RegExp(`${path}: missing`), name);
   }
-  assert.match(String(refusal(COMPLETE.replace("  path: src/packaging/spec-block-refusal.test.ts\n", ""))), /tests\.path: missing/);
-  assert.match(String(refusal(COMPLETE.replace(/^ {2}cases:\n(?: {4}.*\n| {6}.*\n)+/m, ""))), /tests\.cases: missing/);
+  assert.match(refusedAs(COMPLETE.replace("  path: src/packaging/spec-block-refusal.test.ts\n", "")), /tests\.path: missing/);
+  assert.match(refusedAs(COMPLETE.replace(/^ {2}cases:\n(?: {4}.*\n| {6}.*\n)+/m, "")), /tests\.cases: missing/);
 });
 
 test("an empty field is refused naming the field path", { skip: SKIP_NO_PACKAGES }, () => {
-  assert.match(String(refusal(COMPLETE.replace(/^run: .*$/m, "run:"))), /run: empty/);
-  assert.match(String(refusal(COMPLETE.replace(/^files:\n(?: {2}.*\n)+/m, "files: []\n"))), /files: empty/);
-  assert.match(String(refusal(COMPLETE.replace("given: a build row whose spec block is complete", "given: ''"))), /tests\.cases\[0\]\.given: empty/);
-  assert.match(String(refusal(COMPLETE.replace(/^out_of_scope:\n(?: {2}.*\n)+/m, "out_of_scope: \"\"\n"))), /out_of_scope: empty/);
+  assert.match(refusedAs(COMPLETE.replace(/^run: .*$/m, "run:")), /run: empty/);
+  assert.match(refusedAs(COMPLETE.replace(/^files:\n(?: {2}.*\n)+/m, "files: []\n")), /files: empty/);
+  assert.match(refusedAs(COMPLETE.replace("given: a build row whose spec block is complete", "given: ''")), /tests\.cases\[0\]\.given: empty/);
+  assert.match(refusedAs(COMPLETE.replace(/^out_of_scope:\n(?: {2}.*\n)+/m, "out_of_scope: \"\"\n")), /out_of_scope: empty/);
 });
 
 test("a `then` that asserts nothing is refused, with the case index in its path", { skip: SKIP_NO_PACKAGES }, () => {
   for (const vacuous of ["", "works", "Works.", "correct", "as expected", "ok", "OK"]) {
-    const block = COMPLETE.replace("then: 'the refusal names `run` and says it is missing'", `then: "${vacuous}"`);
+    const block = COMPLETE.replace("then: 'the refusal names `run` and says it is missing'", () => `then: "${vacuous}"`);
     assert.match(String(refusal(block)), /tests\.cases\[1\]\.then: (empty|`[a-z ]+` asserts nothing)/, JSON.stringify(vacuous));
   }
   assert.equal(refusal(COMPLETE.replace("then: it is accepted with no refusal", "then: it works as the table says")), null, "a longer sentence that merely contains `works` asserts something");
@@ -102,8 +107,12 @@ test("the flag off passes everything; the flag is on only when exactly true", { 
 test("the hand parser reads the same value `yaml` does, on forms a spec uses", () => {
   const forms = [COMPLETE, "files: [a, b]\nrun: |\n  one\n  two\nout_of_scope: >\n  folded\n  text\n",
     "a:\n- x\n- y: 1\n  z: 2\nb: 'it''s'\nc: \"q\\\"s\" # comment\nd: ~\ne: []\n", "k:\n  - a: 1\n    b:\n      - c\n      - d\n  - e\n"];
-  const norm = (v: unknown): unknown => (v === null ? "" : Array.isArray(v) ? v.map(norm) : v && typeof v === "object"
-    ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, norm(x)])) : String(v));
+  const norm = (value: unknown): unknown => {
+    if (value === null) return "";
+    if (Array.isArray(value)) return value.map(norm);
+    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, x]) => [k, norm(x)]));
+    return String(value);
+  };
   for (const form of forms) assert.deepEqual(parseSpecYaml(form), norm(parse(form)), form);
   assert.ok(forms.length > 0);
 });

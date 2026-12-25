@@ -6,7 +6,6 @@
  * On CI the checkout is whole, so the base is always readable there, and judging against the first baseline alone would be a weaker check.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -19,6 +18,7 @@ import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { BASELINE_FILE, FIRST_BASELINE, baselineIn, baselineText, growthAgainstBase } from "./blocking-calls-growth-fixture.ts";
 import { branchOffList, eslintEnvironment, restrictedSyntaxReports, ROOT, textAtBase, textAtBaseFrom } from "./shrinking-list-fixture.ts";
 import type { EslintFailure } from "./blocking-calls-ratchet.e2e.types.ts";
+import assert from "node:assert/strict";
 
 /** ESLint loads the whole config (TypeScript, Astro, the Clean Code plugin) once per process: a few seconds on a loaded runner. */
 const ESLINT_TIMEOUT_MS = 120_000;

@@ -40,7 +40,8 @@ test("1. THE FAILING CASE: #4090's own sentence is refused, with the forms and t
   for (const line of [STATE_4090, "Waiting-for: ceo's dispatched run ends", "Waiting-for: soon", "Waiting-for: closed the freeze row"]) {
     assertRefusedNamingTheForms(line);
   }
-  assert.match(String(promoteRefusalReason(withWait(STATE_4090), 4090)), /REFUSING to (promote|file)[\s\S]*answer:<session>/, "a row that already exists is refused the same way");
+  const promotion = String(promoteRefusalReason(withWait(STATE_4090), 4090));
+  assert.match(promotion, /REFUSING to (promote|file)[\s\S]*answer:<session>/, "a row that already exists is refused the same way");
 });
 
 test("2. POSITIVE CONTROL: every form the gate reads, and `manual`, is accepted, as a plain line, a heading and among several", () => {
@@ -50,7 +51,8 @@ test("2. POSITIVE CONTROL: every form the gate reads, and `manual`, is accepted,
     assert.equal(fileRefusalReason(withWait(`## Waiting-for: ${wait}`)), null, `heading: ${wait}`);
   }
   assert.equal(fileRefusalReason(withWait("Waiting-for: closed #1\nWaiting-for: manual")), null);
-  assert.match(String(fileRefusalReason(withWait("Waiting-for: closed #1\nWaiting-for: soon"))), /soon/, "one unreadable line among readable ones is still refused");
+  const mixedRefusal = String(fileRefusalReason(withWait("Waiting-for: closed #1\nWaiting-for: soon")));
+  assert.match(mixedRefusal, /soon/, "one unreadable line among readable ones is still refused");
   assert.deepEqual(READABLE.map((w) => parseWaits(`Waiting-for: ${w}`)[0].state).filter((s) => s === "unreadable"), [], "the list is the gate's own grammar");
   assert.ok(WAIT_STATES.length > 0);
 });

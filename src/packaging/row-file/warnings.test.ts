@@ -16,6 +16,7 @@ afterEach(() => forgetActivation());
 
 
 /** The corpus resolver's name, split so this file's own text never contains it: the closure walk reads this file. */
+// eslint-disable-next-line unicorn/no-useless-concat -- the split is the point: joined here, the closure walk reads this file and finds the name in it
 const CORPUS_RESOLVER = "runsRo" + "ot";
 
 /** The Region and Acceptance paths the closure tests name: a corpus-reading entry script, a corpus-free module, and the tests an Acceptance runs. */
@@ -72,14 +73,22 @@ test("#2035 warning 1, POSITIVE CONTROL: a Region file that does not exist does 
 
 testInProject("#2035 warning 1: only a TEST Acceptance is charged -- pr-open's closure walk reads nothing else", CLOSURE_PROJECT, () => {
   assert.equal(regionClosureWarning(acceptanceBody(CORPUS_ENTRY, "```\nnode scripts/repo-identity.mjs\n```")), null);
-  assert.match(String(regionClosureWarning(acceptanceBody(CORPUS_ENTRY,
-    "```\nnpx rstest run --include packages/lab/src/packaging/row-file.test.ts\n```"))), /corpus/, "rstest counts");
+  const rstest = acceptanceBody(CORPUS_ENTRY,
+    "```\nnpx rstest run --include packages/lab/src/packaging/row-file.test.ts\n```");
+  assert.match(String(regionClosureWarning(rstest)), /corpus/, "rstest counts");
 });
 
+/**
+ * A closure walk that reports one requirement, whatever it reads.
+ * @param requirement the requirement it reports
+ */
+const hit = (requirement: string) => () => [{ requirement, message: `x requires ${requirement}` }];
+
+/** The closure warning for a fenced test that reports `requirement`, through a walk that reads nothing. */
+const only = (requirement: string) => regionClosureWarning(acceptanceBody(CORPUS_FREE, FENCED_TEST),
+  { exists: () => true, walk: hit(requirement) });
+
 test("#2035 warning 1: `token` is NOT charged -- a test declares `// no-token:` itself, so the walk cannot judge it", () => {
-  const hit = (requirement: string) => () => [{ requirement, message: `x requires ${requirement}` }];
-  const only = (requirement: string) => regionClosureWarning(acceptanceBody(CORPUS_FREE, FENCED_TEST),
-    { exists: () => true, walk: hit(requirement) });
   assert.equal(only("token"), null);
   assert.match(String(only("corpus")), /needs `corpus`/);
   assert.match(String(only("history")), /needs `history`/);

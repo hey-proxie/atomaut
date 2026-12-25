@@ -11,7 +11,8 @@ import { testEach } from "../lib/test-each.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { describeMerges, describeSpread, main, measureMerges, measureModules, measureMustSelect, parseBenchArguments, quantile, spreadOf } from "../../scripts/selection-bench.ts";
 import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
-import { BENCH_FILES as FILES, buildMerges, type BenchRepository } from "./selection-bench.test.support.ts";
+import { BENCH_FILES as FILES, buildMerges } from "./selection-bench.test.support.ts";
+import type { BenchRepository } from "./selection-bench.test.support.types.ts";
 
 /** `main` with its three merges (`selection-bench.test.support.ts`), in memory. */
 function repositoryWithMerges() {

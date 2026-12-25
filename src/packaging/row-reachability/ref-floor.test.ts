@@ -36,14 +36,14 @@ test("#1064: the floor is the ONLY conditional part -- the row's own subject sti
 
 test("#1064: the two impure halves are driven too -- the seam is not the call site", () => {
   const said: string[] = [];
-  assert.equal(refFloorSkipped(0, { warn: (m: string) => said.push(m) }), true);
+  assert.equal(refFloorSkipped(0, { warn: (m: string) => { said.push(m); } }), true);
   assert.equal(said.length, 1, "and it SAYS so -- a silent skip reads as 'not applicable'");
   assert.match(said[0], /SKIPPED, ref-population floor only/);
   assert.match(said[0], /The rest of this test still ran/,
     "the message must scope itself, or a reader takes the whole test as skipped");
 
   said.length = 0;
-  assert.equal(refFloorSkipped(290, { warn: (m: string) => said.push(m) }), false,
+  assert.equal(refFloorSkipped(290, { warn: (m: string) => { said.push(m); } }), false,
     "with a population available the floor is REACHED -- an unconditional skip is the mutation this catches");
   assert.deepEqual(said, [], "and nothing is announced when nothing was skipped");
 

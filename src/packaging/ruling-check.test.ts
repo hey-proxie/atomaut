@@ -24,8 +24,11 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { PR_CHECK } from "./ruling-check.test.support.ts";
+import type { RecordedRulingId, RulingStateLists, ScratchWork } from "./ruling-check.types.ts";
 
 afterEach(() => forgetActivation());
+
+const refuseRun = (commandArguments: string[]): never => { throw new Error(`the code host's rows are the fake's: no gh is run (${commandArguments.join(" ")})`); };
 
 /** The fake code host for the tick of the gate: its world is the project's own repository, with the ruled-on row 2988 and the open item 2867 the ruling's check names. */
 function codeHost() {
@@ -35,15 +38,14 @@ function codeHost() {
   world.rows.set(2988, fakeRow(world, 2988));
   world.rows.set(2867, fakeRow(world, 2867));
   substituteCodeHost(host);
-  const run = (args: string[]): never => { throw new Error(`the code host's rows are the fake's: no gh is run (${args.join(" ")})`); };
-  return { world, run };
+  return { world, run: refuseRun };
 }
 const ROW_CHECK = 'no-open-row-body-matches "Not-before: 2026-10-03T18:2"';
 const RULED_AT = "2026-10-02T10:40:00Z";
 const at = (iso: string) => Date.parse(iso);
 
 const row = (number: number, body: string, labels: string[] = []) => ({ number, body, labels: labels.map((name) => ({ name })) });
-const worldOf = ({ rows, prs }: { rows: any[] | null; prs: any[] | null }) => ({
+const worldOf = ({ rows, prs }: RulingStateLists) => ({
   rows: rows && rows.map((r) => waitItemOf(r, "row")), prs: prs && prs.map((p) => waitItemOf(p, "pr")), facts: { items: {} },
 });
 const swept = () => ({ rows: staleState().rows.map((r) => ({ ...r, body: "swept" })), prs: staleState().prs.map((p) => ({ ...p, labels: [] })) });
@@ -58,16 +60,16 @@ function staleState() {
   return { rows, prs };
 }
 
-function scratch<T>(fn: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "ruling-check-"));
+function scratch<T>(work: ScratchWork<T>): T {
+  const directory = mkdtempSync(join(tmpdir(), "ruling-check-"));
   try {
-    return fn(dir);
+    return work(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
-const record = (dir: string, overrides: Record<string, unknown> = {}) =>
-  recordRuling({ stateDir: dir, by: "ceo", on: 2988, checks: [ROW_CHECK, PR_CHECK], at: RULED_AT, ...overrides } as any);
+const record = (directory: string, overrides: Record<string, unknown> = {}) =>
+  recordRuling({ stateDir: directory, by: "ceo", on: 2988, checks: [ROW_CHECK, PR_CHECK], at: RULED_AT, ...overrides } as any);
 
 test("#2997 POSITIVE CONTROL, the 06:50Z ruling: both checks FAIL over the 10:40Z state and the failing population is NAMED, all of it", () => {
   const reading = evaluateChecks([ROW_CHECK, PR_CHECK], worldOf(staleState()));
@@ -75,15 +77,15 @@ test("#2997 POSITIVE CONTROL, the 06:50Z ruling: both checks FAIL over the 10:40
   assert.deepEqual(reading.failing, [...[3001, 3002, 3003, 3011, 3012, 3013, 3014, 3015, 3016].map((n) => `row #${n}`), "PR #40", "PR #41"]);
 });
 
-test("#2997: swept, the same ruling PASSES and the tick marks it took-effect, once", () => scratch((dir) => {
-  const { id } = record(dir) as { id: string };
+test("#2997: swept, the same ruling PASSES and the tick marks it took-effect, once", () => scratch((directory) => {
+  const { id } = record(directory) as RecordedRulingId;
   const comments: string[] = [];
-  const failing = rulingTick({ stateDir: dir, world: worldOf(swept()), now: at("2026-10-02T10:45:00Z"), comment: (_i, line) => comments.push(line) });
+  const failing = rulingTick({ stateDir: directory, world: worldOf(swept()), now: at("2026-10-02T10:45:00Z"), comment: (_i, line) => { comments.push(line); } });
   assert.deepEqual(failing, []);
-  assert.deepEqual(readRulings(dir).rulings.map((r) => [r.id, r.resolved]), [[id, true]]);
-  assert.equal(readFileSync(join(dir, RULINGS_FILE), "utf8").split("\n").filter((line) => line.includes("took-effect")).length, 1);
-  rulingTick({ stateDir: dir, world: worldOf(swept()), now: at("2026-10-02T10:50:00Z"), comment: () => assert.fail("a resolved ruling is not read") });
-  assert.equal(readFileSync(join(dir, RULINGS_FILE), "utf8").split("\n").filter((line) => line.includes("took-effect")).length, 1);
+  assert.deepEqual(readRulings(directory).rulings.map((r) => [r.id, r.resolved]), [[id, true]]);
+  assert.equal(readFileSync(join(directory, RULINGS_FILE), "utf8").split("\n").filter((line) => line.includes("took-effect")).length, 1);
+  rulingTick({ stateDir: directory, world: worldOf(swept()), now: at("2026-10-02T10:50:00Z"), comment: () => assert.fail("a resolved ruling is not read") });
+  assert.equal(readFileSync(join(directory, RULINGS_FILE), "utf8").split("\n").filter((line) => line.includes("took-effect")).length, 1);
 }));
 
 test("#2997 AN EMPTINESS THAT CAN BE NON-EMPTY: the same predicates over an empty population pass, and the failing fixture is NOT empty (the control)", () => {
@@ -93,10 +95,10 @@ test("#2997 AN EMPTINESS THAT CAN BE NON-EMPTY: the same predicates over an empt
   assert.equal(evaluateChecks([ROW_CHECK, PR_CHECK], worldOf(control)).verdict, "fail");
 });
 
-test("#2997 GRACE: a failing check inside its grace offers nothing and posts nothing; past it, one order per tick-HOUR and one comment ever", () => scratch((dir) => {
-  const { id } = record(dir) as { id: string };
+test("#2997 GRACE: a failing check inside its grace offers nothing and posts nothing; past it, one order per tick-HOUR and one comment ever", () => scratch((directory) => {
+  const { id } = record(directory) as RecordedRulingId;
   const comments: [number, string][] = [];
-  const tick = (iso: string) => rulingTick({ stateDir: dir, world: worldOf(staleState()), now: at(iso), comment: (i, text) => comments.push([i, text]) });
+  const tick = (iso: string) => rulingTick({ stateDir: directory, world: worldOf(staleState()), now: at(iso), comment: (i, text) => { comments.push([i, text]); } });
   assert.equal(DEFAULT_GRACE_MINUTES, 20);
   assert.deepEqual(tick("2026-10-02T10:59:00Z"), [], "19 minutes in: inside the grace");
   assert.deepEqual(comments, []);
@@ -115,11 +117,11 @@ test("#2997 GRACE: a failing check inside its grace offers nothing and posts not
   assert.equal(first[0].causeKey, `ceo/org-health/ruling-not-taken@${id}@2026-10-02T11`);
 }));
 
-test("#2997: a comment that cannot be posted is retried next tick, and the order still goes out", () => scratch((dir) => {
-  record(dir);
+test("#2997: a comment that cannot be posted is retried next tick, and the order still goes out", () => scratch((directory) => {
+  record(directory);
   const lines: string[] = [];
   let calls = 0;
-  const tick = (iso: string) => rulingTick({ stateDir: dir, world: worldOf(staleState()), now: at(iso), log: (line) => lines.push(line),
+  const tick = (iso: string) => rulingTick({ stateDir: directory, world: worldOf(staleState()), now: at(iso), log: (line) => { lines.push(line); },
     comment: () => { if (++calls === 1) throw new Error("HTTP 502"); } });
   assert.equal(tick("2026-10-02T11:01:00Z").length, 1);
   assert.match(lines.join("\n"), /could not post on #2988/);
@@ -129,33 +131,34 @@ test("#2997: a comment that cannot be posted is retried next tick, and the order
   assert.equal(calls, 2, "and a posted line is posted once");
 }));
 
-test("#2997 REFUSED: a ruling with no check, a predicate outside the vocabulary, an uncompilable regex, no recorder", () => scratch((dir) => {
-  const none = record(dir, { checks: [] });
+test("#2997 REFUSED: a ruling with no check, a predicate outside the vocabulary, an uncompilable regex, no recorder", () => scratch((directory) => {
+  const none = record(directory, { checks: [] });
   assert.equal(none.ok, false);
   assert.match((none as any).why, /a ruling is a claim about state; name the state/);
-  const outside = record(dir, { checks: ["the freeze is over"] });
+  const outside = record(directory, { checks: ["the freeze is over"] });
   assert.equal(outside.ok, false);
   assert.match((outside as any).why, /not in the vocabulary: closed #n, merged #n/);
-  assert.match((record(dir, { checks: ["no-open-row-body-matches (unclosed"] }) as any).why, /does not compile/);
-  assert.match((record(dir, { by: undefined }) as any).why, /--session=<name> is required/);
-  assert.match((record(dir, { checks: ["manual"] }) as any).why, /not in the vocabulary/);
-  assert.equal(existsSync(join(dir, RULINGS_FILE)), false, "a refusal writes nothing");
+  assert.match((record(directory, { checks: ["no-open-row-body-matches (unclosed"] }) as any).why, /does not compile/);
+  assert.match((record(directory, { by: undefined }) as any).why, /--session=<name> is required/);
+  assert.match((record(directory, { checks: ["manual"] }) as any).why, /not in the vocabulary/);
+  assert.equal(existsSync(join(directory, RULINGS_FILE)), false, "a refusal writes nothing");
 }));
 
-test("#2997 RESOLVED STAYS RESOLVED: a ruling that passed and later fails is not reopened", () => scratch((dir) => {
-  record(dir);
-  rulingTick({ stateDir: dir, world: worldOf(swept()), now: at("2026-10-02T10:45:00Z"), comment: () => {} });
-  const later = rulingTick({ stateDir: dir, world: worldOf(staleState()), now: at("2026-10-02T15:00:00Z"), comment: () => assert.fail("reopened") });
+test("#2997 RESOLVED STAYS RESOLVED: a ruling that passed and later fails is not reopened", () => scratch((directory) => {
+  record(directory);
+  rulingTick({ stateDir: directory, world: worldOf(swept()), now: at("2026-10-02T10:45:00Z"), comment: () => {} });
+  const later = rulingTick({ stateDir: directory, world: worldOf(staleState()), now: at("2026-10-02T15:00:00Z"), comment: () => assert.fail("reopened") });
   assert.deepEqual(later, []);
 }));
 
-test("#2997 UNKNOWN IS NEVER A PASS: a refused list neither resolves a ruling nor offers one", () => scratch((dir) => {
-  record(dir);
+test("#2997 UNKNOWN IS NEVER A PASS: a refused list neither resolves a ruling nor offers one", () => scratch((directory) => {
+  record(directory);
   assert.equal(evaluateChecks([ROW_CHECK], worldOf({ rows: null, prs: [] })).verdict, "unknown");
-  const out = rulingTick({ stateDir: dir, world: worldOf({ rows: null, prs: null }), now: at("2026-10-02T13:00:00Z"), comment: () => assert.fail("posted") });
+  const out = rulingTick({ stateDir: directory, world: worldOf({ rows: null, prs: null }), now: at("2026-10-02T13:00:00Z"), comment: () => assert.fail("posted") });
   assert.deepEqual(out, []);
-  assert.deepEqual(readRulings(dir).rulings.map((r) => r.resolved), [false]);
-  assert.equal(evaluateChecks([ROW_CHECK, PR_CHECK], worldOf({ rows: [], prs: staleState().prs })).verdict, "fail", "one failing check fails the ruling past an unknown one");
+  assert.deepEqual(readRulings(directory).rulings.map((r) => r.resolved), [false]);
+  const onlyPrs = worldOf({ rows: [], prs: staleState().prs });
+  assert.equal(evaluateChecks([ROW_CHECK, PR_CHECK], onlyPrs).verdict, "fail", "one failing check fails the ruling past an unknown one");
 }));
 
 test("#2997: the single-reference kinds are #2996's own, and a reference the tick could not read is unknown", () => {
@@ -181,34 +184,35 @@ test("#2997: `no-open-row-label <label> except #n ...` names every holder but th
   assert.equal(parseCheck("no-open-row-label hold:ceo except").ok, false);
 });
 
-test("#2997: recording is idempotent, and a record that cannot be read is said so and reads NOTHING (never 'no rulings')", () => scratch((dir) => {
-  assert.equal((record(dir) as any).fresh, true);
-  assert.equal((record(dir) as any).fresh, false);
-  assert.equal(readFileSync(join(dir, RULINGS_FILE), "utf8").split("\n").filter(Boolean).length, 1);
-  appendFileSync(join(dir, RULINGS_FILE), "{not json\n");
+test("#2997: recording is idempotent, and a record that cannot be read is said so and reads NOTHING (never 'no rulings')", () => scratch((directory) => {
+  assert.equal((record(directory) as any).fresh, true);
+  assert.equal((record(directory) as any).fresh, false);
+  assert.equal(readFileSync(join(directory, RULINGS_FILE), "utf8").split("\n").filter(Boolean).length, 1);
+  appendFileSync(join(directory, RULINGS_FILE), "{not json\n");
   const lines: string[] = [];
-  assert.deepEqual(rulingTick({ stateDir: dir, world: worldOf(staleState()), now: at("2026-10-02T15:00:00Z"), comment: () => {}, log: (line) => lines.push(line) }), []);
+  const out = rulingTick({ stateDir: directory, world: worldOf(staleState()), now: at("2026-10-02T15:00:00Z"), comment: () => {}, log: (line) => { lines.push(line); } });
+  assert.deepEqual(out, []);
   assert.match(lines.join("\n"), /could not be read, so no ruling was checked/);
-  assert.equal(readRulings(dir).status, "unreadable");
+  assert.equal(readRulings(directory).status, "unreadable");
 }));
 
-test("#2997 THE GATE: no unresolved ruling is NO read; a pending one reads its references and posts through `gh issue comment`", () => scratch((dir) => {
+test("#2997 THE GATE: no unresolved ruling is NO read; a pending one reads its references and posts through `gh issue comment`", () => scratch((directory) => {
   const { world, run } = codeHost();
-  assert.deepEqual(rulingOrdersNow({ prsRead: [], openRowsRead: [], now: at("2026-10-02T12:00:00Z") }, { stateDir: dir, run }), []);
+  assert.deepEqual(rulingOrdersNow({ prsRead: [], openRowsRead: [], now: at("2026-10-02T12:00:00Z") }, { stateDir: directory, run }), []);
   assert.deepEqual(world.calls, [], "an empty record costs the tick nothing");
-  recordRuling({ stateDir: dir, by: "ceo", on: 2988, checks: ["closed #2867"], at: RULED_AT });
-  const orders = rulingOrdersNow({ prsRead: [], openRowsRead: [], now: at("2026-10-02T12:00:00Z") }, { stateDir: dir, run });
+  recordRuling({ stateDir: directory, by: "ceo", on: 2988, checks: ["closed #2867"], at: RULED_AT });
+  const orders = rulingOrdersNow({ prsRead: [], openRowsRead: [], now: at("2026-10-02T12:00:00Z") }, { stateDir: directory, run });
   assert.equal(orders.length, 1);
   assert.deepEqual(world.calls, [`waitRefOf ${REPO}#2867`], "the reference the check names is read, once");
   assert.equal(world.rows.get(2988)!.comments.length, 1, "and the ruling's offer is posted on the row it was ruled on");
 }));
 
-test("#2997 THE GATE: a rulings.jsonl it cannot read is SAID (through `rulingOrdersNow`), reads no reference and posts nothing -- never 'no rulings'", () => scratch((dir) => {
-  recordRuling({ stateDir: dir, by: "ceo", on: 2988, checks: ["closed #2867"], at: RULED_AT });
-  appendFileSync(join(dir, RULINGS_FILE), "{not json\n");
+test("#2997 THE GATE: a rulings.jsonl it cannot read is SAID (through `rulingOrdersNow`), reads no reference and posts nothing -- never 'no rulings'", () => scratch((directory) => {
+  recordRuling({ stateDir: directory, by: "ceo", on: 2988, checks: ["closed #2867"], at: RULED_AT });
+  appendFileSync(join(directory, RULINGS_FILE), "{not json\n");
   const { world, run } = codeHost();
   const lines: string[] = [];
-  assert.deepEqual(rulingOrdersNow({ prsRead: [], openRowsRead: [], now: at("2026-10-02T12:00:00Z") }, { stateDir: dir, run, log: (line) => lines.push(line) }), []);
+  assert.deepEqual(rulingOrdersNow({ prsRead: [], openRowsRead: [], now: at("2026-10-02T12:00:00Z") }, { stateDir: directory, run, log: (line) => { lines.push(line); } }), []);
   assert.match(lines.join("\n"), /could not be read, so no ruling was checked/);
   assert.deepEqual(world.calls, []);
   assert.deepEqual(world.rows.get(2988)!.comments, [], "and nothing is posted");
