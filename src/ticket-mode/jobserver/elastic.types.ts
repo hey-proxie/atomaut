@@ -13,6 +13,9 @@ export type ShareNow = Readonly<{ jobs: number; reason: string }>;
 /** The host as `look` reads it, whether its calm has settled, and the time `now`. */
 export type SmallSeen = Readonly<{ look: Look; settled: boolean; now: number }>;
 
+/** What a test of `smallLeases` changes from its default: the lease on the ledger, the fields of the seen, and the fields of the look. */
+export type SeenOptions = Readonly<{ lease?: Partial<Lease>; over?: Partial<SmallSeen>; look?: Partial<Look> }>;
+
 /** Where a lease is held: by its `unit` run, or by its `service` outside the runs. */
 export type HolderNames = Readonly<{ unit: string | null; service?: string }>;
 

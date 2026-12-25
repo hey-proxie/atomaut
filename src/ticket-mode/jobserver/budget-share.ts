@@ -17,7 +17,7 @@ import type { Lease } from "./index.types.ts";
 import { keptHeld } from "./share-hold.ts";
 import { REASON_LIMIT } from "./socket.ts";
 import type { Share, ShareSeams } from "./index.types.ts";
-import type { Asked, ClientAct, Estimate, JobsAndMemory, OnWaiting, Outage, Reached, Refused, ShareReach } from "./budget-share.types.ts";
+import type { Asked, BoardTurn, ClientAct, Estimate, JobsAndMemory, OnWaiting, Outage, Reached, Refused, ShareReach } from "./budget-share.types.ts";
 
 export const NOT_ANSWERING = "board not answering: local estimate";
 
@@ -37,8 +37,17 @@ export async function shareOf(seams: ShareSeams, ask: Ask): Promise<Share | Refu
   return shareFrom(seams, ask, { reached: await reachedBoard(seams, ask), tell: (why) => seams.err(`budget: ${why}; waiting`) });
 }
 
-/** The share of `ask` through `seams` from what was `reached`; `tell` says why the first time it waits for a short host. */
-async function shareFrom(seams: ShareSeams, ask: Ask, { reached, tell }: ShareReach): Promise<Share | Refused> {
+/** The share of `ask` through `seams` from `first`, what was `reached` and how it `tell`s why a short host waits: asked again after each wait. */
+async function shareFrom(seams: ShareSeams, ask: Ask, first: ShareReach): Promise<Share | Refused> {
+  let decided = await shareOnce(seams, ask, first);
+  while (decided === null) {
+    decided = await shareOnce(seams, ask, { reached: await reachedBoard(seams, ask, { since: performance.now(), tried: RETRIES + 1 }), tell: () => {} });
+  }
+  return decided;
+}
+
+/** The share of `ask` through `seams` from what was `reached`, or null when a short host that waits must ask the board again after `tell`ing why. */
+async function shareOnce(seams: ShareSeams, ask: Ask, { reached, tell }: ShareReach): Promise<Share | Refused | null> {
   if (reached.ok) return boardShare(seams, ask, reached.value);
   const budget = await seams.local();
   if (budget.short !== true) return localShare(seams, ask, { budget, why: reached.why });
@@ -46,21 +55,29 @@ async function shareFrom(seams: ShareSeams, ask: Ask, { reached, tell }: ShareRe
   if (ask.wait !== true) return { refused: why };
   tell(why);
   await (seams.pause ?? sleep)(SILENT_RETRY_MS);
-  return shareFrom(seams, ask, { reached: await reachedBoard(seams, ask, { since: performance.now(), tried: RETRIES + 1 }), tell: () => {} });
+  return null;
 }
 
 /** The board's answer to `ask` through `seams`, trying again while the `outage` allows; the first attempt is made now when `outage` is not given. A board that said the ask waits was there, so its going away starts a new outage. */
 async function reachedBoard(seams: ShareSeams, ask: Ask, outage?: Outage): Promise<Reached> {
-  const current: Outage = outage ?? { since: performance.now(), tried: 1 };
+  let turn = await boardTurn(seams, ask, outage ?? { since: performance.now(), tried: 1 });
+  while (turn.kind === "again") {
+    await (seams.pause ?? sleep)(RETRY_MS);
+    turn = await boardTurn(seams, ask, turn.outage);
+  }
+  return turn.reached;
+}
+
+/** One ask of the board through `seams` for `ask`, made in the `current` outage: its answer, or, when it did not answer and may be asked again, the outage to wait out. */
+async function boardTurn(seams: ShareSeams, ask: Ask, current: Outage): Promise<BoardTurn> {
   let isWaited = false;
   const asked = await attemptAsync(() => askBoard(seams, ask, () => void (isWaited = true)));
-  if (asked.ok) return asked;
+  if (asked.ok) return { kind: "done", reached: asked };
   const { since, tried } = isWaited ? { since: performance.now(), tried: 1 } : current;
   const spent = performance.now() - since;
   const isLate = spent + RETRY_MS > RETRY_WINDOW_MS && tried > 1;
-  if (isLate || tried > RETRIES) return { ok: false, why: `${messageOf(asked.error)}, after ${tried} attempt${tried === 1 ? "" : "s"} in ${Math.round(spent / 1000)} s` };
-  await (seams.pause ?? sleep)(RETRY_MS);
-  return reachedBoard(seams, ask, { since, tried: tried + 1 });
+  if (isLate || tried > RETRIES) return { kind: "done", reached: { ok: false, why: `${messageOf(asked.error)}, after ${tried} attempt${tried === 1 ? "" : "s"} in ${Math.round(spent / 1000)} s` } };
+  return { kind: "again", outage: { since, tried: tried + 1 } };
 }
 
 /** The share the board's `answer` to `ask` gives through `seams`, on the `client` that holds it, or why it is refused. */

@@ -9,6 +9,9 @@ export type RefusalIn = (root: string) => string | null;
 
 export type Manifest = { scripts?: Record<string, unknown> } | null;
 
+/** The git the gate asks, held so a test can put another one in its place. */
+export type CheckGitHolder = { git: CheckGit };
+
 /** What the gate asks of git. Each THROWS when git cannot answer, with what git said. */
 export type CheckGit = Readonly<{
   /** The root of the repository that holds `directory`. */

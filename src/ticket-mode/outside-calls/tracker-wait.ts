@@ -10,7 +10,7 @@
  * the whole time since it last ran is charged: the hold may have begun at any moment of it, so a hold is never read as shorter than it was.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { CallEnd, TimedWork, TimerRun, TimerStop, Timing, WaitSeams } from "./tracker-wait.types.ts";
+import type { CallEnd, TimedWork, TimerRun, TimerStop, Timing, WaitSeams, WaitsScopeHolder } from "./tracker-wait.types.ts";
 
 /** How often the loop is looked at while a call is out, in ms. */
 const SAMPLE_MS = 20;
@@ -24,7 +24,7 @@ const unrefInterval = (run: TimerRun, ms: number): TimerStop => {
 };
 
 /** The waits of one piece of work: the calls out, and of the stretch with one out, when it began, when the loop was last looked at and how long it was held. */
-class Waits {
+export class Waits {
   readonly #seams: Required<WaitSeams>;
   #out = 0;
   #from = 0;
@@ -84,7 +84,7 @@ class Waits {
 }
 
 /** Made on first use: the pages' bundle loads this module with the outside client, and a browser has no `node:async_hooks`. */
-let scope: AsyncLocalStorage<Waits> | undefined;
+const held: WaitsScopeHolder = {};
 
 /**
  * Runs `work`, and answers how long it took and how much of that was a wait on the tracker. What `work` throws is thrown on, with its timer stopped.
@@ -106,14 +106,14 @@ export async function timedApartFromTracker(work: TimedWork, { now = () => perfo
 /** Runs `work` in the scope of `waits`, so the tracker calls it makes are noted there, and ends `waits` when it is over, a throw included. */
 async function runIn(waits: Waits, work: TimedWork): Promise<void> {
   try {
-    await (scope ??= new AsyncLocalStorage()).run(waits, work);
+    await (held.scope ??= new AsyncLocalStorage()).run(waits, work);
   } finally {
     waits.over();
   }
 }
 
 /** Notes a call to the tracker as out, in the timed work of the code running, if any, and answers how to note it as ended. */
-export const trackerCall = (): CallEnd => scope?.getStore()?.call() ?? (() => {});
+export const trackerCall = (): CallEnd => held.scope?.getStore()?.call() ?? (() => {});
 
 /** Waits for `reading`, a call to the tracker that other work began and this one joins, as a wait on the tracker of its own. */
 export async function joinedReading<T>(reading: Promise<T>): Promise<T> {

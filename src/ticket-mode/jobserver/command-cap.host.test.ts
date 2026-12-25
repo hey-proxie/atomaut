@@ -102,11 +102,18 @@ test("HEY-294: a command that grows past its cap is stopped with 137 and told wh
 
 /** The cgroup directory of the process `pid` once it is in the scope `scope`, looked at up to `tries` more times. */
 async function cgroupIn(pid: number, scope: string, tries = 100): Promise<string> {
-  const group = /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))![1]!;
-  if (group.endsWith(`/${scope}`)) return join("/sys/fs/cgroup", group);
-  if (tries === 0) throw new Error(`${pid} did not enter ${scope}`);
-  await sleep(100);
-  return cgroupIn(pid, scope, tries - 1);
+  let group = cgroupPathOf(pid);
+  for (let left = tries; !group.endsWith(`/${scope}`) && left > 0; left -= 1) {
+    await sleep(100);
+    group = cgroupPathOf(pid);
+  }
+  if (!group.endsWith(`/${scope}`)) throw new Error(`${pid} did not enter ${scope}`);
+  return join("/sys/fs/cgroup", group);
+}
+
+/** The cgroup path of the process `pid`, as `/proc` names it now. */
+function cgroupPathOf(pid: number): string {
+  return /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))![1]!;
 }
 
 test("HEY-294: a live scope's cap rises with the session bus off", { skip }, async () => {

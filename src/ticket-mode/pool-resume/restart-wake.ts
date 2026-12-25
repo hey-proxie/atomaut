@@ -26,7 +26,9 @@ function waitEnded(entry: Entry, owed: OwedRun): boolean {
 }
 
 /** Whether the board had already found the background work of `note` gone before `at`: a restart then did not end it. PURE. */
-const goneBefore = (note: NonNullable<Entry["working"]>, at: number): boolean => note.stallReason === BACKGROUND_GONE && (note.noBackgroundSince ?? at) < at;
+function goneBefore(note: NonNullable<Entry["working"]>, at: number): boolean {
+  return note.stallReason === BACKGROUND_GONE && (note.noBackgroundSince ?? at) < at;
+}
 
 /** How long after a restart a working run may still be a restored session loading, or summarising itself: one still working later is at work, and is owed nothing. */
 const STILL_LOADING_MS = 10 * 60_000;
@@ -38,11 +40,14 @@ const STILL_LOADING_MS = 10 * 60_000;
  * @param entry The run's queue entry.
  * @param owed What the run is owed, when it is.
  */
-export const staysOwed = (context: PoolContext, entry: Entry, owed: OwedRun | undefined): owed is OwedRun =>
-  owed !== undefined && context.now() - owed.at < STILL_LOADING_MS && (waitEnded(entry, owed) || menuAnsweredSince(context, entry, owed.at));
+export function staysOwed(context: PoolContext, entry: Entry, owed: OwedRun | undefined): owed is OwedRun {
+  return owed !== undefined && context.now() - owed.at < STILL_LOADING_MS && (waitEnded(entry, owed) || menuAnsweredSince(context, entry, owed.at));
+}
 
 /** Whether herdr refused the wake a restart still owes the run of `entry` of the pool `context`: the restart's own pass tries it again, so the idle watch sends nothing beside it. */
-export const wakeStillOwed = (context: PoolContext, entry: Entry): boolean => entry.resume?.restart !== undefined && entry.resume.refused !== undefined && isOwed(context, entry);
+export function wakeStillOwed(context: PoolContext, entry: Entry): boolean {
+  return entry.resume?.restart !== undefined && entry.resume.refused !== undefined && isOwed(context, entry);
+}
 
 /** Whether a restart still owes the run of `entry` its resume, as the record on disk of the pool `context` has it. */
 export function isOwed(context: PoolContext, entry: Entry): boolean {
