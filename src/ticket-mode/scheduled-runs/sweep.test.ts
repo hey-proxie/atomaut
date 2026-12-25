@@ -1,5 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host is the fake in memory, and the state is a temporary directory; nothing is spawned and no network is reached
+import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
@@ -230,3 +231,19 @@ test("HEY-342: the board's sweep runs the scheduled-runs source before the stall
 function run(workflow: string, runId: number, conclusion: string | null): WorkflowRunBrief {
   return { workflow, name: workflow === TREE ? "project tree tests" : "ci", runId, url: address(runId), event: "schedule", conclusion, createdAt: NOW - 86_400_000 + runId * 60_000 };
 }
+
+test("HEY-410: a scheduled-runs listing the board's stop cut off says nothing, keeps the record and asks of no further repository", async () => {
+  const board = boardOver([REPOSITORY, OTHER]);
+  board.host.workflowRuns.runs.set(OTHER, FAILING);
+  await board.sweep(FAILING);
+  const record = loadScheduledRuns(scheduledRunsPath(board.dir));
+  const listed = loadSignals(board.dir);
+  const asked: string[] = [];
+  board.host.recentWorkflowRuns = async (repository) => {
+    asked.push(repository);
+    markBoardStopping();
+    return null;
+  };
+  await takingStopBack(() => syncScheduledRuns(board.ctx, board.reads));
+  assert.deepEqual([board.said, asked, loadScheduledRuns(scheduledRunsPath(board.dir)), loadSignals(board.dir)], [[], [REPOSITORY], record, listed]);
+});

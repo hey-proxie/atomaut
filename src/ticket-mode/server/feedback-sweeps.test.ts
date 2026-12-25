@@ -1,6 +1,7 @@
 /**
  * Tests of the board's scheduled sweeps: each runs on the feedback cadence, a failing one is said without stopping the others, and what each one does.
  */
+import { duringBoardStop } from "../pool/board-stop.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
@@ -191,4 +192,14 @@ test("HEY-324: a queue request from the operator run is logged as the board's ow
   assert.equal(status, 200);
   const queued = logOf(served.store.get(), "NBF-1").find(({ kind }) => kind === "queued");
   assert.deepEqual(queued?.kind === "queued" && { by: queued.by, reason: queued.reason, finding: queued.finding }, { by: "board", reason: "operator", finding: true });
+});
+
+test("HEY-410: a scheduled sweep does not run on a stopping board", async () => {
+  const calls: string[] = [];
+  const swept = (name: string) => () => { calls.push(name); };
+  const scheduled: (() => void)[] = [];
+  startFeedbackSweeps({ watchFeedback: swept("watchFeedback"), releaseReviewers: swept("releaseReviewers"), retargetStacked: swept("retargetStacked"), rebaseStacked: async () => {}, reviewNewHeads: swept("reviewNewHeads") },
+    (run) => { scheduled.push(run); });
+  await duringBoardStop(() => { for (const run of scheduled) run(); });
+  assert.deepEqual(calls, []);
 });

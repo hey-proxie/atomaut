@@ -3,7 +3,7 @@
  * No step prompts: onboard installs and logs in to neither Codex nor its account.
  */
 import type { OnboardStep, StepResult } from "../../src/plugins/manifest.ts";
-import { codexPath, codexStatus } from "./checks.ts";
+import { codexStatus, lookUpCodex, notLocated } from "./checks.ts";
 import { ensureTrusted, hostRepositories, type Ensured } from "./codex-trust.ts";
 
 /**
@@ -28,7 +28,9 @@ export const ONBOARD_STEPS: readonly OnboardStep[] = [
     name: "codex",
     explain: "Says what is left of Codex, which the atomic reviewer runs on: installed, and logged in. It installs and logs in to neither, and asks nothing.",
     async run(_settings, deps): Promise<StepResult> {
-      const installed = codexPath(deps) !== null;
+      const { path, answered } = lookUpCodex(deps);
+      if (!answered) return { ok: false, detail: `${notLocated("codex", "Codex")}: run \`atomaut onboard\` again` };
+      const installed = path !== null;
       const loggedIn = installed && codexStatus(deps) === 0;
       const lines = [
         installed ? "Codex is installed: done" : "install Codex, which the atomic reviewer runs on: `npm install -g @openai/codex`",

@@ -16,6 +16,7 @@ import { Jobserver, unitOfProcess } from "../jobserver/service.ts";
 import { liveGuardReads } from "../stalled-commands/live.ts";
 import { StalledCommands } from "../stalled-commands/watch.ts";
 import type { createBoard } from "./create-board.ts";
+import { log } from "../pool/pool-state.ts";
 
 /**
  * The instance's jobserver and the pressure guard it hands each look to (HEY-143), for the state at `stateDir`. `board` gives the board once it is made, and `keys` what runs are named by.
@@ -28,7 +29,6 @@ import type { createBoard } from "./create-board.ts";
  * @param named.fleetCommand the argv of the fleet client (`tickets.fleetCommand`), which marks a run that drives the fleet
  */
 export function pressureGuardOf(stateDir: string, board: () => ReturnType<typeof createBoard>, named: Readonly<{ keys: () => Omit<KeySource, "reviewers">; fleetCommand: () => readonly string[]; load: BoardLoad }>): Readonly<{ jobserver: Jobserver; relief: Relief }> {
-  const log = (line: string): void => void process.stderr.write(`ticket:serve: ${line}\n`);
   const relief = new Relief({ stateDir, log, sliceDir: liveMemorySeams().sliceDir, write: (path, text) => writeFile(path, text), ownUnit: unitOfProcess(process.pid),
     phaseOf: (unit) => board().pool.phaseOfRun?.(unit) ?? null, tell: (unit, text) => void board().pool.tellRun?.(unit, text),
     fleet: fleetWatch({ processes: liveProcessReads(liveMemorySeams().sliceDir).processes, fleetCommand: named.fleetCommand, waitsOnJob: (unit) => board().pool.waitsOnFleetJob?.(unit) ?? false, now: Date.now }) });

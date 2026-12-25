@@ -61,7 +61,9 @@ export function secondEngineChecks(settings: PluginSettings, deps: Pick<PluginDe
   const fallbackEngine = typeof settings.fallbackEngine === "string" ? settings.fallbackEngine.trim() : settings.fallbackEngine;
   if (fallbackEngine === undefined || fallbackEngine === "") return [];
   if (fallbackEngine !== "claude") return [failed(SECOND_ENGINE_ROW, `tickets.providers.reviewer.fallbackEngine is ${JSON.stringify(fallbackEngine)}, which names no engine`, "set it to \"claude\", or unset it")];
-  if (deps.exec("which", ["claude"]).status !== 0) return [failed(SECOND_ENGINE_ROW, "`claude` is not on PATH, so no review can run on Claude Code", "install Claude Code, then run `atomaut doctor` again")];
+  const claude = deps.exec("which", ["claude"]).status;
+  if (claude === null) return [unlocated(SECOND_ENGINE_ROW, "claude", "Claude Code")];
+  if (claude !== 0) return [failed(SECOND_ENGINE_ROW, "`claude` is not on PATH, so no review can run on Claude Code", "install Claude Code, then run `atomaut doctor` again")];
   const sandbox = deps.exec("bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-pid", "true"]);
   if (sandbox.status !== 0) return [failed(SECOND_ENGINE_ROW, `\`bwrap\` cannot make a sandbox here (${sandbox.stderr.trim().split("\n")[0] || "it did not run"}), so no Claude reviewer starts`, "install bubblewrap and let it make user namespaces, then run `atomaut doctor` again")];
   return [ok(SECOND_ENGINE_ROW, "Claude Code reviews while Codex's limit is spent: `claude` is on PATH and `bwrap` works")];
@@ -98,7 +100,8 @@ function trustFixOf(untrusted: readonly { root: string; level: string }[], file:
  * @param deps the process runner, as `exec`
  */
 export function codexChecks(deps: Pick<PluginDeps, "exec">): PluginCheck[] {
-  const path = codexPath(deps);
+  const { path, answered } = lookUpCodex(deps);
+  if (!answered) return [unlocated("codex", "codex", "Codex")];
   if (path === null) {
     return [{ ...failed("codex", "`codex` is not on PATH, so the atomic reviewer cannot run", "install Codex (`npm install -g @openai/codex`), then run `codex login`"), repair: { item: "frozen", says: "install the Codex the pin names" } }];
   }
@@ -108,10 +111,20 @@ export function codexChecks(deps: Pick<PluginDeps, "exec">): PluginCheck[] {
 }
 
 /**
- * Where `codex` is on the path, or null when it is not.
+ * The words of a `which` that was stopped or ran out of time, which says nothing about whether the program is there.
+ * @param program the program asked about
+ * @param name what a person calls it
+ */
+export const notLocated = (program: string, name: string): string => `\`which ${program}\` did not answer, so it is not known whether ${name} is installed`;
+
+const unlocated = (row: string, program: string, name: string): PluginCheck => failed(row, notLocated(program, name), "run `atomaut doctor` again");
+
+/**
+ * Where `codex` is on the path (null when it is not), and whether `which` answered at all.
  * @param deps the process runner, as `exec`
  */
-export function codexPath(deps: Pick<PluginDeps, "exec">): string | null {
+export function lookUpCodex(deps: Pick<PluginDeps, "exec">): Readonly<{ path: string | null; answered: boolean }> {
   const found = deps.exec("which", ["codex"]);
-  return found.status === 0 && found.stdout.trim() !== "" ? found.stdout.trim().split("\n")[0] : null;
+  const path = found.status === 0 && found.stdout.trim() !== "" ? found.stdout.trim().split("\n")[0] : null;
+  return { path, answered: found.status !== null };
 }

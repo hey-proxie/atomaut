@@ -28,6 +28,7 @@ import { syncReleaseRuns } from "../release-runs/sweep.ts";
 import { syncScheduledRuns } from "../scheduled-runs/sweep.ts";
 import { syncUnreviewedGreens } from "../unreviewed-greens/sweep.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
+import { untilStop } from "../pool/board-stop.ts";
 
 /** A source of the board's signals: the name a failure is logged under, and what writes its list. */
 export type BoardSignalSourceRun = Readonly<{ name: string; sync: (ctx: PoolContext) => Promise<void> }>;
@@ -62,7 +63,7 @@ export const SOURCES: readonly BoardSignalSourceRun[] = [
  * Run each of `sources` for `ctx`'s board in turn, the next only once the one before has ended, so their writes of the one file never overlap; log each that failed by name. A failed source is tried again at the next refresh.
  */
 export async function syncBoardSignals(ctx: PoolContext, sources: readonly BoardSignalSourceRun[] = SOURCES): Promise<void> {
-  for (const { name, sync } of sources) {
+  for (const { name, sync } of untilStop(sources)) {
     const [result] = await Promise.allSettled([sync(ctx)]);
     if (result.status === "rejected") log(errorLine(`board signals: ${name} failed: ${messageOf(result.reason)}`, { code: "signal-source-failed" }));
   }

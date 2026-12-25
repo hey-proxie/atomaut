@@ -18,6 +18,7 @@ import type { DeclaredIn } from "../workflow-startups/detect.ts";
 import { declaredBy, servedRepositories } from "../workflow-startups/sweep.ts";
 import { judged } from "./judge.ts";
 import { forgetUnserved, forgetWorkflows, keptWorkflows, lookAtWaiting, waitingRuns } from "./unacquired.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 import {
   isRed, loadScheduledRuns, type RedWorkflow, redWorkflows, type RepositoryRecord, runAddress, saveScheduledRuns, type ScheduledRunsRecord, scheduledRunsPath, type WorkflowRecord,
 } from "./state.ts";
@@ -49,7 +50,7 @@ export async function syncScheduledRuns(ctx: PoolContext, reads: ScheduledReads 
 /** The listings of `ctx`'s board that are due are read through `reads`, so an older run is forgotten before it is asked again; then the runs that wait for a machine are looked at, on every pass, so their waits hold. */
 async function look(ctx: PoolContext, reads: ScheduledReads): Promise<void> {
   if (ctx.codeHost.recentWorkflowRuns !== undefined) await readDue(ctx, reads);
-  await lookAtWaiting(ctx);
+  if (!isBoardStopping()) await lookAtWaiting(ctx);
 }
 
 /** List each repository of `ctx`'s board that is due, through `reads`, and keep the others as they were. */
@@ -60,9 +61,15 @@ async function readDue(ctx: PoolContext, reads: ScheduledReads): Promise<void> {
   const at = now();
   const after = Object.fromEntries(await inTurn(await reads.repositories(ctx), async (repository) =>
     [repository, await recordOf({ ctx, codeHost: ctx.codeHost, say: reads.say, repository }, before[repository], at)] as const));
+  if (!isBoardStopping()) keepListed(ctx, before, after);
+}
+
+/** Write what the listings of `ctx`'s board found (`after`), over the record as it was `before`, when it says something new. */
+function keepListed(ctx: PoolContext, before: ScheduledRunsRecord, after: ScheduledRunsRecord): void {
+  const { settings: { stateDir } } = ctx;
   forgetUnserved(ctx, Object.keys(after));
   if (JSON.stringify(after) === JSON.stringify(before)) return;
-  saveScheduledRuns(path, after);
+  saveScheduledRuns(scheduledRunsPath(stateDir), after);
   setSignals(stateDir, "scheduled-runs", signalsOf(after));
 }
 
@@ -79,7 +86,7 @@ async function recordOf(read: RepositoryRead, known: RepositoryRecord | undefine
 /** What `read` answers for each of `items`, one at a time, so a board's reads do not all go out at once. */
 async function inTurn<Item, Answer>(items: readonly Item[], read: (item: Item) => Promise<Answer>): Promise<Answer[]> {
   const answers: Answer[] = [];
-  for (const item of items) answers.push(await read(item));
+  for (const item of untilStop(items)) answers.push(await read(item));
   return answers;
 }
 
@@ -90,7 +97,7 @@ type RepositoryRead = Readonly<{ ctx: PoolContext; codeHost: CodeHost; say: Sche
 async function workflowsOf(read: RepositoryRead, known: Readonly<Record<string, WorkflowRecord>>, checked: Readonly<Record<string, WorkflowRecord>>): Promise<Readonly<Record<string, WorkflowRecord>>> {
   const runs = await read.codeHost.recentWorkflowRuns!(read.repository, RUNS_READ, "schedule").catch(() => null);
   if (runs === null) {
-    read.say(`scheduled runs: the scheduled runs of ${read.repository} could not be listed, so what was found of it stands until the next read`);
+    if (!isBoardStopping()) read.say(`scheduled runs: the scheduled runs of ${read.repository} could not be listed, so what was found of it stands until the next read`);
     return known;
   }
   const unscheduled = await forgetUnscheduledWaits(read);

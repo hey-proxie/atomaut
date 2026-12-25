@@ -27,6 +27,7 @@ import { isBotAuthor, LOOP_WINDOW_MS, nameOf, type Offered, type OperatorItem, s
 import { recordRun, runsAfter } from "../queue-store/operator-runs.ts";
 import { type ItemRef, lastRunAt, type OperatorLedger, type Routed, type RunRecord, runsOnDay } from "./ledger.ts";
 import { orderFor, readRun } from "./order.ts";
+import { log } from "../pool/pool-state.ts";
 
 /** The least time between the starts of two runs. */
 export const RUN_EVERY_MS = 30 * 60 * 1000;
@@ -63,7 +64,7 @@ export const askOperator = (exec: Parameters<typeof askHeadless>[0], stateDir: s
 export function operatorOf(deps: Readonly<{ settings: Readonly<{ port: number; stateDir: string; operator: OperatorSettings }>; key: string; now?: () => number }>): () => Promise<void> {
   const { settings } = deps;
   return operatorSweep({ settings: () => settings.operator, stateDir: settings.stateDir, board: boardClientOf(settings.port, deps.key), ask: askOperator(realExecAsync, settings.stateDir),
-    now: deps.now ?? Date.now, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`) });
+    now: deps.now ?? Date.now, log });
 }
 
 /** The sweep over `deps`: one turn checks the clock, the day's count and the list, and runs a session when all hold. Never starts over itself. */

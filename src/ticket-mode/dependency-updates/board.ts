@@ -11,6 +11,7 @@ import { readRecord, watchdogPath } from "../instance-health/watchdog-record.ts"
 import { fixRequests } from "../main-red/fix-request.ts";
 import { scheduledFixRequestsOf } from "../scheduled-runs/fix-request.ts";
 import { scheduledRunsPath } from "../scheduled-runs/state.ts";
+import { log } from "../pool/pool-state.ts";
 
 /** The file the sweep keeps what it asked for in: beside the queue, in the board's tickets directory. */
 export const DEPENDENCY_TICKETS_FILE = "dependency-tickets.json";
@@ -58,7 +59,7 @@ function sweepDependenciesOf(board: BoardDependencies, readRemote: () => OriginR
     dependencyEpic: settings.dependencyEpic ?? null, toolRepository: settings.toolRepository ?? null,
     writer: () => (settings.writer === null ? null : { model: choice().writerModel ?? settings.writer.model, effort: choice().writerEffort ?? settings.writer.effort }),
     runChoice: () => ({ model: choice().model, effort: choice().effort }),
-    queueTickets: board.queueTickets, wake: board.wake, now: board.now, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),
+    queueTickets: board.queueTickets, wake: board.wake, now: board.now, log,
     requests: (tickets) => [...defectRequestsOf(watchdogPath(settings.stateDir), board.now()), ...(settings.fixRedMain === true ? [...fixRequests(board.store.get(), tickets), ...scheduledFixRequestsOf(scheduledRunsPath(settings.stateDir))] : []), ...(board.moreRequests?.(tickets) ?? [])],
   };
 }
@@ -74,7 +75,7 @@ export function defectRequestsOf(path: string, now: number): ReturnType<typeof d
 
 function noteUnreadableRecord(err: unknown): void {
   const why = String((err as Error)?.message ?? err).split("\n")[0] ?? "it cannot be read";
-  if (!saidUnreadable.has(why)) process.stderr.write(`ticket:serve: the watchdog's record cannot be read (${why}), so no defect ticket is asked for from it until it can\n`);
+  if (!saidUnreadable.has(why)) log(`the watchdog's record cannot be read (${why}), so no defect ticket is asked for from it until it can`);
   saidUnreadable.add(why);
 }
 

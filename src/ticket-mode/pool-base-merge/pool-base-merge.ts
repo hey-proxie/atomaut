@@ -20,6 +20,7 @@ import { onStepBelow } from "../queue/queue-stacked-step.ts";
 import { restoreStep } from "../queue/queue-round-restore.ts";
 import { type BaseMergeStep, logEvent, shortReason } from "../queue/run-log.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 
 export { restoreAfterRound } from "../queue/queue-round-restore.ts";
 
@@ -104,8 +105,8 @@ export async function watchKeptPulls(ctx: PoolContext): Promise<boolean> {
   return ctx.keptSweep.runAlone(false, async () => {
     let queued = false;
     const swept = await attemptAsync(async () => {
-      for (const { ticket } of [...ctx.store.get().entries]) queued = (await sweepTicket(ctx, ticket.key)) || queued;
-      await sweepUnheldPulls(ctx);
+      for (const { ticket } of untilStop([...ctx.store.get().entries])) queued = (await sweepTicket(ctx, ticket.key)) || queued;
+      if (!isBoardStopping()) await sweepUnheldPulls(ctx);
     });
     if (!swept.ok) log(`the pull requests kept for the queue's tickets could not all be looked at: ${messageOf(swept.error).split("\n")[0]}`);
     return queued;

@@ -41,6 +41,7 @@ import { errorLine } from "../failure-alerts/error-line.ts";
 import { sweepFollows, sweepRestacks } from "./restack-notes.ts";
 import { sweepStackMerges } from "./stack-merge-notes.ts";
 import { beginTrackerPass, type TrackerPass } from "../tracker-changes/changed-tickets.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 
 type CompleteFn = NonNullable<PoolContext["source"]["complete"]>;
 type StateTypesFn = NonNullable<PoolContext["source"]["stateTypes"]>;
@@ -55,8 +56,11 @@ type Notes = Readonly<Record<string, string>>;
 export async function refreshTracker(ctx: PoolContext): Promise<void> {
   recordOverdueDeclarations(ctx);
   const pass = await readTrackerState(ctx);
+  if (isBoardStopping()) return;
   await advanceQueue(ctx);
+  if (isBoardStopping()) return;
   await settleAndHeads(ctx, pass);
+  if (isBoardStopping()) return;
   await syncChecks(ctx);
 }
 
@@ -109,8 +113,7 @@ async function settleAndHeads(ctx: PoolContext, pass: TrackerPass): Promise<void
  * @param ctx the pool's context
  */
 async function syncChecks(ctx: PoolContext): Promise<void> {
-  await syncAfterMergeChecks(ctx);
-  await syncReliabilityWatches(ctx).then(() => syncBoardSignals(ctx)).then(() => syncBoardFiling(ctx));
+  for (const step of untilStop([syncAfterMergeChecks, syncReliabilityWatches, syncBoardSignals, syncBoardFiling])) await step(ctx);
 }
 
 /**
@@ -193,7 +196,7 @@ const RETARGETING = new WeakMap<object, Promise<void>>();
 async function retargetEach(ctx: PoolContext): Promise<void> {
   const defaults = new Map<string, string>();
   const sayCannotRestack = cannotRestackSayer();
-  for (const listed of ctx.store.get().entries) await retargetEntry(ctx, listed, { defaults, sayCannotRestack });
+  for (const listed of untilStop(ctx.store.get().entries)) await retargetEntry(ctx, listed, { defaults, sayCannotRestack });
 }
 
 /**

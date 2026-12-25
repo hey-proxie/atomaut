@@ -1,5 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: declaredGhAccount -- every code host here is a fake injected through the pool context; no case asks which GitHub account the host declares
+import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
@@ -397,4 +398,14 @@ test("A11-618: tries kept for a repository whose list failed are matched without
   (ctx.codeHost as { openPullUrlsOf: unknown }).openPullUrlsOf = async () => null;
   await syncTicketlessPulls(ctx, async () => ["A11ign/A11ign"]);
   assert.equal(loadRerunTries(stateDir)[DEPENDABOT]?.taken, 2);
+});
+
+test("HEY-410: a ticketless-pulls sweep the board's stop cut short leaves the stored signals as they were", async () => {
+  const stateDir = tmpDir("ticketless-pulls-stop-");
+  const signal = { kind: "ticketless-pull" as const, key: null, reason: "kept from the last sweep", since: 0, act: "none", target: "a/b" };
+  setSignals(stateDir, "ticketless-pulls", [signal]);
+  const codeHost = { openPullUrlsOf: async () => { markBoardStopping(); return []; }, readOwnLogin: async () => "bot" };
+  const ctx = { codeHost, reviewer: {}, settings: { stateDir }, now: () => 0 } as unknown as PoolContext;
+  await takingStopBack(() => syncTicketlessPulls(ctx, async () => ["a/b", "c/d"]));
+  assert.deepEqual(loadSignals(stateDir), [signal]);
 });

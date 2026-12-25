@@ -1,5 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: declaredGhAccount -- the code host and the reviewer are fakes over a fixture board; nothing here asks which gh account acts
+import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
@@ -407,4 +408,14 @@ test("A11-549: the board-signals sweep runs the approval-coverage source, and it
   setSignals(stateDir, "tracker-upkeep", [{ kind: "tracker-full", key: null, reason: "full", since: null, act: "act" }]);
   await syncBoardSignals(ctx, [{ name: "approval coverage", sync }]);
   assert.deepEqual(loadSignals(stateDir).map(({ kind }) => kind), ["tracker-full", "approval-not-covering-head"]);
+});
+
+test("HEY-410: a approval-coverage sweep the board's stop cut short leaves the stored signals as they were", async () => {
+  const stateDir = tmpDir("approval-coverage-stop-");
+  const signal = { kind: "approval-not-covering-head" as const, key: null, reason: "kept from the last sweep", since: 0, act: "none", target: "a/b" };
+  setSignals(stateDir, "approval-coverage", [signal]);
+  const codeHost = { openPullUrlsOf: async () => { markBoardStopping(); return []; } };
+  const ctx = { codeHost, reviewer: {}, settings: { stateDir }, now: () => 0 } as unknown as PoolContext;
+  await takingStopBack(() => syncApprovalCoverage(ctx, async () => ["a/b", "c/d"]));
+  assert.deepEqual(loadSignals(stateDir), [signal]);
 });

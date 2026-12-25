@@ -5,7 +5,7 @@
 import type { Address, Exposure, PortState, ServedPorts, ServeOptions, ServeResult } from "../../src/plugins/contracts/exposure.ts";
 import type { PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import {
-  cachedTailnetName, noName, notRunning, parseServeStatus, parseStatus, pathState, portState, refused, removeArgv, serveArgv, serveStatusArgv,
+  cachedTailnetName, isMissing, noName, notRunning, parseServeStatus, parseStatus, pathState, portState, refused, removeArgv, serveArgv, serveStatusArgv,
   statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MISSING, TAILSCALE_MS, tailnetHosts, tailnetOrigins, tailnetTerminal, type ServeStatus, type TailscaleResult, type TailscaleRun,
 } from "./tailnet.ts";
 
@@ -61,7 +61,7 @@ function nameReader(cli: Cli): Names {
 
 function askName({ run, user }: Cli): SelfName {
   const status = run(statusArgv());
-  if (status.status === null) return { why: TAILSCALE_MISSING };
+  if (isMissing(status)) return { why: TAILSCALE_MISSING };
   const self = status.status === 0 ? parseStatus(status.stdout) : null;
   if (self === null) return { why: refused(status, statusArgv(), user) };
   if (!self.running) return { why: notRunning(self) };

@@ -44,6 +44,8 @@ import { createBoard } from "./server/create-board.ts";
 import { type Instance, makeInstance } from "./server/instance.ts";
 import { checkGhWrapperAtStart } from "./server/start-up-check.ts";
 import { FEEDBACK_MS, REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
+import { markBoardStopping } from "./pool/board-stop.ts";
+import { log } from "./pool/pool-state.ts";
 
 export type { QueueEntryView, QueueListEntry, QueueView, RunDetailEntry } from "./queue-view/queue-view.ts";
 export { holdsKey, type ConfigView, type PickView, type ProjectView, type SavedChoice, type TicketsPageView, type TicketView, type WritersView } from "./read-routes.ts";
@@ -76,7 +78,7 @@ async function serve(): Promise<void> {
 /** The settings, with what must be done before the pool is made: the reviewer gate loads first, because the pool reads it (`reviewer-port.ts`). */
 async function settingsAtStart(): Promise<TicketSettings> {
   const settings = readTicketSettings();
-  writeSearchIgnores(settings, liveIgnoreSeams((line) => void process.stderr.write(`ticket:serve: ${line}\n`)));
+  writeSearchIgnores(settings, liveIgnoreSeams(log));
   if (startsReviewers(settings) || settings.reviewerRequired) await loadReviewerGate();
   await checkGhWrapperAtStart();
   return settings;
@@ -94,6 +96,7 @@ function stopOnSignals(instance: Instance): void {
     process.on(signal, () => {
       if (live.isStopping) return void endNow(instance, signal);
       live.isStopping = true;
+      markBoardStopping();
       void startsSettled(instance).finally(() => endNow(instance, signal));
     });
   }
@@ -122,7 +125,7 @@ function startsSettled({ board, live }: Instance): Promise<unknown> {
   live.stopHints();
   board.pool.endStarts?.();
   return untilNoneStarting({ starting: () => startingRunCount(board.store.get()) })
-    .then((left) => { if (left > 0) process.stderr.write(`ticket:serve: ${left} run${left === 1 ? " was" : "s were"} still starting after ${STARTS_WAIT_MS / 1000} s, so the instance stops anyway\n`); })
+    .then((left) => { if (left > 0) log(`${left} run${left === 1 ? " was" : "s were"} still starting after ${STARTS_WAIT_MS / 1000} s, so the instance stops anyway`); })
     .then(() => board.pool.settleCloses?.(CLOSES_WAIT_MS));
 }
 
@@ -170,7 +173,7 @@ function announceListening(port: number, { herdrSession, worktreeRoot }: TicketS
 function startTimers(board: ReturnType<typeof createBoard>, deps: BoardDeps, isStopping: () => boolean): void {
   setInterval(() => { void board.pool.tick(); }, intervalMs(process.env, "TICK_MS", TICK_MS));
   void board.pool.refreshTracker();
-  setInterval(() => { void board.pool.refreshTracker(); }, intervalMs(process.env, "TRACKER_MS", TRACKER_MS));
+  setInterval(() => { if (!isStopping()) void board.pool.refreshTracker(); }, intervalMs(process.env, "TRACKER_MS", TRACKER_MS));
   startSweeps(board, deps, isStopping);
 }
 
@@ -209,7 +212,7 @@ function recordSweeps(board: ReturnType<typeof createBoard>, deps: BoardDeps, is
  * @param settings.stateDir the board's state directory
  */
 function sourceBookOf({ clones, eventSources, stateDir }: TicketSettings): SourceBook {
-  return sourceBook({ clones, settings: eventSources, stateDir, origins: (cloned) => warmOrigins(cloned, realOriginRun), declared: declaredRepositories, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`) });
+  return sourceBook({ clones, settings: eventSources, stateDir, origins: (cloned) => warmOrigins(cloned, realOriginRun), declared: declaredRepositories, log });
 }
 
 /**
@@ -222,7 +225,7 @@ function sourceBookOf({ clones, eventSources, stateDir }: TicketSettings): Sourc
 async function startHintsBesideTimers(pool: ReturnType<typeof createBoard>["pool"], stateDir: string, book: SourceBook): Promise<() => void> {
   const reads = pool.hintedReads?.();
   if (reads === undefined) return () => undefined;
-  return startChangeHints({ env: process.env, stateDir, reads, book, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`) });
+  return startChangeHints({ env: process.env, stateDir, reads, book, log });
 }
 
 /**
@@ -248,7 +251,7 @@ export function retroOf(board: Pick<ReturnType<typeof createBoard>, "store">, de
   const { settings } = deps;
   return retroSweep({
     on: () => settings.lessons === true, stateDir: settings.stateDir, runLog: () => board.store.get().runLog ?? {}, ask: askClaude(realExecAsync, settings.stateDir),
-    now: deps.now ?? Date.now, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),
+    now: deps.now ?? Date.now, log,
   });
 }
 
@@ -263,7 +266,7 @@ export function idleBlockersOf(board: Pick<ReturnType<typeof createBoard>, "stor
   const { settings, source } = deps;
   return idleBlockerSweep({
     source, store: board.store, queueTickets: board.queueTickets, takenStates: settings.takenStates, claimant: () => claimantOf(settings),
-    runChoice: () => { const { model, effort } = readChoice(deps.choicePath); return { model, effort }; }, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),
+    runChoice: () => { const { model, effort } = readChoice(deps.choicePath); return { model, effort }; }, log,
   });
 }
 
@@ -280,7 +283,7 @@ export function idleFillOf(board: Pick<ReturnType<typeof createBoard>, "store" |
     source, parked: () => parkedKeys(settings.stateDir), store: board.store, queueTickets: board.queueTickets, settings: () => settings.idleFill, ticketLabel: () => trackerLabelOf(settings), clones: () => Object.keys(settings.clones),
     takenStates: settings.takenStates, claimant: () => claimantOf(settings), host, held: () => (board.pool.held?.() ?? null) !== null || board.pool.holdsForPressure?.() === true, now: deps.now ?? Date.now, ledger: fileLedger(settings.stateDir),
     runChoice: () => { const { model, effort } = readChoice(deps.choicePath); return { model, effort }; },
-    signals: (signals) => setSignals(settings.stateDir, "idle-fill", signals), log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),
+    signals: (signals) => setSignals(settings.stateDir, "idle-fill", signals), log,
   });
 }
 

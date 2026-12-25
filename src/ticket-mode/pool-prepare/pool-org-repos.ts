@@ -10,6 +10,7 @@ import { isPlanning, log, messageOf } from "../pool/pool-state.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { clonesOrganisation, NOT_PICKED_WORDS } from "../worktree-ready/clone-organisation.ts";
 import { cloneKeyOf, ensureCloned, namedIn, readOrganisationAsync, unclonedOf, type OrgReading } from "../worktree-ready/org-repos.ts";
+import { untilStop } from "../pool/board-stop.ts";
 
 /** How much of a worker's `where` the log quotes. */
 const LOGGED_WHERE_CHARS = 80;
@@ -145,7 +146,7 @@ async function cloneUncloned(ctx: PoolContext): Promise<number> {
     return 0;
   }
   let cloned = 0;
-  for (const repository of unclonedOf(organisation.repositories, ctx.settings.clones, ctx.codeHost)) if (await cloneSaying(ctx, repository)) cloned++;
+  for (const repository of untilStop(unclonedOf(organisation.repositories, ctx.settings.clones, ctx.codeHost))) if (await cloneSaying(ctx, repository)) cloned++;
   return cloned;
 }
 

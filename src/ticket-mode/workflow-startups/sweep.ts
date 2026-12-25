@@ -14,6 +14,7 @@ import { log } from "../pool/pool-state.ts";
 import { type OriginReader, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { type DeclaredEvents, type DeclaredIn, declaredEvents, STARTUP_FAILURE, type StuckWorkflow, stillStuck, withoutUndeclared, workflowTarget } from "./detect.ts";
 import { loadStartups, saveStartups, type StartupsRecord } from "./state.ts";
+import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 
 /** How often the runs are read: one call per repository each time. The incident this answers went unseen for 20 hours. */
 export const READ_EVERY_MS = 10 * 60 * 1000;
@@ -52,7 +53,8 @@ async function readAll(ctx: PoolContext, reads: StartupReads): Promise<void> {
   const at = now();
   const before = loadStartups(stateDir);
   const after: Record<string, readonly StuckWorkflow[]> = {};
-  for (const repository of await reads.repositories(ctx)) after[repository] = await readRepository({ ctx, reads, before }, repository);
+  for (const repository of untilStop(await reads.repositories(ctx))) after[repository] = await readRepository({ ctx, reads, before }, repository);
+  if (isBoardStopping()) return;
   saveStartups(stateDir, after);
   setSignals(stateDir, "workflow-startups", signalsOf(after));
   lastRead.set(ctx, at);
@@ -69,7 +71,7 @@ async function readRepository({ ctx, reads, before }: RepositoryRead, repository
   const previous = before[repository] ?? [];
   const runs = await ctx.codeHost.recentWorkflowRuns!(repository, RUNS_READ).catch(() => null);
   if (runs === null) {
-    reads.say(`workflow startups: the workflow runs of ${repository} could not be read, so what was found of it stands until the next read`);
+    if (!isBoardStopping()) reads.say(`workflow startups: the workflow runs of ${repository} could not be read, so what was found of it stands until the next read`);
     return previous;
   }
   const { kept, lines } = await withoutUndeclaredFiles({ codeHost: ctx.codeHost, repository, previous }, stillStuck(previous, runs));

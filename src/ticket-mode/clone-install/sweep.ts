@@ -19,6 +19,7 @@ import { log } from "../pool/pool-state.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { projectCheckoutPass } from "../project-checkout/mover.ts";
 import { refreshClone, type RefreshDeps } from "./refresh.ts";
+import { untilStop } from "../pool/board-stop.ts";
 
 /** How often the sweep runs: ten minutes. */
 export const CLONE_INSTALL_MS = 600_000;
@@ -51,7 +52,7 @@ export function cloneInstallSweep({ clones, refresh = liveRefresh(), projectChec
   const stop: BoardStop = { isStopping, settle };
   return async () => {
     sayOnce("(project checkouts)", await projectCheckouts().then(() => null, (error: unknown) => failureLine(stop, error, `clone-install: the project checkouts could not be moved: ${messageOf(error).split("\n")[0]}`)));
-    for (const [repo, clone] of Object.entries(clones())) sayOnce(repo, await lineOf({ repo, clone, refresh, stop }));
+    for (const [repo, clone] of untilStop(Object.entries(clones()))) sayOnce(repo, await lineOf({ repo, clone, refresh, stop }));
   };
 }
 

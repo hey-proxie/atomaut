@@ -95,3 +95,13 @@ test("onboard: Codex missing, or installed and logged out, answers ok false and 
 test("a bundled plugin declares no dependencies", () => {
   assert.equal(readFileSync(new URL("./package.json", import.meta.url), "utf8").includes('"dependencies"'), false);
 });
+
+test("HEY-410: a `which` that gave no answer does not say Codex or Claude Code is not on PATH", async () => {
+  const stopped = (file: string): ExecResult => (file === "which" ? { status: null, stdout: "", stderr: "", signal: "SIGTERM" } : { status: 0, stdout: "", stderr: "" });
+  const rows = await doctorChecks({ fallbackEngine: "claude" }, depsOf({ exec: stopped }));
+  const row = (name: string) => rows.find((each) => each.name === name)!;
+  assert.deepEqual([row("codex").detail, row("codex").fix, row("codex").repair], ["`which codex` did not answer, so it is not known whether Codex is installed", "run `atomaut doctor` again", undefined]);
+  assert.equal(row("second review engine").detail, "`which claude` did not answer, so it is not known whether Claude Code is installed");
+  const answer = await onboardSteps[0].run({}, stepDeps({ exec: stopped }));
+  assert.deepEqual(answer, { ok: false, detail: "`which codex` did not answer, so it is not known whether Codex is installed: run `atomaut onboard` again" });
+});

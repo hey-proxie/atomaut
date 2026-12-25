@@ -8,15 +8,16 @@ import { writerOf } from "../queue-store/queue.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { causeCodeOf } from "../outside-calls/crash-retry.ts";
 import { settleQueue } from "../queue-store/settle.ts";
+import { stopLine } from "./board-stop.ts";
 
 /** Listings in a row a run may be missing from before its workspace counts as gone: a running run is then crashed, and a parked one unparked. */
 const MISSES_TO_GONE = 2;
 
 /**
- * A line in the board's log, which is its standard error.
+ * A line in the board's log, which is its standard error. While the board stops, the line states that it is info ({@link stopLine}).
  * @param line the line to write, without its newline
  */
-export const log = (line: string): void => { process.stderr.write(`ticket:serve: ${line}\n`); };
+export const log = (line: string): void => { process.stderr.write(`ticket:serve: ${stopLine(line)}\n`); };
 
 /**
  * What `err` says, and, when it carries one, the code of the network error under it, so a `fetch failed` in the board's log says why (A11-345): `fetch failed (UND_ERR_SOCKET)`.
