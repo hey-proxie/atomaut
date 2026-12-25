@@ -53,7 +53,6 @@
     "src/packaging/wake-one-row.test.ts": 62,
     "src/packaging/wake-spare-teardown.test.ts": 189,
     "src/packaging/work-tick-completion-record.test.ts": 72,
-    "src/plugins/cli-install-commands.test.ts": 59,
     "src/reviewer/reviewer-auth-detector.test.ts": 173,
     "src/run-eval/sandbox.test.ts": 127,
     "src/test-titles/ci-job-script.test.ts": 91,

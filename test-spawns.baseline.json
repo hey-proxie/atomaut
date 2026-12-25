@@ -205,7 +205,6 @@
     "src/packaging/worktree-owner.test.ts",
     "src/packaging/worktree-scopes.test.ts",
     "src/plugins/check-child.test.ts",
-    "src/plugins/cli-install-commands.test.ts",
     "src/plugins/health.test.ts",
     "src/plugins/rows.test.ts",
     "src/project-settings-apart.test.ts",

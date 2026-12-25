@@ -2,11 +2,11 @@
 // no-token: none -- every command runs against a scratch copy of a host file, in a scratch folder
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { HOST, MESSAGING, projectOf, RUN, type Scratch, scratch, settingsOf } from "./cli-fixture.ts";
 import { planContextOf } from "./cli.ts";
 import { pluginHealth } from "./health.ts";
 import { buildCatalog } from "./registry.ts";
+import { shellWords } from "./shell-words.test.support.ts";
 
 const PLACEHOLDER = "<your instruction, naming {prs} and {dir}>";
 const SLACK_INSTALL = `atomaut plugin install slack --set 'run=${PLACEHOLDER}' --confirm`;
@@ -59,13 +59,6 @@ async function assertAccepted(installCommand: string, hostText: string, projectT
 
 /** A `word` of a printed command, with the person's own value where its placeholder stood (HEY-268). */
 const filledIn = (word: string): string => word.replace(`run=${PLACEHOLDER}`, `run=${RUN}`);
-
-/** The words a real shell makes of `command`, as a person who pastes it would have them. */
-function shellWords(command: string): string[] {
-  const { status, stdout, stderr } = spawnSync("bash", ["-c", `printf '%s\\0' ${command}`], { encoding: "utf8" });
-  assert.equal(status, 0, stderr);
-  return stdout.split("\0").slice(0, -1);
-}
 
 for (const [label, providers, messaging] of STARTING_POINTS) {
   test(`HEY-255: every install command the Plugins page shows is accepted by the CLI, with ${label}`, async () => {
