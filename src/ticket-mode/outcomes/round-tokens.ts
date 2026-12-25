@@ -9,8 +9,8 @@ export type Turn = Readonly<{ id: string; at: number; model: string; tokens: Tok
 /** Tokens by the model that spent them: a session that changes model mid-run is priced by each. */
 export type ModelTokens = Readonly<Record<string, Tokens>>;
 
-/** What reading a transcript gave: its turns, or why it could not be read. */
-export type TranscriptRead = Readonly<{ turns: readonly Turn[] }> | Readonly<{ unreadable: string }>;
+/** What reading a transcript gave: its turns, or why it could not be read. `noTurns` marks that there was none to read, rather than one that failed to be read. */
+export type TranscriptRead = Readonly<{ turns: readonly Turn[] }> | Readonly<{ unreadable: string; noTurns?: boolean }>;
 
 /** The model a turn is filed under when its record names none. */
 export const UNKNOWN_MODEL = "unknown";
