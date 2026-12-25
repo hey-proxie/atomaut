@@ -74,3 +74,9 @@ test("HEY-376: a path with a space inside it is a claim, and is left out of the 
   assert.equal(pathsAsRegion(plan), "## Region\n\n```\natomaut:src/b.ts\n```\n\n## Plan paths, end of the Region\n");
   assert.equal(pathsAsRegion("## Paths\n- `atomaut:src/a file.ts`\n"), null);
 });
+
+test("HEY-376: a backticked command, a list or a note is not a path with a space, and a folder or an arrow name is one", () => {
+  const bulletsOf = (...paths: string[]) => parsePaths(["## Paths", ...paths.map((path) => `- \`atomaut:${path}\``)].join("\n"));
+  assert.deepEqual(bulletsOf("update --drift", "run -x a.ts", "src/c.ts, src/d.ts", "src/e.ts (new)", "test the thing"), []);
+  assert.deepEqual(bulletsOf("docs/my notes/", "src/x -> y.ts"), ["atomaut:docs/my notes/", "atomaut:src/x -> y.ts"]);
+});

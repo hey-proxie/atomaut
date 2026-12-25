@@ -5,7 +5,7 @@
 
 /**
  * The repository-prefixed paths a plan's `## Paths` section lists, in order, each once. The section is its bullets, up to the next heading, and a
- * bullet is `` - `<repo>:<path>` `` with anything after it. A path may hold a space, but not at its start or end. A line that is no such bullet is nothing. A plan without the section declares none, unless
+ * bullet is `` - `<repo>:<path>` `` with anything after it. A path may hold a space ({@link isPathText} says when). A line that is no such bullet is nothing. A plan without the section declares none, unless
  * its `## Region` is a fenced block of prefixed paths (a plan written before the Paths section): then those are read, and a bare one is not.
  * @param markdown the plan's markdown text
  */
@@ -45,10 +45,20 @@ function sectionLines(lines: string[], name: string): string[] | null {
 export function bulletPaths(lines: string[]): string[] {
   const paths: string[] = [];
   for (const line of lines) {
-    const match = /^\s*[-*]\s+`([^`:\s]+):([^`\s](?:[^`]*[^`\s])?)`(\s.*)?$/.exec(line);
-    if (match !== null) addOnce(paths, `${match[1]}:${match[2]}`);
+    const match = /^\s*[-*]\s+`([^`:\s]+):([^`]+)`(\s.*)?$/.exec(line);
+    if (match !== null && isPathText(match[2])) addOnce(paths, `${match[1]}:${match[2]}`);
   }
   return paths;
+}
+
+/**
+ * Whether the text after `<repo>:` in a bullet is a path. Without a space it always is. With one, it must end as a file or a folder does, with no space at either end, no comma-separated list and no command flag, so that a backticked command
+ * or note in a step section is not claimed as a file. PURE.
+ * @param text what the backticks hold after the repository's name
+ */
+function isPathText(text: string): boolean {
+  if (!/\s/.test(text)) return true;
+  return text === text.trim() && /(\.\w+|\/)$/.test(text) && !/,\s|\s-[-\w]/.test(text);
 }
 
 /**
