@@ -2,6 +2,5 @@ The board reads the fleet jobs that runs wait on at most 3 at a time, over all r
 
 Acceptance:
 ```bash
-set -euo pipefail
 node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/wait-on/fleet-reads.test.ts src/ticket-mode/pool/pool-wait-many-jobs.test.ts src/ticket-mode/wait-on/wait-parse.test.ts
 ```
