@@ -243,7 +243,7 @@ test("REPEATS are not invented: a second review at ANOTHER head, a re-queue afte
   const repeats = waterfall({ events: fresh, now: NOW }).repeats.map((repeat) => repeat.kind);
   assert.deepEqual(repeats.sort(), ["CI re-run at the same head", "compaction", "re-queue at the same head"], "the review and the wake went; the others, which this fixture still has, stay");
   const pushed = [...fresh, ghRecord("head_moved", "12:36:00", { extra: { headSha: "3333333ccccccccccccccccccccccccccccccc" } }), run(9, "lint", { started: "12:36:30", completed: "12:38:00", headSha: "3333333ccccccccccccccccccccccccccccccc" })];
-  assert.ok(!waterfall({ events: pushed, now: NOW }).repeats.some((repeat) => repeat.kind === "re-queue at the same head"), "a push between the two entries makes it a different head");
+  assert.ok(waterfall({ events: pushed, now: NOW }).repeats.every((repeat) => repeat.kind !== "re-queue at the same head"), "a push between the two entries makes it a different head");
 });
 
 test("SPEND: dollars are the store's costUsd, a null cost is UNPRICED and not zero, each turn is in one phase, and the phases add up to the row", () => {

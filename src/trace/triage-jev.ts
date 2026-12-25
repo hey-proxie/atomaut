@@ -40,19 +40,19 @@ async function main() {
   try {
     await scoreAndWrite(parseArgs(process.argv.slice(2)));
   } catch (error) {
-    process.stderr.write(`triage-jev: ${error instanceof Error ? error.message : String(error)}\nusage: node src/trace/triage-jev.ts --out <predictions.json> [--threshold <0..1>] [--input <sheet.json>] [--host <host.json>]\n`);
+    process.stderr.write(`triage-jev: ${Error.isError(error) ? error.message : String(error)}\nusage: node src/trace/triage-jev.ts --out <predictions.json> [--threshold <0..1>] [--input <sheet.json>] [--host <host.json>]\n`);
     process.exitCode = 1;
   }
 }
 
-async function scoreAndWrite(args: ReturnType<typeof parseArgs>) {
-  const host = args.host === null ? readHostConfig() : readHostConfig(args.host);
+async function scoreAndWrite(commandArguments: ReturnType<typeof parseArgs>) {
+  const host = commandArguments.host === null ? readHostConfig() : readHostConfig(commandArguments.host);
   if (host.triage?.provider !== "jev") throw new Error("the host declares no `jev` triage provider, so there is nobody to ask: no request was made and no file was written");
-  const sheet = args.input === null ? loadLabels() : loadLabels(pathToFileURL(args.input));
-  const threshold = thresholdFor(args.threshold, host.triage);
+  const sheet = commandArguments.input === null ? loadLabels() : loadLabels(pathToFileURL(commandArguments.input));
+  const threshold = thresholdFor(commandArguments.threshold, host.triage);
   const { readings, usage } = await scoreSheet({ sheet, deps: { host }, threshold });
-  writeFileSync(args.out, `${JSON.stringify(readings, null, 2)}\n`);
-  process.stdout.write(`${renderRun({ sheet, readings, usage, threshold })}\npredictions written to ${args.out}\n`);
+  writeFileSync(commandArguments.out, `${JSON.stringify(readings, null, 2)}\n`);
+  process.stdout.write(`${renderRun({ sheet, readings, usage, threshold })}\npredictions written to ${commandArguments.out}\n`);
   failWhenNothingWasRead(readings);
 }
 
@@ -67,7 +67,7 @@ function failWhenNothingWasRead(readings: Awaited<ReturnType<typeof scoreSheet>>
 
 export function parseArgs(argv: string[]): { input: string | null; out: string; threshold: number | null; host: string | null; } {
   const flags = new Map<string, string>();
-  for (let argIndex = 0; argIndex < argv.length; argIndex += 2) flags.set(...flagPair(argv[argIndex], argv[argIndex + 1]));
+  for (let argumentIndex = 0; argumentIndex < argv.length; argumentIndex += 2) flags.set(...flagPair(argv[argumentIndex], argv[argumentIndex + 1]));
   if (!flags.has("out")) throw new Error("--out <predictions.json> is required: the predictions file is the product");
   return { input: flags.get("input") ?? null, out: flags.get("out") as string, threshold: flags.has("threshold") ? parseThreshold(flags.get("threshold") as string) : null, host: flags.get("host") ?? null };
 }
@@ -83,7 +83,7 @@ function flagPair(flag: string, value: string | undefined): [string, string] {
  * @returns the `--threshold` as a number from 0 to 1
  */
 export function parseThreshold(text: string): number {
-  const value = text.trim() === "" ? Number.NaN : Number(text);
+  const value = text.trim() === "" ? NaN : Number(text);
   if (!(value >= 0 && value <= 1)) throw new Error(`--threshold takes a number from 0 to 1, got ${JSON.stringify(text)}`);
   return value;
 }

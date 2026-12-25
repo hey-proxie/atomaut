@@ -7,7 +7,7 @@
  * @param a the first text
  * @param b the second text
  */
-export const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+export const byText = (a: string, b: string) => (a < b ? -1 : (a > b ? 1 : 0));
 
 /**
  * Places per stratum. One each first (so every cause appears), then the rest in proportion to the wakes, WATER-FILLED: a stratum whose proportional share exceeds what it has left is

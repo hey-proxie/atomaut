@@ -9,7 +9,7 @@ import { type Keys, prKey, subjectKeys } from "./pull-keys.ts";
 import type { RedeliveredCause, RepeatClass } from "./report-types.ts";
 
 /** The store does not hold the deferral log yet, so no deferred wait is read. */
-const DEFERRAL_LOG_HELD = false;
+const IS_DEFERRAL_LOG_HELD = false;
 
 type Repeat = { events: TraceEvent[]; turns: TraceEvent[]; keys: Keys; at: number; claimed: Set<string>;
   turnsOf: { wake: Map<string, TraceEvent[]>; session: Map<string, TraceEvent[]>; row: Map<number, TraceEvent[]>; }; };
@@ -99,7 +99,7 @@ function changeOf({ wake, gapMs }: { wake: TraceEvent; gapMs: number; }, record:
 /** The per-call figure the chairman gave for a compaction's summary call (a11ign#4437, 2026-10-09). An ESTIMATE, printed as one: it is in no dollar figure. */
 export const COMPACTION_SUMMARY_ESTIMATE_USD = 0.1;
 
-const deferredWaits = (): RepeatClass => ({ id: "deferred", label: "deferred waits", count: 0, dollars: DEFERRAL_LOG_HELD ? 0 : NOT_HELD, floor: false, tokens: 0 });
+const deferredWaits = (): RepeatClass => ({ id: "deferred", label: "deferred waits", count: 0, dollars: IS_DEFERRAL_LOG_HELD ? 0 : NOT_HELD, floor: false, tokens: 0 });
 
 /**
  * The headline: the dollars of the classes that have a derivation, a floor when any class has a turn it could not price (the tokens are every class's: they are measured).
@@ -151,7 +151,7 @@ function repeatsByCause(repeats: ReturnType<typeof repeatsOf>) {
 }
 
 function causeEntry({ group, members, turnsOfWake, claimed }: { group: string; members: ReturnType<typeof repeatsOf>; turnsOfWake: Repeat["turnsOf"]["wake"]; claimed: Set<string>; }) {
-    const [cause, deferred] = group.split("\t");
+    const [cause, deferred] = group.split("\t", 2);
     const parts = partsOf(members, turnsOfWake, claimed);
     const priced = sumPriced(CHANGES.map((change) => parts[change].priced));
     const money = classOf({ id: group, label: cause, count: members.length }, priced);
@@ -169,7 +169,7 @@ function rereviews({ events, turns, keys, at, claimed }: Repeat) {
 
 function turnsBetweenReviews({ key, reviews, later }: { key: string; reviews: TraceEvent[]; later: TraceEvent[]; }, { turns, keys, at }: Pick<Repeat, "turns" | "keys" | "at">) {
   const reviewers = turns.filter((turn) => { const target = reviewerTarget(turn.session, keys.rowRepo); return target !== null && `${target.repo}#${target.number}` === key; });
-  return reviewers.filter((turn) => turn.at > reviews[0].at && turn.at <= later[later.length - 1].at && inWeek(turn, at));
+  return reviewers.filter((turn) => turn.at > reviews[0].at && turn.at <= later.at(-1).at && inWeek(turn, at));
 }
 
 /**
@@ -195,7 +195,7 @@ function requeues({ events, keys, at, claimed, turnsOf }: Repeat) {
 }
 
 function turnsSinceQueueExit({ key, entry, previous }: { key: string; entry: TraceEvent; previous: TraceEvent; }, { exits, keys, turnsOfRow }: { exits: Map<string, TraceEvent[]>; keys: Keys; turnsOfRow: Map<number, TraceEvent[]>; }) {
-  const exit = (exits.get(key) ?? []).filter((candidate) => candidate.outcome === "unmerged" && candidate.at < entry.at).pop();
+  const exit = (exits.get(key) ?? []).findLast((candidate) => candidate.outcome === "unmerged" && candidate.at < entry.at);
   const from = exit?.at ?? previous.at;
   return (keys.prRows.get(key) ?? []).flatMap((row) => (turnsOfRow.get(row) ?? []).filter((turn) => turn.at > from && turn.at <= entry.at));
 }
@@ -233,9 +233,9 @@ function ciReruns({ events, keys, at }: Repeat): RepeatClass {
   const seen = new Set();
   const again = runs.sort((a, b) => a.at - b.at).filter((run) => {
     const key = `${prKey(keys, run.repo, (run.pr as number))}\t${run.name}`;
-    const repeat = seen.has(key);
+    const isRepeat = seen.has(key);
     seen.add(key);
-    return repeat && inWeek(run, at);
+    return isRepeat && inWeek(run, at);
   });
   const ms = again.reduce((sum, run) => sum + Math.max(0, (run.completedAt ?? run.startedAt ?? 0) - (run.startedAt ?? 0)), 0);
   return { id: "ci-rerun", label: "CI re-runs", count: again.length, dollars: NOT_DERIVABLE, floor: false, tokens: 0, ms };

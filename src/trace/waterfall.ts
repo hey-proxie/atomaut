@@ -33,15 +33,15 @@ export const DEFINITIONS = [
  * Phases overlap, so each moment is counted once, in the phase that began last, and the exclusive times add up to the whole, which `aggregate.ts` relies on.
  */
 export function waterfall({ events, now }: { events: TraceEvent[]; now: number; }): Waterfall {
-  const ctx = contextOf(events, now);
-  const built = PHASES.map((phase) => ({ phase, ...BUILDERS[phase](ctx) }));
+  const context = contextOf(events, now);
+  const built = PHASES.map((phase) => ({ phase, ...BUILDERS[phase](context) }));
   const runs = built.flatMap((one) => one.runs).map((run) => resolve(run, now));
   const start = runs.length === 0 ? null : Math.min(...runs.map((run) => run.from));
   const end = runs.length === 0 ? null : Math.max(...runs.map((run) => run.end));
-  const held = { working: normalize(ctx.turns.map(turnSpan)), sources: waitSources(ctx, runs.filter((run) => run.phase === "review"), now) };
-  const { phases, between, repeats } = phasesOf({ ctx, built, runs, span: start === null || end === null ? null : [start, end], held });
+  const held = { working: normalize(context.turns.map(turnSpan)), sources: waitSources(context, runs.filter((run) => run.phase === "review"), now) };
+  const { phases, between, repeats } = phasesOf({ ctx: context, built, runs, span: start === null || end === null ? null : [start, end], held });
   const whole = start === null || end === null ? { wallClockMs: 0, workingMs: 0, waits: [], unexplainedMs: 0 } : { wallClockMs: end - start, ...classify([start, end], held) };
-  return { start, end, open: runs.some((run) => run.state === "open"), whole, phases, between, spend: spendOf(ctx.turns), repeats, rows: rowsOf(ctx.events) };
+  return { start, end, open: runs.some((run) => run.state === "open"), whole, phases, between, spend: spendOf(context.turns), repeats, rows: rowsOf(context.events) };
 }
 
 function phasesOf({ ctx, built, runs, span, held }: { ctx: Context; built: (Built & { phase: string; })[]; runs: Resolved[]; span: Span | null; held: { working: Span[]; sources: WaitSource[]; }; }) {

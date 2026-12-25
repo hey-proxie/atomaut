@@ -20,7 +20,7 @@ const MINUTE_MS = 60 * 1000;
  * A gap between two deliveries: minutes under an hour (a nag every 22 minutes is not "0.4h"), hours above.
  * @param ms the time between the two deliveries, or `null` when there is none
  */
-const gap = (ms: number | null) => (ms === null ? "n/a" : ms < 60 * MINUTE_MS ? `${Math.round(ms / MINUTE_MS)} min` : hours(ms));
+const gap = (ms: number | null) => (ms === null ? "n/a" : (ms < 60 * MINUTE_MS ? `${Math.round(ms / MINUTE_MS)} min` : hours(ms)));
 
 /**
  * One part of a split as a table cell: how many repeats and what they cost.
@@ -107,7 +107,7 @@ function weekLines(week: ReturnType<typeof aggregate>["weeks"][number]) {
   const head = `WEEK ${day(week.start)} .. ${day(week.end)}  ${week.partial === null ? "complete" : `PARTIAL, not compared: ${week.partial}`}`;
   return [
     head, ...perRowLines(week), ...spendLines(week), ...trackerLines(week), ...unmeasuredLines(week),
-    ...byRepoLines(week), ...phaseLines(week), ...dearestLines(week), ...wakeLines(week),
+    ...byRepositoryLines(week), ...phaseLines(week), ...dearestLines(week), ...wakeLines(week),
   ];
 }
 
@@ -159,7 +159,7 @@ function trackerLines(week: ReturnType<typeof aggregate>["weeks"][number]) {
   ];
 }
 
-function byRepoLines(week: ReturnType<typeof aggregate>["weeks"][number]) {
+function byRepositoryLines(week: ReturnType<typeof aggregate>["weeks"][number]) {
   if (week.byRepo.length === 0) return ["  BY REPOSITORY: no merged row this week, so no figure"];
   return ["  BY REPOSITORY (the repository of each row's last merged pull request):", ...week.byRepo.flatMap((cut) => [`    ${cut.repo}`, ...cutLines(cut, "      ")])];
 }

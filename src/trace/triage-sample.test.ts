@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { allocate, COST, drawTriageSample, type Figures, MANAGERS, NO_CAUSE, parseArgs, renderProvenance, renderSheet, SHOWN } from "./triage-sample.ts";
+import { allocate, COST, drawTriageSample, type Figures, MANAGERS, NO_CAUSE, parseArgs as parseArguments, renderProvenance, renderSheet, SHOWN } from "./triage-sample.ts";
 
 /**
  * The marker count alone would pass on an empty sheet, so the facts on the rows are pinned too. The CLI reads the last seven days from now when given no `--from` or `--to`, which holds none of the fixture's events once the clock has moved past them.
@@ -66,7 +66,7 @@ const TURNS = WAKES.map((one, i) => turn({ of: one, cost: 0.01 * ((i % 7) + 1) }
 const EVENTS = [...WAKES, ...TURNS];
 const BASE = { events: EVENTS, from: FROM, to: TO, size: 20 };
 const idsOf = (sample: { rows: any; strata?: { cause: string; wakes: number; drawn: number; }[]; population?: number; }) => sample.rows.map((row: { wakeId: any; }) => row.wakeId);
-const countBy = (sample: { rows: any; strata?: { cause: string; wakes: number; drawn: number; }[]; population?: number; }) => sample.rows.reduce((by: { set: (key: any,count: any) => any; get: (arg0: any) => any; }, row: { cause: any; }) => by.set(row.cause, (by.get(row.cause) ?? 0) + 1), new Map());
+const countBy = (sample: { rows: any; strata?: { cause: string; wakes: number; drawn: number; }[]; population?: number; }) => sample.rows.reduce((by: { set: (key: any,count: any) => any; get: (argument0: any) => any; }, row: { cause: any; }) => by.set(row.cause, (by.get(row.cause) ?? 0) + 1), new Map());
 
 test("the same seed over the same store draws the same sample, whatever order the store is read in", () => {
   const first = drawTriageSample({ ...BASE, seed: "4074" });
@@ -176,7 +176,7 @@ test("it refuses what it cannot do honestly", () => {
 test("the command prints a sheet from a store file, the same twice, and refuses without a seed", () => {
   const store = storeWith("triage-sample-", EVENTS);
   const script = join(dirname(fileURLToPath(import.meta.url)), "triage-sample.ts");
-  const run = (...args: (string|undefined)[]) => spawnSync(process.execPath, [script, "--store", store, "--from", new Date(FROM).toISOString(), "--to", new Date(TO).toISOString(), "--size", "20", ...args], { encoding: "utf8" });
+  const run = (...commandArguments: (string|undefined)[]) => spawnSync(process.execPath, [script, "--store", store, "--from", new Date(FROM).toISOString(), "--to", new Date(TO).toISOString(), "--size", "20", ...commandArguments], { encoding: "utf8" });
   const first = run("--seed", "4074");
   assert.equal(first.status, 0, first.stderr);
   assert.equal(run("--seed", "4074").stdout, first.stdout, "reproducible through the command");
@@ -185,7 +185,7 @@ test("the command prints a sheet from a store file, the same twice, and refuses 
   const unseeded = run();
   assert.equal(unseeded.status, 1);
   assert.match(unseeded.stderr, /seed is required/);
-  assert.equal(parseArgs(["--seed", "s", "--to", "2026-10-08T00:00:00Z"]).from, TO - 7 * 86_400_000, "the default window is the seven days before `--to`");
+  assert.equal(parseArguments(["--seed", "s", "--to", "2026-10-08T00:00:00Z"]).from, TO - 7 * 86_400_000, "the default window is the seven days before `--to`");
 });
 
 import { readFileSync } from "node:fs";
@@ -287,7 +287,7 @@ test("the figures with and without the unreadable rows differ by exactly those r
 
 test("the model is shown the three definitions and the five printed columns, and nothing else", () => {
   const prompt = renderPrompt({ definitions: DEFINITIONS, rows: SHEET });
-  const lines = prompt.split("\n\n")[1].trimEnd().split("\n");
+  const lines = prompt.split("\n\n", 2)[1].trimEnd().split("\n");
   assert.equal(lines.length, 100);
   assert.deepEqual(lines, SHEET.map((row) => `${String(row.position).padStart(3)}.  ${row.session}  ${row.cause}  ${row.causeKey}  cost ${row.cost}`));
   for (const label of ["wake", "digest", "drop"]) assert.ok(prompt.includes(`- ${label}: ${DEFINITIONS[label]}`), `definition of ${label}`);
@@ -303,7 +303,7 @@ test("--score reads the frozen labels and the predictions file, and never the st
   writeFileSync(good, JSON.stringify(answering(A_WAKE.position, "digest")));
   writeFileSync(bad, JSON.stringify(asPredictions().slice(1)));
   const script = join(dirname(fileURLToPath(import.meta.url)), "triage-sample.ts");
-  const run = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+  const run = (...commandArguments: string[]) => spawnSync(process.execPath, [script, ...commandArguments], { encoding: "utf8" });
   const sampler = run("--seed", "4074", "--store", store);
   assert.equal(sampler.status, 1, "positive control: the sampler DOES read this store, and it cannot");
   assert.match(sampler.stderr, /JSON/);
@@ -369,11 +369,11 @@ test("loadLabels refuses a sheet that is not whole: not a sheet, a position labe
 });
 
 test("parseArgs: --cause repeats, a cause with no name is refused, and --labels is read only beside --score", () => {
-  assert.deepEqual(parseArgs(["--seed", "x", "--cause", "a", "--cause", "b"]).causes, ["a", "b"]);
-  assert.deepEqual(parseArgs(["--seed", "x"]).causes, []);
-  assert.throws(() => parseArgs(["--seed", "x", "--cause"]), /--cause takes a cause class name/);
-  assert.equal(parseArgs(["--score", "p.json", "--labels", "l.json"]).labels, "l.json");
-  assert.equal(parseArgs(["--score", "p.json"]).labels, null);
+  assert.deepEqual(parseArguments(["--seed", "x", "--cause", "a", "--cause", "b"]).causes, ["a", "b"]);
+  assert.deepEqual(parseArguments(["--seed", "x"]).causes, []);
+  assert.throws(() => parseArguments(["--seed", "x", "--cause"]), /--cause takes a cause class name/);
+  assert.equal(parseArguments(["--score", "p.json", "--labels", "l.json"]).labels, "l.json");
+  assert.equal(parseArguments(["--score", "p.json"]).labels, null);
 });
 
 test("the CLI: --labels scores a week-2 sheet against WEEK2_BAR and never reads the store; --labels without --score and --cause with --score are refused", () => {
@@ -385,7 +385,7 @@ test("the CLI: --labels scores a week-2 sheet against WEEK2_BAR and never reads 
   writeFileSync(predictions, JSON.stringify(asAnswered(rows)));
   writeFileSync(store, "this is not json\n");
   const script = join(dirname(fileURLToPath(import.meta.url)), "triage-sample.ts");
-  const run = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+  const run = (...commandArguments: string[]) => spawnSync(process.execPath, [script, ...commandArguments], { encoding: "utf8" });
   const scored = run("--score", predictions, "--labels", labels, "--store", store);
   assert.equal(scored.status, 0, scored.stderr);
   assert.match(scored.stdout, /per cause class \(>= 20 wake rows and no missed wake/);
@@ -404,7 +404,7 @@ test("the CLI: --labels scores a week-2 sheet against WEEK2_BAR and never reads 
 test("the CLI draws only the named classes and says so in its provenance; an unknown name exits 1 with the usage", () => {
   const store = storeWith("triage-cause-", EVENTS);
   const script = join(dirname(fileURLToPath(import.meta.url)), "triage-sample.ts");
-  const run = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+  const run = (...commandArguments: string[]) => spawnSync(process.execPath, [script, ...commandArguments], { encoding: "utf8" });
   const draw = ["--seed", "4074", "--store", store, "--from", "2026-10-07T00:00:00Z", "--to", "2026-10-08T00:00:00Z", "--size", "20", "--cause", "answer-owed", "--cause", "org-health"];
   const json = run(...draw, "--json");
   assert.equal(json.status, 0, json.stderr);

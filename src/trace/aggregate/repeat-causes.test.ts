@@ -141,7 +141,7 @@ test("SPLIT: a label going on or off the row is a change, and the class's split 
   for (const own of entry.causes) assertAddsUp(own);
   const split: Split = present(entry.split);
   assert.equal(Object.values(split).reduce((sum, share) => sum + share.count, 0), entry.count, "the class's three parts are its repeats");
-  assertNear(Object.values(split).reduce((sum, share) => sum + (typeof share.dollars === "number" ? share.dollars : Number.NaN), 0), entry.dollars);
+  assertNear(Object.values(split).reduce((sum, share) => sum + (typeof share.dollars === "number" ? share.dollars : NaN), 0), entry.dollars);
   assertNear(entry.dollars, 10);
 });
 

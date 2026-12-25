@@ -46,11 +46,11 @@ function rig(answer: (causeKey: string) => Reply, options: { delayMs?: number; r
   const net = fakeFetch(answer, options);
   const lines: string[] = [];
   const reads: string[] = [];
-  const deps = {
+  const dependencies = {
     host: HOST, fetch: net.fn, state: freshState(), diagnostic: (line: string) => lines.push(line),
     readKey: options.readKey ?? ((path: string) => { reads.push(path); return FAKE_KEY; }),
   };
-  return { deps, net, lines, reads };
+  return { deps: dependencies, net, lines, reads };
 }
 
 function fakeFetch(answer: (causeKey: string) => Reply, { delayMs = 0 }: { delayMs?: number } = {}) {
@@ -64,14 +64,14 @@ function fakeFetch(answer: (causeKey: string) => Reply, { delayMs = 0 }: { delay
       flight.now -= 1;
     }
   };
-  const fn = (async (url: string, init: any) => {
+  const fetchStub = (async (url: string, init: any) => {
     const body = JSON.parse(init.body);
     calls.push({ url, init, body });
     flight.now += 1;
     flight.max = Math.max(flight.max, flight.now);
     return replyInFlight(body.state.causeKey);
   }) as unknown as typeof fetch;
-  return { fn, calls, flight };
+  return { fn: fetchStub, calls, flight };
 }
 
 function responseOf(reply: Reply) {
@@ -85,7 +85,7 @@ const say = (choice: string, confidence: number): Say => ({ choice, confidence }
 
 test("a row below the threshold is written wake, and its label and confidence stay beside it; at the threshold it keeps the label", async () => {
   const sheet = sheetOf([row(1), row(2), row(3)]);
-  const answer = (key: string): Reply => (key.endsWith("row-1") ? say("drop", 0.89) : key.endsWith("row-2") ? say("drop", 0.9) : say("digest", 0.97));
+  const answer = (key: string): Reply => (key.endsWith("row-1") ? say("drop", 0.89) : (key.endsWith("row-2") ? say("drop", 0.9) : say("digest", 0.97)));
   const { readings } = await scoreSheet({ sheet, deps: rig(answer).deps, threshold: THRESHOLD });
   assert.deepEqual(by(readings, 1), { position: 1, label: "wake", asked: "drop", confidence: 0.89, outcome: "under", reason: "drop at 0.89, under the threshold 0.9" });
   assert.deepEqual([by(readings, 2).label, by(readings, 2).outcome], ["drop", "kept"], "exactly at the threshold the label is kept: the seam's floor is `<`");

@@ -39,12 +39,12 @@ export function subjectsOfEvent(event: TraceEvent, keys: Keys): { rows: number[]
   const rows = new Set([event.row, ...(event.rows ?? []), ...(event.touchedRows ?? [])].filter((row) => typeof row === "number"));
   const named = [event.pr, ...(event.prs ?? [])].filter((pr) => typeof pr === "number").map((pr) => prKey(keys, event.repo, pr));
   named.push(...(event.touchedPrs ?? []).map((pr) => prKey(keys, null, pr)));
-  let resolved = rows.size > 0;
+  let isResolved = rows.size > 0;
   for (const key of named) {
     for (const row of keys.prRows.get(key) ?? []) rows.add(row);
-    resolved ||= (keys.prRows.get(key) ?? []).length > 0;
+    isResolved ||= (keys.prRows.get(key) ?? []).length > 0;
   }
-  return { rows: [...rows].sort((a, b) => a - b), unresolved: named.length > 0 && !resolved };
+  return { rows: [...rows].sort((a, b) => a - b), unresolved: named.length > 0 && !isResolved };
 }
 
 /**

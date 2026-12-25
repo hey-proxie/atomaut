@@ -36,7 +36,7 @@ export const SETTLE_AFTER_MS = 3 * MS_PER_HOUR;
 export function settleWakeOutcomes({ store, ghLedgers, promptLogs, servedLogs = [], now, light = false }: { store: ReturnType<typeof openStore>; ghLedgers: string[]; promptLogs: string[]; servedLogs?: string[]; now: number; light?: boolean; }): OutcomesReport {
   const serving = settleServedWakes(store, servedLogs);
   const report = { ...emptyReport(), failed: serving.failed, settled: serving.events.length, wrote: serving.events.length };
-  if (light || !ghLedgers.some((file) => existsSync(file))) return report;
+  if (light || ghLedgers.every((file) => !existsSync(file))) return report;
   const prompted = attempt(() => sendsOfLogs(promptLogs.filter((file) => existsSync(file)).map((file) => readFileSync(file, "utf8"))));
   if (!prompted.ok) return { ...report, failed: [`wake outcomes not derived, a prompt:session log cannot be read: ${(prompted.error as Error).message}`] };
   const hours = attempt(() => countedHours({ ledgerCalls: ledgerCallsPerHour(ghLedgers), events: store.events }));

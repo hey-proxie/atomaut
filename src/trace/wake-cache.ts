@@ -1,8 +1,9 @@
 import { nearestRank, NOT_DERIVABLE } from "./aggregate.ts";
+export {NOT_DERIVABLE} from "./aggregate.ts";
 
 import type { TraceEvent } from "./store.ts";
 
-export { NOT_DERIVABLE };
+
 
 /** The seats whose window outlives a wake (or is cleared between wakes, #3440). Each is its own population, because each has its own CLAUDE.md and its own cadence. */
 export const STANDING_SEATS = ["ceo", "product-manager", "orchestrator", "liaison"];
@@ -52,7 +53,7 @@ export const writeOf = (turn: TraceEvent) => (turn.tokens?.cacheWrite5m ?? 0) + 
  * @param a the first event
  * @param b the second event
  */
-const inTimeOrder = (a: TraceEvent, b: TraceEvent) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const inTimeOrder = (a: TraceEvent, b: TraceEvent) => a.at - b.at || (a.id < b.id ? -1 : (a.id > b.id ? 1 : 0));
 
 type WakeTurns = { first: TraceEvent; previous: TraceEvent | null; turns: TraceEvent[] };
 

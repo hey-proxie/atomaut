@@ -84,7 +84,7 @@ export function aggregate({ events: stored, pulls, rowRepo, now, since, held, re
 
 function readingContext({ events: stored, pulls, rowRepo, now, held, readings, unreadable, unreadRows, trackerOf, moves, pullPaths }: ReadingInputs): WeekContext {
   const events = repriceEvents(stored);
-  const keys = { rowRepo, org: rowRepo.split("/")[0], prRows: prRowsOf(pulls, rowRepo) };
+  const keys = { rowRepo, org: rowRepo.split("/", 1)[0], prRows: prRowsOf(pulls, rowRepo) };
   const { turns, placed, byRow, turnsOf, firstWindows } = indexes({ events, keys });
   const everyMerge = mergedRows(pulls, { from: -Infinity, to: Infinity }, rowRepo);
   const context: WeekContext = {

@@ -45,13 +45,13 @@ test("MOVE: until a whole week has passed after the move the after side is NOT H
   assert.match(text, /AFTER: not held: no whole week has passed since the move \(the first is the week of 2026-10-05, which ends 2026-10-12\)/);
   assert.match(text, /BEFORE AND AFTER THE MOVE, lab \(#2703\): not held: the closing time of the row was not read/);
   assert.equal(report.weeks[0].moves[1].side, "not held");
-  assert.ok(!/\$0\.0000/.test(text.split("BEFORE AND AFTER THE MOVE, agent-org")[1]), "no figure of 0 stands in for a side that is not held");
+  assert.ok(!/\$0\.0000/.test(text.split("BEFORE AND AFTER THE MOVE, agent-org", 2)[1]), "no figure of 0 stands in for a side that is not held");
 });
 
 test("readMoves: the closing time of each move's row, null (never a guess) when the budget stopped the call, and a failure that is not the budget is thrown", () => {
   const closed: Record<number, string> = { 2974: "2026-10-02T18:13:06Z", 2703: "2026-10-06T05:54:15Z" };
   const code = MOVES.map(({ repo }) => ({ repo }));
-  const moves = readMoves({ rowRepo: ROW_REPO, code, gh: (args) => ({ closed_at: closed[Number(args[0].split("/").pop())] }) });
+  const moves = readMoves({ rowRepo: ROW_REPO, code, gh: (commandArguments) => ({ closed_at: closed[Number(commandArguments[0].split("/").pop())] }) });
   assert.deepEqual(moves.map((move) => [move.name, move.row, move.at]), [["agent-org", 2974, at(closed[2974])], ["lab", 2703, at(closed[2703])]]);
   const spent = readMoves({ rowRepo: ROW_REPO, code, gh: () => { throw Object.assign(new Error("budget"), { code: "GH_CALLS_SPENT" }); } });
   assert.deepEqual(spent.map((move) => move.at), [null, null]);
@@ -60,7 +60,7 @@ test("readMoves: the closing time of each move's row, null (never a guess) when 
 
 test("HEY-8: a project that does not declare both moved packages is asked for no move row, though it may declare the tool", () => {
   const asked: string[] = [];
-  const gh = (args: string[]) => { asked.push(args[0]); throw new Error("HTTP 404"); };
+  const gh = (commandArguments: string[]) => { asked.push(commandArguments[0]); throw new Error("HTTP 404"); };
   const moves = [[{ repo: "acme/widgets" }], [{ repo: "acme/widgets" }, { repo: MOVES[0].repo }]].flatMap((code) => readMoves({ rowRepo: "acme/widgets", code, gh }));
   assert.deepEqual([moves, asked], [[], []]);
 });

@@ -59,11 +59,11 @@ const USAGE = `usage: node src/trace/triage-sample.ts --seed <text> [--size 100]
 
 async function main() {
   try {
-    const args = parseArgs(process.argv.slice(2));
-    if (args.prompt) process.stdout.write(renderPrompt(loadLabels()));
-    else process.stdout.write(args.score === null ? sampled(args) : scored({ predictionsPath: args.score, labelsPath: args.labels, json: args.json }));
+    const commandArguments = parseArgs(process.argv.slice(2));
+    if (commandArguments.prompt) process.stdout.write(renderPrompt(loadLabels()));
+    else process.stdout.write(commandArguments.score === null ? sampled(commandArguments) : scored({ predictionsPath: commandArguments.score, labelsPath: commandArguments.labels, json: commandArguments.json }));
   } catch (error) {
-    process.stderr.write(`triage-sample: ${error instanceof Error ? error.message : String(error)}\n${USAGE}`);
+    process.stderr.write(`triage-sample: ${Error.isError(error) ? error.message : String(error)}\n${USAGE}`);
     process.exitCode = 1;
   }
 }
@@ -160,7 +160,7 @@ function barFor({ n: rowCount, wakeRows, missed }: { n: number; wakeRows: number
  * @returns the predicted label by position
  */
 function predictedBy(rows: LabelRow[], predictions: unknown): Map<number, string> {
-  if (!Array.isArray(predictions)) throw new Error("predictions must be a JSON array of { position, label }");
+  if (!Array.isArray(predictions)) throw new TypeError("predictions must be a JSON array of { position, label }");
   if (predictions.length !== rows.length) throw new Error(`${predictions.length} predictions for ${rows.length} rows: a partial file is not scored`);
   const known = new Set(rows.map((row) => row.position));
   const predicted = new Map();
@@ -255,7 +255,7 @@ function checked({ events, seed, size = DEFAULT_SIZE, from, to, sessions = MANAG
  * @returns the wakes of the named causes, or all of them when none is named. A name no wake in the window carries is REFUSED: a typo would draw nothing, and an empty draw reads as a pass.
  */
 function restrictedTo(wakes: TraceEvent[], causes: string[]): TraceEvent[] {
-  const unknown = causes.filter((cause) => !wakes.some((wake) => causeOf(wake) === cause));
+  const unknown = causes.filter((cause) => wakes.every((wake) => causeOf(wake) !== cause));
   if (unknown.length > 0) throw new Error(`no manager wake in the window has cause ${unknown.join(", ")}: a typo would draw nothing`);
   return causes.length === 0 ? wakes : wakes.filter((wake) => causes.includes(causeOf(wake)));
 }
@@ -386,11 +386,11 @@ export function parseArgs(argv: string[]): Args {
 function flagsAndCausesOf(argv: string[]): { flags: Map<string, string>; causes: string[] } {
   const flags = new Map<string, string>();
   const causes: string[] = [];
-  for (let argIndex = 0; argIndex < argv.length; argIndex++) {
-    const name = flagName(argv[argIndex]);
+  for (let argumentIndex = 0; argumentIndex < argv.length; argumentIndex++) {
+    const name = flagName(argv[argumentIndex]);
     if (SWITCHES.has(name)) flags.set(name, "true");
-    else if (name === "cause") causes.push(argv[++argIndex] ?? "");
-    else flags.set(name, argv[++argIndex]);
+    else if (name === "cause") causes.push(argv[++argumentIndex] ?? "");
+    else flags.set(name, argv[++argumentIndex]);
   }
   return { flags, causes };
 }
@@ -403,7 +403,7 @@ function flagsAndCausesOf(argv: string[]): { flags: Map<string, string>; causes:
 function timesOf(flags: Map<string, string>): { from: number; to: number; } {
   const to = flags.has("to") ? Date.parse(flags.get("to") ?? "") : Date.now();
   const from = flags.has("from") ? Date.parse(flags.get("from") ?? "") : to - WEEK_DAYS * MS_PER_DAY;
-  if (Number.isNaN(to) || Number.isNaN(from)) throw new Error("--from and --to take an ISO time, e.g. 2026-10-01T08:40:00Z");
+  if (Number.isNaN(to) || Number.isNaN(from)) throw new TypeError("--from and --to take an ISO time, e.g. 2026-10-01T08:40:00Z");
   return { from, to };
 }
 
@@ -415,7 +415,7 @@ function timesOf(flags: Map<string, string>): { from: number; to: number; } {
 function validFlags(flags: Map<string, string>, causes: string[]): void {
   if (flags.has("score") && !flags.get("score")) throw new Error("--score takes a predictions file");
   if (flags.has("labels") && !flags.get("labels")) throw new Error("--labels takes a labels file");
-  if (causes.some((cause) => cause === "")) throw new Error("--cause takes a cause class name");
+  if (causes.includes("")) throw new Error("--cause takes a cause class name");
   if (flags.has("labels") && !flags.has("score")) throw new Error("--labels reads the labels a score is read against: it needs --score");
   if (causes.length > 0 && flags.has("score")) throw new Error("--cause restricts the draw: it has no meaning with --score");
 }
