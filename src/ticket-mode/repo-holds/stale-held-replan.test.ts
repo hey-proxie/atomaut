@@ -14,7 +14,7 @@ import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { heldRepositoryOf, releaseRepository } from "./holds.ts";
 
 const TRANSFER: RepositoryHold = { kind: "transfer", reason: "moved", since: 50, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };
-const PLANNER = { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
+const PLANNER = { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
 const PLAN = "NBF-1-0001-plan-move.md";
 const PLANNED = "Move it.";
 const CHANGED = "Move it, but not in agent-org.";

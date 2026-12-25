@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { testEach } from "../../lib/test-each.ts";
 import type { Connection, ConnectionsRead } from "../remote-access/connections.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { namedRepositories, type Ownership, repositoryOwner } from "./repository-owner.ts";
+import { namedRepositories, repositoryOwner } from "./repository-owner.ts";
+import type { Ownership } from "./repository-owner.types.ts";
 
 const connection = (name: string, repos: readonly string[]): Connection => ({ name, kind: "https", origin: `https://${name}.example`, keyFile: "/k", repos });
 const READ: ConnectionsRead = { connections: [connection("atomaut", ["Hey-Proxie/Atomaut"]), connection("shop", ["acme/shop", "hey-proxie/atomaut", "acme/old-shop"])], refusal: null, migrated: null };

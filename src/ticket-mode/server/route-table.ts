@@ -2,8 +2,9 @@
  * The route table: each request is answered by the first route group that names its method and path, and a path none names is a 404.
  */
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
-import { repoHoldRoute } from "../repo-holds/release-route.ts";
-import { moveRoute, type MoveRequest } from "../repo-holds/move-route.ts";
+import { repositoryHoldRoute } from "../repo-holds/release-route.ts";
+import { moveRoute } from "../repo-holds/move-route.ts";
+import type { MoveRequest } from "../repo-holds/move-route.types.ts";
 import { warmOrigins, realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import { hostFilePath } from "../settings/settings.ts";
 import { type Change, type EditFile, previewEdit, restoreBackup, saveEdit } from "../settings-view/settings-edit.ts";
@@ -98,7 +99,7 @@ function storeRoute(board: Board, request: Readonly<{ method: string; path: stri
  * @param request the request's method, path and body
  */
 async function heldRepoRoutes(board: Board, request: MoveRequest): Promise<[number, unknown] | undefined> {
-  const released = await repoHoldRoute({ store: board.store, clones: board.settings.clones, origins: () => warmOrigins(board.settings.clones, realOriginRun, board.now), wake: board.wake, view: () => queueView(board) }, request.method, request.path);
+  const released = await repositoryHoldRoute({ store: board.store, clones: board.settings.clones, origins: () => warmOrigins(board.settings.clones, realOriginRun, board.now), wake: board.wake, view: () => queueView(board) }, request.method, request.path);
   return released ?? moveRoute(moveDepsOf(board), request);
 }
 

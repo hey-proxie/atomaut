@@ -30,7 +30,7 @@ export function unconfirmedMoves(stateDirectory: string): ReadonlySet<string> {
   const path = join(stateDirectory, UNCONFIRMED_MOVES_FILE);
   if (!existsSync(path)) return new Set();
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-  if (!Array.isArray(parsed) || !parsed.every((key) => typeof key === "string")) throw new Error(`${path} is not the board's record of unconfirmed moves`);
+  if (!Array.isArray(parsed) || parsed.some((key) => typeof key !== "string")) throw new Error(`${path} is not the board's record of unconfirmed moves`);
   return new Set(parsed);
 }
 

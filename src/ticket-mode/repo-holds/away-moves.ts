@@ -16,8 +16,10 @@ import { accessVerdict, unpushableOf } from "./access-verdict.ts";
 import type { Unpushable, VerdictFacts } from "./access-verdict.types.ts";
 import type { AwayRun, MoveAnswer, MoveTarget, ReportedAnswer } from "./away-moves.types.ts";
 import { moveRecordOf } from "./move-record.ts";
-import { type MoveRouteDeps as MoveRouteDependencies, moveByBoard } from "./move-route.ts";
-import { type OwningBoardDeps as OwningBoardDependencies, owningBoardDeps as owningBoardDependencies } from "./owning-board.ts";
+import { moveByBoard } from "./move-route.ts";
+import type { MoveRouteDependencies } from "./move-route.types.ts";
+import { owningBoardDependencies } from "./owning-board.ts";
+import type { OwningBoardDeps } from "./owning-board.types.ts";
 import { isRefusalFresh } from "./push-access.ts";
 import { dropUnconfirmed, unconfirmedMoves } from "./unconfirmed-moves.ts";
 
@@ -29,7 +31,7 @@ const said = new WeakMap<PoolContext["store"], Map<string, string>>();
  *
  * @param context the pool
  */
-const owningOf = (context: PoolContext): OwningBoardDependencies => owningBoardDependencies({ port: context.settings.port, keyPath: boardKeyPath(context.settings.stateDir) });
+const owningOf = (context: PoolContext): OwningBoardDeps => owningBoardDependencies({ port: context.settings.port, keyPath: boardKeyPath(context.settings.stateDir) });
 
 /**
  * Move each queued run that can be moved, and finish a move an earlier pass began.
@@ -37,7 +39,7 @@ const owningOf = (context: PoolContext): OwningBoardDependencies => owningBoardD
  * @param context the pool
  * @param owning how the owning board is found and reached, the real one unless a test replaces it
  */
-export async function syncAwayMoves(context: PoolContext, owning: OwningBoardDependencies = owningOf(context)): Promise<void> {
+export async function syncAwayMoves(context: PoolContext, owning: OwningBoardDeps = owningOf(context)): Promise<void> {
   const { entries } = context.store.get();
   const queued = new Set(entries.map(({ ticket }) => ticket.key));
   dropUnconfirmed(context.settings.stateDir, [...unconfirmedMoves(context.settings.stateDir)].filter((key) => !queued.has(key)));
@@ -51,7 +53,7 @@ export async function syncAwayMoves(context: PoolContext, owning: OwningBoardDep
  * @param context the pool
  * @param owning how the owning board is reached
  */
-function dependenciesOf(context: PoolContext, owning: OwningBoardDependencies): MoveRouteDependencies {
+function dependenciesOf(context: PoolContext, owning: OwningBoardDeps): MoveRouteDependencies {
   return { store: context.store, source: context.source, now: context.now, remove: (key) => remove(context, key), dismiss: (key) => dismiss(context, key), wake: () => context.wake.run(), holdStart: (key) => holdStart(context, key), stateDir: context.settings.stateDir, owning };
 }
 

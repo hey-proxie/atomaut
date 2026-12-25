@@ -2,7 +2,8 @@
 import { type Keywords, type Ticket } from "../ticket-mode/ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-mode/ticket-source/ticket-read.ts";
 import { firstPrompt, briefText, protectedPaths, workerFlags, workerSettings, type ParentTicket } from "../ticket-mode/worker-files/worker-files.ts";
-import { briefLessons, type RepositoryLessons } from "../ticket-mode/retro/lessons-brief.ts";
+import { briefLessons } from "../ticket-mode/retro/lessons-brief.ts";
+import type { RepositoryLessons } from "../ticket-mode/retro/lessons-brief.types.ts";
 import { reposWithLessons } from "../ticket-mode/retro/lessons-store.ts";
 import { type Tokens, tokensOf } from "../trace/tokens.ts";
 import { STAND_INS } from "./sandbox.ts";

@@ -7,18 +7,9 @@
  * asked: a person who has fixed the account's access knows more than the board, and a push that is refused again holds the repository again.
  */
 import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
-import type { Queue, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
+import type { RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { releaseRepository } from "./holds.ts";
-
-/** What the route acts on: the queue, the clones' paths, a reader of their origins (warmed, as `warmOrigins` answers it), a function that wakes the pool, and the queue as the page reads it. */
-export type RepositoryHoldRouteDependencies = Readonly<{
-  store: { get: () => Queue; set: (next: Queue) => void };
-  clones: Readonly<Record<string, string>>;
-  origins: () => Promise<OriginReader>;
-  wake: () => void;
-  view: () => unknown;
-}>;
+import type { RepositoryHoldRouteDependencies } from "./release-route.types.ts";
 
 /** The route's own path: the repository is the clone key, which may hold a dot (`.github`). */
 const RELEASE = /^\/api\/repo-holds\/([A-Za-z0-9._-]+)\/release$/;
@@ -30,7 +21,7 @@ const RELEASE = /^\/api\/repo-holds\/([A-Za-z0-9._-]+)\/release$/;
  * @param method the request's method
  * @param path the request's path
  */
-export async function repoHoldRoute(dependencies: RepositoryHoldRouteDependencies, method: string, path: string): Promise<[number, unknown] | undefined> {
+export async function repositoryHoldRoute(dependencies: RepositoryHoldRouteDependencies, method: string, path: string): Promise<[number, unknown] | undefined> {
   const repository = RELEASE.exec(path)?.[1];
   if (method !== "POST" || repository === undefined) return undefined;
   const holds = dependencies.store.get().repoHolds ?? {};
@@ -75,7 +66,6 @@ function release(dependencies: RepositoryHoldRouteDependencies, repository: stri
  */
 export function stillMovedWords(repository: string, hold: RepositoryHold, origin: string | undefined): string | null {
   const configured = origin === undefined ? undefined : repositoryOfRemoteUrl(origin);
-  if (hold.kind !== "transfer" || hold.movedTo === undefined || configured === undefined) return null;
-  if (configured.toLowerCase() === hold.movedTo.toLowerCase()) return null;
-  return `${repository}'s origin still names ${configured}, which GitHub moved to ${hold.movedTo}: point the clone's origin at it first`;
+  if (configured === undefined || hold.kind !== "transfer" || hold.movedTo === undefined) return null;
+  return configured.toLowerCase() === hold.movedTo.toLowerCase() ? null : `${repository}'s origin still names ${configured}, which GitHub moved to ${hold.movedTo}: point the clone's origin at it first`;
 }

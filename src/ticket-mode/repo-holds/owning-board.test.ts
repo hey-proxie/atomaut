@@ -10,7 +10,8 @@ import type { Connection, ConnectionsRead } from "../remote-access/connections.t
 import type { Entry, Queue, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { Unreachable } from "../remote-access/remote.ts";
 import type { Forward } from "../remote-access/remote-proxy.types.ts";
-import { fileOnOwningBoard, movedRepoNamed as movedRepositoryNamed, movedRepoOfRepository as movedRepositoryOfRepository, movedRunOf, type OwningBoardDeps as OwningBoardDependencies, owningConnection } from "./owning-board.ts";
+import { fileOnOwningBoard, movedRepositoryNamed, movedRepositoryOfRepository, movedRunOf, owningConnection } from "./owning-board.ts";
+import type { OwningBoardBehaviour, OwningBoardDeps } from "./owning-board.types.ts";
 
 const MOVED_TO = "hey-proxie/atomaut";
 const OWNER: Connection = { name: "atomaut", kind: "https", origin: "https://atomaut.example", keyFile: "/k", repos: ["Hey-Proxie/Atomaut"] };
@@ -22,14 +23,13 @@ const readOf = (connections: readonly Connection[], refusal: string | null = nul
  * Deps over `connections`, with what reaching and sending do, and a record of whether the connections were closed.
  *
  * @param behaviour what the test changes
- * @param behaviour.connections the connections read
  * @param behaviour.reach what reaching one does
  * @param behaviour.forward what sending does
  */
-function dependenciesOf({ connections = [OWNER] as readonly Connection[], reach = async () => {}, forward }: { connections?: readonly Connection[]; reach?: () => Promise<void>; forward: Forward }) {
+function dependenciesOf({ reach = async () => {}, forward }: OwningBoardBehaviour) {
   const closed: boolean[] = [];
-  const dependencies: OwningBoardDependencies = {
-    read: () => readOf(connections),
+  const dependencies: OwningBoardDeps = {
+    read: () => readOf([OWNER]),
     connect: () => ({ reach: async () => { await reach(); return { key: "k", host: "h", address: { origin: "https://atomaut.example" }, terminal: (template) => template }; }, close: () => { closed.push(true); } }),
     forward,
   };
@@ -43,7 +43,7 @@ test("HEY-138: a repository is owned by the connection whose repos lists it, wha
 });
 
 test("HEY-138: with no connection that owns it nothing is sent, and the refusal says what to add, and why a refused file may be the reason", async () => {
-  const dependencies: OwningBoardDependencies = { read: () => readOf([{ name: "local", kind: "local" }], "connections.json is refused: it is not valid JSON"), connect: () => assert.fail("nothing is reached"), forward: () => assert.fail("nothing is sent") };
+  const dependencies: OwningBoardDeps = { read: () => readOf([{ name: "local", kind: "local" }], "connections.json is refused: it is not valid JSON"), connect: () => assert.fail("nothing is reached"), forward: () => assert.fail("nothing is sent") };
   assert.deepEqual(await fileOnOwningBoard(dependencies, MOVED_TO, FILING), { unowned: true, refused: `no connection owns ${MOVED_TO}: file it on the board that owns ${MOVED_TO}, or add "${MOVED_TO}" to the repos of that board's connection in connections.json (connections.json is refused: it is not valid JSON)` });
 });
 

@@ -3,9 +3,7 @@
  * Nothing here checks the `tickets.lessons` setting: `lessonsFor` in `pool-prepare.ts` does, before it calls this module.
  */
 import { type Lesson, readLessons } from "./lessons-store.ts";
-
-/** One repository's lessons, as a brief names them. */
-export type RepositoryLessons = Readonly<{ repo: string; lessons: readonly Lesson[] }>;
+import type { BriefLessonsOptions, RepositoryLessons } from "./lessons-brief.types.ts";
 
 /**
  * The lessons of each of `repos`, in their order and once each, for a run starting now: a repository with no lessons or no file is left out. A file that cannot be read is said through `log`
@@ -16,12 +14,12 @@ export type RepositoryLessons = Readonly<{ repo: string; lessons: readonly Lesso
  * @param options.repos the repositories the run works in; a missing or empty name is skipped
  * @param options.log writes the line that says a file was left out
  */
-export function briefLessons({ stateDir, repos, log }: Readonly<{ stateDir: string; repos: readonly (string | null | undefined)[]; log: (line: string) => void }>): RepositoryLessons[] {
+export function briefLessons({ stateDir, repos, log }: BriefLessonsOptions): RepositoryLessons[] {
   const named = [...new Set(repos.filter((repository): repository is string => typeof repository === "string" && repository !== ""))];
   return named.flatMap((repository) => {
     try {
       const lessons = readLessons(stateDir, repository);
-      return lessons.length === 0 ? [] : [{ repo: repository, lessons }];
+      return lessons.length === 0 ? [] : { repo: repository, lessons };
     } catch (error) {
       log(`the lessons of ${repository} are left out of the brief: ${(error as Error).message}`);
       return [];

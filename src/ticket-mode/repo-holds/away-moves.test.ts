@@ -18,8 +18,8 @@ import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { syncAwayMoves } from "./away-moves.ts";
 import type { BoardOptions, EntriesChange } from "./away-moves.types.ts";
 import { moveRecordOf, saveMoveRecord } from "./move-record.ts";
-import { syncRepoMoves as syncRepositoryMoves } from "./moved-signals.ts";
-import type { OwningBoardDeps as OwningBoardDependencies } from "./owning-board.ts";
+import { syncRepositoryMoves } from "./moved-signals.ts";
+import type { OwningBoardDeps } from "./owning-board.types.ts";
 import { checkTransfers } from "./transfer-check.ts";
 import { unconfirmedMoves } from "./unconfirmed-moves.ts";
 
@@ -50,7 +50,7 @@ async function boardOf(options: BoardOptions = {}) {
   if (options.checked !== false) await checkTransfers(context, () => "https://github.com/a11ign/agent-org.git");
   const sent: string[] = [];
   const read = () => ({ connections: options.connections ?? [OWNER], refusal: null, migrated: null });
-  const owning: OwningBoardDependencies = {
+  const owning: OwningBoardDeps = {
     read,
     connect: () => ({ reach: async () => ({ key: "k", host: "h", address: { origin: "https://atomaut.example" }, terminal: (template) => template }), close: () => {} }),
     forward: async (_target, request) => {

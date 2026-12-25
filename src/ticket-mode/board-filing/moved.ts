@@ -11,8 +11,10 @@
  */
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
-import { type CoveredElsewhere, fileOnOwningBoard, movedRepoOfRepository, ownerWanted, type OwningBoardDeps, owningConnection } from "../repo-holds/owning-board.ts";
-import { type Elsewhere, hasMoved } from "../repo-holds/repository-owner.ts";
+import { fileOnOwningBoard, movedRepositoryOfRepository, ownerWanted, owningConnection } from "../repo-holds/owning-board.ts";
+import type { CoveredElsewhere, OwningBoardDeps } from "../repo-holds/owning-board.types.ts";
+import { hasMoved } from "../repo-holds/repository-owner.ts";
+import type { Elsewhere } from "../repo-holds/repository-owner.types.ts";
 import type { Severity } from "./drain-order.ts";
 import type { HeldMeta } from "./held.ts";
 import { type FilingLedger, unconfirmedAs, withFiled } from "./ledger.ts";
@@ -42,7 +44,7 @@ export type MovedPass = Readonly<{
  */
 export async function fileMovedItem(pass: MovedPass, queue: Pick<Queue, "repoHolds" | "repoMoves">, item: MovedFiling): Promise<boolean> {
   const repository = item.item?.repository;
-  const moved = repository === undefined || repository === null ? undefined : movedRepoOfRepository(queue, repository);
+  const moved = repository === undefined || repository === null ? undefined : movedRepositoryOfRepository(queue, repository);
   if (item.unconfirmed !== undefined) holdUnconfirmed(pass, item, item.unconfirmed);
   else if (moved !== undefined) await fileMovedFinding(pass, moved, item);
   return item.unconfirmed !== undefined || moved !== undefined;

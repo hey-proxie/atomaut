@@ -7,8 +7,9 @@ import { existsSync } from "node:fs";
 import { boardKeyPath } from "../remote-access/board-key.ts";
 import { type McpRouteDeps } from "../board-routes/mcp-routes.ts";
 import { releaseWait } from "../queue/queue-blocker-wait.ts";
-import { type MoveRouteDeps } from "../repo-holds/move-route.ts";
-import { fileOnOwningBoard, movedRepoNamed, owningBoardDeps, type OwningBoardDeps } from "../repo-holds/owning-board.ts";
+import type { MoveRouteDependencies } from "../repo-holds/move-route.types.ts";
+import { fileOnOwningBoard, movedRepositoryNamed, owningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { OwningBoardDeps } from "../repo-holds/owning-board.types.ts";
 import { reviewedRepositoriesOf, warmOrigins, realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import { hostFilePath, type TicketSettings } from "../settings/settings.ts";
 import type { View } from "../settings-view/settings-view.ts";
@@ -31,7 +32,7 @@ export function mcpDepsOf(board: Board): McpRouteDeps {
   return { source: board.source, now: board.now, queue: () => board.store.get(), stateDir: board.settings.stateDir, codeHost: deps.codeHost, repositories: async () => deps.repositories?.() ?? gateRepositories(deps.settings.clones),
     pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), monitoringLogs: deps.settings.monitoring?.logs ?? null, ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...(following === undefined ? {} : { following }), ...hostReaderOf(deps), settings: settingKeysOf(board), ...limitNotesOf(board),
     say: (line) => void process.stderr.write(`ticket:serve: ${line}\n`),
-    movedRepo: (repo) => movedRepoNamed(board.store.get(), repo), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDepsOf(board), movedTo, filing),
+    movedRepo: (repo) => movedRepositoryNamed(board.store.get(), repo), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDepsOf(board), movedTo, filing),
     unlinked: (blocker, waiter) => releaseUnlinked(board, blocker, waiter),
     commented: (key) => forgetMissing(boardGuard(board.settings.stateDir, board.now), key) };
 }
@@ -58,7 +59,7 @@ function hostReaderOf({ pressure }: BoardDeps): Pick<McpRouteDeps, "host"> {
  * @param board its settings name this instance's port and key file
  */
 function owningDepsOf(board: Pick<Board, "settings">): OwningBoardDeps {
-  return owningBoardDeps({ port: board.settings.port, keyPath: boardKeyPath(board.settings.stateDir) });
+  return owningBoardDependencies({ port: board.settings.port, keyPath: boardKeyPath(board.settings.stateDir) });
 }
 
 /**
@@ -66,7 +67,7 @@ function owningDepsOf(board: Pick<Board, "settings">): OwningBoardDeps {
  *
  * @param board what holds them
  */
-export function moveDepsOf(board: Board): MoveRouteDeps {
+export function moveDepsOf(board: Board): MoveRouteDependencies {
   const { store, source, now, pool, wake } = board;
   return { store, source, now, remove: (key) => pool.remove(key), dismiss: (key) => pool.dismiss(key), holdStart: (key) => pool.holdStart?.(key) ?? (() => {}), wake, stateDir: board.settings.stateDir, owning: owningDepsOf(board) };
 }

@@ -14,7 +14,7 @@ import { loadLedger, filedToday } from "../board-filing/ledger.ts";
 import type { PoolContext, QueuedWritten } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
-import { movedRepoOfRepository } from "../repo-holds/owning-board.ts";
+import { movedRepositoryOfRepository } from "../repo-holds/owning-board.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { filingRoom } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep } from "../tracker-upkeep/state.ts";
@@ -92,7 +92,7 @@ export class HandOffs {
   private isOfMovedRepository(url: string): boolean {
     const repository = repositorySlugOf(url);
     const begun = Object.keys(this.ledger).some((id) => id.startsWith(`${url}@`));
-    return !begun && repository !== null && movedRepoOfRepository(this.ctx.store.get(), repository) !== undefined;
+    return !begun && repository !== null && movedRepositoryOfRepository(this.ctx.store.get(), repository) !== undefined;
   }
 
   /** Note the case `found` of the pull request `read`, and settle it when it is due. */

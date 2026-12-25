@@ -15,6 +15,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import type { StartReadsState } from "../pool-start/pool-start-reads.ts";
 import type { Entry, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
+import type { Heard, NameReading, Reading } from "./push-access.types.ts";
 import { holdRepository, holdWords, isExemptFromHolds, releaseRepository, reposOfEntry, transferHold } from "./holds.ts";
 
 /** How long a yes or a no is kept before the code host is asked again. */
@@ -26,17 +27,11 @@ export const PUSH_CHECK_RETRY_MS = 10 * 60_000;
 /** An `owner/name`. */
 const SLUG = /^[\w.-]+\/[\w.-]+$/;
 
-/** What was last heard of a repository: when, and the answer. */
-type Reading = Readonly<{ at: number; answer: boolean | null }>;
-
-/** What the host said of one repository: the name asked about, the name it has now, and whether the board can push there. */
-type Heard = Readonly<{ configured: string; current: string; can: boolean }>;
-
 /** How long a name the transfer check just read is used here: the two questions are one read's. */
 const NAME_FRESH_MS = 60_000;
 
 /** The names the transfer check last read for each pool, by the `owner/name` it asked about, lower-cased. */
-const named = new WeakMap<StartReadsState, Map<string, Readonly<{ at: number; current: string | null }>>>();
+const named = new WeakMap<StartReadsState, Map<string, NameReading>>();
 
 /** What each pool last heard, by the key `reposOfEntry` names the repository. */
 const readings = new WeakMap<StartReadsState, Map<string, Reading>>();
@@ -54,9 +49,9 @@ export const repositoriesDueForPushCheck = (context: PoolContext): string[] => (
  * @param context the pool
  */
 function watched(context: PoolContext): readonly string[] {
-  const { entries, repoHolds } = context.store.get();
+  const { entries, repoHolds: repositoryHolds = {} } = context.store.get();
   const queued = entries.filter((entry) => entry.phase === "queued" && !isExemptFromHolds(entry)).flatMap(reposOfEntry);
-  const held = Object.entries(repoHolds ?? {}).filter(([, hold]) => hold.kind === "access").map(([repository]) => repository);
+  const held = Object.entries(repositoryHolds).filter(([, hold]) => hold.kind === "access").map(([repository]) => repository);
   return [...new Set([...Object.keys(context.settings.clones), ...queued, ...held])];
 }
 
@@ -139,7 +134,8 @@ export async function checkPushAccess(context: PoolContext, remote: OriginReader
  */
 function releaseUnaskable(context: PoolContext): void {
   const holds = Object.entries(context.store.get().repoHolds ?? {});
-  for (const [repository] of holds.filter(([repository, hold]) => hold.kind === "access" && !isAskable(context, repository))) releaseForgotten(context, repository);
+  const forgotten = holds.filter(([repository, hold]) => hold.kind === "access" && !isAskable(context, repository));
+  for (const [repository] of forgotten) releaseForgotten(context, repository);
 }
 
 /**
@@ -161,13 +157,26 @@ function releaseForgotten(context: PoolContext, repository: string): void {
  * @param remote the reader of the clones' origins
  */
 async function checkRepository(context: PoolContext, repository: string, remote: OriginReader): Promise<void> {
-  const heard = await ask(context, repository, remote).catch((error) => {
-    log(`${repository}: whether the board can push there could not be asked (${String((error as Error)?.message ?? error).split("\n")[0]})`);
-    return null;
-  });
+  const heard = await askOrNull(context, repository, remote);
   heardBy(context).set(repository, { at: context.now(), answer: heard?.can ?? null });
   if (heard?.can === false) hold(context, repository, heard);
   if (heard?.can === true) release(context, repository, heard);
+}
+
+/**
+ * What the host says of `repository`, or null when it could not be asked, which the log says.
+ *
+ * @param context the pool
+ * @param repository a clone key or an `owner/name`
+ * @param remote the reader of the clones' origins
+ */
+async function askOrNull(context: PoolContext, repository: string, remote: OriginReader): Promise<Heard | null> {
+  try {
+    return await ask(context, repository, remote);
+  } catch (error) {
+    log(`${repository}: whether the board can push there could not be asked (${String((error as Error)?.message ?? error).split("\n", 1)[0]})`);
+    return null;
+  }
 }
 
 /**
@@ -223,7 +232,11 @@ function release(context: PoolContext, repository: string, heard: Heard): void {
   const standing = context.store.get().repoHolds?.[repository];
   if (standing?.kind !== "access") return;
   const still = [standing.under, redirectHold(context, repository, heard)].filter((each): each is RepositoryHold => each !== undefined);
-  update(context, (queue) => still.reduce((held, each) => holdRepository(held, repository, each), releaseRepository(queue, repository)));
+  update(context, (queue) => {
+    let next = releaseRepository(queue, repository);
+    for (const each of still) next = holdRepository(next, repository, each);
+    return next;
+  });
   log(`${repository}: the board can push to ${heard.current}, so it is no longer held for that`);
 }
 
@@ -248,7 +261,7 @@ function redirectHold(context: PoolContext, repository: string, heard: Heard): R
  * @param current the name the host gave, or null when it could not say
  */
 export function noteRepositoryName(context: PoolContext, configured: string, current: string | null): void {
-  const kept = named.get(context.startReads) ?? new Map<string, Readonly<{ at: number; current: string | null }>>();
+  const kept = named.get(context.startReads) ?? new Map<string, NameReading>();
   named.set(context.startReads, kept);
   kept.set(configured.toLowerCase(), { at: context.now(), current });
 }

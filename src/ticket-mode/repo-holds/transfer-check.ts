@@ -23,12 +23,10 @@ import { applyMoves } from "../repo-moves/apply.ts";
 import { forgetMove, recordMove } from "../repo-moves/moves.ts";
 import { holdRepository, holdWords, releaseRepository, transferHold } from "./holds.ts";
 import { checkPushAccess, noteRepositoryName } from "./push-access.ts";
+import type { Answer } from "./transfer-check.types.ts";
 
 /** How long an answer for a clone is kept before the code host is asked again. */
 export const TRANSFER_CHECK_EVERY_MS = 60 * 60_000;
-
-/** What the code host answered for a clone: the clone's key, the repository its origin names, and what the host calls it now (null when it could not say). */
-type Answer = Readonly<{ clone: string; configured: string; current: string | null }>;
 
 /** When each pool's clones were last asked about, by clone key, and each repository a held pull request names, by `repo:<owner/name>`: kept per pool (its `startReads`), so a second pool, or a test, does not borrow another's answers. */
 const askedAt = new WeakMap<StartReadsState, Map<string, number>>();

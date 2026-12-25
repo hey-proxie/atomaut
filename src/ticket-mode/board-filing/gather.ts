@@ -8,8 +8,9 @@ import { join } from "node:path";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { reposOfEntry } from "../repo-holds/holds.ts";
-import { movedRepoOf, ownerWanted } from "../repo-holds/owning-board.ts";
-import { type Elsewhere, namedRepositories, type RepositoryOwner, repositoryOwner } from "../repo-holds/repository-owner.ts";
+import { movedRepositoryOf, ownerWanted } from "../repo-holds/owning-board.ts";
+import { namedRepositories, repositoryOwner } from "../repo-holds/repository-owner.ts";
+import type { Elsewhere, RepositoryOwner } from "../repo-holds/repository-owner.types.ts";
 import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
@@ -237,7 +238,7 @@ async function settleElsewhere(state: PassState, read: Read): Promise<boolean> {
   const named = await namedOwner(state, found);
   if (named !== undefined) return settleNamed(state, read, named);
   if (run.entry === undefined) return keepMoved(state, finding);
-  const moved = movedRepoOf(run.entry, state.ctx.store.get());
+  const moved = movedRepositoryOf(run.entry, state.ctx.store.get());
   return moved === undefined ? false : settleForOther(state, read, () => sendFinding(state, finding, moved));
 }
 

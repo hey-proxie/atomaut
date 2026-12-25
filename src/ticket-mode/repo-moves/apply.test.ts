@@ -9,6 +9,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { readReviewerMemory, noReviewerMemory, reviewerMemoryPath, writeReviewerMemory, type Look } from "../reviewer-port/reviewer-port.ts";
 import { adoptRememberedReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { applyMoves } from "./apply.ts";
+import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
 
 const OLD = "https://github.com/a11ign/agent-org/pull/7";
 const NEW = "https://github.com/hey-proxie/atomaut/pull/7";
@@ -64,14 +65,14 @@ test("HEY-152: applyMoves rewrites the queue, the memory file and the pool's own
   assert.deepEqual(held.outcome && "prs" in held.outcome ? held.outcome.prs : [], [{ repo: "a11ign/agent-org", url: NEW }]);
   assert.deepEqual([...context.reviewerStarted], [`${NEW}@${HEAD}`]);
   assert.deepEqual([...context.reviewerDropped], [`${NEW}@${HEAD}`]);
-  assert.deepEqual([...context.refusedHeads].sort(), [`${NEW}@${HEAD}`, "no-commentOnPull"], "a key that is no address stays");
+  assert.deepEqual([...context.refusedHeads].toSorted(compareCodeUnits), [`${NEW}@${HEAD}`, "no-commentOnPull"], "a key that is no address stays");
   assert.deepEqual([...context.settledPulls], [NEW]);
   assert.deepEqual([...context.reviewerDialogRestarts], [`${NEW}@${HEAD}`], "the one fresh reviewer a stuck head gets is not given twice");
   assert.deepEqual([...context.repliesRead], [`${NEW}@${HEAD}`], "a round's replies are read once");
   assert.deepEqual([...context.fit.said], [`${NEW}@${HEAD}`]);
   assert.deepEqual([...context.greenSeen], [[`${NEW}@${HEAD}`, 9]]);
-  assert.deepEqual([...context.stackMergeAsked.keys()], [NEW], "what the board did about a pull request's stack merge");
-  assert.deepEqual([...context.baseMerges.keys()].sort(), [NEW, `unheld ${NEW}`], "and about its base");
+  assert.deepEqual(context.stackMergeAsked.keys().toArray(), [NEW], "what the board did about a pull request's stack merge");
+  assert.deepEqual(context.baseMerges.keys().toArray().toSorted(compareCodeUnits), [NEW, `unheld ${NEW}`], "and about its base");
   assert.deepEqual([...context.closing], [[`${NEW}@${HEAD}`, { pr: NEW, head: HEAD }]], "a reviewer being closed, under its new key and for the new address");
   const { memory } = readReviewerMemory(run.memoryFile);
   assert.deepEqual([...memory.started], [`${NEW}@${HEAD}`], "the file on disk");
@@ -87,8 +88,8 @@ test("HEY-152: a start the file holds under the old name and the pool does not (
   writeReviewerMemory(run.memoryFile, memory);
   context.reviewerStarted.add(`${OLD}@ghi`);
   applyMoves(context);
-  assert.deepEqual([...context.reviewerStarted].sort(), [`${NEW}@abc`, `${NEW}@def`, `${NEW}@ghi`], "the file's start is taken in under the new name, and no old key comes back");
-  assert.deepEqual([...readReviewerMemory(run.memoryFile).memory.started].sort(), [`${NEW}@abc`, `${NEW}@def`, `${NEW}@ghi`]);
+  assert.deepEqual([...context.reviewerStarted].toSorted(compareCodeUnits), [`${NEW}@abc`, `${NEW}@def`, `${NEW}@ghi`], "the file's start is taken in under the new name, and no old key comes back");
+  assert.deepEqual([...readReviewerMemory(run.memoryFile).memory.started].toSorted(compareCodeUnits), [`${NEW}@abc`, `${NEW}@def`, `${NEW}@ghi`]);
 });
 
 test("HEY-152: a restart rewrites the memory file too, so the old keys are not read back into the pool before the first transfer check", () => {

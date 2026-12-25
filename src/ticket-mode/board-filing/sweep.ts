@@ -25,7 +25,8 @@
 import { boardKeyPath } from "../remote-access/board-key.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { owningBoardDeps, type OwningBoardDeps } from "../repo-holds/owning-board.ts";
+import { owningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { OwningBoardDeps } from "../repo-holds/owning-board.types.ts";
 import { retired } from "./descent/chains.ts";
 import { gatherPending } from "./gather.ts";
 import { runOf } from "./held-pass.ts";
@@ -59,7 +60,7 @@ export async function syncBoardFiling(ctx: PoolContext, say: Say = log, owning: 
  * How `ctx`'s board finds and reaches the board that owns a moved repository.
  * @param ctx the board
  */
-const owningBoardOf = (ctx: PoolContext): OwningBoardDeps => owningBoardDeps({ port: ctx.settings.port, keyPath: boardKeyPath(ctx.settings.stateDir) });
+const owningBoardOf = (ctx: PoolContext): OwningBoardDeps => owningBoardDependencies({ port: ctx.settings.port, keyPath: boardKeyPath(ctx.settings.stateDir) });
 
 /**
  * One pass: everything gathered, drained in order and written, and the ledger saved, whatever failed. A pass that fails part way leaves the last pass's held filings as they were.

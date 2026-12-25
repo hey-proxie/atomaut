@@ -15,11 +15,12 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { Connection } from "../remote-access/connections.ts";
 import type { Entry, Queue, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { planDone } from "../queue/queue-transitions.ts";
-import type { ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.types.ts";
+import type { ErrorAnswer, ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.types.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { moveRoute, type MoveRouteDeps as MoveRouteDependencies } from "./move-route.ts";
+import { moveRoute } from "./move-route.ts";
+import type { FiledAnswer, MoveBoardOptions, MoveRouteDependencies, Ran, WhileConnected } from "./move-route.types.ts";
 
 const NOW = new Date(2026, 11, 16, 12).getTime();
 const MOVED_TO = "hey-proxie/atomaut";
@@ -32,15 +33,12 @@ const PARKED = { ticket: { key: "X-1" }, phase: "finished", repos: ["plugin"], w
 
 const seed = (description = DESCRIPTION) => createFakeTracker([fakeTicket("X-1", { team: "X", title: "Fix the red test", description, priority: 2 })]);
 
-/** What a test changes of its board: the run (null for none), the ticket's text, the connections, what the owning board answers, operations of the tracker, and the pool's Remove. */
-type Options = Readonly<{ entry?: Entry | null; publish?: boolean; unheld?: boolean; description?: string; connections?: readonly Connection[]; answer?: () => Promise<ForwardAnswer>; over?: Partial<TicketSource>; remove?: MoveRouteDependencies["remove"] }>;
-
 /**
  * The route over a queue holding one run of the moved agent-org, or the run a test gives.
  *
  * @param options what the test changes
  */
-function boardOf(options: Options = {}) {
+function boardOf(options: MoveBoardOptions = {}) {
   const tracker = seed(options.description);
   const stateDirectory = tmpDir("moved-route-");
   const dismissed: (Entry | undefined)[] = [];
@@ -74,16 +72,16 @@ function boardOf(options: Options = {}) {
       },
     },
   };
-  const move = async (body: Record<string, unknown> = { confirm: true, who: "the chairman" }, key = "X-1") => {
-    const answer = await moveRoute(dependencies, { method: "POST", path: `/api/tracker/${key}/move`, body });
+  const move = async (body?: Record<string, unknown>, key = "X-1") => {
+    const answer = await moveRoute(dependencies, { method: "POST", path: `/api/tracker/${key}/move`, body: body ?? { confirm: true, who: "the chairman" } });
     assert.ok(answer);
     return answer;
   };
   const record = join(stateDirectory, "moved-tickets.json");
   const records = (): unknown => (existsSync(record) ? JSON.parse(readFileSync(record, "utf8")) : {});
   const runs = options.entry === null ? 0 : 1;
-  const untouched = () => tracker.ticketOf("X-1")?.status === "Todo" && tracker.comments.length === 0 && queue.entries.length === runs;
-  return { deps: dependencies, tracker, sent, woken, starts, dismissed, records, move, untouched, entries: () => queue.entries };
+  const isUntouched = () => tracker.ticketOf("X-1")?.status === "Todo" && tracker.comments.length === 0 && queue.entries.length === runs;
+  return { deps: dependencies, tracker, sent, woken, starts, dismissed, records, move, isUntouched, entries: () => queue.entries };
 }
 
 const DONE = ["comment", "decision", "state", "remove"];
@@ -128,31 +126,31 @@ testEach("a move that cannot start sends nothing and changes nothing here", [
   { name: "on a tracker that cannot move a ticket", options: { over: { setState: undefined } }, body: { confirm: true }, key: "X-1", status: 409, said: /^this instance's tracker cannot comment on X-1 and move its state: nothing was moved$/ },
   { name: "of a ticket closed already", options: { over: { read: async () => ({ ...fakeTicket("X-1"), status: "Canceled", statusType: "canceled" }) } }, body: { confirm: true }, key: "X-1", status: 409, said: /^X-1 is closed already \(Canceled\): nothing was moved; take its run off the board$/ },
 ], async ({ options, body, key, status, said }) => {
-  const board = boardOf(options as Options);
+  const board = boardOf(options as MoveBoardOptions);
   const [answered, answer] = await board.move(body, key);
   assert.equal(answered, status);
-  assert.match((answer as { error: string }).error, said);
+  assert.match((answer as ErrorAnswer).error, said);
   assert.deepEqual(board.sent, []);
   assert.deepEqual(board.records(), {});
-  assert.equal(board.untouched(), true);
+  assert.equal(board.isUntouched(), true);
 });
 
 test("HEY-138: the owning board's refusal is a 502 with its words, and nothing is changed here", async () => {
   const board = boardOf({ answer: async () => ({ status: 502, body: JSON.stringify({ error: "no label" }) }) });
   assert.deepEqual(await board.move(), [502, { error: "atomaut did not file it: no label; nothing was changed on X-1" }]);
-  assert.equal(board.untouched(), true);
+  assert.equal(board.isUntouched(), true);
 });
 
 test("HEY-138: a step that fails after the filing is answered with the new key, and the same call again finishes it without filing twice", async () => {
-  let fails = true;
+  let isFailing = true;
   const tracker = seed();
   const board = boardOf({ over: { comment: async (key, body) => {
-    if (fails) throw new Error("comments are down");
+    if (isFailing) throw new Error("comments are down");
     await tracker.comment!(key, body);
   } } });
   assert.deepEqual(await board.move(), [200, { key: "X-1", filed: FILED_AS, done: [], failed: "comment: comments are down" }]);
-  assert.equal(board.untouched(), true);
-  fails = false;
+  assert.equal(board.isUntouched(), true);
+  isFailing = false;
   assert.deepEqual(await board.move(), [200, { key: "X-1", filed: FILED_AS, state: "Canceled", done: DONE }]);
   assert.equal(board.sent.length, 1);
   assert.equal(tracker.comments.length, 1);
@@ -166,15 +164,15 @@ test("HEY-138: a run that started while its ticket was being filed is not cancel
     return FILED;
   } });
   assert.deepEqual(await board.move(), [200, { key: "X-1", filed: FILED_AS, done: [], byHand: true, failed: "X-1 started while it was being filed: stop its run, cancel X-1 and remove it by hand" }]);
-  assert.equal(board.untouched(), true);
+  assert.equal(board.isUntouched(), true);
 });
 
 test("HEY-138: a state the team does not have stops at that step, and a second call with one it has finishes the move", async () => {
   const board = boardOf();
   const [status, answer] = await board.move({ confirm: true, state: "Moved away" });
   assert.equal(status, 200);
-  assert.match((answer as { failed: string }).failed, /^state: /);
-  assert.deepEqual((answer as { done: string[] }).done, ["comment", "decision"]);
+  assert.match((answer as Ran).failed ?? "", /^state: /);
+  assert.deepEqual((answer as Ran).done, ["comment", "decision"]);
   assert.equal(board.entries().length, 1);
   await board.move({ confirm: true, state: "Duplicate" });
   assert.equal(board.tracker.ticketOf("X-1")?.status, "Duplicate");
@@ -193,31 +191,32 @@ test("HEY-138: a call that finishes a move writes no second comment, and no seco
 });
 
 test("HEY-138: after a Remove that failed, the next call only removes, and says the state the first call left the ticket in", async () => {
-  let busy = true;
+  let isBusy = true;
   const states: string[] = [];
   const tracker = seed();
   const board: ReturnType<typeof boardOf> = boardOf({
     over: { setState: async (key, state) => { states.push(state); return tracker.setState!(key, state); } },
     remove: async () => {
-      if (busy) throw new Error("the pool is busy");
+      if (isBusy) throw new Error("the pool is busy");
       board.deps.store.set({ ...board.deps.store.get(), entries: [] });
     },
   });
   assert.deepEqual(await board.move({ confirm: true, state: "Duplicate" }), [200, { key: "X-1", filed: FILED_AS, done: ["comment", "decision", "state"], failed: "remove: the pool is busy" }]);
-  busy = false;
+  isBusy = false;
   assert.deepEqual(await board.move(), [200, { key: "X-1", filed: FILED_AS, state: "Duplicate", done: DONE }]);
   assert.deepEqual(states, ["Duplicate"]);
   assert.deepEqual(board.entries(), []);
 });
 
 test("HEY-138: a second call while the first is still filing is refused, so the ticket is filed once", async () => {
-  let answer: (value: ForwardAnswer) => void = () => {};
-  const board = boardOf({ answer: () => new Promise((resolve) => { answer = resolve; }) });
+  const pending = Promise.withResolvers<ForwardAnswer>();
+  const board = boardOf({ answer: () => pending.promise });
   const first = board.move();
   assert.deepEqual(await board.move(), [409, { error: "X-1 is being moved: wait for that call to answer" }]);
   await new Promise<void>((done) => setImmediate(done));
-  answer(FILED);
-  assert.equal((await first)[0], 200);
+  pending.resolve(FILED);
+  const [firstStatus] = await first;
+  assert.equal(firstStatus, 200);
   assert.equal(board.sent.length, 1);
 });
 
@@ -260,14 +259,14 @@ test("HEY-318: a run that opened a pull request since the ticket was filed elsew
   board.deps.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, phase: "finished", review: [{ repo: "a11ign/agent-org", url: "https://code.example.invalid/pull/7" }] }) as Entry) });
   const [status, answer] = await board.move();
   assert.equal(status, 409);
-  assert.match((answer as { error: string }).error, /^X-1 has an open pull request .*: nothing more was done; it is already filed as B-9 on atomaut$/);
+  assert.match((answer as ErrorAnswer).error, /^X-1 has an open pull request .*: nothing more was done; it is already filed as B-9 on atomaut$/);
   assert.equal(board.entries().length, 1);
 });
 
 test("HEY-318: the repo a call names is used, whatever the text says", async () => {
   const board = boardOf({ unheld: true, entry: null });
   const [status, answer] = await board.move({ confirm: true, repo: MOVED_TO });
-  assert.deepEqual([status, (answer as { filed: unknown }).filed], [200, OWNED_AS]);
+  assert.deepEqual([status, (answer as FiledAnswer).filed], [200, OWNED_AS]);
 });
 
 test("HEY-318: a queued run whose repository did not move is moved for the repository its text names, and removed", async () => {
@@ -289,20 +288,28 @@ testEach("HEY-318: a step that fails after the filing is finished by the same ca
   { name: "with no run", entry: null, done: ["comment", "decision", "state"] },
   { name: "with a parked run", entry: PARKED, done: DONE },
 ], async ({ entry, done }) => {
-  let fails = true;
+  let isFailing = true;
   const tracker = seed(NAMED);
   const board = boardOf({ unheld: true, entry, over: { ...tracker, setState: async (key, state) => {
-    if (fails) throw new Error("states are down");
+    if (isFailing) throw new Error("states are down");
     return tracker.setState!(key, state);
   } } });
   assert.deepEqual(await board.move(), [200, { key: "X-1", filed: OWNED_AS, done: ["comment", "decision"], failed: "state: states are down" }]);
   assert.deepEqual(board.records(), { "X-1": { ...OWNED_AS, progress: { done: ["comment", "decision"] } } });
-  fails = false;
+  isFailing = false;
   assert.deepEqual(await board.move(), [200, { key: "X-1", filed: OWNED_AS, state: "Canceled", done }]);
   assert.equal(board.sent.length, 1);
   assert.equal(tracker.comments.length, 1);
   assert.deepEqual(board.records(), {});
 });
+
+/**
+ * A fake owning board that closes when the scope that holds it ends.
+ *
+ * @param board the board the test serves
+ */
+const closedWhenDone = <T extends Pick<Awaited<ReturnType<typeof serveFakeBoard>>, "close">>(board: T): T & AsyncDisposable =>
+  Object.assign(board, { [Symbol.asyncDispose]: async () => { await board.close(); } });
 
 /**
  * Run `act` with `connections.json` naming `port` as the board that owns the moved repository, under a config directory of the test's own.
@@ -311,14 +318,28 @@ testEach("HEY-318: a step that fails after the filing is finished by the same ca
  * @param key its key
  * @param act what runs while the file is there
  */
-async function withConnectionTo(port: number, key: string, act: () => Promise<void>): Promise<void> {
+async function withConnectionTo(port: number, key: string, act: WhileConnected): Promise<void> {
   const config = tmpDir("moved-config-");
   mkdirSync(join(config, "agent-org"), { recursive: true });
   writeFileSync(join(config, "key"), `${key}\n`, { mode: 0o600 });
   writeFileSync(join(config, "agent-org", "connections.json"), JSON.stringify({ atomaut: { https: `http://127.0.0.1:${port}`, keyFile: join(config, "key"), repos: [MOVED_TO] } }));
+  await withConfigHome(config, act);
+}
+
+/**
+ * Run `act` with `XDG_CONFIG_HOME` set to `config`, and put back what it was.
+ *
+ * @param config the configuration directory
+ * @param act what runs while it is set
+ */
+async function withConfigHome(config: string, act: WhileConnected): Promise<void> {
   const before = process.env.XDG_CONFIG_HOME;
-  process.env.XDG_CONFIG_HOME = config;
-  await act().finally(() => restoreConfigHome(before));
+  try {
+    process.env.XDG_CONFIG_HOME = config;
+    await act();
+  } finally {
+    restoreConfigHome(before);
+  }
 }
 
 /**
@@ -349,14 +370,14 @@ function servedBoard(entry: Entry = HELD) {
 
 test("HEY-138: the board's server sends file_ticket's repo and the move to the board connections.json names", async () => {
   const key = "b".repeat(48);
-  const owner = await serveFakeBoard({ "POST /api/tracker/tickets": { key: "B-9", url: "https://tracker.example.invalid/B-9" } }, key);
+  await using owner = closedWhenDone(await serveFakeBoard({ "POST /api/tracker/tickets": { key: "B-9", url: "https://tracker.example.invalid/B-9" } }, key));
   const { api, tracker, removed } = servedBoard();
   await withConnectionTo(owner.port, key, async () => {
     assert.deepEqual(await api("POST", "/api/tracker/tickets", { body: { title: "t", description: "d", repo: "agent-org", confirm: true } }),
       [200, { key: "B-9", url: "https://tracker.example.invalid/B-9", board: "atomaut", movedTo: MOVED_TO }]);
     const [status, answer] = await api("POST", "/api/tracker/X-1/move", { body: { confirm: true } });
-    assert.deepEqual([status, (answer as { done: string[] }).done], [200, DONE]);
-  }).finally(owner.close);
+    assert.deepEqual([status, (answer as Ran).done], [200, DONE]);
+  });
   assert.deepEqual(owner.calls.map(({ path, body }) => `${path} ${String(body?.title)}`), ["/api/tracker/tickets t", "/api/tracker/tickets Fix the red test"]);
   assert.deepEqual(removed, ["X-1"]);
   assert.equal(tracker.ticketOf("FAKE-1"), undefined);
@@ -364,14 +385,14 @@ test("HEY-138: the board's server sends file_ticket's repo and the move to the b
 
 test("HEY-318: the board's server keeps an unfinished move in its state directory, and dismisses the parked run it moved", async () => {
   const key = "c".repeat(48);
-  const owner = await serveFakeBoard({ "POST /api/tracker/tickets": { key: "B-9", url: "https://tracker.example.invalid/B-9" } }, key);
+  await using owner = closedWhenDone(await serveFakeBoard({ "POST /api/tracker/tickets": { key: "B-9", url: "https://tracker.example.invalid/B-9" } }, key));
   const { api, removed, dir } = servedBoard(PARKED);
   await withConnectionTo(owner.port, key, async () => {
     await api("POST", "/api/tracker/X-1/move", { body: { confirm: true, repo: MOVED_TO, state: "Moved away" } });
     assert.match(readFileSync(join(dir, "moved-tickets.json"), "utf8"), /"B-9"/);
     const [status, answer] = await api("POST", "/api/tracker/X-1/move", { body: { confirm: true } });
-    assert.deepEqual([status, (answer as { done: string[] }).done], [200, DONE]);
-  }).finally(owner.close);
+    assert.deepEqual([status, (answer as Ran).done], [200, DONE]);
+  });
   assert.deepEqual(removed, ["dismissed X-1"]);
   assert.equal(owner.calls.length, 1);
 });

@@ -1,5 +1,5 @@
 // @ts-check
-import type { RetroItem } from "./evidence.ts";
+import type { RetroItem } from "./evidence.types.ts";
 import { type Lesson, LESSON_TEXT_MAX, type Proposal } from "./lessons-store.ts";
 
 /**

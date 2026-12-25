@@ -14,7 +14,7 @@ import type { HostRepository } from "../../plugins/contracts/code-host.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { syncRepoMoves } from "../repo-holds/moved-signals.ts";
+import { syncRepositoryMoves } from "../repo-holds/moved-signals.ts";
 import { openPullsFound } from "../pull-reading/opened-pulls.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 
@@ -212,7 +212,7 @@ export async function remove(ctx: PoolContext, key: string): Promise<void> {
 
 /** Write `ctx`'s board's repo-moves list again after `key` left the queue, so its item goes with it and not at the next sweep. A list that cannot be written is said and does not fail the Remove: the run is gone, and the next sweep writes it. */
 async function listAgain(ctx: PoolContext, key: string): Promise<void> {
-  const listed = await attemptAsync(() => syncRepoMoves(ctx));
+  const listed = await attemptAsync(() => syncRepositoryMoves(ctx));
   if (!listed.ok) log(`${key}: its run is off the queue, but the list of held runs could not be written again (${messageOf(listed.error)}); the next sweep writes it`);
 }
 

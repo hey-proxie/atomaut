@@ -6,7 +6,8 @@ import type { ClosedAt } from "../tracker-upkeep/state.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { LINK_MARK, UNLINK_MARK } from "../decisions/decisions-change.ts";
 import { badName, dateOf, nameOf } from "../pool/pool-answer.ts";
-import { type ElsewhereFiling, ownerWanted, type OwnerAnswer } from "../repo-holds/owning-board.ts";
+import { ownerWanted } from "../repo-holds/owning-board.ts";
+import type { ElsewhereFiling, OwnerAnswer } from "../repo-holds/owning-board.types.ts";
 import { type FiledTicket, LINK_KINDS, type LinkKind, PRIORITIES, type Priority, type Ticket, type TicketSource } from "../ticket-source/source.ts";
 
 /**

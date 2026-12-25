@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { currentSlug, forgetMove, isMoved, movedPull, recordMove, samePullMoved } from "./moves.ts";
+import { currentSlug, forgetMove, isMoved, movedPull, recordMove, isSamePullMoved } from "./moves.ts";
 
 const OLD = "https://github.com/a11ign/agent-org/pull/7";
 const NEW = "https://github.com/hey-proxie/atomaut/pull/7";
@@ -27,12 +27,12 @@ test("HEY-152: movedPull stops on a cycle instead of looping, and leaves an addr
 
 test("HEY-152: samePullMoved finds a pull request under both names when the move is recorded, another number or repository under neither, and samePull's own answers always hold", () => {
   const moves = { "a11ign/agent-org": "hey-proxie/atomaut" };
-  assert.equal(samePullMoved(moves, OLD, NEW), true);
-  assert.equal(samePullMoved(moves, NEW, `${OLD}/files`), true);
-  assert.equal(samePullMoved(undefined, OLD, NEW), false, "the cause: with no move they are two pull requests");
-  assert.equal(samePullMoved(moves, OLD, "https://github.com/hey-proxie/atomaut/pull/8"), false);
-  assert.equal(samePullMoved(moves, OLD, "https://github.com/hey-proxie/other/pull/7"), false);
-  assert.equal(samePullMoved(undefined, NEW, "https://github.com/Hey-Proxie/Atomaut/pull/7"), true);
+  assert.equal(isSamePullMoved(moves, OLD, NEW), true);
+  assert.equal(isSamePullMoved(moves, NEW, `${OLD}/files`), true);
+  assert.equal(isSamePullMoved(undefined, OLD, NEW), false, "the cause: with no move they are two pull requests");
+  assert.equal(isSamePullMoved(moves, OLD, "https://github.com/hey-proxie/atomaut/pull/8"), false);
+  assert.equal(isSamePullMoved(moves, OLD, "https://github.com/hey-proxie/other/pull/7"), false);
+  assert.equal(isSamePullMoved(undefined, NEW, "https://github.com/Hey-Proxie/Atomaut/pull/7"), true);
 });
 
 test("HEY-152: recordMove lower-cases the old name, ignores a same-name answer ignoring case, and returns the same queue when it records nothing", () => {
@@ -54,6 +54,7 @@ test("HEY-152: recording x → y drops a standing y → x, and a longer way back
 test("HEY-152: forgetMove drops the move of a name that is a repository of its own again, leaves no empty record, and is the same queue when none was recorded", () => {
   const two = recordMove(recordMove(EMPTY, "o/a", "o/b"), "o/c", "o/d");
   assert.deepEqual(forgetMove(two, "O/A").repoMoves, { "o/c": "o/d" });
-  assert.equal(forgetMove(forgetMove(recordMove(EMPTY, "o/a", "o/b"), "o/a"), "o/a").repoMoves, undefined);
+  const once = recordMove(EMPTY, "o/a", "o/b");
+  assert.equal(forgetMove(forgetMove(once, "o/a"), "o/a").repoMoves, undefined);
   assert.equal(forgetMove(two, "o/z"), two);
 });

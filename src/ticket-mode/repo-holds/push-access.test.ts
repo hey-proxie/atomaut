@@ -14,9 +14,10 @@ import type { Entry, RepoHold as RepositoryHold } from "../queue/queue-entries-a
 import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
 import { holdRepository, heldRepositoryOf, holdWords } from "./holds.ts";
 import { recordPushCheck } from "./push-hold.ts";
-import { repoHoldRoute as repositoryHoldRoute } from "./release-route.ts";
-import { movedRepoNamed as movedRepositoryNamed } from "./owning-board.ts";
+import { repositoryHoldRoute } from "./release-route.ts";
+import { movedRepositoryNamed } from "./owning-board.ts";
 import { isAwaitingPushAnswer, isRefusalFresh, PUSH_CHECK_EVERY_MS, PUSH_CHECK_RETRY_MS, repositoriesDueForPushCheck } from "./push-access.ts";
+import type { PushQuestionAnswer } from "./push-access.types.ts";
 import { checkTransfers } from "./transfer-check.ts";
 
 const CLONE = "agent-org";
@@ -158,7 +159,7 @@ test("HEY-392: release_repo refuses an access hold, which the board clears itsel
 });
 
 /** A pool that starts runs, over one queued run of the clone, whose host answers the push question as `canPushTo` does. */
-function startingPool(canPushTo: () => Promise<boolean>) {
+function startingPool(canPushTo: PushQuestionAnswer) {
   const clone = tmpDir("push-access-clone-");
   const host = createFakeCodeHost();
   host.seedRepositoryName(OLD, OLD);

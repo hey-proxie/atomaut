@@ -17,9 +17,11 @@ import { heldRuns } from "../pool-start/pool-figures.ts";
 import { releaseRepository } from "./holds.ts";
 import { checkTransfers, clonesDueForTransferCheck, repositoriesDueForMoveCheck, TRANSFER_CHECK_EVERY_MS } from "./transfer-check.ts";
 import { realOriginRun, type OriginReader } from "../reviewer-port/reviewer-port.ts";
-import { repoHoldRoute as repositoryHoldRoute, stillMovedWords } from "./release-route.ts";
+import { repositoryHoldRoute, stillMovedWords } from "./release-route.ts";
 import type { PoolDeps as PoolDependencies } from "../pool/pool-context.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { WhileLogged } from "./push-hold.types.ts";
+import type { NamedHost, RunWithStore } from "./transfer-check.types.ts";
+import type { StderrCapture } from "./push-hold.types.ts";
 
 const CLONE = "agent-org";
 const OLD = "a11ign/agent-org";
@@ -30,9 +32,9 @@ const HELD_SENTENCE = `${CLONE} is held: its origin ${OLD} now redirects to ${NE
  * A pool context over a fixture whose host file clones `CLONE`.
  *
  * @param host the code host the pool asks
- * @param at the clock the pool reads, which a test moves
  */
-function context(host = createFakeCodeHost(), at = { now: 1_000 }) {
+function context(host = createFakeCodeHost()) {
+  const at = { now: 1_000 };
   const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: `/repos/${CLONE}` }, now: () => at.now });
   const poolContext: PoolContext = newPoolContext(made.store, { settings: made.settings, source: {} as never, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", now: () => at.now, codeHost: host } as unknown as PoolDependencies);
   return { ...made, ctx: poolContext, host, at };
@@ -43,15 +45,20 @@ function context(host = createFakeCodeHost(), at = { now: 1_000 }) {
  *
  * @param act what is run
  */
-async function loggedBy(act: () => Promise<void>): Promise<string[]> {
+async function loggedBy(act: WhileLogged): Promise<string[]> {
+  await using captured = capturingStderr();
+  await act();
+  return captured.lines;
+}
+
+/**
+ * Send what is written to stderr into the returned lines, until the returned disposable is disposed.
+ */
+function capturingStderr(): StderrCapture {
   const lines: string[] = [];
   const write = process.stderr.write;
-  try {
-    process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
-    return await act().then(() => lines);
-  } finally {
-    process.stderr.write = write;
-  }
+  process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return { lines, [Symbol.asyncDispose]: async () => { process.stderr.write = write; } };
 }
 
 /** A reader of origins that answers `url` for the clone, as `warmOrigins` answers it. */
@@ -159,7 +166,7 @@ const OLD_PULL = `https://github.com/${OLD}/pull/7`;
 const NEW_PULL = `https://github.com/${NEW}/pull/7`;
 
 /** `run`'s only queued run, as one that finished and recorded {@link OLD_PULL} as its pull request. */
-function recordedUnderOldName(run: Readonly<{ store: Readonly<{ get: () => Queue; set: (queue: Queue) => void }> }>): void {
+function recordedUnderOldName(run: RunWithStore): void {
   const queue = run.store.get();
   run.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: OLD, url: OLD_PULL }] } })) as typeof queue.entries });
 }
@@ -249,7 +256,7 @@ test("HEY-152: a question about a repository a pull request names that the host 
   const other = "other-org/other";
   const queue = run.store.get();
   run.store.set({ ...queue, repoMoves: { [OLD]: NEW }, entries: queue.entries.map((entry) => ({ ...entry, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: OLD, url: OLD_PULL }, { repo: other, url: `https://github.com/${other}/pull/1` }] } })) as typeof queue.entries });
-  const asking = host as unknown as { currentRepositoryName: (name: string) => Promise<string | null> };
+  const asking = host as unknown as NamedHost;
   const answer = asking.currentRepositoryName.bind(host);
   asking.currentRepositoryName = async (name) => { if (name === other) throw new Error("HTTP 502"); return answer(name); };
   await checkTransfers(run.ctx, originOf(`https://github.com/${NEW}.git`));

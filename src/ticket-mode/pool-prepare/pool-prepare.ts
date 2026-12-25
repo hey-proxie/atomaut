@@ -45,7 +45,8 @@ import { OUTCOME_SENT_BACK_FILE } from "../pool-settle/pool-outcome-send-back.ts
 import { recordBriefed, recordFindingsGiven, recordPlannerRead } from "../queue/queue-ticket-text.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { writeDecisionsMark } from "../pool-ticket-text/pool-decisions-change.ts";
-import { briefLessons, type RepositoryLessons } from "../retro/lessons-brief.ts";
+import { briefLessons } from "../retro/lessons-brief.ts";
+import type { RepositoryLessons } from "../retro/lessons-brief.types.ts";
 import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "../round-limits/cycle-files.ts";
 import { addProcessesSection } from "../ticket-process/brief-section.ts";
 import { emptyPlanDir, writeCapPlanBrief, writeCycleBrief, writeStandoffPlanBrief } from "./planner-round-briefs.ts";

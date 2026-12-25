@@ -8,7 +8,8 @@
 import { parsePull } from "../board-view/pull-url.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { readReviewerMemory, type ReviewerMemory, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
-import { isMoved, movedAddress, type RepoMoves as RepositoryMoves } from "./moves.ts";
+import { isMoved, movedAddress } from "./moves.ts";
+import type { RepositoryMoves } from "./moves.types.ts";
 
 /** A pull request's address, led by nothing or by `unheld ` (the base-merge memory's key for a pull request no run holds) and followed by nothing or by `@` and the rest of a `url@head` key. */
 const KEYED_BY_PULL = /^(unheld )?(https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+)(@[\s\S]*)?$/;
@@ -88,7 +89,7 @@ export function moveReviewerMemory(memory: ReviewerMemory, moves: RepositoryMove
   if (moves === undefined || Object.keys(moves).length === 0) return memory;
   const copy: ReviewerMemory = { ...memory, started: new Set(memory.started), resumed: new Set(memory.resumed), rereviewed: new Set(memory.rereviewed), reposts: new Map(memory.reposts),
     unclaimed: new Map(memory.unclaimed), looks: new Map(memory.looks), refusals: new Map(memory.refusals), carried: new Map(memory.carried) };
-  return moveMemoryInPlace(moves, copy) ? copy : memory;
+  return didMoveMemoryInPlace(moves, copy) ? copy : memory;
 }
 
 /**
@@ -97,9 +98,9 @@ export function moveReviewerMemory(memory: ReviewerMemory, moves: RepositoryMove
  * @param moves the record of moves
  * @param memory the memory to rewrite
  */
-export function moveMemoryInPlace(moves: RepositoryMoves, memory: ReviewerMemory): boolean {
-  const sets = [memory.started, memory.resumed, memory.rereviewed].map((set) => moveSet(moves, set));
-  const maps = [memory.reposts, memory.unclaimed, memory.looks, memory.refusals, memory.carried].map((map) => moveMap(moves, map as Map<string, unknown>));
+export function didMoveMemoryInPlace(moves: RepositoryMoves, memory: ReviewerMemory): boolean {
+  const sets = [memory.started, memory.resumed, memory.rereviewed].map((set) => didMoveSet(moves, set));
+  const maps = [memory.reposts, memory.unclaimed, memory.looks, memory.refusals, memory.carried].map((map) => didMoveMap(moves, map as Map<string, unknown>));
   return [...sets, ...maps].some(Boolean);
 }
 
@@ -109,7 +110,7 @@ export function moveMemoryInPlace(moves: RepositoryMoves, memory: ReviewerMemory
  * @param moves the record of moves
  * @param set the set to rewrite
  */
-export function moveSet(moves: RepositoryMoves, set: Set<string>): boolean {
+export function didMoveSet(moves: RepositoryMoves, set: Set<string>): boolean {
   const old = [...set].filter((key) => movedKey(moves, key) !== key);
   for (const key of old) set.delete(key);
   for (const key of old) set.add(movedKey(moves, key));
@@ -122,7 +123,7 @@ export function moveSet(moves: RepositoryMoves, set: Set<string>): boolean {
  * @param moves the record of moves
  * @param map the map to rewrite
  */
-export function moveMap<V>(moves: RepositoryMoves, map: Map<string, V>): boolean {
+export function didMoveMap<V>(moves: RepositoryMoves, map: Map<string, V>): boolean {
   const entries = [...map];
   const stays = entries.filter(([key]) => movedKey(moves, key) === key);
   const goes = entries.filter(([key]) => movedKey(moves, key) !== key).map(([key, value]) => [movedKey(moves, key), value] as const);

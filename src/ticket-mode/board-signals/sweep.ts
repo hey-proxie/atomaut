@@ -8,7 +8,7 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import { syncTrackerUpkeep } from "../tracker-upkeep/sweep.ts";
 import { syncApprovalCoverage } from "../pool-reviewers/pool-approval-coverage.ts";
 import { syncReadings } from "../readings/sweep.ts";
-import { syncRepoMoves } from "../repo-holds/moved-signals.ts";
+import { syncRepositoryMoves } from "../repo-holds/moved-signals.ts";
 import { syncAwayMoves } from "../repo-holds/away-moves.ts";
 import { syncStalls } from "../stalls/sweep.ts";
 import { syncTicketlessPulls } from "../ticketless-pulls/sweep.ts";
@@ -40,7 +40,7 @@ export const SOURCES: readonly BoardSignalSourceRun[] = [
   { name: "approval coverage", sync: syncApprovalCoverage },
   { name: "readings", sync: syncReadings },
   { name: "away moves", sync: (ctx) => syncAwayMoves(ctx) },
-  { name: "repo moves", sync: (ctx) => syncRepoMoves(ctx) },
+  { name: "repo moves", sync: (ctx) => syncRepositoryMoves(ctx) },
   { name: "pull merges", sync: syncPullMerges },
   { name: "repo holds", sync: async (ctx) => releaseSettledHolds(ctx) },
   { name: "unblocked", sync: syncUnblocked },

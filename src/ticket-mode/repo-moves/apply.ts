@@ -9,8 +9,8 @@ import { attempt } from "../../lib/attempt.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { rememberReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import type { RepoMoves as RepositoryMoves } from "./moves.ts";
-import { moveMap, moveMemoryInPlace, moveQueuePulls, moveReviewerFile, movedValue, moveSet } from "./rewrite.ts";
+import type { RepositoryMoves } from "./moves.types.ts";
+import { didMoveMap, didMoveMemoryInPlace, moveQueuePulls, moveReviewerFile, movedValue, didMoveSet } from "./rewrite.ts";
 
 /**
  * Brings every old address the board keeps up to the names the record of moves gives: the queue, the reviewer memory file, and the pool's own copies of it. Nothing to do, and nothing written, when the state is already right. Called after each transfer check
@@ -25,7 +25,7 @@ export function applyMoves(context: PoolContext): void {
   const moved = moveQueuePulls(queue, moves);
   if (moved !== queue) update(context, () => moved);
   if (context.reviewerOn) moveMemoryFile(context, moves);
-  if (movePoolCopies(context, moves)) rememberReviewers(context);
+  if (didMovePoolCopies(context, moves)) rememberReviewers(context);
   if (moved !== queue) log("the pull requests recorded under the name of a repository that moved are recorded under its current name now");
 }
 
@@ -48,10 +48,10 @@ function moveMemoryFile(context: PoolContext, moves: RepositoryMoves): void {
  * @param context the pool
  * @param moves the record of moves
  */
-function movePoolCopies(context: PoolContext, moves: RepositoryMoves): boolean {
-  const changed = [moveMemoryInPlace(moves, context.reviewerMemory), moveSet(moves, context.reviewerDropped), moveSet(moves, context.refusedHeads), moveSet(moves, context.settledPulls),
-    moveSet(moves, context.reviewerDialogRestarts), moveSet(moves, context.repliesRead), moveSet(moves, context.fit.said),
-    moveMap(moves, context.greenSeen), moveMap(moves, context.fit.owed), moveMap(moves, context.closing), moveMap(moves, context.stackMergeAsked), moveMap(moves, context.baseMerges), moveMap(moves, context.restacked)];
+function didMovePoolCopies(context: PoolContext, moves: RepositoryMoves): boolean {
+  const changed = [didMoveMemoryInPlace(moves, context.reviewerMemory), didMoveSet(moves, context.reviewerDropped), didMoveSet(moves, context.refusedHeads), didMoveSet(moves, context.settledPulls),
+    didMoveSet(moves, context.reviewerDialogRestarts), didMoveSet(moves, context.repliesRead), didMoveSet(moves, context.fit.said),
+    didMoveMap(moves, context.greenSeen), didMoveMap(moves, context.fit.owed), didMoveMap(moves, context.closing), didMoveMap(moves, context.stackMergeAsked), didMoveMap(moves, context.baseMerges), didMoveMap(moves, context.restacked)];
   for (const [key, ref] of context.closing) if (movedValue(moves, ref.pr) !== ref.pr) context.closing.set(key, { ...ref, pr: movedValue(moves, ref.pr) });
   return changed.some(Boolean);
 }

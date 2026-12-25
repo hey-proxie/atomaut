@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { reviewVerdict as readVerdict, type Verdict } from "../../../review/review-verdict.ts";
 import type { Reply } from "../../../plugins/contracts/code-host.ts";
 import { samePull } from "../../board-view/pull-url.ts";
-import { samePullMoved } from "../../repo-moves/moves.ts";
+import { isSamePullMoved } from "../../repo-moves/moves.ts";
 import { pullsOf } from "../../board-view/view-types-and-filters.ts";
 import { blockTextOf, REPLIES_KEPT, settleDecision } from "./pool-deciding.ts";
 import { type PoolContext } from "../pool-context.ts";
@@ -30,7 +30,7 @@ import { attemptAsync } from "../../../lib/attempt.ts";
 export const heldBy = (ctx: PoolContext, url: string): Entry | undefined => {
   const queue = ctx.store.get();
   const holding = (same: (held: string) => boolean): Entry | undefined => queue.entries.find((entry) => pullsOf(entry).some((pull) => same(pull.url)));
-  return holding((held) => samePull(held, url)) ?? holding((held) => samePullMoved(queue.repoMoves, held, url));
+  return holding((held) => samePull(held, url)) ?? holding((held) => isSamePullMoved(queue.repoMoves, held, url));
 };
 
 /** How the verdict door names the copy it keeps of a verdict it refuses (`keep_refused_verdict` in `pr-review-verdict.sh`): a verdict file with this name was refused by the door, and the reviewer's own was not. */
@@ -61,7 +61,7 @@ type ReReview = Readonly<{ url: string; head: string; since: number }>;
  * @param re the re-review
  */
 const wasRecorded = (ctx: PoolContext, held: Entry | undefined, re: ReReview): boolean =>
-  (held === undefined ? ctx.refusedHeads.has(memoOf(re)) : logHas(ctx.store.get(), held.ticket.key, (event) => event.kind === "rereview" && samePullMoved(ctx.store.get().repoMoves, event.url, re.url) && event.head === re.head && event.at >= re.since));
+  (held === undefined ? ctx.refusedHeads.has(memoOf(re)) : logHas(ctx.store.get(), held.ticket.key, (event) => event.kind === "rereview" && isSamePullMoved(ctx.store.get().repoMoves, event.url, re.url) && event.head === re.head && event.at >= re.since));
 
 /** Whether the refused verdict of the re-review `re` is recorded already, by the pool `ctx`. It looks at no checkout, so it costs a sweep nothing. */
 export const rereviewRecorded = (ctx: PoolContext, re: ReReview): boolean => wasRecorded(ctx, heldBy(ctx, re.url), re);

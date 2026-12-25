@@ -21,10 +21,9 @@ import { openPullsOf } from "./away-moves-found.ts";
 import { unconfirmedMoves } from "./unconfirmed-moves.ts";
 import { moveRecords } from "./move-record.ts";
 import { withoutSettled } from "../pool-settle/pool-settled-drop.ts";
-import { type MovedRepo as MovedRepository, movedRunOf, owningConnection, startedWorkOf } from "./owning-board.ts";
-
-/** What the act of a held run depends on: the ticket already filed elsewhere, the work a move would lose, where the repository went, and the connection that owns it. */
-type ActFacts = Readonly<{ refiled: Entry["refiled"]; work: string | undefined; movedTo: string; owner: string | undefined }>;
+import { movedRunOf, owningConnection, startedWorkOf } from "./owning-board.ts";
+import type { MovedRepository } from "./owning-board.types.ts";
+import type { ActFacts, ListedSignals, OwnerNameOf } from "./moved-signals.types.ts";
 
 /**
  * Write the repo-moves signals of `ctx`'s board, when they differ from the last pass's. A listed run whose ticket is Done, Canceled or a duplicate is taken off the queue first (HEY-211): its hold never lets it start, so
@@ -33,7 +32,7 @@ type ActFacts = Readonly<{ refiled: Entry["refiled"]; work: string | undefined; 
  * @param context the board
  * @param read the connections file as read, the real one unless a test replaces it
  */
-export async function syncRepoMoves(context: PoolContext, read: typeof readConnections = readConnections): Promise<void> {
+export async function syncRepositoryMoves(context: PoolContext, read: typeof readConnections = readConnections): Promise<void> {
   const { stateDir } = context.settings;
   const before = context.store.get();
   await withoutSettled(context, before.entries.filter((entry) => isListed(entry, before)));
@@ -51,7 +50,7 @@ export async function syncRepoMoves(context: PoolContext, read: typeof readConne
  * @param context the board
  * @param listed the items of the queued runs, and those of the last pass
  */
-function recordedSignals(context: PoolContext, listed: Readonly<{ held: readonly BoardSignal[]; last: readonly BoardSignal[] }>): BoardSignal[] {
+function recordedSignals(context: PoolContext, listed: ListedSignals): BoardSignal[] {
   const covered = new Set(listed.held.map(({ key }) => key));
   return moveRecords(context.settings.stateDir).filter(([key]) => !covered.has(key)).map(([key, refiled]) => {
     const since = listed.last.find((signal) => signal.key === key)?.since ?? context.now();
@@ -79,7 +78,7 @@ const isListed = (entry: Entry, queue: Pick<Queue, "repoHolds">): boolean =>
  * @param owning the name of the connection that owns a repository, or undefined when none does
  * @param facts what says why a run the board cannot push for is not moved; without it such a run is listed only as moved
  */
-export function movedSignals(queue: Pick<Queue, "entries" | "repoHolds" | "repoMoves">, owning: (movedTo: string) => string | undefined, facts?: VerdictFacts): BoardSignal[] {
+export function movedSignals(queue: Pick<Queue, "entries" | "repoHolds" | "repoMoves">, owning: OwnerNameOf, facts?: VerdictFacts): BoardSignal[] {
   return queue.entries.flatMap((entry) => {
     const unpushable = facts === undefined || entry.refiled !== undefined ? [] : unpushableOf(entry, queue);
     if (facts !== undefined && unpushable.length > 0) return [accessSignal(entry, queue, { held: unpushable, facts })];
@@ -98,7 +97,7 @@ export function movedSignals(queue: Pick<Queue, "entries" | "repoHolds" | "repoM
  */
 function accessSignal(entry: Entry, queue: Pick<Queue, "repoHolds" | "repoMoves">, told: Told): BoardSignal {
   const { key } = entry.ticket;
-  const { held: [first] } = told;
+  const [first] = told.held;
   const verdict = accessVerdict(entry, queue, told);
   const act = "move" in verdict ? `the board files it on ${verdict.move.owner} once it has read the refusal and the pull requests naming it; move_ticket(key: "${key}", repo: "${verdict.move.name}", confirm: true) does it now` : verdict.act;
   return { kind: "needs-you", key, target: key, since: first.hold.since, reason: holdWords(first.repo, first.hold), act };

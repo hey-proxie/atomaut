@@ -9,9 +9,8 @@ import { log, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isAccessRefusal, type PushCheck } from "../pool-settle/pool-push-check.ts";
+import type { FailedCheck } from "./push-hold.types.ts";
 import { holdRepository, holdWords, releaseRepository, releaseSettledPushHolds, settledBy, transferHold } from "./holds.ts";
-
-type FailedCheck = Extract<PushCheck, { ok: false }>;
 
 /**
  * Record what the push check of the run `key` found: the repository it failed in is held when its error is an access refusal, and the repositories it pushed from are released of a `push` hold when it passed. A check with nothing to
@@ -37,7 +36,11 @@ export function recordPushCheck(context: PoolContext, key: string, checked: Push
 function releaseAfterPush(context: PoolContext, key: string, repos: readonly string[]): void {
   const held = repos.filter((repository) => ["push", "access"].includes(context.store.get().repoHolds?.[repository]?.kind ?? ""));
   if (held.length === 0) return;
-  update(context, (queue) => held.reduce((released, repository) => releaseForPush(released, repository, context.now()), queue));
+  update(context, (queue) => {
+    let released = queue;
+    for (const repository of held) released = releaseForPush(released, repository, context.now());
+    return released;
+  });
   log(`${key}: the board's push worked, so ${held.join(", ")} ${held.length === 1 ? "is" : "are"} no longer held`);
 }
 
@@ -52,8 +55,8 @@ function releaseForPush(queue: Queue, repository: string, now: number): Queue {
   const hold = queue.repoHolds?.[repository];
   const released = releaseRepository(queue, repository);
   if (hold?.kind !== "access" || hold.movedTo === undefined) return released;
-  const { configured, movedTo } = hold;
-  return holdRepository(released, repository, transferHold(configured ?? repository, movedTo, now));
+  const { configured = repository, movedTo } = hold;
+  return holdRepository(released, repository, transferHold(configured, movedTo, now));
 }
 
 /**
@@ -78,7 +81,7 @@ function holdAfterRefusal(context: PoolContext, key: string, failed: FailedCheck
 function withoutRepositoryPrefix(failed: FailedCheck): string {
   const { error, repo } = failed;
   const said = error.startsWith(`${repo}: `) ? error.slice(repo.length + 2) : error;
-  return said.trim().split("\n")[0].trim();
+  return said.trim().split("\n", 1)[0].trim();
 }
 
 /**
@@ -91,7 +94,7 @@ export function releaseSettledHolds(context: PoolContext): void {
   const queue = context.store.get();
   const settled = Object.entries(queue.repoHolds ?? {}).flatMap(([repository, hold]) => {
     const by = settledBy(queue, hold);
-    return by === undefined ? [] : [`${repository} is no longer held: ${hold.by} ${by === "done" ? "is Done" : "has a pull request that merged"}`];
+    return by === undefined ? [] : `${repository} is no longer held: ${hold.by} ${by === "done" ? "is Done" : "has a pull request that merged"}`;
   });
   if (settled.length === 0) return;
   update(context, releaseSettledPushHolds);
