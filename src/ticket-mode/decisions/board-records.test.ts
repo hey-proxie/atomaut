@@ -17,6 +17,8 @@ import { boardRecordsOf, changeApartFromRecords, isSameApartFromRecords, withBoa
 const ARM = "Arm https://github.com/o/r/pull/1 at abc: green.";
 const BODY = "## Problem\n\nStuck.";
 const HEADING = "## Decisions (the chairman, 2026-12-25)";
+const armed = (body: string): string => `${body}\n\n${HEADING}\n\n* **Decision:** ${ARM}\n`;
+const grill = (id: string, ticket: string) => ({ id, ticket, startedFrom: "d" });
 
 test("HEY-406: a heading that keeps nothing goes with its entry, and one with another entry stays", () => {
   assert.equal(withoutBoardRecords(`${BODY}\n\n${HEADING}\n\n* **Decision:** ${ARM}\n`, [ARM]), BODY);
@@ -37,7 +39,6 @@ test("HEY-406: a fenced look-alike stays, and with no record the description is 
 });
 
 test("HEY-406: an edit outside the recorded entry is still a change: a blank line in a fence, or a hard break", () => {
-  const armed = (body: string): string => `${body}\n\n${HEADING}\n\n* **Decision:** ${ARM}\n`;
   for (const [before, after] of [["```\na\n\n\nb\n```", "```\na\n\nb\n```"], ["one  \ntwo", "one\ntwo"]]) assert.equal(isSameApartFromRecords(armed(before), armed(after), [ARM]), false, before);
 });
 
@@ -77,7 +78,6 @@ test("HEY-406: a run's own page is not sent the record", () => {
 });
 
 test("HEY-406: the record goes on each Grill of the ticket, with or without a run of its own", () => {
-  const grill = (id: string, ticket: string) => ({ id, ticket, startedFrom: "d" });
   const queue = { entries: [], writers: [grill("g1", "HEY-1"), grill("g2", "HEY-2")] } as unknown as Queue;
   const once = withBoardRecord(queue, "HEY-1", ARM);
   assert.deepEqual(once.writers?.map((run) => run.boardRecords), [[ARM], undefined]);

@@ -3,12 +3,12 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { layRunGh } from "./test-run-gh.ts";
-import type { LaidGuard } from "./test-run-gh.types.ts";
+import type { GuardBody, RecordingGh } from "./test-run-gh.types.ts";
 
 export const SYSTEM_PATH = "/usr/bin:/bin";
 
 /** A directory holding a `gh` that appends `<GH_CONFIG_DIR>|<GH_TOKEN or none>|<args>` to `calls` and exits 0: the "next `gh`" the shim passes on to. */
-export function recordingGh(): { directory: string; calls: () => string[] } {
+export function recordingGh(): RecordingGh {
   const directory = temporaryDirectory("test-run-gh-next-");
   const log = join(directory, "calls");
   writeFileSync(join(directory, "gh"), `#!/bin/sh\necho "$GH_CONFIG_DIR|\${GH_TOKEN:-none}|$*" >> '${log}'\n`);
@@ -17,11 +17,11 @@ export function recordingGh(): { directory: string; calls: () => string[] } {
 }
 
 /** Run `body` with the guard laid over a `PATH` whose next `gh` is in `next`, and `extra` in the environment; the guard is removed after it. */
-export function withGuard(next: string, extra: NodeJS.ProcessEnv, body: (env: NodeJS.ProcessEnv, guard: LaidGuard) => void): void {
-  const env: NodeJS.ProcessEnv = { PATH: `${next}${delimiter}${SYSTEM_PATH}`, TMPDIR: temporaryDirectory("test-run-gh-tmp-"), ...extra };
-  const guard = layRunGh(env);
+export function withGuard(next: string, extra: NodeJS.ProcessEnv, body: GuardBody): void {
+  const environment: NodeJS.ProcessEnv = { PATH: `${next}${delimiter}${SYSTEM_PATH}`, TMPDIR: temporaryDirectory("test-run-gh-tmp-"), ...extra };
+  const guard = layRunGh(environment);
   try {
-    body(env, guard);
+    body(environment, guard);
   } finally {
     guard.remove();
   }
