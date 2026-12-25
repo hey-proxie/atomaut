@@ -3,7 +3,10 @@
  * itself (`test-host/program-front.ts`), which every route to a program goes through (the plugin's `exec`, `execFileSync` in core), so what a test counts is what the code really asked for.
  *
  * STRICT: a program nobody answered fails the run, so nothing starts and nothing is silently refused. What the real program is given (its environment, its time limit) is for an end-to-end test.
+ *
+ * `spawn` (and `exec`, `execSync`, `fork`) is NOT fronted: a test whose code calls one starts the program, and it is counted as before.
  */
+import childProcess from "node:child_process";
 import { basename } from "node:path";
 import { promisify } from "node:util";
 import { answerProgramStarts, standInFront } from "../test-host/program-front.ts";
@@ -18,9 +21,12 @@ export type Said = { status?: number; stdout?: string; stderr?: string; error?: 
 export type StandIn = (asked: Asked) => Said | undefined;
 
 type Options = { env?: NodeJS.ProcessEnv; cwd?: string | URL; input?: unknown; encoding?: string | null; stdio?: unknown };
-type Answered = { status: number | null; stdout: string; stderr: string; error?: NodeJS.ErrnoException };
+type Answered = { status: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string; error?: NodeJS.ErrnoException };
 type Answer = (file: string, args: readonly string[], options: Options) => Answered;
 type Call = { args: string[]; options: Options; done?: (...said: unknown[]) => void };
+
+/** `node:child_process` as it is at the moment of the call, for the stand-in's own unit test, which may not import it: every call it makes is answered. */
+export const childProcessNow = childProcess;
 
 /**
  * Runs `run` with every program it starts answered by `standIn`, and puts `node:child_process` back afterwards.
@@ -83,9 +89,10 @@ function answered(standIn: StandIn, unanswered: string[], asked: Asked): Answere
   const said = standIn(asked);
   if (said === undefined) {
     unanswered.push(`${asked.file} ${asked.args.join(" ")}`);
-    return { status: 127, stdout: "", stderr: "no stand-in" };
+    return { status: 127, signal: null, stdout: "", stderr: "no stand-in" };
   }
-  return { status: said.error === undefined ? (said.status ?? 0) : null, stdout: said.stdout ?? "", stderr: said.stderr ?? "", ...failedToRun(asked, said.error) };
+  const signal = said.error === "ETIMEDOUT" ? "SIGTERM" : null;
+  return { status: said.error === undefined ? (said.status ?? 0) : null, signal, stdout: said.stdout ?? "", stderr: said.stderr ?? "", ...failedToRun(asked, said.error) };
 }
 
 function failedToRun(asked: Asked, code: string | undefined): { error?: NodeJS.ErrnoException } {
@@ -102,9 +109,16 @@ function spawnSyncBy(answer: Answer): unknown {
   return (file: string, ...rest: unknown[]) => {
     const { args, options } = callOf(rest);
     const said = answer(file, args, options);
-    const output = { stdout: asOutput(said.stdout, options), stderr: asOutput(said.stderr, options) };
-    return { pid: 0, signal: null, status: said.status, ...output, output: [null, output.stdout, output.stderr], ...(said.error ? { error: said.error } : {}) };
+    return { pid: 0, signal: said.signal, status: said.status, ...outputOf(said, options), ...(said.error ? { error: said.error } : {}) };
   };
+}
+
+/** The streams of a synchronous call's result, as `options` ask for them: a program `said` not to be there has none. */
+function outputOf(said: Answered, options: Options): { stdout?: string | Buffer; stderr?: string | Buffer; output: unknown[] | null } {
+  if (said.error?.code === "ENOENT") return { stdout: undefined, stderr: undefined, output: null };
+  const stdout = asOutput(said.stdout, options);
+  const stderr = asOutput(said.stderr, options);
+  return { stdout, stderr, output: [null, stdout, stderr] };
 }
 
 /** The arguments and options of a call: `rest` is what follows the program, where either may be left out, as `node:child_process` allows. */
@@ -131,7 +145,8 @@ function letThrough(said: Answered, options: Options): void {
 
 function thrownBy(command: string, said: Answered, options: Options): Error {
   const failed = said.error ?? new Error(`Command failed: ${command}\n${said.stderr}`);
-  return Object.assign(failed, { status: said.status, signal: null, stdout: asOutput(said.stdout, options), stderr: asOutput(said.stderr, options) });
+  const { stdout, stderr } = outputOf(said, options);
+  return Object.assign(failed, { status: said.status, signal: said.signal, stdout, stderr, ...(said.error ? { error: said.error } : {}) });
 }
 
 /** `execFile`, answered by `answer`, whose callback is called on a later turn as a real child's is, and which `promisify` answers `{ stdout, stderr }` as the real one does. */
@@ -147,7 +162,8 @@ function execFileBy(answer: Answer): unknown {
 
 function failureOfAsync(command: string, said: Answered): Error | null {
   if (said.status === 0) return null;
-  return said.error ?? Object.assign(new Error(`Command failed: ${command}\n${said.stderr}`), { code: said.status });
+  if (said.error?.code === "ENOENT") return Object.assign(said.error, { message: said.error.message.replace("spawnSync ", "spawn ") });
+  return said.error ?? Object.assign(new Error(`Command failed: ${command}\n${said.stderr}`), { code: said.status, signal: said.signal });
 }
 
 function promised(start: (file: string, ...rest: unknown[]) => unknown): unknown {
