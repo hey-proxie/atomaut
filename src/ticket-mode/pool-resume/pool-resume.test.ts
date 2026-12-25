@@ -15,7 +15,8 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { reasonOf, resumeLine } from "../board-view/run-reason.ts";
 import { clockOf } from "../board-view/update-banner.ts";
-import { agentTargetAsync, IDLE_RESUME_MS, readRestart, RESUME_PROMPT, resumePrompt, sendToAgentAsync, type RestartReads } from "./pool-resume.ts";
+import { agentTargetAsync, IDLE_RESUME_MS, readRestart, RESUME_PROMPT, resumePrompt, sendToAgentAsync } from "./pool-resume.ts";
+import { RestartReads } from "./restart-reading.types.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { lostText } from "../brief-text/brief-ticket-text.ts";
 import { replacedLine } from "../outside-calls/fallback-once.ts";
@@ -24,7 +25,7 @@ import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE } from "../background-work/background-transcript-fixture.ts";
 import { MIN, T0, INTERRUPTED, PANES, writeTranscript, stopOnIdleWatchRead, liveRuns, movableReads } from "./pool-resume-fixture.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
-import type { DuringReadAct, FakeHerdrRun } from "./pool-resume.types.ts";
+import { DuringReadAct, FakeHerdrRun } from "./pool-resume.types.ts";
 
 const entry = (working?: Entry["working"]) => ({ ...poolFixture().entry("NBF-1"), ...(working === undefined ? {} : { working }) }) as Entry;
 

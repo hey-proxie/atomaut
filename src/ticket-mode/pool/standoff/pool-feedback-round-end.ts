@@ -6,7 +6,7 @@ import { type BlockedPull, stoppedRoundStop } from "../../round-limits/feedback-
 import type { PoolContext } from "../pool-context.types.ts";
 import { blockTextOf } from "./pool-deciding.ts";
 import { readEach } from "../../pool-settle/pool-reads.ts";
-import { reviewerLooksAgain } from "../../pool-reviewers/pool-reviewers.ts";
+import { isReviewerLookingAgain } from "../../pool-reviewers/pool-reviewers.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { reviewAtHead } from "../../pr-state-machine/pr-state-machine.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
@@ -59,7 +59,7 @@ async function blockedPull(ctx: PoolContext, url: string, round: Round): Promise
   if (state === null) throw new Error("its reviews could not be read");
   const block = standingBlock(state.reviews, state.head);
   if (block === null) return null;
-  return { url, head: state.head, blockedAt: block.at, review: blockTextOf(state), replies: await repliesSince(ctx, url, { since: block.at, self: round.self }), reviewerLooksAgain: reviewerLooksAgain(ctx, url, state),
+  return { url, head: state.head, blockedAt: block.at, review: blockTextOf(state), replies: await repliesSince(ctx, url, { since: block.at, self: round.self }), isReviewerLookingAgain: isReviewerLookingAgain(ctx, url, state),
     standingOff: isStandoffOf(round.standoff, url, state.head) && round.standoff.stage !== "done" };
 }
 

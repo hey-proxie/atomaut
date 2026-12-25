@@ -9,7 +9,8 @@
 import { newestPerName, normaliseConclusion, workflowRunIdOf } from "../../ci/newest-check-run.ts";
 import { HOLD_OWN_JOBS, isBrokenRed } from "../../pulls/red-pr.ts";
 import { groupBy } from "../../lib/group-by.ts";
-import type { ReviewState } from "../../plugins/contracts/code-host.ts";
+import { ReviewState } from "../../plugins/contracts/code-host.ts";
+import { Check, Refusal, RerunCandidate, ConcludedCheck } from "./held-review-checks.types.ts";
 
 /** The job that runs `merge-guard --ci-gate`, and so holds the refusal. */
 export const REFUSAL_JOB = "deliberateRefusals";
@@ -23,14 +24,8 @@ export const HOLDS_NOTHING: readonly string[] = ["success", "skipped", "neutral"
 /** The one reason a `deliberateRefusals` job gives that the board's own hold, and no other holder, made. */
 export const BOARD_HOLD_REASON = /^#\S+ IS HELD by board, so it must not merge\b/;
 
-/** One check of the head: its name, its conclusion in lower case (null while it has none), and the address and times of its run. */
-type Check = Readonly<{ name: string; conclusion: string | null; detailsUrl: string | null; startedAt?: string; completedAt?: string }>;
 
-/** A `deliberateRefusals` run that is not green: its job's address (null when the host names none), and whether it failed, so that its log has the reason. */
-export type Refusal = Readonly<{ detailsUrl: string | null; failed: boolean }>;
 
-/** A `deliberateRefusals` run that may be rerun: its job's address, the workflow run it belongs to, and whether it failed (else it was cancelled). */
-export type RerunCandidate = Readonly<{ detailsUrl: string; run: string; failed: boolean }>;
 
 /** A commit status's state as a check run's conclusion: null while it is pending. */
 const STATUS_CONCLUSIONS: Readonly<Record<string, string>> = { SUCCESS: "success", FAILURE: "failure", ERROR: "failure" };
@@ -42,18 +37,18 @@ const isGreen = (check: Check): boolean => HOLDS_NOTHING.includes(check.conclusi
 const isFailed = (check: Check): boolean => isBrokenRed({ statusCheckRollup: [{ name: check.name, conclusion: (check.conclusion ?? "").toUpperCase() }] }, { holdStands: () => false });
 
 /**
- * The `deliberateRefusals` of the head of `state` when it is failed, cancelled, running or queued and nothing but it and `gate` is not green ({@link otherChecksPass}), or null. It reads no log, and says nothing of who holds the head. PURE.
+ * The `deliberateRefusals` of the head of `state` when it is failed, cancelled, running or queued and nothing but it and `gate` is not green ({@link areOtherChecksPassing}), or null. It reads no log, and says nothing of who holds the head. PURE.
  */
 export function heldRefusalOf(state: ReviewState): Refusal | null {
   const refusal = newestRefusalOf(state);
   if (refusal === null) return null;
-  const { detailsUrl, conclusion, failed } = refusal;
-  if (!failed && conclusion !== null && conclusion !== "cancelled") return null;
-  return otherChecksPass(state) ? { detailsUrl, failed } : null;
+  const { detailsUrl, conclusion, failed: hasFailed } = refusal;
+  if (!hasFailed && conclusion !== null && conclusion !== "cancelled") return null;
+  return areOtherChecksPassing(state) ? { detailsUrl, failed: hasFailed } : null;
 }
 
 /** The newest `deliberateRefusals` of the head of `state` when it is not green, with its conclusion (null while it has none), or null. PURE. */
-export function newestRefusalOf(state: ReviewState): (Refusal & Readonly<{ conclusion: string | null }>) | null {
+export function newestRefusalOf(state: ReviewState): (Refusal & Readonly<ConcludedCheck>) | null {
   const refusal = newestUnskipped(checksOf(state)).find((check) => check.name === REFUSAL_JOB);
   if (refusal === undefined || isGreen(refusal)) return null;
   return { detailsUrl: refusal.detailsUrl, conclusion: refusal.conclusion, failed: isFailed(refusal) };
@@ -63,7 +58,7 @@ export function newestRefusalOf(state: ReviewState): (Refusal & Readonly<{ concl
  * Whether nothing but `deliberateRefusals` and `gate` keeps the head of `state` from green: the check list is whole, every other required check has reported, and every other check has passed. A failed or cancelled one is let be only when the
  * branch does not require it (`state.unrequiredRed`) and its workflow run holds neither job, since `gate` can only need jobs of its own workflow. PURE.
  */
-export function otherChecksPass(state: ReviewState): boolean {
+export function areOtherChecksPassing(state: ReviewState): boolean {
   if (state.view.checksCut !== undefined) return false;
   const checks = checksOf(state);
   if (isRequiredMissing(state, checks)) return false;
@@ -75,7 +70,7 @@ export function otherChecksPass(state: ReviewState): boolean {
 /** Whether a required check of `state` other than `gate` is not among `checks`, which is all that has reported: it may yet fail. PURE. */
 function isRequiredMissing(state: ReviewState, checks: readonly Check[]): boolean {
   const required = Array.isArray(state.view.requiredChecks) ? (state.view.requiredChecks as string[]) : [];
-  return required.some((name) => name !== GATE_JOB && !checks.some((check) => check.name === name));
+  return required.some((name) => name !== GATE_JOB && checks.every((check) => check.name !== name));
 }
 
 /** Every check of the head of `state`, superseded runs included. PURE. */
@@ -101,14 +96,14 @@ function newestUnskipped(checks: readonly Check[]): Check[] {
 export function rerunCandidatesOf(state: ReviewState): RerunCandidate[] {
   const checks = checksOf(state);
   const runs = groupBy(checks.filter((check) => check.name === REFUSAL_JOB), (check) => workflowRunIdOf(check));
-  const oldestFirst = [...runs].sort(([first], [second]) => (first ?? 0) - (second ?? 0));
+  const oldestFirst = [...runs].toSorted((first, second) => (first[0] ?? 0) - (second[0] ?? 0));
   return oldestFirst.flatMap(([run, attempts]) => newestUnskipped(attempts).flatMap((check) => candidateOf(check, run)));
 }
 
 /** `check`, of the workflow run `run`, as a list of one candidate, or none when it is not one to rerun. PURE. */
 function candidateOf(check: Check, run: number | null): RerunCandidate[] {
   const { detailsUrl } = check;
-  const failed = isFailed(check);
-  if (detailsUrl === null || !(failed || check.conclusion === "cancelled")) return [];
-  return [{ detailsUrl, run: String(run ?? detailsUrl), failed }];
+  const hasFailed = isFailed(check);
+  if (detailsUrl === null || !(hasFailed || check.conclusion === "cancelled")) return [];
+  return [{ detailsUrl, run: String(run ?? detailsUrl), failed: hasFailed }];
 }

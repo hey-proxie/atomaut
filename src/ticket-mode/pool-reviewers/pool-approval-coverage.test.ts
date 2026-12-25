@@ -6,14 +6,15 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import type { ReviewState } from "../../plugins/contracts/code-host.ts";
+import { ReviewState } from "../../plugins/contracts/code-host.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
-import { approvalCoverageSignal, MAX_RERUN_REFUSALS, onlyApprovalRed, refusalReasonsOf, rerunCoveredRefusal, syncApprovalCoverage } from "./pool-approval-coverage.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
+import { approvalCoverageSignal, MAX_RERUN_REFUSALS, isOnlyApprovalRed, refusalReasonsOf, rerunCoveredRefusal, syncApprovalCoverage } from "./pool-approval-coverage.ts";
+import { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { World, Board, AsyncStep, Restore, RerunHost, LogHost, TestBoard } from "./pool-approval-coverage.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const FIRST = "a1a1a1a1a1a1";
@@ -38,7 +39,6 @@ const REFUSAL_AND_GATE = APPROVAL_RED.slice(0, 2);
 const approved = (commit: string, at = 1) => ({ author: REVIEWER_LOGIN, state: "APPROVED", commit, at });
 const APPROVED_AT_BOTH = [approved(FIRST), approved(SECOND, 2)];
 
-type World = Readonly<{ rollup?: unknown[]; log?: string | null; unrequiredRed?: string[]; checksCut?: string }>;
 
 /** The reviewers the early pass and the full sweep start over a `world` of `options`. */
 async function startedOver(options: World) {
@@ -74,14 +74,14 @@ async function world({ rollup = APPROVAL_RED, log = refusalLog(APPROVAL_REASON),
 }
 
 /** What the board wrote to its log while `act` ran. */
-async function captured(act: () => Promise<void>): Promise<string> {
+async function captured(act: AsyncStep): Promise<string> {
   const written: string[] = [];
   await runThenRestore(act, collectLog(written));
   return written.join("");
 }
 
 /** Runs `act` and then `restore`, whatever `act` does. */
-async function runThenRestore(act: () => Promise<void>, restore: () => void): Promise<void> {
+async function runThenRestore(act: AsyncStep, restore: Restore): Promise<void> {
   try {
     await act();
   } finally {
@@ -90,9 +90,9 @@ async function runThenRestore(act: () => Promise<void>, restore: () => void): Pr
 }
 
 /** Points `write` of the board's log at `written`, and returns what puts it back. */
-function collectLog(written: string[]): () => void {
+function collectLog(written: string[]): Restore {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
@@ -219,36 +219,39 @@ test("A11-549: no rerun is asked while a run of the workflow is still going at t
   assert.equal(run.host.checksAndClaims.reruns.length, 1, "a quiet head is rerun");
 });
 
+const closed = async () => "CLOSED";
+
 test("A11-549: no rerun is asked for a pull request the host does not show open", async () => {
-  const closed = async () => "CLOSED";
-  const ctx = { now: () => NOW, codeHost: { readPullState: closed, readCheckLog: async () => refusalLog(APPROVAL_REASON), rerunFailedChecks: async () => assert.fail("a closed pull request is not rerun") } } as unknown as PoolContext;
+  const context = { now: () => NOW, codeHost: { readPullState: closed, readCheckLog: async () => refusalLog(APPROVAL_REASON), rerunFailedChecks: async () => assert.fail("a closed pull request is not rerun") } } as unknown as PoolContext;
   const state = { head: SECOND, trust: "inside", settled: false, reviews: APPROVED_AT_BOTH, view: { statusCheckRollup: APPROVAL_RED } } as unknown as ReviewState;
-  await rerunCoveredRefusal(ctx, `https://github.com/${REPO}/pull/1`, state);
+  await rerunCoveredRefusal(context, `https://github.com/${REPO}/pull/1`, state);
 });
 
 test("A11-549: a rerun that throws instead of answering is a refusal, and a log read that throws is a log that could not be read", async () => {
   const run = await world();
   run.pull.reviews = APPROVED_AT_BOTH;
-  (run.host as { rerunFailedChecks: unknown }).rerunFailedChecks = () => { throw new Error("gh exploded"); };
+  (run.host as RerunHost).rerunFailedChecks = () => { throw new Error("gh exploded"); };
   const said = await captured(async () => { await run.pool.reviewNewHeads(); });
   assert.ok(said.includes("was refused (gh exploded)"), said);
   const unreadable = await world();
-  (unreadable.host as { readCheckLog: unknown }).readCheckLog = () => { throw new Error("no log for you"); };
+  (unreadable.host as LogHost).readCheckLog = () => { throw new Error("no log for you"); };
   const readSaid = await captured(async () => { await unreadable.pool.reviewNewHeads(); });
   assert.ok(readSaid.includes("could not be read: no log for you"), readSaid);
   assert.deepEqual(unreadable.reviewer.started, []);
 });
 
-test("A11-549: onlyApprovalRed is false for a settled head without reading its log", async () => {
+test("A11-549: isOnlyApprovalRed is false for a settled head without reading its log", async () => {
   const settled = { head: SECOND, trust: "inside", reviews: [], settled: true, view: { statusCheckRollup: APPROVAL_RED } } as ReviewState;
-  const ctx = { codeHost: { readCheckLog: async () => assert.fail("a head that is green needs no reading") } } as unknown as PoolContext;
-  assert.equal(await onlyApprovalRed(ctx, settled), false);
+  const context = { codeHost: { readCheckLog: async () => assert.fail("a head that is green needs no reading") } } as unknown as PoolContext;
+  assert.equal(await isOnlyApprovalRed(context, settled), false);
 });
 
+const names = (jobLog: string) => refusalReasonsOf(jobLog).map((reason) => reason.split(":", 1)[0]);
+const ESC = "\u{1B}";
+
 test("A11-549: refusalReasonsOf reads one reason a line however many lines it runs over, from the last refusal block, without colour or timestamps", () => {
-  const names = (jobLog: string) => refusalReasonsOf(jobLog).map((reason) => reason.split(":")[0]);
   assert.deepEqual(names(refusalLog(APPROVAL_REASON, HOLD_REASON)), ["APPROVAL DOES NOT COVER THE HEAD", "HELD"]);
-  assert.deepEqual(names(`${refusalLog(HOLD_REASON)}\n\u001b[31m${refusalLog(APPROVAL_REASON)}\u001b[0m`), ["APPROVAL DOES NOT COVER THE HEAD"], "the last block is the job's last attempt");
+  assert.deepEqual(names(`${refusalLog(HOLD_REASON)}\n${ESC}[31m${refusalLog(APPROVAL_REASON)}${ESC}[0m`), ["APPROVAL DOES NOT COVER THE HEAD"], "the last block is the job's last attempt");
   assert.deepEqual(names("nothing refused here"), []);
 });
 
@@ -267,27 +270,26 @@ const stale = (minutes: number, over: Partial<ReviewState> = {}): ReviewState =>
   view: { statusCheckRollup: [{ name: "ts", startedAt: new Date(NOW - minutes * MIN).toISOString() }, { name: "gate", startedAt: new Date(NOW - (minutes - 3) * MIN).toISOString() }] }, ...over,
 });
 
-type Board = { urls: string[] | null; states: Record<string, ReviewState | null>; started: string[]; carried: string[]; entries: Entry[]; reviewerOn: boolean; moves?: Readonly<Record<string, string>> };
 const board = (over: Partial<Board> = {}): Board => ({ urls: [STUCK], states: { [STUCK]: stale(21) }, started: [], carried: [], entries: [], reviewerOn: true, ...over });
 
-const sync = (ctx: PoolContext): Promise<void> => syncApprovalCoverage(ctx, async () => [REPOSITORY]);
+const sync = (context: PoolContext): Promise<void> => syncApprovalCoverage(context, async () => [REPOSITORY]);
 
 /** The signals a sweep writes over `data`. */
 async function signalsOver(data: Board) {
-  const { ctx, stateDir } = boardOf(data);
-  await sync(ctx);
-  return loadSignals(stateDir);
+  const { ctx: context, stateDir: stateDirectory } = boardOf(data);
+  await sync(context);
+  return loadSignals(stateDirectory);
 }
 
 /** A board over `data`, with a state directory of its own. */
-function boardOf(data: Board): { ctx: PoolContext; stateDir: string } {
-  const stateDir = tmpDir("approval-coverage-");
+function boardOf(data: Board): TestBoard {
+  const stateDirectory = tmpDir("approval-coverage-");
   const codeHost = { openPullUrlsOf: async (repository: string) => (repository === REPOSITORY ? data.urls : []), readReviewState: async (url: string) => data.states[url] ?? null };
-  const ctx = {
-    settings: { stateDir }, get reviewer() { return data.reviewerOn ? {} : undefined; }, codeHost, store: { get: () => ({ entries: data.entries, ...(data.moves === undefined ? {} : { repoMoves: data.moves }) }) }, now: () => NOW,
+  const context = {
+    settings: { stateDir: stateDirectory }, get reviewer() { return data.reviewerOn ? {} : undefined; }, codeHost, store: { get: () => ({ entries: data.entries, ...(data.moves === undefined ? {} : { repoMoves: data.moves }) }) }, now: () => NOW,
     reviewerStarted: new Set(data.started), reviewerMemory: { carried: new Set(data.carried) },
   } as unknown as PoolContext;
-  return { ctx, stateDir };
+  return { ctx: context, stateDir: stateDirectory };
 }
 
 const NOT_LISTED: readonly (readonly [string, Partial<Board>])[] = [
@@ -313,8 +315,10 @@ test("A11-549: a pull request approved at A, head B, with no reviewer for B and 
 });
 
 test("A11-549: at 19 minutes, and at exactly 20, the pull request is not yet listed", async () => {
-  assert.deepEqual(await signalsOver(board({ states: { [STUCK]: stale(19) } })), []);
-  assert.deepEqual(await signalsOver(board({ states: { [STUCK]: stale(20) } })), [], "exactly 20 minutes is not more than 20");
+  const atNineteen = board({ states: { [STUCK]: stale(19) } });
+  assert.deepEqual(await signalsOver(atNineteen), []);
+  const atTwenty = board({ states: { [STUCK]: stale(20) } });
+  assert.deepEqual(await signalsOver(atTwenty), [], "exactly 20 minutes is not more than 20");
 });
 
 test("A11-549: a reviewer started for the head, an approval carried to it, a review at it, an approval at it, no approval, someone else's approval, an outside author and a draft are not listed", async () => {
@@ -325,7 +329,7 @@ test("A11-549: a pull request a ticket's run holds is listed under the ticket's 
   const holding = { ticket: { key: "A11-537" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "a11ign", url: HELD }] } } as unknown as Entry;
   const states = { [HELD]: stale(600), [OUTSIDER]: stale(600, { trust: "outside" }), [DRAFT]: stale(600, { view: { isDraft: true } }) };
   const signals = await signalsOver(board({ urls: [HELD, OUTSIDER, DRAFT], states, entries: [holding] }));
-  assert.deepEqual(signals.map(({ key, reason }) => [key, reason.split(" was")[0]]), [["A11-537", "a11ign/a11ign #5760"]]);
+  assert.deepEqual(signals.map(({ key, reason }) => [key, reason.split(" was", 1)[0]]), [["A11-537", "a11ign/a11ign #5760"]]);
 });
 
 test("HEY-152: a pull request a run recorded under the repository's old name keeps the run's ticket key when the code host lists it under the new one; without the move it loses it", async () => {
@@ -350,18 +354,18 @@ test("A11-549: a head with no check run that has started is counted from the new
 
 test("A11-549: the item clears once the reviewer starts, is listed again if it is not working, and goes with a pull request that is no longer open", async () => {
   const data = board();
-  const { ctx, stateDir } = boardOf(data);
-  await sync(ctx);
-  assert.equal(loadSignals(stateDir).length, 1);
-  (ctx.reviewerStarted as Set<string>).add(`${STUCK}@${HEAD}`);
-  await sync(ctx);
-  assert.deepEqual(loadSignals(stateDir), [], "the reviewer started for the head");
-  (ctx.reviewerStarted as Set<string>).clear();
-  await sync(ctx);
-  assert.equal(loadSignals(stateDir).length, 1, "and it is listed again if it is not working");
+  const { ctx: context, stateDir: stateDirectory } = boardOf(data);
+  await sync(context);
+  assert.equal(loadSignals(stateDirectory).length, 1);
+  (context.reviewerStarted as Set<string>).add(`${STUCK}@${HEAD}`);
+  await sync(context);
+  assert.deepEqual(loadSignals(stateDirectory), [], "the reviewer started for the head");
+  (context.reviewerStarted as Set<string>).clear();
+  await sync(context);
+  assert.equal(loadSignals(stateDirectory).length, 1, "and it is listed again if it is not working");
   data.urls = [];
-  await sync(ctx);
-  assert.deepEqual(loadSignals(stateDir), [], "a closed pull request is not listed");
+  await sync(context);
+  assert.deepEqual(loadSignals(stateDirectory), [], "a closed pull request is not listed");
 });
 
 const UNKNOWN_READS: readonly (readonly [string, Partial<Board>])[] = [
@@ -372,11 +376,11 @@ const UNKNOWN_READS: readonly (readonly [string, Partial<Board>])[] = [
 /** The number of signals that stay once a sweep over a board that wrote one reads `unread` of it. */
 async function keptAfter(unread: Partial<Board>): Promise<number> {
   const data = board();
-  const { ctx, stateDir } = boardOf(data);
-  await sync(ctx);
+  const { ctx: context, stateDir: stateDirectory } = boardOf(data);
+  await sync(context);
   Object.assign(data, unread);
-  await sync(ctx);
-  return loadSignals(stateDir).length;
+  await sync(context);
+  return loadSignals(stateDirectory).length;
 }
 
 test("A11-549: a read that fails keeps the signal the last sweep wrote", async () => {
@@ -385,26 +389,26 @@ test("A11-549: a read that fails keeps the signal the last sweep wrote", async (
 
 test("A11-549: a read that says the pull request is fine clears the signal the last sweep wrote", async () => {
   const data = board();
-  const { ctx, stateDir } = boardOf(data);
-  await sync(ctx);
+  const { ctx: context, stateDir: stateDirectory } = boardOf(data);
+  await sync(context);
   data.states = { [STUCK]: stale(21, { reviews: [] }) };
-  await sync(ctx);
-  assert.deepEqual(loadSignals(stateDir), []);
+  await sync(context);
+  assert.deepEqual(loadSignals(stateDirectory), []);
 });
 
 test("A11-549: a board with no reviewer reads nothing and clears what an earlier one wrote, and a board that never had one writes no signal", async () => {
   const data = board();
-  const { ctx, stateDir } = boardOf(data);
-  await sync(ctx);
+  const { ctx: context, stateDir: stateDirectory } = boardOf(data);
+  await sync(context);
   data.reviewerOn = false;
-  await sync(ctx);
-  assert.deepEqual(loadSignals(stateDir), []);
+  await sync(context);
+  assert.deepEqual(loadSignals(stateDirectory), []);
   assert.deepEqual(await signalsOver(board({ reviewerOn: false })), []);
 });
 
 test("A11-549: the board-signals sweep runs the approval-coverage source, and its signals sit beside the other sources'", async () => {
-  const { ctx, stateDir } = boardOf(board());
-  setSignals(stateDir, "tracker-upkeep", [{ kind: "tracker-full", key: null, reason: "full", since: null, act: "act" }]);
-  await syncBoardSignals(ctx, [{ name: "approval coverage", sync }]);
-  assert.deepEqual(loadSignals(stateDir).map(({ kind }) => kind), ["tracker-full", "approval-not-covering-head"]);
+  const { ctx: context, stateDir: stateDirectory } = boardOf(board());
+  setSignals(stateDirectory, "tracker-upkeep", [{ kind: "tracker-full", key: null, reason: "full", since: null, act: "act" }]);
+  await syncBoardSignals(context, [{ name: "approval coverage", sync }]);
+  assert.deepEqual(loadSignals(stateDirectory).map(({ kind }) => kind), ["tracker-full", "approval-not-covering-head"]);
 });

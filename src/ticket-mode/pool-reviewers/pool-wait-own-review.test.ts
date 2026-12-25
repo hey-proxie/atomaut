@@ -7,13 +7,13 @@ import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import type { Reviewer } from "../../plugins/contracts/reviewer.ts";
-import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import { Reviewer } from "../../plugins/contracts/reviewer.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { OPENED_FILE } from "../worker-files/worker-files.ts";
+import { AsyncAct, PullFeedbackOptions, Restore } from "./pool-wait-own-review.types.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
@@ -26,12 +26,15 @@ const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 const quiet = async (): Promise<void> => { for (let turn = 0; turn < 50; turn += 1) await flush(); };
 
 /** The board's log lines while `act` runs. */
-async function logged(act: () => Promise<void>): Promise<string[]> {
+async function logged(act: AsyncAct): Promise<string[]> {
   const written: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  await act().finally(() => { process.stderr.write = write; });
-  return written;
+  const restore = redirectStderr(written);
+  try {
+    await act();
+    return written;
+  } finally {
+    restore();
+  }
 }
 
 /** The fake reviewer with its `start` replaced by `start`. */
@@ -41,7 +44,14 @@ const reviewerStartingWith = (start: Reviewer["start"]): ReturnType<typeof creat
  * NBF-1 as the board holds it once its worker opened pull request 1 (`opened`, unless a test says it did not), wrote `working` waiting on it `until` and went idle, over a host whose pull request has `settled` checks and `feedback`. The reviewer is
  * on unless `reviewerOn` is false, and is `reviewer` when a test makes it. `until` is what the wait waits for.
  */
-async function waitingOnOwn({ settled = true, feedback = {}, until = "merged", opened = true, reviewerOn = true, reviewer = createFakeReviewer() }: { settled?: boolean; feedback?: Partial<PullFeedback>; until?: "merged" | "reviewed"; opened?: boolean; reviewerOn?: boolean; reviewer?: ReturnType<typeof createFakeReviewer> } = {}) {
+/** Points the board's stderr at `written`, and returns what puts it back. */
+function redirectStderr(written: string[]): Restore {
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
+}
+
+async function waitingOnOwn({ settled = true, feedback = {}, until = "merged", opened = true, reviewerOn = true, reviewer = createFakeReviewer() }: PullFeedbackOptions = {}) {
   await loadReviewerGate();
   let clock = T0;
   const host = createFakeCodeHost("worker-bot");
@@ -52,9 +62,9 @@ async function waitingOnOwn({ settled = true, feedback = {}, until = "merged", o
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();
-  const dir = ticketDir(made.settings, "NBF-1");
-  if (opened) writeFileSync(join(dir, OPENED_FILE), `${JSON.stringify({ repo: REPO, url })}\n`);
-  const file = join(dir, "outcome.json");
+  const directory = ticketDir(made.settings, "NBF-1");
+  if (opened) writeFileSync(join(directory, OPENED_FILE), `${JSON.stringify({ repo: REPO, url })}\n`);
+  const file = join(directory, "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "working", reason: `waits for ${url}`, waitingOn: [{ pullRequest: url, until }], until: "2026-12-17T03:00:00Z" }));
   utimesSync(file, new Date(clock), new Date(clock));
   made.status.set(NAME, "idle");
@@ -62,7 +72,7 @@ async function waitingOnOwn({ settled = true, feedback = {}, until = "merged", o
   await flush();
   const pass = async (ms = MIN) => { clock += ms; await pool.tick(); await quiet(); };
   const passes = async (count: number) => { for (let i = 0; i < count; i += 1) await pass(); };
-  const prompts = () => made.herdr.calls.filter((args) => args.includes("prompt") && args.includes(PANE)).map((args) => String(args.at(-1)));
+  const prompts = () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(PANE)).map((arguments_) => String(arguments_.at(-1)));
   return { ...made, pool, host, reviewer, url, pull: host.pullAt(url)!, pass, passes, prompts, tick: () => clock };
 }
 
@@ -137,7 +147,8 @@ test("HEY-155: the reviewer's changes-requested verdict on the waited pull reque
   run.pull.feedback = { verdictAtHead: "changes-requested" };
   await run.passes(2);
   assert.equal(run.prompts().length, 1, "told once, at the next read");
-  assert.match(run.prompts()[0], new RegExp(`^A pull request you wait on or opened needs you: ${REPO.replace("/", "\\/")} #1 has a review asking for changes on its current head\\. `));
+  const repo = REPO.replace("/", String.raw`\/`);
+  assert.match(run.prompts()[0], new RegExp(String.raw`^A pull request you wait on or opened needs you: ${repo} #1 has a review asking for changes on its current head\. `));
   assert.equal(fakePullUrl(REPO, 1), run.url);
 });
 

@@ -3,7 +3,7 @@
  */
 import { earlierBlock, earlierReviewWord, type ReviewerPort, type ReviewState, newestReviewOn, mayBeAnswered, reviewPostedAt, reviewVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { rerunCoveredRefusal, startedUnsettledWords, waitsOnlyForReview } from "./pool-approval-coverage.ts";
+import { rerunCoveredRefusal, startedUnsettledWords, isWaitingOnlyForReview } from "./pool-approval-coverage.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -84,7 +84,7 @@ async function lookStartsOf(on: ReviewedHead, given: Readonly<{ early?: boolean 
 
 async function startableOf({ ctx, url, state }: ReviewedHead, { posted }: Readonly<{ posted: boolean }>): Promise<boolean> {
   const key = `${url}@${state.head}`;
-  return !posted && !ctx.reviewerStarted.has(key) && !stillBlockedAt(ctx, url, state) && (state.settled || await waitsOnlyForReview(ctx, url, state));
+  return !posted && !ctx.reviewerStarted.has(key) && !stillBlockedAt(ctx, url, state) && (state.settled || await isWaitingOnlyForReview(ctx, url, state));
 }
 
 async function closeOwedOf(on: ReviewedHead): Promise<void> {

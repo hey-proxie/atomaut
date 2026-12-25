@@ -4,10 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { herdrThroughClient } from "../pool/pool-herdr.ts";
-import type { ExecAsync } from "../pool/pool-herdr.types.ts";
+import { ExecAsync } from "../pool/pool-herdr.types.ts";
 import { createOutsideClient } from "../outside-calls/outside-client.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { T0, createdWith, restartIdle, liveRuns } from "./pool-resume-fixture.ts";
+import { FakeHerdr, CreateAnswer, ExecFailure } from "./pool-resume-reseat.types.ts";
 
 /** The board's wait before its first retry of a run that crashed on a transient failure (`crash-retry.ts`). */
 const FIRST_RETRY_MS = 30_000;
@@ -22,12 +23,12 @@ const NEXT_PASS_MS = 1_000;
  */
 async function reseatWithCreate(answer: "fake" | "cut" | "refused" | "stopped", fallbacks?: Entry["fallbacks"]) {
   const create = { answer: "fake" as typeof answer, stop: () => {} };
-  const fake: { run: (args: string[]) => string } = { run: () => assert.fail("herdr called before the fixture") };
-  const exec: ExecAsync = async (_file, args) => {
-    const creating = args.includes("workspace") && args.includes("create");
+  const fake: FakeHerdr = { run: () => assert.fail("herdr called before the fixture") };
+  const exec: ExecAsync = async (_file, arguments_) => {
+    const creating = arguments_.includes("workspace") && arguments_.includes("create");
     const answered = creating ? createAnswer(create) : undefined;
     if (answered !== undefined) return answered;
-    return fakeHerdrAnswer(fake, args);
+    return fakeHerdrAnswer(fake, arguments_);
   };
   const herdrAsync = herdrThroughClient({ outside: createOutsideClient({ ledger: createCallLedger(() => T0), sleep: async () => undefined }), exec, echo: false });
   const run = await liveRuns(["NBF-1"], { herdrAsync }, (herdr) => { fake.run = herdr.run; });
@@ -40,18 +41,18 @@ async function reseatWithCreate(answer: "fake" | "cut" | "refused" | "stopped", 
 }
 
 /** What herdr answers a `workspace create` with, as the answer of `create` says: undefined for the fake's own answer, a call cut at its bound, or a refusal, after `create.stop` for `stopped`. */
-function createAnswer(create: Readonly<{ answer: "fake" | "cut" | "refused" | "stopped"; stop: () => void }>): Awaited<ReturnType<ExecAsync>> | undefined {
+function createAnswer(create: Readonly<CreateAnswer>): Awaited<ReturnType<ExecAsync>> | undefined {
   if (create.answer === "fake") return undefined;
   if (create.answer === "cut") return { status: null, stdout: "", stderr: "spawn herdr ETIMEDOUT", spawnError: "spawn herdr ETIMEDOUT", signal: "SIGTERM" };
   if (create.answer === "stopped") create.stop();
   return { status: 1, stdout: "", stderr: "{\"error\":{\"code\":\"invalid_cwd\"}}\n", signal: null };
 }
 
-function fakeHerdrAnswer(fake: { run: (args: string[]) => string }, args: readonly string[]): Awaited<ReturnType<ExecAsync>> {
+function fakeHerdrAnswer(fake: FakeHerdr, arguments_: readonly string[]): Awaited<ReturnType<ExecAsync>> {
   try {
-    return { status: 0, stdout: fake.run([...args]), stderr: "", signal: null };
-  } catch (err) {
-    return { status: 1, stdout: "", stderr: String((err as { stderr?: unknown }).stderr ?? (err as Error).message), signal: null };
+    return { status: 0, stdout: fake.run([...arguments_]), stderr: "", signal: null };
+  } catch (error) {
+    return { status: 1, stdout: "", stderr: String((error as ExecFailure).stderr ?? (error as Error).message), signal: null };
   }
 }
 
@@ -68,7 +69,8 @@ test("A11-436: a reseat whose new workspace herdr never answers ends crashed wit
 });
 
 test("A11-436, A11-494: a reseat whose new workspace herdr refuses for a reason that is not transient gets the ticket's one automatic retry; with it used, it stays crashed for a person", async () => {
-  const fresh = (await reseatWithCreate("refused")).run.entry("NBF-1");
+  const refused = await reseatWithCreate("refused");
+  const fresh = refused.run.entry("NBF-1");
   assert.deepEqual([fresh.outcome?.kind, fresh.crashRetry?.fallback, fresh.crashRetry?.count], ["crashed", true, 0]);
   const { run } = await reseatWithCreate("refused", ["failed-retry"]);
   assert.deepEqual([run.entry("NBF-1").outcome?.kind, run.entry("NBF-1").crashRetry], ["crashed", undefined]);

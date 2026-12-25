@@ -21,7 +21,7 @@ export type BlockedPull = Readonly<{
   /** The replies to the block, one that disputes a decision included, since the reviewer judges it first (HEY-277): those the worker's account or a person the org declares posted since it, in this round or before it. */
   replies: number;
   /** Whether the reviewer has something new to look at, or is looking: the description or the ticket's Decisions changed since its last look, or a re-review is under way. */
-  reviewerLooksAgain: boolean;
+  isReviewerLookingAgain: boolean;
   /** Whether the head holds a stand-off (A11-290) with a route left to it: that goes to a deciding agent or the worker, and ends with a person of its own. */
   standingOff: boolean;
 }>;
@@ -35,7 +35,7 @@ export const answersFeedback = (entry: Entry): boolean => (entry.feedback !== un
 
 /** The pull requests of `blocked` the round that started at `startedAt` did nothing for: no new block, so no new push, and no reply or other answer. PURE. */
 export const unanswered = (blocked: readonly BlockedPull[], startedAt: number): readonly BlockedPull[] =>
-  blocked.filter(({ blockedAt, replies, reviewerLooksAgain, standingOff }) => blockedAt < startedAt && replies === 0 && !reviewerLooksAgain && !standingOff);
+  blocked.filter(({ blockedAt, replies, isReviewerLookingAgain, standingOff }) => blockedAt < startedAt && replies === 0 && !isReviewerLookingAgain && !standingOff);
 
 /** Why the run whose round did nothing for `pulls` is a person's: each pull request with its head, and the finding that stands on it. PURE. */
 export const stoppedRoundReason = (pulls: readonly BlockedPull[]): string => pulls.map(({ url, head, review }) =>

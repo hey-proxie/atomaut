@@ -6,9 +6,10 @@ import { join } from "node:path";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import { RESUME_PROMPT, type RestartReads } from "./pool-resume.ts";
-import type { PoolDeps } from "../pool/pool-seams.types.ts";
-import type { Clock, Fixture, HerdrSetup, MoveClock, Pool, Refusing, StartLiveGiven } from "./pool-resume-fixture.types.ts";
+import { RESUME_PROMPT } from "./pool-resume.ts";
+import { RestartReads } from "./restart-reading.types.ts";
+import { PoolDeps } from "../pool/pool-seams.types.ts";
+import { Clock, Fixture, HerdrSetup, MoveClock, Pool, Refusing, StartLiveGiven } from "./pool-resume-fixture.types.ts";
 
 export const MIN = 60_000;
 

@@ -21,7 +21,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import { samePull } from "../board-view/pull-url.ts";
 import { reviewNoteOf } from "../merge-holds/person.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { waitsOnlyForReview } from "../pool-reviewers/pool-approval-coverage.ts";
+import { isWaitingOnlyForReview } from "../pool-reviewers/pool-approval-coverage.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { bodyChangedSinceReview, stillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
@@ -99,7 +99,7 @@ async function feedbackOf(ctx: PoolContext, url: string): ReturnType<PoolContext
 
 /** The look's reads of the pull request at `url` on `ctx`: the `state` and `feedback` read already, whether it waits only for its review, and else what its red checks are to its description. */
 async function readOf(ctx: PoolContext, url: string, { state, feedback }: Pick<FollowedRead, "state" | "feedback">): Promise<FollowedRead> {
-  const isWaitingForReview = await waitsOnlyForReview(ctx, url, state);
+  const isWaitingForReview = await isWaitingOnlyForReview(ctx, url, state);
   const body = feedback.failing.length === 0 || isWaitingForReview ? OTHER_RED : await readBodyRed(ctx, url, feedback);
   return { state, feedback, isWaitingForReview, body };
 }

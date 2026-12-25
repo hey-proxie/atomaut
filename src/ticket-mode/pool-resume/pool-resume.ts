@@ -26,7 +26,7 @@ import { statSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { IDLE_RESUME_MS } from "../background-work/idle-limit.ts";
 export {IDLE_RESUME_MS} from "../background-work/idle-limit.ts";
-import type { PoolContext } from "../pool/pool-context.types.ts";
+import { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { end } from "../pool-settle/pool-settle.ts";
 import { freshAgentOnce } from "./pool-fresh-agent.ts";
@@ -41,17 +41,17 @@ import { escalationReason } from "../decisions/escalation.ts";
 import { lookAtReviewers } from "./owed-look.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { readRestartOwed, settleOwed, settleResumed, settleRun } from "./restart-reading.ts";
-import type { RestartRead } from "./owed-runs.types.ts";
+import { RestartRead } from "./owed-runs.types.ts";
 import { lostEnvironment, noteLostEnvironment } from "./lost-environment.ts";
 import { outsideWaitAnswer } from "./outside-wait.ts";
 import { isAwaitingOutcome } from "./awaits-outcome.ts";
 import { judgedBy, hasRefusedSince, isRestartable, hasResumedSince, isStillOwed } from "./owed-runs.ts";
-import type { OwedRun } from "./owed-runs.types.ts";
+import { OwedRun } from "./owed-runs.types.ts";
 
 
-export { LIVE_RESTART_READS, RESTARTS_FILE, readRestart, type RestartReads } from "./restart-reading.ts";
+export { LIVE_RESTART_READS, RESTARTS_FILE, readRestart } from "./restart-reading.ts";
 import { readScreen, sendToAgentAsync } from "./agent-pane.ts";
-import type { PromptOnePr, JudgedRun, PromptAtPr, AtPrompt, WatchedRun, ResumeOrReseatPr, ReseatPr, IdleTailPr, ResumeOverPr, RunFolderAndOwed, ResumeRunGiven, ScreenRead } from "./pool-resume.types.ts";
+import { PromptOnePr, JudgedRun, PromptAtPr, AtPrompt, WatchedRun, ResumeOrReseatPr, ReseatPr, IdleTailPr, ResumeOverPr, RunFolderAndOwed, ResumeRunGiven, ScreenRead } from "./pool-resume.types.ts";
 export { agentTargetAsync, readScreen, sendToAgentAsync } from "./agent-pane.ts";
 export { reseatMoved } from "./moved-workspaces.ts";
 
