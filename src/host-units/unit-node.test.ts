@@ -163,6 +163,17 @@ test("HEY-35: `host:check` names a service whose last run failed, which its acti
   assert.match(failed(failing)[0].detail, /journalctl --user -u a11ign-tmp-prune\.service/);
 });
 
+test("an update's upkeep step replaces the installed tunnel's old release script", () => {
+  const place = defaultPlace(tmpDir("unit-node-tunnel-"));
+  mkdirSync(place.dir, { recursive: true });
+  const script = join(place.dir, "release-tunnel.sh");
+  writeFileSync(script, "old");
+  const seams = { run: () => {}, say: () => {}, settle: () => {} };
+  const steps = upkeepSteps({ monitoring: { place, seams } }).filter(({ name }) => name === "the monitoring tunnel's release script");
+  assert.deepEqual(hostInstallUnattended({ steps }), []);
+  assert.match(readFileSync(script, "utf8"), /SSH_ORIGINAL_COMMAND/);
+});
+
 test("an update's upkeep step replaces the installed collector's old rules (HEY-372)", () => {
   const place = defaultPlace(tmpDir("unit-node-monitoring-"));
   mkdirSync(place.dir, { recursive: true });

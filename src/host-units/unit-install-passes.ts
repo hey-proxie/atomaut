@@ -13,7 +13,7 @@ import { restartStaleLongRunning, type RestartDeps } from "./long-running-restar
 import { removeUnaskedUnits } from "./unit-removal.ts";
 import { installUnitNode } from "./unit-node.ts";
 import { hostIdentityInstall, reviewerDoorInstall } from "./gh-wrapper-and-notes.ts";
-import { refreshRules } from "../monitoring/refresh.ts";
+import { refreshReleaseScript, refreshRules } from "../monitoring/refresh.ts";
 import { defaultGit, defaultSystemctl, orphanedUnits, type Finding } from "./host-drift-findings-and-notes.ts";
 
 /**
@@ -72,6 +72,7 @@ export function upkeepSteps(deps: UnitsInstallDeps = {}): UpkeepStep[] {
     { name: "the reviewers' door", run: () => reviewerDoorInstall({ onlyChanged: true }) },
     { name: "the row-review skill", run: () => rowReviewSkillInstall({ onlyChanged: true }) },
     { name: "the monitoring rules", run: () => refreshRules(deps.monitoring?.place, deps.monitoring?.seams) },
+    { name: "the monitoring tunnel's release script", run: () => refreshReleaseScript(deps.monitoring?.place, deps.monitoring?.seams) },
   ];
 }
 
