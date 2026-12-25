@@ -1,49 +1,17 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 /**
- * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
+ * Nothing here spawns a program or reaches the network: every reader is injected, and a unit's history is the stand-in that `orphaned-unit-retirements.e2e.test.ts` holds to git.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
-import { join } from "node:path";
 import "../host-units-project.ts";
 import { dirs, RETIRED_HERE, NEVER_SHIPPED_HERE } from "./host-units-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { type Finding, orphanedUnits, retiredHere, addedOnSomeRef, orphanOrigin } from "../../host-units/host-drift-findings-and-notes.ts";
 import { driftReport, hostUnitsInstall } from "../../host-units.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-
-/**
- * A real repository built in a temp directory: one commit ships two units and the next deletes one, plus a branch `main` has not merged that adds a third. It is built here because a history's depth is whoever cloned it, so only commits made here are a fixture. The unmerged branch sits on the same history as the retirement on purpose, so the precedence between "deleted" and "added on a ref" is exercised, and the unmerged unit must be absent from `main`'s tree or it is not an orphan.
- */
-const repoWithARetirement = () => {
-  const dir = tmpDir("host-units-retirement-");
-  const git = (args: string[]) =>
-    String(execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", env: sandboxGitEnv() }));
-  const host = join(dir, "packages/agent-org/host");
-  mkdirSync(host, { recursive: true });
-  git(["init", "-q", "-b", "main"]);
-  git(["config", "user.email", "fixture@example.invalid"]);
-  git(["config", "user.name", "fixture"]);
-  writeFileSync(join(host, "a11ign-gone.timer"), "[Timer]\nOnCalendar=daily\n");
-  writeFileSync(join(host, "a11ign-stays.timer"), "[Timer]\nOnCalendar=daily\n");
-  git(["add", "-A"]);
-  git(["commit", "-qm", "ship both units"]);
-  rmSync(join(host, "a11ign-gone.timer"));
-  git(["add", "-A"]);
-  git(["commit", "-qm", "retire one of them"]);
-  git(["switch", "-qc", "pending"]);
-  writeFileSync(join(host, "a11ign-pending.timer"), "[Timer]\nOnCalendar=daily\n");
-  git(["add", "-A"]);
-  git(["commit", "-qm", "ship a unit on a branch"]);
-  const pendingSha = git(["rev-parse", "HEAD"]).trim();
-  git(["switch", "-q", "main"]);
-  return { dir, git, pendingSha };
-};
+import { memoryUnitHistory } from "./unit-history-memory.test.support.ts";
 
 testEach("#1951: a unit the repository RETIRED is ORPHANED, and the message says why it matters", [
   { name: "the unit", check: (f: Finding) => assert.equal(f.unit, "a11ign-fleet-gated-nightly.timer") },
@@ -80,30 +48,6 @@ test("#1993: a history it CANNOT read is UNKNOWN, and falls to the careful branc
   assert.equal(finding.removesUnit, true);
   assert.match(finding.detail, /whether it was ever ours is UNKNOWN/,
     "NOT ASKED and ALL CLEAR must not read the same, which is this repository's most-repeated defect");
-});
-
-const inRetirementRepo = (body: (repo: ReturnType<typeof repoWithARetirement>) => void): void => {
-  const repo = repoWithARetirement();
-  try {
-    body(repo);
-  } finally {
-    rmSync(repo.dir, { recursive: true, force: true });
-  }
-};
-
-test("#1993: `retiredHere` reads a real deletion out of a real history, through the real argv", () => {
-  inRetirementRepo(({ dir, git }) => {
-    const deps = { shippedDir: join(dir, "packages/agent-org/host"), git };
-    assert.equal(retiredHere("a11ign-gone.timer", deps), true,
-      "a commit deleted it, so `--diff-filter=D` finds that commit -- and a stub could not have caught a "
-      + "wrong flag or a path form git rejects, which is why this one runs the real thing");
-    assert.equal(retiredHere("a11ign-stays.timer", deps), false,
-      "POSITIVE CONTROL: a file still in the tree answers false, not true -- the filter is not matching "
-      + "every commit that touched the path");
-    assert.equal(retiredHere("a11ign-never-existed.timer", deps), false,
-      "and a name no commit ever carried answers false, not null: the question was asked and answered, "
-      + "which is a different thing from being unanswerable");
-  });
 });
 
 test("#1993: a SHALLOW clone cannot say `never`, and must not answer as though it could", () => {
@@ -157,33 +101,6 @@ test("#2013: it still says DO NOT RUN THE REMEDY -- `host:install` would delete 
     + "damage -- #1993 put it there deliberately and #2013 is why it needed a third paragraph");
   assert.ok(report.indexOf("DO NOT RUN") < report.indexOf("pnpm run host:install\n"),
     "ABOVE the command, as #1993's own is");
-});
-
-test("#2013: `addedOnSomeRef` reads a real unmerged branch out of a real history, through the real argv", () => {
-  inRetirementRepo(({ dir, git, pendingSha }) => {
-    const deps = { shippedDir: join(dir, "packages/agent-org/host"), git };
-    assert.equal(addedOnSomeRef("a11ign-pending.timer", deps), pendingSha,
-      "the unit is absent from main's tree and added by a commit only `pending` reaches -- so HEAD's own "
-      + "log, which is what `retiredHere` asks, is the one history that CANNOT answer this");
-    assert.equal(addedOnSomeRef("a11ign-never-existed.timer", deps), "",
-      "POSITIVE CONTROL: a name no commit ever carried answers `` and not a sha, so `--all` is not "
-      + "matching every commit in the repository");
-    assert.equal(addedOnSomeRef("a11ign-stays.timer", deps), git(["rev-list", "--max-parents=0", "HEAD"]).trim(),
-      "and a unit still in the tree names the commit that ADDED it, not the tip -- `--diff-filter=A` is "
-      + "doing the work rather than the pathspec alone");
-  });
-});
-
-test("#2013: DELETION DECIDES -- a retired unit was also ADDED once, and must not read as pending", () => {
-  inRetirementRepo(({ dir, git, pendingSha }) => {
-    const deps = { shippedDir: join(dir, "packages/agent-org/host"), git };
-    assert.notEqual(addedOnSomeRef("a11ign-gone.timer", deps), "",
-      "THE CONFOUND ITSELF, asserted rather than assumed: some commit DOES add the retired unit, so the "
-      + "two questions really are both true here and the precedence really is being exercised");
-    assert.deepEqual(orphanOrigin("a11ign-gone.timer", deps), { state: "retired" });
-    assert.deepEqual(orphanOrigin("a11ign-pending.timer", deps), { state: "unmerged", sha: pendingSha });
-    assert.deepEqual(orphanOrigin("a11ign-never-existed.timer", deps), { state: "never" });
-  });
 });
 
 test("#2013: a SHALLOW clone cannot say `no ref adds it` either, and `orphanOrigin` keeps the UNKNOWN", () => {
@@ -265,4 +182,17 @@ test("#1951: the installer REMOVES an orphan, disabling the timer before deletin
   assert.deepEqual(calls.filter((c) => c[0] === "enable"),
     [["enable", "--now", "a11ign-work-tick.timer"]],
     "and the shipped timer is still enabled afterwards -- removal must not skip the install");
+});
+
+const historyDeps = (history: Parameters<typeof memoryUnitHistory>[0]) => ({ shippedDir: "/repo/packages/agent-org/host", git: memoryUnitHistory(history) });
+
+test("a deletion decides over an addition: a retired unit that a commit also added is retired, not pending", () => {
+  const deps = historyDeps({ deleted: ["a11ign-gone.timer"], added: { "a11ign-gone.timer": "a".repeat(40) } });
+  assert.deepEqual(orphanOrigin("a11ign-gone.timer", deps), { state: "retired" });
+});
+
+test("a unit added only on another ref is found by asking every ref, and a name no commit carried is never shipped", () => {
+  const deps = historyDeps({ added: { "a11ign-pending.timer": "b".repeat(40) } });
+  assert.deepEqual(orphanOrigin("a11ign-pending.timer", deps), { state: "unmerged", sha: "b".repeat(40) });
+  assert.deepEqual(orphanOrigin("a11ign-never-existed.timer", deps), { state: "never" });
 });
