@@ -18,7 +18,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import type { Entry, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OwningBoardDeps } from "../repo-holds/owning-board.ts";
-import type { ForwardRequest } from "../remote-access/remote-proxy.ts";
+import type { ForwardRequest } from "../remote-access/remote-proxy.types.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
 import { loadHeld } from "./held.ts";

@@ -10,7 +10,7 @@ import { appendOutcome, outcomeRecordOf, outcomesPath, type OutcomeRecord, type 
 import { PRICED_AT, pricesOf } from "./prices-config.ts";
 import { rollupOf } from "./rollup.ts";
 import { outcomesAnswer, windowOf } from "./route.ts";
-import { passedOn } from "../remote-access/remote-proxy.ts";
+import { isPassedOn } from "../remote-access/remote-proxy.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2026-11-14T12:00:00Z");
@@ -129,6 +129,6 @@ test("A11-430: the window is the query's, a week to now by default; a query that
 });
 
 test("A11-430: the page's proxy passes on the read of the outcomes, and no write to it", () => {
-  assert.equal(passedOn("GET", "/api/outcomes"), true);
-  assert.equal(passedOn("POST", "/api/outcomes"), false);
+  assert.equal(isPassedOn("GET", "/api/outcomes"), true);
+  assert.equal(isPassedOn("POST", "/api/outcomes"), false);
 });

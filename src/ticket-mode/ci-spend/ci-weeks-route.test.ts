@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { passedOn } from "../remote-access/remote-proxy.ts";
+import { isPassedOn } from "../remote-access/remote-proxy.ts";
 import { localRoute } from "../request-thread.ts";
 import type { ReadBoard } from "../read-routes.ts";
 import { ciDaysPath, saveLedger, type DayCi } from "./ledger.ts";
@@ -50,5 +50,5 @@ test("an unreadable ledger is answered with why", () => inState(async (stateDir)
 }));
 
 test("a board reached over SSH passes the read on to its instance", () => {
-  assert.equal(passedOn("GET", "/api/ci-weeks"), true);
+  assert.equal(isPassedOn("GET", "/api/ci-weeks"), true);
 });

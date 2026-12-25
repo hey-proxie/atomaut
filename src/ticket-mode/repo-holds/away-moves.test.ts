@@ -11,14 +11,15 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { NamingPull } from "../../plugins/contracts/code-host.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { newPoolContext, type PoolContext, type PoolDeps } from "../pool/pool-context.ts";
+import { newPoolContext, type PoolContext, type PoolDeps as PoolDependencies } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Connection } from "../remote-access/connections.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { syncAwayMoves } from "./away-moves.ts";
+import type { BoardOptions, EntriesChange } from "./away-moves.types.ts";
 import { moveRecordOf, saveMoveRecord } from "./move-record.ts";
-import { syncRepoMoves } from "./moved-signals.ts";
-import type { OwningBoardDeps } from "./owning-board.ts";
+import { syncRepoMoves as syncRepositoryMoves } from "./moved-signals.ts";
+import type { OwningBoardDeps as OwningBoardDependencies } from "./owning-board.ts";
 import { checkTransfers } from "./transfer-check.ts";
 import { unconfirmedMoves } from "./unconfirmed-moves.ts";
 
@@ -29,14 +30,12 @@ const FILED = { status: 200, body: JSON.stringify({ key: "B-9", url: "https://tr
 const DESCRIPTION = "## Problem\n\nIt is red.\n\n## Decisions (the chairman, 2026-12-15)\n\n* **Decision:** keep it small\n";
 const PULL = { url: "https://code.example.invalid/pull/7", repo: NAME, state: "open", body: "Refs X-1" } as NamingPull;
 
-type Options = Readonly<{ entry?: Partial<Entry>; connections?: readonly Connection[]; pulls?: readonly NamingPull[] | null; unanswered?: boolean; status?: number; checked?: boolean }>;
-
 /**
  * A board holding one queued run of a repository it cannot push to.
  *
  * @param options what the test changes
  */
-async function boardOf(options: Options = {}) {
+async function boardOf(options: BoardOptions = {}) {
   await loadReviewerGate();
   const tracker = createFakeTracker([fakeTicket("X-1", { team: "X", title: "Fix the red test", description: DESCRIPTION, priority: 2 })]);
   const host = createFakeCodeHost();
@@ -47,11 +46,11 @@ async function boardOf(options: Options = {}) {
   const made = poolFixture({ keys: ["X-1"], clones: { [CLONE]: `/nowhere/${CLONE}` } });
   const [queued] = made.store.get().entries;
   made.store.set({ ...made.store.get(), entries: [{ ...queued, plannedRepo: CLONE, ...options.entry }] });
-  const ctx: PoolContext = newPoolContext(made.store, { settings: made.settings, source: tracker, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", codeHost: host } as unknown as PoolDeps);
-  if (options.checked !== false) await checkTransfers(ctx, () => "https://github.com/a11ign/agent-org.git");
+  const context: PoolContext = newPoolContext(made.store, { settings: made.settings, source: tracker, hook: { node: "/node", bin: "/bin.ts" }, herdr: () => "", codeHost: host } as unknown as PoolDependencies);
+  if (options.checked !== false) await checkTransfers(context, () => "https://github.com/a11ign/agent-org.git");
   const sent: string[] = [];
   const read = () => ({ connections: options.connections ?? [OWNER], refusal: null, migrated: null });
-  const owning: OwningBoardDeps = {
+  const owning: OwningBoardDependencies = {
     read,
     connect: () => ({ reach: async () => ({ key: "k", host: "h", address: { origin: "https://atomaut.example" }, terminal: (template) => template }), close: () => {} }),
     forward: async (_target, request) => {
@@ -61,12 +60,12 @@ async function boardOf(options: Options = {}) {
     },
   };
   const sweep = async () => {
-    await syncAwayMoves(ctx, owning);
-    await syncRepoMoves(ctx, read);
+    await syncAwayMoves(context, owning);
+    await syncRepositoryMoves(context, read);
   };
   const items = () => loadSignals(made.settings.stateDir).filter(({ key }) => key === "X-1");
   const entries = () => made.store.get().entries;
-  return { ctx, tracker, sent, sweep, items, entries, stateDir: made.settings.stateDir };
+  return { ctx: context, tracker, sent, sweep, items, entries, stateDir: made.settings.stateDir };
 }
 
 test("HEY-392: with an owning board, the ticket is filed there with its text and Decisions, commented, Canceled and off the queue", async () => {
@@ -101,7 +100,7 @@ testEach("a run with something to lose, or not wholly elsewhere, is told and not
   { name: "a worktree of an earlier run", options: { entry: { repos: [CLONE] } }, said: /^not moved: an earlier run made a worktree of agent-org; check it for commits, then move_ticket\(key: "X-1", repo: "hey-proxie\/atomaut", confirm: true\)$/ },
   { name: "a repository it can push to as well", options: { entry: { paths: ["plugin:a.ts"] } }, said: /^not moved: it also works where this board can push/ },
 ], async ({ options, said }) => {
-  const board = await boardOf(options as Options);
+  const board = await boardOf(options as BoardOptions);
   await board.sweep();
   assert.deepEqual(board.sent, []);
   assert.equal(board.tracker.ticketOf("X-1")?.status, "Todo");
@@ -140,7 +139,7 @@ testEach("a run that changes while the host is asked for its pull requests is ju
   const board = await boardOf();
   Object.assign(board.ctx.codeHost, { pullsNaming: async () => {
     const queue = board.ctx.store.get();
-    board.ctx.store.set({ ...queue, entries: (change as (entries: readonly Entry[]) => Entry[])(queue.entries) });
+    board.ctx.store.set({ ...queue, entries: (change as EntriesChange)(queue.entries) });
     return [];
   } });
   await board.sweep();

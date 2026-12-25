@@ -9,7 +9,7 @@
 import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
 import type { Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
-import { releaseRepo } from "./holds.ts";
+import { releaseRepository } from "./holds.ts";
 
 /** What the route acts on: the queue, the clones' paths, a reader of their origins (warmed, as `warmOrigins` answers it), a function that wakes the pool, and the queue as the page reads it. */
 export type RepoHoldRouteDeps = Readonly<{
@@ -60,7 +60,7 @@ async function refusalOf(deps: RepoHoldRouteDeps, repo: string, hold: RepoHold):
  * @param repo the clone key
  */
 function release(deps: RepoHoldRouteDeps, repo: string): [number, unknown] {
-  deps.store.set(releaseRepo(deps.store.get(), repo));
+  deps.store.set(releaseRepository(deps.store.get(), repo));
   deps.wake();
   return [200, deps.view()];
 }

@@ -9,7 +9,7 @@ import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
 import { createConnections, type ConnectionsRead } from "./remote-access/connections.ts";
 import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
-import type { Forward } from "./remote-access/remote-proxy.ts";
+import type { Forward } from "./remote-access/remote-proxy.types.ts";
 import { createUi } from "./ui-server.ts";
 import { listen, verdictOf } from "./board-routes/ui-server-fixture.ts";
 

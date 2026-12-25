@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { passedOn } from "../remote-access/remote-proxy.ts";
+import { isPassedOn } from "../remote-access/remote-proxy.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
@@ -154,11 +154,11 @@ test("A11-432: an edit or delete naming no such lesson, no repository, an empty 
 });
 
 test("A11-432: the page's calls to the Lessons routes are passed on to an instance, and no other lessons path is", () => {
-  assert.equal(passedOn("GET", LESSONS_PATH), true);
-  assert.equal(passedOn("POST", LESSON_EDIT_PATH), true);
-  assert.equal(passedOn("POST", LESSON_DELETE_PATH), true);
-  assert.equal(passedOn("POST", LESSONS_PATH), false);
-  assert.equal(passedOn("GET", LESSON_EDIT_PATH), false);
+  assert.equal(isPassedOn("GET", LESSONS_PATH), true);
+  assert.equal(isPassedOn("POST", LESSON_EDIT_PATH), true);
+  assert.equal(isPassedOn("POST", LESSON_DELETE_PATH), true);
+  assert.equal(isPassedOn("POST", LESSONS_PATH), false);
+  assert.equal(isPassedOn("GET", LESSON_EDIT_PATH), false);
 });
 
 test("A11-432: a person's edit or delete while the retro waits on its model is kept: the edited text stays, and the deleted lesson is not written back", async () => {

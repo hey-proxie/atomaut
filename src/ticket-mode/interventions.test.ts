@@ -9,7 +9,7 @@ import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, observe } from "./queue/queue-transitions.ts";
 import { logEvent } from "./queue/run-log.ts";
 import { emptyQueue, loadQueue, saveQueue } from "./queue-store/queue.ts";
-import { passedOn } from "./remote-access/remote-proxy.ts";
+import { isPassedOn } from "./remote-access/remote-proxy.ts";
 import type { Ticket } from "./ticket-source/source.ts";
 
 const DAY = 86_400_000;
@@ -83,18 +83,18 @@ test("A11-257: the tally lasts across a restart with the queue's file", () => {
 });
 
 test("A11-257: the page's proxy passes on the read of the health number, and not the write a chairman session makes straight to the instance", () => {
-  assert.equal(passedOn("GET", "/api/interventions"), true);
-  assert.equal(passedOn("POST", "/api/interventions"), false);
+  assert.equal(isPassedOn("GET", "/api/interventions"), true);
+  assert.equal(isPassedOn("POST", "/api/interventions"), false);
 });
 
 test("A11-300: the page's proxy passes on the read of the flaky tests, and not a write", () => {
-  assert.equal(passedOn("GET", "/api/flakes"), true);
-  assert.equal(passedOn("POST", "/api/flakes"), false);
+  assert.equal(isPassedOn("GET", "/api/flakes"), true);
+  assert.equal(isPassedOn("POST", "/api/flakes"), false);
 });
 
 test("A11-435: the page's proxy passes on the read of the suggested model and effort, and not a write", () => {
-  assert.equal(passedOn("GET", "/api/suggestion"), true);
-  assert.equal(passedOn("POST", "/api/suggestion"), false);
+  assert.equal(isPassedOn("GET", "/api/suggestion"), true);
+  assert.equal(isPassedOn("POST", "/api/suggestion"), false);
 });
 
 test("A11-257: an event with no valid time counts nothing and logging it does not throw", () => {

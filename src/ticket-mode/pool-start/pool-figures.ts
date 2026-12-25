@@ -4,7 +4,7 @@ import { fillFiguresOf, type HeldRun, runFiguresOf, sinceOrNull, type PoolFigure
 import type { PoolContext } from "../pool/pool-context.ts";
 import { nextStarts } from "../queue-store/queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { repoHoldReason } from "../repo-holds/holds.ts";
+import { repositoryHoldReason } from "../repo-holds/holds.ts";
 import { startReadHold } from "../queue/start-reads.ts";
 import { reviewerRestartFigures } from "../reviewer-port/reviewer-restarts.ts";
 
@@ -59,7 +59,7 @@ export function noteFillHeld({ fillState }: Pick<PoolContext, "fillState">, held
  */
 export function heldRuns(queue: Queue, now: number): HeldRun[] {
   return queue.entries.flatMap((entry) => {
-    const reason = startReadHold(entry, now) ?? repoHoldReason(entry, queue);
+    const reason = startReadHold(entry, now) ?? repositoryHoldReason(entry, queue);
     return reason === null ? [] : [{ key: entry.ticket.key, reason }];
   });
 }

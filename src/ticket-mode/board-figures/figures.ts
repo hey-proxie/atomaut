@@ -13,7 +13,7 @@ import { type Entry, isLive, type Queue, writerLive } from "../queue/queue-entri
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { startReadHold } from "../queue/start-reads.ts";
 import { allowanceHolds, keptSlots, nextStarts } from "../queue-store/queue.ts";
-import { heldRepoOf } from "../repo-holds/holds.ts";
+import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import { isHeldByWait } from "../stalls/detect.ts";
 
 export const RUN_STATES = ["working", "waiting", "reviewing"] as const;
@@ -103,7 +103,7 @@ function isHeldOtherwise(entry: Entry, reads: FigureReads): boolean {
   const { queue, now } = reads;
   const unread = !isCyclePlanner(entry) && (entry.pathsFailure !== undefined || startReadHold(entry, now) !== null);
   const boardShut = entry.talk !== true && (allowanceHolds(queue, now) || loginHolds(queue));
-  return unread || boardShut || reads.isStartShut || entry.sessionWait !== undefined || isCiHeld(entry) || heldRepoOf(entry, queue) !== undefined;
+  return unread || boardShut || reads.isStartShut || entry.sessionWait !== undefined || isCiHeld(entry) || heldRepositoryOf(entry, queue) !== undefined;
 }
 
 /** What the host holds the queued `entry` back for: the load of `reads`, or what its last pass recorded that it did not fit, or null. A wait saved with no kind counts as `other`. PURE. */

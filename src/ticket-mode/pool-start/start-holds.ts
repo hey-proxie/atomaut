@@ -4,7 +4,7 @@
 import { type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { SAID_ONCE, startReadHold } from "../queue/start-reads.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
-import { repoHoldReason } from "../repo-holds/holds.ts";
+import { repositoryHoldReason } from "../repo-holds/holds.ts";
 import { stepPausedLine } from "../board-view/step-stack.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { allowanceHolds, keptSlots } from "../queue-store/queue.ts";
@@ -95,7 +95,7 @@ function queuedWithFreeSlots(queue: Queue): Entry[] {
  * @param now the pool's clock, in ms
  */
 function heldNote(entry: Entry, queue: Queue, now: number): string {
-  return startReadHold(entry, now, SAID_ONCE) ?? repoHoldReason(entry, queue) ?? waitNote(entry, queue.entries) ?? (entry.talk === true ? null : stepPausedLine(entry)) ?? (keptSlots(queue, now) > 0 ? "a slot is kept for an urgent run that was just planned" : "nothing holds it");
+  return startReadHold(entry, now, SAID_ONCE) ?? repositoryHoldReason(entry, queue) ?? waitNote(entry, queue.entries) ?? (entry.talk === true ? null : stepPausedLine(entry)) ?? (keptSlots(queue, now) > 0 ? "a slot is kept for an urgent run that was just planned" : "nothing holds it");
 }
 
 /**

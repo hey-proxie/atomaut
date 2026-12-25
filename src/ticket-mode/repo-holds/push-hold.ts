@@ -9,7 +9,7 @@ import { log, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isAccessRefusal, type PushCheck } from "../pool-settle/pool-push-check.ts";
-import { holdRepo, holdWords, releaseRepo, releaseSettledPushHolds, settledBy, transferHold } from "./holds.ts";
+import { holdRepository, holdWords, releaseRepository, releaseSettledPushHolds, settledBy, transferHold } from "./holds.ts";
 
 type FailedCheck = Extract<PushCheck, { ok: false }>;
 
@@ -50,10 +50,10 @@ function releaseAfterPush(ctx: PoolContext, key: string, repos: readonly string[
  */
 function releaseForPush(queue: Queue, repo: string, now: number): Queue {
   const hold = queue.repoHolds?.[repo];
-  const released = releaseRepo(queue, repo);
+  const released = releaseRepository(queue, repo);
   if (hold?.kind !== "access" || hold.movedTo === undefined) return released;
   const { configured, movedTo } = hold;
-  return holdRepo(released, repo, transferHold(configured ?? repo, movedTo, now));
+  return holdRepository(released, repo, transferHold(configured ?? repo, movedTo, now));
 }
 
 /**
@@ -66,7 +66,7 @@ function releaseForPush(queue: Queue, repo: string, now: number): Queue {
 function holdAfterRefusal(ctx: PoolContext, key: string, failed: FailedCheck): void {
   const hold = { kind: "push" as const, reason: withoutRepoPrefix(failed), since: ctx.now(), by: key };
   const standing = ctx.store.get().repoHolds?.[failed.repo];
-  update(ctx, (queue) => holdRepo(queue, failed.repo, hold));
+  update(ctx, (queue) => holdRepository(queue, failed.repo, hold));
   if (standing === undefined) log(`${key}: ${holdWords(failed.repo, hold)}`);
 }
 

@@ -14,7 +14,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { newPoolContext, type PoolContext } from "../pool/pool-context.ts";
 import { heldRuns } from "../pool-start/pool-figures.ts";
-import { releaseRepo } from "./holds.ts";
+import { releaseRepository } from "./holds.ts";
 import { checkTransfers, clonesDueForTransferCheck, repositoriesDueForMoveCheck, TRANSFER_CHECK_EVERY_MS } from "./transfer-check.ts";
 import { realOriginRun, type OriginReader } from "../reviewer-port/reviewer-port.ts";
 import { repoHoldRoute, stillMovedWords } from "./release-route.ts";
@@ -145,7 +145,7 @@ test("HEY-109: the release route refuses a transfer hold while the origin still 
   assert.ok(queue.repoHolds?.[CLONE], "the hold stands");
   assert.deepEqual(await answer(`https://github.com/${NEW}.git`), [200, "view"]);
   assert.equal(queue.repoHolds, undefined);
-  assert.equal(releaseRepo(queue, CLONE), queue, "releasing what is not held is no change");
+  assert.equal(releaseRepository(queue, CLONE), queue, "releasing what is not held is no change");
 });
 
 test("HEY-109: a transfer hold whose clone's origin cannot be read may be released by hand, since nothing says it would come back", () => {

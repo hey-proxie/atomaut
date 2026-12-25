@@ -6,37 +6,37 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
-import { enqueue, type Entry, type Queue, type RepoHold } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue, type Entry, type Queue, type RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
-import { heldRepoOf, holdRepo, holdWords, releaseRepo, releaseRepos, releaseSettledPushHolds, reposOfEntry, repoHoldReason } from "./holds.ts";
+import { heldRepositoryOf as heldRepositoryOf, holdRepository as holdRepository, holdWords, releaseRepository as releaseRepository, releaseRepos, releaseSettledPushHolds, reposOfEntry, repositoryHoldReason as repositoryHoldReason } from "./holds.ts";
 import { isAccessRefusal } from "../pool-settle/pool-push-check.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 
-const PUSH: RepoHold = { kind: "push", reason: "remote: denied", since: 10, by: "NBF-1" };
-const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: 20, configured: "a/x", movedTo: "b/y" };
+const PUSH: RepositoryHold = { kind: "push", reason: "remote: denied", since: 10, by: "NBF-1" };
+const TRANSFER: RepositoryHold = { kind: "transfer", reason: "moved", since: 20, configured: "a/x", movedTo: "b/y" };
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const queueOf = (keys: readonly string[], over: Partial<Entry> = {}, held?: Queue["repoHolds"]): Queue => {
   const queue = resumeQueue(enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }));
   return { ...queue, entries: queue.entries.map((entry) => ({ ...entry, blockers: [], blockersReadAt: 100, paths: [], ...over })), ...(held === undefined ? {} : { repoHolds: held }) };
 };
 
-test("holdRepo records a hold by clone key, and keeps the first `since` while a hold of the same kind stands", () => {
-  const first = holdRepo(emptyQueue(3), "x", PUSH);
+test("holdRepository records a hold by clone key, and keeps the first `since` while a hold of the same kind stands", () => {
+  const first = holdRepository(emptyQueue(3), "x", PUSH);
   assert.deepEqual(first.repoHolds, { x: PUSH });
-  const again = holdRepo(first, "x", { ...PUSH, reason: "remote: denied again", since: 99, by: "NBF-2" });
+  const again = holdRepository(first, "x", { ...PUSH, reason: "remote: denied again", since: 99, by: "NBF-2" });
   assert.deepEqual(again.repoHolds?.x, { ...PUSH, reason: "remote: denied again", by: "NBF-2" }, "the hold began at 10, whoever set it last");
-  assert.equal(holdRepo(first, "x", TRANSFER).repoHolds?.x.since, 20, "a hold of the other kind says something else, and begins when it was set");
+  assert.equal(holdRepository(first, "x", TRANSFER).repoHolds?.x.since, 20, "a hold of the other kind says something else, and begins when it was set");
 });
 
-test("releaseRepo clears one repository and the last release leaves no field; releasing what is not held is the same queue", () => {
-  const both = holdRepo(holdRepo(emptyQueue(3), "x", PUSH), "y", TRANSFER);
-  assert.deepEqual(Object.keys(releaseRepo(both, "x").repoHolds ?? {}), ["y"]);
-  assert.equal("repoHolds" in releaseRepo(releaseRepo(both, "x"), "y"), false);
-  assert.equal(releaseRepo(both, "z"), both);
+test("releaseRepository clears one repository and the last release leaves no field; releasing what is not held is the same queue", () => {
+  const both = holdRepository(holdRepository(emptyQueue(3), "x", PUSH), "y", TRANSFER);
+  assert.deepEqual(Object.keys(releaseRepository(both, "x").repoHolds ?? {}), ["y"]);
+  assert.equal("repoHolds" in releaseRepository(releaseRepository(both, "x"), "y"), false);
+  assert.equal(releaseRepository(both, "z"), both);
 });
 
 test("releaseRepos clears only the holds of the kind named", () => {
-  const both = holdRepo(holdRepo(emptyQueue(3), "x", PUSH), "y", TRANSFER);
+  const both = holdRepository(holdRepository(emptyQueue(3), "x", PUSH), "y", TRANSFER);
   assert.deepEqual(Object.keys(releaseRepos(both, ["x", "y"], "push").repoHolds ?? {}), ["y"], "a passing push check does not clear a transfer");
 });
 
@@ -46,13 +46,13 @@ test("an entry's repositories are its planner's, its project's, its worktrees', 
   assert.deepEqual(reposOfEntry({ plannedRepo: null, projectRepo: null, repos: [] } as unknown as Entry), []);
 });
 
-test("heldRepoOf finds the first held repository an entry works in, and nothing when none is held or none is known", () => {
+test("heldRepositoryOf finds the first held repository an entry works in, and nothing when none is held or none is known", () => {
   const entry = { plannedRepo: null, projectRepo: "b", repos: ["c"] } as unknown as Entry;
-  assert.deepEqual(heldRepoOf(entry, { repoHolds: { c: PUSH, b: TRANSFER } }), { repo: "b", hold: TRANSFER });
-  assert.equal(heldRepoOf(entry, { repoHolds: { other: PUSH } }), undefined);
-  assert.equal(heldRepoOf(entry, {}), undefined);
-  assert.equal(heldRepoOf({ plannedRepo: null, projectRepo: null, repos: [] } as unknown as Entry, { repoHolds: { b: PUSH } }), undefined, "a run whose repository is not known yet plans first");
-  assert.equal(heldRepoOf({ ...entry, talk: true } as Entry, { repoHolds: { b: PUSH } }), undefined, "a talk session is a person at a terminal");
+  assert.deepEqual(heldRepositoryOf(entry, { repoHolds: { c: PUSH, b: TRANSFER } }), { repo: "b", hold: TRANSFER });
+  assert.equal(heldRepositoryOf(entry, { repoHolds: { other: PUSH } }), undefined);
+  assert.equal(heldRepositoryOf(entry, {}), undefined);
+  assert.equal(heldRepositoryOf({ plannedRepo: null, projectRepo: null, repos: [] } as unknown as Entry, { repoHolds: { b: PUSH } }), undefined, "a run whose repository is not known yet plans first");
+  assert.equal(heldRepositoryOf({ ...entry, talk: true } as Entry, { repoHolds: { b: PUSH } }), undefined, "a talk session is a person at a terminal");
 });
 
 test("holdWords says what holds the repository and how it is cleared", () => {
@@ -65,28 +65,29 @@ test("nextStarts leaves a queued run of a held repository queued, starts one of 
   const held = queueOf(["NBF-1", "NBF-2"], {}, { x: PUSH });
   const withRepos: Queue = { ...held, entries: [{ ...held.entries[0], plannedRepo: "x" }, { ...held.entries[1], plannedRepo: "y" }] };
   assert.deepEqual(nextStarts(withRepos, { load: 0, cores: 4, now: 100 }).map((entry) => entry.ticket.key), ["NBF-2"]);
-  assert.deepEqual(nextStarts(releaseRepo(withRepos, "x"), { load: 0, cores: 4, now: 100 }).map((entry) => entry.ticket.key), ["NBF-1", "NBF-2"]);
-  assert.equal(repoHoldReason(withRepos.entries[0], withRepos), holdWords("x", PUSH));
-  assert.equal(repoHoldReason(withRepos.entries[1], withRepos), null);
+  assert.deepEqual(nextStarts(releaseRepository(withRepos, "x"), { load: 0, cores: 4, now: 100 }).map((entry) => entry.ticket.key), ["NBF-1", "NBF-2"]);
+  assert.equal(repositoryHoldReason(withRepos.entries[0], withRepos), holdWords("x", PUSH));
+  assert.equal(repositoryHoldReason(withRepos.entries[1], withRepos), null);
 });
 
 test("a held repository does not hold a talk session, and a run already running is not a queued run to hold", () => {
   const held = queueOf(["NBF-1"], { plannedRepo: "x", talk: true }, { x: PUSH });
   assert.equal(nextStarts(held, { load: 0, cores: 4, now: 100 }).length, 1);
   const running: Queue = { ...held, entries: [{ ...held.entries[0], talk: false, phase: "running" }] };
-  assert.equal(repoHoldReason(running.entries[0], running), null);
+  assert.equal(repositoryHoldReason(running.entries[0], running), null);
 });
 
 test("a push refusal does not replace a transfer hold, and a transfer found over a push hold replaces it", () => {
-  const moved = holdRepo(emptyQueue(3), "x", TRANSFER);
-  assert.equal(holdRepo(moved, "x", PUSH), moved, "a push hold over a transfer could never be cleared by a passing push check, since nothing would run");
-  assert.deepEqual(holdRepo(holdRepo(emptyQueue(3), "x", PUSH), "x", TRANSFER).repoHolds?.x, TRANSFER);
+  const moved = holdRepository(emptyQueue(3), "x", TRANSFER);
+  assert.equal(holdRepository(moved, "x", PUSH), moved, "a push hold over a transfer could never be cleared by a passing push check, since nothing would run");
+  const pushed = holdRepository(emptyQueue(3), "x", PUSH);
+  assert.deepEqual(holdRepository(pushed, "x", TRANSFER).repoHolds?.x, TRANSFER);
 });
 
 test("a held repository does not hold the planner's round for a wait cycle, which nextStarts starts whatever the repository", () => {
   const queue = queueOf(["NBF-1"], { plannedRepo: "x", cycleRound: { id: "c1", sentence: "a waits on b", edges: [] } } as unknown as Partial<Entry>, { x: PUSH });
-  assert.equal(heldRepoOf(queue.entries[0], queue), undefined);
-  assert.equal(repoHoldReason(queue.entries[0], queue), null);
+  assert.equal(heldRepositoryOf(queue.entries[0], queue), undefined);
+  assert.equal(repositoryHoldReason(queue.entries[0], queue), null);
   assert.deepEqual(nextStarts(queue, { load: 0, cores: 4, now: 100 }).map((entry) => entry.ticket.key), ["NBF-1"]);
 });
 
@@ -109,11 +110,11 @@ test("HEY-188: releaseSettledPushHolds keeps a hold whose ticket is open with an
   const open = queueOf(["NBF-1"], { opened: [{ repo: "o/r", url: "u" }], pullStates: { u: "open" as const } }, { a: PUSH, b: { ...PUSH, by: undefined }, c: { ...PUSH, by: "GONE-1" }, d: TRANSFER });
   assert.equal(releaseSettledPushHolds(open), open);
   const doneTransfer = { ...open, entries: open.entries.map((entry) => ({ ...entry, trackerState: "completed" })) };
-  assert.deepEqual(Object.keys(releaseSettledPushHolds(doneTransfer).repoHolds ?? {}).sort(), ["b", "c", "d"], "only the hold NBF-1 set is released; a transfer hold is never");
+  assert.deepEqual(Object.keys(releaseSettledPushHolds(doneTransfer).repoHolds ?? {}).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["b", "c", "d"], "only the hold NBF-1 set is released; a transfer hold is never");
 });
 
-test("HEY-211: heldRepoOf holds a work run of a held repository, and not a planning run of it", () => {
+test("HEY-211: heldRepositoryOf holds a work run of a held repository, and not a planning run of it", () => {
   const work = { ...queueOf(["NBF-1"]).entries[0], projectRepo: "b" } as Entry;
-  assert.deepEqual(heldRepoOf(work, { repoHolds: { b: TRANSFER } }), { repo: "b", hold: TRANSFER });
-  assert.equal(heldRepoOf({ ...work, plan: { dir: "/plan" } } as unknown as Entry, { repoHolds: { b: TRANSFER } }), undefined);
+  assert.deepEqual(heldRepositoryOf(work, { repoHolds: { b: TRANSFER } }), { repo: "b", hold: TRANSFER });
+  assert.equal(heldRepositoryOf({ ...work, plan: { dir: "/plan" } } as unknown as Entry, { repoHolds: { b: TRANSFER } }), undefined);
 });

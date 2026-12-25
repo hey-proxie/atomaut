@@ -14,7 +14,7 @@ import { isDecidingRound, writerRole } from "./roles.ts";
 import { allowanceHolds, walkStarts, writerToStart } from "../queue-store/queue.ts";
 import type { Entry, PublishRun, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { startReadHold } from "../queue/start-reads.ts";
-import { repoHoldReason } from "../repo-holds/holds.ts";
+import { repositoryHoldReason } from "../repo-holds/holds.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
 /** How long a short run that no person asked for waits before it takes the next free slot ahead of the ticket runs. */
@@ -112,5 +112,5 @@ export function readyDecidingRound(queue: Queue, key: string, now: number): Entr
 
 /** What holds the queued `entry` of `queue` at `now` for a reason of its own, in the words its card uses. A wait for room on the host is left out, since the host read says it. PURE. */
 function cardHold(queue: Queue, entry: Entry, now: number): string {
-  return startReadHold(entry, now) ?? repoHoldReason(entry, queue) ?? waitNote(withoutKeys(entry, "fitWait"), queue.entries) ?? stepPausedLine(entry) ?? "another run holds the files it works on";
+  return startReadHold(entry, now) ?? repositoryHoldReason(entry, queue) ?? waitNote(withoutKeys(entry, "fitWait"), queue.entries) ?? stepPausedLine(entry) ?? "another run holds the files it works on";
 }

@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { readBoardKey, type KeyRemedies } from "./board-key.ts";
-import { createRemotes, localTerminal, redact, Unreachable, type Link, type Remotes } from "./remote.ts";
+import { createRemotes, localTerminal, redact, Unreachable, type Remotes } from "./remote.ts";
+import type { Link } from "./remote.types.ts";
 
 export type LocalConnection = Readonly<{ name: string; kind: "local" }>;
 export type SshConnection = Readonly<{ name: string; kind: "ssh"; ssh: string; agentOrg: string; repos?: readonly string[] }>;

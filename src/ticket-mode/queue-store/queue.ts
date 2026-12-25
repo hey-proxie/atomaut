@@ -22,7 +22,7 @@ import { logOf } from "../queue/run-log.ts";
 import { awaitsReadsAfterPlanning } from "../start-order/kept-slot.ts";
 import { approvedRoundsAhead, inStartOrder, isApprovedRound } from "../start-order/order.ts";
 import { afterPriority, hasPriority, isSelfQueuedFinding } from "../self-queued/after-priority.ts";
-import { heldRepoOf } from "../repo-holds/holds.ts";
+import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import { isCyclePlanner } from "../queue/queue-cycle.ts";
 import { stepPaused } from "../queue/queue-stacked-step.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
@@ -189,7 +189,7 @@ const heldForItsOwnReasons = (entry: Entry, queue: Queue, now?: number): boolean
 
 /** Whether something already known holds the queued `entry` of `queue`, whatever is still to be read: a session, its ticket's CI spend, a blocker that has not let go, or its held repository. PURE. */
 const heldByWhatIsKnown = (entry: Entry, queue: Queue): boolean =>
-  entry.sessionWait !== undefined || isCiHeld(entry) || waitsOn(entry, queue.entries).length > 0 || heldRepoOf(entry, queue) !== undefined;
+  entry.sessionWait !== undefined || isCiHeld(entry) || waitsOn(entry, queue.entries).length > 0 || heldRepositoryOf(entry, queue) !== undefined;
 
 /** Whether the spent Claude allowance (A11-434) or the host's expired Claude login (HEY-120) holds every start of `queue` at `now` but a talk session's. PURE. */
 const boardHoldsStarts = (queue: Queue, now: number | undefined): boolean => allowanceHolds(queue, now) || loginHolds(queue);

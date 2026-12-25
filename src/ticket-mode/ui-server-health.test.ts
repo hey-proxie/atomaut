@@ -13,7 +13,7 @@ import { createConnections, type ConnectionsRead } from "./remote-access/connect
 import { measuredOver } from "./instance-health/health-fixture.ts";
 import type { HealthView } from "./health-route.ts";
 import type { LoopReading } from "./instance-health/loop-delay.ts";
-import { passedOn } from "./remote-access/remote-proxy.ts";
+import { isPassedOn } from "./remote-access/remote-proxy.ts";
 import { createBoard } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import { createUi } from "./ui-server.ts";
@@ -115,6 +115,6 @@ test("a paired browser reads a connection's /api/health through the page's servi
 });
 
 function assertPassedOnOnlyReads(): void {
-  assert.equal(passedOn("GET", "/api/health"), true);
-  assert.equal(passedOn("POST", "/api/health"), false, "it is a read, and writes nothing");
+  assert.equal(isPassedOn("GET", "/api/health"), true);
+  assert.equal(isPassedOn("POST", "/api/health"), false, "it is a read, and writes nothing");
 }

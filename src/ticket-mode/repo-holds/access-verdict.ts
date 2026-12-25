@@ -5,22 +5,11 @@
  * One judgement for both readers: `away-moves.ts` acts on it, and `moved-signals.ts` says it. No sentence here proposes giving this board more access.
  */
 import type { ConnectionsRead } from "../remote-access/connections.ts";
-import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { AccessVerdict, Told, Unpushable } from "./access-verdict.types.ts";
 import { heldName, isExemptFromHolds, reposOfEntry } from "./holds.ts";
 import { owningConnection, startedWorkOf } from "./owning-board.ts";
 import { repositoryOwner } from "./repository-owner.ts";
-
-/** A repository a run is held for because the board cannot push there: its key, its hold and the `owner/name`. */
-export type Unpushable = Readonly<{ repo: string; hold: RepoHold; name: string }>;
-
-/** What the judgement rests on beside the queue: the connections, the sends with no answer, and the open pull requests the code host named for a run. */
-export type VerdictFacts = Readonly<{ read: ConnectionsRead; unconfirmed: ReadonlySet<string>; openPulls: (key: string) => string | undefined }>;
-
-/** The repositories a run cannot push to, and what the judgement of it rests on. */
-export type Told = Readonly<{ held: readonly Unpushable[]; facts: VerdictFacts }>;
-
-/** The move to make, or why there is none. */
-export type AccessVerdict = Readonly<{ move: Readonly<{ name: string; owner: string }> }> | Readonly<{ act: string }>;
 
 /**
  * The repositories of a queued run the board cannot push to; none for a run no hold stops.
@@ -31,7 +20,9 @@ export type AccessVerdict = Readonly<{ move: Readonly<{ name: string; owner: str
 export function unpushableOf(entry: Entry, queue: Pick<Queue, "repoHolds">): readonly Unpushable[] {
   if (entry.phase !== "queued" || isExemptFromHolds(entry)) return [];
   const holds = queue.repoHolds ?? {};
-  return reposOfEntry(entry).flatMap((repo) => (Object.hasOwn(holds, repo) && holds[repo].kind === "access" ? [{ repo, hold: holds[repo], name: heldName(repo, holds[repo]) }] : []));
+  return reposOfEntry(entry)
+    .filter((repository) => Object.hasOwn(holds, repository) && holds[repository].kind === "access")
+    .map((repository) => ({ repo: repository, hold: holds[repository], name: heldName(repository, holds[repository]) }));
 }
 
 /**

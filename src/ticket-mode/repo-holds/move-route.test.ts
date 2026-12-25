@@ -15,7 +15,7 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { Connection } from "../remote-access/connections.ts";
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { planDone } from "../queue/queue-transitions.ts";
-import type { ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.ts";
+import type { ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.types.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";

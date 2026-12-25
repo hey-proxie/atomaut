@@ -40,9 +40,11 @@ import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import type { Exposure } from "../plugins/contracts/exposure.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { readJson, refusal, sameSecret, sendJson, type Json, type Served } from "./board-routes/local-http.ts";
-import { createPairing, PAIR_MINUTES, type Pairing } from "./remote-access/pairing.ts";
-import { createLastKnown, lastKnownDir, type LastKnown } from "./remote-access/last-known.ts";
-import type { Forward } from "./remote-access/remote-proxy.ts";
+import { createPairing, PAIR_MINUTES } from "./remote-access/pairing.ts";
+import type { Pairing } from "./remote-access/pairing.types.ts";
+import { createLastKnown, lastKnownDirectory } from "./remote-access/last-known.ts";
+import type { LastKnown } from "./remote-access/last-known.types.ts";
+import type { Forward } from "./remote-access/remote-proxy.types.ts";
 import { readTicketSettings, type TicketSettings } from "./settings/settings.ts";
 import { refuseOnListenFailure, startExitCode } from "./server/start-exit.ts";
 import { isAssetPath, movedFromNext, servedCandidates } from "./ui-server/ui-build.ts";
@@ -146,7 +148,7 @@ function openBoard(start: BoardStart) {
   logReadNotes(start.log, read);
   const connections = createConnections(read.connections, { local: { port: start.settings.port, keyPath } });
   const pairing = createPairing();
-  const ui = createUi({ port: start.settings.uiPort, key: boardKey(keyPath), sessions: browserSessions(browserSessionsPath(start.settings.stateDir)), pairing, read, connections, lastKnown: createLastKnown(lastKnownDir(start.settings.stateDir)), exposure: start.active.exposure(), loop: start.loop.read, pageReports: pageReportsPath(start.settings.stateDir), pageDraws: pageDrawsPath(start.settings.stateDir) });
+  const ui = createUi({ port: start.settings.uiPort, key: boardKey(keyPath), sessions: browserSessions(browserSessionsPath(start.settings.stateDir)), pairing, read, connections, lastKnown: createLastKnown(lastKnownDirectory(start.settings.stateDir)), exposure: start.active.exposure(), loop: start.loop.read, pageReports: pageReportsPath(start.settings.stateDir), pageDraws: pageDrawsPath(start.settings.stateDir) });
   return { connections, pairing, read, ui };
 }
 

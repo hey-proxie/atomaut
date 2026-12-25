@@ -14,8 +14,9 @@ import { isCheckedRunSignal } from "../checked-runs/detect.ts";
 import { readConnections } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { heldRepoOf, holdWords } from "./holds.ts";
-import { accessVerdict, type Told, unpushableOf, type VerdictFacts } from "./access-verdict.ts";
+import { heldRepositoryOf, holdWords } from "./holds.ts";
+import { accessVerdict, unpushableOf } from "./access-verdict.ts";
+import type { Told, VerdictFacts } from "./access-verdict.types.ts";
 import { openPullsOf } from "./away-moves-found.ts";
 import { unconfirmedMoves } from "./unconfirmed-moves.ts";
 import { moveRecords } from "./move-record.ts";
@@ -69,7 +70,7 @@ const isOwnSignal = (signal: BoardSignal): boolean => signal.kind === "needs-you
  * @param queue the queue holding the repositories
  */
 const isListed = (entry: Entry, queue: Pick<Queue, "repoHolds">): boolean =>
-  entry.phase === "queued" && (heldRepoOf(entry, queue) !== undefined || entry.refiled !== undefined);
+  entry.phase === "queued" && (heldRepositoryOf(entry, queue) !== undefined || entry.refiled !== undefined);
 
 /**
  * The signals of the queue's held runs. PURE.

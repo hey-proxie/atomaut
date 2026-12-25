@@ -11,10 +11,11 @@ import { createServer, type IncomingHttpHeaders } from "node:http";
 import { gzipSync } from "node:zlib";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { createServer as createTcpServer, type Server } from "node:net";
+import { createServer as createTcpServer, type AddressInfo, type Server } from "node:net";
 import type { Connection, Target } from "./connections.ts";
 import type { RunAction } from "../board-view/pull-status-and-notes.ts";
-import { forwardHeaders, httpForward, passedOn, proxy, type Forward } from "./remote-proxy.ts";
+import { forwardHeaders, httpForward, isPassedOn, proxy } from "./remote-proxy.ts";
+import type { ErrorAnswer, Forward, ForwardRequest, SeenRequest, ServedWhileOptions, TerminalConfig } from "./remote-proxy.types.ts";
 import { KEY, TERMINAL, PERSONAL, LOCAL, LAB, overSsh, fixed } from "./remote-proxy-fixture.ts";
 
 async function listenOnSocket(server: Server, socket: string) {
@@ -26,41 +27,46 @@ async function listenOnSocket(server: Server, socket: string) {
 
 async function listenOnLoopback(server: Server) {
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const { port } = server.address() as { port: number };
+  const { port } = server.address() as AddressInfo;
   return port;
 }
 
-async function servedWhile({ server, dir, use }: { server: Server; dir: string | null; use: () => Promise<void>; }) {
+async function servedWhile({ server, directory, use }: ServedWhileOptions) {
   try {
     await use();
   } finally {
     await new Promise<void>((done) => server.close(() => done()));
-    if (dir !== null) rmSync(dir, { recursive: true, force: true });
+    if (directory !== null) rmSync(directory, { recursive: true, force: true });
   }
 }
 
 async function servingPacked(answer: string, encoding: "gzip" | "none", use: (served: Awaited<ReturnType<typeof packing>>) => Promise<void>) {
-  const served = await packing(answer, encoding);
-  try {
-    await use(served);
-  } finally {
-    await served.close();
-  }
+  await using served = await packing(answer, encoding);
+  await use(served);
 }
 
+/** A forward whose instance hangs up on the request, as a tunnel does when its link is gone. */
+const hangsUpForward: Forward = async () => { throw new Error("socket hang up"); };
+
+/** A forward whose instance refuses the key, as an instance does to a browser that is not paired. */
+const unauthorizedForward: Forward = async () => ({ status: 401, body: "{\"error\":\"this browser is not paired\"}" });
+
+/** A forward whose instance answers with what is not JSON. */
+const garbledForward: Forward = async () => ({ status: 200, body: "<html>" });
+
 test("the instance is sent its own host, the key and the JSON body over the tunnel's socket, and never the browser's cookie or origin", async () => {
-  const seen: { method?: string; url?: string; headers: IncomingHttpHeaders; body: string }[] = [];
-  const server = createServer((req, res) => {
+  const seen: SeenRequest[] = [];
+  const server = createServer((request, response) => {
     let body = "";
-    req.on("data", (chunk) => { body += chunk; });
-    req.on("end", () => {
-      seen.push({ method: req.method, url: req.url, headers: req.headers, body });
-      res.writeHead(200, { "Content-Type": "application/json", "Set-Cookie": "ticket_session=remote" });
-      res.end(JSON.stringify(req.url?.split("?")[0] === "/api/config" ? { terminal: TERMINAL, max: 2 } : { entries: [], max: 2, paused: false }));
+    request.on("data", (chunk) => { body += chunk; });
+    request.on("end", () => {
+      seen.push({ method: request.method, url: request.url, headers: request.headers, body });
+      response.writeHead(200, { "Content-Type": "application/json", "Set-Cookie": "ticket_session=remote" });
+      response.end(JSON.stringify(request.url?.split("?", 1)[0] === "/api/config" ? { terminal: TERMINAL, max: 2 } : { entries: [], max: 2, paused: false }));
     });
   });
-  const dir = mkdtempSync("/tmp/ao-proxy-");
-  const socket = join(dir, "board.sock");
+  const directory = mkdtempSync("/tmp/ao-proxy-");
+  const socket = join(directory, "board.sock");
   await listenOnSocket(server, socket);
   const use = async () => {
     const { remotes } = fixed(overSsh(socket, 50002));
@@ -75,41 +81,41 @@ test("the instance is sent its own host, the key and the JSON body over the tunn
     const [, config] = await proxy(remotes, "personal", { request: { method: "GET", path: "/api/config", body: null } });
     assert.deepEqual(config, { terminal: "http://127.0.0.1:50002/?ws={workspace}&pane={pane}&view=terminal", max: 2 }, "Open terminal goes through the tunnel too");
     const [, queried] = await proxy(remotes, "personal", { request: { method: "GET", path: "/api/config?x=1", body: null } });
-    assert.equal((queried as { terminal: string }).terminal, "http://127.0.0.1:50002/?ws={workspace}&pane={pane}&view=terminal", "a query does not skip the rewrite");
+    assert.equal((queried as TerminalConfig).terminal, "http://127.0.0.1:50002/?ws={workspace}&pane={pane}&view=terminal", "a query does not skip the rewrite");
     assert.equal(JSON.stringify([posted, config]).includes(KEY), false, "the key is in no answer");
   };
-  await servedWhile({ server, dir, use });
-  assert.deepEqual(Object.keys(forwardHeaders({ host: "127.0.0.1:1", key: KEY }, null)).sort(), ["accept", "accept-encoding", "host", "x-ticket-token"], "nothing else is sent: the encoding an answer may be packed in, and nothing of the browser's");
+  await servedWhile({ server, directory, use });
+  assert.deepEqual(Object.keys(forwardHeaders({ host: "127.0.0.1:1", key: KEY }, null)).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["accept", "accept-encoding", "host", "x-ticket-token"], "nothing else is sent: the encoding an answer may be packed in, and nothing of the browser's");
 });
 
 test("A11-129: a worker link's run lookup is passed on as a POST, and never as a GET", () => {
-  assert.equal(passedOn("POST", "/api/terminal-run"), true);
-  assert.equal(passedOn("GET", "/api/terminal-run"), false);
+  assert.equal(isPassedOn("POST", "/api/terminal-run"), true);
+  assert.equal(isPassedOn("GET", "/api/terminal-run"), false);
 });
 
 test("the worker terminal's pairing code is passed on as a POST, and never as a GET", () => {
-  assert.equal(passedOn("POST", "/api/terminal-pair"), true);
-  assert.equal(passedOn("POST", "/api/grill-ticket"), true, "a Grill on a ticket is a write the page makes through the proxy (A11-134)");
-  assert.equal(passedOn("POST", "/api/readiness"), true, "the Tickets page asks for each listed ticket's readiness score (A11-443)");
-  assert.equal(passedOn("GET", "/api/terminal-pair"), false);
+  assert.equal(isPassedOn("POST", "/api/terminal-pair"), true);
+  assert.equal(isPassedOn("POST", "/api/grill-ticket"), true, "a Grill on a ticket is a write the page makes through the proxy (A11-134)");
+  assert.equal(isPassedOn("POST", "/api/readiness"), true, "the Tickets page asks for each listed ticket's readiness score (A11-443)");
+  assert.equal(isPassedOn("GET", "/api/terminal-pair"), false);
 });
 
 test("only the routes the page calls are passed on, by the method it calls them with, so a pairing code there is never asked for", async () => {
-  for (const path of ["/api/config", "/api/tickets", "/api/people", "/api/projects", "/api/search", "/api/parents", "/api/pick", "/api/queue", "/api/writer", "/api/settings"]) assert.equal(passedOn("GET", path), true, path);
-  assert.equal(passedOn("POST", "/api/settings"), false, "the settings page reads its configuration and writes none of it");
+  for (const path of ["/api/config", "/api/tickets", "/api/people", "/api/projects", "/api/search", "/api/parents", "/api/pick", "/api/queue", "/api/writer", "/api/settings"]) assert.equal(isPassedOn("GET", path), true, path);
+  assert.equal(isPassedOn("POST", "/api/settings"), false, "the settings page reads its configuration and writes none of it");
   for (const path of ["/api/queue", "/api/queue-children", "/api/choice", "/api/publish", "/api/paused", "/api/max", "/api/queue/NBF-1/approve", "/api/queue/NBF-1/talk", "/api/queue/NBF-1/stop", "/api/queue/NBF-1/dismiss", "/api/queue/NBF-1/apply-edit", "/api/queue/NBF-1/discard-edit"]) {
-    assert.equal(passedOn("POST", path), true, path);
+    assert.equal(isPassedOn("POST", path), true, path);
   }
   for (const path of ["/api/writer/w1/stop", "/api/writer/w1/dismiss", "/api/writer/dismiss-finished"]) {
-    assert.equal(passedOn("POST", path), true, path);
+    assert.equal(isPassedOn("POST", path), true, path);
   }
   for (const path of ["/api/writer/w1/drafts/d1/approve", "/api/writer/w1/drafts/d1/discard"]) {
-    assert.equal(passedOn("POST", path), false, `${path} is no route`);
+    assert.equal(isPassedOn("POST", path), false, `${path} is no route`);
   }
   for (const [method, path] of [["POST", "/api/pair-code"], ["POST", "/api/pair-code/"], ["POST", "/api/queue/NBF-1/../../pair-code"], ["GET", "/api/profiles"],
     ["DELETE", "/api/queue"], ["GET", "/api/paused"], ["POST", "/api/queue/NBF-1/drop"], ["DELETE", "/api/writer"], ["POST", "/api/writer/w1/drafts/d1/create"],
     ["POST", "/api/writer/w1/drafts/d1/approve/extra"], ["POST", "/api/writer/w1/../stop"]]) {
-    assert.equal(passedOn(method, path), false, `${method} ${path}`);
+    assert.equal(isPassedOn(method, path), false, `${method} ${path}`);
   }
   let sent = 0;
   const counting: Forward = async () => { sent += 1; return { status: 200, body: "{}" }; };
@@ -121,16 +127,17 @@ test("only the routes the page calls are passed on, by the method it calls them 
 });
 
 test("A11-76: Queue its children is passed on to an instance over SSH, with its body, and only as a POST", async () => {
-  assert.equal(passedOn("POST", "/api/queue-children"), true);
-  assert.equal(passedOn("GET", "/api/queue-children"), false, "it is a write, never a read");
-  const sent: { method: string; path: string; body: string | null }[] = [];
+  assert.equal(isPassedOn("POST", "/api/queue-children"), true);
+  assert.equal(isPassedOn("GET", "/api/queue-children"), false, "it is a write, never a read");
+  const sent: ForwardRequest[] = [];
   const recording: Forward = async (_target, request) => { sent.push(request); return { status: 200, body: JSON.stringify({ keys: ["A11-25"], note: null, queue: { entries: [] } }) }; };
   const body = JSON.stringify({ key: "A11-24", model: "opus", effort: "high", plan: false });
   const answer = await proxy(fixed(overSsh("/s")).remotes, "personal", { request: { method: "POST", path: "/api/queue-children", body }, forward: recording });
   assert.deepEqual(answer, [200, { keys: ["A11-25"], note: null, queue: { entries: [] } }]);
   assert.deepEqual(sent, [{ method: "POST", path: "/api/queue-children", body }]);
   const refused: Forward = async () => ({ status: 400, body: JSON.stringify({ error: "A11-30 has no open sub-issues: queue it as it is" }) });
-  assert.deepEqual(await proxy(fixed(overSsh("/s")).remotes, "personal", { request: { method: "POST", path: "/api/queue-children", body }, forward: refused }),
+  const refusedRemotes = fixed(overSsh("/s")).remotes;
+  assert.deepEqual(await proxy(refusedRemotes, "personal", { request: { method: "POST", path: "/api/queue-children", body }, forward: refused }),
     [400, { error: "A11-30 has no open sub-issues: queue it as it is" }], "the instance's refusal reaches the page as it was");
 });
 
@@ -138,21 +145,18 @@ test("an unreachable connection, an instance that does not answer and a refused 
   const failing = fixed("agents: Permission denied (publickey).");
   assert.deepEqual(await proxy(failing.remotes, "personal", { request: { method: "GET", path: "/api/queue", body: null } }), [502, { error: "cannot reach personal over SSH: agents: Permission denied (publickey)." }]);
   const up = fixed(overSsh("/s"));
-  const silent: Forward = async () => { throw new Error("socket hang up"); };
-  assert.deepEqual(await proxy(up.remotes, "personal", { request: { method: "GET", path: "/api/queue", body: null }, forward: silent }),
+  assert.deepEqual(await proxy(up.remotes, "personal", { request: { method: "GET", path: "/api/queue", body: null }, forward: hangsUpForward }),
     [502, { error: "cannot reach personal's instance over SSH: socket hang up. Is atomaut ticket:serve running there?" }]);
-  const refused: Forward = async () => ({ status: 401, body: "{\"error\":\"this browser is not paired\"}" });
-  const [status, value] = await proxy(up.remotes, "personal", { request: { method: "GET", path: "/api/queue", body: null }, forward: refused });
+  const [status, value] = await proxy(up.remotes, "personal", { request: { method: "GET", path: "/api/queue", body: null }, forward: unauthorizedForward });
   assert.equal(status, 502);
-  assert.match((value as { error: string }).error, /^cannot reach personal over SSH: its instance refused the key/);
+  assert.match((value as ErrorAnswer).error, /^cannot reach personal over SSH: its instance refused the key/);
   assert.equal(up.counts.forgot, 1);
-  const garbled: Forward = async () => ({ status: 200, body: "<html>" });
-  assert.deepEqual(await proxy(up.remotes, "personal", { request: { method: "GET", path: "/api/queue", body: null }, forward: garbled }), [502, { error: "personal's instance answered with something that is not JSON" }]);
+  assert.deepEqual(await proxy(up.remotes, "personal", { request: { method: "GET", path: "/api/queue", body: null }, forward: garbledForward }), [502, { error: "personal's instance answered with something that is not JSON" }]);
 });
 
 test("an instance at an address is sent the address's own host and the key, and a lab that cannot be reached names its address", async () => {
   const seen: IncomingHttpHeaders[] = [];
-  const server = createServer((req, res) => { seen.push(req.headers); res.writeHead(200, { "Content-Type": "application/json" }); res.end("{\"entries\":[]}"); });
+  const server = createServer((request, response) => { seen.push(request.headers); response.writeHead(200, { "Content-Type": "application/json" }); response.end("{\"entries\":[]}"); });
   const port = await listenOnLoopback(server);
   const use = async () => {
     const local: Connection = { name: "work", kind: "local" };
@@ -161,7 +165,7 @@ test("an instance at an address is sent the address's own host and the key, and 
     assert.equal(seen[0].host, `127.0.0.1:${port}`);
     assert.equal(seen[0]["x-ticket-token"], KEY);
   };
-  await servedWhile({ server, dir: null, use });
+  await servedWhile({ server, directory: null, use });
   const lab: Connection = { name: "lab", kind: "https", origin: "https://agents.example.ts.net", keyFile: "/k" };
   assert.deepEqual(await proxy(fixed("/k can be read by other users (mode 644): run chmod 600 on it", lab).remotes, "lab", { request: { method: "GET", path: "/api/queue", body: null } }),
     [502, { error: "cannot reach lab at https://agents.example.ts.net: /k can be read by other users (mode 644): run chmod 600 on it" }]);
@@ -176,39 +180,40 @@ test("an https instance is reached over TLS: a server that does not speak it fai
     await assert.rejects(httpForward(target, { method: "GET", path: "/api/queue", body: null }));
     assert.equal(Buffer.concat(received).toString("latin1").includes(KEY), false, "the key was never sent before the TLS handshake");
   };
-  await servedWhile({ server: plain, dir: null, use });
+  await servedWhile({ server: plain, directory: null, use });
 });
 
 test("a path that names another host stays on the instance's, and an answer too big to hold is refused", async () => {
   const paths: (string | undefined)[] = [];
-  const server = createServer((req, res) => {
-    paths.push(req.url);
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(req.url === "/api/tickets" ? `"${"x".repeat(9 * 1024 * 1024)}"` : "{}");
+  const server = createServer((request, response) => {
+    paths.push(request.url);
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(request.url === "/api/tickets" ? `"${"x".repeat(9 * 1024 * 1024)}"` : "{}");
   });
   const port = await listenOnLoopback(server);
   const use = async () => {
     const target: Target = { key: KEY, host: `127.0.0.1:${port}`, address: { origin: `http://127.0.0.1:${port}` }, terminal: () => null };
-    assert.equal((await httpForward(target, { method: "GET", path: "//evil.example/api/queue", body: null })).status, 200);
+    const answer = await httpForward(target, { method: "GET", path: "//evil.example/api/queue", body: null });
+    assert.equal(answer.status, 200);
     assert.deepEqual(paths, ["//evil.example/api/queue"], "the request reached this instance, not evil.example");
     await assert.rejects(httpForward(target, { method: "GET", path: "/api/tickets", body: null }), /an answer over 8388608 bytes/);
   };
-  await servedWhile({ server, dir: null, use });
+  await servedWhile({ server, directory: null, use });
 });
 
 test("A11-132: the Settings edits are passed on to the machine's own instance, and refused for an ssh or an https connection before anything is sent", async () => {
   const EDITS = ["/api/settings/preview", "/api/settings/save", "/api/settings/restore"];
-  for (const path of EDITS) assert.equal(passedOn("POST", path), true, path);
+  for (const path of EDITS) assert.equal(isPassedOn("POST", path), true, path);
   const LOCAL: Connection = { name: "local", kind: "local" };
   const LAB: Connection = { name: "lab", kind: "https", origin: "https://agents.example.ts.net", keyFile: "/k" };
   const sent: string[] = [];
-  const forward = async (_target: Target, request: { path: string }) => { sent.push(request.path); return { status: 200, body: "{}" }; };
+  const forward = async (_target: Target, request: Pick<ForwardRequest, "path">) => { sent.push(request.path); return { status: 200, body: "{}" }; };
   const target = overSsh("/unused.sock");
   const remotes: Connection[] = [PERSONAL, LAB];
   const assertEditRefused = async (remote: Connection, path: string) => {
     const [status, body] = await proxy(fixed(target, remote).remotes, remote.name, { request: { method: "POST", path, body: "{}" }, forward });
     assert.equal(status, 403, `${path} over ${remote.kind}`);
-    assert.match((body as { error: string }).error, new RegExp(`${remote.name}'s settings are not changed from here`));
+    assert.match((body as ErrorAnswer).error, new RegExp(`${remote.name}'s settings are not changed from here`));
   };
   for (const path of EDITS) {
     assert.deepEqual(await proxy(fixed(target, LOCAL).remotes, "local", { request: { method: "POST", path, body: "{}" }, forward }), [200, {}]);
@@ -219,30 +224,31 @@ test("A11-132: the Settings edits are passed on to the machine's own instance, a
 
 test("every run action the page can send to an instance is passed on, so no button is refused by the proxy", () => {
   const verbs: Record<RunAction, true> = { remove: true, stop: true, retry: true, close: true, approve: true, respond: true, talk: true, dismiss: true, "apply-edit": true, "discard-edit": true, "start-anyway": true };
-  for (const verb of Object.keys(verbs).filter((v) => v !== "start-anyway")) assert.equal(passedOn("POST", `/api/queue/NBF-1/${verb}`), true, verb);
-  assert.equal(passedOn("POST", "/api/queue/NBF-1/start-anyway"), false, "the one override that stays on this machine");
+  const verbsSent = Object.keys(verbs).filter((v) => v !== "start-anyway");
+  for (const verb of verbsSent) assert.equal(isPassedOn("POST", `/api/queue/NBF-1/${verb}`), true, verb);
+  assert.equal(isPassedOn("POST", "/api/queue/NBF-1/start-anyway"), false, "the one override that stays on this machine");
 });
 
 /** A proxy whose forward answers `{}` and records the path and body of each request it was sent. */
 function recordedProxy() {
   const sent: string[] = [];
   const bodies: (string | null)[] = [];
-  const forward = async (_target: Target, request: { path: string; body: string | null }) => { sent.push(request.path); bodies.push(request.body); return { status: 200, body: "{}" }; };
+  const forward = async (_target: Target, request: ForwardRequest) => { sent.push(request.path); bodies.push(request.body); return { status: 200, body: "{}" }; };
   const through = (remote: Connection, method: string, path: string) => proxy(fixed(overSsh("/unused.sock"), remote).remotes, remote.name, { request: { method, path, body: method === "GET" ? null : "{}" }, forward });
   return { sent, bodies, through };
 }
 
 test("A11-163: the Plugins section is read through any connection, and its actions are the machine's own instance's: refused for an ssh or an https connection before anything is sent", async () => {
-  assert.equal(passedOn("GET", "/api/plugins"), true, "the section's read is passed on");
-  assert.equal(passedOn("POST", "/api/plugins"), false, "and writes nothing");
-  assert.equal(passedOn("POST", "/api/plugins/action"), true);
-  assert.equal(passedOn("GET", "/api/plugins/action"), false, "an action is a POST");
+  assert.equal(isPassedOn("GET", "/api/plugins"), true, "the section's read is passed on");
+  assert.equal(isPassedOn("POST", "/api/plugins"), false, "and writes nothing");
+  assert.equal(isPassedOn("POST", "/api/plugins/action"), true);
+  assert.equal(isPassedOn("GET", "/api/plugins/action"), false, "an action is a POST");
   const { sent, through } = recordedProxy();
   assert.deepEqual(await through(LOCAL, "POST", "/api/plugins/action"), [200, {}]);
   const assertActionRefused = async (remote: Connection) => {
     const [status, body] = await through(remote, "POST", "/api/plugins/action");
     assert.equal(status, 403, `an action over ${remote.kind}`);
-    assert.match((body as { error: string }).error, new RegExp(`${remote.name}'s settings are not changed from here`));
+    assert.match((body as ErrorAnswer).error, new RegExp(`${remote.name}'s settings are not changed from here`));
   };
   for (const remote of [PERSONAL, LAB]) {
     assert.deepEqual(await through(remote, "GET", "/api/plugins"), [200, {}], `${remote.name} is read`);
@@ -252,14 +258,14 @@ test("A11-163: the Plugins section is read through any connection, and its actio
 });
 
 test("A11-445: a secret typed on the page goes to this machine's own instance only: refused for an ssh or an https connection before anything is sent", async () => {
-  assert.equal(passedOn("POST", "/api/plugins/secret"), true);
-  assert.equal(passedOn("GET", "/api/plugins/secret"), false, "a secret is a POST, and never read back");
+  assert.equal(isPassedOn("POST", "/api/plugins/secret"), true);
+  assert.equal(isPassedOn("GET", "/api/plugins/secret"), false, "a secret is a POST, and never read back");
   const { sent, bodies, through } = recordedProxy();
   assert.deepEqual(await through(LOCAL, "POST", "/api/plugins/secret"), [200, {}]);
   const assertSecretRefused = async (remote: Connection) => {
     const [status, answer] = await through(remote, "POST", "/api/plugins/secret");
     assert.equal(status, 403, `a secret over ${remote.kind}`);
-    assert.match((answer as { error: string }).error, new RegExp(`${remote.name}'s settings are not changed from here`));
+    assert.match((answer as ErrorAnswer).error, new RegExp(`${remote.name}'s settings are not changed from here`));
   };
   for (const remote of [PERSONAL, LAB]) await assertSecretRefused(remote);
   assert.deepEqual([sent, bodies], [["/api/plugins/secret"], ["{}"]], "only the local instance was sent the secret");
@@ -272,16 +278,16 @@ test("A11-445: a secret typed on the page goes to this machine's own instance on
  */
 async function packing(answer: string, encoding: "gzip" | "none" = "gzip") {
   const asked: (string | string[] | undefined)[] = [];
-  const server = createServer((req, res) => {
-    asked.push(req.headers["accept-encoding"]);
-    const packed = encoding === "gzip" && String(req.headers["accept-encoding"]).includes("gzip");
-    res.writeHead(200, { "Content-Type": "application/json", ...(packed ? { "Content-Encoding": "gzip" } : {}) });
-    res.end(packed ? gzipSync(answer) : answer);
+  const server = createServer((request, response) => {
+    asked.push(request.headers["accept-encoding"]);
+    const isPacked = encoding === "gzip" && String(request.headers["accept-encoding"]).includes("gzip");
+    response.writeHead(200, { "Content-Type": "application/json", ...(isPacked ? { "Content-Encoding": "gzip" } : {}) });
+    response.end(isPacked ? gzipSync(answer) : answer);
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const { port } = server.address() as { port: number };
+  const { port } = server.address() as AddressInfo;
   const target: Target = { key: KEY, host: `127.0.0.1:${port}`, address: { origin: `http://127.0.0.1:${port}` }, terminal: () => null };
-  return { target, asked, close: () => new Promise<void>((done) => server.close(() => done())) };
+  return { target, asked, [Symbol.asyncDispose]: () => new Promise<void>((done) => server.close(() => done())) };
 }
 
 test("A11-270: an answer the instance packed in gzip is unpacked, one it did not pack is read as it is, and the limit is on the unpacked size", async () => {
@@ -292,7 +298,8 @@ test("A11-270: an answer the instance packed in gzip is unpacked, one it did not
     assert.deepEqual(instance.asked, ["gzip"], "the instance was told it may pack");
   });
   await servingPacked('{"entries":[]}', "none", async (plain) => {
-    assert.equal((await httpForward(plain.target, { method: "GET", path: "/api/queue", body: null })).body, '{"entries":[]}', "an older instance sends plain text");
+    const answer = await httpForward(plain.target, { method: "GET", path: "/api/queue", body: null });
+    assert.equal(answer.body, '{"entries":[]}', "an older instance sends plain text");
   });
   await servingPacked(`"${"x".repeat(9 * 1024 * 1024)}"`, "gzip", async (bomb) => {
     await assert.rejects(httpForward(bomb.target, { method: "GET", path: "/api/tickets", body: null }), /an answer over 8388608 bytes/, "9 MB of text packs to a few KB, and is refused all the same");
@@ -300,8 +307,8 @@ test("A11-270: an answer the instance packed in gzip is unpacked, one it did not
 });
 
 test("HEY-160: the held filings are a read the page makes through the proxy, and the actions on them are not the page's", () => {
-  assert.equal(passedOn("GET", "/api/filings"), true);
-  assert.equal(passedOn("POST", "/api/filings/release"), false);
-  assert.equal(passedOn("POST", "/api/filings/dismiss"), false);
-  assert.equal(passedOn("POST", "/api/filings/merge"), false);
+  assert.equal(isPassedOn("GET", "/api/filings"), true);
+  assert.equal(isPassedOn("POST", "/api/filings/release"), false);
+  assert.equal(isPassedOn("POST", "/api/filings/dismiss"), false);
+  assert.equal(isPassedOn("POST", "/api/filings/merge"), false);
 });

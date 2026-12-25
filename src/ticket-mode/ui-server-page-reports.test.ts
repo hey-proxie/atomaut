@@ -11,7 +11,7 @@ import { browserSessions, browserSessionsPath } from "./remote-access/browser-se
 import { createConnections, type ConnectionsRead } from "./remote-access/connections.ts";
 import type { PageReport } from "./page-reports/page-reports.ts";
 import { pageReportsPath, readPageReports } from "./page-reports/page-reports-file.ts";
-import type { Forward } from "./remote-access/remote-proxy.ts";
+import type { Forward } from "./remote-access/remote-proxy.types.ts";
 import { createUi } from "./ui-server.ts";
 import { listen, verdictOf } from "./board-routes/ui-server-fixture.ts";
 

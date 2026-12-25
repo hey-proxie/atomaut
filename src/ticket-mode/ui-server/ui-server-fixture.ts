@@ -7,14 +7,16 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "../remote-access/browser-sessions.ts";
 import { createConnections, type Connection } from "../remote-access/connections.ts";
-import { createRemotes, type Runner } from "../remote-access/remote.ts";
-import { createLastKnown, lastKnownDir } from "../remote-access/last-known.ts";
-import { httpForward, type Forward } from "../remote-access/remote-proxy.ts";
+import { createRemotes } from "../remote-access/remote.ts";
+import type { Runner } from "../remote-access/remote.types.ts";
+import { createLastKnown, lastKnownDirectory } from "../remote-access/last-known.ts";
+import { httpForward } from "../remote-access/remote-proxy.ts";
+import type { Forward } from "../remote-access/remote-proxy.types.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { createUi } from "../ui-server.ts";
-import type { TerminalMint } from "../remote-access/terminal-pair.ts";
+import type { TerminalMint } from "../remote-access/terminal-pair.types.ts";
 
 export const REMOTE_KEY = "c".repeat(48);
 
@@ -79,7 +81,7 @@ export async function ui(list: readonly Connection[], { refusal = null, sshFails
   const connections = connectionsOf(list, local, ssh.runner);
   const forward = forwarderFor({ lookupFails, remembering, forwarded });
   const sessions = browserSessions(browserSessionsPath(local.stateDir), () => 7);
-  const served = await listen((port) => createUi({ port, key: local.key, sessions, read: { connections: list, refusal, migrated: null }, connections, forward, uiBuilds, noBuild, ...(healBuild === undefined ? {} : { healBuild }), ...(remembering === undefined ? {} : { lastKnown: createLastKnown(lastKnownDir(remembering.stateDir)) }) }).handle);
+  const served = await listen((port) => createUi({ port, key: local.key, sessions, read: { connections: list, refusal, migrated: null }, connections, forward, uiBuilds, noBuild, ...(healBuild === undefined ? {} : { healBuild }), ...(remembering === undefined ? {} : { lastKnown: createLastKnown(lastKnownDirectory(remembering.stateDir)) }) }).handle);
   return { ...served, local, ssh, forwarded, close: async () => { await served.close(); await local.close(); } };
 }
 

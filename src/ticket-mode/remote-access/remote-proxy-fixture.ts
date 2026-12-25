@@ -4,7 +4,7 @@
 
 import type { Connection, Connections, SshConnection, Target } from "./connections.ts";
 import { localTerminal, Unreachable } from "./remote.ts";
-import type { Forward } from "./remote-proxy.ts";
+import type { Forward } from "./remote-proxy.types.ts";
 
 export const KEY = "b".repeat(48);
 export const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";

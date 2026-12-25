@@ -2,8 +2,9 @@
  * The worker link's checks on the way to a worker's terminal: whether a link is the connection's own terminal address, whether an instance's answer is a run that has ended, and the run a link belongs to.
  */
 import type { Connections } from "../remote-access/connections.ts";
-import { proxy, type Forward } from "../remote-access/remote-proxy.ts";
-import type { TerminalRun } from "../remote-access/terminal-pair.ts";
+import { proxy } from "../remote-access/remote-proxy.ts";
+import type { Forward } from "../remote-access/remote-proxy.types.ts";
+import type { TerminalRun } from "../remote-access/terminal-pair.types.ts";
 import type { EndedRun } from "./pages.ts";
 
 /** The lookup of a worker link's run: the connections, the transport, and the connection and link it is for. */

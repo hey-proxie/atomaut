@@ -15,7 +15,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import type { StartReadsState } from "../pool-start/pool-start-reads.ts";
 import type { Entry, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
-import { holdRepo, holdWords, isExemptFromHolds, releaseRepo, reposOfEntry, transferHold } from "./holds.ts";
+import { holdRepository, holdWords, isExemptFromHolds, releaseRepository, reposOfEntry, transferHold } from "./holds.ts";
 
 /** How long a yes or a no is kept before the code host is asked again. */
 export const PUSH_CHECK_EVERY_MS = 60 * 60_000;
@@ -149,7 +149,7 @@ function releaseUnaskable(ctx: PoolContext): void {
  * @param repo the held key
  */
 function releaseForgotten(ctx: PoolContext, repo: string): void {
-  update(ctx, (queue) => releaseRepo(queue, repo));
+  update(ctx, (queue) => releaseRepository(queue, repo));
   log(`${repo}: the board can no longer ask whether it can push there, so it is no longer held for that`);
 }
 
@@ -208,7 +208,7 @@ function hold(ctx: PoolContext, repo: string, heard: Heard): void {
   const movedTo = movedOf(heard);
   const next: RepoHold = { kind: "access", reason: `no push access to ${heard.current}`, since: ctx.now(), configured: heard.configured, ...(movedTo === undefined ? {} : { movedTo }) };
   const standing = ctx.store.get().repoHolds?.[repo];
-  update(ctx, (queue) => holdRepo(queue, repo, next));
+  update(ctx, (queue) => holdRepository(queue, repo, next));
   if (standing?.kind !== "access" || standing.movedTo !== movedTo) log(holdWords(repo, next));
 }
 
@@ -223,7 +223,7 @@ function release(ctx: PoolContext, repo: string, heard: Heard): void {
   const standing = ctx.store.get().repoHolds?.[repo];
   if (standing?.kind !== "access") return;
   const still = [standing.under, redirectHold(ctx, repo, heard)].filter((each): each is RepoHold => each !== undefined);
-  update(ctx, (queue) => still.reduce((held, each) => holdRepo(held, repo, each), releaseRepo(queue, repo)));
+  update(ctx, (queue) => still.reduce((held, each) => holdRepository(held, repo, each), releaseRepository(queue, repo)));
   log(`${repo}: the board can push to ${heard.current}, so it is no longer held for that`);
 }
 

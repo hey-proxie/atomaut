@@ -27,7 +27,7 @@ import { diffText, type Finding, PREVIOUS_PLAN_DIR } from "../brief-text/brief-t
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-source/source.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
-import { heldRepoOf } from "../repo-holds/holds.ts";
+import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import type { MergedFindings } from "../../plugins/contracts/code-host.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
 import { releaseWait, resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
@@ -327,7 +327,7 @@ async function followQueued(ctx: PoolContext, entry: Entry, read: TicketRead): P
 }
 
 /** Whether `entry` is a work run here that a repository holds on `queue`: not a planning run, and not one filed on another board, which is planned there. PURE. */
-const isHeldWorkHere = (entry: Entry, queue: Queue): boolean => entry.plan === undefined && entry.refiled === undefined && heldRepoOf(entry, queue) !== undefined;
+const isHeldWorkHere = (entry: Entry, queue: Queue): boolean => entry.plan === undefined && entry.refiled === undefined && heldRepositoryOf(entry, queue) !== undefined;
 
 /**
  * Mark a queued run's plan stale when the ticket no longer has the description it was stamped with, and clear the mark when it has it again. The mark shows the ticket as it is now: a second edit moves it on, and the text the plan was written against comes back, it goes.

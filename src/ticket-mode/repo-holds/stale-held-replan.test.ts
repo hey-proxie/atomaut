@@ -11,7 +11,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { heldRepoOf, releaseRepo } from "./holds.ts";
+import { heldRepositoryOf, releaseRepository } from "./holds.ts";
 
 const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: 50, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };
 const PLANNER = { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
@@ -36,7 +36,7 @@ function heldWithPlan(description: string, over: Partial<TicketSource> = {}) {
   const held: Queue = { ...board.store.get(), repoHolds: { "agent-org": TRANSFER },
     entries: board.store.get().entries.map((entry): Entry => ({ ...entry, repos: [], paths: ["agent-org:src/a.ts"], plannedAgainst: stamp })) };
   board.store.set(held);
-  return { ...board, detached, held: () => heldRepoOf(board.entry("NBF-1"), board.store.get()) };
+  return { ...board, detached, held: () => heldRepositoryOf(board.entry("NBF-1"), board.store.get()) };
 }
 
 test("HEY-211: a held run whose plan went stale is a planning run after the refresh, its plan detached, and no repository holds it", async () => {
@@ -72,7 +72,7 @@ test("HEY-211: when the plan cannot be detached the run stays as it was and the 
 
 test("HEY-211: an unheld queued run with a stale plan is only marked, and planned again at its start", async () => {
   const board = heldWithPlan(CHANGED);
-  board.store.set(releaseRepo(board.store.get(), "agent-org"));
+  board.store.set(releaseRepository(board.store.get(), "agent-org"));
   await board.pool.refreshTracker();
   const entry = board.entry("NBF-1");
   assert.deepEqual([entry.plan, entry.ticketChange?.to, board.detached], [undefined, CHANGED, []]);
