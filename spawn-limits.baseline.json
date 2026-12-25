@@ -62,7 +62,6 @@
     "src/reviewer/reviewer-auth-detector.test.ts": 173,
     "src/run-eval/sandbox.test.ts": 127,
     "src/test-titles/ci-job-script.test.ts": 91,
-    "src/ticket-mode/board-filing/other-board.test.ts": 72,
     "src/ticket-mode/hook/check-gate.test.ts": 108,
     "src/ticket-mode/project-checkout/mover.test.ts": 158,
     "src/ticket-mode/request-thread-load.test.ts": 172,

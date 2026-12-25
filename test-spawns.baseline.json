@@ -237,7 +237,6 @@
     "src/test-host/test-run-gh.test.ts",
     "src/test-titles/ci-job-script.test.ts",
     "src/ticket-mode/auto-update-watch/reads.test.ts",
-    "src/ticket-mode/board-filing/other-board.test.ts",
     "src/ticket-mode/board-view/wait-state.test.ts",
     "src/ticket-mode/capture-command.test.ts",
     "src/ticket-mode/card-command.test.ts",
