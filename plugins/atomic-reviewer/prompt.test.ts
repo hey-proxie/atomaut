@@ -2,11 +2,12 @@
 // no-token: none -- pure text
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { CI_COST_RULE } from "./ci-rule.ts";
 import { SEARCH_RULE } from "./search-rule.ts";
 import { DECLARED_GAP_RULE } from "./declared-gap-rule.ts";
 import { TESTS_KEPT_RULE } from "./tests-kept-rule.ts";
-import { BLOCKED_RULE, CLOSING_DEFERS, closedWorkWords, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, INSTALL_LINE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, PLAN_DEVIATION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, SEND_BACK_RULE, standingBlockCommit, UNSUPPORTED_RULE, unrequiredRedWords } from "./prompt.ts";
+import { BLOCKED_RULE, CLOSING_DEFERS, closedWorkWords, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, INSTALL_LINE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, PLAN_DEVIATION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, SEND_BACK_RULE, standingBlockCommit, UNSUPPORTED_RULE, unrequiredRedWords, WHOLE_TICKET_REGION } from "./prompt.ts";
 
 const GATE = "Ready (not a draft) #7 at `h1` has settled green checks and no verdict at that head. Review it per .agent-org/roles/reviewer.md and post the verdict as it says.";
 const DONE_WHEN = "## Done-when\n\n### Before merge\n\n- a test\n\n### After merge (who runs it)\n\n- the chairman, after 0.9.0";
@@ -386,6 +387,12 @@ test("A11-375: the pull request's own diff is stated with its command and base, 
   assert.match(reviewDiffRule("main"), /never name it in a Region or Outside-Region finding\. Do not use this checkout's `origin\/main`, a two-dot diff or the working tree/);
   assert.equal(words.includes("origin/main...HEAD"), false);
   assert.ok(reviewDiffWords(diffOf(["only.ts"])).includes("It changes exactly this file:\n\n- only.ts\n\n"));
+});
+
+test("the reviewer is told a planned ticket's Region is every step's, with the changed files and in the row-review skill, in the same words", () => {
+  assert.ok(reviewDiffWords(diffOf(["src/a.ts"])).includes(WHOLE_TICKET_REGION));
+  assert.ok(rereviewOf(["src/a.ts"]).includes(WHOLE_TICKET_REGION));
+  assert.ok(readFileSync(new URL("../../src/skills/row-review/SKILL.md", import.meta.url), "utf8").includes(WHOLE_TICKET_REGION));
 });
 
 test("A11-375: the re-review states the diff right after saying what it is, before the rest of its brief", () => {

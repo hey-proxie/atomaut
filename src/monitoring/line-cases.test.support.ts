@@ -30,6 +30,7 @@ const VERDICT = "atomaut update:   /home/ai/reviewer/bin/pr-review-verdict:";
 const DIFF_LINE = `${VERDICT} + #        4  COULD NOT TELL whether it has one, or what the named commit is (a \`gh\` read failed). Nothing was posted; the door is safe to run again.`;
 const TYPED_TEXT = 'ticket:serve: board: A11-942 pane w6E8:p1: typed text "From the board: this ticket\'s process a11-942-19700 failed and is not started again (exit 1). Its last log line: "[atomaut process 2026-12-24T21:18:30.648Z] failed: exit 1". Read more with `atomaut process log a11-942-19700`."';
 const PROCESS_FAILED = "ticket:serve: A11-942: its process a11-942-19700: failed (exit 1)";
+const HUNG_UP = "http: TLS handshake error from [fd7a:115c:a1e0:ab12:4843:cd96:625a:9516]:49651: EOF";
 const NO_SNAP_UPDATES = 'storehelpers.go:937: cannot refresh: snap has no updates available: "core24", "hwctl", "snapd"';
 const VECTOR_HTTP = '2026-12-24T21:38:59.642680Z  WARN sink{component_kind="sink" component_id=relayed_metrics component_type=prometheus_remote_write}: vector::internal_events::http_client: HTTP error. error=HTTP request failed: client error (SendRequest) error_type="request_failed" stage="processing"';
 const VECTOR_RETRY = '2026-12-24T21:38:59.642712Z  WARN sink{component_kind="sink" component_id=relayed_metrics component_type=prometheus_remote_write}: vector::sinks::util::retries: Retrying after error. error=HTTP request failed: client error (SendRequest) retry_attempt=1';
@@ -50,6 +51,8 @@ const LAST_QUIET: readonly [string, string][] = [
   [OWN_INSTANCE, 'ticket:serve: board: A11-942 pane w6E8:p1: typed keys "Enter" to answer "Retry the failed command?"'],
   [OWN_INSTANCE, 'ticket:serve: board: A11-942 pane w6E8:p1: typed choice "1" for "The push was refused"'],
   ["snapd.service", NO_SNAP_UPDATES],
+  ["tailscaled.service", HUNG_UP],
+  ["tailscaled.service", "http: TLS handshake error from [fd7a:115c:a1e0::af01:ada1]:61181: EOF"],
   [VECTOR, "2026-12-24T21:38:59.642680Z  INFO vector::topology::running: Running healthchecks, none failed."],
   [WORKER_SCOPE, PWSH_WARNING],
   [WORKER_SCOPE, PWSH_ERROR],
@@ -76,6 +79,9 @@ const LAST_LOUD: readonly [string, string][] = [
   ["b.service", TYPED_TEXT],
   ["b.service", PROCESS_FAILED],
   ["b.service", NO_SNAP_UPDATES],
+  ["tailscaled.service", "http: TLS handshake error from [fd7a:115c:a1e0::af01:ada1]:61181: remote error: tls: bad certificate"],
+  ["tailscaled.service", "http: TLS handshake error from 192.0.2.7:61181: EOF"],
+  ["b.service", HUNG_UP],
   ["b.service", VECTOR_RETRY],
   ["b.service", PWSH_ERROR],
 ];

@@ -1,8 +1,9 @@
 import type { CiJob, CiRun, RunArtifact } from "../../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh, Gh } from "../gh.ts";
+import { type ListedJob, withUnacquiredFacts } from "./unacquired-jobs.ts";
 
 /** The fields asked of `gh run view`. */
-export const CI_RUN_FIELDS = "status,conclusion,url,name,jobs,attempt,startedAt";
+export const CI_RUN_FIELDS = "status,conclusion,url,name,jobs,attempt,startedAt,headSha";
 
 /** The statuses GitHub reports for a run that has not started: all are read as `queued`, the board's one word for "not running yet". A status this does not know is not guessed at. */
 const NOT_STARTED: readonly string[] = ["queued", "requested", "waiting", "pending"];
@@ -39,7 +40,8 @@ function runIn(text: string): CiRun | null {
   if ((known === "completed") !== (concluded !== null)) return null;
   const attempt = Number.isInteger(answer.attempt) ? { attempt: answer.attempt, startedAt: timeOf(answer.startedAt) } : {};
   const jobList = Array.isArray(answer.jobs) ? { jobList: answer.jobs.map(jobOf) } : {};
-  return { status: known, conclusion: concluded, url, name, jobs: jobsOf(answer.jobs), ...attempt, ...jobList };
+  const headSha = typeof answer.headSha === "string" && answer.headSha !== "" ? { headSha: answer.headSha } : {};
+  return { status: known, conclusion: concluded, url, name, jobs: jobsOf(answer.jobs), ...attempt, ...jobList, ...headSha };
 }
 
 /**
@@ -54,11 +56,18 @@ const timeOf = (value: unknown): string | null => (typeof value === "string" && 
  * @param job the listed job
  * @returns the job
  */
-function jobOf(job: { name?: unknown; status?: unknown; conclusion?: unknown; startedAt?: unknown; completedAt?: unknown; steps?: unknown } | null): CiJob {
+function jobOf(job: { name?: unknown; status?: unknown; conclusion?: unknown; startedAt?: unknown; completedAt?: unknown; steps?: unknown; url?: unknown } | null): CiJob {
   const status = job?.status === "queued" || job?.status === "in_progress" || job?.status === "completed" ? job.status : "waiting";
   const conclusion = typeof job?.conclusion === "string" && job.conclusion !== "" ? job.conclusion : null;
-  return { name: String(job?.name ?? ""), status, conclusion, queuedAt: timeOf(job?.startedAt), completedAt: timeOf(job?.completedAt), ...failedStepsOf(job?.steps) };
+  return { name: String(job?.name ?? ""), status, conclusion, queuedAt: timeOf(job?.startedAt), completedAt: timeOf(job?.completedAt), ...listedOf(job) };
 }
+
+/**
+ * The names of a job's failed steps and the address of its page, each left out when the job is listed with none.
+ * @param job the listed job
+ */
+const listedOf = (job: { steps?: unknown; url?: unknown } | null): Pick<CiJob, "failedSteps" | "detailsUrl"> =>
+  ({ ...failedStepsOf(job?.steps), ...(typeof job?.url === "string" ? { detailsUrl: job.url } : {}) });
 
 /**
  * The names of a job's steps that failed, or nothing for a job that lists no steps.
@@ -113,7 +122,7 @@ function jobsOf(jobs: unknown): CiRun["jobs"] {
 }
 
 /**
- * {@link readCiRun} without holding the process still.
+ * {@link readCiRun} without holding the process still, with what tells a job no runner took (contract 5.5, `unacquired-jobs.ts`).
  * A refused call is "could not ask", and the board asks again on its next poll.
  * @param repository the repository as `owner/name`
  * @param runId the run's number
@@ -121,9 +130,22 @@ function jobsOf(jobs: unknown): CiRun["jobs"] {
  */
 export async function readCiRunAsync(repository: string, runId: number, gh: AsyncGh): Promise<CiRun | null> {
   try {
-    return runIn(await gh(runArgs(repository, runId)));
+    return await withFacts({ repository, runId }, await gh(runArgs(repository, runId)), gh);
   } catch (error) {
     void error;
     return null;
   }
+}
+
+/**
+ * The run in `text`, as {@link runIn} reads it, its jobs with what tells an unacquired one.
+ * @param at the run's repository and id
+ * @param text what `gh` printed
+ * @param gh the plugin's async `gh`
+ */
+async function withFacts(at: Readonly<{ repository: string; runId: number }>, text: string, gh: AsyncGh): Promise<CiRun | null> {
+  const run = runIn(text);
+  if (run?.jobList === undefined) return run;
+  const listed = JSON.parse(text).jobs as readonly ListedJob[];
+  return { ...run, jobList: await withUnacquiredFacts(run.jobList, { ...at, listed }, gh) };
 }

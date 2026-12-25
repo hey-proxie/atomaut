@@ -137,12 +137,18 @@ export function reviewDiffWords({ base, baseTip, mergeBase, head, files }: Revie
 export const checkoutNoteWords = (note: string | undefined): string[] => (note === undefined ? [] : [`About the packages of this checkout: ${note}`]);
 
 /**
+ * Which paths a planned ticket's Region holds, as `ticket:paperwork` reads it: those of every step. The row-review skill says it in the same words.
+ * On announcement-emulator#312 the reviewer read step 1's list alone and sent the pull request back for a file step 2 names, which the check had let through.
+ */
+export const WHOLE_TICKET_REGION = "A planned ticket's Region is that of the whole ticket: a path that any step of the plan names is inside it, also when this pull request is another step's, and which step names a path is never a finding.";
+
+/**
  * What the reviewer is told about the changed files it is given (A11-375), with `base`, the branch the pull request merges into.
  * @param base the branch the pull request merges into
  */
 export const reviewDiffRule = (base: string): string => "Judge the Region check, `Outside-Region:` lines and any \"touches no other path\" claim against this list only. "
   + "A path that is not on it is not this pull request's: never name it in a Region or Outside-Region finding. "
-  + `Do not use this checkout's \`origin/${base}\`, a two-dot diff or the working tree to find the changed files.`;
+  + `Do not use this checkout's \`origin/${base}\`, a two-dot diff or the working tree to find the changed files. ${WHOLE_TICKET_REGION}`;
 
 /** The most of one reply, or of a section of the plan, the prompt quotes: a longer text is cut and says so, and the reviewer reads the rest on the pull request. */
 const REPLY_LIMIT = 4000;

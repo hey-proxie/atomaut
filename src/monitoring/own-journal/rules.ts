@@ -42,6 +42,7 @@ export const SHAPE_RULES = {
   typedText: /^ticket:serve: (board|operator): \S+ pane \S+: typed (text|keys|choice) /,
   processFailed: /^ticket:serve: \S+: its process \S+: failed( |$)/,
   noSnapUpdates: /^\S+\.go:\d+: cannot refresh: snap has no updates available/,
+  funnelHungUp: /^http: TLS handshake error from \[fd7a:115c:a1e0:[0-9a-f:]+\]:\d+: EOF$/,
 } as const;
 
 /** The priority of a line that states none, and the worst one that is not by itself an error. */
@@ -88,10 +89,11 @@ function statedLevel(unit: string, line: string): Level | null {
 /** The level whose shape in `shapes` the `line` matches, or null. */
 const levelOfShapes = (line: string, shapes: Readonly<Record<Level, RegExp>>): Level | null => (["error", "warn", "info"] as const).find((level) => shapes[level].test(line)) ?? null;
 
-/** The level of a `line` of `unit` that is known whatever it says: a ticket's process that failed, which the board tells the ticket's run; snapd with nothing to update; and what is info by being one event of a terminal's episode, judged as a pair, or a browser's refused sandbox. Null for any other line. */
+/** The level of a `line` of `unit` that is known whatever it says: a ticket's process that failed, which the board tells the ticket's run; snapd with nothing to update; a tailnet peer, mostly Tailscale's own Funnel entry points, that hung up before its TLS handshake; and what is info by being one event of a terminal's episode, judged as a pair, or a browser's refused sandbox. Null for any other line. */
 function knownLevel(unit: string, line: string): Level | null {
   if (SHAPE_RULES.instanceUnit.test(unit) && SHAPE_RULES.processFailed.test(line)) return "warn";
   if (unit === "snapd.service" && SHAPE_RULES.noSnapUpdates.test(line)) return "info";
+  if (unit === "tailscaled.service" && SHAPE_RULES.funnelHungUp.test(line)) return "info";
   return isTerminalEpisode(unit, line) || isSandboxRefusal(unit, line) ? "info" : null;
 }
 
