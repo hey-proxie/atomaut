@@ -1,35 +1,23 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the CLI cases run the real command over the fake code host (no `gh` on the child's PATH), and the one case that cannot (`releaseHoldViaModule` starts its own process) runs over a fake `gh` first on PATH that keeps its state in a JSON file; no test lets the real one run.
+// no-token: gh -- the CLI cases run the command's entry here over the fake code host; no test lets a real `gh` run (the one real release is in the end-to-end file).
 /**
  * Calls that name no repository, such as the merge and the auto-merge read, are aimed at the checkout's own repository, so the expected list writes them as (own).
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { WAIT_MARKER, waitItemOf, staleWaits, liftableHolds, referencesOf } from "../holds/wait-condition.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { liftResolvedHolds, readRefFacts, releaseHoldViaModule } from "../work-gate/org-health.ts";
+import { liftResolvedHolds, readRefFacts } from "../work-gate/org-health.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { BOTH_HELD, FIRST, KEYED, PR, heldPr, type Repos } from "./pr-hold-any-declared-repository.test.support.ts";
 import { holdOverFake } from "../plugins/fakes/pr-hold-cli.test.support.ts";
 
 afterEach(() => forgetActivation());
 
-const EXECUTABLE = 0o755;
-const FIRST = "a11ign/a11ign";
-const KEYED = "a11ign/agent-org";
-const PR = "149";
-
-type FakePr = { labels: string[]; comments: string[]; armed: boolean };
-/** The repositories' pull requests number 149, as the fake holds them before the command runs and as it holds them after. */
-type Repos = Record<string, { prs: Record<string, FakePr> }>;
 
 const PROJECT = { first: FIRST, keyed: { "agent-org": KEYED } };
-const heldPr = (): FakePr => ({ labels: ["hold:ceo", "rearm-on-release"], comments: [], armed: false });
-const BOTH_HELD = (): Repos => ({ [FIRST]: { prs: { [PR]: heldPr() } }, [KEYED]: { prs: { [PR]: heldPr() } } });
 const BOTH_FREE = (): Repos => ({ [FIRST]: { prs: { [PR]: { labels: [], comments: [], armed: true } } }, [KEYED]: { prs: { [PR]: { labels: [], comments: [], armed: true } } } });
 
 async function assertRefusedWritesNothing(name: string, argv: string[]) {
@@ -231,62 +219,4 @@ test("an open pull request of `agent-org` does not answer for the first reposito
   const held = readRefFacts({ refs: [{ key: `${KEYED}#148`, repo: KEYED, number: 148 }], open, run });
   assert.equal(held.items[`${KEYED}#148`].state, "open", "and a keyed reference IS answered from the open list under its own key");
   assert.equal(world.calls.length, 1, "without a read");
-});
-
-/**
- * Answers `pr-hold.ts`'s calls for the repository `--repo` names, or the first's when a call carries none (a real `gh` would use the working directory's). No fake code host can reach `releaseHoldViaModule`, which starts `pr-hold.ts` as a process of its own, so this gh runs the release through the real plugin.
- */
-const FAKE_GH = `#!/usr/bin/env node
-const fs = require("node:fs");
-const file = process.env.FAKE_GH_STATE;
-const state = JSON.parse(fs.readFileSync(file, "utf8"));
-const args = process.argv.slice(2);
-const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
-state.calls.push(args);
-const save = () => fs.writeFileSync(file, JSON.stringify(state));
-const pr = (state.repos[flag("--repo") ?? "${FIRST}"] ?? { prs: {} }).prs[args.find((a) => /^\\d+$/.test(a))];
-if (!pr) { save(); process.stderr.write("fake gh: no such pull request: " + args.join(" ")); process.exit(1); }
-const json = flag("--json");
-if (args[0] === "pr" && args[1] === "view") {
-  process.stdout.write(JSON.stringify(json === "labels" ? { labels: pr.labels.map((name) => ({ name })) }
-    : json === "comments" ? { comments: pr.comments.map((body) => ({ body })) }
-    : { autoMergeRequest: pr.armed ? { enabledAt: "now" } : null, state: "OPEN" }));
-} else if (args[0] === "pr" && args[1] === "edit") {
-  if (args.includes("--remove-label")) pr.labels = pr.labels.filter((l) => l !== flag("--remove-label"));
-  if (args.includes("--add-label")) pr.labels.push(flag("--add-label"));
-} else if (args[0] === "pr" && args[1] === "comment") {
-  pr.comments.push(flag("--body"));
-} else if (args[0] === "pr" && args[1] === "merge") {
-  pr.armed = args.includes("--auto");
-} else { save(); process.stderr.write("fake gh: unexpected " + args.join(" ")); process.exit(1); }
-save();
-`;
-
-
-type FakeState = { repos: Repos; calls: string[][] };
-
-function releaseThroughFakeGh(dir: string): FakeState {
-  const state = join(dir, "state.json");
-  writeFileSync(state, JSON.stringify({ repos: BOTH_HELD(), calls: [] }));
-  writeFileSync(join(dir, "gh"), FAKE_GH);
-  chmodSync(join(dir, "gh"), EXECUTABLE);
-  process.env.PATH = `${dir}:${process.env.PATH}`;
-  process.env.FAKE_GH_STATE = state;
-  assert.equal(releaseHoldViaModule(Number(PR), "ceo", "agent-org"), true);
-  const after = JSON.parse(readFileSync(state, "utf8")) as FakeState;
-  assert.deepEqual(after.repos[FIRST].prs[PR], heldPr(), "the first repository's pull request of the same number is untouched");
-  assert.ok(existsSync(state));
-  return after;
-}
-
-test("THROUGH THE REAL RELEASE: `releaseHoldViaModule` given the key releases and re-arms `a11ign/agent-org`'s pull request and not the first's", () => {
-  const dir = mkdtempSync(join(tmpdir(), "pr-hold-3479-lift-"));
-  const previous = { PATH: process.env.PATH, FAKE_GH_STATE: process.env.FAKE_GH_STATE };
-  try {
-    const after = releaseThroughFakeGh(dir);
-    assert.deepEqual(after.repos[KEYED].prs[PR], { labels: [], comments: [], armed: true });
-  } finally {
-    Object.entries(previous).forEach(([key, value]) => { if (value === undefined) delete process.env[key]; else process.env[key] = value; });
-    rmSync(dir, { recursive: true, force: true });
-  }
 });

@@ -19,7 +19,10 @@ export type TickAnswers = {
   gate?: (gateSpansPath: string) => Answer;
   /** `wake`, told what it was handed */
   wake?: (input: string) => Answer;
-  host?: ReturnType<typeof createFakeCodeHost>;
+  /** the code host, the fake unless named; `null` leaves the configured one, whose `gh` the test must answer */
+  host?: ReturnType<typeof createFakeCodeHost> | null;
+  /** any other hand, in place of the quiet one */
+  hands?: Partial<TickHands>;
 };
 
 export type TickRead = {
@@ -55,7 +58,7 @@ export function tickHere(dir: string, answers: TickAnswers = {}): TickRead {
   const delivered: string[] = [];
   const atExit: (() => void)[] = [];
   const hands = handsOf(answers, { delivered, atExit });
-  substituteCodeHost(answers.host ?? createFakeCodeHost());
+  substituteCodeHost(answers.host === undefined ? createFakeCodeHost() : answers.host);
   const status = exitOf(() => outsideAUnit(() => tickFrom(newRun(ledger, ["wake.ts"], hands), ledger)), said);
   for (const act of atExit) act();
   forgetActivation();
@@ -76,7 +79,7 @@ function outsideAUnit(act: () => void): void {
   }
 }
 
-function handsOf({ gate = () => ({}), wake = () => ({}) }: TickAnswers, { delivered, atExit }: Kept): TickHands {
+function handsOf({ gate = () => ({}), wake = () => ({}), hands = {} }: TickAnswers, { delivered, atExit }: Kept): TickHands {
   return {
     ...quietHands(),
     gate: (spansPath) => returned(gate(spansPath)),
@@ -85,6 +88,7 @@ function handsOf({ gate = () => ({}), wake = () => ({}) }: TickAnswers, { delive
       return returned(wake(input));
     },
     atExit: (act) => void atExit.push(act),
+    ...hands,
   };
 }
 

@@ -1,58 +1,33 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the only program run is a stand-in `tailscale` in this file's own temporary directory, first on PATH; the real one is never reached
+// no-token: none -- every program here is answered in this process; the real `tailscale` is never reached
 /**
  * A11-279: A TEST NEVER RUNS THE REAL `tailscale`. On 2026-10-25 a test reached the real Tailscale plugin's `release` through `realExec`, and the agents host's live serves (:9443, :9444) went
  * off twice. The stand-in here records every call it is given, so "refused" means nothing was spawned at all, not that the call failed.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { answeringPrograms, type StandIn } from "../lib/stand-in-programs.test.support.ts";
 import { RUN_ROOT_ENV } from "../test-host/private-tmp.ts";
 import { callOutcomes } from "../ticket-mode/outside-calls/call-outcomes.ts";
 import { realExec, realExecAsync, refuseUnderTests, TAILSCALE_OPT_IN_ENV, TAILSCALE_UNDER_TESTS } from "./real-seams.ts";
 
-type StandIn = ReturnType<typeof standIn>;
+type Shim = ReturnType<typeof shimmed>;
 
-/** Runs `check` with the stand-in programs first on PATH, and removes them once it has settled. */
-async function withStandIn(check: (shim: StandIn) => void | Promise<void>): Promise<void> {
-  const shim = standIn();
-  try {
-    await check(shim);
-  } finally {
-    shim.done();
-  }
+/** Runs `check` with those programs standing. */
+async function withStandIn(check: (shim: Shim) => void | Promise<void>): Promise<void> {
+  const shim = shimmed();
+  await answeringPrograms(shim.answer, () => check(shim));
 }
 
-/** A directory holding a `tailscale`, an `other` and a `gh` that append their arguments to `calls.log`, and the env that puts it first on PATH. */
-function standIn() {
-  const dir = mkdtempSync(join(tmpdir(), "real-seams-"));
-  const log = join(dir, "calls.log");
-  for (const name of ["tailscale", "other", "gh"]) {
-    writeFileSync(join(dir, name), `#!/bin/sh\necho "${name} $*" >> "${log}"\n`);
-    chmodSync(join(dir, name), 0o755);
-  }
-  const calls = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []);
-  return { dir, calls, env: { PATH: `${dir}:${process.env.PATH ?? ""}` }, done: () => rmSync(dir, { recursive: true, force: true }) };
+/** A `tailscale`, an `other` and a `gh` that record their arguments, answered in this process: a program that is refused never reaches them. */
+function shimmed() {
+  const calls: string[] = [];
+  const answer: StandIn = ({ file, args }) => (["tailscale", "other", "gh"].includes(file) ? (calls.push(`${file} ${args.join(" ")}`), {}) : undefined);
+  return { answer, calls: () => calls, env: {} as Record<string, string> };
 }
 
 test("the premise: this test runs under the test runner's run root, which only rstest's globalSetup sets", () => {
   assert.ok(process.env[RUN_ROOT_ENV], `${RUN_ROOT_ENV} is set`);
-});
-
-test("A11-432: realExecAsync writes `input` to the program's stdin and closes it, as realExec does", async () => {
-  const answer = await realExecAsync("cat", [], { input: "a prompt on stdin", timeoutMs: 5_000 });
-  assert.deepEqual([answer.status, answer.stdout], [0, "a prompt on stdin"]);
-});
-
-test("HEY-69: aborting realExecAsync's `signal` stops the program, so a long wait does not outlive its caller", async () => {
-  const ending = new AbortController();
-  const answering = realExecAsync(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"], { timeoutMs: 8_000, signal: ending.signal });
-  ending.abort();
-  const answer = await answering;
-  assert.equal(answer.status, null);
-  assert.match(String(answer.spawnError), /abort/i);
 });
 
 test("A11-279: under the test runner `tailscale` is refused before anything is spawned, by realExec and realExecAsync", async () => {

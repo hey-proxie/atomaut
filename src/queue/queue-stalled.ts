@@ -59,7 +59,7 @@ export type QueuedPr = { number: number, headRefOid: string, autoMergeRequest?: 
 /**
  * The report reads and reports: the flag only decides whether the copy run from outside the project exists, which is made only when the project's `decisions.json` switches `outside.arm` on.
  */
-function main() {
+export function main() {
   refuseUnknownFlags(["--outside-switches="], { entry: import.meta.url, command: "node packages/agent-org/src/queue/queue-stalled.ts" });
   exitUnlessOutsideArmed(flagValue(process.argv, "outside-switches"));
   const repo = repositoryFromEnvOrExit();

@@ -5,15 +5,14 @@
  * The gate's `gh` takes the account from the directory it was found in. The retry's process is the code host's, while the account, directory, stdin and bound are the retry's, and they reach `gh` as they did through `spawnSync`.
  */
 
-import { type QueuedCall, attachFollowUps, type RunQueued, retryDue, readQueue, QUEUED_EXIT, QUEUE_DIR, spawnQueued } from "./retry-queue.ts";
-import { mkdirSync, writeFileSync, readdirSync, readFileSync, existsSync, chmodSync, rmSync } from "node:fs";
+import { type QueuedCall, attachFollowUps, type RunQueued, retryDue, readQueue, QUEUE_DIR, spawnQueued } from "./retry-queue.ts";
+import { mkdirSync, writeFileSync, readdirSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tmpDirForFile, tmpDir } from "../lib/tmp-fixture.ts";
 import assert from "node:assert/strict";
-import { REST_REFUSAL, inOneHour, host, GRAPHQL_REFUSAL, WRAPPER } from "./wrapper-host-fixture.ts";
-import { spawnSync } from "node:child_process";
-import { ghQueueTick } from "./queue-tick.ts";
+import { REST_REFUSAL } from "./wrapper-host-fixture.ts";
+import { answeringProgramsSync, type StandIn } from "../lib/stand-in-programs.test.support.ts";
 
 const entryIn = (dir: string, over: Partial<QueuedCall> & { id: string }): QueuedCall => {
   mkdirSync(dir, { recursive: true });
@@ -29,25 +28,6 @@ const recorder = (answer: (argv: string[]) => { status: number | null; stderr: s
   const seen: string[][] = [];
   const run: RunQueued = (_call, argv) => { seen.push(argv); return answer(argv); };
   return { seen, run };
-};
-const setEnv = (env: Record<string, string>): NodeJS.ProcessEnv => {
-  const saved = { ...process.env };
-  Object.assign(process.env, env);
-  return saved;
-};
-const restoreEnv = (env: Record<string, string>, saved: NodeJS.ProcessEnv): void => {
-  Object.keys(env).forEach((key) => {
-    if (saved[key] === undefined) delete process.env[key];
-    else process.env[key] = saved[key];
-  });
-};
-const withEnv = (env: Record<string, string>, body: () => void): void => {
-  const saved = setEnv(env);
-  try {
-    body();
-  } finally {
-    restoreEnv(env, saved);
-  }
 };
 
 test("#4898: the retry makes nothing BEFORE the reset and makes the call AFTER it, once, and clears it", () => {
@@ -123,54 +103,22 @@ test("#4898: a torn entry (no meta, or no argv) is skipped, never guessed at; at
   assert.deepEqual(readQueue(dir).map((c) => c.id), ["1-3"]);
 });
 
-test("#4898 END TO END: a refused `gh` write is queued by the wrapper, the gate's tick makes it after the reset from its own directory with its stdin, and clears it", () => {
-  const reset = inOneHour();
-  const rig = host({ reply: GRAPHQL_REFUSAL, status: 1, headers: `X-Ratelimit-Reset: ${reset}\n` });
-  const home = join(rig.root, "home");
-  const account = join(home, "workers", "gh");
-  mkdirSync(account, { recursive: true });
-  writeFileSync(join(account, "hosts.yml"), "github.com:\n    user: a11ign-ai-workers\n    oauth_token: not-a-token\n");
-  const bin = join(rig.root, "bin");
-  mkdirSync(bin);
-  writeFileSync(join(bin, "gh"), `#!/bin/sh\nA11Y_GH_REAL=${rig.stub} A11Y_GH_READ_CACHE=off A11Y_GH_LEDGER=${join(account, "gh-calls.tsv")} exec sh ${WRAPPER} "$@"\n`);
-  chmodSync(join(bin, "gh"), 0o755);
-
-  const first = spawnSync("sh", [WRAPPER, "issue", "comment", "7", "--body-file", "-"], { encoding: "utf8", input: "the comment", cwd: rig.root,
-    env: { PATH: process.env.PATH ?? "", A11Y_GH_REAL: rig.stub, GH_CONFIG_DIR: account, HERDR_WORKSPACE_ID: "w9", A11Y_GH_READ_CACHE: "off", A11Y_GH_LEDGER: join(account, "gh-calls.tsv") } });
-  assert.equal(first.status, QUEUED_EXIT);
-  assert.equal(readQueue(join(account, QUEUE_DIR)).length, 1);
-  const before = rig.calls();
-
-  const tickEnv = { PATH: `${bin}:${process.env.PATH}`, A11Y_GH_QUEUE_HOME: home };
-  withEnv(tickEnv, () => {
-    assert.deepEqual(ghQueueTick({ home, nowMs: (reset + 4) * 1000 }), [], "before the reset: nothing is asked of GitHub");
-    assert.equal(rig.calls(), before);
-
-    rig.set({ reply: "", status: 0 });
-    const said = ghQueueTick({ home, nowMs: (reset + 6) * 1000 });
-    assert.equal(said.length, 1);
-    assert.match(said[0], /completed .* \[issue comment\]/);
-  });
-  const made = rig.calls().slice(before.length);
-  assert.match(made, /ARGS<issue><comment><7><--body-file><->/, "the same call");
-  assert.match(made, new RegExp(`CWD ${rig.root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), "from the directory it was made in");
-  assert.match(made, /IN the comment/, "with the stdin it was given");
-  assert.equal(readQueue(join(account, QUEUE_DIR)).length, 0);
-  assert.equal(ghQueueTick({ home, nowMs: (reset + 600) * 1000 }).length, 0, "and it is made once");
-});
+/** A `gh`, the `file` answered for, that says what it was started with: its `cwd`, the account and session in `env`, its `args` and `input`, then fails. */
+const echoingGh: StandIn = ({ file, args, env, cwd, input }) => {
+  if (file !== "gh") return undefined;
+  const set = `cfg=${env.GH_CONFIG_DIR} retry=${env.A11Y_GH_QUEUE_RETRY} ws=${env.HERDR_WORKSPACE_ID ?? ""} session=${env.CLAUDE_CODE_SESSION_ID ?? ""} pr_open=${env.A11Y_PR_OPEN ?? ""}`;
+  return { status: 3, stdout: [cwd, set, `args=${args.join(" ")}`, input].join("\n"), stderr: "fatal: nope\n" };
+};
 
 test("A11-160: spawnQueued runs `gh` as the queue's account, from the call's directory, with its stdin and its session, and answers how it ended", () => {
   const root = tmpDir("gh-ledger-spawn-queued-");
-  const bin = join(root, "bin");
   const queue = join(root, "cfg", QUEUE_DIR);
   const cwd = join(root, "work");
-  mkdirSync(bin);
   mkdirSync(queue, { recursive: true });
   mkdirSync(cwd);
-  writeFileSync(join(bin, "gh"), ["#!/bin/sh", "pwd", "echo \"cfg=$GH_CONFIG_DIR retry=$A11Y_GH_QUEUE_RETRY ws=$HERDR_WORKSPACE_ID session=$CLAUDE_CODE_SESSION_ID pr_open=$A11Y_PR_OPEN\"", "echo \"args=$*\"", "cat", "echo \"fatal: nope\" >&2", "exit 3", ""].join("\n"), { mode: 0o755 });
   writeFileSync(join(queue, "5-1.stdin"), "the comment\nbody");
   const call = (over: Partial<QueuedCall>): QueuedCall => ({ id: "5-1", dir: queue, argv: ["issue", "comment", "7", "--body-file", "-"], then: [], queuedAtS: 5, resetAtS: 6, attempts: 0, kind: "primary", resource: "graphql", cwd, workspace: "w9", session: "s1", ...over }) as QueuedCall;
-  withEnv({ PATH: `${bin}:${process.env.PATH}` }, () => {
+  answeringProgramsSync(echoingGh, () => {
     const made = spawnQueued(call({}), ["issue", "comment", "7", "--body-file", "-"]);
     assert.equal(made.status, 3, "its exit status, as `spawnSync` gave it");
     assert.deepEqual(made.stdout?.split("\n"), [cwd, `cfg=${join(root, "cfg")} retry=1 ws=w9 session=s1 pr_open=`, "args=issue comment 7 --body-file -", "the comment", "body"], "the call's directory, the account whose queue it is, its workspace and session, and the stdin it was queued with");

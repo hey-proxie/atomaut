@@ -25,8 +25,7 @@ export { FLOW_DAYS, FLOW_LIST_LIMIT, filedAndClosedPerDay, flowReadings, mergeFl
 export { flow, flowAges, flowLatency, flowPerDay } from "../board-report/queue-flow-section.ts";
 export { lastGate, fleetHoursSection, conflictMetricsSection } from "../board-report/recorded-figure-sections.ts";
 
-const argv = process.argv.slice(2);
-const flag: (name: string) => string | undefined = (name): string | undefined => argv.find((a) => a.startsWith(`${name}=`))?.split("=").slice(1).join("=");
+const flag = (argv: string[], name: string): string | undefined => argv.find((a) => a.startsWith(`${name}=`))?.split("=").slice(1).join("=");
 
 
 /**
@@ -47,34 +46,36 @@ const POSTED_LOOKBACK_MS = 48 * HOURS_MS;
 
 /**
  * Generating and posting are separate acts, so a bad report can be read before it is posted. The already-posted check runs before anything is collected, because collecting is the slow part it exists to skip.
+ *
+ * @param argv the command's words
  */
-function main() {
+export function main(argv: string[] = process.argv.slice(2)) {
   refuseUnknownFlags(["--post", "--issue", "--since", "--allow-dirty-read-set"],
     { entry: import.meta.url, command: "pnpm run board:report" });
   const post = argv.includes("--post");
-  if (reportAlreadyPosted()) return;
+  if (reportAlreadyPosted(argv)) return;
 
-  const since = flag("--since") ?? new Date(Date.now() - 24 * HOURS_MS).toISOString();
+  const since = flag(argv, "--since") ?? new Date(Date.now() - 24 * HOURS_MS).toISOString();
   const body = render(facts(since, `commits and closures since ${since}`));
 
-  if (post) postEdition(body);
+  if (post) postEdition(argv, body);
   else process.stdout.write(body + "\n");
 }
 
-function reportAlreadyPosted(): boolean {
+function reportAlreadyPosted(argv: string[]): boolean {
   const post = argv.includes("--post");
-  const issueToPost = flag("--issue");
+  const issueToPost = flag(argv, "--issue");
   const isEditionAlreadyPosted = post && issueToPost && scheduledRunFindsWorkDone({ on: outsideBoardOn() }) && editionPosted({ day: editionDay(), issue: issueToPost });
   if (isEditionAlreadyPosted) process.stdout.write(`outside.board: the ${editionDay()} edition is already on issue ${issueToPost}; nothing posted\n`);
   return Boolean(isEditionAlreadyPosted);
 }
 
-function postEdition(body: string): void {
+function postEdition(argv: string[], body: string): void {
   const dirt = argv.includes("--allow-dirty-read-set") ? null : readSetIsNotMain();
   if (dirt) refuseDirtyPost(dirt);
-  const issue = flag("--issue");
+  const issue = flag(argv, "--issue");
   if (!issue) refuseWithoutIssue();
-  rows().commentOnIssue({ repo: REPO, issue, body: postedText(body), run: gh });
+  rows().commentOnIssue({ repo: REPO, issue, body: postedText(argv, body), run: gh });
   process.stdout.write(`posted to https://github.com/${REPO}/issues/${issue}\n`);
 }
 
@@ -93,7 +94,7 @@ function refuseWithoutIssue(): never {
   process.exit(2);
 }
 
-function postedText(body: string): string {
+function postedText(argv: string[], body: string): string {
   return argv.includes("--allow-dirty-read-set") && readSetIsNotMain()
     ? body + "\n\n---\n\n**Posted with `--allow-dirty-read-set`.** The files this edition reads out of "
       + "the working tree are not `main`'s, so the gate line and the fleet-hours line above may quote "

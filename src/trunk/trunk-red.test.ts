@@ -5,16 +5,16 @@
  */
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { readFixRow } from "../messaging/sources/readers.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { trunkRunsKey } from "../plugins/fakes/code-host-queue.ts";
 import { NO_WORKFLOW_RECHECK_EVERY_MS, PRIMARY_TRUNK, readTrunkRed, trunkOfCodeRepository, trunkRedOrders, type TrunkSource } from "./trunk-red.ts";
+import { answeringPrograms, type StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { inProcess } from "../lib/in-process-command.test.support.ts";
 
 const SHA = "a1b2c3d4e5f6789012345678901234567890abcd";
 const red = (more: Record<string, unknown> = {}) => ({
@@ -322,24 +322,22 @@ test("no trunk workflow: a state directory that cannot be written is said and ne
   assert.equal(said.lines[1], NO_WORKFLOW_LINE);
 });
 
-test("no trunk workflow: `gh`'s own stderr line is captured in the call, not filtered after it, and a refusal that is not a 404 is still heard", () => {
-  const run = (answer: string) => {
-    const binDir = freshState();
-    writeFileSync(join(binDir, "gh"), `#!/bin/sh\necho '${answer}' >&2\nexit 1\n`);
-    chmodSync(join(binDir, "gh"), 0o755);
-    const script = `const m = await import(${JSON.stringify(new URL("./trunk-red.ts", import.meta.url).href)});
-      const said = [];
-      const answer = m.readTrunkRed(undefined, m.trunkOfCodeRepository("dot-github", "a11ign/.github"), { stateDir: process.argv[1], report: (l) => said.push(l) });
-      process.stdout.write(JSON.stringify({ answer: answer === undefined ? "undefined" : answer, said }));`;
-    const child = spawnSync(process.execPath, ["--input-type=module", "-e", script, freshState()],
-      { encoding: "utf8", env: { ...process.env, PATH: `${binDir}:${process.env.PATH}` }, cwd: fileURLToPath(new URL("../..", import.meta.url)) });
-    assert.equal(child.status, 0, child.stderr);
-    return { stderr: child.stderr, ...JSON.parse(child.stdout) };
+test("no trunk workflow: `gh`'s own stderr line is captured in the call, not filtered after it, and a refusal that is not a 404 is still heard", async () => {
+  const run = async (line: string) => {
+    forgetActivation();
+    const said: string[] = [];
+    let answer: unknown;
+    const gh: StandIn = ({ file }) => (file === "gh" ? { status: 1, stderr: `${line}\n` } : undefined);
+    const ran = await answeringPrograms(gh, () => inProcess(() => {
+      const read = readTrunkRed(undefined, trunkOfCodeRepository("dot-github", "a11ign/.github"), { stateDir: freshState(), report: (reported) => said.push(reported) });
+      answer = read === undefined ? "undefined" : read;
+    }));
+    return { stderr: ran.stderr, answer, said };
   };
-  const notFound = run("gh: Not Found (HTTP 404)");
+  const notFound = await run("gh: Not Found (HTTP 404)");
   assert.deepEqual([notFound.answer, notFound.said], [null, [NO_WORKFLOW_LINE]]);
   assert.equal(notFound.stderr, "", "nothing of `gh`'s own line reaches the tick's stderr");
-  const forbidden = run("gh: Forbidden (HTTP 403)");
+  const forbidden = await run("gh: Forbidden (HTTP 403)");
   assert.deepEqual([forbidden.answer, forbidden.said], ["undefined", []]);
   assert.match(forbidden.stderr, /gh: Forbidden \(HTTP 403\)/);
 });

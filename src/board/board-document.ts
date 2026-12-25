@@ -86,7 +86,7 @@ const CHROME_PATH_NAMES = ["google-chrome-stable", "google-chrome", "chromium-br
  * A second scheduled run does nothing, because the edition is updated in place and would rewrite the one the first published.
  * The Discussion is published before the PDF, so a PDF render that fails cannot cost the board the edition.
  */
-function main() {
+export function main() {
   refuseUnknownFlags(["--pdf", "--since", "--out", "--allow-dirty-read-set", "--release",
     "--late-edition", "--discussion"], { entry: import.meta.url, command: "pnpm run board:document" });
   const argv = process.argv.slice(2);

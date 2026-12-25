@@ -16,27 +16,25 @@
  */
 import { after, afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV, stateEntryPath } from "./host/host-config.ts";
-import { tmpDirForFile } from "./lib/tmp-fixture.ts";
-import { homeProjectDeclaration } from "./project/project-config.ts";
-import { BATCH_MAX_CALLS, readWithFirstWaveTogether, runBatch } from "./work-gate/reads/read-memo-and-exit.ts";
+import { readWithFirstWaveTogether } from "./work-gate/reads/read-memo-and-exit.ts";
 import { readElsewherePrs } from "./work-gate/reads.ts";
 import { readOtherScopes } from "./work-gate.ts";
 import { readScopeTrunkRed } from "./work-gate/tick/tick-decisions-and-flags.ts";
-import { scopesOf } from "./work-gate/vocabulary.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { askingRunFirst, standIn } from "./plugins/fakes/waves.test.support.ts";
 import { trunkRunsKey } from "./plugins/fakes/code-host-queue.ts";
 import { trunkOfCodeRepository } from "./trunk/trunk-red.ts";
+import { STATE, SHADOW_BEFORE, Call, Answer, OTHERS, OTHER_CODE } from "./work-gate-other-scopes-concurrent.test.support.ts";
 
 /**
  * The fake code host the reads are served by. A repository whose workflow the world does not hold answers 404 and is then never asked again, so each one is given a workflow with no run yet.
  */
-let host = createFakeCodeHost();
+export let host = createFakeCodeHost();
+
 beforeEach(() => {
   host = askingRunFirst(createFakeCodeHost(), { newestMergedPulls: () => standIn("newestMergedPulls"), trunkRunsOf: (request) => standIn("trunkRunsOf", request.repo, request.workflow, request.eventFilter) });
   for (const { key, code } of OTHER_CODE) {
@@ -47,24 +45,12 @@ beforeEach(() => {
 });
 afterEach(() => forgetActivation());
 const OPEN_LIST = "fake-open-pull-list";
-
-/**
- * The state directory is this file's own, because `readTrunkRed` remembers a missing workflow for a day: a host's markers would change the call count this file checks.
- */
-const STATE =tmpDirForFile("other-scopes-state-");
 writeFileSync(join(STATE, SHADOW_COPY_MARKER), "");
-const SHADOW_BEFORE = process.env[SHADOW_STATE_DIR_ENV];
 process.env[SHADOW_STATE_DIR_ENV] = STATE;
 after(() => {
   if (SHADOW_BEFORE === undefined) delete process.env[SHADOW_STATE_DIR_ENV];
   else process.env[SHADOW_STATE_DIR_ENV] = SHADOW_BEFORE;
 });
-
-type Call = { args: string[], repo: string | undefined };
-type Answer = { stdout: string } | { failed: true, stdout: string, stderr: string, status: number | null, code?: string };
-
-const OTHERS = scopesOf([homeProjectDeclaration()]).filter((scope) => scope.key !== "");
-const OTHER_CODE = OTHERS.filter((scope) => scope.code !== null);
 const prOf = (repo: string) => ({ number: repo.length, isDraft: false, headRefOid: "abc", statusCheckRollup: [], author: { login: "x" }, comments: [], labels: [],
   files: [], changedFiles: 0, body: "", reviewDecision: "" });
 
@@ -206,38 +192,4 @@ test("a batch that fails, or a reader that throws on the rehearsal, falls back t
   assert.equal(readWithFirstWaveTogether(fussy, { run: (args, repo) => answerOf({ args, repo }), batch: fakeBatch(batches), log: (line) => notes.push(line) }), "read");
   assert.equal(batches.length, 0, "no batch went out for a rehearsal that failed");
   assert.match(notes[1], /threw on the rehearsal's empty answers.*empty is not allowed/);
-});
-
-function forgetActivationInFreshDir() {
-  forgetActivation();
-  return mkdtempSync(join(tmpdir(), "batch-"));
-}
-
-function writeBatchStub(dir: string) {
-  const log = join(dir, "log");
-  writeFileSync(join(dir, "gh"), `#!/bin/sh\necho "start $1" >> ${log}\nsleep 0.5\necho "end $1" >> ${log}\n`
-    + `if [ "$1" = bad ]; then echo "boom" >&2; exit 3; fi\necho "$1:\${GH_REPO:-none}"\n`);
-  chmodSync(join(dir, "gh"), 0o755);
-}
-
-function assertBatchRunsTogether(dir: string) {
-  const calls: Call[] = [{ args: ["one"], repo: "o/a" }, { args: ["bad"], repo: undefined }, { args: ["three"], repo: "o/c" }, { args: ["four"], repo: undefined }];
-  const answers = runBatch(calls, { ...process.env, PATH: `${dir}:${process.env.PATH}`, GH_REPO: "" });
-  assert.deepEqual(answers.map((answer) => ("failed" in answer ? "failed" : answer.stdout)), ["one:o/a\n", "failed", "three:o/c\n", "four:none\n"]);
-  const failed = answers[1] as Extract<Answer, { failed: true }>;
-  assert.equal(failed.status, 3);
-  assert.equal(failed.stderr, "boom\n");
-  const events = readFileSync(join(dir, "log"), "utf8").split("\n").filter(Boolean);
-  assert.equal(events.slice(0, calls.length).every((event) => event.startsWith("start")), true, `all started before any ended: ${events.join(", ")}`);
-  assert.ok(BATCH_MAX_CALLS >= calls.length, "the control: this batch fits in one chunk, so 'together' is not about chunking");
-}
-
-test("`runBatch` starts its calls together, answers in order, aims by GH_REPO, and reports a failure with its status and stderr", () => {
-  const dir = forgetActivationInFreshDir();
-  try {
-    writeBatchStub(dir);
-    assertBatchRunsTogether(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });

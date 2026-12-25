@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the runs and logs are the fake code host's, except the last case, whose `gh` is a stub on PATH that answers from a file; nothing here reaches GitHub
+// no-token: gh -- the runs and logs are the fake code host's, and nothing here reaches GitHub (the case of a real megabyte log is in the end-to-end file)
 /**
  * The host file is set before the tool is imported, as `tool-version-agreement.test.ts` does, since `org-health.ts` resolves its project at import.
  * The `resolvesNewest` flag decides a runner's verdict: the same version without it is a pinned runner and is behind, so the exemption is not a blanket one.
@@ -8,7 +8,7 @@
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, cpSync, readFileSync, mkdirSync, chmodSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, cpSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -60,21 +60,6 @@ function seededHost(run: ReturnType<typeof gating> | null, logs: Record<number, 
   return host;
 }
 const logReadsOf = (host: ReturnType<typeof createFakeCodeHost>) => host.rowsWorld.calls.filter((call) => call.startsWith("ciRunLogOf")).length;
-
-function withStubOnPath(bin: string, check: () => void): void {
-  const before = prependToPath(bin);
-  try {
-    check();
-  } finally {
-    process.env.PATH = before;
-  }
-}
-
-function prependToPath(bin: string): string | undefined {
-  const before = process.env.PATH;
-  process.env.PATH = `${bin}:${before}`;
-  return before;
-}
 
 function assertNewestRead(memo: ReturnType<typeof memoFile>): void {
   const fact = readLastCiRun(WHERE, io({ memo })) as { version: string; resolvesNewest?: boolean };
@@ -155,19 +140,4 @@ test("the resolver notice, as GitHub prints it into a log, is matched, and so is
   assert.equal(RESOLVER_LINE.exec(`ts / run\tUNKNOWN STEP\t2026-10-05T23:37:05.0607895Z ${RESOLVED_NEWEST}`)?.[1], "v0.54.2");
   assert.equal(RESOLVER_LINE.exec("x agent-org resolved v1.2.3")?.[1], "v1.2.3");
   assert.equal(RESOLVER_LINE.exec("the lockfile resolved v1.2.3 packages"), null, "`resolved` alone, with no notice around it, is not the resolver");
-});
-
-test("a real merge_group log is megabytes: the default `gh` reads one whole, with the notice at its END (measured: 5.0 MB, where a 1 MiB buffer ended the read in UNREAD)", () => {
-  const bin = join(SCRATCH, "stub-bin");
-  mkdirSync(bin);
-  const runs = join(SCRATCH, "runs.json");
-  writeFileSync(runs, JSON.stringify({ workflow_runs: [{ id: 37389463315, head_sha: String(37389463315).padStart(40, "0"), event: "merge_group", created_at: "2026-10-05T23:36:36Z" }] }));
-  const stub = `#!/bin/sh\nif [ "$1" = api ]; then cat '${runs}'; else head -c 3000000 /dev/zero | tr '\\0' 'x'; echo; echo '${RESOLVED_NEWEST}'; fi\n`;
-  writeFileSync(join(bin, "gh"), stub);
-  chmodSync(join(bin, "gh"), 0o755);
-  withStubOnPath(bin, () => {
-    const fact = readLastCiRun(WHERE, { git: noLock, toolGit: noLock }) as { version?: string | null; unreadable?: string };
-    assert.equal(fact.unreadable, undefined);
-    assert.equal(fact.version, "v0.54.2");
-  });
 });

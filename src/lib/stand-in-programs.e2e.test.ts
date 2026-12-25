@@ -1,0 +1,70 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the only programs are `node -e` one-liners and one that does not exist
+/** The same call made to a real small program and to the stand-in, compared field by field, so that what a unit test is answered is what a program would have said. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { promisify } from "node:util";
+import { answeringPrograms, type Said, type StandIn } from "./stand-in-programs.test.support.ts";
+
+const FAILS = ["-e", 'process.stdout.write("out"); process.stderr.write("err"); process.exitCode = 3;'];
+const WORKS = ["-e", 'process.stdout.write("out");'];
+const HANGS = ["-e", "setTimeout(() => {}, 30000);"];
+const LIMIT_MS = 1000;
+
+const FAILED: Said = { status: 3, stdout: "out", stderr: "err" };
+const WORKED: Said = { stdout: "out" };
+const NOT_FOUND: Said = { error: "ENOENT" };
+const TIMED_OUT: Said = { error: "ETIMEDOUT" };
+
+const typed = (value: unknown) => (Buffer.isBuffer(value) ? { buffer: value.toString() } : value);
+
+/** `call` made for real and made to a stand-in that says `said`: the two outcomes are one. */
+async function assertAlike(call: () => unknown, said: Said): Promise<void> {
+  const real = await outcome(call);
+  const stoodIn: StandIn = () => said;
+  assert.deepEqual(await answeringPrograms(stoodIn, () => outcome(call)), real);
+}
+
+async function outcome(call: () => unknown): Promise<unknown> {
+  try {
+    const returned = await call();
+    return typeof returned === "object" && !Buffer.isBuffer(returned) ? read(returned) : typed(returned);
+  } catch (error) {
+    return { thrown: read(error) };
+  }
+}
+
+/** The fields of a result or a thrown error that the product reads, taken from `got`. */
+function read(got: any) {
+  const { status, signal, code, killed, stdout, stderr, message, error } = got ?? {};
+  return { status, signal, code, killed, stdout: typed(stdout), stderr: typed(stderr), message, ...(error ? { error: { code: error.code, message: error.message } } : {}) };
+}
+
+type Done = (error: unknown, stdout: unknown, stderr: unknown) => void;
+
+/** What `start` hands its callback, as one value. */
+const calledBack = (start: (done: Done) => void) => () => new Promise((resolve) => {
+  start((error, stdout, stderr) => resolve({ code: (error as any)?.code, killed: (error as any)?.killed, message: (error as any)?.message, stdout, stderr }));
+});
+
+test("spawnSync: a failing exit with and without an encoding, a program that is not there, and one that outlives its time limit", async () => {
+  await assertAlike(() => spawnSync("node", FAILS), FAILED);
+  await assertAlike(() => spawnSync("node", FAILS, { encoding: "utf8" }), FAILED);
+  await assertAlike(() => spawnSync("no-such-program-here", [], { encoding: "utf8" }), NOT_FOUND);
+  await assertAlike(() => spawnSync("node", HANGS, { encoding: "utf8", timeout: LIMIT_MS }), TIMED_OUT);
+});
+
+test("execFileSync: what it returns, and what it throws for a failing exit, a missing program and a time limit", async () => {
+  await assertAlike(() => execFileSync("node", WORKS), WORKED);
+  await assertAlike(() => execFileSync("node", FAILS, { encoding: "utf8", stdio: "pipe" }), FAILED);
+  await assertAlike(() => execFileSync("no-such-program-here", [], { stdio: "pipe" }), NOT_FOUND);
+  await assertAlike(() => execFileSync("node", HANGS, { stdio: "pipe", timeout: LIMIT_MS }), TIMED_OUT);
+});
+
+test("execFile and its promisified form: a failing exit, a missing program, a time limit, and what a success resolves to", async () => {
+  await assertAlike(calledBack((done) => execFile("node", FAILS, done)), FAILED);
+  await assertAlike(calledBack((done) => execFile("no-such-program-here", [], done)), NOT_FOUND);
+  await assertAlike(() => promisify(execFile)("node", HANGS, { timeout: LIMIT_MS }), TIMED_OUT);
+  await assertAlike(() => promisify(execFile)("node", WORKS), WORKED);
+});

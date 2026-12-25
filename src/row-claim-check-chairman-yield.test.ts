@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` call is the fake code host's read, or a stub on PATH that records the call and fails; nothing here reaches the network (a11ign/a11ign#4799)
+// no-token: gh -- every `gh` call is the fake code host's read, or a stand-in that records the call and fails; nothing here reaches the network (a11ign/a11ign#4799)
 /**
  * a11ign/a11ign#4799: `row-claim check` PREDICTS THE CHAIRMAN'S YIELD, SO ITS PREDICTION AND THE CLAIM STOP DISAGREEING ON THE ROWS THE CHAIRMAN WANTS STARTED.
  *
@@ -12,7 +12,8 @@
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { standInForFile } from "./lib/stand-in-programs.test.support.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,13 +33,9 @@ const { REGION_FIXTURE_TREE, standInProjectTree } = await import("./region-paths
 standInProjectTree(REGION_FIXTURE_TREE);
 process.chdir(PROJECT);
 
-/** A `gh` on PATH that records every call and fails: a check whose reads were all injected must never reach it. */
-const STUB_BIN = join(SCRATCH, "stub-bin");
+/** A `gh` that records every call and fails: a check whose reads were all injected must never reach it. */
 const STUB_LOG = join(SCRATCH, "gh-calls.log");
-mkdirSync(STUB_BIN);
-writeFileSync(join(STUB_BIN, "gh"), `#!/bin/sh\necho "$@" >> '${STUB_LOG}'\nexit 1\n`);
-chmodSync(join(STUB_BIN, "gh"), 0o755);
-process.env.PATH = `${STUB_BIN}:${process.env.PATH ?? ""}`;
+after(standInForFile(({ file, args }) => (file === "gh" ? (appendFileSync(STUB_LOG, `${args.join(" ")}\n`), { status: 1 }) : undefined)));
 
 const { reportB4, sessionEligibility } = await import("./row-claim.ts");
 const { forgetActivation } = await import("./plugins/active.ts");

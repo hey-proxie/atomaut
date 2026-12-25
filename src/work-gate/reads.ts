@@ -15,12 +15,16 @@ import { OPEN_ROWS_LIMIT, conditionalFor, conditionalOpenRows, defaultRun, defau
 export { eventGateOf, eventUnreadForTick, otherScopesForTick, otherScopesToRead, primaryDue, primaryLanes, rememberOtherScopesRead, unreadScopes, webhookMode } from "./event-gate.ts";
 export type { EventGate, GateFacts } from "./event-gate.ts";
 
+/** The line the gate's process says as it ends: `hits` reads answered from memory, `held` distinct answers. */
+export const readMemoLineOf = ({ hits, held }: { hits: number; held: number }): string =>
+  `read memo: ${hits} identical read(s) answered from memory, ${held} distinct answer(s) held at the end of the tick.`;
+
 if (isGateProcess()) holdReadMemo();
 else releaseReadMemo();
 if (readMemo.on) {
   process.on("exit", () => {
     const { hits, held } = readMemoReading();
-    process.stderr.write(`read memo: ${hits} identical read(s) answered from memory, ${held} distinct answer(s) held at the end of the tick.\n`);
+    process.stderr.write(`${readMemoLineOf({ hits, held })}\n`);
   });
 }
 

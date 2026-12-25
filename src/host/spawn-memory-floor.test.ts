@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `herdr` here is an injected seam or a stub on PATH, the claim is a fake, and the memory reading is a fixture; nothing imported reaches the real `gh`, `herdr` or `/proc/meminfo`
+// no-token: gh -- every `herdr` here is an injected seam or a stand-in in this process, the claim is a fake, and the memory reading is a fixture; nothing imported reaches the real `gh`, `herdr` or `/proc/meminfo`
 /**
  * Every test hands the gate a fixture reading, so a host short of memory cannot turn one of them red.
  * The floor test reads the cap from the M1 module, so raising the cap past the floor turns it red.
@@ -9,10 +9,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, chmodSync, readFileSync, existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   holdForMemory, parseMemAvailableKb, readMemAvailable, spawnMemoryGate, SPAWN_MEMORY_FLOOR_KB, MEMINFO_PATH, MEMINFO_ENV,
@@ -20,7 +18,12 @@ import {
 import { DEFAULT_MEMORY_MAX } from "@hey-proxie/toolchain/lib/test-memory-cap";
 import { deliver } from "../wake/fyi-queue.ts";
 import { INSIDE } from "../review/review-trust.ts";
-import { startedPanes, STUB_STARTED_PANE } from "../packaging/started-pane.ts";
+import { startedPanes } from "../packaging/started-pane.ts";
+import { answeringPrograms, type StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { main } from "../wake.ts";
+import { pathToFileURL } from "node:url";
 import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 const KB_PER_MB = 1024;
@@ -30,7 +33,6 @@ const RUNAWAY_KB = 351 * KB_PER_MB;
 /** The idle host when the row was filed (`MemAvailable: 23830268 kB`). */
 const IDLE_HOST_KB = 23_830_268;
 const FLOOR_KB = SPAWN_MEMORY_FLOOR_KB;
-const STUB_MODE = 0o755;
 const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
 
 /**
@@ -219,58 +221,51 @@ test("#2508 (reviewer): a NEW `reviewer-<n>` is held below the floor BEFORE its 
   assert.equal(live.sent.length, 1);
 });
 
-function assertHeldBelowFloor(dir: string) {
-  const low = tick(dir, meminfo(RUNAWAY_KB));
+async function assertHeldBelowFloor(dir: string) {
+  const low = await tick(dir, meminfo(RUNAWAY_KB));
   assert.match(low.ran.stderr, /UNDELIVERED engineers\/ready-row-unclaimed\/2131: .*no spawn: held for memory: the host's MemAvailable is 351 MB/, low.ran.stderr);
   assert.doesNotMatch(low.calls, /workspace create/, "no pane was opened");
   assert.equal(existsSync(join(dir, "wake-ledger")) ? /ready-row-unclaimed/.test(readFileSync(join(dir, "wake-ledger"), "utf8")) : false, false,
     "and the ledger holds nothing of the order, so the next tick offers it again");
 }
 
-function assertWarnsWhenReadingBlind(dir: string) {
-  const none = tick(dir, null);
+async function assertWarnsWhenReadingBlind(dir: string) {
+  const none = await tick(dir, null);
   assert.match(none.ran.stderr, /memory reading unavailable/, none.ran.stderr);
   assert.doesNotMatch(none.ran.stderr, /held for memory/, "unreadable is not a hold");
   assert.match(none.ran.stderr, /no spawn: git fetch origin failed/, "the spawner went on to the claim, as before");
 }
 
+const HERDR_ANSWERS: [string, string][] = [["workspace list", '{"result":{"workspaces":[]}}'],
+  ["workspace create", '{"result":{"root_pane":{"pane_id":"wB:p1"},"workspace":{"workspace_id":"wB"}}}']];
+
+/** A `herdr` that logs each call in `calls`, and a `gh` and a `git` that fail: the stub host has no repository, so a spawn is refused at the claim's own git fetch, past the memory gate. */
+const stubHost = (calls: string[]): StandIn => ({ file, args }) => {
+  if (file === "gh" || file === "git") return { status: 1 };
+  if (file !== "herdr") return undefined;
+  calls.push(args.join(" "));
+  return { stdout: HERDR_ANSWERS.find(([asked]) => args.join(" ").includes(asked))?.[1] ?? "" };
+};
+
 /**
- * Run `wake.ts` with one order on stdin and `herdr`/`gh` as stubs; returns what the tick said and what herdr saw.
+ * Run the `wake.ts` entry here with one order on its input and those programs; returns what the tick said and what herdr saw.
  * `A11Y_HOST_LOAD=0` switches off the load refusal, so the spawn is not refused for the load of the machine this runs on.
- * The stub host has no git, so a spawn is refused at the claim's own git fetch, past the memory gate.
  *
- * @param dir the scratch directory the stubs, the ledger and the worktrees live in
+ * @param dir the scratch directory the ledger and the worktrees live in
  * @param meminfoText the meminfo text to read, or null for a file that does not exist
  */
-function tick(dir: string, meminfoText: string | null) {
-  const log = join(dir, "herdr-calls");
-  writeFileSync(join(dir, "herdr"), `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  *'workspace list') printf '%s' '{"result":{"workspaces":[]}}' ;;\n`
-    + `  *'workspace create'*) printf '%s' '{"result":{"root_pane":{"pane_id":"wB:p1"},"workspace":{"workspace_id":"wB"}}}' ;;\n${STUB_STARTED_PANE}  *) : ;;\nesac\n`);
-  writeFileSync(join(dir, "gh"), "#!/bin/sh\nexit 1\n");
-  chmodSync(join(dir, "herdr"), STUB_MODE);
-  chmodSync(join(dir, "gh"), STUB_MODE);
-  const env: Record<string, string> = { ...(process.env as Record<string, string>), HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`,
-    A11Y_HOST_LOAD: "0" };
-  if (meminfoText !== null) {
-    writeFileSync(join(dir, "meminfo"), meminfoText);
-    env[MEMINFO_ENV] = join(dir, "meminfo");
-  } else {
-    env[MEMINFO_ENV] = join(dir, "no-such-meminfo");
-  }
-  const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(dir, "wake-ledger")}`, `--worktrees-dir=${join(dir, "wts")}`],
-    { input: `${JSON.stringify(ROW_ORDER)}\n`, encoding: "utf8", env });
-  return { ran, calls: existsSync(log) ? readFileSync(log, "utf8") : "" };
+async function tick(dir: string, meminfoText: string | null) {
+  const calls: string[] = [];
+  if (meminfoText !== null) writeFileSync(join(dir, "meminfo"), meminfoText);
+  const env = { HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), A11Y_HOST_LOAD: "0", [MEMINFO_ENV]: join(dir, meminfoText === null ? "no-such-meminfo" : "meminfo") };
+  const argv = [`--ledger=${join(dir, "wake-ledger")}`, `--worktrees-dir=${join(dir, "wts")}`];
+  const entry = asProgram(pathToFileURL(WAKE_ENTRY), argv, () => main(() => `${JSON.stringify(ROW_ORDER)}\n`));
+  const ran = await answeringPrograms(stubHost(calls), () => inProcess(entry, env));
+  return { ran, calls: calls.join("\n") };
 }
 
 test("#2508 THE WAKE ENTRY: below the floor the tick log says `UNDELIVERED ... held for memory` and herdr is never asked to "
-  + "create a workspace; with the reading unavailable it warns and goes on to the claim", () => {
-  const held = mkdtempSync(join(tmpdir(), "wake-mem-held-"));
-  const blind = mkdtempSync(join(tmpdir(), "wake-mem-blind-"));
-  try {
-    assertHeldBelowFloor(held);
-    assertWarnsWhenReadingBlind(blind);
-  } finally {
-    rmSync(held, { recursive: true, force: true });
-    rmSync(blind, { recursive: true, force: true });
-  }
+  + "create a workspace; with the reading unavailable it warns and goes on to the claim", async () => {
+  await assertHeldBelowFloor(tmpDir("wake-mem-held-"));
+  await assertWarnsWhenReadingBlind(tmpDir("wake-mem-blind-"));
 });

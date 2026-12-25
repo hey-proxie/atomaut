@@ -230,6 +230,11 @@ test("#3466: stdin reaches gh-real, as it did when the wrapper exec'd it", () =>
   });
 });
 
+test("a script that ends without reading its stdin still gives its exit status, and the broken pipe is no failure", async () => {
+  const largerThanAPipe = "x".repeat(4 * 1024 * 1024);
+  assert.deepEqual(await runSh(["-c", "echo done; exit 7"], { env: process.env, input: largerThanAPipe }), { status: 7, stdout: "done\n", stderr: "" });
+});
+
 test("#3466: a ledger that CANNOT be written never fails or alters the call", () => {
   return withHost(async (sandbox) => {
     const bare = await sandbox.direct({}, "api", "graphql");

@@ -179,9 +179,18 @@ function assertNothingMachineWide(calls: readonly string[]): void {
   assert.deepEqual(reach, [], "a throwaway HOME is not a throwaway machine: onboard called a machine-wide program");
 }
 
+/** The one plain onboard of a fresh machine, which two cases read. */
+let plain: { machine: ReturnType<typeof scratchMachine>; onboard: ReturnType<ReturnType<typeof scratchMachine>["run"]> } | undefined;
+
+function plainOnboard() {
+  if (plain !== undefined) return plain;
+  const machine = scratchMachine();
+  plain = { machine, onboard: machine.run("onboard", "--profile", "laptop", "--linear-key-file", machine.keyFile, "--no-start", "--no-terminal", "--no-auto-update") };
+  return plain;
+}
+
 test("A11-163: onboard in a throwaway HOME never calls a machine-wide program that changes anything: no `tailscale serve`, `systemctl`, `launchctl` or `herdr` call that is not a read or an install under HOME", async () => {
-  const local = scratchMachine();
-  const onboard = local.run("onboard", "--profile", "laptop", "--linear-key-file", local.keyFile, "--no-start", "--no-terminal", "--no-auto-update");
+  const { machine: local, onboard } = plainOnboard();
   assert.equal(onboard.status, 0, `${onboard.stdout}\n${onboard.stderr}`);
   assertNothingMachineWide(local.calls());
   const tailnet = scratchMachine();
@@ -197,8 +206,7 @@ test("A11-163: onboard in a throwaway HOME never calls a machine-wide program th
 });
 
 test("A11-222: a profile's onboard reads as setup steps, one ✓ or ✗ line each, in setup words, with the internal names left out, and ends with how many steps need fixing and the next commands", async () => {
-  const machine = scratchMachine();
-  const onboard = machine.run("onboard", "--profile", "laptop", "--linear-key-file", machine.keyFile, "--no-start", "--no-terminal", "--no-auto-update");
+  const { onboard } = plainOnboard();
   assert.equal(onboard.status, 0, `${onboard.stdout}\n${onboard.stderr}`);
   const out = onboard.stdout;
   const transcript = process.env.ONBOARD_DEMO_TRANSCRIPT;
