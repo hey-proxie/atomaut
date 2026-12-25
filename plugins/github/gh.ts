@@ -37,10 +37,10 @@ export class GhFailure extends Error {
  * It goes through `deps.exec` so a test can inject the answer. Readers of this plugin expect it to throw, and the message keeps stderr so a check for `HTTP 404` still finds it.
  * The synchronous runners make each call once, since a retry's wait would hold the process, and nothing on the loop calls them.
  * @param dependencies the plugin's dependencies, of which only `exec` is used
- * @param environment the variables the call sets on top of the process's own, empty for the process's own account
- * @param options the timeout, the variables to take off, and where stderr is echoed
+ * @param options the variables the call sets on top of the process's own (none for the process's own account), the timeout, the variables to take off, and where stderr is echoed
  */
-export function ghRunner(dependencies: Pick<PluginDependencies, "exec">, environment: Readonly<Record<string, string>> = {}, options: RunnerOptions = {}): Gh {
+export function ghRunner(dependencies: Pick<PluginDependencies, "exec">, options: RunnerOptions = {}): Gh {
+  const environment = options.environment ?? {};
   return (arguments_) => {
     const withoutEnvironment = options.withoutEnv?.() ?? [];
     const result = dependencies.exec("gh", arguments_, { timeoutMs: options.timeoutMs ?? GH_TIMEOUT_MS, env: environment, ...(withoutEnvironment.length === 0 ? {} : { withoutEnv: withoutEnvironment }) });
@@ -67,10 +67,10 @@ const MUTATION = /^query=\s*mutation\b/;
  * {@link ghRunner} over `deps.execAsync`: the same `gh`, the same cut, the same {@link GhFailure} (as a rejection), and the process is not held still while GitHub answers. The instance's loop reads GitHub only through this runner,
  * and each call goes through the board's outside client ({@link runGh}): a call its breaker refuses rejects with the client's own error, which says GitHub is unavailable.
  * @param dependencies the plugin's dependencies: `execAsync` runs the program, and `outside`, when given, is the board's client
- * @param environment the variables the call sets on top of the process's own, empty for the process's own account
- * @param options the timeout, the variables to take off, and where stderr is echoed
+ * @param options the variables the call sets on top of the process's own (none for the process's own account), the timeout, the variables to take off, and where stderr is echoed
  */
-export function asyncGhRunner(dependencies: Pick<PluginDependencies, "execAsync" | "outside">, environment: Readonly<Record<string, string>> = {}, options: RunnerOptions = {}): AsyncGh {
+export function asyncGhRunner(dependencies: Pick<PluginDependencies, "execAsync" | "outside">, options: RunnerOptions = {}): AsyncGh {
+  const environment = options.environment ?? {};
   return async (arguments_) => {
     const withoutEnvironment = options.withoutEnv?.() ?? [];
     const result = await runGh(dependencies, arguments_, { timeoutMs: options.timeoutMs ?? GH_TIMEOUT_MS, env: environment, ...(withoutEnvironment.length === 0 ? {} : { withoutEnv: withoutEnvironment }) });

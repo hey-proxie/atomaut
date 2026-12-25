@@ -24,7 +24,9 @@ export function codexHoldUntil(spent: readonly SpentWindow[], now: number): numb
  * Whether the host file's `fallbackEngine` names Claude Code, the one second engine.
  * @param value the setting as the file holds it
  */
-export const namesClaude = (value: unknown): boolean => typeof value === "string" && value.trim() === "claude";
+export function namesClaude(value: unknown): boolean {
+  return typeof value === "string" && value.trim() === "claude";
+}
 
 /** `at` (epoch ms) as `2026-12-26 22:02Z`. */
 export const utcOf = (at: number): string => `${new Date(at).toISOString().slice(0, 16).replace("T", " ")}Z`;

@@ -95,9 +95,18 @@ export class Speaker {
 
   /** Says the short `phrase` now, unless the person is talking or speech is off; it is cut as a reply is, and one that cannot be said is logged as the `what`. */
   async #sayShort(phrase: string, what: string): Promise<void> {
-    const { settings, synthesis, isHearing, log } = this.#ports;
+    const { settings, synthesis, isHearing } = this.#ports;
     if (!settings.speak || isHearing()) return;
-    await inTurnNow(this.#ports, (playback) => speakAloud(phrase, synthesis, playback)).catch((error: unknown) => log(`voice: the ${what} was not said: ${String(error)}`));
+    await this.#playOrLog((playback) => speakAloud(phrase, synthesis, playback), `voice: the ${what} was not said`);
+  }
+
+  /** Plays `play` in its turn now. A failure is logged after `failure` and not thrown: nothing else depends on the sound. */
+  async #playOrLog(play: Play, failure: string): Promise<void> {
+    try {
+      await inTurnNow(this.#ports, play);
+    } catch (error: unknown) {
+      this.#ports.log(`${failure}: ${String(error)}`);
+    }
   }
 
   /** Stops what is playing and drops everything queued, in every process. A sound the voice helper plays is stopped by telling the helper: the pid on record is its sender's, which is not to be killed. */
@@ -114,10 +123,10 @@ export class Speaker {
   async earcon(name: Earcon): Promise<void> {
     const words = this.#spokenCue(name);
     if (words !== null) return this.#sayShort(words, name);
-    const { settings, synthesis, isHearing, log } = this.#ports;
+    const { settings, synthesis, isHearing } = this.#ports;
     const play = earconPlayer(`/System/Library/Sounds/${EARCONS[name]}.aiff`, synthesis);
     if (play === null || !settings.earcons || isHearing()) return;
-    await inTurnNow(this.#ports, play).catch((error: unknown) => log(`voice: the ${name} sound did not play: ${String(error)}`));
+    await this.#playOrLog(play, `voice: the ${name} sound did not play`);
   }
 
   /** What a spoken `ack` ("spoken" or "front") says for `name` in place of its sound; null for a sound, or for any other `ack`. */

@@ -32,5 +32,5 @@ test("the changed files are every path since the merge base: committed, staged, 
   writeFileSync(join(root, "loose.ts"), "export const l = 2;\n");
   writeFileSync(join(root, "new.ts"), "export const n = 1;\n");
   rmSync(join(root, "gone.ts"));
-  assert.deepEqual(changedSince(root, mergeBaseOf(root, "main")), ["gone.ts", "leaf.ts", "loose.ts", "new.ts", "staged.ts"]);
+  assert.deepEqual(changedSince(root, mergeBaseOf(root, { base: "main" })), ["gone.ts", "leaf.ts", "loose.ts", "new.ts", "staged.ts"]);
 });

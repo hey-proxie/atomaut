@@ -147,7 +147,7 @@ export function measureRefs(root: string, refs: readonly string[], against: Agai
   const { base, git = planGitCli } = against;
   return inScratchClone({ root, git }, (clone) => refs.map((ref) => {
     const head = git.commitOf(root, ref);
-    const { tests, suite } = planAt({ clone, git }, head, mergeBaseOf(root, base, { head, git }));
+    const { tests, suite } = planAt({ clone, git }, head, mergeBaseOf(root, { base, head, git }));
     return refSelection(ref, tests, suite);
   }));
 }
@@ -200,10 +200,10 @@ function startOf(of: RepositoryOf, commit: string, base: string): string {
   const { root, git } = of;
   if (git.firstParentLine(root, base).includes(commit)) return `${commit}^1`;
   const merge = git.mergesSince(root, { commit, base }).find((each) => isAncestor(of, commit, each));
-  return mergeBaseOf(root, merge === undefined ? base : `${merge}^1`, { head: commit, git });
+  return mergeBaseOf(root, { base: merge === undefined ? base : `${merge}^1`, head: commit, git });
 }
 
-const isAncestor = ({ root, git }: RepositoryOf, ancestor: string, of: string): boolean => mergeBaseOf(root, ancestor, { head: of, git }) === ancestor;
+const isAncestor = ({ root, git }: RepositoryOf, ancestor: string, of: string): boolean => mergeBaseOf(root, { base: ancestor, head: of, git }) === ancestor;
 
 /** What `tests` selects of the `suite`, named `ref`. */
 function refSelection(ref: string, tests: TestSelection, suite: number): RefSelection {

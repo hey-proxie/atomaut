@@ -1,7 +1,7 @@
 
 
-/** What a runner may be made with besides the account: the timeout, the names of variables to take off, and where the echo of stderr goes. */
-export type RunnerOptions = Readonly<{ withoutEnv?: () => readonly string[]; echo?: (text: string) => void; timeoutMs?: number }>;
+/** What a runner is made with: the variables a call sets on top of the process's own, the timeout, the names of variables to take off, and where the echo of stderr goes. */
+export type RunnerOptions = Readonly<{ environment?: Readonly<Record<string, string>>; withoutEnv?: () => readonly string[]; echo?: (text: string) => void; timeoutMs?: number }>;
 
 /** What a recording fake `exec` answers a call with: its status and the text it printed. */
 export type RecordingAnswer = { status: number | null; stdout?: string; stderr?: string };

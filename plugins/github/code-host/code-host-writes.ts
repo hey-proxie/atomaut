@@ -72,6 +72,6 @@ function rerunRepositories(detailsUrls: readonly string[]): string[] {
 export function reviewClaimsOf({ deps, ghAsync }: HostSeams) {
   return {
     readReviewClaims: (repository, head) => readReviewClaims(repository, head, ghAsync),
-    writeReviewClaim: (write) => writeReviewClaim(write, asyncGhRunner(deps, write.environment)),
+    writeReviewClaim: (write) => writeReviewClaim(write, asyncGhRunner(deps, { environment: write.environment })),
   } satisfies Partial<CodeHost>;
 }

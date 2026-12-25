@@ -120,7 +120,7 @@ export function nameReadsOf({ deps, ghAsync }: HostSeams, listingDirectory: stri
 
 /** The `gh` of one of the doctor's name reads over `dependencies` (HEY-75): guarded, so it is never sent with no token, and as the account in `directory` where one is named. */
 const nameGh = (dependencies: HostSeams["deps"], directory: string | undefined): AsyncGh =>
-  asyncGhRunner({ execAsync: guardedExecAsync(dependencies), outside: dependencies.outside }, directory === undefined ? {} : { GH_CONFIG_DIR: directory });
+  asyncGhRunner({ execAsync: guardedExecAsync(dependencies), outside: dependencies.outside }, { environment: directory === undefined ? {} : { GH_CONFIG_DIR: directory } });
 
 /**
  * The reads of workflow runs and what they made.

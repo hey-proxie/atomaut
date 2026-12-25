@@ -37,7 +37,7 @@ function fakeGitHub(options: FakeGitHubOptions = {}) {
     return `${sha0}\n`;
   };
   const commitTo = (arguments_: string[]): string => {
-    const branch = arguments_[arguments_.length - 1].slice("branch=".length);
+    const branch = arguments_.at(-1)!.slice("branch=".length);
     if (!refs.has(branch)) throw notFound();
     refs.set(branch, `s${++sha}`);
     return "{}";

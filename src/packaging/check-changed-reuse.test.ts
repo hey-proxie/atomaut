@@ -82,7 +82,7 @@ function editAt(root: string): Repository["edit"] {
 /** What a run of the check in `repository_` decided, over the tree as it is now, before it runs anything. `over` changes a switch of the run: `record` is the one on disk unless given. */
 function planAt(repository_: Repository, over: PlanSwitches = {}): CheckPlan {
   const { root, git } = repository_;
-  const base = mergeBaseOf(root, "main", { git });
+  const base = mergeBaseOf(root, { base: "main", git });
   const tree = readTree(root, git);
   const plan = planChecksIn(tree, base, changedSince(root, base, git));
   const record = over.record === undefined ? readRecord(root) : over.record;
@@ -421,7 +421,7 @@ test("a run killed after it wrote its report records no pass, because it did not
 test("the plan made with --fresh reuses nothing of the record the checkout holds", () => {
   const repository_ = firstRun();
   writeRecord(repository_.root, { ...readRecord(repository_.root)!, node: process.version });
-  const fresh = planWithReuse(repository_.root, mergeBaseOf(repository_.root, "main", { git: repository_.git }), { fresh: true, git: repository_.git, env: {} });
+  const fresh = planWithReuse(repository_.root, mergeBaseOf(repository_.root, { base: "main", git: repository_.git }), { fresh: true, git: repository_.git, env: {} });
   assert.deepEqual(fresh.reuse?.reused, []);
   assert.equal(fresh.reuse?.reason, "--fresh");
 });
@@ -430,6 +430,6 @@ test("what a changed module held at the base is read from the base, and a module
   const repository_ = repository();
   repository_.edit("src/leaf.ts", "export const leaf = 9;\n");
   repository_.edit("src/added.ts", "export {};\n");
-  const texts = textsAt(readTree(repository_.root, repository_.git), mergeBaseOf(repository_.root, "main", { git: repository_.git }), ["src/leaf.ts", "src/added.ts", "src/asset.json"]);
+  const texts = textsAt(readTree(repository_.root, repository_.git), mergeBaseOf(repository_.root, { base: "main", git: repository_.git }), ["src/leaf.ts", "src/added.ts", "src/asset.json"]);
   assert.deepEqual([...texts], [["src/leaf.ts", TREE["src/leaf.ts"]], ["src/added.ts", null]]);
 });

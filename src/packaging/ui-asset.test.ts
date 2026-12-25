@@ -37,24 +37,24 @@ test("released-tag finds the release tag cut on top of the push, whether the tag
   const second = repository.commit("second merge");
   releaseOnTopOf({ repo: repository, merge: second, tag: "v0.2.0", annotated: true });
   const third = repository.commit("a merge that releases nothing");
-  assert.equal(releasedTag(first, repository.dir, repository.asked), "v0.1.0");
-  assert.equal(releasedTag(second, repository.dir, repository.asked), "v0.2.0");
-  assert.equal(releasedTag(third, repository.dir, repository.asked), null);
-  assert.deepEqual(releasedTags(third, repository.dir, repository.asked), []);
+  assert.equal(releasedTag(first, { cwd: repository.dir, asked: repository.asked }), "v0.1.0");
+  assert.equal(releasedTag(second, { cwd: repository.dir, asked: repository.asked }), "v0.2.0");
+  assert.equal(releasedTag(third, { cwd: repository.dir, asked: repository.asked }), null);
+  assert.deepEqual(releasedTags(third, { cwd: repository.dir, asked: repository.asked }), []);
 });
 
 test("released-tag takes no tag that is not a release cut on this exact merge: not a tag on another parent, not a pre-release or another name, not a tag on the merge itself", () => {
   const repository = memoryHistory();
   const { merge, other } = tagsThatAreNoRelease(repository);
-  assert.equal(releasedTag(merge, repository.dir, repository.asked), null, "v1.0.0 is on the merge, v7.0.0 is on another parent, and the rest are not release tags");
-  assert.equal(releasedTag(other, repository.dir, repository.asked), "v7.0.0");
+  assert.equal(releasedTag(merge, { cwd: repository.dir, asked: repository.asked }), null, "v1.0.0 is on the merge, v7.0.0 is on another parent, and the rest are not release tags");
+  assert.equal(releasedTag(other, { cwd: repository.dir, asked: repository.asked }), "v7.0.0");
 });
 
 test("released-tag refuses two release tags on top of one push: the Release the build belongs to would be a guess", () => {
   const repository = memoryHistory();
   const merge = mergeReleasedAsV010(repository);
   releaseOnTopOf({ repo: repository, merge, tag: "v0.1.1" });
-  assert.throws(() => releasedTag(merge, repository.dir, repository.asked), /more than one release tag on top of it \(v0\.1\.0, v0\.1\.1\)/);
+  assert.throws(() => releasedTag(merge, { cwd: repository.dir, asked: repository.asked }), /more than one release tag on top of it \(v0\.1\.0, v0\.1\.1\)/);
 });
 
 test("a merge's first parent is the one a release is found by, and a first commit has none", () => {

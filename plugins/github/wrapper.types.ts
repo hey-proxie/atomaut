@@ -7,6 +7,9 @@ export type Exec = (file: string, arguments_: readonly string[], options?: ExecO
 /** Reads a file's text by its path. */
 export type ReadFile = (path: string) => string;
 
+/** What a test of the wrapper gives on top of its defaults: the minter's run, the reader of the template and the environment the wrapper reads. */
+export type WrapperWithOptions = { exec?: Exec; readFile?: ReadFile; environment?: Record<string, string | undefined> };
+
 /** The extra settings a refusal test gives on top of its inputs. */
 export type RefusalExtras = { installed?: string | null; allowNoApps?: boolean; under?: boolean; realBin?: string; target?: string };
 

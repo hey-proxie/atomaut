@@ -31,7 +31,7 @@ const DEFAULT_BRANCHES = ["origin/main", "main"] as const;
 function main(argv: string[]): void {
   const { values, positionals } = parseArgs({ args: argv, options: { base: { type: "string" }, fresh: { type: "boolean", default: false } }, allowPositionals: true });
   const [root] = positionals;
-  const plan = planWithReuse(root, mergeBaseOf(root, values.base), { fresh: values.fresh });
+  const plan = planWithReuse(root, mergeBaseOf(root, { base: values.base }), { fresh: values.fresh });
   process.stdout.write(JSON.stringify(plan));
 }
 
@@ -46,9 +46,9 @@ export function planWithReuse(root: string, base: string, options: PlanWithReuse
   return { ...plan, reuse };
 }
 
-/** The merge base of `head` (`HEAD`) in the checkout at `root` with the default branch (`origin/main`, else `main`), or with `base` when the caller names one. `of` may give the head, and what answers for git. */
-export function mergeBaseOf(root: string, base?: string, of: MergeBaseOptions = {}): string {
-  const { head = "HEAD", git = planGitCli } = of;
+/** The merge base of `head` (`HEAD`) in the checkout at `root` with the default branch (`origin/main`, else `main`), or with `base` when the caller names one. `options` may give the base, the head, and what answers for git. */
+export function mergeBaseOf(root: string, options: MergeBaseOptions = {}): string {
+  const { base, head = "HEAD", git = planGitCli } = options;
   const candidates = base === undefined ? DEFAULT_BRANCHES : [base];
   for (const other of candidates) {
     const found = git.mergeBase(root, { head, other });

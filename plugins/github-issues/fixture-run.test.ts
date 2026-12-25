@@ -41,12 +41,8 @@ function readTokenFile(path: string): string {
 
 test("a GitHub Issues ticket queued, worked and merged on fakes ends closed, as a Linear ticket ends Done", async () => {
   const github = fakeGitHub([fakeIssue(1, { labels: ["state: Todo"] })]);
-  const fixture = fixtureInstance({ keys: ["GH-1"], tracker: githubIssuesTracker(github) });
-  try {
-    await assertEndsClosed(github, fixture);
-  } finally {
-    fixture.dispose();
-  }
+  using fixture = fixtureInstance({ keys: ["GH-1"], tracker: githubIssuesTracker(github) });
+  await assertEndsClosed(github, fixture);
 });
 
 /**
@@ -71,12 +67,8 @@ async function assertEndsClosed(github: ReturnType<typeof fakeGitHub>, fixture: 
 }
 
 test("the same run on the contract's in-memory fake, Linear's shape, ends Done the same way", async () => {
-  const fixture = fixtureInstance({ keys: ["FIX-1"] });
-  try {
-    await assertEndsDone(fixture);
-  } finally {
-    fixture.dispose();
-  }
+  using fixture = fixtureInstance({ keys: ["FIX-1"] });
+  await assertEndsDone(fixture);
 });
 
 /**

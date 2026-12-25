@@ -59,7 +59,9 @@ function refusalOf(dependencies: Pick<PluginDependencies, "exec" | "env">, refus
 }
 
 /** Whether a call of `environment` names its own token, so there is nothing to check. */
-const namesToken = (environment: Environment): boolean => Boolean(environment.env?.GH_TOKEN);
+function namesToken(environment: Environment): boolean {
+  return Boolean(environment.env?.GH_TOKEN);
+}
 
 /** What tells one `environment` from another. */
 const keyOf = (environment: Environment): string => JSON.stringify([Object.entries(environment.env ?? {}).toSorted(([a], [b]) => a.localeCompare(b)), environment.withoutEnv ?? []]);

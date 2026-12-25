@@ -118,9 +118,9 @@ function rowsRunners(dependencies: PluginDependencies): RowsRunners {
 
 function ghRowsRunners(dependencies: PluginDependencies, echo: PluginDependencies["log"]): Pick<RowsRunners, "own" | "queue" | "within"> {
   return {
-    own: ghRunner(dependencies, {}, { echo }),
-    queue: ghRunner(dependencies, {}, { echo, withoutEnv: () => Object.keys(dependencies.env).filter((name) => name.startsWith("GIT_")) }),
-    within: (timeoutMs, options) => ghRunner(dependencies, {}, { echo, timeoutMs, ...(options?.withoutGitEnv ? { withoutEnv: () => Object.keys(dependencies.env).filter((name) => name.startsWith("GIT_")) } : {}) }),
+    own: ghRunner(dependencies, { echo }),
+    queue: ghRunner(dependencies, { echo, withoutEnv: () => Object.keys(dependencies.env).filter((name) => name.startsWith("GIT_")) }),
+    within: (timeoutMs, options) => ghRunner(dependencies, { echo, timeoutMs, ...(options?.withoutGitEnv ? { withoutEnv: () => Object.keys(dependencies.env).filter((name) => name.startsWith("GIT_")) } : {}) }),
   };
 }
 

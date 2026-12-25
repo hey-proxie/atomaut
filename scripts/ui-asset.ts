@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { compareCodeUnits } from "../src/lib/code-unit-order.ts";
-import type { PackedFiles, TaggedCommit, TagGit } from "./ui-asset.types.ts";
+import type { PackedFiles, TaggedCommit, TagGit, TagReadOptions } from "./ui-asset.types.ts";
 export type { TagGit } from "./ui-asset.types.ts";
 
 const RELEASE_TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -96,12 +96,13 @@ function tarball(distribution: string): Buffer {
  * The tag a push of `sha` released, or null when it released nothing. More than one is refused: the Release these files go to would be a guess.
  *
  * @param sha the pushed commit
- * @param cwd the repository to read
- * @param asked what answers for git
+ * @param options what the tag is read with
+ * @param options.cwd the repository to read
+ * @param options.asked what answers for git
  * @throws when the push released more than one tag
  */
-export function releasedTag(sha: string, cwd: string = process.cwd(), asked: TagGit = tagGitCli): string | null {
-  const tags = releasedTags(sha, cwd, asked);
+export function releasedTag(sha: string, options: TagReadOptions = {}): string | null {
+  const tags = releasedTags(sha, options);
   if (tags.length > 1) throw new Error(`${sha} has more than one release tag on top of it (${tags.join(", ")}), so the Release the UI build belongs to is not known`);
   return tags[0] ?? null;
 }
@@ -111,10 +112,12 @@ export function releasedTag(sha: string, cwd: string = process.cwd(), asked: Tag
  * The shared per-merge workflow declares no output, so the release job learns its tag here.
  *
  * @param sha the pushed commit
- * @param cwd the repository to read
- * @param asked what answers for git
+ * @param options what the tag is read with
+ * @param options.cwd the repository to read
+ * @param options.asked what answers for git
  */
-export function releasedTags(sha: string, cwd: string = process.cwd(), asked: TagGit = tagGitCli): string[] {
+export function releasedTags(sha: string, options: TagReadOptions = {}): string[] {
+  const { cwd = process.cwd(), asked = tagGitCli } = options;
   const full = asked.commitOf(sha, cwd);
   const onTop = asked.taggedCommits(cwd).filter(({ firstParent }) => firstParent === full);
   return onTop.flatMap(({ commit }) => asked.tagsAt(commit, cwd)).filter((tag) => RELEASE_TAG.test(tag)).toSorted(compareCodeUnits);
