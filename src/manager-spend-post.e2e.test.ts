@@ -16,6 +16,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectory } from "./lib/tmp-fixture.ts";
 import { hostFileWithoutStateDirectory } from "./lib/undeclared-host-fixture.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import type { CaseRun, CaseSetup } from "./manager-spend-post.e2e.types.ts";
 
 /**
  * The script runs `gh`, so it lives in the GitHub plugin; the clock and the service stay in `host/`.
@@ -42,81 +44,67 @@ const READING = `### Manager spend, ${YESTERDAY} (UTC)\n\n**2 manager wakes** (f
 
 const DECLARED = { tracker: [{ repo: "acme/widgets" }], units: { traceWeeklyIssue: 4242 } };
 
-type Setup = {
-  declaration?: unknown;
-  store?: string | null;
-  reading?: string;
-  ghFails?: boolean;
-  traceFails?: boolean;
-  /** The host declares a `stateDir`, and the store is in it. */
-  stateDir?: boolean;
-};
+const run = (setup: CaseSetup): CaseRun => execute(fixture(setup));
 
-type Run = {
-  dir: string; status: number | null; stderr: string; stdout: string;
-  comments: string[]; trace: string[]; gh: string[]; marker: boolean;
-};
+/** Where the state of the case in `directory` is: the declared `stateDir` when its host has one, else the default under its HOME. */
+const stateDirectoryOf = (directory: string) => (existsSync(join(directory, "declared-state")) ? join(directory, "declared-state") : join(directory, ".cache", "atomaut"));
 
-const run = (setup: Setup): Run => execute(fixture(setup));
-
-/** Where the state of the case in `dir` is: the declared `stateDir` when its host has one, else the default under its HOME. */
-const stateDirOf = (dir: string) => (existsSync(join(dir, "declared-state")) ? join(dir, "declared-state") : join(dir, ".cache", "atomaut"));
-
-/** Runs the real script in `dir` against the host file `host`, as the timer would. Comments and trace calls accumulate across runs in one `dir`, as they do on a host. */
-function execute(dir: string, host: string = hostFileOf(dir)): Run {
+/** Runs the real script in `directory` against the host file `host`, as the timer would. Comments and trace calls accumulate across runs in one `directory`, as they do on a host. */
+function execute(directory: string, host: string = hostFileOf(directory)): CaseRun {
   const result = spawnSync("bash", [SCRIPT], {
-    encoding: "utf8", cwd: dir,
-    env: { PATH: `${join(dir, "bin")}:/usr/bin:/bin`, HOME: dir, TZ: "UTC", ATOMAUT_PROJECT: join(dir, "project.json"), ATOMAUT_HOST: host },
+    encoding: "utf8", cwd: directory,
+    env: { PATH: `${join(directory, "bin")}:/usr/bin:/bin`, HOME: directory, TZ: "UTC", ATOMAUT_PROJECT: join(directory, "project.json"), ATOMAUT_HOST: host },
   });
-  const lines = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8").split("\n").filter(Boolean) : []);
-  const comments = readdirSync(join(dir, "comments")).sort().map((name) => readFileSync(join(dir, "comments", name), "utf8"));
-  const marker = existsSync(join(stateDirOf(dir), "manager-spend-post", YESTERDAY));
-  return { dir, status: result.status, stderr: result.stderr, stdout: result.stdout, comments, trace: lines("trace.log"), gh: lines("gh.log"), marker };
+  const lines = (name: string) => (existsSync(join(directory, name)) ? readFileSync(join(directory, name), "utf8").split("\n").filter(Boolean) : []);
+  const comments = readdirSync(join(directory, "comments")).toSorted(compareCodeUnits).map((name) => readFileSync(join(directory, "comments", name), "utf8"));
+  const marker = existsSync(join(stateDirectoryOf(directory), "manager-spend-post", YESTERDAY));
+  return { directory, status: result.status, stderr: result.stderr, stdout: result.stdout, comments, trace: lines("trace.log"), gh: lines("gh.log"), marker };
 }
 
-/** The host file the unit's `ATOMAUT_HOST` names for the case in `dir`: the run's laid one, with no `stateDir` or with the case's own. */
-function hostFileOf(dir: string): string {
+/** The host file the unit's `ATOMAUT_HOST` names for the case in `directory`: the run's laid one, with no `stateDir` or with the case's own. */
+function hostFileOf(directory: string): string {
   const path = hostFileWithoutStateDirectory();
-  if (!existsSync(join(dir, "declared-state"))) return path;
-  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), stateDir: join(dir, "declared-state") }));
+  if (!existsSync(join(directory, "declared-state"))) return path;
+  const declared: Record<string, unknown> = JSON.parse(readFileSync(path, "utf8"));
+  writeFileSync(path, JSON.stringify({ ...declared, stateDir: join(directory, "declared-state") }));
   return path;
 }
 
 /**
- * Builds the fake world for one case: the `declaration`, the `store` (in the `stateDir` or not), the `reading`, and the two fake executables (`ghFails`, `traceFails`).
+ * Builds the fake world for one case: the `declaration`, the `store` (in the declared state directory when `declaresStateDirectory` is set), the `reading`, and the two fake executables (`ghFails`, `traceFails`).
  *
  * The script calls a bare `node`, and the PATH names only system directories, so the node running this file is linked in as `node`.
  */
-function fixture({ declaration = DECLARED, store = FED, reading = READING, ghFails = false, traceFails = false, stateDir = false }: Setup): string {
-  const dir = temporaryDirectory("manager-spend-post-");
-  const bin = join(dir, "bin");
+function fixture({ declaration = DECLARED, store = FED, reading = READING, ghFails = false, traceFails = false, declaresStateDirectory = false }: CaseSetup): string {
+  const directory = temporaryDirectory("manager-spend-post-");
+  const bin = join(directory, "bin");
   mkdirSync(bin);
   symlinkSync(process.execPath, join(bin, "node"));
-  mkdirSync(join(dir, "comments"));
-  writeFileSync(join(dir, "reading"), reading);
-  if (ghFails) writeFileSync(join(dir, "gh-fails"), "");
-  if (traceFails) writeFileSync(join(dir, "trace-fails"), "");
-  if (stateDir) mkdirSync(join(dir, "declared-state"));
+  mkdirSync(join(directory, "comments"));
+  writeFileSync(join(directory, "reading"), reading);
+  if (ghFails) writeFileSync(join(directory, "gh-fails"), "");
+  if (traceFails) writeFileSync(join(directory, "trace-fails"), "");
+  if (declaresStateDirectory) mkdirSync(join(directory, "declared-state"));
   if (store !== null) {
-    mkdirSync(join(stateDirOf(dir), "trace"), { recursive: true });
-    writeFileSync(join(stateDirOf(dir), "trace", "events.ndjson"), store);
+    mkdirSync(join(stateDirectoryOf(directory), "trace"), { recursive: true });
+    writeFileSync(join(stateDirectoryOf(directory), "trace", "events.ndjson"), store);
   }
-  if (declaration !== null) writeFileSync(join(dir, "project.json"), JSON.stringify(declaration));
+  if (declaration !== null) writeFileSync(join(directory, "project.json"), JSON.stringify(declaration));
   writeFileSync(join(bin, "gh"), `#!/bin/sh
-echo "$@" >> "${dir}/gh.log"
-[ -f "${dir}/gh-fails" ] && { echo "HTTP 502" >&2; exit 1; }
+echo "$@" >> "${directory}/gh.log"
+[ -f "${directory}/gh-fails" ] && { echo "HTTP 502" >&2; exit 1; }
 while [ $# -gt 0 ]; do [ "$1" = "--body-file" ] && file="$2"; shift; done
-n=$(ls "${dir}/comments" | wc -l)
-cp "$file" "${dir}/comments/$(printf '%03d' "$n").md"
+n=$(ls "${directory}/comments" | wc -l)
+cp "$file" "${directory}/comments/$(printf '%03d' "$n").md"
 `);
   writeFileSync(join(bin, "atomaut"), `#!/bin/sh
-echo "$@" >> "${dir}/trace.log"
-[ -f "${dir}/trace-fails" ] && { echo "trace blew up" >&2; exit 1; }
-cat "${dir}/reading"
+echo "$@" >> "${directory}/trace.log"
+[ -f "${directory}/trace-fails" ] && { echo "trace blew up" >&2; exit 1; }
+cat "${directory}/reading"
 `);
   chmodSync(join(bin, "gh"), 0o755);
   chmodSync(join(bin, "atomaut"), 0o755);
-  return dir;
+  return directory;
 }
 
 test("agent-org#912: POSITIVE CONTROL -- yesterday's reading is posted once, on the DECLARED repository and issue, and the day's marker is written after the post", () => {
@@ -124,25 +112,25 @@ test("agent-org#912: POSITIVE CONTROL -- yesterday's reading is posted once, on 
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.comments.length, 1, "one post, for this declaration, this store and this reading");
   assert.equal(result.comments[0], READING, "the reading is posted as `trace` printed it, not reshaped");
-  assert.match(result.comments[0].split("\n")[0], new RegExp(`^### Manager spend, ${YESTERDAY} \\(UTC\\)$`), "the comment names the day it reports");
+  assert.match(result.comments[0].split("\n", 1)[0], new RegExp(String.raw`^### Manager spend, ${YESTERDAY} \(UTC\)$`), "the comment names the day it reports");
   assert.ok(result.gh.some((line) => /^issue comment 4242 --repo acme\/widgets --body-file \S+$/.test(line)), `the comment goes to acme/widgets#4242: ${JSON.stringify(result.gh)}`);
-  assert.deepEqual(result.trace, [`trace -- manager-spend --day ${YESTERDAY} --store ${join(result.dir, ".cache", "atomaut", "trace", "events.ndjson")}`], "the reading is of the day named, from the store the script checked");
+  assert.deepEqual(result.trace, [`trace -- manager-spend --day ${YESTERDAY} --store ${join(result.directory, ".cache", "atomaut", "trace", "events.ndjson")}`], "the reading is of the day named, from the store the script checked");
   assert.ok(result.marker, "the marker is written only after the post succeeds");
 });
 
 test("HEY-127: a host that declares a `stateDir` has the store read from it and the marker written in it, not under HOME", () => {
-  const result = run({ stateDir: true });
-  const declared = join(result.dir, "declared-state");
+  const result = run({ declaresStateDirectory: true });
+  const declared = join(result.directory, "declared-state");
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.trace, [`trace -- manager-spend --day ${YESTERDAY} --store ${join(declared, "trace", "events.ndjson")}`]);
   assert.ok(existsSync(join(declared, "manager-spend-post", YESTERDAY)), "the marker is in the declared state directory");
-  assert.ok(!existsSync(join(result.dir, ".cache", "atomaut")), "nothing was read or written under HOME's default");
+  assert.ok(!existsSync(join(result.directory, ".cache", "atomaut")), "nothing was read or written under HOME's default");
 });
 
 test("HEY-127: a host declaration that cannot be read posts nothing and says the state directory cannot be resolved", () => {
-  const dir = fixture({});
-  writeFileSync(join(dir, "host.json"), "{ not json");
-  const result = execute(dir, join(dir, "host.json"));
+  const directory = fixture({});
+  writeFileSync(join(directory, "host.json"), "{ not json");
+  const result = execute(directory, join(directory, "host.json"));
   assert.notEqual(result.status, 0, "the unit must FAIL");
   assert.match(result.stderr, /manager-spend-post: the state directory cannot be resolved/);
   assert.deepEqual([result.comments.length, result.trace.length], [0, 0], "nothing read or posted from a guessed directory");
@@ -151,7 +139,7 @@ test("HEY-127: a host declaration that cannot be read posts nothing and says the
 test("agent-org#912: NEGATIVE CONTROL -- a second run the same day posts nothing, and does not read the store's reading again", () => {
   const first = run({});
   assert.equal(first.comments.length, 1, "POSITIVE CONTROL first: one post");
-  const second = execute(first.dir);
+  const second = execute(first.directory);
   assert.equal(second.status, 0, second.stderr);
   assert.equal(second.comments.length, 1, "still one comment: the second run posted nothing");
   assert.equal(second.trace.length, 1, "and did not run `trace` a second time");
@@ -159,15 +147,15 @@ test("agent-org#912: NEGATIVE CONTROL -- a second run the same day posts nothing
 });
 
 test("agent-org#912: a refused post writes NO marker, so the next run retries and posts the reading once it is accepted", () => {
-  const dir = fixture({ ghFails: true });
-  const refused = execute(dir);
+  const directory = fixture({ ghFails: true });
+  const refused = execute(directory);
   assert.notEqual(refused.status, 0, "a refused post is a failed unit");
   assert.match(refused.stderr, new RegExp(`posting the reading of ${YESTERDAY} on acme/widgets#4242 failed; no marker is written`));
   assert.equal(refused.comments.length, 0);
   assert.equal(refused.marker, false, "no marker: the day is not counted as posted");
 
-  rmSync(join(dir, "gh-fails"));
-  const retried = execute(dir);
+  rmSync(join(directory, "gh-fails"));
+  const retried = execute(directory);
   assert.equal(retried.status, 0, retried.stderr);
   assert.equal(retried.comments.length, 1, "the retry posts the reading");
   assert.ok(retried.marker);
