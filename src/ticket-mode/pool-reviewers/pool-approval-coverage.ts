@@ -159,7 +159,7 @@ export async function waitsOnlyForReview(ctx: PoolContext, url: string, state: R
  * Whether the head of `state`, the pull request at `url` in the pool `ctx`, is kept from green by the board's review hold alone: nothing but `deliberateRefusals` and its `gate` is not green, `hold:board` is the one `hold:` label, the record of the hold is for a review and is nobody's own, and
  * a `deliberateRefusals` that failed did so for that hold, or for approval coverage, and nothing else. A running or cancelled one has no reason to read.
  */
-async function isHeldForReviewOnly(ctx: PoolContext, url: string, state: ReviewState): Promise<boolean> {
+export async function isHeldForReviewOnly(ctx: PoolContext, url: string, state: ReviewState): Promise<boolean> {
   if (state.settled) return false;
   const refusal = heldRefusalOf(state);
   if (refusal === null || !isBoardReviewHold(ctx, url, state)) return false;

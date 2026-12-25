@@ -184,7 +184,7 @@ test("HEY-391: an approval carried from an equal patch to a head the hold kept f
   run.pull.patchIds = { [FIRST]: "one", [SECOND]: "one" };
   run.pull.reviews = [review("APPROVED", FIRST, 1)];
   await run.pool.reviewNewHeads();
-  await run.pool.reviewNewHeads();
+  assert.deepEqual(run.reviewer.started, [], "the carried approval is the head's verdict, so no reviewer is started for one the door would refuse");
   run.pull.view = { ...run.pull.view, labels: [] };
   writeHolds(run.stateDir, {});
   await run.pool.reviewNewHeads();
