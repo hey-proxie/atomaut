@@ -162,6 +162,8 @@ export type Entry = Readonly<{
    * over the outcome's `partial` (see {@link recordDeclared}). A run with a `partial` and no `declared` is not acted on at its merge: the board has not yet checked the words it would act on. Dropped when a run ends again.
    */
   declared?: PullDeclared;
+  /** Set on a finished run whose merged pull requests' bodies could not be read, or are overdue (HEY-408): the merge's time in milliseconds, and why in one line. The run reads Needs you. Written by `recordDeclarationUnread`, dropped once the bodies are read. */
+  declarationUnread?: Readonly<{ since: number; why: string }>;
   /** Set when the declaration overruled the outcome's `partial` (A11-181): the outcome's own words, and the declaration the board followed. The card names both. */
   partialOverruled?: PartialOverruled;
   /**

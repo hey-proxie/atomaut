@@ -24,32 +24,32 @@ const isMerged = (pull: { number: number; title: string; state: string } | undef
   pull?.state === "MERGED" && typeof pull.title === "string" && Number.isInteger(pull.number);
 
 /**
- * WHAT THE MERGED PULL REQUEST AT `url` FOUND, or `null` for "could not ask": a refused `gh`, an answer that does not parse, and a pull request that has not merged, whose findings are not final.
+ * WHAT THE MERGED PULL REQUEST AT `url` FOUND, or `null` for "could not ask": a pull request that cannot be read, and one that has not merged, whose findings are not final. A merged pull request whose diff read is refused
+ * REJECTS with `gh`'s error (HEY-408), so a caller can tell a refusal from "not merged yet" and say why.
  * `null` is never "it found nothing": a caller that passes findings on must not read a failed read as an empty one.
- * A dependent ticket's planner is given this: the pull request's title and body, which say what it found when there is no write-up, and the markdown sections its diff added. A null is a "cannot say" that the caller asks again on.
+ * A dependent ticket's planner is given this: the pull request's title and body, which say what it found when there is no write-up, and the markdown sections its diff added. A null or a refusal is a "cannot say" that the caller asks again on.
+ * The diff is read conditionally: a merged pull request's diff never changes, so after the first read it costs nothing.
  * @param url the address of the pull request
  * @param snapshots the snapshots the pull request is read from
  * @param gh the async reader that asks GitHub for the pull request's diff
  */
 export async function readMergedFindings(url: string, snapshots: PullSnapshots, gh: AsyncGh): Promise<MergedFindings | null> {
+  const address = pullOf(url);
+  if (address === null) return null;
+  const pull = await mergedPull(address, snapshots);
+  if (pull === null) return null;
+  return { title: pull.title, number: pull.number, body: pull.body ?? "", sections: addedSections(await gh(["api", "-H", "Accept: application/vnd.github.v3.diff", `repos/${address.repository}/pulls/${address.number}`])) };
+}
+
+/** The merged pull request `number` of `repository` as `snapshots` hold it, or null when they cannot be read or it has not merged. */
+async function mergedPull({ repository, number }: { repository: string; number: number }, snapshots: PullSnapshots): Promise<{ number: number; title: string; body: string | null } | null> {
   try {
-    return await findingsOfPull(url, snapshots, gh);
+    const pull = (await snapshots.pull(repository, number))?.node as { number: number; title: string; body: string | null; state: string } | undefined;
+    return isMerged(pull) ? pull : null;
   } catch (error) {
     void error;
     return null;
   }
-}
-
-/**
- * The findings of the merged pull request at `url`, read from `snapshots` and, for its diff, with `gh`, or null for a pull request that is no pull request or has not merged.
- * The diff is read conditionally: a merged pull request's diff never changes, so after the first read it costs nothing.
- */
-async function findingsOfPull(url: string, snapshots: PullSnapshots, gh: AsyncGh): Promise<MergedFindings | null> {
-  const address = pullOf(url);
-  if (address === null) return null;
-  const pull = (await snapshots.pull(address.repository, address.number))?.node as { number: number; title: string; body: string | null; state: string } | undefined;
-  if (!isMerged(pull)) return null;
-  return { title: pull.title, number: pull.number, body: pull.body ?? "", sections: addedSections(await gh(["api", "-H", "Accept: application/vnd.github.v3.diff", `repos/${address.repository}/pulls/${address.number}`])) };
 }
 
 /**

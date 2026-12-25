@@ -4,6 +4,7 @@ import { mergeNote, notMergingLine } from "../ticket-mode/board-view/not-merging
 import { outOfQueuePulls, outOfQueueWords, type OutOfQueuePull } from "../ticket-mode/board-view/out-of-queue.ts";
 import { conflictNote, conflictingPulls } from "../ticket-mode/board-view/pull-conflict.ts";
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
+import { hasOwnReason, isDeclarationUnread } from "../ticket-mode/board-view/declaration-wait.ts";
 import { isParked, runStatus, waitsOn } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import { cancelledStopNote, namingItsStop, reasonOf } from "../ticket-mode/board-view/run-reason.ts";
 import { remainingStepOf, stalledAfterMerge, type PlanStep } from "../ticket-mode/board-view/plan-steps.ts";
@@ -370,9 +371,17 @@ function needsYouItems(entries: readonly ViewEntry[], now: number): AttentionIte
     const key = entry.ticket.key;
     const said = `${namedAtDialog(entry, line ?? entry.outcome?.reason ?? entry.prompt ?? "the run asks a person")}${remaining === null ? "" : `. What remains is step ${remaining.step} of ${remaining.of}: ${QUEUE_ACT(key)} starts it`}`;
     const reason = `${question === null ? said : `${said}; question: ${question}`}${paneWords(entry)}`;
+    const unread = unreadStop(entry);
+    if (unread !== null) return { kind: "needs-you", key, reason, since: unread.since, act: unreadAct(key) };
     return { kind: "needs-you", key, reason, since: entry.finishedAt ?? null, act: remaining === null ? needsYouAct(entry) : QUEUE_ACT(key) };
   });
 }
+
+/** The failed or overdue read of its merged pull requests' declaration that has `entry` in the lane (HEY-408), or null when something else does. PURE. */
+const unreadStop = (entry: ViewEntry): NonNullable<ViewEntry["declarationUnread"]> | null => (isDeclarationUnread(entry) && !hasOwnReason(entry) ? (entry.declarationUnread ?? null) : null);
+
+/** What acts on the run `key`, whose declaration could not be read: no new run, since its work has merged and the read is tried again by itself. PURE. */
+const unreadAct = (key: string): string => `no run is needed: the board reads it again at every refresh; mend what stops the read, or dismiss(key: "${key}", confirm: true) once nothing is left for the run`;
 
 /** `said` of the run `entry`, naming its escalation item as its card does (HEY-136) while it waits at a dialog, whose words reach here unnamed. PURE. */
 const namedAtDialog = (entry: ViewEntry, said: string): string => (entry.waiting === true ? namingItsStop(entry, said) : said);

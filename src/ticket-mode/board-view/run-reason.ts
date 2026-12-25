@@ -3,6 +3,7 @@ import { pullAnswer, type PullAnswer } from "./pull-answer.ts";
 import { awaitsNextPass, partLine, passLine, repeatedAfterMerge, stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
 import { stackDepthLine, stepPausedLine } from "./step-stack.ts";
 import { completedEarly, settledByPulls } from "./pull-settled.ts";
+import { hasOwnReason, isDeclarationUnread } from "./declaration-wait.ts";
 import { mergeWaitLine } from "./pull-readiness.ts";
 import { notMergingLine } from "./not-merging.ts";
 import { rebaseNote, retargetNote, runStatus, verdictNote, workingNote } from "./pull-status-and-notes.ts";
@@ -86,7 +87,7 @@ const mergedLabels = (entry: ViewEntry): string[] => pullsOf(entry).filter(({ ur
 export function reasonOf(entry: ViewEntry, now?: number): Readonly<{ line: string | null; question: string | null }> {
   const shown = [rebaseNote(entry), retargetNote(entry), verdictNote(entry), checkNote(entry), queueNote(entry)];
   const once = (text: string | null): string | null => (text === null || shown.includes(text) ? null : text);
-  const waiting = waitingLine(entry);
+  const waiting = declarationLine(entry) ?? waitingLine(entry);
   if (waiting !== null) return { line: waiting, question: null };
   const asked = namedWhenStop(entry, once(askedReason(entry, now)));
   return reasonOfAsked({ entry, asked, once });
@@ -146,7 +147,7 @@ function namedWhenStop(entry: ViewEntry, text: string | null): string | null {
 }
 
 /**
- * `line` named as {@link namingItsStop} names a stop when the run `entry` is a Needs-you card because of its plan: the tracker completed it early, or its merged partial pull requests have queued no next step, their declaration still unread included. PURE.
+ * `line` named as {@link namingItsStop} names a stop when the run `entry` is a Needs-you card because of its plan: the tracker completed it early, or its merged partial pull requests have queued no next step, a read of their declaration that failed included. PURE.
  * @param entry the run's card entry
  * @param line the card's line, or null when it has none
  */
@@ -207,7 +208,7 @@ const continuedLine = (entry: ViewEntry, state: "queued" | "running"): string | 
 /**
  * What the card says of a plan's steps, or null: that a step merged and the next is queued, or running once it started; and, on a finished run whose partial pull
  * requests merged with no next step to queue, why nothing was queued, or that they were a pass of a repeating step. The tracker's own word on the ticket comes first, as it does for the run's status.
- * Its outcome's words are not acted on until the merged bodies are read against them, and a run held on a read that cannot be answered is said, not a silent Needs you. PURE.
+ * Its outcome's words are not acted on until the merged bodies are read against them. PURE.
  * @param entry the run's card entry
  */
 function stepNote(entry: ViewEntry): string | null {
@@ -217,9 +218,25 @@ function stepNote(entry: ViewEntry): string | null {
   if (completedEarly(entry)) return completedEarlyLine(entry);
   const settled = entry.trackerState === "completed" || entry.trackerState === "canceled" || entry.trackerState === "duplicate";
   if (entry.partial === undefined || settled || settledByPulls(entry) !== "completed") return stepPausedLine(entry) ?? stackDepthLine(entry);
-  if (entry.declared === undefined) return `reading what ${mergedLabels(entry).join(", ")} declared (Closes or Partial:) before acting on its merge`;
+  if (entry.declared === undefined) return readingLine(entry);
   return mergedNote(entry);
 }
+
+/**
+ * What the card says of a merged run whose bodies are not read yet, or null: that they are being read, or, once that failed or is overdue, why. A run that needs a person for its own reason says that instead. Its outcome's words are not acted on until the bodies are read against them. PURE.
+ * @param entry the run's card entry
+ */
+function declarationLine(entry: ViewEntry): string | null {
+  if (!isDeclarationUnread(entry) || hasOwnReason(entry)) return null;
+  const unread = entry.declarationUnread;
+  return unread === undefined ? readingLine(entry) : namingItsStop(entry, `could not read ${declaredWords(entry)}: ${unread.why}`);
+}
+
+/** What the board reads of the merged pull requests of the run `entry`, as the card names it. PURE. */
+const declaredWords = (entry: ViewEntry): string => `what ${mergedLabels(entry).join(", ")} declared (Closes or Partial:)`;
+
+/** The card's words for the merged run `entry`, whose bodies are being read. PURE. */
+const readingLine = (entry: ViewEntry): string => `reading ${declaredWords(entry)} before acting on its merge`;
 
 /**
  * What the card says of the merged partial pull requests of `entry` whose bodies were read, or null: why they queued nothing or that they were a pass of a repeating step, and that they overruled the outcome's words. PURE.

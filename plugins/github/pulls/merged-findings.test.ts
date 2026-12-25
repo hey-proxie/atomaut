@@ -74,13 +74,16 @@ test("readMergedFindings returns the pull request's title, number, body and the 
   assert.deepEqual(calls, [["api", "-H", "Accept: application/vnd.github.v3.diff", "repos/a11ign/announcement-emulator/pulls/3"]], "the diff is the REST read of the pull request, which is conditional; the pull request itself is the snapshot's");
 });
 
-test("readMergedFindings is null, never 'it found nothing', for a pull request that has not merged, a repository that cannot be read and a diff that cannot be read", async () => {
+test("readMergedFindings is null, never 'it found nothing', for a pull request that has not merged and a repository that cannot be read", async () => {
   const open = answering({ number: 3, title: "t", body: "", state: "OPEN" }, DIFF);
   assert.equal(await readMergedFindings(URL, open.snapshots, open.run), null, "an open pull request's findings are not final");
   assert.equal(open.calls.length, 0, "and its diff is not read");
   assert.equal(await readMergedFindings(URL, snapshotsOf({}), async () => DIFF), null, "a repository the snapshots cannot read");
+});
+
+test("readMergedFindings rejects with gh's error when the diff of a merged pull request is refused, so a caller can say why it has no findings", async () => {
   const merged = answering({ number: 3, title: "t", body: "", state: "MERGED" }, DIFF);
-  assert.equal(await readMergedFindings(URL, merged.snapshots, async () => { throw new Error("diff too large"); }), null, "a diff that cannot be read");
+  await assert.rejects(readMergedFindings(URL, merged.snapshots, async () => { throw new Error("diff too large"); }), /diff too large/);
 });
 
 test("a merged pull request with no body is read with an empty one", async () => {

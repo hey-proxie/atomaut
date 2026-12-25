@@ -1,0 +1,174 @@
+/**
+ * A run that has just merged waits, off the Needs-you lane, while the board reads what its pull request declared (HEY-408). The tests use the in-memory tracker, code host and clock, and judge the queue as the board serves it.
+ */
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- herdr, git, the tracker, the code host and the clock are all injected; nothing is spawned
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { poolFixture } from "./pool/pool-fixture.ts";
+import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { queueView } from "./queue-view/queue-view.ts";
+import { runStatus } from "./board-view/pull-status-and-notes.ts";
+import { reasonOf } from "./board-view/run-reason.ts";
+import { logOf } from "./queue/run-log.ts";
+import { ticketWaitEnded, ticketWaits } from "./queue/queue-cap.ts";
+import { walkWaits } from "./dead-blockers/detect.ts";
+import { attentionItems } from "../mcp/needs-attention.ts";
+import { countsOf } from "../mcp/attention/lanes.ts";
+import { checkInOf } from "../mcp/check-in/check-in-record.ts";
+import { checkInText } from "../mcp/check-in/check-in-text.ts";
+import type { CheckInReads } from "../mcp/check-in/check-in-reads.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
+import type { Entry, Outcome } from "./queue/queue-entries-and-outcomes.ts";
+
+const PR = "https://github.com/a11ign/announcement-emulator/pull/2";
+const STEP_ONE = "step 1 of 3: the board reads a body; steps 2 and 3 remain";
+const READING = "reading what a11ign/announcement-emulator #2 declared (Closes or Partial:) before acting on its merge";
+const HOUR = 60 * 60_000;
+const MINUTE = 60_000;
+/** When the board first records the merge in these tests, hours after the run finished. */
+const MERGED_AT = 5 * HOUR;
+
+/** NBF-1 finished on a ready pull request that has merged, over the in-memory tracker, code host and a clock the test moves. `finished` overrides the run's fields, and `body`, when given, is what the merged pull request says. */
+function world({ finished = {}, body }: { finished?: Partial<Entry>; body?: string } = {}) {
+  const clock = { now: MERGED_AT };
+  const tracker = createFakeTracker([fakeTicket("NBF-1", { status: "In Progress", statusType: "started" })]);
+  const { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState } = tracker;
+  const source: TicketSource = { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState };
+  const codeHost = createFakeCodeHost();
+  const made = poolFixture({ keys: ["NBF-1"], now: () => clock.now });
+  const pool = made.restart({ source, codeHost });
+  const [entry] = made.store.get().entries;
+  const outcome: Outcome = { kind: "ready-pr", prs: [{ repo: "announcement-emulator", url: PR }], partial: STEP_ONE };
+  made.store.set({ ...made.store.get(), entries: [{ ...entry, phase: "finished", outcome, finishedAt: 100, partial: STEP_ONE, ...finished }] });
+  tracker.linkPull("NBF-1", PR, "merged");
+  const seed = (text: string) => codeHost.seedPull("a11ign/announcement-emulator", 2, { state: "merged", findings: { title: "t", number: 2, body: text, sections: [] } });
+  if (body !== undefined) seed(body);
+  return { ...made, clock, tracker, source, codeHost, pool, seed };
+}
+type World = ReturnType<typeof world>;
+
+const run = ({ store }: World): Entry => store.get().entries[0];
+const needsYouEvents = ({ store }: World) => logOf(store.get(), "NBF-1").filter((event) => event.kind === "needs-you");
+
+/** What the board serves of the queue of the world `made`, and what the lane, its count and `check_in` make of it at the world's time. */
+function seen(made: World) {
+  const view = queueView({ store: made.store, pool: {}, update: () => ({ version: null, note: null, next: null }), settings: made.settings, now: () => made.clock.now });
+  const none = { value: null, failure: null };
+  const reads = { queue: { value: view, failure: null }, asks: { value: { asks: [] }, failure: null }, health: none, signals: none, filings: none, host: none, changes: none, errors: none, budget: none, unqueued: none } as unknown as CheckInReads;
+  const items = attentionItems({ asks: [], queue: view, health: null }, made.clock.now);
+  const [entry] = view.entries;
+  return { status: runStatus(entry, view.entries), line: reasonOf(entry).line, items: items.filter((item) => item.lane === "needs-you"), count: countsOf(items)["needs-you"],
+    checkIn: checkInText({ record: checkInOf(reads, 0, made.clock.now), reads, now: made.clock.now }) };
+}
+
+test("HEY-408: while the merged body is not read yet the run is Waiting: no lane item, no count, no needs-you in check_in or the log, and the card says what is read", async () => {
+  const made = world();
+  await made.pool.refreshTracker();
+  const { status, line, items, count, checkIn } = seen(made);
+  assert.deepEqual([status, line, items, count], ["waiting", READING, [], 0]);
+  assert.match(checkIn, /^needs you: 0 /);
+  assert.doesNotMatch(checkIn, /\[needs-you\]/);
+  assert.deepEqual(needsYouEvents(made), []);
+});
+
+test("HEY-408: a run waiting for the read is no dead blocker, and starts no wait-ended round though the planner marked it as waiting on a ticket", async () => {
+  const made = world({ finished: { waitingOnTicket: { key: "NBF-9", reason: "a red check", since: 100 } } });
+  await made.pool.refreshTracker();
+  assert.equal(seen(made).line, READING);
+  const queue = made.store.get();
+  assert.deepEqual(ticketWaits(queue), []);
+  assert.equal(ticketWaitEnded(queue, "NBF-1", { why: "merged", now: made.clock.now }), queue);
+  const [finished] = queue.entries;
+  const dependent: Entry = { ...finished, ticket: { ...finished.ticket, key: "NBF-2" }, phase: "queued", outcome: undefined, partial: undefined, pullStates: undefined, waitingOnTicket: undefined,
+    blockers: [{ key: "NBF-1", state: "started", status: "In Progress" }] as unknown as Entry["blockers"] };
+  const walk = walkWaits({ queue: { ...queue, entries: [{ ...finished, waitingOnTicket: undefined }, dependent] }, facts: new Map(), label: null });
+  assert.deepEqual(walk.roots, []);
+});
+
+test("HEY-408: a refused read puts the run in the lane at that refresh, with the error in the item and in check_in, and advises no new run", async () => {
+  const made = world();
+  const refusing = { ...made.codeHost, readMergedFindings: async () => { throw new Error("gh: diff too large (HTTP 406)\nand more"); } };
+  await made.restart({ source: made.source, codeHost: refusing }).refreshTracker();
+  const { status, line, items, count, checkIn } = seen(made);
+  const said = "Off the escalation list: could not read what a11ign/announcement-emulator #2 declared (Closes or Partial:): gh: diff too large (HTTP 406)";
+  assert.deepEqual([status, line, count], ["needs-you", said, 1]);
+  assert.equal(items[0].reason, said);
+  assert.equal(items[0].act, "no run is needed: the board reads it again at every refresh; mend what stops the read, or dismiss(key: \"NBF-1\", confirm: true) once nothing is left for the run");
+  assert.ok(checkIn.includes(said), checkIn);
+  assert.equal(needsYouEvents(made).length, 1);
+});
+
+test("HEY-408: a read not done in 10 minutes reaches the lane with the age counted from the merge, not from when the run finished", async () => {
+  const made = world();
+  await made.pool.refreshTracker();
+  made.clock.now = MERGED_AT + 10 * MINUTE - 1;
+  await made.pool.refreshTracker();
+  assert.deepEqual([seen(made).status, seen(made).count], ["waiting", 0]);
+  made.clock.now = MERGED_AT + 12 * MINUTE;
+  await made.pool.refreshTracker();
+  const { status, line, items, checkIn } = seen(made);
+  const said = "Off the escalation list: could not read what a11ign/announcement-emulator #2 declared (Closes or Partial:): the code host has not given the merged body in 10 minutes";
+  assert.deepEqual([status, line, items[0].since], ["needs-you", said, MERGED_AT]);
+  assert.match(checkIn, /\[needs-you\] NBF-1 \(12 min/);
+  await made.pool.refreshTracker();
+  assert.equal(needsYouEvents(made).length, 1, "a later refresh logs it no second time");
+});
+
+test("HEY-408: an overdue read names a linked pull request that is still open and holds it back", async () => {
+  const made = world();
+  made.tracker.linkPull("NBF-1", "https://github.com/a11ign/lab/pull/7", "open");
+  await made.pool.refreshTracker();
+  made.clock.now = MERGED_AT + 10 * MINUTE;
+  await made.pool.refreshTracker();
+  assert.match(seen(made).line ?? "", /: a11ign\/lab #7, which the tracker links to the ticket, is still open and holds the read back$/);
+});
+
+test("HEY-408: an overdue read reaches the lane though the tracker's read never settles", async () => {
+  const made = world();
+  await made.pool.refreshTracker();
+  made.clock.now = MERGED_AT + 10 * MINUTE;
+  const hung = made.restart({ source: { ...made.source, stateTypes: () => new Promise<never>(() => {}), pullStates: () => new Promise<never>(() => {}) }, codeHost: made.codeHost });
+  void hung.refreshTracker();
+  assert.deepEqual([seen(made).status, seen(made).count], ["needs-you", 1]);
+});
+
+test("HEY-408: a later read that succeeds drops the record and queues the next step in the same refresh", async () => {
+  const made = world();
+  await made.pool.refreshTracker();
+  made.clock.now = MERGED_AT + 10 * MINUTE;
+  await made.pool.refreshTracker();
+  assert.equal(seen(made).count, 1);
+  made.seed(`Refs NBF-1\n\nPartial: ${STEP_ONE}\n`);
+  await made.pool.refreshTracker();
+  assert.deepEqual([run(made).phase, run(made).steps?.map(({ step }) => step), run(made).declarationUnread, seen(made).count], ["queued", [1], undefined, 0]);
+});
+
+test("HEY-408: a body that leaves no step to queue puts the run in the lane in the refresh that reads it, with its usual reason and act", async () => {
+  const made = world({ body: "Refs NBF-1\n\nPartial: the docs\n" });
+  await made.pool.refreshTracker();
+  const { status, items, count, checkIn } = seen(made);
+  assert.deepEqual([status, count], ["needs-you", 1]);
+  assert.match(items[0].reason, /^Off the escalation list: Partial merged: the docs\. It names no step/);
+  assert.match(items[0].act, /^record the person's decision/);
+  assert.ok(checkIn.includes("Partial merged: the docs"), checkIn);
+});
+
+const OWN_REASONS: readonly (readonly [string, Partial<Entry>, string])[] = [
+  ["handed back", { handedBack: "the checks stayed red" }, "the checks stayed red"],
+  ["a needs-human outcome", { outcome: { kind: "needs-human", reason: "a secret is missing", escalation: "access" } as Outcome, pullHeads: {}, opened: [{ repo: "announcement-emulator", url: PR }] as Entry["opened"] }, "a secret is missing"],
+];
+
+for (const [name, finished, reason] of OWN_REASONS) {
+  test(`HEY-408: a run that already needs a person when the merge comes (${name}) stays in the lane, with its own reason`, async () => {
+    const made = world({ finished });
+    const before = seen(made);
+    assert.deepEqual([before.status, before.count], ["needs-you", 1]);
+    await made.pool.refreshTracker();
+    const { status, items, count, checkIn } = seen(made);
+    assert.deepEqual([status, count, run(made).declared, run(made).declarationUnread], ["needs-you", 1, undefined, undefined]);
+    assert.ok(items[0].reason.includes(reason), items[0].reason);
+    assert.ok(checkIn.includes(reason), checkIn);
+  });
+}

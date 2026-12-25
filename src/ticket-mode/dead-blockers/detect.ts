@@ -7,6 +7,7 @@
  */
 import { crashedRunOf } from "../board-view/crashed-blockers.ts";
 import { awaitsNextPass } from "../board-view/plan-steps.ts";
+import { awaitsDeclaration } from "../board-view/declaration-wait.ts";
 import { isParked, waitsOn } from "../board-view/pull-status-and-notes.ts";
 import { CONCLUDED, openPulls, pullsOf, RESULT_KINDS } from "../board-view/view-types-and-filters.ts";
 import { waitEndsIn } from "../board-view/waits-on.ts";
@@ -123,18 +124,21 @@ function onBoardVerdict(board: Board, entry: Entry, edge: Edge): Verdict {
 }
 
 /**
- * Where the finished run `entry` leaves its ticket: alive when the tracker has settled it, it is in review or it starts its next pass itself; followed when it waits on a ticket; a crash is the `crashed` item's; else dead.
+ * Where the finished run `entry` leaves its ticket: alive when the tracker has settled it, it is in review, the board is reading what its merged pull requests declared, or it starts its next pass itself; followed when it waits on a ticket; a crash is the `crashed` item's; else dead.
  * @param board what the walk reads
  * @param entry the finished run
  * @param edge the wait that reached it
  */
 function finishedVerdict(board: Board, entry: Entry, edge: Edge): Verdict {
   const { key } = entry.ticket;
-  if (waitEndsIn(entry.trackerState ?? "") || openPulls(entry).length > 0 || awaitsNextPass(entry)) return ALIVE;
+  if (waitEndsIn(entry.trackerState ?? "") || isStillUnderWay(entry)) return ALIVE;
   if (entry.waitingOnTicket !== undefined) return { kind: "follow", next: [{ key: entry.waitingOnTicket.key, blocks: false }] };
   if (crashedRunOf(key, board.queue.entries) !== null) return ALIVE;
   return { kind: "dead", why: `${endOf(entry)}, and the tracker says ${edge.status || entry.ticket.status}`, start: startOfFinished(entry) };
 }
+
+/** Whether the finished run `entry` is not over: a pull request is open, the board is reading what its merged ones declared, or its next pass is due. PURE. */
+const isStillUnderWay = (entry: Entry): boolean => openPulls(entry).length > 0 || awaitsNextPass(entry) || awaitsDeclaration(entry);
 
 /**
  * How the finished run `entry` ended, as a signal says it.
