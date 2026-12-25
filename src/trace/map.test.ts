@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aggregate } from "./aggregate.ts";
 import { buildMap, LOOPS, MAP_DEFINITIONS, PHASES, processMap, renderMap } from "./map.ts";
-import type { MapFilter } from "./map.ts";
+import type { DrawnEdge, EventBase, MapFilter, MapModel, PrEventOptions, PullOptions, TurnOptions } from "./map.types.ts";
 import { repriceEvents } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
 import type { PullRequest } from "../readings/wakes-per-row.ts";
@@ -24,14 +24,14 @@ const SONNET = "claude-sonnet-5-5";
  */
 const near = (actual: number | null | undefined, expected: number): void => assert.ok(actual !== null && actual !== undefined && Math.abs(actual - expected) < 1e-9, `${actual} is not ${expected}`);
 
-let serial = 0;
-const base = (kind: TraceEvent["kind"], when: string, { source, extra }: { source: TraceEvent["source"]; extra: Partial<TraceEvent> }): TraceEvent => ({ id: `${kind}:${(serial += 1)}`, kind, source, at: at(when), session: source === "github" ? "github" : "worker", row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, ...extra });
+const serial = { count: 0 };
+const base = (kind: TraceEvent["kind"], when: string, { source, extra }: EventBase): TraceEvent => ({ id: `${kind}:${(serial.count += 1)}`, kind, source, at: at(when), session: source === "github" ? "github" : "worker", row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, ...extra });
 const github = (kind: TraceEvent["kind"], when: string, extra: Partial<TraceEvent>): TraceEvent => base(kind, when, { source: "github", extra });
-const turn = (when: string, session: string, { cost, extra = {} }: { cost: number | null; extra?: Partial<TraceEvent> }): TraceEvent => base("turn", when, { source: "transcript", extra: {
+const turn = (when: string, session: string, { cost, extra = {} }: TurnOptions): TraceEvent => base("turn", when, { source: "transcript", extra: {
   session, costUsd: cost, model: SONNET, tokens: { input: 1, output: 1, cacheRead: 1, cacheWrite5m: 0, cacheWrite1h: 0 }, wallClockMs: 1000, ...extra,
 } });
-const wake = (when: string, row: number, cause: string): TraceEvent => base("wake", when, { source: "wake-ledger", extra: { session: `worker-${row}`, row, cause, causeKey: `worker-${row}/${cause}/row-${row}`, wakeId: `wake:${serial}` } });
-const pull = (repo: string, number: number, { row, mergedIso }: { row: number; mergedIso: string }): PullRequest => ({ repo, number, createdAt: "2026-09-20T00:00:00Z", mergedAt: mergedIso, body: `Closes ${repo === ROW_REPO ? "" : `${ROW_REPO}`}#${row}` });
+const wake = (when: string, row: number, cause: string): TraceEvent => base("wake", when, { source: "wake-ledger", extra: { session: `worker-${row}`, row, cause, causeKey: `worker-${row}/${cause}/row-${row}`, wakeId: `wake:${serial.count}` } });
+const pull = (repository: string, number: number, { row, mergedIso }: PullOptions): PullRequest => ({ repo: repository, number, createdAt: "2026-09-20T00:00:00Z", mergedAt: mergedIso, body: `Closes ${repository === ROW_REPO ? "" : `${ROW_REPO}`}#${row}` });
 /**
  * The events of one pull request. `repo` is how the store keeps it: null for the primary, the short name for another.
  * @param kind the event's kind
@@ -41,7 +41,7 @@ const pull = (repo: string, number: number, { row, mergedIso }: { row: number; m
  * @param options.repo the repository, as the store keeps it
  * @param options.extra the event's other fields
  */
-const prEvent = (kind: TraceEvent["kind"], when: string, { number, repo, extra = {} }: { number: number; repo: string | null; extra?: Partial<TraceEvent> }): TraceEvent => github(kind, when, { pr: number, repo, ...extra });
+const prEvent = (kind: TraceEvent["kind"], when: string, { number, repo, extra = {} }: PrEventOptions): TraceEvent => github(kind, when, { pr: number, repo, ...extra });
 
 const PULLS: PullRequest[] = [
   pull(ROW_REPO, 1101, { row: 101, mergedIso: "2026-09-23T10:00:00Z" }), pull(ROW_REPO, 1102, { row: 102, mergedIso: "2026-09-21T15:00:00Z" }),
@@ -97,35 +97,34 @@ const EVENTS: TraceEvent[] = [...REWORKED_ROW, ...ONE_COMMIT_ROW, ...OTHER_REPO_
  */
 const model = (filter: MapFilter = {}, events: TraceEvent[] = EVENTS) => processMap({ events, pulls: PULLS, rowRepo: ROW_REPO, window: WINDOW, filter });
 const page = (filter: MapFilter = {}, events: TraceEvent[] = EVENTS): string => buildMap({ events, pulls: PULLS, rowRepo: ROW_REPO, window: WINDOW, filter, generatedAt: NOW });
-type Model = ReturnType<typeof processMap>;
 /**
  * The node or loop called `id`: its absence fails here, by name, and not as a property read of undefined later.
  * @param mapModel the model to search
  * @param id the node's id
  */
-function node(mapModel: Model, id: string): Model["nodes"][number] {
+function node(mapModel: MapModel, id: string): MapModel["nodes"][number] {
   const found = mapModel.nodes.find((entry) => entry.id === id);
   assert.ok(found, `the model has a node ${id}`);
   return found;
 }
-function loop(mapModel: Model, id: string): Model["loops"][number] {
+function loop(mapModel: MapModel, id: string): MapModel["loops"][number] {
   const found = mapModel.loops.find((entry) => entry.id === id);
   assert.ok(found, `the model has a loop ${id}`);
   return found;
 }
-function rowOf(mapModel: Model, row: number): Model["rows"][number] {
+function rowOf(mapModel: MapModel, row: number): MapModel["rows"][number] {
   const found = mapModel.rows.find((entry) => entry.row === row);
   assert.ok(found, `the model has row ${row}`);
   return found;
 }
 
-const countsOf = (html: string): Record<string, number> => Object.fromEntries([...drawnEdges(html)].map(([key, { rows }]) => [key, rows]));
+const countsOf = (html: string): Record<string, number> => Object.fromEntries(drawnEdges(html).entries().map(([key, { rows }]) => [key, rows]));
 /**
  * The edges the page DRAWS, read back out of the string: `from>to` -> { rows, stroke }.
  * @param html the page to read
  */
-function drawnEdges(html: string): Map<string, { rows: number, stroke: number }> {
-  const found = [...html.matchAll(/<g class="edge" data-from="(\w+)" data-to="(\w+)"><title>[^<]*: (\d+) rows<\/title><(?:line|path)[^>]*stroke-width="([\d.]+)"/g)];
+function drawnEdges(html: string): Map<string, DrawnEdge> {
+  const found = html.matchAll(/<g class="edge" data-from="(\w+)" data-to="(\w+)"><title>[^<]*: (\d+) rows<\/title><(?:line|path)[^>]*stroke-width="([\d.]+)"/g).toArray();
   return new Map(found.map(([, from, to, rows, stroke]) => [`${from}>${to}`, { rows: Number(rows), stroke: Number(stroke) }]));
 }
 
@@ -134,11 +133,11 @@ test("NODES: one per phase of the chairman's ten, the page draws them all, and b
   const mapModel = model();
   assert.deepEqual(mapModel.nodes.map((entry) => entry.id), PHASES.map((phase) => phase.id));
   const html = page();
-  for (const phase of PHASES) assert.match(html, new RegExp(`<g class="node [\\w ]+" data-phase="${phase.id}">`), `${phase.id} is drawn`);
+  for (const phase of PHASES) assert.match(html, new RegExp(String.raw`<g class="node [\w ]+" data-phase="${phase.id}">`), `${phase.id} is drawn`);
   const boarded = node(mapModel, "boarded");
   assert.equal(boarded.held, false);
   assert.equal(boarded.rows, 0, "no row is counted in a phase the store has no event for");
-  assert.ok(![...drawnEdges(html).keys()].some((key) => key.split(">").includes("boarded")), "and no edge touches it");
+  assert.ok(drawnEdges(html).keys().every((key) => !key.split(">").includes("boarded")), "and no edge touches it");
   assert.match(html, /<g class="node unheld" data-phase="boarded">[\s\S]*?not held/);
   assert.ok(MAP_DEFINITIONS.some((line) => /boarded is NOT HELD/.test(line)), "and the definitions say so");
 });
@@ -151,7 +150,7 @@ test("EDGES: one per observed step with the number of ROWS that took it, parsed 
   const edges = drawnEdges(html);
   assert.ok(edges.get("filed>claimed")!.stroke > edges.get("review>queue")!.stroke, "3 rows is wider than 2");
   assert.ok(edges.get("review>queue")!.stroke > edges.get("review>merged")!.stroke, "2 rows is wider than 1");
-  assert.deepEqual(model().edges.map((edge) => `${edge.from}>${edge.to}`).sort(), Object.keys(countsOf(html)).sort(), "the model and the page agree");
+  assert.deepEqual(model().edges.map((edge) => `${edge.from}>${edge.to}`).toSorted((a, b) => a.localeCompare(b)), Object.keys(countsOf(html)).toSorted((a, b) => a.localeCompare(b)), "the model and the page agree");
 });
 
 test("STEPS: a row's steps are in the order of their times, build is the first commit and verify the last before the pull request opened, a later commit is neither", () => {
@@ -227,15 +226,15 @@ test("LOOPS: a compaction is priced at the session's own next turn, never a suba
  * @param html the page to check
  */
 function assertLoopsRed(html: string): void {
-  const groups = [...html.matchAll(/<g class="(loop)" data-loop="(\w+)" data-count="(\d+)">/g)];
-  assert.deepEqual(groups.map((group) => group[2]).sort(), ["compaction", "queue", "review"], "every loop is drawn as a loop");
+  const groups = html.matchAll(/<g class="(loop)" data-loop="(\w+)" data-count="(\d+)">/g).toArray();
+  assert.deepEqual(groups.map((group) => group[2]).toSorted((a, b) => a.localeCompare(b)), ["compaction", "queue", "review"], "every loop is drawn as a loop");
   const painted = /\.loop line \{ stroke: (#[0-9a-f]{6});/.exec(html)?.[1];
   const ordinary = /\.edge line, \.edge path \{ stroke: (#[0-9a-f]{6});/.exec(html)?.[1];
   const arrow = /<marker id="arrow-red"[^>]*><path[^>]*fill="(#[0-9a-f]{6})"/.exec(html)?.[1];
   assert.ok(painted && painted === arrow, `the loop colour is the red arrowhead's (${painted} vs ${arrow})`);
   assert.notEqual(painted, ordinary, "and not the ordinary edge colour");
   assert.match(String(painted), /^#(?:[b-f][0-9a-f]){1}[0-5][0-9a-f][0-5][0-9a-f]$/, "and it is a red: the red channel dominates");
-  assert.deepEqual(groups.map((group) => [group[2], Number(group[3])]).sort(), [["compaction", 1], ["queue", 1], ["review", 1]], "with their counts on the group");
+  assert.deepEqual(groups.map((group) => [group[2], Number(group[3])]).toSorted((a, b) => a[0].localeCompare(b[0])), [["compaction", 1], ["queue", 1], ["review", 1]], "with their counts on the group");
 }
 
 test("LOOPS ARE RED: the page paints every loop red with its count and dollars; a map that draws a loop in the ordinary colour is RED (positive control)", () => {
@@ -253,18 +252,18 @@ test("LOOPS ARE RED: the page paints every loop red with its count and dollars; 
 test("FILTERS: each one changes the counts, and the page says which is on", () => {
   const all = model();
   assert.equal(all.rows.length, 5);
-  const byRepo = model({ repo: "agent-org" });
-  assert.deepEqual(byRepo.rows.map((row) => row.row), [201], "--repo is the repository of the pull request that merged the row (the short name or the full one)");
+  const byRepository = model({ repo: "agent-org" });
+  assert.deepEqual(byRepository.rows.map((row) => row.row), [201], "--repo is the repository of the pull request that merged the row (the short name or the full one)");
   assert.deepEqual(model({ repo: "a11ign/agent-org" }).rows.map((row) => row.row), [201]);
   assert.deepEqual(countsOf(page({ repo: "agent-org" })), { "filed>claimed": 1, "claimed>build": 1, "build>verify": 1, "verify>pr": 1, "pr>ci": 1, "ci>review": 1, "review>merged": 1 });
   const weekA = model({ week: WEEK_A });
-  assert.deepEqual(weekA.rows.map((row) => row.row).sort(), [101, 102]);
+  assert.deepEqual(weekA.rows.map((row) => row.row).toSorted((a, b) => a - b), [101, 102]);
   assert.equal(countsOf(page({ week: WEEK_A }))["filed>claimed"], 2);
   assert.equal(countsOf(page({ week: WEEK_B }))["filed>claimed"], 1);
   assert.equal(loop(weekA, "review").count, 1);
   assert.equal(loop(model({ week: WEEK_B }), "review").count, 0, "week B holds no review loop, so before and after can differ");
   assert.deepEqual(model({ cause: "pr-review-blocked" }).rows.map((row) => row.row), [101], "--cause keeps the rows woken by it");
-  assert.deepEqual(model({ cause: "ready-row-unclaimed" }).rows.map((row) => row.row).sort(), [101, 102, 201]);
+  assert.deepEqual(model({ cause: "ready-row-unclaimed" }).rows.map((row) => row.row).toSorted((a, b) => a - b), [101, 102, 201]);
   assert.deepEqual(model({ cause: "no-such-cause" }).rows, []);
   assert.match(page({ repo: "agent-org", week: WEEK_B, cause: "ready-row-unclaimed" }), /Filter: repo agent-org, week of 2026-09-28, cause ready-row-unclaimed\./);
   assert.match(page(), /Filter: none \(every merged row in the window\)/);
@@ -335,12 +334,18 @@ test("AN EMPTY WINDOW is a page, not a crash: no rows, every figure n/a, and it 
   assertSelfContained(html);
 });
 
+/**
+ * The dollars to six places, so that float noise is not a difference; null for none.
+ * @param dollars the dollars, or none
+ */
+const micro = (dollars: number | null | undefined): number | null => (dollars === null || dollars === undefined ? null : Number(dollars.toFixed(6)));
+
 test("THE SAME MODEL PRINTS THE SAME PAGE: no clock is read inside, and a row's dollars here are aggregate's dollars for it", () => {
   assert.equal(renderMap(model(), { generatedAt: NOW }), renderMap(model(), { generatedAt: NOW }));
   const report = aggregate({ events: EVENTS, pulls: PULLS, rowRepo: ROW_REPO, now: NOW, since: WEEK_A, held: { from: WEEK_A, basis: "fixture" } });
   const theirs = new Map(report.weeks.flatMap((week) => week.rows).map((row) => [row.row, row.dollars] as const));
-  const micro = (dollars: number | null | undefined): number | null => (dollars === null || dollars === undefined ? null : Number(dollars.toFixed(6)));
-  for (const row of model({}, repriceEvents(EVENTS)).rows) {
+  const repriced = model({}, repriceEvents(EVENTS)).rows;
+  for (const row of repriced) {
     assert.equal(micro(row.totalDollars), micro(theirs.get(row.row)), `row ${row.row}: the map's placement of turns is aggregate's`);
   }
   assert.equal(theirs.size, 5, "the same five rows");

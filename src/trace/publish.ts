@@ -33,11 +33,14 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stateEntryPath } from "../host/host-config.ts";
-import { type Held, leaseTrace, type PutOff } from "./memory-share.ts";
+import { leaseTrace } from "./memory-share.ts";
+import type { Held } from "./memory-share.types.ts";
 import { esc } from "./swimlane.ts";
 import { conditionalReader, GH_MAX_BUFFER, ghAsk, headReader, readValidators, saveValidators } from "./conditional-github-reads.ts";
-import { recentClosedRows, type WantedRow } from "./recent-closed-rows.ts";
-export { CLOSED_ROWS_MAX_PAGES, recentClosedRows, type WantedRow } from "./recent-closed-rows.ts";
+import { recentClosedRows } from "./recent-closed-rows.ts";
+import type { WantedRow } from "./recent-closed-rows.types.ts";
+import type { CodeRepository, DrawnRow, IndexPageInput, PageHoldsInput, PageLink, PageRenderer, PageToRender, Page, PlacePagesInput, PublishArguments, PublishInputs, Published, PublishedRun, RenderAllInput, RenderedPage, RenderOutcome, RenderOutcomeInput, Regeneration, RendererOptions, RowsToStampInput, RunInputs, SayOptions, Stamp, TextWrite, WantedRowsInput, WhyRunInput } from "./publish.types.ts";
+export { CLOSED_ROWS_MAX_PAGES, recentClosedRows } from "./recent-closed-rows.ts";
 export { VALIDATORS_FILE, conditionalReader, ghAsk, headReader, parseReply, readValidators, saveValidators } from "./conditional-github-reads.ts";
 
 const MS_PER_MINUTE = 60 * 1000;
@@ -60,19 +63,8 @@ const TRACE = join(dirname(fileURLToPath(import.meta.url)), "trace.ts");
 /** The directory the host serves: in the state directory, beside the store's `trace/`. */
 export const defaultOut = () => stateEntryPath("trace-pages");
 
-/** What a row's page was drawn FROM (its issue's `updated_at`) and when. */
-type DrawnRow = { input: string; at: number };
-type Stamp = { at: number; heads: Record<string, string>; rows: Record<string, DrawnRow> };
-/** One page to render: the map, or the swimlane of `row`. */
-type Page = { kind: "map" | "row"; row?: number; out: string };
-/** Renders one page, under the lease the batch holds. */
-type Render = (page: Page, share?: Held) => void;
-/** Takes the batch's lease, or says why it is put off. */
-type Lease = () => Promise<Held | PutOff>;
-/** What a run did: whether it published, why, which pages, and why it was put off when it was. */
-type Published = { ran: boolean; reason: string | null; pages: string[]; held: string[]; putOff?: string; };
-
 /** A stamp's rows, or none: a stamp from before row pages were remembered has no `rows`, and none means every row is drawn again. */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null `rows` in an old stamp must read as none, which a default parameter would not do
 const stampedRows = (rows: any): Record<string, DrawnRow> => Object.fromEntries(Object.entries<any>(rows ?? {}).filter(([, row]) => typeof row?.input === "string" && Number.isFinite(row.at)));
 
 /**
@@ -89,27 +81,28 @@ const written = (path: string) => existsSync(path) && statSync(path).size > 0;
  * @param options.calls the GitHub calls a process map may spend
  * @param options.now the time of the run, which the seven-day window ends at
  */
-export const traceRenderer = ({ calls, now }: { calls: number; now: number; }) => ({ kind, row, out }: Page, share?: Held) => {
+export const traceRenderer = ({ calls, now }: RendererOptions) => ({ kind, row, out }: Page, share?: Held) => {
   const since = new Date(now - MAP_WINDOW_DAYS * MS_PER_DAY).toISOString();
-  const args = kind === "map" ? ["--", "--map", "--out", out, "--since", since, "--calls", String(calls)] : ["--", String(row), "--html", "--out", out, "--since", since];
-  const ran = spawnSync(process.execPath, [TRACE, ...args], { encoding: "utf8", timeout: RENDER_TIMEOUT_MS, maxBuffer: GH_MAX_BUFFER });
+  const arguments_ = kind === "map" ? ["--", "--map", "--out", out, "--since", since, "--calls", String(calls)] : ["--", String(row), "--html", "--out", out, "--since", since];
+  const ran = spawnSync(process.execPath, [TRACE, ...arguments_], { encoding: "utf8", timeout: RENDER_TIMEOUT_MS, maxBuffer: GH_MAX_BUFFER });
   if (ran.signal === "SIGKILL") share?.killed(kind);
-  if (ran.status !== 0) throw new Error(`trace ${args.slice(1, 2).join("")} exited ${ran.status ?? ran.signal}: ${(ran.stderr || ran.error?.message || "").trim().split("\n").pop()}`);
+  if (ran.status !== 0) throw new Error(`trace ${arguments_.slice(1, 2).join("")} exited ${ran.status ?? ran.signal}: ${(ran.stderr || ran.error?.message || "").trim().split("\n").pop()}`);
 };
 
+const lease = () => leaseTrace("trace-publish");
+
 async function main() {
-  const { out, maxAgeMs, recent, rows, calls } = parseArgs(process.argv.slice(2));
+  const { out, maxAgeMs, recent, rows, calls } = parseArguments(process.argv.slice(2));
   const { homeProjectDeclaration } = await import("../project/project-config.ts");
   const declaration = homeProjectDeclaration();
-  const repos = [...new Set(declaration.code.map((entry: { repo: string; }) => entry.repo))];
+  const repos = [...new Set(declaration.code.map((entry: CodeRepository) => entry.repo))];
   const now = Date.now();
-  const lease = () => leaseTrace("trace-publish");
   const result = await runPublisher({ out, repos, trackerRepo: declaration.tracker[0].repo, recent, rows, ask: ghAsk, render: traceRenderer({ calls, now }), lease, now, maxAgeMs });
   console.log(saidOf(result, { out, maxAgeMs }));
 }
 
 /** The one line a run prints of its `result`: what it published into `out`, or why not, where `maxAgeMs` is the age a publication may reach. */
-function saidOf(result: Published & { reads: { asked: number; notModified: number; }; }, { out, maxAgeMs }: { out: string; maxAgeMs: number; }): string {
+function saidOf(result: PublishedRun, { out, maxAgeMs }: SayOptions): string {
   const asked = `GitHub reads: ${result.reads.asked}, answered 304: ${result.reads.notModified}`;
   if (result.putOff !== undefined) return `put off: ${result.putOff}; ${asked}`;
   return result.ran
@@ -135,7 +128,7 @@ function saidOf(result: Published & { reads: { asked: number; notModified: numbe
  * @param options.maxAgeMs the age a publication may reach before it is made again
  * @param options.minGapMs the least time between two publications that a moved head starts
  */
-export async function runPublisher({ out, repos, trackerRepo, recent, rows, ask, render, lease, now, maxAgeMs, minGapMs = MIN_GAP_MS }: { out: string; repos: string[]; trackerRepo: string; recent: number; rows: number[]; ask: Ask; render: Render; lease: Lease; now: number; maxAgeMs: number; minGapMs?: number; }) {
+export async function runPublisher({ out, repos, trackerRepo, recent, rows, ask, render, lease, now, maxAgeMs, minGapMs = MIN_GAP_MS }: RunInputs) {
   const held = readValidators(out);
   const { read, readFresh, reads } = conditionalReader({ held, ask, now });
   const since = now - MAP_WINDOW_DAYS * MS_PER_DAY;
@@ -157,9 +150,9 @@ export async function runPublisher({ out, repos, trackerRepo, recent, rows, ask,
  * @param options.since the earliest closing time, in milliseconds
  * @param options.readFresh the fresh reader the closed-rows list is read with
  */
-function wantedRowsOf({ trackerRepo, recent, rows, since, readFresh }: { trackerRepo: string; recent: number; rows: number[]; since: number; readFresh: ReturnType<typeof conditionalReader>["readFresh"]; }): WantedRow[] {
+function wantedRowsOf({ trackerRepo, recent, rows, since, readFresh }: WantedRowsInput): WantedRow[] {
   const listed = recentClosedRows(trackerRepo, { count: recent, since }, readFresh);
-  return [...listed, ...rows.filter((row) => !listed.some((one) => one.row === row)).map((row) => ({ row, input: null }))];
+  return [...listed, ...rows.filter((row) => listed.every((one) => one.row !== row)).map((row) => ({ row, input: null }))];
 }
 
 /**
@@ -176,8 +169,8 @@ function wantedRowsOf({ trackerRepo, recent, rows, since, readFresh }: { tracker
  * @param options.maxAgeMs the age a publication may reach before it is made again
  * @param options.minGapMs the least time between two publications that a moved head starts
  */
-export async function publish({ out, repos, rows: wantedRows, readHead, render, lease, now, maxAgeMs, minGapMs = MIN_GAP_MS }: { out: string; repos: string[]; rows: () => WantedRow[]; readHead: (repo: string) => string; render: Render; lease: Lease; now: number; maxAgeMs: number; minGapMs?: number; }): Promise<Published> {
-  const heads = Object.fromEntries(repos.map((repo) => [repo, readHead(repo)]));
+export async function publish({ out, repos, rows: wantedRows, readHead, render, lease, now, maxAgeMs, minGapMs = MIN_GAP_MS }: PublishInputs): Promise<Published> {
+  const heads = Object.fromEntries(repos.map((repository) => [repository, readHead(repository)]));
   const stamp = readStamp(out);
   const reason = whyRun({ heads, stamp, now, maxAgeMs, minGapMs });
   if (reason === null) return { ran: false, reason, pages: [], held: [] };
@@ -194,8 +187,6 @@ function regenerateUnder(share: Held, run: Regeneration): Published {
     share.close();
   }
 }
-
-type Regeneration = { out: string; rows: () => WantedRow[]; render: (page: Page) => void; now: number; heads: Record<string, string>; stamp: Stamp | null; reason: string; };
 
 function regenerate(run: Regeneration) {
   const staging = stagingIn(run.out);
@@ -222,12 +213,12 @@ function publishThrough(staging: string, { out, rows: wantedRows, render, now, h
   return { ran: true, reason, pages: pages.map(({ file }) => file), held: pages.filter(({ held: inPlace }) => inPlace).map(({ file }) => file) };
 }
 
-function placePages({ staging, out, pages }: { staging: string; out: string; pages: { file: string; held: boolean; }[]; }) {
+function placePages({ staging, out, pages }: PlacePagesInput) {
   for (const { file, held } of pages) if (!held) renameSync(join(staging, file), join(out, file));
   retire(out, pages.map(({ file }) => file));
 }
 
-function writeThenPlace({ staging, out, file, text }: { staging: string; out: string; file: string; text: string; }) {
+function writeThenPlace({ staging, out, file, text }: TextWrite) {
   const staged = join(staging, file);
   writeFileSync(staged, text);
   renameSync(staged, join(out, file));
@@ -246,7 +237,7 @@ function refuseFailedPages(published: number, failed: string[]) {
  * @param options.stamp the stamp of the last complete publication
  * @param options.now the time of the run
  */
-function rowsToStamp({ wanted, pages, stamp, now }: { wanted: WantedRow[]; pages: { file: string; held: boolean; }[]; stamp: Stamp | null; now: number; }): Record<string, DrawnRow> {
+function rowsToStamp({ wanted, pages, stamp, now }: RowsToStampInput): Record<string, DrawnRow> {
   const placed = new Map(pages.map(({ file, held }) => [file, held]));
   const kept = wanted.filter(({ row, input }) => input !== null && placed.has(`row-${row}.html`));
   return Object.fromEntries(kept.map(({ row, input }) => [row, { input: input as string, at: placed.get(`row-${row}.html`) ? (stamp?.rows[row] as DrawnRow).at : now }]));
@@ -272,8 +263,8 @@ function retire(out: string, keep: string[]) {
  * @param options.held the rows whose pages are already in place
  * @param options.render renders one page into the staging directory
  */
-function renderAll({ staging, rows, held, render }: { staging: string; rows: number[]; held: Set<number>; render: (page: Page) => void; }) {
-  const pages: { file: string; label: string; held: boolean; }[] = [];
+function renderAll({ staging, rows, held, render }: RenderAllInput) {
+  const pages: RenderedPage[] = [];
   const failed: string[] = [];
   for (const { file, label, page } of pagesToRender(staging, rows)) {
     const outcome = renderOutcomeOf({ page, held, render });
@@ -283,25 +274,25 @@ function renderAll({ staging, rows, held, render }: { staging: string; rows: num
   return { pages, failed };
 }
 
-function pagesToRender(staging: string, rows: number[]): { file: string; label: string; page: Page; }[] {
+function pagesToRender(staging: string, rows: number[]): PageToRender[] {
   return [{ file: MAP_PAGE, label: "Process map: merged rows, last seven days", page: { kind: "map", out: join(staging, MAP_PAGE) } },
     ...rows.map((row) => ({ file: `row-${row}.html`, label: `Swimlane: #${row}`, page: { kind: "row" as const, row, out: join(staging, `row-${row}.html`) } }))];
 }
 
-function renderOutcomeOf({ page, held, render }: { page: Page; held: Set<number>; render: (page: Page) => void; }): { held: boolean; failure: string | null; } {
+function renderOutcomeOf({ page, held, render }: RenderOutcomeInput): RenderOutcome {
   if (page.row !== undefined && held.has(page.row)) return { held: true, failure: null };
   return { held: false, failure: renderFailureOf(page, render) };
 }
 
-function renderFailureOf(page: Page, render: (page: Page) => void): string | null {
+function renderFailureOf(page: Page, render: PageRenderer): string | null {
   try {
     renderWritten(page, render);
     return null;
-  } catch (cause) {
-    return String((cause as Error).message).split("\n")[0];
+  } catch (error) {
+    return String((error as Error).message).split("\n", 1)[0];
   }
 }
-function renderWritten(page: Page, render: (page: Page) => void) {
+function renderWritten(page: Page, render: PageRenderer) {
   render(page);
   if (!written(page.out)) throw new Error("the renderer returned without writing the page");
 }
@@ -311,19 +302,21 @@ function renderWritten(page: Page, render: (page: Page) => void) {
  *
  * @param options the page's inputs
  * @param options.wanted the row the page is of, and the input it was drawn from (`null` when unknown)
+ * @param options.wanted.row the row the page is of
+ * @param options.wanted.input the input the page was drawn from, or `null` when unknown
  * @param options.stamp the stamp of the last complete publication
  * @param options.out the directory the pages are in
  * @param options.now the time of the run
  */
-export function pageStillHolds({ wanted: { row, input }, stamp, out, now }: { wanted: WantedRow; stamp: Stamp | null; out: string; now: number; }) {
+export function pageStillHolds({ wanted: { row, input }, stamp, out, now }: PageHoldsInput) {
   const drawn = stamp?.rows[row];
-  return input !== null && drawn !== undefined && drawn.input === input && now - drawn.at >= 0 && now - drawn.at < ROW_PAGE_MAX_AGE_MS && written(join(out, `row-${row}.html`));
+  return input !== null && drawn !== undefined && drawn.input === input && drawn.at <= now && now < drawn.at + ROW_PAGE_MAX_AGE_MS && written(join(out, `row-${row}.html`));
 }
 
-const indexItem = ({ file, label }: { file: string; label: string }) => `<li><a href="${esc(file)}">${esc(label)}</a></li>`;
-const indexHead = ([repo, sha]: [string, string]) => `<li>${esc(repo)} <code>${esc(sha.slice(0, 9))}</code></li>`;
+const indexItem = ({ file, label }: PageLink) => `<li><a href="${esc(file)}">${esc(label)}</a></li>`;
+const indexHead = ([repository, sha]: [string, string]) => `<li>${esc(repository)} <code>${esc(sha.slice(0, 9))}</code></li>`;
 
-export function indexPage({ generatedAt, reason, heads, pages, failed }: { generatedAt: number; reason: string; heads: Record<string, string>; pages: { file: string; label: string; }[]; failed: string[]; }) {
+export function indexPage({ generatedAt, reason, heads, pages, failed }: IndexPageInput) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trace pages</title></head>
 <body><h1>Trace pages</h1>
@@ -347,9 +340,9 @@ ${failed.length > 0 ? `<h2>Not regenerated</h2><ul>${failed.map((line) => `<li>$
  * @param options.maxAgeMs the age a publication may reach before it is made again
  * @param options.minGapMs the least time between two publications that a moved head starts
  */
-export function whyRun({ heads, stamp, now, maxAgeMs, minGapMs = MIN_GAP_MS }: { heads: Record<string, string>; stamp: Stamp | null; now: number; maxAgeMs: number; minGapMs?: number; }): string | null {
+export function whyRun({ heads, stamp, now, maxAgeMs, minGapMs = MIN_GAP_MS }: WhyRunInput): string | null {
   if (stamp === null) return "no earlier publication is stamped";
-  const moved = Object.keys(heads).filter((repo) => stamp.heads[repo] !== heads[repo]);
+  const moved = Object.keys(heads).filter((repository) => stamp.heads[repository] !== heads[repository]);
   if (moved.length > 0 && now - stamp.at >= minGapMs) return `main moved in ${moved.join(", ")}`;
   if (now - stamp.at >= maxAgeMs) return `the last publication is ${Math.round((now - stamp.at) / MS_PER_MINUTE)} minutes old (at most ${Math.round(maxAgeMs / MS_PER_MINUTE)})`;
   return null;
@@ -370,13 +363,13 @@ function parseStamp(path: string): Stamp | null {
   try {
     const stamp = JSON.parse(readFileSync(path, "utf8"));
     return Number.isFinite(stamp.at) && typeof stamp.heads === "object" && stamp.heads !== null ? { at: stamp.at, heads: stamp.heads, rows: stampedRows(stamp.rows) } : null;
-  } catch (cause) {
-    console.error(`publish: ${path} is unreadable (${(cause as Error).message}); regenerating`);
+  } catch (error) {
+    console.error(`publish: ${path} is unreadable (${(error as Error).message}); regenerating`);
     return null;
   }
 }
 
-export function parseArgs(argv: string[]): { out: string; maxAgeMs: number; recent: number; rows: number[]; calls: number; } {
+export function parseArguments(argv: string[]): PublishArguments {
   const flags: Record<string, string[]> = {};
   for (let index = 0; index < argv.length; index += 2) (flags[argv[index].replace(/^--/, "")] ??= []).push(argv[index + 1]);
   refuseStrayFlags(flags);
@@ -384,20 +377,20 @@ export function parseArgs(argv: string[]): { out: string; maxAgeMs: number; rece
     out: flags.out?.[0] ?? defaultOut(),
     maxAgeMs: wholeFlag(flags, "max-age-minutes", DEFAULT_MAX_AGE_MINUTES) * MS_PER_MINUTE,
     recent: wholeFlag(flags, "recent", DEFAULT_RECENT_ROWS),
-    rows: (flags.row ?? []).map(Number).filter((row) => Number.isInteger(row) && row > 0),
+    rows: (flags.row ?? []).map(Number).filter((row) => Number.isSafeInteger(row) && row > 0),
     calls: wholeFlag(flags, "calls", DEFAULT_MAP_CALLS),
   };
 }
 
 function refuseStrayFlags(flags: Record<string, string[]>) {
-  const known = ["out", "max-age-minutes", "recent", "row", "calls"];
-  const stray = Object.keys(flags).filter((name) => !known.includes(name));
+  const known = new Set(["out", "max-age-minutes", "recent", "row", "calls"]);
+  const stray = Object.keys(flags).filter((name) => !known.has(name));
   if (stray.length > 0) throw new Error(`unknown flag --${stray[0]}. usage: publish [--out <dir>] [--max-age-minutes <n>] [--recent <n>] [--row <n>]... [--calls <n>]`);
 }
 
 function wholeFlag(flags: Record<string, string[]>, name: string, fallback: number): number {
   const value = flags[name] === undefined ? fallback : Number(flags[name][0]);
-  if (!Number.isInteger(value) || value < 0) throw new Error(`--${name} must be a whole number (got ${flags[name]?.[0]})`);
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error(`--${name} must be a whole number (got ${flags[name]?.[0]})`);
   return value;
 }
 

@@ -1,7 +1,8 @@
 /**
  * The tables the trace commands print: the duplicate ids, the cost by group, the wake outcome split, and the tick-health footer.
  */
-import { CLIENT_CACHE_READ_RATE, type CostBy, type CostRow, DEFINITIONS, type Duplicates, type OutcomeRow, outcomeSplit } from "./store.ts";
+import { CLIENT_CACHE_READ_RATE, DEFINITIONS, type Duplicates, type OutcomeRow, outcomeSplit } from "./store.ts";
+import type { CostBy, CostRow } from "./store.types.ts";
 import { TICK_COST_FILE, tickHealthLine, tickHealthOf } from "../ticks/work-tick-health.ts";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";

@@ -1,3 +1,5 @@
+import type { TokenRead } from "./shell-segments.types.ts";
+
 /**
  * A shell line read as its simple commands: enough to name what a Bash call ran, never a shell's reading of it. This module imports nothing, because `store.ts` reads it through
  * `command-head.ts` while `growth.ts`, which names a request's command with it, imports `store.ts`.
@@ -11,7 +13,7 @@ export const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 export const SETUP_COMMANDS = new Set(["cd", "pushd", "export", "set"]);
 
 /** `word` without its quotes and escapes (enough for a command's name, not a shell's reading of it). */
-export const unquote = (word: string): string => word.replace(/\\([\s\S])/g, "$1").replace(/["']/g, "");
+export const unquote = (word: string): string => word.replaceAll(/\\([\s\S])/g, "$1").replaceAll(/["']/g, "");
 
 /** The file's own name in `path`, so `/usr/bin/git` and `git` are one command. */
 export const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
@@ -22,7 +24,7 @@ export const baseName = (path: string): string => path.slice(path.lastIndexOf("/
  */
 export function* segmentsOf(line: string): Generator<string[] | null> {
   const words: string[] = [];
-  for (const token of shellTokens(line.replace(/\\\n/g, " ").trim())) {
+  for (const token of shellTokens(line.replaceAll('\\\n', " ").trim())) {
     if (token === null) return void (yield null);
     if (token === END_OF_COMMAND) yield words.splice(0);
     else words.push(token);
@@ -31,14 +33,14 @@ export function* segmentsOf(line: string): Generator<string[] | null> {
 }
 
 const END_OF_COMMAND = Symbol("an operator between two commands");
-type ShellToken = string | typeof END_OF_COMMAND | null;
+export type ShellToken = string | typeof END_OF_COMMAND | null;
 
 function* shellTokens(text: string): Generator<ShellToken> {
   for (let read = tokenAt(text, 0); read !== null; read = tokenAt(text, read.end)) yield read.token;
 }
 
 /** The token of `text` past the space at `at`, and where it ends: a word, an operator, or `null` for what is neither, which ends the text. `null` altogether past the end. */
-function tokenAt(text: string, at: number): { token: ShellToken; end: number; } | null {
+function tokenAt(text: string, at: number): TokenRead | null {
   if (at >= text.length) return null;
   SPACE.lastIndex = at;
   SPACE.exec(text);

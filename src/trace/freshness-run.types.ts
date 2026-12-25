@@ -1,4 +1,4 @@
-import type { Held, PutOff } from "./memory-share.ts";
+import type { Held, PutOff } from "./memory-share.types.ts";
 import type { Effects, TranscriptRoot } from "./freshness.types.ts";
 
 /** Since when the ingest has been put off, and why, in words. */
