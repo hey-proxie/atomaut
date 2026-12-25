@@ -22,7 +22,7 @@ function forwardMap(edges: ReadonlyArray<readonly [string, string]>): Map<string
   return forward;
 }
 
-const sorted = (components: string[][]): string[][] => components.map((component) => [...component].sort()).sort((a, b) => a[0].localeCompare(b[0]));
+const sorted = (components: string[][]): string[][] => components.map((component) => component.toSorted((a, b) => (a < b ? -1 : Number(a > b)))).toSorted((a, b) => a[0].localeCompare(b[0]));
 
 describe("stronglyConnectedComponents", () => {
   test("two cycles joined one way are two components, and a file in no cycle is its own", () => {
@@ -84,7 +84,8 @@ describe("rowModeEdges", () => {
 
 describe("seamDrift", () => {
   test("a tree with exactly the listed seams has no drift", () => {
-    assert.deepEqual(seamDrift(rowModeEdges(forwardMap(SEAMS), SIDES), LISTED), { unlisted: [], cut: [] });
+    const edges = rowModeEdges(forwardMap(SEAMS), SIDES);
+    assert.deepEqual(seamDrift(edges, LISTED), { unlisted: [], cut: [] });
   });
 
   test("a new seam is unlisted", () => {

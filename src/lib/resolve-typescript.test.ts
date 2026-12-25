@@ -9,6 +9,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import type { ProjectTypescriptResolver } from "./resolve-typescript.types.ts";
 
 const RESOLVER = fileURLToPath(new URL("./resolve-typescript.ts", import.meta.url));
 const WITH_API = "module.exports = { version: VERSION, ScriptTarget: { Latest: 99 }, createSourceFile() {}, forEachChild() {} };";
@@ -19,7 +20,7 @@ const WITH_API = "module.exports = { version: VERSION, ScriptTarget: { Latest: 9
 const NATIVE_COMPILER ="module.exports = { version: VERSION };";
 
 const scratchDirectories: string[] = [];
-after(() => { for (const dir of scratchDirectories) rmSync(dir, { recursive: true, force: true }); });
+after(() => { for (const directory of scratchDirectories) rmSync(directory, { recursive: true, force: true }); });
 
 /**
  * A directory whose `node_modules/typescript` is `entry` (a CommonJS body with VERSION in it), reporting `version`.
@@ -28,18 +29,18 @@ after(() => { for (const dir of scratchDirectories) rmSync(dir, { recursive: tru
  * @param entry the CommonJS body of the package's `index.js`, with VERSION in it
  */
 function directoryHolding(version: string, entry: string): string {
-  const dir = scratch();
-  const home = join(dir, "node_modules", "typescript");
+  const directory = scratch();
+  const home = join(directory, "node_modules", "typescript");
   mkdirSync(home, { recursive: true });
   writeFileSync(join(home, "package.json"), JSON.stringify({ name: "typescript", version, main: "index.js" }));
-  writeFileSync(join(home, "index.js"), entry.replace("VERSION", JSON.stringify(version)));
-  return dir;
+  writeFileSync(join(home, "index.js"), entry.replace("VERSION", () => JSON.stringify(version)));
+  return directory;
 }
 
 function scratch(): string {
-  const dir = mkdtempSync(join(tmpdir(), "resolve-typescript-"));
-  scratchDirectories.push(dir);
-  return dir;
+  const directory = mkdtempSync(join(tmpdir(), "resolve-typescript-"));
+  scratchDirectories.push(directory);
+  return directory;
 }
 
 /**
@@ -51,7 +52,7 @@ async function resolverIn(toolTree: string) {
   mkdirSync(join(toolTree, "lib"), { recursive: true });
   cpSync(RESOLVER, join(toolTree, "lib", "resolve-typescript.ts"));
   const module = await import(pathToFileURL(join(toolTree, "lib", "resolve-typescript.ts")).href);
-  return module.resolveTypescript as (where?: { from?: string }) => { version: string };
+  return module.resolveTypescript as ProjectTypescriptResolver;
 }
 
 test("a project whose typescript has no JS API (7.x) falls back to the tool's own, which does", async () => {

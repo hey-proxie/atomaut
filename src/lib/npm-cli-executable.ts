@@ -7,15 +7,16 @@
 // @ts-check
 import { existsSync, realpathSync } from "node:fs";
 import { join, dirname, delimiter } from "node:path";
+import type { CommandInvocation, ExecutableLookup } from "./npm-cli-executable.types.ts";
 
 /**
  * Callers never spawn `npx`, `npm` or a `.cmd` file, and never through a shell: CVE-2024-27980 makes Node refuse to spawn a `.cmd` directly, so this returns the argv for npm's own CLI script under `process.execPath`.
  * A unit test pins this argv only; the consumer gate on a real `windows-2022` runner is what proves the spawn.
  * @param name `npx` or `npm`, the command to run
- * @param args the arguments `npx` or `npm` would receive
+ * @param commandArguments the arguments `npx` or `npm` would receive
  */
-export function npmCliInvocation(name: "npx" | "npm", args: string[]): { command: string; args: string[]; } {
-  return { command: process.execPath, args: [resolveNpmCliScript(name), ...args] };
+export function npmCliInvocation(name: "npx" | "npm", commandArguments: string[]): CommandInvocation {
+  return { command: process.execPath, args: [resolveNpmCliScript(name), ...commandArguments] };
 }
 
 /**
@@ -43,10 +44,10 @@ function cliScriptName(name: "npx" | "npm"): string {
  */
 export function npmCliScriptCandidates(name: "npx" | "npm"): string[] {
   const script = cliScriptName(name);
-  const nodeDir = dirname(process.execPath);
+  const nodeDirectory = dirname(process.execPath);
   const fixed = [
-    join(nodeDir, "node_modules", "npm", "bin", script),
-    join(nodeDir, "..", "lib", "node_modules", "npm", "bin", script),
+    join(nodeDirectory, "node_modules", "npm", "bin", script),
+    join(nodeDirectory, "..", "lib", "node_modules", "npm", "bin", script),
   ];
   const fromPath = pathDerivedCandidate(name, script);
   return fromPath === null ? fixed : [...fixed, fromPath];
@@ -60,7 +61,7 @@ export function npmCliScriptCandidates(name: "npx" | "npm"): string[] {
  */
 function pathDerivedCandidate(name: "npx" | "npm", script: string): string | null {
   const executable = (process.env.PATH ?? "").split(delimiter)
-    .filter((dir) => dir !== "").map((dir) => join(dir, name)).find((path) => existsSync(path));
+    .filter((directory) => directory !== "").map((directory) => join(directory, name)).find((path) => existsSync(path));
   if (executable === undefined) return null;
   const real = realpathSync(executable);
   return real.endsWith(script) ? real : join(dirname(real), script);
@@ -69,32 +70,32 @@ function pathDerivedCandidate(name: "npx" | "npm", script: string): string | nul
 /**
  * pnpm is not always on PATH: it may be reached through corepack, or through a shim that a CI runner puts there.
  * Each route ends in an argv that runs with no shell, so CVE-2024-27980 never applies.
- * @param args the arguments for pnpm
+ * @param commandArguments the arguments for pnpm
  */
-export function pnpmCliInvocation(args: string[]): { command: string; args: string[]; } {
-  const fromParent = parentPnpmInvocation(args);
+export function pnpmCliInvocation(commandArguments: string[]): CommandInvocation {
+  const fromParent = parentPnpmInvocation(commandArguments);
   if (fromParent !== null) return fromParent;
-  return pathPnpmInvocation(args);
+  return pathPnpmInvocation(commandArguments);
 }
 
 /**
  * pnpm names its own script in `npm_execpath` when it started this process, so nothing is searched for and no other pnpm can be picked up by mistake.
- * @param args the arguments for pnpm
+ * @param commandArguments the arguments for pnpm
  */
-function parentPnpmInvocation(args: string[]): { command: string; args: string[]; } | null {
+function parentPnpmInvocation(commandArguments: string[]): CommandInvocation | null {
   const fromParent = process.env.npm_execpath ?? "";
   if (/pnpm\.c?js$/.test(fromParent) && existsSync(fromParent)) {
-    return { command: process.execPath, args: [fromParent, ...args] };
+    return { command: process.execPath, args: [fromParent, ...commandArguments] };
   }
   return null;
 }
 
-function pathPnpmInvocation(arguments_: string[]): { command: string; args: string[]; } {
+function pathPnpmInvocation(commandArguments: string[]): CommandInvocation {
   const shim = onPath("pnpm");
-  if (shim !== null) return shimInvocation(shim, join("node_modules", "pnpm", "bin", "pnpm.cjs"), arguments_);
+  if (shim !== null) return shimInvocation(shim, join("node_modules", "pnpm", "bin", "pnpm.cjs"), commandArguments);
   const corepack = onPath("corepack");
   if (corepack !== null) {
-    return shimInvocation(corepack, join("node_modules", "corepack", "dist", "corepack.js"), ["pnpm", ...arguments_]);
+    return shimInvocation(corepack, join("node_modules", "corepack", "dist", "corepack.js"), ["pnpm", ...commandArguments]);
   }
   throw new Error("could not find pnpm: `npm_execpath` is not a pnpm script, and neither `pnpm` nor `corepack` "
     + "is on PATH. `packageManager` in the root package.json names the version -- `corepack enable` or "
@@ -102,8 +103,9 @@ function pathPnpmInvocation(arguments_: string[]): { command: string; args: stri
 }
 
 function onPath(name: string): string | null {
-  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
-    const found = dir === "" ? null : candidateOnPath({ dir, name });
+  const pathEntries = (process.env.PATH ?? "").split(delimiter);
+  for (const directory of pathEntries) {
+    const found = directory === "" ? null : candidateOnPath({ dir: directory, name });
     if (found !== null) return found;
   }
   return null;
@@ -115,7 +117,7 @@ function onPath(name: string): string | null {
  * @param given.dir a directory from PATH
  * @param given.name the executable's name, such as `pnpm`
  */
-function candidateOnPath({ dir, name }: { dir: string; name: string; }): string | null {
+function candidateOnPath({ dir, name }: ExecutableLookup): string | null {
   for (const candidate of [join(dir, name), join(dir, `${name}.cmd`)]) {
     if (existsSync(candidate)) return candidate;
   }
@@ -126,11 +128,11 @@ function candidateOnPath({ dir, name }: { dir: string; name: string; }): string 
  * A `.cmd` shim is never spawned (CVE-2024-27980), so the package script it wraps runs under `process.execPath`, found beside the shim or beside `node`.
  * @param shim the `pnpm` or `corepack` executable found on PATH
  * @param script the wrapped script, relative to the shim's directory or to `node`'s
- * @param args the arguments for the script
+ * @param commandArguments the arguments for the script
  */
-function shimInvocation(shim: string, script: string, args: string[]): { command: string; args: string[]; } {
-  if (!shim.endsWith(".cmd")) return { command: shim, args };
+function shimInvocation(shim: string, script: string, commandArguments: string[]): CommandInvocation {
+  if (!shim.endsWith(".cmd")) return { command: shim, args: commandArguments };
   const found = [join(dirname(shim), script), join(dirname(process.execPath), script)].find((path) => existsSync(path));
   if (found === undefined) throw new Error(`${shim} is a .cmd shim and its script ${script} is not beside it or beside node`);
-  return { command: process.execPath, args: [found, ...args] };
+  return { command: process.execPath, args: [found, ...commandArguments] };
 }

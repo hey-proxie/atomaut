@@ -2,6 +2,7 @@
  * The comparison of each runner's reading with the newest release tag: the verdict of each reading, the signals among them, and the report of the result that `host:check` and the org-health tick both print.
  */
 import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "./release-tag.ts";
+import type { Agreement, AgreementInput, NewestStanding, NothingToCompareInput, RunnerFact, RunnerReading } from "./runner-comparison.types.ts";
 
 export const MS_PER_MINUTE = 60_000;
 export const MINUTES_PER_HOUR = 60;
@@ -9,27 +10,6 @@ export const MINUTES_PER_HOUR = 60;
 const PRINT_ORDER = ["unread", "unknown", "returned", "behind"];
 /** The report names this many runners and counts the rest: a hundred worktrees on one stale copy is one finding, not a hundred lines. */
 const MAX_ROWS_PRINTED = 12;
-
-/**
- * A RUNNER'S FACTS, one of:
- *  - `{ kind: "tool", runner, version, commit? }` -- `version` is the release tag the checkout sits at, or `null` for "at no release" (then `commit` says where)
- *  - `{ kind: "worktree", runner, resolved, declared }` -- `resolved` is the `agent-org` version `node_modules` resolves to, or `null` for none; `declared` is whether the project's `main`
- *    still depends on it (after the removal row it does not, and a resolved copy is then a copy that RETURNED)
- *  - `{ kind: "ci", runner, version, resolvesNewest? }` -- `null` is a run that names no version; `resolvesNewest` is a run whose resolver cloned the newest stable tag at run time (#3746)
- *  - any of them with `unreadable: <why>` instead, which is NAMED and never counted as agreeing
- */
-export type RunnerFact = { kind: "tool" | "worktree" | "ci"; runner: string; version?: string | null; commit?: string; resolved?: string | null; declared?: boolean; resolvesNewest?: boolean; unreadable?: string };
-
-/**
- * `behind` is any difference from the newest tag AFTER one cycle (an older version is the normal case; a newer one means the remote's list is the stale one, and is as much a disagreement).
- * `returned` is a copy resolved where the worktree declares none. Both are signals; `unknown` and `unread` are not signals and not agreement either.
- */
-export type RunnerReading = { kind: RunnerFact["kind"]; runner: string; version: string | null; verdict: "current" | "behind" | "returned" | "none" | "unknown" | "unread"; detail: string };
-
-export type Agreement = {
-  newest: string | null; newestCutAt: number | null; cycleMs: number; unreadable: string | null; readings: RunnerReading[];
-  signals: { runner: string; kind: string; version: string | null; newest: string; detail: string }[];
-};
 
 /**
  * `0.7.8` and `v0.7.8` are the same release: a package.json says the first, a tag the second.
@@ -58,8 +38,7 @@ const versionWords = (fact: RunnerFact): string => {
  * @param now the clock the newest tag's age is read against
  */
 export function agreementReport(result: Agreement, now: number): string {
-  const quiet = (r: RunnerReading) => r.verdict === "current" || r.verdict === "none";
-  const named = result.readings.filter((r) => !quiet(r)).toSorted((a, b) => PRINT_ORDER.indexOf(a.verdict) - PRINT_ORDER.indexOf(b.verdict));
+  const named = result.readings.filter((r) => !isQuiet(r)).toSorted((a, b) => PRINT_ORDER.indexOf(a.verdict) - PRINT_ORDER.indexOf(b.verdict));
   const shown = named.slice(0, MAX_ROWS_PRINTED);
   const rows = shown.map((r) => `  ${r.kind.padEnd("worktree".length)}  ${r.runner}: ${r.detail}\n`).join("");
   const counted = result.readings.length - named.length;
@@ -69,6 +48,12 @@ export function agreementReport(result: Agreement, now: number): string {
   const verdict = result.signals.length === 0 ? "no runner is behind." : `${result.signals.length} runner(s) NOT on the newest release for longer than one cycle.`;
   return `${newestLine(result, now)}\n${rows}${rest}  ${verdict}\n`;
 }
+
+/**
+ * A reading that is neither a signal nor a problem to print: the runner is current, or it resolved no copy.
+ * @param reading the runner's reading
+ */
+const isQuiet = (reading: RunnerReading): boolean => reading.verdict === "current" || reading.verdict === "none";
 
 /**
  * The one-line account of the newest tag.
@@ -91,7 +76,7 @@ function newestLine(result: Agreement, now: number): string {
  * @param options.runners each runner's fact
  * @param options.cycleMs one release cycle, in milliseconds
  */
-export function agreement({ now, tags, newestCutAt, runners, cycleMs }: { now: number; tags: string[] | null; newestCutAt: number | null; runners: RunnerFact[]; cycleMs: number; }): Agreement {
+export function agreement({ now, tags, newestCutAt, runners, cycleMs }: AgreementInput): Agreement {
   const newest = tags === null ? null : chooseReleaseTag(tags, LATEST);
   if (newest === null) return nothingToCompare({ tags, runners, cycleMs });
   const stale = newestCutAt === null ? null : now - newestCutAt > cycleMs;
@@ -101,7 +86,7 @@ export function agreement({ now, tags, newestCutAt, runners, cycleMs }: { now: n
   return { newest, newestCutAt, cycleMs, unreadable: null, readings, signals };
 }
 
-function nothingToCompare({ tags, runners, cycleMs }: { tags: string[] | null; runners: RunnerFact[]; cycleMs: number }): Agreement {
+function nothingToCompare({ tags, runners, cycleMs }: NothingToCompareInput): Agreement {
   const unreadable = tags === null ? "the tool's remote tag list could not be read" : "the tool's remote holds no stable release tag (`vX.Y.Z`)";
   const readings = runners.map((fact) => ({ kind: fact.kind, runner: fact.runner, version: null, verdict: "unread", detail: `UNREAD -- ${unreadable}, so there is nothing to compare it to` }) as RunnerReading);
   return { newest: null, newestCutAt: null, cycleMs, unreadable, readings, signals: [] };
@@ -115,7 +100,7 @@ function nothingToCompare({ tags, runners, cycleMs }: { tags: string[] | null; r
  * @param options.newest the newest stable tag
  * @param options.stale whether the newest tag is older than one cycle, or `null` when its age could not be read
  */
-function readingOf(fact: RunnerFact, { newest, stale }: { newest: string; stale: boolean | null; }): RunnerReading {
+function readingOf(fact: RunnerFact, { newest, stale }: NewestStanding): RunnerReading {
   const base = { kind: fact.kind, runner: fact.runner };
   const unplaceable = unplaceableReading(fact, base);
   if (unplaceable !== null) return unplaceable;

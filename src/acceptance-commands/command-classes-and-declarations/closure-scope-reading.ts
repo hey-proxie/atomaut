@@ -1,7 +1,8 @@
 /**
  * How the closure walk reads one module: its parse, the code that can run for the names reached, the names it reaches through its imports, and the memo that keeps each answer while the tree does not change.
  */
-import { type TypescriptResolution, tryResolveTypescript } from "../../lib/resolve-typescript.ts";
+import { tryResolveTypescript } from "../../lib/resolve-typescript.ts";
+import type { TypescriptResolution } from "../../lib/resolve-typescript.types.ts";
 import { readFileSync } from "node:fs";
 import { blankComments } from "../../lib/blank-comments.ts";
 import { localImports, importedNamesFor } from "../../lib/local-import-closure.ts";

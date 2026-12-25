@@ -23,11 +23,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { rows } from "../plugins/rows.ts";
 import { sandboxGitEnv } from "./git-env.ts";
 import { chooseReleaseTag, LATEST } from "./release-tag.ts";
-import { agreement, agreementReport, MINUTES_PER_HOUR, MS_PER_MINUTE, type RunnerFact } from "./runner-comparison.ts";
+import { agreement, agreementReport, MINUTES_PER_HOUR, MS_PER_MINUTE } from "./runner-comparison.ts";
+import type { RunnerFact } from "./runner-comparison.types.ts";
 import { liveToolVersion, gitIn } from "./tool-version.ts";
 import { installedToolLink, toolDir, UPDATE_INTERVAL_SECONDS, versionNameOf } from "../install/tool-copy/tool-versions.ts";
 
-export { agreement, agreementReport, type Agreement, type RunnerFact, type RunnerReading } from "./runner-comparison.ts";
+export { agreement, agreementReport } from "./runner-comparison.ts";
 
 const MS_PER_SECOND = 1000;
 const GIT_TIMEOUT_MS = 30_000;

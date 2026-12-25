@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import type { GitSandbox } from "../lib/git-sandbox.ts";
-import { pinGitCli, type PinGit } from "../lib/pin-git.ts";
+import { pinGitCli } from "../lib/pin-git.ts";
+import type { PinGit } from "../lib/pin-git.types.ts";
 import { resolveBase, TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 

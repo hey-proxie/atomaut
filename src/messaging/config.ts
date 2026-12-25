@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
-import { folderOf, settingsRootOf, type DeclaredFolders } from "../lib/settings-root.ts";
+import { folderOf, settingsRootOf } from "../lib/settings-root.ts";
+import type { DeclaredFolders } from "../lib/settings-root.types.ts";
 import { hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
 
 export { TICKET_ONLY_CHECKOUT };

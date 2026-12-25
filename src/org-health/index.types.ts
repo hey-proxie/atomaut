@@ -15,7 +15,7 @@ export type Reading = { signal: string, status: "tripped" | "clear" | "unknown",
   incidentOnly?: true };
 
 /** The verdict of the tool-version agreement read, as `tool-version-agreement.ts` gives it. */
-export type ToolAgreement = import("../lib/tool-version-agreement.ts").Agreement;
+export type ToolAgreement = import("../lib/runner-comparison.types.ts").Agreement;
 
 /**
  * One open PR whose required check has settled red. `owner` is `null` when NOBODY could be named (`ownerOfPr`'s last rung). `redSince` is when the head's first failing check finished, `null` when no check carried a time. `ownerCommentAts` are the times of comments from the account that opened the PR, all of them: the leaf asks which fall after the red began.

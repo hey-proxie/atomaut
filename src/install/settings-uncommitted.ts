@@ -8,7 +8,8 @@
  * only a person can say whether the change is theirs.
  */
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { DECLARATION_IN_SETTINGS as DECLARATION, type SettingsRoot, settingsRootsIn } from "../lib/settings-root.ts";
+import { DECLARATION_IN_SETTINGS as DECLARATION, settingsRootsIn } from "../lib/settings-root.ts";
+import type { SettingsRoot } from "../lib/settings-root.types.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import type { Check } from "./doctor/rows/check-row.ts";
 
