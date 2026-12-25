@@ -55,7 +55,7 @@ test("endedRuns names only causes that STOPPED being emitted -- never one still 
 });
 
 test("a first run with no remembered set ends nothing", () => {
-  const missing = (() => { const e = new Error("nope") as NodeJS.ErrnoException; e.code = "ENOENT"; throw e; }) as never;
+  const missing = (() => { const error = new Error("nope") as NodeJS.ErrnoException; error.code = "ENOENT"; throw error; }) as never;
   assert.deepEqual(endedRuns(["a"], "x", { read: missing, write: (() => {}) as never }), [],
     "an absent store is a first tick, not a claim that every cause just ended");
 });
@@ -68,8 +68,9 @@ test("the #1452 sequence end to end: capped, cause clears, offered again", () =>
   const agents = [{ label: "ceo", name: "ceo", status: "idle" }];
 
   const store = { s: `${key}\n` };
-  for (const ended of endedRuns([], "x",
-    { read: (() => store.s) as never, write: ((_p: string, d: string) => { store.s = d; }) as never })) {
+  const endedAll = endedRuns([], "x",
+    { read: (() => store.s) as never, write: ((_p: string, d: string) => { store.s = d; }) as never });
+  for (const ended of endedAll) {
     ledger += `9000\t${RESET}\t${ended}\n`;
   }
   assert.equal(deliveryCounts("x", (() => ledger) as never).get(key), 0);
@@ -146,7 +147,7 @@ afterEach(() => forgetActivation());
 test("a stuck cause labels its row answer:ceo", () => {
   const world = forge(1234, 1235);
   const out: string[] = [];
-  const labelled = escalateStuck(["ceo/lane-backlog-unpromoted/row-1234: delivered 6 times"], undefined, { log: (line: string) => out.push(line) });
+  const labelled = escalateStuck(["ceo/lane-backlog-unpromoted/row-1234: delivered 6 times"], undefined, { log: (line: string) => { out.push(line); } });
   assert.deepEqual(labelled, [1234]);
   assert.deepEqual(world.rows.get(1234)?.labels, ["answer:ceo"], "the stuck cause's row, and only it, carries the label");
   assert.deepEqual(world.rows.get(1235)?.labels, [], "another row is left alone");
@@ -156,10 +157,10 @@ test("a stuck cause labels its row answer:ceo", () => {
 test("a causeKey naming no row is reported, never guessed at", () => {
   const world = forge(0, 1234);
   const out: string[] = [];
-  const labelled = escalateStuck(["ceo/chairman-blocked/0: delivered 6 times"], undefined, { log: (line: string) => out.push(line) });
+  const labelled = escalateStuck(["ceo/chairman-blocked/0: delivered 6 times"], undefined, { log: (line: string) => { out.push(line); } });
   assert.deepEqual(labelled, []);
   assert.match(out.join(""), /names no row/);
-  assert.deepEqual([...world.rows.values()].map((row) => row.labels), [[], []], "no row of the tracker was labelled");
+  assert.deepEqual(world.rows.values().map((row) => row.labels).toArray(), [[], []], "no row of the tracker was labelled");
   assert.deepEqual(world.calls, [], "and the tracker was not asked anything");
 });
 
@@ -174,7 +175,7 @@ test("a refused label is reported, never swallowed", () => {
   const world = forge(9);
   world.failures.set("addLabelToRow", new Error("HTTP 403: forbidden"));
   const out: string[] = [];
-  const labelled = escalateStuck(["x/y/row-9: delivered 6 times"], undefined, { log: (line: string) => out.push(line) });
+  const labelled = escalateStuck(["x/y/row-9: delivered 6 times"], undefined, { log: (line: string) => { out.push(line); } });
   assert.match(out.join(""), /COULD NOT ESCALATE #9: HTTP 403/);
   assert.deepEqual(labelled, [], "a row that could not be labelled is not reported as escalated");
   assert.deepEqual(world.rows.get(9)?.labels, []);

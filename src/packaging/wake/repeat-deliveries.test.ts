@@ -109,9 +109,9 @@ test("every delivery CLEARS the session's context before prompting it", () => {
 
 test("a REFUSED clear still delivers -- expensive beats undelivered -- and is reported on the DELIVERED line, not as UNDELIVERED (#3546)", () => {
   const calls: string[][] = [];
-  const run = (args: string[]) => {
-    calls.push(args);
-    if (args[5] === "/clear") throw new Error("agent_blocked");
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    if (arguments_[5] === "/clear") throw new Error("agent_blocked");
     return "";
   };
   const { sent, refused } = deliver([{ session: "reviewer", causeKey: "k", prompt: "p" }], { agents: agents({ reviewer: "idle" }), roster: ROSTER }, { run, record: () => {} });

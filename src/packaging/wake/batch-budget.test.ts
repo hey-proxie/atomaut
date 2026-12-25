@@ -93,7 +93,8 @@ test("A BATCH RESERVES MORE THAN THE WRAPPER IT ACTUALLY RENDERS", () => {
 
 test("THE BUDGET COUNTS BYTES, AND AN EM DASH COSTS THREE OF THEM", () => {
   const now = 10 * 60 * 60 * 1000;
-  const wide = backlogOf("product-manager", 60, { now }).map((h) => ({ ...h, prompt: "\u2014".repeat(4_000) }));
+  const EM_DASH = "\u{2014}";
+  const wide = backlogOf("product-manager", 60, { now }).map((h) => ({ ...h, prompt: EM_DASH.repeat(4_000) }));
   assert.equal(Buffer.byteLength(wide[0].prompt, "utf8"), 12_000, "4,000 characters, 12,000 bytes");
 
   const [batch] = handoffBatches(wide, { now, budget: HANDOFF_BATCH_BYTES });
@@ -109,7 +110,10 @@ test("THE NAME IS SUBSTITUTED AFTER THE BUDGET, SO THE BUDGET HAS TO KNOW HOW WI
     .map((h) => ({ ...h, prompt: "<you>".repeat(100) }));
   const [batch] = handoffBatches(withPlaceholder, { now, budget: HANDOFF_BATCH_BYTES, roster: ROSTER });
 
-  const widest = ROSTER.reduce((a, b) => (b.length > a.length ? b : a));
+  let widest = ROSTER[0];
+  for (const name of ROSTER) {
+    if (name.length > widest.length) widest = name;
+  }
   const argv = Buffer.byteLength(addressed(batch, widest), "utf8");
   assert.ok(argv <= HANDOFF_BATCH_BYTES,
     `THE ASSERTION: ${argv} bytes reach execFileSync after substitution, inside the `
@@ -177,7 +181,7 @@ test("WHAT DID NOT FIT STAYS QUEUED -- a bound must never be a drop", () => {
   const big = backlogOf("product-manager", 40, { now }).map((h) => ({ ...h, prompt: "x".repeat(4_000) }));
   const { run } = recorder();
   const dropped: string[][] = [];
-  const out = deliverHandoffs(big, { agents: agents({ "product-manager": "idle" }), roster: ROSTER }, { run, now, queuePath: "/q", drop: ((_p: string, ids: string[]) => dropped.push(ids)) as never });
+  const out = deliverHandoffs(big, { agents: agents({ "product-manager": "idle" }), roster: ROSTER }, { run, now, queuePath: "/q", drop: ((_p: string, ids: string[]) => { dropped.push(ids); }) as never });
 
   assert.equal(out.ids.length, 15);
   assert.deepEqual(dropped, [out.ids], "only what the accepted batch carried is retired");
@@ -212,7 +216,7 @@ test("a refused BATCH retires nothing at all, not even part of it", () => {
   const { run, calls } = recorder();
   const now = 10 * 60 * 60 * 1000;
   const dropped: string[][] = [];
-  const out = deliverHandoffs(backlogOf("product-manager", 20, { now }), { agents: agents({ "product-manager": "working" }), roster: ROSTER }, { run, now, queuePath: "/q", drop: ((_p: string, ids: string[]) => dropped.push(ids)) as never });
+  const out = deliverHandoffs(backlogOf("product-manager", 20, { now }), { agents: agents({ "product-manager": "working" }), roster: ROSTER }, { run, now, queuePath: "/q", drop: ((_p: string, ids: string[]) => { dropped.push(ids); }) as never });
 
   assert.deepEqual(out.ids, []);
   assert.deepEqual(dropped.flat(), [], "NOTHING was removed from the queue");
@@ -239,6 +243,6 @@ test("stale lines survive for what the delivery did NOT carry", () => {
   const queued = backlogOf("product-manager", 30, { now });
   const carried = queued.slice(0, 10).map((h) => h.id);
   const lines = staleReport(queued, carried, now).join("");
-  assert.doesNotMatch(lines, new RegExp(queued[0].id.replace("/", "\\/")), "carried: not announced");
-  assert.match(lines, new RegExp(queued[15].id.replace(/\//g, "\\/")), "left behind: still announced");
+  assert.doesNotMatch(lines, new RegExp(queued[0].id.replace("/", String.raw`\/`)), "carried: not announced");
+  assert.match(lines, new RegExp(queued[15].id.replaceAll('/', String.raw`\/`)), "left behind: still announced");
 });
