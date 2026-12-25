@@ -45,8 +45,8 @@ import { EndOnSignal } from "./suite-slot-end.ts";
 import { Interrupts, SIGNALS } from "./suite-slot-interrupts.ts";
 import { type WaitReport, waitReport } from "./suite-slot-wait-report.ts";
 import { labelWithTicket, lockFileOf, recordRun, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
-import { endAtCeiling } from "./hold-ceiling.ts";
-export { overrunMessage, watchArguments, WATCH_SCRIPT, type Watched } from "./hold-ceiling.ts";
+import { endAtCeiling, type Start } from "./hold-ceiling.ts";
+export { overrunMessage, watchArguments, WATCH_SCRIPT, type Start, type Watched } from "./hold-ceiling.ts";
 
 /** How many full suites may run at once on this host. DERIVED, and changed only by a reading: 16 cores, load over 16 in 26 of 36 `sar` samples with 4 to 14 test processes alive, and one full suite measured at 5 children at one moment. */
 export const SLOT_COUNT = 2;
@@ -167,21 +167,22 @@ function refusedStatus(refusal: SuiteSlotRefusal): number {
  *
  * `now` and `sleep` are for a test, which must not wait a minute to see the minute's message. The `dir` is the slot directory, `slots` how many run at once, and `write` and `output` say where the
  * run's words and the command's output go. `pollMs`, `reportMs`, `maxHoldMs` and `graceMs` are the test's waits and ceilings, as `args`, `env`, `cwd` and `label` are the command's own.
+ * `start` starts the holder of a slot and the watcher behind it, and is a test's way to decide the wait and the records with no shell.
  *
  * @returns
  * @throws {SuiteSlotRefusal} when `flock`, `nice` or `ionice` is missing, before anything runs
  */
 export async function runUnderSlot({ command, args = [], env = process.env, cwd, label, slots = SLOT_COUNT, dir, write = (text) => process.stderr.write(text),
   output = "inherit", now = Date.now, sleep = (ms) => new Promise((done) => setTimeout(done, ms)), pollMs = WAIT_POLL_MS, reportMs = WAIT_REPORT_MS,
-  maxHoldMs = MAX_HOLD_MS, graceMs = END_GRACE_MS }: {
+  maxHoldMs = MAX_HOLD_MS, graceMs = END_GRACE_MS, start = spawn }: {
         command: string; args?: string[]; env?: Record<string, string | undefined>; cwd?: string; label?: string; slots?: number; dir?: string;
         write?: (text: string) => void; output?: "inherit" | "ignore"; now?: () => number; sleep?: (ms: number) => Promise<void>;
-        pollMs?: number; reportMs?: number; maxHoldMs?: number; graceMs?: number;
+        pollMs?: number; reportMs?: number; maxHoldMs?: number; graceMs?: number; start?: Start;
     }): Promise<number> {
   if (onRunner(env)) return await runAsIs({ command, args, env, cwd, output });
   const tools = requiredTools(env);
   const { slotDir, named, wait } = prepareWait({ command, args, env, dir, label, slots, write, reportMs, now });
-  return await listeningForSignals(wait, (interrupts) => waitForSlot({ tools, slotDir, slots, command, args, named, env, cwd, output, write, now, sleep, pollMs, maxHoldMs, graceMs, wait, interrupts }));
+  return await listeningForSignals(wait, (interrupts) => waitForSlot({ tools, slotDir, slots, command, args, named, env, cwd, output, write, now, sleep, pollMs, maxHoldMs, graceMs, wait, interrupts, start }));
 }
 
 type WaitSetup = { command: string; args: string[]; env: Record<string, string | undefined>; dir?: string; label?: string; slots: number; write: (text: string) => void; reportMs: number; now: () => number };
@@ -210,7 +211,7 @@ async function listeningForSignals(wait: WaitReport, work: (interrupts: Interrup
 }
 
 /** What the wait for a slot is made of: the tools and the slot directory it waits in, the command and its name, the seams a test gives, and the report of the wait. */
-type SlotTries = Readonly<{ tools: { flock: string; nice: string; ionice: string }; slotDir: string; slots: number; command: string; args: string[]; named: string; env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; write: (text: string) => void; now: () => number; sleep: (ms: number) => Promise<void>; pollMs: number; maxHoldMs: number; graceMs: number; wait: WaitReport; interrupts: Interrupts }>;
+type SlotTries = Readonly<{ tools: { flock: string; nice: string; ionice: string }; slotDir: string; slots: number; command: string; args: string[]; named: string; env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; write: (text: string) => void; now: () => number; sleep: (ms: number) => Promise<void>; pollMs: number; maxHoldMs: number; graceMs: number; wait: WaitReport; interrupts: Interrupts; start: Start }>;
 
 /**
  * Wait for a free slot, trying them in turn and saying that all are held between rounds: the status of the run that takes a slot.
@@ -247,7 +248,7 @@ async function trySlotsInTurn(tries: SlotTries): Promise<number | null> {
 async function trySlotInTurn(tries: SlotTries, index: number): Promise<number | null> {
   const onStart = (pid: number) => startSlot(tries, index, pid);
   const outcome = await tryOnce({ index, tools: tries.tools, dir: tries.slotDir, command: tries.command, args: tries.args, label: tries.named, since: tries.now(), env: tries.env, cwd: tries.cwd, output: tries.output, onStart,
-    interrupts: tries.interrupts, write: tries.write });
+    interrupts: tries.interrupts, write: tries.write, start: tries.start });
   return outcome.held ? outcome.status : null;
 }
 
@@ -262,7 +263,7 @@ function startSlot(tries: SlotTries, index: number, pid: number): () => boolean 
   tries.wait.taken();
   if (waited !== null) recordWait({ slotDir: tries.slotDir, index, waited, label: tries.named, cwd: tries.cwd, at: tries.now(), write: tries.write });
   recordRun({ slotDir: tries.slotDir, slot: index, slots: tries.slots, pid, label: tries.named, at: tries.now(), write: tries.write });
-  return endAtCeiling({ pid, slot: index, slotDir: tries.slotDir, label: tries.named, since: Date.now(), maxHoldMs: tries.maxHoldMs, graceMs: tries.graceMs }, { output: tries.output, write: tries.write });
+  return endAtCeiling({ pid, slot: index, slotDir: tries.slotDir, label: tries.named, since: Date.now(), maxHoldMs: tries.maxHoldMs, graceMs: tries.graceMs }, { output: tries.output, write: tries.write, start: tries.start });
 }
 
 /**
@@ -359,19 +360,20 @@ export function findOnPath(name: string, pathVar: string | undefined): string | 
  * @param attempt.onStart `onStart` is called once, when the command has started in the slot, and answers what is called when it has closed, which says whether the run was ended at the ceiling.
  * @param attempt.interrupts the Interrupts
  * @param attempt.write the function
+ * @param attempt.start what starts the holder's shell
  * @returns
  */
-function tryOnce({ index, tools, dir, command, args, label, since, env, cwd, output, onStart, interrupts, write }: {
+function tryOnce({ index, tools, dir, command, args, label, since, env, cwd, output, onStart, interrupts, write, start }: {
         index: number; tools: { flock: string; nice: string; ionice: string; }; dir: string; command: string; args: string[]; label: string; since: number;
-        env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; onStart: (pid: number) => () => boolean; interrupts: Interrupts; write: (text: string) => void;
+        env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; onStart: (pid: number) => () => boolean; interrupts: Interrupts; write: (text: string) => void; start: Start;
     }): Promise<{ held: false; } | { held: true; status: number; }> {
   const lockFile = lockFileOf(dir, index);
   return new Promise((settle, fail) => holdSlot({
-    lockFile, since, label, tools, command, args, env, index, cwd, output, onStart, interrupts, write, settle, fail,
+    lockFile, since, label, tools, command, args, env, index, cwd, output, onStart, interrupts, write, start, settle, fail,
   }));
 }
 
-type SlotAttempt = Readonly<{ lockFile: string; since: number; label: string; tools: { flock: string; nice: string; ionice: string }; command: string; args: string[]; env: Record<string, string | undefined>; index: number; cwd?: string; output: "inherit" | "ignore"; onStart: (pid: number) => () => boolean; interrupts: Interrupts; write: (text: string) => void; settle: (outcome: { held: false; } | { held: true; status: number; }) => void; fail: (cause: unknown) => void }>;
+type SlotAttempt = Readonly<{ lockFile: string; since: number; label: string; tools: { flock: string; nice: string; ionice: string }; command: string; args: string[]; env: Record<string, string | undefined>; index: number; cwd?: string; output: "inherit" | "ignore"; onStart: (pid: number) => () => boolean; interrupts: Interrupts; write: (text: string) => void; start: Start; settle: (outcome: { held: false; } | { held: true; status: number; }) => void; fail: (cause: unknown) => void }>;
 
 type StartedHolder = { close?: () => boolean };
 
@@ -386,9 +388,9 @@ function holdSlot(attempt: SlotAttempt): void {
   child.on("close", (code, signal) => closeHolder({ attempt, started, ending, stopListening, code, signal }));
 }
 
-function spawnHolder({ lockFile, since, label, tools, command, args, env, index, cwd, output, onStart }: SlotAttempt): { child: ChildProcess; started: StartedHolder } {
+function spawnHolder({ lockFile, since, label, tools, command, args, env, index, cwd, output, onStart, start }: SlotAttempt): { child: ChildProcess; started: StartedHolder } {
   const started: StartedHolder = {};
-  const child = spawn("/bin/sh", ["-c", HOLDER_SCRIPT, "suite-slot",
+  const child = start("/bin/sh", ["-c", HOLDER_SCRIPT, "suite-slot",
     lockFile, String(since), label, tools.flock, tools.nice, String(NICE_LEVEL), tools.ionice, String(IONICE_CLASS), command, ...args],
   { cwd, env: { ...env, [SLOT_ENV]: String(index) }, stdio: [output, output, output, "pipe"] });
   child.stdio[3]?.on("data", () => {
