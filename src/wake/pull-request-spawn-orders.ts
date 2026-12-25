@@ -20,8 +20,8 @@ export { whyNoBrief, whyNoHost } from "./pull-request-spawn-orders/spawn-precond
 export { spawnEnvironment, WORKERS_GH_CONFIG_DIR } from "./pull-request-spawn-orders/spawn-environment.ts";
 import { rowRefOfOrder } from "./pull-request-spawn-orders/order-row-ref.ts";
 export { rowRefOfOrder } from "./pull-request-spawn-orders/order-row-ref.ts";
-import type { ClaimRefused, SpawnClaimer } from "./pull-request-spawn-orders/spawn-seams.ts";
-export type { ClaimRefused, SpawnClaimer, ToolchainGate } from "./pull-request-spawn-orders/spawn-seams.ts";
+import type { ClaimRefused, SpawnClaimer } from "./pull-request-spawn-orders/spawn-seams.types.ts";
+export type { ClaimRefused, SpawnClaimer, ToolchainGate } from "./pull-request-spawn-orders/spawn-seams.types.ts";
 import { isPullRequestSpawnOrder, spareLabelForRow, spawnableRole } from "./pull-request-spawn-orders/spawn-role-choice.ts";
 export { isPullRequestSpawnOrder, spareLabelForRow, spawnableRole } from "./pull-request-spawn-orders/spawn-role-choice.ts";
 

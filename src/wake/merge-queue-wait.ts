@@ -13,9 +13,9 @@ export { deferralAges, readDeferralHistory, stalledOrdersOf } from "./merge-queu
 export { CLAIM_ORDERS_FILE, claimOrdersIn, claimOrdersPath } from "./merge-queue-wait/claim-orders-record.ts";
 export { readLedgerDeliveries, readTextOrNull } from "./merge-queue-wait/ledger-deliveries-reading.ts";
 export { SPARE_CLAIM_BOUND_MS, cycleVerdict, isSpareRole, spareDecision, spareInstances, spareRoles } from "./merge-queue-wait/spare-instances.ts";
-export type { SpareWorktree } from "./merge-queue-wait/spare-instances.ts";
+export type { SpareWorktree } from "./merge-queue-wait/spare-instances.types.ts";
 export { ESCALATION_LABEL, REASK_AFTER_MS, stuckRowOf, stuckSubjectOf } from "./merge-queue-wait/stuck-cause-keys.ts";
-export type { Asker } from "./merge-queue-wait/stuck-cause-keys.ts";
+export type { Asker } from "./merge-queue-wait/stuck-cause-keys.types.ts";
 export { escalateStuck } from "./merge-queue-wait/stuck-escalation.ts";
 export { rowComments, sessionStateOf } from "./merge-queue-wait/row-label-reask.ts";
 

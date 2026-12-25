@@ -8,8 +8,12 @@ import { liveToolVersion } from "../../lib/tool-version.ts";
 import { readState as readSelftestState, selftestPaths, worthAChild } from "../../messaging/selftest/selftest-state.ts";
 import { commandProgram } from "../../command-program.ts";
 import { handoffQueuePath, ledgerPathFrom, queueHandoff } from "../seat-reset.ts";
+import type { AskedSelftest, SelftestAnswerGiven, SelftestAsker, SelftestChild, SelftestStepDependencies, SelftestTickAnswer } from "./chairman-selftest-step.types.ts";
 /** The most the self-test's tick call may take: it never waits for a seat (it remembers a queued entry), so this is a herdr call or two and a hung child is killed, not waited on. */
 const SELFTEST_STEP_TIMEOUT_MS = 120_000;
+
+/** Reads the self-test's state file from the home directory, for the question whether a run is due. */
+const readSelftestStateFile = () => readSelftestState(selftestPaths(homedir()).state);
 
 /**
  * THE TICK'S STEP FOR THE CHAIRMAN'S PATH (#3540): after a release that touched the messaging code, the queue or the roster's readers, send ONE synthetic inbound through it and read
@@ -27,7 +31,7 @@ const SELFTEST_STEP_TIMEOUT_MS = 120_000;
  * @returns one line per thing worth a journal read; `[]` when the self-test had nothing to say
  */
 export function checkChairmanPath({ spawn = spawnSync, program = commandProgram("messaging:selftest"), queueFile = handoffQueuePath(ledgerPathFrom([])), now = Date.now(),
-  ask = () => worthAChild({ state: readSelftestState(selftestPaths(homedir()).state), current: liveToolVersion(), now }) }: { spawn?: typeof spawnSync; program?: string; queueFile?: string; now?: number; ask?: () => ReturnType<typeof worthAChild>; } = {}): string[] {
+  ask = () => worthAChild({ state: readSelftestStateFile(), current: liveToolVersion(), now }) }: SelftestStepDependencies = {}): string[] {
   const answered = askedWhether(ask);
   if ("refusal" in answered) return [answered.refusal];
   if (!answered.asked.spawn) return answered.asked.line === null ? [] : [answered.asked.line];
@@ -39,11 +43,11 @@ export function checkChairmanPath({ spawn = spawnSync, program = commandProgram(
  * Whether a run is due, or the line that says it could not be asked. PURE apart from the question itself.
  * @param ask the question
  */
-function askedWhether(ask: () => ReturnType<typeof worthAChild>): { asked: ReturnType<typeof worthAChild>; } | { refusal: string; } {
+function askedWhether(ask: SelftestAsker): AskedSelftest {
   try {
     return { asked: ask() };
-  } catch (err) {
-    return { refusal: `MESSAGING SELFTEST NOT RUN: it could not be asked whether a run is due (${herdrReason(err)})` };
+  } catch (error) {
+    return { refusal: `MESSAGING SELFTEST NOT RUN: it could not be asked whether a run is due (${herdrReason(error)})` };
   }
 }
 
@@ -54,7 +58,7 @@ function askedWhether(ask: () => ReturnType<typeof worthAChild>): { asked: Retur
  * @param given.queueFile the queue the report is written to
  * @param given.now the clock's reading, for the queue entry
  */
-function answerLines({ child, queueFile, now }: { child: ReturnType<typeof spawnSync>; queueFile: string; now: number; }): string[] {
+function answerLines({ child, queueFile, now }: SelftestAnswerGiven): string[] {
   const answer = tickAnswerOf(child);
   if (answer === null) return [childRefusalLine(child)];
   if (typeof answer.report === "string") queueHandoff(queueFile, { session: "ceo", prompt: answer.report, decision: false, fyi: false, now });
@@ -65,7 +69,7 @@ function answerLines({ child, queueFile, now }: { child: ReturnType<typeof spawn
  * The JSON line the self-test child printed as its answer, or `null` when the child exited non-zero or its last line is not JSON. PURE.
  * @param child the finished self-test child
  */
-function tickAnswerOf(child: ReturnType<typeof spawnSync>): { lines?: string[]; report?: string | null; } | null {
+function tickAnswerOf(child: SelftestChild): SelftestTickAnswer | null {
   const lastLine = String(child.stdout ?? "").trim().split("\n").at(-1) ?? "";
   try {
     return child.status === 0 ? JSON.parse(lastLine) : null;
@@ -78,6 +82,6 @@ function tickAnswerOf(child: ReturnType<typeof spawnSync>): { lines?: string[]; 
  * The line that says the self-test child's run could not be read: its error when it has one, else its exit and the first line of its stderr.
  * @param child the finished self-test child, whose answer could not be read
  */
-function childRefusalLine(child: ReturnType<typeof spawnSync>): string {
-  return `MESSAGING SELFTEST NOT RUN: ${child.error ? herdrReason(child.error) : `exit ${child.status}, ${String(child.stderr ?? "").trim().split("\n")[0] || "no message"}`}`;
+function childRefusalLine(child: SelftestChild): string {
+  return `MESSAGING SELFTEST NOT RUN: ${child.error ? herdrReason(child.error) : `exit ${child.status}, ${String(child.stderr ?? "").trim().split("\n", 1)[0] || "no message"}`}`;
 }

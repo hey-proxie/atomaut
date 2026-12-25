@@ -6,7 +6,8 @@ import { roleBriefPath } from "../../project/project-roles.ts";
 import { familyMember } from "../../pulls/arm-pr.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { WAKEABLE } from "../exit-and-limits.ts";
-import type { SpareInstance } from "../exit-and-limits.types.ts";
+import type { SeatLabel } from "../index.types.ts";
+import type { CycleFacts, CycleRow, CycleVerdict, PanelessFacts, SpareDecisionGiven, SpareEntries, SpareRoster, SpareVerdict, SpareWorktree } from "./spare-instances.types.ts";
 
 /**
  * The engineer roles `sessions.json` MARKS spare, in file order: the only roles this file ever ends a process
@@ -26,8 +27,8 @@ export function spareRoles(path: string | URL = roleBriefPath("sessions.json").a
  * @returns the spare roles the file marks:
  *   the addresses it names, and the families it declares
  */
-function spareEntries(path: string | URL): { addresses: string[]; families: { prefix: string; from: number; }[]; } {
-  const { live } = (JSON.parse(readFileSync(path, "utf8")) as { live: { name: string, role: string, spare?: boolean, family?: { prefix: string, from: number } }[] });
+function spareEntries(path: string | URL): SpareEntries {
+  const { live } = JSON.parse(readFileSync(path, "utf8")) as SpareRoster;
   const spares = live.filter((s) => s.role === "engineer" && s.spare === true);
   return {
     addresses: spares.filter((s) => s.family === undefined).map((s) => s.name),
@@ -44,7 +45,7 @@ function spareEntries(path: string | URL): { addresses: string[]; families: { pr
  * @param agents the running processes whose labels are matched against the roster's marked families
  * @param [path] the roster file; a parameter so a test can hand it a fixture
  */
-export function spareInstances(agents: { label: string; }[], path: string | URL = roleBriefPath("sessions.json").absolute): string[] {
+export function spareInstances(agents: SeatLabel[], path: string | URL = roleBriefPath("sessions.json").absolute): string[] {
   const { addresses, families } = spareEntries(path);
   const labels = agents.map((a) => a.label);
   return [...new Set([...addresses, ...labels.filter((label) => familyMember(label, families) !== null)])];
@@ -99,7 +100,7 @@ export const SPARE_CLAIM_BOUND_MS = 30 * 60 * 1000;
  * @param given.paneless whether herdr says its pane is gone.
  * @param given.rowsClosed whether every row it held is read closed.
  */
-export function spareDecision({ status, instance, held, now, claimBoundMs = SPARE_CLAIM_BOUND_MS, paneless = false, rowsClosed = false }: { status: string; instance: SpareInstance; held: number[]; now: number; claimBoundMs?: number; paneless?: boolean; rowsClosed?: boolean; }): { end: false; why: string; } | { end: true; failed?: string; } {
+export function spareDecision({ status, instance, held, now, claimBoundMs = SPARE_CLAIM_BOUND_MS, paneless = false, rowsClosed = false }: SpareDecisionGiven): SpareVerdict {
   if (paneless) return panelessDecision({ held, instance, rowsClosed });
   if (!WAKEABLE.includes(status)) return { end: false, why: `${status}: not between turns` };
   if (held.length > 0) return { end: false, why: `holds ${held.map((n) => `#${n}`).join(", ")}` };
@@ -109,14 +110,12 @@ export function spareDecision({ status, instance, held, now, claimBoundMs = SPAR
   return { end: true, failed: `never claimed a row in ${Math.round(waited / 60_000)} minutes` };
 }
 
-function panelessDecision({ held, instance, rowsClosed }: { held: number[]; instance: SpareInstance; rowsClosed: boolean; }): { end: false; why: string; } | { end: true; } {
+function panelessDecision({ held, instance, rowsClosed }: PanelessFacts): SpareVerdict {
   if (held.length > 0) return { end: false, why: `holds ${held.map((n) => `#${n}`).join(", ")}` };
   if (instance.rows.length === 0) return { end: false, why: "paneless, and it never held a row" };
   if (!rowsClosed) return { end: false, why: "paneless, and a row it held is not read CLOSED" };
   return { end: true };
 }
-
-export type SpareWorktree = { path: string, clean: boolean | "unknown", merge: "merged" | "not-merged" | "unknown" };
 
 /**
  * Was this cycle CLEAN -- the one fact #1950's "20 consecutive clean spawn-and-teardown cycles" counts.
@@ -135,7 +134,7 @@ export type SpareWorktree = { path: string, clean: boolean | "unknown", merge: "
  * @param given.held the numbers of the rows still labelled with its session.
  * @param given.worktrees the worktrees it made.
  */
-export function cycleVerdict({ role, rows, held, worktrees }: { role: string; rows: { number: number; state: string; }[]; held: number[]; worktrees: SpareWorktree[]; }): { clean: boolean; why: string; } {
+export function cycleVerdict({ role, rows, held, worktrees }: CycleFacts): CycleVerdict {
   const problems = [...rowProblems(rows), ...heldProblems(role, held), ...worktrees.flatMap(treeProblems)];
   if (problems.length > 0) return { clean: false, why: problems.join("; ") };
   const rowsSaid = rows.map((r) => `#${r.number}`).join(", ") || "no row";
@@ -144,7 +143,7 @@ export function cycleVerdict({ role, rows, held, worktrees }: { role: string; ro
       ? "worktree clean and merged" : "no worktree left"}` };
 }
 
-function rowProblems(rows: { number: number; state: string; }[]): string[] {
+function rowProblems(rows: CycleRow[]): string[] {
   const problems: string[] = [];
   if (rows.length > 1) problems.push(`held ${rows.length} rows (${rows.map((r) => `#${r.number}`).join(", ")}): one instance, one row (#2407)`);
   for (const row of rows) {

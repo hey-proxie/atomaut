@@ -5,7 +5,7 @@ export { rowOfOrder, spawnClaimability, sayClaimRefusal } from "./release-line-a
 export type { RouteKey } from "./release-line-and-seats/spawn-claimability-and-refusals.ts";
 export { REBUILD_CHECK_SWITCH, rebuildCheckOn, worktreeToolchainReason, sayToolchainRefusal } from "./release-line-and-seats/toolchain-and-rebuild-checks.ts";
 export { ROW_CLAIM, defaultExec, CLAIM_LANDED, spawnClaimer } from "./release-line-and-seats/claim-spawner.ts";
-export type { Exec } from "./release-line-and-seats/claim-spawner.ts";
+export type { Exec } from "./release-line-and-seats/claim-spawner.types.ts";
 export { layoutUnder, verdictLine, launchWorktree } from "./release-line-and-seats/claim-launch-and-release.ts";
 export { routeKeyOf, readRowForTier, withOneShotLanes, ROUTE_AHEAD, routesForStarts } from "./release-line-and-seats/tier-and-route-of-rows.ts";
 export { ENRICH_AHEAD, enrichDecisionDeps, rerunRedOnServerError, refailNote } from "./release-line-and-seats/enrich-and-rerun.ts";

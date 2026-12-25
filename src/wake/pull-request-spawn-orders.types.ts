@@ -1,7 +1,7 @@
 import type { CommandRunner, LiveAgent, RunProfile } from "./index.types.ts";
 import type { ClaimedRow } from "../ticket-mode/seat-prompt/delivered-text.ts";
 import type { TierProfile } from "../worker-profile.ts";
-import type { ClaimRefused, SpawnClaimer, ToolchainGate } from "./pull-request-spawn-orders/spawn-seams.ts";
+import type { ClaimRefused, SpawnClaimer, ToolchainGate } from "./pull-request-spawn-orders/spawn-seams.types.ts";
 
 /** The seams and the agents and roles the spawn runs through: `agents` and `roster` are required, the rest default as in production. */
 export type SpawnWorkerOptions = {

@@ -7,7 +7,7 @@ import { type RowRef } from "../exit-and-limits.ts";
 import { type ClaimedRow } from "../pull-request-spawn-orders.ts";
 import { trackerRepositoryOf } from "../fyi-queue.ts";
 import { reviewCloneOf } from "../reviewer-tokens-and-checkouts.ts";
-import type { Exec } from "./claim-spawner.ts";
+import type { Exec } from "./claim-spawner.types.ts";
 import { verdictLine } from "./claim-launch-and-release.ts";
 /** A branch slug is a hint to a human reading the branch list, so a few words of the title are enough. */
 const SLUG_WORDS = 4;

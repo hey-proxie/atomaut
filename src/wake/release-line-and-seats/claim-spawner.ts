@@ -4,28 +4,21 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
-import { type Routed } from "../../routes/engineer-route.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
-import { rowMention, type RowRef } from "../exit-and-limits.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { rowMention } from "../exit-and-limits.ts";
 import { rowRefOfOrder, type ClaimedRow, type SpawnClaimer } from "../pull-request-spawn-orders.ts";
 import { HOST_REPOS, PRIMARY_CHECKOUT } from "../fyi-queue.ts";
-import type { RouteKey } from "./spawn-claimability-and-refusals.ts";
 import { verdictLine, launchWorktree, installOfClaimLine } from "./claim-launch-and-release.ts";
 import { tierOfRow, readRowForTier } from "./tier-and-route-of-rows.ts";
-import type { RowForTier } from "./tier-and-route-of-rows.ts";
 import { treeOfClosedPrBranch, settleGoneKept, claimTarget, keyedClone } from "./kept-trees-and-claim-target.ts";
-import type { KeptClaim } from "./kept-trees-and-claim-target.ts";
+import type { ClaimInLaunchGiven, ClaimOrderGiven, ClaimerOptions, Exec, LandedPr, ReleaseGiven, UnheldPr } from "./claim-spawner.types.ts";
+import type { RefusalOutcome } from "../index.types.ts";
 /** Where `row-claim` lives, resolved from THIS file: the claim a spawn runs is the code the tick itself runs. */
 export const ROW_CLAIM = fileURLToPath(new URL("../../row-claim.ts", import.meta.url));
 /** One `git fetch` plus a claim (which fetches again and reads GitHub) -- generous, because a killed claim can land writes. */
 const CLAIM_TIMEOUT_MS = 120_000;
-/**
- * One process run, without `execFileSync`'s throw: the status decides what a claim MEANS (a refusal and a claim that landed and then failed are different exits), so it is read, not caught.
- */
-export type Exec = (command: string, args: string[], options: { cwd: string, env: Record<string, string> }) => { status: number | null, output: string };
-
-export const defaultExec: Exec = (command, args, { cwd, env }) => {
-  const ran = spawnSync(command, args, { cwd, env: sandboxGitEnv(env), encoding: "utf8", timeout: CLAIM_TIMEOUT_MS });
+export const defaultExec: Exec = (command, arguments_, { cwd, env }) => {
+  const ran = spawnSync(command, arguments_, { cwd, env: sandboxGitEnvironment(env), encoding: "utf8", timeout: CLAIM_TIMEOUT_MS });
   return { status: ran.status, output: `${ran.stdout ?? ""}${ran.stderr ?? ""}${ran.error ? ran.error.message : ""}` };
 };
 
@@ -34,14 +27,6 @@ export const CLAIM_LANDED = Object.freeze([0, 3]);
 
 /** Exits after which the claim did NOT land: `NOT CLAIMED` (1) and `could not determine`/the launch refusal (2). */
 const CLAIM_NOT_LANDED = Object.freeze([1, 2]);
-
-type ClaimerOptions = { exec?: Exec; exists?: (path: string) => boolean; worktreesDir?: string; primary?: string; cloneOf?: (key: string) => { clone: string; } | { refusal: string; };
-  settle?: (role: string) => void; kept?: (row: number) => KeptClaim | null; forget?: (row: number) => void;
-  readRow?: (row: number, key?: string) => RowForTier; switchPath?: string; routes?: ReadonlyMap<RouteKey, Routed>; };
-
-type ClaimSeams = Pick<Required<ClaimerOptions>, "exec" | "exists" | "worktreesDir" | "primary" | "cloneOf" | "settle" | "kept" | "forget">;
-
-type ClaimOrder = Parameters<SpawnClaimer["claim"]>[0];
 
 /**
  * The spawner's claim: `row-claim claim <row> --session=<role> --branch=agent/<slug>-<row> --worktree=../wt-<row>`,
@@ -70,17 +55,17 @@ type ClaimOrder = Parameters<SpawnClaimer["claim"]>[0];
  * @param options.switchPath the decision switches file, for the tier
  * @param options.routes the routes a row's tier is read from
  */
-export function spawnClaimer({ exec = defaultExec, exists = existsSync, worktreesDir = HOST_REPOS,
+export function spawnClaimer({ exec = defaultExec, exists = existsSync, worktreesDir: worktreesDirectory = HOST_REPOS,
   primary = PRIMARY_CHECKOUT, cloneOf = keyedClone, settle = () => {}, kept = () => null, forget = () => {}, readRow = readRowForTier, switchPath, routes }: ClaimerOptions = {}): SpawnClaimer {
-  const seams = { exec, exists, worktreesDir, primary, cloneOf, settle, kept, forget };
+  const seams = { exec, exists, worktreesDir: worktreesDirectory, primary, cloneOf, settle, kept, forget };
   return {
-    claim: (order, role, env) => claimOrder({ order, role, env, seams }),
-    release: (claimed, role, env) => releaseClaim({ claimed, role, env, exec }),
+    claim: (order, role, environment) => claimOrder({ order, role, env: environment, seams }),
+    release: (claimed, role, environment) => releaseClaim({ claimed, role, env: environment, exec }),
     tier: (claimed) => tierOfRow({ key: claimed.key ?? "", number: claimed.row }, { readRow, switchPath, routes }),
   };
 }
 
-function claimOrder({ order, role, env, seams }: { order: ClaimOrder; role: string; env: Record<string, string>; seams: ClaimSeams; }): ReturnType<SpawnClaimer["claim"]> {
+function claimOrder({ order, role, env, seams }: ClaimOrderGiven): ReturnType<SpawnClaimer["claim"]> {
   const ref = rowRefOfOrder(order);
   if (ref === null) return { refusal: `cannot tell which row "${order.causeKey}" is about, so cannot claim it` };
   const home = ref.key === "" ? { clone: seams.primary } : seams.cloneOf(ref.key);
@@ -91,19 +76,16 @@ function claimOrder({ order, role, env, seams }: { order: ClaimOrder; role: stri
   return claimInLaunch({ ref, order, role, env, launch, clone: home.clone, seams });
 }
 
-function claimInLaunch({ ref, order, role, env, launch, clone, seams }: { ref: RowRef; order: ClaimOrder; role: string; env: Record<string, string>; launch: { dir: string; }; clone: string; seams: ClaimSeams; }): ReturnType<SpawnClaimer["claim"]> {
+function claimInLaunch({ ref, order, role, env, launch, clone, seams }: ClaimInLaunchGiven): ReturnType<SpawnClaimer["claim"]> {
   const { key, number: row } = ref;
   const record = key === "" ? seams.kept(row) : null;
   const left = settleGoneKept(record ?? treeOfClosedPrBranch(order, { exec: seams.exec, primary: clone, env }), { exists: seams.exists, exec: seams.exec, primary: clone, env, forget: () => { if (key === "") seams.forget(row); } }).left;
   const { claimed, args } = claimTarget({ ref, order, role, launchDir: launch.dir, worktreesDir: seams.worktreesDir, left, exists: seams.exists });
   const ran = seams.exec("node", [ROW_CLAIM, ...args], { cwd: launch.dir, env });
-  const landed = /^STARTED/m.test(ran.output) && CLAIM_LANDED.includes(Number(ran.status));
-  if (landed && seams.exists(claimed.worktree)) return claimLanded({ claimed, key, row, ran, forget: seams.forget });
+  const isLanded = /^STARTED/m.test(ran.output) && CLAIM_LANDED.includes(Number(ran.status));
+  if (isLanded && seams.exists(claimed.worktree)) return claimLanded({ claimed, key, row, ran, forget: seams.forget });
   return claimUnheld({ ref, role, env, exec: seams.exec, claimed, ran });
 }
-
-/** What a claim that landed and created its tree needs to finish: the claim, the row's key and number, what the claim command printed, and the forgetter of kept records. */
-type LandedPr = Readonly<{ claimed: ClaimedRow; key: string; row: number; ran: ReturnType<Exec>; forget: (row: number) => void; }>;
 
 /**
  * The claim a landed run leaves behind: an adopted tree's kept record is forgotten when the row is the first tracker's, and the claim's reported
@@ -116,18 +98,15 @@ function claimLanded(pr: LandedPr): ClaimedRow {
   return install === undefined ? pr.claimed : { ...pr.claimed, install };
 }
 
-/** What a claim that did not hold is reported with: the row's ref, the role and env it was claimed as, the spawner, the claim itself and what the claim command printed. */
-type UnheldPr = Readonly<{ ref: RowRef; role: string; env: Record<string, string>; exec: Exec; claimed: ClaimedRow; ran: ReturnType<Exec>; }>;
-
 /**
  * The refusal a claim that did not hold is reported as: why it did not hold -- the tree it named was not created, or the claim's own verdict line --
  * and the clause saying whether the claim was released again (it is released unless the claim did not land at all, when nothing was written to undo).
  * @param pr the row's ref, the role and env, the spawner, the claim itself and what the claim command printed
  */
-function claimUnheld(pr: UnheldPr): { refusal: string; } {
-  const landed = /^STARTED/m.test(pr.ran.output) && CLAIM_LANDED.includes(Number(pr.ran.status));
-  const why = landed ? `${pr.claimed.worktree} was not created` : verdictLine(pr.ran.output);
-  const undone = landed || !CLAIM_NOT_LANDED.includes(Number(pr.ran.status)) ? releaseClaim({ claimed: pr.claimed, role: pr.role, env: pr.env, exec: pr.exec }) : "";
+function claimUnheld(pr: UnheldPr): RefusalOutcome {
+  const isLanded = /^STARTED/m.test(pr.ran.output) && CLAIM_LANDED.includes(Number(pr.ran.status));
+  const why = isLanded ? `${pr.claimed.worktree} was not created` : verdictLine(pr.ran.output);
+  const undone = isLanded || !CLAIM_NOT_LANDED.includes(Number(pr.ran.status)) ? releaseClaim({ claimed: pr.claimed, role: pr.role, env: pr.env, exec: pr.exec }) : "";
   return { refusal: `the claim of ${rowMention(pr.ref)} as ${pr.role} did not hold (${why})${undone}` };
 }
 
@@ -143,7 +122,7 @@ function claimUnheld(pr: UnheldPr): { refusal: string; } {
  * @param given.exec the runner of the release's command
  * @returns a clause to append to the refusal being reported
  */
-export function releaseClaim({ claimed, role, env, exec }: { claimed: ClaimedRow; role: string; env: Record<string, string>; exec: Exec; }): string {
+export function releaseClaim({ claimed, role, env, exec }: ReleaseGiven): string {
   const name = rowMention({ key: claimed.key ?? "", number: claimed.row });
   const tracker = claimed.key === undefined || claimed.key === "" ? [] : [`--tracker=${claimed.key}`];
   const ran = exec("node", [ROW_CLAIM, "decline", String(claimed.row), `--session=${role}`, ...tracker,

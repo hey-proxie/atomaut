@@ -6,6 +6,7 @@ import { dirname } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
 import { firstLine } from "../../agents/herdr-agents.ts";
 import type { ClaimOrders } from "../fyi-delivery-and-limits.types.ts";
+import type { ClaimCountLine, ClaimOrdersSeams } from "./claim-orders-record.types.ts";
 
 /**
  * Where the arm of each new per-row worker and every continuation are written: a file BESIDE the wake ledger, one JSON object per line. NOT A LINE IN
@@ -30,9 +31,10 @@ export function claimOrdersPath(ledgerPath: string) {
  * @param given.append appends a line to the file, `appendFileSync` by default.
  * @param given.warn says a line that was skipped.
  */
-export function claimOrdersIn(path: string, { read = readFileSync, append = appendFileSync, warn = (line) => process.stderr.write(line) }: { read?: typeof readFileSync; append?: typeof appendFileSync; warn?: (line: string) => void; } = {}): ClaimOrders {
+export function claimOrdersIn(path: string, { read = readFileSync, append = appendFileSync, warn = (line) => process.stderr.write(line) }: ClaimOrdersSeams = {}): ClaimOrders {
   const counts: Map<string, number> = new Map();
-  for (const line of claimOrderText(path, read).split("\n").filter(Boolean)) {
+  const lines = claimOrderText(path, read).split("\n").filter(Boolean);
+  for (const line of lines) {
     countClaimLine({ line, path, counts, warn });
   }
   return { counts, append: (entry) => append(path, `${JSON.stringify(entry)}\n`) };
@@ -41,13 +43,13 @@ export function claimOrdersIn(path: string, { read = readFileSync, append = appe
 function claimOrderText(path: string, read: typeof readFileSync): string {
   try {
     return String(read(path, "utf8"));
-  } catch (err: any) {
-    if (err?.code === "ENOENT") return "";
-    throw new Error(`cannot read ${path}`, { cause: err });
+  } catch (error: any) {
+    if (error?.code === "ENOENT") return "";
+    throw new Error(`cannot read ${path}`, { cause: error });
   }
 }
 
-function countClaimLine({ line, path, counts, warn }: { line: string; path: string; counts: Map<string, number>; warn: (line: string) => void; }): void {
+function countClaimLine({ line, path, counts, warn }: ClaimCountLine): void {
   const text = line.replaceAll("\0", "");
   if (text.trim() === "") return;
   const counted = attempt(() => {

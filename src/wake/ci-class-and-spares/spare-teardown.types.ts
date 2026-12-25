@@ -1,6 +1,6 @@
 import type { lookupOtherHeldIssues } from "../../row-claim/own-pr-health-rule.ts";
 import type { readClaimedRows } from "../../ticket-port/rows-by-label.ts";
-import type { SpareWorktree } from "../merge-queue-wait.ts";
+import type { SpareWorktree } from "../merge-queue-wait/spare-instances.types.ts";
 import type { SpareInstance } from "../exit-and-limits.types.ts";
 import type { SpareCycle } from "../fyi-delivery-and-limits.types.ts";
 import type { sparePathsFrom } from "../session-endings.ts";
