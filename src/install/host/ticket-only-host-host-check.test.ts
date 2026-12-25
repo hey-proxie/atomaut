@@ -10,11 +10,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ticketOnlyHostLine } from "../../host-units/ticket-only-host-line.ts";
 import { asProgram, crashingAsNode, inProcess } from "../../lib/in-process-command.test.support.ts";
-import { TICKET_ONLY, WHY, assertSaysAndTouchesNothing, freshDir, hostFile, isEmpty, type Run } from "./ticket-only-host-host-check.test.support.ts";
+import { TICKET_ONLY, WHY, assertSaysAndTouchesNothing, freshDirectory, hostFile, isEmpty, type Run } from "./ticket-only-host-host-check.test.support.ts";
 import type { HostCheckReport } from "./ticket-only-host-host-check.types.ts";
 
 /** The host is read as the command loads, so it is set before the load: this file's process is a ticket-only host, in an empty HOME. */
-const LOAD_HOME = freshDir();
+const LOAD_HOME = freshDirectory();
 Object.assign(process.env, { ATOMAUT_HOST: hostFile(TICKET_ONLY), HOME: LOAD_HOME });
 delete process.env.ATOMAUT_TICKET;
 const { main } = await import("../../host-units/host-check-run.ts");
@@ -62,7 +62,7 @@ async function assertJsonReportNotAsked(arguments_: string[]): Promise<void> {
 
 /** The host check with `arguments_`, in this process, in a new empty `HOME`, which the result names. */
 async function hostCheckHere(arguments_: string[]): Promise<Run> {
-  const home = freshDir();
+  const home = freshDirectory();
   const run = await inProcess(crashingAsNode(asProgram(ENTRY, arguments_, () => main(ENTRY.href))), { HOME: home });
   assert.ok(isEmpty(LOAD_HOME), "nothing was written under the HOME the command loaded in");
   return { ...run, home };

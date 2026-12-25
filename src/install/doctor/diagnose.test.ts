@@ -85,6 +85,7 @@ test("HEY-74: doctor's report carries a warning, right after the host file row, 
 test("doctor's report has the `host file tool` row for a host that names a `tool`, after the host file's (HEY-400)", async () => {
   const fake = dependencies();
   const readFile = (path: string) => (path.endsWith("/host.json") ? JSON.stringify({ ...JSON.parse(fake.readFile(path)), tool: "/home/me/repos/agent-org" }) : fake.readFile(path));
-  const names = (await diagnose({ ...fake, readFile })).map(({ name }) => name);
+  const checks = await diagnose({ ...fake, readFile });
+  const names = checks.map(({ name }) => name);
   assert.equal(names[names.indexOf("host file") + 1], "host file tool");
 });

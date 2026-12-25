@@ -16,12 +16,12 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 let written = 0;
 /** A host file holding `host`. */
 export function hostFile(host: object): string {
-  const path = join(freshDir(), "host.json");
+  const path = join(freshDirectory(), "host.json");
   writeFileSync(path, JSON.stringify(host));
   return path;
 }
 
-export function freshDir(): string {
+export function freshDirectory(): string {
   const dir = join(scratch, `d-${written++}`);
   mkdirSync(dir);
   return dir;
