@@ -86,7 +86,12 @@ async function readDue(context: PoolContext, reads: ScheduledReads): Promise<voi
   if (!isBoardStopping()) keepListed(context, before, after);
 }
 
-/** Write what the listings of `ctx`'s board found (`after`), over the record as it was `before`, when it says something new. */
+/**
+ * Write what the listings of the board of `context` found (`after`), over the record as it was `before`, when it says something new.
+ * @param context the board whose listings were read
+ * @param before the record as it was
+ * @param after what the listings found
+ */
 function keepListed(context: PoolContext, before: ScheduledRunsRecord, after: ScheduledRunsRecord): void {
   const { settings: { stateDir } } = context;
   forgetUnserved(context, Object.keys(after));
@@ -142,12 +147,12 @@ async function workflowsOf(read: RepositoryRead, known: Readonly<Record<string, 
  * @param read.codeHost the code host the workflows are read from
  * @param read.repository the repository whose waits are forgotten
  */
-async function forgetUnscheduledWaits({ ctx, codeHost, repository }: RepositoryRead): Promise<ReadonlySet<string>> {
-  const kept = keptWorkflows(ctx, repository);
+async function forgetUnscheduledWaits({ ctx: context, codeHost, repository }: RepositoryRead): Promise<ReadonlySet<string>> {
+  const kept = keptWorkflows(context, repository);
   if (kept.length === 0) return new Set();
   const declared = await declaredBy(codeHost, repository, kept.map((workflow) => ({ workflow })));
   const unscheduled = new Set(kept.filter((workflow) => isUnscheduled(declared.get(workflow))));
-  forgetWorkflows(ctx, repository, unscheduled);
+  forgetWorkflows(context, repository, unscheduled);
   return unscheduled;
 }
 

@@ -52,8 +52,8 @@ test("the terminal's default port is the one core starts the terminal service on
 });
 
 test("with the board served, each port's entry, that it is not on Funnel, and that it answers under the machine's name are checked", async () => {
-  const { deps, probed } = dependenciesOf(served());
-  const checks = await tailnetByName(SETTINGS, deps);
+  const { deps: dependencies, probed } = dependenciesOf(served());
+  const checks = await tailnetByName(SETTINGS, dependencies);
   for (const name of ["tailscale", "ui tailnet entry", "ui tailnet only", "ui tailnet answering", "terminal tailnet entry", "terminal tailnet only", "terminal tailnet answering"]) assert.equal(checks[name]?.ok, true, name);
   assert.equal(checks["ui tailnet entry"].detail, `https://${NAME}:9443/ serves 127.0.0.1:4801`);
   assert.deepEqual(probed.map(({ host, port, tls, servername, hostHeader }) => [host, port, tls, servername, hostHeader]),
@@ -192,7 +192,7 @@ test("HEY-410: a tailscale that was stopped is one failure that says to ask agai
 
 test("HEY-410: a serve read that was stopped fails the serve row with the same fix", async () => {
   const stand = createTailscale(served());
-  const exec: PluginDependencies["exec"] = (file, args) => (args[0] === "serve" ? { status: null, stdout: "", stderr: "", signal: "SIGTERM" } : stand(file, args));
+  const exec: PluginDependencies["exec"] = (file, arguments_) => (arguments_[0] === "serve" ? { status: null, stdout: "", stderr: "", signal: "SIGTERM" } : stand(file, arguments_));
   const row = byName(await tailnetChecks(SETTINGS, fakePluginDependencies({ exec })))["tailscale serve"];
   assert.deepEqual([row.ok, row.fix, row.repair], [false, "run `atomaut doctor` again", undefined]);
 });

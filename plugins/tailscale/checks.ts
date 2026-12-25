@@ -89,7 +89,7 @@ async function servedTailnetChecks(input: TailnetInput): Promise<PluginCheck[]> 
 const ASK_AGAIN = "run `atomaut doctor` again";
 
 /** Whether the `tailscale` of `result` is there and gave no exit status: it was stopped, ran past its time limit or could not be run. PURE. */
-const gaveNoStatus = (result: TailscaleResult): boolean => result.status === null && !isMissing(result);
+const didGiveNoStatus = (result: TailscaleResult): boolean => result.status === null && !isMissing(result);
 
 /**
  * The rows of a machine whose serve config cannot be read.
@@ -98,7 +98,7 @@ const gaveNoStatus = (result: TailscaleResult): boolean => result.status === nul
  */
 function serveUnreadableChecks(name: string, serve: TailscaleResult): PluginCheck[] {
   const unread = "`tailscale serve status --json` did not answer";
-  const row = gaveNoStatus(serve) ? failed("tailscale serve", unread, ASK_AGAIN)
+  const row = didGiveNoStatus(serve) ? failed("tailscale serve", unread, ASK_AGAIN)
     : withRepair(failed("tailscale serve", unread, "run `sudo tailscale up`, then `atomaut doctor` again"), tailscaleAccess("log this machine in to Tailscale"));
   return [ok("tailscale", `Running as ${name}`), row];
 }
@@ -123,7 +123,7 @@ function portsOrFailure(settings: PluginSettings): ReturnType<typeof tailnetPort
 function notOnTailnetCheck(status: TailscaleResult, self: Self | null): PluginCheck {
   if (isMissing(status)) return withRepair(failed("tailscale", "tailscale is not on PATH", "install Tailscale, then run `tailscale up`"), tailscaleAccess("install Tailscale and log this machine in"));
   const unread = "`tailscale status --json` did not answer";
-  if (gaveNoStatus(status)) return failed("tailscale", unread, ASK_AGAIN);
+  if (didGiveNoStatus(status)) return failed("tailscale", unread, ASK_AGAIN);
   const detail = self === null ? unread : (self.running ? "this machine has no DNS name" : `Tailscale is ${self.state}, not Running`);
   return withRepair(failed("tailscale", detail, "run `sudo tailscale up`, and turn MagicDNS on in the admin console"), tailscaleAccess("log this machine in to Tailscale, and turn MagicDNS on"));
 }
