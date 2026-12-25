@@ -219,7 +219,6 @@
     "src/packaging/waiting-language-rule.test.ts": 1,
     "src/packaging/wake-clear-settle.test.ts": 4,
     "src/packaging/wake-drain.test.ts": 5,
-    "src/packaging/wake-drain/drain-spawn-precheck.test.ts": 36,
     "src/packaging/wake-keyed-stale-deps.test.ts": 16,
     "src/packaging/wake/backlog-report.test.ts": 10,
     "src/packaging/work-gate/host-drift-and-history-population.test.ts": 8,
