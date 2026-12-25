@@ -3,6 +3,7 @@
  *
  * THE TICK NEVER QUEUES FOR A SUITE SLOT (HEY-55). The gate runs a pull request's tests inside `work-tick.service`, which systemd ends after 600 s, and every test run now waits for
  * one of the host's two slots. With both held, the gate defers the run to a later tick.
+ * In a sandbox that hides `/proc/locks` the gate cannot see the slots held, so it goes on and stops at the body the pull request here does not carry.
  */
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -11,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
+import { locksAreListed } from "../packaging/slot-lock.test.support.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots/suite-slots.ts";
 import { ACCEPTANCE_GATE_SWITCH_ENV, gateUnarmedOnAcceptance } from "./tick/tick-decisions-and-flags.ts";
 
@@ -42,5 +44,7 @@ test("with both slots held the acceptance run is deferred, and the pull request 
   const env = { [ACCEPTANCE_GATE_SWITCH_ENV]: "on", [SLOT_DIR_ENV]: scratch, [SLOT_ENV]: undefined, A11IGN_ACCEPTANCE_REPO_ROOT: scratch };
   const gated = gateUnarmedOnAcceptance([1], { openPrs: [PR], scope: BASE, env, declared: { exact: ["bot"], pattern: [] }, stateDir: scratch, log: () => {}, outsideSwitches: () => ({}) });
   assert.deepEqual(gated.armable, []);
-  assert.match(gated.withheld[0]?.why ?? "", /every test suite slot on this host is held/);
+  const stopsAtTheMissingBody = /the pull request's body was not read/;
+  const why = locksAreListed(scratch) ? /every test suite slot on this host is held/ : stopsAtTheMissingBody;
+  assert.match(gated.withheld[0]?.why ?? "", why);
 });

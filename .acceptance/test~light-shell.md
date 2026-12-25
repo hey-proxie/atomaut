@@ -1,4 +1,4 @@
-The 54 unit test files of this group, which started `sh`, `bash` or either with `node` 691 times, start no program. The real starts are 498, all in end-to-end test files, none starting more than 50. `test-spawns.baseline.json` still lists `health-route` and `blocking-ledger`, which start nothing but import `node:child_process`. Some inputs that take an arm another input runs are no longer run; no title names one of them and no test title is gone.
+The 54 unit test files of this group, which started `sh`, `bash` or either with `node` 691 times, start no program. The real starts are 499, all in end-to-end test files, none starting more than 50. `test-spawns.baseline.json` still lists `health-route` and `blocking-ledger`, which start nothing but import `node:child_process`. Some inputs that take an arm another input runs are no longer run; no title names one of them and no test title is gone. A test run drops the `ATOMAUT_INSTANCE` a reviewer's seat sets.
 
 Acceptance:
 
