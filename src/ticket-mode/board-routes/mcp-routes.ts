@@ -8,7 +8,7 @@ import { type FollowRouteDeps, followRoute } from "../followed-pulls/route.ts";
 import { type HostRead, hostRoute } from "./host-route.ts";
 import { type PageAddress, pageAddressRoute } from "./page-address-route.ts";
 import { paneRoute } from "../pane-screen/pane-route.ts";
-import type { PaneTail } from "../pane-screen/pool-pane-read.ts";
+import type { PaneTail } from "../pane-screen/pool-pane-read.types.ts";
 import { pullArmRoute } from "../pull-routes/pull-arm-route.ts";
 import { pullDisarmRoute } from "../pull-routes/pull-disarm-route.ts";
 import { pullRerunRoute } from "../pull-routes/pull-rerun-route.ts";

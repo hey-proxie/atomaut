@@ -26,7 +26,8 @@ import { FILE_TOOLS, fileVerdict, skillVerdict, type ToolVerdictOptions } from "
 import { mcpToolCallVerdict } from "./hook/mcp-tool-verdicts.ts";
 import { appendCreated, trackerWritings, unreadCreation, writerGrants } from "./hook/created-tickets.ts";
 import { approvedPulls, machineConnectors, machineRefusals, protectedFiles, publishConnectors, resolveWritePath } from "./hook/ticket-folder-settings.ts";
-import { PAPERWORK_COMMAND, type PaperworkAnswer, paperworkAnswerOf, unreadOf } from "./paperwork/command-read.ts";
+import { PAPERWORK_COMMAND, paperworkAnswerOf, unreadOf } from "./paperwork/command-read.ts";
+import type { PaperworkAnswer } from "./paperwork/command-read.types.ts";
 import { markStopActive, readOutcomeFile, stopOutcome } from "./hook/stop-run.ts";
 import { planFileNames } from "./hook/plan-retry-stops.ts";
 import { ALLOW, errLine, firstLine, refuse, refuses, type HookResult, type Refusal } from "./hook/refusal.ts";

@@ -3,7 +3,7 @@
  * (`test/draws/draw-report.page.test.ts`). The clock is the test's.
  */
 import { act, cleanup, renderHook } from "@testing-library/react";
-import type { PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.ts";
+import type { PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.types.ts";
 import type { Client } from "../api/client.ts";
 import { forgetMisses, readCached } from "../api/session-cache.ts";
 import type { DrawWatch } from "./draw-report.ts";

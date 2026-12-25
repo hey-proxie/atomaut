@@ -1,27 +1,21 @@
 // @ts-check
 import { GENERIC_LEAK_PATTERNS } from "../../lib/generic-leak-patterns.ts";
-import { type PanePrompt, readSafetyPrompt } from "./safety-prompt.ts";
-
-/** A leak pattern as `leakPatterns()` names it. */
-export type LeakPattern = Readonly<{ name: string; pattern: RegExp }>;
-
-/** How many matches of one pattern were replaced. */
-export type Redaction = Readonly<{ name: string; count: number }>;
-
-/** Text with every match replaced, and what was replaced, one entry per pattern that matched. */
-export type Redacted = Readonly<{ text: string; redactions: readonly Redaction[] }>;
+import { readSafetyPrompt } from "./safety-prompt.ts";
+import type { PanePrompt } from "./safety-prompt.types.ts";
+import type { LeakPattern, Redaction, Redacted } from "./pane-redact.types.ts";
+import type { ErrorField } from "./pane-redact.types.ts";
 
 /** Every ANSI escape a terminal read can carry: CSI sequences (colour, cursor) and OSC sequences (titles, links). */
-const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g;
+const ANSI = /\u{1B}\[[0-?]*[ -/]*[@-~]|\u{1B}\][^\u{7}\u{1B}]*(?:\u{7}|\u{1B}\\)|\u{1B}[@-Z\\-_]/gu;
 
 /** `text` without its ANSI escapes. PURE. */
-export const stripAnsi = (text: string): string => text.replace(ANSI, "");
+export const stripAnsi = (text: string): string => text.replaceAll(ANSI, "");
 
 /**
  * The refusal `project-config.ts` throws when this process serves no project: its field is `ATOMAUT_HOST`. Any other refusal is a project declaration that is wrong, and is thrown on. PURE.
- * @param err what the project's config load threw
+ * @param error what the project's config load threw
  */
-export const servesNoProject = (err: unknown): boolean => err instanceof Error && err.name === "ProjectDeclarationRefusal" && (err as Error & { field?: unknown }).field === "ATOMAUT_HOST";
+export const doesServeNoProject = (error: unknown): boolean => Error.isError(error) && error.name === "ProjectDeclarationRefusal" && (error as Error & ErrorField).field === "ATOMAUT_HOST";
 
 /**
  * The instance's leak patterns: the tool's generic two and the project's own (`leakPatterns()`), imported on the first call; the generic two alone on a host that serves no project. THROWS a project declaration that
@@ -29,10 +23,11 @@ export const servesNoProject = (err: unknown): boolean => err instanceof Error &
  */
 export async function instanceLeakPatterns(): Promise<readonly LeakPattern[]> {
   try {
-    return (await import("../../lib/leak-patterns.ts")).leakPatterns();
-  } catch (err) {
-    if (servesNoProject(err)) return GENERIC_LEAK_PATTERNS;
-    throw err;
+    const leaks = await import("../../lib/leak-patterns.ts");
+    return leaks.leakPatterns();
+  } catch (error) {
+    if (doesServeNoProject(error)) return GENERIC_LEAK_PATTERNS;
+    throw error;
   }
 }
 

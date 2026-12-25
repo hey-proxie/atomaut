@@ -34,7 +34,7 @@ import { livePaneEnv, type PaneEnv } from "../run-environment/run-env.ts";
 import type { ExposureState } from "./pool-exposure.ts";
 import type { ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
 import type { BaseMerge } from "../pool-settle/pool-outcome.ts";
-import type { WriteRetry } from "../outside-calls/result-write-retry.ts";
+import type { WriteRetry } from "../outside-calls/result-write-retry.types.ts";
 import { FillLog } from "../instance-health/fill-log.ts";
 import { FirstPass } from "./first-pass.ts";
 import { IdleReason } from "../background-work/idle-reason.ts";

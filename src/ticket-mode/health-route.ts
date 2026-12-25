@@ -12,7 +12,8 @@ import { addCallFigures, callOutcomes, totalOf } from "./outside-calls/call-outc
 import type { CallFigures, CallLedger } from "./outside-calls/call-outcomes.types.ts";
 import { HOLD_MS, HOLD_WINDOW_MS } from "./instance-health/health-figures.ts";
 import type { HealthFigures, MeasuredFigures } from "./instance-health/health-figures.types.ts";
-import { rollingCount, type RollingCount } from "./outside-calls/rolling-count.ts";
+import { rollingCount } from "./outside-calls/rolling-count.ts";
+import type { RollingCount } from "./outside-calls/rolling-count.types.ts";
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.ts";
 import type { BoardSnapshot } from "./thread-messages.ts";
 import type { WatchdogView } from "./instance-health/watchdog-record.types.ts";

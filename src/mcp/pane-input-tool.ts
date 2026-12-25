@@ -6,7 +6,7 @@
  * run, and each call needs `confirm: true`. The board types, records and redacts (`pool-pane-input.ts`): this server sends exactly one of `text`, `keys` or `choice`, and answers what the board did and the screen after.
  */
 import { MAX_PANE_KEYS, MAX_PANE_TEXT, PANE_KEYS } from "../ticket-mode/pane-screen/pane-input-limits.ts";
-import type { PaneTyped } from "../ticket-mode/pane-screen/pool-pane-input.ts";
+import type { PaneTyped } from "../ticket-mode/pane-screen/pool-pane-input.types.ts";
 import { actionTool, type ActionDeps, DESTROYS } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, objectSchema } from "./args.ts";
 import { newestLines } from "./cap.ts";

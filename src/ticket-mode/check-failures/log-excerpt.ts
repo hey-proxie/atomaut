@@ -3,7 +3,8 @@
  * Why a check is red, read from its job's log: the failing tests' names, the first and last lines of each error message, the test files that left something in their temporary directory, the `::error` lines and the `VERDICT` lines, and for a log that names no test the last lines
  * before the step failed. Cut to a size that fits an answer, with anything that looks like a token hidden first. PURE.
  */
-import { redactLeaks, stripAnsi, type LeakPattern } from "../pane-screen/pane-redact.ts";
+import { redactLeaks, stripAnsi } from "../pane-screen/pane-redact.ts";
+import type { LeakPattern } from "../pane-screen/pane-redact.types.ts";
 
 /** How long an excerpt may be, in characters, and the leak patterns hidden beside the token shapes. */
 export type ExcerptLimits = Readonly<{ chars: number; patterns: readonly LeakPattern[] }>;

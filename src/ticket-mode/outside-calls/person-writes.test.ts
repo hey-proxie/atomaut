@@ -3,8 +3,13 @@ import assert from "node:assert/strict";
 import { createCallLedger } from "./call-outcomes.ts";
 import { createOutsideClient } from "./outside-client.ts";
 import { personWrites } from "./person-writes.ts";
+import type { EndWrite, Note } from "./person-writes.types.ts";
 
 const WRITE = { method: "POST", path: "/api/tracker/A-1/state" };
+const noteAfter = async <T>(ready: Promise<void>, note: Note<T>): Promise<T> => {
+  await ready;
+  return note();
+};
 const settled = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve); });
 
 /** A lane that holds for `holdMs`, the outside client over it, and the names of the calls in the order they were made. */
@@ -17,13 +22,13 @@ function board(holdMs = 60_000) {
 }
 
 /** A write on `writes` that makes `calls` when it starts and is under way until `end` is called. */
-function held(writes: ReturnType<typeof personWrites>, calls: () => Promise<void>) {
-  let end = (): void => undefined;
+function held(writes: ReturnType<typeof personWrites>, calls: EndWrite) {
+  const release = Promise.withResolvers<void>();
   const ended = writes.during(WRITE, async () => {
     await calls();
-    await new Promise<void>((resolve) => { end = resolve; });
+    await release.promise;
   });
-  return { end: () => { end(); return ended; } };
+  return { end: () => { release.resolve(); return ended; } };
 }
 
 test("HEY-272: a background call to Linear waits while a person's write is under way, and the write's own calls and other services do not", async () => {
@@ -53,15 +58,16 @@ test("HEY-272: a GET, a POST that writes no ticket, and work a write leaves behi
   const note = async (): Promise<void> => { seen.push(writes.ahead()); };
   for (const request of [{ method: "GET", path: "/api/tracker/A-1/text" }, { method: "POST", path: "/api/budget" }, WRITE, { method: "POST", path: "/api/pulls/close" }]) await writes.during(request, note);
   assert.deepEqual(seen, [false, false, true, true]);
-  let later = Promise.resolve();
-  await writes.during(WRITE, async () => { later = settled().then(note); });
+  let later: Promise<unknown> = Promise.resolve();
+  await writes.during(WRITE, () => { later = noteAfter(settled(), note); return Promise.resolve(); });
   await later;
   assert.equal(seen.at(-1), false);
 });
 
+const down = (): Promise<never> => Promise.reject(new TypeError("fetch failed"));
+
 test("HEY-272: a breaker that background reads opened does not refuse a person's write", async () => {
   const { writes, client, made, call } = board();
-  const down = (): Promise<never> => Promise.reject(new TypeError("fetch failed"));
   for (let each = 0; each < 3; each += 1) await assert.rejects(client.call("linear", down));
   await assert.rejects(call("background read"), /Linear is unavailable/);
   await writes.during(WRITE, () => call("write"));

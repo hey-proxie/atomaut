@@ -7,26 +7,50 @@ import { BREAKER_FAILURES, BREAKER_OPEN_MS, OUTAGE_COUNTED_ONCE_MS, RETRY_WAITS_
 import { isTransient as attachIsTransient } from "./attach-retry.ts";
 import { isRetryableWrite } from "./result-write-retry.ts";
 import { crashRetryAfter } from "./crash-retry.ts";
+import type { ClassifiedCase } from "./outside-client.types.ts";
 
-/** Whether a run that crashed on `err` is started again by itself. */
-const isCrashRetryable = (err: unknown): boolean => crashRetryAfter(err, undefined, 0)?.retryAt !== undefined;
+/**
+ * Whether a run that crashed on `err` is started again by itself.
+ * @param error the error a run crashed on
+ */
+const isCrashRetryable = (error: unknown): boolean => crashRetryAfter(error, undefined, 0)?.retryAt !== undefined;
 
 /**
  * Every rule that classifies a failure agrees with the failure's kind and whether it is transient.
- * @param err the failure as a call throws it
+ * @param error the failure as a call throws it
  * @param expected the kind the rules name, and whether the failure is transient
  * @param expected.kind the failure kind the rules name
  * @param expected.transient whether the failure is transient
  */
-function assertClassifiedAs(err: unknown, expected: Readonly<{ kind: string; transient: boolean }>): void {
-  assert.equal(failureKindOf(err), expected.kind, String((err as Error).message));
-  assert.equal(isTransient(err), expected.transient, String((err as Error).message));
-  assert.equal(attachIsTransient(err), expected.transient, "the plan attach reads the same rule");
-  assert.equal(isCrashRetryable(err), expected.transient, "and so does a crashed run");
+function assertClassifiedAs(error: unknown, expected: Readonly<ClassifiedCase>): void {
+  assert.equal(failureKindOf(error), expected.kind, String((error as Error).message));
+  assert.equal(isTransient(error), expected.transient, String((error as Error).message));
+  assert.equal(attachIsTransient(error), expected.transient, "the plan attach reads the same rule");
+  assert.equal(isCrashRetryable(error), expected.transient, "and so does a crashed run");
 }
 
 /** A connection reset as Node's `fetch` throws it. */
 const reset = () => new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
+/**
+ * What a call ends with: null when it answers, else the error it fails with.
+ * @param call the call to wait for
+ */
+const failureOf = async (call: Promise<unknown> | undefined): Promise<unknown> => {
+  try {
+    await call;
+    return null;
+  } catch (error: unknown) {
+    return error;
+  }
+};
+
+const failing = async (): Promise<string> => { throw reset(); };
+const readResetCause = () => Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
+const busyReset = () => Object.assign(new Error("busy", { cause: readResetCause() }), { status: 429 });
+const failure = (stderr: string) => {
+  const exit = { status: 1, stderr };
+  return Object.assign(new Error(`Command failed: gh api x\n${stderr}`), { status: 1, stderr, exit });
+};
 
 /** An attempt that answers each status of `statuses` in turn, as a `fetch` answer, and counts how often it was made. */
 function answering(...statuses: number[]) {
@@ -53,10 +77,12 @@ test("Given Linear answers a read with a 503 twice and then succeeds, the read s
 test("Given a 401 from Linear, the call is not retried, because the one rule classes it as not transient", async () => {
   const { client, ledger, waits } = world();
   const linear = answering(401);
-  assert.equal((await client.call("linear", linear.attempt, byStatus)).status, 401, "the refusal is the caller's to read");
+  const refusal = await client.call("linear", linear.attempt, byStatus);
+  assert.equal(refusal.status, 401, "the refusal is the caller's to read");
   assert.deepEqual([linear.made(), waits], [1, []]);
   assert.equal(failureKindOf({ status: 401 }), "refused");
-  assert.equal(isTransient(Object.assign(new Error("Linear answered 401"), { status: 401 })), false);
+  const unauthorisedLinear = Object.assign(new Error("Linear answered 401"), { status: 401 });
+  assert.equal(isTransient(unauthorisedLinear), false);
   assert.deepEqual(ledger.figures().linear, { calls: 1, failures: 0, failuresPer100: 0 }, "a refusal is the service answering, not failing");
   let thrown = 0;
   await assert.rejects(client.call("linear", async () => { thrown += 1; throw Object.assign(new Error("Linear answered 401"), { status: 401 }); }), /401/);
@@ -71,7 +97,7 @@ test("Given a service fails 10 times in a row on a connection reset, its breaker
   await assert.rejects(client.call("github", failing), /fetch failed/);
   await assert.rejects(client.call("github", failing), ServiceUnavailable);
   assert.equal(made, BREAKER_FAILURES, "no attempt is made once ten in a row have failed");
-  const refused = await client.call("github", failing).then(() => null, (err: unknown) => err);
+  const refused = await failureOf(client.call("github", failing));
   assert.ok(refused instanceof ServiceUnavailable);
   assert.match(refused.message, /^GitHub is unavailable: 10 calls in a row failed/);
   assert.equal(made, BREAKER_FAILURES, "refused at once: the service is not asked");
@@ -86,8 +112,7 @@ test("Given a service fails 10 times in a row on a connection reset, its breaker
 
 test("A breaker that lets a call through after its time opens again at once when that call fails too", async () => {
   const { client, advance } = world();
-  const failing = async (): Promise<string> => { throw reset(); };
-  for (let call = 0; call < 3; call += 1) await client.call("github", failing).catch(() => undefined);
+  for (let call = 0; call < 3; call += 1) await failureOf(client.call("github", failing));
   advance(BREAKER_OPEN_MS);
   let made = 0;
   await assert.rejects(client.call("github", async () => { made += 1; throw reset(); }), ServiceUnavailable, "the trial fails, and its retry is refused");
@@ -97,18 +122,18 @@ test("A breaker that lets a call through after its time opens again at once when
 test("Given an attempt that never answers, it fails as transient when its time passes, and is tried again", async () => {
   const client = createOutsideClient({ ledger: createCallLedger(), sleep: async () => undefined, attemptMs: { linear: 20, github: 20, herdr: 20 } });
   let made = 0;
-  let aborted = false;
+  let isAborted = false;
   const silent = (signal: AbortSignal) => {
     made += 1;
-    signal.addEventListener("abort", () => { aborted = true; });
+    signal.addEventListener("abort", () => { isAborted = true; });
     return new Promise<string>(() => undefined);
   };
-  const failure = await client.call("linear", silent).then(() => null, (err: unknown) => err);
+  const failure = await failureOf(client.call("linear", silent));
   assert.equal((failure as Error).name, "TimeoutError");
   assert.match((failure as Error).message, /^Linear did not answer within 0\.02 s$/);
   assert.equal(isTransient(failure), true);
   assert.equal(made, 1 + RETRY_WAITS_MS.length, "each attempt is cut and tried again");
-  assert.equal(aborted, true, "the attempt is told to stop");
+  assert.equal(isAborted, true, "the attempt is told to stop");
 });
 
 test("The one rule: the network, a 5xx and an open breaker are transient; a 429 is retried within the call but is not a crash; a 4xx and any other error are refused", () => {
@@ -116,7 +141,7 @@ test("The one rule: the network, a 5xx and an open breaker are transient; a 429 
     [reset(), "network", true],
     [new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) }), "network", true],
     [Object.assign(new Error("connect ETIMEDOUT"), { code: "ETIMEDOUT" }), "network", true],
-    [Object.assign(new Error("late"), { name: "TimeoutError" }), "network", true],
+    [new DOMException("late", "TimeoutError"), "network", true],
     [Object.assign(new Error("Linear answered 503"), { status: 503 }), "server", true],
     [new Error("wrapped", { cause: Object.assign(new Error("Linear answered 502"), { status: 502 }) }), "server", true],
     [new ServiceUnavailable("linear", 10, 0), "unavailable", true],
@@ -124,18 +149,19 @@ test("The one rule: the network, a 5xx and an open breaker are transient; a 429 
     [Object.assign(new Error("Linear answered 404"), { status: 404 }), "refused", false],
     [new Error("Linear answered 200: Entity not found"), "refused", false],
     [new RangeError("bad"), "refused", false],
-    [Object.assign(new Error("busy", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) }), { status: 429 }), "network", true],
+    [busyReset(), "network", true],
     [Object.assign(new Error("busy", { cause: { status: 503 } }), { status: 429 }), "server", true],
   ];
-  for (const [err, kind, transient] of cases) assertClassifiedAs(err, { kind, transient });
-  assert.equal(isRetryableWrite(Object.assign(new Error("Linear answered 429"), { status: 429 })), true, "a result write waits out a 429 itself");
+  for (const [error, kind, transient] of cases) assertClassifiedAs(error, { kind, transient });
+  const rateLimitedLinear = Object.assign(new Error("Linear answered 429"), { status: 429 });
+  assert.equal(isRetryableWrite(rateLimitedLinear), true, "a result write waits out a 429 itself");
 });
 
 test("A 429 is tried again within the call, and an answer let go for a retry is released", async () => {
   const { client } = world();
   const released: string[] = [];
   const linear = answering(429, 200);
-  const answer = await client.call("linear", linear.attempt, { ...byStatus, release: async (response) => released.push(await response.text()) });
+  const answer = await client.call("linear", linear.attempt, { ...byStatus, release: async (response) => { released.push(await response.text()); } });
   assert.equal(answer.status, 200);
   assert.deepEqual(released, ["answer 1"], "the 429's body was read so its connection closes");
 });
@@ -143,7 +169,8 @@ test("A 429 is tried again within the call, and an answer let go for a retry is 
 test("A 5xx that goes on is returned after the fourth attempt, for the caller to read as any answer", async () => {
   const { client, ledger } = world();
   const linear = answering(503);
-  assert.equal((await client.call("linear", linear.attempt, byStatus)).status, 503);
+  const answer = await client.call("linear", linear.attempt, byStatus);
+  assert.equal(answer.status, 503);
   assert.equal(linear.made(), 1 + RETRY_WAITS_MS.length, "never a fifth");
   assert.deepEqual(ledger.figures().linear, { calls: 1, failures: 1, failuresPer100: 100 }, "a call that failed every attempt is one failed call");
 });
@@ -168,21 +195,21 @@ test("Every attempt is told to the caller: whether it failed, why, and the wait 
   const { client } = world();
   const told: unknown[] = [];
   const linear = answering(502, 200);
-  await client.call("linear", linear.attempt, { ...byStatus, onAttempt: ({ failed, failure, retryInMs }) => told.push([failed, (failure as Error | null)?.message ?? null, retryInMs]) });
+  await client.call("linear", linear.attempt, { ...byStatus, onAttempt: ({ failed, failure, retryInMs }) => { told.push([failed, (failure as Error | null)?.message ?? null, retryInMs]); } });
   assert.deepEqual(told, [[true, "Linear answered 502", RETRY_WAITS_MS[0]], [false, null, null]]);
   const thrown: unknown[] = [];
-  await assert.rejects(client.call("linear", async () => { throw new RangeError("bad"); }, { onAttempt: ({ kind, threw }) => thrown.push([kind, threw]) }), RangeError);
+  await assert.rejects(client.call("linear", async () => { throw new RangeError("bad"); }, { onAttempt: ({ kind, threw }) => { thrown.push([kind, threw]); } }), RangeError);
   assert.deepEqual(thrown, [["refused", true]], "a thrown refusal is told with its kind, so a caller can leave it out of its own count");
 });
 
 test("A11-399: a retry that got through is not a call of its own, but it shows the network is up again", async () => {
   const { client, ledger, advance } = world();
-  let up = false;
+  let isUp = false;
   let made = 0;
   const call = client.call("linear", async () => {
     made += 1;
     advance(10);
-    if (!up) { up = made >= 2; throw reset(); }
+    if (!isUp) { isUp = made >= 2; throw reset(); }
     return "answered";
   });
   assert.equal(await call, "answered");
@@ -272,14 +299,18 @@ test("A call only observed in one outage, that fails for good after an answer en
 
 test("A failure its retry covered begins no outage: the next failure is counted", async () => {
   const { client, ledger } = world();
-  assert.equal((await client.call("linear", answering(503, 200).attempt, byStatus)).status, 200);
+  const reply = await client.call("linear", answering(503, 200).attempt, byStatus);
+  assert.equal(reply.status, 200);
   await assert.rejects(client.call("linear", unreachable));
   assert.deepEqual(ledger.figures().linear, { calls: 2, failures: 1, failuresPer100: 50 }, "the covered call worked; the unreachable one is counted");
 });
 
 test("A 4xx is the service answering: it begins no outage, and it ends one that is going on", async () => {
   const refusing = world();
-  const unauthorised = async () => (await refusing.client.call("linear", answering(401).attempt, byStatus)).status;
+  const unauthorised = async () => {
+    const reply = await refusing.client.call("linear", answering(401).attempt, byStatus);
+    return reply.status;
+  };
   assert.equal(await unauthorised(), 401);
   await assert.rejects(refusing.client.call("linear", unreachable));
   assert.equal(refusing.ledger.figures().linear.failures, 1, "a 401 is the service answering: no outage, so the network failure is counted");
@@ -317,7 +348,6 @@ test("The one rule reads a program's exit: a gh that could not start or was cut,
     ghExit(null, "spawn gh ENOENT"), ghExit(null, "spawn gh ENOBUFS")].map(programKindOf);
   assert.deepEqual(kinds, [null, "network", "network", "network", "server", "rate-limit", "refused", "refused", "refused", "refused", "refused"],
     "a gh that is not installed or printed past its buffer fails the same way on every try, so it is not tried again and does not open the breaker");
-  const failure = (stderr: string) => Object.assign(new Error(`Command failed: gh api x\n${stderr}`), { status: 1, stderr, exit: { status: 1, stderr } });
   assert.deepEqual([isTransient(failure("connection reset by peer")), isTransient(failure("HTTP 503")), isTransient(failure("HTTP 401: Bad credentials")), isTransient(failure("HTTP 404"))], [true, true, false, false],
     "a thrown gh failure is classed by its exit, so a run that crashed on a reset is retried and one that met a 401 is not");
 });

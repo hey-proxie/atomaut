@@ -8,6 +8,7 @@
  * THIS IS NOT `after-merge/sidebar-reads.ts`, which lists every read a page sends on opening, whenever it sends it, so the `loop-hour` check knows the page. This lists only what comes BEFORE the draw, and in which order.
  */
 import type { PageName } from "../page-reports/page-reports.ts";
+import type { Round, PageReads, DrawTime } from "./page-reads.types.ts";
 
 /** Stands in the table for the run's own key, which is part of the path its page reads. */
 const RUN_KEY = ":key";
@@ -15,16 +16,10 @@ const RUN_KEY = ":key";
 /** The read whose answer the tracker makes the instance wait for. */
 const TICKETS_READ = "/api/tickets";
 
-/** Reads sent together: the page sends the next round only once these have answered. */
-type Round = readonly string[];
-
 /** What the shell reads on every page. `/api/connections` is left out: `ticket:ui` answers it, not the instance over SSH. */
 const SHELL: Round = ["/api/config", "/api/queue", TICKETS_READ];
 
 const SETTINGS: Round = [...SHELL, "/api/settings", "/api/plugins"];
-
-/** A page's rounds, and the most its reads may weigh: the bytes received on the wire and the bytes of JSON they unpack to. Each ceiling is 1.5 times what the test's board sends (120 tickets, 163 runs). */
-export type PageReads = Readonly<{ rounds: readonly Round[]; wireBytes: number; jsonBytes: number }>;
 
 export const PAGE_READS: Readonly<Record<PageName, PageReads>> = {
   Tickets: { rounds: [SHELL], wireBytes: 42_000, jsonBytes: 1_097_000 },
@@ -43,7 +38,7 @@ export const PAGE_READS: Readonly<Record<PageName, PageReads>> = {
  * @param page which page draws
  * @param key the ticket key of the run the Run detail page shows
  */
-export const roundsOf = (page: PageName, key: string): readonly Round[] => PAGE_READS[page].rounds.map((round) => round.map((path) => path.replace(RUN_KEY, encodeURIComponent(key))));
+export const roundsOf = (page: PageName, key: string): readonly Round[] => PAGE_READS[page].rounds.map((round) => round.map((path) => path.replace(RUN_KEY, () => encodeURIComponent(key))));
 
 /** A page draws within this over SSH. */
 export const DRAW_BUDGET_MS = 1000;
@@ -56,9 +51,6 @@ const TRIPS_PER_ROUND = 2;
 const TRACKER_MS = 600;
 /** 10 Mbit/s. */
 const BYTES_PER_MS = 1250;
-
-/** The first load of a page over the link, term by term, in ms. */
-export type DrawTime = Readonly<{ tunnel: number; roundTrips: number; tracker: number; transfer: number; total: number }>;
 
 /**
  * How long a first load takes. Every read of a round is charged to the draw.

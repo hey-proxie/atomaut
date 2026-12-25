@@ -7,7 +7,8 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path";
 import { drawRows } from "../../install/doctor/doctor-draws.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { parseDraws, type PageDraw } from "./page-draws.ts";
+import { parseDraws } from "./page-draws.ts";
+import type { PageDraw } from "./page-draws.types.ts";
 import { KEPT_LINES, KEPT_MS, TRIM_ABOVE_LINES, pageDrawsFile, pageDrawsPath } from "./page-draws-file.ts";
 
 const MINUTE = 60_000;
@@ -62,7 +63,7 @@ test("HEY-30: a cut that fails keeps the report, says so, and is tried again wit
   const path = filled(TRIM_ABOVE_LINES, NOW - MINUTE);
   mkdirSync(`${path}.${process.pid}.tmp`);
   const said: string[] = [];
-  const file = pageDrawsFile(path, { now: () => NOW, log: (line) => said.push(line) });
+  const file = pageDrawsFile(path, { now: () => NOW, log: (line) => { said.push(line); } });
   assert.deepEqual([await file.save(draw), await file.save(draw)], [true, true]);
   assert.equal(linesOf(path).length, TRIM_ABOVE_LINES + 2);
   assert.equal(said.length, 2);
@@ -80,7 +81,7 @@ test("HEY-30: a write that fails is answered false and said once, and the next o
   const path = pageDrawsPath(tmpDir("page-draws-"));
   writeFileSync(dirname(path), "a file where the directory belongs");
   const said: string[] = [];
-  const file = pageDrawsFile(path, { log: (line) => said.push(line) });
+  const file = pageDrawsFile(path, { log: (line) => { said.push(line); } });
   assert.equal(await file.save(draw), false);
   assert.equal(said.length, 1);
   assert.match(said[0], /^the draw report was not written to .*page-draws\.jsonl: /);

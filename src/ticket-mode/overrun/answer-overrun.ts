@@ -12,20 +12,16 @@ import { headIsBusy } from "../pool-checks/pool-cancelled-gate.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { keepCheckHeads } from "../queue/queue-transitions.ts";
-import { endedByItself, isAmongFailures, isLate, isOverlong, isRerunGoing, isUnsettled, overrunFound, overrunHead, resumedFrom, roundOn, STOP_WAIT_MS, stopStep, unpassedAddresses, wasCancelled, withOverrun, type OverrunHead, type StopStep } from "./overrun-step.ts";
+import { endedByItself, isAmongFailures, isLate, isOverlong, isRerunGoing, isUnsettled, overrunFound, overrunHead, resumedFrom, roundOn, STOP_WAIT_MS, stopStep, unpassedAddresses, wasCancelled, withOverrun } from "./overrun-step.ts";
+import type { OverrunHead, StopStep } from "./overrun-step.types.ts";
 import { cancelledRerunRound, overrunRound, refusedNote, refusedRerunRound, reranNote, stoppedNote, unstoppableNote } from "./overrun-words.ts";
 import { usualDuration } from "./usual-duration.ts";
-
-/** The pull request a check runs too long on, with the run that holds it and what the board read; `hinted` when a hint and not the timer had it read. */
-export type WatchedPull = Readonly<{ ctx: PoolContext; entry: Entry; url: string; read: PullFeedback; hinted?: boolean }>;
+import type { WatchedPull, OverrunAnswer } from "./answer-overrun.types.ts";
+import type { AskRefusal } from "./answer-overrun.types.ts";
 
 /** Whether the board is still stopping the checks of `held`. PURE. */
 const isStopping = (held: OverrunHead): boolean => held.step === "rerun" && held.rerun.overrun.stage === "stopping" && held.rerun.passed !== true;
-
-/** What the board did: the record for the head and the lines of the round it starts, if any; or `known`, the record the red-check rules go on from. */
-export type OverrunAnswer = Readonly<{ lines: string[]; answer: CheckHead }> | Readonly<{ known: CheckHead | undefined }>;
 
 /**
  * What the board does about a check of the pull request `watched` that runs too long, before its red checks are answered: `known` is the record it holds. A host that does not say what is running, how long a check usually takes, or cannot stop a run is left alone.
@@ -46,7 +42,7 @@ async function afterRerun(watched: WatchedPull, held: OverrunHead): Promise<Over
   const { read, url } = watched;
   const { passed, overrun } = held.rerun;
   if (passed === true) return { known: resumedFrom(held, read) };
-  if (await showsTheAttemptBefore(watched, held)) return { lines: [], answer: held };
+  if (await doesShowTheAttemptBefore(watched, held)) return { lines: [], answer: held };
   if (wasCancelled(overrun, read)) return { lines: cancelledRerunRound(url, overrun.checks), answer: roundOn(held) };
   return { known: resumedFrom(held, read) };
 }
@@ -56,7 +52,8 @@ async function findOverrun(watched: WatchedPull, known: CheckHead | undefined): 
   const { ctx, read } = watched;
   if (read.head === null || ctx.codeHost.cancelRuns === undefined) return null;
   const overdue: OverlongCheck[] = [];
-  for (const check of read.running ?? []) overdue.push(...(await overlongOf(watched, check)));
+  const running = read.running ?? [];
+  for (const check of running) overdue.push(...(await overlongOf(watched, check)));
   return overdue.length === 0 ? null : overrunFound(known, { head: read.head, overdue, now: ctx.now() });
 }
 
@@ -66,13 +63,13 @@ async function overlongOf(watched: WatchedPull, check: RunningCheck): Promise<Ov
   const repository = repositoryOfPull(watched.url);
   const { name, detailsUrl, startedAt } = check;
   const ranMs = ctx.now() - startedAt;
-  if (!isLate(ranMs) || detailsUrl === null || repository === null) return [];
+  if (detailsUrl === null || repository === null || !isLate(ranMs)) return [];
   const usualMs = await usualDuration(ctx, { repository, name, detailsUrl }, (usual) => isOverlong(ranMs, usual));
   return usualMs !== null && isOverlong(ranMs, usualMs) ? [{ name, ranMs, usualMs, detailsUrl }] : [];
 }
 
 /** Whether what the head of `watched` shows after the rerun of `held` is still the attempt before it: the rerun is going, or its workflow has not completed and the head shows the cancelled check, or a failure older than the rerun. */
-async function showsTheAttemptBefore(watched: WatchedPull, held: OverrunHead): Promise<boolean> {
+async function doesShowTheAttemptBefore(watched: WatchedPull, held: OverrunHead): Promise<boolean> {
   const { ctx, read } = watched;
   const { overrun, at } = held.rerun;
   if (isRerunGoing(overrun, read.running ?? [])) return true;
@@ -89,7 +86,8 @@ async function stopping(watched: WatchedPull, held: OverrunHead): Promise<Overru
   const seen = { read, now: ctx.now() };
   const step = stopStep(held.rerun.overrun, { ...seen, busy: "unread" });
   if (step !== "ask-busy") return act(watched, held, step);
-  return act(watched, held, stopStep(held.rerun.overrun, { ...seen, busy: await headIsBusy(ctx, addressesOf(held), held.head) }));
+  const busy = await headIsBusy(ctx, addressesOf(held), held.head);
+  return act(watched, held, stopStep(held.rerun.overrun, { ...seen, busy }));
 }
 
 /** Does what `step` names about the checks of `held` on the pull request `watched`. "passed" by the rerun of an overlong check is a flake, which the red-check rules record; a first attempt that failed by itself has had no rerun, so those rules answer it afresh. */
@@ -154,17 +152,26 @@ function noted(watched: WatchedPull, before: OverrunHead, next: OverrunHead): Ov
 }
 
 /** Why the code host refused `ask`, or null when it did it. A host that throws refused. */
-async function refusalOf(ask: () => Promise<string | null>): Promise<string | null> {
+async function refusalOf(ask: AskRefusal): Promise<string | null> {
   try {
     return await ask();
-  } catch (err) {
-    return messageOf(err);
+  } catch (error) {
+    return messageOf(error);
   }
 }
 
-/** The log of each stopped job of `held` as the code host of `ctx` gives it, null for one that could not be read. */
-async function logsOf(ctx: PoolContext, held: OverrunHead): Promise<(string | null)[]> {
+/**
+ * The log of each stopped job of `held` as the code host of `ctx` gives it, null for one that could not be read.
+ * @param context the pool context whose code host is read
+ */
+async function logsOf(context: PoolContext, held: OverrunHead): Promise<(string | null)[]> {
   const logs: (string | null)[] = [];
-  for (const address of addressesOf(held)) logs.push(await ctx.codeHost.readCheckLog(address).catch(() => null));
+  for (const address of addressesOf(held)) {
+    try {
+      logs.push(await context.codeHost.readCheckLog(address));
+    } catch {
+      logs.push(null);
+    }
+  }
   return logs;
 }

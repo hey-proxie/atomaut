@@ -2,23 +2,10 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
+import type { Wire, Passed } from "./wire-fixture.types.ts";
 
 /** A request line, as `httpForward` starts each request it writes. */
 const REQUEST_LINE = /^(?:GET|POST) \S+ HTTP\/1\.1\r$/gm;
-
-/** A socket that passes everything on to another, as an SSH tunnel does, and counts it. */
-export type Wire = Readonly<{
-  /** The socket to reach the far end through. */
-  socket: string;
-  /** How many requests have been sent through it. */
-  requests: () => number;
-  /** How many bytes have come back through it, headers included. */
-  received: () => number;
-  close: () => Promise<void>;
-}>;
-
-/** What a wire has passed on so far, and the sockets it holds open. */
-type Passed = { requests: number; received: number; readonly open: Set<Socket> };
 
 /**
  * Relay to the instance listening on `far`, counting the requests and the bytes. The socket is in a short directory, since a socket's path is cut near 104 bytes.
@@ -27,22 +14,22 @@ type Passed = { requests: number; received: number; readonly open: Set<Socket> }
 export async function countingWire(far: string): Promise<Wire> {
   const passed: Passed = { requests: 0, received: 0, open: new Set() };
   const server = createServer((near) => relay(near, far, passed));
-  const dir = mkdtempSync("/tmp/ao-wire-");
-  const socket = join(dir, "s");
+  const directory = mkdtempSync("/tmp/ao-wire-");
+  const socket = join(directory, "s");
   await new Promise<void>((done) => server.listen(socket, done));
   server.unref();
-  return { socket, requests: () => passed.requests, received: () => passed.received, close: () => closed(server, dir, passed) };
+  return { socket, requests: () => passed.requests, received: () => passed.received, close: () => closed(server, directory, passed) };
 }
 
 /**
  * Ends every connection through the wire, then the wire.
  * @param server what listens on the wire's socket
- * @param dir the directory of that socket
+ * @param directory the directory of that socket
  * @param passed the wire's open sockets
  */
-function closed(server: Server, dir: string, passed: Passed): Promise<void> {
+function closed(server: Server, directory: string, passed: Passed): Promise<void> {
   for (const each of passed.open) each.destroy();
-  return new Promise((done) => server.close(() => { rmSync(dir, { recursive: true, force: true }); done(); }));
+  return new Promise((done) => server.close(() => { rmSync(directory, { recursive: true, force: true }); done(); }));
 }
 
 /**

@@ -10,7 +10,8 @@
  * A FAILING ROW SAYS WHEN ITS LATEST FAILING REPORT ARRIVED (`at`), so a window that has just begun does not fail on reports from before it.
  */
 import { clock, counted, nearestRank } from "../../lib/reading-words.ts";
-import { parseDraws, type StoredDraw } from "../../ticket-mode/page-reports/page-draws.ts";
+import { parseDraws } from "../../ticket-mode/page-reports/page-draws.ts";
+import type { StoredDraw } from "../../ticket-mode/page-reports/page-draws.types.ts";
 import type { PageName } from "../../ticket-mode/page-reports/page-reports.ts";
 import type { Check } from "./rows/check-row.ts";
 

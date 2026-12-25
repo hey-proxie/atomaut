@@ -1,5 +1,7 @@
 /** PURE, and a leaf: the dialog reader it builds on imports nothing. */
 import { isFrame, paneLines, readDialogLines } from "../../sessions/pane-dialog-read.ts";
+import type { PanePrompt, Block, ToolBox } from "./safety-prompt.types.ts";
+import type { ToolWarningText, BlockState, TakeLine, ToolWarning } from "./safety-prompt.types.ts";
 
 /** The longest command quoted: a pasted script is cut. */
 const COMMAND_CHARS = 200;
@@ -51,31 +53,17 @@ const TRUST_QUESTION = /^(?:This session hasn't worked here before\.\s+|Quick sa
 /** The heading the directory is drawn under, on its own line or the next: `--add-dir`'s, `/cd`'s, and the one for a session that moved. */
 const NEW_DIRECTORY = /^(?:Adding a new directory|Moving to a new directory|Now in a new directory):\s*(.*)$/;
 
-/**
- * What a pane's dialog is. An `unrecognised` one carries its `text` (A11-496): its own lines above the question, the question and the choices, cut to {@link DIALOG_TEXT_CHARS}, for the board's log. A `trust` prompt is never answered here:
- * trusting a directory is a person's call. An `unrecognised` prompt is not pressed either: the pool restarts the agent once (`pool-dialog-restart.ts`, A11-496), then leaves it for a person.
- */
-export type PanePrompt =
-  | { kind: "safety"; command: string; warning: string; firstLine: string; agent?: string }
-  | { kind: "trust"; dir: string | null; firstLine: string }
-  | { kind: "unrecognised"; firstLine: string; text: string };
-
-const squeeze = (lines: readonly string[], chars: number): string => lines.join(" ").replace(/\s+/g, " ").trim().slice(0, chars);
-
-/**
- * A run of lines with no blank line, frame or dashed rule between them. `ruled` is whether a dashed rule closes it, with at most one blank line between: 2.1.337 draws a blank line between the
- * description and the rule above the command, where 2.1.310 drew none (A11-509).
- */
-type Block = { lines: string[]; ruled: boolean };
+const squeeze = (lines: readonly string[]): string => lines.join(" ").replaceAll(/\s+/g, " ").trim().slice(0, COMMAND_CHARS);
 
 /** The lines of a dialog wrapped in more than four paragraph lines are not all in its paragraph: they are the lines above it, back to the rule Claude Code draws on top of a dialog. */
 const BOX_LINES = 12;
 
 /**
  * The sentence the card shows for a trust prompt (A11-468). PURE.
- * @param dir the directory the dialog names, or null when it names none
+ * @param directory the directory the dialog names, or null when it names none
  */
-export const trustSentence = (dir: string | null): string => `Claude Code is asking to trust ${dir ?? "a directory"}: answer it in the terminal`;
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null directory must read as "a directory", which a default parameter does not give
+export const trustSentence = (directory: string | null): string => `Claude Code is asking to trust ${directory ?? "a directory"}: answer it in the terminal`;
 
 /**
  * What a running agent's pane shows, or null when it shows no prompt (or could not be read): the dialog on it, and for a dangerous `rm` also the prompt its fixed text shows. Claude Code asks a person before some commands even with permissions bypassed,
@@ -153,7 +141,7 @@ function isKeyHint(lines: readonly string[]): boolean {
  */
 function rmWarning(above: readonly string[]): string | undefined {
   const last = blocksOf(above.filter((line) => !AUTO_DENY_NOTICE.test(line))).at(-1);
-  const text = squeeze(last?.lines ?? [], COMMAND_CHARS);
+  const text = squeeze(last?.lines ?? []);
   return DANGEROUS_RM_WARNING.test(text) ? text : undefined;
 }
 
@@ -164,7 +152,7 @@ function rmWarning(above: readonly string[]): string | undefined {
  */
 function dialogBox(above: readonly string[]): readonly string[] {
   const top = above.findLastIndex((line) => isFrame(line));
-  return top === -1 ? above.slice(-BOX_LINES) : above.slice(top + 1);
+  return above.slice(top === -1 ? -BOX_LINES : top + 1);
 }
 
 /**
@@ -174,17 +162,14 @@ function dialogBox(above: readonly string[]): readonly string[] {
  * @param above the lines above the question
  * @param preface the lines of the question's paragraph before it
  */
-function whatIsAsked(above: readonly string[], preface: readonly string[]): { command: string; warning: string; agent?: string; boxed: boolean } {
+function whatIsAsked(above: readonly string[], preface: readonly string[]): ToolWarning {
   const blocks = blocksOf(above);
   const box = toolBox(blocks);
-  if (box === null) return { command: squeeze(blocks.at(-1)?.lines ?? [], COMMAND_CHARS), warning: squeeze(preface, COMMAND_CHARS), boxed: false };
+  if (box === null) return { command: squeeze(blocks.at(-1)?.lines ?? []), warning: squeeze(preface), boxed: false };
   const { after, ...what } = box;
   const warned = [...after, ...preface].filter((line) => !AUTO_DENY_NOTICE.test(line));
-  return { ...what, warning: squeeze(warned, COMMAND_CHARS) };
+  return { ...what, warning: squeeze(warned) };
 }
-
-/** A tool's box: its command, the lines after the command, whether a dashed rule closes the heading's block, and the subagent the heading names. */
-type ToolBox = { command: string; after: string[]; boxed: boolean; agent?: string };
 
 /**
  * The box under the last tool heading among `blocks`, or null when no heading is on screen. 2.1.310 puts a description under the heading, closed by a dashed rule, and the command between two
@@ -197,11 +182,11 @@ function toolBox(blocks: readonly Block[]): ToolBox | null {
   const beside = blocks[heading].lines.slice(1);
   const boxed = blocks[heading].ruled;
   const closing = closingRule(blocks, heading);
-  const inline = closing < 0 && beside.length > 0;
-  const last = inline ? heading : Math.max(closing, heading + 1);
-  const command = inline ? beside : blocks.slice(heading + 1, last + 1).flatMap((block) => block.lines);
+  const isInline = closing < 0 && beside.length > 0;
+  const last = isInline ? heading : Math.max(closing, heading + 1);
+  const command = isInline ? beside : blocks.slice(heading + 1, last + 1).flatMap((block) => block.lines);
   const agent = TOOL_HEADING.exec(blocks[heading].lines[0])?.[1];
-  return { command: squeeze(command, COMMAND_CHARS), after: blocks.slice(last + 1).flatMap((block) => block.lines), boxed, ...(agent === undefined ? {} : { agent }) };
+  return { command: squeeze(command), after: blocks.slice(last + 1).flatMap((block) => block.lines), boxed, ...(agent === undefined ? {} : { agent }) };
 }
 
 /**
@@ -224,17 +209,17 @@ function blocksOf(above: readonly string[]): Block[] {
   let open: Block | undefined;
   let blanks = 0;
   for (const line of above) {
-    if (RULE.test(line) && open !== undefined && blanks <= 1) open.ruled = true;
+    if (open !== undefined && blanks <= 1 && RULE.test(line)) open.ruled = true;
     ({ open, blanks } = takeBlockLine({ blocks, line, open, blanks }));
   }
   return blocks.filter((block) => block.lines.length > 0);
 }
 
-function takeBlockLine({ blocks, line, open, blanks }: { blocks: Block[]; line: string; open: Block | undefined; blanks: number }): { open: Block | undefined; blanks: number } {
+function takeBlockLine({ blocks, line, open, blanks }: TakeLine): BlockState {
   if (line === "" || isFrame(line) || RULE.test(line)) blocks.push({ lines: [], ruled: false });
-  else blocks[blocks.length - 1].lines.push(line);
-  const current = blocks[blocks.length - 1];
-  return { open: line === "" ? open : (current.lines.length > 0 ? current : undefined), blanks: line === "" ? blanks + 1 : 0 };
+  else blocks.at(-1)?.lines.push(line);
+  const current = blocks.at(-1);
+  return { open: line === "" ? open : (current !== undefined && current.lines.length > 0 ? current : undefined), blanks: line === "" ? blanks + 1 : 0 };
 }
 
 /**
@@ -242,9 +227,9 @@ function takeBlockLine({ blocks, line, open, blanks }: { blocks: Block[]; line: 
  * @param box the dialog's own lines
  */
 function trustPrompt(box: readonly string[]): PanePrompt | null {
-  if (!box.some((line) => TRUST_QUESTION.test(line))) return null;
-  const dir = askedDir(box);
-  return { kind: "trust", dir, firstLine: trustSentence(dir) };
+  if (box.every((line) => !TRUST_QUESTION.test(line))) return null;
+  const directory = askedDirectory(box);
+  return { kind: "trust", dir: directory, firstLine: trustSentence(directory) };
 }
 
 /**
@@ -252,17 +237,26 @@ function trustPrompt(box: readonly string[]): PanePrompt | null {
  * (the question) ends it, as does a blank line after it. Null when the pane shows no heading or nothing under it. PURE.
  * @param lines the dialog's own lines
  */
-function askedDir(lines: readonly string[]): string | null {
+function askedDirectory(lines: readonly string[]): string | null {
   const heading = lines.findLastIndex((line) => NEW_DIRECTORY.test(line));
   if (heading === -1) return null;
-  const parts: string[] = [];
   const inline = NEW_DIRECTORY.exec(lines[heading])?.[1].trim() ?? "";
-  if (inline !== "") parts.push(inline);
-  for (const line of lines.slice(heading + 1)) {
+  const parts = directoryParts(inline, lines.slice(heading + 1));
+  return parts.length === 0 ? null : parts.join("");
+}
+
+/**
+ * The parts a new-directory prompt names: its inline text, then each line the steps take. PURE.
+ * @param inline the text named on the heading's own line
+ * @param below the lines after the heading
+ */
+function directoryParts(inline: string, below: readonly string[]): string[] {
+  const parts = inline === "" ? [] : [inline];
+  for (const line of below) {
     if (directoryStep(line, parts.length) === "take") parts.push(line);
     else if (directoryStep(line, parts.length) === "stop") break;
   }
-  return parts.length === 0 ? null : parts.join("");
+  return parts;
 }
 
 function directoryStep(line: string, taken: number): "skip" | "take" | "stop" {
@@ -290,7 +284,7 @@ const ownCommand = (command: string): string => (command === "" ? "your last com
  * @param given.warning the warning the prompt gave, or an empty string
  * @param given.agent the subagent that ran the command, when one did
  */
-export function declineMessage({ command, warning, agent }: { command: string; warning: string; agent?: string }): string {
+export function declineMessage({ command, warning, agent }: ToolWarningText): string {
   const named = agent === undefined ? ownCommand(command) : subagentCommand(command, agent);
   const why = warning === "" ? "." : `: "${warning}".`;
   return `The board answered No to a Claude Code safety prompt on ${named}${why} Nobody answers prompts on an unattended run. ${adviceFor(warning)}${agent === undefined ? "" : ` ${SUBAGENT_ADVICE}`}`;

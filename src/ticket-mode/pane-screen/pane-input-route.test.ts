@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { paneFixture, PRIVATE_ADDRESS } from "../fixtures/pane/pane-fixtures.ts";
-import { paneInputRoute, type PaneType } from "./pane-input-route.ts";
+import { paneInputRoute } from "./pane-input-route.ts";
+import type { PaneType } from "./pane-input-route.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
-import { pickChoice, type PaneTyped } from "./pool-pane-input.ts";
+import { pickChoice } from "./pool-pane-input.ts";
+import type { PaneTyped } from "./pool-pane-input.types.ts";
 import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
+import type { AnswerWithError, WhileSettling } from "./pane-input-route.types.ts";
 
 const PANE = "w1:p1";
 const BYPASS = paneFixture("bypass");
@@ -17,11 +20,11 @@ async function liveRun() {
   const made = poolFixture({ keys: ["NBF-1"], now: () => 100 });
   await made.pool.tick();
   const waits: number[] = [];
-  const whileSettling: { act?: () => Promise<void> } = {};
+  const whileSettling: WhileSettling = {};
   const pool = made.restart({ wait: async (ms: number) => { waits.push(ms); await whileSettling.act?.(); } });
   made.status.set(herdrName("NBF-1"), "idle");
   const set = (change: Partial<Entry>) => made.store.set(replace(made.store.get(), "NBF-1", (entry) => ({ ...entry, ...change })));
-  const sent = () => made.herdr.calls.filter((args) => args[3] === "prompt" || args[3] === "send-keys").map((args) => args.slice(3));
+  const sent = () => made.herdr.calls.filter((commandArguments) => commandArguments[3] === "prompt" || commandArguments[3] === "send-keys").map((commandArguments) => commandArguments.slice(3));
   const typed = () => logOf(made.store.get(), "NBF-1").filter((event) => event.kind === "pane-input");
   return { ...made, pool, waits, whileSettling, set, sent, typed };
 }
@@ -50,7 +53,7 @@ async function post(type: PaneType | undefined, body: Record<string, unknown>, k
   const logged = captureLog();
   try {
     const [status, answer] = await paneInputRoute(type, key, body);
-    return { status, answer: answer as PaneTyped & { error?: string }, log: logged.lines() };
+    return { status, answer: answer as PaneTyped & AnswerWithError, log: logged.lines() };
   } finally {
     logged.restore();
   }
@@ -123,7 +126,8 @@ test("a typing made while the first waits to read the screen is refused too, sin
   const meanwhile: number[] = [];
   run.whileSettling.act = async () => {
     run.whileSettling.act = undefined;
-    meanwhile.push((await paneInputRoute(run.pool.typeIntoPane, "NBF-1", { choice: "No, exit" }))[0]);
+    const reply = await paneInputRoute(run.pool.typeIntoPane, "NBF-1", { choice: "No, exit" });
+    meanwhile.push(reply[0]);
   };
   await paneInputRoute(run.pool.typeIntoPane, "NBF-1", { choice: "Yes, I accept" });
   assert.deepEqual([meanwhile, run.sent()], [[409], [["send-keys", PANE, "down", "enter"]]]);
@@ -134,17 +138,20 @@ test("a second typing into a pane while one is under way is refused, so no keys 
   run.herdr.screens.set(PANE, BYPASS);
   const choose = () => paneInputRoute(run.pool.typeIntoPane, "NBF-1", { choice: "Yes, I accept" });
   const both = await Promise.all([choose(), choose()]);
-  assert.deepEqual(both.map(([status]) => status).sort((a, b) => a - b), [200, 409]);
+  assert.deepEqual(both.map(([status]) => status).toSorted((a, b) => a - b), [200, 409]);
   assert.deepEqual(both.find(([status]) => status === 409)?.[1], { error: "NBF-1's pane is being typed into by another call: read it with pane, then call again" });
   assert.deepEqual(run.sent(), [["send-keys", PANE, "down", "enter"]]);
-  assert.equal((await choose())[0], 200, "the pane is free again once the first is done");
+  const [chosenStatus] = await choose();
+  assert.equal(chosenStatus, 200, "the pane is free again once the first is done");
 });
+
+const ESC = "\u{1B}";
 
 testEach("a body that names no one input a person may type is a 400 that says what is allowed, and nothing is typed", [
   { name: "none", body: {}, error: /^give exactly one of text, keys, choice$/ },
   { name: "two", body: { text: "a", keys: ["esc"] }, error: /^give exactly one of/ },
   { name: "a new line", body: { text: "one\ntwo" }, error: /^text must be one line with no control character/ },
-  { name: "an escape sequence", body: { text: "a\u001b[B" }, error: /^text must be one line with no control character/ },
+  { name: "an escape sequence", body: { text: `a${ESC}[B` }, error: /^text must be one line with no control character/ },
   { name: "a blank text", body: { text: "  " }, error: /^text must be a non-empty string$/ },
   { name: "a long text", body: { text: "x".repeat(2001) }, error: /^text must be at most 2000 characters$/ },
   { name: "a choice that is no string", body: { choice: 2 }, error: /^choice must be a non-empty string$/ },
@@ -161,7 +168,8 @@ testEach("a body that names no one input a person may type is a 400 that says wh
 
 test("a ticket with no run is a 404, a run with no workspace a 409 that says why, and a board whose pool types into no pane a 501", async () => {
   const run = await liveRun();
-  assert.deepEqual((await ask(run, { text: "a" }, "NBF-9")).answer, { error: "NBF-9 has no run on the board" });
+  const asked = await ask(run, { text: "a" }, "NBF-9");
+  assert.deepEqual(asked.answer, { error: "NBF-9 has no run on the board" });
   run.set({ phase: "queued", workspace: undefined, pane: undefined });
   const queued = await ask(run, { text: "a" });
   assert.deepEqual([queued.status, queued.answer.error], [409, "NBF-1 is queued: its run has no terminal yet"]);
@@ -169,7 +177,8 @@ test("a ticket with no run is a 404, a run with no workspace a 409 that says why
   const closed = await ask(run, { text: "a" });
   assert.deepEqual([closed.status, closed.answer.error], [409, "NBF-1's run has ended and its workspace is closed, so there is no terminal to type into"]);
   assert.deepEqual(run.sent(), []);
-  assert.deepEqual([(await post(undefined, { text: "a" })).status, run.typed()], [501, []]);
+  const posted = await post(undefined, { text: "a" });
+  assert.deepEqual([posted.status, run.typed()], [501, []]);
 });
 
 testEach("a choice the screen does not allow is a 409 that says why, and no key is sent", [
@@ -188,9 +197,9 @@ testEach("a choice the screen does not allow is a 409 that says why, and no key 
 
 test("a prompt herdr refuses, as it does on a dialog, is a 502 that says what answers one, and nothing is recorded as typed", async () => {
   const run = await liveRun();
-  const refusing = run.restart({ herdr: (args: string[]) => {
-    if (args[3] === "prompt") throw Object.assign(new Error("herdr exited 1"), { stderr: "error: agent_blocked\n" });
-    return run.herdr.run(args);
+  const refusing = run.restart({ herdr: (commandArguments: string[]) => {
+    if (commandArguments[3] === "prompt") throw Object.assign(new Error("herdr exited 1"), { stderr: "error: agent_blocked\n" });
+    return run.herdr.run(commandArguments);
   } });
   const { status, answer } = await post(refusing.typeIntoPane, { text: "continue" });
   assert.deepEqual([status, answer.error], [502, "herdr did not take the text for NBF-1's pane: error: agent_blocked; it is on a dialog, which choice or keys answer"]);
@@ -211,7 +220,7 @@ test("a choice is named by the words pane shows, leak patterns' replacements and
   run.herdr.screens.set(PANE, `Which?\n\n ❯ 1. ${long}\n   2. Fetch from ${PRIVATE_ADDRESS}\n\n Esc to cancel`);
   const refused = await ask(run, { choice: "Maybe" });
   assert.equal(refused.status, 409);
-  assert.doesNotMatch(refused.answer.error ?? "", new RegExp(PRIVATE_ADDRESS.split(".").slice(0, 2).join("\\.")));
+  assert.doesNotMatch(refused.answer.error ?? "", new RegExp(PRIVATE_ADDRESS.split(".").slice(0, 2).join(String.raw`\.`)));
   const { status, answer } = await ask(run, { choice: "Fetch from [redacted: private LAN IPv4 address]" });
   assert.deepEqual([status, answer.sent], [200, "choice \"Fetch from [redacted: private LAN IPv4 address]\" (keys down enter)"]);
 });

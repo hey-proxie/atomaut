@@ -5,7 +5,8 @@ import { spawn } from "node:child_process";
 import { hasOldUnit, oldUnitNames, serviceState, unitFor, type ServiceDeps, type Unit } from "../../install/service.ts";
 import type { ExecOptions, ExecResult } from "../../plugins/manifest.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
-import { outsideClient, type OutsideClient } from "../outside-calls/outside-client.ts";
+import { outsideClient } from "../outside-calls/outside-client.ts";
+import type { OutsideClient } from "../outside-calls/outside-client.types.ts";
 
 export type Herdr =(args: string[], timeoutMs?: number) => string;
 

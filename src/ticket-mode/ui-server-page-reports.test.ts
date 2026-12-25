@@ -9,7 +9,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
 import { createConnections, type ConnectionsRead } from "./remote-access/connections.ts";
-import type { PageReport } from "./page-reports/page-reports.ts";
+import type { PageReport } from "./page-reports/page-reports.types.ts";
 import { pageReportsPath, readPageReports } from "./page-reports/page-reports-file.ts";
 import type { Forward } from "./remote-access/remote-proxy.ts";
 import { createUi } from "./ui-server.ts";

@@ -17,7 +17,7 @@ import { reviewerWordOn, reviewNewHeads } from "../pool-reviewers/pool-reviewers
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { syncReviewBlocks, UNMENDED_MS } from "../review-blocks/sweep.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
-import type { PaperworkAnswer } from "./command-read.ts";
+import type { PaperworkAnswer } from "./command-read.types.ts";
 import { FOLLOWED_HOLD_MS } from "./followed-hold.ts";
 import { paperworkHoldsNow } from "./held-now.ts";
 

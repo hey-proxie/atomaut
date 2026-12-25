@@ -9,7 +9,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { isReviewerAuthor, type Blocked, type Repost } from "../reviewer-port/reviewer-port.ts";
-import type { PaperworkAnswer, PaperworkReader } from "./command-read.ts";
+import type { PaperworkAnswer, PaperworkReader } from "./command-read.types.ts";
 import { isHeld } from "./holds.ts";
 import { missEntries, missList, piecesWords } from "./list.ts";
 import { appendSendBack, kindOfReview, loadSendBacks, sendBackKey, type SendBack } from "./send-backs.ts";

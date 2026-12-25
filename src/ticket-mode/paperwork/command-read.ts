@@ -6,12 +6,8 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { PaperworkRead } from "./read.ts";
-
-/** What a caller learns: the check's answer, or why there is none. */
-export type PaperworkAnswer = PaperworkRead | Readonly<{ unread: string }>;
-
-/** How the board asks: the pull request, and the key of the run that holds it, or null. */
-export type PaperworkReader = (url: string, ticket: string | null) => Promise<PaperworkAnswer>;
+import type { PaperworkAnswer, PaperworkReader } from "./command-read.types.ts";
+import type { ErrorStderr } from "./command-read.types.ts";
 
 /** The hook gives the command this long, since Claude Code ends the whole hook at 30 s. */
 export const HOOK_READ_MS = 20_000;
@@ -26,9 +22,9 @@ export const PAPERWORK_COMMAND = fileURLToPath(new URL("../paperwork-command.ts"
  * @param ticket the key of the run that holds it, or null
  */
 export const paperworkViaCommand: PaperworkReader = async (url, ticket) => {
-  const args = [PAPERWORK_COMMAND, url, ...(ticket === null ? [] : ["--ticket", ticket])];
+  const commandArguments = [PAPERWORK_COMMAND, url, ...(ticket === null ? [] : ["--ticket", ticket])];
   try {
-    const { stdout } = await promisify(execFile)(process.execPath, args, { encoding: "utf8", timeout: BOARD_READ_MS, env: withoutKeys(process.env, "ATOMAUT_TICKET") });
+    const { stdout } = await promisify(execFile)(process.execPath, commandArguments, { encoding: "utf8", timeout: BOARD_READ_MS, env: withoutKeys(process.env, "ATOMAUT_TICKET") });
     return paperworkAnswerOf(stdout);
   } catch (error) {
     return unreadOf(error);
@@ -52,7 +48,7 @@ const ERROR_LINE = /^[A-Z]\w*(?: \[\w+\])?: /;
  * @param error what starting or reading the command threw
  */
 export function unreadOf(error: unknown): PaperworkAnswer {
-  const said = (error as { stderr?: unknown }).stderr;
+  const said = (error as ErrorStderr).stderr;
   const words = typeof said === "string" && said.trim() !== "" ? said : (error as Error).message;
   const lines = words.trim().split("\n");
   return { unread: lines.find((line) => ERROR_LINE.test(line)) ?? lines.at(-1) ?? "" };

@@ -18,7 +18,7 @@ import { isFallbackLeft } from "../outside-calls/fallback-once.ts";
 import { freshAgentOnce, replaceable } from "./pool-fresh-agent.ts";
 import { log, runPlace } from "../pool/pool-state.ts";
 import { type Entry, find } from "../queue/queue-entries-and-outcomes.ts";
-import { type PanePrompt } from "../pane-screen/safety-prompt.ts";
+import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";
 
 /** The site of this fallback in `Entry.fallbacks`. */

@@ -4,7 +4,7 @@
 
 import type { OriginRun } from "../reviewer-port/reviewer-port.ts";
 import type { FleetBoxReads } from "../fleet-boxes/sweep.ts";
-import type { PaperworkReader } from "../paperwork/command-read.ts";
+import type { PaperworkReader } from "../paperwork/command-read.types.ts";
 import type { CallLedger } from "../outside-calls/call-outcomes.types.ts";
 import { type DrainStore } from "../pool-start/pool-drain.ts";
 import { type Git } from "../worktree-ready/worktree.ts";

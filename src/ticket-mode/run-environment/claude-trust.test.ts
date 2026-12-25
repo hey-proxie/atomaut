@@ -7,7 +7,8 @@ import { chmodSync, existsSync, lstatSync, readdirSync, symlinkSync, readFileSyn
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { defectSentence, isDefectSentence, pretrustDefect } from "./trust-defect.ts";
-import { trustSentence, type PanePrompt } from "../pane-screen/safety-prompt.ts";
+import { trustSentence } from "../pane-screen/safety-prompt.ts";
+import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
 import { claudeConfigPath, defaultTrustDirs, ensureTrusted, isTrusted, isUnder, recordsFor, trustDirs, trustRoots, withTrusted } from "./claude-trust.ts";
 
 const TICKET = "/home/agent/.local/state/atomaut/tickets/A11-1";

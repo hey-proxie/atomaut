@@ -3,7 +3,7 @@ import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { reviewAtHead } from "../pool-settle/pool-settle.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import { holdsCancelledRuns, overrunAt } from "../overrun/overrun-step.ts";
+import { doesHoldCancelledRuns, overrunAt } from "../overrun/overrun-step.ts";
 import { log, update } from "../pool/pool-state.ts";
 import { replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf, shortReason, type RunEvent } from "../queue/run-log.ts";
@@ -57,7 +57,7 @@ export async function rerunCancelledGate(ctx: PoolContext, entry: Entry, pull: O
   const key = entry.ticket.key;
   const runs = cancelledGateRuns(pull.read);
   const { head } = pull.read;
-  const isStoppedForOverrun = holdsCancelledRuns(overrunAt(entry.checkHeads?.[pull.url], head), pull.read);
+  const isStoppedForOverrun = doesHoldCancelledRuns(overrunAt(entry.checkHeads?.[pull.url], head), pull.read);
   if (runs.length > 0 && head !== null && !isStoppedForOverrun) await actOn(ctx, { key, pull, plan: { runs, head } });
   showStop(ctx, entry, pull);
 }

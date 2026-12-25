@@ -5,7 +5,7 @@ import { isUnder, trustRoots } from "./claude-trust.ts";
 import type { RunPlace } from "../pool/pool-paths.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, runPlace } from "../pool/pool-state.ts";
-import type { PanePrompt } from "../pane-screen/safety-prompt.ts";
+import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
 
 /** A trust dialog the board's pre-trust should have prevented, and the directory it names: null when the pane did not show one. */
 export type PretrustDefect = Readonly<{ dir: string | null }>;

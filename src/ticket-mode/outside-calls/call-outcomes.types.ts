@@ -1,4 +1,4 @@
-import type { RollingCount } from "./rolling-count.ts";
+import type { RollingCount } from "./rolling-count.types.ts";
 
 /** The services whose calls the ledger counts: the tracker plugin's calls, the code host's `gh` calls that loop runners make, and the herdr program's. */
 export type CallService = "linear" | "github" | "herdr";

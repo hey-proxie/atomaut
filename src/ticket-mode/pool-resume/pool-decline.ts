@@ -6,7 +6,8 @@ import { log, runMembers, updateEach } from "../pool/pool-state.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { type RunPlace } from "../pool/pool-paths.ts";
 import { agentTargetAsync } from "./pool-resume.ts";
-import { declineMessage, type PanePrompt, readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
+import { declineMessage, readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
+import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
 
 /** The safety prompts the pool answers No to on one run. The next is left for a person, who sees its first line. */
 export const MAX_SAFETY_DECLINES = 3;

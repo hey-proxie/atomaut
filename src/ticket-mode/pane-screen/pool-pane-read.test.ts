@@ -8,6 +8,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
+import type { HerdrAnswer } from "./pool-pane-read.types.ts";
 
 const ticket = (key: string): Ticket => ({ parent: null, key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "In Progress", statusOrder: 0, team: "A11", project: null, priority: 0 });
 
@@ -16,15 +17,15 @@ const QUEUED: Entry = { ticket: ticket("A11-500"), repos: [], model: "opus", eff
 const ENDED: Entry = { ticket: ticket("A11-501"), repos: [], model: "opus", effort: "high", phase: "finished", queuedAt: 1, finishedAt: 3, lastTerminal: { workspace: "w2", pane: "w2-1" } };
 
 /** A pool context over `entries`, whose herdr answers `answer` and records every call. */
-function contextOf(entries: readonly Entry[], answer: (args: string[]) => Promise<string>) {
+function contextOf(entries: readonly Entry[], answer: HerdrAnswer) {
   const calls: string[][] = [];
-  const ctx = {
+  const context = {
     store: { get: () => ({ entries }), set: () => undefined },
     settings: { herdrSession: "agent-org", stateDir: "/state", worktreeRoot: "/work" } as TicketSettings,
     session: { session: "agent-org" },
-    herdrCall: (args: string[]) => { calls.push(args); return answer(args); },
+    herdrCall: (commandArguments: string[]) => { calls.push(commandArguments); return answer(commandArguments); },
   } as unknown as PoolContext;
-  return { ctx, calls };
+  return { ctx: context, calls };
 }
 
 test("a running run's pane is read with agent read --source recent --lines N, and nothing else is asked of herdr", async () => {
@@ -51,9 +52,9 @@ test("a key with no run on the board is null, and asks herdr nothing", async () 
 test("herdr's refusal is thrown on as a PaneReadFailure that names herdr, with a token in its reason redacted", async () => {
   const token = "ghp_0123456789abcdefghijklmnopqrstuvwxyz";
   const { ctx } = contextOf([RUNNING], async () => { throw Object.assign(new Error("exit 1"), { stderr: `pane_not_found: w7-1 (auth ${token})\n` }); });
-  await assert.rejects(readPaneTail(ctx, "A11-467", 40), (err: unknown) => {
-    assert.ok(err instanceof PaneReadFailure);
-    assert.equal(err.message, "herdr could not read A11-467's pane: pane_not_found: w7-1 (auth [redacted])");
+  await assert.rejects(readPaneTail(ctx, "A11-467", 40), (error: unknown) => {
+    assert.ok(error instanceof PaneReadFailure);
+    assert.equal(error.message, "herdr could not read A11-467's pane: pane_not_found: w7-1 (auth [redacted])");
     return true;
   });
 });

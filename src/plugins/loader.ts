@@ -8,7 +8,8 @@ import type { Catalog, CatalogPlugin, LoadedPlugin, PluginDeps, PluginModule, Pl
 import { blockSettings, pluginNamed } from "./registry.ts";
 import { finalRefusal, isFinalRefusal } from "./final-refusal.ts";
 import { readsConcernContract, unreadMajorRefusal } from "./version.ts";
-import { outsideClient, type OutsideClient, type OutsideService } from "../ticket-mode/outside-calls/outside-client.ts";
+import { outsideClient } from "../ticket-mode/outside-calls/outside-client.ts";
+import type { OutsideClient, OutsideService } from "../ticket-mode/outside-calls/outside-client.types.ts";
 
 /**
  * What loading found: the plugins that loaded, and one refusal for each that did not, naming it. A plugin whose module imported but whose `create` threw is a refusal and also

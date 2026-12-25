@@ -21,7 +21,7 @@ const CLEAN_UP_LINE = /^(?:Cleaning up orphan processes|Terminate orphan process
 const minutes = (ms: number): number => Math.max(1, Math.round(ms / MINUTE_MS));
 
 /** `items` as a sentence lists them. */
-const listed = (items: readonly (string | number)[]): string => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
+const listed = (items: readonly (string | number)[]): string => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
 /** The names of `checks`. */
 const namesOf = (checks: readonly OverlongCheck[]): string => listed(checks.map(({ name }) => name));

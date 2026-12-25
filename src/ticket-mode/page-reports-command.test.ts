@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessionsPath } from "./remote-access/browser-sessions.ts";
-import { EMPTY_REPORTS, withReport, type PageReport, type PageReportsFile } from "./page-reports/page-reports.ts";
+import { EMPTY_REPORTS, withReport } from "./page-reports/page-reports.ts";
+import type { PageReport, PageReportsFile } from "./page-reports/page-reports.types.ts";
 import { pageReportsPath } from "./page-reports/page-reports-file.ts";
 import { answerOf, main, type PageReportsAnswer } from "./page-reports-command.ts";
 
