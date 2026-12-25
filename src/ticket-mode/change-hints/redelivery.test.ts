@@ -1,3 +1,5 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- the fetch, the App and its key are handed in; the account lookup is only in the import graph
 /**
  * Asking GitHub for a failed delivery again (HEY-414), against a fake GitHub: the fetch is a recorder, the key is made for the run, and the ledger is a file of a temporary directory.
  */
