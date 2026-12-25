@@ -179,7 +179,8 @@ function socketsRewritten({ changed, before }: UnitWrites, installedDirectory: s
 function removeOrphans(orphans: Finding[], dependencies: UnitsInstallDependencies, place: OrphanPlace): void {
   const compared = `${place.shippedDir} and ${projectUnitsDirectoryOf(dependencies) ?? "no project units directory"}`;
   for (const { unit } of orphans) place.out(`ORPHAN ${unit} -- not shipped by the directories compared: ${compared}\n`);
-  for (const { unit } of orphans.toSorted((a, b) => removalRank(a.unit) - removalRank(b.unit))) removeOrphan(unit, dependencies, place);
+  const inRemovalOrder = orphans.toSorted((a, b) => removalRank(a.unit) - removalRank(b.unit));
+  for (const { unit } of inRemovalOrder) removeOrphan(unit, dependencies, place);
 }
 
 /**

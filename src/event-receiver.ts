@@ -5,10 +5,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
-import type { Delivery, LogLine, Seen, Subject, Verdict, Ports, QueueLine, Reply, ServeOptions, ReceiverArguments, ReceiverHandle, HeartbeatStep, StopHeartbeat, StoredDeliveryInput, IdLogInput } from "./event-receiver.types.ts";
+import type { Delivery, Drain, LogLine, Seen, Subject, Verdict, Ports, QueueLine, Reply, ServeOptions, ReceiverArguments, ReceiverHandle, HeartbeatStep, ListenTarget, StopHeartbeat, StoredDeliveryInput, IdLogInput } from "./event-receiver.types.ts";
 import { dirname, isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { ListenOptions } from "node:net";
 export type { QueueLine } from "./event-receiver.types.ts";
 
 /** The receiver listens on loopback only, with no flag to change it: the tunnel is what reaches it. */
@@ -60,7 +59,7 @@ async function startReceiver(argv: string[]) {
  * Ends the process with status 0 once what it accepted is answered, or after {@link DRAIN_MS}. A socket it was handed stays open in systemd, so what arrives meanwhile waits for the next process.
  * @param drain stops accepting, and resolves when the last accepted request is answered
  */
-async function drainAndExit(drain: () => Promise<void>) {
+async function drainAndExit(drain: Drain) {
   setTimeout(() => process.exit(0), DRAIN_MS).unref();
   await drain();
   process.exit(0);
@@ -120,22 +119,22 @@ export async function serve(options: ServeOptions): Promise<ReceiverHandle> {
   return { server, port: boundPort(server, port), stop: () => stopServer(server, stopBeating), drain: () => drainServer(server, stopBeating) };
 }
 
-/** Makes `server` listen on the socket the process was handed, else on {@link LOOPBACK} and `port` itself. `env` and `pid` say whether one was handed; a test gives its own. */
-async function listenWhereTold(server: Server, { port, env = process.env, pid = process.pid }: ServeOptions): Promise<void> {
-  const handed = handedSocket(env, pid);
+/** Makes `server` listen on the socket the process was handed, else on {@link LOOPBACK} and `port` itself. `environment` and `pid` say whether one was handed; a test gives its own. */
+async function listenWhereTold(server: Server, { port, env: environment = process.env, pid = process.pid }: ServeOptions): Promise<void> {
+  const handed = handedSocket(environment, pid);
   await listening(server, handed === null ? { port, host: LOOPBACK } : { fd: handed });
   if (handed !== null) refuseForeignSocket(server.address(), port);
 }
 
 /**
  * The descriptor of a socket this process was handed, or null when it has to listen itself (macOS, or a start by hand). `LISTEN_PID` names whom the descriptors are for: another pid's are not ours.
- * @param env the environment
+ * @param environment the environment a socket is handed in, as `LISTEN_PID` and `LISTEN_FDS` set it
  * @param pid this process
  * @throws {Error} when more than one socket is handed, since which of them is the receiver's is not said
  */
-export function handedSocket(env: NodeJS.ProcessEnv, pid: number): number | null {
-  if (env.LISTEN_PID !== String(pid) || env.LISTEN_FDS === undefined || env.LISTEN_FDS === "0") return null;
-  if (env.LISTEN_FDS !== "1") throw new Error(`LISTEN_FDS is ${env.LISTEN_FDS}, and the receiver takes exactly one socket`);
+export function handedSocket(environment: NodeJS.ProcessEnv, pid: number): number | null {
+  if (environment.LISTEN_PID !== String(pid) || environment.LISTEN_FDS === undefined || environment.LISTEN_FDS === "0") return null;
+  if (environment.LISTEN_FDS !== "1") throw new Error(`LISTEN_FDS is ${environment.LISTEN_FDS}, and the receiver takes exactly one socket`);
   return HANDED_FD;
 }
 
@@ -191,7 +190,7 @@ function respond(response: ServerResponse, log: LogLine, { status, body, log: li
   response.writeHead(status, { "content-type": "application/json", connection: "close" }).end(JSON.stringify(body));
 }
 
-function listening(server: Server, at: ListenOptions | { fd: number }): Promise<void> {
+function listening(server: Server, at: ListenTarget): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(at, resolve);
@@ -212,7 +211,7 @@ function drainServer(server: Server, stopBeating: StopHeartbeat): Promise<void> 
 }
 
 /** As {@link drainServer} of `server` and `stopBeating`, but what is still open is cut off. */
-function stopServer(server: Server, stopBeating: () => void): Promise<void> {
+function stopServer(server: Server, stopBeating: StopHeartbeat): Promise<void> {
   const closed = drainServer(server, stopBeating);
   server.closeAllConnections();
   return closed;

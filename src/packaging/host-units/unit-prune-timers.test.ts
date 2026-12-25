@@ -122,7 +122,7 @@ test("#2000: no shipped timer pairs `Persistent=` with monotonic-only triggers",
 });
 
 test("#2000: which shipped timers run their service at `host:install`, and which do not", () => {
-  const timers = shippedUnits(SHIPPED_DIR, { declaredKeys: WITHOUT_MESSAGING }).filter((u) => u.endsWith(".timer"));
+  const timers = shippedUnits({ directory: SHIPPED_DIR, declaredKeys: WITHOUT_MESSAGING }).filter((u) => u.endsWith(".timer"));
   const requiring = timers
     .filter((unit) => /^Requires=/m.test(shippedText(unit))).toSorted(compareCodeUnits);
   assert.deepEqual(requiring, [

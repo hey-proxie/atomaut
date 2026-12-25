@@ -1,4 +1,5 @@
 import type { Server } from "node:http";
+import type { ListenOptions } from "node:net";
 
 /** One line of the queue: a stored delivery's identity, its event, and the fields the gate reads from its payload. */
 export type QueueLine = { deliveryId: string; event: string; action: string | null; repo: string | null; number: number | null; sha: string | null; receivedAt: string; };
@@ -34,8 +35,14 @@ export type ServeOptions = {
 /** The flags the receiver takes from its command line. */
 export type ReceiverArguments = { port: number; secretFile: string; queue: string; };
 
+/** Stops the receiver accepting, and resolves once the last request it accepted is answered. */
+export type Drain = () => Promise<void>;
+
 /** A started receiver: the server, the port it listens on, the way to stop it, and the way to stop it once what it accepted is answered. */
-export type ReceiverHandle = { server: Server; port: number; stop: () => Promise<void>; drain: () => Promise<void>; };
+export type ReceiverHandle = { server: Server; port: number; stop: () => Promise<void>; drain: Drain; };
+
+/** Where a server listens: a port and host, or the descriptor of a socket the process was handed. */
+export type ListenTarget = ListenOptions | { fd: number; };
 
 /** One step of the heartbeat, run on every beat. */
 export type HeartbeatStep = () => void;

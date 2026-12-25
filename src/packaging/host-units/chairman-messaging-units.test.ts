@@ -28,8 +28,8 @@ const isChairmanMessaging = (unit: string) => isChairmanWatch(unit) || isChairma
 const WITH_MESSAGING = new Set(["causes", "units", "messaging"]);
 
 test("#2901: the chairman-watch pair and the listener are listed only when the project declares `messaging`, and nothing else moves", () => {
-  const without = shippedUnits(SHIPPED_DIR, { declaredKeys: WITHOUT_MESSAGING });
-  const withKey = shippedUnits(SHIPPED_DIR, { declaredKeys: WITH_MESSAGING });
+  const without = shippedUnits({ directory: SHIPPED_DIR, declaredKeys: WITHOUT_MESSAGING });
+  const withKey = shippedUnits({ directory: SHIPPED_DIR, declaredKeys: WITH_MESSAGING });
   assert.deepEqual(withKey.filter(isChairmanWatch), ["a11ign-chairman-watch.service", "a11ign-chairman-watch.timer"],
     "POSITIVE CONTROL: with the key the pair IS listed, so the absence below is the key's doing and not a pair that never ships");
   assert.deepEqual(without.filter(isChairmanWatch), []);
@@ -50,7 +50,7 @@ test("#2901: `declaredProjectKeys` reads presence, and an unreadable declaration
   assert.throws(() => declaredProjectKeys("/x", (() => { throw new Error("EACCES"); }) as never), /EACCES/);
 });
 
-const nothingInstalled = (declaredKeys: Set<string>) => unitDrift(shippedUnits(SHIPPED_DIR, { declaredKeys }).map((unit) =>
+const nothingInstalled = (declaredKeys: Set<string>) => unitDrift(shippedUnits({ directory: SHIPPED_DIR, declaredKeys }).map((unit) =>
   unitState(unit, { exists: (() => false) as never, systemctl: systemctlStub({ "is-enabled": {}, "is-active": {} }) })));
 
 test("#2901: `host:check` does not report the pair as NOT INSTALLED when `messaging` is absent, and does when it is present", () => {
@@ -183,7 +183,7 @@ test("#3025: `host:install` with `messaging` writes the listener and runs `enabl
 
 test("#3025: `host:check` reads an installed listener that is not enabled, or enabled and not running, as findings in their own words", () => {
   withListenerHome(({ shippedDir, installedDir, install, systemctl, deps }) => {
-    const findings = (keys: Set<string>) => unitDrift(shippedUnits(shippedDir, { declaredKeys: keys, projectUnitsDir: null })
+    const findings = (keys: Set<string>) => unitDrift(shippedUnits({ directory: shippedDir, declaredKeys: keys, projectUnitsDir: null })
       .map((unit) => unitState(unit, deps(keys) as never))).filter((finding) => finding.unit === LISTENER);
     assert.deepEqual(findings(WITH_MESSAGING).map((finding) => finding.problem), ["NOT INSTALLED"]);
     assert.deepEqual(findings(WITHOUT_MESSAGING), [], "no key: not listed, so not missed");

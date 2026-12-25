@@ -2,8 +2,8 @@ import type { HostModeReading } from "./host-mode.types.ts";
 import type { HostConfig, ShippedContext, ShippedDependencies } from "./shipped-unit-texts-and-declarations/index.types.ts";
 import type { readdirSync } from "node:fs";
 
-/** The options of listing the shipped units: the reader, the project's own units directory, the prefix, the declared keys, the host, the environment and the exposure provider. */
-export type ShippedUnitsOptions = { read?: typeof readdirSync; projectUnitsDir?: string | null; prefix?: string; declaredKeys?: ReadonlySet<string>; host?: HostConfig; env?: NodeJS.ProcessEnv; exposureProvider?: ShippedDependencies["exposureProvider"]; };
+/** The options of listing the shipped units: the directory of the templates, the reader, the project's own units directory, the prefix, the declared keys, the host, the environment and the exposure provider. */
+export type ShippedUnitsOptions = { directory?: string; read?: typeof readdirSync; projectUnitsDir?: string | null; prefix?: string; declaredKeys?: ReadonlySet<string>; host?: HostConfig; env?: NodeJS.ProcessEnv; exposureProvider?: ShippedDependencies["exposureProvider"]; };
 
 /** The seams the refusals of the templates are read with: the declared keys, the host, the environment and the exposure provider. */
 export type RefusalSeams = { declaredKeys?: ReadonlySet<string>; host?: HostConfig; env: NodeJS.ProcessEnv; exposureProvider: RefusalReads["exposureProvider"] };
@@ -27,7 +27,11 @@ export type Computation<T> = () => T;
 export type Memoized<T> = () => T;
 
 /** The seams the host's scripts are listed with: the directory reader and the plugin's host directory, or none. */
+/** The seams the shipped host scripts are read with: the reader, and the plugin's host directory. */
 export type ShippedHostScriptsSeams = { read?: typeof readdirSync; pluginDir?: string | null; };
+
+/** The options of listing the shipped host scripts: the directory of the scripts, and the seams they are read with. */
+export type ShippedHostScriptsOptions = ShippedHostScriptsSeams & { directory?: string; };
 
 /** What the refusals read about the host and the project: each read on first need, and kept for the templates after it. */
 export type RefusalReads = {

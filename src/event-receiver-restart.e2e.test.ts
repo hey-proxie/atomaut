@@ -12,6 +12,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import type { AddressInfo } from "node:net";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import type { QueueLine } from "./event-receiver.types.ts";
+import type { ReceiverUnderTest, SentDelivery, WaitCondition } from "./event-receiver-restart.e2e.types.ts";
 
 const SECRET = "restart-secret";
 const RECEIVER = fileURLToPath(new URL("./event-receiver.ts", import.meta.url));
@@ -33,19 +37,17 @@ server.listen(Number(port), "127.0.0.1", () => {
 const directory = mkdtempSync(join(tmpdir(), "event-receiver-restart-"));
 const queue = join(directory, "queue.jsonl");
 const secretFile = join(directory, "secret");
-let port = 0;
-let output = "";
-let holder: ReturnType<typeof spawn>;
+const receiver: ReceiverUnderTest = { port: 0, output: "" };
 
-const pids = () => [...output.matchAll(/^pid (\d+)$/gm)].map((match) => Number(match[1]));
-const started = () => output.match(/listening on/g)?.length ?? 0;
+const pids = () => receiver.output.matchAll(/^pid (\d+)$/gm).map((match) => Number(match[1])).toArray();
+const started = () => receiver.output.match(/listening on/g)?.length ?? 0;
 const pause = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
-const queued = () => readFileSync(queue, "utf8").trim().split("\n").map((line) => (JSON.parse(line) as { deliveryId: string }).deliveryId);
+const queued = () => readFileSync(queue, "utf8").trim().split("\n").map((line) => (JSON.parse(line) as QueueLine).deliveryId);
 
 function freePort(): Promise<number> {
   return new Promise((resolve) => {
     const probe = createServer().listen(0, "127.0.0.1", () => {
-      const address = probe.address() as { port: number };
+      const address = probe.address() as AddressInfo;
       probe.close(() => resolve(address.port));
     });
   });
@@ -53,20 +55,21 @@ function freePort(): Promise<number> {
 
 before(async () => {
   writeFileSync(secretFile, `${SECRET}\n`);
-  port = await freePort();
-  holder = spawn(process.execPath, ["-e", HOLDER, String(port), process.execPath, RECEIVER, "--port", String(port), "--secret-file", secretFile, "--queue", queue], { stdio: ["ignore", "pipe", "pipe"] });
-  for (const stream of [holder.stdout!, holder.stderr!]) stream.on("data", (chunk) => { output += String(chunk); });
+  receiver.port = await freePort();
+  const child = spawn(process.execPath, ["-e", HOLDER, String(receiver.port), process.execPath, RECEIVER, "--port", String(receiver.port), "--secret-file", secretFile, "--queue", queue], { stdio: ["ignore", "pipe", "pipe"] });
+  receiver.holder = child;
+  for (const stream of [child.stdout!, child.stderr!]) stream.on("data", (chunk) => { receiver.output += String(chunk); });
   await until("the first receiver", () => started() === 1);
 });
 
 after(() => {
-  holder.kill("SIGKILL");
+  receiver.holder?.kill("SIGKILL");
   killIfRunning(pids().at(-1));
   rmSync(directory, { recursive: true, force: true });
 });
 
 function killIfRunning(pid: number | undefined): void {
-  if (pid !== undefined && output.includes(`pid ${pid}`) && isRunning(pid)) process.kill(pid, "SIGKILL");
+  if (pid !== undefined && receiver.output.includes(`pid ${pid}`) && isRunning(pid)) process.kill(pid, "SIGKILL");
 }
 
 function isRunning(pid: number): boolean {
@@ -79,7 +82,7 @@ function isRunning(pid: number): boolean {
 
 /** Sends deliveries, one every 5 ms, until it is stopped. */
 function steadySender() {
-  const sent: { id: string; status: Promise<number | string> }[] = [];
+  const sent: SentDelivery[] = [];
   const state = { sending: true };
   const loop = (async () => {
     while (state.sending) await sendNext(sent);
@@ -87,7 +90,7 @@ function steadySender() {
   return { sent, stop: () => { state.sending = false; return loop; } };
 }
 
-async function sendNext(sent: { id: string; status: Promise<number | string> }[]): Promise<void> {
+async function sendNext(sent: SentDelivery[]): Promise<void> {
   const id = `steady-${sent.length}`;
   sent.push({ id, status: deliver(id) });
   await pause(5);
@@ -102,7 +105,7 @@ function deliver(deliveryId: string, secret = SECRET): Promise<number | string> 
 /** The delivery `deliveryId`, signed with `secret`, whose body the caller sends: a new connection each time, as GitHub's are. */
 function open(deliveryId: string, secret = SECRET) {
   const signature = `sha256=${createHmac("sha256", secret).update(BODY).digest("hex")}`;
-  const sent = request({ host: "127.0.0.1", port, method: "POST", agent: false, timeout: 8_000,
+  const sent = request({ host: "127.0.0.1", port: receiver.port, method: "POST", agent: false, timeout: 8_000,
     headers: { "x-hub-signature-256": signature, "x-github-delivery": deliveryId, "x-github-event": "pull_request", "content-length": Buffer.byteLength(BODY) } });
   const status = new Promise<number | string>((resolve) => {
     sent.on("response", (response) => { response.resume(); response.on("end", () => resolve(response.statusCode!)); });
@@ -126,12 +129,12 @@ async function restart(): Promise<void> {
   await until("the next receiver", () => started() === next);
 }
 
-async function until(what: string, holds: () => boolean): Promise<void> {
-  for (let waited = 0; !holds(); waited += 10) await waitOnce(what, waited);
+async function until(what: string, isMet: WaitCondition): Promise<void> {
+  for (let waited = 0; !isMet(); waited += 10) await waitOnce(what, waited);
 }
 
 async function waitOnce(what: string, waited: number): Promise<void> {
-  assert.ok(waited < 5_000, `timed out waiting for ${what}; the receivers said:\n${output}`);
+  assert.ok(waited < 5_000, `timed out waiting for ${what}; the receivers said:\n${receiver.output}`);
   await pause(10);
 }
 
@@ -141,7 +144,7 @@ test("HEY-414: requests sent while the receiver restarts three times are none re
   await stop();
   const statuses = await Promise.all(sent.map(({ status }) => status));
   assert.deepEqual(statuses.filter((status) => status !== 200), []);
-  assert.deepEqual(queued().filter((id) => id.startsWith("steady-")).sort(), sent.map(({ id }) => id).sort());
+  assert.deepEqual(queued().filter((id) => id.startsWith("steady-")).toSorted(compareCodeUnits), sent.map(({ id }) => id).toSorted(compareCodeUnits));
 });
 
 test("HEY-414: over the handed socket a wrong signature is 401 and is not queued", async () => {

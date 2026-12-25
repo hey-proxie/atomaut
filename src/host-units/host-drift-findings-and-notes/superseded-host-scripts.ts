@@ -34,7 +34,7 @@ import type { SupersededComparisonInput, SupersededScriptsDependencies, Supersed
 export function supersededHostScripts(dependencies: SupersededScriptsDependencies = {}): Finding[] {
   const { shippedDir: shippedDirectory = SHIPPED_DIR, scriptDir: scriptDirectory = binDirectory(dependencies), readDir: readDirectory = readdirSync, read = readFileSync,
     exists = existsSync } = dependencies;
-  return shippedHostScripts(shippedDirectory, { read: readDirectory })
+  return shippedHostScripts({ directory: shippedDirectory, read: readDirectory })
     .filter((name) => exists(join(scriptDirectory, name)))
     .map((name) => supersededFinding(name, scriptDirectory, comparisonOf(name, { shippedDirectory, scriptDirectory, read })));
 }

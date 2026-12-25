@@ -206,9 +206,9 @@ function socketDrift(state: ReturnType<typeof unitState>): Finding[] {
  * @param state what systemd says of the socket
  */
 function socketNotEnabled(state: ReturnType<typeof unitState>): Finding {
-  const listening = state.active === "active";
-  const remedy = listening ? `\`systemctl --user enable ${state.unit}\` enables it: \`host:install\` leaves a socket that listens alone.` : "`host:install` enables it.";
-  return { unit: state.unit, problem: "SOCKET NOT ENABLED", ...(listening ? { manualFix: true } : {}),
+  const isListening = state.active === "active";
+  const remedy = isListening ? `\`systemctl --user enable ${state.unit}\` enables it: \`host:install\` leaves a socket that listens alone.` : "`host:install` enables it.";
+  return { unit: state.unit, problem: "SOCKET NOT ENABLED", ...(isListening ? { manualFix: true } : {}),
     detail: `systemd says \`${state.enabled}\` -- it will not hold its port after a reboot, so a connection that arrives while its service restarts is refused. ${remedy}` };
 }
 

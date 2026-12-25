@@ -1,5 +1,8 @@
 import type { Exposure } from "./plugins/contracts/exposure.types.ts";
 
+/** The context a JSON reviver is given: `source`, the text a number was written as, when the runtime keeps it. */
+export type JsonNumberContext = { source?: string; };
+
 /** The answer to a request: its status, and its body as text, read on demand. */
 export type Reply = { status: number, text: () => Promise<string> };
 
