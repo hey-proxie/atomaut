@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -67,7 +67,10 @@ export const successOf = (subtype: string | null, acceptanceExit: number | null)
  */
 export const worktreePathFor = (scratch: string, row: number) => join(scratch, `wt-${row}`);
 
-type Deps = { gh?: (args: string[]) => string; git?: (args: string[]) => string; claudeBin?: string; scratch?: string; checkout?: string;
+/** How `claude` and the Acceptance's shell are started: `spawnSync`, as far as this script reads it. */
+export type Spawn = (command: string, args: string[], options: SpawnSyncOptionsWithStringEncoding) => { status: number | null; stdout: string; error?: Error };
+
+type Deps = { gh?: (args: string[]) => string; git?: (args: string[]) => string; spawn?: Spawn; claudeBin?: string; scratch?: string; checkout?: string;
   recordDir?: string; configDir?: string; out?: (line: string) => void };
 
 async function main() {
@@ -122,7 +125,7 @@ export function normalizeArgv(argv: string[]) {
  * @param options.namedOn the row whose body lists the pilot's rows
  * @param options.caps the most turns and dollars it may spend
  * @param options.dryRun print the command and the order, and start nothing
- * @param deps what stands in for `gh`, `git`, the Claude binary and the folders in a test
+ * @param deps what stands in for `gh`, `git`, the process start, the Claude binary and the folders in a test
  */
 export async function runPilot(options: { row: number; namedOn: number; caps: Partial<Caps>; dryRun: boolean; }, deps: Deps = {}): Promise<{ refused: Refusal; } | { dryRun: true; args: string[]; order: string; } | { record: object; path: string; }> {
   const env = resolved(deps);
@@ -270,6 +273,7 @@ function resolved(deps: Deps) {
   return {
     gh: deps.gh ?? ((args) => rows().runnerWith({})(args)),
     git: deps.git ?? ((args) => execFileSync("git", args, { cwd: checkout, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })),
+    spawn: deps.spawn ?? spawnSync,
     claudeBin: deps.claudeBin ?? "claude", scratch: deps.scratch ?? join(tmpdir(), "headless-pilot"), checkout,
     recordDir: deps.recordDir ?? stateEntryPath("headless-pilot"), configDir: deps.configDir ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
     out: deps.out ?? ((line) => process.stdout.write(`${line}\n`)),
@@ -294,10 +298,10 @@ function work(run: PilotRun, env: ReturnType<typeof resolved>) {
 }
 
 function measuredRecord(run: PilotRun, env: ReturnType<typeof resolved>) {
-  const launched = launchClaude({ claudeBin: env.claudeBin, args: run.args, order: run.order, cwd: run.worktree });
+  const launched = launchClaude({ claudeBin: env.claudeBin, args: run.args, order: run.order, cwd: run.worktree }, env.spawn);
   const stream = readStream(launched.stdout);
   const section = extractAcceptanceSection(run.issue.body);
-  const acceptanceExit = section.kind === "commands" ? runAcceptance(section.commands, run.worktree) : null;
+  const acceptanceExit = section.kind === "commands" ? runAcceptance(section.commands, run.worktree, env.spawn) : null;
   return recordOfRun(run, env, { launched, stream, acceptanceExit });
 }
 
@@ -305,15 +309,15 @@ function recordOfRun(run: PilotRun, env: ReturnType<typeof resolved>, { launched
   const session = sessionId ?? result?.session_id ?? null;
   const subtype = result?.subtype ?? null;
   return {
-    row: run.row, namedOn: run.namedOn, sessionId: session, claudeVersion: claudeVersion(env.claudeBin), caps: run.caps,
+    row: run.row, namedOn: run.namedOn, sessionId: session, claudeVersion: claudeVersion(env.claudeBin, env.spawn), caps: run.caps,
     resultSubtype: subtype, exitCode: launched.exit, launchError: launched.launchError, numTurns: result?.num_turns ?? null,
     cliTotalCostUsd: result?.total_cost_usd ?? null, ...traceCost({ sessionId: session, configDir: env.configDir }),
     acceptanceExitCode: acceptanceExit, success: successOf(subtype, acceptanceExit),
   };
 }
 
-function claudeVersion(claudeBin: string) {
-  const ran = spawnSync(claudeBin, ["--version"], { encoding: "utf8" });
+function claudeVersion(claudeBin: string, spawn: Spawn) {
+  const ran = spawn(claudeBin, ["--version"], { encoding: "utf8" });
   return ran.status === 0 ? ran.stdout.trim() : null;
 }
 
@@ -325,10 +329,11 @@ function claudeVersion(claudeBin: string) {
  * @param options.args the arguments to pass it
  * @param options.order the first-contact order, sent on stdin
  * @param options.cwd the directory the run starts in
+ * @param spawn what starts it
  */
-function launchClaude({ claudeBin, args, order, cwd }: { claudeBin: string; args: string[]; order: string; cwd: string; }) {
+function launchClaude({ claudeBin, args, order, cwd }: { claudeBin: string; args: string[]; order: string; cwd: string; }, spawn: Spawn) {
   const env = { ...process.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "remote.origin.pushurl", GIT_CONFIG_VALUE_0: "headless-pilot-refuses-push" };
-  const ran = spawnSync(claudeBin, args, { cwd, env, input: userTurn(order), encoding: "utf8", timeout: CLAUDE_TIMEOUT_MS, maxBuffer: OUTPUT_BUFFER_BYTES });
+  const ran = spawn(claudeBin, args, { cwd, env, input: userTurn(order), encoding: "utf8", timeout: CLAUDE_TIMEOUT_MS, maxBuffer: OUTPUT_BUFFER_BYTES });
   return { exit: ran.status, launchError: ran.error ? String(ran.error.message) : null, stdout: ran.stdout ?? "" };
 }
 
@@ -370,17 +375,18 @@ function addWorktree({ git, checkout, worktree, branch }: { git: (args: string[]
  * The row's own Acceptance, as written, in the worktree. Its exit is the first non-zero command's, else 0.
  * @param commands the Acceptance's shell commands, in order
  * @param cwd the worktree the commands run in
+ * @param spawn what starts each command's shell
  */
-export function runAcceptance(commands: string[], cwd: string) {
+export function runAcceptance(commands: string[], cwd: string, spawn: Spawn = spawnSync) {
   for (const command of commands) {
-    const exit = exitOfCommand(command, cwd);
+    const exit = exitOfCommand(command, cwd, spawn);
     if (exit !== 0) return exit;
   }
   return 0;
 }
 
-function exitOfCommand(command: string, cwd: string) {
-  const ran = spawnSync("bash", ["-c", command], { cwd, encoding: "utf8", timeout: ACCEPTANCE_TIMEOUT_MS, maxBuffer: OUTPUT_BUFFER_BYTES });
+function exitOfCommand(command: string, cwd: string, spawn: Spawn) {
+  const ran = spawn("bash", ["-c", command], { cwd, encoding: "utf8", timeout: ACCEPTANCE_TIMEOUT_MS, maxBuffer: OUTPUT_BUFFER_BYTES });
   return ran.status ?? 1;
 }
 

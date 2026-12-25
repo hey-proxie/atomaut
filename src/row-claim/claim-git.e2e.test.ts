@@ -31,7 +31,7 @@ function realClone(dir: string): void {
   real(dir, "push", "--quiet", "origin", "main");
 }
 
-/** A step is asked in the clone (`.`) or in the tree the steps make (`tree`). */
+/** A step is asked in the clone (`.`) or in the tree the steps make (`tree`). The last ones are the headless pilot's: `-B` over a branch that is there, a forced removal and the prune after it. */
 const STEPS: [where: "." | "tree", ...args: string[]][] = [
   [".", "branch", "agent/old-1"],
   [".", "worktree", "add", "-b", "agent/new-2", "../tree", "origin/main"],
@@ -61,6 +61,10 @@ const STEPS: [where: "." | "tree", ...args: string[]][] = [
   [".", "branch", "-D", "agent/new-2"],
   [".", "branch", "--list", "agent/new-2"],
   [".", "for-each-ref", "--format=%(refname)", "refs/heads"],
+  [".", "worktree", "add", "-B", "agent/old-1", "../pilot", "origin/main"],
+  [".", "worktree", "remove", "--force", "../pilot"],
+  [".", "worktree", "prune"],
+  [".", "worktree", "list", "--porcelain"],
 ];
 
 /** `worktree add` and `branch -D` talk to a person, and nothing of a claim reads what they say: of `args` like these only success is compared. */
