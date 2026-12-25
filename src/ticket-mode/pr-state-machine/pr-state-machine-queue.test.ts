@@ -2,7 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CiRun, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.ts";
-import { HOLD_AFTER, MAX_REARMS, QUEUE_RERUNS_PER_HEAD, queueStep, type QueueEvent, type QueuePull, type QueueStep, type ReadCheck } from "./pr-state-machine.ts";
+import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
+import { HOLD_AFTER, MAX_REARMS, QUEUE_RERUNS_PER_HEAD, queueStep, type QueueEvent, type QueuePull, type ReadCheck } from "./pr-state-machine.ts";
+import type { Cause, QueueActionStep } from "./pr-state-machine-queue.types.ts";
+import type { Random, Restore } from "./index.types.ts";
 
 const MINUTE = 60_000;
 const URL = "https://github.com/a11ign/agent-org/pull/7";
@@ -14,9 +17,6 @@ const EVENTS_PER_SEQUENCE = 40;
 /** What can happen to a pull request between two watches of the board: the queue ejects it (for the code, for the infrastructure, for a conflict, or a person dequeues it), it is armed, the merge group's rerun ends, a push, an approval, a conflict with the base, a refusal by the code host, time passing, the round handed back, merged or closed. */
 const EVENTS = ["ejected", "ejected-infra", "conflict", "dequeued", "armed", "rerun-done", "push", "approval", "conflicting", "refuse", "later", "handed-back", "merged", "closed"] as const;
 type Event = (typeof EVENTS)[number];
-
-/** Why the merge group behind a removal failed. */
-type Cause = "code" | "infrastructure";
 
 const headOf = (pushes: number): string => `q${pushes}`.padEnd(40, "0");
 
@@ -61,7 +61,7 @@ class QueueWorld {
   readonly ends = new Set<"merged" | "closed" | "needs-a-person">();
 
   /** A pull request the board holds `record` for (in the queue when there is none); `random` picks whether the arm bot and the runs can be reached. */
-  constructor(random: () => number, record?: QueueHead) {
+  constructor(random: Random, record?: QueueHead) {
     this.#removals = Array.from({ length: record?.removals ?? 0 }, (_, n) => failedRemoval(n, n));
     this.#head = record?.head ?? headOf(0);
     this.#queued = record === undefined;
@@ -74,7 +74,7 @@ class QueueWorld {
   }
 
   /** One `event`, as the code host, the queue and the people around the pull request make it happen; `random` picks how the merge group's rerun ends. */
-  happen(event: Event, random: () => number): void {
+  happen(event: Event, random: Random): void {
     if (this.#state !== "open") return;
     if (event === "ejected" || event === "ejected-infra") this.#remove("failed_checks", "github-merge-queue", event === "ejected" ? "code" : "infrastructure");
     else if (event === "conflict") this.#remove("merge_conflict", "github-merge-queue");
@@ -145,7 +145,7 @@ class QueueWorld {
   }
 
   /** Makes what `step` names, as `pool-merge-queue.ts` does, and returns the code host's answer. */
-  #perform(step: Exclude<QueueStep, { do: "answer" }>): QueueEvent {
+  #perform(step: QueueActionStep): QueueEvent {
     switch (step.do) {
       case "release": {
         if (this.#refuses()) return { on: "released", record: step.record, why: "HTTP 502" };
@@ -228,22 +228,22 @@ function endsReachedFrom(record: QueueHead | undefined): Set<string> {
 function assertSequenceWithinBounds(seed: number, record?: QueueHead): Set<string> {
   const random = generator(seed);
   const world = new QueueWorld(random, record);
-  for (let index = 0; index < EVENTS_PER_SEQUENCE; index += 1) assertEventWithinBounds({ world, random, seed, index });
+  for (let index = 0; index < EVENTS_PER_SEQUENCE; index += 1) assertEventWithinBounds(world, random, `seed ${seed}, event ${index}`);
   return world.ends;
 }
 
-function assertEventWithinBounds({ world, random, seed, index }: { world: QueueWorld; random: () => number; seed: number; index: number }): void {
+function assertEventWithinBounds(world: QueueWorld, random: Random, where: string): void {
   const event = EVENTS[Math.floor(random() * EVENTS.length)];
   world.happen(event, random);
   world.watch();
-  world.assertWithinBounds(`seed ${seed}, event ${index} (${event})`);
+  world.assertWithinBounds(`${where} (${event})`);
 }
 
 /**
  * A seeded generator (mulberry32), as `pr-state-machine.test.ts` uses: a failing sequence is found again from its seed.
  * @param seed the number that fixes the sequence of values the generator gives
  */
-function generator(seed: number): () => number {
+function generator(seed: number): Random {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -269,7 +269,7 @@ const START_STATES: Readonly<Record<string, QueueHead | undefined>> = {
 };
 
 test("A11-437: from every start state of the merge queue, merged, closed and needs-a-person are each reachable", () => {
-  for (const [name, record] of Object.entries(START_STATES)) assert.deepEqual([...endsReachedFrom(record)].sort(), ["closed", "merged", "needs-a-person"], `from ${name}`);
+  for (const [name, record] of Object.entries(START_STATES)) assert.deepEqual([...endsReachedFrom(record)].toSorted(compareCodeUnits),["closed", "merged", "needs-a-person"], `from ${name}`);
 });
 
 test("A11-437: the merge queue's transition reads no clock", () => {
@@ -285,7 +285,7 @@ function assertSequencesWithoutClock(): void {
   }
 }
 
-function banClock(): () => void {
+function banClock(): Restore {
   const realNow = Date.now;
   Date.now = () => { throw new Error("the transition read the clock"); };
   return () => { Date.now = realNow; };

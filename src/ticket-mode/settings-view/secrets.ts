@@ -8,7 +8,7 @@ import { blockOf } from "../../plugins/concerns.ts";
 import { messagingReport, type Plan, planConfig, type PlanContext } from "../../plugins/manage.ts";
 import type { CatalogPlugin } from "../../plugins/manifest.ts";
 import { isPlace, pointerOf, secretPlace, type SecretPlace } from "../../plugins/secret-place.ts";
-import type { BlockReport } from "../providers/providers.ts";
+import type { BlockReport } from "../providers/setting-reads.types.ts";
 import { previewEdit } from "./settings-edit.ts";
 import type { Json } from "../board-routes/local-http.ts";
 

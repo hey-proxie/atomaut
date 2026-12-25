@@ -7,8 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, localReviewStep, readLocalReviews, type LocalReviewRecord } from "./local-review-record.ts";
-import { fetchBaseArgs, LOCAL_REVIEW_DIR, localBaseOf, localReviewPrompt, runLocalReview, type LocalReviewDeps } from "./local-review.ts";
+import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, localReviewStep, readLocalReviews } from "./local-review-record.ts";
+import type { LocalReviewRecord } from "./local-review-record.types.ts";
+import { fetchBaseArguments, LOCAL_REVIEW_DIR, localBaseOf, localReviewPrompt, runLocalReview } from "./local-review.ts";
+import type { GitAsync } from "./index.types.ts";
+import type { FakeGitOptions, LocalReviewDependencies, ReviewCall, RunStart } from "./local-review.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
@@ -30,7 +33,7 @@ test("A11-440: tickets.localReview is off unless it is true, any other value is 
   const clones = { "agent-org": TREE };
   assert.equal(parseTicketSettings({ clones }).localReview, false);
   assert.equal(parseTicketSettings({ clones, tickets: { localReview: true } }).localReview, true);
-  assert.throws(() => parseTicketSettings({ clones, tickets: { localReview: "yes" } }), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.localReview");
+  assert.throws(() => parseTicketSettings({ clones, tickets: { localReview: "yes" } }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.localReview");
   const entry = SCHEMA.find(({ key }) => key === "tickets.localReview");
   assert.equal(entry?.default, "false");
 });
@@ -61,17 +64,17 @@ test("A11-440: a review that was not convinced refuses the create whatever the b
  * @param reply the reviewer's reply, or the error it throws
  * @param gitOver the worktree's git answers that differ from the defaults
  */
-async function reviewWith(reply: string | Error, gitOver: Parameters<typeof fakeGit>[0] = {}) {
+async function reviewWith(reply: string | Error, gitOver: FakeGitOptions = {}) {
   const ticketDir = mkdtempSync(join(tmpdir(), "local-review-"));
   const { git, asked } = fakeGit(gitOver);
-  const reviews: { cwd: string; prompt: string; model: string; effort: string }[] = [];
-  const deps: LocalReviewDeps = {
+  const reviews: ReviewCall[] = [];
+  const dependencies: LocalReviewDependencies = {
     git, model: "m", effort: "e", skill: "/tool/src/skills/row-review/SKILL.md", ticketDir, baseBranch: null, now: () => Date.UTC(2026, 10, 14),
-    review: async (opts) => { reviews.push(opts); if (reply instanceof Error) throw reply; return reply; },
-    verdictOf: (text) => (/VERDICT: not convinced\s*$/.test(text) ? "not convinced" : /VERDICT: convinced\s*$/.test(text) ? "convinced" : null),
+    review: async (options) => { reviews.push(options); if (Error.isError(reply)) throw reply; return reply; },
+    verdictOf: (text) => (/VERDICT: not convinced\s*$/.test(text) ? "not convinced" : (/VERDICT: convinced\s*$/.test(text) ? "convinced" : null)),
   };
   try {
-    const result = await runLocalReview(deps);
+    const result = await runLocalReview(dependencies);
     return { result, ...recordedIn(ticketDir), reviews, asked };
   } finally {
     rmSync(ticketDir, { recursive: true, force: true });
@@ -85,17 +88,17 @@ function recordedIn(ticketDir: string) {
 }
 
 /** A worktree's `git`, at `head`, with `status` its uncommitted tracked changes, `diff` its diff against the base and `fetch` the error a fetch fails with (none: it succeeds), and the calls it was asked. */
-function fakeGit({ head = HEAD, status = "", diff = DIFF, fetch = null }: { head?: string; status?: string; diff?: string; fetch?: Error | null } = {}) {
+function fakeGit({ head = HEAD, status = "", diff = DIFF, fetch = null }: FakeGitOptions = {}) {
   const asked: string[][] = [];
-  const git = async (args: string[]): Promise<string> => {
-    asked.push(args);
-    if (args[0] === "fetch") { if (fetch !== null) throw fetch; return ""; }
-    if (args[0] === "symbolic-ref") return "origin/main\n";
-    if (args.includes("--show-toplevel")) return `${TREE}\n`;
-    if (args[0] === "rev-parse") return `${head}\n`;
-    if (args[0] === "status") return status;
-    if (args[0] === "diff") return diff;
-    throw new Error(`unexpected git ${args.join(" ")}`);
+  const git: GitAsync = async (commandArguments: string[]): Promise<string> => {
+    asked.push(commandArguments);
+    if (commandArguments[0] === "fetch") { if (fetch !== null) throw fetch; return ""; }
+    if (commandArguments[0] === "symbolic-ref") return "origin/main\n";
+    if (commandArguments.includes("--show-toplevel")) return `${TREE}\n`;
+    if (commandArguments[0] === "rev-parse") return `${head}\n`;
+    if (commandArguments[0] === "status") return status;
+    if (commandArguments[0] === "diff") return diff;
+    throw new Error(`unexpected git ${commandArguments.join(" ")}`);
   };
   return { git, asked };
 }
@@ -108,7 +111,7 @@ test("A11-440: the review of a blocking finding exits 1, records not convinced a
   assert.equal(reviewed.records[TREE]?.verdict, "not convinced");
   assert.equal(reviewed.reviews.length, 1);
   assert.equal(reviewed.reviews[0].cwd, TREE, "the reviewer works in the worker's tree");
-  assert.ok(reviewed.asked.some((args) => args.join(" ") === `diff ${BASE}...HEAD`), "the diff is three-dot against the base");
+  assert.ok(reviewed.asked.some((arguments_) => arguments_.join(" ") === `diff ${BASE}...HEAD`), "the diff is three-dot against the base");
   assert.equal(reviewed.diff, DIFF, "the diff the reviewer read is kept beside the outcome file");
   assert.match(reviewed.reply ?? "", /VERDICT: not convinced/, "and so is its reply");
 });
@@ -143,18 +146,23 @@ test("A11-440: the reviewer is given the review method, the ticket as the spec, 
   assert.match(prompt, /exactly `VERDICT: convinced` or `VERDICT: not convinced`, and nothing after it\.$/);
 });
 
+/**
+ * Starts one ticket's run on a pool with `tickets` as its settings, and says what its brief says and whether it is marked for the local review.
+ * @param tickets the tickets section of the host file
+ */
+async function startRun(tickets: Record<string, unknown>): Promise<RunStart> {
+  const made = poolFixture({ keys: ["NBF-1"], tickets });
+  await made.pool.tick();
+  const directory = ticketDir(made.settings, "NBF-1");
+  return { brief: readFileSync(join(directory, BRIEF_FILE), "utf8"), marked: existsSync(join(directory, LOCAL_REVIEW_FILE)) };
+}
+
 test("A11-440: a run on a machine with the review on is briefed to run it before it opens a pull request and is given the mark pr:open reads; a machine with it off gets neither", async () => {
-  const start = async (tickets: Record<string, unknown>) => {
-    const made = poolFixture({ keys: ["NBF-1"], tickets });
-    await made.pool.tick();
-    const dir = ticketDir(made.settings, "NBF-1");
-    return { brief: readFileSync(join(dir, BRIEF_FILE), "utf8"), marked: existsSync(join(dir, LOCAL_REVIEW_FILE)) };
-  };
-  const on = await start({ localReview: true });
+  const on = await startRun({ localReview: true });
   assert.ok(on.brief.includes(localReviewStep("/node /tool/versions/v0.273.0/src/bin.ts ticket:review-local")), "the brief carries step 5b with the board's own command");
   assert.ok(on.brief.indexOf("5b. Before you open a pull request") < on.brief.indexOf("6. Push the branch"), "before the pull request step");
   assert.equal(on.marked, true);
-  const off = await start({});
+  const off = await startRun({});
   assert.equal(off.brief.includes("ticket:review-local"), false, "POSITIVE CONTROL: off, the brief does not mention it");
   assert.equal(off.marked, false);
 });
@@ -188,11 +196,11 @@ function assertRecordKeepsEachTree(path: string): void {
 }
 
 test("A11-440: the record keeps each worktree's review, so a run that changes two repositories reviews each", () => {
-  const dir = mkdtempSync(join(tmpdir(), "local-review-record-"));
+  const directory = mkdtempSync(join(tmpdir(), "local-review-record-"));
   try {
-    assertRecordKeepsEachTree(join(dir, LOCAL_REVIEW_RECORD_FILE));
+    assertRecordKeepsEachTree(join(directory, LOCAL_REVIEW_RECORD_FILE));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -205,9 +213,9 @@ test("A11-440: a feedback round, whose brief does not ask for the local review, 
   const { url } = host.seedPull("a11ign/toolchain", 60, { feedback: { feedbackAt: T0 + MIN, authors: ["alice"] } });
   const queue = fixture.store.get();
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: T0, outcome: { kind: "ready-pr", prs: [{ repo: "a11ign/toolchain", url }] } as Outcome, pullStates: { [url]: "open" } }] });
-  const dir = ticketDir(fixture.settings, "NBF-1");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, LOCAL_REVIEW_FILE), "\n");
+  const directory = ticketDir(fixture.settings, "NBF-1");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, LOCAL_REVIEW_FILE), "\n");
   const pool = fixture.restart({ codeHost: host });
   clock.ms += 5 * MIN;
   pool.watchFeedback();
@@ -215,8 +223,8 @@ test("A11-440: a feedback round, whose brief does not ask for the local review, 
   for (let turn = 0; turn < 10; turn += 1) await new Promise((resolve) => setImmediate(resolve));
   const entry = fixture.store.get().entries[0];
   assert.ok(entry.review !== undefined && entry.rounds === 1, "the round is a review round");
-  assert.equal(existsSync(join(dir, LOCAL_REVIEW_FILE)), false, "the first start's mark is removed for the round");
-  assert.equal(readFileSync(join(dir, BRIEF_FILE), "utf8").includes("ticket:review-local"), false);
+  assert.equal(existsSync(join(directory, LOCAL_REVIEW_FILE)), false, "the first start's mark is removed for the round");
+  assert.equal(readFileSync(join(directory, BRIEF_FILE), "utf8").includes("ticket:review-local"), false);
 });
 
 test("A11-440: the base is the branch --base names, else origin/HEAD, else origin/main, as pr:open reads it", async () => {
@@ -227,7 +235,7 @@ test("A11-440: the base is the branch --base names, else origin/HEAD, else origi
 
 test("A11-375: the base is fetched from the remote before the diff is read, so the review is of this change's own diff and not of what a stale base leaves in it", async () => {
   const reviewed = await reviewWith("No findings.\n\nVERDICT: convinced\n");
-  const at = (spelled: string) => reviewed.asked.findIndex((args) => args.join(" ") === spelled);
+  const at = (spelled: string) => reviewed.asked.findIndex((arguments_) => arguments_.join(" ") === spelled);
   assert.ok(at("fetch --quiet origin +refs/heads/main:refs/remotes/origin/main") >= 0, "origin/main is fetched");
   assert.ok(at("fetch --quiet origin +refs/heads/main:refs/remotes/origin/main") < at(`diff ${BASE}...HEAD`), "before the diff is read");
   assert.equal(reviewed.result.code, 0);
@@ -237,18 +245,18 @@ test("A11-375: a base that cannot be fetched is recorded as no verdict with the 
   const reviewed = await reviewWith("VERDICT: convinced\n", { fetch: new Error("fatal: unable to access 'https://github.com/a11ign/agent-org/': Could not resolve host\nmore") });
   assert.equal(reviewed.result.code, 2);
   assert.equal(reviewed.reviews.length, 0, "the reviewer is not asked");
-  assert.equal(reviewed.asked.some((args) => args[0] === "diff"), false, "and no diff is read");
+  assert.equal(reviewed.asked.some((arguments_) => arguments_[0] === "diff"), false, "and no diff is read");
   assert.deepEqual([reviewed.records[TREE]?.head, reviewed.records[TREE]?.verdict], [HEAD, null]);
   assert.equal(reviewed.records[TREE]?.problem, "origin/main could not be fetched, so the diff against it may hold work that is not this change's: fatal: unable to access 'https://github.com/a11ign/agent-org/': Could not resolve host");
   assert.match(reviewed.result.out, /^ticket:review-local: no verdict at c0ffee12: origin\/main could not be fetched.*Say so under `## Local review`/);
 });
 
 test("A11-375: a stacked base named with --base is fetched by that branch", () => {
-  assert.deepEqual(fetchBaseArgs("origin/admin/a11-432-x"), ["fetch", "--quiet", "origin", "+refs/heads/admin/a11-432-x:refs/remotes/origin/admin/a11-432-x"]);
+  assert.deepEqual(fetchBaseArguments("origin/admin/a11-432-x"), ["fetch", "--quiet", "origin", "+refs/heads/admin/a11-432-x:refs/remotes/origin/admin/a11-432-x"]);
 });
 
 test("A11-375: a dirty tree is told to commit before the base is fetched, so a fetch that fails does not turn it into a no-verdict record", async () => {
   const dirty = await reviewWith("VERDICT: convinced\n", { status: " M src/x.ts\n", fetch: new Error("fatal: Could not resolve host") });
   assert.match(dirty.result.out, /nothing was reviewed: this worktree has uncommitted changes/);
-  assert.deepEqual([dirty.records, dirty.asked.some((args) => args[0] === "fetch")], [{}, false], "nothing is recorded and nothing is fetched");
+  assert.deepEqual([dirty.records, dirty.asked.some((arguments_) => arguments_[0] === "fetch")], [{}, false], "nothing is recorded and nothing is fetched");
 });

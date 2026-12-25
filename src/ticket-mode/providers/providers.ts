@@ -24,15 +24,18 @@
  */
 import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 import { PROVIDER_BLOCKS, type ProviderBlock } from "../../plugins/concerns.ts";
+export {type ProviderBlock} from "../../plugins/concerns.ts";
+export {PROVIDER_BLOCKS} from "../../plugins/concerns.ts";
 import type { Catalog } from "../../plugins/manifest.ts";
 import { blockSettings, defaultCatalog, isTrackerConnector, pluginNamed } from "../../plugins/registry.ts";
 import { quoted } from "../../plugins/rules.ts";
 import { PUBLISH_WHEN } from "../board-view/publish-when.ts";
-import { isObject, type Named, providerOf } from "./provider-naming.ts";
-import { type AliasRead, type BlockReport, choose, defaultNamed, found, type Found, ownOf, plain, reportOf, sameList, sameValue, type Setting, sourceOf } from "./setting-reads.ts";
-export type { AliasRead, BlockReport, Setting, Source } from "./setting-reads.ts";
+import { isObject, providerOf } from "./provider-naming.ts";
+import type { Named } from "./provider-naming.types.ts";
+import { choose, defaultNamed, found, isSameList, isSameValue, ownOf, plain, reportOf, sourceOf } from "./setting-reads.ts";
+import type { AliasRead, BlockReport, Found, Setting } from "./setting-reads.types.ts";
+import type { CodeHostInputs, ExposureNamingInputs, NoPublisherInputs, OwnReader, Providers, PublishAliasInputs, ReadInputs, ReportsInputs, TailnetInputs, TrackerKeyInputs, UnnamedPublishInputs, UnnamedReviewerInputs } from "./providers.types.ts";
 
-export { PROVIDER_BLOCKS, type ProviderBlock };
 export { choosable, concernSettingsOf, DEFAULT_PROVIDER } from "./provider-naming.ts";
 
 /**
@@ -50,9 +53,6 @@ const PUBLISH_SETTINGS = ["run", "model", "effort", "connectors"] as const;
  */
 export const isActive = (report: BlockReport): boolean => report.enabled && report.provider !== "none";
 
-/** Every block, and every old key the file still reads. */
-export type Providers = Readonly<{ blocks: Readonly<Record<ProviderBlock, BlockReport>>; aliases: readonly AliasRead[] }>;
-
 /** The shape a publish block takes, named in each refusal of one. */
 export const PUBLISHER_SHAPE = "must be { \"run\": \"<the publish run's instruction, naming {prs} and {dir}>\", \"model\": \"<optional, haiku>\", \"effort\": \"<optional, low>\", \"connectors\": [\"^mcp__...\"] }";
 
@@ -64,7 +64,7 @@ export const PUBLISHER_SHAPE = "must be { \"run\": \"<the publish run's instruct
  */
 export function providersOfText(text: string | null, catalog: Catalog = defaultCatalog()): Providers {
   try {
-    return resolveProviders(JSON.parse(text ?? "{}"), catalog);
+    return resolveProviders(text === null ? {} : JSON.parse(text), catalog);
   } catch {
     return resolveProviders({}, catalog);
   }
@@ -86,9 +86,6 @@ export function resolveProviders(host: unknown, catalog: Catalog = defaultCatalo
   return Object.freeze({ blocks: Object.freeze(reports), aliases: Object.freeze(read) });
 }
 
-/** The inputs of the five blocks' reads: the host file's root and tickets, its blocks, the old keys read so far, and the registry. */
-type ReportsInputs = Readonly<{ root: Record<string, unknown>; tickets: Record<string, unknown>; blocks: Record<string, unknown>; read: AliasRead[]; catalog: Catalog }>;
-
 /**
  * The reports of the five blocks, each read in turn: the old keys are read in the order the blocks are listed here.
  * @param options the inputs of the five reads
@@ -108,9 +105,6 @@ function reportsOf({ root, tickets, blocks, read, catalog }: ReportsInputs): Rec
   };
 }
 
-/** The inputs of a block's read: the block's value, the host file's tickets, the old keys read so far, and the registry. */
-type ReadInputs = Readonly<{ block: unknown; tickets: Record<string, unknown>; read: AliasRead[]; catalog: Catalog }>;
-
 /**
  * The exposure block: where the board and the worker terminal are served. `tickets.serve` and the old keys beside it are read as its aliases.
  * @param options the inputs of the read
@@ -127,8 +121,8 @@ function exposureOf({ block, tickets, read, catalog }: ReadInputs): BlockReport 
     port: choose({ own: own("port"), alias: found(tickets.port, "tickets.port"), newAt: "tickets.providers.exposure.port" }, read),
     uiPort: choose({ own: own("uiPort"), alias: found(tickets.uiPort, "tickets.uiPort"), newAt: "tickets.providers.exposure.uiPort" }, read),
     terminal: choose({ own: own("terminal"), alias: found(tickets.terminal, "tickets.terminal"), newAt: "tickets.providers.exposure.terminal" }, read),
+    tailnetPorts: tailnetOf({ named, tickets, own, read }),
   };
-  settings.tailnetPorts = tailnetOf({ named, tickets, own, read });
   return reportOf(named, settings, sourceOf(block, read));
 }
 
@@ -143,9 +137,6 @@ function serveOf(tickets: Record<string, unknown>): Found | undefined {
   }
   return serve;
 }
-
-/** The inputs of the exposure's plugin: the plugin its block names, the old `tickets.serve`, and the old keys read so far. */
-type ExposureNamingInputs = Readonly<{ given: Named | undefined; serve: Found | undefined; read: AliasRead[] }>;
 
 /**
  * The plugin the exposure block names: its own, or, with no block, the one `tickets.serve` stands for.
@@ -174,9 +165,6 @@ function namedWithoutBlock(serve: Found | undefined, read: AliasRead[]): Named {
   return { provider: "tailscale", enabled: true };
 }
 
-/** The inputs of the exposure's `tailnetPorts`: its plugin, the host file's tickets, the block's own settings and the old keys read so far. */
-type TailnetInputs = Readonly<{ named: Named; tickets: Record<string, unknown>; own: (name: string) => Found | undefined; read: AliasRead[] }>;
-
 /**
  * The exposure's `tailnetPorts`: read only with `tailscale`, and refused by name with another plugin when the block or `tickets.servePorts` sets it.
  * @param options the inputs of the setting
@@ -195,7 +183,7 @@ function tailnetOf({ named, tickets, own, read }: TailnetInputs): Setting {
  * @param own reads a setting of the exposure block by name
  * @param tickets the host file's tickets
  */
-function unnamedTailnetOf(own: (name: string) => Found | undefined, tickets: Record<string, unknown>): Setting {
+function unnamedTailnetOf(own: OwnReader, tickets: Record<string, unknown>): Setting {
   const tailnet = own("tailnetPorts");
   if (tailnet !== undefined) throw new TicketSettingsRefusal(tailnet.at, "is read only with provider tailscale, which this block does not name");
   if (tickets.servePorts !== undefined) {
@@ -232,7 +220,7 @@ function reviewerOf({ block, tickets, read, catalog }: ReadInputs): BlockReport 
  * @param options.settings the block's settings
  * @param read the old keys read so far, which this adds to
  */
-function unnamedReviewerOf({ alias, settings }: { alias: unknown; settings: Record<string, Setting> }, read: AliasRead[]): BlockReport {
+function unnamedReviewerOf({ alias, settings }: UnnamedReviewerInputs, read: AliasRead[]): BlockReport {
   if (alias === undefined) return reportOf(defaultNamed("reviewer"), settings, "default");
   read.push({ old: "tickets.reviewer", new: "tickets.providers.reviewer", stale: false });
   return reportOf({ provider: "atomic", enabled: true }, settings, "aliases");
@@ -259,7 +247,7 @@ function requiredOf(block: unknown): Setting {
  */
 function publishOf({ block, tickets, read, catalog }: ReadInputs): BlockReport {
   const alias = isObject(tickets.publish) ? tickets.publish : undefined;
-  if (tickets.publish !== undefined && alias === undefined) throw new TicketSettingsRefusal("tickets.publish", PUBLISHER_SHAPE);
+  if (alias === undefined && tickets.publish !== undefined) throw new TicketSettingsRefusal("tickets.publish", PUBLISHER_SHAPE);
   const named = providerOf("publish", block, catalog);
   const when = { when: whenOf(block) };
   if (named === undefined) return unnamedPublishOf({ alias, when }, read);
@@ -277,14 +265,11 @@ function publishOf({ block, tickets, read, catalog }: ReadInputs): BlockReport {
  * @param options.when the block's `when` setting
  * @param read the old keys read so far, which this adds to
  */
-function unnamedPublishOf({ alias, when }: { alias: Record<string, unknown> | undefined; when: Record<string, Setting> }, read: AliasRead[]): BlockReport {
+function unnamedPublishOf({ alias, when }: UnnamedPublishInputs, read: AliasRead[]): BlockReport {
   if (alias === undefined) return reportOf(defaultNamed("publish"), when, "default");
   read.push({ old: "tickets.publish", new: "tickets.providers.publish", stale: false });
   return reportOf({ provider: "slack", enabled: true }, { ...fieldsOf(alias, "tickets.publish"), ...when }, "aliases");
 }
-
-/** The inputs of a publish block that names provider `none`: the block, its object, the old object, the plugin and the `when` setting. */
-type NoPublisherInputs = Readonly<{ block: unknown; own: Record<string, unknown>; alias: Record<string, unknown> | undefined; named: Named; when: Record<string, Setting> }>;
 
 /**
  * The publish block that names provider `none`: no publish setting may be set beside it, nor the old object.
@@ -311,9 +296,9 @@ function noPublisherOf({ block, own, alias, named, when }: NoPublisherInputs, re
  * @param options.fromBlock the publish settings the block holds
  * @param read the old keys read so far, which this adds to
  */
-function readPublishAlias({ alias, fromBlock }: { alias: Record<string, unknown>; fromBlock: Record<string, unknown> }, read: AliasRead[]): void {
+function readPublishAlias({ alias, fromBlock }: PublishAliasInputs, read: AliasRead[]): void {
   const fromAlias = Object.fromEntries(PUBLISH_SETTINGS.filter((name) => alias[name] !== undefined).map((name) => [name, alias[name]]));
-  if (!sameValue(fromBlock, fromAlias)) {
+  if (!isSameValue(fromBlock, fromAlias)) {
     throw new TicketSettingsRefusal("tickets.publish", "and tickets.providers.publish both name the publish run with different values, so one would be chosen silently: remove tickets.publish, or make it match");
   }
   read.push({ old: "tickets.publish", new: "tickets.providers.publish", stale: true });
@@ -334,12 +319,9 @@ function fieldsOf(source: Record<string, unknown>, prefix: string): Record<strin
  */
 function whenOf(block: unknown): Setting {
   const when = ownOf(block, "publish", "when") ?? { value: undefined, at: "tickets.providers.publish.when" };
-  if (when.value !== undefined && !PUBLISH_WHEN.some((value) => value === when.value)) throw new TicketSettingsRefusal(when.at, `must be one of ${quoted(PUBLISH_WHEN)}, not ${JSON.stringify(when.value)}`);
+  if (when.value !== undefined && PUBLISH_WHEN.every((value) => value !== when.value)) throw new TicketSettingsRefusal(when.at, `must be one of ${quoted(PUBLISH_WHEN)}, not ${JSON.stringify(when.value)}`);
   return when;
 }
-
-/** The inputs of the code host's read: the block's value, the host file's root, the old keys read so far, and the registry. */
-type CodeHostInputs = Readonly<{ block: unknown; root: Record<string, unknown>; read: AliasRead[]; catalog: Catalog }>;
 
 /**
  * The code host block. A `github` that is not an object is refused by the strict host reader, which reads the whole file, and not here: ticket settings ignore it.
@@ -374,16 +356,13 @@ function trackerOf({ block, tickets, read, catalog }: ReadInputs): BlockReport {
   const own = (name: string) => ownOf(block, "tracker", name);
   return reportOf(provider, {
     ...trackerKeyOf({ provider, own, tickets, read, catalog }),
-    connectors: choose({ own: own("connectors"), alias: connectorsAliasOf(tickets, catalog), newAt: "tickets.providers.tracker.connectors", same: sameList }, read),
+    connectors: choose({ own: own("connectors"), alias: connectorsAliasOf(tickets, catalog), newAt: "tickets.providers.tracker.connectors", same: isSameList }, read),
     workingState: choose({ own: own("workingState"), alias: found(tickets.workingState, "tickets.workingState"), newAt: "tickets.providers.tracker.workingState" }, read),
     plannedState: choose({ own: own("plannedState"), alias: plannerStateOf(tickets), newAt: "tickets.providers.tracker.plannedState" }, read),
     takenStates: plain(own("takenStates"), "tickets.providers.tracker.takenStates"),
     ...ownSettingsOf(provider.provider, catalog, own),
   }, sourceOf(block, read));
 }
-
-/** The inputs of the tracker's `key`: its plugin, the block's own settings, the host file's tickets, the old keys read so far and the registry. */
-type TrackerKeyInputs = Readonly<{ provider: Named; own: (name: string) => Found | undefined; tickets: Record<string, unknown>; read: AliasRead[]; catalog: Catalog }>;
 
 /**
  * `key`, and its old key `tickets.linearKey`, are read only for a tracker that declares `key` (Linear). Another keeps its secret under its own name (GitHub
@@ -425,7 +404,7 @@ function plannerStateOf(tickets: Record<string, unknown>): Found | undefined {
  * @param catalog the registry the plugin is looked up in
  * @param own reads a setting of the tracker block by name
  */
-function ownSettingsOf(provider: string, catalog: Catalog, own: (name: string) => Found | undefined): Record<string, Setting> {
+function ownSettingsOf(provider: string, catalog: Catalog, own: OwnReader): Record<string, Setting> {
   const named = pluginNamed(catalog, provider);
   const core = new Set(["key", "connectors", "workingState", "plannedState", "takenStates"]);
   return Object.fromEntries(blockSettings(named ?? { settings: {} }).filter((name) => !core.has(name)).map((name) => [name, plain(own(name), `tickets.providers.tracker.${name}`)]));

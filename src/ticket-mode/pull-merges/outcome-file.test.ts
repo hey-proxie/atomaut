@@ -37,7 +37,8 @@ test("HEY-171: the file is written once: a second pass does not write it again, 
   await new Promise((resolve) => setTimeout(resolve, 20));
   await syncPullMerges(made.ctx);
   assert.equal(statSync(made.outcomePath("A-1")).mtimeMs, first);
-  assert.deepEqual(readdirSync(dirname(made.outcomePath("A-1"))), ["outcome.json"], "no temporary file is left beside it");
+  const directory = dirname(made.outcomePath("A-1"));
+  assert.deepEqual(readdirSync(directory), ["outcome.json"], "no temporary file is left beside it");
 });
 
 test("HEY-171: the rewritten file keeps the time it had, so the pool never reads the board's write as the worker's new outcome", async () => {
@@ -46,7 +47,8 @@ test("HEY-171: the rewritten file keeps the time it had, so the pool never reads
   const old = new Date(T0 - 60 * 60_000);
   utimesSync(made.outcomePath("A-1"), old, old);
   await syncPullMerges(made.ctx);
-  assert.equal(JSON.parse(readFileSync(made.outcomePath("A-1"), "utf8")).merged.length, 1, "it was written");
+  const outcomePath = made.outcomePath("A-1");
+  assert.equal(JSON.parse(readFileSync(outcomePath, "utf8")).merged.length, 1, "it was written");
   assert.equal(statSync(made.outcomePath("A-1")).mtimeMs, old.getTime());
 });
 
@@ -105,7 +107,8 @@ test("HEY-171: settledPulls says nothing for a run with no pull request, an open
   const entry = { pullStates: { [pullUrl(1)]: "merged", [pullUrl(2)]: "closed" }, outcome: { kind: "ready-pr", prs: [{ repo: "r", url: pullUrl(1) }, { repo: "r", url: pullUrl(2) }] } } as unknown as Entry;
   const merged = (commit?: string | null): RunEvent => ({ kind: "merged", url: pullUrl(1), at: 1, ...(commit === undefined ? {} : { commit, mergedAt: MERGED_AT }) });
   assert.equal(settledPulls({ ...entry, outcome: { kind: "checked", reason: "x" } } as unknown as Entry, [merged(COMMIT)], new Map()), null, "no pull request");
-  assert.equal(settledPulls(entry, [merged()], new Map([[pullUrl(2), null]])), null, "the commit is unread");
+  const closeUnread = new Map([[pullUrl(2), null]]);
+  assert.equal(settledPulls(entry, [merged()], closeUnread), null, "the commit is unread");
   assert.equal(settledPulls(entry, [merged(COMMIT)], new Map()), null, "the close time is unread");
-  assert.deepEqual(settledPulls(entry, [merged(null)], new Map([[pullUrl(2), null]])), { merged: [{ url: pullUrl(1), commit: null, at: MERGED_AT }], closed: [{ url: pullUrl(2), at: null }] });
+  assert.deepEqual(settledPulls(entry, [merged(null)], closeUnread), { merged: [{ url: pullUrl(1), commit: null, at: MERGED_AT }], closed: [{ url: pullUrl(2), at: null }] });
 });

@@ -3,7 +3,8 @@
  */
 import type { providerBlocksOf } from "./onboard-profile.ts";
 import type { Catalog } from "../../plugins/manifest.ts";
-import { DEFAULT_PROVIDER, type Providers, resolveProviders } from "../../ticket-mode/providers/providers.ts";
+import { DEFAULT_PROVIDER, resolveProviders } from "../../ticket-mode/providers/providers.ts";
+import type { Providers } from "../../ticket-mode/providers/providers.types.ts";
 import { DEFAULT_TERMINAL_PORT, terminalAddress } from "../terminal.ts";
 import { isObject } from "./host-file.ts";
 import { OnboardRefusal } from "./run-inputs.ts";

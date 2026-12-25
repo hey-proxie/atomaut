@@ -11,7 +11,8 @@ import { liveSwitchListener, type SwitchListener } from "../install/listener-swi
 import { hostFilePath, readOrNull } from "../install/paths.ts";
 import { listenerWanted, type ListenerWanted } from "../messaging/listener-wanted.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
-import { resolveProviders, type Providers } from "../ticket-mode/providers/providers.ts";
+import { resolveProviders } from "../ticket-mode/providers/providers.ts";
+import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import { type Change, type ChangeShown, type EditFile, previewEdit, saveEdit, SettingsEditRefusal } from "../ticket-mode/settings-view/settings-edit.ts";
 import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.ts";
 import { realPluginDeps } from "./active.ts";

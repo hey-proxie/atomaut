@@ -1,7 +1,7 @@
 import type { CiRun, PullFeedback, QueueFailure, QueueFailureJob, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { FlakeCandidate } from "../board-view/check-rerun-record.ts";
 import type { QueueHead, QueueRetry } from "../board-view/queue-head.ts";
-import type { ReadCheck } from "./red-check-transitions.ts";
+import type { ReadCheck } from "./red-check-transitions.types.ts";
 
 /**
  * One open pull request as the queue rules read it: its address, the code host's read of it, whether the code host can ask the arm bot (`canRearm`) and read a run's conclusion (`canReadRuns`), since when the watch has found it approved, green and unarmed for too long in a repository with a merge flow (`unarmedSince`, HEY-56), and whether the round the board started for it is over

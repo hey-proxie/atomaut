@@ -1,5 +1,5 @@
 // @ts-check
-import type { BlockReport } from "../ticket-mode/providers/providers.ts";
+import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
 import type { CatalogPlugin } from "./manifest.ts";
 
 /** Where a secret goes: a file or a Keychain service, as the setting holds or defaults it (a path may start `~`), and whether the setting already holds it. */

@@ -1,5 +1,6 @@
 /** The ports a machine listens on: the instance's and the page's loopback ports, and the tailnet ports an exposure serves on. */
-import { resolveProviders, type BlockReport, type Setting } from "../providers/providers.ts";
+import { resolveProviders } from "../providers/providers.ts";
+import type { BlockReport, Setting } from "../providers/setting-reads.types.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { isObject, positiveInteger, settingOf } from "./value-readers.ts";
 

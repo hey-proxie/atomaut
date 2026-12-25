@@ -27,7 +27,8 @@ import { declarationRefusal } from "../failures/hand-fix-ledger.ts";
 import { openPullsOf } from "../ticket-port/open-pulls.ts";
 import { gh as ghRead } from "../board/board-data.ts";
 import { lookupClaimedRowsOfTrackers, trackerReposFor, type ClaimedRow, type ClaimedRows } from "../closes-mismatch-check.ts";
-import { readTicketContext, ticketBodyReports, ticketChecks, type TicketContext } from "../ticket-mode/pull-opening/pr-open-ticket.ts";
+import { readTicketContext, ticketBodyReports, ticketChecks } from "../ticket-mode/pull-opening/pr-open-ticket.ts";
+import type { TicketContext } from "../ticket-mode/pull-opening/pr-open-ticket.types.ts";
 import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
 import { withAfterMergePart } from "../ticket-mode/after-merge/body-part.ts";
 

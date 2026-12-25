@@ -8,7 +8,9 @@ import { defaultTicketStateDirectory } from "../jobserver/ticket-state-directory
 import { neverHoldOf } from "../never-hold/setting.ts";
 import { pricesOf } from "../outcomes/prices-config.ts";
 import { defaultTakenStates } from "../ticket-picking/pick-taken.ts";
-import { isActive, PROVIDER_BLOCKS, resolveProviders, type BlockReport, type Providers } from "../providers/providers.ts";
+import { isActive, PROVIDER_BLOCKS, resolveProviders } from "../providers/providers.ts";
+import type { BlockReport } from "../providers/setting-reads.types.ts";
+import type { Providers } from "../providers/providers.types.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
 import { defaultBinDir } from "../worker-files/worker-files.ts";

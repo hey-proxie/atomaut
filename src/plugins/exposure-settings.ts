@@ -10,7 +10,7 @@
  */
 import { existsSync } from "node:fs";
 import { hostFilePath, instanceHostFilePath } from "../install/paths.ts";
-import type { Providers } from "../ticket-mode/providers/providers.ts";
+import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 
 type Env = Readonly<Record<string, string | undefined>>;
 type Named = Readonly<{ providers: Providers }>;

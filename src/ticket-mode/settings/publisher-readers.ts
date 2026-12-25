@@ -1,6 +1,7 @@
 /** The readers of the publish and reviewer blocks of `tickets.providers`: the publisher, when its runs publish, and whether pull requests wait for the reviewer. */
 import { DEFAULT_PUBLISH_WHEN, PUBLISH_WHEN, type PublishWhen } from "../board-view/publish-when.ts";
-import { isActive, PUBLISHER_SHAPE, type BlockReport } from "../providers/providers.ts";
+import { isActive, PUBLISHER_SHAPE } from "../providers/providers.ts";
+import type { BlockReport } from "../providers/setting-reads.types.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import type { Publisher } from "./settings-types.ts";
 import { connectorPatterns } from "./tracker-readers.ts";

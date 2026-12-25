@@ -1,5 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `main` is handed `run`, `git`, `runAcceptance`, `readFile` and `rowBody` as seams, and a ticket's source is a fake; nothing reaches `gh` or the tracker
+import type { ContextMarks } from "./pr-open-ticket-base-and-review.types.ts";
+import type { TextReader } from "./local-review-record.types.ts";
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -20,7 +22,7 @@ afterEach(() => forgetActivation());
  * The `git` of {@link gitFor} that also reads `origin/HEAD` as `originHead`.
  * @param originHead the ref `origin/HEAD` names, such as `origin/develop`
  */
-const gitWithOriginHead = (originHead: string) => (args: string[]): string => (args[0] === "symbolic-ref" ? originHead : gitFor()(args));
+const gitWithOriginHead = (originHead: string) => (arguments_: string[]): string => (arguments_[0] === "symbolic-ref" ? originHead : gitFor()(arguments_));
 
 /**
  * A local review recorded at `head` with `verdict`, as `ticket:review-local` writes one.
@@ -88,13 +90,16 @@ test("A11-440: a create reviewed at its current commit is sent and says so; one 
 
 test("A11-440: the run's context carries the local review only when the pool marked the run, with the record of this tree and not another's", async () => {
   const tracker: TicketSource = createFakeTracker([fakeTicket(KEY, { title: "t", description: "", url: "", branch: BRANCH, status: "", statusOrder: 0, team: "A11", priority: 3 })]);
-  const env = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH };
+  const environment = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH };
   const settings = () => parseTicketSettings({ clones: { "agent-org": TREE }, stateDir: "/state" });
-  const runDir = join("/state", "tickets", KEY);
+  const runDirectory = join("/state", "tickets", KEY);
   const records = JSON.stringify({ [TREE]: localReviewAt("abc1234").record, "/elsewhere": localReviewAt("ffff").record });
-  const context = ({ marked }: { marked: boolean }, read: (path: string) => string) => readTicketContext(env, { settings, source: () => tracker, git: gitFor(),
-    exists: (path) => marked && path === join(runDir, LOCAL_REVIEW_FILE), read });
-  assert.equal((await context({ marked: false }, () => records)).localReview, undefined, "unmarked: off");
-  assert.equal((await context({ marked: true }, (path) => { assert.equal(path, join(runDir, LOCAL_REVIEW_RECORD_FILE)); return records; })).localReview?.record?.head, "abc1234");
-  assert.deepEqual((await context({ marked: true }, () => { throw new Error("ENOENT"); })).localReview, { record: null }, "marked with no record: a review is owed");
+  const context = ({ marked }: ContextMarks, read: TextReader) => readTicketContext(environment, { settings, source: () => tracker, git: gitFor(),
+    exists: (path) => marked && path === join(runDirectory, LOCAL_REVIEW_FILE), read });
+  const unmarked = await context({ marked: false }, () => records);
+  assert.equal(unmarked.localReview, undefined, "unmarked: off");
+  const marked = await context({ marked: true }, (path) => { assert.equal(path, join(runDirectory, LOCAL_REVIEW_RECORD_FILE)); return records; });
+  assert.equal(marked.localReview?.record?.head, "abc1234");
+  const unread = await context({ marked: true }, () => { throw new Error("ENOENT"); });
+  assert.deepEqual(unread.localReview, { record: null }, "marked with no record: a review is owed");
 });
