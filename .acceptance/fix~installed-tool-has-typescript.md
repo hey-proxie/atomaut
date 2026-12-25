@@ -4,5 +4,5 @@ Acceptance:
 ```bash
 set -euo pipefail
 npx tsc --noEmit -p .
-npx rstest run --config scripts/rstest/rstest.config.ts src/packaging/installed-packages.test.ts src/ticket-mode/paperwork/read.test.ts src/packaging/installed-layout.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/packaging/installed-packages.test.ts src/ticket-mode/paperwork/read.test.ts src/packaging/installed-layout.test.ts src/packaging/copied-tool-fixture.test.ts
 ```
