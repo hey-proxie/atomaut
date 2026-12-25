@@ -30,26 +30,23 @@ import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../project/project-con
 import { parseRolesDirectory, homeRolesDirectory, roleBriefPath } from "../project/project-roles.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { testEach } from "../lib/test-each.ts";
-
-/**
- * A mutation reaches into a shape the fixture's own type would otherwise pretend is optional, the same tradeoff `project-config.test.ts` accepts for the identical reason.
- */
-type Loose = any;
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { Loose } from "./project-roles.types.ts";
 
 /** #1650: these subtests compare the cause lists with a11ign's project-declared causes (docs/project-tree-dependency.md, row 1650). The fixture declares no cause module, so the list is the tool's own and lacks those causes (`fleet-batch-due` among them); the fixture test above pins the tool's 30. */
 const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture declares no cause module, so the list is the tool's own and lacks a11ign's project causes (fleet-batch-due and lab-job-finished among them): these subtests assert a11ign's list, which only the a11ign checkout declares";
 
 test("declareCause builds a frozen {cause, group, profile}", () => {
-  const decl = declareCause("x", GROUPS.ACTION, { kind: "claude", model: "sonnet", effort: "high", why: "because" });
-  assert.deepEqual(decl, { cause: "x", group: "action", profile: { kind: "claude", model: "sonnet", effort: "high", why: "because" } });
-  assert.ok(Object.isFrozen(decl) && Object.isFrozen(decl.profile));
+  const declaration = declareCause("x", GROUPS.ACTION, { kind: "claude", model: "sonnet", effort: "high", why: "because" });
+  assert.deepEqual(declaration, { cause: "x", group: "action", profile: { kind: "claude", model: "sonnet", effort: "high", why: "because" } });
+  assert.ok(Object.isFrozen(declaration) && Object.isFrozen(declaration.profile));
 });
 
 const validProfile = { kind: "claude" as const, model: "sonnet", effort: "high", why: "because" };
 
 /** A project that declares a roles directory it does not have, and the one brief lookup that must refuse it. */
-function roleBriefInMissingDir(): unknown {
+function roleBriefInMissingDirectory(): unknown {
   const root = mkdtempSync(join(tmpdir(), "project-roles-missing-dir-"));
   try {
     writeProjectDeclaringMissingRoles(root);
@@ -75,7 +72,7 @@ testEach("a refusal is REFUSED naming what it refuses", [
   },
   {
     name: "a MISSING declared directory is REFUSED, naming it -- never silently answered with a11ign's",
-    attempts: [roleBriefInMissingDir],
+    attempts: [roleBriefInMissingDirectory],
     refusal: ProjectDeclarationRefusal,
     key: "field",
     value: "roles.dir",
@@ -161,19 +158,19 @@ const EXPECTED_START = ["blocked-unexaminable", "epic-finished", "epic-unfiled",
   "lane-backlog-unpromoted", "org-stalled", "ready-queue-empty", "ready-row-unclaimed", "unclaimed-blocker-cleared"];
 
 test("CAUSES (re-exported by work-gate.ts) equals the recorded list, by value", { skip: SKIP_FIXTURE }, () => {
-  assert.deepEqual([...CAUSES].sort(), [...EXPECTED_CAUSES].sort());
+  assert.deepEqual([...CAUSES].toSorted(compareCodeUnits), [...EXPECTED_CAUSES].toSorted(compareCodeUnits));
 });
 
 test("JUDGMENT_CAUSES (re-exported by work-gate.ts) equals the recorded list, by value", { skip: SKIP_FIXTURE }, () => {
-  assert.deepEqual([...JUDGMENT_CAUSES].sort(), [...EXPECTED_JUDGMENT].sort());
+  assert.deepEqual([...JUDGMENT_CAUSES].toSorted(compareCodeUnits), [...EXPECTED_JUDGMENT].toSorted(compareCodeUnits));
 });
 
 test("START_CAUSES (re-exported by work-gate.ts) equals today's 9, by value", { skip: SKIP_FIXTURE }, () => {
-  assert.deepEqual([...START_CAUSES].sort(), [...EXPECTED_START].sort());
+  assert.deepEqual([...START_CAUSES].toSorted(compareCodeUnits), [...EXPECTED_START].toSorted(compareCodeUnits));
 });
 
 test("PROFILES (re-exported by worker-profile.ts) has one entry per cause, each with kind/model/effort/why", { skip: SKIP_FIXTURE }, () => {
-  assert.deepEqual(Object.keys(PROFILES).sort(), [...EXPECTED_CAUSES].sort());
+  assert.deepEqual(Object.keys(PROFILES).toSorted(compareCodeUnits), [...EXPECTED_CAUSES].toSorted(compareCodeUnits));
   for (const [cause, profile] of Object.entries(PROFILES)) {
     assertProfileFilled(cause, profile);
   }
@@ -231,11 +228,12 @@ test("the tool's tree ships no role brief: `packages/agent-org/docs/roles` is go
 });
 
 test("no `.md` role brief lives under `packages/agent-org/src` or `packages/agent-org/docs`", () => {
-  const briefNames = new Set(readdirSync(join(HOME_CHECKOUT, homeRolesDirectory())).filter((name) => name.endsWith(".md")));
-  const walk = (dir: string): string[] => (existsSync(dir)
-    ? readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-      (e.isDirectory() ? walk(join(dir, e.name)) : (briefNames.has(e.name) ? [join(dir, e.name)] : [])))
+  const rolesDirectory = join(HOME_CHECKOUT, homeRolesDirectory());
+  const briefNames = new Set(readdirSync(rolesDirectory).filter((name) => name.endsWith(".md")));
+  const walk = (directory: string): string[] => (existsSync(directory)
+    ? readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
+      (entry.isDirectory() ? walk(join(directory, entry.name)) : (briefNames.has(entry.name) ? [join(directory, entry.name)] : [])))
     : []);
-  const docsBriefs = walk(join(HOME_CHECKOUT, "packages/agent-org/docs"));
-  assert.deepEqual(docsBriefs, [], `the tool ships no brief under packages/agent-org/docs: ${docsBriefs.join(", ")}`);
+  const documentationBriefs = walk(join(HOME_CHECKOUT, "packages/agent-org/docs"));
+  assert.deepEqual(documentationBriefs, [], `the tool ships no brief under packages/agent-org/docs: ${documentationBriefs.join(", ")}`);
 });
