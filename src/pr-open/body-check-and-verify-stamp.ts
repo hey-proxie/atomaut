@@ -8,6 +8,7 @@ import { runAcceptanceCommand } from "../acceptance-commands/suite-and-checkout-
 import { sectionsTextOf } from "../specs/acceptance-file.ts";
 import { leakRefusalReason } from "../lib/leak-patterns.ts";
 import { VERIFY_STATE, verifyRefusalLine } from "../specs/verify-stamp.ts";
+import type { VerifyReading } from "../specs/verify-stamp.types.ts";
 
 /**
  * THE CHECK -- every report CI's acceptance job runs over a body (`CI_BODY_REPORTS`: Acceptance, Closes, `Mutation:`,
@@ -87,7 +88,7 @@ export function acceptanceEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
  * @param deps.out prints a note
  * @param deps.err prints a refusal
  */
-export function verifyStampStep({ mode, rest, body, verifyStamp, out, err }: { mode: string; rest: string[]; body: string; verifyStamp?: (body: string) => import("../specs/verify-stamp.ts").VerifyReading; out: (line: string) => void; err: (line: string) => void; }): number | null {
+export function verifyStampStep({ mode, rest, body, verifyStamp, out, err }: { mode: string; rest: string[]; body: string; verifyStamp?: (body: string) => VerifyReading; out: (line: string) => void; err: (line: string) => void; }): number | null {
   if (mode !== "create" || rest.includes("--draft") || !verifyStamp) return null;
   const reading = verifyStamp(body);
   if (reading.state === VERIFY_STATE.NO_VERIFY) {

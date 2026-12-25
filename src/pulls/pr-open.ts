@@ -19,6 +19,7 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { extractMutationSection } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { writeAcceptanceFile } from "../specs/acceptance-file.ts";
+import type { VerifyReading } from "../specs/verify-stamp.types.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { launchGate } from "../board/board-snapshot-scope.ts";
@@ -175,7 +176,7 @@ type MainSeams = {
           rowLabels?: (number: number, repo: string) => string[]; labelExists?: (name: string, repo?: string) => boolean;
           claimedRows?: (prRepo: string) => ClaimedRow[] | ClaimedRows | null;
           code?: readonly { key: string; repo: string; }[]; login?: () => string; lanes?: { lanes: import("../ownership/lane-ownership.ts").Lane[]; } | null;
-          verifyStamp?: (body: string) => import("../specs/verify-stamp.ts").VerifyReading; write?: (path: string, text: string) => void;
+          verifyStamp?: (body: string) => VerifyReading; write?: (path: string, text: string) => void;
           readFile?: (path: string) => string; branchHead?: (repo: string, branch: string) => string | null;
           openPulls?: (repo: string) => OpenPull[] | null;
           ticket?: TicketContext;

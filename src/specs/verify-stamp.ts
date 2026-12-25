@@ -2,6 +2,9 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import type { VerifyReading } from "./verify-stamp.types.ts";
+/** Kept for the packaging test support, which imports the type from here; the type lives in verify-stamp.types.ts. */
+export type { VerifyReading } from "./verify-stamp.types.ts";
 import { homeHostConfig } from "../host/host-config.ts";
 import { cloneOfDeclared } from "../project/declared-clone.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
@@ -13,11 +16,6 @@ export const VERIFY_STATE = Object.freeze({ GREEN: "green", RED: "red", NO_VERIF
 const REASON_LINE = /^\s+- (.+)$/;
 const SHORT_SHA = 9;
 const CHECK_TIMEOUT_MS = 60_000;
-
-/**
- * `project` names the repository the reading is about, for the line that says "no verify declared for <project>".
- */
-export type VerifyReading = { state: "green" | "red" | "no-verify", reasons: string[], project: string };
 
 /**
  * @param command the shell command to run

@@ -1,4 +1,4 @@
-import type { main } from "../../pulls/pr-open.ts";
+import type { VerifyReading } from "../../specs/verify-stamp.types.ts";
 
 /** One After-merge line of the ticket, and who runs it, in the words the part prints. */
 export type AfterMergeRun = Readonly<{ line: string; who: string }>;
@@ -34,4 +34,4 @@ export type UnnamedRead = { hows: ReadonlyMap<number, string>; quotes: (text: st
 export type UnquotedLine = { line: string; part: string };
 
 /** The seams a test of the part opens the command with: its mode, and the stamp check it verifies with. */
-export type OpenSeams = { mode?: string; verifyStamp?: NonNullable<Parameters<typeof main>[1]>["verifyStamp"] };
+export type OpenSeams = { mode?: string; verifyStamp?: ((body: string) => VerifyReading) | undefined };
