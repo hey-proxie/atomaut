@@ -20,8 +20,8 @@ function assertStaleTranscriptIsNotRead(root: string): void {
   mkdirSync(join(root, "project"));
   transcript(join(root, "project"), "recent", { session: "worker-1", ageMs: LIVE_TRANSCRIPT_HORIZON_MS / 2, now });
   transcript(join(root, "project"), "stale", { session: "worker-2", ageMs: LIVE_TRANSCRIPT_HORIZON_MS * 2, now });
-  assert.deepEqual(liveClaudeTurns(root, { now }).map((turn) => turn.session), ["worker-1"], "the control: the recent one IS read, so the empty side is not an empty root");
-  assert.deepEqual(liveClaudeTurns(root, { now, horizonMs: LIVE_TRANSCRIPT_HORIZON_MS * 3 }).map((turn) => turn.session).toSorted(compareCodeUnits), ["worker-1", "worker-2"], "a wider horizon reads both");
+  assert.deepEqual(liveClaudeTurns({ root, now }).map((turn) => turn.session), ["worker-1"], "the control: the recent one IS read, so the empty side is not an empty root");
+  assert.deepEqual(liveClaudeTurns({ root, now, horizonMs: LIVE_TRANSCRIPT_HORIZON_MS * 3 }).map((turn) => turn.session).toSorted(compareCodeUnits), ["worker-1", "worker-2"], "a wider horizon reads both");
 }
 
 /**

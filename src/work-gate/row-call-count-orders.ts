@@ -264,13 +264,13 @@ export const LIVE_TRANSCRIPT_HORIZON_MS = 24 * 60 * 60 * 1000;
  * unreadable file: a session whose transcript cannot be read contributes no call to any row's count, which
  * under-reports rather than guesses -- `claudeTurns`'s own rule (a partial line is skipped, not fatal)
  * applied one level up. A file not written within `horizonMs` of `now` is not read at all (`LIVE_TRANSCRIPT_HORIZON_MS`).
- * @param [root]
  * @param [options]
+ * @param options.root the folder of transcripts, `~/.claude/projects` by default
  * @param options.now A file not written within `horizonMs` of `now` is not read at all (`LIVE_TRANSCRIPT_HORIZON_MS`).
  * @param options.horizonMs A file not written within `horizonMs` of `now` is not read at all (`LIVE_TRANSCRIPT_HORIZON_MS`).
  */
-export function liveClaudeTurns(root: string = join(process.env.HOME ?? "", ".claude", "projects"), options: LiveTurnsOptions = {}) {
-  const { now = Date.now(), horizonMs = LIVE_TRANSCRIPT_HORIZON_MS } = options;
+export function liveClaudeTurns(options: LiveTurnsOptions = {}) {
+  const { root = join(process.env.HOME ?? "", ".claude", "projects"), now = Date.now(), horizonMs = LIVE_TRANSCRIPT_HORIZON_MS } = options;
   const turns: ReturnType<typeof claudeTurns> = [];
   for (const file of transcriptFiles(root)) turns.push(...turnsOfLiveFile(file, now, horizonMs));
   return turns;

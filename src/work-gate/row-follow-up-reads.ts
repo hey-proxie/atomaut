@@ -56,8 +56,8 @@ function closingsWhenRowsCleared(openRows: any[], run: RunCommand = defaultRun) 
  * @returns `null` when not asked or refused -- `decide` treats both the same way
  */
 function claimedRowCommentsWhenHeld(openRows: any[], run: RunCommand = defaultRun): any[] | null {
-  const held = openRows.some((r) => labelsOf(r).includes(CLAIM_LABEL));
-  return held ? readClaimedRowComments(run) : null;
+  const isHeld = openRows.some((r) => labelsOf(r).includes(CLAIM_LABEL));
+  return isHeld ? readClaimedRowComments(run) : null;
 }
 
 /**

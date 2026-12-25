@@ -16,14 +16,14 @@ describe("the Assignee group", () => {
   const tickets = [ticket({ key: "A11-1" }), ticket({ key: "A11-2", assignee: OTHER }), ticket({ key: "A11-3", assignee: null }), ticket({ key: "A11-4", assignee: OTHER })];
 
   it("lists Mine, Anyone, Unassigned and each other person, with the count on the pressed one", async () => {
-    const instance = answers(tickets);
+    const instance = answers({ tickets });
     await pageOn(standOf(instance));
     expect(within(group()).getAllByRole("button").map((button) => textOf(button))).toEqual(["Mine1", "Anyone", "Unassigned", "Someone"]);
     expect(within(group()).getByRole("button", { name: /^Mine/ }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("moves the list, the count and the sidebar to the scope chosen", async () => {
-    const instance = answers(tickets);
+    const instance = answers({ tickets });
     await openPage(standOf(instance));
     fireEvent.click(within(group()).getByRole("button", { name: "Anyone" }));
     expect(within(group()).getByRole("button", { name: /^Anyone/ }).textContent).toBe("Anyone4");
@@ -39,14 +39,14 @@ describe("the Assignee group", () => {
   });
 
   it("is not drawn on an instance that names no assignees, which lists every ticket as it did", async () => {
-    const instance = answers(tickets, { config: { ...queueingConfig(), viewer: undefined } as never });
+    const instance = answers({ tickets, config: { ...queueingConfig(), viewer: undefined } as never });
     await pageOn(standOf(instance));
     expect(screen.queryByRole("group", { name: "Assignee" })).toBeNull();
     expect(textOf(document.querySelector(".page-count"))).toBe("4 assigned to you");
   });
 
   it("says why there is no Mine when the tracker could not say whose key the board reads with", async () => {
-    const instance = answers(tickets, { config: queueingConfig({ viewer: null }) });
+    const instance = answers({ tickets, config: queueingConfig({ viewer: null }) });
     await pageOn(standOf(instance));
     expect(group().getAttribute("title")).toContain("The tracker could not say whose key this board reads with");
     expect(within(group()).getAllByRole("button").map((button) => textOf(button))).toEqual(["Anyone4", "Unassigned", "Someone", "Me"]);
@@ -54,10 +54,8 @@ describe("the Assignee group", () => {
 
   it("reads another person's pages when this instance reads scopes on demand, and joins them to the list", async () => {
     const page = (keys: readonly string[]) => ({ tickets: keys.map((key) => ticket({ key, assignee: OTHER })), next: null });
-    const instance = answers([ticket({ key: "A11-1" })], {
-      config: queueingConfig({ scopes: true } as never), people: { people: [{ ...OTHER, count: 2 }, { id: "u-me", name: "Me", count: 1 }], unassigned: 0, total: 3 },
-      pages: { [OTHER.id]: [{ tickets: [ticket({ key: "A11-2", assignee: OTHER })], next: "1" }, page(["A11-3"])] as never },
-    });
+    const instance = answers({ tickets: [ticket({ key: "A11-1" })], config: queueingConfig({ scopes: true } as never), people: { people: [{ ...OTHER, count: 2 }, { id: "u-me", name: "Me", count: 1 }], unassigned: 0, total: 3 },
+      pages: { [OTHER.id]: [{ tickets: [ticket({ key: "A11-2", assignee: OTHER })], next: "1" }, page(["A11-3"])] as never } });
     const { fetchWith } = await openPage(standOf(instance));
     await waitFor(() => expect(assigneeNames()).toContain("Someone"));
     fireEvent.click(within(group()).getByRole("button", { name: "Someone" }));
@@ -68,7 +66,7 @@ describe("the Assignee group", () => {
   it("shows the instance's refusal of a scope in the banner, keeps the list, and reads the scope again on Retry", async () => {
     let isRefuse = true;
     const instance: InstanceAnswers = {
-      ...answers([ticket({ key: "A11-1" })], { config: queueingConfig({ scopes: true } as never), pages: { anyone: [{ tickets: [ticket({ key: "A11-1" }), ticket({ key: "A11-2", assignee: OTHER })], next: null }] as never } }),
+      ...answers({ tickets: [ticket({ key: "A11-1" })], config: queueingConfig({ scopes: true } as never), pages: { anyone: [{ tickets: [ticket({ key: "A11-1" }), ticket({ key: "A11-2", assignee: OTHER })], next: null }] as never } }),
       get pagesFail() { return isRefuse ? { status: 500, error: "tracker refused the page" } : undefined; },
     };
     await openPage(standOf(instance));
@@ -105,7 +103,7 @@ const MENU_CASES: readonly MenuCase[] = [
 
 describe("the Priority, Plan and label menus", () => {
   it.each(MENU_CASES)("the $menu menu lists its items with their counts, keeps what is chosen, and remembers it under $storedKey", async (menuCase) => {
-    const instance = answers(MENU_TICKETS);
+    const instance = answers({ tickets: MENU_TICKETS });
     await openPage(standOf(instance));
     const menu = openMenu(menuCase.menu);
     expect(itemsOf(menu, menuCase.type)).toEqual(menuCase.items);
@@ -119,13 +117,13 @@ describe("the Priority, Plan and label menus", () => {
   });
 
   it("has no Plan menu on a machine that names no plan pattern", async () => {
-    const instance = answers(MENU_TICKETS, { config: queueingConfig({ plan: null } as never) });
+    const instance = answers({ tickets: MENU_TICKETS, config: queueingConfig({ plan: null } as never) });
     await pageOn(standOf(instance));
     expect(screen.queryByRole("button", { name: /^Plan/ })).toBeNull();
   });
 
   it("has no menu for the Goal group, which the sidebar's Goals choose", async () => {
-    const instance = answers(MENU_TICKETS);
+    const instance = answers({ tickets: MENU_TICKETS });
     await openPage(standOf(instance));
     expect(screen.queryAllByRole("button", { name: /^Goal/ }).filter((button) => !button.classList.contains("scope-chip"))).toEqual([]);
   });
@@ -133,7 +131,7 @@ describe("the Priority, Plan and label menus", () => {
 
 describe("closing a menu, and the sidebar's goal", () => {
   it("closes on Escape and gives the focus back to its button, and on a click outside", async () => {
-    const instance = answers(MENU_TICKETS);
+    const instance = answers({ tickets: MENU_TICKETS });
     await openPage(standOf(instance));
     openMenu("Priority");
     expect(screen.getByRole("button", { name: /^Priority/ }).getAttribute("aria-expanded")).toBe("true");
@@ -146,7 +144,7 @@ describe("closing a menu, and the sidebar's goal", () => {
   });
 
   it("applies the goal the sidebar chooses", async () => {
-    const instance = answers(MENU_TICKETS);
+    const instance = answers({ tickets: MENU_TICKETS });
     await openPage(standOf(instance));
     fireEvent.click(within(screen.getByRole("complementary", { name: "Atomaut" })).getByRole("button", { name: /^Fleet/ }));
     expect(keysShown()).toEqual(["A11-1"]);
@@ -156,16 +154,14 @@ describe("closing a menu, and the sidebar's goal", () => {
 describe("what a remembered label choice does when only another scope has the label", () => {
   it("filters nothing, as it does on ui.html, so the list is not emptied behind a chip nobody sees", async () => {
     localStorage.setItem("ticket-mode.labels", JSON.stringify([JSON.stringify(["Area", "Foo"])]));
-    const instance = answers([ticket({ key: "A11-1" }), ticket({ key: "A11-2", assignee: OTHER, labels: [{ name: "Foo", group: "Area" }] })]);
+    const instance = answers({ tickets: [ticket({ key: "A11-1" }), ticket({ key: "A11-2", assignee: OTHER, labels: [{ name: "Foo", group: "Area" }] })] });
     await openPage(standOf(instance));
     expect(keysShown()).toEqual(["A11-1"]);
     expect(screen.queryByRole("button", { name: /^Area/ })).toBeNull();
   });
 });
 
-const instance = (more: InstanceAnswers = {}): InstanceAnswers => answers([ticket({ key: "A11-1" })], {
-  config: queueingConfig({ scopes: true } as never), pages: { anyone: [{ tickets: [ticket({ key: "A11-2", assignee: OTHER })], next: "1" }, { tickets: [ticket({ key: "A11-3", assignee: OTHER })], next: null }] as never }, ...more,
-});
+const instance = (more: InstanceAnswers = {}): InstanceAnswers => answers({ tickets: [ticket({ key: "A11-1" })], config: queueingConfig({ scopes: true } as never), pages: { anyone: [{ tickets: [ticket({ key: "A11-2", assignee: OTHER })], next: "1" }, { tickets: [ticket({ key: "A11-3", assignee: OTHER })], next: null }] as never }, ...more });
 const anyone = () => fireEvent.click(within(screen.getByRole("group", { name: "Assignee" })).getByRole("button", { name: "Anyone" }));
 describe("reading another scope's pages", () => {
 

@@ -47,5 +47,5 @@ export const TICKETS: readonly TicketView[] = [
  */
 export function writerBoard(runs: readonly Run[] = [], more: WriterMore = {}, config: ConfigView = writingConfig()): WriterBoard {
   const view: WriterView = { runs: [...runs], show: (next) => { view.runs = [...next]; } };
-  return { view, instance: answers(TICKETS, { config, writer: view as never, ...(typeof more === "function" ? more(view) : more) }) };
+  return { view, instance: answers({ tickets: TICKETS, config, writer: view as never, ...(typeof more === "function" ? more(view) : more) }) };
 }

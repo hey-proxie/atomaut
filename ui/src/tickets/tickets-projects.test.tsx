@@ -16,12 +16,10 @@ const assignee = () => screen.getByRole("group", { name: "Assignee" });
  * It searches the whole workspace, and no choice on the page asks for every open ticket of the workspace.
  * @param more the answers that replace or add to the instance's defaults
  */
-const byProject = (more: InstanceAnswers = {}): InstanceAnswers => answers(MINE, {
-  config: queueingConfig({ projects: true, search: true, scopes: false } as never),
+const byProject = (more: InstanceAnswers = {}): InstanceAnswers => answers({ tickets: MINE, config: queueingConfig({ projects: true, search: true, scopes: false } as never),
   projects: [{ id: "p-api", name: "api" }, { id: "p-web", name: "web" }, { id: "p-docs", name: "docs" }],
   pages: { "project:web": [{ tickets: WEB, next: null }] as never },
-  ...more,
-});
+  ...more });
 
 describe("the project picker", () => {
   it("opens on My tickets, all projects, then lists every project the tracker has, and reads no project until one is picked", async () => {

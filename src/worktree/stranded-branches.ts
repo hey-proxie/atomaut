@@ -66,7 +66,7 @@ export const MAX_PR_PAGES = 100;
  * @param deps.out where normal output goes
  * @param deps.err where error output goes
  */
-export function main(argv: string[] = process.argv.slice(2), { run = defaultRun, gh, out = writeOut, err: error = writeError }: MainDependencies = {}): number {
+export function main(argv: string[], { run = defaultRun, gh, out = writeOut, err: error = writeError }: MainDependencies = {}): number {
   refuseUnknownFlags(["--dry-run", "--close", "--max-age-hours="],
     { entry: import.meta.url, argv, command: "node packages/agent-org/src/worktree/stranded-branches.ts" });
   if (argv.includes("--dry-run") || argv.includes("--close")) return sweepCommand(argv, { gh, err: error });
@@ -424,5 +424,5 @@ function readPushedRefs(run: CommandRun): string {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  process.exitCode = main();
+  process.exitCode = main(process.argv.slice(2));
 }

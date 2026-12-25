@@ -6,6 +6,20 @@ import type { InFlight, Poller, PollerOptions, PollRunOptions } from "./poller.t
 const isHidden = (): boolean => document.visibilityState === "hidden";
 
 /**
+ * One read of the poller: its answer, or the failure to send as an answer, so a rejected read never stops the poller.
+ * @param read the read to make
+ * @param signal the signal that aborts the read
+ */
+async function readAnswer<T>(read: PollerOptions<T>["read"], signal: AbortSignal): Promise<Answer<T>> {
+  const pending = read(signal);
+  try {
+    return await pending;
+  } catch (error) {
+    return failedToSend(error);
+  }
+}
+
+/**
  * Read, then wait and read again: after a success the wait is 5s, after the n-th failure in a row it is 2s doubling to 60s (or to `maxWaitMs`, when it names less: the page waiting out an update tries every 5s), and a success starts over. The next
  * read is scheduled when an answer arrives, never on a fixed interval, so a slow answer cannot pile reads up. While the page is hidden nothing is scheduled; when
  * it is shown again, or its window gains focus, the failures in a row are forgotten and the read is made at once. A read still in flight then, or when `refresh` is
@@ -87,7 +101,7 @@ class PollRun<T> {
 
   private async settle(controller: AbortController): Promise<Answer<T> | null> {
     const { read, onAnswer, repeat } = this;
-    const answer = await read(controller.signal).catch(failedToSend);
+    const answer = await readAnswer(read, controller.signal);
     if (controller.signal.aborted) return null;
     this.inFlight = undefined;
     this.failuresInARow = answer.ok ? 0 : this.failuresInARow + 1;

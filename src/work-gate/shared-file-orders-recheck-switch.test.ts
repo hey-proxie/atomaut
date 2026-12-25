@@ -23,16 +23,13 @@ import { perPullRequestOrders } from "./pr-orders.ts";
 import { readReenqueueState } from "./causes/pr-ejected.ts";
 import { RECHECK_FLAG, sharedFileOrders } from "./shared-file-orders.ts";
 import { decide, recheckFlagOn } from "./tick/tick-decisions-and-flags.ts";
-import type { RecheckOptions, RecheckOrder, RecheckSwitch } from "./shared-file-orders-recheck-switch.types.ts";
+import type { RecheckOptions, RecheckOrder, RecheckPr, RecheckSwitch } from "./shared-file-orders-recheck-switch.types.ts";
 import assert from "node:assert/strict";
 
 
 const NOW = Date.parse("2026-10-12T12:00:00Z");
 const SESSION = "worker-agent-org-1187";
 const quiet = () => undefined;
-type RecheckPr = {
-  number: number; files: { path: string }[]; changedFiles: number; labels: { name: string }[]; body: string; comments: unknown[]; headRefName: string;
-  mergeStateStatus: string; statusCheckRollup: unknown[]; reviewDecision: string | null; isDraft: boolean };
 const RELEASE = /#149 is held behind #148 \(`Waiting-for: merged`\), but it no longer shares an open file with it/;
 
 const prOf = (number: number, paths: string[], over: Partial<RecheckPr> = {}): RecheckPr => ({
@@ -51,7 +48,7 @@ const perPr = (prs: RecheckPr[], now?: number | RecheckOptions) => perPullReques
 const releasedPerPr = (prs: RecheckPr[], now?: number | RecheckOptions) => releases(perPr(prs, now));
 
 test("(1) perPullRequestOrders passes `recheck` to sharedFileOrders: ON orders the release of the hold whose overlap has gone, and OFF does not", () => {
-  const sharedOn = sharedFileOrders(HELD(), quiet, { recheck: true }) as RecheckOrder[];
+  const sharedOn = sharedFileOrders(HELD(), { say: quiet, recheck: true }) as RecheckOrder[];
   assert.equal(releases(sharedOn).length, 1, "POSITIVE CONTROL: the fixture is one the re-check releases");
   const on = releases(perPr(HELD(), { nowMs: NOW, recheck: true }));
   assert.equal(on.length, 1, "on: the release reaches the order path");
@@ -69,7 +66,7 @@ function assertOffIsToday(make: typeof HELD) {
   assert.equal(omitted, today, "an omitted `recheck` is the bare clock");
   const shared = (orders: RecheckOrder[]) => orders.filter((order) => order.causeKey.includes("/shares/") || RELEASE.test(order.prompt));
   const nowOrders = perPr(make(), NOW);
-  const fileOrders = sharedFileOrders(make(), quiet) as RecheckOrder[];
+  const fileOrders = sharedFileOrders(make(), { say: quiet }) as RecheckOrder[];
   const sharedNow = JSON.stringify(shared(nowOrders));
   const sharedFile = JSON.stringify(shared(fileOrders));
   assert.equal(sharedNow, sharedFile, "the shared-file part is `sharedFileOrders(prs)` unchanged");

@@ -79,7 +79,7 @@ export function perPullRequestOrders(prs: any[], required: string[] | null, { ba
   });
   const unreached = asked.filter(({ pr, order }) => order === null && !isCheckless(pr, nowMs)).map(({ pr }) => pr);
   return [...asked.flatMap(({ order }) => (order === null ? [] : order)), ...checklessPrOrders(prs, nowMs), ...unorderedPrOrders(unreached, required, nowMs),
-    ...sharedFileOrders(prs, undefined, { recheck }), ...awaitingEvidenceStaleOrders(prs)];
+    ...sharedFileOrders(prs, { recheck }), ...awaitingEvidenceStaleOrders(prs)];
 }
 
 /**

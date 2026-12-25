@@ -65,7 +65,7 @@ test("the flag is OFF by default: a canary state with no record for it is OFF, a
 
 test("flag OFF reads nothing and paces nothing, even on a pool the reserve would refuse", () => {
   assert.deepEqual(unpacedNow(), { paced: false, belowFloor: false, remaining: null });
-  assert.match(workGateSource().replaceAll(/\s+/g, " "), /tickPool \?\?= pacingOn\(\) \? pacingNow\(defaultRun\) : unpacedNow\(\);/, "the probe is not made with the flag off");
+  assert.match(workGateSource().replaceAll(/\s+/g, " "), /tickPool\.pacing \?\?= pacingOn\(\) \? pacingNow\(defaultRun\) : unpacedNow\(\);/, "the probe is not made with the flag off");
   assert.equal(pacingNow(probe(GRAPHQL_RESERVE - 1).run).paced, true);
 });
 

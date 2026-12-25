@@ -128,7 +128,7 @@ const UNNAMED_CALLS: UnnamedCallReason[] = [
   { file: "src/readings/reconstitution-drill.ts", call: '"clone"', kind: "param", reason: "clones an explicit URL into an explicit temp directory and reads no cwd repository" },
   { file: "src/readings/reconstitution-drill.ts", call: '"remote", "get-url"', kind: "session", reason: "`--clone` with no `--repo-url` DELIBERATELY means this checkout (its documented default); no importer, no unit" },
   { file: "src/specs/region-paths.ts", call: '"ls-files", "--"', kind: "session", reason: "`trackedFilesUnder` is the default of `directoryReservations`, whose only caller is `row-file`, run in the author's worktree" },
-  { file: "src/worktree/rescue-hunk.ts", call: '"git", args', kind: "session", reason: "the `rescue:hunk` CLI reads and writes the tree it is run in; no importer" },
+  { file: "src/worktree/rescue-hunk.ts", call: '"git", commandArguments', kind: "session", reason: "the `rescue:hunk` CLI reads and writes the tree it is run in; no importer" },
   { file: "src/worktree/rescue-hunk.ts", call: '"merge-file"', kind: "param", reason: "`merge-file` works on absolute temp-directory paths and reads no repository" },
   { file: "src/row-claim.ts", call: '"git"', kind: "param", reason: "the default `run` sets no `cwd` because the SPAWNER does: `wake.ts` passes `cwd: launch.dir` (a project worktree) and an author runs it from theirs; the tick never imports it" },
   { file: "src/row-claim/claim-worktree-creation.ts", call: '"git"', kind: "param", reason: "the default `run` sets no `cwd` because the SPAWNER does: `wake.ts` passes `cwd: launch.dir` (a project worktree) and an author runs it from theirs; the tick never imports it" },

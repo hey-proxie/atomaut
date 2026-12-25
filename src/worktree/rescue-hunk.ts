@@ -188,8 +188,8 @@ function mergeOfFailedStatus(error: unknown): MergeResult {
   return { merged: failed.stdout, conflicts: status };
 }
 
-function git(args: string[]) {
-  return execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnvironment() });
+function git(commandArguments: string[]) {
+  return execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() });
 }
 
 /**

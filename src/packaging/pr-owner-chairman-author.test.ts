@@ -94,10 +94,10 @@ test("a shared-file order for a chairman's pull request says the chairman opened
   const ahead = { number: 5000, repoKey: "a11ign/a11ign", labels: [{ name: "session:worker-4437" }], closingIssuesReferences: [], headRefName: "agent/x-4437",
     author: { login: WORKER_ACCOUNT }, files: [{ path: "src/a.ts" }], changedFiles: 1 };
   const later = { ...owned(pr5041()), repoKey: "a11ign/a11ign", files: [{ path: "src/a.ts" }], changedFiles: 1 };
-  const [order] = sharedFileOrders([owned(ahead), later], () => {});
+  const [order] = sharedFileOrders([owned(ahead), later], { say: () => {} });
   assert.equal(order.session, "ceo");
   assert.match(order.prompt, /The chairman opened it and no session works it/);
   assert.doesNotMatch(order.prompt, /IT HAS NO OWNER/);
-  const [workerOrder] = sharedFileOrders([owned(ahead), { ...later, author: { login: WORKER_ACCOUNT } }], () => {});
+  const [workerOrder] = sharedFileOrders([owned(ahead), { ...later, author: { login: WORKER_ACCOUNT } }], { say: () => {} });
   assert.match(workerOrder.prompt, /IT HAS NO OWNER/, "CONTROL: the same overlap by the worker account is still ownerless");
 });

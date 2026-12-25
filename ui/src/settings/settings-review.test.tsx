@@ -123,7 +123,7 @@ describe("the review, save and restore of the host file", () => {
     const before = reads(fetchWith, "/api/settings").length;
     await saveStall();
     await screen.findByText("Saved to host.json.");
-    state.view = () => viewOf(files);
+    state.view = () => viewOf({ files: files });
     await waitFor(() => expect(reads(fetchWith, "/api/settings").length).toBeGreaterThan(before));
     await waitFor(() => expect(inputOf("tickets.stallMinutes").value).toBe("60"));
     expect(screen.queryByRole("region", { name: "Unsaved changes" })).toBeNull();
@@ -165,7 +165,7 @@ describe("restoring the previous file", () => {
 describe("the review of one file and its dialog", () => {
   it("says the project file's note in the dialog, and reviews the two files one at a time with a bar for each", async () => {
     const files = { ...BOARD_FILES, project: { units: { prefix: "a11" } } };
-    const { fetchWith } = await pageOn("machine", { state: settingsOf({ view: () => viewOf(files) }) });
+    const { fetchWith } = await pageOn("machine", { state: settingsOf({ view: () => viewOf({ files: files }) }) });
     type("units.prefix", "agent");
     type("home", "/home/other");
     expect(screen.getAllByRole("region", { name: /^Unsaved changes in / }).map((region) => region.textContent)).toEqual([expect.stringContaining("host.json"), expect.stringContaining("project.json")]);

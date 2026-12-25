@@ -8,7 +8,7 @@ const queueHolding = (held: typeof HELD | null): QueueView => ({ entries: [], ma
 
 describe("the held notice", () => {
   it("says which check holds every run, above the list, as it does on Runs", async () => {
-    const instance = answers(undefined, { queue: queueHolding(HELD) });
+    const instance = answers({ queue: queueHolding(HELD) });
     await openPage(standOf(instance));
     const banner = screen.getByText("No run starts while tickets.preflight fails: the disk is 97% full");
     expect(banner.closest("[role=status]")).not.toBeNull();
@@ -17,7 +17,7 @@ describe("the held notice", () => {
   });
 
   it("is not drawn while no run is held", async () => {
-    const instance = answers(undefined, { queue: queueHolding(null) });
+    const instance = answers({ queue: queueHolding(null) });
     await openPage(standOf(instance));
     expect(screen.queryByText(/^No run starts while/)).toBeNull();
   });
@@ -30,14 +30,14 @@ describe("a row's label tags", () => {
   });
 
   it("writes each label of a group after the title, titled with its group", async () => {
-    const instance = answers([labelled]);
+    const instance = answers({ tickets: [labelled] });
     await openPage(standOf(instance));
     const tags = [...rowOf("A11-30").querySelectorAll<HTMLElement>(".label-tag")];
     expect(tags.map((tag) => [textOf(tag), tag.title])).toEqual([["Windows", "Area"], ["Bug", "Type"]]);
   });
 
   it("leaves out the Goal label, which the goal pill shows, and a label in no group", async () => {
-    const instance = answers([labelled]);
+    const instance = answers({ tickets: [labelled] });
     await openPage(standOf(instance));
     const row = rowOf("A11-30");
     expect([...row.querySelectorAll(".label-tag")].map(textOf)).not.toContain("Fleet");
@@ -46,7 +46,7 @@ describe("a row's label tags", () => {
   });
 
   it("draws none on a ticket with no label", async () => {
-    const instance = answers([ticket({ key: "A11-31", title: "Plain" })]);
+    const instance = answers({ tickets: [ticket({ key: "A11-31", title: "Plain" })] });
     await openPage(standOf(instance));
     expect(rowOf("A11-31").querySelector(".label-tag")).toBeNull();
   });
@@ -54,21 +54,21 @@ describe("a row's label tags", () => {
 
 describe("the no-plan mark", () => {
   it("marks a ticket with no plan of its own, with the board's note", async () => {
-    const instance = answers([ticket({ key: "A11-40", title: "Unplanned" })]);
+    const instance = answers({ tickets: [ticket({ key: "A11-40", title: "Unplanned" })] });
     await openPage(standOf(instance));
     const mark = within(rowOf("A11-40")).getByRole("img", { name: "No plan attached. Attach one before a worker starts this." });
     expect(mark.className).toBe("no-plan");
   });
 
   it("does not mark a ticket with a plan attached", async () => {
-    const instance = answers([ticket({ key: "A11-41", title: "Planned", uploads: ["plan.md"] } as never)]);
+    const instance = answers({ tickets: [ticket({ key: "A11-41", title: "Planned", uploads: ["plan.md"] } as never)] });
     await openPage(standOf(instance));
     expect(rowOf("A11-41").querySelector(".no-plan")).toBeNull();
   });
 
   it("mutes the mark when the parent's plan covers the ticket, and says so", async () => {
     const parent = ticket({ key: "A11-42", title: "Parent", uploads: ["plan.md"], children: ["A11-43"] } as never);
-    const instance = answers([parent, ticket({ key: "A11-43", title: "Child", parent: "A11-42" })]);
+    const instance = answers({ tickets: [parent, ticket({ key: "A11-43", title: "Child", parent: "A11-42" })] });
     await openPage(standOf(instance));
     fireEvent.click(screen.getByRole("button", { name: "Expand A11-42" }));
     const mark = within(rowOf("A11-43")).getByRole("img", { name: "No plan of its own. A worker reads its parent A11-42's plan." });
@@ -77,7 +77,7 @@ describe("the no-plan mark", () => {
 
   it("does not mark a parent, which is never started", async () => {
     const parent = ticket({ key: "A11-44", title: "Parent", children: ["A11-45"] } as never);
-    const instance = answers([parent, ticket({ key: "A11-45", title: "Child", parent: "A11-44" })]);
+    const instance = answers({ tickets: [parent, ticket({ key: "A11-45", title: "Child", parent: "A11-44" })] });
     await openPage(standOf(instance));
     expect(rowOf("A11-44").querySelector(".no-plan")).toBeNull();
   });
@@ -86,14 +86,14 @@ describe("the no-plan mark", () => {
 describe("a parent's count", () => {
   it("says how many tickets are under it", async () => {
     const parent = ticket({ key: "A11-50", title: "Parent", children: ["A11-51", "A11-52"] } as never);
-    const instance = answers([parent, ticket({ key: "A11-51", title: "One", parent: "A11-50" }), ticket({ key: "A11-52", title: "Two", parent: "A11-50" })]);
+    const instance = answers({ tickets: [parent, ticket({ key: "A11-51", title: "One", parent: "A11-50" }), ticket({ key: "A11-52", title: "Two", parent: "A11-50" })] });
     await openPage(standOf(instance));
     expect(within(rowOf("A11-50")).getByText("2 tickets under it")).toBeTruthy();
   });
 
   it("says ticket, not tickets, for one", async () => {
     const parent = ticket({ key: "A11-53", title: "Parent", children: ["A11-54"] } as never);
-    const instance = answers([parent, ticket({ key: "A11-54", title: "One", parent: "A11-53" })]);
+    const instance = answers({ tickets: [parent, ticket({ key: "A11-54", title: "One", parent: "A11-53" })] });
     await openPage(standOf(instance));
     expect(within(rowOf("A11-53")).getByText("1 ticket under it")).toBeTruthy();
   });
@@ -101,7 +101,7 @@ describe("a parent's count", () => {
 
 describe("the Tickets page while the instance restarts", () => {
   it("shows the Reconnecting line and the page's skeleton, with no red, when the first read of the tickets finds the instance gone", async () => {
-    renderOn(standOf(answers([], { ticketsFail: { status: 502, error: "no answer within 30 seconds" } })));
+    renderOn(standOf(answers({ tickets: [], ticketsFail: { status: 502, error: "no answer within 30 seconds" } })));
     const line = await screen.findByText("Reconnecting…");
     expect(line.getAttribute("role")).toBe("status");
     expect(line.getAttribute("title")).toBe("no answer within 30 seconds");
