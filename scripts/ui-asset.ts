@@ -14,6 +14,30 @@ export const assetName = (tag: string): string => `atomaut-ui-${tag}.tar.gz`;
 const git = (args: string[], cwd: string): string => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
 /**
+ * What finding a release tag asks git of the repository at `cwd`. A question git cannot answer throws.
+ * `src/packaging/ui-asset-git-memory.test.support.ts` answers the same from memory, and `src/packaging/ui-asset-git.e2e.test.ts` holds the two to one list of cases.
+ */
+export type TagGit = Readonly<{
+  /** The commit `sha` names. */
+  commitOf: (sha: string, cwd: string) => string;
+  /** Each commit a tag starting with `v` names, with its first parent, which is empty for a first commit. */
+  taggedCommits: (cwd: string) => readonly Readonly<{ commit: string; firstParent: string }>[];
+  /** The tags that name `commit`. */
+  tagsAt: (commit: string, cwd: string) => readonly string[];
+}>;
+
+const lines = (text: string): string[] => text.split("\n").filter((line) => line !== "");
+
+export const tagGitCli: TagGit = {
+  commitOf: (sha, cwd) => git(["rev-parse", "--verify", `${sha}^{commit}`], cwd).trim(),
+  taggedCommits: (cwd) => lines(git(["rev-list", "--no-walk", "--parents", "--tags=v*"], cwd)).map((line) => {
+    const [commit, firstParent = ""] = line.split(" ");
+    return { commit, firstParent };
+  }),
+  tagsAt: (commit, cwd) => lines(git(["tag", "--points-at", commit], cwd)),
+};
+
+/**
  * `sha256sum`'s format: the hex digest, two spaces, the file's name.
  *
  * @param bytes the file's contents
@@ -44,14 +68,24 @@ function main(args: readonly string[]): void {
  * @returns the two files' paths
  */
 export function pack(dist: string, tag: string, out: string): { tarball: string; checksum: string } {
-  if (!existsSync(join(dist, "index.html"))) throw new Error(`${dist} holds no index.html, so it is not a build of the board UI`);
-  if (!RELEASE_TAG.test(tag) && tag !== "dry-run") throw new Error(`${tag} is not a release tag such as v0.3.0`);
+  refusePack(dist, tag);
   mkdirSync(out, { recursive: true });
   const name = assetName(tag);
   const file = join(out, name);
   writeFileSync(file, tarball(dist));
   writeFileSync(`${file}.sha256`, checksumLine(readFileSync(file), name));
   return { tarball: file, checksum: `${file}.sha256` };
+}
+
+/**
+ * Throws what {@link pack} refuses, before anything is written.
+ *
+ * @param dist the build's directory
+ * @param tag the release tag, or `dry-run`
+ */
+export function refusePack(dist: string, tag: string): void {
+  if (!existsSync(join(dist, "index.html"))) throw new Error(`${dist} holds no index.html, so it is not a build of the board UI`);
+  if (!RELEASE_TAG.test(tag) && tag !== "dry-run") throw new Error(`${tag} is not a release tag such as v0.3.0`);
 }
 
 /**
@@ -70,10 +104,11 @@ function tarball(dist: string): Buffer {
  *
  * @param sha the pushed commit
  * @param cwd the repository to read
+ * @param asked what answers for git
  * @throws when the push released more than one tag
  */
-export function releasedTag(sha: string, cwd: string = process.cwd()): string | null {
-  const tags = releasedTags(sha, cwd);
+export function releasedTag(sha: string, cwd: string = process.cwd(), asked: TagGit = tagGitCli): string | null {
+  const tags = releasedTags(sha, cwd, asked);
   if (tags.length > 1) throw new Error(`${sha} has more than one release tag on top of it (${tags.join(", ")}), so the Release the UI build belongs to is not known`);
   return tags[0] ?? null;
 }
@@ -84,12 +119,12 @@ export function releasedTag(sha: string, cwd: string = process.cwd()): string | 
  *
  * @param sha the pushed commit
  * @param cwd the repository to read
+ * @param asked what answers for git
  */
-export function releasedTags(sha: string, cwd: string = process.cwd()): string[] {
-  const full = git(["rev-parse", "--verify", `${sha}^{commit}`], cwd).trim();
-  const tagged = git(["rev-list", "--no-walk", "--parents", "--tags=v*"], cwd).split("\n").filter((line) => line !== "");
-  const onTop = tagged.map((line) => line.split(" ")).filter(([, firstParent]) => firstParent === full).map(([commit]) => commit);
-  return onTop.flatMap((commit) => git(["tag", "--points-at", commit], cwd).split("\n")).filter((tag) => RELEASE_TAG.test(tag)).toSorted();
+export function releasedTags(sha: string, cwd: string = process.cwd(), asked: TagGit = tagGitCli): string[] {
+  const full = asked.commitOf(sha, cwd);
+  const onTop = asked.taggedCommits(cwd).filter(({ firstParent }) => firstParent === full);
+  return onTop.flatMap(({ commit }) => asked.tagsAt(commit, cwd)).filter((tag) => RELEASE_TAG.test(tag)).toSorted();
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

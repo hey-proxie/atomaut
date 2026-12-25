@@ -1,9 +1,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git runs in a repository this file builds in a temporary directory, `tar` reads a folder it builds, and the two workflows are parsed from this tree; nothing reaches the network
+// no-token: none -- git is answered from memory, and the two workflows are parsed from this tree; no program is started
 /**
  * THE RELEASE SHIPS THE BOARD UI'S BUILD AS ONE TARBALL AND ITS CHECKSUM (A11-191), AND THE PULL REQUEST DRY-RUNS THE SAME STEP.
  *
- * `scripts/ui-asset.ts` has two commands, and this file runs both:
+ * `scripts/ui-asset.ts` has two commands. This file holds their decisions, and `ui-asset.e2e.test.ts` runs both with real git and tar:
  *   - `released-tag <sha>`: the shared per-merge workflow declares no output, so the release job finds its tag as the `vX.Y.Z` tag whose commit has `<sha>` as its FIRST PARENT (a git fixture: the tag
  *     cut on top of the merge, a tag on another parent, a pre-release, a push that released nothing, and two tags that make the Release a guess);
  *   - `pack <dist> <tag> <out>`: `atomaut-ui-<tag>.tar.gz` with the build's files at the archive root, entries sorted, owner 0 and mtime 0, the same bytes for the same build, and its `.sha256` in
@@ -13,174 +13,74 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { withFieldAt } from "./fixtures/document-edits.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { assetName, checksumLine, pack, releasedTag, releasedTags } from "../../scripts/ui-asset.ts";
+import { assetName, checksumLine, refusePack, releasedTag, releasedTags } from "../../scripts/ui-asset.ts";
+import { builtUi } from "./ui-asset-build.test.support.ts";
+import { memoryHistory, releaseOnTopOf, tagsThatAreNoRelease, type History } from "./ui-asset-releases.test.support.ts";
 
 interface Step { name?: string; id?: string; if?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown>; "working-directory"?: string }
 interface Job { needs?: string | string[]; if?: string; permissions?: Record<string, string>; env?: Record<string, string>; outputs?: Record<string, string>; steps?: Step[] }
 interface Workflow { jobs: Record<string, Job> }
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
-const SCRIPT = `${REPO}scripts/ui-asset.ts`;
 const read = (path: string): string => readFileSync(`${REPO}${path}`, "utf8");
 const CI = parse(read(".github/workflows/ci.yml")) as Workflow;
 const RELEASE = parse(read(".github/workflows/release.yml")) as Workflow;
-const GIT_ENV = sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
 
 test("released-tag finds the release tag cut on top of the push, whether the tag is lightweight or annotated, and nothing for a push that released nothing", () => {
-  const repo = repository();
+  const repo = memoryHistory();
   const first = repo.commit("first merge");
   releaseOnTopOf({ repo, merge: first, tag: "v0.1.0" });
   const second = repo.commit("second merge");
   releaseOnTopOf({ repo, merge: second, tag: "v0.2.0", annotated: true });
   const third = repo.commit("a merge that releases nothing");
-  assert.equal(releasedTag(first, repo.dir), "v0.1.0");
-  assert.equal(releasedTag(second, repo.dir), "v0.2.0");
-  assert.equal(releasedTag(third, repo.dir), null);
-  assert.deepEqual(releasedTags(third, repo.dir), []);
+  assert.equal(releasedTag(first, repo.dir, repo.asked), "v0.1.0");
+  assert.equal(releasedTag(second, repo.dir, repo.asked), "v0.2.0");
+  assert.equal(releasedTag(third, repo.dir, repo.asked), null);
+  assert.deepEqual(releasedTags(third, repo.dir, repo.asked), []);
 });
 
 test("released-tag takes no tag that is not a release cut on this exact merge: not a tag on another parent, not a pre-release or another name, not a tag on the merge itself", () => {
-  const repo = repository();
-  const merge = repo.commit("the merge");
-  const other = repo.commit("another merge");
-  releaseOnTopOf({ repo, merge: other, tag: "v7.0.0" });
-  repo.git("tag", "v1.0.0", merge);
-  repo.git("checkout", "--quiet", "--detach", merge);
-  repo.commit("release-shaped");
-  repo.git("tag", "v1.0.1-rc1");
-  repo.git("tag", "latest");
-  repo.git("tag", "1.0.2");
-  repo.git("checkout", "--quiet", "main");
-  assert.equal(releasedTag(merge, repo.dir), null, "v1.0.0 is on the merge, v7.0.0 is on another parent, and the rest are not release tags");
-  assert.equal(releasedTag(other, repo.dir), "v7.0.0");
+  const repo = memoryHistory();
+  const { merge, other } = tagsThatAreNoRelease(repo);
+  assert.equal(releasedTag(merge, repo.dir, repo.asked), null, "v1.0.0 is on the merge, v7.0.0 is on another parent, and the rest are not release tags");
+  assert.equal(releasedTag(other, repo.dir, repo.asked), "v7.0.0");
 });
-
-/** A merge with one release cut on top of it, v0.1.0. */
-function mergeReleasedAsV010() {
-  const repo = repository();
-  const merge = repo.commit("the merge");
-  releaseOnTopOf({ repo, merge, tag: "v0.1.0" });
-  return { repo, merge };
-}
-
-/** A repository with `git` run in it. */
-function repository() {
-  const dir = tmpDir("ui-asset-git-");
-  const git = (...args: string[]): string => execFileSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", ...args], { cwd: dir, env: GIT_ENV, encoding: "utf8" }).trim();
-  git("init", "--quiet", "--initial-branch=main");
-  let commitCount = 0;
-  const commit = (label: string): string => {
-    commitCount += 1;
-    writeFileSync(join(dir, "file.txt"), `${label} ${commitCount}\n`);
-    git("add", "-A");
-    git("commit", "--quiet", "-m", label);
-    return git("rev-parse", "HEAD");
-  };
-  return { dir, git, commit };
-}
-
-/**
- * The shape the shared workflow leaves: a merge on main, a release commit on top of it that is on no branch, and the tag on the release commit.
- * @param cut the release to cut
- * @param cut.repo the repository the fixture builds in
- * @param cut.merge the sha of the merge the release is cut on top of
- * @param cut.tag the release tag to put on the release commit
- * @param cut.annotated whether the tag is annotated rather than lightweight
- */
-function releaseOnTopOf({ repo, merge, tag, annotated = false }: { repo: ReturnType<typeof repository>; merge: string; tag: string; annotated?: boolean }): string {
-  repo.git("checkout", "--quiet", "--detach", merge);
-  const release = repo.commit(`release ${tag}`);
-  if (annotated) repo.git("tag", "-a", tag, "-m", tag);
-  else repo.git("tag", tag);
-  repo.git("checkout", "--quiet", "main");
-  return release;
-}
 
 test("released-tag refuses two release tags on top of one push: the Release the build belongs to would be a guess", () => {
-  const { repo, merge } = mergeReleasedAsV010();
+  const repo = memoryHistory();
+  const merge = mergeReleasedAsV010(repo);
   releaseOnTopOf({ repo, merge, tag: "v0.1.1" });
-  assert.throws(() => releasedTag(merge, repo.dir), /more than one release tag on top of it \(v0\.1\.0, v0\.1\.1\)/);
+  assert.throws(() => releasedTag(merge, repo.dir, repo.asked), /more than one release tag on top of it \(v0\.1\.0, v0\.1\.1\)/);
 });
 
-test("released-tag run as the workflow runs it prints the tag, prints nothing and succeeds for a push that released none, and fails on a sha git does not know", () => {
-  const { repo, merge } = mergeReleasedAsV010();
-  const later = repo.commit("a later merge");
-  const run = (sha: string) => spawnSync(process.execPath, [SCRIPT, "released-tag", sha], { cwd: repo.dir, env: GIT_ENV, encoding: "utf8" });
-  assert.deepEqual([run(merge).status, run(merge).stdout], [0, "v0.1.0\n"]);
-  assert.deepEqual([run(later).status, run(later).stdout], [0, ""]);
-  const unknown = run("0".repeat(40));
-  assert.equal(unknown.status, 1);
-  assert.match(unknown.stderr, /^ui-asset: /);
-});
-
-/**
- * A build as `astro build` leaves it.
- * @param root the folder the build is written under
- * @param label names the build's folder (`dist-<label>`), so two builds under one root differ
- */
-function builtUi(root: string, label = "one"): string {
-  const dist = join(root, `dist-${label}`);
-  mkdirSync(join(dist, "_astro"), { recursive: true });
-  mkdirSync(join(dist, "settings"), { recursive: true });
-  writeFileSync(join(dist, "index.html"), `<title>${label}</title>\n`);
-  writeFileSync(join(dist, "settings", "index.html"), "<title>settings</title>\n");
-  writeFileSync(join(dist, "_astro", "b.123.js"), "export const b = 1;\n");
-  writeFileSync(join(dist, "_astro", "a.456.css"), "a { color: red }\n");
-  return dist;
-}
-
-test("pack writes atomaut-ui-<tag>.tar.gz with the build at the archive root, and its checksum in sha256sum format", () => {
-  const root = tmpDir("ui-asset-pack-");
-  const out = join(root, "out");
-  const files = pack(builtUi(root), "v0.5.0", out);
-  assert.equal(files.tarball, join(out, "atomaut-ui-v0.5.0.tar.gz"));
-  assert.equal(files.tarball, join(out, assetName("v0.5.0")));
-  assert.equal(files.checksum, `${files.tarball}.sha256`);
-  const entries = execFileSync("tar", ["-tzf", files.tarball], { encoding: "utf8" }).split("\n").filter((line) => line !== "");
-  assert.deepEqual(entries, ["./", "./_astro/", "./_astro/a.456.css", "./_astro/b.123.js", "./index.html", "./settings/", "./settings/index.html"], "index.html at the root, the entries sorted");
-  const digest = createHash("sha256").update(readFileSync(files.tarball)).digest("hex");
-  assert.equal(readFileSync(files.checksum, "utf8"), `${digest}  atomaut-ui-v0.5.0.tar.gz\n`);
-  assert.equal(readFileSync(files.checksum, "utf8"), checksumLine(readFileSync(files.tarball), "atomaut-ui-v0.5.0.tar.gz"));
-  assert.equal(execFileSync("sha256sum", ["-c", "atomaut-ui-v0.5.0.tar.gz.sha256"], { cwd: out, encoding: "utf8" }).trim(), "atomaut-ui-v0.5.0.tar.gz: OK", "the checksum file is what sha256sum -c reads");
-});
-
-test("pack's tarball has owner 0 and mtime 0 and is the same bytes for the same build, whatever the files' times and the second it is made", () => {
-  const root = tmpDir("ui-asset-pack-");
-  const dist = builtUi(root);
-  const first = pack(dist, "v0.5.0", join(root, "first"));
-  const listing = execFileSync("tar", ["-tvzf", first.tarball], { encoding: "utf8", env: { ...process.env, TZ: "UTC" } });
-  assert.match(listing, /^drwxr-xr-x 0\/0 +0 1970-01-01 00:00 \.\/$/m);
-  assert.match(listing, /^-rw-r--r-- 0\/0 +\d+ 1970-01-01 00:00 \.\/index\.html$/m);
-  utimesSync(join(dist, "index.html"), new Date("2030-01-01T00:00:00Z"), new Date("2030-01-01T00:00:00Z"));
-  const second = pack(dist, "v0.5.0", join(root, "second"));
-  assert.deepEqual(readFileSync(second.tarball), readFileSync(first.tarball));
-  assert.equal(readFileSync(second.checksum, "utf8"), readFileSync(first.checksum, "utf8"));
-  const other = pack(builtUi(root, "two"), "v0.5.0", join(root, "third"));
-  assert.notDeepEqual(readFileSync(other.tarball), readFileSync(first.tarball), "a different build is different bytes");
-});
-
-test("pack refuses a folder with no index.html, a tag that is not a release, and says so; `dry-run` is the one other name", () => {
+test("pack refuses before it writes or runs anything: no index.html, and a tag that is neither a release nor `dry-run`", () => {
   const root = tmpDir("ui-asset-pack-");
   const empty = join(root, "empty");
   mkdirSync(empty);
-  assert.throws(() => pack(empty, "v0.5.0", join(root, "out")), /holds no index\.html, so it is not a build of the board UI/);
-  assert.throws(() => pack(builtUi(root), "0.5.0", join(root, "out")), /0\.5\.0 is not a release tag/);
-  assert.throws(() => pack(builtUi(root), "v0.5.0-rc1", join(root, "out")), /not a release tag/);
-  assert.equal(pack(builtUi(root), "dry-run", join(root, "out")).tarball, join(root, "out", "atomaut-ui-dry-run.tar.gz"));
-  const cli = spawnSync(process.execPath, [SCRIPT, "pack", empty, "v0.5.0", join(root, "out")], { encoding: "utf8" });
-  assert.equal(cli.status, 1);
-  assert.match(cli.stderr, /^ui-asset: .* holds no index\.html/);
-  assert.equal(spawnSync(process.execPath, [SCRIPT, "frobnicate"], { encoding: "utf8" }).status, 1);
+  assert.throws(() => refusePack(empty, "v0.5.0"), /holds no index\.html, so it is not a build of the board UI/);
+  for (const tag of ["0.5.0", "v0.5.0-rc1", "latest"]) assert.throws(() => refusePack(builtUi(root), tag), /not a release tag/);
+  assert.doesNotThrow(() => refusePack(builtUi(root), "v0.5.0"));
+  assert.doesNotThrow(() => refusePack(builtUi(root), "dry-run"));
 });
+
+test("a release's tarball is atomaut-ui-<tag>.tar.gz, and its checksum line is the digest, two spaces and the name", () => {
+  assert.equal(assetName("v0.5.0"), "atomaut-ui-v0.5.0.tar.gz");
+  assert.equal(checksumLine(Buffer.from("x"), "a.tar.gz"), `${createHash("sha256").update("x").digest("hex")}  a.tar.gz\n`);
+});
+
+/** A merge in `repo` with one release cut on top of it, v0.1.0. */
+function mergeReleasedAsV010(repo: History): string {
+  const merge = repo.commit("the merge");
+  releaseOnTopOf({ repo, merge, tag: "v0.1.0" });
+  return merge;
+}
 
 const runs = (job: Job): string[] => (job.steps ?? []).flatMap((step) => (step.run === undefined ? [] : [step.run]));
 const INSTALL = "pnpm --dir ui install --frozen-lockfile --ignore-scripts";
