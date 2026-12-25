@@ -1,5 +1,6 @@
 // @ts-check
-import { hasDecisionsSection, linesOf, sectionEnd, type Line } from "../decisions/ticket-decisions.ts";
+import { hasDecisionsSection, linesOf, sectionEnd } from "../decisions/ticket-decisions.ts";
+import type { Line } from "../decisions/ticket-decisions.types.ts";
 
 const SECTION_HEADING = /^##\s+ticket decisions\b/i;
 /** How the defect of a plan that states a conflict with a decision begins. */

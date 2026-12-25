@@ -7,15 +7,20 @@ import { withRefusal } from "../request.ts";
 import { WRITER_REQUEST_CHARS } from "../../run-filing/writer-limits.ts";
 import { board } from "./board-fixture.ts";
 
+/** The bell character, which a refusal may carry from a log. */
+const BELL = "\u{7}";
+
 /**
  * The writer was asked once more, its second request quotes `refusal`, and no line leaves the request to a person; then that re-ask ends having made A11-301, and two sweeps settle it.
  * @param rig the rig whose writer is asked again
- * @param refusal the refusal the re-ask quotes
  */
+/** The refusal the queue gave the writer run of A11-300, quoted in its re-ask. */
+const QUEUE_REFUSAL = "the queue refused A11-300: A11-300 is a parent";
+
 async function reaskMade(rig: ReturnType<typeof board>, refusal: string): Promise<void> {
   assert.equal(rig.writers().length, 2, "the writer is asked again");
   assert.ok(rig.writers()[1]!.request.includes(`> ${refusal}\n`), "with the refusal's words in its request");
-  assert.ok(!rig.logs.some((line) => /a person (decides|queues it)/.test(line)), "no line leaves it to a person");
+  assert.ok(rig.logs.every((line) => !/a person (decides|queues it)/.test(line)), "no line leaves it to a person");
   rig.finish(1, ["A11-301"]);
   await rig.sweep();
   await rig.sweep();
@@ -41,11 +46,11 @@ test("A11-498: a run a person stopped on the board, having made a ticket, is not
 });
 
 test("A11-498: a run that made two tickets is asked again once, with the refusal's words in its request, and the one ticket of the second run is queued", async () => {
+  const refusal = "the writer run made 2 tickets (A11-300, A11-301) for one request; the board queues a request's ticket only when the run makes exactly one";
   const rig = board();
   await rig.filed(["A11-300", "A11-301"]);
   assert.equal(rig.queued.length, 0, "neither of the two is queued");
   assert.equal(rig.writers().length, 2, "the writer is asked again");
-  const refusal = "the writer run made 2 tickets (A11-300, A11-301) for one request; the board queues a request's ticket only when the run makes exactly one";
   const { request, id } = rig.writers()[1]!;
   assert.ok(request.includes(`## The last request was refused\n\nThe board asked for this ticket before, and could not queue what came back:\n\n> ${refusal}\n`), "the refusal's words, quoted");
   assert.ok(request.includes("File exactly one ticket this request can be queued with. The tickets named above already exist: relate the new one to them, and do not file them again."));
@@ -110,13 +115,12 @@ async function refusedAgainAsksNoMore(rig: ReturnType<typeof board>, run: number
  * An hour on, the sweep asks the writer again: run `runs` is the new one, and its request quotes `refusal`.
  * @param rig the rig whose writer runs are read
  * @param runs how many writer runs there are once the sweep has asked
- * @param refusal the refusal the new request quotes
  */
-async function askedAnHourOnWith(rig: ReturnType<typeof board>, runs: number, refusal: string): Promise<void> {
+async function askedAnHourOnWith(rig: ReturnType<typeof board>, runs: number): Promise<void> {
   rig.advance(RETRY_MS);
   await rig.sweep();
   assert.equal(rig.writers().length, runs, "asked again an hour on, as any run that made no ticket");
-  assert.ok(rig.writers()[runs - 1]!.request.includes(`> ${refusal}\n`), "with the same words");
+  assert.ok(rig.writers()[runs - 1]!.request.includes(`> ${QUEUE_REFUSAL}\n`), "with the same words");
 }
 
 test("A11-498: a re-ask whose run is no longer on the board keeps its refusal: it is asked again with the same words later, and still no third time", async () => {
@@ -126,7 +130,7 @@ test("A11-498: a re-ask whose run is no longer on the board keeps its refusal: i
   await rig.sweep();
   assert.equal(rig.state().tickets["o/r:@x/y@2"]!.state, "failed", "not taken back as a fresh request");
   assert.equal(rig.writers().length, 1, "not asked again at once");
-  await askedAnHourOnWith(rig, 2, "the queue refused A11-300: A11-300 is a parent");
+  await askedAnHourOnWith(rig, 2);
   await refusedAgainAsksNoMore(rig, 1);
 });
 
@@ -136,12 +140,12 @@ test("A11-498: a re-ask whose run makes no ticket keeps the refusal, and its ret
   rig.finish(1, [], "the run stopped");
   await rig.sweep();
   assert.equal(rig.writers().length, 2, "not asked again at once");
-  await askedAnHourOnWith(rig, 3, "the queue refused A11-300: A11-300 is a parent");
+  await askedAnHourOnWith(rig, 3);
   await refusedAgainAsksNoMore(rig, 2);
 });
 
 test("A11-498: the refusal section is kept whole, and the request is cut instead, when the two together would pass the writer's limit", () => {
-  const long = withRefusal("x".repeat(WRITER_REQUEST_CHARS), "the queue refused A11-300: `rm -rf` \u0007");
+  const long = withRefusal("x".repeat(WRITER_REQUEST_CHARS), "the queue refused A11-300: `rm -rf` " + BELL);
   assert.ok(long.length <= WRITER_REQUEST_CHARS, `${long.length} characters`);
   assert.ok(long.includes("(the request was cut short)\n\n## The last request was refused"));
   assert.ok(long.includes("> the queue refused A11-300: 'rm -rf'\n"), "quoted as data: no backtick, no control character");

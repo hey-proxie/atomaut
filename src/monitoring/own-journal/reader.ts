@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { agentOrgHome } from "../../install/paths.ts";
-import type { ErrorsAsk, ErrorsRead } from "../../ticket-mode/failure-alerts/errors.ts";
+import type { ErrorsAsk, ErrorsRead } from "../../ticket-mode/failure-alerts/errors.types.ts";
 
 /** The journal of the host called `host`. */
 export type OwnJournal = Readonly<{ host: string; read: (ask: ErrorsAsk) => Promise<ErrorsRead> }>;

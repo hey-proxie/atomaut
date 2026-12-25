@@ -5,17 +5,10 @@
  * @module
  */
 import { setTimeout as sleep } from "node:timers/promises";
+import type { AskedResponse, ErrorsAsk, ErrorsRead, FailedUnit, QueryPair, Reading, RepeatedError } from "./errors.types.ts";
 
 /** A line that ends with an error code (`error-line.ts`) is counted under `error=<code>`, not under its words. The rules and the dashboard hold this same text. */
 export const CODE_KIND = "| extract_regexp \" error=(?P<code>[a-z][a-z-]*)( ticket=[A-Za-z0-9_-]+)?( run=[^ ]+)?$\" from _msg | format if (code:*) \"error=<code>\" as kind";
-
-/** What is asked for: the lines since `sinceMs`, of one host and one unit when named. */
-export type ErrorsAsk = Readonly<{ sinceMs: number; host?: string; unit?: string }>;
-
-export type FailedUnit = Readonly<{ host: string; unit: string; failed: number; restarts: number; last: string }>;
-export type RepeatedError = Readonly<{ host: string; unit: string; kind: string; total: number; example: string }>;
-/** `ownHost` is set only on a read of one host's own journal, on a board with no store; `partial` when the board's user could not read all of it. */
-export type ErrorsRead = Readonly<{ since: number; failedUnits: readonly FailedUnit[]; errors: readonly RepeatedError[]; ownHost?: string; partial?: boolean }>;
 
 export const FAILED_UNITS_SHOWN = 30;
 export const ERRORS_SHOWN = 20;
@@ -39,7 +32,7 @@ export async function readErrors(logs: string, ask: ErrorsAsk, readMs: number = 
 }
 
 /** The two queries of an ask's `host` and `unit`: the failed units, and the repeated errors. PURE. */
-export function queriesOf({ host, unit }: ErrorsAsk): Readonly<{ failedUnits: string; errors: string }> {
+export function queriesOf({ host, unit }: ErrorsAsk): QueryPair {
   const only = `${exact("host", host)}${exact("unit", unit)}`;
   return {
     failedUnits: `event:in(failed, restart)${only} | stats by (host, unit) count() if (event:=failed) failed, count() if (event:=restart) restarts, max(_time) last | sort by (failed desc, restarts desc) | limit ${FAILED_UNITS_SHOWN}`,
@@ -50,23 +43,35 @@ export function queriesOf({ host, unit }: ErrorsAsk): Readonly<{ failedUnits: st
 const failedUnitOf = ({ host = "", unit = "", failed, restarts, last = "" }: Record<string, string>): FailedUnit => ({ host, unit, failed: Number(failed), restarts: Number(restarts), last });
 const errorOf = ({ host = "", unit = "", kind = "", total, example = "" }: Record<string, string>): RepeatedError => ({ host, unit, kind, total: Number(total), example });
 
-type Reading = Readonly<{ logs: string; sinceMs: number; signal: AbortSignal }>;
-
 /**
- * The rows of `query` in the store and over the lines that `reading` names. A refusal for want of memory is asked again after each of `waits`. THROWS when the store does not answer, and in one line without the query
+ * The rows of `query` in the store and over the lines that `reading` names. A refusal for want of memory is asked again after each wait in `RETRY_AFTER_MS`. THROWS when the store does not answer, and in one line without the query
  * when it stays short of memory.
  */
-async function rows(reading: Reading, query: string, waits: readonly number[] = RETRY_AFTER_MS): Promise<Record<string, string>[]> {
-  const refused = RETRY_AFTER_MS.length - waits.length;
-  const { response, text } = await asked(reading, query).catch((error: unknown) => {
-    throw refused > 0 && reading.signal.aborted ? shortOfMemory(refused) : error;
-  });
+async function rows(reading: Reading, query: string): Promise<Record<string, string>[]> {
+  for (let refused = 0; ; refused += 1) {
+    const answered = await answerOf(reading, query, refused);
+    if (answered !== null) return answered;
+  }
+}
+
+/** The rows of one try of `query` over the lines `reading` names, or null after the wait that a refusal for want of memory is asked again after; `refused` counts the refusals before this try. */
+async function answerOf(reading: Reading, query: string, refused: number): Promise<Record<string, string>[] | null> {
+  const { response, text } = await askedWithin(reading, query, refused);
   if (response.ok) return text.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as Record<string, string>);
   if (response.status !== 400 || !text.includes("not enough memory")) throw new Error(`${reading.logs} answered ${response.status}: ${text.slice(0, 200)}`);
-  const [wait, ...left] = waits;
+  const wait = RETRY_AFTER_MS[refused];
   if (wait === undefined) throw shortOfMemory(refused + 1);
   await sleep(wait);
-  return rows(reading, query, left);
+  return null;
+}
+
+/** One try of `query` over the lines `reading` names; after `refused` refusals for want of memory, a read given up says so in its line. */
+async function askedWithin(reading: Reading, query: string, refused: number): Promise<AskedResponse> {
+  try {
+    return await asked(reading, query);
+  } catch (error: unknown) {
+    throw refused > 0 && reading.signal.aborted ? shortOfMemory(refused) : error;
+  }
 }
 
 /** The one line said of a query the store refused `times` times for want of memory. */
@@ -75,7 +80,7 @@ function shortOfMemory(times: number): Error {
 }
 
 /** One try of `query` against the store at `logs`, over the lines since `sinceMs`, given up at `signal`. */
-async function asked({ logs, sinceMs, signal }: Reading, query: string): Promise<{ response: Response; text: string }> {
+async function asked({ logs, sinceMs, signal }: Reading, query: string): Promise<AskedResponse> {
   const body = new URLSearchParams({ query, start: new Date(sinceMs).toISOString() });
   const response = await fetch(`${logs}/select/logsql/query`, { method: "POST", body, signal });
   return { response, text: await response.text() };

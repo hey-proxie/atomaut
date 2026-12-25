@@ -1,6 +1,7 @@
 // @ts-check
 import { lastHeading, WHO_CHARS } from "../decisions/answer-decision.ts";
-import { linesOf, sectionEnd, type Line } from "../decisions/ticket-decisions.ts";
+import { linesOf, sectionEnd } from "../decisions/ticket-decisions.ts";
+import type { Line } from "../decisions/ticket-decisions.types.ts";
 
 /** The plan section the planner names its moves in. */
 export const MOVED_HEADING = "## Moved to After merge";

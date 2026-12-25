@@ -1,15 +1,7 @@
 // @ts-check
 import { missingQuoteAsk, missingReasonAsk, hasReason, unquotedLines } from "./decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
-import type { PullNow } from "../pull-now-command.ts";
-
-/** What the judgment reads: the files of the ticket's folder and the head a pull request has now. */
-type Reads = Readonly<{ exists: (path: string) => boolean; read: (path: string) => string; pull: (url: string) => PullNow | null }>;
-
-/** The judgment: refuse with what to ask and the words the count limit uses, allow with what to say out loud, or null when the stop stands. */
-export type DecisionsJudgment = Readonly<{ ask: string; stuck: string } | { say: string }> | null;
-
-type Round = Readonly<{ added: readonly string[]; heads: Readonly<Record<string, string | null>> }>;
+import type { DecisionsJudgment, HeadVerdict, PushedVerdict, Reads, Round } from "./decisions-stop.types.ts";
 
 /**
  * The judgment of a `reviewed` outcome in a round with a record of a change of the Decisions. `reply` is the worker's final message with its outcome file's text, which is what a reply quoting the change is read from. Null when the round is no such round, a pull request was pushed to, or the reply quotes every new line and says why. PURE apart from the reads it is given.
@@ -37,7 +29,7 @@ export function decisionsStop(ticketDir: string, reply: string, io: Reads): Deci
  * @param reads the reads the judgment makes
  * @param reads.pull the head a pull request has now, by its url, or null when the code host cannot read it
  */
-function pushed(round: Round, { pull }: Reads): { moved: true } | { unread: string } | { moved: false } {
+function pushed(round: Round, { pull }: Reads): PushedVerdict {
   for (const [url, then] of Object.entries(round.heads)) {
     const verdict = compareHead(url, then, pull);
     if (verdict !== null) return verdict;
@@ -45,18 +37,18 @@ function pushed(round: Round, { pull }: Reads): { moved: true } | { unread: stri
   return { moved: false };
 }
 
-function compareHead(url: string, then: string | null, pull: Reads["pull"]): { moved: true } | { unread: string } | null {
+function compareHead(url: string, then: string | null, pull: Reads["pull"]): HeadVerdict {
   const now = pull(url);
   if (now === null || then === null) return { unread: url };
-  return now.head !== then ? { moved: true } : null;
+  return now.head === then ? null : { moved: true };
 }
 
 function readRound(file: string, { read }: Reads): Round | string {
   try {
     const round = JSON.parse(read(file)) as Round | null;
     return isRound(round) ? round : `${file} is not the board's record of a round`;
-  } catch (err) {
-    return `${file} cannot be read (${String((err as Error)?.message ?? err).split("\n")[0]})`;
+  } catch (error) {
+    return `${file} cannot be read (${String((error as Error)?.message ?? error).split("\n", 1)[0]})`;
   }
 }
 

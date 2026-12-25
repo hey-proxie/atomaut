@@ -10,7 +10,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import type { MonitoringSettings } from "../settings/monitoring-settings.ts";
-import type { Alert } from "./grafana.ts";
+import type { Alert } from "./grafana.types.ts";
 import { syncFailureAlerts, UNREAD_AFTER_MS } from "./sweep.ts";
 
 type Request = Readonly<{ url: string; authorization: string | undefined; body: Buffer }>;

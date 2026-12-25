@@ -4,7 +4,7 @@
  * only labels are `host`, `state` and `reason`, the last two from the lists here.
  */
 import { hasLoginHold } from "../claude-account/claude-login.ts";
-import type { Sample } from "../failure-alerts/remote-write.ts";
+import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import { isCiHeld } from "../ci-spend/hold.ts";
 import { isStepPaused } from "../board-view/step-stack.ts";
 import { liveRunCount } from "../queue/live-runs.ts";

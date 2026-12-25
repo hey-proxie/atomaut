@@ -1,5 +1,5 @@
 import type { OwnJournal } from "../../monitoring/own-journal/reader.ts";
-import type { ErrorsAsk } from "../failure-alerts/errors.ts";
+import type { ErrorsAsk } from "../failure-alerts/errors.types.ts";
 
 /** What the route reads through: the board's clock, VictoriaLogs' address, or null when this board is told of none, and then this host's own journal. */
 export type ErrorsRouteDependencies = Readonly<{ now: () => number; monitoringLogs?: string | null; journal?: OwnJournal }>;

@@ -4,7 +4,8 @@
  * `GET /api/monitoring/errors`. A run's own way to the same list is `atomaut errors`.
  * @module
  */
-import { type ErrorsRead, errorsText } from "../ticket-mode/failure-alerts/errors.ts";
+import { errorsText } from "../ticket-mode/failure-alerts/errors.ts";
+import type { ErrorsRead } from "../ticket-mode/failure-alerts/errors.types.ts";
 import { type Args, DETAIL_SCHEMA, objectSchema, optionalText, timeArg, timeSchema, wantsDetail } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "./cap.ts";

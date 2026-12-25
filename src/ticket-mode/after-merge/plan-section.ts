@@ -2,7 +2,8 @@
 import { afterMergeLines } from "../brief-text/done-when.ts";
 import { ESCALATION_IDS } from "../decisions/escalation.ts";
 import { isBoardMoved, type Move } from "../pool-ticket-text/after-merge-move.ts";
-import { linesOf, sectionEnd, type Line } from "../decisions/ticket-decisions.ts";
+import { linesOf, sectionEnd } from "../decisions/ticket-decisions.ts";
+import type { Line } from "../decisions/ticket-decisions.types.ts";
 import { OBSERVE_FORMS, parseObserve, parseWindow, WINDOWED_KINDS, type ObserveSpec } from "./observe.ts";
 import { lineKey, doesNameLine, isPlannedRunnerNeeded, type Runner } from "./checks.ts";
 import type { PlannedCheck } from "./checks.types.ts";

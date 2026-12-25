@@ -1,6 +1,7 @@
 // @ts-check
 
-import { type Line, linesOf, sectionEnd } from "./ticket-decisions.ts";
+import { linesOf, sectionEnd } from "./ticket-decisions.ts";
+import type { Line } from "./ticket-decisions.types.ts";
 
 import type { AnsweredDecision, RecordedDecision, WithEntry } from "./answer-decision.types.ts";
 

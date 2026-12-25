@@ -1,6 +1,6 @@
 // @ts-check
 /** module: `atomaut mcp`'s `start_anyway` (HEY-297): the card's Start anyway, with the person's reason recorded in the ticket's Decisions */
-import type { StartedAnyway } from "../ticket-mode/decisions/start-anyway-route.ts";
+import type { StartedAnyway } from "../ticket-mode/decisions/start-anyway-route.types.ts";
 import { actionTool, CHANGES, phaseAfter } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, objectSchema, optionalText, textArg, WHO_SCHEMA } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";

@@ -1,12 +1,10 @@
 // @ts-check
+import type { Sample } from "./remote-write.types.ts";
 /**
  * Numbers as a Prometheus remote-write request (HEY-289): the one form both ends of `tickets.monitoring.metrics` take. On the store host it is VictoriaMetrics itself; on a shipping host it is the store's
  * write-only door (`host/monitoring/vector/receive.yaml.in`), which takes remote write and nothing else. The request is a protobuf `WriteRequest` in a snappy block, written here so that the board needs no library.
  * @module
  */
-
-/** One number now: its series' labels, `__name__` among them, and its value. */
-export type Sample = Readonly<{ labels: Readonly<Record<string, string>>; value: number }>;
 
 /** The largest literal a snappy tag with a two-byte length holds. */
 const LITERAL_BYTES = 65_536;
@@ -39,7 +37,7 @@ export const writeRequest = (samples: readonly Sample[], at: number): Buffer => 
 
 /** A `TimeSeries`: its `labels` in the order of their names, which the protocol asks for, then its one sample, `value` at `at`. */
 function series({ labels, value }: Sample, at: number): Buffer {
-  const sorted = Object.entries(labels).sort(([a], [b]) => (a < b ? -1 : 1));
+  const sorted = Object.entries(labels).toSorted(([a], [b]) => (a < b ? -1 : 1));
   return Buffer.concat([...sorted.map((pair) => bytesField(1, label(pair))), bytesField(2, point(value, at))]);
 }
 

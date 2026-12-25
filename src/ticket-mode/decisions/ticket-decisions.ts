@@ -1,4 +1,6 @@
 // @ts-check
+import type { Line } from "./ticket-decisions.types.ts";
+
 /** A heading of level 2 to 4 whose text starts with `Decisions` or `Behaviour`: the group is the hashes, which give its level. */
 const DECISION_HEADING = /^(#{2,4})\s+(?:decisions|behaviou?r)\b/i;
 const ANY_HEADING = /^(#{1,6})\s/;
@@ -6,9 +8,6 @@ const ANY_HEADING = /^(#{1,6})\s/;
 export const FENCE = /^\s*(```|~~~)/;
 const DECISIONS_HEADING = /^#{2,4}\s+decisions\s*(?:\(.*\))?\s*$/i;
 const CHAIRMAN_DECISION = /chairman['’]s decision|the chairman decided|decided by the chairman/i;
-
-/** One line of a description, and whether a code fence holds it (a fence's own opening and closing lines are held). */
-export type Line = Readonly<{ text: string; fenced: boolean }>;
 
 /**
  * The ticket's explicit decisions, as the ticket words them, or null when it has none (or no description): every `Decisions` or `Behaviour` section, heading included and running to the next heading of its own
@@ -53,7 +52,7 @@ function sectionText(lines: readonly Line[], from: number, level: number): strin
 export function withoutDecisions(description: string): string {
   const lines = linesOf(description);
   const dropped = new Set(lines.flatMap((line, at) => (!line.fenced && DECISIONS_HEADING.test(line.text) ? span(at, sectionEnd(lines, at, ANY_HEADING.exec(line.text)?.[1].length ?? 2)) : [])));
-  return lines.filter((_, at) => !dropped.has(at)).map(({ text }) => text.trimEnd()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return lines.filter((_, at) => !dropped.has(at)).map(({ text }) => text.trimEnd()).join("\n").replaceAll(/\n{3,}/g, "\n\n").trim();
 }
 
 /** The numbers from `from` up to, not including, `to`. PURE. */
@@ -72,11 +71,11 @@ export function sectionEnd(lines: readonly Line[], from: number, level: number):
 
 /** The lines of `description`, each marked with whether a code fence holds it. PURE. */
 export function linesOf(description: string): Line[] {
-  let inFence = false;
+  let isInFence = false;
   return description.split("\n").map((text) => {
-    const edge = FENCE.test(text);
-    const fenced = inFence || edge;
-    if (edge) inFence = !inFence;
+    const isEdge = FENCE.test(text);
+    const fenced = isInFence || isEdge;
+    if (isEdge) isInFence = !isInFence;
     return { text, fenced };
   });
 }

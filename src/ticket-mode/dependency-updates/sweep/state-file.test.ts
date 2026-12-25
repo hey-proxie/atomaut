@@ -19,13 +19,13 @@ test("A11-255: a state file that cannot be read asks for nothing, and a code hos
   unseen.host.seedPull("o/other", 1);
   const without = { ...unseen.host, openDependencyPulls: undefined };
   const sweep = dependencyUpdateSweep({ codeHost: without, source: { read: () => Promise.resolve(null) }, store: unseen.store, statePath: unseen.statePath, repositories: () => [REPO], clones: {}, dependencyEpic: DEPENDENCY_EPIC, toolRepository: null, writer: () => ({ model: "opus", effort: "high" }),
-    runChoice: () => ({ model: "opus", effort: "high" }), queueTickets: () => {}, wake: () => {}, now: () => 1, log: (line) => unseen.logs.push(line) });
+    runChoice: () => ({ model: "opus", effort: "high" }), queueTickets: () => {}, wake: () => {}, now: () => 1, log: (line) => { unseen.logs.push(line); } });
   await sweep();
   assert.ok(unseen.logs.some((line) => /cannot list the dependency bot's pull requests/.test(line)));
 
   const cut = board();
   const gone = dependencyUpdateSweep({ codeHost: cut.host, source: { read: (key) => Promise.resolve(key === DEPENDENCY_EPIC ? ({ key, title: key, team: "A11" } as Ticket) : null) }, store: cut.store, statePath: cut.statePath, repositories: () => ["o/never-given"], clones: {}, dependencyEpic: DEPENDENCY_EPIC, toolRepository: null, writer: () => ({ model: "opus", effort: "high" }),
-    runChoice: () => ({ model: "opus", effort: "high" }), queueTickets: () => {}, wake: () => {}, now: () => 1, log: (line) => cut.logs.push(line) });
+    runChoice: () => ({ model: "opus", effort: "high" }), queueTickets: () => {}, wake: () => {}, now: () => 1, log: (line) => { cut.logs.push(line); } });
   await gone();
   assert.ok(cut.logs.some((line) => /o\/never-given's pull requests could not be listed/.test(line)));
 });
@@ -33,7 +33,7 @@ test("A11-255: a state file that cannot be read asks for nothing, and a code hos
 async function assertStateRefused(what: string, content: unknown): Promise<void> {
   const rig = board();
   rig.major();
-  rig.red(rig.group().url);
+  rig.red({ url: rig.group().url });
   writeFileSync(rig.statePath, JSON.stringify(content));
   await rig.sweep();
   assert.equal(rig.writers().length, 0, `${what}: nothing is asked for`);
@@ -67,14 +67,14 @@ test("A11-498: a state file written before A11-498, with neither refusal nor rea
   await rig.sweep();
   await rig.sweep();
   assert.equal(rig.writers().length, 0, "nothing is asked for");
-  assert.ok(!rig.logs.some((line) => /cannot be read/.test(line)), "the file is read");
+  assert.ok(rig.logs.every((line) => !/cannot be read/.test(line)), "the file is read");
   assert.deepEqual(rig.state(), before, "and left as it was");
 });
 
 test("A11-255: a state file the sweep wrote is read back whole: the rerun it recorded is not forgotten and nothing is asked for twice", async () => {
   const rig = board();
   rig.major();
-  rig.red(rig.group().url);
+  rig.red({ url: rig.group().url });
   await rig.sweep();
   const written = rig.state();
   assert.deepEqual([Object.keys(written.tickets), Object.keys(written.reruns)], [["o/r:@x/y@2"], ["o/r#7"]]);

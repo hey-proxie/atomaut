@@ -2,7 +2,7 @@
 // no-token: none -- pure readers over facts in memory
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
+import type { Entry as DependencyEntry } from "../dependency-updates/filed.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import { closeObserved, filedKeys, observed, observedChecks, parseObserve, isSweepWatched, watchStep, withFiledBaselines, type ObserveFacts, type ObserveSpec } from "./observe.ts";

@@ -15,7 +15,8 @@ import { downTarget } from "../units-down/items.ts";
 import { unitItems } from "../units-down/sync.ts";
 import { alertSignals, firingAlerts } from "./grafana.ts";
 import { withoutRemovedUnits } from "./removed-units.ts";
-import { sendSamples, type Sample } from "./remote-write.ts";
+import { sendSamples } from "./remote-write.ts";
+import type { Sample } from "./remote-write.types.ts";
 
 /** How long the last items stand while Grafana cannot be read, before one item says so. */
 export const UNREAD_AFTER_MS = 3_600_000;

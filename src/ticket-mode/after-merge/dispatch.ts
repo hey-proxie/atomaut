@@ -1,5 +1,6 @@
 // @ts-check
-import { escalationItem, type EscalationItem } from "../decisions/escalation.ts";
+import { escalationItem } from "../decisions/escalation.ts";
+import type { EscalationItem } from "../decisions/escalation.types.ts";
 import { isWindowed, openWatchOf, windowEnd, type Watch } from "./observe.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import type { CheckChange } from "./dispatch.types.ts";

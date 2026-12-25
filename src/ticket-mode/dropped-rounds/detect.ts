@@ -9,6 +9,7 @@
  * @module
  */
 import type { BoardSignal } from "../board-signals/store.types.ts";
+import type { Asked, Dropped, HeldBoard, Round, SignalItem, WhereOf } from "./detect.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { WINDOW_MS } from "../board-filing/ledger.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
@@ -17,7 +18,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { RoundCause, RunEvent } from "../queue/run-log.ts";
 
 /** Where the whole text of what was asked is, for each cause that is a person's or a reviewer's word. */
-const WHERE: Partial<Record<RoundCause, (key: string) => string>> = {
+const WHERE: Partial<Record<RoundCause, WhereOf>> = {
   decisions: (key) => `${key}'s Decisions`,
   feedback: () => "the pull request's reviews",
   asked: () => "the pull request's reviews",
@@ -27,12 +28,6 @@ const WHERE: Partial<Record<RoundCause, (key: string) => string>> = {
 const ANSWERING: ReadonlySet<string> = new Set(["reviewed", "ready-pr", "done", "checked"]);
 
 const ACT = "do what was asked on a new pull request: the board files a ticket for it (tickets.filing)";
-
-type Round = Extract<RunEvent, { kind: "round" }>;
-type Dropped = Extract<RunEvent, { kind: "round-dropped" }>;
-
-/** What a dropped round was to do: the cause, and the first line of what was asked, or null when the log has none. */
-type Asked = Readonly<{ cause: RoundCause; reason: string | null }>;
 
 /** The signal of each dropped round and each held decision in `runLog` that left something undone, among those dropped or merged past within the filing ledger's window before `now`. The `entries` of the queue say which runs can still get their round. */
 export function droppedRoundSignals(runLog: Readonly<Record<string, readonly RunEvent[]>>, now: number, entries: readonly Entry[] = []): BoardSignal[] {
@@ -48,10 +43,10 @@ function ofDrops(key: string, log: readonly RunEvent[], now: number): BoardSigna
 }
 
 /** The signals of the held decisions in the `log` of ticket `key` that a merge passed. `board` holds the time now and the run's entry, while whose pull requests stay open the open decision is left out: it can still get its round there. */
-function ofHeld(key: string, log: readonly RunEvent[], board: Readonly<{ entry: Entry | undefined; now: number }>): BoardSignal[] {
+function ofHeld(key: string, log: readonly RunEvent[], board: HeldBoard): BoardSignal[] {
   const { open, passed } = heldDecisionsOf(log);
-  const answerable = canStillAnswer(board.entry);
-  return [...passed, ...(open === null || answerable ? [] : [open])].flatMap((held) => heldSignal(key, held, board.now));
+  const isAnswerable = canStillAnswer(board.entry);
+  return [...passed, ...(open === null || isAnswerable ? [] : [open])].flatMap((held) => heldSignal(key, held, board.now));
 }
 
 /** Whether the run on `entry`, or else the one its talk session stands in for, still has the mark and a pull request open to get its round on. */
@@ -73,7 +68,7 @@ function heldSignal(key: string, held: HeldDecision, now: number): BoardSignal[]
 const quoted = (asked: string | null): string => (asked === null || asked === "" ? "" : `: "${asked}"`);
 
 /** A `round-not-done` signal of `item`, dated by its `since`, which also ends its target. */
-const notDone = (item: Readonly<{ key: string; reason: string; since: number; target: string }>): BoardSignal =>
+const notDone = (item: SignalItem): BoardSignal =>
   ({ kind: "round-not-done", ...item, act: ACT, target: `${item.target} ${new Date(item.since).toISOString()}` });
 
 /** The signal of the `drop` of ticket `key`, whose log `before` it is, or none when a merge settled it, or no pull request merged or went unread. */
@@ -97,7 +92,7 @@ function askedOf(before: readonly RunEvent[], drop: Dropped): Asked | null {
   if (drop.cause === "decisions") return { cause: drop.cause, reason: drop.reason };
   if (drop.cause !== null) return before.findLast(isRound)?.stateOnly === true ? null : { cause: drop.cause, reason: drop.reason };
   const answered = before.findLastIndex((event) => event.kind === "finished" && ANSWERING.has(event.outcome));
-  return before.slice(answered + 1).filter(isRound).findLast((round) => round.cause in WHERE && round.stateOnly !== true) ?? null;
+  return before.slice(answered + 1).filter(isRound).findLast((round) => Object.hasOwn(WHERE, round.cause) && round.stateOnly !== true) ?? null;
 }
 
 const isRound = (event: RunEvent): event is Round => event.kind === "round";

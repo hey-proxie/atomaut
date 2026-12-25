@@ -8,7 +8,8 @@
  * @module
  */
 import { JournalRefusal, type OwnJournal, ownJournal } from "../../monitoring/own-journal/reader.ts";
-import { type ErrorsAsk, isName, readErrors } from "../failure-alerts/errors.ts";
+import { isName, readErrors } from "../failure-alerts/errors.ts";
+import type { ErrorsAsk } from "../failure-alerts/errors.types.ts";
 import type { Answer } from "./index.types.ts";
 import type { ErrorsAskOutcome, ErrorsRouteDependencies, ErrorsRouteRequest, SourceReach } from "./errors-route.types.ts";
 

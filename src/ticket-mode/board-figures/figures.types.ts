@@ -1,6 +1,6 @@
 // @ts-check
 /** The types of the board figures: what they are read from, how a figure is made, and what the next pass starts. */
-import type { Sample } from "../failure-alerts/remote-write.ts";
+import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { HoldReason } from "./figures.ts";
 

@@ -3,7 +3,7 @@
 import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
-import type { RepeatedError } from "../../ticket-mode/failure-alerts/errors.ts";
+import type { RepeatedError } from "../../ticket-mode/failure-alerts/errors.types.ts";
 import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
 import type { WaitingAsk } from "../../ticket-mode/jobserver/index.types.ts";
 import { runUnitName } from "../../ticket-mode/run-scope/scope.ts";

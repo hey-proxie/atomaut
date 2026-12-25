@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { ESCALATION_IDS, ESCALATION_ITEMS, ESCALATION_RULE, OFF_LIST_PREFIX, SESSION_WAIT_SENTENCE, escalationItem, escalationList, escalationReason, offListRefusal, questionEscalation, questionText } from "./escalation.ts";
 import { batchPlanBriefText, briefText, planBriefText, reviewBriefText } from "../worker-files/worker-files.ts";
 import { OUTCOME_EXAMPLES, checkOutcome } from "../ticket-source/outcome.ts";
+import type { OutcomeProblem } from "./escalation.types.ts";
 import { planDecisionWords } from "../../../plugins/atomic-reviewer/prompt.ts";
 import { WORKER_NOTES } from "../../install/host/house-notes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
@@ -79,7 +80,7 @@ test("A11-257: the needs-human example names an item of the list, and the file c
   assert.ok(escalationItem(example.escalation) !== undefined);
   assert.equal(checkOutcome(JSON.stringify(example)).ok, true);
   assert.deepEqual(checkOutcome(JSON.stringify({ kind: "needs-human", reason: "r", escalation: "access" })), { ok: true, exact: true, outcome: { kind: "needs-human", reason: "r", escalation: "access" } });
-  assert.match((checkOutcome(JSON.stringify({ kind: "needs-human", reason: "r", escalation: 3 })) as { problem: string }).problem, /needs-human escalation needs the id of an item of the escalation list, a string, you wrote a number/);
+  assert.match((checkOutcome(JSON.stringify({ kind: "needs-human", reason: "r", escalation: 3 })) as OutcomeProblem).problem, /needs-human escalation needs the id of an item of the escalation list, a string, you wrote a number/);
   assert.equal(checkOutcome(JSON.stringify({ kind: "needs-human", reason: "r" })).ok, true, "the file's shape leaves the id optional: the board writes needs-human for its own failures, and the hook judges an agent's");
 });
 

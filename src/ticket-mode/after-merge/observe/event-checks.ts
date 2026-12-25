@@ -1,6 +1,6 @@
 // @ts-check
 /** The readers use only what the board holds or can ask through its existing seams, so none of them adds to a plugin contract. */
-import type { Entry as DependencyEntry } from "../../dependency-updates/filed.ts";
+import type { Entry as DependencyEntry } from "../../dependency-updates/filed.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../../queue/run-log.ts";
 import { pullLabel } from "../../board-view/pull-label.ts";

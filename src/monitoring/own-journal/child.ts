@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
 import type { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
-import type { ErrorsAsk, ErrorsRead } from "../../ticket-mode/failure-alerts/errors.ts";
+import type { ErrorsAsk, ErrorsRead } from "../../ticket-mode/failure-alerts/errors.types.ts";
 import { linesOf } from "../journal.ts";
 import { JOURNAL_FIELDS, JournalTally } from "./tally.ts";
 
