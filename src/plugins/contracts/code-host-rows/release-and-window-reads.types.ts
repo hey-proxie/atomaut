@@ -1,5 +1,4 @@
-// @ts-check
-import type { RowsRun } from "./record-shapes.ts";
+import type { RowsRun } from "./record-shapes.types.ts";
 
 /**
  * The row-mode reads and writes of releases, discussions and time windows, and the team, workflow and board reads that the release and window modules make.

@@ -1,7 +1,7 @@
 /**
  * Posting a reviewer's verdict again through the verdict door, when the reviewer ended without posting it, and the reason the door gives when a post fails.
  */
-import type { RepostAnswer, ReviewerRef } from "../../../src/plugins/contracts/reviewer.ts";
+import type { RepostAnswer, ReviewerRef } from "../../../src/plugins/contracts/reviewer.types.ts";
 import { checkoutPathOf, doorOf, gateOf, mintOf, type Context, type Seat } from "./port-context.ts";
 import { pullOf, reviewerEnvOf, seatOf } from "./seats.ts";
 import { verdictWordOf } from "./verdict-files.ts";

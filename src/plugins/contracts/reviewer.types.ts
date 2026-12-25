@@ -1,5 +1,3 @@
-// @ts-check
-
 /** A pull request at one head: its url, and the commit the reviewer reads and the verdict is on. */
 export type ReviewerRef = Readonly<{ pr: string; head: string }>;
 
@@ -149,6 +147,7 @@ export type ReviewerSettled = "working" | "ended" | "gone";
  * only be refused the same way (the door's exits for a malformed call, a second review at an equal patch, and a moved head); the pool stops there.
  */
 export type RepostAnswer = Readonly<{ posted: true }> | Readonly<{ refusal: string; final: boolean }>;
+
 /** What `reprompt` answers: `prompted`, or a refusal naming why the prompt was not sent. */
 export type PromptAnswer = Readonly<{ prompted: true }> | Readonly<{ refusal: string }>;
 
@@ -157,6 +156,7 @@ export type PromptAnswer = Readonly<{ prompted: true }> | Readonly<{ refusal: st
  * working: asked again), or a refusal naming why.
  */
 export type CloseAnswer = Readonly<{ state: "closed" | "gone" | "busy" }> | Readonly<{ refusal: string }>;
+
 /**
  * What `retire` answers: `retired`, with the report of the uncommitted changes its checkout is removed with (null when it had none, or none could be
  * seen), or a refusal naming the step that did not happen. A refusal leaves whatever is not yet removed in place for the next sweep.

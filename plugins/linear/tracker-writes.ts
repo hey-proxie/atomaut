@@ -4,7 +4,8 @@
  * Every value is a GraphQL variable, never written into a query's text.
  */
 import { randomUUID } from "node:crypto";
-import type { FiledTicket, LinkKind, NewTicket, Priority, StateMove, TicketSource } from "../../src/plugins/contracts/tracker.ts";
+import type { FiledTicket, LinkKind, NewTicket, Priority, StateMove } from "../../src/plugins/contracts/tracker.ts";
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
 
 /** A create that is safe to try again: its mutation, whose input names an id of its own, what its answer made (null for none), and how the thing is asked for by that id. */

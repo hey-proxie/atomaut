@@ -4,7 +4,7 @@
 import { execFile } from "node:child_process";
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost, ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import type { TicketSource } from "../../plugins/contracts/tracker.ts";
+import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { CiRunWait, FleetFreeWait, FleetJobWait, FleetLeaseWait, HeldLease, JobFacts, Progress, PullFacts, PullRequestWait, Reading, SessionWait, TicketWait, Wait } from "./wait-types.ts";
 import { isFleetJobId } from "./wait-parse.ts";
 import { waitKey } from "./wait-types.ts";

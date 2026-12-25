@@ -11,7 +11,7 @@
  * `wake.ts`, with its trust rules (`review-trust.ts`) and its verdict door, in the tickets' herdr session. Nothing here copies that code: THE GATE STAYS CORE'S, shared with the org's own
  * reviewer, and reaches this plugin through `deps.reviewing` (a plugin imports core's types only, ADR 0001). The reviewer posts as the reviewer App the host declares (`a11ign-reviewer` when it declares none).
  */
-import type { CloseAnswer, PromptAnswer, RetireAnswer, RetireHow, ReviewBrief, ReviewerPort, ReviewerRef, StartHow } from "../../src/plugins/contracts/reviewer.ts";
+import type { CloseAnswer, PromptAnswer, RetireAnswer, RetireHow, ReviewBrief, ReviewerPort, ReviewerRef, StartHow } from "../../src/plugins/contracts/reviewer.types.ts";
 import type { ReviewerHelpers } from "../../src/plugins/manifest.types.ts";
 import { blockedFileIn } from "./blocked-file.ts";
 import { boardOf, checkoutPathOf, type Context, type ReviewerSettings, type Seams, type SeatWork } from "./port/port-context.ts";

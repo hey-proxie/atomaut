@@ -6,7 +6,7 @@
  * {@link MAX_CONTINUES} times a head, {@link CONTINUE_SPACING_MS} apart; stalled after those, it is replaced; a replacement that stalls is reported and left. A continue does not start the stall's own clock over.
  */
 import { withoutKeys } from "../../lib/without-keys.ts";
-import type { ReviewerProgress } from "../../plugins/contracts/reviewer.ts";
+import type { ReviewerProgress } from "../../plugins/contracts/reviewer.types.ts";
 import type { StallRecord } from "./record.ts";
 
 const MINUTE_MS = 60_000;

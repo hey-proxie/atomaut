@@ -10,7 +10,7 @@ import { existsSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { healthOf, queueOf } from "../../mcp/board-cases.test.support.ts";
-import type { BlockedRead, ReviewBlock } from "../../plugins/contracts/reviewer.ts";
+import type { BlockedRead, ReviewBlock } from "../../plugins/contracts/reviewer.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";

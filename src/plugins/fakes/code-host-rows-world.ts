@@ -4,9 +4,9 @@
 import type { ApiBudget } from "../../ticket-port/port.ts";
 import type { Pool } from "../../gh/api-pool.ts";
 import type { ClosingIssue, GuardCheckRun, HoldEvent, QueueEntry, QueuePull } from "../contracts/code-host-rows.ts";
-import type { FakeCi } from "./code-host-ci.ts";
+import type { FakeCi } from "./code-host-ci.types.ts";
 import type { FakeGate } from "./code-host-gate.ts";
-import type { FakeClaim } from "./code-host-claim.ts";
+import type { FakeClaim } from "./code-host-claim.types.ts";
 import type { FakeFiling } from "./code-host-filing.ts";
 import type { FakeMisc } from "./code-host-misc.ts";
 import type { FakeRules } from "./code-host-rules.ts";

@@ -1,7 +1,8 @@
 // @ts-check
 import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
-import type { Keywords, TicketSource } from "../../src/plugins/contracts/tracker.ts";
+import type { Keywords } from "../../src/plugins/contracts/tracker.ts";
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 import { upkeepOf } from "./archive.ts";
 import { callLog } from "./call-log.ts";
 import { type Client, type Fetch, once } from "./call-send.ts";

@@ -1,7 +1,7 @@
 /**
  * The fake tracker's `changedSince` (contract 1.16). A ticket's `updatedAt` here is when the fake first saw it as it is now, whatever write changed it, so it moves on every change and never otherwise.
  */
-import { type TicketSource } from "../contracts/tracker.ts";
+import type { TicketSource } from "../contracts/tracker.types.ts";
 import { type Held, type Tickets } from "./tracker-held.ts";
 
 /** Each ticket as it was last seen, and when. */

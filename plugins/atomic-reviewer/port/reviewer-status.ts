@@ -2,7 +2,7 @@
  * How the port reads a seat's reviewer from herdr: whether it is live, whether its turn has ended (confirmed over time), whether its pane shows progress, and whether it is working.
  */
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
-import type { ReviewerProgress, ReviewerRef, ReviewerSettled } from "../../../src/plugins/contracts/reviewer.ts";
+import type { ReviewerProgress, ReviewerRef, ReviewerSettled } from "../../../src/plugins/contracts/reviewer.types.ts";
 import { paneProgress } from "../progress.ts";
 import { listedOf, readPane } from "./herdr-reads.ts";
 import { seatOf } from "./seats.ts";

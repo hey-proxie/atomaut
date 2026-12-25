@@ -5,7 +5,7 @@
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
 import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
-import type { TicketSource } from "../../src/plugins/contracts/tracker.ts";
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 import { callsCheck, keyCheck, keyOf, mcpCheck, ticketLabelOf, trackerRows } from "./checks.ts";
 import { keySource } from "./key.ts";
 import { linearSource } from "./linear.ts";

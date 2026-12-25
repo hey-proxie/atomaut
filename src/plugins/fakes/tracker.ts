@@ -8,7 +8,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { FAKE_TRACKER_WRITING } from "./tracker-writing.ts";
-import { DEFAULT_KEYWORDS, type AutomaticCompletionUndo, type FiledTicket, type NewStateType, type NewTicket, type PullState, type StateMove, type Ticket, type TicketComment, type TicketSource, type TrackerSetup } from "../contracts/tracker.ts";
+import { DEFAULT_KEYWORDS, type AutomaticCompletionUndo, type FiledTicket, type NewTicket, type PullState, type StateMove, type Ticket, type TicketComment } from "../contracts/tracker.ts";
+import type { NewStateType, TicketSource, TrackerSetup } from "../contracts/tracker.types.ts";
 import { EPOCH, completedBy, heldOf, isOpen, withStatus, type Completion, type FakeRelation, type Tickets } from "./tracker-held.ts";
 import { projectReadsOf, readsOf } from "./tracker-reads.ts";
 import { upkeepControlsOf, upkeepOf } from "./tracker-upkeep.ts";

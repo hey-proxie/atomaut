@@ -7,7 +7,7 @@
  */
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { BlockedRead, ReviewFault } from "../../src/plugins/contracts/reviewer.ts";
+import type { BlockedRead, ReviewFault } from "../../src/plugins/contracts/reviewer.types.ts";
 
 /** The file's name, at the top of the review checkout. */
 export const BLOCKED_FILE = "review-blocked.json";

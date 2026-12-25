@@ -6,7 +6,8 @@
  * and nothing could be filed. The board counts with `activeTicketCount`, archives a ticket some days after it closed with `closedTickets` and `archive`, and reports a workspace near or at the limit. Kept apart from
  * `linear.ts`, which is long already; the calls are `linear.ts`'s own, passed in as {@link LinearCalls}, as `tracker-writes.ts` does. Every value is a GraphQL variable, never written into a query's text.
  */
-import type { ActiveCount, ClosedTicket, TicketSource } from "../../src/plugins/contracts/tracker.ts";
+import type { ActiveCount, ClosedTicket } from "../../src/plugins/contracts/tracker.ts";
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 import type { LinearCalls } from "./tracker-writes.ts";
 
 /**

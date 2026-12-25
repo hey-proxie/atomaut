@@ -2,9 +2,8 @@
  * The fake code host's checks and review claims: the logs, reruns, cancels and usual durations of checks, and the claims a test seeded and the ones written.
  */
 import type { CodeHost } from "../contracts/code-host.types.ts";
-import type { FakeChecksAndClaims } from "./code-host-fake-state.ts";
-
-type ChecksScope = { state: FakeChecksAndClaims; calls: string[] };
+import type { FakeChecksAndClaims } from "./code-host-fake-state.types.ts";
+import type { ChecksScope } from "./code-host-fake-checks.types.ts";
 
 /**
  * The reads and writes of checks and review claims over what a test seeded.

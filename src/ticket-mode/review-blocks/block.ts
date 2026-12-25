@@ -2,7 +2,7 @@
 /**
  * A review that cannot be done, as the board keeps it and says it (HEY-275): the reviewer's own words cleaned, the line the run's card shows, and what the worker is asked. PURE.
  */
-import type { ReviewBlock } from "../../plugins/contracts/reviewer.ts";
+import type { ReviewBlock } from "../../plugins/contracts/reviewer.types.ts";
 import { redactForLog, stripAnsi } from "../pane-screen/pane-redact.ts";
 import { missList } from "../paperwork/list.ts";
 import type { Blocked } from "../reviewer-port/reviewer-port.ts";

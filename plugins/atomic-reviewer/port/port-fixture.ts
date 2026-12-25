@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.types.ts";
-import type { ReviewerPort } from "../../../src/plugins/contracts/reviewer.ts";
+import type { ReviewerPort } from "../../../src/plugins/contracts/reviewer.types.ts";
 import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
 import type { DoorRunAsync } from "../../../src/plugins/manifest.types.ts";
 import { REPO } from "../../../src/project/project-identity.ts";

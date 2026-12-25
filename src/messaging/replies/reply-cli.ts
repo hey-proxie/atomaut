@@ -9,7 +9,6 @@ import { hostFilePath } from "../../install/paths.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, type MessagingSite, messagingOffPlace, messagingSiteOf } from "../config.ts";
 import { createLedger, describeError, readLedgerLines } from "../ledger/ledger.ts";
 import { createGhReaders } from "../placeholders.ts";
-import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.types.ts";
 import { rows } from "../../plugins/rows.ts";
 import { isSpokenProvider, pluginProviders } from "../providers/plugin.ts";
 import { createReply, prepareReply } from "./reply.ts";
@@ -37,7 +36,7 @@ const PR_VIEW_FLAGS = new Set(["--repo", "--json"]);
  * `gh`, as the code host starts it, behind the read-only check: asked when the first call is made, not when the runner is.
  * @param argv the arguments after `gh`
  */
-const guardedGh: AsyncRowsRun = (argv) => rows().asyncRunnerWith({ timeoutMs: GH_TIMEOUT_MS, maxBuffer: GH_MAX_BUFFER, echo: false, guard: assertReadOnlyGh })(argv);
+const guardedGh = (argv: readonly string[]): Promise<string> => rows().asyncRunnerWith({ timeoutMs: GH_TIMEOUT_MS, maxBuffer: GH_MAX_BUFFER, echo: false, guard: assertReadOnlyGh })(argv);
 
 /**
  * `gh api <path>` and nothing after the path (a GET is the default, and every flag that changes it is a token this refuses), or `gh pr view <n> --repo R --json F`.

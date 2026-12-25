@@ -30,7 +30,7 @@ import type { ProcessSeams } from "../run-scope/end-left-processes.ts";
 import type { Publisher } from "../../plugins/contracts/publisher.types.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
 import type { RestartReads } from "../pool-resume/pool-resume.ts";
-import type { Reviewer } from "../../plugins/contracts/reviewer.ts";
+import type { Reviewer } from "../../plugins/contracts/reviewer.types.ts";
 import type { RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { ScopeSeams } from "../run-scope/scope.ts";
 import type { ServeCheck } from "../../install/service.ts";

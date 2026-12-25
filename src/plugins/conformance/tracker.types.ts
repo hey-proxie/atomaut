@@ -1,6 +1,7 @@
 /** Types of the tracker conformance checks. */
 
-import type { TicketSource, TrackerSetup, TrackerWriting } from "../contracts/tracker.ts";
+import type { TrackerWriting } from "../contracts/tracker.ts";
+import type { TicketSource, TrackerSetup } from "../contracts/tracker.types.ts";
 
 /**
  * What the caller has seeded: the key of a ticket the tracker holds, a key it holds none of, a second ticket the write checks may relate to the first, a closed ticket the archive check may archive (contract 1.11), and the key of a team the setup

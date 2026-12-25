@@ -3,7 +3,8 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Assignee, type Blocker, type People, type ScopePage, type Ticket, type TicketComment, type TicketSource, type TicketText } from "../contracts/tracker.ts";
+import { type Assignee, type Blocker, type People, type ScopePage, type Ticket, type TicketComment, type TicketText } from "../contracts/tracker.ts";
+import type { TicketSource } from "../contracts/tracker.types.ts";
 import { EPOCH, heldOf, isOpen, type Tickets } from "./tracker-held.ts";
 import { changesReadOf } from "./tracker-changes.ts";
 

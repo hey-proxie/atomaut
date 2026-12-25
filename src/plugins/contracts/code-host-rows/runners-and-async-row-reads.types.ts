@@ -1,6 +1,5 @@
-// @ts-check
 import type { AsyncRowsRun, BranchedPullState, LabelEventRead, PullState, RowFacts, RunAnswer, RunnerRequest } from "../code-host-rows-facts.types.ts";
-import type { RowsRun } from "./record-shapes.ts";
+import type { RowsRun } from "./record-shapes.types.ts";
 
 /**
  * The row-mode runners that carry a `gh` executor, synchronous and asynchronous, and the label-event, timeline and row reads made through them.

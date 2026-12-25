@@ -1,5 +1,5 @@
 // @ts-check
-import type { ReviewerDialog } from "../../src/plugins/contracts/reviewer.ts";
+import type { ReviewerDialog } from "../../src/plugins/contracts/reviewer.types.ts";
 import type { ReviewerBoard } from "../../src/plugins/manifest.types.ts";
 import type { Ensured } from "./codex-trust.ts";
 

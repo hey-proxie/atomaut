@@ -5,7 +5,7 @@
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { ReviewBlock, ReviewBrief } from "../../plugins/contracts/reviewer.ts";
+import type { ReviewBlock, ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
 import { isReviewerStart, type ReviewerStart } from "./reviewer-restarts.ts";
 
 /**

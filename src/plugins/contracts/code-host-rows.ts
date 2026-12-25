@@ -7,22 +7,14 @@ import type { RowsClasses } from "./code-host-rows-classes.types.ts";
 import type { RowsQueue } from "./code-host-rows-queue.types.ts";
 import type { RowsReadouts } from "./code-host-rows-readouts.types.ts";
 import type { RowsPlumbing } from "./code-host-rows-plumbing.types.ts";
-import type { RowsRun, RowsTracker, GithubAdapterOptions, GithubTicketAdapter, ApprovalFacts, ApprovalReview, KeyedComment, RestReview, DisarmSeat, CiJob, RedRun, CommentRead, OpenIncidentRead, ClosedIncidentRead, OpenPullHeads, OpenPullRead, QueueEntry, ReadGh, TestsFirstFacts, LabelledRead, ClaimedRow, SinceRead, Page, At } from "./code-host-rows/record-shapes.ts";
-import type { RowsMergeGuardReads } from "./code-host-rows/merge-guard-reads.ts";
-import type { RowsRowWrites } from "./code-host-rows/row-writes-and-pull-reads.ts";
-import type { RowsRowFacts } from "./code-host-rows/row-and-pull-facts.ts";
-import type { RowsRunnersAsync } from "./code-host-rows/runners-and-async-row-reads.ts";
-import type { RowsReleaseReads } from "./code-host-rows/release-and-window-reads.ts";
+import type { RowsRun, RowsTracker, GithubAdapterOptions, GithubTicketAdapter, ApprovalFacts, ApprovalReview, KeyedComment, RestReview, DisarmSeat, CiJob, RedRun, CommentRead, OpenIncidentRead, ClosedIncidentRead, OpenPullHeads, OpenPullRead, QueueEntry, ReadGh, TestsFirstFacts, LabelledRead, ClaimedRow, SinceRead, Page, At } from "./code-host-rows/record-shapes.types.ts";
+import type { RowsMergeGuardReads } from "./code-host-rows/merge-guard-reads.types.ts";
+import type { RowsRowWrites } from "./code-host-rows/row-writes-and-pull-reads.types.ts";
+import type { RowsRowFacts } from "./code-host-rows/row-and-pull-facts.types.ts";
+import type { RowsRunnersAsync } from "./code-host-rows/runners-and-async-row-reads.types.ts";
+import type { RowsReleaseReads } from "./code-host-rows/release-and-window-reads.types.ts";
 
-export type {
-  RowsRun, RowsTracker, RowsHelpers, RowsReadHelpers, RowsProjectHelpers, GithubAdapterOptions, GithubTicketAdapter,
-  ApprovalFacts, ApprovalReview, KeyedComment, RestReview, DisarmSeat, CiJob, RedRun, CommentRead, OpenIncidentRead,
-  ClosedIncidentRead, OpenPullHead, OpenPullHeads, OpenPullRead, QueueEntry, ReadGh, TestsFirstFacts, LabelledRead,
-  ClaimedRow, SinceRead, Page, At, ArmedNode, OpenPullNode, QueueEjection, HoldEvent, HoldEvents, ArmingPullRead,
-  QueueSeat, SweepFacts, GuardCheckRun, ClosingIssue, RecentClosesPull, GuardPullRead, OutcomeRead, BranchPull,
-  QueuePull, ArmMergeSeams, AimedRun, GateRunOptions, BatchCall, BatchAnswer, RequiredContexts, ActionsJob,
-  ClosedLabelledRow
-} from "./code-host-rows/record-shapes.ts";
+export type { RowsRun, RowsTracker, RowsHelpers, RowsReadHelpers, RowsProjectHelpers, GithubAdapterOptions, GithubTicketAdapter, ApprovalFacts, ApprovalReview, KeyedComment, RestReview, DisarmSeat, CiJob, RedRun, CommentRead, OpenIncidentRead, ClosedIncidentRead, OpenPullHead, OpenPullHeads, OpenPullRead, QueueEntry, ReadGh, TestsFirstFacts, LabelledRead, ClaimedRow, SinceRead, Page, At, ArmedNode, OpenPullNode, QueueEjection, HoldEvent, HoldEvents, ArmingPullRead, QueueSeat, SweepFacts, GuardCheckRun, ClosingIssue, RecentClosesPull, GuardPullRead, OutcomeRead, BranchPull, QueuePull, ArmMergeSeams, AimedRun, GateRunOptions, BatchCall, BatchAnswer, RequiredContexts, ActionsJob, ClosedLabelledRow } from "./code-host-rows/record-shapes.types.ts";
 
 /**
  * Row mode's GitHub operations (contract 1.7). Each is the function `src/ticket-port/<file>.ts` held, with its file named in its comment; `src/ticket-port/` keeps a delegating copy of each so a caller's import

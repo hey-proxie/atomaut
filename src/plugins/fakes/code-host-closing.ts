@@ -2,30 +2,7 @@
 import type { ClosedRowPage, DeclaredRow, PullHeadRead, RowsClosing } from "../contracts/code-host-rows-closing.types.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
-
-/** What a test seeds for this section beyond the world's rows and pull requests. */
-export type FakeClosing = {
-  /** The headers-and-body text the rate-limit read answers. */
-  rateLimitDump: string;
-  /** The merge commit of a pull request, by number; absent is a merge GitHub gave none for. */
-  mergeShas: Map<number, string>;
-  /** When a row was last reopened, by number; absent is a row never reopened. */
-  reopenedAt: Map<number, string>;
-  /** The epic above a row, by number; absent is a row with no parent. */
-  parents: Map<number, number>;
-  /** The base branch of a pull request, by number; absent is `main`. */
-  baseRefNames: Map<number, string>;
-  /** The files of other repositories, by `owner/name:path` (or `owner/name:path@ref` for a file at a commit), as the consumer-declaration check reads them. */
-  consumerFiles: Map<string, string>;
-  /** The pages of closed rows on the project, in the order they are read (or the error reading one throws); null derives one page from the world's closed rows that are on the board. */
-  closedRowPages: (ClosedRowPage | Error)[] | null;
-  /** How many pages were read so far, and the cursors they were asked from. */
-  pagesRead: (string | null)[];
-  /** The rows a close was refused for, by number, and the error each throws. */
-  closeRefusals: Map<number, Error>;
-  /** The sub-issue edges made, as `[parent, child]`. */
-  subIssues: [number, number][];
-};
+import type { FakeClosing } from "./code-host-closing.types.ts";
 
 export const emptyClosing = (): FakeClosing => ({ rateLimitDump: "HTTP/2.0 200 OK\nX-Ratelimit-Used: 7\nX-Ratelimit-Reset: 1700000000\n\n{}", mergeShas: new Map(), reopenedAt: new Map(), parents: new Map(),
   baseRefNames: new Map(), consumerFiles: new Map(), closedRowPages: null, pagesRead: [], closeRefusals: new Map(), subIssues: [] });
@@ -247,7 +224,7 @@ function closedPage(world: FakeRowsWorld, after: string | null): ClosedRowPage {
   const closing = world.tail.closing;
   closing.pagesRead.push(after);
   world.calls.push(`closedRowPageOf ${after ?? "(first)"}`);
-  if (closing.closedRowPages === null) return { numbers: [...world.rows.values()].filter((row) => row.state === "CLOSED" && row.onBoard).map((row) => row.number), hasNextPage: false, endCursor: null };
+  if (closing.closedRowPages === null) return { numbers: world.rows.values().filter((row) => row.state === "CLOSED" && row.onBoard).map((row) => row.number).toArray(), hasNextPage: false, endCursor: null };
   const page = closing.closedRowPages[closing.pagesRead.length - 1];
   if (page === undefined) throw new Error("the fake holds no further page of closed rows");
   if (Error.isError(page)) throw page;

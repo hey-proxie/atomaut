@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
-import type { TicketSource } from "../../src/plugins/contracts/tracker.ts";
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 import type { ServiceCall } from "../../src/plugins/manifest.types.ts";
 import { FAKE_REPO, type FakeIssue, fakeGitHub, fakeIssue } from "./fake-github.ts";
 import { create, doctorChecks } from "./index.ts";

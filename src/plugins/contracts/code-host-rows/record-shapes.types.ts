@@ -1,4 +1,3 @@
-// @ts-check
 import type { Pool as PoolReading } from "../../../gh/api-pool.ts";
 import type { ApiBudget, BlockerWriter, OpenItemsReader, PortEvent, TicketPort } from "../../../ticket-port/port.ts";
 
@@ -69,6 +68,7 @@ export type ApprovalReview = { reviewer: string; state: string; commitId: string
 
 /** A comment of a tracker row as the key-bearing reads return it. */
 export type KeyedComment = { id: number; body: string };
+
 /** A review as GitHub's REST list returns it: `submitted_at`, not `submittedAt`. */
 export type RestReview = { state?: string; submitted_at?: string | null };
 
@@ -92,6 +92,7 @@ export type ClosedIncidentRead = { number: number; body: string; };
 
 /** An open pull request as the prune's hold reads it: its number, its URL, its head branch, and the names of its labels. */
 export type OpenPullHead = { number: number, url: string, headRefName: string, labels: string[] };
+
 /** `read: false` carries the reason: a failed read is never an empty list, because "could not read" is not "nothing is open". */
 export type OpenPullHeads = { read: true, pulls: OpenPullHead[] } | { read: false, reason: string };
 
@@ -229,7 +230,6 @@ export type RequiredContexts = { contexts: string[]; diagnosis?: undefined } | {
 
 /** An Actions job as the gate reads whether it ever got a runner: its conclusion, the runner it ran on and how many steps it ran. */
 export type ActionsJob = { conclusion: string | null; runner_name: string; steps: number };
-
 
 /** A closed row or pull request that carries an answer label, in the shape `gh` gave (`labels` an array). */
 export type ClosedLabelledRow = { number: number; title: string; state: string; isDraft?: boolean; labels: { name: string }[] };

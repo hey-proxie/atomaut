@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { runTrackerConformance } from "../conformance/tracker.ts";
 import { ContractError } from "../conformance/suite.ts";
-import type { TicketSource } from "../contracts/tracker.ts";
+import type { TicketSource } from "../contracts/tracker.types.ts";
 import { createFakeTracker, FAKE_TRACKER_WRITING, fakeTicket } from "./tracker.ts";
 
 const seeded = () => createFakeTracker([fakeTicket("FAKE-1"), fakeTicket("FAKE-2"), fakeTicket("FAKE-3", { status: "Done", statusType: "completed" })]);

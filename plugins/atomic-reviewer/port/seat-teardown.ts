@@ -2,7 +2,7 @@
  * Closing a seat's reviewer, and retiring it: closing its workspaces, removing its checkout once nothing reads it, and reporting the uncommitted changes that were discarded with it.
  */
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
-import type { CloseAnswer, RetireAnswer, ReviewerRef } from "../../../src/plugins/contracts/reviewer.ts";
+import type { CloseAnswer, RetireAnswer, ReviewerRef } from "../../../src/plugins/contracts/reviewer.types.ts";
 import type { ReviewerBoard } from "../../../src/plugins/manifest.types.ts";
 import { boardOf, existsOf, gateOf, onClone, removeCheckoutOf, uncommittedPathsOf, type Context, type Seat } from "./port-context.ts";
 import { herdrOf, listedOf } from "./herdr-reads.ts";

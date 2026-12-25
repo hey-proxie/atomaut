@@ -1,7 +1,9 @@
 // @ts-check
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
-import { boardOperations, emptyBoard, type FakeBoard } from "./code-host-board.ts";
-import { doraOperations, emptyDora, type FakeDora } from "./code-host-dora.ts";
+import { boardOperations, emptyBoard } from "./code-host-board.ts";
+import type { FakeBoard } from "./code-host-board.types.ts";
+import { doraOperations, emptyDora } from "./code-host-dora.ts";
+import type { FakeDora } from "./code-host-dora.types.ts";
 import { emptyHealth, healthOperations, type FakeHealth } from "./code-host-health.ts";
 import { emptyMessaging, messagingOperations, type FakeMessaging } from "./code-host-messaging.ts";
 import type { FakeRowsWorld } from "./code-host-rows.ts";

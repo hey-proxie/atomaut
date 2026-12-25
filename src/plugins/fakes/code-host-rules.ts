@@ -2,7 +2,7 @@
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { ClosingPullRead, CrossReferencingPull, OpenPullReview, PullCommit } from "../contracts/code-host-rows-facts.types.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows.ts";
-import { labelExists, refusal } from "./code-host-claim.ts";
+import { isLabelKnown, refusal } from "./code-host-claim.ts";
 import { closedUnmerged } from "./pull-closed.ts";
 
 /** What the claim's rules read of the world beyond its rows and pull requests. */
@@ -99,7 +99,7 @@ const labelEnsured = (world: FakeRowsWorld, repo: string, name: string): void =>
 
 const labelAddedTo = (world: FakeRowsWorld, { repo, number, label }: Parameters<CodeHostRows["addLabelToRowIn"]>[0]): void => {
   const row = rowIn(world, repo, number);
-  if (!labelExists(world, label)) throw refusal(`issue edit ${number} --repo ${repo}`, `could not add label: '${label}' not found`);
+  if (!isLabelKnown(world, label)) throw refusal(`issue edit ${number} --repo ${repo}`, `could not add label: '${label}' not found`);
   if (!row.labels.includes(label)) row.labels.push(label);
 };
 

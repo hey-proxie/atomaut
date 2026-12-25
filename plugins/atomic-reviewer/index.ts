@@ -3,7 +3,7 @@
  * IT IMPORTS CORE'S TYPES ONLY (ADR 0001). THE GATE STAYS CORE'S, shared with the org's own reviewer, and reaches the plugin through `deps.reviewing`, with the board's collaborators.
  * The plugin is named `atomic` though its folder is `atomic-reviewer`: live host files name it `atomic`, so its manifest's `agentOrg.name` keeps the name and no host file is migrated.
  */
-import type { Reviewer } from "../../src/plugins/contracts/reviewer.ts";
+import type { Reviewer } from "../../src/plugins/contracts/reviewer.types.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
 import type { PluginCheck } from "../../src/plugins/manifest.types.ts";

@@ -1,5 +1,5 @@
 // @ts-check
-import type { BlockedRead, ReviewBrief, Reviewer, ReviewerDialog, ReviewerPort, ReviewerProgress, ReviewerRef, ReviewerSettled, RetireHow, StartHow } from "../contracts/reviewer.ts";
+import type { BlockedRead, ReviewBrief, Reviewer, ReviewerDialog, ReviewerPort, ReviewerProgress, ReviewerRef, ReviewerSettled, RetireHow, StartHow } from "../contracts/reviewer.types.ts";
 
 const key = ({ pr, head }: ReviewerRef): string => `${pr}@${head}`;
 

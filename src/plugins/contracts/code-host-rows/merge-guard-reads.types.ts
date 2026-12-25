@@ -1,6 +1,5 @@
-// @ts-check
 import type { Pool as PoolReading } from "../../../gh/api-pool.ts";
-import type { RowsRun, At, ArmedNode, OpenPullNode, QueueEjection, ArmingPullRead, QueueSeat, SweepFacts, GuardCheckRun, ClosingIssue, RecentClosesPull, GuardPullRead, OutcomeRead, BranchPull, QueuePull, ArmMergeSeams, AimedRun, GateRunOptions, BatchCall, BatchAnswer } from "./record-shapes.ts";
+import type { RowsRun, At, ArmedNode, OpenPullNode, QueueEjection, ArmingPullRead, QueueSeat, SweepFacts, GuardCheckRun, ClosingIssue, RecentClosesPull, GuardPullRead, OutcomeRead, BranchPull, QueuePull, ArmMergeSeams, AimedRun, GateRunOptions, BatchCall, BatchAnswer } from "./record-shapes.types.ts";
 
 /**
  * The row-mode reads the merge guard, the arming path and the merge-queue sweep make of pull requests, with the gate's own executor and its batch of calls.

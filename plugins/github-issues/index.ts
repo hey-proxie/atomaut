@@ -5,7 +5,7 @@
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
 import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
-import type { TicketSource } from "../../src/plugins/contracts/tracker.ts";
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 import { callOnce } from "./client.ts";
 import { tokenCheck } from "./checks.ts";
 import { issuesSettings, readToken } from "./settings.ts";

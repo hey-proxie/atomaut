@@ -6,6 +6,7 @@ import { runCodeHostConformance } from "../conformance/code-host.ts";
 import { ContractError } from "../conformance/suite.ts";
 import { DEPENDENCY_PULL_AUTHOR, type WrapperInputs } from "../contracts/code-host.ts";
 import type { CodeHost } from "../contracts/code-host.types.ts";
+import type { ItemMap } from "./code-host.types.ts";
 import { branchCiKey } from "./code-host-ci.ts";
 import { createFakeCodeHost, fakePullUrl, queueFailureKey } from "./code-host.ts";
 import { repoPathKey } from "./code-host-repo-path.ts";
@@ -66,6 +67,11 @@ const ROWS_PASSED = ["the rows are the operations row mode asks of the code host
   "the repository and job a check's details address names are read without asking the code host", "the GraphQL pool's probe is a list of arguments the caller sends through a runner of its own",
   "the rows' rules for arming answer as the callers that arm and guard expect"];
 
+const failuresOf = async (probe: Parameters<typeof runCodeHostConformance>[1], candidate: CodeHost): Promise<string[]> => { try { await runCodeHostConformance(candidate, probe); return []; } catch (error: unknown) { return error instanceof ContractError ? error.failures.map(({ check }) => check) : [String(error)]; } };
+const fieldOf = async <T, K extends keyof T>(answer: Promise<T | null | undefined>, key: K) => { const value = await answer; return value?.[key]; };
+const mappedOrNull = async <T, U>(answer: Promise<readonly T[] | null | undefined>, map: ItemMap<T, U>) => { const items = await answer; return items?.map(map) ?? null; };
+const review = (author: string, commit: string) => ({ author, state: "APPROVED", commit, at: 1 });
+
 test("the fake code host passes the code host contract suite, and the checks that ran are the ones asserted", async () => {
   const { host, probe } = seeded();
   const { passed, skipped } = await runCodeHostConformance(host, probe);
@@ -112,12 +118,11 @@ test("without a stacked pull request and a refused request in the probe the stac
 
 test("a code host that reads a pull request it cannot read as not stacked, drops a refusal, or swallows a refused request fails each by name", async () => {
   const { host, probe } = seeded();
-  const failures = async (candidate: CodeHost) => runCodeHostConformance(candidate, probe).then(() => [], (error: unknown) => (error instanceof ContractError ? error.failures.map(({ check }) => check) : [String(error)]));
   const reads = host.stackMergeFactsOf!;
-  assert.deepEqual(await failures({ ...host, stackMergeFactsOf: async (url) => (await reads(url)) ?? { stacked: false, base: "main", defaultBranch: "main", head: "x", settled: null, refusal: null } }),
+  assert.deepEqual(await failuresOf(probe, { ...host, stackMergeFactsOf: async (url) => (await reads(url)) ?? { stacked: false, base: "main", defaultBranch: "main", head: "x", settled: null, refusal: null } }),
     ["stackMergeFactsOf answers null for a pull request it cannot read, and says a pull request in no stack is not stacked"]);
-  assert.deepEqual(await failures({ ...host, stackMergeFactsOf: async (url) => ((await reads(url)) === null ? null : { ...(await reads(url))!, refusal: null }) }), [STACK_CHECKS[0]]);
-  assert.deepEqual(await failures({ ...host, requestStackMerge: async () => undefined }), [STACK_CHECKS[1]]);
+  assert.deepEqual(await failuresOf(probe, { ...host, stackMergeFactsOf: async (url) => ((await reads(url)) === null ? null : { ...(await reads(url))!, refusal: null }) }), [STACK_CHECKS[0]]);
+  assert.deepEqual(await failuresOf(probe, { ...host, requestStackMerge: async () => undefined }), [STACK_CHECKS[1]]);
 });
 
 test("a wrapper that refuses to write its own text fails by name", async () => {
@@ -146,8 +151,8 @@ test("the fake's wrapper is stale when the installed text is not its own, and sa
 
 test("the fake leaves out what the caller's own login wrote, as the contract says", async () => {
   const { host, probe } = seeded();
-  assert.deepEqual((await host.readPullFeedback(probe.pull, "fake-worker"))?.authors, ["a-person"]);
-  assert.deepEqual((await host.readPullFeedback(probe.pull, "someone-else"))?.authors, ["a-person", "fake-worker"]);
+  assert.deepEqual(await fieldOf(host.readPullFeedback(probe.pull, "fake-worker"), "authors"), ["a-person"]);
+  assert.deepEqual(await fieldOf(host.readPullFeedback(probe.pull, "someone-else"), "authors"), ["a-person", "fake-worker"]);
 });
 
 test("a code host that answers an empty reading for a pull request it cannot read fails by name", async () => {
@@ -169,7 +174,7 @@ test("the fake retargets a stacked pull request whose base merged, and says noth
   host.seedPull("owner/repo", 1, { head: "feature/base", state: "merged" });
   const { url } = host.seedPull("owner/repo", 2, { base: "feature/base", head: "feature/top" });
   const lines: string[] = [];
-  const notes = await host.sweepRetargets({ urls: [url], previous: {}, stacked: new Set(["feature/base"]), defaults: new Map(), log: (line) => lines.push(line) });
+  const notes = await host.sweepRetargets({ urls: [url], previous: {}, stacked: new Set(["feature/base"]), defaults: new Map(), log: (line) => { lines.push(line); } });
   assert.deepEqual(notes, {});
   assert.deepEqual(host.retargets, [{ url, base: "main" }]);
   assert.equal(host.pullAt(url)?.base, "main");
@@ -181,7 +186,7 @@ test("the fake retargets a stacked pull request whose base merged, and says noth
 test("a subscription is called for the events it names and no longer once cancelled", () => {
   const { host, probe } = seeded();
   const seen: string[] = [];
-  const cancel = host.subscribe({ kinds: ["head-moved"], ref: probe.change }, (event) => seen.push(event.kind));
+  const cancel = host.subscribe({ kinds: ["head-moved"], ref: probe.change }, (event) => { seen.push(event.kind); });
   host.emit({ kind: "head-moved", ref: probe.change, at: "t", actor: null });
   host.emit({ kind: "review-posted", ref: probe.change, at: "t", actor: null });
   cancel();
@@ -191,12 +196,11 @@ test("a subscription is called for the events it names and no longer once cancel
 
 test("the fake says a pull request is approved at its head only for an approval by someone else on the head it holds", async () => {
   const host = createFakeCodeHost();
-  const review = (author: string, commit: string) => ({ author, state: "APPROVED", commit, at: 1 });
   const { url } = host.seedPull("owner/repo", 5, { head: "h5", reviews: [review("a-person", "h5"), review("fake-worker", "h5"), review("a-person", "older")] });
-  assert.equal((await host.readPullFeedback(url, "someone-else"))?.approvedAtHead, true);
+  assert.equal(await fieldOf(host.readPullFeedback(url, "someone-else"), "approvedAtHead"), true);
   const own = host.seedPull("owner/repo", 6, { head: "h6", reviews: [review("fake-worker", "h6"), review("a-person", "older")] });
-  assert.equal((await host.readPullFeedback(own.url, "fake-worker"))?.approvedAtHead, false, "the caller's own approval, and one on an earlier head, are not approval of this head");
-  assert.deepEqual([(await host.readPullFeedback(url, "x"))?.head, (await host.readPullFeedback(url, "x"))?.mergeable], ["h5", true]);
+  assert.equal(await fieldOf(host.readPullFeedback(own.url, "fake-worker"), "approvedAtHead"), false, "the caller's own approval, and one on an earlier head, are not approval of this head");
+  assert.deepEqual([await fieldOf(host.readPullFeedback(url, "x"), "head"), await fieldOf(host.readPullFeedback(url, "x"), "mergeable")], ["h5", true]);
 });
 
 test("without a check or a head to claim in the probe, their checks are skipped with the reason, not passed", async () => {
@@ -251,10 +255,10 @@ test("the fake reruns what it is asked to and refuses when told to, and reads on
 
 test("A11-175: the fake reports the unrequired red checks it is told of, and the contract suite takes a host that reports them as a list of names, and refuses one that does not", async () => {
   const { host, probe } = seeded();
-  assert.equal((await host.readReviewState(probe.pull))?.unrequiredRed, undefined, "a pull request with none names none");
+  assert.equal(await fieldOf(host.readReviewState(probe.pull), "unrequiredRed"), undefined, "a pull request with none names none");
   const named = createFakeCodeHost("fake-worker");
   const { url } = named.seedPull("owner/repo", 8, { unrequiredRed: ["checks (cross-repo)"] });
-  assert.deepEqual((await named.readReviewState(url))?.unrequiredRed, ["checks (cross-repo)"]);
+  assert.deepEqual(await fieldOf(named.readReviewState(url), "unrequiredRed"), ["checks (cross-repo)"]);
   const liar = { ...host, readReviewState: async (pull: string) => ({ ...(await host.readReviewState(pull))!, unrequiredRed: "checks (cross-repo)" as unknown as readonly string[] }) };
   await assert.rejects(runCodeHostConformance(liar, probe), (error: unknown) => error instanceof ContractError
     && error.failures.some(({ check }) => check === "readReviewState reads the head, the reviews and whether the checks settled"));
@@ -267,7 +271,7 @@ test("A11-215: the fake answers an update of a branch as the test says, records 
   host.branchUpdates.answers.set(held, { kind: "conflict" });
   assert.deepEqual(await host.updateBranch!(held, "h7"), { kind: "conflict" });
   const missing = fakePullUrl("owner/repo", 999);
-  assert.equal((await host.updateBranch!(missing, "h")).kind, "refused");
+  assert.equal(await fieldOf(host.updateBranch!(missing, "h"), "kind"), "refused");
   assert.deepEqual(host.branchUpdates.asked.map(({ url, expectedHead }) => [url, expectedHead]), [[held, "h7"], [held, "h7"], [missing, "h"]]);
   assert.ok(host.calls.includes(`updateBranch ${held} h7`), "and it is in the calls");
 });
@@ -300,19 +304,19 @@ test("without a workflow run in the probe the read of one is skipped with the re
 
 test("a code host that reads a run it cannot read as unfinished, or a run in a shape the board cannot judge, fails each by name", async () => {
   const { host, probe } = seeded();
-  const failures = async (candidate: CodeHost) => runCodeHostConformance(candidate, probe).then(() => [], (error: unknown) => (error instanceof ContractError ? error.failures.map(({ check }) => check) : [String(error)]));
   const reads = host.readCiRun!;
   const unfinished = { status: "in_progress", conclusion: null, url: "u", name: "n", jobs: null } as const;
-  assert.deepEqual(await failures({ ...host, readCiRun: async (repository, runId) => (await reads(repository, runId)) ?? unfinished }), [CI_CHECKS[0]]);
-  assert.deepEqual(await failures({ ...host, readCiRun: async (repository, runId) => ((await reads(repository, runId)) === null ? null : { ...unfinished, status: "completed" }) }), [CI_CHECKS[1]], "a completed run with no conclusion");
-  assert.deepEqual(await failures({ ...host, readCiRun: async (repository, runId) => ((await reads(repository, runId)) === null ? null : { ...unfinished, jobs: { done: 4, total: 3 } }) }), [CI_CHECKS[1]], "more jobs done than there are");
-  assert.deepEqual(await failures({ ...host, readCiRun: async (repository, runId) => ((await reads(repository, runId)) === null ? null : { ...unfinished, jobs: { done: 0, total: 0 } }) }), [CI_CHECKS[1]], "an empty list of jobs is null, not zero of zero");
-  assert.deepEqual(await failures({ ...host, readCiRun: async (repository, runId) => ((await reads(repository, runId)) === null ? null : { ...unfinished, status: "completed", conclusion: "" }) }), [CI_CHECKS[1]], "an empty conclusion is none");
+  assert.deepEqual(await failuresOf(probe, { ...host, readCiRun: async (repository, runId) => (await reads(repository, runId)) ?? unfinished }), [CI_CHECKS[0]]);
+  assert.deepEqual(await failuresOf(probe, { ...host, readCiRun: async (repository, runId) => ((await reads(repository, runId)) === null ? null : { ...unfinished, status: "completed" }) }), [CI_CHECKS[1]], "a completed run with no conclusion");
+  assert.deepEqual(await failuresOf(probe, { ...host, readCiRun: async (repository, runId) => ((await reads(repository, runId)) === null ? null : { ...unfinished, jobs: { done: 4, total: 3 } }) }), [CI_CHECKS[1]], "more jobs done than there are");
+  assert.deepEqual(await failuresOf(probe, { ...host, readCiRun: async (repository, runId) => ((await reads(repository, runId)) === null ? null : { ...unfinished, jobs: { done: 0, total: 0 } }) }), [CI_CHECKS[1]], "an empty list of jobs is null, not zero of zero");
+  assert.deepEqual(await failuresOf(probe, { ...host, readCiRun: async (repository, runId) => ((await reads(repository, runId)) === null ? null : { ...unfinished, status: "completed", conclusion: "" }) }), [CI_CHECKS[1]], "an empty conclusion is none");
 });
 
 test("the fake says which runs it was asked about, and answers null for one it was given none for", async () => {
   const { host } = seeded();
-  assert.equal((await host.readCiRun!("owner/repo", 31))?.jobs?.total, 3);
+  const ciJobs = await fieldOf(host.readCiRun!("owner/repo", 31), "jobs");
+  assert.equal(ciJobs?.total, 3);
   assert.equal(await host.readCiRun!("owner/repo", 32), null);
   assert.deepEqual(host.ciRuns.asked, ["owner/repo#31", "owner/repo#32"]);
 });
@@ -360,17 +364,16 @@ test("without a pull request that names a key in the probe the listing of one is
 
 test("a code host that reads a repository it cannot read as one that names nothing, or lists a pull request in a state or repository it is not in, fails each by name", async () => {
   const { host, probe } = seeded();
-  const failures = async (candidate: CodeHost) => runCodeHostConformance(candidate, probe).then(() => [], (error: unknown) => (error instanceof ContractError ? error.failures.map(({ check }) => check) : [String(error)]));
   const reads = host.pullsNaming!;
-  assert.deepEqual(await failures({ ...host, pullsNaming: async (key, repositories) => (await reads(key, repositories)) ?? [] }), [NAMING_CHECKS[0]], "none for could not ask");
-  assert.deepEqual(await failures({ ...host, pullsNaming: async (key, repositories) => (await reads(key, repositories))?.map((pull) => ({ ...pull, state: "open" as const })) ?? null }), [NAMING_CHECKS[1]], "the wrong state");
-  assert.deepEqual(await failures({ ...host, pullsNaming: async (key, repositories) => (await reads(key, repositories))?.map((pull) => ({ ...pull, repo: "other/repo" })) ?? null }), [NAMING_CHECKS[1]], "the wrong repository");
+  assert.deepEqual(await failuresOf(probe, { ...host, pullsNaming: async (key, repositories) => (await reads(key, repositories)) ?? [] }), [NAMING_CHECKS[0]], "none for could not ask");
+  assert.deepEqual(await failuresOf(probe, { ...host, pullsNaming: async (key, repositories) => mappedOrNull(reads(key, repositories), (pull) => ({ ...pull, state: "open" as const })) }), [NAMING_CHECKS[1]], "the wrong state");
+  assert.deepEqual(await failuresOf(probe, { ...host, pullsNaming: async (key, repositories) => mappedOrNull(reads(key, repositories), (pull) => ({ ...pull, repo: "other/repo" })) }), [NAMING_CHECKS[1]], "the wrong repository");
 });
 
 test("A11-240: the fake lists the pull requests of the repositories asked about that name the key on word boundaries, in their state, and cannot ask about a repository it does not hold", async () => {
   const { host } = seeded();
   assert.deepEqual(await host.pullsNaming!("A11-240", ["owner/repo"]), [{ url: fakePullUrl("owner/repo", 10), repo: "owner/repo", state: "merged", body: "Refs A11-240\n\nPartial: step 1 of 2: the first half" }]);
-  assert.deepEqual((await host.pullsNaming!("a11-2401", ["owner/repo"]))?.map(({ url }) => url), [fakePullUrl("owner/repo", 11)], "any case, and not a longer key's prefix");
+  assert.deepEqual(await mappedOrNull(host.pullsNaming!("a11-2401", ["owner/repo"]), ({ url }) => url), [fakePullUrl("owner/repo", 11)], "any case, and not a longer key's prefix");
   assert.equal(await host.pullsNaming!("A11-240", ["owner/repo", "owner/unknown"]), null);
   host.seedRepository("owner/empty");
   assert.deepEqual(await host.pullsNaming!("A11-240", ["owner/empty"]), [], "a repository it can ask about, with none naming the key");
@@ -400,25 +403,23 @@ test("a code host of contract 1.20, with no readQueueFailure or holdFromQueue, s
 
 test("a code host that reads a run it cannot find as one with no failing job, or answers a hold it cannot make as made, fails each by name (contract 1.21)", async () => {
   const { host, probe } = seeded();
-  const failures = async (candidate: CodeHost) => runCodeHostConformance(candidate, probe).then(() => [], (error: unknown) => (error instanceof ContractError ? error.failures.map(({ check }) => check) : [String(error)]));
-  assert.deepEqual(await failures({ ...host, readQueueFailure: async () => ({ runId: 1, runUrl: "https://github.com/owner/repo/actions/runs/1", jobs: [] }) }), [QUEUE_CHECKS[0]], "a run for what it cannot read");
-  assert.deepEqual(await failures({ ...host, holdFromQueue: async () => true }), [QUEUE_CHECKS[1]], "a hold on a pull request it cannot read");
-  assert.deepEqual(await failures({ ...host, holdFromQueue: async () => false }), [QUEUE_CHECKS[1]], "a hold that reads back as not asked");
+  assert.deepEqual(await failuresOf(probe, { ...host, readQueueFailure: async () => ({ runId: 1, runUrl: "https://github.com/owner/repo/actions/runs/1", jobs: [] }) }), [QUEUE_CHECKS[0]], "a run for what it cannot read");
+  assert.deepEqual(await failuresOf(probe, { ...host, holdFromQueue: async () => true }), [QUEUE_CHECKS[1]], "a hold on a pull request it cannot read");
+  assert.deepEqual(await failuresOf(probe, { ...host, holdFromQueue: async () => false }), [QUEUE_CHECKS[1]], "a hold that reads back as not asked");
 });
 
 test("a code host that reads a repository it cannot read as one the bot opened nothing in, or lists a pull request the bot did not open, fails each by name (contract 1.19)", async () => {
   const { host, probe } = seeded();
-  const failures = async (candidate: CodeHost) => runCodeHostConformance(candidate, probe).then(() => [], (error: unknown) => (error instanceof ContractError ? error.failures.map(({ check }) => check) : [String(error)]));
   const reads = host.openDependencyPulls!;
-  assert.deepEqual(await failures({ ...host, openDependencyPulls: async (repository) => (await reads(repository)) ?? [] }), [DEPENDENCY_CHECKS[0]], "none for could not ask");
-  assert.deepEqual(await failures({ ...host, openDependencyPulls: async (repository) => (await reads(repository))?.concat({ url: probe.dependency.foreign, number: 13, title: "deps: bump @x/y from 1.4.0 to 2.0.0", headRefName: "someone/bump", headSha: "head-13", author: "someone" as never, body: "" }) ?? null }),
+  assert.deepEqual(await failuresOf(probe, { ...host, openDependencyPulls: async (repository) => (await reads(repository)) ?? [] }), [DEPENDENCY_CHECKS[0]], "none for could not ask");
+  assert.deepEqual(await failuresOf(probe, { ...host, openDependencyPulls: async (repository) => { const listed = await reads(repository); return listed?.concat({ url: probe.dependency.foreign, number: 13, title: "deps: bump @x/y from 1.4.0 to 2.0.0", headRefName: "someone/bump", headSha: "head-13", author: "someone" as never, body: "" }) ?? null; } }),
     [DEPENDENCY_CHECKS[1]], "a pull request someone else opened");
 });
 
 test("the fake lists a bot's open pull request only: not a merged one, not another author's, and not a repository it was never given", async () => {
   const { host } = seeded();
   host.seedPull("owner/repo", 14, { state: "merged", dependency: { title: "deps: bump a from 1.0.0 to 2.0.0", headRefName: "dependabot/npm_and_yarn/a-2.0.0", author: DEPENDENCY_PULL_AUTHOR } });
-  assert.deepEqual((await host.openDependencyPulls!("owner/repo"))?.map(({ number }) => number), [12]);
+  assert.deepEqual(await mappedOrNull(host.openDependencyPulls!("owner/repo"), ({ number }) => number), [12]);
   assert.equal(await host.openDependencyPulls!("owner/never-given"), null);
 });
 
@@ -427,17 +428,16 @@ test("the fake reads a closed pull request's work, with no commits for one that 
   const held = await host.readClosedWork!(probe.closed);
   assert.deepEqual([held?.number, held?.base, held?.branch, held?.head, held?.commits.map(({ subject }) => subject), held?.files, held?.filesComplete], [20, "main", "admin/a11-229-x", "head-20", ["feat: one", "feat: two"], ["src/a.ts", "src/b.ts"], true]);
   const nothing = host.seedPull("owner/repo", 21, { state: "closed" });
-  assert.deepEqual([(await host.readClosedWork!(nothing.url))?.commits, (await host.readClosedWork!(nothing.url))?.branch], [[], "branch-21"], "a closed pull request seeded with no work holds none: everything it held is on its base");
+  assert.deepEqual([await fieldOf(host.readClosedWork!(nothing.url), "commits"), await fieldOf(host.readClosedWork!(nothing.url), "branch")], [[], "branch-21"], "a closed pull request seeded with no work holds none: everything it held is on its base");
   assert.deepEqual(await Promise.all([probe.pull, probe.merged, probe.missing].map((url) => host.readClosedWork!(url))), [null, null, null]);
 });
 
 test("a code host that reads an open pull request, or one it cannot read, as having held nothing fails the closed-work check by name (contract 1.20)", async () => {
   const { host, probe } = seeded();
-  const failures = async (candidate: CodeHost) => runCodeHostConformance(candidate, probe).then(() => [], (error: unknown) => (error instanceof ContractError ? error.failures.map(({ check }) => check) : [String(error)]));
   const reads = host.readClosedWork!;
   const CHECK = "readClosedWork answers null for a pull request it cannot read or that is open, and reads what a closed one still held";
-  assert.deepEqual(await failures({ ...host, readClosedWork: async (url) => (await reads(url)) ?? { number: 1, url, base: "main", branch: "b", head: "h", commits: [], files: [], filesComplete: true } }), [CHECK], "an empty list for could not ask");
-  assert.deepEqual(await failures({ ...host, readClosedWork: async (url) => (url === probe.closed ? { ...(await reads(url))!, commits: [] } : reads(url)) }), [CHECK], "a closed pull request the probe says holds a commit");
+  assert.deepEqual(await failuresOf(probe, { ...host, readClosedWork: async (url) => (await reads(url)) ?? { number: 1, url, base: "main", branch: "b", head: "h", commits: [], files: [], filesComplete: true } }), [CHECK], "an empty list for could not ask");
+  assert.deepEqual(await failuresOf(probe, { ...host, readClosedWork: async (url) => (url === probe.closed ? { ...(await reads(url))!, commits: [] } : reads(url)) }), [CHECK], "a closed pull request the probe says holds a commit");
 });
 
 test("a code host of contract 1.19, with no readClosedWork, still passes the suite: its check is skipped with the reason", async () => {
@@ -470,24 +470,23 @@ test("without a branch in the probe the read of a branch's runs is skipped with 
 
 test("a code host that reads a branch it cannot read as one that ran nothing, or runs in a shape the board cannot bill, fails each by name (contract 1.22)", async () => {
   const { host, probe } = seeded();
-  const failures = async (candidate: CodeHost) => runCodeHostConformance(candidate, probe).then(() => [], (error: unknown) => (error instanceof ContractError ? error.failures.map(({ check }) => check) : [String(error)]));
   const reads = host.readBranchCi!;
   const readsOr = (change: (runs: NonNullable<Awaited<ReturnType<typeof reads>>>) => unknown): CodeHost["readBranchCi"] =>
     async (repository, branch, settled) => { const runs = await reads(repository, branch, settled); return runs === null ? null : (change(runs) as Awaited<ReturnType<typeof reads>>); };
-  const failing = (change: Parameters<typeof readsOr>[0]) => failures({ ...host, readBranchCi: readsOr(change) });
-  assert.deepEqual(await failures({ ...host, readBranchCi: async (repository, branch, settled) => (await reads(repository, branch, settled)) ?? [] }), [BRANCH_CI_CHECKS[0]], "a repository it cannot read answered as no runs");
+  const failing = (change: Parameters<typeof readsOr>[0]) => failuresOf(probe, { ...host, readBranchCi: readsOr(change) });
+  assert.deepEqual(await failuresOf(probe, { ...host, readBranchCi: async (repository, branch, settled) => (await reads(repository, branch, settled)) ?? [] }), [BRANCH_CI_CHECKS[0]], "a repository it cannot read answered as no runs");
   assert.deepEqual(await failing(() => []), [BRANCH_CI_CHECKS[1]], "a branch that ran something answered with no runs");
   for (const [bad, why] of [[{ status: "stalled" }, "a status the board does not know"], [{ attempt: 0 }, "an attempt that is no positive integer"]] as const) assert.deepEqual(await failing((runs) => runs.map((run) => ({ ...run, ...bad }))), [BRANCH_CI_CHECKS[1]], why);
   assert.deepEqual(await failing((runs) => runs.map((run) => ({ ...run, jobs: run.jobs.map((job) => ({ ...job, labels: "ubuntu-latest" })) }))), [BRANCH_CI_CHECKS[1]], "labels that are no list");
   assert.deepEqual(await failing((runs) => runs.map((run) => ({ ...run, jobs: run.jobs.map((job) => ({ ...job, startedAt: "last Tuesday" })) }))), [BRANCH_CI_CHECKS[1]], "a time that is no time");
-  assert.deepEqual(await failures({ ...host, readBranchCi: async (repository, branch) => reads(repository, branch, new Map()) }), [BRANCH_CI_CHECKS[1]], "a settled run answered with its jobs again");
-  assert.deepEqual(await failures({ ...host, readBranchCi: async (repository, branch, settled) => (await reads(repository, branch, new Map()))?.map((run) => (settled.has(run.id) ? { ...run, jobs: [] } : run)) ?? null }), [BRANCH_CI_CHECKS[2]], "a host that reads a settled run by its id alone, as a 4.12 host does, answers a newer attempt with no jobs");
+  assert.deepEqual(await failuresOf(probe, { ...host, readBranchCi: async (repository, branch) => reads(repository, branch, new Map()) }), [BRANCH_CI_CHECKS[1]], "a settled run answered with its jobs again");
+  assert.deepEqual(await failuresOf(probe, { ...host, readBranchCi: async (repository, branch, settled) => mappedOrNull(reads(repository, branch, new Map()), (run) => (settled.has(run.id) ? { ...run, jobs: [] } : run)) }), [BRANCH_CI_CHECKS[2]], "a host that reads a settled run by its id alone, as a 4.12 host does, answers a newer attempt with no jobs");
 });
 
 test("the fake says which branches it was asked about and which runs it was told were settled, and answers null for one it was given none for", async () => {
   const { host } = seeded();
-  const jobsOf = async (settled: [number, number][], id: number) => (await host.readBranchCi!("owner/repo", "admin/a11-1-x", new Map(settled)))?.find((run) => run.id === id)?.jobs.length;
-  assert.deepEqual([await jobsOf([[40, 2]], 40), await jobsOf([], 40), await jobsOf([[40, 1]], 40)], [0, 2, 2], "a settled run has no jobs, unless the host lists a newer attempt of it");
+  const jobsOf = async (settled: [number, number][]) => { const runs = await host.readBranchCi!("owner/repo", "admin/a11-1-x", new Map(settled)); return runs?.find((run) => run.id === 40)?.jobs.length; };
+  assert.deepEqual([await jobsOf([[40, 2]]), await jobsOf([]), await jobsOf([[40, 1]])], [0, 2, 2], "a settled run has no jobs, unless the host lists a newer attempt of it");
   assert.equal(await host.readBranchCi!("owner/repo", "elsewhere", new Map()), null);
   assert.deepEqual(host.branchCi.asked.map(({ branch, settled }) => [branch, settled]), [["admin/a11-1-x", [[40, 2]]], ["admin/a11-1-x", []], ["admin/a11-1-x", [[40, 1]]], ["elsewhere", []]]);
 });

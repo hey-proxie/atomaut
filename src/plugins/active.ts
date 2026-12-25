@@ -13,8 +13,8 @@ import type { RefusalOptions } from "./index.types.ts";
 import type { CodeHost } from "./contracts/code-host.types.ts";
 import type { Exposure } from "./contracts/exposure.types.ts";
 import type { Publisher } from "./contracts/publisher.types.ts";
-import type { Reviewer } from "./contracts/reviewer.ts";
-import type { TicketSource } from "./contracts/tracker.ts";
+import type { Reviewer } from "./contracts/reviewer.types.ts";
+import type { TicketSource } from "./contracts/tracker.types.ts";
 
 export { PluginActivationRefusal } from "./code-host-slot.ts";
 export { coreRowsHelpers, loadedCodeHost } from "./code-host-slot.ts";

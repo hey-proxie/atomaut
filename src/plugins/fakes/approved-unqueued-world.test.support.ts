@@ -1,19 +1,18 @@
-import type { MergedPr, OpenPr } from "../../pulls/approved-unqueued.ts";
+import type { MergedPr } from "../../pulls/approved-unqueued.ts";
 import { rows } from "../rows.ts";
 import { fakeRow, messagingHost, type FakeRowsWorld } from "./messaging-world.test.support.ts";
 import type { FakeRowPull } from "./code-host-rows.ts";
+import type { OpenPullSeat } from "./approved-unqueued-world.types.ts";
+import type { DaysWorld, Seed } from "./approved-unqueued-world.types.ts";
 
 export { forgetActivation } from "./messaging-world.test.support.ts";
+export type { Seed } from "./approved-unqueued-world.types.ts";
 
 const MINUTE = 60_000;
-export type DaysWorld = { repo: string; now: number; readingRow: number };
 
-const openPull = ({ number, armed, createdAt }: { number: number; armed: boolean; createdAt: string }): FakeRowPull => ({ number, body: "", headRefName: `agent/pull-${number}`, labels: [], isDraft: false, armed, merged: false, mergedAt: null, createdAt, comments: [] });
+const openPull = ({ number, armed, createdAt }: OpenPullSeat): FakeRowPull => ({ number, body: "", headRefName: `agent/pull-${number}`, labels: [], isDraft: false, armed, merged: false, mergedAt: null, createdAt, comments: [] });
 const mergedPull = (done: MergedPr, createdAt: string): FakeRowPull => ({ ...openPull({ number: done.number, armed: false, createdAt }), merged: true, mergedAt: done.mergedAt ?? null,
   reviews: (done.reviews ?? []).map((review) => ({ state: String(review.state), submittedAt: String(review.submittedAt) })), queuedAt: (done.queuedAt ?? []).filter((at): at is string => at !== null) });
-
-/** What a case seeds: the comments on the reading's row, the numbers of the pull requests auto-merge is requested on, the merged ones, and the tick's open list. */
-export type Seed = { comments?: { id: number; body: string }[]; armed?: number[]; merged?: MergedPr[]; prs?: OpenPr[] };
 
 /**
  * Seeds the tick's pull requests (open, armed or not), the merged ones the p90 is over, and the comments on the reading's row, then returns the world, its `calls` (every operation asked, with its request) and readers over them.

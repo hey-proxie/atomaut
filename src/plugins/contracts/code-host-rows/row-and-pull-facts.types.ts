@@ -1,13 +1,16 @@
-// @ts-check
 import type { BlockerRead, ClosingPullRead, CommandRun, CrossReferencingPull, MilestoneRead, OpenPullFiles, OpenPullReview, PullCommit, RestCommentsRead, RestRowRead, RoadmapFieldRead, RoadmapItemRead, RowShapeFacts } from "../code-host-rows-facts.types.ts";
-import type { RowsRun } from "./record-shapes.ts";
+import type { RowsRun } from "./record-shapes.types.ts";
 
 /**
  * The facts the row modules read off a row and its pull requests: the REST reads of a row, its milestones, roadmap, blockers and shape, and the pull requests that close or touch it.
  */
 
 export interface RowsRowFacts {
-  /** The arguments that create the label `label` in `repo`, or update it (`--force`): the claim runs them one at a time or hands them to its executor to wait together. */
+  /**
+   * The arguments that create the label `label` in `repo`, or update it (`--force`): the claim runs them one at a time or hands them to its executor to wait together.
+   * @param label the label to create or update
+   * @param repository the repository the label is in
+   */
   ensureLabelArgs(label: string, repository: string): string[];
   /**
    * A row as REST states it. THROWS when `gh` fails; `{ unreadable }` for an answer that is not a row.
