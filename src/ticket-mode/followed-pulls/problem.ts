@@ -7,8 +7,8 @@ import { decisionVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts
 import { reviewBody, verdictAtHead } from "../ticketless-pulls/detect.ts";
 import type { FollowedLook, FollowedProblem } from "./store.ts";
 
-/** One look's reads of a pull request, at one head: its review `state`, its `feedback`, whether it is red only for want of an approval (`isApprovalRed`), which its review mends, and what its red checks are to its description (`body`, HEY-369). */
-export type FollowedRead = Readonly<{ state: ReviewState; feedback: PullFeedback; isApprovalRed: boolean; body: BodyRed }>;
+/** One look's reads of a pull request, at one head: its review `state`, its `feedback`, whether its checks that are not green wait only for its review (`isWaitingForReview`), which that review mends, and what its red checks are to its description (`body`, HEY-369). */
+export type FollowedRead = Readonly<{ state: ReviewState; feedback: PullFeedback; isWaitingForReview: boolean; body: BodyRed }>;
 
 /** The most characters of a review's sentence an item quotes. */
 const QUOTED_CHARS = 240;
@@ -31,8 +31,8 @@ export function problemWords(read: FollowedRead, removal: string | null = null):
 
 const conflictWords = ({ feedback }: FollowedRead): string | null => (feedback.conflicting ? `conflicts with ${feedback.base ?? "its base"}` : null);
 
-const redWords = ({ feedback, isApprovalRed, body }: FollowedRead): string | null => {
-  if (feedback.failing.length === 0 || isApprovalRed) return null;
+const redWords = ({ feedback, isWaitingForReview, body }: FollowedRead): string | null => {
+  if (feedback.failing.length === 0 || isWaitingForReview) return null;
   return body.state === "other" ? `is red: ${feedback.failing.join(", ")}` : bodyWords(body);
 };
 
