@@ -14,21 +14,10 @@ import type { AnswersFile } from "../session-asks/session-answers.types.ts";
 import { askCut } from "../wait-on/wait-types.ts";
 import type { SessionWait } from "../wait-on/index.types.ts";
 import type { Hold, Holds } from "./decide.types.ts";
-
-/**
- * Why a parked run holds a pull request: the ask (or, with `needsHuman`, the reason the run stopped for), the `at` of the note that declared it, and the pull request's `head` as last read while the ask was open.
- * `answered` marks one that is no longer open, and `dropped` one its run waits on no more although nobody answered it.
- */
-export type AskHold = Readonly<{ text: string; at: number; head?: string; answered?: true; dropped?: true; needsHuman?: true }>;
+import type { AskHeadRead, AskHold, AskedPull, HeldPull, Run, Standing } from "./ask.types.ts";
 
 /** The outcomes that answer what a hold was for. */
 export const LIFTING_OUTCOMES: ReadonlySet<string> = new Set(["reviewed", "ready-pr"]);
-
-/** The tickets of one run, whose first names it. */
-type Run = readonly Entry[];
-
-/** What a run is parked on now, and the ticket it is for. */
-type Standing = Readonly<{ key: string; ask: AskHold }>;
 
 /** The `session` waits of the note of `entry`. */
 const sessionWaitsOf = (entry: Entry): SessionWait[] => (entry.working?.waits ?? []).filter((wait): wait is SessionWait => wait.kind === "session");
@@ -70,7 +59,7 @@ const pullUrlsOf = (run: Run): string[] => [...new Set(run.flatMap((entry) => op
 function sessionAsk(run: Run, answers: AnswersFile): AskHold | null {
   const [first] = run;
   const note = first.working;
-  if (first.phase !== "running" || note === undefined) return null;
+  if (note === undefined || first.phase !== "running") return null;
   const keys = run.map((entry) => entry.ticket.key);
   const open = sessionWaitsOf(first).find((wait) => wait.holdsMerge !== false && resultOf(answers, keys, { ask: wait.ask, at: note.at }) === null);
   return open === undefined ? null : { text: open.ask, at: note.at };
@@ -80,14 +69,13 @@ function sessionAsk(run: Run, answers: AnswersFile): AskHold | null {
  * The stop of a run for an item of the escalation list, as an ask, or null. The board's stops for its own failures name no item.
  * The run's `phase` says it is over, its `outcome` how, and `finishedAt` when.
  */
-function needsHumanAsk({ phase, outcome, finishedAt }: Entry): AskHold | null {
+function needsHumanAsk({ phase, outcome, finishedAt = 0 }: Entry): AskHold | null {
   if (phase !== "finished" || outcome?.kind !== "needs-human") return null;
-  if (outcome.escalation === undefined || outcome.holdsMerge === false) return null;
-  return { text: outcome.reason, at: finishedAt ?? 0, needsHuman: true };
+  return outcome.escalation === undefined || outcome.holdsMerge === false ? null : { text: outcome.reason, at: finishedAt, needsHuman: true };
 }
 
 /** The record `hold` of `url`, which no ask of `runs` stands on now, without its `ask` once that is over, else with the ask marked answered once the session's `answers` or the run say it is. */
-function closedAsk(runs: readonly Run[], { url, hold }: Readonly<{ url: string; hold: Hold }>, answers: AnswersFile): Hold {
+function closedAsk(runs: readonly Run[], { url, hold }: HeldPull, answers: AnswersFile): Hold {
   const { ask, ...rest } = hold;
   if (ask === undefined) return hold;
   const run = runs.find((each) => each.some((entry) => entry.ticket.key === hold.key));
@@ -107,7 +95,7 @@ function hasAnswer(run: Run, ask: AskHold, answers: AnswersFile): boolean {
 }
 
 /** Whether the run of `entry` has ended what its `ask` held `url` for, other than by a push, given whether it `isAnswered`. */
-function isOver(entry: Entry, { url, ask, isAnswered }: Readonly<{ url: string; ask: AskHold; isAnswered: boolean }>): boolean {
+function isOver(entry: Entry, { url, ask, isAnswered }: AskedPull): boolean {
   if (entry.phase === "finished" && LIFTING_OUTCOMES.has(entry.outcome?.kind ?? "")) return true;
   if (isMarkedClear(entry, ask)) return true;
   return isAnswered && waitsOnlyToMerge(entry, url);
@@ -122,14 +110,14 @@ function isMarkedClear(entry: Entry, { text }: AskHold): boolean {
 /** Whether the running run of `entry` waits for pull requests to merge and for nothing else, `url` among them: a hold would keep it waiting for good. */
 function waitsOnlyToMerge(entry: Entry, url: string): boolean {
   const waits = entry.working?.waits ?? [];
-  if (entry.phase !== "running" || !waits.every((wait) => wait.kind === "pullRequest" && wait.until === "merged")) return false;
+  if (entry.phase !== "running" || waits.some((wait) => !(wait.kind === "pullRequest" && wait.until === "merged"))) return false;
   return waits.some((wait) => wait.kind === "pullRequest" && wait.url === url);
 }
 
 /**
  * The `ask` once the pull request is read at `head`, or null when that is a push by the run since the ask was answered. Only a running run (`isRunning`) pushes: a head that moves under a finished one is the board's own update from the base.
  */
-export function askAtHead(ask: AskHold, head: string, { isRunning }: Readonly<{ isRunning: boolean }>): AskHold | null {
+export function askAtHead(ask: AskHold, head: string, { isRunning }: AskHeadRead): AskHold | null {
   const isPush = isRunning && ask.answered === true && ask.head !== undefined && ask.head !== head;
   return isPush ? null : { ...ask, head };
 }

@@ -24,10 +24,10 @@ export const trackerWritings = (catalog = defaultCatalog()): readonly TrackerWri
  * @param writings the filing contracts of the trackers
  */
 const grantable = (writings: readonly TrackerWriting[]): string[] => writings.flatMap(({ createTool, attachTools }) => [createTool, ...attachTools]);
-/** Appends `ticket`, or the line of one whose key could not be read, to the record in `ticketDir`: null, or why it could not be written. */
-export function appendCreated(ticketDir: string, ticket: CreatedTicket | null): string | null {
+/** Appends `ticket`, or the line of one whose key could not be read, to the record in `ticketDirectory`: null, or why it could not be written. */
+export function appendCreated(ticketDirectory: string, ticket: CreatedTicket | null): string | null {
   try {
-    appendFileSync(join(ticketDir, CREATED_FILE), ticket === null ? UNREAD_CREATION_LINE : createdLine(ticket.identifier, ticket.id));
+    appendFileSync(join(ticketDirectory, CREATED_FILE), ticket === null ? UNREAD_CREATION_LINE : createdLine(ticket.identifier, ticket.id));
     return null;
   } catch (error) {
     return `${ticket?.identifier ?? "a ticket"} was created, but ${CREATED_FILE} cannot be written (${firstLine(error)}), so the board cannot show it`;
@@ -43,13 +43,13 @@ const UNREAD_ANSWER_CHARS = 300;
 /**
  * The filing tools the board granted a new-ticket run, from its mark beside the outcome file: none where the mark names none or cannot be read. PURE over `read`.
  * The registry is read only for a run whose mark names tools, so every other tool call costs the hook nothing of it.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param read reads the text of the mark at a path
  * @param writings the filing contracts of the trackers, the registry's by default
  */
-export function writerGrants(ticketDir: string, read: MarkReader = (p) => readFileSync(p, "utf8"), writings?: readonly TrackerWriting[]): string[] {
+export function writerGrants(ticketDirectory: string, read: MarkReader = (p) => readFileSync(p, "utf8"), writings?: readonly TrackerWriting[]): string[] {
   try {
-    const mark = JSON.parse(read(join(ticketDir, WRITER_FILE))) as WriterMark;
+    const mark = JSON.parse(read(join(ticketDirectory, WRITER_FILE))) as WriterMark;
     return grantedBy(mark, writings);
   } catch {
     return [];

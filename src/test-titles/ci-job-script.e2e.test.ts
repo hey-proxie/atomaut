@@ -12,27 +12,21 @@ import { parse } from "yaml";
 import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { skipUnlessProgram } from "../lib/needs-program.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import type { JobOutcome, JobRunner, ScriptRun, ScriptStep, ScriptWorkflow, SharedCheckout, StepOutcome } from "./ci-job-script.e2e.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the step's --jq filter with it");
 
-interface Step { run?: string; if?: string; env?: Record<string, string> }
-
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
-const ci = parse(readFileSync(`${REPO}.github/workflows/ci.yml`, "utf8")) as { jobs: Record<string, { steps: Step[] }> };
+const ci = parse(readFileSync(`${REPO}.github/workflows/ci.yml`, "utf8")) as ScriptWorkflow;
 const TYPESCRIPT = dirname(createRequire(import.meta.url).resolve("typescript/package.json"));
 const EXPRESSIONS: Record<string, string> = { "${{ github.token }}": "a-token", "${{ github.repository }}": "owner/repo", "${{ github.event.pull_request.number }}": "7" };
-
-type Run = Readonly<{ event?: string; body?: string | null; apiFails?: boolean }>;
-
-/** Whether the job is green, what it printed, and whether it laid the tool out. */
-type Outcome = Readonly<{ ok: boolean; out: string; laidOut: boolean }>;
 
 /**
  * Runs the job's `run` steps for one event, stopping at the first that fails, as a job does.
  * @param run the event and what the API answers
  * @returns what came of the job
  */
-function runJob(run: Run): Outcome {
+function runJob(run: ScriptRun): JobOutcome {
   const runner = runnerFor(run);
   const event = run.event ?? "pull_request";
   let out = "";
@@ -44,14 +38,11 @@ function runJob(run: Run): Outcome {
   return { ok, out, laidOut: existsSync(join(runner.temp, "test-titles")) };
 }
 
-/** Where the job's steps run: the merge checkout, the stand-ins' folder and the runner's scratch folder. */
-type Runner = Readonly<{ checkout: string; bin: string; temp: string }>;
-
 /** The job only reads its checkout, so one serves every run. */
-let checkout: string | undefined;
+const sharedCheckout: SharedCheckout = {};
 
-function runnerFor(run: Run): Runner {
-  const runner = { checkout: (checkout ??= mergeCheckout()), bin: temporaryDirectory("test-titles-bin-"), temp: temporaryDirectory("test-titles-runner-") };
+function runnerFor(run: ScriptRun): JobRunner {
+  const runner = { checkout: (sharedCheckout.path ??= mergeCheckout()), bin: temporaryDirectory("test-titles-bin-"), temp: temporaryDirectory("test-titles-runner-") };
   writeStandIns(runner.bin, run);
   return runner;
 }
@@ -62,15 +53,15 @@ function runnerFor(run: Run): Runner {
  * @param runner where it runs
  * @returns whether it passed, and what it printed
  */
-function runStep(step: Step, runner: Runner): { ok: boolean; out: string } {
+function runStep(step: ScriptStep, runner: JobRunner): StepOutcome {
   const { checkout, bin, temp } = runner;
   const path = [bin, dirname(process.execPath), process.env.PATH].join(delimiter);
-  const env = { ...sandboxGitEnvironment(), ...environmentOf(step), PATH: path, RUNNER_TEMP: temp, GITHUB_WORKSPACE: checkout };
-  const ran = spawnSync("bash", ["-e", "-c", step.run!], { cwd: checkout, env, encoding: "utf8" });
+  const environment = { ...sandboxGitEnvironment(), ...environmentOf(step), PATH: path, RUNNER_TEMP: temp, GITHUB_WORKSPACE: checkout };
+  const ran = spawnSync("bash", ["-e", "-c", step.run!], { cwd: checkout, env: environment, encoding: "utf8" });
   return { ok: ran.status === 0, out: `${ran.stdout}${ran.stderr}` };
 }
 
-const environmentOf = (step: Step): Record<string, string> =>
+const environmentOf = (step: ScriptStep): Record<string, string> =>
   Object.fromEntries(Object.entries(step.env ?? {}).map(([name, value]) => [name, EXPRESSIONS[value] ?? assert.fail(`unfilled expression ${value}`)]));
 
 /**
@@ -90,23 +81,23 @@ function runsOn(condition: string | undefined, event: string): boolean {
  * The check's own modules are committed on `main`, from this checkout.
  */
 function mergeCheckout(): string {
-  const dir = temporaryDirectoryForFile("test-titles-job-");
-  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: dir, env: sandboxGitEnvironment() });
+  const directory = temporaryDirectoryForFile("test-titles-job-");
+  const git = (...arguments_: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...arguments_], { cwd: directory, env: sandboxGitEnvironment() });
   const commit = (tests: string) => {
-    writeFileSync(join(dir, "src", "a.test.ts"), tests);
+    writeFileSync(join(directory, "src", "a.test.ts"), tests);
     git("add", "-A");
     git("commit", "-q", "-m", "change");
   };
   git("init", "-q", "-b", "main");
-  cpSync(`${REPO}src/test-titles`, join(dir, "src", "test-titles"), { recursive: true, filter: (path) => !path.endsWith(".test.ts") });
-  mkdirSync(join(dir, "src", "lib"));
-  cpSync(`${REPO}src/lib/git-env.ts`, join(dir, "src", "lib", "git-env.ts"));
+  cpSync(`${REPO}src/test-titles`, join(directory, "src", "test-titles"), { recursive: true, filter: (path) => !path.endsWith(".test.ts") });
+  mkdirSync(join(directory, "src", "lib"));
+  cpSync(`${REPO}src/lib/git-env.ts`, join(directory, "src", "lib", "git-env.ts"));
   commit(`test("one", f);\ntest("two", f);\n`);
   git("checkout", "-q", "-b", "change");
   commit(`test("one", f);\n`);
   git("checkout", "-q", "main");
   git("merge", "-q", "--no-ff", "-m", "merge", "change");
-  return dir;
+  return directory;
 }
 
 /**
@@ -116,7 +107,7 @@ function mergeCheckout(): string {
  * @param run.body the body the API holds
  * @param run.apiFails whether the read fails
  */
-function writeStandIns(bin: string, { body = null, apiFails = false }: Run): void {
+function writeStandIns(bin: string, { body = null, apiFails = false }: ScriptRun): void {
   writeFileSync(join(bin, "pull.json"), JSON.stringify({ body }));
   writeFileSync(join(bin, "gh"), `#!/bin/bash
 [ "${apiFails}" = true ] && { echo "gh: HTTP 502" >&2; exit 1; }
@@ -153,14 +144,14 @@ test("HEY-356: a merge queue or push run compares nothing and is green", { skip:
   for (const event of ["merge_group", "push"]) assertComparesNothing(runJob({ event, apiFails: true }));
 });
 
-function assertNamesTheLoss({ ok, out, laidOut }: Outcome): void {
+function assertNamesTheLoss({ ok, out, laidOut }: JobOutcome): void {
   assert.equal(ok, false, out);
   assert.equal(laidOut, true);
   assert.match(out, /^gone: src\/a\.test\.ts: two$/m);
   assert.match(out, /^Tests-removed: 1 -- <why>$/m);
 }
 
-function assertComparesNothing({ ok, out, laidOut }: Outcome): void {
+function assertComparesNothing({ ok, out, laidOut }: JobOutcome): void {
   assert.equal(ok, true, out);
   assert.equal(laidOut, false, "only a pull request's run lays the tool out");
   assert.match(out, /the pull request's own run decided/);

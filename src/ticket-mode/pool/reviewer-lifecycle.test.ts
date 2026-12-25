@@ -17,7 +17,7 @@ import { REVIEWER_LOGIN, loadReviewerGate, readReviewerMemory, reviewerMemoryPat
 import type { ReviewerPort, ReviewerRef } from "../reviewer-port/reviewer-port.ts";
 import { corePolicy } from "../../plugins/policy.ts";
 import { createCodeHost as createGithubCodeHost } from "../../../plugins/github/code-host/code-host.ts";
-import { fakePluginDependencies } from "../../plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../plugins/fakes/dependencies.ts";
 import { unrequiredRedOf, isSettledGreenOf } from "../reviewer-gate/verdict-orders.ts";
 import { approvedPr, setup, sweptPr, endedOn, at, SWEPT_REPO, SWEPT_OTHER_PR, captureStderr } from "./run-setup-fixture.test.support.ts";
 import type { World } from "./run-setup-fixture.types.ts";

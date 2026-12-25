@@ -42,7 +42,7 @@ import { lostEnvironment, noteLostEnvironment } from "./lost-environment.ts";
 import { outsideWaitAnswer } from "./outside-wait.ts";
 import { judgedBy, isTriedAgain, hasRefusedSince, isRestartable, hasResumedSince, isStillOwed } from "./owed-runs.ts";
 import { noteWorkingOnce, recordWake, staysOwed, wakeOf, wakeStillOwed, isOwed } from "./restart-wake.ts";
-import { RESUME_PROMPT, resumePrompt, utcClock } from "./resume-prompt.ts";
+import { resumePrompt, utcClock } from "./resume-prompt.ts";
 import { answeredResumeMenu, onResumeMenu, watchForResumeMenu, MENU_WATCH_MS } from "./resume-menu.ts";
 import { readScreen, sendToAgentAsync } from "./agent-pane.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -175,9 +175,9 @@ async function lookAtRun(pr: PromptOnePr, run: JudgedRun): Promise<void> {
   const { ctx: context, status } = pr;
   const { entry, place, owed } = run;
   const seen = status.get(place.name);
-  const written = isWrittenSince(place.dir, owed);
-  if (seen !== "working" && !written) return promptIfAtPrompt(pr, run, seen);
-  if (written || !staysOwed(context, entry, owed)) {
+  const isWritten = isWrittenSince(place.dir, owed);
+  if (seen !== "working" && !isWritten) return promptIfAtPrompt(pr, run, seen);
+  if (isWritten || !staysOwed(context, entry, owed)) {
     await noteLostEnvironment(context, entry, place);
     return settleRun(context, entry);
   }

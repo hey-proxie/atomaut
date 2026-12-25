@@ -11,7 +11,6 @@ import { PULL_LIST_LIMIT } from "./prune-limits.ts";
 import type { OpenPullHead } from "../ticket-port/open-pull-heads.ts";
 import type { ListOpenPullsOptions } from "./open-pr-holds.types.ts";
 import type { OpenPulls } from "./index.types.ts";
-import type { Gh } from "../worktree/worktree-removal.types.ts";
 
 /**
  * Every open PR of the repo, or the reason they could not be read. The read is `readOpenPullHeads` (ticket-port); the runner is

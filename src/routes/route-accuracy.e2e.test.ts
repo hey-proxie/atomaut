@@ -19,13 +19,13 @@ import { main } from "./route-accuracy.ts";
 const CLI = fileURLToPath(new URL("./route-accuracy.ts", import.meta.url));
 
 test("the CLI with no provider decisions says so, and a log it cannot read is not that", async () => {
-  const dir = temporaryDirectoryForFile("route-accuracy-");
-  const empty = join(dir, "empty-decisions");
+  const directory = temporaryDirectoryForFile("route-accuracy-");
+  const empty = join(directory, "empty-decisions");
   writeFileSync(empty, "");
   const ran = await inProcess(asProgram(pathToFileURL(CLI), [`--log=${empty}`], () => main()), { ATOMAUT_HOST: "" });
   assert.equal(ran.status, 0, ran.stderr);
   assert.equal(ran.stdout.trim(), "no provider decisions in the log");
-  const unreadable = spawnSync(process.execPath, [CLI, `--log=${dir}`], { encoding: "utf8" });
+  const unreadable = spawnSync(process.execPath, [CLI, `--log=${directory}`], { encoding: "utf8" });
   assert.equal(unreadable.status, 2);
   assert.match(unreadable.stderr, /CANNOT READ: the decision log could not be read/);
 });

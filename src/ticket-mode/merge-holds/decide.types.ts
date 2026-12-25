@@ -1,4 +1,4 @@
-import type { AskHold } from "./ask.ts";
+import type { AskHold } from "./ask.types.ts";
 import type { PersonHold } from "../../holds/person-hold.types.ts";
 
 /**

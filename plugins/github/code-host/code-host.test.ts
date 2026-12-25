@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `exec` answers from a recorded table: no GitHub CLI runs
 import { test } from "node:test";
-import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { corePolicy } from "../../../src/plugins/policy.ts";
 import { REVIEW_PULL_FIELDS, isSettledGreenOf, unrequiredRedOf } from "../../../src/ticket-mode/reviewer-gate/verdict-orders.ts";

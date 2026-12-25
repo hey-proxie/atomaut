@@ -47,8 +47,8 @@ const primaryTrackerRepository = () => homeProjectDeclaration().tracker[0].repo;
  * @param given.trackerRepo the tracker whose rows a body's `Closes` is read against
  */
 export function lookupOpenPrFiles({ run = gh, log = (line) => process.stderr.write(`${line}\n`),
-  repos = homeProjectDeclaration().code, trackerRepo = primaryTrackerRepository() }: OpenPrFileLookupOptions = {}): OpenPrFileEntry[] | null {
-  return lookup(() => openPrsOfEach(repos, { run, log, trackerRepo }));
+  repos = homeProjectDeclaration().code, trackerRepo: trackerRepository = primaryTrackerRepository() }: OpenPrFileLookupOptions = {}): OpenPrFileEntry[] | null {
+  return lookup(() => openPrsOfEach(repos, { run, log, trackerRepo: trackerRepository }));
 }
 
 /**
@@ -117,11 +117,11 @@ function openPrEntryOf(pr: OpenPullFiles, { key, repo, run, log, trackerRepo }: 
  * @param given.prRepo the repository the body is on: a bare `#7` names an issue of it
  * @param given.trackerRepo the tracker whose rows are asked about; a `Closes #7` of another repository is not its row 7
  */
-export function declaredClosedRows(body: string | null | undefined, { prRepo: prRepository = REPO, trackerRepo = primaryTrackerRepository() }: ClosedRowsOptions = {}): number[] {
+export function declaredClosedRows(body: string | null | undefined, { prRepo: prRepository = REPO, trackerRepo: trackerRepository = primaryTrackerRepository() }: ClosedRowsOptions = {}): number[] {
   const declaration = extractClosesDeclaration(body);
   if (declaration.kind !== "closes") return [];
   return closesReferences(declaration)
-    .filter((reference) => (reference.repo ?? prRepository) === trackerRepo)
+    .filter((reference) => (reference.repo ?? prRepository) === trackerRepository)
     .map((reference) => reference.number);
 }
 

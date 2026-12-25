@@ -286,7 +286,7 @@ test("HEY-193 CONTROL: a JSDoc line that only mentions the word is the ordinary 
 });
 
 test("HEY-193: the real block-comment headers of ticket-text.test.ts and hook-repo-file-route.test.ts derive no token requirement", () => {
-  for (const file of [join(TOOL_SRC, "mcp", "ticket-text.test.ts"), join(TOOL_SRC, "ticket-mode", "hook-repo-file-route.test.ts")]) {
+  for (const file of [join(TOOL_SRC, "mcp", "ticket-text.test.ts"), join(TOOL_SRC, "ticket-mode", "hook-repository-file-route.test.ts")]) {
     assert.match(readFileSync(file, "utf8"), /^(?:\/\*\*|[ \t]*\*)[ \t]*no-token\b/im, `the premise: ${file} declares in a block comment`);
     assert.deepEqual(deriveClosureRequirements(file).filter((hit) => hit.requirement === "token"), []);
   }

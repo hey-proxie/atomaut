@@ -26,9 +26,9 @@ const PUSH_OR_OPEN: Held = { call: (call) => HELD_CALLS.has(call), text: /\bgit(
 export const GH_OPEN: Held = { call: (call) => call === "gh pr create", text: /\bgh\s+pr\s+create\b/ };
 
 export function reviewedVerdict(call: ReviewedVerdictCall): HookResult {
-  const { toolName, input, ticketDir, verdict } = call;
-  const review = prReviewSetting(ticketDir);
-  return verdict.code === 0 ? prReviewVerdict({ toolName, input, ticketDir, review }) : verdict;
+  const { toolName, input, ticketDir: ticketDirectory, verdict } = call;
+  const review = prReviewSetting(ticketDirectory);
+  return verdict.code === 0 ? prReviewVerdict({ toolName, input, ticketDir: ticketDirectory, review }) : verdict;
 }
 
 /**
@@ -44,11 +44,11 @@ export function reviewedVerdict(call: ReviewedVerdictCall): HookResult {
  * @param call.review.problem why the setting's copy cannot be read or names no skill, when it cannot
  */
 function prReviewVerdict(call: PrReviewCall): HookResult {
-  const { toolName, input, ticketDir, review } = call;
+  const { toolName, input, ticketDir: ticketDirectory, review } = call;
   const target = toolName === "Bash" ? String(input.command ?? "") : (FILE_TOOLS.has(toolName) ? String(input.file_path ?? input.notebook_path ?? "") : "");
   const isPresent = review.skill !== null || review.problem !== undefined;
   if (isPresent && PR_REVIEW_FILE_REFUSAL.pattern.test(target)) return refuse(PR_REVIEW_FILE_REFUSAL.why);
-  if (review.skill !== null) return prReviewGate({ toolName, input, ticketDir, skill: review.skill });
+  if (review.skill !== null) return prReviewGate({ toolName, input, ticketDir: ticketDirectory, skill: review.skill });
   if (toolName === "Bash" && review.problem !== undefined && isHeldCommand(target)) {
     return refuse(`${review.problem}, so the pre-PR review cannot be checked: a push or a pull request is refused until it can be read`);
   }
@@ -74,8 +74,8 @@ export function isHeldCommand(command: string): boolean {
  * @param call.skill the review skill the setting names
  */
 function prReviewGate(call: PrReviewGateCall): HookResult {
-  const { toolName, input, ticketDir, skill } = call;
-  const log = join(ticketDir, PR_REVIEW_LOG_FILE);
+  const { toolName, input, ticketDir: ticketDirectory, skill } = call;
+  const log = join(ticketDirectory, PR_REVIEW_LOG_FILE);
   const command = toolName === "Bash" ? String(input.command ?? "") : "";
   const event = prReviewEvent(toolName, input, skill);
   if (event === null && !isHeldCommand(command)) return ALLOW;
@@ -135,11 +135,11 @@ export function prReviewEvent(toolName: string, input: Record<string, unknown>, 
  * The pre-PR review setting from the copy of `tickets.prReview` beside the outcome file. No copy is no review: `skill` null and no `problem`. A copy
  * that names a skill is `skill`. A copy that is there but cannot be read, or names no skill, is a `problem`: the gate cannot tell what the machine asked
  * for, so the pushes and pull requests it holds are refused, and its files stay protected (A11-86).
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param read reads the text of the setting's copy at a path
  */
-export function prReviewSetting(ticketDir: string, read: ReadText = (p) => readFileSync(p, "utf8")): PrReviewSetting {
-  const file = join(ticketDir, PR_REVIEW_FILE);
+export function prReviewSetting(ticketDirectory: string, read: ReadText = (p) => readFileSync(p, "utf8")): PrReviewSetting {
+  const file = join(ticketDirectory, PR_REVIEW_FILE);
   try {
     const skill = JSON.parse(read(file)) as unknown;
     return typeof skill === "string" && skill !== "" ? { skill } : { skill: null, problem: `${file} names no skill` };

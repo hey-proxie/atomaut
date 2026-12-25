@@ -121,8 +121,7 @@ export const settleRun = (context: PoolContext, entry: Entry): void => settleOwe
 export function settleResumed(context: PoolContext, key: string): void {
   const owed = readRestartRecord(restartsPath(context))?.owed?.[key];
   const entry = context.store.get().entries.find((error) => error.ticket.key === key);
-  if (owed === undefined || entry === undefined) return;
-  if (isTriedAgain(entry.resume, owed)) return;
+  if (owed === undefined || entry === undefined || isTriedAgain(entry.resume, owed)) return;
   settleRun(context, entry);
 }
 

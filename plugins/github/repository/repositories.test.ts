@@ -3,10 +3,10 @@
 import { test } from "node:test";
 import type { ExecResult } from "../../../src/plugins/manifest.types.ts";
 import { CLONE_TIMEOUT_MS, REPOSITORY_LIST_LIMIT, cloneCommand, createRepositories, repositoryOfRemote } from "./repositories.ts";
-import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import type { AskedCall, ExecAnswer, RecordedCallOptions, RecordedExecCall } from "./repositories.types.ts";
 import type { ExecOptions } from "../../../src/plugins/manifest.ts";
 import { create } from "../index.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import assert from "node:assert/strict";
 
 const ok = (stdout: string): ExecResult => ({ status: 0, stdout, stderr: "" });

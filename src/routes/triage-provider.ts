@@ -6,7 +6,6 @@ import { readFileSync } from "node:fs";
 import { attempt } from "../lib/attempt.ts";
 import type { Answer, Decision, Question } from "../decisions/decision-provider.types.ts";
 import { decide } from "../decisions/decision-provider.ts";
-// eslint-disable-next-line unicorn/name-replacements -- TriageDependencies is imported by many files across the repository, so its rename is one repository-wide step, not this folder
 import type { AskGiven, Composed, PostGiven, ProviderBody, ProviderReply, ProviderRequest, ReadKey, Readings, OnFailure, Said, TimeoutHandle, Triage, TriageDependencies, TriageOrder } from "./triage-provider.types.ts";
 
 export const JEV_URL = "https://api.typesafe.ai/v1/systemone";

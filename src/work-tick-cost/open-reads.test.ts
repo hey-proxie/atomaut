@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createCodeHost } from "../../plugins/github/code-host/code-host.ts";
 import { claimRow } from "../row-claim.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
-import { fakePluginDependencies } from "../plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../plugins/fakes/dependencies.ts";
 import { readElsewherePrs } from "../work-gate/reads.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 

@@ -5,7 +5,7 @@ import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { FileReader, HostOperation } from "./sync-gh-guard.types.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import { stackChecks } from "./checks/checks.ts";

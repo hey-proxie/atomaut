@@ -1,4 +1,4 @@
-// @ts-check
+/* eslint-disable-line unicorn/name-replacements -- the file name is stored: the host timer's ExecStart, the CLI name in commands.ts and the removal-log caller text all say prune-tmp.ts */ // @ts-check
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: classify every /tmp entry this host leaks, and remove only the ones an authority calls dead
 import { existsSync, realpathSync } from "node:fs";

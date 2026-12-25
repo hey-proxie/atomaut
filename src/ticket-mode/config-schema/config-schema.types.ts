@@ -67,3 +67,6 @@ export type SchemaEntry = Readonly<{
 
 /** The keys of the new-run, planning and ticket-writer choices, which the page's controls change and `choice.json` keeps. */
 export type ChoicePart = "model" | "effort" | "planModel" | "planEffort" | "writerModel" | "writerEffort";
+
+/** The reviewer block of a host file as the engine fallback reader sees it: the engine it falls back to. */
+export type ReviewerFallbackEngineBlock = { fallbackEngine: string };

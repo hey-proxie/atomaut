@@ -17,7 +17,6 @@ import { SWEEP_GRACE_MS } from "./run-environment/run-isolation.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { programStandIns } from "./pool/program-stand-ins.test.support.ts";
 import { isClosedOrGone } from "./pool-start/pool-drain.ts";
-import { isClosedOrGone as closedOrGone } from "./pool-start/pool-drain.ts";
 import { didAnswerStartDialog } from "./pool-start/pool-start.ts";
 import assert from "node:assert/strict";
 

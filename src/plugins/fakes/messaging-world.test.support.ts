@@ -9,13 +9,13 @@ export { fakeRow, type FakeRowsWorld } from "./code-host-rows.ts";
 export { fakeRowPull } from "./code-host-messaging.ts";
 
 /**
- * Makes the fake code host with its tracker pointed at `repo`, seeded, and its rows watched, then puts it where core finds it. A test calls `forgetActivation()` after each case.
- * @param repo the repository the fake tracker points at
+ * Makes the fake code host with its tracker pointed at `repository`, seeded, and its rows watched, then puts it where core finds it. A test calls `forgetActivation()` after each case.
+ * @param repository the repository the fake tracker points at
  * @param seed seeds the fake's world before the rows are watched
  */
-export function messagingHost(repo: string, seed: MessagingSeed = () => undefined) {
+export function messagingHost(repository: string, seed: MessagingSeed = () => undefined) {
   const host = createFakeCodeHost();
-  host.rowsWorld.repo = repo;
+  host.rowsWorld.repo = repository;
   seed(host.rowsWorld);
   const watched = watchedRows(host);
   substituteCodeHost(watched.host);

@@ -13,7 +13,7 @@ import type { recordRemoval } from "../worktree/worktree-removal-log.ts";
 export type TokenMinter = (tree: string) => string | null;
 
 /** What the mint asks of `spawnSync` to run the minter: a test hands one that answers in its own process. */
-export type MintSpawn = (file: string, args: string[], options: SpawnSyncOptionsWithStringEncoding) => Pick<SpawnSyncReturns<string>, "status" | "stderr" | "error">;
+export type MintSpawn = (file: string, commandArguments: string[], options: SpawnSyncOptionsWithStringEncoding) => Pick<SpawnSyncReturns<string>, "status" | "stderr" | "error">;
 
 /** The options of `ensureReviewerToken`: the time the token's age is measured at, the minter script and how it is started. */
 export type TokenOptions = { now?: number; script?: string; spawn?: MintSpawn; };
@@ -34,7 +34,7 @@ export type RemoveCheckoutInputs = { pr: number; session: string; key?: string; 
 export type GitCommand = NonNullable<CheckoutDependencies["git"]>;
 
 /** The git runner, which runs a command and throws when it fails. */
-export type GitRunner = (command: string, arguments_: string[], options?: object) => string;
+export type GitRunner = (command: string, commandArguments: string[], options?: object) => string;
 
 /** What removing a review checkout needs: its path, its instance and ref, the git and existence checks, and the removal log. */
 export type RemoveFacts = {
@@ -95,7 +95,7 @@ export type SpawnOrder = { session: string; cause?: string; causeKey?: string; r
 export type AgentSeat = { label: string; status: string; };
 
 /** A command run in herdr: its arguments, answered with what it printed. */
-export type RunCommand = (arguments_: string[]) => string;
+export type RunCommand = (commandArguments: string[]) => string;
 
 /** The codex config reader, which answers the config's text or `null` when there is none. */
 export type CodexConfigReader = () => string | null;

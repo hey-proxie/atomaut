@@ -49,3 +49,6 @@ export type ClonesDeclaration = (clone: string) => Record<string, string>;
 
 /** The project's declaration, once it is read: the cache {@link homeProjectDeclaration} fills. */
 export type HomeDeclarationCache = { declaration?: Readonly<ProjectDeclaration> };
+
+/** The one declaration a test has put in place of the project's own, or `null` when none is. */
+export type DeclarationSubstitution = { declaration: Readonly<ProjectDeclaration> | null };

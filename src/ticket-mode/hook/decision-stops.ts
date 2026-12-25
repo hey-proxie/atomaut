@@ -20,28 +20,28 @@ import type { RoundPull, DecisionFileCall, JudgedDecision, RoundPulls } from "./
  * A STAND-OFF ROUND'S `reviewed` (A11-290). The planner's round (`standoff-planner-run`) must have written its decision (`standoff-decision.json`: amended or upheld, with a reason) and, for an amended one, the amended plan in its plan folder. The worker's round
  * (`standoff-round.json`, the head and a hash of the description each pull request had when the round began) must have changed something: a `reviewed` that leaves every pull request at the same head with the same description is a second reply with no change, and is
  * refused unless the worker stops on an item of the escalation list. Both are counted and bounded like every refusal. A pull request `gh` cannot read allows the stop out loud, as the other checks do. Null for a run that is neither, and for an outcome that is not `reviewed`.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param read the outcome file as it was read
  * @param read.text its text
  * @param io the filesystem the check reads
  */
-export function standoffStop(ticketDir: string, { text }: OutcomeRead, io: StopIo): Judgment | null {
+export function standoffStop(ticketDirectory: string, { text }: OutcomeRead, io: StopIo): Judgment | null {
   const checked = checkOutcome(text);
   if ("problem" in checked || checked.outcome.kind !== "reviewed") return null;
-  if (io.exists(join(ticketDir, CAP_PLANNER_FILE))) return capDecisionStop(ticketDir, io);
-  if (io.exists(join(ticketDir, STANDOFF_PLANNER_FILE))) return plannerDecisionStop(ticketDir, io);
-  const round = join(ticketDir, STANDOFF_ROUND_FILE);
+  if (io.exists(join(ticketDirectory, CAP_PLANNER_FILE))) return capDecisionStop(ticketDirectory, io);
+  if (io.exists(join(ticketDirectory, STANDOFF_PLANNER_FILE))) return plannerDecisionStop(ticketDirectory, io);
+  const round = join(ticketDirectory, STANDOFF_ROUND_FILE);
   return io.exists(round) ? unchangedStop(round, io) : null;
 }
 
 /**
  * The refusal of the deciding agent's `reviewed` for a stand-off that has no usable decision, or null when it has one: the board's own rule for the file (`standoff-decision.ts`) judges it.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param io the filesystem the check reads
  */
-function plannerDecisionStop(ticketDir: string, io: StopIo): Judgment | null {
-  const file = join(ticketDir, STANDOFF_DECISION_FILE);
-  const planDirectory = join(ticketDir, PLAN_DIR);
+function plannerDecisionStop(ticketDirectory: string, io: StopIo): Judgment | null {
+  const file = join(ticketDirectory, STANDOFF_DECISION_FILE);
+  const planDirectory = join(ticketDirectory, PLAN_DIR);
   const judge = (text: string): string | null => {
     const read = parseStandoffDecision(text, file, { dir: planDirectory, files: io.planNames(planDirectory).length });
     return typeof read === "string" ? read : null;
@@ -77,11 +77,11 @@ function judgedDecision(call: JudgedDecision): Judgment | null {
 
 /**
  * The refusal of the round-cap planner's `reviewed` that has no usable decision, or null when it has one.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param io the filesystem the check reads
  */
-function capDecisionStop(ticketDir: string, io: StopIo): Judgment | null {
-  const file = join(ticketDir, CAP_DECISION_FILE);
+function capDecisionStop(ticketDirectory: string, io: StopIo): Judgment | null {
+  const file = join(ticketDirectory, CAP_DECISION_FILE);
   const hint = '`{ "decision": "round", "reason": "<the Decision, in words>" }` or `{ "decision": "waiting", "ticket": "<KEY>", "reason": "<what it waits on>" }` (to escalate, write a `needs-human` outcome that names an item of the escalation list instead)';
   const judge = (text: string): string | null => {
     const read = parseCapDecision(text, file);
@@ -135,23 +135,23 @@ function roundCheckVerdict(url: string, check: "changed" | "unreadable"): Judgme
  * A WAIT-CYCLE ROUND'S `planned` (A11-497). The planner's round for a wait cycle of blockers alone (`cycle-planner-run`, which holds the cycle's blocker relations) must have written its decision (`cycle-decision.json`): one of those relations,
  * which the board stops waiting on, and why. Counted and bounded like every refusal. A mark that cannot be read allows the stop out loud: the board reads the decision again as it settles the round, against the relations it recorded. Null
  * for any other run, and for an outcome that is not `planned`: a `needs-human` that names an item of the escalation list needs no decision.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param read the outcome file as it was read
  * @param read.text its text
  * @param io the filesystem the check reads
  */
-export function cycleStop(ticketDir: string, { text }: OutcomeRead, io: StopIo): Judgment | null {
-  const mark = join(ticketDir, CYCLE_PLANNER_FILE);
+export function cycleStop(ticketDirectory: string, { text }: OutcomeRead, io: StopIo): Judgment | null {
+  const mark = join(ticketDirectory, CYCLE_PLANNER_FILE);
   if (!io.exists(mark)) return null;
   const checked = checkOutcome(text);
   if ("problem" in checked || checked.outcome.kind !== "planned") return null;
   const edges = cycleMarkOf(mark, io);
   if (typeof edges === "string") return { verdict: { code: 0, say: [`ticket:hook: ${edges}, so the wait-cycle round's decision was not checked and the stop is ALLOWED.`] } };
-  return cycleDecisionStop(ticketDir, io, edges);
+  return cycleDecisionStop(ticketDirectory, io, edges);
 }
 
-function cycleDecisionStop(ticketDir: string, io: StopIo, edges: Exclude<ReturnType<typeof parseCycleMark>, string>): Judgment | null {
-  const file = join(ticketDir, CYCLE_DECISION_FILE);
+function cycleDecisionStop(ticketDirectory: string, io: StopIo, edges: Exclude<ReturnType<typeof parseCycleMark>, string>): Judgment | null {
+  const file = join(ticketDirectory, CYCLE_DECISION_FILE);
   const hint = `\`{ "from": "<KEY>", "blocker": "<KEY>", "reason": "<one line>" }\`, naming one of ${relationsWords(edges)} (to escalate, write a \`needs-human\` outcome that names an item of the escalation list instead)`;
   const judge = (decided: string): string | null => {
     const read = parseCycleDecision(decided, file, edges);

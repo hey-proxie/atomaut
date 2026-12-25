@@ -17,7 +17,6 @@ import {
 } from "./engineer-escalation.ts";
 import type { ArmOptions, RigOptions } from "./engineer-escalation.types.ts";
 import type { Routed } from "./engineer-route.ts";
-// eslint-disable-next-line unicorn/name-replacements -- temporaryDirectory is exported by lib/tmp-fixture.ts and used by hundreds of tests, so its name is changed in one repository-wide step, not in this folder
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
 import { MAX_COMPACTIONS } from "../trace/haiku-tier-report.ts";

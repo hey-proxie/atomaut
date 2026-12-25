@@ -9,7 +9,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf, shortReason } from "../queue/run-log.ts";
 import { cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";
 import type { CancelledRerun, CancelledStop } from "../board-view/cancelled-rerun-words.types.ts";
-import { cancelledStep, MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
+import { cancelledStep } from "../pr-state-machine/pr-state-machine.ts";
 import type { CancelledTries } from "../pr-state-machine/pr-state-machine.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { OpenPull, RerunEvent, PullHead, PlannedRerun, RunsInProgressInput } from "./pool-cancelled-gate.types.ts";

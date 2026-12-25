@@ -35,16 +35,16 @@ export function planFileNames(planDirectory: string): string[] {
  * and a plan folder, without a question, whose plan files fail the check the board's settle step applies (`blocker-findings-check.ts`). The mark is written, the outcome is marked stale, and the stop is refused with the missing
  * addresses and the line form, which Claude Code hands back to the planner's own session. Null when the stop stands; a result allowing the stop, out loud, when the list or a plan cannot be read, since the
  * board's own check is the backstop. The `planned` outcome stays on disk while the planner fixes its plan, so it is marked stale, or the board would settle the refused plan.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param read the outcome file as it was read
  * @param read.text its text
  * @param read.mtime its modification time in ms
  * @param io the filesystem the check reads and writes
  */
-export function findingsRetry(ticketDir: string, { text, mtime }: OutcomeRead, io: StopIo): HookResult | null {
-  const given = join(ticketDir, FINDINGS_GIVEN_FILE);
-  const retried = join(ticketDir, FINDINGS_RETRIED_FILE);
-  return isRetryDue(text, io, { given, retried }) ? findingsRetryCheck({ ticketDir, given, retried, mtime, io }) : null;
+export function findingsRetry(ticketDirectory: string, { text, mtime }: OutcomeRead, io: StopIo): HookResult | null {
+  const given = join(ticketDirectory, FINDINGS_GIVEN_FILE);
+  const retried = join(ticketDirectory, FINDINGS_RETRIED_FILE);
+  return isRetryDue(text, io, { given, retried }) ? findingsRetryCheck({ ticketDir: ticketDirectory, given, retried, mtime, io }) : null;
 }
 
 function findingsRetryCheck(call: RetryCall): HookResult | null {
@@ -72,11 +72,11 @@ function findingsMisses(rows: FindingsGiven, io: StopIo): PlanMiss[] {
 }
 
 function refuseFindingsMisses(call: RetryCall, misses: readonly PlanMiss[]): HookResult {
-  const { ticketDir, retried, mtime, io } = call;
+  const { ticketDir: ticketDirectory, retried, mtime, io } = call;
   const missing = Object.fromEntries(misses.map(({ key, missing: lacks }) => [key, lacks]));
   io.write(retried, `${JSON.stringify({ at: Date.now(), missing })}\n`);
-  io.write(join(ticketDir, STALE_OUTCOME_FILE), `${mtime}\n`);
-  return refuse(retryAsk(misses, join(ticketDir, OUTCOME_FILE)));
+  io.write(join(ticketDirectory, STALE_OUTCOME_FILE), `${mtime}\n`);
+  return refuse(retryAsk(misses, join(ticketDirectory, OUTCOME_FILE)));
 }
 
 function isRetryDue(outcomeText: string, io: StopIo, { given, retried }: RetryPaths): boolean {
@@ -90,16 +90,16 @@ function isRetryDue(outcomeText: string, io: StopIo, { given, retried }: RetryPa
  * and a plan folder, without a question, whose paths fail the check the board's settle step applies (`path-claims.ts`). For a batch the tickets are also checked against each other, unless the batch's `order.json` orders
  * them. The mark is written, the outcome is marked stale, and the stop is refused with the folders and the narrower forms. Null when the stop stands; a result allowing the stop, out loud, when the list cannot be read, since the
  * board's own check is the backstop. The `planned` outcome stays on disk while the planner narrows its plan, so it is marked stale, or the board would settle the refused plan.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param read the outcome file as it was read
  * @param read.text its text
  * @param read.mtime its modification time in ms
  * @param io the filesystem the check reads and writes
  */
-export function claimsRetry(ticketDir: string, { text, mtime }: OutcomeRead, io: StopIo): HookResult | null {
-  const given = join(ticketDir, CLAIMS_GIVEN_FILE);
-  const retried = join(ticketDir, CLAIMS_RETRIED_FILE);
-  return isRetryDue(text, io, { given, retried }) ? claimsRetryCheck({ ticketDir, given, retried, mtime, io }) : null;
+export function claimsRetry(ticketDirectory: string, { text, mtime }: OutcomeRead, io: StopIo): HookResult | null {
+  const given = join(ticketDirectory, CLAIMS_GIVEN_FILE);
+  const retried = join(ticketDirectory, CLAIMS_RETRIED_FILE);
+  return isRetryDue(text, io, { given, retried }) ? claimsRetryCheck({ ticketDir: ticketDirectory, given, retried, mtime, io }) : null;
 }
 
 function claimsRetryCheck(call: RetryCall): HookResult | null {
@@ -111,10 +111,10 @@ function claimsRetryCheck(call: RetryCall): HookResult | null {
 }
 
 function claimsCheck(call: RetryCall): HookResult | null {
-  const { ticketDir, given, io } = call;
+  const { ticketDir: ticketDirectory, given, io } = call;
   const held = parseClaimsGiven(io.read(given));
   if (held === null) return { code: 0, say: [`ticket:hook: ${given} is not a list of held paths, so the plan was not checked and the stop is ALLOWED.`] };
-  const plans = planClaims(ticketDir, io);
+  const plans = planClaims(ticketDirectory, io);
   if (plans === null) return { code: 0, say: [`ticket:hook: the list of this run's plan folders beside ${given} is missing or is not a list, so the plan was not checked and the stop is ALLOWED.`] };
   const misses = claimMisses(plans, held, io);
   if (misses.length === 0) return null;
@@ -130,11 +130,11 @@ function claimMisses(plans: NonNullable<ReturnType<typeof planClaims>>, held: re
 }
 
 function refuseClaimMisses(call: RetryCall, misses: readonly ClaimsMiss[]): HookResult {
-  const { ticketDir, retried, mtime, io } = call;
+  const { ticketDir: ticketDirectory, retried, mtime, io } = call;
   const asked = misses.flatMap(({ folders, others }) => [...folders, ...others].map(({ folder }) => folder));
   io.write(retried, `${JSON.stringify({ at: Date.now(), folders: asked })}\n`);
-  io.write(join(ticketDir, STALE_OUTCOME_FILE), `${mtime}\n`);
-  return refuse(claimsRetryAsk(misses, join(ticketDir, OUTCOME_FILE)));
+  io.write(join(ticketDirectory, STALE_OUTCOME_FILE), `${mtime}\n`);
+  return refuse(claimsRetryAsk(misses, join(ticketDirectory, OUTCOME_FILE)));
 }
 
 /**
@@ -153,11 +153,11 @@ function batchOrder(plans: readonly PlanRef[], io: StopIo): Order | null {
 /**
  * The plans of a planning run, by ticket: each ticket's plan folder and the paths its plan claims, from the list the brief wrote beside the outcome (it names every ticket of the run and its plan folder).
  * A ticket with a question, or with no plan file, claims none. Null when the list is missing or is not one.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param io the filesystem the check reads
  */
-function planClaims(ticketDir: string, io: StopIo): PlanClaim[] | null {
-  const listed = join(ticketDir, FINDINGS_GIVEN_FILE);
+function planClaims(ticketDirectory: string, io: StopIo): PlanClaim[] | null {
+  const listed = join(ticketDirectory, FINDINGS_GIVEN_FILE);
   const rows = io.exists(listed) ? parseFindingsGiven(io.read(listed)) : null;
   return rows === null ? null : rows.map(({ key, planDir: planDirectory }) => {
     const names = io.exists(join(planDirectory, QUESTION_FILE)) ? [] : io.planNames(planDirectory);

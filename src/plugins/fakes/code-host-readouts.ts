@@ -33,9 +33,9 @@ const isOpenPull = (pull: PullStateFacts): boolean => !pull.merged && !isClosedU
 
 export function readoutsOperations(world: FakeRowsWorld): ReadoutsOperations {
   return {
-    treeFilesOf: ({ repo }) => noted(world, `treeFilesOf ${repo}`, () => {
-      refusal(world, "treeFilesOf", repo);
-      const tree = seeded(world.tail.readouts.trees.get(repo), `tree of ${repo}`);
+    treeFilesOf: ({ repo: repository }) => noted(world, `treeFilesOf ${repository}`, () => {
+      refusal(world, "treeFilesOf", repository);
+      const tree = seeded(world.tail.readouts.trees.get(repository), `tree of ${repository}`);
       if (Error.isError(tree)) throw tree;
       return [...tree];
     }),
@@ -55,9 +55,9 @@ function conditionalProbeRead(world: FakeRowsWorld, path: string, etag: string |
  */
 function inventoryOperations(world: FakeRowsWorld): Pick<ReadoutsOperations, "openPullHeadRefsOf" | "issueProjectionOf" | "rowTimelineEventsOf"> {
   return {
-    openPullHeadRefsOf: ({ repo }) => noted(world, `openPullHeadRefsOf ${repo}`, () => world.pulls.values().filter(isOpenPull).map((pull) => pull.headRefName).toArray()),
-    issueProjectionOf: ({ repo }) => noted(world, `issueProjectionOf ${repo}`, () => issueListingOf(world)),
-    rowTimelineEventsOf: ({ repo, number }) => noted(world, `rowTimelineEventsOf ${repo}#${number}`, (): TimelineEvent[] => {
+    openPullHeadRefsOf: ({ repo: repository }) => noted(world, `openPullHeadRefsOf ${repository}`, () => world.pulls.values().filter(isOpenPull).map((pull) => pull.headRefName).toArray()),
+    issueProjectionOf: ({ repo: repository }) => noted(world, `issueProjectionOf ${repository}`, () => issueListingOf(world)),
+    rowTimelineEventsOf: ({ repo: repository, number }) => noted(world, `rowTimelineEventsOf ${repository}#${number}`, (): TimelineEvent[] => {
       const events = world.gate.events.get(number) ?? [];
       if (Error.isError(events)) throw events;
       return events.map(({ event, label }) => ({ event, label: { name: label } }));
@@ -76,10 +76,10 @@ function issueListingOf(world: FakeRowsWorld): ProjectedIssue[] {
  * A read refused: the error `world.failures` names for the operation on this repository, or for the operation on every repository.
  * @param world the seeded world, which names the refusals
  * @param operation the operation being read
- * @param repo the repository it reads, as `owner/name`
+ * @param repository the repository it reads, as `owner/name`
  */
-function refusal(world: FakeRowsWorld, operation: string, repo: string): void {
-  const refused = world.failures.get(`${operation} ${repo}`) ?? world.failures.get(operation);
+function refusal(world: FakeRowsWorld, operation: string, repository: string): void {
+  const refused = world.failures.get(`${operation} ${repository}`) ?? world.failures.get(operation);
   if (refused !== undefined) throw refused;
 }
 
@@ -89,14 +89,14 @@ function refusal(world: FakeRowsWorld, operation: string, repo: string): void {
  */
 function pullOperations(world: FakeRowsWorld): Pick<ReadoutsOperations, "pullDepthFactsOf" | "pullFilenamesPageOf" | "restRowBodyOf" | "commitAssociatedPullsOf" | "pullFilenamesOf"> {
   return {
-    pullDepthFactsOf: ({ repo, number }) => noted(world, `pullDepthFactsOf ${repo}#${number}`, () => pullDepthFactsRead(world, repo, number)),
-    pullFilenamesPageOf: ({ repo, number, perPage }) => noted(world, `pullFilenamesPageOf ${repo}#${number}`, () => (refusal(world, "pullFilenamesPageOf", repo), pullDetailOf(world, repo, number).files.slice(0, perPage))),
-    restRowBodyOf: ({ repo, number }) => noted(world, `restRowBodyOf ${repo}#${number}`, () => (refusal(world, "restRowBodyOf", repo), rowOf(world, repo, number).body)),
-    commitAssociatedPullsOf: ({ repo, sha }) => noted(world, `commitAssociatedPullsOf ${repo} ${sha}`, () => {
-      refusal(world, "commitAssociatedPullsOf", repo);
-      return structuredClone(seeded(world.tail.readouts.associated.get(`${repo}@${sha}`), `pull requests associated with ${repo}@${sha}`));
+    pullDepthFactsOf: ({ repo: repository, number }) => noted(world, `pullDepthFactsOf ${repository}#${number}`, () => pullDepthFactsRead(world, repository, number)),
+    pullFilenamesPageOf: ({ repo: repository, number, perPage }) => noted(world, `pullFilenamesPageOf ${repository}#${number}`, () => (refusal(world, "pullFilenamesPageOf", repository), pullDetailOf(world, repository, number).files.slice(0, perPage))),
+    restRowBodyOf: ({ repo: repository, number }) => noted(world, `restRowBodyOf ${repository}#${number}`, () => (refusal(world, "restRowBodyOf", repository), rowOf(world, repository, number).body)),
+    commitAssociatedPullsOf: ({ repo: repository, sha }) => noted(world, `commitAssociatedPullsOf ${repository} ${sha}`, () => {
+      refusal(world, "commitAssociatedPullsOf", repository);
+      return structuredClone(seeded(world.tail.readouts.associated.get(`${repository}@${sha}`), `pull requests associated with ${repository}@${sha}`));
     }),
-    pullFilenamesOf: ({ repo, number }) => noted(world, `pullFilenamesOf ${repo}#${number}`, () => (refusal(world, "pullFilenamesOf", repo), [...pullDetailOf(world, repo, number).files])),
+    pullFilenamesOf: ({ repo: repository, number }) => noted(world, `pullFilenamesOf ${repository}#${number}`, () => (refusal(world, "pullFilenamesOf", repository), [...pullDetailOf(world, repository, number).files])),
   };
 }
 
@@ -107,28 +107,28 @@ function pullDepthFactsRead(world: FakeRowsWorld, repository: string, number: nu
 }
 
 /**
- * Pull request `number` of `repo`: a detail a test seeded, else the world's own pull request (with no changed lines).
+ * Pull request `number` of `repository`: a detail a test seeded, else the world's own pull request (with no changed lines).
  * @param world the seeded world, which holds the pull requests
- * @param repo the repository the pull request is in, as `owner/name`
+ * @param repository the repository the pull request is in, as `owner/name`
  * @param number the pull request's number
  */
-function pullDetailOf(world: FakeRowsWorld, repo: string, number: number | string): FakePullDetail {
-  const seededDetail = world.tail.readouts.pulls.get(`${repo}#${number}`);
+function pullDetailOf(world: FakeRowsWorld, repository: string, number: number | string): FakePullDetail {
+  const seededDetail = world.tail.readouts.pulls.get(`${repository}#${number}`);
   if (seededDetail !== undefined) return seededDetail;
-  const own = repo === world.repo ? world.pulls.get(Number(number)) : undefined;
-  if (own === undefined) throw new Error(`the fake holds no pull request ${repo}#${number}`);
+  const own = repository === world.repo ? world.pulls.get(Number(number)) : undefined;
+  if (own === undefined) throw new Error(`the fake holds no pull request ${repository}#${number}`);
   return { title: own.title ?? "", body: own.body, additions: 0, deletions: 0, files: own.files ?? [] };
 }
 
 /**
- * The row `number` of `repo`: the world's own, or a foreign one a test seeded.
+ * The row `number` of `repository`: the world's own, or a foreign one a test seeded.
  * @param world the seeded world, which holds the rows
- * @param repo the repository the row is in, as `owner/name`
+ * @param repository the repository the row is in, as `owner/name`
  * @param number the row's number
  */
-function rowOf(world: FakeRowsWorld, repo: string, number: number | string): FakeRow {
+function rowOf(world: FakeRowsWorld, repository: string, number: number | string): FakeRow {
   const key = Number(number);
-  return seeded(repo === world.repo ? world.rows.get(key) : world.foreignRows.get(`${repo}#${key}`), `row ${repo}#${key}`);
+  return seeded(repository === world.repo ? world.rows.get(key) : world.foreignRows.get(`${repository}#${key}`), `row ${repository}#${key}`);
 }
 
 /**
@@ -137,12 +137,12 @@ function rowOf(world: FakeRowsWorld, repo: string, number: number | string): Fak
  */
 function workflowOperations(world: FakeRowsWorld): Pick<ReadoutsOperations, "workflowDefinitionOf" | "rawFileTextOf" | "scheduledRunsOf" | "reportCommentBodiesOf"> {
   return {
-    workflowDefinitionOf: ({ repo, workflow }) => noted(world, `workflowDefinitionOf ${repo} ${workflow}`, () => workflowDefinitionRead(world, repo, workflow)),
-    rawFileTextOf: ({ repo, path }) => noted(world, `rawFileTextOf ${repo} ${path}`, () => (refusal(world, "rawFileTextOf", repo), seeded(world.tail.readouts.files.get(`${repo}:${path}`), `file ${path} of ${repo}`))),
-    scheduledRunsOf: ({ repo, workflow, perPage }) => noted(world, `scheduledRunsOf ${repo} ${workflow}`, () => structuredClone(workflowOf(world, { operation: "scheduledRunsOf", repo, workflow }).scheduledRuns.filter((run) => run.event === "schedule").slice(0, perPage))),
-    reportCommentBodiesOf: ({ repo, issue, since }) => noted(world, `reportCommentBodiesOf ${repo}#${issue}`, () => {
-      refusal(world, "reportCommentBodiesOf", repo);
-      return rowOf(world, repo, issue).comments.filter((comment) => since === null || Date.parse(comment.createdAt) >= Date.parse(since)).map((comment) => comment.body);
+    workflowDefinitionOf: ({ repo: repository, workflow }) => noted(world, `workflowDefinitionOf ${repository} ${workflow}`, () => workflowDefinitionRead(world, repository, workflow)),
+    rawFileTextOf: ({ repo: repository, path }) => noted(world, `rawFileTextOf ${repository} ${path}`, () => (refusal(world, "rawFileTextOf", repository), seeded(world.tail.readouts.files.get(`${repository}:${path}`), `file ${path} of ${repository}`))),
+    scheduledRunsOf: ({ repo: repository, workflow, perPage }) => noted(world, `scheduledRunsOf ${repository} ${workflow}`, () => structuredClone(workflowOf(world, { operation: "scheduledRunsOf", repo: repository, workflow }).scheduledRuns.filter((run) => run.event === "schedule").slice(0, perPage))),
+    reportCommentBodiesOf: ({ repo: repository, issue, since }) => noted(world, `reportCommentBodiesOf ${repository}#${issue}`, () => {
+      refusal(world, "reportCommentBodiesOf", repository);
+      return rowOf(world, repository, issue).comments.filter((comment) => since === null || Date.parse(comment.createdAt) >= Date.parse(since)).map((comment) => comment.body);
     }),
   };
 }
@@ -154,11 +154,11 @@ function workflowOperations(world: FakeRowsWorld): Pick<ReadoutsOperations, "wor
 function historyOperations(world: FakeRowsWorld): Pick<ReadoutsOperations, "publishedReleasesOf" | "pathCommitsPageOf" | "commitFilesOf" | "commitPullsOf"> {
   const commitOf = (operation: string, repository: string, sha: string): FakeCommit => seeded(historyOf(world, operation, repository).commits.find((commit) => commit.sha === sha), `commit ${sha} of ${repository}`);
   return {
-    publishedReleasesOf: ({ repo, window }) => noted(world, `publishedReleasesOf ${repo}`, () => historyOf(world, "publishedReleasesOf", repo).releases.filter((release) => release.draft !== true).slice(0, window)
+    publishedReleasesOf: ({ repo: repository, window }) => noted(world, `publishedReleasesOf ${repository}`, () => historyOf(world, "publishedReleasesOf", repository).releases.filter((release) => release.draft !== true).slice(0, window)
       .map(({ tag, publishedAt }) => ({ tag, at: publishedAt }))),
-    pathCommitsPageOf: ({ repo, path, page, perPage, since }) => noted(world, `pathCommitsPageOf ${repo} ${path} page ${page}`, () => pathCommitsPageRead(world, { repo, path, page, perPage, since })),
-    commitFilesOf: ({ repo, sha }) => noted(world, `commitFilesOf ${repo} ${sha}`, () => structuredClone(commitOf("commitFilesOf", repo, sha).files)),
-    commitPullsOf: ({ repo, sha }) => noted(world, `commitPullsOf ${repo} ${sha}`, () => structuredClone(commitOf("commitPullsOf", repo, sha).pulls)),
+    pathCommitsPageOf: ({ repo: repository, path, page, perPage, since }) => noted(world, `pathCommitsPageOf ${repository} ${path} page ${page}`, () => pathCommitsPageRead(world, { repo: repository, path, page, perPage, since })),
+    commitFilesOf: ({ repo: repository, sha }) => noted(world, `commitFilesOf ${repository} ${sha}`, () => structuredClone(commitOf("commitFilesOf", repository, sha).files)),
+    commitPullsOf: ({ repo: repository, sha }) => noted(world, `commitPullsOf ${repository} ${sha}`, () => structuredClone(commitOf("commitPullsOf", repository, sha).pulls)),
   };
 }
 
@@ -168,8 +168,8 @@ function historyOf(world: FakeRowsWorld, operation: string, repository: string):
 }
 
 function pathCommitsPageRead(world: FakeRowsWorld, query: PathCommitsQuery): PathCommit[] {
-  const { repo, path, page, perPage, since } = query;
-  const listed = historyOf(world, "pathCommitsPageOf", repo).commits.filter((commit) => doesTouch(commit, path) && (since === null || Date.parse(commit.at) >= Date.parse(since)))
+  const { repo: repository, path, page, perPage, since } = query;
+  const listed = historyOf(world, "pathCommitsPageOf", repository).commits.filter((commit) => doesTouch(commit, path) && (since === null || Date.parse(commit.at) >= Date.parse(since)))
     .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return listed.slice((page - 1) * perPage, page * perPage).map((commit) => ({ sha: commit.sha, at: commit.at, parents: commit.parents ?? 1 }));
 }

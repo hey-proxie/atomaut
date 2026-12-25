@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runTrackerConformance } from "../../src/plugins/conformance/tracker.ts";
-import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { create } from "./index.ts";
 import type { SentOperation } from "./index.types.ts";

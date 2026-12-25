@@ -9,7 +9,7 @@ import { STARTING_POLL_MS, STARTING_WAIT_MS, didUpdate } from "./update.ts";
 import { readLiveRuns, readStartingRuns } from "./instance-queue.ts";
 import { currentVersionName } from "./tool-copy/tool-install.ts";
 import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
-import { fakePluginDependencies } from "../plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../plugins/fakes/dependencies.ts";
 import type { PluginDependencies } from "../plugins/manifest.ts";
 import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
 import { installed } from "./update/installed-rig-fixture.ts";

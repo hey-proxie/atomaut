@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import type { OnboardStepDependencies, StepResult, PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { RunOutcome, TerminalOptions } from "./onboard.test.types.ts";
-import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { CONNECTORS } from "./connectors.ts";
 import { ONBOARD_STEPS, withConnectors } from "./onboard.ts";
 import type { LinearAnswer, MachineOptions } from "./onboard.types.ts";

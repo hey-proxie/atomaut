@@ -8,7 +8,7 @@ import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 import { DEFAULT_TERMINAL_PORT, loopbackPort, tailnetChecks } from "./checks.ts";
 import { createTailscale, freshState } from "./stub.ts";
-import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { ProbedDependencies } from "./checks.types.ts";
 import type { TailscaleState } from "./stub.types.ts";
 import type { ProbeRequest, PluginCheck } from "../../src/plugins/manifest.types.ts";

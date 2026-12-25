@@ -161,5 +161,3 @@ async function buildDefault({ plugin, report }: Enabled, { deps: dependencies, i
   const own = Object.fromEntries(Object.entries(settingsOfBlock(report)).filter(([setting]) => declared.has(setting)));
   return { plugin, implementation: module.create(own, dependenciesFor(plugin.concern, dependencies)), module };
 }
-
-/** Re-exported for a held test that still imports it from here; the type lives in loader.types.ts. */

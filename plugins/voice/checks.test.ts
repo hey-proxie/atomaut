@@ -1,7 +1,7 @@
 // @ts-check
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { join } from "node:path";
 import { NO_SOUND_DEVICE } from "./capture.ts";
 import { FakeHelper, shortDirectory } from "./fake-helper.ts";

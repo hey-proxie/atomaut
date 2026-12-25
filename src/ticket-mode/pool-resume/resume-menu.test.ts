@@ -15,18 +15,18 @@ import { readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
 import { RESUME_PROMPT } from "./resume-prompt.ts";
 import { answerResumeMenu } from "./resume-menu.ts";
 import { createdWith, liveRuns, MIN, PANES, T0 } from "./pool-resume-fixture.ts";
+import type { BootedMenuOptions, LiveRun } from "./resume-menu.test.types.ts";
 
 const KEY = "NBF-1";
 const MENU = paneFixture("resume-menu");
 const SELECTOR_ON_FULL = MENU.replace("❯ 1.", "  1.").replace("  2.", "❯ 2.");
 const IDLE_PANE = paneFixture("idle");
 const UNTIL = new Date(T0 + 60 * MIN).toISOString();
+const BUILD_WAIT = { waitingOn: "the build shell", until: UNTIL };
 const HEADING = "Resuming the full session uses a lot of your usage limits. Resuming from a summary uses less.";
 
-type Run = Awaited<ReturnType<typeof liveRuns>>;
-
 /** One live run that wrote `outcome`, a wait on its own shell unless another is named, whose host then boots onto `screen`, the menu, with herdr calling its pane `status`. */
-async function bootedOntoMenu(status: string, screen = MENU, outcome: Record<string, unknown> = { waitingOn: "the build shell", until: UNTIL }): Promise<Run> {
+async function bootedOntoMenu(status: string, { screen = MENU, outcome = BUILD_WAIT }: BootedMenuOptions = {}): Promise<LiveRun> {
   const run = await liveRuns([KEY]);
   await run.advance(MIN);
   run.write(KEY, { kind: "working", reason: "building", ...outcome });
@@ -38,11 +38,11 @@ async function bootedOntoMenu(status: string, screen = MENU, outcome: Record<str
   return run;
 }
 
-const keysSent = (run: Run): string[][] => run.herdr.calls.filter((args) => args[3] === "send-keys").map((args) => args.slice(5));
-const presses = (run: Run): string[] => logOf(run.store.get(), KEY).flatMap((event) => (event.kind === "pane-input" && event.by === "board" && event.sent.startsWith("choice") ? [event.sent] : []));
+const keysSent = (run: LiveRun): string[][] => run.herdr.calls.filter((arguments_) => arguments_[3] === "send-keys").map((arguments_) => arguments_.slice(5));
+const presses = (run: LiveRun): string[] => logOf(run.store.get(), KEY).flatMap((event) => (event.kind === "pane-input" && event.by === "board" && event.sent.startsWith("choice") ? [event.sent] : []));
 
 /** The summary of `run` is made and its agent sits at its prompt. */
-async function summarised(run: Run): Promise<void> {
+async function summarised(run: LiveRun): Promise<void> {
   run.herdr.screens.set(PANES[KEY], IDLE_PANE);
   run.status.set(herdrName(KEY), "working");
   await run.advance(30_000);
@@ -70,7 +70,7 @@ testEach("HEY-398: the menu gets one press of option 1, one board log line and o
   });
 
 test("HEY-398: with the selector on option 2, option 1 is still the one chosen", async () => {
-  const run = await bootedOntoMenu("idle", SELECTOR_ON_FULL);
+  const run = await bootedOntoMenu("idle", { screen: SELECTOR_ON_FULL });
   await run.advance(30_000);
   assert.deepEqual(keysSent(run), [["up", "enter"]]);
 });
@@ -108,15 +108,15 @@ testEach("HEY-398: a menu still there a minute after the press waits for a perso
 test("HEY-398: a press herdr refuses puts the run in the lane, and is tried again on the next pass", async () => {
   const run = await bootedOntoMenu("idle");
   const answer = run.herdr.run;
-  let refusing = true;
-  run.herdr.run = (args: string[]) => {
-    if (refusing && args[3] === "send-keys") throw Object.assign(new Error("herdr exited 1"), { stderr: "no keys\n" });
-    return answer(args);
+  let isRefusing = true;
+  run.herdr.run = (arguments_: string[]) => {
+    if (isRefusing && arguments_[3] === "send-keys") throw Object.assign(new Error("herdr exited 1"), { stderr: "no keys\n" });
+    return answer(arguments_);
   };
   const restarted = run.restart({ restartReads: run.reads, herdr: run.herdr.run });
   await restarted.tick();
   assert.deepEqual([run.entry(KEY).waiting, presses(run)], [true, []]);
-  refusing = false;
+  isRefusing = false;
   await restarted.tick();
   assert.equal(presses(run).length, 1);
 });
@@ -126,9 +126,9 @@ test("HEY-398: a pane that cannot be read keeps the run in the lane", async () =
   await run.advance(30_000);
   await run.advance(61_000);
   const answer = run.herdr.run;
-  run.herdr.run = (args: string[]) => {
-    if (args[3] === "read") throw new Error("herdr exited 1");
-    return answer(args);
+  run.herdr.run = (arguments_: string[]) => {
+    if (arguments_[3] === "read") throw new Error("herdr exited 1");
+    return answer(arguments_);
   };
   const workspaces = createdWith(run.herdr.calls).length;
   await run.advance(30_000);
@@ -138,8 +138,8 @@ test("HEY-398: a pane that cannot be read keeps the run in the lane", async () =
 test("HEY-398: a second look that finds the menu while the board is pressing it does not put the run in the lane", async () => {
   const run = await liveRuns([KEY]);
   run.herdr.screens.set(PANES[KEY], MENU);
-  const ctx = newPoolContext(run.store, run.deps({}));
-  const both = await Promise.all([answerResumeMenu(ctx, run.entry(KEY)), answerResumeMenu(ctx, run.entry(KEY))]);
+  const context = newPoolContext(run.store, run.deps({}));
+  const both = await Promise.all([answerResumeMenu(context, run.entry(KEY)), answerResumeMenu(context, run.entry(KEY))]);
   assert.deepEqual([both, keysSent(run)], [["pressed", "pressed"], [["enter"]]]);
 });
 
@@ -150,10 +150,10 @@ test("HEY-398: a press that fails with something other than a refusal does not s
   const wait = async (): Promise<void> => {
     if (later === 0) throw new Error("the wait broke");
   };
-  const ctx = newPoolContext(run.store, run.deps({ wait, now: () => run.now() + later }));
-  await assert.rejects(answerResumeMenu(ctx, run.entry(KEY)), /the wait broke/);
+  const context = newPoolContext(run.store, run.deps({ wait, now: () => run.now() + later }));
+  await assert.rejects(answerResumeMenu(context, run.entry(KEY)), /the wait broke/);
   later = 11 * MIN;
-  await answerResumeMenu(ctx, run.entry(KEY));
+  await answerResumeMenu(context, run.entry(KEY));
   assert.equal(keysSent(run).length, 2);
 });
 
@@ -168,7 +168,7 @@ test("HEY-398: the lane empties once the menu is answered in the terminal", asyn
 });
 
 test("HEY-398: a run waiting on a pull request has its menu answered and gets no wake", async () => {
-  const run = await bootedOntoMenu("idle", MENU, { waitingOn: [{ pullRequest: "https://github.com/a11ign/nbl-ui-netbox/pull/7", until: "merged" }], until: UNTIL });
+  const run = await bootedOntoMenu("idle", { outcome: { waitingOn: [{ pullRequest: "https://github.com/a11ign/nbl-ui-netbox/pull/7", until: "merged" }], until: UNTIL } });
   await run.advance(30_000);
   await summarised(run);
   assert.deepEqual([keysSent(run), run.prompts(PANES[KEY])], [[["enter"]], []]);

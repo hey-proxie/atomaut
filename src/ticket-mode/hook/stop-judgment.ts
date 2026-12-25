@@ -29,9 +29,9 @@ export const NOTHING_WAKES = "nothing is running that will wake you; wait in the
  * before stopping when it found no outcome file. A plan that misses a blocker pull request or claims a folder other tickets write into is judged here too.
  */
 export function stopJudgment(ask: StopAsk): Judgment {
-  const { ticketDir, outcome, found, io, lastMessage, transcriptPath, read } = ask;
+  const { ticketDir: ticketDirectory, outcome, found, io, lastMessage, transcriptPath, read } = ask;
   if (found === null) return { ask: `write ${outcome} before you stop, with one of the outcomes your brief lists, such as { "kind": "needs-human", "reason": "..." }.`, stuck: `without ${outcome}, so this one is allowed and the board records no outcome` };
-  return offListStop(ticketDir, found, io) ?? cycleStop(ticketDir, found, io) ?? standoffStop(ticketDir, found, io) ?? decisionsRoundStop({ ticketDir, read: found, io, said: questionAsked(lastMessage, transcriptPath, read) }) ?? paperworkStop(found, io) ?? judgeOutcome({ outcome, stamp: join(ticketDir, WORKING_STOP_FILE), transcriptPath, writer: writerModeOf(ticketDir, io) }, found, io);
+  return offListStop(ticketDirectory, found, io) ?? cycleStop(ticketDirectory, found, io) ?? standoffStop(ticketDirectory, found, io) ?? decisionsRoundStop({ ticketDir: ticketDirectory, read: found, io, said: questionAsked(lastMessage, transcriptPath, read) }) ?? paperworkStop(found, io) ?? judgeOutcome({ outcome, stamp: join(ticketDirectory, WORKING_STOP_FILE), transcriptPath, writer: writerModeOf(ticketDirectory, io) }, found, io);
 }
 
 /**
@@ -41,8 +41,8 @@ export function stopJudgment(ask: StopAsk): Judgment {
  * else the count is reset and `allowed.verdict` answers, the retry's when it has one.
  */
 export function allowedStopVerdict(allowed: AllowedStop): HookResult {
-  const { ticketDir, counter, found, io, verdict } = allowed;
-  const retry = found !== null && verdict.code === 0 ? findingsRetry(ticketDir, found, io) ?? claimsRetry(ticketDir, found, io) : null;
+  const { ticketDir: ticketDirectory, counter, found, io, verdict } = allowed;
+  const retry = found !== null && verdict.code === 0 ? findingsRetry(ticketDirectory, found, io) ?? claimsRetry(ticketDirectory, found, io) : null;
   if (retry?.code === 2) return retry;
   io.write(counter, "0");
   return retry ?? verdict;
@@ -140,23 +140,23 @@ function judgeWriterOutcome(outcome: string, text: string, mode: WriterMode): Ju
  * The outcome a stop judges: the file as it was read, unless the board marked it stale when a parked run resumed. An outcome written at or before the
  * mark is the one the run parked on, so it is no outcome (A11-152). A mark that is not a number makes every outcome stale: the refusal is bounded by the
  * count, so a worker is never held longer than a missing outcome holds it.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param found the outcome file as it was read, or null when there is none
  * @param io the filesystem the check reads
  */
-export function currentOutcome(ticketDir: string, found: OutcomeRead | null, io: StopIo): OutcomeRead | null {
-  const mark = join(ticketDir, STALE_OUTCOME_FILE);
+export function currentOutcome(ticketDirectory: string, found: OutcomeRead | null, io: StopIo): OutcomeRead | null {
+  const mark = join(ticketDirectory, STALE_OUTCOME_FILE);
   if (found === null || !io.exists(mark)) return found;
   return isStale(found.mtime, io.read(mark)) ? null : found;
 }
 
 /**
  * The mode of the new-ticket run whose mark is in the folder (a mark that names none, or cannot be read, is `quick`), or null when the folder holds no mark: it is a ticket run's.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param io the filesystem the check reads
  */
-export function writerModeOf(ticketDir: string, io: StopIo): WriterMode | null {
-  const mark = join(ticketDir, WRITER_FILE);
+export function writerModeOf(ticketDirectory: string, io: StopIo): WriterMode | null {
+  const mark = join(ticketDirectory, WRITER_FILE);
   return io.exists(mark) ? markedMode(mark, io) : null;
 }
 
@@ -172,11 +172,11 @@ function markedMode(mark: string, io: StopIo): WriterMode {
 /**
  * Whether a new-ticket run is grill: its mark names the mode, and the person answers its questions in its terminal, so it may end a turn with no
  * outcome while it waits (A11-124). A mark that is not that mode's, or not read, is not grill.
- * @param ticketDir the run's ticket folder
+ * @param ticketDirectory the run's ticket folder
  * @param io the filesystem the check reads
  */
-export function isInteractiveWriter(ticketDir: string, io: StopIo): boolean {
-  const mark = join(ticketDir, WRITER_FILE);
+export function isInteractiveWriter(ticketDirectory: string, io: StopIo): boolean {
+  const mark = join(ticketDirectory, WRITER_FILE);
   return io.exists(mark) && isGrillMark(mark, io);
 }
 
@@ -220,11 +220,11 @@ function lastTextOf(transcriptPath: string, read: PathReader): string {
  * @param call.said what the run said as it ended its turn, which the round's decision is read from
  */
 function decisionsRoundStop(call: RoundStopCall): Judgment | null {
-  const { ticketDir, io, said } = call;
+  const { ticketDir: ticketDirectory, io, said } = call;
   const { text } = call.read;
   const checked = checkOutcome(text);
   if ("problem" in checked) return null;
-  const judged = checked.outcome.kind === "reviewed" ? decisionsStop(ticketDir, `${said}\n${text}`, io) : null;
+  const judged = checked.outcome.kind === "reviewed" ? decisionsStop(ticketDirectory, `${said}\n${text}`, io) : null;
   if (judged === null) return null;
   return "ask" in judged ? judged : { verdict: { code: 0, say: [judged.say] } };
 }

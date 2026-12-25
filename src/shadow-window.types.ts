@@ -72,7 +72,7 @@ export type CandidateAnswer = { exit: number | null; orders: any[] | null; error
 export type CandidateRun = { module: string; args: unknown; copyDir: string; spawn?: CandidateSpawn; };
 
 /** What the runner asks of `spawnSync` to run the candidate's child: a test hands one that answers in its own process. */
-export type CandidateSpawn = (file: string, args: string[], options: SpawnSyncOptionsWithStringEncoding) => Pick<SpawnSyncReturns<string>, "status" | "stdout" | "stderr" | "signal" | "error">;
+export type CandidateSpawn = (file: string, arguments_: string[], options: SpawnSyncOptionsWithStringEncoding) => Pick<SpawnSyncReturns<string>, "status" | "stdout" | "stderr" | "signal" | "error">;
 
 /** The inputs that make the record of one tick. */
 export type BuildRecordInput = { tickMs: number; tick: number | null; live: any[]; candidate: CandidateAnswer; gapBefore: GapBefore; now: Date; bootId?: string | null; };

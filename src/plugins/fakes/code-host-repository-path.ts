@@ -5,11 +5,8 @@
  * FOR TESTS. A test seeds what a path answers under `owner/name@ref:path` (`repositoryPathKey`; the ref is empty for the default branch, and the path empty for the root), and reads each call in `asked`. A path seeded `null` is one the host
  * cannot be asked about. A path given no answer is `missing`, as GitHub answers a 404: the fake holds only what a test gave it.
  */
-import type { RepositoryPathRead } from "../contracts/code-host-repository-path.types.ts";
 import type { CodeHost } from "../contracts/code-host.types.ts";
-
-/** What the fake holds of repositories' paths (`answers`, by {@link repositoryPathKey}), and each read it was asked for, in order (`asked`): a test seeds the one and reads the other. */
-export type FakeRepositoryPaths = { answers: Map<string, RepositoryPathRead | null>; asked: { repository: string; path: string; ref: string | undefined }[] };
+import type { FakeRepositoryPaths } from "./code-host-repository-path.types.ts";
 
 /** The key the answer for `path` of `repository` at `ref` is seeded under: `owner/name@ref:path`, with an empty ref for the default branch. PURE. */
 export const repositoryPathKey = (repository: string, path: string, ref = ""): string => `${repository}@${ref}:${path}`;

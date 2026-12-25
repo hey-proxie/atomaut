@@ -3,13 +3,13 @@
  * a thousand tests load into a module that loads most of the core makes a change to any of that core select a thousand tests. The median share of the suite a merged pull request selects
  * was 65% before these cuts (`node scripts/selection-bench.ts --merges 40`), and these are the edges that did it:
  *
- * - `src/plugins/active.ts` and `src/plugins/fakes/deps.ts` (every plugin's test) reached the reviewer gate through `reviewing-gate.ts`: the process that loads plugins now hands the gate itself,
+ * - `src/plugins/active.ts` and `src/plugins/fakes/dependencies.ts` (every plugin's test) reached the reviewer gate through `reviewing-gate.ts`: the process that loads plugins now hands the gate itself,
  *   and a test's fake hands none.
  * - the reviewer gate reached row mode (`src/claim-stall/`, `src/plugins/rows.ts`) for `cloneOfKey` and for the removal log, which now live in `clone-of-key.ts` and `worktree-removal-log.ts`.
  * - the outcome file and ticket references (1,113 tests) reached the queue's entry module for one four-line function, `declaredRemains`, which now lives in `declared-remains.ts`.
  * - the command table (`src/commands.ts`, about 990 tests) held two plugins' programs as relative path literals, which the graph reads as imports (HEY-237): it names them with `pluginProgram` now
  *   and reaches no file.
- * - the plugins' deps (`code-host-slot.ts`, `fakes/deps.ts`) loaded the messaging files and the publish protocol to hand helpers that no code host and no test uses (HEY-237): row mode's code host and the fake
+ * - the plugins' deps (`code-host-slot.ts`, `fakes/dependencies.ts`) loaded the messaging files and the publish protocol to hand helpers that no code host and no test uses (HEY-237): row mode's code host and the fake
  *   hand helpers that refuse by name, and `realPluginDependencies` hands the real ones.
  * - the registry (`built-in.ts`) loaded all six contracts for their versions and the whole fake tracker for its writer's tools: they are in `contracts/versions.ts` and `fakes/tracker-writing.ts`.
  * - the reviewer gate's removal log loaded the `worktree:whose` command, and with it the scope check, to read a stamp: that is `worktree-owner-file.ts`.
@@ -21,11 +21,11 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-
 import { loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
 import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { chainToRowMode } from "../lib/import-cycles.ts";
 import type { Forward, IsFunnel } from "./selection-funnels.types.ts";
+
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const GRAPH_FILE = /^(src|plugins|scripts)\/.*\.(ts|tsx|mjs|js)$/;
@@ -77,7 +77,7 @@ test("a chain that leads to a funnel is named import by import, and one that doe
 });
 
 test("the plugins' deps and their fake reach no module of the reviewer gate", () => {
-  const chains = chainsFrom(forward, ["src/plugins/active.ts", "src/plugins/fakes/deps.ts"], isGate);
+  const chains = chainsFrom(forward, ["src/plugins/active.ts", "src/plugins/fakes/dependencies.ts"], isGate);
   assert.deepEqual(chains, [], `these chains bring the reviewer gate into every plugin's test:\n${chains.join("\n")}`);
 });
 
@@ -98,7 +98,7 @@ test("the command table reaches no file: its plugin programs are named by `plugi
 });
 
 test("the code host slot and the plugin fake reach neither the publish protocol, the outcome file nor the messaging files", () => {
-  const chains = chainsFrom(forward, ["src/plugins/code-host-slot.ts", "src/plugins/fakes/deps.ts"], isHelperSource);
+  const chains = chainsFrom(forward, ["src/plugins/code-host-slot.ts", "src/plugins/fakes/dependencies.ts"], isHelperSource);
   assert.deepEqual(chains, [], `these chains bring the helpers' modules into every plugin's test:\n${chains.join("\n")}`);
 });
 

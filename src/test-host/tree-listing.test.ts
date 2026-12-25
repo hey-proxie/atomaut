@@ -11,11 +11,13 @@ import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { directoryReservations, slashlessDirectoryEntries, standInTrackedListing, trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { RUN_ROOT_ENV } from "./private-tmp.ts";
 import { SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
-import setup, { answerFrom, type Listings, recordIn } from "./tree-listing.ts";
+import setup, { answerFrom, recordIn } from "./tree-listing.ts";
+import type { Listings } from "./tree-listing.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 /** What the run recorded of the project checkout, asked before any test here replaces the record. */
 const fromTheRun = recordedListing(HOME_CHECKOUT, ["ls-files"]);
-const dirsOfTheRun = trackedTopLevelDirectories();
+const directoriesOfTheRun = trackedTopLevelDirectories();
 
 const BLOB = `100644 blob ${"0".repeat(40)}`;
 const TRACKED = 'README.md\ndocs/a.md\n"docs/\\303\\251.md"\ndocsite/b.md\nsrc/deep/c.ts\n';
@@ -27,9 +29,9 @@ const LISTED: Listings = { "/project": {
 
 test("the run hands this unit test file the project checkout's listing, and the product reads it", () => {
   assert.equal(typeof fromTheRun, "string");
-  const tracked = fromTheRun!.split("\n").filter((line) => line.includes("/")).map((line) => line.split("/")[0]);
+  const tracked = fromTheRun!.split("\n").filter((line) => line.includes("/")).map((line) => line.split("/", 1)[0]);
   assert.ok(tracked.length > 0, "the fixture project tracks directories");
-  assert.deepEqual(dirsOfTheRun, [...new Set(tracked)].sort());
+  assert.deepEqual(directoriesOfTheRun, [...new Set(tracked)].toSorted(compareCodeUnits));
 });
 
 test("a directory that was not recorded is left to git", () => {
@@ -47,9 +49,10 @@ test("a recorded listing is answered as git printed it, and a recorded failure t
   assert.equal(record("/project", ["ls-tree", "-z", "HEAD"]), undefined, "a listing that was not recorded");
 });
 
+const under = (folder: string) => answerFrom(LISTED)("/project", ["ls-files", "--", folder])?.split("\n").filter(Boolean);
+
 test("`ls-files -- <folder>/` is the recorded lines under that folder, a quoted one included", () => {
-  const under = (folder: string) => answerFrom(LISTED)("/project", ["ls-files", "--", folder])?.split("\n").filter(Boolean);
-  assert.deepEqual(under("docs/"), ["docs/a.md", '"docs/\\303\\251.md"']);
+  assert.deepEqual(under("docs/"), ["docs/a.md", String.raw`"docs/\303\251.md"`]);
   assert.deepEqual(under("src/deep/"), ["src/deep/c.ts"]);
   assert.deepEqual(under("nowhere/"), []);
 });

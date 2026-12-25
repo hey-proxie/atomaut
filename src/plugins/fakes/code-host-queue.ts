@@ -12,12 +12,12 @@ export const emptyQueue = (): FakeQueue => ({ mainSha: null, checkRunTotals: new
 
 /**
  * The key a workflow's runs are seeded under in {@link FakeQueue.trunkRuns}.
- * @param repo the repository, as `owner/name`
+ * @param repository the repository, as `owner/name`
  * @param workflow the workflow file
  * @param eventFilter the event the runs are filtered by, or none
  */
 // eslint-disable-next-line unicorn/prefer-default-parameters -- the filter is typed null for "no filter", and a default would not replace that null
-export const trunkRunsKey = (repo: string, workflow: string, eventFilter: string | null): string => `${repo} ${workflow} ${eventFilter ?? ""}`;
+export const trunkRunsKey = (repository: string, workflow: string, eventFilter: string | null): string => `${repository} ${workflow} ${eventFilter ?? ""}`;
 
 /**
  * What `gh` throws for a call GitHub answers 404 to, in the words `gh` prints them: the status is in the message and in `stderr`.
@@ -121,10 +121,10 @@ function redTrunkOperations(world: FakeRowsWorld): Pick<CodeHostRows, "trunkRuns
 function trunkRunReadOperation(world: FakeRowsWorld): Pick<CodeHostRows, "trunkRunsOf"> {
   const { queue } = world.tail;
   return {
-    trunkRunsOf: ({ repo, workflow, eventFilter }) => {
-      world.calls.push(`trunkRunsOf ${repo} ${workflow} ${eventFilter ?? ""}`.trimEnd());
-      const found = queue.trunkRuns.get(trunkRunsKey(repo, workflow, eventFilter));
-      if (found === undefined) throw notFound(`--method GET repos/${repo}/actions/workflows/${workflow}/runs`);
+    trunkRunsOf: ({ repo: repository, workflow, eventFilter }) => {
+      world.calls.push(`trunkRunsOf ${repository} ${workflow} ${eventFilter ?? ""}`.trimEnd());
+      const found = queue.trunkRuns.get(trunkRunsKey(repository, workflow, eventFilter));
+      if (found === undefined) throw notFound(`--method GET repos/${repository}/actions/workflows/${workflow}/runs`);
       const runs = answer(found);
       return runs === null ? null : [...runs];
     },
@@ -134,8 +134,8 @@ function trunkRunReadOperation(world: FakeRowsWorld): Pick<CodeHostRows, "trunkR
 function annotationsOperation(world: FakeRowsWorld): Pick<CodeHostRows, "annotationsOfCheckRun"> {
   const { queue } = world.tail;
   return {
-    annotationsOfCheckRun: ({ repo, checkRunId }) => {
-      world.calls.push(`annotationsOfCheckRun ${repo} ${checkRunId}`);
+    annotationsOfCheckRun: ({ repo: repository, checkRunId }) => {
+      world.calls.push(`annotationsOfCheckRun ${repository} ${checkRunId}`);
       const annotations = answer(queue.annotations.get(String(checkRunId)) ?? []);
       return annotations === null ? null : [...annotations];
     },
@@ -145,8 +145,8 @@ function annotationsOperation(world: FakeRowsWorld): Pick<CodeHostRows, "annotat
 function originPullOperation(world: FakeRowsWorld): Pick<CodeHostRows, "originPullOfCommit"> {
   const { queue } = world.tail;
   return {
-    originPullOfCommit: ({ repo, sha }) => {
-      world.calls.push(`originPullOfCommit ${repo} ${sha}`);
+    originPullOfCommit: ({ repo: repository, sha }) => {
+      world.calls.push(`originPullOfCommit ${repository} ${sha}`);
       return answer(queue.originPulls.get(sha) ?? null);
     },
   };
@@ -180,8 +180,8 @@ function mainShaOperations(world: FakeRowsWorld): Pick<CodeHostRows, "mainShaOf"
 function dispatchOperation(world: FakeRowsWorld): Pick<CodeHostRows, "dispatchWorkflow"> {
   const { queue } = world.tail;
   return {
-    dispatchWorkflow: ({ repo, workflow }) => {
-      world.calls.push(`dispatchWorkflow ${repo} ${workflow}`);
+    dispatchWorkflow: ({ repo: repository, workflow }) => {
+      world.calls.push(`dispatchWorkflow ${repository} ${workflow}`);
       queue.onDispatch?.(workflow);
       if (queue.dispatchRefusal !== null) throw new Error(queue.dispatchRefusal);
       queue.dispatched.push(workflow);

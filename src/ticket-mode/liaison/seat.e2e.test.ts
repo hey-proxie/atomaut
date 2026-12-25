@@ -23,12 +23,12 @@ test("scenario 3: the stop intent, `interrupt:session liaison`, reaches the seat
   await board.sweep();
   board.status.set(LIAISON_SEAT, "working");
   const listing = board.herdr.run(["--session", SESSION, "workspace", "list"]);
-  const dir = temporaryDirectory("liaison-stop-");
-  const log = join(dir, "calls");
-  writeFileSync(join(dir, "herdr"), `#!/bin/sh\necho "$@" >> "${log}"\ncase "$*" in *"workspace list"*) echo '${listing}';; esac\n`);
-  chmodSync(join(dir, "herdr"), 0o755);
-  const env = { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: dir, ATOMAUT_HOST: board.hostFile };
-  const ran = spawnSync(process.execPath, [INTERRUPT, LIAISON_SEAT], { env, encoding: "utf8" });
+  const directory = temporaryDirectory("liaison-stop-");
+  const log = join(directory, "calls");
+  writeFileSync(join(directory, "herdr"), `#!/bin/sh\necho "$@" >> "${log}"\ncase "$*" in *"workspace list"*) echo '${listing}';; esac\n`);
+  chmodSync(join(directory, "herdr"), 0o755);
+  const environment = { PATH: `${directory}:${process.env.PATH ?? ""}`, HOME: directory, ATOMAUT_HOST: board.hostFile };
+  const ran = spawnSync(process.execPath, [INTERRUPT, LIAISON_SEAT], { env: environment, encoding: "utf8" });
   assert.equal(ran.status, 0, ran.stderr);
   assert.equal(ran.stdout.trim(), "interrupt:session liaison: interrupted");
   assert.deepEqual(readFileSync(log, "utf8").split("\n").filter(Boolean), [`--session ${SESSION} workspace list`, `--session ${SESSION} agent send-keys liaison esc`]);

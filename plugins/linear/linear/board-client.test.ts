@@ -12,7 +12,7 @@ import { freshFetchWith } from "../../../src/checkout/fresh-fetch.ts";
 import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
 import type { Ticket } from "../../../src/plugins/contracts/tracker.ts";
 import { dependenciesFor } from "../../../src/plugins/loader.ts";
-import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { createCallLedger } from "../../../src/ticket-mode/outside-calls/call-outcomes.ts";
 import { ATTEMPT_MS, RETRY_WAITS_MS, createOutsideClient } from "../../../src/ticket-mode/outside-calls/outside-client.ts";
 import { logged, operationOf } from "../call-line.ts";

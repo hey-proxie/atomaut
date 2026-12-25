@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` and `git` are a fake `execAsync`: no GitHub CLI runs, and no remote is asked of the machine
 import { test } from "node:test";
-import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { mergeFlowChecks } from "./merge-flow-checks.ts";
 import type { Answers, AskedCall, Flow, Flows, MachineOptions } from "./merge-flow-checks.types.ts";
 import type { ExecResult, ExecOptions } from "../../../src/plugins/manifest.types.ts";

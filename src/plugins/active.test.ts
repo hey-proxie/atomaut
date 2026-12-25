@@ -11,7 +11,7 @@ import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { activatePlugins, activeCodeHost, forgetActivation, loadActive, PluginActivationRefusal, realExec, realMode, realPluginDependencies } from "./active.ts";
 import { NO_MESSAGING_HELPERS, NO_PUBLISHING_HELPERS } from "./code-host-slot.ts";
-import { fakePluginDependencies } from "./fakes/deps.ts";
+import { fakePluginDependencies } from "./fakes/dependencies.ts";
 import { createFakeCodeHost } from "./fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "./fakes/tracker.ts";
 import type { PluginModule } from "./manifest.types.ts";

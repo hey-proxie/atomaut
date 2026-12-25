@@ -18,7 +18,7 @@ import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { recordRemoval } from "../worktree/worktree-removal-log.ts";
 import type { CheckoutDependencies } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";
 import { reviewRepositoryRootOf, reviewRefsOf, reviewTreeLocation } from "../ticket-mode/reviewer-gate/review-checkout.ts";
-import type { AgentSeat, CheckoutFacts, CheckoutOutcome, GitRunner, InstallIntoTreeInputs, InstanceRef, KeyedLinkInputs, LoggedRemoval, MintForOrderInputs, MintRequest, MintSpawn, OpenAndStartInputs, PrepareCheckoutInputs, PromptText, RefusalOutcome, RemoveCheckoutInputs, RemoveFacts, ReviewerDelivery, RunInvocationInputs, ScratchMintRequest, SpawnOrder, SpawnOutcome, SpawnReviewerOptions, StartInPaneInputs, TokenMinter, TokenOptions, TokenRequest, TreeInstallOutcome, TreeRemoval, TreeSource } from "./reviewer-gate-sync.types.ts";
+import type { AgentSeat, CheckoutFacts, CheckoutOutcome, GitRunner, InstallIntoTreeInputs, InstanceRef, KeyedLinkInputs, LoggedRemoval, MintForOrderInputs, MintRequest, OpenAndStartInputs, PrepareCheckoutInputs, PromptText, RefusalOutcome, RemoveCheckoutInputs, RemoveFacts, ReviewerDelivery, RunInvocationInputs, ScratchMintRequest, SpawnOrder, SpawnOutcome, SpawnReviewerOptions, StartInPaneInputs, TokenMinter, TokenOptions, TokenRequest, TreeInstallOutcome, TreeRemoval, TreeSource } from "./reviewer-gate-sync.types.ts";
 import { firstLine, openPane, closedNote, herdrRun } from "../agents/herdr-agents.ts";
 import { INSIDE, OUTSIDE } from "../review/review-trust.ts";
 import { unlinkModules, REAL_LINK_FS, reviewDependencyStep, linkReviewDependencies, withOwnSources, linkCloneEntries, keyedPlan } from "../ticket-mode/reviewer-gate/review-links.ts";
@@ -37,8 +37,6 @@ import type { TreeAndClone, LinkResult } from "../ticket-mode/reviewer-gate/inde
 export function reviewerTokenMinter(app: ReviewerApp): TokenMinter {
   return (tree) => ("unknown" in app ? app.unknown : ensureReviewerToken(tree, app.app));
 }
-
-export type { MintSpawn } from "./reviewer-gate-sync.types.ts";
 
 /**
  * Make sure the reviewer's token in `tree` lasts past `REVIEWER_TOKEN_REFRESH_SECONDS`, minting one when it does not. The minter writes into a

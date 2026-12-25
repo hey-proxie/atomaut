@@ -440,8 +440,10 @@ function packagesLine(report: DoraReport): string[] {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
    
-  main().catch((error: any) => {
+  try {
+    await main();
+  } catch (error: any) {
     process.stderr.write(`dora: ${String(error?.message ?? error)}\n`);
     process.exit(1);
-  });
+  }
 }

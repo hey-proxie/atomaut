@@ -16,7 +16,7 @@ import { readDora } from "../project-config/dora-reading.ts";
 import { ABSENT_ROUTING, readRouting } from "../project-config/routing-reading.ts";
 import { readLeakPatterns } from "../project-config/leak-pattern-reading.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import type { CodeRepository, DeclarationParts, ExitStatusError, HomeDeclarationCache, HomeProject, HomeWhere, HostShape, KeyedEntry, ListEntrySource, ListSource, ProjectDeclaration, Tracker } from "./project-config.types.ts";
+import type { CodeRepository, DeclarationParts, ExitStatusError, HomeDeclarationCache, HomeProject, HomeWhere, HostShape, KeyedEntry, ListEntrySource, ListSource, ProjectDeclaration, Tracker, DeclarationSubstitution } from "./project-config.types.ts";
 export { ProjectDeclarationRefusal } from "../project-config/declaration-field-reads.ts";
 export { ABSENT_ROUTING, FALLBACK_ROUTES, ROUTES } from "../project-config/routing-reading.ts";
 export type { RouteName } from "../project-config/routing-reading.ts";
@@ -57,9 +57,9 @@ const TICKET_ONLY_DECLARATION: Readonly<ProjectDeclaration> = Object.freeze({
  * only one whose directory says nothing about the project: pnpm links the package from a store path
  * (`<project>/node_modules/.pnpm/agent-org@<hash>/node_modules/agent-org/src`), so `src` up three is a directory inside the store. Read off the
  * path and not off a flag, because a flag is one more thing a unit could forget to set.
- * @param toolDir the directory the tool's modules are in @returns {boolean}
+ * @param toolDirectory the directory the tool's modules are in @returns {boolean}
  */
-const isInstalled = (toolDir: string): boolean => toolDir.split(sep).includes("node_modules");
+const isInstalled = (toolDirectory: string): boolean => toolDirectory.split(sep).includes("node_modules");
 
 const NOT_A_REPOSITORY_STATUS = 128;
 
@@ -96,10 +96,10 @@ export function resolveHomeCheckout(where: HomeWhere = {}): string {
  * @param where the values to resolve against, each defaulting to this process's
  */
 export function resolveHomeProject(where: HomeWhere = {}): HomeProject {
-  const { env: environment = process.env, toolDir = dirname(fileURLToPath(import.meta.url)), beside = resolve(dirname(fileURLToPath(import.meta.url)), "../../../.."), cwd = process.cwd() } = where;
+  const { env: environment = process.env, toolDir: toolDirectory = dirname(fileURLToPath(import.meta.url)), beside = resolve(dirname(fileURLToPath(import.meta.url)), "../../../.."), cwd = process.cwd() } = where;
   const host = environment[HOST_ENV];
   if (host !== undefined && host !== "") return hostProject(host);
-  if (isInstalled(toolDir)) return oneFolder(installedProject(cwd));
+  if (isInstalled(toolDirectory)) return oneFolder(installedProject(cwd));
   if (existsSync(join(beside, PROJECT_DECLARATION_PATH))) return oneFolder(beside);
   const top = gitToplevel(cwd);
   if (top !== null && existsSync(join(top, PROJECT_DECLARATION_PATH))) return oneFolder(top);
@@ -312,16 +312,16 @@ export function toolRepositoryIn(entries: readonly CodeRepository[]): string | n
   return repository === undefined || repository === "" ? null : repository;
 }
 
-let substituted: Readonly<ProjectDeclaration> | null = null;
+const substitution: DeclarationSubstitution = { declaration: null };
 
 /** Puts `declaration` where {@link homeProjectDeclaration} answers it, for a test that runs a command over another project in this process; `null` puts the read one back. */
 export function substituteProjectDeclaration(declaration: Readonly<ProjectDeclaration> | null): void {
-  substituted = declaration;
+  substitution.declaration = declaration;
 }
 
 /** The declaration of the project this tool is running in, read once. @returns {Readonly<ProjectDeclaration>} */
 export function homeProjectDeclaration(): Readonly<ProjectDeclaration> {
-  if (substituted !== null) return substituted;
+  if (substitution.declaration !== null) return substitution.declaration;
   if (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT) return TICKET_ONLY_DECLARATION;
   homeCache.declaration ??= readProjectDeclaration(HOME_SETTINGS);
   return homeCache.declaration;

@@ -57,14 +57,14 @@ function sinceExtras(pull: FakeRowPull, select: string): Record<string, unknown>
 }
 
 /**
- * The rows `readClaimedRows` reads in `repo`: the world's own when none is named or it names the world's repository, and a keyed tracker's (`foreignRows`, keyed `<repo>#<number>`) when it names another
+ * The rows `readClaimedRows` reads in `repository`: the world's own when none is named or it names the world's repository, and a keyed tracker's (`foreignRows`, keyed `<repo>#<number>`) when it names another
  * one the world holds rows of. A repository the world holds none of reads as the world's own.
  * @param world the world whose rows and foreign rows are read
- * @param repo the repository the read names, when it names one
+ * @param repository the repository the read names, when it names one
  */
-export function claimedRowsOf(world: FakeRowsWorld, repo: string | undefined): FakeRow[] {
-  const prefix = `${repo}#`;
-  const keyed = repo === undefined || repo === world.repo ? [] : world.foreignRows.entries().filter(([key]) => key.startsWith(prefix)).map(([, row]) => row).toArray();
+export function claimedRowsOf(world: FakeRowsWorld, repository: string | undefined): FakeRow[] {
+  const prefix = `${repository}#`;
+  const keyed = repository === undefined || repository === world.repo ? [] : world.foreignRows.entries().filter(([key]) => key.startsWith(prefix)).map(([, row]) => row).toArray();
   return keyed.length > 0 ? keyed : world.rows.values().toArray();
 }
 

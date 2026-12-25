@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 import { claimRow, CLAIM_LABEL } from "./row-claim.ts";
 import { connectionOf, readsRowsByLabel } from "./packaging/rows-by-label-fixtures.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { fakePluginDependencies } from "./plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "./plugins/fakes/dependencies.ts";
 import { createCodeHost } from "../plugins/github/code-host/code-host.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import type { GhAnswer, GhCall, Act, SaidAloud } from "./row-claim.types.ts";

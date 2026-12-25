@@ -38,6 +38,9 @@ export type ReadTally = Readonly<{ add: LoopRecorder["forwarded"]; take: () => R
 /** The reads this thread answered: each whole duration, the board's own time of it, and each wait on the tracker. */
 export type SplitReads = Readonly<{ reads: ReadDurations; own: ReadDurations; trackerWaits: ReadDurations }>;
 
+/** The reads a loop minute splits into the whole duration, the board's own time of it and the tracker waits. */
+export type SplitTally = Readonly<{ add: LoopRecorder["read"]; take: () => SplitReads }>;
+
 /** The appender and the failure record a minute is written with. */
 export type Writer = Readonly<{ append: MinuteAppend; failures: FailureSays }>;
 

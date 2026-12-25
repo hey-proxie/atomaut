@@ -8,7 +8,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, recordFailures } from "../failures/failure-ledger.ts";
-// eslint-disable-next-line unicorn/name-replacements -- temporaryDirectoryForFile is exported by lib/tmp-fixture.ts and used by many tests, so its name is changed in one repository-wide step, not in this folder
 import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { createFakeProvider } from "../messaging/providers/fake-provider.ts";
 import { createLedger } from "../messaging/ledger/ledger.ts";

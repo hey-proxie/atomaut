@@ -11,9 +11,10 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { sandboxGitEnvironment } from "../lib/git-env.ts";
-import type { ListingRecord } from "../region-paths/recorded-listings.ts";
+import type { ListingRecord } from "../region-paths/recorded-listings.types.ts";
 import { RUN_ROOT_ENV } from "./private-tmp.ts";
 import { SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
+import type { GitReading, Listings } from "./tree-listing.types.ts";
 
 /** The record's name in the run root, which the run's teardown removes. */
 const RECORD_FILE = "tree-listings.json";
@@ -24,34 +25,28 @@ const LISTINGS = [["ls-files"], ["ls-tree", "origin/main", "--"], ["ls-tree", "H
 /** A folder git reads as written: no magic of a pathspec, and no `.` or `..` segment. */
 const PLAIN_FOLDER = /^(?:(?!\.{1,2}\/)[A-Za-z0-9_.@-]+\/)+$/;
 
-/** What git did: what it printed, or what it said when it failed. */
-type Reading = { out: string } | { failed: string };
-
-/** Each recorded directory's readings, by the arguments joined with a space. */
-export type Listings = Record<string, Record<string, Reading>>;
-
 /** rstest's globalSetup entry, after `private-tmp.ts`, which names the run root, and `test-host.ts`, which lays the project checkout. */
 export default async function setup(): Promise<void> {
   const runRoot = process.env[RUN_ROOT_ENV];
-  if (!runRoot || countedByAnother(process.env[SPAWN_LIMIT_ENV], runRoot)) return;
+  if (!runRoot || isCountedByAnother(process.env[SPAWN_LIMIT_ENV], runRoot)) return;
   const { resolveHomeProject } = await import("../project/project-config.ts");
   writeRecord(runRoot, listingsOf([resolveHomeProject().checkout, process.cwd()]));
 }
 
 /** Whether `count`, the spawn limit's variable, names the run root of an outer counted run and not `runRoot`, this run's. */
-const countedByAnother = (count: string | undefined, runRoot: string): boolean => count !== undefined && isAbsolute(count) && count !== runRoot;
+const isCountedByAnother = (count: string | undefined, runRoot: string): boolean => count !== undefined && isAbsolute(count) && count !== runRoot;
 
 /**
  * Reads every listing of each of `directories`.
  * @param directories the repositories to read
  */
 export function listingsOf(directories: readonly string[]): Listings {
-  return Object.fromEntries(directories.map((directory) => [directory, Object.fromEntries(LISTINGS.map((args) => [args.join(" "), readingOf(directory, args)]))]));
+  return Object.fromEntries(directories.map((directory) => [directory, Object.fromEntries(LISTINGS.map((arguments_) => [arguments_.join(" "), readingOf(directory, arguments_)]))]));
 }
 
-function readingOf(directory: string, args: readonly string[]): Reading {
-  const result = spawnSync("git", args, { cwd: directory, env: sandboxGitEnvironment(), encoding: "utf8", maxBuffer: Number.MAX_SAFE_INTEGER });
-  return result.status === 0 ? { out: result.stdout } : { failed: `git ${args.join(" ")} failed in ${directory}: ${result.stderr?.trim()}` };
+function readingOf(directory: string, arguments_: readonly string[]): GitReading {
+  const result = spawnSync("git", arguments_, { cwd: directory, env: sandboxGitEnvironment(), encoding: "utf8", maxBuffer: Number.MAX_SAFE_INTEGER });
+  return result.status === 0 ? { out: result.stdout } : { failed: `git ${arguments_.join(" ")} failed in ${directory}: ${result.stderr?.trim()}` };
 }
 
 /**
@@ -85,21 +80,21 @@ function recordFrom(path: string): ListingRecord | undefined {
  * @param listings what was read
  */
 export function answerFrom(listings: Listings): ListingRecord {
-  return (directory, args) => {
+  return (directory, arguments_) => {
     const readings = Object.hasOwn(listings, directory) ? listings[directory] : undefined;
     if (readings === undefined) return undefined;
-    return args[0] === "ls-files" && args[1] === "--" ? under(readings["ls-files"], args.slice(2)) : printed(readings[args.join(" ")]);
+    return arguments_[0] === "ls-files" && arguments_[1] === "--" ? under(readings["ls-files"], arguments_.slice(2)) : printed(readings[arguments_.join(" ")]);
   };
 }
 
 /** The lines of `whole`, the recorded listing, under the one plain folder of `pathspecs`; git quotes a path it cannot print as it is, after a `"`. */
-function under(whole: Reading | undefined, pathspecs: readonly string[]): string | undefined {
+function under(whole: GitReading | undefined, pathspecs: readonly string[]): string | undefined {
   const [folder = "", ...more] = pathspecs;
   if (more.length > 0 || !PLAIN_FOLDER.test(folder)) return undefined;
   return printed(whole)?.split("\n").filter((line) => line.replace(/^"/, "").startsWith(folder)).join("\n");
 }
 
-function printed(reading: Reading | undefined): string | undefined {
+function printed(reading: GitReading | undefined): string | undefined {
   if (reading === undefined) return undefined;
   if ("failed" in reading) throw new Error(reading.failed);
   return reading.out;

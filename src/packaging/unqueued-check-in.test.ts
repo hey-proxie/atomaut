@@ -14,7 +14,7 @@ import { healthOf, queueOf, NOW } from "../mcp/board-cases.test.support.ts";
 import { checkInTools } from "../mcp/check-in/check-in-tool.ts";
 import { fakeBoard } from "../mcp/fake-board.test.support.ts";
 import type { Routes } from "../mcp/fake-board.test.support.types.ts";
-import { fakePluginDependencies } from "../plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../plugins/fakes/dependencies.ts";
 import type { ExecResult } from "../plugins/manifest.ts";
 import { unqueuedRoute } from "../ticket-mode/pull-routes/unqueued-route.ts";
 import type { LaterRecording, OlderBoardReading, PullRecord, UnqueuedReading } from "./unqueued-check-in.types.ts";

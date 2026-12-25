@@ -9,12 +9,12 @@ import { REPO } from "./no-a11ign-defaults.test.support.ts";
 
 /** The row path's four answers about the tool's repository, as a process serving the project `declaration` declares gives them. The process serves a copy of the fixture project, whose roles, vocabulary and units the row path also reads as it loads. */
 function rowPathOf(declaration: Record<string, unknown>): Record<string, unknown> {
-  const dir = temporaryDirectory("no-a11ign-project-");
-  cpSync(fileURLToPath(new URL("../packaging/fixtures/project-tree/", import.meta.url)), dir, { recursive: true });
-  const fixture = JSON.parse(readFileSync(join(dir, ".agent-org", "project.json"), "utf8")) as Record<string, unknown>;
-  writeFileSync(join(dir, ".agent-org", "project.json"), JSON.stringify({ ...fixture, ...declaration }));
-  const host = join(dir, ".agent-org", "host.json");
-  writeFileSync(host, readFileSync(host, "utf8").replaceAll("@@PROJECT@@", dir));
+  const directory = temporaryDirectory("no-a11ign-project-");
+  cpSync(fileURLToPath(new URL("../packaging/fixtures/project-tree/", import.meta.url)), directory, { recursive: true });
+  const fixture = JSON.parse(readFileSync(join(directory, ".agent-org", "project.json"), "utf8")) as Record<string, unknown>;
+  writeFileSync(join(directory, ".agent-org", "project.json"), JSON.stringify({ ...fixture, ...declaration }));
+  const host = join(directory, ".agent-org", "host.json");
+  writeFileSync(host, readFileSync(host, "utf8").replaceAll("@@PROJECT@@", () => directory));
   const module = (path: string): string => JSON.stringify(new URL(path, import.meta.url).href);
   const script = `
     const { homeProjectDeclaration, toolRepositoryIn } = await import(${module("../project/project-config.ts")});
@@ -32,12 +32,12 @@ function rowPathOf(declaration: Record<string, unknown>): Record<string, unknown
       mention: refOf("agent-org#7")?.scope ?? null,
     }));
   `;
-  const env = { ...process.env, ATOMAUT_HOST: host, ATOMAUT_TICKET: "" };
-  return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", env, cwd: dir })) as Record<string, unknown>;
+  const environment = { ...process.env, ATOMAUT_HOST: host, ATOMAUT_TICKET: "" };
+  return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", env: environment, cwd: directory })) as Record<string, unknown>;
 }
 
 const BOARD = { owner: "acme", number: 1 };
-const releasable = (repo: string) => ({ repo, release: { kind: "tag" }, releasablePaths: ["src/"] });
+const releasable = (repository: string) => ({ repo: repository, release: { kind: "tag" }, releasablePaths: ["src/"] });
 
 test("HEY-8: a project that declares no atomaut entry gives the row path no tool repository, and nothing of a11ign's stands in for it", () => {
   const answers = rowPathOf({ tracker: [{ key: "", repo: REPO, board: BOARD }], code: [{ key: "", repo: REPO }], dora: [releasable(REPO)] });

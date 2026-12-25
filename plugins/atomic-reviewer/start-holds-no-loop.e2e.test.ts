@@ -28,7 +28,7 @@ const SCENARIO = `
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const { createFakeCodeHost } = await import(${moduleOf("src/plugins/fakes/code-host.ts")});
-const { fakePluginDependencies } = await import(${moduleOf("src/plugins/fakes/deps.ts")});
+const { fakePluginDependencies } = await import(${moduleOf("src/plugins/fakes/dependencies.ts")});
 const { realExecAsync } = await import(${moduleOf("src/plugins/real-seams.ts")});
 const { reviewingHelpers } = await import(${moduleOf("src/plugins/reviewing-helpers.ts")});
 const { createBlockingLedger } = await import(${moduleOf("src/ticket-mode/instance-health/blocking-ledger.ts")});

@@ -23,7 +23,6 @@ export type Said = { value?: string; confidence?: number };
 export type Triage = { route: Label; via: "jev" | "none"; confidence?: number; reason: string; answers?: Record<string, string>; said?: Record<string, Said>; probabilities?: Readings };
 
 /** `switches` is the caller's own say over the use; absent, the host's `triage` declaration is the switch (see {@link triageOrder}). */
-// eslint-disable-next-line unicorn/name-replacements -- TriageDependencies is imported by many files across the repository, so its rename is one repository-wide step, not this folder's
 export type TriageDependencies = {
   host: { triage?: Readonly<{ provider: string; keyPath?: string; minConfidence?: number }> };
   fetch?: typeof fetch;

@@ -207,6 +207,7 @@ test("HEY-341: a seat the pool removed does not come back from the memory file",
 test("HEY-397: a brief names the models that wrote the change, the run's own first and then its rounds'", async () => {
   const rounds = [{ startedAt: 1, endedAt: 2, outcome: "ready-pr", tokens: { "claude-opus-5-5": {}, sonnet: {} } }];
   const entry = { ticket: { key: "A11-203", description: DESCRIPTION }, model: "sonnet", outcomeRun: { since: 1, rounds }, review: [{ repo: "r", url: HELD_PR }] } as unknown as Entry;
-  const ctx = { ...holding(DESCRIPTION), store: { get: () => ({ entries: [entry] }) } } as unknown as PoolContext;
-  assert.deepEqual((await briefOf(ctx, HELD_PR, state)).authorModels, ["sonnet", "claude-opus-5-5"]);
+  const context = { ...holding(DESCRIPTION), store: { get: () => ({ entries: [entry] }) } } as unknown as PoolContext;
+  const brief = await briefOf(context, HELD_PR, state);
+  assert.deepEqual(brief.authorModels, ["sonnet", "claude-opus-5-5"]);
 });

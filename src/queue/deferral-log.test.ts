@@ -11,7 +11,7 @@ import { DEFERRAL_LOG_FILE, deferralLogText, endedDeferrals, parseDeferralLog, r
 import type { DeliveryRead } from "./deferral-log.types.ts";
 import { deferralAges } from "../wake/merge-queue-wait.ts";
 import { ledgerLine } from "../wake/session-endings.ts";
-import { T0, KEY, inTmp as inTemporary, logOf } from "./deferral-log.test.support.ts";
+import { T0, KEY, inTemporary, logOf } from "./deferral-log.test.support.ts";
 
 const MINUTE = 60_000;
 

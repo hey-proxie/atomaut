@@ -14,7 +14,6 @@ import { queuedToday, withQueued } from "./ledger.ts";
 import type { CappedRound, IdleFillDependencies, IdleFillSweep, Memory, Queuing, ReadRound, ReadyRead, Round } from "./sweep.types.ts";
 import type { QueuedOrigin } from "../queue/run-log.types.ts";
 import { isLeftToAPerson } from "../queue/run-log.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 
 /** Who the board says queued a run the fill added. */
 export const IDLE_FILL_ORIGIN: QueuedOrigin = { by: "board", reason: "idle-fill" };

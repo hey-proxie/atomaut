@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { attempt } from "../../src/lib/attempt.ts";
 import { keyOf } from "./checks.ts";
-import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { isFinalRefusal } from "../../src/plugins/final-refusal.ts";
 import type { ValueReader } from "./key.test.types.ts";
 import { DEFAULT_KEYCHAIN_SERVICE, describeSource, keySource, placeOf, readLinearKey } from "./key.ts";

@@ -104,7 +104,7 @@ function ticketPartOf(context: PoolContext, { url, state, held }: PullAndHold): 
 /** The models that wrote the work of the run `held`: its own, then those its recorded rounds spent tokens on (HEY-397). None with no run. */
 function authorModelsOf(held: Entry | undefined): readonly string[] {
   if (held === undefined) return [];
-  const spent = (held.outcomeRun?.rounds ?? []).flatMap(({ tokens }) => Object.keys(tokens ?? {}));
+  const spent = (held.outcomeRun?.rounds ?? []).flatMap(({ tokens = {} }) => Object.keys(tokens));
   return [...new Set([held.model, ...spent])].filter((model) => typeof model === "string" && model !== "");
 }
 
