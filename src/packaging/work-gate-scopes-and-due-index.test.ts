@@ -23,6 +23,7 @@ import { BACKLOG_LABEL } from "../project/project-vocabulary.ts";
 import { AGED_BACKLOG_MS } from "../work-gate/causes/rows-backlog.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { EnvironmentRead, OpenRowSeed, ReadRun, RecorderAnswers, StderrCaughtRead } from "./work-gate-scopes-and-due-index.types.ts";
 
 const OTHER = "a11ign/a11y-witness";
 const NOW = 2_000_000_000;
@@ -30,7 +31,7 @@ const READ_AT = NOW - 60_000;
 const MAX_AGE_MS = MAX_UNCHANGED_SECONDS * 1000;
 
 const made: string[] = [];
-const dir = (): string => {
+const directory = (): string => {
   const path = mkdtempSync(join(tmpdir(), "work-gate-scopes-"));
   made.push(path);
   return path;
@@ -39,10 +40,10 @@ after(() => {
   for (const path of made) rmSync(path, { recursive: true, force: true });
 });
 
-let host = createFakeCodeHost();
+const fake = { host: createFakeCodeHost() };
 beforeEach(() => {
-  host = createFakeCodeHost();
-  substituteCodeHost(host);
+  fake.host = createFakeCodeHost();
+  substituteCodeHost(fake.host);
 });
 afterEach(() => forgetActivation());
 
@@ -50,7 +51,8 @@ afterEach(() => forgetActivation());
  * The calls a recorder was given, named by what they ask: the open list at a page size, or one pull request.
  * @param calls the argument lists the recorder was called with
  */
-const named = (calls: string[][]): string[] => calls.map(([verb, first]) => (verb === "fake-open-pull-list" ? `list ${first}` : verb === "fake-pull-view" ? `view ${first}` : verb));
+const named = (calls: string[][]): string[] => calls.map(([verb, first]) => (verb === "fake-open-pull-list" ? `list ${first}` : (verb === "fake-pull-view" ? `view ${first}` : verb)));
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
 
 /**
  * A pull request as `pr list --json` shapes one: no `state`, and no paged files (`changedFiles` 0 is a complete list).
@@ -74,7 +76,7 @@ const scopesFile = (root: string, scopes: Parameters<typeof writeTickScopes>[0][
 };
 
 const scopedRead = (scope: Parameters<typeof writeTickScopes>[0]["scopes"][number]) => {
-  const root = dir();
+  const root = directory();
   const memoryPath = seeded(root, [pr(7)]);
   const tickScopesPath = scopesFile(root, [scope]);
   return { ...recorder({ list: [pr(7)], views: {} }), memoryPath, tickScopesPath };
@@ -86,22 +88,22 @@ const scopedRead = (scope: Parameters<typeof writeTickScopes>[0]["scopes"][numbe
  * @param given.list the pull requests the open list answers with
  * @param given.views the view answered for each pull request number
  */
-function recorder({ list, views }: { list: PrEntry[]; views: Record<number, unknown>; }) {
+function recorder({ list, views }: RecorderAnswers) {
   const calls: string[][] = [];
-  const run = (args: string[]): string => {
-    calls.push(args);
-    if (args[0] === "fake-open-pull-list") return JSON.stringify(list);
-    if (args[0] === "fake-pull-view") {
-      if (!(Number(args[1]) in views)) throw new Error(`no view for #${args[1]}`);
-      return JSON.stringify(views[Number(args[1])]);
+  const run = (arguments_: string[]): string => {
+    calls.push(arguments_);
+    if (arguments_[0] === "fake-open-pull-list") return JSON.stringify(list);
+    if (arguments_[0] === "fake-pull-view") {
+      if (!Object.hasOwn(views, Number(arguments_[1]))) throw new Error(`no view for #${arguments_[1]}`);
+      return JSON.stringify(views[Number(arguments_[1])]);
     }
-    throw new Error(`unexpected call ${args.join(" ")}`);
+    throw new Error(`unexpected call ${arguments_.join(" ")}`);
   };
   return { run, calls };
 }
 
 test("POSITIVE CONTROL: a webhook tick naming one remembered pull request views that one and lists nothing", () => {
-  const root = dir();
+  const root = directory();
   const memoryPath = seeded(root, [pr(7), pr(5)]);
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]);
   const { run, calls } = recorder({ list: [], views: { 5: { ...pr(5, { title: "moved" }), state: "OPEN" } } });
@@ -113,7 +115,7 @@ test("POSITIVE CONTROL: a webhook tick naming one remembered pull request views 
 });
 
 test("a pull request that closed or merged leaves the remembered list", () => {
-  const root = dir();
+  const root = directory();
   const memoryPath = seeded(root, [pr(7), pr(5)]);
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]);
   const { run } = recorder({ list: [], views: { 5: { ...pr(5), state: "MERGED" } } });
@@ -124,7 +126,7 @@ test("a pull request that closed or merged leaves the remembered list", () => {
 });
 
 test("a pull request opened since the list was read joins it", () => {
-  const root = dir();
+  const root = directory();
   const memoryPath = seeded(root, [pr(7)]);
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 9 }]);
   const { run } = recorder({ list: [], views: { 9: { ...pr(9), state: "OPEN" } } });
@@ -135,7 +137,7 @@ test("a pull request opened since the list was read joins it", () => {
 });
 
 test("a tick with no remembered list reads whole, and remembers what it read", () => {
-  const root = dir();
+  const root = directory();
   const memoryPath = join(root, "open-prs.json");
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 3 }]);
   const { run, calls } = recorder({ list: [pr(3)], views: {} });
@@ -150,14 +152,14 @@ test("a tick with no remembered list reads whole, and remembers what it read", (
 });
 
 test("a remembered list older than the reconcile is read whole", () => {
-  const root = dir();
+  const root = directory();
   const memoryPath = seeded(root, [pr(7)], NOW - MAX_AGE_MS - 1);
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 7 }]);
   const { run, calls } = recorder({ list: [pr(7), pr(4)], views: {} });
   const prs = readPrs(run, null, { home: true, tickScopesPath, memoryPath, nowMs: NOW });
   // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the age is not checked -> the single `pr view` appears and the test is red.
-  assert.deepEqual(named(calls).map((call) => call.split(" ")[0]), ["list"]);
+  assert.deepEqual(named(calls).map((call) => call.split(" ", 1)[0]), ["list"]);
   assert.deepEqual(prs?.map((entry) => entry.number), [7, 4]);
 });
 
@@ -165,7 +167,7 @@ test("a remembered list older than the reconcile is read whole", () => {
  * What `readPrs` wrote to stderr while it ran.
  * @param read the read to run while stderr is caught
  */
-function stderrOf(read: () => unknown): string {
+function stderrOf(read: StderrCaughtRead): string {
   const sink = redirectStderr();
   try {
     read();
@@ -183,7 +185,7 @@ function redirectStderr() {
 }
 
 test("a repository with no open pull requests says nothing about reading whole: an empty list is never remembered, so its old entry ages for as long as it stays empty", () => {
-  const root = dir();
+  const root = directory();
   const memoryPath = seeded(root, [pr(7)], NOW - MAX_AGE_MS - 1);
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 7 }]);
   const empty = recorder({ list: [], views: {} });
@@ -201,23 +203,23 @@ test("a commit scope names no remembered pull request, so the list is read whole
   readPrs(run, null, { home: true, tickScopesPath, memoryPath, nowMs: NOW });
   // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: a sha scope is treated as nothing to read -> no `pr list`, and the test is red.
-  assert.deepEqual(named(calls).map((call) => call.split(" ")[0]), ["list"]);
+  assert.deepEqual(named(calls).map((call) => call.split(" ", 1)[0]), ["list"]);
 });
 
 test("a view that fails reads the whole list, never the half-patched memory", () => {
-  const root = dir();
+  const root = directory();
   const memoryPath = seeded(root, [pr(7)]);
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]);
   const { run, calls } = recorder({ list: [pr(5), pr(7)], views: {} });
   const prs = readPrs(run, null, { home: true, tickScopesPath, memoryPath, nowMs: NOW });
   // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: a failed view answers the memory unpatched -> [7] and no second call, and the test is red.
-  assert.deepEqual(named(calls).map((call) => call.split(" ")[0]), ["view", "list"]);
+  assert.deepEqual(named(calls).map((call) => call.split(" ", 1)[0]), ["view", "list"]);
   assert.deepEqual(prs?.map((entry) => entry.number), [5, 7]);
 });
 
 test("NEGATIVE CONTROL: poll mode (no scopes file) reads whole exactly as before, and writes no memory", () => {
-  const root = dir();
+  const root = directory();
   const memoryPath = seeded(root, [pr(7)]);
   scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]);
   const { run, calls } = recorder({ list: [pr(8)], views: { 5: { ...pr(5), state: "OPEN" } } });
@@ -237,11 +239,11 @@ test("NEGATIVE CONTROL: another repository's read stays whole even when a scopes
   readPrs(run, null, { home: false, tickScopesPath, memoryPath, nowMs: NOW });
   // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the home check is dropped -> the memory answers with no call and the test is red.
-  assert.deepEqual(named(calls).map((call) => call.split(" ")[0]), ["list"]);
+  assert.deepEqual(named(calls).map((call) => call.split(" ", 1)[0]), ["list"]);
 });
 
-function withTickScopesEnv(tickScopesPath: string, read: () => void) {
-  const restore = overrideTickScopesEnv(tickScopesPath);
+function withTickScopesEnvironment(tickScopesPath: string, read: EnvironmentRead) {
+  const restore = overrideTickScopesEnvironment(tickScopesPath);
   try {
     read();
   } finally {
@@ -249,7 +251,7 @@ function withTickScopesEnv(tickScopesPath: string, read: () => void) {
   }
 }
 
-function overrideTickScopesEnv(value: string) {
+function overrideTickScopesEnvironment(value: string) {
   const before = process.env[TICK_SCOPES_ENV];
   process.env[TICK_SCOPES_ENV] = value;
   return () => {
@@ -259,10 +261,10 @@ function overrideTickScopesEnv(value: string) {
 }
 
 test("the tick's variable is read from the environment, under the name the tick hands it", () => {
-  const root = dir();
+  const root = directory();
   const memoryPath = seeded(root, [pr(7), pr(5)]);
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]);
-  withTickScopesEnv(tickScopesPath, () => {
+  withTickScopesEnvironment(tickScopesPath, () => {
     const { run, calls } = recorder({ list: [], views: { 5: { ...pr(5), state: "OPEN" } } });
     readPrs(run, null, { home: true, memoryPath, nowMs: NOW });
     // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
@@ -278,7 +280,7 @@ test("the due-index file is the one the tick reads", () => {
 });
 
 test("a dated wait's instant reaches the due-index and comes due at that instant", () => {
-  const root = dir();
+  const root = directory();
   const path = join(root, "due-index.json");
   const rows = [
     { number: 11, body: "Not-before: 2026-10-12T16:00:00Z", labels: [], createdAt: "2026-10-01T00:00:00Z" },
@@ -305,11 +307,11 @@ test("a dated wait's instant reaches the due-index and comes due at that instant
 });
 
 test("writing one repository's due instants keeps the others' and drops its own when it has none", () => {
-  const root = dir();
+  const root = directory();
   const path = join(root, "due-index.json");
   writeDueIndex({ path, repo: OTHER, entries: [{ number: 2, dueAtMs: 5, kind: "not-before" }] });
   recordDueInstants({ path, repo: REPO, rows: [{ number: 11, body: "Not-before: 2026-10-12T16:00:00Z", labels: [], createdAt: "2026-10-01T00:00:00Z" }] });
-  assert.deepEqual(Object.keys(readDueIndex(path).index ?? {}).sort(), [OTHER, REPO].sort());
+  assert.deepEqual(Object.keys(readDueIndex(path).index ?? {}).toSorted(byCodeUnit), [OTHER, REPO].toSorted(byCodeUnit));
   recordDueInstants({ path, repo: REPO, rows: [] });
   // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: an empty write keeps the repository's old entries -> REPO is still listed and the test is red.
@@ -317,7 +319,7 @@ test("writing one repository's due instants keeps the others' and drops its own 
 });
 
 test("a scope list of [] serves the remembered list as it is, with no call", () => {
-  const root = dir();
+  const root = directory();
   const memoryPath = seeded(root, [pr(7), pr(5)]);
   const tickScopesPath = scopesFile(root, []);
   const { run, calls } = recorder({ list: [], views: {} });
@@ -325,12 +327,11 @@ test("a scope list of [] serves the remembered list as it is, with no call", () 
   // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: an empty scope list is read as "unknown" -> a whole `pr list` is asked for and both assertions are red.
   assert.deepEqual(calls, []);
-  assert.deepEqual(got?.map((each: any) => each.number).sort(), [5, 7]);
+  assert.deepEqual(got?.map((each: any) => each.number).toSorted((a: number, b: number) => a - b), [5, 7]);
 });
 
 test("a refused read is null, never an empty list, on the whole path and after a failed view", () => {
-  const root = dir();
-  const refuse = (): string => { throw new Error("HTTP 403: rate limit"); };
+  const root = directory();
   assert.equal(readPrs(refuse, null, { home: true, tickScopesPath: scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]), memoryPath: join(root, "none.json"), nowMs: NOW }), null);
   const memoryPath = seeded(root, [pr(5)]);
   // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
@@ -339,7 +340,7 @@ test("a refused read is null, never an empty list, on the whole path and after a
 });
 
 test("the code host holds the view the narrowed read asks for, and the gate spawns none of its own", () => {
-  const root = dir();
+  const root = directory();
   const memoryPath = seeded(root, [pr(12), pr(5)]);
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 12 }]);
   const { run, calls } = recorder({ list: [], views: { 12: { ...pr(12), state: "OPEN" } } });
@@ -350,15 +351,15 @@ test("the code host holds the view the narrowed read asks for, and the gate spaw
 
 /**
  * A refusal: the open rows are the code host's, so the `run` the gate hands the read is never used.
- * @param args the arguments of a call that must never run
+ * @param commandArguments the arguments of a call that must never run
  */
-const noRun = (args: string[]): string => { throw new Error(`the fake code host acts on its own state: no gh is run for ${args.join(" ")}`); };
-type SeededRow = { number: number; title: string; labels: string[]; body: string; createdAt: string };
+const noRun = (commandArguments: string[]): string => { throw new Error(`the fake code host acts on its own state: no gh is run for ${commandArguments.join(" ")}`); };
+const refuse = (): string => { throw new Error("HTTP 403: rate limit"); };
 /** Opens `rows` in the world the active code host holds. */
-const open = (rows: SeededRow[]): void => {
-  for (const row of rows) host.rowsWorld.rows.set(row.number, { ...row, state: "OPEN", closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null });
+const open = (rows: OpenRowSeed[]): void => {
+  for (const row of rows) fake.host.rowsWorld.rows.set(row.number, { ...row, state: "OPEN", closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null });
 };
-const DATED: SeededRow[] = [{ number: 11, title: "t", labels: [], body: "Not-before: 2026-10-12T16:00:00Z", createdAt: "2026-10-01T00:00:00Z" }];
+const DATED: OpenRowSeed[] = [{ number: 11, title: "t", labels: [], body: "Not-before: 2026-10-12T16:00:00Z", createdAt: "2026-10-01T00:00:00Z" }];
 
 test("the due-index file the gate names is the one the tick reads", () => {
   // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
@@ -367,7 +368,7 @@ test("the due-index file the gate names is the one the tick reads", () => {
 });
 
 test("POSITIVE CONTROL: in webhook mode the open rows the gate reads reach the due-index, and the tick's dueRepos reads them back", () => {
-  const root = dir();
+  const root = directory();
   const dueIndexPath = join(root, "due-index.json");
   open(DATED);
   const rows = readOpenRows(noRun, null, { webhook: true, dueIndexPath });
@@ -383,7 +384,7 @@ test("POSITIVE CONTROL: in webhook mode the open rows the gate reads reach the d
 });
 
 test("NEGATIVE CONTROL: poll mode makes the same call, returns the same rows and writes no index", () => {
-  const root = dir();
+  const root = directory();
   const dueIndexPath = join(root, "due-index.json");
   // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the write ignores the mode -> the file exists and this is red.
@@ -393,7 +394,7 @@ test("NEGATIVE CONTROL: poll mode makes the same call, returns the same rows and
 });
 
 test("a list at the row cap may be cut, so it records nothing and keeps what an earlier pass wrote", () => {
-  const root = dir();
+  const root = directory();
   const dueIndexPath = join(root, "due-index.json");
   writeDueIndex({ path: dueIndexPath, repo: REPO, entries: [{ number: 9, dueAtMs: 7, kind: "not-before" }] });
   open(Array.from({ length: OPEN_ROWS_LIMIT }, (_, index) => ({ number: index + 1, title: "t", labels: [], body: "", createdAt: "2026-10-01T00:00:00Z" })));
@@ -404,7 +405,7 @@ test("a list at the row cap may be cut, so it records nothing and keeps what an 
 });
 
 test("a due-index that cannot be written is said and the rows are still returned", () => {
-  const root = dir();
+  const root = directory();
   const said = stderrOf(() => {
     writeFileSync(join(root, "blocker"), "");
     open(DATED);
@@ -417,19 +418,19 @@ test("a due-index that cannot be written is said and the rows are still returned
 test("the gate's own reads are ambient, and a lane aimed at another repository is not, so only the checkout's repository is narrowed or recorded", () => {
   // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: the first wave's wrappers are not marked ambient -> the production path (`readTrackerLanes` reads through them) never narrows or records, and this is red.
-  const seen: ((args: string[], repo?: string) => string)[] = [];
+  const seen: ReadRun[] = [];
   readWithFirstWaveTogether((read) => { seen.push(read); return null; }, { run: defaultRun, batch: (calls) => calls.map(() => ({ stdout: "[]" })) });
   assert.equal(seen.length, 2, "the rehearsal and the real pass");
   assert.deepEqual(seen.map(isAmbientRun), [true, true]);
   assert.equal(isAmbientRun(defaultRun), true);
-  const aimed = standingFor(defaultRun, (args: string[]) => defaultRun(args, "other/repo"));
+  const aimed = standingFor(defaultRun, (arguments_: string[]) => defaultRun(arguments_, "other/repo"));
   assert.equal(isGhRun(aimed), true);
   assert.equal(isAmbientRun(aimed), false);
   assert.equal(isAmbientRun(() => "[]"), false);
 });
 
 test("NEGATIVE CONTROL: an empty list of rows (the first wave's rehearsal answer) records nothing and keeps what an earlier pass wrote", () => {
-  const root = dir();
+  const root = directory();
   const dueIndexPath = join(root, "due-index.json");
   writeDueIndex({ path: dueIndexPath, repo: REPO, entries: [{ number: 9, dueAtMs: 7, kind: "not-before" }] });
   // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
@@ -439,7 +440,7 @@ test("NEGATIVE CONTROL: an empty list of rows (the first wave's rehearsal answer
 });
 
 test("NEGATIVE CONTROL: an empty whole list is never remembered, so a stand-in `[]` cannot be served as the repository's list", () => {
-  const root = dir();
+  const root = directory();
   const memoryPath = join(root, "open-prs.json");
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]);
   const { run } = recorder({ list: [], views: {} });
@@ -451,14 +452,14 @@ test("NEGATIVE CONTROL: an empty whole list is never remembered, so a stand-in `
 });
 
 test("the narrowed path never consults the conditional reader, and the whole path hands it the read as before", () => {
-  const root = dir();
+  const root = directory();
   const memoryPath = seeded(root, [pr(7), pr(5)]);
   const tickScopesPath = scopesFile(root, [{ repo: REPO, kind: "pr", number: 5 }]);
   const asked: string[] = [];
   const conditional = { ask: (path: string) => { asked.push(path); throw new Error("no REST read on the narrowed path"); }, dir: root, now: NOW, repo: REPO };
   const { run, calls } = recorder({ list: [pr(8)], views: { 5: { ...pr(5), state: "OPEN" } } });
   const narrowed = readPrs(run, conditional, { home: true, tickScopesPath, memoryPath, nowMs: NOW });
-  assert.deepEqual(narrowed?.map((entry) => entry.number), [7, 5].sort((a, b) => b - a));
+  assert.deepEqual(narrowed?.map((entry) => entry.number), [7, 5].toSorted((a, b) => b - a));
   assert.deepEqual(asked, []);
   assert.deepEqual(named(calls), ["view 5"]);
   const stale = join(root, "none.json");
