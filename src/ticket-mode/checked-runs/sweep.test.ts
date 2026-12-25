@@ -15,6 +15,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { syncTrackerUpkeep } from "../tracker-upkeep/sweep.ts";
+import type { StaysOpenCase, HeldQueue, FailingOn } from "./sweep.types.ts";
 
 const NOW = Date.parse("2026-12-22T12:00:00.000Z");
 const PULL = "https://github.com/a11ign/agent-org/pull/1";
@@ -64,7 +65,7 @@ test("HEY-273: a completion the tracker refuses is said and tried again at the n
 });
 
 /** The sweep twice over one `run` of A-1 on `source`, under the board's `settings`: the ticket stays open with exactly one item, whose words match `left`. */
-async function assertStaysOpen(source: TicketSource, run: Entry, { left, settings }: Readonly<{ left: RegExp; settings?: Readonly<Record<string, unknown>> }>) {
+async function assertStaysOpen(source: TicketSource, run: Entry, { left, settings }: StaysOpenCase) {
   const board = boardOver(source, [run], settings);
   await board.sweep();
   await board.sweep();
@@ -79,12 +80,12 @@ async function assertStaysOpen(source: TicketSource, run: Entry, { left, setting
 /** A board over `source` whose queue holds `entries`, with its state in a fresh directory; every line said is kept. `settings` are the board's beside its state directory. */
 function boardOver(source: TicketSource, entries: readonly Entry[], settings: Readonly<Record<string, unknown>> = {}) {
   const stateDir = tmpDir("checked-runs-");
-  const held: { queue: Queue } = { queue: { ...emptyQueue(3), entries: [...entries] } };
+  const held: HeldQueue = { queue: { ...emptyQueue(3), entries: [...entries] } };
   const said: string[] = [];
   const all = { stateDir, plan: null, planner: null, ...settings };
-  const ctx = { source, settings: all, now: () => NOW, store: { get: () => held.queue, set: (queue: Queue) => { held.queue = queue; } } } as unknown as PoolContext;
+  const context = { source, settings: all, now: () => NOW, store: { get: () => held.queue, set: (queue: Queue) => { held.queue = queue; } } } as unknown as PoolContext;
   const items = () => loadSignals(stateDir).filter(({ target }) => target?.startsWith("checked-run:"));
-  return { ctx, held, said, items, sweep: () => syncTrackerUpkeep(ctx, (line) => { said.push(line); }) };
+  return { ctx: context, held, said, items, sweep: () => syncTrackerUpkeep(context, (line) => { said.push(line); }) };
 }
 
 test("HEY-273: a finished run with a later plan step left does not close its ticket", async () => {
@@ -93,9 +94,12 @@ test("HEY-273: a finished run with a later plan step left does not close its tic
   assert.deepEqual(completed, []);
 });
 
-/** Give `key`'s ticket on the board `ctx` a plan file of two steps. */
-function writeTwoStepPlan(ctx: PoolContext, key: string): void {
-  const dir = join(ticketDir(ctx.settings, key), "paths");
+/**
+ * Give `key`'s ticket on the board `ctx` a plan file of two steps.
+ * @param context the pool whose queue, settings and code host are used
+ */
+function writeTwoStepPlan(context: PoolContext, key: string): void {
+  const dir = join(ticketDir(context.settings, key), "paths");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "plan.md"), "## Step 1: one\n\ntext\n\n## Step 2: two\n\ntext\n");
 }
@@ -170,7 +174,7 @@ test("HEY-273: a ticket a person closes between the reads and the close is left 
 test("HEY-273: a tracker that cannot be asked keeps the last items and says why", async () => {
   const { tracker, source } = trackerOf("A-1", "A-2");
   tracker.linkPull("A-1", PULL, "open");
-  const failing: { on: "nothing" | "read" | "stateTypes" } = { on: "nothing" };
+  const failing: FailingOn = { on: "nothing" };
   const board = boardOver({ ...source,
     read: (key) => (failing.on === "read" ? Promise.reject(new Error("fetch failed")) : source.read(key)),
     stateTypes: (keys) => (failing.on === "stateTypes" ? Promise.reject(new Error("fetch failed")) : source.stateTypes!(keys)) }, [runOf("A-1")]);

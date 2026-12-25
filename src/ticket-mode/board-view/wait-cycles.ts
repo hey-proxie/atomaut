@@ -7,7 +7,7 @@ import { waitsOn } from "./pull-status-and-notes.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 import { declaredWaits } from "./waits-on.ts";
 import type { TarjanState, WaitCycle, WaitEdge, WaitEdgeKind, EdgeAdder } from "./wait-cycles.types.ts";
-import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 
 

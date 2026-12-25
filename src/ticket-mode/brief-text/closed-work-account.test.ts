@@ -8,21 +8,23 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { ACCOUNT_HEADING, accountRefusal, accountSection, closedWorkLines, closedWorkOf, closedWorkText, type KeptClosedWork } from "./closed-work-account.ts";
+import { ACCOUNT_HEADING, accountRefusal, accountSection, closedWorkLines, closedWorkOf, closedWorkText } from "./closed-work-account.ts";
+import type { KeptClosedWork } from "./closed-work-account.types.ts";
 import { CLOSED_PULLS_DIR } from "./closed-work.ts";
 import type { ClosedWorkRecord } from "./closed-work.types.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { batchPlanBriefText, briefText, planBriefText } from "../worker-files/worker-files.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import type { UniqueKind } from "./closed-work-account.types.ts";
 
 const FIRST = "1234567".padEnd(40, "a");
 const SECOND = "7654321".padEnd(40, "b");
 const COMMITS = [{ sha: FIRST, subject: "feat(check-report): refuse unknown options" }, { sha: SECOND, subject: "test: a browser.newContext() suite and per-source rates" }];
 const FILES = ["src/check-report.ts", "test/context.test.ts", ".github/workflows/ci.yml", "middleware/results/a.json", "middleware/results/b.json"];
-const UNIQUE: Extract<ClosedWorkRecord, { kind: "unique" }> = { kind: "unique", number: 14, url: "https://github.com/a11ign/announcement-emulator/pull/14", base: "main", branch: "admin/a11-229-check", head: SECOND, commits: COMMITS, files: FILES, filesComplete: true, posted: true };
+const UNIQUE: Extract<ClosedWorkRecord, UniqueKind> = { kind: "unique", number: 14, url: "https://github.com/a11ign/announcement-emulator/pull/14", base: "main", branch: "admin/a11-229-check", head: SECOND, commits: COMMITS, files: FILES, filesComplete: true, posted: true };
 const NONE: ClosedWorkRecord = { kind: "none", number: 15, url: "https://github.com/a11ign/announcement-emulator/pull/15", base: "main", branch: "admin/a11-230-x", head: FIRST, posted: true };
-const kept = (record: Extract<ClosedWorkRecord, { kind: "unique" }> = UNIQUE): KeptClosedWork => ({ file: `/state/tickets/NBF-1/${CLOSED_PULLS_DIR}/a11ign-announcement-emulator-${record.number}.md`, record });
+const kept = (record: Extract<ClosedWorkRecord, UniqueKind> = UNIQUE): KeptClosedWork => ({ file: `/state/tickets/NBF-1/${CLOSED_PULLS_DIR}/a11ign-announcement-emulator-${record.number}.md`, record });
 
 /** A plan whose account is `bullets`, before its Paths. */
 const plan = (bullets: string | null): string => `# Plan\n\n## Approach\n\nFit it.\n\n${bullets === null ? "" : `${ACCOUNT_HEADING}\n\n${bullets}\n\n`}## Paths\n\n- \`atomaut:src/a.ts\`\n`;
@@ -89,16 +91,16 @@ test("A11-249: a long list of items is named in part, with a count of the rest",
  * @param files the record files to write, by file name, with their text
  */
 function folderWith(files: Record<string, string>): string {
-  const dir = tmpDir("closed-account-");
-  mkdirSync(join(dir, CLOSED_PULLS_DIR), { recursive: true });
-  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, CLOSED_PULLS_DIR, name), text);
-  return dir;
+  const directory = tmpDir("closed-account-");
+  mkdirSync(join(directory, CLOSED_PULLS_DIR), { recursive: true });
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, CLOSED_PULLS_DIR, name), text);
+  return directory;
 }
 
 test("A11-249: the ticket's records are read from its folder: unique ones only, oldest pull request first, each with its list file, and a record that cannot be read is skipped", () => {
-  const dir = folderWith({ "a-b-15.json": JSON.stringify(NONE), "a-b-14.json": JSON.stringify(UNIQUE), "a-b-9.json": JSON.stringify({ ...UNIQUE, number: 9 }), "a-b-3.json": "{ not json", "a-b-4.json": JSON.stringify({ kind: "unique", number: 4 }), "a-b-14.md": "# list" });
-  assert.deepEqual(closedWorkOf(dir).map(({ file, record }) => [file.slice(dir.length), record.number]), [[`/${CLOSED_PULLS_DIR}/a-b-9.md`, 9], [`/${CLOSED_PULLS_DIR}/a-b-14.md`, 14]]);
-  assert.deepEqual(closedWorkOf(join(dir, "nowhere")), []);
+  const directory = folderWith({ "a-b-15.json": JSON.stringify(NONE), "a-b-14.json": JSON.stringify(UNIQUE), "a-b-9.json": JSON.stringify({ ...UNIQUE, number: 9 }), "a-b-3.json": "{ not json", "a-b-4.json": JSON.stringify({ kind: "unique", number: 4 }), "a-b-14.md": "# list" });
+  assert.deepEqual(closedWorkOf(directory).map(({ file, record }) => [file.slice(directory.length), record.number]), [[`/${CLOSED_PULLS_DIR}/a-b-9.md`, 9], [`/${CLOSED_PULLS_DIR}/a-b-14.md`, 14]]);
+  assert.deepEqual(closedWorkOf(join(directory, "nowhere")), []);
 });
 
 test("A11-249: the planner's section names each list file, branch, fetch line and commit, and gives the form the check accepts; the pull request's says its body carries the section", () => {
@@ -145,30 +147,30 @@ async function planning(...records: ClosedWorkRecord[]) {
   const attached: string[] = [];
   const source: TicketSource = { assigned: fake.assigned, read: fake.read, keywords: fake.keywords, download: fake.download, attachPlan: async (key) => { attached.push(key); return null; } };
   const made = poolFixture({ keys: ["NBF-1"], max: 1, source, planFirst: ["NBF-1"], tickets: { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
-  const dir = ticketDir(made.settings, "NBF-1");
-  for (const record of records) keep(dir, record);
+  const directory = ticketDir(made.settings, "NBF-1");
+  for (const record of records) keep(directory, record);
   await made.pool.tick();
   const end = async (text: string) => {
-    writeFileSync(join(dir, "plan", "NBF-1-0001-plan-answer.md"), text);
-    writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
+    writeFileSync(join(directory, "plan", "NBF-1-0001-plan-answer.md"), text);
+    writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
     made.status.set(herdrName("NBF-1"), "idle");
     await made.pool.tick();
     await settled();
-    const prompts = made.herdr.calls.filter((args) => args.includes("agent") && args.includes("prompt")).map((args) => String(args.at(-1)));
+    const prompts = made.herdr.calls.filter((commandArguments) => commandArguments.includes("agent") && commandArguments.includes("prompt")).map((commandArguments) => String(commandArguments.at(-1)));
     return { outcome: made.entry("NBF-1").outcome, reason: reasonOf(made.entry("NBF-1").outcome), attached, prompts };
   };
-  return { made, dir, end, brief: () => readFileSync(join(dir, "brief.md"), "utf8") };
+  return { made, dir: directory, end, brief: () => readFileSync(join(directory, "brief.md"), "utf8") };
 }
 
 /**
  * Write a record the board's sweep would have, under the ticket's folder.
- * @param dir the ticket's folder
+ * @param directory the ticket's folder
  * @param record the record to write, as JSON, with its list file
  */
-function keep(dir: string, record: ClosedWorkRecord): void {
-  mkdirSync(join(dir, CLOSED_PULLS_DIR), { recursive: true });
-  writeFileSync(join(dir, CLOSED_PULLS_DIR, `a11ign-announcement-emulator-${record.number}.json`), JSON.stringify(record));
-  writeFileSync(join(dir, CLOSED_PULLS_DIR, `a11ign-announcement-emulator-${record.number}.md`), `# Closed pull request #${record.number}\n`);
+function keep(directory: string, record: ClosedWorkRecord): void {
+  mkdirSync(join(directory, CLOSED_PULLS_DIR), { recursive: true });
+  writeFileSync(join(directory, CLOSED_PULLS_DIR, `a11ign-announcement-emulator-${record.number}.json`), JSON.stringify(record));
+  writeFileSync(join(directory, CLOSED_PULLS_DIR, `a11ign-announcement-emulator-${record.number}.md`), `# Closed pull request #${record.number}\n`);
 }
 
 test("A11-249: a plan with no account for a closed pull request's work is refused and sent back to its planner with the refusal (A11-484), and nothing is attached", async () => {

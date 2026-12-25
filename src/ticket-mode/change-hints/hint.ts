@@ -3,21 +3,16 @@
  * What a change hint is, what gives hints, and which hint a stored delivery is (HEY-287). PURE.
  */
 import type { QueueLine } from "../../event-receiver.ts";
-import type { SourceName } from "./event-source.ts";
+import type { ChangeHint, ChangeHintSource } from "./hint.types.ts";
 
-/**
- * "Read this now": a pull request that closed (`closed`) or was opened again (`reopened`), one whose state may have changed (`state`), one that changed (`pull`), a number that is an issue or a pull request (`issue`), or a finished check of a commit (`check`). A hint never says what the state is: the read does.
- */
-export type ChangeHint = Readonly<{ kind: "closed" | "reopened" | "state" | "pull" | "issue" | "check"; repo: string; number: number | null; sha: string | null }>;
-
-/** Where hints come from. `start` reports them as they arrive and returns what stops the source. `poll` is the board's own timers, which report none. */
-export type ChangeHintSource = Readonly<{ name: SourceName; start(report: (hints: readonly ChangeHint[]) => void): () => void }>;
+/** Stops nothing: the poll source starts no listener to stop. */
+const stopNothing = (): void => undefined;
 
 /** The source of a host that no delivery reaches: nothing is started, and the timers are all there is. */
-export const POLL_SOURCE: ChangeHintSource = Object.freeze({ name: "poll", start: () => () => undefined });
+export const POLL_SOURCE: ChangeHintSource = Object.freeze({ name: "poll", start: () => stopNothing });
 
-const CHECK_EVENTS: readonly string[] = ["check_run", "check_suite", "workflow_run"];
-const ISSUE_EVENTS: readonly string[] = ["issue_comment", "issues"];
+const CHECK_EVENTS: ReadonlySet<string> = new Set(["check_run", "check_suite", "workflow_run"]);
+const ISSUE_EVENTS: ReadonlySet<string> = new Set(["issue_comment", "issues"]);
 
 /**
  * The hint the stored `delivery` gives, or null for one that names no repository, or nothing in it to read.
@@ -25,9 +20,9 @@ const ISSUE_EVENTS: readonly string[] = ["issue_comment", "issues"];
  */
 export function hintOf(delivery: QueueLine): ChangeHint | null {
   const kind = kindOf(delivery);
-  const { repo, number, sha } = delivery;
-  if (kind === null || typeof repo !== "string" || repo === "") return null;
-  return kind !== "check" && number === null ? null : { kind, repo, number, sha };
+  const { repo: repository, number, sha } = delivery;
+  if (kind === null || typeof repository !== "string" || repository === "") return null;
+  return kind !== "check" && number === null ? null : { kind, repo: repository, number, sha };
 }
 
 /**
@@ -38,6 +33,6 @@ function kindOf(delivery: QueueLine): ChangeHint["kind"] | null {
   const { event, action } = delivery;
   if (event === "pull_request") return action === "closed" || action === "reopened" ? action : "pull";
   if (event === "pull_request_review") return "pull";
-  if (ISSUE_EVENTS.includes(event)) return "issue";
-  return CHECK_EVENTS.includes(event) && action === "completed" ? "check" : null;
+  if (ISSUE_EVENTS.has(event)) return "issue";
+  return action === "completed" && CHECK_EVENTS.has(event) ? "check" : null;
 }

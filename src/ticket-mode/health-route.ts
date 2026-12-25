@@ -4,7 +4,7 @@
  */
 import type { BoardLoad } from "./board-load/board-load.ts";
 import type { BoardLoadView } from "./board-load/board-load.types.ts";
-import type { EventSourceRow } from "./change-hints/event-source.ts";
+import type { EventSourceRow } from "./change-hints/event-source.types.ts";
 import { startLoopMonitor, type LoopMonitor, type LoopMonitorDeps, type LoopReading } from "./instance-health/loop-delay.ts";
 import { createBlockingLedger, type BlockingLedger, type BlockingSite } from "./instance-health/blocking-ledger.ts";
 import { addCallFigures, callOutcomes, totalOf, type CallFigures, type CallLedger } from "./outside-calls/call-outcomes.ts";

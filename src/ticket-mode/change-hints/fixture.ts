@@ -13,6 +13,7 @@ import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { readRequests } from "./read-requests.ts";
 import { webhookSource } from "./webhook-source.ts";
+import type { HintedBoardOptions, Look, LookingDependencies, WindowEnd } from "./fixture.types.ts";
 
 export const REPO = "a11ign/nbl-ui-netbox";
 export const HEAD = "h1";
@@ -22,7 +23,7 @@ export const T0 = Date.parse("2026-12-23T10:00:00Z");
 export const settled = async (): Promise<void> => { for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
 /** NBF-1 finished with pull request 1 open at {@link HEAD}, its checks green unless `green` is false, and the source that reads the queue, its cursor at the end. */
-export async function hintedBoard({ green = true }: Readonly<{ green?: boolean }> = {}) {
+export async function hintedBoard({ green = true }: HintedBoardOptions = {}) {
   const run = await endedRun();
   run.host.pullAt(run.url)!.settled = green;
   const heard = listening(run);
@@ -65,9 +66,9 @@ function finishOpen(fixture: ReturnType<typeof poolFixture>, url: string): void 
 function listening(run: Awaited<ReturnType<typeof endedRun>>) {
   const files = emptyQueueFiles();
   const logged: string[] = [];
-  const windows: (() => void)[] = [];
+  const windows: WindowEnd[] = [];
   const log = (said: string): void => void logged.push(said);
-  const look = lookingWith(run, files.paths, { log, later: (later) => windows.push(later) });
+  const look = lookingWith(run, files.paths, { log, later: (later) => { windows.push(later); } });
   return { ...files.paths, logged, windows, beat: files.beat, look, ...driving(files.paths.queuePath, windows, look) };
 }
 
@@ -75,16 +76,19 @@ function listening(run: Awaited<ReturnType<typeof endedRun>>) {
  * A look of the webhook source over `paths`, whose hints ask the pool of `run` for their reads.
  * @param run the ended run
  * @param paths the queue and the cursor
- * @param deps the log and the windows' timer
+ * @param dependencies the log and the windows' timer
  */
-function lookingWith(run: Awaited<ReturnType<typeof endedRun>>, paths: ReturnType<typeof emptyQueueFiles>["paths"], deps: Readonly<{ log: (said: string) => void; later: (run: () => void) => void }>): () => Promise<void> {
-  const source = webhookSource({ ...paths, now: () => run.clock.now, log: deps.log, every: () => () => undefined });
-  const report = readRequests({ reads: run.pool.hintedReads(), ...deps });
+function lookingWith(run: Awaited<ReturnType<typeof endedRun>>, paths: ReturnType<typeof emptyQueueFiles>["paths"], dependencies: LookingDependencies): Look {
+  const source = webhookSource({ ...paths, now: () => run.clock.now, log: dependencies.log, every: () => noStop });
+  const report = readRequests({ reads: run.pool.hintedReads(), ...dependencies });
   return async () => {
     await source.look(report);
     await settled();
   };
 }
+
+/** A timer that never stops, for a source that the test looks at by hand. */
+const noStop = (): void => undefined;
 
 /** An empty queue in a folder of its own, its receiver just heard from, and `beat`, which writes the heartbeat. */
 function emptyQueueFiles() {
@@ -102,7 +106,7 @@ function emptyQueueFiles() {
  * @param windows the open read windows
  * @param look the look at the queue
  */
-function driving(queuePath: string, windows: (() => void)[], look: () => Promise<void>) {
+function driving(queuePath: string, windows: WindowEnd[], look: Look) {
   const deliver = async (...deliveries: Partial<QueueLine>[]): Promise<void> => {
     appendFileSync(queuePath, deliveries.map((delivery) => `${JSON.stringify(line(delivery))}\n`).join(""));
     await look();

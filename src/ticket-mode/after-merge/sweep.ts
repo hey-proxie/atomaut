@@ -11,7 +11,8 @@ import { fileCapabilityRequests, fileFollowUps, queueCheckRuns } from "../pool-t
 import type { BranchCiRun, StackSettle } from "../../plugins/contracts/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { planTexts } from "../pool-ticket-text/pool-ticket-text.ts";
-import { ciDaysPath, emptyLedger, loadLedger, type CiLedger } from "../ci-spend/ledger.ts";
+import { ciDaysPath, emptyLedger, loadLedger } from "../ci-spend/ledger.ts";
+import type { CiLedger } from "../ci-spend/ledger.types.ts";
 import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { loadState } from "../dependency-updates/filed.ts";
 import { reviewOnHead } from "../wait-on/wait-read.ts";

@@ -25,7 +25,7 @@ export type { RunEvent, RunEventKind } from "../../../src/ticket-mode/queue/run-
 export type { DayView, InterventionsView } from "../../../src/ticket-mode/queue/interventions.ts";
 export type { FilingGroupView, FilingsView } from "../../../src/ticket-mode/board-filing/route.ts";
 export type { FlakesView, FlakyTest } from "../../../src/ticket-mode/pull-reading/flakes.ts";
-export type { CiWeeksView, WeekCi } from "../../../src/ticket-mode/ci-spend/ledger.ts";
+export type { CiWeeksView, WeekCi } from "../../../src/ticket-mode/ci-spend/ledger.types.ts";
 export type { TimelineEvent } from "../../../src/ticket-mode/board-view/run-timeline.types.ts";
 export type { Dollars, OutcomeGroup, OutcomeRunView, OutcomesView, OutcomeWindow, Rate } from "../../../src/ticket-mode/outcomes/rollup.ts";
 export type { SuggestionView } from "../../../src/ticket-mode/ticket-picking/suggest-model.ts";

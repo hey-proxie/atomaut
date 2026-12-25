@@ -1,12 +1,9 @@
 // @ts-check
 import type { PlanStep } from "../board-view/plan-steps.types.ts";
-import type { PullState } from "../ticket-source/source.ts";
 import { declaredRemains } from "../queue/queue-entries-and-outcomes.ts";
 import { saysCompletesOnMerge, saysNothingRemains } from "../ticket-source/ticket-references.ts";
 import type { ReviewClosing } from "../../plugins/contracts/reviewer.ts";
-
-/** One other pull request of the run that holds the one reviewed: its url and its state. */
-export type Sibling = Readonly<{ url: string; state: PullState }>;
+import type { ClosingWordInput } from "./closing-word.types.ts";
 
 /** A pull request whose body names no step is a one-step ticket's. */
 const ONE_STEP: PlanStep = { step: 1, of: 1 };
@@ -21,11 +18,11 @@ const ONE_STEP: PlanStep = { step: 1, of: 1 };
  * @param given.partial the body's `Partial:` words, null for no such line
  * @param given.siblings the other pull requests of the run that hold the one reviewed
  */
-export function closingWordOf({ key, step, partial, siblings }: Readonly<{ key: string; step: PlanStep | null; partial: string | null; siblings: readonly Sibling[] }>): ReviewClosing {
+export function closingWordOf({ key, step, partial, siblings }: ClosingWordInput): ReviewClosing {
   const finished = step ?? ONE_STEP;
   const open = siblings.filter(({ state }) => state === "open").map(({ url }) => url);
   const merged = siblings.filter(({ state }) => state === "merged").map(({ url }) => url);
-  const isUnfinished = finished.step < finished.of || leavesTicketOpen(partial);
+  const isUnfinished = finished.step < finished.of || isLeavingTicketOpen(partial);
   return { key, word: isUnfinished || open.length > 0 ? "refs" : "closes", open, merged };
 }
 
@@ -34,4 +31,4 @@ export function closingWordOf({ key, step, partial, siblings }: Readonly<{ key: 
  * Three lines do not say that, and are read as the board reads them after the merge: a template's placeholder, which declares nothing, one that says the ticket completes once pull requests have merged, and one that says nothing remains. PURE.
  * @param words the `Partial:` line's words, null for a body with no such line
  */
-export const leavesTicketOpen = (words: string | null): boolean => words !== null && declaredRemains(words) !== null && !saysCompletesOnMerge(words) && !saysNothingRemains(words);
+export const isLeavingTicketOpen = (words: string | null): boolean => words !== null && declaredRemains(words) !== null && !saysCompletesOnMerge(words) && !saysNothingRemains(words);

@@ -1,5 +1,5 @@
 // @ts-check
-import type { CheckFailure } from "../ticket-mode/check-failures/read-failures.ts";
+import type { CheckFailure } from "../ticket-mode/check-failures/read-failures.types.ts";
 import type { PullRecord, PullRecordCheck, PullRecordReview } from "../plugins/contracts/code-host-pull-record.ts";
 import { missList } from "../ticket-mode/paperwork/list.ts";
 import type { RecordHold } from "../ticket-mode/pull-routes/pull-route.ts";

@@ -8,15 +8,17 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import type { PullListener } from "../../plugins/contracts/code-host.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { MAX_LISTENERS, type EventSourceSetting, type ReceiverState } from "./event-source.ts";
+import { MAX_LISTENERS } from "./event-source.ts";
+import type { EventSourceSetting, ReceiverState } from "./event-source.types.ts";
 import { hintedBoard, settled } from "./fixture.ts";
-import type { ChangeHint } from "./hint.ts";
+import type { ChangeHint } from "./hint.types.ts";
 import { GIVE_UP_MS, listenSource, STAYED_MS } from "./listen-source.ts";
 import { sourceBook } from "./source-book.ts";
 import { startChangeHints } from "./start.ts";
+import type { WantsRepository } from "./listen-source.types.ts";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
-const pull = (number: number, repo = "hey-proxie/atomaut"): string => `https://github.com/${repo}/pull/${number}`;
+const pull = (number: number, repository = "hey-proxie/atomaut"): string => `https://github.com/${repository}/pull/${number}`;
 
 /** Looks, attaches the listener `run` has on `url`, and ends it after `ms`. */
 function attachAndEnd(run: ReturnType<typeof sourced>, url: string, ms: number): void {
@@ -27,7 +29,7 @@ function attachAndEnd(run: ReturnType<typeof sourced>, url: string, ms: number):
 }
 
 /** A source over a fake listener of the pull requests `urls`, of the repositories `wants` names: who is listened to, what was reported, and the clock. */
-function sourced(urls: string[], wants: (repository: string) => boolean = () => true) {
+function sourced(urls: string[], wants: WantsRepository = () => true) {
   const listeners = new Map<string, PullListener>();
   const started: string[] = [];
   const stopped: string[] = [];
@@ -222,7 +224,7 @@ test("HEY-287: on a board, an attach reads a merge the listener missed, and reco
 test("HEY-287: on a board with no receiver, each repository's source says polling until a listener attaches, then gh listen", async () => {
   const board = await hintedBoard();
   const repository = new URL(board.url).pathname.split("/").slice(1, 3).join("/");
-  const name = repository.split("/")[1]!;
+  const name = repository.split("/", 2)[1]!;
   const book = sourceBook({ clones: { [name]: `/repos/${name}` }, settings: {}, stateDir: tmpDir("change-hints-book-"), origins: async () => () => `https://github.com/${repository}`, log: () => undefined });
   const host = `${tmpDir("change-hints-host-")}/host.json`;
   writeFileSync(host, "{}");

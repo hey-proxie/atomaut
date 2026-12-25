@@ -11,9 +11,11 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { recordPullStates } from "../queue/queue-transitions.ts";
 import { hintedBoard, line, settled, T0 } from "./fixture.ts";
 import { hintOf } from "./hint.ts";
-import { readRequests, READ_WINDOW_MS, type HeldPull } from "./read-requests.ts";
+import { readRequests, READ_WINDOW_MS } from "./read-requests.ts";
+import type { HeldPull } from "./read-requests.types.ts";
 import { changeHintSourceOf } from "./start.ts";
 import { webhookSource } from "./webhook-source.ts";
+import type { LaterWindow } from "./change-hints.types.ts";
 
 const MERGED = { state: "merged" as const, ended: { mergedAt: "2026-12-23T09:59:00Z", mergeCommit: "c".repeat(40) } };
 
@@ -182,7 +184,7 @@ test("HEY-287: a delivery becomes the hint the table names, or none", () => {
 function asked(open: readonly HeldPull[]) {
   const reads: string[][] = [];
   const merges: string[] = [];
-  const windows: { run: () => void; ms: number }[] = [];
+  const windows: LaterWindow[] = [];
   let finish = (): void => undefined;
   const hint = readRequests({
     reads: { openPulls: () => open, recordStanding: (url) => new Promise<void>((resolve) => { merges.push(url); finish = resolve; }), readPulls: async (urls) => void reads.push([...urls]) },
@@ -192,7 +194,7 @@ function asked(open: readonly HeldPull[]) {
   return { hint, reads, merges, windows, finishMerge: () => finish() };
 }
 
-const url = (number: number, repo = "o/r") => `https://github.com/${repo}/pull/${number}`;
+const url = (number: number, repository = "o/r") => `https://github.com/${repository}/pull/${number}`;
 const OPEN: HeldPull[] = [{ url: url(1), heads: ["a"] }, { url: url(2), heads: ["b"] }];
 const on = (number: number | null, sha: string | null = null, kind: "pull" | "check" | "issue" | "closed" | "reopened" = "pull") => ({ kind, repo: "O/R", number, sha });
 

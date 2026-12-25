@@ -9,16 +9,12 @@ import { readsSettled, wokenPassFinished } from "../pool-settle/pool-settled-fix
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, reviewerLogin } from "../reviewer-port/reviewer-port.ts";
 import { settled, T0 } from "./fixture.ts";
+import type { RunGiven, Host } from "./feedback-fixture.types.ts";
 
 export { T0 };
 export const REPO = "a11ign/nbl-ui-netbox";
 export const OTHER = "a11ign/other-repo";
 const SELF = "worker-bot";
-
-/** What a finished run holds: its pull request's repository, the run's plan paths, a second repository it has a pull request in, and the branch it is stacked on. */
-export type RunGiven = Readonly<{ repo: string; paths?: readonly string[]; alsoIn?: string; stackedOn?: string }>;
-
-type Host = ReturnType<typeof createFakeCodeHost>;
 
 /**
  * The hinted read of the pull request of run `number`, done.
@@ -74,7 +70,7 @@ function finishAll(fixture: ReturnType<typeof poolFixture>, host: Host, given: r
  */
 function pullsOfRun(host: Host, run: RunGiven, number: number): Readonly<Record<string, string>> {
   const repos = [run.repo, ...(run.alsoIn === undefined ? [] : [run.alsoIn])];
-  return Object.fromEntries(repos.map((repo) => [repo, host.seedPull(repo, number, { head: `h${number}`, base: run.stackedOn ?? "main", files: [`run-${number}.ts`] }).url]));
+  return Object.fromEntries(repos.map((repository) => [repository, host.seedPull(repository, number, { head: `h${number}`, base: run.stackedOn ?? "main", files: [`run-${number}.ts`] }).url]));
 }
 
 /**
@@ -84,7 +80,7 @@ function pullsOfRun(host: Host, run: RunGiven, number: number): Readonly<Record<
  * @param urls its pull requests, by repository
  */
 function finished(entry: Entry, run: RunGiven, urls: Readonly<Record<string, string>>): Entry {
-  const prs = Object.entries(urls).map(([repo, url]) => ({ repo: repo.split("/")[1], url }));
+  const prs = Object.entries(urls).map(([repository, url]) => ({ repo: repository.split("/", 2)[1], url }));
   const stackBase = run.stackedOn === undefined ? {} : { stackBase: { key: "NBF-9", repo: prs[0].repo, branch: run.stackedOn, sha: "base-head" } as Entry["stackBase"] };
   return { ...entry, ...stackBase, phase: "finished", finishedAt: T0, outcome: { kind: "ready-pr", prs } as Outcome, paths: run.paths, pullStates: Object.fromEntries(prs.map(({ url }) => [url, "open" as const])) };
 }
@@ -95,7 +91,7 @@ function finished(entry: Entry, run: RunGiven, urls: Readonly<Record<string, str
  * @param urls each run's pull requests
  */
 function reading(host: Host, urls: readonly Readonly<Record<string, string>>[]) {
-  const url = (n: number, repo?: string): string => (repo === undefined ? Object.values(urls[n - 1])[0] : urls[n - 1][repo]);
+  const url = (n: number, repository?: string): string => (repository === undefined ? Object.values(urls[n - 1])[0] : urls[n - 1][repository]);
   const made = (start: string): number => host.calls.filter((call) => call.startsWith(start)).length;
   return { url, made, reads: (n: number): number => made(`readPullFeedback ${url(n)}`) };
 }
@@ -106,11 +102,11 @@ function reading(host: Host, urls: readonly Readonly<Record<string, string>>[]) 
  * @param urls each run's pull requests
  */
 function changing(host: Host, urls: readonly Readonly<Record<string, string>>[]) {
-  const pull = (number: number, repo?: string) => host.pullAt(repo === undefined ? Object.values(urls[number - 1])[0] : urls[number - 1][repo])!;
+  const pull = (number: number, repository?: string) => host.pullAt(repository === undefined ? Object.values(urls[number - 1])[0] : urls[number - 1][repository])!;
   return {
     review: (number: number, state: "CHANGES_REQUESTED"): void => void (pull(number).reviews = [{ author: reviewerLogin(), state, commit: pull(number).head, at: T0 + 1000 }]),
     comment: (number: number): void => void (pull(number).feedback = { feedbackAt: T0 + 1000, authors: ["a-person"] }),
-    fail: (number: number, repo?: string): void => void (pull(number, repo).feedback = { failing: ["gate"], failures: [{ name: "gate", detailsUrl: null }] }),
+    fail: (number: number, repository?: string): void => void (pull(number, repository).feedback = { failing: ["gate"], failures: [{ name: "gate", detailsUrl: null }] }),
     unreadable: (): void => answerReadsWith(host, async () => null),
     holdNextRead: () => holdNextRead(host),
   };

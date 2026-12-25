@@ -1,6 +1,7 @@
 // @ts-check
 /** Watches a windowed check each time the board looks at it: a sighting, a release, a stacked merge, the CI ledger or the loop hour decides the window, and a window that closes with no answer goes to an agent. */
-import { dayOf, weekOf, type WeekCi } from "../../ci-spend/ledger.ts";
+import { dayOf, weekOf } from "../../ci-spend/ledger.ts";
+import type { WeekCi } from "../../ci-spend/ledger.types.ts";
 import type { RunEvent } from "../../queue/run-log.ts";
 import { pullLabel } from "../../board-view/pull-label.ts";
 import { closeCheck, type CheckRecord, type ChecksFile } from "../checks.ts";

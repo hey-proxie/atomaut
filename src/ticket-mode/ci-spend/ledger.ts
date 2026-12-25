@@ -13,7 +13,9 @@ import { messageOf } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import { countedRun, withCompletedJobs, type CountedRun } from "./total.ts";
-import { add, addByOs, RUNNER_OSES, startedAfter, totalsOf, type RunnerOs, type Spend } from "./weigh.ts";
+import { add, addByOs, RUNNER_OSES, startedAfter, totalsOf } from "./weigh.ts";
+import type { DayCi, CiLedger, WeekCi, CiWeeks, CiWeeksView, Settled, Draft } from "./ledger.types.ts";
+import type { LedgerParts } from "./ledger.types.ts";
 
 const DAY_MS = 86_400_000;
 export const WEEK_MS = 7 * DAY_MS;
@@ -21,35 +23,17 @@ export const WEEK_MS = 7 * DAY_MS;
 /** How long a counted run's id is kept, in days, and so how old a run may be and still be added. */
 export const RUNS_KEPT_DAYS = 35;
 
-/** One UTC day's work: its spend, in total and by runner kind, and the commits its runs were on. A head is one push. */
-export type DayCi = Spend & Readonly<{ heads: readonly string[]; byOs: Readonly<Record<RunnerOs, Spend>> }>;
-
-/** The ledger: the day it began to be kept, the day of each run counted lately by run id, what was counted of each by run id (`attempts`, which a file written before it was kept does not have), and each day's totals. */
-export type CiLedger = Readonly<{ since: string; runs: Readonly<Record<string, string>>; attempts?: Readonly<Record<string, CountedRun>>; days: Readonly<Record<string, DayCi>> }>;
-
-/** A week's work, `from` its Monday. */
-export type WeekCi = Readonly<{ from: string; weighted: number; pushes: number; jobs: number }>;
-
-/** The last two complete weeks, each null when the ledger was not kept for the whole of it, and the week so far. */
-export type CiWeeks = Readonly<{ last: WeekCi | null; before: WeekCi | null; current: WeekCi }>;
-
-/** What `/api/ci-weeks` answers: the weeks, or why the ledger cannot be read. */
-export type CiWeeksView = CiWeeks | Readonly<{ unreadable: string }>;
-
-/** Where the board of `stateDir` keeps its ledger: beside the queue, in its tickets directory. */
-export const ciDaysPath = (stateDir: string): string => join(stateDir, "tickets", "ci-days.json");
+/**
+ * Where the board of `stateDir` keeps its ledger: beside the queue, in its tickets directory.
+ * @param stateDirectory the board's state folder
+ */
+export const ciDaysPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "ci-days.json");
 
 /** The UTC day of the time `at`, as `2026-11-09`. PURE. */
 export const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10);
 
 /** A ledger begun at `now`, holding nothing. PURE. */
 export const emptyLedger = (now: number): CiLedger => ({ since: dayOf(now), runs: {}, days: {} });
-
-/** A settled run, and the day it was created. */
-type Settled = Readonly<{ run: BranchCiRun; day: string }>;
-
-/** The parts of a ledger that runs are counted into, while the next one is being made. */
-type Draft = Readonly<{ runs: Map<string, string>; attempts: Map<string, CountedRun>; days: Map<string, DayCi> }>;
 
 /**
  * The `ledger` with each attempt of a settled run of `runs` it has not counted added to the day its run was created, and the ids of days older than {@link RUNS_KEPT_DAYS} days before `now` dropped. Returns `ledger` itself when there is none. PURE.
@@ -126,9 +110,9 @@ function withRun(before: DayCi | undefined, run: BranchCiRun): DayCi {
 export async function readCiWeeks(path: string, now: number): Promise<CiWeeksView> {
   try {
     return weeksOf(ledgerIn(path, await readFile(path, "utf8")), now);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return weeksOf(emptyLedger(now), now);
-    return { unreadable: `${path} cannot be read (${messageOf(err).split("\n")[0]})` };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return weeksOf(emptyLedger(now), now);
+    return { unreadable: `${path} cannot be read (${messageOf(error).split("\n", 1)[0]})` };
   }
 }
 
@@ -181,7 +165,7 @@ function ledgerIn(path: string, text: string): CiLedger {
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Whether `value` holds the parts of a ledger, each of them an object, with `attempts` as {@link areAttempts} reads it. PURE. */
-const hasLedgerParts = (value: unknown): value is Record<string, unknown> & Readonly<{ runs: Record<string, unknown>; days: Record<string, unknown> }> =>
+const hasLedgerParts = (value: unknown): value is LedgerParts =>
   isPlainObject(value) && isPlainObject(value.runs) && isPlainObject(value.days) && areAttempts(value.attempts);
 
 /** Whether `value` is what {@link saveLedger} writes: a part that is missing or malformed is not an empty one. PURE. */

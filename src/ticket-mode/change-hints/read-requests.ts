@@ -6,45 +6,24 @@
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { canonicalPull, repositorySlugOf } from "../board-view/pull-url.ts";
-import type { ChangeHint } from "./hint.ts";
+import type { ChangeHint } from "./hint.types.ts";
+import type { HeldPull, ReadRequestDependencies, Asking } from "./read-requests.types.ts";
+import type { HintsReport, TakenHint, NamedBy, FailureRead } from "./read-requests.types.ts";
 
 /** How long after a hinted read of a repository the next one waits, in ms. */
 export const READ_WINDOW_MS = 20_000;
 
-/** A pull request the board holds open, with the head commits it has on record for it. */
-export type HeldPull = Readonly<{ url: string; heads: readonly string[] }>;
-
-/** What the board does for hints: what it holds open, the read of how one stands, and the read of some pull requests of one repository. */
-export type HintedReads = Readonly<{
-  openPulls(): readonly HeldPull[];
-  recordStanding(url: string): Promise<void>;
-  readPulls(urls: readonly string[]): Promise<void>;
-}>;
-
-export type ReadRequestDeps = Readonly<{
-  reads: HintedReads;
-  log: (line: string) => void;
-  /** Runs `run` once, `ms` from now. */
-  later: (run: () => void, ms: number) => void;
-}>;
-
-/** The pull requests of each repository waiting for the end of its window (a repository with no entry has no window open), and the reads of how a pull request stands that are under way. */
-type Waiting = Readonly<{ windows: Map<string, Set<string>>; standing: Map<string, Promise<void>> }>;
-
-/** What the reads of some hints are made with. */
-type Asking = Readonly<{ deps: ReadRequestDeps; waiting: Waiting }>;
-
 /**
  * The function that takes hints and asks for their reads.
- * @param deps the board's reads, the log and the timer
+ * @param dependencies the board's reads, the log and the timer
  */
-export function readRequests(deps: ReadRequestDeps): (hints: readonly ChangeHint[]) => void {
-  const asking: Asking = { deps, waiting: { windows: new Map(), standing: new Map() } };
+export function readRequests(dependencies: ReadRequestDependencies): HintsReport {
+  const asking: Asking = { deps: dependencies, waiting: { windows: new Map(), standing: new Map() } };
   return (hints) => {
-    const open = deps.reads.openPulls();
+    const open = dependencies.reads.openPulls();
     const wanted = new Map<string, string[]>();
     for (const hint of hints) takeHint(asking, { hint, open, wanted });
-    for (const [repo, urls] of wanted) askFor(asking, repo, urls);
+    for (const [repository, urls] of wanted) askFor(asking, repository, urls);
   };
 }
 
@@ -57,14 +36,14 @@ export function readRequests(deps: ReadRequestDeps): (hints: readonly ChangeHint
  * @param taken.open the pull requests the board holds open
  * @param taken.wanted the pull requests to read, by repository
  */
-function takeHint(asking: Asking, { hint, open, wanted }: Readonly<{ hint: ChangeHint; open: readonly HeldPull[]; wanted: Map<string, string[]> }>): void {
-  const repo = hint.repo.toLowerCase();
+function takeHint(asking: Asking, { hint, open, wanted }: TakenHint): void {
+  const repository = hint.repo.toLowerCase();
   if (hint.kind === "reopened" || hint.kind === "state") readReopened(asking, hint);
-  const held = open.filter(({ url }) => repositorySlugOf(url)?.toLowerCase() === repo);
+  const held = open.filter(({ url }) => repositorySlugOf(url)?.toLowerCase() === repository);
   if (held.length === 0) return;
   if (hint.kind === "closed") return readClosed(asking, held, hint);
   const urls = targetsOf(held, hint);
-  if (urls.length > 0) wanted.set(repo, [...(wanted.get(repo) ?? []), ...urls]);
+  if (urls.length > 0) wanted.set(repository, [...(wanted.get(repository) ?? []), ...urls]);
 }
 
 /**
@@ -87,7 +66,7 @@ function targetsOf(held: readonly HeldPull[], hint: ChangeHint): string[] {
  * @param held the board's open pull requests of the repository
  * @param hint a hint with a number
  */
-function namedBy(held: readonly HeldPull[], hint: ChangeHint): Readonly<{ url: string; isHeld: boolean }> {
+function namedBy(held: readonly HeldPull[], hint: ChangeHint): NamedBy {
   const address = `https://github.com/${hint.repo}/pull/${hint.number}`;
   const found = held.find(({ url }) => canonicalPull(url) === canonicalPull(address));
   return { url: found?.url ?? address, isHeld: found !== undefined };
@@ -131,35 +110,35 @@ function readStanding(asking: Asking, url: string): void {
 /**
  * Reads `urls` of `repo` now and opens its window, or keeps them for the end of the window that is open.
  * @param asking the deps and what is waiting
- * @param repo the repository, lower-cased
+ * @param repository the repository, lower-cased
  * @param urls the pull requests to read
  */
-function askFor(asking: Asking, repo: string, urls: readonly string[]): void {
-  const held = asking.waiting.windows.get(repo);
+function askFor(asking: Asking, repository: string, urls: readonly string[]): void {
+  const held = asking.waiting.windows.get(repository);
   if (held !== undefined) return void urls.forEach((url) => held.add(url));
-  asking.waiting.windows.set(repo, new Set());
-  asking.deps.later(() => endWindow(asking, repo), READ_WINDOW_MS);
-  void saidOnFailure(asking.deps, `${repo} could not be read`, () => asking.deps.reads.readPulls([...new Set(urls)]));
+  asking.waiting.windows.set(repository, new Set());
+  asking.deps.later(() => endWindow(asking, repository), READ_WINDOW_MS);
+  void saidOnFailure(asking.deps, `${repository} could not be read`, () => asking.deps.reads.readPulls([...new Set(urls)]));
 }
 
 /**
  * Closes the window of `repo`, and reads what gathered in it, which opens the next.
  * @param asking the deps and what is waiting
- * @param repo the repository, lower-cased
+ * @param repository the repository, lower-cased
  */
-function endWindow(asking: Asking, repo: string): void {
-  const gathered = [...(asking.waiting.windows.get(repo) ?? [])];
-  asking.waiting.windows.delete(repo);
-  if (gathered.length > 0) askFor(asking, repo, gathered);
+function endWindow(asking: Asking, repository: string): void {
+  const gathered = [...(asking.waiting.windows.get(repository) ?? [])];
+  asking.waiting.windows.delete(repository);
+  if (gathered.length > 0) askFor(asking, repository, gathered);
 }
 
 /**
  * Makes a hinted `read`, and says `failure` when it rejects: the timers make the same read.
- * @param deps the log
+ * @param dependencies the log
  * @param failure what could not be done
  * @param read the call that reads
  */
-async function saidOnFailure(deps: ReadRequestDeps, failure: string, read: () => Promise<void>): Promise<void> {
+async function saidOnFailure(dependencies: ReadRequestDependencies, failure: string, read: FailureRead): Promise<void> {
   const done = await attemptAsync(read);
-  if (!done.ok) deps.log(`change hints: ${failure}, and the timers read it: ${messageOf(done.error)}`);
+  if (!done.ok) dependencies.log(`change hints: ${failure}, and the timers read it: ${messageOf(done.error)}`);
 }

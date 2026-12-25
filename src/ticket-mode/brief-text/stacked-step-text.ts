@@ -1,11 +1,10 @@
 // @ts-check
-import type { MergedStep, StepBase } from "../board-view/plan-steps.types.ts";
-
-/** What the brief of a step stacked on the step before it says (A11-557): the steps done, the open pull request it is built on, the command that makes its worktree, and how it opens its pull request on that base. */
-export type StackedStepBrief = Readonly<{ steps: readonly MergedStep[]; base: StepBase; worktreeCommand: string; opening: string }>;
+import type { MergedStep } from "../board-view/plan-steps.types.ts";
+import type { StackedStepBrief } from "./stacked-step-text.types.ts";
+import type { StepRule } from "./stacked-step-text.types.ts";
 
 /** The rules of a stacked step, each worded for the step `step` of the brief `brief`: the rules of any stacked run (`stackText` in `worker-files.ts`), said of the step before it. */
-const RULES: readonly ((brief: StackedStepBrief, step: number) => string)[] = [
+const RULES: readonly StepRule[] = [
   ({ base, worktreeCommand }, step) => `Make your worktree from step ${base.step}'s branch: \`${worktreeCommand} ${base.repo} --from ${base.branch} --step ${step}\`. It makes your branch, \`<the ticket's branch>-step-${step}\`, from the pushed copy of that branch, in the worktree step ${base.step} left. Check the branch first: \`gh pr view ${base.url} --json headRefName\`, and use that one where it differs.`,
   ({ base, opening }) => `Open your pull request in place of the pull request step below: ${opening}, with no \`--base\`, since a pull request is based on the default branch (HEY-184). Never push to step ${base.step}'s pull request or its branch.`,
   () => "Run no `gh stack` command: the hook refuses them all.",

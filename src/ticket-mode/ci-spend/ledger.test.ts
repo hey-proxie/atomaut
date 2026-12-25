@@ -9,7 +9,9 @@ import { join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
-import { ciDaysPath, emptyLedger, isDoneWith, loadLedger, readCiWeeks, recordSettled, RUNS_KEPT_DAYS, saveLedger, weeksOf, type CiLedger } from "./ledger.ts";
+import { ciDaysPath, emptyLedger, isDoneWith, loadLedger, readCiWeeks, recordSettled, RUNS_KEPT_DAYS, saveLedger, weeksOf } from "./ledger.ts";
+import type { CiLedger } from "./ledger.types.ts";
+import type { InLedgerFile } from "./ledger.types.ts";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-10-29T12:00:00Z");
@@ -148,12 +150,12 @@ test("a week that began before the ledger did is not shown as a low total", () =
 });
 
 /** What `use` makes of the ledger's path in a state directory of its own. */
-async function inState(use: (path: string) => Promise<void>): Promise<void> {
-  const stateDir = mkdtempSync(join(tmpdir(), "ci-ledger-"));
+async function inState(use: InLedgerFile): Promise<void> {
+  const stateDirectory = mkdtempSync(join(tmpdir(), "ci-ledger-"));
   try {
-    await use(ciDaysPath(stateDir));
+    await use(ciDaysPath(stateDirectory));
   } finally {
-    rmSync(stateDir, { recursive: true, force: true });
+    rmSync(stateDirectory, { recursive: true, force: true });
   }
 }
 

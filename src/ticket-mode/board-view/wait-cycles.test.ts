@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { cycleNote, cycleSentence, waitCycles } from "./wait-cycles.ts";
 import { overlapWait } from "./overlap-hold.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
-import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const FILES = ["lab:middleware/runtime/main.py", "lab:middleware/src/"];
 const entry = (key: string, over: Record<string, unknown> = {}) => ({ ticket: { key }, phase: "queued", ...over }) as unknown as ViewEntry;

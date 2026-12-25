@@ -6,27 +6,14 @@
  * look, with no cursor, starts at the end: the board's first polls read everything anyway.
  */
 import { mkdir, open, readFile, rename, writeFile } from "node:fs/promises";
-import type { FileHandle } from "node:fs/promises";
 import { dirname } from "node:path";
+import type { Cursor, Paths, Tail, Found, Opened } from "./queue-tail.types.ts";
+import type { FindFrom } from "./queue-tail.types.ts";
 
 /** The most bytes one look reads, so a backlog is taken over several looks and never in one stall of the board thread. */
 export const MAX_READ_BYTES = 1024 * 1024;
 
 const NEWLINE = 0x0a;
-
-/** Where ticket mode has read to. Inode 0 is no file yet: whichever appears first is read from its start. */
-type Cursor = Readonly<{ inode: number; offset: number }>;
-
-/** The queue and the cursor kept in it. */
-type Paths = Readonly<{ queuePath: string; cursorPath: string }>;
-
-/** The complete lines one look found, and `commit`, which moves the cursor past them. */
-export type Tail = Readonly<{ lines: readonly string[]; commit: () => Promise<void> }>;
-
-/** The lines a look found and where the cursor goes for them. */
-type Found = Readonly<{ lines: readonly string[]; to: Cursor }>;
-
-type Opened = Readonly<{ handle: FileHandle; inode: number; size: number }>;
 
 /**
  * The next lines of the queue after the cursor, both named by `paths`. A last line with no newline is left for the next look. Nothing moves until `commit`.
@@ -49,8 +36,8 @@ export async function readTail(paths: Paths): Promise<Tail> {
  * @param found what the look found, or null for nothing
  */
 function tailOf(path: string, cursor: Cursor | null, found: Found | null): Tail {
-  const moved = found !== null && (found.to.inode !== cursor?.inode || found.to.offset !== cursor.offset);
-  return { lines: found?.lines ?? [], commit: async () => { if (moved) await writeCursor(path, found.to); } };
+  const isMoved = found !== null && (found.to.inode !== cursor?.inode || found.to.offset !== cursor.offset);
+  return { lines: found?.lines ?? [], commit: async () => { if (isMoved) await writeCursor(path, found.to); } };
 }
 
 /**
@@ -60,7 +47,7 @@ function tailOf(path: string, cursor: Cursor | null, found: Found | null): Tail 
  * @param at.current the queue, opened, or null for none
  * @param at.cursor the kept cursor, or null for none
  */
-async function findFrom({ queuePath, current, cursor }: Readonly<{ queuePath: string; current: Opened | null; cursor: Cursor | null }>): Promise<Found | null> {
+async function findFrom({ queuePath, current, cursor }: FindFrom): Promise<Found | null> {
   if (cursor === null) return { lines: [], to: current === null ? { inode: 0, offset: 0 } : { inode: current.inode, offset: current.size } };
   if (current === null) return null;
   if (current.inode === cursor.inode) return linesFrom(current, cursor.offset > current.size ? 0 : cursor.offset);

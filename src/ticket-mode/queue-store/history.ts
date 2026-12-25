@@ -10,7 +10,8 @@
  */
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { isDoneWith, loadLedger, type CiLedger } from "../ci-spend/ledger.ts";
+import { isDoneWith, loadLedger } from "../ci-spend/ledger.ts";
+import type { CiLedger } from "../ci-spend/ledger.types.ts";
 import type { TicketCi } from "../ci-spend/store.ts";
 import { withTotal } from "../ci-spend/total.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";

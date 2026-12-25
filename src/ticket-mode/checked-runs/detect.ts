@@ -3,20 +3,15 @@
  * The decisions on the runs that ended `checked` (HEY-273): which runs of the queue are looked at, and the `needs-you` items the board writes for those whose tickets stay open. PURE.
  */
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import { type Entry, type Outcome, type Queue, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry, type Queue, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { shortReason } from "../queue/run-log.ts";
+import type { CheckedRun, Left } from "./detect.types.ts";
 
 /** How the `target` of each of these items begins: what tells them from the other `needs-you` items, and the tracker upkeep's own signal. */
 const CHECKED_RUN_TARGET = "checked-run:";
 
 /** The `target` of the one item that lists the runs that did not say whether their tickets are finished. */
 const EARLIER_TARGET = `${CHECKED_RUN_TARGET}earlier`;
-
-/** A finished run whose worker wrote `checked`. */
-export type CheckedRun = Entry & Readonly<{ outcome: Extract<Outcome, { kind: "checked" }> }>;
-
-/** What is left of a ticket that stays open, and who acts on it. */
-export type Left = Readonly<{ left: string; who: string }>;
 
 /** Whether a signal is one of these items, by its `target`. */
 export const isCheckedRunSignal = ({ target }: BoardSignal): boolean => target?.startsWith(CHECKED_RUN_TARGET) === true;

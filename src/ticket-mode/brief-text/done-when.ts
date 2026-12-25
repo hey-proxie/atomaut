@@ -48,17 +48,17 @@ const SUBJECT = /^((?:The (?:\S+ ){0,2}\S+|\p{Lu}\S*)['’]s session|The (?:chai
  * The trailing form, `<line>. <who runs it>, <when>, with <command>`: the clause after the first sentence, up to its first comma. "" when there is none. PURE.
  * @param line one line of a ticket's Done-when section
  */
-const trailingClause = (line: string): string => afterFirstSentence(line).split(",")[0].replace(/\.$/, "").trim();
+const trailingClause = (line: string): string => afterFirstSentence(line).split(",", 1)[0].replace(/\.$/, "").trim();
 
 /**
  * The text from the first sentence's end: a full stop followed by a space or the end, outside a pair of backticks. Empty when the line has one sentence. PURE.
  * @param text the line read
  */
 function afterFirstSentence(text: string): string {
-  let inCode = false;
+  let isInCode = false;
   for (let at = 0; at < text.length; at++) {
-    if (text[at] === "`") inCode = !inCode;
-    if (!inCode && endsSentence(text, at)) return text.slice(at + 1).trim();
+    if (text[at] === "`") isInCode = !isInCode;
+    if (!isInCode && endsSentence(text, at)) return text.slice(at + 1).trim();
   }
   return "";
 }

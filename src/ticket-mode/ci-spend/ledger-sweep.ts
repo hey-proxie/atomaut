@@ -6,7 +6,8 @@
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { log } from "../pool/pool-state.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyLedger, loadLedger, recordSettled, saveLedger, type CiLedger } from "./ledger.ts";
+import { emptyLedger, loadLedger, recordSettled, saveLedger } from "./ledger.ts";
+import type { CiLedger } from "./ledger.types.ts";
 import { runsOf } from "./store.ts";
 
 /** What the sweep acts on: the ledger's file, the queue as it now is, the clock, and the log. */

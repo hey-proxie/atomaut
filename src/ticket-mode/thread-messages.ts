@@ -3,7 +3,7 @@
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.ts";
 import type { BoardLoadView } from "./board-load/board-load.types.ts";
 import type { BlockingSite } from "./instance-health/blocking-ledger.ts";
-import type { EventSourceRow } from "./change-hints/event-source.ts";
+import type { EventSourceRow } from "./change-hints/event-source.types.ts";
 import type { Json } from "./board-routes/local-http.types.ts";
 import type { HealthFigures } from "./instance-health/health-figures.ts";
 import type { LoopReading } from "./instance-health/loop-delay.ts";

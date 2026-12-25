@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { closeCheck, type CheckRecord, type ChecksFile } from "./checks.ts";
 import { describeObserve, parseObserve, watchedSources, watchWindows, windowEnd, type ObserveFacts, type ObserveSpec } from "./observe.ts";
 import { afterMergeChecksRefusal, plannedChecks } from "./plan-section.ts";
-import type { DayCi } from "../ci-spend/ledger.ts";
+import type { DayCi } from "../ci-spend/ledger.types.ts";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

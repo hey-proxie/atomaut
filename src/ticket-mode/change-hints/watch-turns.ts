@@ -1,3 +1,4 @@
+import type { TurnPass } from "./watch-turns.types.ts";
 // @ts-check
 /**
  * The order of a board's feedback watches, full and of one repository (HEY-287): one at a time. One asked for during another runs after it, because the one under way may already have read the old state.
@@ -28,7 +29,7 @@ class Turns {
    * @param key what it covers
    * @param pass the watch
    */
-  add(key: string, pass: () => Promise<void>): Promise<void> {
+  add(key: string, pass: TurnPass): Promise<void> {
     const mine = this.after(key, pass);
     if (key === FULL) this.full = mine;
     this.last = mine;
@@ -42,7 +43,7 @@ class Turns {
    * @param key what it covers
    * @param pass the watch
    */
-  private after(key: string, pass: () => Promise<void>): Promise<void> {
+  private after(key: string, pass: TurnPass): Promise<void> {
     if (this.last === undefined) return pass();
     const start = (): Promise<void> => {
       this.waiting.delete(key);
@@ -71,7 +72,7 @@ const TURNS = new WeakMap<object, Turns>();
  * @param repository what the pass covers: a repository, lower-cased, or null for the full watch
  * @param pass the watch
  */
-export function takeTurn(owner: object, repository: string | null, pass: () => Promise<void>): Promise<void> {
+export function takeTurn(owner: object, repository: string | null, pass: TurnPass): Promise<void> {
   const turns = TURNS.get(owner) ?? new Turns();
   TURNS.set(owner, turns);
   return turns.covering(repository) ?? turns.add(repository ?? FULL, pass);

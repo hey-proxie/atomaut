@@ -4,12 +4,7 @@
  * before the step failed. Cut to a size that fits an answer, with anything that looks like a token hidden first. PURE.
  */
 import { redactLeaks, stripAnsi, type LeakPattern } from "../pane-screen/pane-redact.ts";
-
-/** How long an excerpt may be, in characters, and the leak patterns hidden beside the token shapes. */
-export type ExcerptLimits = Readonly<{ chars: number; patterns: readonly LeakPattern[] }>;
-
-/** A failing test and the lines of its error. */
-type Failure = Readonly<{ name: string; message: readonly string[] }>;
+import type { ExcerptLimits, Failure } from "./log-excerpt.types.ts";
 
 /** The shapes of a credential, hidden in every excerpt. */
 const TOKEN_PATTERNS: readonly LeakPattern[] = [

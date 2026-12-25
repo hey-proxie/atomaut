@@ -9,7 +9,7 @@ import type { CopyPair } from "./board-truth-and-access-readings.types.ts";
 import { readOrNull } from "./overdue-readings.ts";
 import { COPIES_DIR, COPY_HEADER_CHANGES, COPY_HEADER_END, COPY_HEADER_START, DEFAULT_ROOT, MAX_NAMED, SIGNALS, TOOL_ROOT, clear, unknown } from "./thresholds.ts";
 import type { Reading, ReadText } from "./index.types.ts";
-import { compareCodeUnits } from "./code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { CopyBodySplit, CopyComparerInput, CopyDriftInput, CopyFile, CopyRoots, DeclaredCopiesInput, JudgedCopy, PairVerdict } from "./copy-drift-readings.types.ts";
 
 /**
