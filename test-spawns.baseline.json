@@ -92,7 +92,6 @@
     "src/packaging/board-snapshot/primary-launch-refusal.test.ts",
     "src/packaging/board-snapshot/snapshot-dir-resolution.test.ts",
     "src/packaging/carry-branch.test.ts",
-    "src/packaging/changelog-from-changesets.test.ts",
     "src/packaging/changeset-sweep-gone.test.ts",
     "src/packaging/check-changed-lint-and-typecheck.test.ts",
     "src/packaging/check-changed-warm-caches.test.ts",
