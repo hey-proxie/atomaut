@@ -80,7 +80,6 @@
     "src/no-project-names.test.ts",
     "src/outside/outside-reports.test.ts",
     "src/packaging/acceptance-commands/closure-requirements.test.ts",
-    "src/packaging/acceptance-commands/mutation-and-measured.test.ts",
     "src/packaging/acceptance-commands/twin-and-fleet.test.ts",
     "src/packaging/arm-pr-labels-live.test.ts",
     "src/packaging/auto-arm-person-hold.test.ts",
