@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync, chmodSync, readFileSync, existsSync } from "node:fs";
 import { dirname } from "node:path";
 import { openClaimHome, runRowClaim } from "../row-claim/command-in-process.test.support.ts";
+import { recordHeldRow } from "../row-claim/claim-instance-state.ts";
 import { REPO } from "../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -178,3 +179,18 @@ test("#4387: a DISPATCH is not a claim -- dispatch, decline, then a later claim 
     teardown(fixture);
   }
 });
+
+test("a row recorded for a spare is added to the rows already on its line: none is dropped", () => {
+  const fixture = makeFixture();
+  try {
+    assertRowAddedToLine(fixture);
+  } finally {
+    teardown(fixture);
+  }
+});
+
+function assertRowAddedToLine(fixture: Fixture) {
+  writeFileSync(fixture.registry, `${JSON.stringify({ "worker-9": { spawnedAt: 1, rows: [FIRST] } })}\n`);
+  recordHeldRow("worker-9", SECOND);
+  assert.deepEqual(registered(fixture)["worker-9"], { spawnedAt: 1, rows: [FIRST, SECOND] });
+}

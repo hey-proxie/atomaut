@@ -20,6 +20,9 @@ import { engineerRoles } from "../wake/pull-request-spawn-orders.ts";
 import { spareRoles, spareInstances, spareDecision, cycleVerdict, SPARE_CLAIM_BOUND_MS } from "../wake/merge-queue-wait.ts";
 import { consecutiveClean } from "../wake/release-line-and-seats.ts";
 import { endFinishedSpares } from "../wake/ci-class-and-spares.ts";
+import { spareWorktrees } from "../wake/ci-class-and-spares/spare-teardown.ts";
+import { stampWorktree } from "../worktree/worktree-owner.ts";
+import { memoryClaimGit } from "../row-claim/claim-git-memory.test.support.ts";
 import { spawnEnvironment, WORKERS_GH_CONFIG_DIR } from "../wake/pull-request-spawn-orders.ts";
 import { readSpareCycles, sparePathsFrom } from "../wake/session-endings.ts";
 import { registerSpawn } from "../wake/fyi-delivery-and-limits.ts";
@@ -368,5 +371,36 @@ test("#2323 THE TICK: a QUIET gate still ends a finished spare -- work-tick call
     assert.match(ran.stderr, /ENDED worker-4 \(#4242424, clean\)/);
     const [line] = readSpareCycles(sparePathsFrom(ledger).cycles);
     assert.deepEqual([line.role, line.row, line.clean], ["worker-4", 4242424, true]);
+  });
+});
+
+test("a spare whose workspace is gone is settled only when EVERY row it held is closed", () => {
+  const states: Record<number, string> = { 1: "CLOSED", 2: "OPEN" };
+  const settled = (rows: number[]) => {
+    const recorded: unknown[] = [];
+    const { registry } = endFinishedSpares(agents({ ceo: "working", orchestrator: "working" }), {
+      spares: [], registry: { "worker-4": { spawnedAt: T0, rows } }, now: T0 + HOUR, run: () => "", heldRows: () => [],
+      rowState: (row) => states[row]!, worktrees: () => [], record: (cycle) => void recorded.push(cycle), warn: () => {},
+    });
+    return { lines: recorded.length, kept: "worker-4" in registry };
+  };
+  assert.deepEqual(settled([1, 2]), { lines: 0, kept: true }, "one open row keeps the entry");
+  assert.deepEqual(settled([1]), { lines: 1, kept: false }, "CONTROL: with that row alone, which is closed, it is settled");
+});
+
+test("a spare's worktrees are the ones ITS role stamped, never another role's tree for the same row", () => {
+  inTempDir("spare-trees-", (dir) => {
+    const memory = memoryClaimGit();
+    const checkout = join(dir, "checkout");
+    memory.clone(checkout, { "f.txt": "one\n" });
+    const stampedTree = (name: string, role: string) => {
+      memory.git(checkout, "worktree", "add", "-b", `agent/${name}-5`, join(dir, name), "origin/main");
+      stampWorktree(join(dir, name), role);
+      return join(dir, name);
+    };
+    const mine = stampedTree("mine", "worker-4");
+    stampedTree("theirs", "worker-5");
+    const trees = spareWorktrees({ role: "worker-4", rows: [5], repoRoot: checkout, run: (_cmd, args, opts) => memory.git((opts as { cwd?: string })?.cwd ?? checkout, ...args) });
+    assert.deepEqual(trees.map((tree) => tree.path), [mine]);
   });
 });

@@ -136,3 +136,12 @@ test("a decline that cannot read its row says COULD NOT DETERMINE, exits 2, and 
     assert.equal(entry!.ref, printed.slice("COULD NOT DETERMINE: ".length), "the reason is the printed message's first line");
   });
 });
+
+test("a status that cannot be read says COULD NOT DETERMINE, exits 2, and leaves one claim-refused line", () => {
+  inClaimHome((home) => {
+    const run = runRowClaim(["check", "972", "--tracker=nope"]);
+    assert.equal(run.status, 2, `an unreadable status exits 2: ${run.stdout}`);
+    assert.equal(run.stderr.split("\n")[0], `COULD NOT DETERMINE: ${REFUSAL}`);
+    assert.deepEqual(ledgerEntriesUnder(home).map((entry) => [entry.classKey, entry.ref]), [[CLAIM_REFUSED_KIND, REFUSAL]]);
+  });
+});

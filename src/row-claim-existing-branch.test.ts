@@ -180,3 +180,37 @@ test("a claim that LOSES after an adoption removes its tree and KEEPS the branch
   assert.equal(existsSync(fx.tree), false, "the tree this call checked out is removed");
   assert.equal(git(fx.checkout, "rev-parse", "--verify", `refs/heads/${OWN}`).trim(), tip, "the branch and its commit survive the loss");
 }));
+
+test("an adoption that LOSES leaves the tree and stamps it back to the session it was adopted from", () => inScratchRepository((fx) => {
+  git(fx.checkout, "worktree", "add", "-b", OWN, fx.tree, "origin/main");
+  const stamped: string[] = [];
+  const result = claimWithWorktree(ROW, SESSION, {
+    branch: OWN, worktree: fx.tree, clone: fx.checkout, adopt: "worker-before", run: runWith([]), owner: () => "worker-before",
+    stamp: (_tree, session) => void stamped.push(session), claim: (() => ({ claimed: false, reason: "another session took the row" })) as never,
+  });
+  assert.equal(result.claimed, false);
+  assert.deepEqual(stamped, [SESSION, "worker-before"], "stamped to the claimant for the claim, and back when it loses");
+  assert.equal(existsSync(fx.tree), true, "the tree holds somebody's work and is left");
+}));
+
+test("a branch is not adopted when the row's claim record cannot be read: an unknown owner keeps the refusal", () => inScratchRepository((fx) => {
+  seedBranch(fx, OWN, { push: false });
+  const run = runWith([claimedRecord(OWN)]);
+  failCommentReads();
+  const order: string[] = [];
+  const result = claimWithWorktree(ROW, SESSION, {
+    branch: OWN, worktree: fx.tree, clone: fx.checkout, run, exists: () => false, stamp: () => {}, exec: () => "",
+    claim: (() => { order.push("claim"); return { claimed: true, statusMoved: true }; }) as never,
+  });
+  assert.equal(result.claimed, false, JSON.stringify(result));
+  assert.match((result as { reason: string }).reason, /ALREADY EXISTS locally/);
+  assert.equal(existsSync(fx.tree), false, "no tree is made");
+  assert.deepEqual(order, [], "the claim is never asked");
+}));
+
+/** Puts a code host in place whose comment reads fail, as `gh` does in an outage. */
+function failCommentReads(): void {
+  const host = createFakeCodeHost();
+  host.rowsWorld.failures.set("readRestComments", new Error("gh: simulated outage"));
+  substituteCodeHost(host);
+}

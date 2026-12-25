@@ -308,3 +308,11 @@ function assertCannotAsk(root: string, files: string[]) {
   assert.match(reason, /CANNOT ASK/);
   assert.match(reason, /matches no tracked file/);
 }
+
+test("a release this checkout cannot resolve is CANNOT ASK, by the release's name, never up to date", () => {
+  const { root, commit } = syntheticRepo();
+  setRef(root, "refs/remotes/origin/main", commit("packages/agent-org/src/row-claim/own-pr-health-rule.ts", "export {};\n"));
+  release(root, "f".repeat(40), "v9.0.0");
+  const reason = staleRuleReason({ repoRoot: root, files: SPEC });
+  assert.match(reason ?? "", /CANNOT ASK .*newest release \(v9\.0\.0\) is not\s+resolvable here/);
+});
