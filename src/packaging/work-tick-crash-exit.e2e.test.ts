@@ -89,7 +89,7 @@ function writeWakeStub(src: string, marker: string, wake: string) {
 
 function runTick(dir: string) {
   return spawnSync(process.execPath, [join(dir, "src", "work-tick.ts"), `--ledger=${join(dir, "ledger.jsonl")}`], {
-    encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "" },
+    encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "", INVOCATION_ID: undefined },
 
   });
 }

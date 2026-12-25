@@ -3,6 +3,7 @@
  */
 import { afterEach, test } from "node:test";
 import { join } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { answeringPrograms, type StandIn } from "../../lib/stand-in-programs.test.support.ts";
 import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
@@ -262,4 +263,32 @@ test("#2864 a record is dropped even when git REFUSES the branch, so the refusal
     return { stdout: args.includes("--format=%(refname:short)") ? branches.join("\n") : "" };
   };
   await answeringPrograms(git, () => assertRefusedBranchRecordIsDropped(keptScratch()));
+});
+
+/** A `git` that deletes the merged leftover branch, noting each thing it is asked in `asked`. */
+const branchDeleter = (asked: string[]): StandIn => ({ file, args }) => {
+  if (file !== "git") return undefined;
+  asked.push(args.join(" "));
+  return args.join(" ") === "branch -d agent/merged-9" ? {} : { status: 1 };
+};
+
+async function assertQuietTickPrunesGoneRecord(dir: string) {
+  const live = join(dir, "live-tree");
+  mkdirSync(live);
+  const record = (branch: string, worktree: string) => ({ worktree, branch, from: "worker-1", at: NOW, why: "merged", dirty: 0, unpushed: 0 });
+  writeFileSync(join(dir, "kept-claims.json"), JSON.stringify({ 9: record("agent/merged-9", join(dir, "gone")), 7: record("agent/live-7", live) }));
+  const asked: string[] = [];
+  const tick = () => answeringPrograms(branchDeleter(asked), () => inProcess(
+    asProgram(WAKE_ENTRY, [`--ledger=${join(dir, "wake-ledger")}`, `--worktrees-dir=${dir}`], () => main(() => "")), { HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() }));
+  const ran = await tick();
+  assert.equal(ran.status, 0, ran.stdout + ran.stderr);
+  assert.match(ran.stdout, /DROPPED the kept record .*deleted its merged branch agent\/merged-9 \(#9\)/);
+  assert.deepEqual(Object.keys(readKeptClaims(join(dir, "kept-claims.json"))), ["7"]);
+  const again = await tick();
+  assert.deepEqual([again.status, again.stdout], [0, ""]);
+  assert.deepEqual(asked, ["branch -d agent/merged-9"], "the merged leftover branch is asked for once, and only it");
+}
+
+test("#2864 the wake ENTRY prunes a gone tree's kept record on a QUIET tick -- empty stdin, nothing queued -- and a record whose tree exists survives it", async () => {
+  await assertQuietTickPrunesGoneRecord(tmpDir("a11y-2864-tick-"));
 });

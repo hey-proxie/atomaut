@@ -46,7 +46,7 @@ function runCopiedTick(dir: string, { gate, wake, budgetMs }: { gate: string; wa
   mkdirSync(join(dir, "empty"));
   const ledger = join(dir, "ledger.jsonl");
   const ran = spawnSync(process.execPath, [join(src, "work-tick.ts"), `--ledger=${ledger}`], {
-    encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "" },
+    encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "", INVOCATION_ID: undefined },
   });
   const recordPath = completionPath(ledger);
   return { ran, wakeRan: existsSync(marker), record: existsSync(recordPath) ? readFileSync(recordPath, "utf8") : undefined };
