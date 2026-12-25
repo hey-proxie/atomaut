@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { SHADOW_READS_DIR, SHADOW_WINDOW_MARKER, parseShadowRecord, tapShadowReads } from "../readings/shadow-reads.ts";
+import type { CausedOrder, ClockRestore, ClockedBody, TappedRecord } from "./shadow-reads-round-trip.types.ts";
 
 const FIRST_TICK = 1_790_000_000_000;
 
@@ -24,15 +25,16 @@ const FIXTURE_ARGS = () => ({
 /**
  * Checks that the arguments survive a JSON round trip and that decide answers the same for the copy.
  * The clock is pinned so that only the round trip can differ between the two calls.
- * @param args the tick's arguments, as decide is handed them
+ * @param arguments_ the tick's arguments, as decide is handed them
  */
-const survives = (args: unknown) => atPinnedClock(() => {
-  const clone = JSON.parse(JSON.stringify(args));
-  assert.deepEqual(clone, args, "the structure survives the round trip");
-  assert.deepEqual(decide(clone as Parameters<typeof decide>[0]), decide(args as Parameters<typeof decide>[0]), "and so does what `decide` says about it");
+const survives = (arguments_: unknown) => atPinnedClock(() => {
+  // eslint-disable-next-line unicorn/prefer-structured-clone -- the check is what a JSON round trip does to the arguments, and structuredClone would keep the Map and Date that JSON drops
+  const clone = JSON.parse(JSON.stringify(arguments_));
+  assert.deepEqual(clone, arguments_, "the structure survives the round trip");
+  assert.deepEqual(decide(clone as Parameters<typeof decide>[0]), decide(arguments_ as Parameters<typeof decide>[0]), "and so does what `decide` says about it");
 });
 
-function atPinnedClock<T>(body: () => T): T {
+function atPinnedClock<T>(body: ClockedBody<T>): T {
   const restore = pinClock();
   try {
     return body();
@@ -41,18 +43,18 @@ function atPinnedClock<T>(body: () => T): T {
   }
 }
 
-function pinClock(): () => void {
+function pinClock(): ClockRestore {
   const now = Date.now;
   Date.now = () => FIRST_TICK;
   return () => { Date.now = now; };
 }
 
 test("the JSON round trip of `args` leaves `decide`'s answer unchanged on a fixture tick -- and that check can fail (positive control)", () => {
-  const args = FIXTURE_ARGS();
-  const before = JSON.stringify(args);
-  survives(args);
-  assert.equal(JSON.stringify(args), before, "and `decide` did not mutate its arguments, which the tap records AFTER the call");
-  assert.ok(decide(args as Parameters<typeof decide>[0]).length > 0, "the fixture makes `decide` say something, so equal-and-empty is not the whole test");
+  const arguments_ = FIXTURE_ARGS();
+  const before = JSON.stringify(arguments_);
+  survives(arguments_);
+  assert.equal(JSON.stringify(arguments_), before, "and `decide` did not mutate its arguments, which the tap records AFTER the call");
+  assert.ok(decide(arguments_ as Parameters<typeof decide>[0]).length > 0, "the fixture makes `decide` say something, so equal-and-empty is not the whole test");
 
   const withMap = { ...FIXTURE_ARGS(), prFiles: new Map([[7, ["a.ts"]]]) as unknown as never[] };
   assert.throws(() => survives(withMap), "a Map in `args` FAILS the round-trip check");
@@ -69,23 +71,26 @@ const CLEARING_ARGS = () => ({
   closings: new Map([[2846, CLOSED_AN_HOUR_AGO]]),
 });
 
-const decideAt = (args: unknown) => atPinnedClock(() => decide(args as Parameters<typeof decide>[0]));
-const blockerCleared = (orders: { cause: string }[]) => orders.filter((order) => order.cause === "blocker-cleared");
+const decideAt = (arguments_: unknown) => atPinnedClock(() => decide(arguments_ as Parameters<typeof decide>[0]));
+const blockerCleared = (orders: CausedOrder[]) => orders.filter((order) => order.cause === "blocker-cleared");
 
-/** Write `args` with the real tap into a scratch open window and read the file back the way the runner does. */
-function viaTheTap(args: unknown): { args: { closings?: Map<number, number> }; text: string; diagnostic?: string } {
-  const dir = mkdtempSync(join(tmpdir(), "shadow-reads-rt-"));
+/**
+ * Write `arguments_` with the real tap into a scratch open window and read the file back the way the runner does.
+ * @param arguments_ the tick's arguments to write
+ */
+function viaTheTap(arguments_: unknown): TappedRecord {
+  const directory = mkdtempSync(join(tmpdir(), "shadow-reads-rt-"));
   try {
-    writeFileSync(join(dir, SHADOW_WINDOW_MARKER), "");
-    return readBackTapped(dir, args);
+    writeFileSync(join(directory, SHADOW_WINDOW_MARKER), "");
+    return readBackTapped(directory, arguments_);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function readBackTapped(dir: string, args: unknown): { args: { closings?: Map<number, number> }; text: string; diagnostic?: string } {
-  const result = tapShadowReads({ args, orders: [], tick: FIRST_TICK, stateDir: dir, log: () => undefined });
-  const text = readFileSync(join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`), "utf8");
+function readBackTapped(directory: string, arguments_: unknown): TappedRecord {
+  const result = tapShadowReads({ args: arguments_, orders: [], tick: FIRST_TICK, stateDir: directory, log: () => undefined });
+  const text = readFileSync(join(directory, SHADOW_READS_DIR, `${FIRST_TICK}.json`), "utf8");
   return { args: parseShadowRecord(text).args, text, diagnostic: result.diagnostic };
 }
 
@@ -102,6 +107,7 @@ test("`decide` over the REVIVED arguments returns the same orders as over the or
 test("POSITIVE CONTROLS: a bare JSON.stringify of that fixture FAILS the equality, and so does a Map revived EMPTY", () => {
   const original = CLEARING_ARGS();
   const expected = decideAt(original);
+  // eslint-disable-next-line unicorn/prefer-structured-clone -- the check is what a JSON round trip does to the fixture, and structuredClone would keep the Map that JSON turns into {}
   const bare = JSON.parse(JSON.stringify(original));
   assert.throws(() => decideAt(bare), /closings\.get is not a function/, "a Map written as {} makes `decide` throw, which is what #2846 measured on the live tick");
   const emptied = { ...original, closings: new Map<number, number>() };
