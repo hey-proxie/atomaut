@@ -309,7 +309,6 @@ export function regionCovers(entry: string, file: string) {
  *
  * #999: and so is a standalone path on a line inside a FENCED block, extension or no extension -- see
  * `FENCED_PATH_ITEM`. That is how `scripts/git-hooks/pre-push` declares; prose still needs an extension.
- *
  * #2707: and so is a bare root-level file with neither a dot nor a slash (`CODEOWNERS`, `LICENSE`), fenced
  * or not -- see `BARE_ROOT_ITEM`, anchored to `known` the same way `ROOT_FILE_CANDIDATE` is.
  * @param body the string
@@ -317,11 +316,12 @@ export function regionCovers(entry: string, file: string) {
  *   passes its own so the rule can be checked without the repository it runs in
  * @param options.rootFiles the files at the root, read from `origin/main` only for a body with a Region section
  * @param options.rootDirs the folders at the root, which a file named in prose lies under
+ * @param options.readRootFiles how the root's files are read when `rootFiles` names none
  */
-export function declaredRegionFiles(body: string, { rootFiles, rootDirs }: Partial<TreeRoot> = {}): string[] | null {
+export function declaredRegionFiles(body: string, { rootFiles, rootDirs, readRootFiles = () => rootFilesOnMain().files }: Partial<TreeRoot> & { readRootFiles?: () => Set<string> } = {}): string[] | null {
   const section = extractRegionSection(body);
   if (section === null) return null;
-  const known = rootFiles ?? rootFilesOnMain().files;
+  const known = rootFiles ?? readRootFiles();
   const roots = [...section.matchAll(ROOT_FILE_CANDIDATE)].map((m) => m[1]).filter((name) => known.has(name));
   const directories = standaloneDirectoryEntries(section);
   const bareRoots = bareRootEntries(section, known);
