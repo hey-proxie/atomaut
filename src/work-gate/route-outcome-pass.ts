@@ -44,7 +44,7 @@ export type RouteOutcomePassResult = { written: { row: number; outcome: RouteOut
 
 type PullReading = { state: "merged"; rejections: number } | { state: "closed" } | { state: "undecided" };
 
-const firstLine = (err: unknown): string => (err instanceof Error ? err.message : String(err)).split("\n")[0];
+const firstLine = (error: unknown): string => (Error.isError(error) ? error.message : String(error)).split("\n", 1)[0];
 
 const COMPACTION = Buffer.from('"kind":"compaction"');
 const CHUNK = 8 * 1024 * 1024;
@@ -62,16 +62,16 @@ const NEWLINE = 10;
  * @param seams.readSwitchesOf the host's switches
  * @param seams.outside the outside trunk's call: the live ones by default, and a test's own so that the call is read from what it does
  */
-export function recordRouteOutcomesOnHost({ listed, gh, readSwitchesOf = () => readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: printDiagnostic, state: processState, read: readFileSync }), outside = outsideTrunkOnHost }: { listed: boolean; gh: (args: string[]) => string; readSwitchesOf?: () => Readonly<Record<string, boolean | undefined>>; outside?: typeof outsideTrunkOnHost }): RouteOutcomePassResult {
+export function recordRouteOutcomesOnHost({ listed, gh, readSwitchesOf = () => readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: printDiagnostic, state: processState, read: readFileSync }), outside = outsideTrunkOnHost }: { listed: boolean; gh: (commandArguments: string[]) => string; readSwitchesOf?: () => Readonly<Record<string, boolean | undefined>>; outside?: typeof outsideTrunkOnHost }): RouteOutcomePassResult {
   try {
     return runRouteOutcomePass({ listed, gh, readSwitchesOf, outside });
-  } catch (err) {
-    printDiagnostic(`atomaut: route-outcome pass: not run (${firstLine(err)})`);
+  } catch (error) {
+    printDiagnostic(`atomaut: route-outcome pass: not run (${firstLine(error)})`);
     return { written: [], owed: 0 };
   }
 }
 
-function runRouteOutcomePass({ listed, gh, readSwitchesOf, outside }: { listed: boolean; gh: (args: string[]) => string; readSwitchesOf: () => Readonly<Record<string, boolean | undefined>>; outside: typeof outsideTrunkOnHost }): RouteOutcomePassResult {
+function runRouteOutcomePass({ listed, gh, readSwitchesOf, outside }: { listed: boolean; gh: (commandArguments: string[]) => string; readSwitchesOf: () => Readonly<Record<string, boolean | undefined>>; outside: typeof outsideTrunkOnHost }): RouteOutcomePassResult {
   const say = printDiagnostic;
   const switches = readSwitchesOf();
   outside(switches);
@@ -107,7 +107,7 @@ export function readStoreFor(path: string, prefixes: readonly string[], chunkByt
 
 function storeLineTaker(last: Map<string, TraceEvent>, needles: Buffer[]): (line: Buffer) => void {
   return (line) => {
-    if (line.length === 0 || !needles.some((needle) => line.includes(needle))) return;
+    if (line.length === 0 || needles.every((needle) => !line.includes(needle))) return;
     const event = JSON.parse(line.toString("utf8")) as TraceEvent;
     last.delete(event.id);
     last.set(event.id, event);
@@ -174,7 +174,7 @@ function writeOwedOutcomes({ lines, owedAt, now, closedRows, events, record, say
   const closed = closedRowsOrNull(() => closedRows(Math.min(...owedAt.values()), now), say);
   if (closed === null) return { written: [], owed: owedAt.size };
   const due = closed.filter((row) => owedAt.has(row.number)).sort((a, b) => a.number - b.number);
-  if (!due.some((row) => row.closedAt >= now - GRACE_MS)) return { written: [], owed: owedAt.size };
+  if (due.every((row) => !(row.closedAt >= now - GRACE_MS))) return { written: [], owed: owedAt.size };
   const store = storeOfDue(events, due, say);
   if (store === null) return { written: [], owed: owedAt.size };
   const written = writeDueRows(due, { store, escalated: escalatedIds(lines), record, say });
@@ -184,8 +184,8 @@ function writeOwedOutcomes({ lines, owedAt, now, closedRows, events, record, say
 function closedRowsOrNull(read: () => ClosedRow[], say: (line: string) => void): ClosedRow[] | null {
   try {
     return read();
-  } catch (err) {
-    say(`atomaut: route-outcome pass: the closed rows could not be read (${firstLine(err)}), so no outcome was written this tick`);
+  } catch (error) {
+    say(`atomaut: route-outcome pass: the closed rows could not be read (${firstLine(error)}), so no outcome was written this tick`);
     return null;
   }
 }
@@ -261,7 +261,7 @@ function routedAtByRow(lines: unknown[], outstanding: Set<number>): Map<number, 
 
 function routedLineOf(line: unknown, outstanding: Set<number>): { row: number; at: number } | null {
   const entry = line as { use?: unknown; id?: unknown; outcome?: unknown; at?: unknown } | null;
-  const row = typeof entry?.id === "string" ? Number(ROW_ID.exec(entry.id)?.[1]) : Number.NaN;
+  const row = typeof entry?.id === "string" ? Number(ROW_ID.exec(entry.id)?.[1]) : NaN;
   const isMalformedRouteLine = entry?.use !== USE || !outstanding.has(row) || typeof entry.outcome !== "string" || !ROUTE_LINE.test(entry.outcome);
   if (isMalformedRouteLine || typeof entry.at !== "number") return null;
   return { row, at: entry.at };
@@ -293,8 +293,8 @@ function writeOneRowOutcome(row: ClosedRow, { store, escalated, record }: { stor
 function logLines(logPath: string, say: (line: string) => void): unknown[] | null {
   try {
     return readFileSync(logPath, "utf8").split("\n").filter((line) => line !== "").flatMap((line) => parsedLogLine(line));
-  } catch (err) {
-    if ((err as { code?: string })?.code !== "ENOENT") say("atomaut: route-outcome pass: the decision log could not be read, so no outcome was written");
+  } catch (error) {
+    if ((error as { code?: string })?.code !== "ENOENT") say("atomaut: route-outcome pass: the decision log could not be read, so no outcome was written");
     return null;
   }
 }
@@ -322,5 +322,5 @@ function pullReading(events: readonly TraceEvent[], pr: { repo: string; number: 
   const own = events.filter((event) => event.source === "github" && event.id.startsWith(prefix));
   const { merged, rejections } = pullOutcome(own, pr);
   if (merged) return { state: "merged", rejections };
-  return own.some((event) => event.kind === "closed") ? { state: "closed" } : { state: "undecided" };
+  return ({ state: own.some((event) => event.kind === "closed") ? "closed" : "undecided" });
 }

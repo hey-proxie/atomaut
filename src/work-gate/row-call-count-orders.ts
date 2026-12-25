@@ -36,16 +36,16 @@ export const ROW_CALL_COUNT_SPLIT_THRESHOLD = 100;
  * @param row the row, with its number and body
  * @param run runs a `gh` call and returns its output
  */
-export function readWaitClearedAt(row: any, run: (args: string[]) => string = defaultRun): number | null {
+export function readWaitClearedAt(row: any, run: (commandArguments: string[]) => string = defaultRun): number | null {
   try {
     return latestWaitClearedAt(row, run);
-  } catch (err) {
-    console.error(`row-call-count-signal: could not read when #${row?.number}'s wait was lifted (${err instanceof Error ? err.message : err}); counting from the claim`);
+  } catch (error) {
+    console.error(`row-call-count-signal: could not read when #${row?.number}'s wait was lifted (${Error.isError(error) ? error.message : error}); counting from the claim`);
     return null;
   }
 }
 
-function latestWaitClearedAt(row: Parameters<typeof readWaitClearedAt>[0], run: (args: string[]) => string): number {
+function latestWaitClearedAt(row: Parameters<typeof readWaitClearedAt>[0], run: (commandArguments: string[]) => string): number {
   const lifted = rows().unlabeledEventsOf({ repo: repoNow(), number: Number(row.number), run })
     .filter((e) => isWaitLabel(String(e.name))).map((e) => Date.parse(e.at));
   const declared = notBeforeDate(row?.body);

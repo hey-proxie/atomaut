@@ -133,9 +133,9 @@ test("(2) decide READS THE FLAG ITSELF when the caller passes none: the state di
 test("(3) `machinery:flag on holds.recheck` is accepted: the flag is in the registry the command checks, and `list` names it", () => {
   const dir = tmpDir("recheck-flag-switch-");
   const out: string[] = [];
-  const err: string[] = [];
-  const code = machineryFlag(["list"], { dir, now: NOW, out: (text) => out.push(text), err: (text) => err.push(text) });
-  assert.equal(code, 0, err.join(""));
+  const error: string[] = [];
+  const code = machineryFlag(["list"], { dir, now: NOW, out: (text) => out.push(text), err: (text) => error.push(text) });
+  assert.equal(code, 0, error.join(""));
   assert.match(out.join(""), new RegExp(`^${RECHECK_FLAG.replace(".", "\\.")}  OFF$`, "m"), "listed as a flag a module reads (no `(no module reads it)`), and OFF");
-  assert.equal(machineryFlag(["on", RECHECK_FLAG, `--session=${SESSION}`], { dir, now: NOW, out: quiet, err: (text) => err.push(text) }), 0, err.join(""));
+  assert.equal(machineryFlag(["on", RECHECK_FLAG, `--session=${SESSION}`], { dir, now: NOW, out: quiet, err: (text) => error.push(text) }), 0, error.join(""));
 });

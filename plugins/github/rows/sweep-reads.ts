@@ -18,11 +18,11 @@ const CANDIDATE_LIMIT = 100;
  * @param options.run the runner that calls `gh` and throws on a refusal
  */
 export function readOpenPullNodes({ repo, run }: { repo: string; run: RowsRun }): OpenPullNode[] {
-  return JSON.parse(run(openPullRequestsQueryArgs(repo)));
+  return JSON.parse(run(openPullRequestsQueryArguments(repo)));
 }
 
 /** The `gh` arguments that list `repo`'s open pull requests against `main` with what the armed rule reads, jq'd down to the nodes. */
-export function openPullRequestsQueryArgs(repo: string): string[] {
+export function openPullRequestsQueryArguments(repo: string): string[] {
   const [owner, name] = String(repo).split("/");
   return ["api", "graphql", "-f", `query=${CANDIDATES_QUERY}`,
     "-f", `o=${owner}`, "-f", `r=${name}`, "-f", `b=${CANDIDATE_BASE}`, "-F", `limit=${CANDIDATE_LIMIT}`,

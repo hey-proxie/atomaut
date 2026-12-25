@@ -105,12 +105,12 @@ function citesThisLine({ row, needle, group, portFor, log, now }: { row: { numbe
 
 function writeCount({ group, headline, now, port, ref }: { group: RepeatingGroup; headline: string; now: number; port: TicketPort; ref: { tracker: string; scope: string; id: number; }; }): string {
   const quoted = headline.slice(0, 300).replaceAll("```", "'''");
-  const text = `**work-gate, repeating-log-line:** a line this row cites has repeated ${group.atLeast ? "at least " : ""}${group.count} consecutive ticks, first seen ${group.since}:\n\n` + "```\n" + quoted + "\n```\n\n" + "Because this row is open and cites it, the gate does not wake `orchestrator` for it again (agent-org#492). This is the count at this tick; the next comment is at twice it. If the fault is fixed the line stops repeating; if this row closes first, the line is offered again.";
+  const text = `**work-gate, repeating-log-line:** a line this row cites has repeated ${group.atLeast ? "at least " : ""}${group.count} consecutive ticks, first seen ${group.since}:\n\n\`\`\`\n` + quoted + '\n```\n\nBecause this row is open and cites it, the gate does not wake `orchestrator` for it again (agent-org#492). This is the count at this tick; the next comment is at twice it. If the fault is fixed the line stops repeating; if this row closes first, the line is offered again.';
   try {
     port.postDecision(ref, { role: "work-gate", runId: `tick-${now}`, kind: "repeating-line-count", text });
     return ", count written to the row";
-  } catch (err) {
-    return `, COULD NOT WRITE THE COUNT (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)})`;
+  } catch (error) {
+    return `, COULD NOT WRITE THE COUNT (${String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, 120)})`;
   }
 }
 

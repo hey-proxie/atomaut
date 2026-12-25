@@ -4,7 +4,7 @@
 import { openBlockersOf } from "../pulls/arm-pr.ts";
 import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../claims/claim-stall.ts";
-import { type RepoKey, subjectRef } from "../review/review-attribution.ts";
+import { type RepositoryKey, subjectRef } from "../review/review-attribution.ts";
 import { rowsNamedBy } from "./pr-owners.ts";
 
 /** The file, beside the wake ledger: `{ "<subjectRef>": "<head sha the wait was first seen at>" }`. */
@@ -32,7 +32,7 @@ export function withWaitingEdges(prs: any[], openRows: any[], { dir, rowsRepo }:
   return stampWaits(prs, { dir, openRows, rowsRepo });
 }
 
-type StampedPr = { repoKey?: RepoKey; number: number | string; headRefOid?: string | null; };
+type StampedPr = { repoKey?: RepositoryKey; number: number | string; headRefOid?: string | null; };
 
 function stampWaits(prs: Parameters<typeof withWaitingEdges>[0], { dir, openRows, rowsRepo }: { dir: string; openRows: Parameters<typeof withWaitingEdges>[1]; rowsRepo?: string; }): ReturnType<typeof withWaitingEdges> {
   const { path, before, after } = memoryOf(dir);
@@ -54,8 +54,8 @@ function memoryOf(dir: string) {
   return { path, before, after };
 }
 
-function waitReading(pr: StampedPr, openRows: Parameters<typeof withWaitingEdges>[1], rowsRepo?: string) {
-  return { ref: subjectRef(pr.repoKey, pr.number), edges: openEdgesOf(pr, openRows, rowsRepo), head: String(pr.headRefOid ?? "") };
+function waitReading(pr: StampedPr, openRows: Parameters<typeof withWaitingEdges>[1], rowsRepository?: string) {
+  return { ref: subjectRef(pr.repoKey, pr.number), edges: openEdgesOf(pr, openRows, rowsRepository), head: String(pr.headRefOid ?? "") };
 }
 
 /**
@@ -80,7 +80,7 @@ function remember(path: string, before: Record<string, any>, after: Record<strin
 function writeKept(path: string, kept: Record<string, string>) {
   try {
     writeJsonObject(path, kept);
-  } catch (err: any) {
-    process.stderr.write(`pr-waits: could not write ${path} (${String(err?.message ?? err).split("\n")[0]}) -- a wait is remembered for this tick only.\n`);
+  } catch (error: any) {
+    process.stderr.write(`pr-waits: could not write ${path} (${String(error?.message ?? error).split("\n", 1)[0]}) -- a wait is remembered for this tick only.\n`);
   }
 }

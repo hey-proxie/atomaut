@@ -39,7 +39,7 @@ export function sharedFileOrders(prs: any[], say: (line: string) => void = (line
     discriminator: string; prompt: string; causeKey: string;
 }[] {
   const compared = (prs ?? []).flatMap((pr) => comparedOf(pr, say));
-  return [...groupByRepo(compared).values()].flatMap((group) => ordersWithin(group, { recheck }));
+  return [...groupByRepository(compared).values()].flatMap((group) => ordersWithin(group, { recheck }));
 }
 
 /**
@@ -59,7 +59,7 @@ function comparedOf(pr: any, say: (line: string) => void): Compared[] {
   return [{ pr, files: new Set(paths.filter((p: string) => !isChangeset(p))) }];
 }
 
-function groupByRepo(compared: Compared[]) {
+function groupByRepository(compared: Compared[]) {
   const groups: Map<string, Compared[]> = new Map();
   for (const entry of compared) {
     const key = String(entry.pr.repoKey ?? "");

@@ -14,7 +14,7 @@ const LINE = "Ready-when-unblocked: yes";
 
 /** A body the claim rule accepts: Region, Acceptance and Open-check (a pasted transcript) each with content, and the declaration. */
 const COMPLETE = `## What it is\n\nthe work\n\n## Region\n\n\`\`\`\nsrc/thing.mjs\n\`\`\`\n\n## Acceptance\n\n\`\`\`bash\nnode --test src/thing.test.mjs\n\`\`\`\n\n## Open-check\n\n\`\`\`\n$ ls src/thing.mjs\nls: cannot access\n\`\`\`\n\n${LINE}\n`;
-const WITHOUT_OPEN_CHECK = `${COMPLETE.split("## Open-check")[0]}${LINE}\n`;
+const WITHOUT_OPEN_CHECK = `${COMPLETE.split("## Open-check", 1)[0]}${LINE}\n`;
 
 /**
  * @param number the row's number

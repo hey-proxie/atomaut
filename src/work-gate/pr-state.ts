@@ -99,8 +99,8 @@ export const CONFLICT_STATE = Object.freeze({
 export function conflictStateOf(pr: any): string {
   if (pr?.mergeStateStatus === "DIRTY" || pr?.mergeable === "CONFLICTING") return CONFLICT_STATE.CONFLICTING;
   const status = pr?.mergeStateStatus;
-  const conflictFree = (typeof status === "string" && status !== "UNKNOWN") || pr?.mergeable === "MERGEABLE";
-  if (conflictFree) {
+  const isConflictFree = (typeof status === "string" && status !== "UNKNOWN") || pr?.mergeable === "MERGEABLE";
+  if (isConflictFree) {
     return CONFLICT_STATE.NOT_CONFLICTING;
   }
   return CONFLICT_STATE.UNREAD;

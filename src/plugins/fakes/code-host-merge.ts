@@ -87,7 +87,7 @@ const openPulls = (world: FakeRowsWorld): FakeRowPull[] => [...world.pulls.value
 type Armed = Pick<CodeHostRows, "ownRun" | "armedQueryArgs" | "armedFromApi" | "armedReason" | "armedNodeOf" | "armedReasonOf" | "ejectionQueryArgs" | "queueEjectionOf" | "readQueueEjection"
   | "openBlockersOf" | "openBlockersOfRow" | "labelsOfRow" | "readPullComments" | "commentOnPull" | "addLabelsToPull" | "readPullForArming" | "pullStateOf" | "armPullAuto" | "settledReason" | "armMergeOf"
   | "trunkRunsPage" | "readQueueSeat" | "jumpToFront" | "dequeueByHandCommand" | "graphqlPoolOf">;
-type Sweep = Pick<CodeHostRows, "openPullRequestsQueryArgs" | "readOpenPullNodes" | "isMergedPull" | "isArmedPull" | "readSweepFacts" | "isCrossRepositoryPull" | "readOutsideArmListed">;
+type Sweep = Pick<CodeHostRows, "openPullRequestsQueryArguments" | "readOpenPullNodes" | "isMergedPull" | "isArmedPull" | "readSweepFacts" | "isCrossRepositoryPull" | "readOutsideArmListed">;
 type Guard = Pick<CodeHostRows, "requiredContextsOf" | "checkRunsOfCommit" | "mainTipDateOf" | "behindByOf" | "closingIssuesOf" | "recentClosesPrsOf" | "pullForGuard" | "pullForCiGate" | "pullOutcomeOf"
   | "openPullsOfBranch">;
 type Dispatcher = Pick<CodeHostRows, "openPullsForQueue" | "mergeQueuedPull" | "compareWithMain" | "deleteBranchOf">;
@@ -288,9 +288,9 @@ function sweepOperations(world: FakeRowsWorld): Sweep {
   };
 }
 
-function sweepReadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullRequestsQueryArgs" | "readOpenPullNodes" | "isMergedPull" | "isArmedPull" | "isCrossRepositoryPull" | "readOutsideArmListed"> {
+function sweepReadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullRequestsQueryArguments" | "readOpenPullNodes" | "isMergedPull" | "isArmedPull" | "isCrossRepositoryPull" | "readOutsideArmListed"> {
   return {
-    openPullRequestsQueryArgs: (repo) => ["fake-open-pull-nodes", repo],
+    openPullRequestsQueryArguments: (repo) => ["fake-open-pull-nodes", repo],
     readOpenPullNodes: () => openPulls(world).filter((pull) => (pull.baseRefName ?? "main") === "main").map((pull): OpenPullNode => armedNodeOf(world, pull.number)),
     isMergedPull: ({ number }) => pullOf(world, number).merged,
     isArmedPull: ({ number }) => armedFromApi(armedNodeOf(world, number)),

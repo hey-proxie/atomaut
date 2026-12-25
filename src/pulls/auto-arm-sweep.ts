@@ -24,7 +24,7 @@ import { outsideArmVerdict } from "../auto-arm/outside-arm-verdict.ts";
 import type { OutsideArmPr, OutsideArmVerdict } from "../auto-arm/outside-arm-verdict.ts";
 import { armedMeanwhileLine, mergedMeanwhileLine, retryRead, sleepSync } from "../auto-arm/sweep-read-retries.ts";
 
-const reads = delegates("openPullRequestsQueryArgs", "readOpenPullNodes", "isMergedPull", "isArmedPull", "readSweepFacts", "isCrossRepositoryPull", "readOutsideArmListed", "armedNodeOf", "armPullAuto");
+const reads = delegates("openPullRequestsQueryArguments", "readOpenPullNodes", "isMergedPull", "isArmedPull", "readSweepFacts", "isCrossRepositoryPull", "readOutsideArmListed", "armedNodeOf", "armPullAuto");
 
 export { armedFromApi };
 export { decideAndWarn, holdLookalikes, refusalBeforeArming, sweepDecision } from "../auto-arm/sweep-decision.ts";
@@ -57,7 +57,7 @@ const CANDIDATE_LIMIT = 100;
 /**
  * The `gh` ARGUMENTS for one read of the open pull requests against main, with every field `armedFromApi` decides on. A second reader, the work gate, makes this exact read with its own `run`, so the query exists once. The field list is a limit, not decoration: without `mergeQueueEntry`, `armedFromApi` answers `false` for every pull request in the merge queue.
  */
-export const { openPullRequestsQueryArgs } = reads;
+export const { openPullRequestsQueryArguments } = reads;
 
 /** What one pass did, by pull request number. `failed` is a pull request the home tried to arm and could not: it is named, never counted. `cannotAsk` is a list that could not be read, which is INCONCLUSIVE and never "nothing to do". */
 export type OutsideArmResult = { armed: number[]; readied: number[]; left: Array<{ number: number; why: string; }>; failed: number[]; cannotAsk: boolean; };

@@ -49,7 +49,7 @@ export function claimedScopesOf({ openRows, claimedComments, holderOf }: { openR
  * @param options.claimed the claimed rows, from `claimedScopesOf`
  */
 export function scopeAddedReadings({ claimed }: { claimed: ClaimedScope[]; }): ScopeAddedReading[] {
-  return claimed.flatMap(({ number, holder, scope, live }) => (scope !== null && scope !== live ? [{ kind: CLASS, number, holder, claimed: scope, live }] : []));
+  return claimed.flatMap(({ number, holder, scope, live }) => (scope === null || scope === live ? [] : [{ kind: CLASS, number, holder, claimed: scope, live }]));
 }
 
 /**

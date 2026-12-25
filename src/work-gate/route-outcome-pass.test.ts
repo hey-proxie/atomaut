@@ -88,7 +88,7 @@ async function rig({ routed, closed = [], store = [], listed = true, on = true }
     record: { logPath, switches, now: () => NOW, diagnostic: base.diagnostic },
     closedRows: (from, to) => {
       calls.closedRows.push([from, to]);
-      if (state.closed instanceof Error) throw state.closed;
+      if (Error.isError(state.closed)) throw state.closed;
       return state.closed;
     },
     events: (prefixes) => {

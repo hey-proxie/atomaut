@@ -48,7 +48,7 @@ function stepClearing({ clearing, result, io, notStartable, now }: { clearing: {
   try {
     return recordOutcome({ clearing, result, why: tryPromote({ row: clearing.row, io, notStartable, now }) });
   } catch (error) {
-    result.errors.push({ number: Number(clearing.row.number), message: error instanceof Error ? error.message.split("\n")[0] : String(error) });
+    result.errors.push({ number: Number(clearing.row.number), message: Error.isError(error) ? error.message.split("\n", 1)[0] : String(error) });
     return null;
   }
 }
@@ -101,7 +101,7 @@ function notPromotable({ number, live, notStartable, now }: { number: number; li
 
 export function reportReadyWhenUnblocked(result: ReadyResult, log: (line: string) => void) {
   for (const number of result.promoted) log(`PROMOTED #${number} (${PROMOTED_REASON})\n`);
-  for (const { number, reason } of result.kept) log(`NOT PROMOTED #${number} (Ready-when-unblocked declared): ${reason.split("\n")[0]} -- product-manager is asked as before\n`);
+  for (const { number, reason } of result.kept) log(`NOT PROMOTED #${number} (Ready-when-unblocked declared): ${reason.split("\n", 1)[0]} -- product-manager is asked as before\n`);
   for (const { number, message } of result.errors) log(`COULD NOT promote #${number} (Ready-when-unblocked declared): ${message} -- product-manager is asked as before\n`);
 }
 
@@ -109,7 +109,7 @@ export function reportReadyWhenUnblocked(result: ReadyResult, log: (line: string
  * THE REAL WORLD, through the gate's own `gh` runner. The promotion is `unpark-satisfied`'s `promote` (a `row-file --promote` child), so there is one promotion act in the gate and not two.
  * @param run the gate's own `gh` runner: an argument list in, its output out
  */
-export function githubReadyIo(run: (args: string[]) => string): ReadyIo {
+export function githubReadyIo(run: (commandArguments: string[]) => string): ReadyIo {
   const github = githubIo(run);
   return {
     read: (number) => {

@@ -151,7 +151,7 @@ test("the cap bounds the orders of one tick, and the class the order carries is 
   assert.ok(Object.hasOwn(ORG_HEALTH_CLASSES, many[0].kind), "and it is declared, so the suppression discovery has nothing to refuse");
 });
 
-const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
+const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
 const NOW = Date.parse("2026-10-10T12:00:00Z");
 
 /**
@@ -161,7 +161,7 @@ const NOW = Date.parse("2026-10-10T12:00:00Z");
  * @param options.ask whether the comment pages are passed in, true by default
  */
 function tick(input: ReturnType<typeof claimed>, { ask = true } = {}) {
-  const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: input.openRows, ...(ask && { claimedComments: input.claimedComments }), decideArgs, decided: [] } as never,
+  const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: input.openRows, ...(ask && { claimedComments: input.claimedComments }), decideArgs: decideArguments, decided: [] } as never,
     { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readLabJobs: () => [], log: () => {}, teamAccess: () => undefined,
       readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }) } as never) as { subject: string; session: string; prompt: string }[];
   return orders.filter((o) => o.subject.startsWith("scope-added-mid-row"));

@@ -4,7 +4,7 @@ import { waitingOn, todayIso } from "../holds/waiting-condition.ts";
 import { LS_REMOTE_ARGS, rowBranchesInListing } from "../row-claim/row-branch-rule.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { webhookMode } from "./event-gate.ts";
-import { armedFromApi, openPullRequestsQueryArgs } from "../pulls/auto-arm-sweep.ts";
+import { armedFromApi, openPullRequestsQueryArguments } from "../pulls/auto-arm-sweep.ts";
 import { rows } from "../plugins/rows.ts";
 import { herdrRun as herdrProbe } from "../agents/herdr-agents.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration } from "../project/project-config.ts";
@@ -58,7 +58,7 @@ export const PROJECT_GIT = Object.freeze(["-C", HOME_CHECKOUT]);
  * @param run how the git call runs, defaulted to the real spawn
  * @returns `null` when refused, never `[]`
  */
-export function readRowBranches(run: (cmd: string, args: string[]) => string = defaultSpawn): { branch: string; head: string; row: number; }[] | null {
+export function readRowBranches(run: (command: string, commandArguments: string[]) => string = defaultSpawn): { branch: string; head: string; row: number; }[] | null {
   try {
     return rowBranchesInListing(run("git", [...PROJECT_GIT, ...LS_REMOTE_ARGS]));
   } catch {
@@ -111,7 +111,7 @@ function closedPullRequestNumbers({ branch }: { branch: string; }, branchPrs: { 
  *  @param rowBranches `null` (not asked) asks nothing
  * @param run how commands run, defaulted to the real run
  */
-export function readBranchPrsOfUnclaimed(readyRows: any[], rowBranches: { branch: string; row: number; }[] | null, run: (args: string[]) => string = defaultRun) {
+export function readBranchPrsOfUnclaimed(readyRows: any[], rowBranches: { branch: string; row: number; }[] | null, run: (commandArguments: string[]) => string = defaultRun) {
   const unclaimed = new Set(readyRows.filter((row) => !labelsOf(row).includes(CLAIM_LABEL) && !sessionOf(row)).map((row) => Number(row.number)));
   const asked = (rowBranches ?? []).filter(({ row }) => unclaimed.has(row));
   return asked.length === 0 ? null : readBranchPrs(asked, run);
@@ -132,17 +132,17 @@ export function readBranchPrsOfUnclaimed(readyRows: any[], rowBranches: { branch
  * @param branches the branches whose pull requests are asked for
  * @param run how commands run, defaulted to the real run
  */
-export function readBranchPrs(branches: readonly { branch: string; }[], run: (args: string[]) => string = defaultRun): { branch: string; number: number; state: string; }[] | null {
+export function readBranchPrs(branches: readonly { branch: string; }[], run: (commandArguments: string[]) => string = defaultRun): { branch: string; number: number; state: string; }[] | null {
   const found: { branch: string; number: number; state: string; }[] = [];
   try {
-    branches.forEach(({ branch }) => found.push(...pullsOfWholeBranch(branch, run)));
+    for (const { branch } of branches) found.push(...pullsOfWholeBranch(branch, run));
     return found;
   } catch {
     return null;
   }
 }
 
-function pullsOfWholeBranch(branch: string, run: (args: string[]) => string): { branch: string; number: number; state: string; }[] {
+function pullsOfWholeBranch(branch: string, run: (commandArguments: string[]) => string): { branch: string; number: number; state: string; }[] {
   const parsed = rows().pullsOfBranch({ branch, limit: BRANCH_PRS_LIMIT, run });
   if (parsed === null || parsed.length >= BRANCH_PRS_LIMIT) throw new Error("a branch's pull-request list could not be read, or came back full");
   return parsed.map((pr) => ({ branch, number: pr.number, state: pr.state }));
@@ -164,7 +164,7 @@ function pullsOfWholeBranch(branch: string, run: (args: string[]) => string): { 
  *
  * @param run how commands run, defaulted to the real run
  */
-export function readPromotableRows(run: (args: string[]) => string = defaultRun): any[] | null {
+export function readPromotableRows(run: (commandArguments: string[]) => string = defaultRun): any[] | null {
   try {
     return promotableRowsOf(labelledBacklogRows(run));
   } catch {
@@ -181,13 +181,13 @@ export function readPromotableRows(run: (args: string[]) => string = defaultRun)
  */
 function promotableRowsOf(parsed: ReturnType<typeof labelledRows>): ReturnType<typeof labelledRows> {
   const today = todayIso();
-  return parsed.filter((r) => !labelsOf(r).some((n: string) => NOT_STARTABLE.includes(n)))
+  return parsed.filter((r) => labelsOf(r).every((n: string) => !NOT_STARTABLE.includes(n)))
     .filter((r) => !labelsOf(r).includes(CHAIRMAN_LABEL))
     .filter((r) => !labelsOf(r).includes(PARKED_LABEL))
     .filter((r) => waitingOn(r, today) === null);
 }
 
-function labelledBacklogRows(run: (args: string[]) => string): ReturnType<typeof labelledRows> {
+function labelledBacklogRows(run: (commandArguments: string[]) => string): ReturnType<typeof labelledRows> {
   return labelledRows({ label: BACKLOG_LABEL, state: "OPEN", newest: 200, run,
     select: `number title createdAt ${ROW_LABELS} body ${ROW_BLOCKED_BY}` });
 }
@@ -198,7 +198,7 @@ function labelledBacklogRows(run: (args: string[]) => string): ReturnType<typeof
  *
  * @param run how commands run, defaulted to the real run
  */
-export function readReadyRows(run: (args: string[]) => string = defaultRun): any[] | null {
+export function readReadyRows(run: (commandArguments: string[]) => string = defaultRun): any[] | null {
   try {
     return labelledRows({ label: READY_LABEL, state: "OPEN", newest: 100, run,
       select: `number title ${ROW_LABELS} body ${ROW_BLOCKED_BY} milestone{number title}` });
@@ -239,7 +239,7 @@ export function claimedCommentsForClock(openRows: any[], claimedComments: any[] 
  * @param options.dueIndexPath the due-index file, defaulted under the state directory
  * @returns `null` when refused, never `[]`
  */
-export function readOpenRows(run: (args: string[]) => string = defaultRun, conditional: ConditionalReads | null = isGhRun(run) ? conditionalFor(undefined) : null, { home = isAmbientRun(run), webhook = home && webhookMode(), dueIndexPath }: { home?: boolean; webhook?: boolean; dueIndexPath?: string; } = {}): any[] | null {
+export function readOpenRows(run: (commandArguments: string[]) => string = defaultRun, conditional: ConditionalReads | null = isGhRun(run) ? conditionalFor(undefined) : null, { home = isAmbientRun(run), webhook = home && webhookMode(), dueIndexPath }: { home?: boolean; webhook?: boolean; dueIndexPath?: string; } = {}): any[] | null {
   const rows = conditional === null ? readOpenRowsAsListed(run) : conditionalOpenRows({ run, conditional });
   const isWebhookRows = webhook && rows !== null && rows.length > 0 && rows.length < OPEN_ROWS_LIMIT;
   if (isWebhookRows) {
@@ -262,7 +262,7 @@ function recordDueInstantsOrSay(args: { path: string; repo: string; rows: any[];
   try {
     recordDueInstants(args);
   } catch (error) {
-    process.stderr.write(`work-gate: the due instants could not be recorded (${String((error as Error).message).split("\n")[0]})\n`);
+    process.stderr.write(`work-gate: the due instants could not be recorded (${String((error as Error).message).split("\n", 1)[0]})\n`);
   }
 }
 
@@ -288,11 +288,11 @@ function recordDueInstantsOrSay(args: { path: string; repo: string; rows: any[];
  *
  * @returns `null` when refused, never `[]`
  */
-export function readClaimedRowComments(run: (args: string[]) => string = defaultRun, repo: string = repoNow()): any[] | null {
+export function readClaimedRowComments(run: (commandArguments: string[]) => string = defaultRun, repository: string = repoNow()): any[] | null {
   try {
     const parsed = labelledRows({ label: CLAIM_LABEL, state: "OPEN", newest: 200, run,
       select: `number comments(first:${ISSUE_LIST_COMMENT_CAP}){nodes{id body createdAt author{login}}}` });
-    return withNewestCommentsOfCappedRows(parsed, run, repo);
+    return withNewestCommentsOfCappedRows(parsed, run, repository);
   } catch {
     return null;
   }
@@ -309,7 +309,7 @@ export const ISSUE_LIST_COMMENT_CAP = 100;
  * @param run how commands run
  * @param repo the repository the rows are of
  */
-function withNewestCommentsOfCappedRows(rows: any[], run: (args: string[]) => string, repo: string): any[] {
+function withNewestCommentsOfCappedRows(rows: any[], run: (commandArguments: string[]) => string, repo: string): any[] {
   const capped = rows.filter((row) => (row?.comments?.length ?? 0) >= ISSUE_LIST_COMMENT_CAP);
   if (capped.length === 0) return rows;
   const newest = readNewestComments(capped.map((row) => Number(row.number)), run, repo);
@@ -331,7 +331,7 @@ function withNewestCommentsOfCappedRows(rows: any[], run: (args: string[]) => st
  * @param run how commands run
  * @param repo the repository the rows are of
  */
-function readNewestComments(numbers: number[], run: (args: string[]) => string, repo: string): Map<number, any[]> | null {
+function readNewestComments(numbers: number[], run: (commandArguments: string[]) => string, repo: string): Map<number, any[]> | null {
   try {
     return rows().newestCommentsOf({ repo, numbers, last: ISSUE_LIST_COMMENT_CAP, run });
   } catch {
@@ -358,12 +358,12 @@ function readNewestComments(numbers: number[], run: (args: string[]) => string, 
  * @param options.known the open lists this tick already read, by scope
  * @param options.batch the batched runner, given only for the real run
  */
-export function readElsewherePrs(scopes: readonly Scope[] = scopesOf([homeProjectDeclaration()]), { run = defaultRun, known = [], batch = run === defaultRun ? runBatch : undefined }: { run?: (args: string[], repo?: string) => string; known?: readonly { scope: Scope; read: { prs: any[] | null; }; }[]; batch?: typeof runBatch | undefined; } = {}): { open: any[] | null; merged: any[] | null; } | undefined {
+export function readElsewherePrs(scopes: readonly Scope[] = scopesOf([homeProjectDeclaration()]), { run = defaultRun, known = [], batch = run === defaultRun ? runBatch : undefined }: { run?: (commandArguments: string[], repository?: string) => string; known?: readonly { scope: Scope; read: { prs: any[] | null; }; }[]; batch?: typeof runBatch | undefined; } = {}): { open: any[] | null; merged: any[] | null; } | undefined {
   const lanes: { open: any[] | null; merged: any[] | null; }[] = readWithFirstWaveTogether((through) => scopes.filter((scope) => scope.key !== "" && scope.code !== null).map((scope) => {
-    const repo = (scope.code as ScopeRepository).repo;
-    const aimed = (args: string[]) => through(args, repo);
+    const repository = (scope.code as ScopeRepository).repo;
+    const aimed = (commandArguments: string[]) => through(commandArguments, repository);
     const already = known.find((entry) => entry.scope.key === scope.key);
-    return { open: already === undefined ? tagged(readPrs(aimed), scope.key, repo) : already.read.prs, merged: tagged(readMergedPrs(aimed), scope.key, repo) };
+    return { open: already === undefined ? tagged(readPrs(aimed), scope.key, repository) : already.read.prs, merged: tagged(readMergedPrs(aimed), scope.key, repository) };
   }), { run, batch });
   if (lanes.length === 0) return undefined;
   return { open: lanes.some((lane) => lane.open === null) ? null : lanes.flatMap((lane) => lane.open ?? []),
@@ -377,7 +377,7 @@ export function readElsewherePrs(scopes: readonly Scope[] = scopesOf([homeProjec
  *
  * @param run how commands run, defaulted to the real run
  */
-export function readMergedPrs(run: (args: string[]) => string = defaultRun): { number: number; headRefName: string; mergedAt: string; title: string; labels: { name: string; }[]; }[] | null {
+export function readMergedPrs(run: (commandArguments: string[]) => string = defaultRun): { number: number; headRefName: string; mergedAt: string; title: string; labels: { name: string; }[]; }[] | null {
   try {
     return rows().newestMergedPulls({ run });
   } catch {
@@ -385,7 +385,7 @@ export function readMergedPrs(run: (args: string[]) => string = defaultRun): { n
   }
 }
 
-export const systemctlRun = (args: string[]) => execFileSync("systemctl", args, { encoding: "utf8", timeout: 10_000 });
+export const systemctlRun = (commandArguments: string[]) => execFileSync("systemctl", commandArguments, { encoding: "utf8", timeout: 10_000 });
 
 /** The project checkout this tool serves (`HOME_CHECKOUT`, not `src` up three): where `../wt-<row>` claim records are resolved against. */
 export const REPO_CHECKOUT = HOME_CHECKOUT;
@@ -410,7 +410,7 @@ export const REPO_CHECKOUT = HOME_CHECKOUT;
  * @param candidates the pull request numbers to check
  * @param run how commands run, defaulted to the real run
  */
-export function readUnarmed(candidates: number[], run: (args: string[]) => string = defaultRun): number[] | null {
+export function readUnarmed(candidates: number[], run: (commandArguments: string[]) => string = defaultRun): number[] | null {
   return readArming(candidates, run)?.unarmed ?? null;
 }
 
@@ -422,14 +422,14 @@ export function readUnarmed(candidates: number[], run: (args: string[]) => strin
  * @param candidates the pull request numbers to check
  * @param run how commands run, defaulted to the real run
  */
-export function readArming(candidates: number[], run: (args: string[]) => string = defaultRun): { unarmed: number[]; armed: number[]; } | null {
+export function readArming(candidates: number[], run: (commandArguments: string[]) => string = defaultRun): { unarmed: number[]; armed: number[]; } | null {
   if (candidates.length === 0) return { unarmed: [], armed: [] };
   return readArmingAnswer(candidates, run);
 }
 
-function readArmingAnswer(candidates: number[], run: (args: string[]) => string): { unarmed: number[]; armed: number[]; } | null {
+function readArmingAnswer(candidates: number[], run: (commandArguments: string[]) => string): { unarmed: number[]; armed: number[]; } | null {
   try {
-    return armingFromNodes(candidates, JSON.parse(run(openPullRequestsQueryArgs(repoNow()))));
+    return armingFromNodes(candidates, JSON.parse(run(openPullRequestsQueryArguments(repoNow()))));
   } catch {
     return null;
   }
@@ -441,4 +441,4 @@ function armingFromNodes(candidates: number[], nodes: unknown): { unarmed: numbe
   return { unarmed: candidates.filter((n) => armed.get(n) === false), armed: candidates.filter((n) => armed.get(n) === true) };
 }
 
-export const herdrRun = (args: string[]) => herdrProbe(args, 10_000);
+export const herdrRun = (commandArguments: string[]) => herdrProbe(commandArguments, 10_000);

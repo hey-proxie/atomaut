@@ -12,7 +12,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { outsideArmPass, openPullRequestsQueryArgs, type OutsideArmPr } from "../../../src/pulls/auto-arm-sweep.ts";
+import { outsideArmPass, openPullRequestsQueryArguments, type OutsideArmPr } from "../../../src/pulls/auto-arm-sweep.ts";
 import { armedQueryArgs } from "../../../src/pulls/pr-armed-state.ts";
 import { outsideArmListArgs } from "../../../src/ticket-port/outside-arm-calls.ts";
 import type { Lane } from "../../../src/ownership/lane-ownership.ts";
@@ -103,7 +103,7 @@ function world(scenario: World = {}) {
 
   function listReads(line: string): string | undefined {
     if (line === outsideArmListArgs(repo, 100).join(" ")) return JSON.stringify([list]);
-    if (line === openPullRequestsQueryArgs(repo).join(" ")) return JSON.stringify([{ number: 7, isDraft: list.isDraft, autoMergeRequest: state.armed ? { enabledAt: "t" } : null }]);
+    if (line === openPullRequestsQueryArguments(repo).join(" ")) return JSON.stringify([{ number: 7, isDraft: list.isDraft, autoMergeRequest: state.armed ? { enabledAt: "t" } : null }]);
     if (line === armedQueryArgs({ number: 7, repo }).join(" ")) {
       return JSON.stringify({ merged: view.state === "MERGED", autoMergeRequest: state.armed ? { enabledAt: "t" } : null, mergeQueueEntry: null });
     }

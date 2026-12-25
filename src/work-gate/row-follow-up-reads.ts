@@ -36,7 +36,7 @@ export function trackerReadings({ allOpen, rows }: { allOpen: any[]; rows: any[]
  * @param openRows the open rows, already in hand
  * @param run how commands run, `defaultRun` by default
  */
-function closingsWhenRowsCleared(openRows: any[], run: (args: string[]) => string = defaultRun) {
+function closingsWhenRowsCleared(openRows: any[], run: (commandArguments: string[]) => string = defaultRun) {
   return (unclaimedClearings(openRows).length > 0 || anyBlockerClearingCandidate(openRows))
     ? readRecentlyClosed(run) : null;
 }
@@ -53,7 +53,7 @@ function closingsWhenRowsCleared(openRows: any[], run: (args: string[]) => strin
  * @param run how commands run, `defaultRun` by default
  * @returns `null` when not asked or refused -- `decide` treats both the same way
  */
-function claimedRowCommentsWhenHeld(openRows: any[], run: (args: string[]) => string = defaultRun): any[] | null {
+function claimedRowCommentsWhenHeld(openRows: any[], run: (commandArguments: string[]) => string = defaultRun): any[] | null {
   const held = openRows.some((r) => labelsOf(r).includes(CLAIM_LABEL));
   return held ? readClaimedRowComments(run) : null;
 }
@@ -76,7 +76,7 @@ function claimedRowCommentsWhenHeld(openRows: any[], run: (args: string[]) => st
  * @param options.ended the labels of the sessions that have ended
  */
 export function readOpenRowFollowUps(allOpen: any[], { run = defaultRun, batch = run === defaultRun ? runBatch : undefined,
-  listWorkspaces = run === defaultRun ? readAgents : undefined, ended = endedSessionLabels }: { run?: (args: string[], repo?: string) => string; batch?: typeof runBatch | undefined; listWorkspaces?: typeof readAgents | undefined; ended?: () => Map<string, number> } = {}) {
+  listWorkspaces = run === defaultRun ? readAgents : undefined, ended = endedSessionLabels }: { run?: (commandArguments: string[], repository?: string) => string; batch?: typeof runBatch | undefined; listWorkspaces?: typeof readAgents | undefined; ended?: () => Map<string, number> } = {}) {
   const agents = listWorkspaces === undefined ? [] : listWorkspaces();
   return readWithFirstWaveTogether((read) => ({
     claimedComments: claimedRowCommentsWhenHeld(allOpen, read),
