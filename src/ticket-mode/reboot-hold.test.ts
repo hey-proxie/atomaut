@@ -11,7 +11,7 @@ const NOW = 1_000_000;
 const BOOT = "boot-1";
 
 const phases = (made: ReturnType<typeof poolFixture>) => [made.entry("NBF-1").phase, made.store.get().publish?.phase, made.store.get().writers?.[0]?.phase];
-const starts = (made: ReturnType<typeof poolFixture>) => made.herdr.calls.filter((args) => args.includes("agent") && args.includes("start"));
+const starts = (made: ReturnType<typeof poolFixture>) => made.herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("start"));
 
 /** A board with a queued ticket run, publish run and new-ticket run, and a hold written in `boot` that ends at `until`. */
 function held({ until = NOW + 60_000, boot = BOOT } = {}) {
@@ -73,7 +73,7 @@ test("a hold written while the first of two chained stacked rounds opens keeps t
   const round = { review: [{ repo: "a/b", url: "https://github.com/a/b/pull/1" }], stackBase: { key: "NBF-0", repo: "not-cloned", branch: "nbf-0", sha: "a".repeat(40) } };
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, ...round })) } as never);
   const hold = rebootHoldStore({ stateDir: () => made.settings.stateDir, bootId: () => BOOT });
-  const pool = made.restart({ herdr: (args: string[]) => { if (args.includes("start")) hold.write(NOW, NOW + 60_000); return made.herdr.run(args); } });
+  const pool = made.restart({ herdr: (arguments_: string[]) => { if (arguments_.includes("start")) hold.write(NOW, NOW + 60_000); return made.herdr.run(arguments_); } });
   await pool.tick();
   assert.equal(starts(made).length, 1);
   assert.equal(made.entry("NBF-2").phase, "queued");

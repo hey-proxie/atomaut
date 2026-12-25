@@ -37,7 +37,7 @@ function brokenLinks(file: string, markdown: string, exists: (path: string) => b
  */
 function relativeLinkTargets(markdown: string): string[] {
   const targets = [...markdown.matchAll(/\]\(([^)\s]+)\)/g)].map(([, target]) => target ?? "");
-  return targets.filter((target) => !/^(?:[a-z]+:|#)/.test(target)).map((target) => target.split("#")[0] ?? "");
+  return targets.filter((target) => !/^(?:[a-z]+:|#)/.test(target)).map((target) => target.split("#", 1)[0] ?? "");
 }
 
 /**
@@ -53,7 +53,7 @@ const shippedPrefixes = (packageJson: string): string[] =>
  * @param shipped the prefixes the package ships, from `shippedPrefixes`
  */
 function unshippedTargets(targets: readonly string[], shipped: readonly string[]): string[] {
-  return targets.filter((target) => !shipped.some((entry) => target === entry || target.startsWith(`${entry}/`)));
+  return targets.filter((target) => shipped.every((entry) => !(target === entry || target.startsWith(`${entry}/`))));
 }
 
 const guidePagesOnDisk = (): string[] => readdirSync(join(ROOT, GUIDE)).filter((name) => name.endsWith(".md")).map((name) => `${GUIDE}/${name}`).sort();

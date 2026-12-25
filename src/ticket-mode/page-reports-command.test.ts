@@ -42,7 +42,7 @@ function release(tag: string): string {
   return folder;
 }
 
-const jsonOf = (argv: readonly string[], env: NodeJS.ProcessEnv, root: string): PageReportsAnswer => JSON.parse(main(argv, env, root).out) as PageReportsAnswer;
+const jsonOf = (argv: readonly string[], environment: NodeJS.ProcessEnv, root: string): PageReportsAnswer => JSON.parse(main(argv, environment, root).out) as PageReportsAnswer;
 
 test("HEY-22: it prints each page of the update to the running version, the first to show Back first: its name, Updating, Slow and Back with their times, and the versions, and exits 0", () => {
   const { env } = board(filed(report(), report({ id: "r2", page: "Runs", connection: "work", views: ["updating", "back"], slowAt: null, updatingAt: T0 + 2_000, backAt: T0 + 30_000 })));
@@ -70,7 +70,7 @@ test("HEY-22: with no page reported for the running version it says so and exits
   const answer = main([], env, release("v0.325.0"));
   assert.equal(answer.code, 1);
   assert.equal(answer.refused, undefined, "an answer, not a failure");
-  assert.equal(answer.out.split("\n")[0], "no page reported the update to v0.325.0");
+  assert.equal(answer.out.split("\n", 1)[0], "no page reported the update to v0.325.0");
   assert.match(answer.out, /\nearlier updates:\nv0\.323\.0 -> v0\.324\.0: 1 page, last Back 2026-10-27T00:12:40Z$/);
   assert.deepEqual(jsonOf(["--json"], env, release("v0.325.0")).last, null);
 });
@@ -136,5 +136,5 @@ const listing = (dir: string): string[] => readdirSync(dir, { recursive: true, e
 /** Every file under `dir`, with its bytes and its modification time. */
 const snapshot = (dir: string): string[] => listing(dir).flatMap((name) => {
   const stat = statSync(join(dir, name));
-  return stat.isFile() ? [`${name} ${stat.mtimeMs} ${readFileSync(join(dir, name), "utf8")}`] : [name];
+  return [stat.isFile() ? `${name} ${stat.mtimeMs} ${readFileSync(join(dir, name), "utf8")}` : name];
 });

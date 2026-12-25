@@ -113,12 +113,12 @@ function rowPathOf(declaration: Record<string, unknown>): Record<string, unknown
       mention: refOf("agent-org#7")?.scope ?? null,
     }));
   `;
-  const env = { ...process.env, ATOMAUT_HOST: host, ATOMAUT_TICKET: "" };
-  return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", env, cwd: dir })) as Record<string, unknown>;
+  const environment = { ...process.env, ATOMAUT_HOST: host, ATOMAUT_TICKET: "" };
+  return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", env: environment, cwd: dir })) as Record<string, unknown>;
 }
 
 const BOARD = { owner: "acme", number: 1 };
-const releasable = (repo: string) => ({ repo, release: { kind: "tag" }, releasablePaths: ["src/"] });
+const releasable = (repository: string) => ({ repo: repository, release: { kind: "tag" }, releasablePaths: ["src/"] });
 
 test("HEY-8: a project that declares no atomaut entry gives the row path no tool repository, and nothing of a11ign's stands in for it", () => {
   const answers = rowPathOf({ tracker: [{ key: "", repo: REPO, board: BOARD }], code: [{ key: "", repo: REPO }], dora: [releasable(REPO)] });

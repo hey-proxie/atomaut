@@ -26,17 +26,17 @@ const USAGE = "usage: atomaut ticket:page-reports [--json]";
 export type PageReportsResult = Readonly<{ code: number; out: string; refused?: true }>;
 
 /** Run the command on its arguments `argv`, for the board `env` names and the tool folder `root`. */
-export function main(argv: readonly string[], env: NodeJS.ProcessEnv = process.env, root: string = TOOL_ROOT): PageReportsResult {
-  return argv.some((argument) => argument !== "--json") ? { code: 2, out: USAGE, refused: true } : answered(argv.includes("--json") ? JSON.stringify : asText, env, root);
+export function main(argv: readonly string[], environment: NodeJS.ProcessEnv = process.env, root: string = TOOL_ROOT): PageReportsResult {
+  return argv.some((argument) => argument !== "--json") ? { code: 2, out: USAGE, refused: true } : answered(argv.includes("--json") ? JSON.stringify : asText, environment, root);
 }
 
 /** The answer of the board `env` names for the tool folder `root`, printed with `render`. A file that cannot be read is said to be that (exit 1, on stderr), and is never read as no page having reported. */
-function answered(render: (answer: PageReportsAnswer) => string, env: NodeJS.ProcessEnv, root: string): PageReportsResult {
+function answered(render: (answer: PageReportsAnswer) => string, environment: NodeJS.ProcessEnv, root: string): PageReportsResult {
   try {
-    const answer = answerOf(readPageReports(pageReportsPath(hostSettingsOf(env).stateDir)).updates, toolVersionAt(root));
+    const answer = answerOf(readPageReports(pageReportsPath(hostSettingsOf(environment).stateDir)).updates, toolVersionAt(root));
     return { code: answer.last === null ? 1 : 0, out: render(answer) };
-  } catch (err) {
-    return { code: 1, out: `ticket:page-reports: ${(err as Error).message}`, refused: true };
+  } catch (error) {
+    return { code: 1, out: `ticket:page-reports: ${(error as Error).message}`, refused: true };
   }
 }
 

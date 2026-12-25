@@ -27,8 +27,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.arg
   refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut ticket:remote-info" });
   try {
     process.stdout.write(`${JSON.stringify(remoteInfo(readTicketSettings(), { toTerminal: process.stdout.isTTY === true }))}\n`);
-  } catch (err) {
-    process.stderr.write(`ticket:remote-info: ${String((err as Error)?.message ?? err)}\n`);
+  } catch (error) {
+    process.stderr.write(`ticket:remote-info: ${String((error as Error)?.message ?? error)}\n`);
     process.exit(1);
   }
 }

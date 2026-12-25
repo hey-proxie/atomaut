@@ -26,11 +26,11 @@ test("A11-239: each wording that says nothing remains is refused by `pr:open`'s 
   for (const verb of ["Refs", "Closes"]) {
     for (const line of NOTHING_REMAINS) {
       const body = `${verb} A11-239\n\n${line}\n`;
-      [ticketClosesReport(body, "A11-239", DEFAULT_KEYWORDS), namedTicketClosesReport(body, DEFAULT_KEYWORDS)].forEach((report) => {
+      for (const report of [ticketClosesReport(body, "A11-239", DEFAULT_KEYWORDS), namedTicketClosesReport(body, DEFAULT_KEYWORDS)]) {
         assert.equal(report?.ok, false, JSON.stringify(body));
         assert.ok(report?.lines.join(" ").includes("The last step closes the ticket: write `Closes A11-239` and no `Partial:` line"), `${JSON.stringify(body)}: ${report?.lines.join(" ")}`);
         assert.match(report?.lines.join(" ") ?? "", /^CLOSES: REFUSED -- the `Partial:` line says nothing remains \(".+"\)\./, JSON.stringify(body));
-      });
+      }
     }
   }
 });

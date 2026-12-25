@@ -24,7 +24,7 @@ function getRoutesInSource(): Set<string> {
 test("the load script reads every GET route the instance answers, and no route it does not", () => {
   const inSource = getRoutesInSource();
   assert.ok(inSource.has("/api/config") && inSource.has("/api/people"), `the source scan finds the routes: ${[...inSource].join(", ")}`);
-  const read = new Set(ROUTES.map((route) => route.split("?")[0]));
+  const read = new Set(ROUTES.map((route) => route.split("?", 1)[0]));
   assert.deepEqual([...inSource].filter((route) => !read.has(route)), [], "a route the script does not time");
   assert.deepEqual([...read].filter((route) => !inSource.has(route)), [], "a route the instance does not answer");
   assert.ok(ROUTES.some((route) => route.startsWith("/api/tickets?assignee=")), "the Assignee scope's page of /api/tickets, its own branch of the route");

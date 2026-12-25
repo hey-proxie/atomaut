@@ -98,9 +98,9 @@ test("A11-435: the page's proxy passes on the read of the suggested model and ef
 });
 
 test("A11-257: an event with no valid time counts nothing and logging it does not throw", () => {
-  const queue = logEvent(emptyQueue(1), "A", { at: Number.NaN, body: { kind: "needs-you", reason: "post it?" } });
+  const queue = logEvent(emptyQueue(1), "A", { at: NaN, body: { kind: "needs-you", reason: "post it?" } });
   assert.equal(queue.interventions, undefined);
-  assert.equal(countFix(emptyQueue(1), Number.POSITIVE_INFINITY).interventions, undefined);
+  assert.equal(countFix(emptyQueue(1), Infinity).interventions, undefined);
 });
 
 test("A11-438: a week with 12 automatic answers and 5 answers from people reads the two counts apart, and neither as a person-intervention", () => {

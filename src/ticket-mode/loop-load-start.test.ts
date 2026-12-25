@@ -29,7 +29,7 @@ test("an instance killed by a signal ends the wait at once, and the error names 
   const started = Date.now();
   const waiting = awaitAnswerOrExit({ port: await deadPort(), uiPort: 1, instance: child, output, stop: async () => { stopped.push("stop"); } });
   child.kill("SIGKILL");
-  await assert.rejects(waiting, (err: Error) => err.message.includes("was killed by SIGKILL") && err.message.includes("port 41001 is taken"));
+  await assert.rejects(waiting, (error: Error) => error.message.includes("was killed by SIGKILL") && error.message.includes("port 41001 is taken"));
   assert.ok(Date.now() - started < 5_000, "the wait ended long before its 60 s");
   assert.deepEqual(stopped, ["stop"]);
 });
@@ -89,7 +89,7 @@ test("an instance whose port was taken before it listened is started again, and 
       if (starts <= failures) throw new Error(failure);
       return "answering";
     });
-    return [await started.catch((cause: Error) => cause.message), starts];
+    return [await started.catch((error: Error) => error.message), starts];
   };
   const taken = "the instance exited 2: [stderr] listen EADDRINUSE: address already in use 127.0.0.1:43261";
   assert.deepEqual(await startsBefore(taken, 1), ["answering", 2]);

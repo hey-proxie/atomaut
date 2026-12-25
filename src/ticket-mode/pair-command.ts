@@ -60,9 +60,9 @@ function runFromCommandLine(): void {
     process.stderr.write("ticket:pair: name --board or --terminal, not both: with neither, both codes are printed\n");
     process.exit(1);
   }
-  const mode: PairMode = process.argv.includes("--board") ? "board" : process.argv.includes("--terminal") ? "terminal" : "both";
-  runPairFromCli(mode).then((status) => process.exit(status), (err) => {
-    process.stderr.write(`ticket:pair: ${String((err as Error)?.message ?? err)}\n`);
+  const mode: PairMode = process.argv.includes("--board") ? "board" : (process.argv.includes("--terminal") ? "terminal" : "both");
+  runPairFromCli(mode).then((status) => process.exit(status), (error) => {
+    process.stderr.write(`ticket:pair: ${String((error as Error)?.message ?? error)}\n`);
     process.exit(1);
   });
 }
@@ -92,19 +92,19 @@ export async function runPair(mode: PairMode, settings: TicketSettings, deps: Pa
   return terminalCodeStatus({ port, settings, exposed, deps, status });
 }
 
-async function boardCodeStatus(settings: TicketSettings, deps: PairDeps): Promise<number> {
+async function boardCodeStatus(settings: TicketSettings, dependencies: PairDeps): Promise<number> {
   try {
-    await printBoardCode(settings, deps);
+    await printBoardCode(settings, dependencies);
     return 0;
-  } catch (err) {
-    deps.err(`ticket:pair: ${String((err as Error)?.message ?? err)}\n`);
+  } catch (error) {
+    dependencies.err(`ticket:pair: ${String((error as Error)?.message ?? error)}\n`);
     return 1;
   }
 }
 
-async function printBoardCode(settings: TicketSettings, deps: PairDeps): Promise<void> {
-  const { code, minutes } = await deps.board();
-  deps.out(`${code}\n  type it into http://127.0.0.1:${settings.uiPort}/ within ${minutes} minutes. It works once.\n`);
+async function printBoardCode(settings: TicketSettings, dependencies: PairDeps): Promise<void> {
+  const { code, minutes } = await dependencies.board();
+  dependencies.out(`${code}\n  type it into http://127.0.0.1:${settings.uiPort}/ within ${minutes} minutes. It works once.\n`);
 }
 
 function unservedStatus({ mode, settings, exposed, deps, status }: { mode: PairMode; settings: TicketSettings; exposed: Exposed; deps: PairDeps; status: number }): number {
@@ -123,8 +123,8 @@ async function terminalCodeStatus({ port, settings, exposed, deps, status }: { p
 }
 
 /** Says through `deps` why no code is printed (`why`), and answers the status the command then ends with. */
-function refusedPair(deps: PairDeps, why: string): number {
-  deps.err(`ticket:pair: ${why}\n`);
+function refusedPair(dependencies: PairDeps, why: string): number {
+  dependencies.err(`ticket:pair: ${why}\n`);
   return 1;
 }
 
@@ -135,7 +135,7 @@ function refusedPair(deps: PairDeps, why: string): number {
  */
 function terminalPage(port: number, exposed: Exposed): string {
   const served = exposed.ports === null || exposed.name === null ? null : exposed.terminal(exposed.ports.terminal);
-  return served === null ? `http://127.0.0.1:${port}/` : `${served.split("?")[0]}`;
+  return served === null ? `http://127.0.0.1:${port}/` : `${served.split("?", 1)[0]}`;
 }
 
 /**
@@ -158,9 +158,9 @@ export function terminalPair(settings: TicketSettings, port: number, deps: Termi
 }
 
 /** The folder the terminal runs `release` from, found with `deps`: its copy when the service has made it, else the plugin's own. Pairing copies nothing. */
-function servedRelease(release: PluginRelease, deps: TerminalDeps): string {
-  const staged = stagedReleaseDir(deps.env, deps.home, release.name);
-  return isWholeRelease(staged, deps.exists) ? staged : release.directory;
+function servedRelease(release: PluginRelease, dependencies: TerminalDeps): string {
+  const staged = stagedReleaseDir(dependencies.env, dependencies.home, release.name);
+  return isWholeRelease(staged, dependencies.exists) ? staged : release.directory;
 }
 
 /**
@@ -201,12 +201,12 @@ function thisTerminalDeps(): TerminalDeps {
  * Runs `program` with its output on this terminal, and answers its exit status once it has exited: 1 when a signal ended it, and 1 when it
  * could not start, which is said on `err`. The spawn is async (A11-433), so the event loop of whatever process awaits it keeps turning while the plugin runs.
  */
-export function runOnThisTerminal(program: TerminalProgram, err: (text: string) => void = (text) => process.stderr.write(text)): Promise<number> {
-  const [file, ...args] = program.argv;
+export function runOnThisTerminal(program: TerminalProgram, reportError: (text: string) => void = (text) => process.stderr.write(text)): Promise<number> {
+  const [file, ...arguments_] = program.argv;
   return new Promise((resolve) => {
-    const child = spawn(file, args, { cwd: program.workingDirectory, env: { ...process.env, ...program.environment }, stdio: "inherit" });
+    const child = spawn(file, arguments_, { cwd: program.workingDirectory, env: { ...process.env, ...program.environment }, stdio: "inherit" });
     child.once("error", (error) => {
-      err(`ticket:pair: ${error.message}\n`);
+      reportError(`ticket:pair: ${error.message}\n`);
       resolve(1);
     });
     child.once("close", (status) => resolve(status ?? 1));

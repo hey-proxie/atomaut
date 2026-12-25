@@ -87,17 +87,17 @@ function loopRecorderOf(data: RequestThreadData, latest: () => { snapshot: Board
 
 function serverOf(data: RequestThreadData, routes: Routes, recorder: LoopRecorder): Server {
   const server = createServer((request, response) => {
-    answerTimed(request, response, { port: data.settings.port, key: data.key, routes, recorder }).catch((err: unknown) => answerFailed(request, response, err));
+    answerTimed(request, response, { port: data.settings.port, key: data.key, routes, recorder }).catch((error: unknown) => answerFailed(request, response, error));
   });
-  onListenFailure(server, (err) => {
-    process.stderr.write(`ticket:serve: the request thread cannot listen on 127.0.0.1:${data.settings.port}: ${err.message}\n`);
+  onListenFailure(server, (error) => {
+    process.stderr.write(`ticket:serve: the request thread cannot listen on 127.0.0.1:${data.settings.port}: ${error.message}\n`);
     process.exit(LISTEN_FAILED);
   });
   return server;
 }
 
-function answerFailed(request: IncomingMessage, response: ServerResponse, err: unknown): void {
-  process.stderr.write(`ticket:serve: ${request.method} ${request.url?.split("?")[0]}: ${String((err as Error)?.message ?? err)}\n`);
+function answerFailed(request: IncomingMessage, response: ServerResponse, error: unknown): void {
+  process.stderr.write(`ticket:serve: ${request.method} ${request.url?.split("?", 1)[0]}: ${String((error as Error)?.message ?? error)}\n`);
   if (response.headersSent) response.destroy();
   else sendJson(response, 500, { value: { error: "the instance failed to answer" } });
 }
@@ -248,13 +248,13 @@ function terminalAddressOf(parts: { latest: () => BoardSnapshot; terminalRead: (
  * @param settings the instance's ticket settings
  */
 async function trackerOf(settings: TicketSettings): Promise<TicketSource> {
-  const deps = realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones });
-  return (await loadActive(settings.providers, defaultCatalog(), { deps, blocks: ["tracker"] })).tracker();
+  const dependencies = realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones });
+  return (await loadActive(settings.providers, defaultCatalog(), { deps: dependencies, blocks: ["tracker"] })).tracker();
 }
 
 if (!isMainThread && parentPort !== null && (workerData as Partial<RequestThreadData> | null)?.role === REQUEST_THREAD) {
-  serveRequests(workerData as RequestThreadData, parentPort).catch((err: unknown) => {
-    process.stderr.write(`ticket:serve: the request thread could not start: ${String((err as Error)?.message ?? err)}\n`);
+  serveRequests(workerData as RequestThreadData, parentPort).catch((error: unknown) => {
+    process.stderr.write(`ticket:serve: the request thread could not start: ${String((error as Error)?.message ?? error)}\n`);
     process.exit(1);
   });
 }

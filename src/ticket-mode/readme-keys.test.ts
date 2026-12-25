@@ -88,8 +88,8 @@ const TABLE_KEYS = [
  * @param markdown the text of the Configuration page
  */
 function missingRowProblems(markdown: string): string[] {
-  const keysInTable = keyTableRows(markdown).map((row) => SCHEMA_LINK.exec(row.cells[0] ?? "")?.[1]);
-  return TABLE_KEYS.filter((key) => !keysInTable.includes(key)).map((key) => `docs/guide/configuration.md: ${key} has no row in the key table`);
+  const keysInTable = new Set(keyTableRows(markdown).map((row) => SCHEMA_LINK.exec(row.cells[0] ?? "")?.[1]));
+  return TABLE_KEYS.filter((key) => !keysInTable.has(key)).map((key) => `docs/guide/configuration.md: ${key} has no row in the key table`);
 }
 
 /** The key table moved from the README to the Configuration page (A11-441); its links are relative to that page, two folders below the root. */

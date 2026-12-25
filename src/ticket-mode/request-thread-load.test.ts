@@ -66,9 +66,9 @@ async function assertWriteAnsweredAfterRelease(instance: Throwaway, holdLog: str
   assert.equal(queue.paused, true, "the next read shows the write: the board thread posts its snapshot before it answers");
 }
 
-async function assertSecondInstancesRefused(env: NodeJS.ProcessEnv): Promise<void> {
-  await assertSecondInstanceRefused(env, 2);
-  await assertSecondInstanceRefused({ ...env, ATOMAUT_REFUSED_EXIT: "0" }, 0);
+async function assertSecondInstancesRefused(environment: NodeJS.ProcessEnv): Promise<void> {
+  await assertSecondInstanceRefused(environment, 2);
+  await assertSecondInstanceRefused({ ...environment, ATOMAUT_REFUSED_EXIT: "0" }, 0);
 }
 
 test("while a synchronous call holds the board thread, every read the request thread answers is answered before that call returns, a write lands once it does, and the request thread spawns nothing synchronously", { timeout: 240_000 }, async () => {

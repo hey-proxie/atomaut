@@ -95,7 +95,7 @@ async function runThenRestore(act: () => Promise<void>, restore: () => void): Pr
 
 function redirectStderr(written: string[]): () => void {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
@@ -224,14 +224,14 @@ test("A11-181: a merged pull request the code host cannot read, under an outcome
 
 test("A11-181: a code host that throws on the read is asked again on the next sweep, as one that answers null is", async () => {
   const made = world();
-  let refusing = true;
-  const flaky = { ...made.codeHost, readMergedFindings: async (url: string) => { if (refusing) throw new Error("gh exploded"); return made.codeHost.readMergedFindings!(url); } };
+  let isRefusing = true;
+  const flaky = { ...made.codeHost, readMergedFindings: async (url: string) => { if (isRefusing) throw new Error("gh exploded"); return made.codeHost.readMergedFindings!(url); } };
   const pool = made.restart({ source: made.source, codeHost: flaky });
   seed(made.codeHost, PR, "Closes NBF-1\n");
   finishedOn(made, { partial: DONE_LIST, by: "integration" });
   await pool.refreshTracker();
   assert.deepEqual([run(made).declared, made.undone], [undefined, []]);
-  refusing = false;
+  isRefusing = false;
   await pool.refreshTracker();
   assert.deepEqual([run(made).declared?.kind, runStatus(run(made)), made.undone], ["closes", "completed", []]);
 });
