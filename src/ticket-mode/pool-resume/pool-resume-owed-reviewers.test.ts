@@ -21,19 +21,19 @@ const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";
 const ANSWERED = { replies: [{ author: "worker-bot", url: "https://example.test/c1", text: "fixed in the description" }] };
 
-/** A call of the first instance that never answers, as when the board is replaced during it; `reached` settles when it is made. */
-function stuck() {
-  let arrive = (): void => {};
-  const reached = new Promise<void>((resolve) => { arrive = resolve; });
-  return { reached, call: (): Promise<never> => { arrive(); return new Promise<never>(() => {}); } };
-}
-
 /** A call held until the test lets it go; `reached` settles when it is made. */
 function held() {
   const inside = stuck();
   let release = (): void => {};
   const released = new Promise<void>((resolve) => { release = resolve; });
   return { reached: inside.reached, release: () => release(), wait: (): Promise<void> => { void inside.call(); return released; } };
+}
+
+/** A call of the first instance that never answers, as when the board is replaced during it; `reached` settles when it is made. */
+function stuck() {
+  let arrive = (): void => {};
+  const reached = new Promise<void>((resolve) => { arrive = resolve; });
+  return { reached, call: (): Promise<never> => { arrive(); return new Promise<never>(() => {}); } };
 }
 
 /** A board with the reviewer on, on a clock and restart reads a test moves; `instance` is one more board process over the same state folder, reviewer memory, code host and reviewer. */
@@ -55,15 +55,6 @@ async function board() {
 
 type Board = Awaited<ReturnType<typeof board>>;
 
-/** The head of `url` has a block, and `ctx` remembers a re-review of it started shortly before the restart. */
-function underRereview(run: Board, ctx: PoolContext, url: string): void {
-  run.host.pullAt(url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 1000 }];
-  ctx.reviewerStarted.add(`${url}@${HEAD}`);
-  ctx.reviewerRereviewed.add(`${url}@${HEAD}`);
-  ctx.reviewerMemory.looks.set(`${url}@${HEAD}`, { at: 2000, body: "", rereview: ANSWERED });
-  rememberReviewers(ctx);
-}
-
 /** One watch pass of `ctx` that does not wait for the reviewer look it starts. */
 const passOf = async (ctx: PoolContext): Promise<void> => void await resumeAfterRestart(ctx, new Map());
 
@@ -73,23 +64,16 @@ const wholePass = async (ctx: PoolContext): Promise<void> => {
   await reviewerRestartsOf(ctx);
 };
 
-/** A first instance that has read its own start, over a board with nothing started yet. */
-async function firstInstance(run: Board, over: Partial<Parameters<typeof newPoolContext>[1]> = {}): Promise<PoolContext> {
-  const ctx = run.instance(over);
-  await wholePass(ctx);
-  return ctx;
-}
-
 const record = (ctx: PoolContext) => JSON.parse(readFileSync(restartsPath(ctx), "utf8")) as { reviewers?: { restart: string; at: number }; owed?: Record<string, unknown> };
 
-/** A code host whose reads of `stops`'s pull request go to `stops.call` first. */
+/** The code host of `run`, whose reads of `stops`'s pull request go to `stops.call` first. */
 const hostStoppingAt = (run: Board, stops: { url: () => string; call: () => Promise<unknown> }) => ({ ...run.host,
   readReviewState: async (...args: Parameters<Board["host"]["readReviewState"]>) => {
     if (args[0] === stops.url()) await stops.call();
     return run.host.readReviewState(...args);
   } });
 
-/** A first instance whose look after a `restart` is stopped for good at the read of pull request 1, whose re-review that restart took. */
+/** A first instance of `run` whose look after a `restart` is stopped for good at the read of pull request 1, whose re-review that restart took. */
 async function replacedDuringLook(run: Board, restart: () => void) {
   const url = run.open(1);
   const stop = stuck();
@@ -101,7 +85,24 @@ async function replacedDuringLook(run: Board, restart: () => void) {
   return { url, first };
 }
 
-for (const [name, restart] of [["herdr restart", (run: Board) => run.restartHerdr()], ["boot", (run: Board) => { run.moved.boot = "boot-2"; run.restartHerdr(); }]] as const) {
+/** The head of `url` has a block on `run`'s code host, and `ctx` remembers a re-review of it started shortly before the restart. */
+function underRereview(run: Board, ctx: PoolContext, url: string): void {
+  const { host } = run;
+  host.pullAt(url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 1000 }];
+  ctx.reviewerStarted.add(`${url}@${HEAD}`);
+  ctx.reviewerRereviewed.add(`${url}@${HEAD}`);
+  ctx.reviewerMemory.looks.set(`${url}@${HEAD}`, { at: 2000, body: "", rereview: ANSWERED });
+  rememberReviewers(ctx);
+}
+
+/** A first instance of `run`, made with `over`, that has read its own start over a board with nothing started yet. */
+async function firstInstance(run: Board, over: Partial<Parameters<typeof newPoolContext>[1]> = {}): Promise<PoolContext> {
+  const ctx = run.instance(over);
+  await wholePass(ctx);
+  return ctx;
+}
+
+for (const [name, restart] of [["herdr restart", (run: Board) => run.restartHerdr()], ["boot", ({ moved, restartHerdr }: Board) => { moved.boot = "boot-2"; restartHerdr(); }]] as const) {
   test(`HEY-382: a re-review a ${name} took is started by the instance that replaces the one still looking, once, with the lost one's brief`, async () => {
     const run = await board();
     const { url } = await replacedDuringLook(run, () => restart(run));
@@ -150,7 +151,7 @@ test("HEY-382: of two lost re-reviews the first instance restarted one, and the 
   assert.deepEqual(run.reviewer.started, [{ pr: one, head: HEAD }, { pr: two, head: HEAD }]);
 });
 
-/** A first instance replaced after its look recorded the re-review's start on pull request 1 and before the port answered; `since` is what happens before the new instance looks. */
+/** A first instance of `run` replaced after its look recorded the re-review's start on pull request 1 and before the port answered; `since` is what happens before the new instance, made with `second`, looks. */
 async function replacedDuringStart(run: Board, since: (url: string) => void, second: Partial<Parameters<typeof newPoolContext>[1]> = {}) {
   const url = run.open(1);
   const stop = stuck();
@@ -174,7 +175,8 @@ test("HEY-382: a re-review whose start was recorded and never answered is starte
 test("HEY-382: a re-review that posted its review since its recorded start is left alone", async () => {
   const run = await board();
   await replacedDuringStart(run, (url) => {
-    run.host.pullAt(url)!.reviews.push({ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 100_001 });
+    const pull = run.host.pullAt(url)!;
+    pull.reviews = [...pull.reviews, { author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 100_001 }];
   });
   assert.deepEqual(run.reviewer.started, []);
 });
@@ -255,4 +257,18 @@ test("HEY-382: a look herdr gave no listing to keeps the debt, and the next inst
   const second = run.instance();
   await wholePass(second);
   assert.equal(record(second).reviewers, undefined);
+});
+
+test("HEY-382: a board told to stop during a look keeps the debt, although the call the stop ended lets the look finish", async () => {
+  const run = await board();
+  const url = run.open(1);
+  let stopping = false;
+  const first = await firstInstance(run, { codeHost: hostStoppingAt(run, { url: () => url, call: async () => { if (stopping) throw new Error("gh was ended by SIGTERM"); } }) });
+  underRereview(run, first, url);
+  run.restartHerdr();
+  stopping = true;
+  first.fillState.stop();
+  await wholePass(first);
+  await wholePass(run.instance());
+  assert.deepEqual(run.reviewer.started, [{ pr: url, head: HEAD }]);
 });

@@ -83,7 +83,10 @@ export function restartReviewersAfter(ctx: PoolContext, read: RestartRead, seams
   return pass;
 }
 
-/** Goes through every pull request with a started reviewer, and answers whether the look is complete: without herdr's listing, a restored pane with no agent cannot be told from a working one. */
+/**
+ * Goes through every pull request of the pool `ctx` with a started reviewer, over `seams`, for the `restart` with herdr's `herdrStartedAt` and, for a look made again, `resumedAt`. Answers whether the look is complete:
+ * without herdr's listing, a restored pane with no agent cannot be told from a working one.
+ */
 async function restartLost(ctx: PoolContext, { restart, herdrStartedAt, resumedAt }: RestartRead, seams: RestartSeams): Promise<boolean> {
   const { reviewer } = ctx;
   if (reviewer === undefined) return true;

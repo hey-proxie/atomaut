@@ -38,9 +38,9 @@ import { transcriptBackground } from "../background-work/transcript-background.t
 import { BACKGROUND_WAIT_MS, deadlineOf } from "../wait-on/wait-note.ts";
 import { subjectOf } from "../wait-on/wait-types.ts";
 import { escalationReason } from "../decisions/escalation.ts";
-import { restartReviewersAfter } from "../reviewer-after-restart/restart-reviewers.ts";
+import { lookAtReviewers } from "./owed-look.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { readRestartOwed, readRestartRecord, restartsPath, settleOwed, settleResumed, settleReviewerLook, settleRun, type Restart, type RestartRead } from "./restart-reading.ts";
+import { readRestartOwed, settleOwed, settleResumed, settleRun, type Restart, type RestartRead } from "./restart-reading.ts";
 import { lostEnvironment, noteLostEnvironment } from "./lost-environment.ts";
 import { outsideWaitAnswer } from "./outside-wait.ts";
 import { awaitsOutcome } from "./awaits-outcome.ts";
@@ -121,17 +121,6 @@ function afterRestart(ctx: PoolContext, status: ReadonlyMap<string, string>, rea
   const { restart, reviewers } = read;
   if (restart !== null) lookAtReviewers(ctx, restart, reviewers);
   return promptAfter(ctx, status, read);
-}
-
-/**
- * Starts the look at the reviewers after `restart`, which settles the look `owed` when it ends. An instance's own start that finds one owed makes it as the boot or herdr restart that owes it: the instance
- * before was replaced while it looked (HEY-382).
- */
-function lookAtReviewers(ctx: PoolContext, restart: Restart, owed: OwedRun | undefined): void {
-  const resumed = restart === "instance" ? owed : undefined;
-  const settle = owed === undefined ? undefined : () => settleReviewerLook(ctx, owed);
-  const herdrStartedAt = readRestartRecord(restartsPath(ctx))?.herdrStartedAt ?? null;
-  void restartReviewersAfter(ctx, { restart: resumed?.restart ?? restart, herdrStartedAt, resumedAt: resumed?.at, settle });
 }
 
 /**
