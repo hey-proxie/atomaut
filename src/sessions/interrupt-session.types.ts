@@ -1,7 +1,3 @@
-/** What interrupting a seat came to. */
-export type InterruptOutcome = "interrupted" | "not-working" | "blocked" | "absent" | "refused" | "failed";
-/** The outcome of one interrupt, with the reason when it failed or was refused. */
-export type Interrupted = { outcome: InterruptOutcome; error?: string };
 /** The seats herdr lists, with their status, or null when herdr says nothing. */
 export type Roster = { label: string; status: string; }[] | null;
 /** What the interrupt takes in place of herdr: the sender, the roster and the session. */
