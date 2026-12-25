@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PR_OPEN_ENV } from "./pr-open.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
@@ -20,7 +20,7 @@ const STUB_EXIT = 7;
  */
 const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 const WRAPPER = (() => {
-  const rendered = join(tmpDirForFile("pr-open-only-creates-render-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("pr-open-only-creates-render-"), "gh");
   writeFileSync(rendered, WRAPPER_TEXT.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();

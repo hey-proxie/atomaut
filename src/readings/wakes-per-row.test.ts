@@ -4,7 +4,7 @@
  * `everyTracker` is imported by namespace, so a run without the readers it names fails each test and not the file's import.
  * A key is `[a-z0-9-]` and never ends in `-<digits>` (`project-config.ts`), so the number is the last run of digits and a digit inside the key stays in it.
  * A key ending in `-<digits>` is refused by the declaration, so a name like that belongs to no reviewer.
- * Without `--repos`, `parseArgs` reads the declaration's code repositories, which only `main` can read.
+ * Without `--repos`, `parseArguments` reads the declaration's code repositories, which only `main` can read.
  */
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every source is an injected fixture; the only `gh` calls in the module are `readMergedPulls`'s default and `readClaimedAt`; the tests inject `readMergedPulls`'s reader and call no other
@@ -14,11 +14,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  compareReadings, dailyMeans, isWake, keyInstanceRows, matchLedger, measure, parseArgs, parseLedger, parseTranscript, readInstances, renderReading, reviewerTarget, rowsClosedBy, workerRowFor,
+  compareReadings, dailyMeans, isWake, keyInstanceRows, matchLedger, measure, parseArguments, parseLedger, parseTranscript, readInstances, renderReading, reviewerTarget, rowsClosedBy, workerRowFor,
 } from "./wakes-per-row.ts";
 import * as everyTracker from "./wakes-per-row.ts";
 import { testEach } from "../lib/test-each.ts";
 import { at, WINDOW } from "../wakes-per-row/wakes-per-row-fixture.ts";
+import type { ParsedTranscript, SpareCheck, WorkedCheck } from "./wakes-per-row.test.types.ts";
 
 
 const user = (timestamp: any, content: any, extra = {}) => JSON.stringify({ type: "user", timestamp, message: { role: "user", content }, ...extra });
@@ -74,10 +75,7 @@ function worker3390Transcript() {
   ].join("\n");
 }
 
-type ParsedTranscript = Extract<ReturnType<typeof parseTranscript>, { ok: true }>;
-type Worked = { transcript: ParsedTranscript; reading: ReturnType<typeof run> };
-
-const WORKED_EXAMPLE_CHECKS: { name: string; check: (w: Worked) => void }[] = [
+const WORKED_EXAMPLE_CHECKS: WorkedCheck[] = [
   { name: "the transcript parses", check: ({ transcript }) => assert.equal(transcript.ok, true) },
   { name: "three wakes", check: ({ transcript }) => assert.equal(transcript.wakes.length, 3) },
   { name: "one compaction in the transcript", check: ({ transcript }) => assert.equal(transcript.compactions, 1) },
@@ -110,16 +108,18 @@ test("bytes per wake is the delivered text, measured per wake", () => {
   assert.ok(expected > 0);
 });
 
+const WORKER_ONE_WAKE = user("2026-10-04T12:00:00Z", wakeText("worker-1", "order"));
+
 for (const [name, line] of Object.entries(NON_WAKES)) {
   test(`${name} is not a wake`, () => {
     assert.equal((parseTranscript(line, "x.jsonl") as any).wakes.length, 0);
-    assert.equal((parseTranscript(`${line}\n${user("2026-10-04T12:00:00Z", wakeText("worker-1", "order"))}`, "x.jsonl") as any).wakes.length, 1, "positive control: the real wake beside it is counted");
+    assert.equal((parseTranscript(`${line}\n${WORKER_ONE_WAKE}`, "x.jsonl") as any).wakes.length, 1, "positive control: the real wake beside it is counted");
   });
 }
 
 test("isWake reads the wrapper, not the word compact", () => {
   assert.equal(isWake(JSON.parse(NON_WAKES["/compact"])), false);
-  assert.equal(isWake(JSON.parse(user("2026-10-04T12:00:00Z", wakeText("worker-1", "order")))), true);
+  assert.equal(isWake(JSON.parse(WORKER_ONE_WAKE)), true);
 });
 
 test("a wake delivered after the instance ended is the remainder, not the row's and not dropped", () => {
@@ -187,10 +187,11 @@ test("a standing lead's wakes are printed as their own line with a count, never 
 
 test("a remainder wake outside the window is not counted in it", () => {
   const lead = user("2026-10-03T09:00:00Z", wakeText("ceo", "yesterday"));
-  assert.equal(run({ transcripts: [parseTranscript(worker3390Transcript(), "a"), parseTranscript(lead, "ceo.jsonl")] }).remainder.total, 0);
+  const transcripts = [parseTranscript(worker3390Transcript(), "a"), parseTranscript(lead, "ceo.jsonl")];
+  assert.equal(run({ transcripts }).remainder.total, 0);
 });
 
-const followUpHeader = (session: any, body = "a follow-up order.") => user("2026-10-04T10:37:49.502Z", `\n\n<pasted_content id="f278">\n[order:wake:${session}:1791110269175 session:${session} cause:blocker-cleared]\n\n${body}\n</pasted_content>`);
+const followUpHeader = (session: any) => user("2026-10-04T10:37:49.502Z", `\n\n<pasted_content id="f278">\n[order:wake:${session}:1791110269175 session:${session} cause:blocker-cleared]\n\na follow-up order.\n</pasted_content>`);
 const NAMELESS = user("2026-10-04T10:37:49.502Z", `\n\n<pasted_content id="f279">\nan order that names nobody.\n</pasted_content>`);
 
 test("#4083 a transcript whose only wake is a follow-up header is named, and so is one on the old phrase", () => {
@@ -297,11 +298,11 @@ test("compareReadings: a difference inside the before window's day-to-day spread
 });
 
 test("parseArgs refuses a missing or inverted window", () => {
-  assert.throws(() => parseArgs([]), /usage/);
-  assert.throws(() => parseArgs(["--from", "2026-10-05T00:00:00Z", "--to", "2026-10-04T00:00:00Z"]), /from < to/);
-  assert.deepEqual(parseArgs(["--from", "2026-10-01T00:00:00Z", "--to", "2026-10-04T12:00:00Z"]).window, { from: at("2026-10-01T00:00:00Z"), to: at("2026-10-04T12:00:00Z") });
-  assert.equal(parseArgs(["--from", "2026-10-01T00:00:00Z", "--to", "2026-10-04T12:00:00Z"]).repos, null);
-  assert.deepEqual(parseArgs(["--from", "2026-10-01T00:00:00Z", "--to", "2026-10-04T12:00:00Z", "--repos", "a/b,c/d"]).repos, ["a/b", "c/d"]);
+  assert.throws(() => parseArguments([]), /usage/);
+  assert.throws(() => parseArguments(["--from", "2026-10-05T00:00:00Z", "--to", "2026-10-04T00:00:00Z"]), /from < to/);
+  assert.deepEqual(parseArguments(["--from", "2026-10-01T00:00:00Z", "--to", "2026-10-04T12:00:00Z"]).window, { from: at("2026-10-01T00:00:00Z"), to: at("2026-10-04T12:00:00Z") });
+  assert.equal(parseArguments(["--from", "2026-10-01T00:00:00Z", "--to", "2026-10-04T12:00:00Z"]).repos, null);
+  assert.deepEqual(parseArguments(["--from", "2026-10-01T00:00:00Z", "--to", "2026-10-04T12:00:00Z", "--repos", "a/b,c/d"]).repos, ["a/b", "c/d"]);
 });
 const TRACKERS = [{ key: "", repo: ROW_REPO }, { key: "agent-org", repo: "a11ign/agent-org" }];
 const PR_ORG_ROW = { repo: "a11ign/agent-org", number: 135, createdAt: "2026-10-04T11:06:00Z", mergedAt: "2026-10-04T11:19:39Z", body: "Closes a11ign/agent-org#3390\n" };
@@ -343,7 +344,7 @@ test("#4080: the same row number in both trackers stays TWO rows, and the table 
 
 test("#4080: a claim record unreadable on the second tracker names that tracker, and the first tracker's claim time is still read", () => {
   const asked: any[] = [];
-  const read = (row: any, repo: any) => { asked.push(`${repo}#${row}`); if (repo === "a11ign/agent-org") throw new Error("HTTP 410: Issues are disabled for this repo\nbody"); return 1234; };
+  const read = (row: any, repository: any) => { asked.push(`${repository}#${row}`); if (repository === "a11ign/agent-org") throw new Error("HTTP 410: Issues are disabled for this repo\nbody"); return 1234; };
   const { claimedAt, unreadClaims } = everyTracker.readClaims([{ row: 3390 }, { row: 3390, key: "agent-org" }], TRACKERS, read);
   assert.deepEqual(asked, ["a11ign/a11ign#3390", "a11ign/agent-org#3390"], "each row is asked of ITS tracker's repository");
   assert.equal(claimedAt.get(3390), 1234);
@@ -364,7 +365,6 @@ test("#4080: with ONE declared tracker the reading is exactly the one it was: no
 });
 
 test("agent-org#804: merged rows of BOTH trackers with one instance each are measured, and a row with no instance is still UNMEASURED", () => {
-  const pull = (repo: string, number: number, closes: string) => ({ repo, number, createdAt: "2026-10-04T11:06:00Z", mergedAt: "2026-10-04T11:19:39Z", body: `Closes ${closes}\n` });
   const pulls = [
     pull("a11ign/a11ign", 1, "a11ign/a11ign#3390"),
     pull("a11ign/agent-org", 2, "a11ign/agent-org#804"),
@@ -390,7 +390,6 @@ test("agent-org#804: merged rows of BOTH trackers with one instance each are mea
 });
 
 test("agent-org#804: keyInstanceRows keys only a declared key's worker, and never an already keyed ref", () => {
-  const instance = (session: string, rows: (number | string)[]) => ({ session, rows, spawnedAt: null, endedAt: null });
   const keyed = keyInstanceRows([instance("worker-agent-org-804", [804]), instance("worker-3390", [3390]), instance("worker-other-7", [7]), instance("worker-agent-org-5", ["agent-org#5"])], TRACKERS);
   assert.deepEqual(keyed.map((entry) => entry.rows), [["agent-org#804"], [3390], [7], ["agent-org#5"]]);
 });
@@ -400,6 +399,9 @@ test("agent-org#804: a reading with every row measured prints no PARTIAL", () =>
   assert.doesNotMatch(text, /PARTIAL/);
 });
 
+const pull = (repository: string, number: number, closes: string) => ({ repo: repository, number, createdAt: "2026-10-04T11:06:00Z", mergedAt: "2026-10-04T11:19:39Z", body: `Closes ${closes}\n` });
+const instance = (session: string, rows: (number | string)[]) => ({ session, rows, spawnedAt: null, endedAt: null });
+
 const NUL_PADDED = "\0".repeat(64);
 const cycleLine = (role: string, row: number, iso: string) => JSON.stringify({ role, row, rows: [row], at: at(iso), clean: true });
 const VALID_CYCLES = [cycleLine("worker-3390", 3390, "2026-10-04T10:00:00Z"), cycleLine("worker-agent-org-804", 804, "2026-10-04T11:00:00Z")];
@@ -408,24 +410,24 @@ const VALID_CYCLES = [cycleLine("worker-3390", 3390, "2026-10-04T10:00:00Z"), cy
  * @param lines the spare-cycles lines the dir holds
  * @param check runs on the dir
  */
-function withSpareDir(lines: string[], check: (dir: string) => void) {
-  const dir = mkdtempSync(join(tmpdir(), "spare-cycles-"));
+function withSpareDirectory(lines: string[], check: SpareCheck) {
+  const directory = mkdtempSync(join(tmpdir(), "spare-cycles-"));
   try {
-    writeSpareFiles(dir, lines);
-    check(dir);
+    writeSpareFiles(directory, lines);
+    check(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function writeSpareFiles(dir: string, lines: string[]) {
-  writeFileSync(join(dir, "spare-cycles"), `${lines.join("\n")}\n`);
-  writeFileSync(join(dir, "spare-instances.json"), "{}");
+function writeSpareFiles(directory: string, lines: string[]) {
+  writeFileSync(join(directory, "spare-cycles"), `${lines.join("\n")}\n`);
+  writeFileSync(join(directory, "spare-instances.json"), "{}");
 }
 
 test("agent-org#1122: a NUL-padded spare-cycles line between two valid ones is skipped and counted, and both valid instances are read", () => {
-  withSpareDir([VALID_CYCLES[0], NUL_PADDED, VALID_CYCLES[1]], (dir) => {
-    const read = readInstances(dir);
+  withSpareDirectory([VALID_CYCLES[0], NUL_PADDED, VALID_CYCLES[1]], (directory) => {
+    const read = readInstances(directory);
     assert.deepEqual(read.instances.map((instance) => [instance.session, instance.rows, instance.endedAt]), [
       ["worker-3390", [3390], at("2026-10-04T10:00:00Z")],
       ["worker-agent-org-804", [804], at("2026-10-04T11:00:00Z")],
@@ -435,8 +437,8 @@ test("agent-org#1122: a NUL-padded spare-cycles line between two valid ones is s
 });
 
 test("agent-org#1122: the same fixture without the NUL line skips nothing (positive control)", () => {
-  withSpareDir(VALID_CYCLES, (dir) => {
-    const read = readInstances(dir);
+  withSpareDirectory(VALID_CYCLES, (directory) => {
+    const read = readInstances(directory);
     assert.equal(read.instances.length, 2);
     assert.equal(read.skipped, 0);
   });

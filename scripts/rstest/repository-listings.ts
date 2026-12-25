@@ -28,7 +28,7 @@ const ROOT_NAME = /((^|_)(ROOT|CHECKOUT|SRC|DIR)|Root|Checkout)$/;
 const KEEPS_START: ReadonlySet<string> = new Set(["join", "resolve", "dirname", "normalize", "realpathSync", "fileURLToPath", "String"]);
 /** The operators whose answer is one of their sides; a comparison answers neither. */
 const EITHER_SIDE: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.AmpersandAmpersandToken]);
-/** The tree's makers of a temporary directory (`tmpDir`, `tmpDirForFile`): the one imported call whose answer is known not to be the repository. */
+/** The tree's makers of a temporary directory (`tmpDir`, `temporaryDirectoryForFile`): the one imported call whose answer is known not to be the repository. */
 const TEMPORARY_MAKER = /^tmp/;
 const MAX_BINDINGS = 12;
 

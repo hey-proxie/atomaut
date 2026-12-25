@@ -14,14 +14,16 @@ import { deliver as settlingDeliver } from "../wake/fyi-queue.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
 import { leaseItem, leasePath } from "../decision-run/apply.ts";
 import { loadClasses } from "../decision-run/registry.ts";
-import { causeOfOrder, itemOfKey, serveByRun, serveOrdersByRun, servedByRunPathFrom, type ServeByRunDeps, type ServeOrder } from "./serve-by-run.ts";
+import { causeOfOrder, itemOfKey, serveByRun, serveOrdersByRun, servedByRunPathFrom } from "./serve-by-run.ts";
+import type { ServeByRunDependencies, ServeOrder } from "./serve-by-run.types.ts";
 import { servedWakeEvents } from "../trace/trace.ts";
 import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.ts";
+import type { ExecReply, PortLog, Scenario, SeatRefusal, SeenCall, ServedByField, StubPortResult, TierAnswer, UntouchedSources } from "./serve-by-run.test.types.ts";
 
 const ROOT = mkdtempSync(join(tmpdir(), "serve-by-run-904-"));
 after(() => rmSync(ROOT, { recursive: true, force: true }));
-let made = 0;
-const fresh = (): string => { const dir = join(ROOT, `case-${made += 1}`); mkdirSync(dir, { recursive: true }); return dir; };
+const caseCount = { made: 0 };
+const fresh = (): string => { const directory = join(ROOT, `case-${(caseCount.made += 1)}`); mkdirSync(directory, { recursive: true }); return directory; };
 
 
 const REF: ItemRef = { tracker: "github", scope: "a11ign/agent-org", id: 904 };
@@ -50,24 +52,17 @@ const CLASS_SOURCE = `export default {
  * The registry is the authority: a seats entry for a cause no file registers runs nothing, and an empty directory holds no classes.
  * @param source the class module's source text, written as `answer-owed.ts`
  */
-const classesDir = (source = CLASS_SOURCE): string => {
-  const dir = fresh();
-  writeFileSync(join(dir, "answer-owed.ts"), source);
-  return dir;
+const classesDirectory = (source = CLASS_SOURCE): string => {
+  const directory = fresh();
+  writeFileSync(join(directory, "answer-owed.ts"), source);
+  return directory;
 };
-
-type PortLog = { posts: unknown[]; changes: unknown[] };
 
 const RUN_REPLY = JSON.stringify({ structured_output: { answer: "approve", text: "It may start." }, session_id: "run-abc", total_cost_usd: 0.01,
   usage: { cache_read_input_tokens: 10, cache_creation_input_tokens: 5 } });
-type Exec = NonNullable<Parameters<typeof serveOrdersByRun>[1]["exec"]>;
-const execReplying = (stdout: string, exitCode = 0): { exec: Exec; calls: string[][] } => {
+const execReplying = (stdout: string, exitCode = 0): ExecReply => {
   const calls: string[][] = [];
   return { calls, exec: async (argv) => { calls.push([...argv]); return { exitCode, stdout, timedOut: false }; } };
-};
-
-type Scenario = {
-  seats?: string | null; apply?: ServeByRunDeps["apply"]; item?: TicketItem | null; exec?: Exec; classes?: string; heldBy?: string;
 };
 
 
@@ -96,24 +91,24 @@ test("POSITIVE CONTROL: a class set to `run` is served, the seat is NOT prompted
   const events = servedWakeEvents({ files: [servedByRunPathFrom(ticked.ledgerPath)], held: new Map() });
   assert.deepEqual(events.failed, []);
   assert.equal(events.events.length, 1);
-  assert.deepEqual({ kind: events.events[0].kind, session: events.events[0].session, outcome: events.events[0].outcome, runId: events.events[0].runId, causeKey: events.events[0].causeKey, servedBy: (events.events[0] as { servedBy?: string }).servedBy },
+  assert.deepEqual({ kind: events.events[0].kind, session: events.events[0].session, outcome: events.events[0].outcome, runId: events.events[0].runId, causeKey: events.events[0].causeKey, servedBy: (events.events[0] as ServedByField).servedBy },
     { kind: "wake", session: "ceo", outcome: "wrote", runId: "run-abc", causeKey: ORDER.causeKey, servedBy: "run" });
   const held = new Map([[events.events[0].id, 0]]);
   assert.deepEqual(servedWakeEvents({ files: [servedByRunPathFrom(ticked.ledgerPath)], held }).events, []);
 });
 
 test("POSITIVE CONTROL: the executor is called once with the brief on stdin and the tier question's pick starts the run at Sonnet", async () => {
-  const stateDir = fresh();
-  const projectDir = fresh();
-  mkdirSync(join(projectDir, ".agent-org"));
-  writeFileSync(join(projectDir, ".agent-org", "seats.json"), JSON.stringify({ "answer-owed": "run" }));
+  const stateDirectory = fresh();
+  const projectDirectory = fresh();
+  mkdirSync(join(projectDirectory, ".agent-org"));
+  writeFileSync(join(projectDirectory, ".agent-org", "seats.json"), JSON.stringify({ "answer-owed": "run" }));
   const withTier = CLASS_SOURCE.replace("actionsFor:", "tierQuestion: () => ({ text: \"Which tier?\", default: \"haiku\", allowed: [\"haiku\", \"sonnet\"] }),\n  actionsFor:");
-  const seen: { argv: readonly string[]; stdin: string }[] = [];
+  const seen: SeenCall[] = [];
   const { port } = stubPort();
   const asked: string[] = [];
   const served = await serveOrdersByRun([ORDER], {
-    ledgerPath: join(stateDir, "wake-ledger"), projectDir, gh: () => "", scopeOf: () => "a11ign/agent-org", roleBrief: () => "# ceo",
-    classesDir: classesDir(withTier), port: () => port, now: () => NOW, decisionDeps: { host: {} },
+    ledgerPath: join(stateDirectory, "wake-ledger"), projectDir: projectDirectory, gh: () => "", scopeOf: () => "a11ign/agent-org", roleBrief: () => "# ceo",
+    classesDir: classesDirectory(withTier), port: () => port, now: () => NOW, decisionDeps: { host: {} },
     exec: async (argv, options) => { seen.push({ argv, stdin: options.stdin }); return { exitCode: 0, stdout: RUN_REPLY, timedOut: false }; },
     decide: async (_use, { questions }) => {
       asked.push(Object.keys(questions).join(","));
@@ -127,20 +122,21 @@ test("POSITIVE CONTROL: the executor is called once with the brief on stdin and 
   assert.match(seen[0].stdin, /May it start\?/);
 });
 
+const run = async (answer: TierAnswer) => {
+  const projectDirectory = fresh();
+  mkdirSync(join(projectDirectory, ".agent-org"));
+  writeFileSync(join(projectDirectory, ".agent-org", "seats.json"), JSON.stringify({ "answer-owed": "run" }));
+  const { port } = stubPort();
+  const withTier = CLASS_SOURCE.replace("actionsFor:", "tierQuestion: () => ({ text: \"t\", default: \"haiku\", allowed: [\"haiku\", \"sonnet\"] }),\n  actionsFor:");
+  const served = await serveOrdersByRun([ORDER], {
+    ledgerPath: join(fresh(), "wake-ledger"), projectDir: projectDirectory, gh: () => "", scopeOf: () => "a11ign/agent-org", roleBrief: () => "# ceo", classesDir: classesDirectory(withTier),
+    port: () => port, now: () => NOW, decisionDeps: { host: {} }, exec: execReplying(RUN_REPLY).exec,
+    decide: async () => ({ use: "model-routing", via: "jev", fellBack: answer.fellBack, answers: { tier: answer } }),
+  });
+  return served.get(ORDER.causeKey)?.tier;
+};
+
 test("a tier answer under the provider's floor starts the run at Sonnet and a provider that was never reached starts it at Haiku", async () => {
-  const run = async (answer: { value: string; fellBack: boolean; asked?: string }) => {
-    const projectDir = fresh();
-    mkdirSync(join(projectDir, ".agent-org"));
-    writeFileSync(join(projectDir, ".agent-org", "seats.json"), JSON.stringify({ "answer-owed": "run" }));
-    const { port } = stubPort();
-    const withTier = CLASS_SOURCE.replace("actionsFor:", "tierQuestion: () => ({ text: \"t\", default: \"haiku\", allowed: [\"haiku\", \"sonnet\"] }),\n  actionsFor:");
-    const served = await serveOrdersByRun([ORDER], {
-      ledgerPath: join(fresh(), "wake-ledger"), projectDir, gh: () => "", scopeOf: () => "a11ign/agent-org", roleBrief: () => "# ceo", classesDir: classesDir(withTier),
-      port: () => port, now: () => NOW, decisionDeps: { host: {} }, exec: execReplying(RUN_REPLY).exec,
-      decide: async () => ({ use: "model-routing", via: "jev", fellBack: answer.fellBack, answers: { tier: answer } }),
-    });
-    return served.get(ORDER.causeKey)?.tier;
-  };
   assert.equal(await run({ value: "haiku", fellBack: true, asked: "sonnet" }), "sonnet", "answered under the floor: low confidence asks the larger model");
   assert.equal(await run({ value: "haiku", fellBack: true }), "haiku", "never asked: the class's default");
   assert.equal(await run({ value: "haiku", fellBack: false }), "haiku");
@@ -170,25 +166,25 @@ async function assertSeatLeavesDeliveryUnchanged({ name, seats, before }: { name
 }
 
 test("NEGATIVE CONTROL: serveByRun itself reads `seat` for a class the file does not set to `run`, before it leases, reads or runs anything", async () => {
-  const classes = await loadClasses(classesDir());
+  const classes = await loadClasses(classesDirectory());
   for (const [name, seats] of [["seat", JSON.stringify({ "answer-owed": "seat" })], ["other value", JSON.stringify({ "answer-owed": "sometimes" })], ["not named", "{}"]] as const) {
     await assertRunRefusesSeatMode({ name, seats, classes });
   }
 });
 
-async function assertRunRefusesSeatMode({ name, seats, classes }: { name: string; seats: string; classes: Awaited<ReturnType<typeof loadClasses>> }) {
-  const dir = fresh();
-  const stateDir = fresh();
-  writeFileSync(join(dir, "seats.json"), seats);
+async function assertRunRefusesSeatMode({ name, seats, classes }: SeatRefusal) {
+  const directory = fresh();
+  const stateDirectory = fresh();
+  writeFileSync(join(directory, "seats.json"), seats);
   const { port, log } = stubPort();
   const replying = execReplying(RUN_REPLY);
   const result = await serveByRun(ORDER, {
-    classes, seats: { path: join(dir, "seats.json"), diagnostic: () => {} }, itemOf: () => REF, port: () => port, run: { exec: replying.exec, cwd: dir },
-    stateDir, roleExcerpt: () => "# ceo", now: () => NOW,
+    classes, seats: { path: join(directory, "seats.json"), diagnostic: () => {} }, itemOf: () => REF, port: () => port, run: { exec: replying.exec, cwd: directory },
+    stateDir: stateDirectory, roleExcerpt: () => "# ceo", now: () => NOW,
   });
   assert.deepEqual(result, { outcome: "fallback", reason: "seat-mode" }, name);
   assert.equal(replying.calls.length, 0, `${name}: no run was started`);
-  assert.equal(existsSync(leasePath(stateDir, REF)), false, `${name}: no lease was taken`);
+  assert.equal(existsSync(leasePath(stateDirectory, REF)), false, `${name}: no lease was taken`);
   assert.deepEqual(log, { posts: [], changes: [] }, name);
 }
 
@@ -225,19 +221,19 @@ async function assertFalls(name: string, scenario: Scenario, reason: RegExp) {
 function baseline() {
   const rec = recorder();
   const recorded: string[] = [];
-  const result = deliverWith([ORDER], { run: rec.run, record: (key) => recorded.push(key) });
+  const result = deliverWith([ORDER], { run: rec.run, record: (key) => { recorded.push(key); } });
   return { typed: rec.ordered("ceo"), calls: rec.calls, recorded, sent: result.sent };
 }
-function deliverWith(orders: ServeOrder[], deps: Partial<Parameters<typeof settlingDeliver>[2]>) {
-  return settlingDeliver(orders as never, { agents: [{ label: "ceo", status: "idle" }], roster: ["ceo"] }, { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, now: () => DELIVERED_AT, ...deps, sleep: noSettle });
+function deliverWith(orders: ServeOrder[], dependencies: Partial<Parameters<typeof settlingDeliver>[2]>) {
+  return settlingDeliver(orders as never, { agents: [{ label: "ceo", status: "idle" }], roster: ["ceo"] }, { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, now: () => DELIVERED_AT, ...dependencies, sleep: noSettle });
 }
 
 function recorder() {
   const calls: string[][] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args);
-    return pane(args) ?? "{}";
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    return pane(arguments_) ?? "{}";
   };
   const prompts = () => calls.filter((c) => c[2] === "agent" && c[3] === "prompt");
   return { run, calls, ordered: (label: string) => prompts().filter((c) => c[4] === label && c[5] !== "/clear").map((c) => c[5]) };
@@ -246,32 +242,32 @@ function recorder() {
 /**
  * One tick: the seats file, the registry, the stubs, `serveOrdersByRun`, and then `deliver` with the map it returned. Each delivery is recorded, so the gate does not derive the cause again for the wake window.
  * @param scenario the overrides this tick runs with
- * @param orders the orders the tick serves, the one order by default
  */
-async function tick(scenario: Scenario = {}, orders: ServeOrder[] = [ORDER]) {
-  const projectDir = fresh();
-  const stateDir = fresh();
+async function tick(scenario: Scenario = {}) {
+  const orders: ServeOrder[] = [ORDER];
+  const projectDirectory = fresh();
+  const stateDirectory = fresh();
   if (scenario.seats !== null) {
-    mkdirSync(join(projectDir, ".agent-org"));
-    writeFileSync(join(projectDir, ".agent-org", "seats.json"), scenario.seats ?? JSON.stringify({ "answer-owed": "run" }));
+    mkdirSync(join(projectDirectory, ".agent-org"));
+    writeFileSync(join(projectDirectory, ".agent-org", "seats.json"), scenario.seats ?? JSON.stringify({ "answer-owed": "run" }));
   }
-  if (scenario.heldBy !== undefined) leaseItem(stateDir, REF, { runId: scenario.heldBy, nowMs: NOW });
+  if (scenario.heldBy !== undefined) leaseItem(stateDirectory, REF, { runId: scenario.heldBy, nowMs: NOW });
   const { port, log } = stubPort(scenario.item === undefined ? ITEM : scenario.item);
   const replying = execReplying(RUN_REPLY);
   const said: string[] = [];
-  const ledgerPath = join(stateDir, "wake-ledger");
+  const ledgerPath = join(stateDirectory, "wake-ledger");
   const served = await serveOrdersByRun(orders, {
-    ledgerPath, projectDir, gh: () => { throw new Error("no gh in this test"); }, scopeOf: () => "a11ign/agent-org", roleBrief: () => "# ceo\nYou decide.",
-    classesDir: scenario.classes ?? classesDir(), port: () => port, exec: scenario.exec ?? replying.exec, apply: scenario.apply, now: () => NOW,
-    decisionDeps: { host: {} }, diagnostic: (line) => said.push(line),
+    ledgerPath, projectDir: projectDirectory, gh: () => { throw new Error("no gh in this test"); }, scopeOf: () => "a11ign/agent-org", roleBrief: () => "# ceo\nYou decide.",
+    classesDir: scenario.classes ?? classesDirectory(), port: () => port, exec: scenario.exec ?? replying.exec, apply: scenario.apply, now: () => NOW,
+    decisionDeps: { host: {} }, diagnostic: (line) => { said.push(line); },
   });
   const rec = recorder();
   const recorded: string[] = [];
-  const result = deliverWith(orders, { run: rec.run, record: (key) => recorded.push(key), serve: (order) => served.get(order.causeKey) ?? null });
-  return { served, said, log, exec: replying, rec, recorded, result, stateDir, ledgerPath };
+  const result = deliverWith(orders, { run: rec.run, record: (key) => { recorded.push(key); }, serve: (order) => served.get(order.causeKey) ?? null });
+  return { served, said, log, exec: replying, rec, recorded, result, stateDir: stateDirectory, ledgerPath };
 }
 
-function stubPort(item: TicketItem | null = ITEM): { port: TicketPort; log: PortLog } {
+function stubPort(item: TicketItem | null = ITEM): StubPortResult {
   const log: PortLog = { posts: [], changes: [] };
   const port = {
     readItem: () => item,
@@ -301,7 +297,8 @@ test("NEGATIVE CONTROL: a stale apply falls back and the seat is prompted", asyn
 test("NEGATIVE CONTROL: a held lease falls back and the seat is prompted, and the holder's lease is left alone", async () => {
   const ticked = await assertFalls("held", { heldBy: "another-run" }, /lease-held/);
   assert.equal(existsSync(leasePath(ticked.stateDir, REF)), true, "another run's lease is not released by this one");
-  assert.equal(JSON.parse(readFileSync(leasePath(ticked.stateDir, REF), "utf8")).runId, "another-run");
+  const leaseFile = leasePath(ticked.stateDir, REF);
+  assert.equal(JSON.parse(readFileSync(leaseFile, "utf8")).runId, "another-run");
 });
 
 test("NEGATIVE CONTROL: a class absent from the registry falls back and the seat is prompted", async () => {
@@ -321,55 +318,57 @@ test("NEGATIVE CONTROL: an item that cannot be read, a role brief that cannot be
   const base = await tick();
   assert.ok(base.served.has(ORDER.causeKey), "the same fixture IS served when each of those is readable");
   const { port } = stubPort();
-  const classes = await loadClasses(classesDir());
-  const dir = fresh();
-  writeFileSync(join(dir, "seats.json"), JSON.stringify({ "answer-owed": "run" }));
-  const deps = (over: Partial<ServeByRunDeps>): ServeByRunDeps => ({
-    classes, seats: { path: join(dir, "seats.json") }, itemOf: () => REF, port: () => port, run: { exec: execReplying(RUN_REPLY).exec, cwd: dir },
+  const classes = await loadClasses(classesDirectory());
+  const directory = fresh();
+  writeFileSync(join(directory, "seats.json"), JSON.stringify({ "answer-owed": "run" }));
+  const dependencies = (over: Partial<ServeByRunDependencies>): ServeByRunDependencies => ({
+    classes, seats: { path: join(directory, "seats.json") }, itemOf: () => REF, port: () => port, run: { exec: execReplying(RUN_REPLY).exec, cwd: directory },
     stateDir: fresh(), roleExcerpt: () => "# ceo", now: () => NOW, ...over,
   });
-  assert.deepEqual(await serveByRun(ORDER, deps({ roleExcerpt: () => null })), { outcome: "fallback", reason: "no-brief-parts" });
-  assert.deepEqual(await serveByRun(ORDER, deps({ itemOf: () => null })), { outcome: "fallback", reason: "no-item" });
-  assert.equal((await serveByRun(ORDER, deps({}))).outcome, "served", "the positive control of this case");
+  assert.deepEqual(await serveByRun(ORDER, dependencies({ roleExcerpt: () => null })), { outcome: "fallback", reason: "no-brief-parts" });
+  assert.deepEqual(await serveByRun(ORDER, dependencies({ itemOf: () => null })), { outcome: "fallback", reason: "no-item" });
+  const positive = await serveByRun(ORDER, dependencies({}));
+  assert.equal(positive.outcome, "served", "the positive control of this case");
 });
 
 test("NEGATIVE CONTROL: an answer the class turns into no post, or into several, is the seat's", async () => {
   const noPost = CLASS_SOURCE.replace(/actionsFor: [\s\S]*\],\n\};/, "actionsFor: () => [],\n};");
-  await assertFalls("no action", { classes: classesDir(noPost) }, /no-action/);
+  await assertFalls("no action", { classes: classesDirectory(noPost) }, /no-action/);
   const elsewhere = CLASS_SOURCE.replace('id: 904 }, kind', 'id: 7 }, kind');
-  await assertFalls("another item", { classes: classesDir(elsewhere) }, /no-action/);
+  await assertFalls("another item", { classes: classesDirectory(elsewhere) }, /no-action/);
   const noAnswer = CLASS_SOURCE.replace('required: ["answer", "text"]', 'required: ["text"]');
   const { port } = stubPort();
-  const classes = await loadClasses(classesDir(noAnswer));
-  const dir = fresh();
-  writeFileSync(join(dir, "seats.json"), JSON.stringify({ "answer-owed": "run" }));
+  const classes = await loadClasses(classesDirectory(noAnswer));
+  const directory = fresh();
+  writeFileSync(join(directory, "seats.json"), JSON.stringify({ "answer-owed": "run" }));
   const result = await serveByRun(ORDER, {
-    classes, seats: { path: join(dir, "seats.json") }, itemOf: () => REF, port: () => port, stateDir: fresh(), roleExcerpt: () => "x", now: () => NOW,
-    run: { exec: execReplying(JSON.stringify({ structured_output: { text: "no answer given" }, session_id: "r" })).exec, cwd: dir },
+    classes, seats: { path: join(directory, "seats.json") }, itemOf: () => REF, port: () => port, stateDir: fresh(), roleExcerpt: () => "x", now: () => NOW,
+    run: { exec: execReplying(JSON.stringify({ structured_output: { text: "no answer given" }, session_id: "r" })).exec, cwd: directory },
   });
   assert.deepEqual(result, { outcome: "fallback", reason: "no-answer" });
 });
 
 test("NEGATIVE CONTROL: a tick starts at most `maxRuns` runs and the rest fall back to their seats", async () => {
-  const projectDir = fresh();
-  mkdirSync(join(projectDir, ".agent-org"));
-  writeFileSync(join(projectDir, ".agent-org", "seats.json"), JSON.stringify({ "answer-owed": "run" }));
+  const projectDirectory = fresh();
+  mkdirSync(join(projectDirectory, ".agent-org"));
+  writeFileSync(join(projectDirectory, ".agent-org", "seats.json"), JSON.stringify({ "answer-owed": "run" }));
   const orders: ServeOrder[] = [904, 905, 906].map((n) => ({ ...ORDER, causeKey: `ceo/answer-owed/agent-org#${n}` }));
   const said: string[] = [];
   const { port } = stubPort();
   const served = await serveOrdersByRun(orders, {
-    ledgerPath: join(fresh(), "wake-ledger"), projectDir, gh: () => "", scopeOf: () => "a11ign/agent-org", roleBrief: () => "# ceo", classesDir: classesDir(), port: () => port,
-    exec: execReplying(RUN_REPLY).exec, now: () => NOW, decisionDeps: { host: {} }, maxRuns: 2, diagnostic: (line) => said.push(line),
+    ledgerPath: join(fresh(), "wake-ledger"), projectDir: projectDirectory, gh: () => "", scopeOf: () => "a11ign/agent-org", roleBrief: () => "# ceo", classesDir: classesDirectory(), port: () => port,
+    exec: execReplying(RUN_REPLY).exec, now: () => NOW, decisionDeps: { host: {} }, maxRuns: 2, diagnostic: (line) => { said.push(line); },
   });
   assert.ok(said.some((line) => /agent-org#906.*run-cap/.test(line)), said.join("\n"));
-  assert.ok(!said.some((line) => /agent-org#904.*falls back/.test(line)));
-  assert.deepEqual([...served.keys()], ["ceo/answer-owed/agent-org#904"]);
+  assert.ok(said.every((line) => !/agent-org#904.*falls back/.test(line)));
+  assert.deepEqual(served.keys().toArray(), ["ceo/answer-owed/agent-org#904"]);
 });
+
+const scopes = (key: string): string | null => (key === "" ? "a11ign/a11ign" : (key === "agent-org" ? "a11ign/agent-org" : null));
 
 test("the order's cause and item are read from its key, and a tracker the project does not declare names no item", () => {
   assert.equal(causeOfOrder({ causeKey: "ceo/answer-owed/904" }), "answer-owed");
   assert.equal(causeOfOrder({ causeKey: "ceo/answer-owed/904", cause: "other" }), "other");
-  const scopes = (key: string): string | null => (key === "" ? "a11ign/a11ign" : key === "agent-org" ? "a11ign/agent-org" : null);
   assert.deepEqual(itemOfKey({ causeKey: "ceo/answer-owed/904" }, scopes), { tracker: "github", scope: "a11ign/a11ign", id: 904 });
   assert.deepEqual(itemOfKey({ causeKey: "ceo/answer-owed/agent-org#904" }, scopes), { tracker: "github", scope: "a11ign/agent-org", id: 904 });
   assert.equal(itemOfKey({ causeKey: "ceo/answer-owed/elsewhere#904" }, scopes), null);
@@ -380,7 +379,7 @@ test("the order's cause and item are read from its key, and a tracker the projec
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 /** `src/acceptance-commands/`, the directory that stays beside the moved module: the module's text is `src/specs/acceptance-commands.ts` and its siblings. */
 const acceptanceFolderText = (): string => readdirSync(new URL("../acceptance-commands/", import.meta.url), { recursive: true, encoding: "utf8" })
-  .filter((entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts")).sort().map((entry) => read(`../acceptance-commands/${entry}`)).join("\n");
+  .filter((entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts")).toSorted((a, b) => a.localeCompare(b)).map((entry) => read(`../acceptance-commands/${entry}`)).join("\n");
 const read = (relative: string): string => readFileSync(new URL(relative, import.meta.url), "utf8");
 
 /**
@@ -391,7 +390,7 @@ const read = (relative: string): string => readFileSync(new URL(relative, import
  * @param sources.workGate the text of `work-gate/vocabulary.ts`
  * @param sources.acceptance the text of `acceptance-commands.ts`
  */
-function untouched(sources: { wake: string; runnerRule: string; workGate: string; acceptance: string }): Record<string, string> {
+function untouched(sources: UntouchedSources): Record<string, string> {
   const { runnerRule } = sources;
   return {
     laneReason: sha(functionText(runnerRule, "export function laneReason(")),
@@ -442,7 +441,8 @@ test("laneReason, ROUTED_TO, FLEET_LAB_PATTERNS and SPAWN_CAUSES are byte-identi
 
 test("the default class registry holds the classes that ship as files (agent-org#905, #907, #909, #910, #911), and a class is switched on by the seats file, never by existing", async () => {
   const { CLASSES_DIR } = await import("./serve-by-run.ts");
-  const causes = [...(await loadClasses(CLASSES_DIR)).keys()];
-  for (const known of ["answer-owed", "ready-queue-empty", "ready-rows-untiered", "row-off-board", "unclaimed-blocker-cleared"]) assert.ok(causes.includes(known), `${known} ships as a file`);
+  const classes = await loadClasses(CLASSES_DIR);
+  const causes = new Set(classes.keys());
+  for (const known of ["answer-owed", "ready-queue-empty", "ready-rows-untiered", "row-off-board", "unclaimed-blocker-cleared"]) assert.ok(causes.has(known), `${known} ships as a file`);
 });
 

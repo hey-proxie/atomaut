@@ -26,9 +26,9 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { carryBranch, branchCheckedOutLocally } from "../worktree/carry-branch.ts";
 import { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 
-process.env[REMOVAL_LOG_ENV] = join(tmpDirForFile("carry-removal-log-"), "worktree-removals");
+process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("carry-removal-log-"), "worktree-removals");
 
 declareTreeWideGuard();
 

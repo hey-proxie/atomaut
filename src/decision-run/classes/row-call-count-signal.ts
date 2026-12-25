@@ -96,7 +96,7 @@ export function callsNamedIn(order: Pick<DecisionOrder, "prompt">): number | nul
 }
 
 /**
- * The tier question: Haiku unless the provider picks Sonnet or answers under its floor (`serve-by-run`'s `tierFor`).
+ * The tier question: Haiku unless the provider picks Sonnet or answers under its floor (`serve-by-run`'s `isSonnetTier`).
  *
  * @param order the order whose prompt names the call count
  */

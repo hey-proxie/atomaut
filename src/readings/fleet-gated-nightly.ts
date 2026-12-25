@@ -12,24 +12,23 @@ import { readAgents } from "../agents/herdr-agents.ts";
 import { herdrRun } from "../agents/herdr-agents.ts";
 import { FLEET_GATED_SELECTOR } from "../work-gate/causes/rows-fleet-batch.ts";
 import { REVIEWER_STATE_DIR } from "../work-gate/vocabulary.ts";
+import type { CannotAskFiring, FiringResult, FleetGatedListing, FleetGatedRow, NumberedRow, PerformFiringDependencies, WakeSeams } from "./fleet-gated-nightly.types.ts";
 
 /** The row the examined count is posted to. It is kept as a string to match `gh`'s own argv shape. */
+// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging test names this row to pin the #914 comment, so the script exports it
 export const STANDING_ROW = "914";
+// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging test names this session to pin the wake, so the script exports it
 export const SESSION = "orchestrator";
 
 /** `0` the firing completed (whether it woke anyone or not); `2` the read could not be asked at all. */
-export const EXIT = { OK: 0, CANNOT_ASK: 2 };
+const EXIT = { OK: 0, CANNOT_ASK: 2 };
 
-const defaultHerdrRun = (args: string[]) => herdrRun(args);
+const defaultHerdrRun = (arguments_: string[]) => herdrRun(arguments_);
 
 /**
  * The most rows one read asks for, well above what this query should return. `gh issue list` defaults to 30, and a higher number only moves where a listing is cut short.
  */
 const LIMIT = 500;
-
-export type FiringResult = { kind: "cannot-ask", message: string } | { kind: "quiet", comment: string } | { kind: "not-woken", comment: string, why: string } | { kind: "woke", comment: string, wakeReport: string | null };
-
-type WakeSeams = { herdrRun: (args: string[]) => string; allowance: (label: string) => string | null; sleep: ((ms: number) => void) | undefined; };
 
 /**
  * Run by hand, after a fleet recovery or to re-post the #914 record. The scheduled path is `work-gate.ts`'s `fleet-batch-due` cause, since a cron is wrong for a question about state rather than a clock time.
@@ -53,7 +52,7 @@ function reportCannotAsk(message: string): void {
   process.exit(EXIT.CANNOT_ASK);
 }
 
-function reportFiring(result: Exclude<FiringResult, { kind: "cannot-ask" }>): void {
+function reportFiring(result: Exclude<FiringResult, CannotAskFiring>): void {
   process.stdout.write(`${result.comment}\n`);
   if (result.kind === "quiet") {
     process.stdout.write("QUIET -- no fleet-gated row open right now; nobody woken.\n");
@@ -86,17 +85,15 @@ function reportFiring(result: Exclude<FiringResult, { kind: "cannot-ask" }>): vo
  * @param deps.now the clock, as an ISO time, for the examined comment
  * @param deps.sleep the clear's settle ({@link clearThenPrompt}): real by default, injected by a test that is not about it (#2546)
  */
-export function performFiring({ herdrRun = defaultHerdrRun, stateDir = REVIEWER_STATE_DIR,
-  allowance = allowanceRead(herdrRun, stateDir), now = () => new Date().toISOString(), sleep }: {
-        herdrRun?: (args: string[]) => string; stateDir?: string; allowance?: (label: string) => string | null;
-        now?: () => string; sleep?: (ms: number) => void;
-    } = {}): FiringResult {
+// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging test runs a whole firing against injected seams, so the script exports it
+export function performFiring({ herdrRun = defaultHerdrRun, stateDir: stateDirectory = REVIEWER_STATE_DIR,
+  allowance = allowanceRead(herdrRun, stateDirectory), now = () => new Date().toISOString(), sleep }: PerformFiringDependencies = {}): FiringResult {
   const listed = listFleetGatedOrMessage();
   if ("message" in listed) return { kind: "cannot-ask", message: listed.message };
   return examineAndWake(listed.issues, now(), { herdrRun, allowance, sleep });
 }
 
-function listFleetGatedOrMessage(): { issues: { number: number; comments: unknown[]; }[] } | { message: string } {
+function listFleetGatedOrMessage(): FleetGatedListing {
   try {
     return { issues: fleetGatedRows() };
   } catch (error: any) {
@@ -105,7 +102,7 @@ function listFleetGatedOrMessage(): { issues: { number: number; comments: unknow
   }
 }
 
-function examineAndWake(issues: { number: number; comments: unknown[]; }[], firedAtIso: string, seams: WakeSeams): FiringResult {
+function examineAndWake(issues: FleetGatedRow[], firedAtIso: string, seams: WakeSeams): FiringResult {
   const comment = examinedComment(issues, firedAtIso);
   const posted = postExaminedComment(comment);
   if (posted !== null) return { kind: "cannot-ask", message: posted };
@@ -130,7 +127,7 @@ function postExaminedComment(comment: string): string | null {
  * An order typed at a seat out of usage allowance is answered with the limit message and offered to nobody, so the allowance is checked first.
  * A prompt that never reached the seat is not a landed wake, so it is reported as not woken.
  */
-function wakeSeat(comment: string, issues: { number: number; }[], { herdrRun, allowance, sleep }: WakeSeams): FiringResult {
+function wakeSeat(comment: string, issues: NumberedRow[], { herdrRun, allowance, sleep }: WakeSeams): FiringResult {
   const why = promptable(SESSION, readAgents(herdrRun)) ?? allowance(SESSION);
   if (why) {
     return { kind: "not-woken", comment, why };
@@ -149,7 +146,8 @@ function wakeSeat(comment: string, issues: { number: number; }[], { herdrRun, al
  * returns `[]` or a partial list for either. A refused read must never read as zero rows: `gh` exits non-zero with empty output on a refusal.
  * The listing is the code host's (`openRowsCarryingLabel`), run as the board's `gh` runs.
  */
-export function fleetGatedRows(): { number: number; comments: unknown[]; }[] {
+// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging test pins the listing's refusals, so the script exports it
+export function fleetGatedRows(): FleetGatedRow[] {
   const issues = rows().openRowsCarryingLabel({ repo: REPO, label: FLEET_GATED_SELECTOR.label, limit: LIMIT, run: gh });
   if (issues.length >= LIMIT) {
     throw new Error(`fleetGatedRows: the listing returned ${issues.length} row(s) against a limit of `
@@ -165,7 +163,8 @@ export function fleetGatedRows(): { number: number; comments: unknown[]; }[] {
  * @param issues the fleet-gated rows the firing examined
  * @param firedAtIso when the firing ran, as an ISO time
  */
-export function examinedComment(issues: { number: number; }[], firedAtIso: string) {
+// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging test pins the examined count's wording, so the script exports it
+export function examinedComment(issues: NumberedRow[], firedAtIso: string) {
   const numbers = issues.map((i) => `#${i.number}`).join(", ");
   return `Nightly fleet-gated firing (#1830) at ${firedAtIso}: examined ${issues.length} row(s) `
     + "open with `fleet-gated`"
@@ -180,7 +179,8 @@ export function examinedComment(issues: { number: number; }[], firedAtIso: strin
  * This firing does not judge the captures: `orchestrator` still decides what each row's capture means, and the firing only replaces the remembering to ask.
  * @param issues the rows to name in the order
  */
-export function wakeText(issues: { number: number; }[]) {
+// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging test pins the order's wording, so the script exports it
+export function wakeText(issues: NumberedRow[]) {
   const numbers = issues.map((i) => `#${i.number}`).join(", ");
   return `Nightly fleet-gated firing (#1830): ${issues.length} row(s) carry \`fleet-gated\` and are open `
     + `-- ${numbers}. Run tonight's by-row batch per #914's own bar: each row gets a `

@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the tracker, the worker, the tests and the reviewer are `RunEvalDeps` fakes; `git` and the stand-ins are real, against local repositories in temporary directories
+// no-token: gh -- the tracker, the worker, the tests and the reviewer are `RunEvalDependencies` fakes; `git` and the stand-ins are real, against local repositories in temporary directories
 /**
  * The eval on real git and the real stand-in programs: the worker's worktree, its push, its pull request and its pre-PR review. The decisions are in `run-eval.test.ts`.
  */
@@ -9,8 +9,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { barMain, evaluateTicket, main, type RunEvalDeps, type StoreOptions } from "./run-eval.ts";
+import { tmpDir as temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { barMain, evaluateTicket, main, type StoreOptions } from "./run-eval.ts";
+import type { EndToEndOverrides, WorldCalls } from "./run-eval.types.ts";
+import type { RunEvalDependencies } from "./run-eval.types.ts";
 import { buildSource, runShellWorker } from "../run-eval/shell-worker-fixture.ts";
 import { LOCAL_REVIEW_TOKENS_FILE } from "../run-eval/local-review.ts";
 import { runPath, storeRun, type StoredRun } from "../run-eval/store.ts";
@@ -19,7 +21,7 @@ import { ATTEMPTS_FILE, PULL_BODY_FILE, type Git } from "../run-eval/sandbox.ts"
 import { type EvalEntry } from "../run-eval/set.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/ticket-source/source.ts";
 
-const git: Git = (args, cwd) => fixtureGit(cwd, ...args);
+const git: Git = (arguments_, cwd) => fixtureGit(cwd, ...arguments_);
 const TICKET: Ticket = { key: "A11-1", title: "Fix the thing", description: "It works.", url: "https://linear.app/a11ign/issue/A11-1", branch: "admin/a11-1-fix",
   status: "Done", statusOrder: 0, team: "A11", project: null, priority: 2, parent: null };
 
@@ -28,11 +30,11 @@ const WORKS = (files: Record<string, string>) => [
   "eval-worktree agent-org >/dev/null", "cd agent-org",
   ...Object.entries(files).map(([file, text]) => `printf '%s' '${text}' > ${file}`),
   "git add --all", "git -c user.name=w -c user.email=w@example.invalid commit --quiet -m work", "git push --quiet origin HEAD",
-  "printf 'Closes A11-1\\n' > ../body.md", "gh pr create --title 'fix: the thing' --body-file ../body.md >/dev/null",
+  String.raw`printf 'Closes A11-1\n' > ../body.md`, "gh pr create --title 'fix: the thing' --body-file ../body.md >/dev/null",
 ].join(" && ");
 
 /** The pre-PR review's program: it appends a review of 1,234 tokens to the record its stand-in names, as `scripts/eval-review-local.ts` does through `countingReview`, and is convinced. */
-const FAKE_REVIEWER = ["sh", "-c", `while [ $# -gt 0 ]; do [ "$1" = --record ] && record="$2"; shift; done; printf 'started\\n1234\\n' >> "$record/${LOCAL_REVIEW_TOKENS_FILE}"`, "fake-reviewer"];
+const FAKE_REVIEWER = ["sh", "-c", String.raw`while [ $# -gt 0 ]; do [ "$1" = --record ] && record="$2"; shift; done; printf 'started\n1234\n' >> "$record/${LOCAL_REVIEW_TOKENS_FILE}"`, "fake-reviewer"];
 
 
 /** The one source repository the cases share, built once and copied. */
@@ -42,27 +44,27 @@ const sources = copiedRepository("run-eval-source-", (root) => {
 });
 
 /** A source repository with the base and the merged answer, and fakes for everything the eval reads and runs. `over` replaces any of them. */
-function world(over: Partial<RunEvalDeps> & { worker?: string } = {}) {
-  const root = tmpDir("run-eval-test-");
+function world(over: EndToEndOverrides = {}) {
+  const root = temporaryDirectory("run-eval-test-");
   const { source, baseSha, merged } = sources();
   let clock = 1_000;
-  const calls: { work: { cwd: string; args: readonly string[]; env: Record<string, string> }[]; tests: { cwd: string; command: string; env: Record<string, string> }[]; reviews: { cwd: string; prompt: string; model: string; effort: string }[] } = { work: [], tests: [], reviews: [] };
-  const deps: RunEvalDeps = {
-    readTicket: async (_key, dir) => {
-      writeFileSync(join(dir, "plan.md"), "# The plan\n");
-      return { ticket: TICKET, attachments: [join(dir, "plan.md")], parent: null };
+  const calls: WorldCalls = { work: [], tests: [], reviews: [] };
+  const dependencies: RunEvalDependencies = {
+    readTicket: async (_key, directory) => {
+      writeFileSync(join(directory, "plan.md"), "# The plan\n");
+      return { ticket: TICKET, attachments: [join(directory, "plan.md")], parent: null };
     },
     readMergedDiff: () => merged,
     sourceOf: () => source,
     git,
-    work: async (opts) => {
-      calls.work.push(opts);
+    work: async (options) => {
+      calls.work.push(options);
       clock += 90_000;
-      runShellWorker(over.worker ?? WORKS({ "a.ts": "one\ntwo\n", "extra.ts": "creep\n" }), opts);
+      runShellWorker(over.worker ?? WORKS({ "a.ts": "one\ntwo\n", "extra.ts": "creep\n" }), options);
       return JSON.stringify({ type: "result", modelUsage: { opus: { inputTokens: 100, outputTokens: 50 } } });
     },
-    test: async (opts) => (calls.tests.push(opts), true),
-    review: async (opts) => (calls.reviews.push(opts), "Looks right.\nVERDICT: convinced\n"),
+    test: async (options) => (calls.tests.push(options), true),
+    review: async (options) => (calls.reviews.push(options), "Looks right.\nVERDICT: convinced\n"),
     reviewer: FAKE_REVIEWER,
     host: { plugins: [], drafts: false, prReview: null, localReview: false, lessons: [], keywords: DEFAULT_KEYWORDS, binDir: "/home/x/.local/bin" },
     env: { PATH: process.env.PATH, HOME: process.env.HOME, GH_TOKEN: "must-not-reach-the-worker" },
@@ -70,10 +72,10 @@ function world(over: Partial<RunEvalDeps> & { worker?: string } = {}) {
     ...over,
   };
   const entry: EvalEntry = { repo: "a11ign/agent-org", ticket: "A11-1", baseSha, mergedPr: 7 };
-  return { root, deps, entry, calls, baseSha };
+  return { root, deps: dependencies, entry, calls, baseSha };
 }
 
-const OPTIONS = (workDir: string) => ({ model: "sonnet", effort: "medium", workDir });
+const OPTIONS = (workDirectory: string) => ({ model: "sonnet", effort: "medium", workDir: workDirectory });
 
 /** A sha the fakes run from: what `scripts/run-eval.ts` reads with `git rev-parse HEAD`. */
 const SHA = "0d450e9".padEnd(40, "0");
@@ -102,6 +104,10 @@ function setOf(root: string, entry: EvalEntry, count: number): string {
 
 const readStored = (path: string): StoredRun => JSON.parse(readFileSync(path, "utf8")) as StoredRun;
 
+/** One line of the outcome log: a ticket run whose worker spent `cacheRead` tokens of cache reads in its reviewed round. */
+const outcome = (cacheRead: number) => ({ v: 1, run: "A11-9@1", ticket: "A11-9", model: "opus", effort: "medium", repos: [], labels: [], prs: [], at: 1, final: "ready-pr", needsYou: 0, wallMs: 1, tokens: {},
+  rounds: [1, cacheRead].map((read) => ({ startedAt: 0, endedAt: 1, outcome: "reviewed", tokens: { opus: { input: 0, output: 0, cacheRead: read, cacheWrite5m: 0, cacheWrite1h: 0 } } })) });
+
 test("nothing leaves the machine: the push lands in the eval's local origin and the pull request is recorded", async () => {
   const { root, deps, entry, calls } = world();
   const result = await evaluateTicket(entry, deps, OPTIONS(root));
@@ -128,17 +134,15 @@ test("with tickets.localReview on, the worker's pre-PR reviews are run by the ev
 test("bar reads the stored off and on runs of tickets.localReview and the outcome log, prints the bar, and exits 0 when it is met, 1 when it is missed, 2 when refused (A11-440)", async () => {
   const { root, deps, entry } = world({ worker: `${WORKS({ "a.ts": "one\ntwo\n" })} && eval-review-local` });
   const set = setOf(root, entry, 1);
-  const resultsDir = join(root, "results");
+  const resultsDirectory = join(root, "results");
   assert.equal(await main(["--set", set, "--key", "tickets.localReview=on"], { ...deps, host: { ...deps.host, localReview: true } }, { ...DEFAULTS(root), out: () => {}, workDir: root }), 0);
-  const on = readStored(runPath(resultsDir, "set", { revision: CLEAN, key: { name: "tickets.localReview", on: true } }));
-  storeRun(resultsDir, { ...on, key: { name: "tickets.localReview", on: false }, results: on.results.map((result) => ({ ...result, scores: { ...result.scores, verdict: "not convinced" } })) });
+  const on = readStored(runPath(resultsDirectory, "set", { revision: CLEAN, key: { name: "tickets.localReview", on: true } }));
+  storeRun(resultsDirectory, { ...on, key: { name: "tickets.localReview", on: false }, results: on.results.map((result) => ({ ...result, scores: { ...result.scores, verdict: "not convinced" } })) });
   const outcomesFile = join(root, "outcomes.jsonl");
-  const outcome = (cacheRead: number) => ({ v: 1, run: "A11-9@1", ticket: "A11-9", model: "opus", effort: "medium", repos: [], labels: [], prs: [], at: 1, final: "ready-pr", needsYou: 0, wallMs: 1, tokens: {},
-    rounds: [1, cacheRead].map((read) => ({ startedAt: 0, endedAt: 1, outcome: "reviewed", tokens: { opus: { input: 0, output: 0, cacheRead: read, cacheWrite5m: 0, cacheWrite1h: 0 } } })) });
   const bar = (argv: string[]) => {
     let printed = "";
     let said = "";
-    return { code: barMain(argv, { resultsDir, outcomesFile, out: (text) => (printed += text), err: (text) => (said += text) }), printed, said };
+    return { code: barMain(argv, { resultsDir: resultsDirectory, outcomesFile, out: (text) => (printed += text), err: (text) => (said += text) }), printed, said };
   };
   writeFileSync(outcomesFile, `${JSON.stringify(outcome(1234))}\n`);
   const met = bar(["--set", "set", "0d450e9@tickets.localReview=off", "0d450e9@tickets.localReview=on"]);

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { createReply } from "./reply.ts";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
 
 export const NOW = Date.parse("2026-10-02T14:05:30Z");
 export const STAMP = "as of 14:05Z";
@@ -15,7 +15,7 @@ export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
 export const PLACEHOLDERS_ONLY = "#{{pr:2881.number}} is {{pr:2881.state}}, review {{pr:2881.review}}; {{ready.count}} ready.";
 
-export const scratch = tmpDirForFile("messaging-reply-");
+export const scratch = temporaryDirectoryForFile("messaging-reply-");
 let nextLedger = 0;
 
 /**

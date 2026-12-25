@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, symlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { diffOrders, shadowRun, simulateCutover, stateSnapshot, refuseLiveStateDir, LIVE_STATE_DIR }
+import { diffOrders, shadowRun, simulateCutover, stateSnapshot, refuseLiveStateDirectory, LIVE_STATE_DIR }
   from "../readings/shadow-gate.ts";
 import { VOIDED, handoffId, queueHandoff, readHandoffs, HANDOFF_QUEUE_FILE } from "../wake/seat-reset.ts";
 import { ledgerLine } from "../wake/session-endings.ts";
@@ -51,7 +51,7 @@ function symlinkTo(target: string): string {
 function assertOtherDirAllowed(live: string): void {
   const other = copyDir();
   try {
-    assert.doesNotThrow(() => refuseLiveStateDir(other, { liveStateDir: live }));
+    assert.doesNotThrow(() => refuseLiveStateDirectory(other, { liveStateDir: live }));
   } finally {
     rmSync(other, { recursive: true, force: true });
   }
@@ -146,7 +146,7 @@ function assertLinkRefused(link: string, live: string): void {
     }),
     /REFUSING.*resolves to the live state directory/,
   );
-  assert.throws(() => refuseLiveStateDir(link, { liveStateDir: live }));
+  assert.throws(() => refuseLiveStateDirectory(link, { liveStateDir: live }));
 }
 
 test("pointing the runner at the live state directory is refused before any read", () => {

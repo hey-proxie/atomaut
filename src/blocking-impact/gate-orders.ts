@@ -1,7 +1,8 @@
 /**
  * The orders the gate gives: the wake of a holder, the escalation to product-manager, and the order for each cycle move (agent-org#1426, #5009). Each names its cause, subject, discriminator and prompt; none does I/O.
  */
-import { deadlockKey, type DeadlockMove } from "../readings/b4-cycle.ts";
+import { deadlockKey } from "../readings/b4-cycle.ts";
+import type { DeadlockMove } from "../readings/b4-cycle.types.ts";
 import { BLOCKING_ESCALATION_SESSION, DEADLOCK_ESCALATION_SESSION, deadlockEscalationText, deadlockWakeText, escalationText, type Incident, type PullRequestState, wakeText } from "./gate-messages.ts";
 
 export type BlockingOrder = { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string };

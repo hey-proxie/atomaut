@@ -16,7 +16,7 @@ import { STANDARD_MACHINERY_SIGNALS } from "../org-health/fleet-build-readings.t
 import { MACHINERY_SIGNALS } from "../org-health/hold-and-rerun-readings.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { authorFallbackTimes } from "../work-gate/causes/org-health-github-incident.ts";
-import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { tmpDir, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { parseLine } from "../gh-ledger/parse-ledger.ts";
 import { SUPPORTED_SCHEMA } from "../project/project-config.ts";
 import { authorFallbackRefusalOn, REFUSE_AUTHOR_FALLBACK_FLAG } from "../../plugins/github/author-flag.ts";
@@ -41,7 +41,7 @@ const ACCOUNT = "a11ign-ai-workers";
 
 /** The wrapper RENDERED by the plugin from a host that declares the workers' App, as the installed one is. */
 const WRAPPER = (() => {
-  const rendered = join(tmpDirForFile("gh-author-fallback-wrapper-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("gh-author-fallback-wrapper-"), "gh");
   writeFileSync(rendered, renderedFor(parse({ github: { identity: { workers: WORKERS_APP } } })), { mode: 0o755 });
   return rendered;
 })();

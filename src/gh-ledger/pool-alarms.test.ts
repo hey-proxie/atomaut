@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { parseLedger } from "./parse-ledger.ts";
 import assert from "node:assert/strict";
 import { poolAlarms, POOL_POINTS, ALARM_FRACTION, alarmLine, recordPoolAlarms } from "./pool-alarms.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { join } from "node:path";
 import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { ghQueueTick } from "./queue-tick.ts";
@@ -58,7 +58,7 @@ test("#4898: the alarm is per identity and per pool, counts only the last hour, 
 });
 
 test("#4898: the incident is written once an hour per pool, to the ledger itself, and again when the hour has passed", () => {
-  const dir = tmpDirForFile("gh-alarm-");
+  const dir = temporaryDirectoryForFile("gh-alarm-");
   const ledger = join(dir, "gh-calls.tsv");
   writeFileSync(ledger, `${spent(3600)}\n`);
   assert.equal(recordPoolAlarms(ledger, NOW).length, 1);

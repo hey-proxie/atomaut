@@ -15,11 +15,11 @@ import { wrapperInputsOf } from "../../plugins/host-place.ts";
 import { renderWrapper } from "../../../plugins/github/wrapper.ts";
 import { SHIPPED_DIR, leadsListText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
-import { tmpDir, tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { tmpDir, temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
 
 /** The wrapper as it installs, rendered once into a temp directory so that it can be run. */
 const WRAPPER = (() => {
-  const rendered = join(tmpDirForFile("gh-wrapper-render-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("gh-wrapper-render-"), "gh");
   writeFileSync(rendered, renderWrapper(wrapperInputsOf(homeHostConfig())) as string, { mode: 0o755 });
   return rendered;
 })();

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, lutimesSync, mkdirSync, opendirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { aged, DAY, folder, host, noPile, NOW, status, timer, UNUSED, USED, type Host } from "./compile-cache.test.support.ts";
 import { cacheRootOf, DOOMED_PREFIX } from "./cache-root.ts";
 import { isResting, runCommand, TIMER_RUN_MS, type CommandDeps } from "./command.ts";
@@ -46,7 +46,7 @@ test("an unused version's folder stays when it was written to in the last 24 hou
 });
 
 test("the search for Nodes finds the running and the installed ones, and says when it cannot list /proc", () => {
-  const home = tmpDirForFile("compile-cache-nodes-");
+  const home = temporaryDirectoryForFile("compile-cache-nodes-");
   const proc = join(home, "proc");
   const binary = (path: string) => { mkdirSync(join(path, ".."), { recursive: true }); writeFileSync(path, path); return path; };
   const running = binary(join(home, "running", "node"));
@@ -310,7 +310,7 @@ function inNameOrder(path: string, opened: string[]): ReturnType<NonNullable<Com
 }
 
 test("a service link that leads nowhere does not stop the search for Nodes", () => {
-  const home = tmpDirForFile("compile-cache-dangling-");
+  const home = temporaryDirectoryForFile("compile-cache-dangling-");
   mkdirSync(join(home, ".config", "systemd", "user"), { recursive: true });
   symlinkSync(join(home, "gone"), join(home, ".config", "systemd", "user", "gone.service"));
   assert.deepEqual(nodesInUse({ home, pathEnv: "", procRoot: home, versionOf: () => "v1.0.0" }).unsure, []);

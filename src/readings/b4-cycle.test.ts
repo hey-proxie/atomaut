@@ -2,11 +2,13 @@
 // no-token: gh -- no `gh` call is made here; the shelvings, the closed rows and the `blockedBy` edges are handed in (a11ign/a11ign#4625)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { advanceDeadlocks, deadlockKey, deadlockLine, deadlocksOf, type Sighting } from "./b4-cycle.ts";
+import { advanceDeadlocks, deadlockKey, deadlockLine, deadlocksOf } from "./b4-cycle.ts";
+import type { Sighting } from "./b4-cycle.types.ts";
 import { blockingImpactTick, deadlocksAmong, holdingsOf, resolverOf, type Shelved } from "../blocking-impact.ts";
 
 const EDGES: Record<number, number[]> = { 4575: [4514, 4580], 4514: [4516], 4580: [4278] };
 const blockersOf = (row: number) => EDGES[row] ?? [];
+const loop = (row: number) => ({ 1: [2], 2: [3], 3: [1] })[row as 1 | 2 | 3] ?? [];
 const SHELVING = { shelved: 4516, pr: "control#32", closes: [4575] };
 
 test("the chain: a pull request closing #4575 shelves #4516, which #4575 waits on through #4514", () => {
@@ -29,7 +31,6 @@ test("the first hop is enough: a closed row that waits directly on the shelved o
 });
 
 test("the walk ends on a cycle among the rows, and names nothing when it never reaches the shelved row", () => {
-  const loop = (row: number) => ({ 1: [2], 2: [3], 3: [1] })[row as 1 | 2 | 3] ?? [];
   assert.deepEqual(deadlocksOf([{ shelved: 9, pr: "#7", closes: [1] }], loop), []);
   assert.deepEqual(deadlocksOf([{ shelved: 3, pr: "#7", closes: [1] }], loop), [{ shelved: 3, pr: "#7", path: [1, 2, 3] }]);
 });
@@ -39,7 +40,7 @@ test("one deadlock per shelved row, through the lowest closed row that leads bac
   assert.deepEqual(found.map((d) => d.path), [[4514, 4516]]);
 });
 
-const B4_PR_IN = (n: number, repo: string) => `overlaps #${n} in ${repo}, which already touches: package.json. B4: no two open pull requests touch the same file`;
+const B4_PR_IN = (n: number, repository: string) => `overlaps #${n} in ${repository}, which already touches: package.json. B4: no two open pull requests touch the same file`;
 const B4_ROW = (n: number) => `overlaps the Region of #${n}, a row already claimed (\`in-progress\`) that has no open pull request declaring \`Closes #${n}\` yet`;
 const node = (number: number, state = "OPEN") => ({ number, state });
 const rows = [
@@ -73,7 +74,7 @@ test("the tick prints the DEADLOCK line, and counts that row out of the `nobody 
   const logged: string[] = [];
   const blocked: Shelved[] = [{ number: 4516, reason: B4_PR_IN(32, "a11ign/control") }, { number: 4443, reason: B4_PR_IN(99, "a11ign/lab") }];
   assert.deepEqual(holdingsOf(blocked, resolver()).unattributed, 2);
-  blockingImpactTick({ blocked, resolve: resolver(), stateDir: "/unused", now: 0, read: () => { throw Object.assign(new Error("absent"), { code: "ENOENT" }); }, write: () => {}, log: (line) => logged.push(line) });
+  blockingImpactTick({ blocked, resolve: resolver(), stateDir: "/unused", now: 0, read: () => { throw Object.assign(new Error("absent"), { code: "ENOENT" }); }, write: () => {}, log: (line) => { logged.push(line); } });
   assert.deepEqual(logged.filter((line) => line.includes("DEADLOCK")).length, 1);
   assert.deepEqual(logged.filter((line) => line.includes("nobody is known to hold")), ["blocking-impact: 1 B4 shelvings name a row or pull request nobody is known to hold"]);
 });

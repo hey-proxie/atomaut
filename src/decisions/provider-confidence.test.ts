@@ -9,7 +9,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { confidenceReading, formatConfidenceReading, MAX_WINDOW_MS, parseWindow, type ConfidenceReading } from "./provider-confidence.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-10-10T08:00:00Z");
@@ -174,7 +174,7 @@ test("a window that is not a positive number is a programming error, not an empt
 });
 
 test("the CLI prints the reading of a log file, takes `--since 24h` as the row spells it, and refuses a window it cannot read", () => {
-  const dir = tmpDirForFile("provider-confidence-");
+  const dir = temporaryDirectoryForFile("provider-confidence-");
   const log = join(dir, "decisions");
   const recent = decision("model-routing", { score: underFloor(0.61) }, { at: Date.now() - HOUR });
   const old = decision("model-routing", { score: given(3, 0.99) }, { at: Date.now() - 3 * DAY });

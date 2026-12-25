@@ -9,7 +9,7 @@ import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
 import { report } from "../report.ts";
 import { flakesPath, type Flake, recordFlakes } from "../../../ticket-mode/pull-reading/flakes.ts";
-import { tmpDirForFile } from "../../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../../lib/tmp-fixture.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defaultDoctorDeps } from "../machine-deps.ts";
@@ -29,14 +29,14 @@ test("A11-300: an unreadable flake log FAILS the `flaky tests` row, saying why a
   const unreadable: DoctorDeps["flakes"] = (stateDir) => ({ limit: 3, days: 7, tests: [], unreadable: `${flakesPath(stateDir)} is not JSON (Unexpected token)` });
   const checks = byName(await diagnose(deps({ flakes: unreadable })));
   assertRow(checks, "flaky tests", { ok: false, detail: /flakes\.json is not JSON/, fix: /mend or move .*flakes\.json: the board records no flake while it cannot be read/ });
-  const stateDir = tmpDirForFile("doctor-flakes-bad-");
+  const stateDir = temporaryDirectoryForFile("doctor-flakes-bad-");
   mkdirSync(join(stateDir, "tickets"), { recursive: true });
   writeFileSync(flakesPath(stateDir), "{ not a list");
   assert.match(defaultDoctorDeps().flakes(stateDir).unreadable ?? "", /is not JSON/, "the real reading says it too");
 });
 
 test("A11-300: the flakes doctor reads are the ones the pool wrote to flakes.json in the board's state, three in seven days", () => {
-  const stateDir = tmpDirForFile("doctor-flakes-");
+  const stateDir = temporaryDirectoryForFile("doctor-flakes-");
   const at = Date.now();
   const flake = (days: number): Flake => ({ test: "a.test.ts > one", check: "suite (2)", run: `https://github.com/a11ign/agent-org/actions/runs/${days}/job/1`, head: "fc707690".padEnd(40, "0"), pull: "https://github.com/a11ign/agent-org/pull/1946", at: at - days * 86_400_000 });
   recordFlakes(flakesPath(stateDir), [flake(1), flake(2)], at);

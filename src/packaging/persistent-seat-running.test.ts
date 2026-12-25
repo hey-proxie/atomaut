@@ -12,10 +12,10 @@ import { startAbsentSeats, SEAT_START_FLAGS, seatFirstPrompt } from "../wake/rel
 import { persistentSeatDrift, driftReport } from "../host-units.ts";
 import { persistentSeatNotes } from "../host-units/gh-wrapper-and-notes.ts";
 import { RECIPIENT } from "../messaging/converse.ts";
-import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { tmpDir, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { trackedTopLevelDirs } from "../specs/region-paths.ts";
 
-const scratch = tmpDirForFile("seat-3539-");
+const scratch = temporaryDirectoryForFile("seat-3539-");
 
 const BRIEF = ".agent-org/roles/liaison.md";
 const CHECKOUT = "/srv/project-checkout";

@@ -9,7 +9,7 @@
  * gone); the tier question with no provider configured answers Haiku, and with a low-confidence pick answers Sonnet.
  * The posted text keeps its marker and count, since the doubling guard reads them back. A split is never recorded as an assessment, so a split not yet made does not silence the signal.
  * The registry imports the file by URL, so the class instance is its own: compare what it serves, not identity. An order whose key names no single row is no item at all.
- * The tier tests run through `serveOrdersByRun`, so the thresholds are `tierFor`'s own. A provider never reached falls back to Haiku, as no provider does.
+ * The tier tests run through `serveOrdersByRun`, so the thresholds are `isSonnetTier`'s own. A provider never reached falls back to Haiku, as no provider does.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -19,7 +19,8 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadClasses, whyNotClass } from "../registry.ts";
-import { serveOrdersByRun, type ServeOrder } from "../../readings/serve-by-run.ts";
+import { serveOrdersByRun } from "../../readings/serve-by-run.ts";
+import type { ServeOrder } from "../../readings/serve-by-run.types.ts";
 import { formatRowCallCountAssessment, rowCallCountAssessedCalls, rowCallCountOrders } from "../../work-gate/row-call-count-orders.ts";
 import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.ts";
 import cls, { ALLOWED, CALLS_FOR_LARGER_TIER, DEFAULT_ANSWER, GapGoneError, REASON_CAP_CHARS, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, ROW_SCOPE, ROW_TRACKER, callsNamedIn } from "./row-call-count-signal.ts";

@@ -14,7 +14,7 @@ import {
   windowText, type FilingIo,
 } from "./provider-low-confidence.ts";
 import { bodyFromArgv, fileRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
@@ -233,7 +233,7 @@ test("the body and argv pass row-file's OWN validators, so the filer is not refu
   const reading = readingOf(LOW);
   const [row] = lowConfidenceQuestions(reading);
   const argv = improvementArgv(row, reading);
-  const project = tmpDirForFile("provider-low-confidence-cwd-");
+  const project = temporaryDirectoryForFile("provider-low-confidence-cwd-");
   mkdirSync(join(project, ".agent-org"));
   assertBodyPassesRowFile(project, argv);
 });
@@ -278,7 +278,7 @@ function cli(args: string[], env: Record<string, string> = {}) {
 }
 
 test("the command's --question exits 0 when settled, 1 when still low and 2 when it cannot say; and with no provider the plan files nothing and says why", () => {
-  const dir = tmpDirForFile("provider-low-confidence-cli-");
+  const dir = temporaryDirectoryForFile("provider-low-confidence-cli-");
   const log = join(dir, "decisions");
   const at = Date.now() - HOUR;
   const lines = [...decisions("model-routing", "score", { total: 24, held: 10 }), ...decisions("model-routing", "mechanical", { total: 24, held: 1 }), ...decisions("model-routing", "few", { total: 5, held: 5 })]

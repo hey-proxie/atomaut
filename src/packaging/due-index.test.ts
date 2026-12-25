@@ -9,7 +9,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dueRepos, readDueIndex, writeDueIndex, type DueEntry, type DueIndex } from "../readings/due-index.ts";
+import { dueRepos, readDueIndex, writeDueIndex } from "../readings/due-index.ts";
+import type { DueEntry, DueIndex } from "../readings/due-index.types.ts";
 
 const AFTER = 1_000_000;
 const NOW = 2_000_000;

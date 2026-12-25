@@ -18,7 +18,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadClasses, type DecisionOrder } from "../registry.ts";
 import { checkAgainstSchema } from "../../lib/json-schema-check.ts";
-import { serveByRun, type ServeByRunDeps } from "../../readings/serve-by-run.ts";
+import { serveByRun } from "../../readings/serve-by-run.ts";
+import type { ServeByRunDependencies } from "../../readings/serve-by-run.types.ts";
 import cls, {
   ALLOWED, CAUSE, DECISION_KIND, DEFAULT_ANSWER, REASON_CAP_CHARS, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, SCHEMA, SONNET_BELOW_CONFIDENCE, TIER_DEFAULT, TIER_ESCALATED, rowOffBoardClass,
 } from "./row-off-board.ts";
@@ -155,7 +156,7 @@ test("POSITIVE CONTROL: the file in `classes/` loads through the registry, by it
   assert.equal(cls.tierQuestion?.({ ...ORDER }, portOf(null)).default, TIER_DEFAULT);
 });
 
-type Exec = NonNullable<ServeByRunDeps["run"]["exec"]>;
+type Exec = NonNullable<ServeByRunDependencies["run"]["exec"]>;
 const REPLY = JSON.stringify({ structured_output: { answer: "backlog", text: "It is a real row." }, session_id: "run-911", total_cost_usd: 0.01,
   usage: { cache_read_input_tokens: 1, cache_creation_input_tokens: 1 } });
 
@@ -164,7 +165,7 @@ const REPLY = JSON.stringify({ structured_output: { answer: "backlog", text: "It
  * An undefined `decide` is the provider's default, with no host and no key, and it answers Haiku as well.
  * @param decide the stub that answers the tier question, or undefined for the provider's default
  */
-async function served(decide: ServeByRunDeps["decide"]) {
+async function served(decide: ServeByRunDependencies["decide"]) {
   const projectDir = fresh();
   const stateDir = fresh();
   mkdirSync(join(projectDir, ".agent-org"));
@@ -181,7 +182,7 @@ async function served(decide: ServeByRunDeps["decide"]) {
     classes: new Map([[CAUSE, classUnderTest]]), seats: { path: join(projectDir, ".agent-org", "seats.json") },
     itemOf: () => REF, port: () => port, run: { exec, cwd: stateDir }, stateDir, roleExcerpt: () => ROLE_EXCERPT, now: () => NOW,
     decide, decisionDeps: { host: {} },
-  } as ServeByRunDeps);
+  } as ServeByRunDependencies);
   const model = argvs[0]?.[(argvs[0]?.indexOf("--model") ?? -2) + 1];
   return { result, writes, model, argvs };
 }

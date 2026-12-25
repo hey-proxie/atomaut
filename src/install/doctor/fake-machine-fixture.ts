@@ -8,7 +8,7 @@ import type { HerdrPlace } from "../herdr/herdr-place.ts";
 import type { ReviewerHelpers } from "../../plugins/manifest.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import type { DoctorDeps } from "./doctor-deps.ts";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { diagnose } from "./diagnose.ts";
@@ -77,7 +77,7 @@ export const INTEGRATIONS = "pi: not installed (/h/.pi/agent/extensions/herdr-ag
 export const integrationsSaying = (stdout: string): DoctorDeps["herdrIntegrations"] => () => ({ status: 0, stdout, stderr: "" });
 
 /** A Codex home that trusts the clone `HOST` names (A11-221: the atomic reviewer's doctor reads Codex's config), so no test reads the machine's own ~/.codex. */
-export const CODEX_HOME = tmpDirForFile("doctor-codex-");
+export const CODEX_HOME = temporaryDirectoryForFile("doctor-codex-");
 writeFileSync(join(CODEX_HOME, "config.toml"), '[projects."/src/netbox"]\ntrust_level = "trusted"\n');
 
 /** Linear as the tracker's rows ask it (A11-500, HEY-8): the workspace's one team, FAKE, whose labels are `labels`, and the ticket FAKE-1, which {@link HOST} names as the dependency epic. Nothing reaches the network. */

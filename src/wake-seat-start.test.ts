@@ -13,9 +13,9 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID } from "./worker-profile.ts";
 import { SEAT_START_FLAGS, seatFirstPrompt, seatStartFlags, startAbsentSeats } from "./wake/release-line-and-seats.ts";
-import { tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
 
-const scratch = tmpDirForFile("seat-4740-");
+const scratch = temporaryDirectoryForFile("seat-4740-");
 const BRIEF = ".agent-org/roles/liaison.md";
 const CHECKOUT = "/srv/project-checkout";
 /** The panes the listing must show, because listingIsComplete reads a listing without them as partial and starts nothing. */

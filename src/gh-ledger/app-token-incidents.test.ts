@@ -3,7 +3,7 @@
  */
 
 import { join } from "node:path";
-import { tmpDirForFile, tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile, tmpDir } from "../lib/tmp-fixture.ts";
 import { writeFileSync, mkdirSync, existsSync, readFileSync } from "node:fs";
 import { WRAPPER_TEXT } from "./wrapper-host-fixture.ts";
 import { spawnSync } from "node:child_process";
@@ -12,7 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const APP_WRAPPER = (() => {
-  const rendered = join(tmpDirForFile("gh-ledger-4777-render-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("gh-ledger-4777-render-"), "gh");
   const declared = `case "$1" in managers) app_id=1; app_key=/nonexistent/managers.pem; app_inst=2; app_slug=a11ign-managers ;; *) return 1 ;; esac`;
   writeFileSync(rendered, WRAPPER_TEXT.replace(/@@([A-Za-z0-9]+)@@/g, (_, name: string) => (name === "appDeclared" ? declared : `/nonexistent/${name}`)), { mode: 0o755 });
   return rendered;

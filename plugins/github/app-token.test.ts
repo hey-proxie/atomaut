@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
 import { parseLine } from "../../src/gh-ledger/parse-ledger.ts";
-import { tmpDir, tmpDirForFile } from "../../src/lib/tmp-fixture.ts";
+import { tmpDir, temporaryDirectoryForFile } from "../../src/lib/tmp-fixture.ts";
 import {
   AppTokenFailure, REFRESH_MARGIN_SECONDS, appJwt, appToken, formatTokenFile, installationGrant, mintInstallationToken, parseTokenFile, permissionsMain, tokenPath,
   type AppIdentity, type Fetch,
@@ -161,7 +161,7 @@ test("#4900: the shipped wrapper renders with the host's values, and `APP_ROLES`
  * @param identity the app each role declares, keyed by role
  */
 const wrapperFor = (identity: Record<string, unknown>) => {
-  const rendered = join(tmpDirForFile("app-token-4900-wrapper-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("app-token-4900-wrapper-"), "gh");
   writeFileSync(rendered, textFor(identity), { mode: 0o755 });
   return rendered;
 };

@@ -13,7 +13,7 @@ import {
   criteriaOf, formatRouteAccuracy, MECHANICAL_MAX_FILES, MECHANICAL_MAX_LINES, mergesOf, MIN_SAMPLE, rowOfMergeSubject, routeAccuracy, routingDecisionsIn, truthMechanical, truthScore,
   type AccuracyReading, type Criteria, type MergedDiff, type RoutingDecision,
 } from "./route-accuracy.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 
 /**
  * The CLI, run as a process by absolute path, because the suite runs from the project's root and not from this package.
@@ -254,7 +254,7 @@ test("mergesOf reads `git diff --numstat <merge>^1 <merge>` less .acceptance/ an
 });
 
 test("the CLI with no provider decisions says so, and a log it cannot read is not that", () => {
-  const dir = tmpDirForFile("route-accuracy-");
+  const dir = temporaryDirectoryForFile("route-accuracy-");
   const empty = join(dir, "empty-decisions");
   writeFileSync(empty, "");
   const ran = spawnSync(process.execPath, [CLI, `--log=${empty}`], { encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: "" } });

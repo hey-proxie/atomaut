@@ -14,9 +14,9 @@ import type { Drift } from "./event-drift.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { ProbeFacts } from "../plugins/contracts/code-host-rows-readouts.ts";
-import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { tmpDir, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 
-const SCRATCH = tmpDirForFile("event-drift-");
+const SCRATCH = temporaryDirectoryForFile("event-drift-");
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("../packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");

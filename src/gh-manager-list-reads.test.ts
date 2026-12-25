@@ -7,14 +7,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { tmpDir, temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
 import { parseLedger } from "./gh-ledger/parse-ledger.ts";
 import { recordPoolAlarms, sessionAlarms } from "./gh-ledger/pool-alarms.ts";
 import { settle } from "./gh-ledger/settle-points.ts";
 
 const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 const WRAPPER = (() => {
-  const rendered = join(tmpDirForFile("gh-manager-list-reads-render-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("gh-manager-list-reads-render-"), "gh");
   writeFileSync(rendered, WRAPPER_TEXT.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();
@@ -223,7 +223,7 @@ test("(e) a session that spends over 500 points in ten minutes is named by the a
   assert.equal(alarm.session, "s-manager");
   assert.equal(alarm.used, 601, "every call in the window: 200 + 200 + 201");
 
-  const dir = tmpDirForFile("gh-session-alarm-");
+  const dir = temporaryDirectoryForFile("gh-session-alarm-");
   const ledger = join(dir, "gh-calls.tsv");
   writeFileSync(ledger, `${[spent({ minutesAgo: 9, points: 200 }), spent({ minutesAgo: 5, points: 200 }), spent({ minutesAgo: 1, points: 201 })].join("\n")}\n`);
   const lines = recordPoolAlarms(ledger, NOW);
@@ -242,7 +242,7 @@ test("(e) a session at 500 points or under in any ten minutes is named by nothin
   assert.deepEqual(sessionAlarms(spread, { nowMs: NOW }), [], "600 in twelve minutes is not in any ten");
   const unnamed = parseLedger([spent({ minutesAgo: 9, points: 400, session: "-" }), spent({ minutesAgo: 1, points: 400, session: "-" })].join("\n"));
   assert.deepEqual(sessionAlarms(unnamed, { nowMs: NOW }), [], "a line with no session is no session");
-  const dir = tmpDirForFile("gh-session-alarm-under-");
+  const dir = temporaryDirectoryForFile("gh-session-alarm-under-");
   const ledger = join(dir, "gh-calls.tsv");
   writeFileSync(ledger, `${[spent({ minutesAgo: 9, points: 250 }), spent({ minutesAgo: 1, points: 250 })].join("\n")}\n`);
   assert.deepEqual(recordPoolAlarms(ledger, NOW), [], "a ledger of 500 or fewer points in a window writes no alarm");

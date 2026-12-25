@@ -9,7 +9,7 @@ import { forgetActivation, substituteCodeHost } from "../../../../src/plugins/ac
 import { fakePluginDeps } from "../../../../src/plugins/fakes/deps.ts";
 import { realExec } from "../../../../src/plugins/real-seams.ts";
 import type { ExecOptions, ExecResult } from "../../../../src/plugins/manifest.ts";
-import { tmpDirForFile } from "../../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../../../src/lib/tmp-fixture.ts";
 import { createCodeHost } from "../../code-host/code-host.ts";
 import { compareRangeOf, commitAndParentsTextOf, hasIssuesEnabled, pullMergeOf, releasesOf } from "./dora-rows.ts";
 import { recording } from "../recording-run.test.support.ts";
@@ -156,7 +156,7 @@ const TIGHT = { timeoutMs: 400, repositoryMs: 2_000 };
  * The runner is the real one over a script in a temp directory, so the real timeout ends the child and not a stub that answers "timed out".
  */
 function installHangingGh() {
-  const bin = tmpDirForFile("fake-gh-");
+  const bin = temporaryDirectoryForFile("fake-gh-");
   const script = join(bin, "gh");
   writeFileSync(script, `#!/bin/sh
 case "$*" in *${HUNG}*) exec sleep 30;; esac

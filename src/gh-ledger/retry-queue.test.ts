@@ -9,7 +9,7 @@ import { type QueuedCall, attachFollowUps, type RunQueued, retryDue, readQueue, 
 import { mkdirSync, writeFileSync, readdirSync, readFileSync, existsSync, chmodSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDirForFile, tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile, tmpDir } from "../lib/tmp-fixture.ts";
 import assert from "node:assert/strict";
 import { REST_REFUSAL, inOneHour, host, GRAPHQL_REFUSAL, WRAPPER } from "./wrapper-host-fixture.ts";
 import { spawnSync } from "node:child_process";
@@ -51,7 +51,7 @@ const withEnv = (env: Record<string, string>, body: () => void): void => {
 };
 
 test("#4898: the retry makes nothing BEFORE the reset and makes the call AFTER it, once, and clears it", () => {
-  const dir = join(tmpDirForFile("gh-queue-retry-"), "q1");
+  const dir = join(temporaryDirectoryForFile("gh-queue-retry-"), "q1");
   entryIn(dir, { id: "1000000-1" });
   const early = recorder(() => ({ status: 0, stderr: "" }));
   assert.deepEqual(retryDue(dir, { nowMs: AT(1_000_599), run: early.run }), []);
@@ -67,7 +67,7 @@ test("#4898: the retry makes nothing BEFORE the reset and makes the call AFTER i
 });
 
 test("#4898: follow-ups run after a success, in order, and NEVER after a refusal; one that fails does not stop the next", () => {
-  const dir = join(tmpDirForFile("gh-queue-then-"), "q2");
+  const dir = join(temporaryDirectoryForFile("gh-queue-then-"), "q2");
   const steps = [["pr", "merge", "--auto", "--merge"], ["label", "create", "session:x"], ["pr", "edit", "--add-label", "session:x"]];
   entryIn(dir, { id: "1000000-2", argv: ["pr", "create", "--title", "t"], then: steps });
   const refused = recorder(() => ({ status: 1, stderr: REST_REFUSAL }));
@@ -90,7 +90,7 @@ test("#4898: follow-ups run after a success, in order, and NEVER after a refusal
 });
 
 test("#4898: a failure that is no rate limit, and a call too old, are kept in failed/ with the reason and are NOT made again", () => {
-  const dir = join(tmpDirForFile("gh-queue-fail-"), "q3");
+  const dir = join(temporaryDirectoryForFile("gh-queue-fail-"), "q3");
   entryIn(dir, { id: "1000000-3" });
   const notFound = recorder(() => ({ status: 1, stderr: "gh: Could not resolve to an Issue (HTTP 404)" }));
   const [outcome] = retryDue(dir, { nowMs: AT(1_000_700), run: notFound.run });
@@ -111,7 +111,7 @@ test("#4898: a failure that is no rate limit, and a call too old, are kept in fa
 });
 
 test("#4898: a torn entry (no meta, or no argv) is skipped, never guessed at; at most `limit` calls are made in one tick, oldest first", () => {
-  const dir = join(tmpDirForFile("gh-queue-torn-"), "q4");
+  const dir = join(temporaryDirectoryForFile("gh-queue-torn-"), "q4");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "1-1.argv"), "issue\0comment\0");
   writeFileSync(join(dir, "1-2.meta"), "queuedAt\t1\nresetAt\t2\n");

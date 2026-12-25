@@ -8,19 +8,16 @@ import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import type { AgentReportInput, Block, Drill, FlagReader, MemoryEntry, WorkerBlock } from "./reconstitution-drill.types.ts";
 
 const README_REL = ".agent-org/roles/README.md";
 const MEMORY_INDEX_REL = ".agent-org/roles/memory/MEMORY.md";
 
-type Drill = ReturnType<typeof runDrill>;
-type WorkerBlock = { kind: "worker"; names: string[]; text: string };
-type Block = { kind: "single"; agent: string; text: string } | WorkerBlock;
-
 function main() {
   refuseUnknownFlags(["--checkout", "--clone", "--repo-url", "--json", "--out-dir"], { entry: import.meta.url, command: "node packages/agent-org/src/readings/reconstitution-drill.ts" });
   const argv = process.argv.slice(2);
-  const flag: (name: string) => string | undefined = (name): string | undefined => argv.find((a) => a.startsWith(`${name}=`))?.split("=").slice(1).join("=");
+  const flag: FlagReader = (name): string | undefined => argv.find((a) => a.startsWith(`${name}=`))?.split("=").slice(1).join("=");
   const has = (name: string) => argv.includes(name);
   const checkoutPath = has("--clone") ? cloneForDrill(flag("--repo-url")) : (flag("--checkout") ?? process.cwd());
   const report = drillOrRefuse(checkoutPath);
@@ -30,10 +27,10 @@ function main() {
   process.exit(report.agents.some((a) => a.gaps.length > 0) ? 1 : 0);
 }
 
-function cloneForDrill(repoUrlFlag: string | undefined): string {
-  const repoUrl = repoUrlFlag ?? execFileSync("git", ["remote", "get-url", "origin"], { cwd: process.cwd(), env: sandboxGitEnv(), encoding: "utf8" }).trim();
-  console.log(`cloning ${repoUrl} fresh...`);
-  const checkoutPath = cloneFresh(repoUrl);
+function cloneForDrill(repositoryUrlFlag: string | undefined): string {
+  const repositoryUrl = repositoryUrlFlag ?? execFileSync("git", ["remote", "get-url", "origin"], { cwd: process.cwd(), env: sandboxGitEnvironment(), encoding: "utf8" }).trim();
+  console.log(`cloning ${repositoryUrl} fresh...`);
+  const checkoutPath = cloneFresh(repositoryUrl);
   console.log(`cloned to ${checkoutPath}`);
   return checkoutPath;
 }
@@ -47,25 +44,31 @@ function drillOrRefuse(checkoutPath: string) {
   return report;
 }
 
-function writeFirstMessages(outDir: string | undefined, report: Drill): void {
-  if (outDir) {
-    mkdirSync(outDir, { recursive: true });
-    report.agents.forEach((a) => { if (a.message) writeFileSync(join(outDir, `first-message-${a.agent}.md`), a.message + "\n"); });
+function writeFirstMessages(outDirectory: string | undefined, report: Drill): void {
+  if (!outDirectory) {
+    return;
+  }
+
+  mkdirSync(outDirectory, { recursive: true });
+  for (const agent of report.agents) {
+    if (agent.message) writeFileSync(join(outDirectory, `first-message-${agent.agent}.md`), agent.message + "\n");
   }
 }
 
 function printAgents(report: Drill): void {
-  report.agents.forEach((agent) => {
-    console.log(`\n${"=".repeat(60)}\n${agent.agent}\n${"=".repeat(60)}`);
-    if (agent.gaps.length > 0) console.log(`GAPS: ${agent.gaps.join("; ")}`);
-    if (agent.message) console.log(agent.message);
-  });
+  for (const agent of report.agents) printAgent(agent);
 }
 
-function cloneFresh(repoUrl: string) {
-  const dir = mkdtempSync(join(tmpdir(), "a11y-reconstitution-drill-"));
-  const target = join(dir, "checkout");
-  execFileSync("git", ["clone", repoUrl, target], { env: sandboxGitEnv(), stdio: "pipe" });
+function printAgent(agent: Drill["agents"][number]): void {
+  console.log(`\n${"=".repeat(60)}\n${agent.agent}\n${"=".repeat(60)}`);
+  if (agent.gaps.length > 0) console.log(`GAPS: ${agent.gaps.join("; ")}`);
+  if (agent.message) console.log(agent.message);
+}
+
+function cloneFresh(repositoryUrl: string) {
+  const directory = mkdtempSync(join(tmpdir(), "a11y-reconstitution-drill-"));
+  const target = join(directory, "checkout");
+  execFileSync("git", ["clone", repositoryUrl, target], { env: sandboxGitEnvironment(), stdio: "pipe" });
   return target;
 }
 
@@ -73,6 +76,7 @@ function cloneFresh(repoUrl: string) {
  * Runs the drill against one checkout path, returning a report. Gaps are included, never thrown past: a gap that needs something only this machine has is the drill's result, not its failure.
  * @param checkoutPath the checkout to read the README, the roster and the memory index from
  */
+// eslint-disable-next-line unicorn/no-exports-in-scripts -- the packaging test calls runDrill directly on a fixture checkout, so it stays exported
 export function runDrill(checkoutPath: string) {
   const readmePath = resolve(checkoutPath, README_REL);
   if (!existsSync(readmePath)) return { ok: false, gap: `${README_REL} does not exist at ${checkoutPath} -- the drill cannot start`, agents: [] };
@@ -90,7 +94,7 @@ function memoryEntriesOf(checkoutPath: string) {
   return existsSync(memoryIndexPath) ? memoryEntries(readFileSync(memoryIndexPath, "utf8")) : [];
 }
 
-function agentReport({ checkoutPath, agent, filePath, messages, memorySection }: { checkoutPath: string; agent: string; filePath: string; messages: Map<string, string>; memorySection: string }) {
+function agentReport({ checkoutPath, agent, filePath, messages, memorySection }: AgentReportInput) {
   const roleFileExists = existsSync(resolve(checkoutPath, filePath));
   const baseMessage = messages.get(agent);
   const gaps = [];
@@ -148,7 +152,7 @@ function blockAt(lines: string[], lineIndex: number): Block | undefined {
   if (!single && !worker) return undefined;
   const text = quotedLinesAfter(lines, lineIndex).join("\n");
   if (single) return { kind: "single", agent: single[1], text };
-  if (worker) return { kind: "worker", names: [...worker[1].matchAll(/`([^`]+)`/g)].map((m2) => m2[1]), text };
+  if (worker) return { kind: "worker", names: worker[1].matchAll(/`([^`]+)`/g).map((match) => match[1]).toArray(), text };
   return undefined;
 }
 
@@ -164,7 +168,7 @@ function quotedLinesAfter(lines: string[], lineIndex: number): string[] {
 
 function addWorkerMessages(messages: Map<string, string>, worker: WorkerBlock | undefined): void {
   if (!worker?.text) return;
-  for (const name of worker.names) messages.set(name, worker.text.replaceAll("<name>", name));
+  for (const name of worker.names) messages.set(name, worker.text.replaceAll("<name>", () => name));
 }
 
 /**
@@ -172,7 +176,7 @@ function addWorkerMessages(messages: Map<string, string>, worker: WorkerBlock | 
  * @param indexSource the text of MEMORY.md
  */
 function memoryEntries(indexSource: string) {
-  const entries: { title: string; hook: string; }[] = [];
+  const entries: MemoryEntry[] = [];
   for (const line of indexSource.split("\n")) {
     const match = line.match(/^- \[([^\]]+)\]\([^)]+\) — (.+)$/);
     if (match) entries.push({ title: match[1], hook: match[2] });
@@ -180,11 +184,11 @@ function memoryEntries(indexSource: string) {
   return entries;
 }
 
-function composeMemorySection(entries: { title: string; hook: string; }[]) {
+function composeMemorySection(entries: MemoryEntry[]) {
   if (entries.length === 0) {
     return "\n\n(No accumulated memory found at " + MEMORY_INDEX_REL + " -- a real gap, not expected.)";
   }
-  const lines = entries.map((e) => `  - ${e.title} -- ${e.hook}`);
+  const lines = entries.map((entry) => `  - ${entry.title} -- ${entry.hook}`);
   return `\n\nBefore anything else, skim ${MEMORY_INDEX_REL} (${entries.length} entr${entries.length === 1 ? "y" : "ies"}) `
     + `for lessons already learned; do not re-derive them:\n${lines.join("\n")}`;
 }
