@@ -3,6 +3,7 @@
  * service. The service is stopped, the socket started, and the service started again. The port is closed once, in that pass; every restart after it keeps the port open.
  */
 import { startAfresh } from "./forget-failures.ts";
+import { ask } from "./host-drift-findings-and-notes/systemd-unit-state.ts";
 
 /** What a handover is given. */
 export type HandoverDeps = Readonly<{
@@ -71,15 +72,11 @@ function stoppedBySomebody(service: string, { systemctl, keepStopped, fresh }: H
 const ON: Readonly<Record<string, readonly string[]>> = { "is-active": ["active", "activating"], "is-enabled": ["enabled"] };
 
 /**
- * Whether `systemctl` says `unit` is on. It exits non-zero for every other answer, with the word on stdout, so a throw is read by that word.
+ * Whether `systemctl` says `unit` is on, by the word it answers (`ask`).
  * @param systemctl the manager
  * @param verb the question
  * @param unit the unit's file name
  */
 function isOn(systemctl: (args: string[]) => string, verb: "is-active" | "is-enabled", unit: string): boolean {
-  try {
-    return ON[verb].includes(systemctl([verb, unit]).trim());
-  } catch (error) {
-    return ON[verb].includes(String((error as { stdout?: unknown }).stdout ?? "").trim());
-  }
+  return ON[verb].includes(ask(systemctl, verb, unit) ?? "");
 }

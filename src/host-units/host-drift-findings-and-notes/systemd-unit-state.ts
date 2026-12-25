@@ -170,7 +170,7 @@ export function failedUnits(units: readonly string[], systemctl: (args: string[]
  * @param unit the unit's name
  * @returns the word systemd used, or null when systemd could not be asked at all
  */
-function ask(systemctl: (args: string[]) => string, verb: string, unit: string): string | null {
+export function ask(systemctl: (args: string[]) => string, verb: string, unit: string): string | null {
   try {
     return systemctl([verb, unit]).trim() || null;
   } catch (error) {
