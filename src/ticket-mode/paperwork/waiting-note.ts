@@ -8,6 +8,7 @@ import { levelLine, oneLine } from "../../lib/level-line.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { isHeld } from "./holds.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf, runPlace } from "../pool/pool-state.ts";
 import { paperworkHoldOf, rememberReviewers } from "../pool-reviewers/reviewer-start-attempts.ts";
@@ -41,10 +42,29 @@ async function dueHolds({ ctx, entry, reads }: WaitingRead): Promise<Due[]> {
   if (told === null) return [];
   const due: Due[] = [];
   for (const { url } of openPulls(entry)) {
-    due.push(...(await dueAt({ ctx, told, url, head: openHead(reads.get(url)) })));
+    due.push(...(await dueAt({ ctx, told, url, head: await headOf(ctx, url, reads.get(url)) })));
   }
   return due;
 }
+
+/**
+ * The head of an open pull request of the run's own: as this pass read it, or, for one the watch does not read, such as the pull request of a review round that the run did not open, asked of the host when a hold is recorded for it.
+ * @param ctx the pool
+ * @param url the pull request
+ * @param read what this pass read of it, if it did
+ */
+async function headOf(ctx: PoolContext, url: string, read: PullFeedback | undefined): Promise<string | undefined> {
+  if (read !== undefined) return openHead(read);
+  if (!isHeldAtSomeHead(ctx, url) || (await ctx.codeHost.readPullState(url)) !== "OPEN") return undefined;
+  return (await ctx.codeHost.readReviewState(url))?.head;
+}
+
+/**
+ * Whether any head of the pull request is recorded as held for paperwork.
+ * @param ctx the pool
+ * @param url the pull request
+ */
+const isHeldAtSomeHead = (ctx: PoolContext, url: string): boolean => [...ctx.reviewerReposts].some(([key, repost]) => key.startsWith(`${url}@`) && isHeld(repost));
 
 /**
  * The head of a pull request this pass read as open. A merged or closed one has no review left to hold back.

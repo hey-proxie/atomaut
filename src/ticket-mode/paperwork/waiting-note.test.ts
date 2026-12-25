@@ -122,6 +122,13 @@ test("a merged pull request is not told, though its hold still stands", () => as
 
 test("a closed pull request is not told, though its hold still stands", () => assertNotToldWhile("closed"));
 
+test("a review round's pull request that the run did not open is told too", async () => {
+  const run = await waitingRun();
+  run.reviewRoundOnly();
+  await run.passes(3);
+  assert.equal(run.prompts().length, 1);
+});
+
 test("a set given in a finished run's round is not sent again when that round's run waits", async () => {
   const run = await waitingRun({ parked: false });
   await run.round();
@@ -239,7 +246,8 @@ async function waitingRun({ parked = true } = {}) {
     open();
     return another;
   };
-  const sweep = () => pool.reviewNewHeads();
+  const reviewRoundOnly = () => made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, opened: undefined, review: [{ repo: "nbl-ui-netbox", url }] })) });
+  const sweep = ()  => pool.reviewNewHeads();
   const pass = async ({ swept = true } = {}) => {
     clock += MIN;
     if (swept) await sweep();
@@ -262,5 +270,5 @@ async function waitingRun({ parked = true } = {}) {
   if (parked) await park("waits for CI");
   const sent = () => made.herdr.calls.filter((args) => args.includes("prompt") && args.includes(PANE)).map((args) => String(args.at(-1)));
   const prompts = () => sent().filter((text) => text.includes("paperwork"));
-  return { ...made, host, url, pull, gaps, refusal, restart, park, sweep, pass, passes, sent, prompts, openAnother, round, brief, entry: () => made.entry("NBF-1") };
+  return { ...made, host, url, pull, gaps, refusal, restart, park, sweep, pass, passes, sent, prompts, openAnother, reviewRoundOnly, round, brief, entry: () => made.entry("NBF-1") };
 }

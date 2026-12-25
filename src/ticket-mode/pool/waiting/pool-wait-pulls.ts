@@ -96,11 +96,17 @@ export function watchWaitedPulls(ctx: PoolContext, entry: Entry, seen: string): 
   if (!idleOnWorkingNote(entry, seen)) return;
   const place = runPlace(ctx, entry);
   const last = pullReadAt.get(place.name);
-  if (waitReading.has(place.name) || watchedPulls(entry).size === 0 || readRecently(last, now())) return;
+  if (waitReading.has(place.name) || !hasPullsToRead(entry) || readRecently(last, now())) return;
   pullReadAt.set(place.name, now());
   waitReading.add(place.name);
   readAndTell(ctx, entry).catch((err) => log(`${entry.ticket.key}: the pull requests it waits on could not be watched (${messageOf(err).split("\n")[0]}); the next watch asks again`)).finally(() => waitReading.delete(place.name));
 }
+
+/**
+ * Whether an idle run has a pull request to look at: one the watch reads, or one of its own that may be held for paperwork (HEY-415).
+ * @param entry the running run
+ */
+const hasPullsToRead = (entry: Entry): boolean => watchedPulls(entry).size > 0 || openPulls(entry).length > 0;
 
 /**
  * The pull requests to read for an idle worker, by address: those its `working` note waits on, and those it opened that are not known to have merged or closed. A wait `until: "reviewed"` is marked `reviewIsTheWait`, since its review is the wait's own end.
