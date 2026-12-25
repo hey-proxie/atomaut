@@ -108,7 +108,7 @@ function clearedRunFolder(ctx: PoolContext, ticket: Ticket) {
   const dir = ticketDir(settings, ticket.key);
   const closed = closedWorkOf(dir);
   const folder = ticketFolder(settings, ticket.key);
-  clearRunDir(ctx, folder, dir);
+  clearRunDirectory(ctx, folder, dir);
   return { dir, folder, closed };
 }
 
@@ -280,7 +280,7 @@ const startedSteps = (entries: readonly Entry[], { ticket }: Entry): boolean => 
  * @param folder The run's agent folder.
  * @param dir The run's folder.
  */
-export function clearRunDir(ctx: PoolContext, folder: string, dir: string): void {
+export function clearRunDirectory(ctx: PoolContext, folder: string, dir: string): void {
   const { deps, settings } = ctx;
   const { unreachable, rows } = pluginProblems({ wanted: settings.plugins, folder, host: hostFactsOf(settings) }, { record: deps.pluginRecord, agentOrgVersion: deps.agentOrgVersion });
   const problems = [...unreachable, ...rows.map(({ why }) => why)];
@@ -400,7 +400,7 @@ export async function prepareBatch(ctx: PoolContext, members: readonly Entry[]):
   const [lead] = members;
   const { dir, folder } = runPlace(ctx, lead);
   if (settings.planner === null) throw new Error("this machine names no planner");
-  clearRunDir(ctx, folder, dir);
+  clearRunDirectory(ctx, folder, dir);
   const tickets = await batchTickets(ctx, members);
   await writeBatchBrief({ ctx, members, tickets, dir, planner: settings.planner });
   await writeRunFiles(ctx, lead, { folder, dir });

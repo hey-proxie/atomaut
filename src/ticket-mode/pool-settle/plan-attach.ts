@@ -12,7 +12,7 @@ import { planReadOf } from "../queue/queue-decisions.ts";
 import { noteWorking } from "../queue/queue-transitions.ts";
 import { escalationReason } from "../decisions/escalation.ts";
 import { ticketDir as ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import { replanOnce } from "./pool-replan-once.ts";
+import { didReplanOnce } from "./pool-replan-once.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
 import { Refused } from "./plan-file-checks.types.ts";
@@ -126,11 +126,11 @@ async function settleRefusedPlan(context: PoolContext, entry: Entry, found: Refu
 }
 
 /**
- * The single-ticket planning run `entry` of the pool `context`, whose plan could not be attached as `given` says, gets one fresh planning run briefed with its `why` ({@link replanOnce}, A11-492); once its ticket has used that,
+ * The single-ticket planning run `entry` of the pool `context`, whose plan could not be attached as `given` says, gets one fresh planning run briefed with its `why` ({@link didReplanOnce}, A11-492); once its ticket has used that,
  * or for a run the board may not replace, it ends for a person on its `reason`, as before.
  */
 function parkOrReplan(context: PoolContext, entry: Entry, given: GivenUp): void {
-  if (!replanOnce(context, entry, given.why)) end(context, entry, { kind: "needs-human", reason: given.reason });
+  if (!didReplanOnce(context, entry, given.why)) end(context, entry, { kind: "needs-human", reason: given.reason });
 }
 
 /** A plan the board refused, given up on with `refusal` as both the card's words and the fresh planner's. PURE. */

@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { baseMergeLines, conflictLines, feedbackSince, type BaseMerge } from "./pool-outcome.ts";
+import { baseMergeLines, conflictLines, feedbackSince } from "./pool-outcome.ts";
+import type { BaseMerge } from "./pool-outcome.types.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/1921";
 const HEAD = "a".repeat(40);

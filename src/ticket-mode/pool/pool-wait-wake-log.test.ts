@@ -12,7 +12,7 @@ import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { herdrName } from "./pool.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import { batchDir } from "./pool-paths.ts";
+import { batchDirectory } from "./pool-paths.ts";
 import { logOf, type RunEvent } from "../queue/run-log.ts";
 
 const MIN = 60_000;
@@ -197,7 +197,7 @@ test("HEY-43: a batch's run is prompted once, and the wake is in the log of each
   const name = String(started[0]![started[0]!.indexOf("start") + 1]);
   made.status.set(name, "working");
   await pool.tick();
-  const file = join(batchDir(made.settings, made.entry("NBF-1").batch!), "outcome.json");
+  const file = join(batchDirectory(made.settings, made.entry("NBF-1").batch!), "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the capture", waitingOn: [{ fleetJob: "job-4471" }] }));
   utimesSync(file, new Date(clock), new Date(clock));
   made.status.set(name, "idle");

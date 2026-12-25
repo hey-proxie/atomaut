@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { batchDir, batchFolder, herdrName, ticketDir } from "./pool.ts";
+import { batchDirectory, batchFolder, herdrName, ticketDir } from "./pool.ts";
 import { pauseQueue } from "../queue/queue-transitions.ts";
 import { OUTCOME_SENT_BACK_FILE } from "../pool-settle/pool-outcome-send-back.ts";
 import type { Blocker, Ticket, TicketSource } from "../ticket-source/source.ts";
@@ -322,7 +322,7 @@ export async function batchWithQuestions(max = 1) {
   const tracker = batchTracker();
   const made = setup(max, BATCH_KEYS, { tickets: BATCH_PLANNER, source: tracker.tracker, planFirst: BATCH_KEYS, batch: true, now: Date.now });
   await made.pool.tick();
-  const dir = batchDir(made.settings, BATCH);
+  const dir = batchDirectory(made.settings, BATCH);
   const plan = join(dir, "plan");
   writeBatchPlannerFiles(plan, dir);
   made.status.set(herdrName(BATCH), "idle");

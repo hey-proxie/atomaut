@@ -18,7 +18,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { latestOutcomes, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
 import { isParked, runStatus } from "../board-view/pull-status-and-notes.ts";
-import { batchDir, batchFolder, herdrName, ticketDir } from "./pool.ts";
+import { batchDirectory, batchFolder, herdrName, ticketDir } from "./pool.ts";
 import { replace, retry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { endedOn, withStderrCaptured, setup, settled, source, PLANNER, closes, BATCH_PLANNER, BATCH, spendFreshPlanner, put, plannedBatch, writeTranscript, turnLine } from "./run-setup-fixture.test.support.ts";
@@ -292,7 +292,7 @@ test("the tickets queued together are planned by one run in one slot: each shows
   assert.equal(starts.length, 2);
   const batchStart = starts.find((args) => args.includes(herdrName(BATCH)));
   assert.ok(batchStart !== undefined, "the batch's run is named after the batch, not one of its tickets");
-  const dir = batchDir(settings, BATCH);
+  const dir = batchDirectory(settings, BATCH);
   const brief = readFileSync(join(dir, "brief.md"), "utf8");
   assert.match(brief, /^# Plan 3 tickets together: NBF-1, NBF-2, NBF-3\n/);
   assert.ok(brief.includes(`Run the planner with: unattended: plan NBF-1, NBF-2, NBF-3 into ${join(dir, "plan")}`));
@@ -314,14 +314,14 @@ test("a batch's planned outcome attaches each ticket's plan, hands back the one 
   const { pool, fakeHerdr, status, entry, settings, store } = setup(1, keys, { tickets: BATCH_PLANNER, source: tracker, planFirst: keys, batch: true, now: Date.now });
   await pool.tick();
   spendFreshPlanner(store);
-  const plan = join(batchDir(settings, BATCH), "plan");
+  const plan = join(batchDirectory(settings, BATCH), "plan");
   put(join(plan, "NBF-1", "NBF-1-0001-plan-libs.md"), "# Libs\n");
   put(join(plan, "NBF-2", "NBF-2-0001-plan-netbox.md"), "# Netbox\n");
   put(join(plan, "NBF-3", "QUESTION.md"), `\nWhich of the two layouts does the design mean? ${"x".repeat(600)}`);
   mkdirSync(join(plan, "NBF-4"));
   put(join(plan, "order.json"), JSON.stringify({ "NBF-1": { repo: "nbl-ui-platform-libs", after: [] }, "NBF-2": { repo: "nbl-ui-netbox", after: ["NBF-1"] },
     "NBF-3": { repo: null, after: [] }, "NBF-4": { repo: null, after: [] } }));
-  writeFileSync(join(batchDir(settings, BATCH), "outcome.json"), JSON.stringify({ kind: "planned" }));
+  writeFileSync(join(batchDirectory(settings, BATCH), "outcome.json"), JSON.stringify({ kind: "planned" }));
   status.set(herdrName(BATCH), "idle");
   await pool.tick();
   await settled();

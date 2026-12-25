@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync 
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { stopVerdict } from "./hook.ts";
-import { outcomeWritten } from "./pool-settle/pool-outcome.ts";
+import { isOutcomeWritten } from "./pool-settle/pool-outcome.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, type HeldClaim } from "./plan-claims/path-claims.ts";
 import { FINDINGS_GIVEN_FILE, ORDER_FILE, QUESTION_FILE } from "./worker-files/worker-files.ts";
 
@@ -63,10 +63,10 @@ test("A11-212: a planned stop whose plan claims a folder another ticket writes i
   assert.equal(said.includes("ui/src/pages/settings"), false, "it names only the folder that is shared");
   assert.deepEqual((JSON.parse(readFileSync(join(dir, CLAIMS_RETRIED_FILE), "utf8")) as { folders: string[] }).folders, ["atomaut:ui/test/"]);
   assert.equal(existsSync(join(dir, "stop-refusals")), false, "the retry does not use the outcome refusal count");
-  assert.equal(outcomeWritten(dir), false, "the refused outcome is stale, so the board does not settle the plan while the planner narrows it");
+  assert.equal(isOutcomeWritten(dir), false, "the refused outcome is stale, so the board does not settle the plan while the planner narrows it");
   writeFileSync(join(planDir("A11-200"), "plan.md"), planWith("atomaut:ui/test/settings/", "atomaut:ui/src/pages/settings/"));
   writeOutcomeAgain(dir);
-  assert.equal(outcomeWritten(dir), true, "the outcome the planner writes again is the board's to read");
+  assert.equal(isOutcomeWritten(dir), true, "the outcome the planner writes again is the board's to read");
   assert.equal(stopVerdict(dir).code, 0, "a plan that now claims its own folders is allowed");
 });
 

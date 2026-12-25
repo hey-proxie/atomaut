@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { existsSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { batchDir, herdrName, parseOutcome, ticketDir } from "./pool.ts";
+import { batchDirectory, herdrName, parseOutcome, ticketDir } from "./pool.ts";
 import { BACKGROUND_GONE_MS, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { doneTracker, doneRun, endWith } from "./tracker-and-writer-fixture.test.support.ts";
 import { settled, endedOn, setup, PLANNER, closes, BATCH_PLANNER, BATCH, plannedBatch, put, agentIs, captureStderr } from "./run-setup-fixture.test.support.ts";
@@ -123,7 +123,7 @@ test("Dismissing one ticket of a parked batch closes the batch's one workspace, 
   const { tracker } = batchTracker();
   const { pool, status, entry, settings, fakeHerdr, store } = setup(1, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
   await pool.tick();
-  writeFileSync(join(batchDir(settings, BATCH), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "which design?" }));
+  writeFileSync(join(batchDirectory(settings, BATCH), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "which design?" }));
   status.set(herdrName(BATCH), "idle");
   await pool.tick();
   await pool.dismiss("NBF-1");

@@ -8,11 +8,11 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { batchDir, herdrName, type QueueStore } from "../pool/pool.ts";
+import { batchDirectory, herdrName, type QueueStore } from "../pool/pool.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section.ts";
 import { CONVERT_TO_AGENT, MAX_SEND_BACKS, SENT_BACK_FILE } from "./pool-plan-send-back.ts";
-import { clearRunDir } from "../pool-prepare/pool-prepare.ts";
+import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
 import { waitingRuns } from "../session-asks/session-answers.ts";
 import { escalationReason, OFF_LIST_PREFIX } from "../decisions/escalation.ts";
 import { firingWaits, unroutedWaits, WAIT_LIMIT_MS } from "../unrouted-waits/detect.ts";
@@ -330,8 +330,8 @@ test("A11-288: a new run starts again at no send-backs: its folder is cleared of
   const run = await planning();
   await run.writes({ [KEY]: TOO_LONG });
   assert.equal(existsSync(join(run.dir, SENT_BACK_FILE)), true);
-  const ctx = { settings: run.settings, deps: { pluginRecord: join(run.root, "no-plugin-record.json") } } as Parameters<typeof clearRunDir>[0];
-  clearRunDir(ctx, run.ctxFolder, run.dir);
+  const ctx = { settings: run.settings, deps: { pluginRecord: join(run.root, "no-plugin-record.json") } } as Parameters<typeof clearRunDirectory>[0];
+  clearRunDirectory(ctx, run.ctxFolder, run.dir);
   assert.equal(existsSync(join(run.dir, SENT_BACK_FILE)), false);
 });
 
@@ -404,7 +404,7 @@ async function planning({ batch = false, asyncPrompts = false, description = DES
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const dir = batch ? batchDir(settings, "b0-0") : ticketDir(settings, KEY);
+  const dir = batch ? batchDirectory(settings, "b0-0") : ticketDir(settings, KEY);
   const planOf = (key: string): string => join(dir, "plan", ...(batch ? [key] : []), `${key}-0001-plan-fit.md`);
   let written = Date.now() + 1000;
   const writes = async (plans: Readonly<Record<string, string>>) => {

@@ -10,7 +10,7 @@ import { existsSync, readdirSync } from "node:fs";
  * @param settings the ticket settings, which hold the state folder
  * @param batch the batch's name
  */
-export const batchDir = (settings: TicketSettings, batch: string): string => join(settings.stateDir, "tickets", "batches", batch);
+export const batchDirectory = (settings: TicketSettings, batch: string): string => join(settings.stateDir, "tickets", "batches", batch);
 
 /**
  * The folder a batch's planning run starts in, among the person's repositories as a ticket's is.

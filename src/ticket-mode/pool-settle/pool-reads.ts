@@ -1,3 +1,5 @@
+import type { ReadOne, SweepRun } from "./pool-reads.types.ts";
+
 /** The most reads one sweep has in flight: enough that the sweep is not the sum of its reads, few enough that GitHub's rate limits and the host's process table are not the sweep's to find. */
 export const READS_AT_ONCE = 4;
 
@@ -8,16 +10,12 @@ export const READS_AT_ONCE = 4;
  * @param read reads one item; `at` is that item's index in `items`
  * @param limit the most reads in flight at one time
  */
-export async function readEach<T, R>(items: readonly T[], read: (item: T, at: number) => Promise<R>, limit: number = READS_AT_ONCE): Promise<R[]> {
+export async function readEach<T, R>(items: readonly T[], read: ReadOne<T, R>, limit: number = READS_AT_ONCE): Promise<R[]> {
   const answers: R[] = [];
   let next = 0;
-  const worker = async (): Promise<void> => {
-    while (next < items.length) {
-      const at = next++;
-      answers[at] = await read(items[at], at);
-    }
-  };
-  throwFirstRefusal(await Promise.allSettled(Array.from({ length: Math.min(limit, items.length) }, worker)));
+  const worker = async (): Promise<void> => { while (next < items.length) { const at = next++; answers[at] = await read(items[at], at); } };
+  const sweepers = Math.min(limit, items.length);
+  throwFirstRefusal(await Promise.allSettled(Array.from({ length: sweepers }, worker)));
   return answers;
 }
 
@@ -33,12 +31,16 @@ function throwFirstRefusal(settled: PromiseSettledResult<void>[]): void {
  * @param owner the key whose run is tracked
  * @param run starts the sweep and resolves when it ends
  */
-export function joinRunning(running: WeakMap<object, Promise<void>>, owner: object, run: () => Promise<void>): Promise<void> {
+export function joinRunning(running: WeakMap<object, Promise<void>>, owner: object, run: SweepRun): Promise<void> {
   const under = running.get(owner);
   if (under !== undefined) return under;
   const mine = run();
   running.set(owner, mine);
-  const done = () => { if (running.get(owner) === mine) running.delete(owner); };
-  mine.then(done, done);
+  void releaseWhenSettled(running, owner, mine);
   return mine;
+}
+
+async function releaseWhenSettled(running: WeakMap<object, Promise<void>>, owner: object, mine: Promise<void>): Promise<void> {
+  await Promise.allSettled([mine]);
+  if (running.get(owner) === mine) running.delete(owner);
 }

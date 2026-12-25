@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { batchDir, herdrName, type QueueStore } from "../pool/pool.ts";
+import { batchDirectory, herdrName, type QueueStore } from "../pool/pool.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
 import { ATTACH_TRIES, ATTACH_WAITS_MS } from "../outside-calls/attach-retry.ts";
 import { MAX_SEND_BACKS, SENT_BACK_FILE } from "../pool-ticket-text/pool-plan-send-back.ts";
@@ -22,6 +22,7 @@ import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import type { EntryChange, PlanningOptions } from "./pool-replan-once.types.ts";
 
 const KEY = "NBF-1";
 const OTHER = "NBF-2";
@@ -33,22 +34,19 @@ const GOOD = "# Plan\n\n## Approach\n\nDo it.\n\n## Paths\n\n- `atomaut:src/a.ts
 const UNHELD_MOVE = "# Plan\n\n## Moved to After merge\n\n- `A line the ticket never had.` — release — a verifier run\n\n## Paths\n\n- `atomaut:src/a.ts`\n";
 const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 const reasonOf = (outcome: Outcome | undefined): string => (outcome?.kind === "needs-human" ? outcome.reason : "");
-const answered = (status: number, message: string) => Object.assign(new Error(message), { status });
+const answered = (message: string) => Object.assign(new Error(message), { status: 400 });
 const networkBlip = () => new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
-
-/** What the tracker does with the nth attach (from 1) of ticket `key`: throws, or takes the plan. */
-type Attempt = (n: number, key: string) => void;
 
 /**
  * A pool over a planning run of NBF-1 (and NBF-2 with `batch`), whose tickets hold `description` and whose plan attaches go through `attempt`; herdr refuses every prompt while `herdrRefuses.on`. Paused after its first tick,
  * so a freed slot starts nothing. `writes` has the planner write its plans (by key; a member's folder under a batch's plan folder) and `planned`, in the folder of the run of `own` when that is given; `startFresh` starts
  * the queue again, so the fresh planning run of a ticket starts in its own folder, and returns its brief.
  */
-async function planning({ batch = false, attempt = () => {}, description = DESCRIPTION }: { batch?: boolean; attempt?: Attempt; description?: string } = {}) {
+async function planning({ batch = false, attempt = () => {}, description = DESCRIPTION }: PlanningOptions = {}) {
   const root = tmpDir("ticket-replan-once-");
   const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"),
-    tickets: { plan: "-plan-[^/]*\\.md$", planner: { run: batch ? "plan {keys} into {dir}" : "plan {key} into {dir}", state: "Planned" } } });
+    tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: batch ? "plan {keys} into {dir}" : "plan {key} into {dir}", state: "Planned" } } });
   const tracker = createFakeTracker([fakeTicket(KEY, { description }), fakeTicket(OTHER, { description })]);
   const attached: string[] = [];
   let calls = 0;
@@ -64,23 +62,23 @@ async function planning({ batch = false, attempt = () => {}, description = DESCR
   const status = new Map<string, string>();
   const herdr = fakeHerdr(status);
   const herdrRefuses = { on: false };
-  const run = (args: string[]): string => {
-    if (herdrRefuses.on && args.includes("agent") && args.includes("prompt")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: "agent_blocked" } }) });
-    return herdr.run(args);
+  const run = (arguments_: string[]): string => {
+    if (herdrRefuses.on && arguments_.includes("agent") && arguments_.includes("prompt")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: "agent_blocked" } }) });
+    return herdr.run(arguments_);
   };
   const clock = { now: START };
   const pool = createSettledPool(store, { settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: run, hostFile: "/work/.agent-org/host.json", now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const runDir = batch ? batchDir(settings, "b0-0") : ticketDir(settings, KEY);
+  const runDirectory = batch ? batchDirectory(settings, "b0-0") : ticketDir(settings, KEY);
   let written = Date.now() + 1000;
   const writes = async (plans: Readonly<Record<string, string>>, own?: string) => {
     const inBatch = batch && own === undefined;
-    const dir = own === undefined ? runDir : ticketDir(settings, own);
-    mkdirSync(join(dir, "plan"), { recursive: true });
-    for (const [key, text] of Object.entries(plans)) writePlan(join(dir, "plan", ...(inBatch ? [key] : []), `${key}-0001-plan-fit.md`), text);
-    const file = join(dir, "outcome.json");
+    const directory = own === undefined ? runDirectory : ticketDir(settings, own);
+    mkdirSync(join(directory, "plan"), { recursive: true });
+    for (const [key, text] of Object.entries(plans)) writePlan(join(directory, "plan", ...(inBatch ? [key] : []), `${key}-0001-plan-fit.md`), text);
+    const file = join(directory, "outcome.json");
     writeFileSync(file, JSON.stringify({ kind: "planned" }));
     written += 1000;
     utimesSync(file, new Date(written), new Date(written));
@@ -97,11 +95,11 @@ async function planning({ batch = false, attempt = () => {}, description = DESCR
     assert.equal(entry(key).phase, "running", `${key}'s fresh planning run started`);
     return readFileSync(join(ticketDir(settings, key), "brief.md"), "utf8");
   };
-  const prompts = () => herdr.calls.filter((args) => args.includes("agent") && args.includes("prompt"));
-  const closed = (workspace: string) => herdr.calls.some((args) => args.includes("close") && args.includes(workspace));
-  const entry = (key = KEY) => queue.entries.find((e) => e.ticket.key === key)!;
-  const set = (key: string, change: (each: Entry) => Entry) => store.set({ ...store.get(), entries: store.get().entries.map((each) => (each.ticket.key === key ? change(each) : each)) });
-  return { settings, store, pool, entry, set, writes, tick, startFresh, prompts, closed, attached, herdrRefuses, runDir, clock };
+  const prompts = () => herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("prompt"));
+  const closed = (workspace: string) => herdr.calls.some((arguments_) => arguments_.includes("close") && arguments_.includes(workspace));
+  const entry = (key = KEY) => queue.entries.find((each) => each.ticket.key === key)!;
+  const set = (key: string, change: EntryChange) => store.set({ ...store.get(), entries: store.get().entries.map((each) => (each.ticket.key === key ? change(each) : each)) });
+  return { settings, store, pool, entry, set, writes, tick, startFresh, prompts, closed, attached, herdrRefuses, runDir: runDirectory, clock };
 }
 
 type Planning = Awaited<ReturnType<typeof planning>>;
@@ -129,11 +127,11 @@ function assertBriefQuotes(brief: string, words: string): void {
 }
 
 test("A11-492: a plan the tracker refuses (a 4xx) gets one fresh planning run with the tracker's words in its brief; refused again, it parks as before", async () => {
-  const run = await planning({ attempt: () => { throw answered(400, "Linear answered 400: Argument Validation Error"); } });
+  const run = await planning({ attempt: () => { throw answered("Linear answered 400: Argument Validation Error"); } });
   await run.writes({ [KEY]: GOOD });
   assertFreshPlanner(run, /^the tracker refused to attach the plan \(Linear answered 400: Argument Validation Error\)$/);
   assert.ok(run.closed("w1"), "the planner's workspace is closed");
-  assert.deepEqual(run.entry().previousPlan?.map((path) => readFileSync(path, "utf8").startsWith(GOOD.split("## Paths")[0])), [true], "the plan it wrote, as the board stamped it, is copied for the fresh planner");
+  assert.deepEqual(run.entry().previousPlan?.map((path) => readFileSync(path, "utf8").startsWith(GOOD.split("## Paths", 1)[0])), [true], "the plan it wrote, as the board stamped it, is copied for the fresh planner");
   assertBriefQuotes(await run.startFresh(), "> the tracker refused to attach the plan (Linear answered 400: Argument Validation Error)");
   await run.writes({ [KEY]: GOOD });
   assert.equal(run.entry().outcome?.kind, "needs-human", "the second refusal parks");
@@ -145,7 +143,7 @@ test("A11-492: a plan attach out of tries gets one fresh planning run, and the r
   await run.writes({ [KEY]: GOOD });
   for (const wait of ATTACH_WAITS_MS) await run.tick(wait);
   assert.equal(run.attached.length, 0);
-  assertFreshPlanner(run, new RegExp(`^the tracker failed to attach the plan ${ATTACH_TRIES} times \\(fetch failed \\(ECONNRESET\\)\\)$`));
+  assertFreshPlanner(run, new RegExp(String.raw`^the tracker failed to attach the plan ${ATTACH_TRIES} times \(fetch failed \(ECONNRESET\)\)$`));
   assert.equal(run.entry().working, undefined, "no retry note is left on the card");
   await run.startFresh();
   assert.equal(run.entry().working, undefined, "the fresh run starts with no retry note");
@@ -202,7 +200,7 @@ test("A11-492: a batch member that wrote nothing gets a fresh planning run of it
   assert.deepEqual([run.entry(KEY).planned, run.entry(KEY).outcome], [true, undefined], "NBF-1 goes to work");
   assertFreshPlanner(run, /^the planning run wrote nothing for NBF-2: no plan and no QUESTION\.md/, OTHER);
   assert.deepEqual(run.entry(OTHER).previousPlan, []);
-  assert.ok(!logOf(run.store.get(), OTHER).some((event) => event.kind === "needs-you" || event.kind === "finished"), "no hand-back to a person is logged for it");
+  assert.ok(logOf(run.store.get(), OTHER).every((event) => !(event.kind === "needs-you" || event.kind === "finished")), "no hand-back to a person is logged for it");
   assert.ok(run.closed("w1"), "no ticket was handed to a person, so the batch's workspace is closed");
   assertBriefQuotes(await run.startFresh(OTHER), "the planning run wrote nothing for NBF-2");
   await run.writes({}, OTHER);
@@ -223,11 +221,11 @@ test("A11-492: a batch member that left a link for its folder gets a fresh plann
 });
 
 test("A11-492: a batch the tracker refuses for one member gives that member a fresh planning run of its own, and the other goes to work", async () => {
-  const run = await planning({ batch: true, attempt: (_n, key) => { if (key === OTHER) throw answered(400, "Linear answered 400: bad"); } });
+  const run = await planning({ batch: true, attempt: (_n, key) => { if (key === OTHER) throw answered("Linear answered 400: bad"); } });
   await run.writes({ [KEY]: GOOD, [OTHER]: GOOD });
   assert.deepEqual([run.entry(KEY).planned, run.entry(KEY).outcome], [true, undefined]);
   assertFreshPlanner(run, /^the plan could not be attached \(Linear answered 400: bad\)/, OTHER);
-  assert.deepEqual(run.entry(OTHER).previousPlan?.map((path) => readFileSync(path, "utf8").startsWith(GOOD.split("## Paths")[0])), [true], "its plan is copied for its fresh planner");
+  assert.deepEqual(run.entry(OTHER).previousPlan?.map((path) => readFileSync(path, "utf8").startsWith(GOOD.split("## Paths", 1)[0])), [true], "its plan is copied for its fresh planner");
 });
 
 test("A11-492: a batch out of attach tries gives the members not attached in the failing pass a fresh planning run each; one attached in it waits for a person, as its order was never recorded", async () => {
@@ -252,7 +250,7 @@ test("A11-492: a batch out of attach tries never re-plans a member the failing p
 });
 
 test("A11-492: a question is never copied for a fresh planner, beside the plan", async () => {
-  const run = await planning({ attempt: () => { throw answered(400, "Linear answered 400: bad"); } });
+  const run = await planning({ attempt: () => { throw answered("Linear answered 400: bad"); } });
   writePlan(join(run.runDir, "plan", "QUESTION.md"), "a question");
   await run.writes({ [KEY]: GOOD });
   assert.deepEqual(run.entry().previousPlan?.map((path) => path.split("/").at(-1)), [`${KEY}-0001-plan-fit.md`]);
@@ -267,7 +265,7 @@ test("A11-492: a batch out of attach tries whose members have used their fresh p
 });
 
 test("A11-492: a person's Retry gives the ticket its fresh planner again", async () => {
-  const run = await planning({ attempt: () => { throw answered(400, "Linear answered 400: bad"); } });
+  const run = await planning({ attempt: () => { throw answered("Linear answered 400: bad"); } });
   await run.writes({ [KEY]: GOOD });
   await run.startFresh();
   await run.writes({ [KEY]: GOOD });
@@ -294,7 +292,8 @@ test("A11-492: a talk session, and a parked run a person answered, park as befor
 });
 
 test("A11-492: the requeue is a pure step: a live run is stopped where it was, a finished one is retried alone, and a spent ticket is left", () => {
-  const live = markRunning(markStarting(resumeQueue(enqueue(emptyQueue(2), [ticket(KEY)], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set([KEY]), choice: { model: "opus", effort: "max" } } })), KEY, { now: 10 }), KEY, { workspace: "w1", pane: "w1:p1" });
+  const queued = resumeQueue(enqueue(emptyQueue(2), [ticket(KEY)], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set([KEY]), choice: { model: "opus", effort: "max" } } }));
+  const live = markRunning(markStarting(queued, KEY, { now: 10 }), KEY, { workspace: "w1", pane: "w1:p1" });
   const withSession = { ...live, entries: live.entries.map((each) => ({ ...each, session: "s-old" })) };
   const fresh = find(requeueFreshPlanner(withSession, KEY, { copies: ["/p/a.md"], refusal: "why", at: 900 }), KEY)!;
   assert.deepEqual([fresh.phase, fresh.queuedAt, fresh.session, fresh.workspace, fresh.previousPlan, fresh.planRefused, fresh.fallbacks], ["queued", 900, undefined, undefined, ["/p/a.md"], "why", ["fresh-planner"]]);

@@ -13,7 +13,7 @@ import { QUESTION_CHARS } from "./pool-outcome.ts";
 import { escalationItem, escalationReason, questionEscalation, questionText } from "../decisions/escalation.ts";
 import { ticketDir as ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
-import { copyRefusedPlan, freshPlannerLeft, requeueFreshPlanner } from "./pool-replan-once.ts";
+import { copyRefusedPlan, isFreshPlannerLeft, requeueFreshPlanner } from "./pool-replan-once.ts";
 import { cloneRefusal, mergeWaits, type Order, parseOrder, unknownRepos } from "../plan-claims/batch-order.ts";
 import { type RoundEnd } from "../outcomes/round-end.ts";
 import { cloneOnDemand, organisationOf } from "../pool-prepare/pool-org-repos.ts";
@@ -156,7 +156,7 @@ function hasPersonsWord(context: PoolContext, member: Entry, directory: string):
 /** The fresh planning runs the pool `context` gives the members `choice` names (A11-492), each that has its fresh planner left: the copies of its plan, from its own folder, by its ticket's key. */
 function freshPlanners(context: PoolContext, choice: FreshChoice): Map<string, string[]> {
   const fresh = new Map<string, string[]>();
-  const isChosen = (member: Entry): boolean => choice.replans(member.ticket.key) && freshPlannerLeft(entryOf(context, member.ticket.key) ?? member);
+  const isChosen = (member: Entry): boolean => choice.replans(member.ticket.key) && isFreshPlannerLeft(entryOf(context, member.ticket.key) ?? member);
   const chosenMembers = choice.still.filter(isChosen);
   for (const member of chosenMembers) {
     fresh.set(member.ticket.key, copyRefusedPlan(context, member.ticket.key, join(choice.planDir, member.ticket.key)));

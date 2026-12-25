@@ -2,7 +2,8 @@
 import { readEach } from "../pool-settle/pool-reads.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";
 import { sweepUnheldPulls } from "./pool-base-merge-unheld.ts";
-import { baseMergeLines, type BaseMerge } from "../pool-settle/pool-outcome.ts";
+import { baseMergeLines } from "../pool-settle/pool-outcome.ts";
+import type { BaseMerge } from "../pool-settle/pool-outcome.types.ts";
 import { baseMergeWords } from "../board-view/base-merge-words.ts";
 import { isRestackProblemNote } from "../stacked-pulls/stack-restack.ts";
 import { isParked, resumesOnConflict } from "../board-view/pull-status-and-notes.ts";

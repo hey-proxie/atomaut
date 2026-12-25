@@ -44,7 +44,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 export { MAX_REPOST_ATTEMPTS } from "../pool-reviewers/pool-reviewers.ts";
 export { AnswerNotDelivered, type Answered } from "./pool-answer.ts";
 export { herdrName, herdrServerCommand, type Herdr, type HerdrAsync } from "./pool-herdr.ts";
-export { batchDir, batchFolder, publishDir, publishFolder, worktreesIn } from "./pool-paths.ts";
+export { batchDirectory, batchFolder, publishDir, publishFolder, worktreesIn } from "./pool-paths.ts";
 export { isStartDialog } from "../pool-start/pool-start.ts";
 export { findFolderSession, findTranscript } from "./pool-transcripts.ts";
 export { conflictLines, doneComment, feedbackSince, parseOutcome, publishResult } from "../pool-settle/pool-outcome.ts";

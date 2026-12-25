@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterMergeChecksPath } from "../after-merge/store.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { batchDir, herdrName, ticketDir } from "./pool.ts";
+import { batchDirectory, herdrName, ticketDir } from "./pool.ts";
 import { finish, resumeQueue } from "../queue/queue-transitions.ts";
 import { enqueue, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolDeps } from "./pool-context.ts";
@@ -321,7 +321,7 @@ export async function plannedBatch(tracker: TicketSource, write: (plan: string, 
   const written = await captureStderr(async () => {
     ran = setup(1, [...keys], { tickets: BATCH_PLANNER, source: tracker, planFirst: [...keys], batch: true });
     await ran.pool.tick();
-    write(join(batchDir(ran.settings, BATCH), "plan"), ran);
+    write(join(batchDirectory(ran.settings, BATCH), "plan"), ran);
     markBatchPlanned(ran);
     await ran.pool.tick();
     await settled();
@@ -330,7 +330,7 @@ export async function plannedBatch(tracker: TicketSource, write: (plan: string, 
 }
 
 function markBatchPlanned(ran: ReturnType<typeof setup>) {
-  writeFileSync(join(batchDir(ran.settings, BATCH), "outcome.json"), JSON.stringify({ kind: "planned" }));
+  writeFileSync(join(batchDirectory(ran.settings, BATCH), "outcome.json"), JSON.stringify({ kind: "planned" }));
   ran.status.set(herdrName(BATCH), "idle");
 }
 

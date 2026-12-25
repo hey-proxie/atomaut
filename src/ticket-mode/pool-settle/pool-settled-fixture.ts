@@ -2,10 +2,10 @@
 // no-token: gh -- a pool over the caller's fakes; nothing is spawned
 import { beforeRemoval } from "../../lib/tmp-fixture.ts";
 import { reviewsRecorded } from "../pool-reviewers/pool-reviewers.ts";
-import { createPool, type PoolDeps, type QueueStore } from "../pool/pool.ts";
+import { createPool, type PoolDeps as PoolDependencies, type QueueStore } from "../pool/pool.ts";
 
 /** What the pool reads a restart from when a test names none: the one boot and the one herdr start of `poolFixture`. */
-const STEADY_RESTART_READS: NonNullable<PoolDeps["restartReads"]> = { bootId: () => "boot-1", herdrStart: () => "1" };
+const STEADY_RESTART_READS: NonNullable<PoolDependencies["restartReads"]> = { bootId: () => "boot-1", herdrStart: () => "1" };
 
 beforeRemoval(reviewsRecorded);
 
@@ -17,10 +17,10 @@ const made: ReturnType<typeof createPool>[] = [];
  * In production a read that ends wakes the pool, so a test of what a pass starts waits for those reads before it asserts; a test of the pass that does not wait uses `createPool` itself.
  * The pass reads herdr's start from the service manager, a real `systemctl` a test must not run and would wait for, so the restart reads default to steady values unless the test gives its own.
  * @param store the queue store the pool keeps its entries in
- * @param deps the pool's dependencies, as `createPool` takes them
+ * @param dependencies the pool's dependencies, as `createPool` takes them
  */
-export function createSettledPool(store: QueueStore, deps: PoolDeps) {
-  const pool = createPool(store, { restartReads: STEADY_RESTART_READS, ...deps });
+export function createSettledPool(store: QueueStore, dependencies: PoolDependencies) {
+  const pool = createPool(store, { restartReads: STEADY_RESTART_READS, ...dependencies });
   made.push(pool);
   return { ...pool, tick: async (): Promise<void> => { await pool.tick(); await pool.startReadsSettled(); } };
 }

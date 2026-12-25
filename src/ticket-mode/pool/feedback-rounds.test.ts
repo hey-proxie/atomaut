@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
-import { batchDir, feedbackSince, herdrName, ticketDir } from "./pool.ts";
+import { batchDirectory, feedbackSince, herdrName, ticketDir } from "./pool.ts";
 import { finish, recordPullStates, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { ghFor, feedbackPull, readyRun, watchRound, roundStarted, briefWithoutAdvice, readyPrRun, draftRun, planFiles } from "./pull-and-reviewer-fixture.test.support.ts";
 import { at, approvedPr, captureStderr, setup, closes, settled, BATCH_PLANNER, BATCH, put } from "./run-setup-fixture.test.support.ts";
@@ -293,12 +293,12 @@ test("A11-82: tickets queued and planned together whose plans share a path, with
   await captureStderr(async () => {
     ran = setup(2, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
     await ran.pool.tick();
-    const plan = join(batchDir(ran.settings, BATCH), "plan");
+    const plan = join(batchDirectory(ran.settings, BATCH), "plan");
     put(join(plan, "NBF-1", "NBF-1-0001-plan-a.md"), "# A\n");
     put(join(plan, "NBF-2", "NBF-2-0001-plan-b.md"), "# B\n");
     put(join(plan, "order.json"), JSON.stringify({ "NBF-1": { repo: "nbl-ui-netbox", after: [] }, "NBF-2": { repo: "nbl-ui-netbox", after: [] } }));
     for (const key of ["NBF-1", "NBF-2"]) ran.status.set(herdrName(key), "working");
-    await endWith(ran, { dir: batchDir(ran.settings, BATCH), name: herdrName(BATCH), outcome: { kind: "planned" } });
+    await endWith(ran, { dir: batchDirectory(ran.settings, BATCH), name: herdrName(BATCH), outcome: { kind: "planned" } });
     await settled();
     await ran.pool.tick();
   });

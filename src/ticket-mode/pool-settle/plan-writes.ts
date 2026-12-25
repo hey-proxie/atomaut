@@ -9,21 +9,17 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { type PlanStamp, stampedPlan, urlsNamedIn } from "../plan-claims/plan-stamp.ts";
 import { descriptionHash, ticketReadOf, type TicketRead } from "../ticket-source/ticket-read.ts";
-import { type Move, withMoves } from "../pool-ticket-text/after-merge-move.ts";
+import { withMoves } from "../pool-ticket-text/after-merge-move.ts";
 import { dateOf } from "../pool/pool-answer.ts";
 import { recordAnswer } from "../queue/queue-answer.ts";
 import { blockersOfPlan, writePlanBlockers } from "../pool-ticket-text/pool-plan-blockers.ts";
 import { recordPlanBlockers } from "../queue/queue-plan-blockers.ts";
 import { planDone } from "../queue/queue-transitions.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
-import { type Ticket } from "../ticket-source/source.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
-import { type RoundEnd } from "../outcomes/round-end.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { reportedUnread, appendOutcomes } from "./round-records.ts";
-
-/** What a plan moves to After merge: ticket `key`, the moves its plan names, and the text the planner read (`briefed`), when the run recorded one. */
-type Moving = Readonly<{ key: string; moves: readonly Move[]; briefed: TicketRead | undefined }>;
+import type { AttachedRecord, Moving, MoveWrite, PlanFilesRequest, QueueChange, TakenPlanOptions, TicketWrite } from "./plan-writes.types.ts";
 
 /**
  * The run's copy of ticket `key` moved on to `stamped`, the text its plan was stamped with, when that is the board's own rewrite and not the text the run was briefed with (`briefed`). What the run was briefed
@@ -37,15 +33,12 @@ type Moving = Readonly<{ key: string; moves: readonly Move[]; briefed: TicketRea
 const movedOn = (queue: Queue, { key, briefed }: Pick<Moving, "key" | "briefed">, stamped: TicketRead | undefined): Queue =>
   (stamped === undefined || stamped === briefed ? queue : recordAnswer(queue, key, stamped));
 
-/** What {@link attachTaken} asks of its caller: whether the run is still the one whose plan is attached, and the record of the round that ends with it. */
-type Taking = Readonly<{ current: () => boolean; ends: () => Map<string, RoundEnd> }>;
-
 /**
  * Attach the plan `found` the board takes for the single-ticket planning run `entry`, close its workspace, and queue the ticket again to be worked: the Before-merge lines it moves are written into the ticket first, and the
  * tickets its work waits on are the tracker's blockers before the ticket is queued again, so no run of it starts before they are there to be read (A11-272). Nothing more is done once `current` says the run is no longer
  * the one whose plan this is. A plan that moves nothing awaits nothing before its attach, so the slot it frees is filled in this same pass.
  * The ticket is queued again after this pass has decided, so a pass is asked for and the run starts at once, not at the next interval.
- * @param ctx the pool the run is on
+ * @param context the pool the run is on
  * @param entry the planning run whose plan is attached
  * @param options the plan the board takes and what the caller asks of the attach
  * @param options.found the plan the board takes
@@ -55,31 +48,35 @@ type Taking = Readonly<{ current: () => boolean; ends: () => Map<string, RoundEn
  * @param options.taking.current whether the run is still the one whose plan this is
  * @param options.taking.ends the record of the round that ends with the attach
  */
-export async function attachTaken(ctx: PoolContext, entry: Entry, options: Readonly<{ found: Readonly<{ files: string[]; moves: Move[] }>; taking: Taking }>): Promise<void> {
+export async function attachTaken(context: PoolContext, entry: Entry, options: TakenPlanOptions): Promise<void> {
   const { found, taking: { current, ends: endsOf } } = options;
   if (!current()) return;
   const moving = { key: entry.ticket.key, moves: found.moves, briefed: entry.briefedAgainst };
-  const stamped = found.moves.length === 0 ? moving.briefed : await writeMoves(ctx, moving);
-  const stamp = await attachFilesTo(ctx, { moving, files: found.files, stamped });
+  const stamped = found.moves.length === 0 ? moving.briefed : await writeMoves(context, moving);
+  const stamp = await attachFilesTo(context, { moving, files: found.files, stamped });
   if (!current()) return;
   const named = blockersOfPlan(found.files, moving.key);
-  const blockers = named.length === 0 ? named : await writePlanBlockers(ctx, moving.key, named);
+  const blockers = named.length === 0 ? named : await writePlanBlockers(context, moving.key, named);
   if (!current()) return;
-  finishAttached(ctx, entry, { moving, stamped, stamp, blockers, ends: endsOf() });
+  finishAttached(context, entry, { moving, stamped, stamp, blockers, ends: endsOf() });
 }
 
-function finishAttached(ctx: PoolContext, entry: Entry, { moving, stamped, stamp, blockers, ends }: Readonly<{ moving: Moving; stamped: TicketRead | undefined; stamp: PlannedAgainst | null; blockers: readonly string[]; ends: ReadonlyMap<string, RoundEnd> }>): void {
+function finishAttached(context: PoolContext, entry: Entry, { moving, stamped, stamp, blockers, ends }: AttachedRecord): void {
   const { key } = moving;
-  if (entry.workspace) closeWorkspaceLater(ctx, entry.workspace);
-  forgetRun(ctx, runPlace(ctx, entry).name);
-  update(ctx, (queue) => recordPlanBlockers(planDone(reportedUnread(recordedOf(moving, stamped, stamp)?.(queue) ?? queue, { ends, key, at: ctx.now() }), key, { now: ctx.now() }), key, blockers));
-  appendOutcomes(ctx, ends);
-  ctx.wake.run();
+  if (entry.workspace) closeWorkspaceLater(context, entry.workspace);
+  forgetRun(context, runPlace(context, entry).name);
+  update(context, (queue) => {
+    const changed = recordedOf(moving, stamped, stamp)?.(queue) ?? queue;
+    const planned = planDone(reportedUnread(changed, { ends, key, at: context.now() }), key, { now: context.now() });
+    return recordPlanBlockers(planned, key, blockers);
+  });
+  appendOutcomes(context, ends);
+  context.wake.run();
 }
 
-async function attachFilesTo(ctx: PoolContext, { moving, files, stamped }: Readonly<{ moving: Moving; files: readonly string[]; stamped: TicketRead | undefined }>): Promise<PlannedAgainst | null> {
-  const stamp = stampPlan(ctx, files, stamped);
-  const note = await ctx.source.attachPlan!(moving.key, files, ctx.settings.planner?.state ?? null);
+async function attachFilesTo(context: PoolContext, { moving, files, stamped }: PlanFilesRequest): Promise<PlannedAgainst | null> {
+  const stamp = stampPlan(context, files, stamped);
+  const note = await context.source.attachPlan!(moving.key, files, context.settings.planner?.state ?? null);
   if (note !== null) log(note);
   return stamp;
 }
@@ -90,7 +87,7 @@ async function attachFilesTo(ctx: PoolContext, { moving, files, stamped }: Reado
  * @param stamped the text the board rewrote the ticket to, when it did
  * @param stamp the stamp the plan was written with, or null
  */
-function recordedOf(moving: Moving, stamped: TicketRead | undefined, stamp: PlannedAgainst | null): ((queue: Queue) => Queue) | null {
+function recordedOf(moving: Moving, stamped: TicketRead | undefined, stamp: PlannedAgainst | null): QueueChange | null {
   if (stamp === null && stamped === moving.briefed) return null;
   return (queue) => {
     const moved = movedOn(queue, moving, stamped);
@@ -103,18 +100,18 @@ function recordedOf(moving: Moving, stamped: TicketRead | undefined, stamp: Plan
  * is stamped with: the rewritten text when the ticket held what the planner read (`briefed`), so the plan is not read as stale for the board's own write (A11-167), and else `briefed` as it was, so a person's edit meanwhile
  * still marks it stale. The Decisions entry is dated by the planner's read, so a retried attach rewrites the ticket to the same text and writes nothing twice. A tracker that cannot edit a ticket's text, a ticket it no longer has
  * and a write it refuses leave the ticket as it is, logged, and the plan is attached all the same: the reviewer's rule still keeps such a line from blocking. A network or server failure is thrown on, for the attach to be tried again.
- * @param ctx the pool the run is on
+ * @param context the pool the run is on
  * @param moving what the plan moves
  * @param moving.key the ticket's key
  * @param moving.moves the Before-merge lines the plan moves to After merge
  * @param moving.briefed the text the planner read, when it was recorded
  */
-async function writeMoves(ctx: PoolContext, { key, moves, briefed }: Moving): Promise<TicketRead | undefined> {
-  const { now, source } = ctx;
+async function writeMoves(context: PoolContext, { key, moves, briefed }: Moving): Promise<TicketRead | undefined> {
+  const { now, source } = context;
   if (moves.length === 0) return briefed;
   if (source.updateTicketText === undefined) return unwrittenMove(key, briefed, "this tracker cannot edit a ticket's text");
   const date = dateOf(briefed?.readAt ?? now());
-  const written = await writeMovesTo(ctx, { key, moves, date });
+  const written = await writeMovesTo(context, { key, moves, date });
   if ("why" in written) return unwrittenMove(key, briefed, written.why);
   const { fresh, rewritten } = written;
   const planned = briefed === undefined ? null : withMoves(briefed.description, moves, date);
@@ -126,20 +123,18 @@ function unwrittenMove(key: string, briefed: TicketRead | undefined, why: string
   return briefed;
 }
 
-type TicketWrite = Readonly<{ fresh: Ticket; rewritten: string }> | Readonly<{ why: string }>;
-
-async function writeMovesTo(ctx: PoolContext, { key, moves, date }: Readonly<{ key: string; moves: readonly Move[]; date: string }>): Promise<TicketWrite> {
+async function writeMovesTo(context: PoolContext, { key, moves, date }: MoveWrite): Promise<TicketWrite> {
   try {
-    const written = await writeTicketMoves(ctx, { key, moves, date });
+    const written = await writeTicketMoves(context, { key, moves, date });
     return written;
-  } catch (err) {
-    if (isTransient(err)) throw err;
-    return { why: `the tracker refused to read or write the ticket (${messageOf(err)})` };
+  } catch (error) {
+    if (isTransient(error)) throw error;
+    return { why: `the tracker refused to read or write the ticket (${messageOf(error)})` };
   }
 }
 
-async function writeTicketMoves(ctx: PoolContext, { key, moves, date }: Readonly<{ key: string; moves: readonly Move[]; date: string }>): Promise<TicketWrite> {
-  const { source } = ctx;
+async function writeTicketMoves(context: PoolContext, { key, moves, date }: MoveWrite): Promise<TicketWrite> {
+  const { source } = context;
   const fresh = await source.read(key);
   if (fresh === null) return { why: `the tracker has no ticket ${key}` };
   const rewritten = withMoves(fresh.description, moves, date);
@@ -152,13 +147,13 @@ async function writeTicketMoves(ctx: PoolContext, { key, moves, date }: Readonly
  * `## Paths`. The board writes it, so the hash is the planning run's own read and not an agent's copy. Returns the stamp, for the run to keep. A run with no recorded read (one started before this) or a
  * machine with no plan pattern stamps nothing, and such a plan is never read as stale.
  * A plan the stamp would push past the size every reader skips stays unstamped: it is never read as stale, rather than unreadable for its paths.
- * @param ctx the pool the run is on
+ * @param context the pool the run is on
  * @param files the plan's files as the planner left them
  * @param read the ticket's read the run was briefed with, when it has one
  */
-function stampPlan(ctx: PoolContext, files: readonly string[], read: TicketRead | undefined): PlannedAgainst | null {
-  const { settings } = ctx;
-  if (settings.plan === null || read === undefined) return null;
+function stampPlan(context: PoolContext, files: readonly string[], read: TicketRead | undefined): PlannedAgainst | null {
+  const { settings } = context;
+  if (read === undefined || settings.plan === null) return null;
   const pattern = new RegExp(settings.plan);
   const plan = files.find((file) => pattern.test(basename(file)));
   if (plan === undefined) return null;
@@ -172,12 +167,12 @@ function stampPlan(ctx: PoolContext, files: readonly string[], read: TicketRead 
 /**
  * Write the lines the plan moves into its ticket ({@link writeMoves}), stamp the plan with the text the ticket then holds, and attach `files` to the ticket, on a tracker that takes plans. Returns what the queue records of it: the
  * stamp, and the run's copy of the ticket moved on to the board's rewrite, or null when there is neither. Throws what the tracker throws, for the caller to retry or hand back.
- * @param ctx the pool the run is on
+ * @param context the pool the run is on
  * @param files the plan's files
  * @param moving what the plan moves: its key, its moves and the text it was briefed with
  */
-export async function attachMoved(ctx: PoolContext, files: readonly string[], moving: Moving): Promise<((queue: Queue) => Queue) | null> {
-  const stamped = await writeMoves(ctx, moving);
-  const stamp = await attachFilesTo(ctx, { moving, files, stamped });
+export async function attachMoved(context: PoolContext, files: readonly string[], moving: Moving): Promise<QueueChange | null> {
+  const stamped = await writeMoves(context, moving);
+  const stamp = await attachFilesTo(context, { moving, files, stamped });
   return recordedOf(moving, stamped, stamp);
 }

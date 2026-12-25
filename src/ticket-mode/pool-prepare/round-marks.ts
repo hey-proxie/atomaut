@@ -13,7 +13,7 @@ import { type PoolContext } from "../pool/pool-context.ts";
 
 /**
  * The marks a stand-off round is given beside its outcome file (A11-290), which no worker writes: the planner's round has `standoff-planner-run`, and the worker's `standoff-round.json`, the head and a hash of the description each of its pull requests has now, by address,
- * which the Stop hook compares with the pull request when the round says `reviewed`. Any other run has neither (`clearRunDir` removed the earlier run's). A pull request the code host cannot read keeps the head the stand-off was about and no description.
+ * which the Stop hook compares with the pull request when the round says `reviewed`. Any other run has neither (`clearRunDirectory` removed the earlier run's). A pull request the code host cannot read keeps the head the stand-off was about and no description.
  * The description is read afresh, not as the sweep read it (A11-365).
  * @param ctx The pool context.
  * @param entry The run's queue entry.
@@ -38,7 +38,7 @@ export function removeStandoffMarks(dir: string): void {
 }
 
 /**
- * The mark the planner's round at the round cap is given beside its outcome file (A11-343), which no worker writes; any other run has none (`clearRunDir` removed the earlier run's).
+ * The mark the planner's round at the round cap is given beside its outcome file (A11-343), which no worker writes; any other run has none (`clearRunDirectory` removed the earlier run's).
  * @param entry The run's queue entry.
  * @param dir The run's folder.
  */
@@ -48,7 +48,7 @@ export function writeCapMark(entry: Entry, dir: string): void {
 }
 
 /**
- * The mark the planner's round for a wait cycle is given beside its outcome file (A11-497), holding the blocker relations it may break, for the Stop hook to check its decision against; any other run has none (`clearRunDir` removed the earlier run's).
+ * The mark the planner's round for a wait cycle is given beside its outcome file (A11-497), holding the blocker relations it may break, for the Stop hook to check its decision against; any other run has none (`clearRunDirectory` removed the earlier run's).
  * @param entry The run's queue entry.
  * @param dir The run's folder.
  */

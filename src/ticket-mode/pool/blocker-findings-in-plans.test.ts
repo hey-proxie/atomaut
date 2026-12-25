@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stopVerdict } from "../hook.ts";
-import { batchDir, herdrName, ticketDir } from "./pool.ts";
+import { batchDirectory, herdrName, ticketDir } from "./pool.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { retry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
@@ -138,7 +138,7 @@ test("A11-207: a batch's run writes one list entry per ticket with its own plan 
   const made = setup(1, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: world.tracker, planFirst: ["NBF-1", "NBF-2"], batch: true, gh: { run: () => "", calls: [], codeHost: host, host } as World });
   await made.pool.refreshTracker();
   await made.pool.tick();
-  const run = batchDir(made.settings, BATCH);
+  const run = batchDirectory(made.settings, BATCH);
   const plan = join(run, "plan");
   assert.deepEqual(JSON.parse(readFileSync(join(run, FINDINGS_GIVEN_FILE), "utf8")), [
     { key: "NBF-1", planDir: join(plan, "NBF-1"), urls: [ANNOUNCEMENT_PULL] }, { key: "NBF-2", planDir: join(plan, "NBF-2"), urls: [ANNOUNCEMENT_PULL] }]);

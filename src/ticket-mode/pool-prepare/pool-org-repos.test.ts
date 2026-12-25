@@ -9,7 +9,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { batchDir, herdrName, ticketDir, type QueueStore } from "../pool/pool.ts";
+import { batchDirectory, herdrName, ticketDir, type QueueStore } from "../pool/pool.ts";
 import { fakeHerdr, poolFixture } from "../pool/pool-fixture.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 import { cloneMissing, ORGANISATION_SWEEP_MS, REROUTE_LIMIT } from "./pool-org-repos.ts";
@@ -293,7 +293,7 @@ async function planning(chosen: object = ON) {
     transcriptsRoot: join(workstation.root, "transcripts"), wait: async () => {}, pluginRecord: join(workstation.root, "no-plugin-record.json"), codeHost: workstation.codeHost, git: workstation.git });
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const dir = batchDir(settings, "b0-0");
+  const dir = batchDirectory(settings, "b0-0");
   let written = Date.now() + 1000;
   const writes = async (order: Record<string, string>) => {
     for (const key of keys) {

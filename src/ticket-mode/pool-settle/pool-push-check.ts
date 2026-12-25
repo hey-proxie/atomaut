@@ -2,6 +2,8 @@
 import { type Git } from "../worktree-ready/worktree.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import type { HandedBackOutcome } from "./plan-attach.types.ts";
+import type { BranchError, BranchName, GitErrorParts, PullSettled, PushCheck, PushEachRequest, TicketBranch } from "./pool-push-check.types.ts";
 import { isPlanning, runPlace } from "../pool/pool-state.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
@@ -30,7 +32,7 @@ const REFUSED = /\b403\b|denied|forbidden|permissions\.push|read-only|unauthori[
  * Whether `outcome` is an access hand-back whose reason says a push was refused or the right to push is gone. A worker's claim is not evidence on its own: `permissions.push` reads false under an App installation token, and a 403 can be transient, so the board tests the claim with a push. PURE.
  * @param outcome the outcome to test
  */
-export const claimsLostPush = (outcome: Outcome): outcome is Extract<Outcome, { kind: "needs-human" }> =>
+export const isLostPushClaim = (outcome: Outcome): outcome is HandedBackOutcome =>
   outcome.kind === "needs-human" && outcome.escalation === "access" && PUSHING.test(outcome.reason) && REFUSED.test(outcome.reason);
 
 /** The words a failed check puts after the checkout's name when it cannot read the checkout's branch: a failure of the checkout itself, whatever git says of why, and never of the right to push. */
@@ -51,16 +53,13 @@ export const isPullQueuedRefusal = (error: string): boolean => PULL_QUEUED.test(
  */
 export const isAccessRefusal = (error: string): boolean => REFUSED.test(error) && !error.includes(UNREADABLE_BRANCH) && !isPullQueuedRefusal(error);
 
-/** Why the board pushed nothing more: the pull request is `queued` for merging, or has `merged`. */
-export type PullSettled = "queued" | "merged";
-
 /**
  * The prompt that wakes a worker whose push was refused because its pull request is queued or merged, which is no lost access and holds no repository (HEY-188). PURE.
  * @param state whether the pull request is in the merge queue or has merged
  * @param url the pull request's address, or undefined when the board does not know which it is
  * @param ticket the ticket's key and branch, for the refiling
  */
-export const pullSettledPrompt = (state: PullSettled, url: string | undefined, ticket: Readonly<{ key: string; branch: string }>): string => {
+export const pullSettledPrompt = (state: PullSettled, url: string | undefined, ticket: TicketBranch): string => {
   const pull = url === undefined ? "Your pull request" : `Your pull request ${url}`;
   const is = state === "queued" ? "is in the merge queue" : "has merged";
   return `${pull} ${is}, which is why your push was refused: it is not lost push access, and the board holds no repository for it. Do not dequeue it and do not push to its branch. `
@@ -69,49 +68,46 @@ export const pullSettledPrompt = (state: PullSettled, url: string | undefined, t
     + `(or \`Closes ${ticket.key}\` if the queued pull request is the ticket's last work). Then write a \`ready-pr\` outcome naming both pull requests as the last thing you do.`;
 };
 
-/** What came of the board's own pushes: all of them worked, the error of the last failure in git's words with the checkout it was in (`repo`, which the hold on a repository is keyed by, HEY-109), or `unchecked` when no checkout of the run is on the ticket's branch, so there is nothing of the worker's to push. */
-export type PushCheck = Readonly<{ ok: true; repos: readonly string[] } | { ok: false; error: string; repo: string } | { unchecked: true }>;
-
 /**
  * Whether the board may test the hand-back of this run by pushing: the run is live (running, or parked with its pane open) and is a worker's own, not a planning run, a talk session or the planner of a round cap or a stand-off, whose
  * hand-back is not about pushing a branch. A run that already finished with no pane is settled by `end` as it always was. PURE.
- * @param ctx the pool
+ * @param context the pool
  * @param entry the run
  */
-export const isWorkersOwnRun = (ctx: PoolContext, entry: Entry): boolean =>
-  (entry.phase === "running" || isParked(entry)) && entry.talk !== true && !isPlanning(ctx, entry) && !isCapPlanner(entry) && entry.standoff?.stage !== "planner";
+export const isWorkersOwnRun = (context: PoolContext, entry: Entry): boolean =>
+  (entry.phase === "running" || isParked(entry)) && entry.talk !== true && !isPlanning(context, entry) && !isCapPlanner(entry) && entry.standoff?.stage !== "planner";
 
 /**
  * The checkouts of the run the board can push from: the repositories under its folder that hold a git worktree.
- * @param ctx the pool
+ * @param context the pool
  * @param entry the run
  */
-export const checkoutsOf = (ctx: PoolContext, entry: Entry): readonly string[] => worktreesIn(runPlace(ctx, entry).folder);
+export const checkoutsOf = (context: PoolContext, entry: Entry): readonly string[] => worktreesIn(runPlace(context, entry).folder);
 
 /**
  * Push the run's branch from each of its checkouts that is on it (a checkout left on another branch or detached holds none of the ticket's work), with the dry run first and one retry of the pair ({@link PUSH_TRIES}). Every checkout must work for the check to pass; the first that fails twice ends it with git's error, named by repository.
  * A checkout whose branch cannot be read is not skipped, since the board cannot tell whether it holds the worker's work.
  * Pushing the run's own unpushed commits to its own branch is what the worker does, so a push that works leaves the branch as the worker would have.
- * @param ctx the pool
+ * @param context the pool
  * @param entry the run
  * @param repos the checkouts of the run, by name
  */
-export async function checkPush(ctx: PoolContext, entry: Entry, repos: readonly string[]): Promise<PushCheck> {
-  const { folder } = runPlace(ctx, entry);
-  const heads = await Promise.all(repos.map((repo) => branchOf(ctx.git, join(folder, repo))));
+export async function checkPush(context: PoolContext, entry: Entry, repos: readonly string[]): Promise<PushCheck> {
+  const { folder } = runPlace(context, entry);
+  const heads = await Promise.all(repos.map((repository) => branchOf(context.git, join(folder, repository))));
   const unreadable = heads.findIndex((head) => "error" in head);
-  if (unreadable !== -1) return { ok: false, repo: repos[unreadable], error: `${repos[unreadable]}: ${UNREADABLE_BRANCH}: ${(heads[unreadable] as { error: string }).error}` };
-  const pushable = repos.filter((_, at) => (heads[at] as { branch: string }).branch === entry.ticket.branch);
+  if (unreadable !== -1) return { ok: false, repo: repos[unreadable], error: `${repos[unreadable]}: ${UNREADABLE_BRANCH}: ${(heads[unreadable] as BranchError).error}` };
+  const pushable = repos.filter((_, at) => (heads[at] as BranchName).branch === entry.ticket.branch);
   if (pushable.length === 0) return { unchecked: true };
-  const failed = await pushEachCheckout({ git: ctx.git, folder, repos: pushable, branch: entry.ticket.branch });
+  const failed = await pushEachCheckout({ git: context.git, folder, repos: pushable, branch: entry.ticket.branch });
   if (failed !== null) return failed;
   return { ok: true, repos: pushable };
 }
 
-async function pushEachCheckout({ git, folder, repos, branch }: { git: Git; folder: string; repos: readonly string[]; branch: string }): Promise<PushCheck | null> {
-  for (const repo of repos) {
-    const error = await pushRetried(git, join(folder, repo), branch);
-    if (error !== null) return { ok: false, repo, error: `${repo}: ${error}` };
+async function pushEachCheckout({ git, folder, repos, branch }: PushEachRequest): Promise<PushCheck | null> {
+  for (const repository of repos) {
+    const error = await pushRetried(git, join(folder, repository), branch);
+    if (error !== null) return { ok: false, repo: repository, error: `${repository}: ${error}` };
   }
   return null;
 }
@@ -130,21 +126,22 @@ async function pushRetried(git: Git, worktree: string, branch: string): Promise<
  * @param git runs git
  * @param worktree the checkout to read
  */
-async function branchOf(git: Git, worktree: string): Promise<{ branch: string } | { error: string }> {
+async function branchOf(git: Git, worktree: string): Promise<BranchName | BranchError> {
   try {
-    return { branch: (await git(worktree, ["rev-parse", "--abbrev-ref", "HEAD"])).trim() };
-  } catch (err) {
-    return { error: gitErrorText(err) };
+    const output = await git(worktree, ["rev-parse", "--abbrev-ref", "HEAD"]);
+    return { branch: output.trim() };
+  } catch (error) {
+    return { error: gitErrorText(error) };
   }
 }
 
 /**
  * The error of a failed git call as git said it: its stderr (the `remote:` lines among them), else its message, cut to {@link PUSH_ERROR_CHARS}. PURE.
- * @param err the error a git call threw
+ * @param error the error a git call threw
  */
-export function gitErrorText(err: unknown): string {
-  const { stderr, message } = (err ?? {}) as { stderr?: unknown; message?: unknown };
-  const text = [stderr, message].find((part): part is string => typeof part === "string" && part.trim() !== "") ?? String(err);
+export function gitErrorText(error: unknown): string {
+  const { stderr, message } = (error ?? {}) as GitErrorParts;
+  const text = [stderr, message].find((part): part is string => typeof part === "string" && part.trim() !== "") ?? String(error);
   const trimmed = text.trim();
   return trimmed.length > PUSH_ERROR_CHARS ? `${trimmed.slice(0, PUSH_ERROR_CHARS - 1)}…` : trimmed;
 }
@@ -160,8 +157,8 @@ async function pushOnce(git: Git, worktree: string, branch: string): Promise<str
   try {
     await dryRunThenPush(git, worktree, to);
     return null;
-  } catch (err) {
-    return gitErrorText(err);
+  } catch (error) {
+    return gitErrorText(error);
   }
 }
 
@@ -202,25 +199,25 @@ export const accessIsFinePrompt = (repos: readonly string[]): string =>
 
 /**
  * Tell the run's worker access is fine, and mark the outcome it wrote stale so its next one is read, as a send-back does. False, with the run left as it is, when herdr would not take the message: the card then stands.
- * @param ctx the pool
+ * @param context the pool
  * @param entry the run
  * @param repos the checkouts whose pushes worked, by name
  */
-export async function wakeWorker(ctx: PoolContext, entry: Entry, repos: readonly string[]): Promise<boolean> {
-  return wakeWith(ctx, entry, accessIsFinePrompt(repos));
+export async function didWakeWorker(context: PoolContext, entry: Entry, repos: readonly string[]): Promise<boolean> {
+  return didWakeWith(context, entry, accessIsFinePrompt(repos));
 }
 
 /**
  * Send the run's worker `prompt`, and mark the outcome it wrote stale. False, with the run left as it is, when herdr would not take the message. The outcome the worker wrote is read before the prompt goes, so one it writes in answer is never taken for the stale one.
- * @param ctx the pool
+ * @param context the pool
  * @param entry the run
  * @param prompt what the worker is told
  */
-export async function wakeWith(ctx: PoolContext, entry: Entry, prompt: string): Promise<boolean> {
-  const place = runPlace(ctx, entry);
+export async function didWakeWith(context: PoolContext, entry: Entry, prompt: string): Promise<boolean> {
+  const place = runPlace(context, entry);
   const written = join(place.dir, OUTCOME_FILE);
-  const stale = existsSync(written) ? statSync(written).mtimeMs : ctx.now();
-  if (await sendToAgentAsync(ctx, place, prompt) !== null) return false;
+  const stale = existsSync(written) ? statSync(written).mtimeMs : context.now();
+  if (await sendToAgentAsync(context, place, prompt) !== null) return false;
   markOutcomeStale(place.dir, stale);
   return true;
 }

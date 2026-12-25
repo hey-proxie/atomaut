@@ -1,7 +1,7 @@
 // @ts-check
 
 import { type Entry, type Outcome, type PublishRun, type Queue, type RunChoice, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import { batchDir, batchFolder, publishDir, publishFolder, type RunPlace } from "./pool-paths.ts";
+import { batchDirectory, batchFolder, publishDir, publishFolder, type RunPlace } from "./pool-paths.ts";
 import { herdrName } from "./pool-herdr.ts";
 import { ticketDir, ticketFolder, writerDir, writerFolder } from "../ticket-source/ticket-paths.ts";
 import { writerOf } from "../queue-store/queue.ts";
@@ -111,7 +111,7 @@ export const runPlace = (ctx: PoolContext, entry: Entry): RunPlace => {
   const { settings } = ctx;
   return entry.batch === undefined
     ? { name: herdrName(entry.ticket.key), dir: ticketDir(settings, entry.ticket.key), folder: ticketFolder(settings, entry.ticket.key), ...paneOf(entry) }
-    : { name: herdrName(entry.batch), dir: batchDir(settings, entry.batch), folder: batchFolder(settings, entry.batch), ...paneOf(entry) };
+    : { name: herdrName(entry.batch), dir: batchDirectory(settings, entry.batch), folder: batchFolder(settings, entry.batch), ...paneOf(entry) };
 };
 
 /**

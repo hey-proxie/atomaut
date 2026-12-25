@@ -11,7 +11,7 @@ import { trustDefectLine } from "../run-environment/trust-defect.ts";
 import { join } from "node:path";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { readFileSync } from "node:fs";
-import { outcomeWritten, parseOutcome } from "../pool-settle/pool-outcome.ts";
+import { isOutcomeWritten, parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { reseatMoved, resumeAfterRestart, watchIdle } from "../pool-resume/pool-resume.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
@@ -166,7 +166,7 @@ async function finishRunWatch(ctx: PoolContext, finish: RunFinish): Promise<void
   const { run, seen, dialogs, outOfAllowance } = finish;
   const latest = () => ctx.store.get().entries.find((e) => e.ticket.key === run.entry.ticket.key) ?? run.entry;
   const current = observeRunWork(ctx, { run, seen, dialogs });
-  if (stoppedWorking(seen) && outcomeWritten(run.dir)) return settleRunOutcome(ctx, { run, seen, current, outOfAllowance });
+  if (stoppedWorking(seen) && isOutcomeWritten(run.dir)) return settleRunOutcome(ctx, { run, seen, current, outOfAllowance });
   if (outOfAllowance || run.quick) return;
   const justTold = await retellDeclined(ctx, current, { place: runPlace(ctx, run.entry), seen });
   if (!stillRunning(ctx, run.entry.ticket.key)) return;

@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { stopVerdict } from "../hook.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { batchDir, batchFolder, herdrName, ticketDir } from "./pool.ts";
+import { batchDirectory, batchFolder, herdrName, ticketDir } from "./pool.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { enqueue, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
@@ -138,7 +138,7 @@ test("a batch's run that hands back hands back every ticket on its one workspace
   const { tracker } = batchTracker();
   const { pool, status, entry, settings, fakeHerdr } = setup(1, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2"], batch: true });
   await pool.tick();
-  const dir = batchDir(settings, BATCH);
+  const dir = batchDirectory(settings, BATCH);
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "which design?", escalation: "reserved" }));
   status.set(herdrName(BATCH), "idle");
   await pool.tick();
@@ -207,13 +207,13 @@ test("a batch's run is answered at its own folder's trust dialog, and a QUESTION
   screen.text = TRUST(batchFolder(settings, BATCH));
   await pool.tick();
   assert.deepEqual(fakeHerdr.calls.find((args) => args.includes("send-keys")), ["--session", "tickets", "agent", "send-keys", "w1:p1", "down", "enter"]);
-  const plan = join(batchDir(settings, BATCH), "plan");
+  const plan = join(batchDirectory(settings, BATCH), "plan");
   const secret = join(settings.stateDir, "secret.txt");
   put(secret, "lin_api_secret");
   mkdirSync(join(plan, "NBF-1"), { recursive: true });
   symlinkSync(secret, join(plan, "NBF-1", "QUESTION.md"));
   put(join(plan, "NBF-2", "NBF-2-0001-plan-b.md"), "# B\n");
-  await endWith({ pool, status }, { dir: batchDir(settings, BATCH), name: herdrName(BATCH), outcome: { kind: "planned" } });
+  await endWith({ pool, status }, { dir: batchDirectory(settings, BATCH), name: herdrName(BATCH), outcome: { kind: "planned" } });
   await settled();
   const outcome = entry("NBF-1").outcome;
   const reason = outcome?.kind === "needs-human" ? outcome.reason : "";
@@ -239,12 +239,12 @@ test("a batch's ticket queued again while a pass reads blockers waits for the ne
   };
   const { pool, status, entry, settings, store } = setup(3, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: racing, planFirst: ["NBF-1", "NBF-2"], batch: true, now: Date.now });
   await pool.tick();
-  writePlans(join(batchDir(settings, BATCH), "plan"), {
+  writePlans(join(batchDirectory(settings, BATCH), "plan"), {
     "NBF-1/NBF-1-0001-plan-a.md": "# A\n",
     "NBF-2/NBF-2-0001-plan-b.md": "# B\n",
     "order.json": JSON.stringify({ "NBF-1": { repo: "nbl-ui-platform-libs", after: [] }, "NBF-2": { repo: "nbl-ui-netbox", after: ["NBF-1"] } }),
   });
-  writeFileSync(join(batchDir(settings, BATCH), "outcome.json"), JSON.stringify({ kind: "planned" }));
+  writeFileSync(join(batchDirectory(settings, BATCH), "outcome.json"), JSON.stringify({ kind: "planned" }));
   status.set(herdrName(BATCH), "idle");
   store.set(enqueue(store.get(), [ticket("NBF-3")], { choice: { model: "sonnet", effort: "high" }, now: 50 }));
   for (const key of ["NBF-1", "NBF-3"]) status.set(herdrName(key), "working");
@@ -259,11 +259,11 @@ test("A11-77: an order that says a ticket waits on its blocker to merge keeps th
   const keys = ["NBF-1", "NBF-2", "NBF-3"];
   const { pool, status, entry, settings } = setup(1, keys, { tickets: BATCH_PLANNER, source: tracker, planFirst: keys, batch: true });
   await pool.tick();
-  const plan = join(batchDir(settings, BATCH), "plan");
+  const plan = join(batchDirectory(settings, BATCH), "plan");
   for (const key of keys) put(join(plan, key, `${key}-0001-plan.md`), `# ${key}\n`);
   put(join(plan, "order.json"), JSON.stringify({ "NBF-1": { repo: "nbl-ui-platform-libs", after: [] },
     "NBF-2": { repo: "nbl-ui-netbox", after: ["NBF-1"], wait: "merged" }, "NBF-3": { repo: "nbl-ui-netbox", after: ["NBF-1"], wait: "stacked" } }));
-  await endWith({ pool, status }, { dir: batchDir(settings, BATCH), name: herdrName(BATCH), outcome: { kind: "planned" } });
+  await endWith({ pool, status }, { dir: batchDirectory(settings, BATCH), name: herdrName(BATCH), outcome: { kind: "planned" } });
   await settled();
   assert.deepEqual([...relations].sort(), [["NBF-2", ["NBF-1"]], ["NBF-3", ["NBF-1"]]], "the order is recorded as blockers either way");
   assert.deepEqual(keys.map((key) => [entry(key).plannedRepo, entry(key).waitMerged]),
@@ -314,7 +314,7 @@ test("a ticket's folder that is a link is not read, and a folder the board canno
     put(join(plan, "NBF-1", "NBF-1-0001-plan-a.md"), "# A\n");
     chmodSync(join(plan, "NBF-1"), 0o000);
   });
-  chmodSync(join(batchDir(locked.settings, BATCH), "plan", "NBF-1"), 0o755);
+  chmodSync(join(batchDirectory(locked.settings, BATCH), "plan", "NBF-1"), 0o755);
   for (const key of ["NBF-1", "NBF-2"]) {
     const ended = locked.entry(key).outcome;
     assert.match(ended?.kind === "needs-human" ? ended.reason : "", /^the plans could not be attached \(EACCES/, key);

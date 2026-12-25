@@ -8,7 +8,8 @@
 import { log, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { isAccessRefusal, type PushCheck } from "../pool-settle/pool-push-check.ts";
+import { isAccessRefusal } from "../pool-settle/pool-push-check.ts";
+import type { PushCheck } from "../pool-settle/pool-push-check.types.ts";
 import { holdRepo, holdWords, releaseRepo, releaseSettledPushHolds, settledBy, transferHold } from "./holds.ts";
 
 type FailedCheck = Extract<PushCheck, { ok: false }>;

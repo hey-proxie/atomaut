@@ -11,10 +11,11 @@ import { join } from "node:path";
 import { outcomeExamples, type OutcomeKind } from "../ticket-source/outcome.ts";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { clearRunDir } from "../pool-prepare/pool-prepare.ts";
+import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
 import { OUTCOME_SENT_BACK_FILE, outcomeKindsOf, refusedOutcomePrompt } from "./pool-outcome-send-back.ts";
-import type { PoolDeps } from "../pool/pool-context.ts";
+import type { PoolDeps as PoolDependencies } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { Case, RunShape } from "./pool-outcome-send-back.types.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
@@ -25,7 +26,7 @@ const HOUR = 3_600_000;
 const MS_PER_SECOND = 1000;
 /** The pool's clock starts ahead of the real one, so an outcome file the test writes now is older than a run that ends on it, as a worker's is on a real clock. */
 const START = Date.now() + HOUR;
-const PLANNER = { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
+const PLANNER = { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
 const PR = { repo: "agent-org", url: "https://github.com/a11ign/agent-org/pull/1804" };
 const WORK_KINDS: readonly OutcomeKind[] = ["draft-pr", "wrong-repo", "done", "checked", "needs-human", "working"];
 const PLANNING_KINDS: readonly OutcomeKind[] = ["planned", "needs-human"];
@@ -35,11 +36,23 @@ const DONE = { kind: "done", reason: "all verified", evidence: ["npm test: 12 pa
 const EDITED = { kind: "checked", reason: "the toast already shows", edit: { title: "t", why: "w" } };
 const WITHOUT_EDIT = "Write it again without \"edit\": propose a change to the ticket's text in your pull request body instead.";
 
-/** What a live run is started as: a planning run, the machine's settings, its tracker, the board's other fakes, and what the run is made after it starts (a review round, a step, sub-issues). */
-type RunShape = Readonly<{ planning?: boolean; tickets?: Record<string, unknown>; source?: TicketSource; over?: (made: ReturnType<typeof poolFixture>) => Partial<PoolDeps>; as?: (entry: Entry) => Entry }>;
+/**
+ * The `as` of a review round's step one of two, with a partial.
+ * @param entry the run's entry in the queue
+ */
+const asReviewStepOne = (entry: Entry): Entry => ({ ...entry, review: [PR], partial: "step 1 of 2: the rest" });
 
-/** One site's case: the outcome the worker writes twice, the reason the board parks it with today, and the kinds the run is told it can end on. */
-type Case = Readonly<{ outcome: Record<string, unknown>; reason: RegExp; kinds: readonly OutcomeKind[] }>;
+/**
+ * The `as` of a ticket with an open sub-issue.
+ * @param entry the run's entry in the queue
+ */
+const asWithChild = (entry: Entry): Entry => ({ ...entry, ticket: { ...entry.ticket, children: ["NBF-2"] } });
+
+/**
+ * The `as` of a review round.
+ * @param entry the run's entry in the queue
+ */
+const asReviewRun = (entry: Entry): Entry => ({ ...entry, review: [PR] });
 
 type Run = Awaited<ReturnType<typeof liveRun>>;
 
@@ -67,14 +80,12 @@ test("A11-489 site 4: done on a planning run is sent back once with the planning
 });
 
 test("A11-489 site 4: done in a review round of step 1 of 2 is sent back once with the review kinds, then parks", async () => {
-  const as = (entry: Entry): Entry => ({ ...entry, review: [PR], partial: "step 1 of 2: the rest" });
-  const run = await onceThenParks({ outcome: DONE, reason: /done in a review round of step 1 of 2, which leaves the steps after it to do: all verified/, kinds: REVIEW_KINDS }, { as });
+  const run = await onceThenParks({ outcome: DONE, reason: /done in a review round of step 1 of 2, which leaves the steps after it to do: all verified/, kinds: REVIEW_KINDS }, { as: asReviewStepOne });
   assert.equal(run.entry(KEY).partial, "step 1 of 2: the rest");
 });
 
 test("A11-489 site 4: done on a ticket with open sub-issues is sent back once, then parks", async () => {
-  const as = (entry: Entry): Entry => ({ ...entry, ticket: { ...entry.ticket, children: ["NBF-2"] } });
-  const run = await onceThenParks({ outcome: DONE, reason: /NBF-1 has open sub-issues \(NBF-2\), which complete it, not its own done: all verified/, kinds: WORK_KINDS }, { as });
+  const run = await onceThenParks({ outcome: DONE, reason: /NBF-1 has open sub-issues \(NBF-2\), which complete it, not its own done: all verified/, kinds: WORK_KINDS }, { as: asWithChild });
   assert.equal(run.entry(KEY).outcome?.kind, "needs-human");
 });
 
@@ -85,8 +96,7 @@ test("A11-489 site 5: an edit from a planning run is sent back once, telling the
 });
 
 test("A11-489 site 5: an edit from a review round is sent back once, then parks", async () => {
-  const as = (entry: Entry): Entry => ({ ...entry, review: [PR] });
-  const run = await onceThenParks({ outcome: EDITED, reason: /from a review run, which the board does not take/, kinds: REVIEW_KINDS }, { as });
+  const run = await onceThenParks({ outcome: EDITED, reason: /from a review run, which the board does not take/, kinds: REVIEW_KINDS }, { as: asReviewRun });
   assert.ok(run.prompts()[0].endsWith(WITHOUT_EDIT));
 });
 
@@ -139,16 +149,16 @@ test("A11-489: a talk session gets no send-back and parks at once", async () => 
 
 test("A11-489: a run's start removes the send-back an earlier run of the ticket spent", () => {
   const made = poolFixture({ keys: [KEY] });
-  const dir = ticketDir(made.settings, KEY);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, OUTCOME_SENT_BACK_FILE), "{}\n");
-  clearRunDir({ deps: { pluginRecord: join(made.root, "none.json") }, settings: made.settings } as Parameters<typeof clearRunDir>[0], made.root, dir);
-  assert.equal(existsSync(join(dir, OUTCOME_SENT_BACK_FILE)), false);
+  const directory = ticketDir(made.settings, KEY);
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, OUTCOME_SENT_BACK_FILE), "{}\n");
+  clearRunDirectory({ deps: { pluginRecord: join(made.root, "none.json") }, settings: made.settings } as Parameters<typeof clearRunDirectory>[0], made.root, directory);
+  assert.equal(existsSync(join(directory, OUTCOME_SENT_BACK_FILE)), false);
 });
 
 test("A11-489: the kinds a work run, on a machine that keeps drafts and one that does not, and a planning run are told are the kinds their briefs offer", async () => {
   const shapes: readonly RunShape[] = [{}, { tickets: { drafts: false } }, { planning: true }];
-  const offered = await Promise.all(shapes.map(briefOffersItsKinds));
+  const offered = await Promise.all(shapes.map(doesBriefOfferItsKinds));
   assert.deepEqual(offered, [true, true, true]);
 });
 
@@ -158,21 +168,21 @@ const textOf = (file: string): string => (file === "worker-files/worker-files.ts
 
 test("A11-489: the kinds a review round, a round-cap or stand-off planner and a wait-cycle planner are told are the kinds their briefs offer", () => {
   const made = poolFixture({ keys: [KEY] });
-  const ctx = { settings: made.settings } as Parameters<typeof outcomeKindsOf>[0];
+  const context = { settings: made.settings } as Parameters<typeof outcomeKindsOf>[0];
   const review = { ...made.entry(KEY), review: [PR] };
   const cases: readonly (readonly [string, Entry])[] = [["worker-files/worker-files.ts", review], ["round-limits/cap-brief.ts", review], ["round-limits/standoff-brief.ts", review], ["round-limits/cycle-brief.ts", { ...made.entry(KEY), cycleRound: {} as Entry["cycleRound"] }]];
-  const offered = cases.map(([file, shaped]) => textOf(file).includes(listedIn(outcomeKindsOf(ctx, shaped) ?? [])));
+  const offered = cases.map(([file, shaped]) => textOf(file).includes(listedIn(outcomeKindsOf(context, shaped) ?? [])));
   assert.deepEqual(offered, [true, true, true, true]);
 });
 
 test("HEY-83: a round that answers a review is told it may also wait, as its brief offers, and a stand-off's planner is not", () => {
   const made = poolFixture({ keys: [KEY] });
-  const ctx = { settings: made.settings } as Parameters<typeof outcomeKindsOf>[0];
+  const context = { settings: made.settings } as Parameters<typeof outcomeKindsOf>[0];
   const answering = { ...made.entry(KEY), review: [PR], feedback: "a review asks for changes" };
-  const kinds = outcomeKindsOf(ctx, answering) ?? [];
+  const kinds = outcomeKindsOf(context, answering) ?? [];
   assert.deepEqual(kinds, ["reviewed", "working", "needs-human"]);
   assert.ok(workerFilesText().includes(listedIn(kinds)));
-  assert.deepEqual(outcomeKindsOf(ctx, { ...answering, standoff: { stage: "planner" } as Entry["standoff"] }), ["reviewed", "needs-human"]);
+  assert.deepEqual(outcomeKindsOf(context, { ...answering, standoff: { stage: "planner" } as Entry["standoff"] }), ["reviewed", "needs-human"]);
 });
 
 test("A11-489: the prompt is one line naming the refusal and the kinds", () => {
@@ -183,7 +193,7 @@ test("A11-489: the prompt is one line naming the refusal and the kinds", () => {
 /** The answerer, counting the questions it is `asked`, as the deps `over` a pool takes. */
 function countingAnswerer() {
   const asked: string[] = [];
-  return { asked, over: (): Partial<PoolDeps> => ({ answerer: async (prompt: string) => { asked.push(prompt); return "{}"; } }) };
+  return { asked, over: (): Partial<PoolDependencies> => ({ answerer: async (prompt: string) => { asked.push(prompt); return "{}"; } }) };
 }
 
 /** One site's case `site`: the outcome sent back once, then parked on the second, for a run of `shape`. */
@@ -199,15 +209,15 @@ async function liveRun(outcome: Record<string, unknown>, shape: RunShape = {}) {
   const clock = { now: START };
   const made = poolFixture({ keys: [KEY], max: 1, now: () => clock.now, planFirst: shape.planning === true ? [KEY] : [], tickets: { ...(shape.planning === true ? PLANNER : {}), ...shape.tickets }, ...(shape.source === undefined ? {} : { source: shape.source }) });
   const pool = made.restart(shape.over?.(made) ?? {});
-  const dir = ticketDir(made.settings, KEY);
+  const directory = ticketDir(made.settings, KEY);
   await pool.tick();
   made.status.set(herdrName(KEY), "working");
   await pool.tick();
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => (entry.ticket.key === KEY ? (shape.as ?? ((same) => same))(entry) : entry)) });
-  const write = async (written: Record<string, unknown>) => { clock.now += MS_PER_SECOND; writeOutcome(dir, written, clock.now); made.status.set(herdrName(KEY), "idle"); await pool.tick(); await settled(); };
+  const write = async (written: Record<string, unknown>) => { clock.now += MS_PER_SECOND; writeOutcome(directory, written, clock.now); made.status.set(herdrName(KEY), "idle"); await pool.tick(); await settled(); };
   const tick = async () => { clock.now += MS_PER_SECOND; await pool.tick(); await settled(); };
   await write(outcome);
-  return { ...made, dir, write, tick, prompts: () => made.herdr.calls.filter((args) => args.includes("prompt")).map((args) => String(args.at(-1))).filter((text) => SENT_BACK.test(text)) };
+  return { ...made, dir: directory, write, tick, prompts: () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt")).map((arguments_) => String(arguments_.at(-1))).filter((text) => SENT_BACK.test(text)) };
 }
 
 /** The first refused outcome of `run` went back to the worker once, naming the refusal and the kinds of `site`, and the run is still running with its outcome marked stale. */
@@ -231,10 +241,10 @@ async function parksOnSecond(run: Run, site: Case): Promise<void> {
 }
 
 /** The deps `over` the pool `made` makes: a herdr that refuses every prompt and answers everything else as the fixture's does. */
-function refusingPrompts(made: ReturnType<typeof poolFixture>): Partial<PoolDeps> {
-  return { herdr: (args: string[]) => {
-    if (args.includes("prompt")) throw Object.assign(new Error("herdr exited 1"), { stderr: "agent_not_found\n" });
-    return made.herdr.run(args);
+function refusingPrompts(made: ReturnType<typeof poolFixture>): Partial<PoolDependencies> {
+  return { herdr: (arguments_: string[]) => {
+    if (arguments_.includes("prompt")) throw Object.assign(new Error("herdr exited 1"), { stderr: "agent_not_found\n" });
+    return made.herdr.run(arguments_);
   } };
 }
 
@@ -242,16 +252,16 @@ function refusingPrompts(made: ReturnType<typeof poolFixture>): Partial<PoolDeps
 function heldPrompts() {
   const gate = { release: () => {} };
   const waiting = new Promise<void>((resolve) => { gate.release = resolve; });
-  const over = (made: ReturnType<typeof poolFixture>): Partial<PoolDeps> => ({ herdrAsync: async (args: string[]) => {
-    const answer = made.herdr.run(args);
-    if (args.includes("prompt")) await waiting;
+  const over = (made: ReturnType<typeof poolFixture>): Partial<PoolDependencies> => ({ herdrAsync: async (arguments_: string[]) => {
+    const answer = made.herdr.run(arguments_);
+    if (arguments_.includes("prompt")) await waiting;
     return answer;
   } });
   return { over, release: () => gate.release() };
 }
 
 /** Whether the brief a run of `shape` was started with offers exactly the kinds {@link outcomeKindsOf} names for it. */
-async function briefOffersItsKinds(shape: RunShape): Promise<boolean> {
+async function doesBriefOfferItsKinds(shape: RunShape): Promise<boolean> {
   const run = await liveRun({ kind: "working", reason: "still building" }, shape);
   const kinds = outcomeKindsOf({ settings: run.settings } as Parameters<typeof outcomeKindsOf>[0], run.entry(KEY));
   return kinds !== null && readFileSync(join(run.dir, "brief.md"), "utf8").includes(outcomeExamples(kinds));
@@ -260,9 +270,9 @@ async function briefOffersItsKinds(shape: RunShape): Promise<boolean> {
 /** The call a brief module makes to list `kinds` as its outcome examples, as its source spells it. PURE. */
 const listedIn = (kinds: readonly OutcomeKind[]): string => `outcomeExamples([${kinds.map((kind) => JSON.stringify(kind)).join(", ")}])`;
 
-/** The outcome file in `dir`, holding `outcome`, written at the pool's clock `now`, so it is newer than any stale mark the board made before. */
-function writeOutcome(dir: string, outcome: Record<string, unknown>, now: number): void {
-  const path = join(dir, "outcome.json");
+/** The outcome file in `directory`, holding `outcome`, written at the pool's clock `now`, so it is newer than any stale mark the board made before. */
+function writeOutcome(directory: string, outcome: Record<string, unknown>, now: number): void {
+  const path = join(directory, "outcome.json");
   writeFileSync(path, JSON.stringify(outcome));
   utimesSync(path, now / MS_PER_SECOND, now / MS_PER_SECOND);
 }

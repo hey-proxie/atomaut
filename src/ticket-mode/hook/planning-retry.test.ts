@@ -12,7 +12,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { stopVerdict, toolVerdict } from "../hook.ts";
 import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, QUESTION_FILE } from "../worker-files/worker-files.ts";
 import { lineForm } from "../plan-claims/blocker-findings-check.ts";
-import { outcomeWritten } from "../pool-settle/pool-outcome.ts";
+import { isOutcomeWritten } from "../pool-settle/pool-outcome.ts";
 import { bash } from "./tool-call-fixture.ts";
 
 const PULL_A = "https://github.com/a11ign/agent-org/pull/1841";
@@ -62,10 +62,10 @@ test("A11-207: a planned stop whose plan misses a blocker pull request is refuse
   assert.deepEqual(mark.missing, { "A11-191": [PULL_A] });
   assert.equal(typeof mark.at, "number");
   assert.equal(existsSync(join(dir, "stop-refusals")), false, "the retry does not use the outcome refusal count");
-  assert.equal(outcomeWritten(dir), false, "the refused outcome is stale, so the board does not settle the plan while the planner fixes it");
+  assert.equal(isOutcomeWritten(dir), false, "the refused outcome is stale, so the board does not settle the plan while the planner fixes it");
   writeFileSync(join(planDir("A11-191"), "plan.md"), PLAN_WITH(PULL_A, PULL_B));
   writeOutcomeAgain(dir);
-  assert.equal(outcomeWritten(dir), true, "the outcome the planner writes again is the board's to read");
+  assert.equal(isOutcomeWritten(dir), true, "the outcome the planner writes again is the board's to read");
   assert.equal(stopVerdict(dir).code, 0, "a plan that now names both is allowed");
 });
 
