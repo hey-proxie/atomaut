@@ -12,7 +12,6 @@
  * THE CONTROLS ARE THE POINT. A door that refuses everything passes every refusal case, and one that refuses nothing passes every posting
  * case, so each refusal has a posting case beside it that differs by exactly one fact (the patch, the state, the word).
  * The standing review here is an approval, so `not-convinced` is the changed verdict.
- * The door keeps the two states it posts and drops every other alike.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -99,7 +98,7 @@ function assertStateDoesNotRefuse(state: string): void {
 }
 
 test("only the states the door posts stand: a DISMISSED or COMMENTED review at an equal patch does not refuse", { skip: NEEDS_JQ }, () => {
-  assertStateDoesNotRefuse("DISMISSED");
+  for (const state of ["DISMISSED", "COMMENTED"]) assertStateDoesNotRefuse(state);
 });
 
 function assertReadFailureUndetermined(failing: Scenario["failing"]): void {
