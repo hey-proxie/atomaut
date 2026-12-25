@@ -16,20 +16,6 @@ export type SearchableRow = { row: CitableRow; text: string; };
 /** The ticket a count comment is written to: its tracker, its scope and its number. */
 export type CitedRef = { tracker: string; scope: string; id: number; };
 
-/** The seams of `settleCitedRepeatingLines`: the open rows, the port of each tracker, the environment, the log and the clock. */
-export type CitedSettleSeams = {
-  /** The rows open this tick, whose titles and bodies are searched for the cited line. */
-  openRows: OpenRowForCitation[];
-  /** The ticket port of one tracker, by `owner/name`. */
-  portFor: (scope: string) => TicketPort;
-  /** The environment the switch is read from. */
-  environment?: Record<string, string | undefined>;
-  /** Where a group the tick did not suppress is said. */
-  log?: (line: string) => void;
-  /** The clock the count comment's run id is stamped with. */
-  now?: number;
-};
-
 /** What `isCitedByAnOpenRow` is handed: one repeating group, the searchable open rows, and the port, log and clock it needs. */
 export type CitedRowSearch = {
   group: RepeatingGroup;

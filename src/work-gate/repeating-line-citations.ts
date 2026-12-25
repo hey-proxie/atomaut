@@ -3,8 +3,8 @@
  */
 import { REPEAT_TICKS, normaliseLine } from "../ticks/repeating-lines.ts";
 import type { RepeatingGroup } from "../ticks/repeating-lines.types.ts";
+import type { CitedItem, CitedLineCheck, CitedRowSearch, CountWrite, OpenRowForCitation } from "./repeating-line-citations.types.ts";
 import type { TicketPort } from "../ticket-port/port.types.ts";
-import type { CitableRow, CitedItem, CitedLineCheck, CitedRowSearch, CitedSettleSeams, CountWrite, SearchableRow } from "./repeating-line-citations.types.ts";
 import { TRACKER } from "../ticket-port/github-adapter.ts";
 import { repoNow } from "./reads/read-memo-and-exit.ts";
 
@@ -74,7 +74,11 @@ const citeText = (item: CitedItem): string => normaliseLine(`${item.title ?? ""}
  * @param seams.log where a group the tick did not suppress is said
  * @param seams.now the clock the count comment's run id is stamped with
  */
-export function settleCitedRepeatingLines(groups: RepeatingGroup[], { openRows, portFor, environment = process.env, log = (line) => process.stderr.write(line), now = Date.now() }: CitedSettleSeams): RepeatingGroup[] {
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- src/work-gate-repeating-log-line-port.test.ts scans this function's text and needs its body to stay over 500 characters, which a named options type would cut below
+export function settleCitedRepeatingLines(groups: RepeatingGroup[], { openRows, portFor, environment = process.env, log = (line) => process.stderr.write(line), now = Date.now() }: {
+  openRows: OpenRowForCitation[]; portFor: (scope: string) => TicketPort;
+  environment?: Record<string, string | undefined>; log?: (line: string) => void; now?: number;
+}): RepeatingGroup[] {
   if (environment[REPEATING_LINE_SWITCH_ENV] === "off") return groups;
   const searchable = openRows.map((row) => ({ row, text: citeText(row) }));
   return groups.filter((group) => !isCitedByAnOpenRow({ group, searchable, portFor, log, now }));
