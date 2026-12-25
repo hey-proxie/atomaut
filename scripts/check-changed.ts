@@ -114,7 +114,7 @@ function planAndShow(root: string, options: { base?: string; fresh?: true }): Ch
 
 /** The plan for the change in the checkout at `root`, made by {@link PLANNER} with the caller's environment: since `base` when one is named, and reusing no pass when `fresh`. */
 export function planInChild(root: string, { base, fresh }: { base?: string; fresh?: true }): CheckPlan {
-  const args = [PLANNER, root, ...(base === undefined ? [] : ["--base", base]), ...(fresh === true ? ["--fresh"] : [])];
+  const args = [...process.execArgv, PLANNER, root, ...(base === undefined ? [] : [`--base=${base}`]), ...(fresh === true ? ["--fresh"] : [])];
   return readPlan(spawnSync(process.execPath, args, { encoding: "utf8", maxBuffer: PLAN_MAX_BYTES }));
 }
 

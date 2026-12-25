@@ -420,6 +420,26 @@ test("a base that is not a commit fails the run with the flag that fixes it, bef
   assert.equal(existsSync(join(root, "node_modules")), false, "no stage ran: each leaves its cache or record there");
 });
 
+test("the planner is handed a base that starts with a dash as the base it is (HEY-389)", () => {
+  assert.throws(() => planInChild(repository().root, { base: "-x" }), /none of -x is a commit here\. Pass --base <ref>/);
+});
+
+test("the planner runs with the Node flags the run was started with (HEY-389)", () => {
+  const { root } = repository();
+  withNodeFlag("--require=/no-such-preload", () => assert.throws(() => planInChild(root, { base: "main" }), /no-such-preload/));
+});
+
+/** Run `check` as in a process that Node was started for with `flag`. */
+function withNodeFlag(flag: string, check: () => void): void {
+  const flags = process.execArgv;
+  try {
+    process.execArgv = [...flags, flag];
+    check();
+  } finally {
+    process.execArgv = flags;
+  }
+}
+
 const PLANNER_ENDED = { status: 0, signal: null, stdout: "{}", stderr: "" };
 
 testEach("a planner that did not end well, or wrote no plan, fails the run and says how (HEY-389)", [
