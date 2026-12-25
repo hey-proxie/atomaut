@@ -146,7 +146,6 @@
     "src/packaging/shadow-state-dir.test.ts",
     "src/packaging/shadow-window-arm.test.ts",
     "src/packaging/shadow-window.test.ts",
-    "src/packaging/shared-stash-guard.test.ts",
     "src/packaging/standalone-candidate.test.ts",
     "src/packaging/standalone-roots.test.ts",
     "src/packaging/state-dir-spelled.test.ts",
