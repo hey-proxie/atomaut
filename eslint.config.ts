@@ -10,6 +10,8 @@ import cleanCode from "@hey-proxie/clean-code-lint";
 import astro from "eslint-plugin-astro";
 import { readFileSync } from "node:fs";
 import type { Linter } from "eslint";
+import type { BlockingBaseline } from "./src/packaging/blocking-calls-growth-fixture.types.ts";
+import type { BaselineFile } from "./src/packaging/test-spawns-ratchet.types.ts";
 
 /** The plugin's configs this repository takes. `recommended-type-checked` is not among them, because type-aware linting is off. */
 const CLEAN_CODE: Linter.Config[] = [
@@ -33,7 +35,7 @@ const withAstro = (entry: Linter.Config): Linter.Config =>
  * The files that still make one are `blocking-calls.baseline.json`'s `files`, which only shrinks, and its `commands`, the CLI entry points a person runs, by name; both are read here, so
  * the list has one home. src/packaging/blocking-calls-ratchet.e2e.test.ts holds the list to the tree and to its base. `scripts/lint-cache.ts` keys the cache on the JSON too.
  */
-const blockingCalls = JSON.parse(readFileSync(new URL("./blocking-calls.baseline.json", import.meta.url), "utf8")) as { files: string[]; commands: Record<string, string> };
+const blockingCalls = JSON.parse(readFileSync(new URL("./blocking-calls.baseline.json", import.meta.url), "utf8")) as BlockingBaseline;
 /** A spawn reached by a computed name (`cp["execSync"]`) or through an alias (`const s = cp.spawnSync`) is not seen here; the run-time ledger (`blocking-ledger.ts`) still times it. */
 const SYNC_SPAWN = "/^(?:spawnSync|execFileSync|execSync)$/";
 const SYNC_HERDR = "/^(?:herdrRun|readAgents|readAgentSessions|openPane|closedNote)$/";
@@ -62,7 +64,7 @@ const blockingCallBan = {
  * The test files that still do it themselves are `test-spawns.baseline.json`'s `files`, which only shrinks; src/packaging/test-spawns-ratchet.test.ts holds it to the tree and to its base.
  * This block and `blockingCallBan` set the same rule, and a later block REPLACES the options of an earlier one, so their files must stay apart: that one ignores every `.test.ts`.
  */
-const testSpawns = JSON.parse(readFileSync(new URL("./test-spawns.baseline.json", import.meta.url), "utf8")) as { files: string[] };
+const testSpawns = JSON.parse(readFileSync(new URL("./test-spawns.baseline.json", import.meta.url), "utf8")) as BaselineFile;
 const CHILD_PROCESS = "/^(?:node:)?child_process$/";
 const STARTERS = "/^(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|fork)$/";
 /** A call of a `git` wrapper, unless it is inside the function handed to `copiedRepository`, which is where a test makes the repository its cases copy. */
