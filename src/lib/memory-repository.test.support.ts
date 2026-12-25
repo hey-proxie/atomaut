@@ -55,6 +55,27 @@ export class MemoryRepository {
     for (const path of differing(before, after)) this.put(path, after.get(path));
   }
 
+  /** `HEAD` detached at the commit `rev` names, and the working tree made that commit's files. */
+  detach(rev: string): void {
+    const sha = this.resolve(rev);
+    const after = this.commits.get(sha)!.files;
+    for (const path of differing(filesOfTree(this.dir), after)) this.put(path, after.get(path));
+    this.head = sha;
+  }
+
+  /** The file at `path` put back as `HEAD` holds it. */
+  restore(path: string): void {
+    this.put(path, this.files("HEAD").get(path));
+  }
+
+  /** A repository over the folder `dir` with the same commits and branches, and nothing checked out. */
+  cloneTo(dir: string): MemoryRepository {
+    const clone = new MemoryRepository(dir);
+    for (const [sha, commit] of this.commits) clone.commits.set(sha, commit);
+    for (const [name, sha] of this.refs) clone.refs.set(name, sha);
+    return clone;
+  }
+
   /** Merge the branch `name` into `HEAD` with a merge commit: each path takes the side that changed it. Two different changes to one path are a conflict, which this does not imitate. */
   merge(name: string): string {
     const theirs = this.resolve(name);
@@ -81,7 +102,8 @@ export class MemoryRepository {
   /** The commit `rev` names: a branch, `HEAD`, a sha, each with any `^1`, `^2` or `^{commit}`. Throws as git does when it names none. */
   resolve(rev: string): string {
     const [, name, parent] = /^(.*?)(?:\^([1-9]))?(?:\^\{commit\})?$/.exec(rev) ?? [];
-    const found = name === "HEAD" ? this.refs.get(this.head) : this.refs.get(name) ?? (this.commits.has(name) ? name : undefined);
+    const known = name === "HEAD" ? this.head : name;
+    const found = this.refs.get(known) ?? (this.commits.has(known) ? known : undefined);
     const sha = parent === undefined || found === undefined ? found : this.commits.get(found)?.parents[Number(parent) - 1];
     if (sha === undefined) throw new Error(`fatal: Needed a single revision: ${rev}`);
     return sha;

@@ -8,12 +8,11 @@
  *
  * @module
  */
-import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { sandboxGitEnv } from "../src/lib/git-env.ts";
 import { isEntryScript } from "./lint-cache.ts";
+import { type PlanGit, planGitCli } from "./plan-git.ts";
 import { planReuse } from "./plan-reuse.ts";
 import { buildImporterMap, type ImporterMap, loadSources, type SourceText } from "./rstest/import-graph.ts";
 import { type LintScope, selectLintScope, selectTests, suiteTestFiles, type TestSelection } from "./rstest/select-tests.ts";
@@ -34,32 +33,25 @@ function main(argv: string[]): void {
 
 /**
  * The plan for the change in the checkout at `root` since `base`, with what it may skip: the selected tests that passed in the last finished run of this checkout and that nothing since reaches
- * (`test-reuse.ts`). `options` says whether the run is `fresh`, which skips none.
+ * (`test-reuse.ts`). `options` says whether the run is `fresh`, which skips none, and may give what answers for git.
  */
-export function planWithReuse(root: string, base: string, options: { fresh: boolean }): CheckPlan {
-  const tree = readTree(root);
-  const plan = planChecksIn(tree, base, changedSince(root, base));
+export function planWithReuse(root: string, base: string, options: { fresh: boolean; git?: PlanGit }): CheckPlan {
+  const tree = readTree(root, options.git);
+  const plan = planChecksIn(tree, base, changedSince(root, base, options.git));
   const reuse = planReuse({ selection: plan.tests, tree, record: readRecord(root), hashes: hashFiles(root, tree.present), fresh: options.fresh, env: process.env, node: process.version });
   return { ...plan, reuse };
 }
 
-/** The merge base of `head` in the checkout at `root` with the default branch (`origin/main`, else `main`), or with `base` when the caller names one. */
-export function mergeBaseOf(root: string, base?: string, head = "HEAD"): string {
+/** The merge base of `head` (`HEAD`) in the checkout at `root` with the default branch (`origin/main`, else `main`), or with `base` when the caller names one. `of` may give the head, and what answers for git. */
+export function mergeBaseOf(root: string, base?: string, of: { head?: string; git?: PlanGit } = {}): string {
+  const { head = "HEAD", git = planGitCli } = of;
   const candidates = base === undefined ? DEFAULT_BRANCHES : [base];
-  for (const candidate of candidates) {
-    const result = spawnSync("git", ["merge-base", head, candidate], { cwd: root, env: sandboxGitEnv(), encoding: "utf8" });
-    if (result.status === 0) return result.stdout.trim();
+  for (const other of candidates) {
+    const found = git.mergeBase(root, { head, other });
+    if (found !== null) return found;
   }
   throw new Error(`no merge base: none of ${candidates.join(", ")} is a commit here. Pass --base <ref>.`);
 }
-
-/** `git` in `root` with `args`, its output; a failure throws with what `git` said. */
-export const git = (root: string, args: readonly string[]): string => {
-  const result = spawnSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" });
-  if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
-  return result.stdout;
-};
-const lines = (text: string): string[] => text.split("\n").filter(Boolean);
 
 /** Decide what to run for `changed` (repo-relative) since `base` in the repository at `root`. */
 export function planChecks(root: string, base: string, changed: string[]): CheckPlan {
@@ -76,26 +68,26 @@ export function planChecks(root: string, base: string, changed: string[]): Check
  */
 export function planChecksIn(tree: Tree, base: string, changed: string[]): CheckPlan {
   const { present, testFiles, sources, importers } = tree;
-  const tests = selectTests({ changed, testFiles, importers, sources, declarations: { root: tree.root, oldTexts: textsAt(tree.root, base, changed), newTexts: tree.newTexts } });
+  const tests = selectTests({ changed, testFiles, importers, sources, declarations: { root: tree.root, oldTexts: textsAt(tree, base, changed), newTexts: tree.newTexts } });
   return { base, changed, lint: lintScopeFor(changed, new Set(present), tests), tests, suite: testFiles.length };
 }
 
 /** What a selection reads of the checkout: the files on disk, the suite among them, and the import graph. */
-export interface Tree { root: string; newTexts?: ReadonlyMap<string, string | null>; present: string[]; testFiles: string[]; sources: SourceText[]; importers: ImporterMap }
+export interface Tree { root: string; git: PlanGit; newTexts?: ReadonlyMap<string, string | null>; present: string[]; testFiles: string[]; sources: SourceText[]; importers: ImporterMap }
 
-/** Read the checkout at `root`. `git ls-files` still lists a tracked file deleted in the working tree, and that one is left out: there is nothing to run or lint. */
-export function readTree(root: string): Tree {
-  const present = lines(git(root, ["ls-files", "--cached", "--others", "--exclude-standard"])).filter((path) => existsSync(join(root, path)));
+/** Read the checkout at `root`, asking `git`. It still lists a tracked file deleted in the working tree, and that one is left out: there is nothing to run or lint. */
+export function readTree(root: string, git: PlanGit = planGitCli): Tree {
+  const present = git.listedFiles(root).filter((path) => existsSync(join(root, path)));
   const sources = loadSources(root, present.filter((path) => SOURCE_FILE.test(path) && GRAPH_ROOTS.some((dir) => path.startsWith(dir))));
-  return { root, present, testFiles: suiteTestFiles(present), sources, importers: buildImporterMap(root, sources) };
+  return { root, git, present, testFiles: suiteTestFiles(present), sources, importers: buildImporterMap(root, sources) };
 }
 
-/** What each of the `changed` modules of the checkout at `root` held at `base`: null for one that was not there. */
-export function textsAt(root: string, base: string, changed: readonly string[]): Map<string, string | null> {
+/** What each of the `changed` modules of the checkout `at` (its `root`, and its `git` to ask) held at `base`: null for one that was not there. */
+export function textsAt(at: Pick<Tree, "root" | "git">, base: string, changed: readonly string[]): Map<string, string | null> {
   const modules = changed.filter((path) => SOURCE_FILE.test(path));
   if (modules.length === 0) return new Map();
-  const there = new Set(lines(git(root, ["ls-tree", "-r", "--name-only", base, "--", ...modules])));
-  return new Map(modules.map((path) => [path, there.has(path) ? git(root, ["show", `${base}:${path}`]) : null]));
+  const there = new Set(at.git.pathsAt(at.root, { rev: base, paths: modules }));
+  return new Map(modules.map((path) => [path, there.has(path) ? at.git.textAt(at.root, base, path) : null]));
 }
 
 /** The lint scope: those of the `changed` files that are `present`, or the whole tree when a lint input changed or the selected `tests` fell back (a whole-tree lint with a warm cache re-lints only what changed). */
@@ -104,11 +96,9 @@ function lintScopeFor(changed: string[], present: ReadonlySet<string>, tests: Te
   return scope.kind === "files" && tests.kind === "fallback" ? { kind: "fallback", fallbacks: tests.fallbacks } : scope;
 }
 
-/** Every path of the checkout at `root` changed since `base`: committed, staged and unstaged (a rename counts both sides), plus untracked files. Sorted, once each. */
-export function changedSince(root: string, base: string): string[] {
-  const tracked = lines(git(root, ["diff", "--name-only", "--no-renames", base]));
-  const untracked = lines(git(root, ["ls-files", "--others", "--exclude-standard"]));
-  return [...new Set([...tracked, ...untracked])].sort();
+/** Every path of the checkout at `root` changed since `base`, asking `git`: committed, staged and unstaged (a rename counts both sides), plus untracked files. Sorted, once each. */
+export function changedSince(root: string, base: string, git: PlanGit = planGitCli): string[] {
+  return [...new Set([...git.changedNames(root, base), ...git.untracked(root)])].sort();
 }
 
 if (isEntryScript(import.meta.url)) main(process.argv.slice(2));
