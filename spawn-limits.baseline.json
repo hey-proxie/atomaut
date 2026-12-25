@@ -37,7 +37,6 @@
     "src/packaging/outcome-clock.test.ts": 83,
     "src/packaging/parent-recheck-summary.test.ts": 59,
     "src/packaging/primary-checkout-guard.test.ts": 166,
-    "src/packaging/region-paths-checkout.test.ts": 65,
     "src/packaging/repeating-lines.test.ts": 334,
     "src/packaging/shared-stash-guard.test.ts": 98,
     "src/packaging/stranded-branches.test.ts": 118,
