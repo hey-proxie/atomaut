@@ -15,6 +15,14 @@ test("(#4202) no tree to run from is a refusal the row is routed with, never a t
 /** Written as relative paths, so that `check:changed` reads each as an edge and runs the pin below when one of these scripts changes. */
 const GATE_CHILDREN = ["../host-units.ts", "../row-file.ts", "../update-primary.ts"];
 
+test("(#4202) a directory that is not a worktree of the checkout is never touched: git is asked nothing that writes there", () => {
+  const asked: string[] = [];
+  const git = (args: string[]) => (asked.push(args.join(" ")), { status: 0, output: args[0] === "rev-parse" ? "/c/agent-org" : "worktree /c/agent-org" });
+  const refused = unpark.tickWorktree({ git, exists: () => true, codeDir: "/c/agent-org" });
+  assert.match((refused as { refusal: string }).refusal, /exists and is not a worktree of/);
+  assert.deepEqual(asked, ["rev-parse --show-toplevel", "rev-parse HEAD", "worktree prune", "worktree list --porcelain"]);
+});
+
 test("(#4202) PIN: every script the gate starts that carries a launch guard is run with a working directory of its own -- the list, from the source", () => {
   const source = new URL("../", import.meta.url);
   const read = (f: string) => readFileSync(new URL(f, source), "utf8");
