@@ -17,8 +17,8 @@ export type ClearedWorkflow = Readonly<{ clearedRun: number; clearedAt: number }
 
 export type WorkflowRecord = RedWorkflow | ClearedWorkflow;
 
-/** One repository: when its scheduled runs were last listed (ms), and its workflows by path. */
-export type RepositoryRecord = Readonly<{ listedAt: number; workflows: Readonly<Record<string, WorkflowRecord>> }>;
+/** One repository: when its scheduled runs were last listed (ms), when its red workflows were last checked, and its workflows by path. */
+export type RepositoryRecord = Readonly<{ listedAt: number; checkedAt?: number; workflows: Readonly<Record<string, WorkflowRecord>> }>;
 
 export type ScheduledRunsRecord = Readonly<Record<string, RepositoryRecord>>;
 

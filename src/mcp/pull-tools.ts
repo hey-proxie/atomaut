@@ -150,7 +150,7 @@ function failureLines({ failures, head }: BoardPullRecord): string[] {
 }
 
 /** A pull request's record as the board answers it: `reviewGate` is what `review` would judge its checks as (HEY-329), absent when the board could not say; `failures` is there when asked for. */
-type BoardPullRecord = PullRecord & Readonly<{ reviewGate?: string; paperworkHold?: RecordHold; failures?: readonly CheckFailure[] }>;
+type BoardPullRecord = PullRecord & Readonly<{ reviewGate?: string; waitsForRunner?: string; paperworkHold?: RecordHold; failures?: readonly CheckFailure[] }>;
 
 /**
  * The concise answer to `pr`: the body's lines last, so a long body is what is cut, with the way to read the rest. PURE.
@@ -191,6 +191,7 @@ function standingLines(record: BoardPullRecord, held: readonly string[]): string
   return [
     mergeLine(record.merge),
     checksLine(record.checks),
+    ...(record.waitsForRunner === undefined ? [] : [record.waitsForRunner]),
     ...(record.reviewGate === undefined ? [] : [`review gate: ${record.reviewGate}`]),
     ...held,
     reviewsLine(record.reviews),

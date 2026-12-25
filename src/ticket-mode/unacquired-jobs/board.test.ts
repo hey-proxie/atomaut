@@ -1,0 +1,69 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the code host, the reviewer and the pool are the in-memory ones, and the state is a temporary directory; nothing is spawned and no network is reached
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { setTimeout as settle } from "node:timers/promises";
+import { attentionItems } from "../../mcp/needs-attention.ts";
+import { loadSignals } from "../board-signals/store.ts";
+import { board } from "../pull-routes/pull-review-route-fixture.ts";
+import { ciRun, ENDED, gateJob, HEAD, jobAddress, macJob, MINUTE, ranTests, redFeedback, RUN_ID } from "./fixture.ts";
+import { loadUnacquired } from "./store.ts";
+
+/** The board whose finished run NBF-1 holds pull request 11, red behind a Mac job no runner took, at a clock a test moves: the run holds `jobs`, and `over` is laid on the pull request's feedback. */
+async function redBoard(jobs: (repository: string) => ReturnType<typeof ciRun>["jobList"] = (repository) => [macJob(repository), gateJob(repository)], over: (repository: string) => object = () => ({})) {
+  const clock = { now: ENDED };
+  const run = await board({ now: () => clock.now });
+  const { repo, url, host, fixture } = run;
+  run.pull.head = HEAD;
+  run.pull.feedback = { ...redFeedback(repo), ...over(repo) };
+  host.ciRuns.runs.set(`${repo}#${RUN_ID}`, ciRun(jobs(repo)!));
+  fixture.store.set({ ...fixture.store.get(), paused: true });
+  const entry = () => fixture.store.get().entries[0];
+  const items = () => attentionItems({ asks: [], queue: { entries: fixture.store.get().entries, paused: false, max: 3 } as never, health: null, signals: loadSignals(fixture.settings.stateDir) }, clock.now);
+  return { ...run, clock, url, entry, items, stateDir: fixture.settings.stateDir };
+}
+
+test("HEY-394: a cancelled Mac job with a red gate starts no round, lists no pull-red, and is neither green nor ready", async () => {
+  const made = await redBoard();
+  await made.pool.watchFeedback();
+  const head = made.entry().pullHeads?.[made.url];
+  assert.equal(made.entry().phase, "finished");
+  assert.deepEqual([head?.red, head?.pending], [[], ["demo (macos)", "gate"]]);
+  assert.deepEqual(made.items().filter(({ kind }) => kind === "pull-red"), []);
+  assert.equal(made.host.checksAndClaims.reruns.length, 0);
+  made.clock.now = ENDED + 5 * MINUTE;
+  await made.pool.watchFeedback();
+  assert.equal(made.host.checksAndClaims.reruns.length, 1);
+});
+
+test("HEY-394: with a real failure beside it the round names the real failure and not the Mac job", async () => {
+  const made = await redBoard(
+    (repository) => [macJob(repository), gateJob(repository), ranTests(repository)],
+    (repository) => ({ failing: ["tests"], failures: [{ name: "tests", detailsUrl: jobAddress(repository, 3) }, { name: "demo (macos)", detailsUrl: jobAddress(repository, 1) }] }),
+  );
+  made.host.checksAndClaims.logs.set(jobAddress(made.repo, 3), "FAIL  src/a.test.ts > a test");
+  made.host.checksAndClaims.runsInProgress = true;
+  await made.pool.watchFeedback();
+  await made.pool.watchFeedback();
+  const said = JSON.stringify(made.entry());
+  assert.match(said, /tests/);
+  assert.doesNotMatch(said, /demo \(macos\)/);
+  await settle(100);
+});
+
+test("HEY-394: after the eighth try a run's pull request is listed under needs you once, also after more looks and a restart", async () => {
+  const made = await redBoard();
+  let pool = made.pool;
+  const tryAt = async (attempt: number): Promise<void> => {
+    made.host.ciRuns.runs.set(`${made.repo}#${RUN_ID}`, ciRun([macJob(made.repo), gateJob(made.repo)], { attempt }));
+    made.clock.now += 61 * MINUTE;
+    await pool.watchFeedback();
+  };
+  for (const attempt of [1, 2, 3, 4, 5, 6, 7, 8, 9]) await tryAt(attempt);
+  pool = made.restartBoard();
+  await pool.watchFeedback();
+  await pool.watchFeedback();
+  assert.equal(made.host.checksAndClaims.reruns.length, 8);
+  assert.equal(loadUnacquired(made.stateDir)[`${made.repo}#${RUN_ID}`]?.view?.state, "spent");
+  assert.deepEqual(made.items().map(({ kind, lane }) => [kind, lane]), [["needs-you", "needs-you"]]);
+});
