@@ -25,7 +25,6 @@
     "src/packaging/suite-slot-ceiling.test.ts": 144,
     "src/packaging/suite-slot-hold.test.ts": 266,
     "src/packaging/suite-slots.test.ts": 179,
-    "src/packaging/update-primary.test.ts": 90,
     "src/packaging/wake-drain/drain-claim.test.ts": 89,
     "src/packaging/wake-spare-teardown.test.ts": 189,
     "src/reviewer/reviewer-auth-detector.test.ts": 173,

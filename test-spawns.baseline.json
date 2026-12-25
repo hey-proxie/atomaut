@@ -163,7 +163,6 @@
     "src/packaging/trace-weekly-post.test.ts",
     "src/packaging/trunk-sweep.test.ts",
     "src/packaging/update-primary-build-skip.test.ts",
-    "src/packaging/update-primary.test.ts",
     "src/packaging/wait-condition.test.ts",
     "src/packaging/wake-busy-seat-deferral.test.ts",
     "src/packaging/wake-capacity-deferral.test.ts",
