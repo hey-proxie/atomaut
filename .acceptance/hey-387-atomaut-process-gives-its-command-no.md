@@ -7,6 +7,5 @@
 Acceptance:
 
 ```bash
-d=src/ticket-mode/ticket-process
-node --import ./src/test-host/test-host-setup.ts --test $d/command-env.test.ts $d/command.test.ts $d/words.test.ts $d/watched-child.test.ts $d/pass.test.ts $d/supervisor.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/ticket-mode/ticket-process/command-env.test.ts src/ticket-mode/ticket-process/command.test.ts src/ticket-mode/ticket-process/words.test.ts src/ticket-mode/ticket-process/watched-child.test.ts src/ticket-mode/ticket-process/pass.test.ts src/ticket-mode/ticket-process/supervisor.test.ts
 ```
