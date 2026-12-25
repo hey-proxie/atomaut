@@ -123,4 +123,6 @@ export function heldWords(held: readonly HeldLease[]): string {
  * @param wait the item
  * @returns whether the client reads it
  */
-export const isReadingFleetClient = (wait: Wait): boolean => wait.kind === "fleetJob" || wait.kind === "fleetLease" || wait.kind === "fleetFree";
+const FLEET_CLIENT_KINDS: ReadonlySet<string> = new Set(["fleetJob", "fleetLease", "fleetFree"]);
+
+export const isReadingFleetClient = (wait: Wait): boolean => FLEET_CLIENT_KINDS.has(wait.kind);

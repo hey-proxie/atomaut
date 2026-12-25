@@ -38,10 +38,23 @@ const running = new WeakSet<PoolContext>();
  * Write the workflow-startups signals of `context`'s board, when a read is due and none is under way, from the repositories and through the log `reads` gives. A repository whose runs could not be read keeps what the record held of
  * it, and the log says so. A read that fails as a whole (the repositories could not be listed, the record could not be read) rejects, which the board-signals sweep logs, and is tried again at the next refresh.
  */
-export async function syncWorkflowStartups(context: PoolContext, reads: StartupReads = { repositories: servedRepositories, say: log }): Promise<void> {
+export async function syncWorkflowStartups(context: PoolContext, reads?: StartupReads): Promise<void> {
   if (context.codeHost.recentWorkflowRuns === undefined || running.has(context) || !isDue(lastRead.get(context), context.now())) return;
   running.add(context);
-  await readAll(context, reads).finally(() => running.delete(context));
+  await readMarkingRunning(context, reads ?? { repositories: servedRepositories, say: log });
+}
+
+/**
+ * One read of the board, with the board marked as reading until the read ends, however it ends.
+ * @param context the board's context
+ * @param reads the repositories to read and the log the lines are said through
+ */
+async function readMarkingRunning(context: PoolContext, reads: StartupReads): Promise<void> {
+  try {
+    await readAll(context, reads);
+  } finally {
+    running.delete(context);
+  }
 }
 
 /** Whether a read is due at `now`, the last one having ended its read at `last` (ms, or undefined for none since the board started). PURE. */
@@ -53,7 +66,8 @@ async function readAll(context: PoolContext, reads: StartupReads): Promise<void>
   const at = now();
   const before = loadStartups(stateDir);
   const after: Record<string, readonly StuckWorkflow[]> = {};
-  for (const repository of await reads.repositories(context)) after[repository] = await readRepository({ ctx: context, reads, before }, repository);
+  const repositories = await reads.repositories(context);
+  for (const repository of repositories) after[repository] = await readRepository({ ctx: context, reads, before }, repository);
   saveStartups(stateDir, after);
   setSignals(stateDir, "workflow-startups", signalsOf(after));
   lastRead.set(context, at);
@@ -62,17 +76,29 @@ async function readAll(context: PoolContext, reads: StartupReads): Promise<void>
 /**
  * The workflows of `repository` stuck after its runs are read through the code host of `context`'s board, each checked against its workflow file as it is now on the default branch ({@link withoutUndeclaredFiles}): a trigger the file no longer
  * declares can create no run, so no run that started would ever clear it. When the runs could not be read, those the record held `before`, said through the log of `reads`.
+ * @param read the board's context (`ctx`), the log the lines are said through (`reads`) and the record as it was before this read (`before`)
+ * @param repository the repository whose runs are read
  */
-async function readRepository({ ctx, reads, before }: RepositoryRead, repository: string): Promise<readonly StuckWorkflow[]> {
+async function readRepository(read: RepositoryRead, repository: string): Promise<readonly StuckWorkflow[]> {
+  const { ctx, reads, before } = read;
   const previous = before[repository] ?? [];
-  const runs = await ctx.codeHost.recentWorkflowRuns!(repository, RUNS_READ).catch(() => null);
+  const runs = await recentRunsOrNull(ctx, repository);
   if (runs === null) {
     reads.say(`workflow startups: the workflow runs of ${repository} could not be read, so what was found of it stands until the next read`);
     return previous;
   }
   const { kept, lines } = await withoutUndeclaredFiles({ codeHost: ctx.codeHost, repository, previous }, stillStuck(previous, runs));
-  lines.forEach((line) => reads.say(line));
+  for (const line of lines) reads.say(line);
   return kept;
+}
+
+/** The recent workflow runs of `repository` through the code host of `context`, or null when they cannot be read. */
+async function recentRunsOrNull(context: PoolContext, repository: string) {
+  try {
+    return await context.codeHost.recentWorkflowRuns!(repository, RUNS_READ);
+  } catch {
+    return null;
+  }
 }
 
 /**

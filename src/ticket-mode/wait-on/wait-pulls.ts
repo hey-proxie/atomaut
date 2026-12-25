@@ -41,8 +41,15 @@ export function troubleOf(url: string, read: PullFeedback, { reviewIsTheWait = f
  * @param trouble.failing the failing required checks, by name
  * @param trouble.conflicting whether the pull request conflicts with its base
  */
+/**
+ * Orders two strings by their UTF-16 code units, as the plain default sort does.
+ * @param a the first string
+ * @param b the second string
+ */
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
+
 function kindsOf({ changes, failing, conflicting }: Readonly<TroubleKinds>): string {
-  const kinds = [changes ? "changes" : "", failing.length > 0 ? `checks:${[...failing].sort().join(",")}` : "", conflicting ? "conflict" : ""].filter((kind) => kind !== "");
+  const kinds = [changes ? "changes" : "", failing.length > 0 ? `checks:${[...failing].toSorted(byCodeUnit).join(",")}` : "", conflicting ? "conflict" : ""].filter((kind) => kind !== "");
   return kinds.join("|");
 }
 

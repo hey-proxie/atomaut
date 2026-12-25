@@ -17,7 +17,10 @@ export const PROTECTED_PROGRAMS = ["gh", "atomaut"] as const;
  * @param home the user's home directory, which the default bin directory is under
  */
 export const defaultBinDirectory = (home: string): string => join(home, ".local", "bin");
-/** The paths of the host's protected programs in `binDir`. */
+/**
+ * The paths of the host's protected programs in `binDirectory`.
+ * @param binDirectory the bin directory the protected programs are installed in
+ */
 export const protectedPaths = (binDirectory: string): string[] => PROTECTED_PROGRAMS.map((name) => join(binDirectory, name));
 
 /**

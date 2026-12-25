@@ -8,10 +8,16 @@ import { dirname, join } from "node:path";
 import type { StuckWorkflow } from "./detect.types.ts";
 import type { StartupsRecord } from "./state.types.ts";
 
-/** The file the record is kept in, in the board's state directory `stateDir`. */
+/**
+ * The file the record is kept in, in the board's state directory.
+ * @param stateDirectory the board's state directory
+ */
 export const workflowStartupsPath = (stateDirectory: string): string => join(stateDirectory, "workflow-startups.json");
 
-/** The record in `stateDir`, or none when there is no file. A file that cannot be read THROWS: read as empty, a stuck workflow in it would be forgotten and its signal cleared. */
+/**
+ * The record in the state directory, or none when there is no file. A file that cannot be read THROWS: read as empty, a stuck workflow in it would be forgotten and its signal cleared.
+ * @param stateDirectory the board's state directory
+ */
 export function loadStartups(stateDirectory: string): StartupsRecord {
   const path = workflowStartupsPath(stateDirectory);
   if (!existsSync(path)) return {};
@@ -20,7 +26,11 @@ export function loadStartups(stateDirectory: string): StartupsRecord {
   return parsed;
 }
 
-/** Replace the record in `stateDir` with `record`: written beside the old file, then renamed over it. */
+/**
+ * Replace the record in the state directory with `record`: written beside the old file, then renamed over it.
+ * @param stateDirectory the board's state directory
+ * @param record the record to keep
+ */
 export function saveStartups(stateDirectory: string, record: StartupsRecord): void {
   const path = workflowStartupsPath(stateDirectory);
   const next = `${path}.next`;

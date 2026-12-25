@@ -164,7 +164,7 @@ test("A11-306: every review round ends at the push, as the last step of its step
 function assertRoundEndsAtPush(why: string, brief: string): void {
   assert.ok(brief.includes(END_AT_PUSH), `${why}: the round carries the rule word for word`);
   const steps = brief.slice(brief.indexOf("## What to do"), brief.indexOf("## When no check has started"));
-  const last = steps.split("\n").filter((line) => /^\d+\. /.test(line)).at(-1) ?? "";
+  const last = steps.split("\n").findLast((line) => /^\d+\. /.test(line)) ?? "";
   assert.ok(last.includes("**End the round at the push.**"), `${why}: the last step ends the round at the push`);
   for (const waits of WAITS_ON_CI) assert.equal(waits.test(brief), false, `${why}: ${waits} is no instruction of the round`);
   assert.equal(/every check passed on (its|the) last commit/.test(brief), false, `${why}: reviewed does not wait for the checks of the push`);
@@ -222,7 +222,7 @@ test("a review round whose ticket changed since the last round says what changed
 test("HEY-83: a feedback round is told to raise a finding it cannot meet as a session ask and not to end the round, with the outcome it writes", () => {
   const rounds = [review("New review feedback."), reviewBriefText({ ticket, folder: "/f", ticketDir: "/d", prs: reviewed, resumed: true, asked: true }),
     reviewBriefText({ ticket, folder: "/f", ticketDir: "/d", prs: reviewed, resumed: true, decisions: true })];
-  rounds.forEach(assertTellsOfUnmeetableFindings);
+  for (const round of rounds) assertTellsOfUnmeetableFindings(round);
   assert.match(UNMEETABLE_FINDING, /is not a reason to end the round/);
   assert.ok(UNMEETABLE_FINDING.includes('"escalation": "contradicts"'));
   assert.ok(UNMEETABLE_FINDING.includes("Never write `reviewed`"));

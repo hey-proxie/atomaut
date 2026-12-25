@@ -26,7 +26,7 @@ export function stillStuck(previous: readonly StuckWorkflow[], runs: readonly Wo
     const read = triggers.get(triggerKey(before)) ?? [];
     if (read.every(({ conclusion }) => conclusion === STARTUP_FAILURE)) found.set(triggerKey(before), extended(before, read));
   }
-  return [...found.values()].sort((a, b) => b.newest.createdAt - a.newest.createdAt);
+  return found.values().toArray().toSorted((a, b) => b.newest.createdAt - a.newest.createdAt);
 }
 
 /**
@@ -34,10 +34,14 @@ export function stillStuck(previous: readonly StuckWorkflow[], runs: readonly Wo
  * newest run on the event that did not end `startup_failure`, or to the oldest run read. Listed in the order of their newest failing run, newest first. PURE.
  */
 export function stuckWorkflows(runs: readonly WorkflowRunBrief[], atLeast: number = STUCK_AFTER): StuckWorkflow[] {
-  return [...byTrigger(runs.filter(({ conclusion }) => conclusion !== null)).values()].flatMap((trigger) => {
-    const streak = leadingFailures(trigger);
-    return streak >= atLeast ? [{ workflow: trigger[0].workflow, name: trigger[0].name, event: trigger[0].event, streak, first: trigger[streak - 1], newest: trigger[0] }] : [];
-  }).sort((a, b) => b.newest.createdAt - a.newest.createdAt);
+  return byTrigger(runs.filter(({ conclusion }) => conclusion !== null)).values()
+    .map((trigger): StuckWorkflow | null => {
+      const streak = leadingFailures(trigger);
+      return streak >= atLeast ? { workflow: trigger[0].workflow, name: trigger[0].name, event: trigger[0].event, streak, first: trigger[streak - 1], newest: trigger[0] } : null;
+    })
+    .filter((stuck): stuck is StuckWorkflow => stuck !== null)
+    .toArray()
+    .toSorted((a, b) => b.newest.createdAt - a.newest.createdAt);
 }
 
 /**
@@ -93,7 +97,8 @@ const triggerKey = ({ workflow, event }: Readonly<WorkflowTrigger>): string => `
 /** `runs` by workflow and event, each list newest first. PURE. */
 function byTrigger(runs: readonly WorkflowRunBrief[]): Map<string, WorkflowRunBrief[]> {
   const groups = new Map<string, WorkflowRunBrief[]>();
-  for (const run of [...runs].sort((a, b) => b.createdAt - a.createdAt)) {
+  const newestFirst = runs.toSorted((a, b) => b.createdAt - a.createdAt);
+  for (const run of newestFirst) {
     const key = triggerKey(run);
     groups.set(key, [...(groups.get(key) ?? []), run]);
   }

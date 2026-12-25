@@ -49,8 +49,8 @@ export function undeclaredMark(note: WorkingNote, now: number, stallMs: number):
  * @param stallMs how long an idle run may stay idle after its prompt before it is stalled
  */
 function afterWake(note: WorkingNote, now: number, stallMs: number): WorkingNote {
-  const isLate = note.woke?.why === "late";
   if (now - (note.idleSince ?? now) < stallMs) return note;
+  const isLate = note.woke?.why === "late";
   return { ...note, stalled: true, ...(isLate ? { stallReason: waitedPastReason(note) } : {}) };
 }
 

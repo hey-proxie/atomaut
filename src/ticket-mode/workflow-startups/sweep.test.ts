@@ -205,7 +205,8 @@ test("A11-605: a11ign after its workflow is regenerated: the signal and its reco
   board.clock.ms += READ_EVERY_MS;
   await board.sweep();
   assert.deepEqual(loadSignals(board.dir), [], "the failures are still among the newest runs, and the file no longer declares the event");
-  assert.deepEqual(JSON.parse(readFileSync(workflowStartupsPath(board.dir), "utf8")), { [AGENT_ORG]: [] });
+  const recorded = readFileSync(workflowStartupsPath(board.dir), "utf8");
+  assert.deepEqual(JSON.parse(recorded), { [AGENT_ORG]: [] });
   assert.deepEqual(board.said, [`workflow startups: ${AGENT_ORG} ${WORKFLOW} no longer declares pull_request_target on its default branch, so it is no longer reported`]);
   board.host.workflowRuns.runs.set(AGENT_ORG, a11ignRuns().filter(({ event }) => event !== "pull_request_target"));
   board.clock.ms += READ_EVERY_MS;

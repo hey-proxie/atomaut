@@ -50,7 +50,7 @@ export function parseWaits(value: unknown): readonly Wait[] | string {
   const refusal = items.find((item): item is string => typeof item === "string");
   if (refusal !== undefined) return refusal;
   const waits = items.filter((item): item is Wait => typeof item !== "string");
-  return [...new Map(waits.map((wait): [string, Wait] => [waitKey(wait), wait])).values()];
+  return new Map(waits.map((wait): [string, Wait] => [waitKey(wait), wait])).values().toArray();
 }
 
 /**
@@ -77,7 +77,7 @@ function itemOf(item: unknown, at: string): Wait | string {
   const value = item[subject];
   if (typeof value !== "string") return `${at} ${subject} needs a string, you wrote ${wrote(value)}`;
   const until = item.until;
-  if (subject in UNTIL_VALUES && !hasKnownUntil(until, UNTIL_VALUES[subject])) return `${at} ${subject} needs until: one of ${UNTIL_VALUES[subject].join(" or ")}, you wrote ${wrote(until)}`;
+  if (Object.hasOwn(UNTIL_VALUES, subject) && !hasKnownUntil(until, UNTIL_VALUES[subject])) return `${at} ${subject} needs until: one of ${UNTIL_VALUES[subject].join(" or ")}, you wrote ${wrote(until)}`;
   const wait = waitOf({ subject, value, until, at });
   return typeof wait === "string" ? wait : withExtraKeys(wait, item, at);
 }
@@ -139,12 +139,12 @@ const EXTRA_KEYS: Readonly<Record<string, readonly string[]>> = { pullRequest: [
  * @param at where the item sits in the declaration, for a refusal
  */
 function subjectKeyOf(item: Record<string, unknown>, at: string): string {
-  const subjects = SUBJECTS.filter((name) => name in item);
+  const subjects = SUBJECTS.filter((name) => Object.hasOwn(item, name));
   if (subjects.length !== 1) return `${at} needs exactly one of ${SUBJECTS.join(", ")}, you wrote ${subjects.length === 0 ? `${Object.keys(item).join(", ") || "no keys"}` : subjects.join(" and ")}`;
   const subject = subjects[0];
   const allowed: ReadonlySet<string> = new Set([subject, ...(EXTRA_KEYS[subject] ?? [])]);
   const extra = Object.keys(item).filter((name) => !allowed.has(name));
-  return extra.length === 0 ? subject : `${at} (${subject}) has ${extra.join(", ")}, which it does not take${subject in UNTIL_VALUES ? "" : "; until goes only with pullRequest and ticket"}`;
+  return extra.length === 0 ? subject : `${at} (${subject}) has ${extra.join(", ")}, which it does not take${Object.hasOwn(UNTIL_VALUES, subject) ? "" :"; until goes only with pullRequest and ticket"}`;
 }
 
 /**

@@ -6,7 +6,7 @@ import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Profile, ProfileRepo } from "./onboard-profile.ts";
 import { offerOrganisation, pickRepositories, type PickedRepository, type PickerDeps } from "./onboard-repos.ts";
 import { PromptCancelled } from "../prompts.ts";
-import { repositoryCloneArguments } from "../../ticket-port/repo-args.ts";
+import { repositoryCloneArguments } from "../../ticket-port/repository-arguments.ts";
 import { expandHome, inHome } from "./home-paths.ts";
 import { isObject, ticketsOf } from "./host-file.ts";
 import { firstLine } from "./program-lines.ts";

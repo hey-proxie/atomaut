@@ -56,6 +56,7 @@ export function fleetLeasesVia({ command = DEFAULT_FLEET_COMMAND, timeoutMs = RE
   });
 }
 
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null text must read as "" (a default parameter would leave null, which String() turns into "null")
 const firstLine = (text: unknown): string => String(text ?? "").split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "";
 
 const unreadable = (wait: Wait, why: string): Reading => ({ wait, status: "unreadable", why });
@@ -265,7 +266,7 @@ function reviewReading(wait: PullRequestWait, state: ReviewState): Reading {
  * @param state the pull request's reviews and head
  */
 export function reviewOnHead(state: ReviewState): PullFacts["review"] {
-  const onHead = state.reviews.filter((review) => review.commit === state.head && (review.state === "APPROVED" || review.state === "CHANGES_REQUESTED")).sort((a, b) => b.at - a.at);
+  const onHead = state.reviews.filter((review) => review.commit === state.head && (review.state === "APPROVED" || review.state === "CHANGES_REQUESTED")).toSorted((a, b) => b.at - a.at);
   return (onHead[0]?.state as PullFacts["review"]) ?? null;
 }
 
@@ -276,12 +277,21 @@ export function reviewOnHead(state: ReviewState): PullFacts["review"] {
  */
 async function readTicket(wait: TicketWait, seams: WaitSeams): Promise<Reading> {
   try {
-    return seams.source.stateTypes === undefined
-      ? unreadable(wait, "the tracker cannot say where a ticket stands")
-      : ticketReading(wait, (await within(seams.source.stateTypes([wait.key]), seams.readTimeoutMs ?? READ_TIMEOUT_MS, `the tracker did not answer about ${wait.key}`)).get(wait.key));
+    return await readTicketState(wait, seams);
   } catch (error) {
     return unreadable(wait, whyOf(error));
   }
+}
+
+/**
+ * The reading of a ticket from the tracker's answer, which the caller reads for any failure.
+ * @param wait the ticket item
+ * @param seams the tracker's answer and how long it may take
+ */
+async function readTicketState(wait: TicketWait, seams: WaitSeams): Promise<Reading> {
+  if (seams.source.stateTypes === undefined) return unreadable(wait, "the tracker cannot say where a ticket stands");
+  const states = await within(seams.source.stateTypes([wait.key]), seams.readTimeoutMs ?? READ_TIMEOUT_MS, `the tracker did not answer about ${wait.key}`);
+  return ticketReading(wait, states.get(wait.key));
 }
 
 function ticketReading(wait: TicketWait, stateType: string | undefined): Reading {
@@ -392,5 +402,5 @@ function isReadableLease(lease: unknown): lease is Record<string, unknown> & Lea
  */
 function boxCount(boxes: unknown): number | null {
   if (Array.isArray(boxes)) return boxes.length;
-  return typeof boxes === "number" && Number.isInteger(boxes) && boxes >= 0 ? boxes : null;
+  return typeof boxes === "number" && Number.isSafeInteger(boxes) && boxes >= 0 ? boxes : null;
 }

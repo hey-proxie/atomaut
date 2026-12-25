@@ -15,9 +15,8 @@ const WRITER = { run: "Run the a11ign:create-ticket skill for this request: {req
 /**
  * The brief a run of `mode` is given, for the request "x" with nothing else chosen.
  * @param mode quick or grill, the mode the board gives the run
- * @param pickTeam the team the Pick view lists, `A11` unless the test says otherwise
  */
-const briefIn = (mode: TicketWriterMode, pickTeam: string | null = "A11") => writerBriefText({ writing: FAKE_TRACKER_WRITING, ...WRITER, request: "x", mode, placement: "auto", form: {}, dir: "/d", pickTeam });
+const briefIn = (mode: TicketWriterMode) => writerBriefText({ writing: FAKE_TRACKER_WRITING, ...WRITER, request: "x", mode, placement: "auto", form: {}, dir: "/d", pickTeam: "A11" });
 
 /**
  * Each pattern is in the text: a brief is checked as one list of what it must say.
@@ -153,7 +152,7 @@ test("A11-267: the Team rule is the same words for every run of the same request
 });
 
 test("A11-199: the team rule says a parent the writer chooses under Auto sets the team too, when the request has no team of its own", () => {
-  assert.match(teamRuleOf(briefIn("quick", "A11")), STEP_1_NONE);
+  assert.match(teamRuleOf(briefIn("quick")), STEP_1_NONE);
 });
 
 test("A11-135: the brief keeps the duplicate check under Possible duplicates, and reads the tracker with read-only tools", () => {

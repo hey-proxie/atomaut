@@ -10,6 +10,26 @@ import { FAKE_TRACKER_WRITING } from "../../plugins/fakes/tracker.ts";
 import { ticket, clones, READ, READ_LINE, REVIEWED_PR, FINDING } from "./brief-fixture.ts";
 import type { StepPositionCounted, StepPosition, CaptureOption, DesignToolsOption, TicketSnapshot, TicketAttachments } from "./worker-brief.types.ts";
 
+const briefWithAttachments = (attachments: string[]) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments, clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
+
+const briefWithConnectors = (connectors?: string[]) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", connectors });
+
+const briefWithBlockers = (blockers?: TicketSnapshot[]) =>
+  briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", blockers });
+
+const briefWithBlockerSnapshots = (blockers: TicketSnapshot[]) =>
+  briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", blockers });
+
+const briefWithNotes = (notes?: string) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", notes });
+
+const briefWithDesignTools = (options: DesignToolsOption = {}) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", ...options });
+
+const briefWithCapture = (options: CaptureOption = {}) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", ...options });
+
+const briefWithSteps = (steps?: StepPosition[]) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], steps, clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
+
+const briefWithCountedSteps = (steps: StepPositionCounted[]) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], steps, clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
+
 test("the brief carries the ticket, every repository to choose from, the worktree command, the draft rule and the outcome file's path", () => {
   const brief = briefText({ ticket, folder: "/work/.tickets/NBF-1270", ticketDir: "/state/tickets/NBF-1270", attachments: ["/state/tickets/NBF-1270/attachment-1.png"],
     clones, worktreeCommand: "/node /tool/src/bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
@@ -35,10 +55,9 @@ test("a parent's description is quoted under its own heading, with its files, an
 });
 
 test("the ticket's files come with the order to read them first, and a ticket with none says so", () => {
-  const brief = (attachments: string[]) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments, clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
-  assert.ok(brief(["/d/attachment-1-NBF-1270-0001-plan.md"]).includes(
+  assert.ok(briefWithAttachments(["/d/attachment-1-NBF-1270-0001-plan.md"]).includes(
     "## Files from the ticket\n\nRead every file here before you start. A plan among them is the agreed approach, so follow it.\n\n- `/d/attachment-1-NBF-1270-0001-plan.md`"));
-  assert.ok(brief([]).includes("## Files from the ticket\n\nNone.\n"));
+  assert.ok(briefWithAttachments([]).includes("## Files from the ticket\n\nNone.\n"));
 });
 
 test("before it commits, a fresh subagent reviews the diff for changed behaviour, and every claim in the body has an assertion run on the base", () => {
@@ -66,39 +85,33 @@ test("the worker checks its diff against every criterion and binding decision be
 });
 
 test("the connectors a machine allows are named in the brief, and a machine that allows none adds no section", () => {
-  const brief = (connectors?: string[]) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", connectors });
-  assert.match(brief(["^mcp__claude_ai_Linear__(get|list)_"]), /## Connectors\n\nThis machine lets you call the connector tools whose names match `\^mcp__claude_ai_Linear__\(get\|list\)_`\. .*the tickets that block it/);
-  assert.equal(brief().includes("## Connectors"), false);
-  assert.equal(brief([]).includes("## Connectors"), false);
+  assert.match(briefWithConnectors(["^mcp__claude_ai_Linear__(get|list)_"]), /## Connectors\n\nThis machine lets you call the connector tools whose names match `\^mcp__claude_ai_Linear__\(get\|list\)_`\. .*the tickets that block it/);
+  assert.equal(briefWithConnectors().includes("## Connectors"), false);
+  assert.equal(briefWithConnectors([]).includes("## Connectors"), false);
 });
 
 test("a ticket that waited names each blocker, its status and its pull requests, and one that waited on none has no such section", () => {
-  const brief = (blockers?: TicketSnapshot[]) =>
-    briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", blockers });
-  const text = brief([{ key: "NBF-1944", state: "started", status: "In Review", pulls: { "https://github.com/o/libs/pull/8": "merged" } }, { key: "NBF-1", state: "completed", status: "Done", pulls: {} }]);
+  const text = briefWithBlockers([{ key: "NBF-1944", state: "started", status: "In Review", pulls: { "https://github.com/o/libs/pull/8": "merged" } }, { key: "NBF-1", state: "completed", status: "Done", pulls: {} }]);
   assert.match(text, /- NBF-1944, In Review: https:\/\/github\.com\/o\/libs\/pull\/8 \(merged\)\n- NBF-1, Done: no pull request linked/);
   assert.match(text, /`gh release list --repo <owner>\/<repo>`/);
-  assert.equal(brief().includes("## Tickets that blocked this one"), false);
-  assert.equal(brief([]).includes("## Tickets that blocked this one"), false);
+  assert.equal(briefWithBlockers().includes("## Tickets that blocked this one"), false);
+  assert.equal(briefWithBlockers([]).includes("## Tickets that blocked this one"), false);
 });
 
 test("A11-497: a canceled or duplicate blocker is named apart, as one the ticket did not wait for, and never as one it waited until done", () => {
-  const brief = (blockers: TicketSnapshot[]) =>
-    briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", blockers });
-  const mixed = brief([{ key: "NBF-1", state: "completed", status: "Done", pulls: {} }, { key: "NBF-2", state: "canceled", status: "Canceled", pulls: {} }, { key: "NBF-3", state: "duplicate", status: "Duplicate", pulls: {} }]);
+  const mixed = briefWithBlockerSnapshots([{ key: "NBF-1", state: "completed", status: "Done", pulls: {} }, { key: "NBF-2", state: "canceled", status: "Canceled", pulls: {} }, { key: "NBF-3", state: "duplicate", status: "Duplicate", pulls: {} }]);
   assert.match(mixed, /This ticket waited until each of these was done:\n\n- NBF-1, Done: no pull request linked\n/);
   assert.match(mixed, /This ticket did not wait for these, because they will never finish\. Do not rely on their work:\n\n- NBF-2, Canceled\n- NBF-3, Duplicate\n/);
-  const onlyGone = brief([{ key: "NBF-2", state: "canceled", status: "Canceled", pulls: {} }]);
+  const onlyGone = briefWithBlockerSnapshots([{ key: "NBF-2", state: "canceled", status: "Canceled", pulls: {} }]);
   assert.ok(onlyGone.includes("## Tickets that blocked this one"));
   assert.equal(onlyGone.includes("waited until each"), false, "nothing it waited for");
   assert.equal(onlyGone.includes("gh release list"), false, "and no release to check");
 });
 
 test("the machine's notes join the brief under their own heading, and a machine with none adds no heading", () => {
-  const brief = (notes?: string) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", notes });
-  assert.ok(brief("Start apps with `npm run dev:atomic`.\n").includes("## On this machine\n\nStart apps with `npm run dev:atomic`.\n\n## The outcome file"));
-  assert.equal(brief().includes("## On this machine"), false);
-  assert.equal(brief("  \n").includes("## On this machine"), false, "an empty notes file adds nothing");
+  assert.ok(briefWithNotes("Start apps with `npm run dev:atomic`.\n").includes("## On this machine\n\nStart apps with `npm run dev:atomic`.\n\n## The outcome file"));
+  assert.equal(briefWithNotes().includes("## On this machine"), false);
+  assert.equal(briefWithNotes("  \n").includes("## On this machine"), false, "an empty notes file adds nothing");
 });
 
 test("the brief asks for screenshots of a visible change, with the machine's own tools or a stated gap", () => {
@@ -131,7 +144,8 @@ test("A11-174, A11-209: every unattended brief says to guard variable paths with
   const writer = writerBriefText({ run: "write {request}", request: "a ticket", mode: "quick", placement: "auto", form: {}, clones: { a: "/a" }, dir: "/d", pickTeam: null, writing: FAKE_TRACKER_WRITING });
   const rule = "Claude Code still asks a person before some commands even with permissions bypassed, for example an `rm` on a path built from a variable that could be empty. Nobody answers on an unattended run. Always guard variable paths: `rm -rf \"${DIR:?}/x\"`, never `rm -rf $DIR/x`."
     + " The subagents you start inherit these rules, so tell them. Every delete names an explicit path guarded with `${VAR:?}`, never a bare `*` after `cd`.";
-  for (const [name, brief] of Object.entries({ work, plan, batch, review, publish, writer })) assert.ok(brief.includes(`## Commands that stall an unattended run\n\n${rule}`), `${name} carries the rule, with no host notes passed`);
+  const briefs = Object.entries({ work, plan, batch, review, publish, writer });
+  for (const [name, brief] of briefs) assert.ok(brief.includes(`## Commands that stall an unattended run\n\n${rule}`), `${name} carries the rule, with no host notes passed`);
 });
 
 test("A11-257: a worker's unplanned choice appears in the pull request, not as a stop", () => {
@@ -147,21 +161,19 @@ test("A11-257: a worker's unplanned choice appears in the pull request, not as a
 });
 
 test("step 7 has a worker decline a design check by default, and do it on a machine with design tools", () => {
-  const brief = (options: DesignToolsOption = {}) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", ...options });
-  for (const text of [brief(), brief({ designTools: false })]) {
+  for (const text of [briefWithDesignTools(), briefWithDesignTools({ designTools: false })]) {
     assert.match(text, /7\. If a design gate asks for a design check, decline it with "unattended worker, no design tool access"/);
     assert.doesNotMatch(text, /do it: read the design's values/);
   }
-  const done = brief({ designTools: true });
+  const done = briefWithDesignTools({ designTools: true });
   assert.match(done, /7\. If a design gate asks for a design check, do it: read the design's values with the design tool, measure your result in the running app, look at the design node/);
   assert.match(done, /Decline it only when a design tool call is refused, quoting the refusal in the pull request body\./);
   assert.doesNotMatch(done, /no design tool access/);
 });
 
 test("step 5a has a worker capture a changed page before step 6 opens the pull request, only on a machine that can capture", () => {
-  const brief = (options: CaptureOption = {}) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open", ...options });
-  for (const text of [brief(), brief({ capture: false })]) assert.doesNotMatch(text, /ticket:capture/, "a machine that cannot capture is not told to");
-  const capturing = brief({ capture: true });
+  for (const text of [briefWithCapture(), briefWithCapture({ capture: false })]) assert.doesNotMatch(text, /ticket:capture/, "a machine that cannot capture is not told to");
+  const capturing = briefWithCapture({ capture: true });
   assert.ok(capturing.indexOf("\n5a. ") > capturing.indexOf("\n5. "), "5a follows the commit step");
   assert.ok(capturing.indexOf("\n5a. ") < capturing.indexOf("\n6. Push the branch"), "5a comes before the step that opens the pull request");
   assert.match(capturing, /^5a\. If your change alters what a page of the board looks like, capture each such page before you open the pull request in step 6: from the root of your atomaut worktree, run `pnpm --dir ui install --frozen-lockfile --ignore-scripts && pnpm ui:build && node src\/bin\.ts ticket:capture <route> --size 1280x800 --out \/d\/captures\/`/m);
@@ -172,14 +184,13 @@ test("step 5a has a worker capture a changed page before step 6 opens the pull r
 });
 
 test("A11-168: the brief of a next step lists the merged steps and their pull requests, says which step it does, and a first step's brief has no such section", () => {
-  const brief = (steps?: StepPosition[]) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], steps, clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
-  const next = brief([{ step: 1, of: 9, prs: ["https://github.com/a11ign/agent-org/pull/1811"] }, { step: 2, of: 9, prs: ["https://github.com/a11ign/agent-org/pull/1812", "https://github.com/a11ign/control/pull/9"] }]);
+  const next = briefWithSteps([{ step: 1, of: 9, prs: ["https://github.com/a11ign/agent-org/pull/1811"] }, { step: 2, of: 9, prs: ["https://github.com/a11ign/agent-org/pull/1812", "https://github.com/a11ign/control/pull/9"] }]);
   for (const part of ["## Steps already merged", "- step 1 of 9: https://github.com/a11ign/agent-org/pull/1811", "- step 2 of 9: https://github.com/a11ign/agent-org/pull/1812, https://github.com/a11ign/control/pull/9",
     "This run does step 3 of 9, and only that step.", "git fetch origin && git merge origin/<the repository's default branch>", "open a NEW pull request", "Do not push to the merged pull request"]) {
     assert.ok(next.includes(part), `the next step's brief says ${part}`);
   }
-  assert.equal(brief().includes("## Steps already merged"), false);
-  assert.equal(brief([]).includes("## Steps already merged"), false);
+  assert.equal(briefWithSteps().includes("## Steps already merged"), false);
+  assert.equal(briefWithSteps([]).includes("## Steps already merged"), false);
 });
 
 test("the worker brief and the review-round brief carry the ticket text as read at start, with its updatedAt", () => {
@@ -197,12 +208,11 @@ test("the worker brief names the findings files too, in its section on the ticke
 });
 
 test("A11-173: a counted step's brief says the board counted it and asks for step N of M", () => {
-  const brief = (steps: StepPositionCounted[]) => briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], steps, clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
-  const counted = brief([{ step: 2, of: 9, prs: ["https://github.com/a11ign/agent-org/pull/1816"], counted: true }]);
+  const counted = briefWithCountedSteps([{ step: 2, of: 9, prs: ["https://github.com/a11ign/agent-org/pull/1816"], counted: true }]);
   assert.ok(counted.includes("- step 2 of 9: https://github.com/a11ign/agent-org/pull/1816 (counted by the board: the Partial line named no step)"), "the merged step is marked");
   assert.ok(counted.includes("This run does step 3 of 9, and only that step."));
   assert.ok(counted.includes("The Partial line of step 2's pull request named no step, so the board counted it as step 2 of 9. Check the merged pull requests above against the plan before you start, do the first step none of them did, and name it `step <N> of <M>` in your `Partial:` line."));
-  const named = brief([{ step: 2, of: 9, prs: ["https://github.com/a11ign/agent-org/pull/1816"] }]);
+  const named = briefWithCountedSteps([{ step: 2, of: 9, prs: ["https://github.com/a11ign/agent-org/pull/1816"] }]);
   assert.equal(named.includes("counted"), false, "a step the declaration named says nothing of counting");
 });
 

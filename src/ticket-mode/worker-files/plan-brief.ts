@@ -30,9 +30,9 @@ import type { PlanBriefInputs, BatchBriefInputs, BatchTicket } from "./plan-brie
  * that names one is a read. A command the reader cannot follow is matched as text as well (`unread-commands.ts`).
  */
 export const PLANNING_DENY: readonly DenyRule[] = Object.freeze([
-  { pattern: "\\bgit(?:\\s+-[Cc]\\s+\\S+|\\s+-[\\w-]+(?:=\\S+)?)*\\s+(?:commit|push|checkout|switch|worktree|add|reset|restore|stash|merge|rebase|cherry-pick|am|apply|rm|mv|clean|tag)\\b",
+  { pattern: String.raw`\bgit(?:\s+-[Cc]\s+\S+|\s+-[\w-]+(?:=\S+)?)*\s+(?:commit|push|checkout|switch|worktree|add|reset|restore|stash|merge|rebase|cherry-pick|am|apply|rm|mv|clean|tag)\b`,
     reason: "a planning run changes no repository: it reads them, and writes its plan's files and nothing else", readsCalls: true },
-  { pattern: "\\bgh\\s+pr\\s+(?:create|edit|ready|merge|close|comment|review)\\b", reason: "a planning run opens and changes no pull request: a worker does, once the plan is attached", readsCalls: true },
+  { pattern: String.raw`\bgh\s+pr\s+(?:create|edit|ready|merge|close|comment|review)\b`, reason: "a planning run opens and changes no pull request: a worker does, once the plan is attached", readsCalls: true },
   { pattern: "ticket:worktree", reason: "a planning run makes no worktree: it reads the repositories as they are" },
 ]);
 
