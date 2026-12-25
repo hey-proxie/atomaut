@@ -1,7 +1,7 @@
 // @ts-check
 import type { CodeHost, PullFeedback } from "../contracts/code-host.ts";
 import { expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
-import type { ConformanceResult } from "./suite.types.ts";
+import type { ConformanceResult, Run } from "./suite.types.ts";
 import type { Conditional } from "./suite.types.ts";
 import type { Subject } from "./rows-support.types.ts";
 import { TAIL_CHECKS } from "./rows-tail.ts";
@@ -20,7 +20,7 @@ const isCommentReview = (named: unknown): boolean => named === undefined || name
 /**
  * A caller relies on every read answering `null` for "could not ask", never for "there is none", so each read's check asks about a pull request the host does not have and requires `null`.
  */
-const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
+const ALWAYS: Readonly<Record<string, Run<Subject>>> = {
   "readOwnLogin names the account or answers null": async ({ host }) => {
     const login = (await host.readOwnLogin());
     expect(login === null || (isString(login) && login !== ""), "readOwnLogin() must be a login, or null when it cannot be read");
@@ -49,12 +49,16 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
     const replies = (await host.readReplies(probe.pull, { since: 0, authors: [probe.self] }));
     expect(Array.isArray(replies) && replies.every((reply) => isString(reply.author) && isString(reply.url) && isString(reply.text) && Number.isFinite(reply.at)), `readReplies(${probe.pull}) must be a list of { author, at, url, text }`);
     expect(replies.every((reply) => reply.author === probe.self), "readReplies must return only the accounts it is asked for");
-    expect((await host.readReplies(probe.pull, { since: 0, authors: [] }))?.length === 0, "readReplies of no accounts must be an empty list, never a reply of a stranger's");
-    expect((await host.readReplies(probe.missing, { since: 0, authors: [probe.self] })) === null, "readReplies must answer null for what it cannot read: null is never 'no replies'");
+    const noAccountReplies = await host.readReplies(probe.pull, { since: 0, authors: [] });
+    expect(noAccountReplies?.length === 0, "readReplies of no accounts must be an empty list, never a reply of a stranger's");
+    const missingReplies = await host.readReplies(probe.missing, { since: 0, authors: [probe.self] });
+    expect(missingReplies === null, "readReplies must answer null for what it cannot read: null is never 'no replies'");
   },
   "readPullState names the state or answers null": async ({ host, probe }) => {
-    expect(PULL_STATES.has(String((await host.readPullState(probe.pull)))), `readPullState(${probe.pull}) must be OPEN, MERGED or CLOSED`);
-    expect((await host.readPullState(probe.missing)) === null, "readPullState must answer null for a pull request it cannot read");
+    const pullState = await host.readPullState(probe.pull);
+    expect(PULL_STATES.has(String(pullState)), `readPullState(${probe.pull}) must be OPEN, MERGED or CLOSED`);
+    const missingPullState = await host.readPullState(probe.missing);
+    expect(missingPullState === null, "readPullState must answer null for a pull request it cannot read");
   },
   "readReviewState reads the head, the reviews and whether the checks settled": async ({ host, probe }) => {
     const state = (await host.readReviewState(probe.pull));

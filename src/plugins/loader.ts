@@ -12,7 +12,7 @@ import type { CatalogPlugin } from "./manifest.types.ts";
 import type { Catalog } from "./manifest.types.ts";
 import { blockSettings, pluginNamed } from "./registry.ts";
 import { finalRefusal, isFinalRefusal } from "./final-refusal.ts";
-import { readsConcernContract, unreadMajorRefusal } from "./version.ts";
+import { doesReadConcernContract, unreadMajorRefusal } from "./version.ts";
 import { outsideClient, type OutsideClient, type OutsideService } from "../ticket-mode/outside-calls/outside-client.ts";
 import type { DefaultLoaded, DefaultLoaderOptions, ImportedEnabled, LoadResult, LoaderOptions, ModuleOfPlugin, Refusal, Enabled, Building, Loading, ImportModule } from "./loader.types.ts";
 
@@ -76,7 +76,7 @@ export async function importPlugin(plugin: CatalogPlugin, importModule: ImportMo
  * @param plugin the bundled plugin whose contract is read
  */
 export function refusalOf(plugin: CatalogPlugin): string | null {
-  if (!readsConcernContract(plugin.concern, plugin.contract)) return unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract });
+  if (!doesReadConcernContract(plugin.concern, plugin.contract)) return unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract });
   return null;
 }
 

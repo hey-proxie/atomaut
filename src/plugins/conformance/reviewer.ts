@@ -1,7 +1,7 @@
 // @ts-check
 import type { ReviewBlock, Reviewer } from "../contracts/reviewer.ts";
 import { expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
-import type { ConformanceResult } from "./suite.types.ts";
+import type { ConformanceResult, Run } from "./suite.types.ts";
 import type { ReviewerProbe } from "./reviewer.types.ts";
 import type { Subject } from "./reviewer.types.ts";
 
@@ -17,7 +17,7 @@ const isBlock = ({ fault, command, reason, at }: ReviewBlock): boolean => FAULTS
  * Whether a call's answer is a promise. A reviewer that answers a plain value holds the board's loop for every program it runs.
  * @param value the answer a call gave back
  */
-const isPromise = (value: unknown): boolean => typeof (value as { then?: unknown } | null)?.then === "function";
+const isPromise = (value: unknown): boolean => typeof value === "object" && value !== null && "then" in value && typeof value.then === "function";
 
 /**
  * Loads the reviewer, and says whether it can start here.
@@ -31,7 +31,7 @@ async function ready(reviewer: Reviewer): Promise<string | null> {
   return refusal;
 }
 
-const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
+const ALWAYS: Readonly<Record<string, Run<Subject>>> = {
   "load resolves and refusal says why it cannot start, or null": async ({ reviewer }) => {
     await ready(reviewer);
   },
@@ -45,7 +45,8 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
   },
   "live is false before a reviewer is started": async ({ reviewer, probe }) => {
     expect(await reviewer.live(probe.ref) === false, "live() must be false for a head no reviewer was started for");
-    expect(!(await reviewer.listedPulls()).includes(probe.ref.pr), "listedPulls() must not list a pull request no reviewer was started for");
+    const listed = await reviewer.listedPulls();
+    expect(!listed.includes(probe.ref.pr), "listedPulls() must not list a pull request no reviewer was started for");
   },
   "settled is gone when there is no reviewer for the head": async ({ reviewer, probe }) => {
     expect(await reviewer.settled(probe.ref) === "gone", "settled() must be gone when no reviewer is there");
@@ -53,7 +54,7 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
   "start answers a label, or a refusal naming why": async ({ reviewer, probe }) => {
     const refusal = await ready(reviewer);
     const answer = await reviewer.start(probe.ref);
-    expect(isObject(answer) && ("label" in answer ? isString(answer.label) : isString((answer as { refusal?: unknown }).refusal)), "start() must answer { label } or { refusal }");
+    expect(isObject(answer) && ("label" in answer ? isString(answer.label) : "refusal" in answer && isString(answer.refusal)), "start() must answer { label } or { refusal }");
     if (refusal === null) {expect("label" in answer, `start() must start a reviewer for ${probe.ref.pr}: ${"refusal" in answer ? answer.refusal : ""}`);}
     else {expect("refusal" in answer, "start() must refuse while refusal() says the reviewer cannot start here");}
     if ("label" in answer) await expectStarted({ reviewer, probe });
@@ -90,7 +91,9 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
   "retire answers retired, or a refusal, and lists the pull request no more": async ({ reviewer, probe }) => {
     const answer = await reviewer.retire(probe.ref.pr);
     expect(("retired" in answer && answer.retired === true) || "refusal" in answer, "retire() must answer { retired } or { refusal }");
-    if ("retired" in answer) expect(!(await reviewer.listedPulls()).includes(probe.ref.pr), "listedPulls() must not list a pull request whose reviewer was retired");
+    if (!("retired" in answer)) return;
+    const listed = await reviewer.listedPulls();
+    expect(!listed.includes(probe.ref.pr), "listedPulls() must not list a pull request whose reviewer was retired");
   },
 };
 
@@ -110,7 +113,8 @@ export function runReviewerConformance(reviewer: Reviewer, probe: ReviewerProbe)
 /** What a `reviewer` that answered a label for the `probe` then says of it. */
 async function expectStarted({ reviewer, probe }: Subject): Promise<void> {
   expect(await reviewer.live(probe.ref) === true, "live() must be true once start() answered a label");
-  expect((await reviewer.listedPulls()).includes(probe.ref.pr), "listedPulls() must list the pull request a reviewer was started for");
+  const listed = await reviewer.listedPulls();
+  expect(listed.includes(probe.ref.pr), "listedPulls() must list the pull request a reviewer was started for");
   expect(SETTLED.has(await reviewer.settled(probe.ref)), "settled() must be working, ended or gone");
 }
 

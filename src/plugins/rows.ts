@@ -4,7 +4,7 @@ import { loadedCodeHost, hostFileTextForRows, PluginActivationRefusal, registerR
 import type { CodeHostRows, RowsRun } from "./contracts/code-host-rows.ts";
 import { defaultCatalog } from "./registry.ts";
 import { rowsReadHelpers } from "./rows-light-helpers.ts";
-import type { RowOperation } from "./rows.types.ts";
+import type { RowOperation, OperationCall } from "./rows.types.ts";
 
 registerRowsReadHelpers(rowsReadHelpers);
 
@@ -25,7 +25,7 @@ export function delegates<Name extends RowOperation>(...names: readonly Name[]):
 export function delegate<Name extends RowOperation>(name: Name): CodeHostRows[Name] {
   const call = (...commandArguments: unknown[]): unknown => {
     const operations = rows();
-    return (operations[name] as (...given: unknown[]) => unknown).apply(operations, commandArguments);
+    return (operations[name] as OperationCall).apply(operations, commandArguments);
   };
   return call as CodeHostRows[Name];
 }

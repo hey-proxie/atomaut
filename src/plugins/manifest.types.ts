@@ -117,10 +117,10 @@ export type MessagingHelpers = Readonly<{
  * One step onboard runs for a plugin: a name, what it does in a sentence, and the run, which is given the block's settings as they stand (the earlier steps' settings applied) and
  * answers as {@link StepResult}. A step may log its own lines through `deps.log`; its `detail` is said last.
  */
-export type OnboardStep = Readonly<{ name: string; explain: string; run(settings: PluginSettings, dependencies: OnboardStepDeps): Promise<StepResult> }>;
+export type OnboardStep = Readonly<{ name: string; explain: string; run(settings: PluginSettings, dependencies: OnboardStepDependencies): Promise<StepResult> }>;
 
 /** What an onboard step is given besides the plugin's deps: the prompts and the machine's facts, and the flags onboard was started with that name this plugin's settings. */
-export type OnboardStepDeps = PluginDeps & Readonly<{
+export type OnboardStepDependencies = PluginDeps & Readonly<{
   interactive: boolean;
   /** A profile answered onboard's questions, so only the secrets are asked (A11-145). */
   answered: boolean;
@@ -216,13 +216,13 @@ export type PluginDeps = Readonly<{
  * safe to repeat, and never prompts.
  */
 export type PluginModule = Readonly<{
-  /** Builds the implementation from the block's `settings` and the `deps` core gives. Throw a {@link FinalRefusal} when a restart of the process cannot mend the refusal (only a change to the host file or the machine can); any other throw is read as one a restart may mend (HEY-180). */
+  /** Builds the implementation from the block's `settings` and the `dependencies` core gives. Throw a {@link FinalRefusal} when a restart of the process cannot mend the refusal (only a change to the host file or the machine can); any other throw is read as one a restart may mend (HEY-180). */
   create(settings: PluginSettings, dependencies: PluginDeps): unknown;
   doctorChecks(settings: PluginSettings, dependencies: PluginDeps): readonly PluginCheck[] | Promise<readonly PluginCheck[]>;
   onboardSteps: readonly OnboardStep[];
   keep?(settings: PluginSettings, dependencies: PluginDeps): readonly StepResult[];
   release?(settings: PluginSettings, dependencies: PluginDeps): StepResult;
-  /** The inverse of `release` (A11-162), given `settings`, `deps` and `released` (what `release` answered), called when the change it was for is refused AFTER it ran: the plugin is put back on the machine, so the host file still naming it is true. */
+  /** The inverse of `release` (A11-162), given `settings`, `dependencies` and `released` (what `release` answered), called when the change it was for is refused AFTER it ran: the plugin is put back on the machine, so the host file still naming it is true. */
   restore?(settings: PluginSettings, dependencies: PluginDeps, released: StepResult): StepResult;
   /** A messaging plugin's own step of `messaging:pair` (messaging contract 1.1): the one-time code, and the chairman file written once it comes back right. */
   pair?: MessagingPair;
@@ -255,7 +255,7 @@ export type ProbeRequest = Readonly<{ host: string; port: number; tls: boolean; 
  */
 export type PublishingHelpers = Readonly<{
   briefText(request: Readonly<{ dir: string; prs: readonly PublishedPull[]; run: string }>): string;
-  result(outcomeText: string, dir: string): PublishResult;
+  result(outcomeText: string, directory: string): PublishResult;
 }>;
 
 /** `redactingFetch` of `src/messaging/providers/secret.ts`: a fetch whose failures cannot carry the secret. */
@@ -362,7 +362,7 @@ export type ReviewerGate = Readonly<{
     removeReviewCheckout(options: Readonly<{ pr: number; session: string; key?: string; repoRoot?: string }>): string | null;
     uncommittedPathsOf(path: string): string[];
     reviewCheckoutPath(session: string): string;
-    /** Closes every workspace under the label of `session`, using `deps`: whether they all closed. */
+    /** Closes every workspace under the label of `session`, using `dependencies`: whether they all closed. */
     closeReviewer(session: string, dependencies: Readonly<{ run: (commandArguments: string[]) => string; warn: (line: string) => void }>): boolean;
     /** The environment the reviewer role of `session` runs with, `override` laid over it, in the checkout `tree`. */
     reviewerEnvironment(session: string, override?: Record<string, string>, tree?: string): Record<string, string>;

@@ -3,8 +3,8 @@ import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { RowsClasses } from "../contracts/code-host-rows-classes.ts";
 import { expect } from "./suite.ts";
 import type { Conditional } from "./suite.types.ts";
-import { refused, throws, withRows, withRunRows } from "./rows-support.ts";
-import type { Subject } from "./rows-support.types.ts";
+import { refused, doesThrow, withRows, withRunRows } from "./rows-support.ts";
+import type { DeferredCallTable, Subject } from "./rows-support.types.ts";
 import type { Repository } from "./rows-classes.types.ts";
 
 /** The operations of this section, each a function of the rows. */
@@ -18,7 +18,7 @@ export const CLASSES_OPERATIONS = [
 const NOT_FOUND = JSON.stringify({ message: "Not Found", documentation_url: "https://docs.github.com/rest" });
 
 
-function refusedClassRunReads(rows: CodeHostRows, repository: Repository): Record<string, () => unknown> {
+function refusedClassRunReads(rows: CodeHostRows, repository: Repository): DeferredCallTable {
   return {
     redCheckOf: () => rows.redCheckOf({ repo: repository, number: 1, head8: "abcdef12", run: refused }), recentRunsOf: () => rows.recentRunsOf({ repo: repository, kind: "on-main", limit: 10, run: refused }),
     jobFailedStepOf: () => rows.jobFailedStepOf({ repo: repository, jobId: 1, run: refused }), jobLogTextOf: () => rows.jobLogTextOf({ repo: repository, jobId: 1, run: refused }),
@@ -27,7 +27,7 @@ function refusedClassRunReads(rows: CodeHostRows, repository: Repository): Recor
   };
 }
 
-function refusedClassRowReads(rows: CodeHostRows, repository: Repository): Record<string, () => unknown> {
+function refusedClassRowReads(rows: CodeHostRows, repository: Repository): DeferredCallTable {
   return {
     sharedFailureRowsOf: () => rows.sharedFailureRowsOf({ label: "x", state: "open", newest: 20, run: refused }),
     closedClassRowsOf: () => rows.closedClassRowsOf({ repo: repository, classLabel: null, perPage: 100, run: refused }), closedRowsTitledOf: () => rows.closedRowsTitledOf({ repo: repository, perPage: 100, run: refused }),
@@ -43,15 +43,15 @@ export const CLASSES_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   "a read the rows could not make for the classes section throws, never an empty answer": withRunRows("no refused read is asked", ({ rows, probe }) => {
     const { repository: repository } = probe;
     const reads = { ...refusedClassRunReads(rows, repository), ...refusedClassRowReads(rows, repository) };
-    for (const [name, read] of Object.entries(reads)) expect(throws(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
+    for (const [name, read] of Object.entries(reads)) expect(doesThrow(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
   }),
   "a write the rows could not make for the classes section throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
     const { repository: repository } = probe;
-    const writes: Record<string, () => unknown> = {
+    const writes: DeferredCallTable = {
       updatePullBranch: () => rows.updatePullBranch({ repo: repository, number: 1, run: refused }), fileSharedFailureRow: () => rows.fileSharedFailureRow({ label: "x", description: "d", title: "t", body: "b", run: refused }),
       postMarkedIssueComment: () => rows.postMarkedIssueComment({ repo: repository, issue: 1, marker: "<!-- m -->", day: "2026-10-24", text: "t", run: refused }),
     };
-    for (const [name, write] of Object.entries(writes)) expect(throws(write), `${name} must throw when the write is refused`);
+    for (const [name, write] of Object.entries(writes)) expect(doesThrow(write), `${name} must throw when the write is refused`);
   }),
   "an answer that is JSON and not a comment is never a comment's body": withRunRows("no answer is handed to the read", ({ rows, probe }) => {
     const { repository: repository } = probe;

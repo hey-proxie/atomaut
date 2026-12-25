@@ -3,7 +3,7 @@
 import type { CodeHostRows } from "../../contracts/code-host-rows.ts";
 import { expect, hasFunctions, isString } from "../suite.ts";
 import type { Conditional } from "../suite.types.ts";
-import { refused, throws, withRows, withRunRows } from "../rows-support.ts";
+import { refused, doesThrow, withRows, withRunRows } from "../rows-support.ts";
 import type { Subject } from "../rows-support.types.ts";
 import { TAIL_OPERATIONS } from "../rows-tail.ts";
 
@@ -58,10 +58,10 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   }),
   "a write the rows could not make throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
     const { repository } = probe;
-    expect(throws(() => rows.closeRowWithComment({ row: 1, repo: repository, comment: "done", run: refused })) && throws(() => rows.postRowComment({ repo: repository, row: 1, body: "b", run: refused }))
-      && throws(() => rows.commentOnIssue({ repo: repository, issue: 1, body: "b", run: refused })) && throws(() => rows.editComment({ repo: repository, id: 1, body: "b", run: refused })), "a comment or a close that was refused must throw");
-    expect(throws(() => rows.disableAutoMergeOf({ number: "1", repo: repository, run: refused })) && throws(() => rows.readyPullRequest({ number: 1, repo: repository, run: refused })) && throws(() => rows.dequeuePullRequestOf({ pullId: "x", run: refused })), "a merge or a readiness change that was refused must throw");
-    expect(throws(() => rows.createRow({ repo: repository, title: "t", labels: [], body: "b", run: () => "created, and no address printed" })), "a row filed that printed no address must throw: a row filed and not numbered would be filed again");
+    expect(doesThrow(() => rows.closeRowWithComment({ row: 1, repo: repository, comment: "done", run: refused })) && doesThrow(() => rows.postRowComment({ repo: repository, row: 1, body: "b", run: refused }))
+      && doesThrow(() => rows.commentOnIssue({ repo: repository, issue: 1, body: "b", run: refused })) && doesThrow(() => rows.editComment({ repo: repository, id: 1, body: "b", run: refused })), "a comment or a close that was refused must throw");
+    expect(doesThrow(() => rows.disableAutoMergeOf({ number: "1", repo: repository, run: refused })) && doesThrow(() => rows.readyPullRequest({ number: 1, repo: repository, run: refused })) && doesThrow(() => rows.dequeuePullRequestOf({ pullId: "x", run: refused })), "a merge or a readiness change that was refused must throw");
+    expect(doesThrow(() => rows.createRow({ repo: repository, title: "t", labels: [], body: "b", run: () => "created, and no address printed" })), "a row filed that printed no address must throw: a row filed and not numbered would be filed again");
   }),
   "the rows' pure helpers answer as the callers that sweep approvals and fold pages expect": withRows("no helper is asked", ({ rows }) => {
     const reviews = [
@@ -73,12 +73,12 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
     expect(rows.isSinceRead(rows.sincePageArgs(ask, null)) && !rows.isRowsByLabelRead(rows.sincePageArgs(ask, null)), "a window page is recognised as a window page, and not as a read by label");
     const listed = rows.asListJson({ labels: { nodes: [{ name: "x" }] }, number: 1 });
     expect(Array.isArray(listed.labels) && listed.number === 1, "asListJson must turn a connection into its list and leave a scalar alone");
-    expect(throws(() => rows.parsePage("{}", ask)), "a page that is not a connection must throw: 'could not read' is never an empty page");
+    expect(doesThrow(() => rows.parsePage("{}", ask)), "a page that is not a connection must throw: 'could not read' is never an empty page");
   }),
   "a read the rows could not make for arming, the merge guard and the queue throws, never an empty answer": withRunRows("no refused read is asked", ({ rows, probe }) => {
     const { repository: repo } = probe;
     const reads = { ...armingReads(rows, repo), ...mergeGuardReads(rows, repo) };
-    for (const [name, read] of Object.entries(reads)) expect(throws(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
+    for (const [name, read] of Object.entries(reads)) expect(doesThrow(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
   }),
   "a write the rows could not make for arming, the merge and the queue throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
     const { repository: repo } = probe;
@@ -87,12 +87,12 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
       armPullAuto: () => rows.armPullAuto({ repo, number: 1, run: refused }), jumpToFront: () => rows.jumpToFront({ id: "x", headOid: "a".repeat(40), run: refused }), mergeQueuedPull: () => rows.mergeQueuedPull({ number: 1, run: refused }),
       deleteBranchOf: () => rows.deleteBranchOf({ repo, branch: "b", run: refused }), armMergeOf: () => rows.armMergeOf({ repo, number: "1", run: refused }, { sleep: () => undefined, attempts: 1, error: () => undefined }),
     };
-    for (const [name, write] of Object.entries(writes)) expect(throws(write), `${name} must throw when the write is refused${name === "armMergeOf" ? " and nothing explains the refusal (not settled, not armed meanwhile)" : ""}`);
+    for (const [name, write] of Object.entries(writes)) expect(doesThrow(write), `${name} must throw when the write is refused${name === "armMergeOf" ? " and nothing explains the refusal (not settled, not armed meanwhile)" : ""}`);
   }),
   "a read the rows could not make for the work gate throws or answers null, never an empty answer": withRunRows("no refused read is asked", ({ rows, probe }) => {
     const { repository: repo } = probe;
     const reads = { ...workGateEventReads(rows, repo), ...workGateStateReads(rows, repo) };
-    for (const [name, read] of Object.entries(reads)) expect(throws(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
+    for (const [name, read] of Object.entries(reads)) expect(doesThrow(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
     refusedWorkGateAnswersAreNull(rows, repo);
   }),
   "a write the rows could not make for the work gate throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
@@ -105,19 +105,19 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
       addRowToProject: () => rows.addRowToProject({ owner: "o", projectNumber: 1, url: "https://github.com/o/r/issues/1", run: refused }),
       setProjectStatus: () => rows.setProjectStatus({ owner: "o", projectNumber: 1, url: "https://github.com/o/r/issues/1", status: "Ready", run: refused }),
     };
-    for (const [name, write] of Object.entries(writes)) expect(throws(write), `${name} must throw when the write is refused`);
+    for (const [name, write] of Object.entries(writes)) expect(doesThrow(write), `${name} must throw when the write is refused`);
   }),
   "a read the rows could not make for wake throws or answers null, never an empty answer": withRunRows("no refused read is asked", ({ rows, probe }) => {
     const { repository: repo } = probe;
     const reads = wakeReads(rows, repo);
-    for (const [name, read] of Object.entries(reads)) expect(throws(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
+    for (const [name, read] of Object.entries(reads)) expect(doesThrow(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
   }),
   "a write the rows could not make for wake throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
     const { repository: repo } = probe;
     const writes: Record<string, () => unknown> = {
       closeHomeRowWithComment: () => rows.closeHomeRowWithComment({ number: 1, comment: "c", run: refused }), fileRowWithLabels: () => rows.fileRowWithLabels({ title: "t", body: "b", labels: ["x"], run: refused }),
     };
-    for (const [name, write] of Object.entries(writes)) expect(throws(write), `${name} must throw when the write is refused`);
+    for (const [name, write] of Object.entries(writes)) expect(doesThrow(write), `${name} must throw when the write is refused`);
     void repo;
   }),
   "a read the rows could not make for the claim throws or answers null, never an empty answer": withRunRows("no refused read is asked", ({ rows, probe }) => {
@@ -125,7 +125,7 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
     const reads: Record<string, () => unknown> = {
       readRestRow: () => rows.readRestRow({ repo, number: 1, run: refused }), readRestComments: () => rows.readRestComments({ repo, number: 1, run: refused }),
     };
-    for (const [name, read] of Object.entries(reads)) expect(throws(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
+    for (const [name, read] of Object.entries(reads)) expect(doesThrow(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
     void repo;
   }),
   "a write the rows could not make for the claim throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
@@ -134,13 +134,13 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
       setRowLabels: () => rows.setRowLabels({ repo, number: 1, labels: ["x"], run: refused }),
       editRowLabels: () => rows.editRowLabels({ repo, number: 1, remove: ["x"], add: [], run: refused }),
     };
-    for (const [name, write] of Object.entries(writes)) expect(throws(write), `${name} must throw when the write is refused`);
+    for (const [name, write] of Object.entries(writes)) expect(doesThrow(write), `${name} must throw when the write is refused`);
     void repo;
   }),
   "a read the rows could not make for the filing of rows throws or answers null, never an empty answer": withRunRows("no refused read is asked", ({ rows, probe }) => {
     const { repository: repo } = probe;
     const reads = filingReads(rows, repo);
-    for (const [name, read] of Object.entries(reads)) expect(throws(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
+    for (const [name, read] of Object.entries(reads)) expect(doesThrow(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
     refusedBlockerAndRunnerAnswers(rows, repo);
   }),
   "a write the rows could not make for the filing of rows throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
@@ -149,7 +149,7 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
       setBoardItemOption: () => rows.setBoardItemOption({ itemId: "i", projectId: "p", fieldId: "f", optionId: "o", run: refused }), fileRowFromArguments: () => rows.fileRowFromArguments({ argv: ["--title", "t"], run: refused }),
       addLabelsToRowIn: () => rows.addLabelsToRowIn({ repo, number: 1, labels: ["x"], run: refused }),
     };
-    for (const [name, write] of Object.entries(writes)) expect(throws(write), `${name} must throw when the write is refused`);
+    for (const [name, write] of Object.entries(writes)) expect(doesThrow(write), `${name} must throw when the write is refused`);
     void repo;
   }),
   "a read the rows could not make for the claim's rules throws or answers null, never an empty answer": withRunRows("no refused read is asked", ({ rows, probe }) => {
@@ -161,7 +161,7 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
       crossReferencingPullsOf: () => rows.crossReferencingPullsOf({ repo, number: 1, run: refused }), changedPathsOfPull: () => rows.changedPathsOfPull({ repo, number: 1, run: refused }),
       openPullsWithFilesOf: () => rows.openPullsWithFilesOf({ repo, run: refused }), pullFilePathsOf: () => rows.pullFilePathsOf({ repo, number: 1, run: refused }),
     };
-    for (const [name, read] of Object.entries(reads)) expect(throws(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
+    for (const [name, read] of Object.entries(reads)) expect(doesThrow(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
     expect(rows.compareShaWithMain({ repo, sha: "a".repeat(40), run: refused }) === null, "a compare that could not be made is null: null is never 'nothing changed'");
   }),
   "a write the rows could not make for the claim's rules throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
@@ -169,7 +169,7 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
     const writes: Record<string, () => unknown> = {
       ensureLabelIn: () => rows.ensureLabelIn({ repo, name: "x", run: refused }), addLabelToRowIn: () => rows.addLabelToRowIn({ repo, number: 1, label: "x", run: refused }),
     };
-    for (const [name, write] of Object.entries(writes)) expect(throws(write), `${name} must throw when the write is refused`);
+    for (const [name, write] of Object.entries(writes)) expect(doesThrow(write), `${name} must throw when the write is refused`);
   }),
   "a read the rows could not make for the other claim and row files throws or answers null, never an empty answer": withRunRows("no refused read is asked", ({ rows, probe }) => {
     const { repository: repo } = probe;
@@ -179,19 +179,19 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
       pullStatesOf: () => rows.pullStatesOf({ repo, limit: 10, run: refused }), pullStatesOfBranchIn: () => rows.pullStatesOfBranchIn({ repo, branch: "b", run: refused }),
       rowFactsIn: () => rows.rowFactsIn({ repo, number: 1, run: refused }), openRestListingOf: () => rows.openRestListingOf({ repo, kind: "issues", run: refused }), rowBodyIn: () => rows.rowBodyIn({ repo, number: 1, run: refused }),
     };
-    for (const [name, read] of Object.entries(reads)) expect(throws(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
+    for (const [name, read] of Object.entries(reads)) expect(doesThrow(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
   }),
   "a write the rows could not make for the other claim and row files throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
     const { repository: repo } = probe;
     const writes: Record<string, () => unknown> = {
       removeLabelsFromRow: () => rows.removeLabelsFromRow({ repo, number: 1, labels: ["x"], run: refused }),
     };
-    for (const [name, write] of Object.entries(writes)) expect(throws(write), `${name} must throw when the write is refused`);
+    for (const [name, write] of Object.entries(writes)) expect(doesThrow(write), `${name} must throw when the write is refused`);
   }),
   "a read the rows could not make for the board, the health and retro readings, the DORA reader and the trace throws, never an empty answer": withRunRows("no refused read is asked", ({ rows, probe }) => {
     const { repository: repo } = probe;
     const reads = { ...boardRepositoryReads(rows, repo), ...boardListingReads(rows, repo), ...boardItemReads(rows, repo) };
-    for (const [name, read] of Object.entries(reads)) expect(throws(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
+    for (const [name, read] of Object.entries(reads)) expect(doesThrow(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
     expect(rows.draftReleaseOf({ repo, tag: "t", run: refused }) === null, "a release that could not be read is null: null is never 'a draft'");
   }),
   "a write the rows could not make for the board throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
@@ -200,7 +200,7 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
       createDiscussion: () => rows.createDiscussion({ repositoryId: "r", categoryId: "c", title: "t", body: "b", run: refused }), updateDiscussion: () => rows.updateDiscussion({ discussionId: "d", body: "b", run: refused }),
       createDraftRelease: () => rows.createDraftRelease({ repo, tag: "t", file: "f.pdf", title: "t", notes: "n", run: refused }), uploadReleaseAsset: () => rows.uploadReleaseAsset({ repo, tag: "t", file: "f.pdf", run: refused }),
     };
-    for (const [name, write] of Object.entries(writes)) expect(throws(write), `${name} must throw when the write is refused`);
+    for (const [name, write] of Object.entries(writes)) expect(doesThrow(write), `${name} must throw when the write is refused`);
   }),
   "an async read or write the rows could not make rejects, so no caller reads it as done": withRunRows("no refused run is asked", async ({ rows, probe }) => {
     const { repository: repo } = probe;
@@ -239,9 +239,9 @@ function refusedAdapterReadsAnswerNull(rows: CodeHostRows, repository: string): 
 }
 
 function refusedRowsAndWindowsThrow(rows: CodeHostRows, repository: string): void {
-  expect(throws(() => rows.readRowsByLabel({ label: "x", state: "OPEN", select: "number", run: refused })) && throws(() => rows.readClaimedRows({ run: refused })), "rows by label that could not be read must throw: never nobody holds a row");
-  expect(throws(() => rows.readRowsSince({ ask: { kind: "issues", states: ["OPEN"], orderBy: "CREATED_AT", repo: repository, select: "number", newest: 1 }, run: refused })), "a window of rows that could not be read must throw: never an empty window");
-  expect(throws(() => rows.queueEntriesOf({ repo: repository, branch: "main", run: refused })) && throws(() => rows.checkRunsOfHead(repository, "a".repeat(40), refused)), "queue entries and check runs that could not be read must throw");
+  expect(doesThrow(() => rows.readRowsByLabel({ label: "x", state: "OPEN", select: "number", run: refused })) && doesThrow(() => rows.readClaimedRows({ run: refused })), "rows by label that could not be read must throw: never nobody holds a row");
+  expect(doesThrow(() => rows.readRowsSince({ ask: { kind: "issues", states: ["OPEN"], orderBy: "CREATED_AT", repo: repository, select: "number", newest: 1 }, run: refused })), "a window of rows that could not be read must throw: never an empty window");
+  expect(doesThrow(() => rows.queueEntriesOf({ repo: repository, branch: "main", run: refused })) && doesThrow(() => rows.checkRunsOfHead(repository, "a".repeat(40), refused)), "queue entries and check runs that could not be read must throw");
 }
 
 function armingReads(rows: CodeHostRows, repo: string): Record<string, () => unknown> {

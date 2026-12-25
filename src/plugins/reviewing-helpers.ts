@@ -17,7 +17,7 @@ import type { Active } from "./active.types.ts";
 import type { ReviewerHelpers } from "./manifest.types.ts";
 import type { ReviewerBoard } from "./manifest.types.ts";
 import { gateHelpers } from "./reviewing-gate.ts";
-import type { BoardCollaborators } from "./reviewing-helpers.types.ts";
+import type { BoardCollaborators, ReviewingBeforeActivation } from "./reviewing-helpers.types.ts";
 
 
 /**
@@ -56,7 +56,7 @@ function boardOf(collaborators: BoardCollaborators, seen: Map<string, number>): 
  * makes. So the code host is asked when it is used, and `activated` is how the board hands the activation over once it exists.
  * @param collaborators What the board names of itself, without the code host, which is asked for when it is used.
  */
-export function reviewingBeforeActivation(collaborators: Omit<BoardCollaborators, "codeHost">): Readonly<{ reviewing: ReviewerHelpers; activated: (active: Pick<Active, "codeHost">) => void }> {
+export function reviewingBeforeActivation(collaborators: Omit<BoardCollaborators, "codeHost">): ReviewingBeforeActivation {
   let activation: Pick<Active, "codeHost"> | undefined;
   const codeHost = () => {
     if (activation === undefined) throw new Error("the reviewer asked for the code host before the plugins were activated");

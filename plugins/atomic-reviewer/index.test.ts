@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import type { ReviewerHelpers } from "../../src/plugins/manifest.types.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
-import type { OnboardStepDeps } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
 import type { ExecResult } from "../../src/plugins/manifest.types.ts";
 import { gateHelpers } from "../../src/plugins/reviewing-gate.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
@@ -77,7 +77,7 @@ test("A11-500: Codex missing is left for a person as frozen, since Codex has a p
  * What an onboard step is given: no prompt answers, since the step asks nothing.
  * @param over the PluginDeps fields one test sets; the rest come from `depsOf`.
  */
-function stepDeps(over: Partial<PluginDeps> = {}): OnboardStepDeps {
+function stepDeps(over: Partial<PluginDeps> = {}): OnboardStepDependencies {
   const refused = async (): Promise<string> => { throw new Error("the Codex step asks nothing"); };
   return { ...depsOf(over), interactive: true, answered: false, ask: refused, askSecret: refused, writeFile: () => undefined, platform: "linux", home: "/home/me", agentOrgHome: "/home/me/.agent-org", flags: {} };
 }

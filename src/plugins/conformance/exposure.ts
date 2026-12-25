@@ -1,7 +1,7 @@
 // @ts-check
 import type { Address, Exposure } from "../contracts/exposure.ts";
 import { expect, hasFunctions, isString, runChecks } from "./suite.ts";
-import type { ConformanceResult } from "./suite.types.ts";
+import type { ConformanceResult, Run, DeferredCall } from "./suite.types.ts";
 import type { Conditional } from "./suite.types.ts";
 import type { ExposureOptions } from "./exposure.types.ts";
 import type { Subject } from "./exposure.types.ts";
@@ -11,7 +11,7 @@ const OPERATIONS = ["machineName", "hosts", "origins", "terminal", "serve", "uns
 const PORT = 9443;
 const LOCAL = 4748;
 const HOOK = "/hook";
-const isPort = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 65535;
+const isPort = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1 && (value as number) <= 65535;
 
 /**
  * The address of the board under the name the exposure gave, or null for a loopback-only exposure.
@@ -23,7 +23,7 @@ async function addressOf(exposure: Exposure): Promise<Address | null> {
   return name === null ? null : { name, port: PORT };
 }
 
-const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
+const ALWAYS: Readonly<Record<string, Run<Subject>>> = {
   "machineName is the same name each time it is asked": async ({ exposure }) => {
     expect((await exposure.machineName()) === (await exposure.machineName()), "machineName() must answer the same name each time: it is read once and cached");
   },
@@ -134,7 +134,7 @@ export function runExposureConformance(exposure: Exposure, options: ExposureOpti
 }
 
 /** Runs `check`, then takes the caller's entry off `exposure`, whether or not the check passed. */
-function checkThenUnserve(exposure: Exposure, check: () => void): void {
+function checkThenUnserve(exposure: Exposure, check: DeferredCall): void {
   try {
     check();
   } finally {

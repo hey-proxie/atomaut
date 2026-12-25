@@ -7,6 +7,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { BASE_ENV, RUN_ROOT_ENV } from "../test-host/private-tmp.ts";
 import { TEST_GH_GUARD_ENV } from "../test-host/test-run-markers.ts";
 import { assertServiceManagerAllowed, refuseServiceManager, SERVICE_UNITS_ENV } from "./service-manager-under-tests.ts";
+import type { ServiceManagerAsk } from "./service-manager-under-tests.types.ts";
 
 /** A test run whose `PATH` reaches no stand-in: `/nowhere` holds no program. */
 const RUN = { [RUN_ROOT_ENV]: "/nowhere/run-1", PATH: "/nowhere/bin" };
@@ -17,6 +18,7 @@ const systemctl = (words: string, environment: Record<string, string> = RUN) => 
 const launchctl = (words: string, environment: Record<string, string> = RUN) => refuseServiceManager("launchctl", words.split(" "), environment);
 
 function assertRefusedEach(refusals: Record<string, string | null>): void {
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- a null answer means the call ran, which a destructuring default (undefined only) cannot express
   for (const [call, refusal] of Object.entries(refusals)) assert.match(refusal ?? "it ran", /^refused: /, call);
 }
 
@@ -24,7 +26,7 @@ function assertRanEach(refusals: Record<string, string | null>): void {
   for (const [call, refusal] of Object.entries(refusals)) assert.equal(refusal, null, call);
 }
 
-const asked = (ask: (words: string, environment?: Record<string, string>) => string | null, calls: readonly string[], environment?: Record<string, string>) => Object.fromEntries(calls.map((words) => [words, ask(words, environment)]));
+const asked = (ask: ServiceManagerAsk, calls: readonly string[], environment?: Record<string, string>) => Object.fromEntries(calls.map((words) => [words, ask(words, environment)]));
 
 test("every change, unknown verb and call naming a shipped unit is refused", () => {
   assertRefusedEach(asked(systemctl, ["--user daemon-reload", "--user reset-failed", "--user stop other.service", "--user frobnicate", "--user is-active atomaut-instance.service",
@@ -80,32 +82,32 @@ test("no form of sudo's flags hides the manager behind it", () => {
 
 /** A directory holding an executable file for each of `names`, standing for a program. */
 function programs(...names: string[]): string {
-  const dir = tmpDir("stand-ins-");
+  const directory = tmpDir("stand-ins-");
   for (const name of names) {
-    writeFileSync(join(dir, name), "");
-    chmodSync(join(dir, name), 0o755);
+    writeFileSync(join(directory, name), "");
+    chmodSync(join(directory, name), 0o755);
   }
-  return dir;
+  return directory;
 }
 
 test("a program found inside the run root or the temporary directory is a stand-in and runs", () => {
-  const dir = programs("systemctl");
+  const directory = programs("systemctl");
   const change = ["--user", "stop", "atomaut-instance.service"];
-  assertRanEach({ "in the run root": refuseServiceManager("systemctl", change, { [RUN_ROOT_ENV]: dir, PATH: `/nowhere:${dir}` }),
-    "in TMPDIR": refuseServiceManager("systemctl", change, { ...RUN, TMPDIR: dir, PATH: dir }),
-    "by its path": refuseServiceManager(join(dir, "systemctl"), change, RUN) });
+  assertRanEach({ "in the run root": refuseServiceManager("systemctl", change, { [RUN_ROOT_ENV]: directory, PATH: `/nowhere:${directory}` }),
+    "in TMPDIR": refuseServiceManager("systemctl", change, { ...RUN, TMPDIR: directory, PATH: directory }),
+    "by its path": refuseServiceManager(join(directory, "systemctl"), change, RUN) });
 });
 
 test("a stand-in is found under the runs' base by a child given only PATH and HOME", () => {
-  const dir = programs("systemctl");
-  const bare = { PATH: `/nowhere/agent-org-test-gh-AbC123:${dir}`, HOME: "/nowhere/home", [BASE_ENV]: dirname(dir) };
+  const directory = programs("systemctl");
+  const bare = { PATH: `/nowhere/agent-org-test-gh-AbC123:${directory}`, HOME: "/nowhere/home", [BASE_ENV]: dirname(directory) };
   assertRanEach({ "no run root and no TMPDIR": refuseServiceManager("systemctl", ["--user", "stop", "atomaut-instance.service"], bare) });
 });
 
 test("a link in the temporary directory to a program outside it is no stand-in", () => {
-  const dir = tmpDir("stand-in-link-");
-  symlinkSync(process.execPath, join(dir, "systemctl"));
-  assertRefusedEach({ link: systemctl("--user stop atomaut-instance.service", { ...RUN, PATH: dir }) });
+  const directory = tmpDir("stand-in-link-");
+  symlinkSync(process.execPath, join(directory, "systemctl"));
+  assertRefusedEach({ link: systemctl("--user stop atomaut-instance.service", { ...RUN, PATH: directory }) });
 });
 
 test("behind a real sudo a stand-in on PATH covers nothing, and a stand-in sudo does", () => {

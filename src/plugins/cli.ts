@@ -15,7 +15,7 @@ import { resolveProviders, type Providers } from "../ticket-mode/providers/provi
 import { type Change, type ChangeShown, type EditFile, previewEdit, saveEdit, SettingsEditRefusal } from "../ticket-mode/settings-view/settings-edit.ts";
 import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.ts";
 import { realPluginDeps } from "./active.ts";
-import { readsConcernContract, unreadMajorRefusal } from "./version.ts";
+import { doesReadConcernContract, unreadMajorRefusal } from "./version.ts";
 import type { ImportModule } from "./loader.types.ts";
 import type { StepResult } from "./manifest.types.ts";
 import type { PluginSettings } from "./manifest.types.ts";
@@ -236,7 +236,7 @@ function sayWritten({ plan, changes }: PlanWrite, { released, saved }: Release, 
  */
 export async function loadOutgoing(plugin: CatalogPlugin, settings: PluginSettings, importModule: ImportModule = (url) => import(url)): Promise<Outgoing> {
   if (plugin.where !== "bundled" || plugin.dir === null || plugin.entry === null) return { machineName: null, release: () => ({ ok: true, detail: "" }) };
-  if (!readsConcernContract(plugin.concern, plugin.contract)) throw new PluginCommandRefusal(unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract }));
+  if (!doesReadConcernContract(plugin.concern, plugin.contract)) throw new PluginCommandRefusal(unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract }));
   const module = (await importModule(pathToFileURL(join(plugin.dir, plugin.entry)).href)) as PluginModule;
   const dependencies = realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: join(homedir(), ".local", "state", "atomaut"), pick: "assigned" });
   const machineName = module.release === undefined ? null : await nameOfBuilt(module, settings, dependencies);

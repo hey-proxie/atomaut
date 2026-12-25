@@ -10,7 +10,7 @@ import type { CatalogPlugin } from "./manifest.types.ts";
 import { pluginsOfConcern } from "./registry.ts";
 import { enableRefusal } from "./rules.ts";
 import { heldValue, isPlace, pointerOf, secretPlace } from "./secret-place.ts";
-import { readsConcernContract, unreadMajorRefusal } from "./version.ts";
+import { doesReadConcernContract, unreadMajorRefusal } from "./version.ts";
 import { messagingKeyAt, messagingPlaceOf, PROJECT_MESSAGING, whereOf } from "./view.ts";
 import type { FieldOfInput, InstallSetup, HealthState, PluginStateFlags, ControlName, Failure, SecretField, SecretCommand, Controls, InstallSetting, PluginEntry, Empty, ConcernEntry, PluginHealth, HealthInput, Flags, Drawn, SecretHost } from "./health.types.ts";
 
@@ -183,7 +183,7 @@ function refusalOf(plan: PlanMaker): string | null {
 }
 
 function failureOf(plugin: CatalogPlugin, input: HealthInput, checks: readonly PluginCheck[]): Failure | null {
-  if (!readsConcernContract(plugin.concern, plugin.contract)) return { why: unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract }), fix: UNREAD_FIX };
+  if (!doesReadConcernContract(plugin.concern, plugin.contract)) return { why: unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract }), fix: UNREAD_FIX };
   const refusal = input.load.refusals.find((candidate) => candidate.plugin === plugin.name);
   return refusal === undefined ? null : loaderFailure(refusal.why, checks);
 }

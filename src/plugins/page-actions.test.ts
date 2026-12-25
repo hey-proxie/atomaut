@@ -9,6 +9,7 @@ import { baseOf } from "../ticket-mode/settings-view/settings-edit.ts";
 import type { PluginCliDependencies } from "./cli.types.ts";
 import { actionRequestOf, runAction } from "./page-actions.ts";
 import { defaultCatalog } from "./registry.ts";
+import type { ActionRequestOptions, OpenedMessagingOptions } from "./page-actions.types.ts";
 
 const BLOCKS = { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", port: 5000 } };
 const STALE = "the file changed since you looked: read it again";
@@ -18,15 +19,15 @@ const STALE = "the file changed since you looked: read it again";
  * @param providers the providers the host file's tickets hold
  */
 async function opened(providers: Record<string, unknown> = BLOCKS) {
-  const dir = tmpDir("page-actions-");
-  const hostPath = join(dir, "host.json");
-  writeFileSync(hostPath, `${JSON.stringify({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { providers } }, null, 2)}\n`);
+  const directory = tmpDir("page-actions-");
+  const hostPath = join(directory, "host.json");
+  writeFileSync(hostPath, `${JSON.stringify({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { providers } }, null, 2)}\n`);
   const released: string[] = [];
   const dependencies: PluginCliDependencies = { hostPath, catalog: defaultCatalog(), log: () => undefined, error: () => undefined,
     outgoing: async (plugin) => ({ machineName: null, release: () => { released.push(plugin.name); return { ok: true, detail: "" }; } }) };
   return { deps: dependencies, hostPath, released, base: await baseOf({ hostPath }, "host.json"), providers: () => JSON.parse(readFileSync(hostPath, "utf8")).tickets.providers };
 }
-const request = (action: "install" | "enable" | "disable" | "uninstall", name: string, { base, confirmed = false }: { base: string; confirmed?: boolean }) => actionRequestOf({ action, name, base, confirmed });
+const request = (action: "install" | "enable" | "disable" | "uninstall", name: string, { base, confirmed = false }: ActionRequestOptions) => actionRequestOf({ action, name, base, confirmed });
 
 test("A11-201: a change answers the file the save kept, which holds the file as it was", async () => {
   const { deps, hostPath, base } = await opened();
@@ -102,7 +103,7 @@ const INSTALL_CASES = [
   ["with no messaging plugin writes the block with both files", installsOverNothing],
   ["with a path outside ~/.config/agent-org/ is refused by the reader, and the file is as it was", refusesPathOutside],
 ] as const;
-for (const host of HOSTS) INSTALL_CASES.forEach(([what, run]) => test(`HEY-239: a confirmed install of telegram ${what}, on ${host.where}`, () => assert.doesNotReject(run(host))));
+for (const host of HOSTS) for (const [what, run] of INSTALL_CASES) test(`HEY-239: a confirmed install of telegram ${what}, on ${host.where}`, () => assert.doesNotReject(run(host)));
 
 async function installsOverVoice(host: Host): Promise<void> {
   const { deps, messagingNow, base } = await openedMessaging(voiceOn(host), host);
@@ -126,7 +127,8 @@ async function installsOverNothing(host: Host): Promise<void> {
 async function refusesPathOutside(host: Host): Promise<void> {
   const { deps, text, released, base } = await openedMessaging(voiceOn(host), host);
   const before = text();
-  await assert.rejects(runAction(install(await base(), { tokenFile: "/etc/shadow", chairmanFile: CHAIRMAN }), deps), /messaging\.tokenFile: .*is not a file under ~\/\.config\/agent-org\//);
+  const shadowInstall = install(await base(), { tokenFile: "/etc/shadow", chairmanFile: CHAIRMAN });
+  await assert.rejects(runAction(shadowInstall, deps), /messaging\.tokenFile: .*is not a file under ~\/\.config\/agent-org\//);
   assert.equal(text(), before);
   assert.deepEqual(released, []);
 }
@@ -143,7 +145,8 @@ test("HEY-239: an install that leaves out a file the manifest asks for, or sends
   const current = await base();
   await assert.rejects(runAction(install(current), deps), { message: "installing telegram needs tokenFile, chairmanFile: give each before it is installed" });
   await assert.rejects(runAction(install(current, { tokenFile: TOKEN }), deps), { message: "installing telegram needs chairmanFile: give it before it is installed" });
-  await assert.rejects(runAction(install(current, { tokenFile: "   ", chairmanFile: CHAIRMAN }), deps), { message: "installing telegram needs tokenFile: give it before it is installed" });
+  const blankInstall = install(current, { tokenFile: " ".repeat(3), chairmanFile: CHAIRMAN });
+  await assert.rejects(runAction(blankInstall, deps), { message: "installing telegram needs tokenFile: give it before it is installed" });
   assert.equal(text(), before);
   assert.deepEqual(released, []);
 });
@@ -167,11 +170,11 @@ test("HEY-239: settings sent to a plugin that asks for none are refused", async 
 });
 
 /** A host with a project that holds `messaging` (or, with `ticketOnly`, a host file whose `tickets.messaging` holds it), and the deps and the `base` of the file a messaging change is checked against. */
-async function openedMessaging(messaging: Record<string, unknown> | undefined, { ticketOnly = false }: { ticketOnly?: boolean } = {}) {
-  const dir = tmpDir("page-actions-messaging-");
-  const hostPath = join(dir, "host.json");
-  const projectPath = join(dir, "project.json");
-  const host = { clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { providers: BLOCKS, ...(ticketOnly && messaging !== undefined ? { messaging } : {}) } };
+async function openedMessaging(messaging: Record<string, unknown> | undefined, { ticketOnly = false }: OpenedMessagingOptions = {}) {
+  const directory = tmpDir("page-actions-messaging-");
+  const hostPath = join(directory, "host.json");
+  const projectPath = join(directory, "project.json");
+  const host = { clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { providers: BLOCKS, ...(ticketOnly && messaging !== undefined ? { messaging } : {}) } };
   writeFileSync(hostPath, `${JSON.stringify(host, null, 2)}\n`);
   if (!ticketOnly) writeFileSync(projectPath, PROJECT(messaging));
   const released: string[] = [];

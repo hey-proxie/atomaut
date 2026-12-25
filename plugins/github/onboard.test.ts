@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
-import type { OnboardStepDeps } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
 import type { ExecResult } from "../../src/plugins/manifest.types.ts";
 import type { ExecOptions } from "../../src/plugins/manifest.types.ts";
 import { keep, ONBOARD_STEPS } from "./onboard.ts";
@@ -29,11 +29,11 @@ function machine(install: ExecResult, { listedAtFirst = false }: { listedAtFirst
     }
     return { status: 0, stdout: listed ? LISTED : "", stderr: "" };
   };
-  const step = (deps: Partial<OnboardStepDeps> = {}): OnboardStepDeps => ({ ...fakePluginDeps({ exec }), interactive: false, answered: false, ask: async () => "", askSecret: async () => "", writeFile: () => undefined, platform: "linux", home: "/home/me", agentOrgHome: "/home/me/.agent-org", flags: {}, ...deps });
+  const step = (deps: Partial<OnboardStepDependencies> = {}): OnboardStepDependencies => ({ ...fakePluginDeps({ exec }), interactive: false, answered: false, ask: async () => "", askSecret: async () => "", writeFile: () => undefined, platform: "linux", home: "/home/me", agentOrgHome: "/home/me/.agent-org", flags: {}, ...deps });
   return { calls, exec, step, deps: fakePluginDeps({ exec }) };
 }
 
-const run = (settings: PluginSettings, deps: OnboardStepDeps) => ONBOARD_STEPS[0].run(settings, deps);
+const run = (settings: PluginSettings, deps: OnboardStepDependencies) => ONBOARD_STEPS[0].run(settings, deps);
 
 test("the plugin has two onboard steps, the extension's and the Apps' keys", () => {
   assert.deepEqual(ONBOARD_STEPS.map(({ name }) => name), ["gh stack extension", "App keys"]);
@@ -88,7 +88,7 @@ test("A11-106: update keeps the extension whatever the stack setting says, as it
 
 const KEY_TEXT = "-----BEGIN RSA PRIVATE KEY-----\nSECRET-KEY-BYTES\n-----END RSA PRIVATE KEY-----\n";
 const REVIEWER_APP = { slug: "acme-reviewer", appId: 4242, installationId: 77 };
-const runKeys = (settings: PluginSettings, deps: OnboardStepDeps) => ONBOARD_STEPS[1].run(settings, deps);
+const runKeys = (settings: PluginSettings, deps: OnboardStepDependencies) => ONBOARD_STEPS[1].run(settings, deps);
 
 /**
  * A person at a terminal who answers `answer` for the key's path, with `files` on disk, recording what was written and what was asked.
@@ -96,10 +96,10 @@ const runKeys = (settings: PluginSettings, deps: OnboardStepDeps) => ONBOARD_STE
  * @param files the files on disk, by path, with their text
  * @param over the step dependencies to replace the defaults of
  */
-function person(answer: string, files: Record<string, string> = { "/home/me/Downloads/key.pem": KEY_TEXT }, over: Partial<OnboardStepDeps> = {}) {
+function person(answer: string, files: Record<string, string> = { "/home/me/Downloads/key.pem": KEY_TEXT }, over: Partial<OnboardStepDependencies> = {}) {
   const written: Record<string, string> = {};
   const asked: string[] = [];
-  const deps: OnboardStepDeps = { ...fakePluginDeps({ readFile: (path) => { if (files[path] === undefined) throw new Error(`ENOENT: ${path}`); return files[path]; }, mode: (path) => (files[path] === undefined ? null : 0o600) }),
+  const deps: OnboardStepDependencies = { ...fakePluginDeps({ readFile: (path) => { if (files[path] === undefined) throw new Error(`ENOENT: ${path}`); return files[path]; }, mode: (path) => (files[path] === undefined ? null : 0o600) }),
     interactive: true, answered: true, ask: async (question) => { asked.push(question); return answer; }, askSecret: async () => "", writeFile: (path, text) => { written[path] = text; }, platform: "linux",
     home: "/home/me", agentOrgHome: "/home/me/.agent-org", flags: { reviewerApp: REVIEWER_APP }, ...over };
   return { deps, written, asked };

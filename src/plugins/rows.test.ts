@@ -15,6 +15,9 @@ import { fakePluginDeps } from "./fakes/deps.ts";
 import { defaultCatalog, pluginNamed } from "./registry.ts";
 import { rows } from "./rows.ts";
 
+import type { ChildRun } from "./rows.types.ts";
+import type { DeferredCall } from "./conformance/suite.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 const SRC = fileURLToPath(new URL("../", import.meta.url));
 const DEPS = () => fakePluginDeps();
 const PROJECT = join(SRC, "packaging", "fixtures", "row-claim-file-overlap-rule", "project");
@@ -26,7 +29,7 @@ const hostText = (providers: Record<string, unknown>): string => JSON.stringify(
 
 test("the GitHub plugin's module graph can be required, because it has no top-level `await`, and its rows are the ones a delegate calls", () => {
   const module = createRequire(import.meta.url)(join(SRC, "..", "plugins", "github", "index.ts"));
-  assert.deepEqual(Object.keys(module).sort(), ["create", "doctorChecks", "keep", "onboardSteps"], "a graph with a top-level await is refused by require, and the load below would throw");
+  assert.deepEqual(Object.keys(module).toSorted(compareCodeUnits), ["create", "doctorChecks", "keep", "onboardSteps"], "a graph with a top-level await is refused by require, and the load below would throw");
   const host = loadCodeHostSync(null, { env: {}, depsFor: DEPS });
   assert.equal(host.rows?.tracker, "github", "no host file names the default, which is the bundled GitHub plugin, built with its rows");
   assert.equal(typeof host.rows?.readRowsByLabel, "function");
@@ -62,7 +65,7 @@ test("row mode uses the substituted code host, then the activated one, then the 
  * Runs `check` with nothing activated or substituted, and forgets again what it left.
  * @param check the code to run in between
  */
-function fromNoneActivated(check: () => void): void {
+function fromNoneActivated(check: DeferredCall): void {
   try {
     forgetActivation();
     check();
@@ -88,9 +91,10 @@ const PROJECT_FILES = ["project/project-config.ts", "board/board-snapshot-scope.
  * @param root the scratch folder the child runs in
  * @param host the host file's path, given to the child as `ATOMAUT_HOST`
  */
-function runChild(code: string, root: string, host: string): Promise<{ code: number | null; stdout: string; stderr: string; loads: string[] }> {
+function runChild(code: string, root: string, host: string): Promise<ChildRun> {
   const loads = join(root, "loads.txt");
   const preload = join(root, "record-loads.mjs");
+  // eslint-disable-next-line unicorn/prefer-string-raw -- the template is module source, and its escaped newline must stay an escape in the written file
   writeFileSync(preload, `import { registerHooks } from "node:module";
 import { appendFileSync } from "node:fs";
 const PROJECT = ${JSON.stringify(PROJECT_FILES.map((file) => `/src/${file}`))};
@@ -100,14 +104,14 @@ registerHooks({ resolve(specifier, context, nextResolve) {
   return resolved;
 } });
 `);
-  const args = ["--import", pathToFileURL(preload).href, "--input-type=module", "-e", code];
+  const commandArguments = ["--import", pathToFileURL(preload).href, "--input-type=module", "-e", code];
   return new Promise((done) => {
-    const child = spawn(process.execPath, args, { env: { ...process.env, ATOMAUT_HOST: host }, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, commandArguments, { env: { ...process.env, ATOMAUT_HOST: host }, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
-    child.on("exit", (exitCode) => done({ code: exitCode, stdout, stderr, loads: existsSync(loads) ? [...new Set(readFileSync(loads, "utf8").split("\n").filter(Boolean))].sort() : [] }));
+    child.on("exit", (exitCode) => done({ code: exitCode, stdout, stderr, loads: existsSync(loads) ? [...new Set(readFileSync(loads, "utf8").split("\n").filter(Boolean))].toSorted(compareCodeUnits) : [] }));
   });
 }
 

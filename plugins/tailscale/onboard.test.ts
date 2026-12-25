@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
-import type { OnboardStepDeps } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
 import { NOT_ON_PATH, ONBOARD_STEPS, release, restore } from "./onboard.ts";
 import { createTailscale, freshState, type TailscaleState } from "./stub.ts";
 
@@ -12,7 +12,7 @@ const NAME = "agents.tail1234.ts.net";
 const SETTINGS = { uiPort: 4801, terminal: "http://127.0.0.1:7318/?ws={workspace}&pane={pane}" };
 
 const depsOf = (state: TailscaleState): PluginDeps => fakePluginDeps({ exec: createTailscale(state), env: { USER: "agent" } });
-const stepDeps = (deps: PluginDeps): OnboardStepDeps => ({ ...deps, interactive: false, answered: true, ask: async () => "", askSecret: async () => "", writeFile: () => undefined, platform: "linux", home: "/home/agent", agentOrgHome: "/home/agent/.agent-org", flags: {} });
+const stepDeps = (deps: PluginDeps): OnboardStepDependencies => ({ ...deps, interactive: false, answered: true, ask: async () => "", askSecret: async () => "", writeFile: () => undefined, platform: "linux", home: "/home/agent", agentOrgHome: "/home/agent/.agent-org", flags: {} });
 /** A Tailscale that serves this board's two entries, the page and the terminal, on the default tailnet ports. */
 function boardServed(): TailscaleState {
   const state = freshState();
@@ -46,7 +46,7 @@ test("onboard says the operator command when Tailscale refuses this user's serve
 });
 
 test("the ports step writes the default tailnetPorts when the block names none, keeps the block's own, and says a port that is taken", async () => {
-  const answered = (deps: PluginDeps, over: Partial<OnboardStepDeps> = {}): OnboardStepDeps => ({ ...stepDeps(deps), ...over });
+  const answered = (deps: PluginDeps, over: Partial<OnboardStepDependencies> = {}): OnboardStepDependencies => ({ ...stepDeps(deps), ...over });
   const written = await step("tailnet ports").run({}, answered(depsOf(freshState())));
   assert.deepEqual(written, { ok: true, detail: "", settings: { tailnetPorts: { ui: 9443, terminal: 9444 } } }, "a profile has the defaults written out, as it always did");
   const interactive = await step("tailnet ports").run({}, answered(depsOf(freshState()), { answered: false }));

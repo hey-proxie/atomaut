@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { parse } from "smol-toml";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
-import type { OnboardStepDeps } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";
 
 const step = ONBOARD_STEPS.find(({ name }) => name === "codex trust")!;
@@ -20,7 +20,7 @@ function machine(config: ((clones: Record<string, string>) => string) | null = n
   const file = join(codexHome, "config.toml");
   if (config !== null) { mkdirSync(codexHome); writeFileSync(file, config(clones)); }
   const refused = async (): Promise<string> => { throw new Error("the Codex trust step asks nothing"); };
-  const deps: OnboardStepDeps = { ...fakePluginDeps({ env: { CODEX_HOME: codexHome }, clones }), interactive: true, answered: false, ask: refused, askSecret: refused, writeFile: () => undefined, platform: "linux", home: join(root, "home"), agentOrgHome: join(root, "home", ".agent-org"), flags: {} };
+  const deps: OnboardStepDependencies = { ...fakePluginDeps({ env: { CODEX_HOME: codexHome }, clones }), interactive: true, answered: false, ask: refused, askSecret: refused, writeFile: () => undefined, platform: "linux", home: join(root, "home"), agentOrgHome: join(root, "home", ".agent-org"), flags: {} };
   return { clones, file, deps, root };
 }
 

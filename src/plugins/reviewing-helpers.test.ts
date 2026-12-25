@@ -6,6 +6,8 @@ import { createFakeCodeHost } from "./fakes/code-host.ts";
 import { gateHelpers } from "./reviewing-gate.ts";
 import { reviewingBeforeActivation, reviewingHelpers } from "./reviewing-helpers.ts";
 
+const own = async (commandArguments: string[]) => commandArguments.join(" ");
+
 const COLLABORATORS = { session: "tickets", run: () => "", gh: () => "", clones: {}, instance: "work", heads: new Map<string, string>() };
 
 test("A11-161: a process that is not a board has the gate and no board: a reviewer that asks for the board's collaborators is refused by name", () => {
@@ -34,7 +36,6 @@ test("A11-379: a board that names no async herdr is given core's, and one that n
   const given = reviewingHelpers({ ...COLLABORATORS, codeHost: () => createFakeCodeHost() }).board();
   assert.equal(typeof given.runAsync, "function", "the reviewer port runs every herdr call through runAsync, so a board always has one");
   assert.equal(typeof given.herdr.readAgentsAsync, "function");
-  const own = async (commandArguments: string[]) => commandArguments.join(" ");
   const board = reviewingHelpers({ ...COLLABORATORS, runAsync: own, codeHost: () => createFakeCodeHost() }).board();
   assert.equal(await board.runAsync(["agent", "list"]), "agent list", "the board's own is the one the port gets");
 });

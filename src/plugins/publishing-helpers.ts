@@ -7,5 +7,5 @@ import type { PublishingHelpers } from "./manifest.types.ts";
  */
 export const publishingHelpers = (): PublishingHelpers => ({
   briefText: (request) => publishBriefText(request),
-  result: (outcomeText, dir) => publishResult(outcomeText, dir),
+  result: (outcomeText, directory) => publishResult(outcomeText, directory),
 });

@@ -11,6 +11,7 @@ import { hasBareShape, hasTicketOnlyShape } from "../ticket-mode/settings/ticket
 import type { PluginCheck } from "./manifest.types.ts";
 import { HOST_MESSAGING } from "./view.ts";
 import type { MessagingState } from "./view.types.ts";
+import type { MessagingContext } from "./messaging-state.types.ts";
 
 /**
  * The messaging state for the host file at `hostPath`: a host file that cannot be read says so.
@@ -74,7 +75,7 @@ function stateOfProjectFile(path: string): MessagingState {
  * @param hostPath the host file the messaging key is read from
  * @param context the environment, the home directory and the fetch the plugin's checks may use
  */
-export async function messagingChecksOfFile(hostPath: string, context: Readonly<{ env: Readonly<Record<string, string | undefined>>; home: string; fetch?: typeof fetch }>): Promise<readonly PluginCheck[]> {
+export async function messagingChecksOfFile(hostPath: string, context: MessagingContext): Promise<readonly PluginCheck[]> {
   const host: unknown = JSON.parse(readFileSync(hostPath, "utf8"));
   const config = await configOfHostFile(hostPath, host, context.home);
   if (!config.enabled) return [];

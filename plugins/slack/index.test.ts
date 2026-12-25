@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { publishingHelpers } from "../../src/plugins/publishing-helpers.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
-import type { OnboardStepDeps } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
 import * as plugin from "./index.ts";
 import { create, DEFAULT_EFFORT, DEFAULT_MODEL, doctorChecks, onboardSteps } from "./index.ts";
 
@@ -144,7 +144,7 @@ test("the step is one, named for what it asks", () => {
  * @param flags.interactive whether a terminal is there
  * @param flags.answered whether a profile answered
  */
-function stepDeps(answers: string[], { interactive, answered }: { interactive: boolean; answered: boolean }): OnboardStepDeps & { asked: string[] } {
+function stepDeps(answers: string[], { interactive, answered }: { interactive: boolean; answered: boolean }): OnboardStepDependencies & { asked: string[] } {
   const asked: string[] = [];
   return { ...deps, interactive, answered, asked, ask: async (question) => { asked.push(question); return answers.shift() ?? ""; }, askSecret: async () => "", writeFile: () => undefined,
     platform: "linux", home: "/home/me", agentOrgHome: "/home/me/.agent-org", flags: {} };

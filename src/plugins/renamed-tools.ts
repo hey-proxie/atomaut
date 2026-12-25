@@ -1,10 +1,10 @@
-import type { RenamedTools } from "./renamed-tools.types.ts";
+import type { RenamedTools, JudgedName } from "./renamed-tools.types.ts";
 
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The name the call of `toolName` with `input` is judged under by the `renamed` table, or why its entry's `only` refuses it. PURE. */
-export function judgedName(toolName: string, input: Record<string, unknown>, renamed: RenamedTools): Readonly<{ name: string } | { refusal: string }> {
+export function judgedName(toolName: string, input: Record<string, unknown>, renamed: RenamedTools): JudgedName {
   const name = standsFor(toolName, renamed);
   const only = name === toolName ? {} : renamed[toolName].only ?? {};
   const outside = Object.entries(only).find(([path, allowed]) => {

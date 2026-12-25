@@ -6,6 +6,9 @@ import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
 import { defaultSchema, keysOfOtherPlugins, schemaOf } from "./schema.ts";
 import { buildCatalog, defaultCatalog, pluginNamed } from "./registry.ts";
 import type { PackageFiles } from "./registry.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+
+const short = (keys: ReadonlySet<string>) => [...keys].map((key) => key.replace("tickets.providers.tracker.", "")).toSorted(compareCodeUnits);
 
 const entry = (key: string) => ({ key, file: "host.json", group: "Tracker", type: "text", absent: "unset", default: null, explanation: "e", breaks: "b", edit: { editable: false, why: "w" } });
 const files = (settings: Record<string, unknown>): PackageFiles => ({
@@ -51,7 +54,6 @@ test("the settings of two plugins of one concern follow the block's enabled entr
 
 test("A11-447: the keys only another tracker declares are the ones the named tracker's block refuses: neither the shared settings nor the named tracker's own", () => {
   const catalog = defaultCatalog();
-  const short = (keys: ReadonlySet<string>) => [...keys].map((key) => key.replace("tickets.providers.tracker.", "")).sort();
   assert.deepEqual(short(keysOfOtherPlugins("tracker", "linear", catalog)), ["prefix", "repo", "token", "token.keychain", "token.path"]);
   assert.deepEqual(short(keysOfOtherPlugins("tracker", "github-issues", catalog)), ["key", "key.keychain", "key.path", "ticketLabel"]);
 });

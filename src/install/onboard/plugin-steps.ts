@@ -13,7 +13,7 @@ import { blockOf, CONCERN_LABEL, CONCERN_OF_BLOCK, PROVIDER_BLOCKS, type Provide
 import type { StepResult } from "../../plugins/manifest.types.ts";
 import type { PluginSettings } from "../../plugins/manifest.types.ts";
 import type { PluginDeps } from "../../plugins/manifest.types.ts";
-import type { OnboardStepDeps } from "../../plugins/manifest.types.ts";
+import type { OnboardStepDependencies } from "../../plugins/manifest.types.ts";
 import type { OnboardStep } from "../../plugins/manifest.types.ts";
 import type { CatalogPlugin } from "../../plugins/manifest.types.ts";
 import { type BlockReport, type Providers } from "../../ticket-mode/providers/providers.ts";
@@ -114,7 +114,7 @@ async function setUpPlugin({ plugin, module }: LoadResult["unbuilt"][number], bl
  * Runs `steps` in order through `stepDeps`, each given the block's `settings` as the steps before it left them.
  * A step that throws refuses onboard by its sentence: it asked for something that cannot be done, and nothing is written.
  */
-async function runSteps(steps: readonly OnboardStep[], settings: PluginSettings, stepDeps: OnboardStepDeps): Promise<StepResult[]> {
+async function runSteps(steps: readonly OnboardStep[], settings: PluginSettings, stepDeps: OnboardStepDependencies): Promise<StepResult[]> {
   const answers: StepResult[] = [];
   let current = settings;
   for (const step of steps) {

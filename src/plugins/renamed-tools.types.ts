@@ -9,3 +9,13 @@ export type RenamedTool = Readonly<{ as: string; only?: Readonly<Record<string, 
 
 /** The renamed tools, by new name. */
 export type RenamedTools = Readonly<Record<string, RenamedTool>>;
+
+
+/** A tool name the judge settled on. */
+export type ToolNamed = { name: string };
+
+/** A tool name the judge refused, with the reason. */
+export type ToolRefused = { refusal: string };
+
+/** What judging a tool name answers: the name to use, or the refusal. */
+export type JudgedName = Readonly<ToolNamed | ToolRefused>;

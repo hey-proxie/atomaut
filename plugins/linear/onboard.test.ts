@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { StepResult } from "../../src/plugins/manifest.types.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
-import type { OnboardStepDeps } from "../../src/plugins/manifest.types.ts";
+import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { CONNECTORS } from "./connectors.ts";
 import { ONBOARD_STEPS, withConnectors } from "./onboard.ts";
@@ -109,7 +109,7 @@ test("a key Linear refuses is said and asked for again; the second, which Linear
   const stored = new Map<string, string>();
   let answers = 0;
   const world = machine({ platform: "linux", interactive: true, answered: true }, { stored, pastes: ["lin_api_WRONG", KEY] });
-  const refusingFirst: OnboardStepDeps = { ...world.deps, fetch: async (input, init) => (answers++ === 0 ? Response.json({ errors: [{ message: "Authentication required" }] }, { status: 401 }) : world.deps.fetch(input, init)) };
+  const refusingFirst: OnboardStepDependencies = { ...world.deps, fetch: async (input, init) => (answers++ === 0 ? Response.json({ errors: [{ message: "Authentication required" }] }, { status: 401 }) : world.deps.fetch(input, init)) };
   const { results } = await runAll({}, refusingFirst);
   assert.equal(world.hidden.length, 2, "asked again");
   assert.ok(world.lines.includes("  ✗ Linear did not accept that key: Linear answered 401: Authentication required"), world.lines.join("\n"));
@@ -226,7 +226,7 @@ test("--linear-keychain and --linear-key-file still choose where the key goes: t
 
 test("a Keychain that will not take the key fails the step with why and the command to store it by hand, never with the key", async () => {
   const world = machine({ platform: "darwin", interactive: true, answered: true });
-  const refusing: OnboardStepDeps = { ...world.deps, exec: (file, args, options) => (file === "security" && args[0] === "-i" ? { status: 1, stdout: "", stderr: `User interaction is not allowed. ${options?.input ?? ""}` } : world.deps.exec(file, args, options)) };
+  const refusing: OnboardStepDependencies = { ...world.deps, exec: (file, args, options) => (file === "security" && args[0] === "-i" ? { status: 1, stdout: "", stderr: `User interaction is not allowed. ${options?.input ?? ""}` } : world.deps.exec(file, args, options)) };
   const { results } = await runAll({}, refusing);
   assert.equal(results[1].ok, false);
   assert.match(results[1].detail, /^the macOS Keychain did not take it: User interaction is not allowed\. add-generic-password .* -w "<key>"\n?\. NO LINEAR KEY is readable/s);
@@ -248,7 +248,7 @@ test("with a readable key and no `linear` MCP, Linear's MCP is registered at use
 test("a registration that fails is said with the command to run by hand, and the key is scrubbed from what `claude` printed", async () => {
   const stored = new Map([["keychain:agent-org-linear", KEY]]);
   const world = machine({ platform: "darwin" }, { stored });
-  const failing: OnboardStepDeps = { ...world.deps, exec: (file, args, options) => (file === "claude" && args[1] === "add" ? { status: 1, stdout: "", stderr: `bad header Authorization: Bearer ${KEY}` } : world.deps.exec(file, args, options)) };
+  const failing: OnboardStepDependencies = { ...world.deps, exec: (file, args, options) => (file === "claude" && args[1] === "add" ? { status: 1, stdout: "", stderr: `bad header Authorization: Bearer ${KEY}` } : world.deps.exec(file, args, options)) };
   const { results } = await runAll({}, failing);
   assert.equal(results[2].ok, false);
   assert.ok(!results[2].detail.includes(KEY) && results[2].detail.includes("bad header Authorization: Bearer <key>"), results[2].detail);
@@ -273,7 +273,7 @@ test("the read connectors are added to the block's own, where absent, and a valu
  * @param options.pastes the secrets pasted at the hidden prompt, in order
  * @param options.linear how Linear answers the key
  */
-function machine(over: Partial<OnboardStepDeps> = {}, { stored = new Map<string, string>(), answers = [] as string[], pastes = [KEY], linear = "accepts" as Linear } = {}) {
+function machine(over: Partial<OnboardStepDependencies> = {}, { stored = new Map<string, string>(), answers = [] as string[], pastes = [KEY], linear = "accepts" as Linear } = {}) {
   const ran: string[] = [];
   const inputs: string[] = [];
   const written: string[] = [];
@@ -283,7 +283,7 @@ function machine(over: Partial<OnboardStepDeps> = {}, { stored = new Map<string,
   const asks: string[] = [];
   const signals: (AbortSignal | null | undefined)[] = [];
   const claude = new Set<string>();
-  const deps: OnboardStepDeps = {
+  const deps: OnboardStepDependencies = {
     ...fakePluginDeps({
       env: { USER: "me" },
       log: (line) => lines.push(line),
@@ -329,7 +329,7 @@ function machine(over: Partial<OnboardStepDeps> = {}, { stored = new Map<string,
  * @param settings the settings the first step starts from
  * @param deps the deps every step is given
  */
-async function runAll(settings: PluginSettings, deps: OnboardStepDeps): Promise<{ results: StepResult[]; settings: PluginSettings }> {
+async function runAll(settings: PluginSettings, deps: OnboardStepDependencies): Promise<{ results: StepResult[]; settings: PluginSettings }> {
   let current = settings;
   const results: StepResult[] = [];
   for (const step of ONBOARD_STEPS) {
