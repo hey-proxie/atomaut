@@ -4,7 +4,7 @@
  * agent-org#992, THE SWEEP OVER ONE OPEN LAB PULL REQUEST WHOSE CROSS-REPO LEG FAILS on a test file the newest trunk run passed, with `gh` answering from its arguments.
  * The real start is in `cross-repo-red-refusal-process.e2e.test.ts`.
  *
- * Moved from `src/packaging/cross-repo-red-refusal.test.ts` (A11-160, step 5). The sweep's DECISIONS are core's and its tests run on the fake code host; what these show is that the sweep
+ * Moved from `src/packaging/cross-repository-red-refusal.test.ts` (A11-160, step 5). The sweep's DECISIONS are core's and its tests run on the fake code host; what these show is that the sweep
  * reaches `gh` THROUGH THE GITHUB PLUGIN: it reads the head's check runs, the leg's failed log and the trunk's runs and jobs as the plugin reads them, and posts or does not post the once-only comment.
  */
 import { test } from "node:test";

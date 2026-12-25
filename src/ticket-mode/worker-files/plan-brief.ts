@@ -53,7 +53,7 @@ const plannerInstruction = (run: string, keys: readonly string[], directory: str
 const cloneNames = (clones: Readonly<Record<string, string>>): string => Object.keys(clones).map((name) => `\`${name}\``).join(", ");
 
 /**
- * What a planner is told of a ticket's repository: its project's, from the address in the project's summary (`project-repo.ts`), which is the default for
+ * What a planner is told of a ticket's repository: its project's, from the address in the project's summary (`project-repository.ts`), which is the default for
  * its `repo` unless the work belongs in another repository. A project naming none leaves the choice to the planner. PURE.
  * @param ticket the ticket whose project names the repository
  * @param clones the host file's clones: each repository's key and its checkout path

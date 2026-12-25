@@ -25,7 +25,7 @@ export type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 export type { ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../../plugins/contracts/reviewer.types.ts";
 
 /**
- * THE PORT IS THE REVIEWER CONTRACT'S (`src/plugins/contracts/reviewer.ts`, A11-158); its types are re-exported here, so no caller changes.
+ * THE PORT IS THE REVIEWER CONTRACT'S (`src/plugins/contracts/reviewer.types.ts`, A11-158); its types are re-exported here, so no caller changes.
  */
 
 

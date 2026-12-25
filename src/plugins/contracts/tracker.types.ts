@@ -145,7 +145,7 @@ export interface TicketSource {
   blockers?(keys: readonly string[]): Promise<ReadonlyMap<string, readonly Blocker[]>>;
   /**
    * The summary of each key's project, as the tracker holds it now, for the keys whose ticket has a project. A repository is named there, so a
-   * queued run's repository is read from it (`project-repo.ts`). A key with no project is left out. A source without it leaves each run to the
+   * queued run's repository is read from it (`project-repository.ts`). A key with no project is left out. A source without it leaves each run to the
    * summary its ticket was queued with. Throws when the tracker cannot be asked.
    * @param keys the keys to read
    */

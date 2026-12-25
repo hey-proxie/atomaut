@@ -25,7 +25,7 @@ import type { TicketSettings } from "../settings/index.types.ts";
 
 /**
  * Ask the tracker which tickets block each of `keys`, and which project each is in, and record both on each queued run: the project's repository is the
- * run's default (`project-repo.ts`), so it is read here too, from the summary the tracker holds now. Then the commit each stacked blocker's branch is at
+ * run's default (`project-repository.ts`), so it is read here too, from the summary the tracker holds now. Then the commit each stacked blocker's branch is at
  * is read (`readHeads`). A source that cannot say records none, so nothing waits; a key the tracker has no ticket for is recorded with none, so it starts
  * and fails on its own. Each is stamped with when it was read (`blockersReadAt`, A11-364).
  *
@@ -167,7 +167,7 @@ const summaryOf = (summaries: ReadonlyMap<string, string | null> | undefined, en
 const isReadable = (entry: Entry, keys: readonly string[]): boolean => entry.phase === "queued" && keys.includes(entry.ticket.key) && (entry.blockers ?? []).some(isBranchToRead);
 
 /**
- * The repository each of `keys`' projects names, among `clones`, by key (`project-repo.ts`), read from the summaries the tracker gave or each ticket's own. PURE.
+ * The repository each of `keys`' projects names, among `clones`, by key (`project-repository.ts`), read from the summaries the tracker gave or each ticket's own. PURE.
  * @param given what the repositories are read from
  * @param given.entries the entries of the queue
  * @param given.keys the keys whose repository is read

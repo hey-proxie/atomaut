@@ -46,7 +46,7 @@ export function withRunTemporaryMade(context: PoolContext, environment: Record<s
  */
 const queuedNames = (context: PoolContext): Set<string> => new Set(context.store.get().entries.map((entry) => runTemporaryName(entry.batch ?? entry.ticket.key)));
 /**
- * Remove the run directories no held run or listed session owns, within {@link MAX_REMOVALS_PER_PASS} entries, and then the legacy entries in `/tmp` with what is left of them (`legacy-tmp.ts`). Does nothing for a run
+ * Remove the run directories no held run or listed session owns, within {@link MAX_REMOVALS_PER_PASS} entries, and then the legacy entries in `/tmp` with what is left of them (`legacy-temporary.ts`). Does nothing for a run
  * directory when the pool gives runs no private directory (`context.runTmpBase` unset: every test, and an instance started without one), and nothing in `/tmp` when it names none. A directory that cannot be read or removed
  * is said, and tried at the next pass. Never throws. A pool with no private base has no run directory to list herdr for, so its pass takes no turn of the event loop for this.
  * @param context the pool's context

@@ -1,5 +1,5 @@
 {
-  "_what": "(#3233) A RECORDED, MINIMAL project declaration for keyed-repo-review.test.ts, in the shape a11ign's has (tracker, two code repositories, the roles directory, the vocabulary). A fixture, never a11ign's live file: a11ign adding a repository or a field must not move this suite's verdict.",
+  "_what": "(#3233) A RECORDED, MINIMAL project declaration for keyed-repository-review.test.ts, in the shape a11ign's has (tracker, two code repositories, the roles directory, the vocabulary). A fixture, never a11ign's live file: a11ign adding a repository or a field must not move this suite's verdict.",
   "schema": 1,
   "tracker": [
     {

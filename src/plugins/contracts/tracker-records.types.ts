@@ -48,7 +48,7 @@ export type Ticket = Readonly<{
   /** The key of the ticket this one is part of, whose plan may bind it, or `null`. */
   parent: string | null;
   /**
-   * The summary of its project as the tracker holds it, where a repository's address is written (`github.com/<owner>/<repo>`, see `project-repo.ts`).
+   * The summary of its project as the tracker holds it, where a repository's address is written (`github.com/<owner>/<repo>`, see `project-repository.ts`).
    * Absent from a ticket stored on the queue before it was read, and from a source that does not read projects, which leaves every run to name its own.
    */
   projectSummary?: string | null;

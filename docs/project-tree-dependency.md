@@ -67,7 +67,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/work-gate-cross-repository-pr-owner.test.ts` | 8 / 13 | `<roster/order fields>` | declaration |
 | `src/packaging/pr-owner-total.test.ts` | 7 / 10 | `<roster/order fields>` | declaration |
 | `src/work-gate-github-incident.test.ts` | 7 / 16 | not identified | unresolved (read the test body) |
-| `src/packaging/cross-repo-red-disarms.test.ts` | 6 / 8 | not identified | unresolved (read the test body) |
+| `src/packaging/cross-repository-red-disarms.test.ts` | 6 / 8 | not identified | unresolved (read the test body) |
 | `src/packaging/row-file-refuses-duplicate-title.test.ts` | 6 / 9 | not identified | unresolved (read the test body) |
 | `src/packaging/wake-engineer-brief.test.ts` | 6 / 16 | `packages/lab/CLAUDE.md`, `packages/judge/CLAUDE.md` | tests the project |
 | `src/readings/dora-release-commit.test.ts` | 5 / 10 | `<roster/order fields>` | declaration |
@@ -118,7 +118,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/worktree-owner.test.ts` | 1 / 7 | not identified | unresolved (read the test body) |
 | `src/pr-approved-not-counted-cause.test.ts` | 1 / 7 | not identified | unresolved (read the test body) |
 | `src/reviewer/reviewer-setup.e2e.test.ts` | 1 / 8 | `docs/known-gaps.md` | project content |
-| `src/tmp-fixtures-are-removed.test.ts` | 1 / 9 | not identified | unresolved (read the test body) |
+| `src/temporary-fixtures-are-removed.test.ts` | 1 / 9 | not identified | unresolved (read the test body) |
 | `src/specs/unsplit-done-when-post-merge.test.ts` | 1 / 9 | not identified | unresolved (read the test body) |
 | `src/specs/unsplit-done-when.test.ts` | 1 / 10 | not identified | unresolved (read the test body) |
 | `src/wake-reviewer-instance.test.ts` | 1 / 63 | `node_modules`, `<runtime>` | needs the real project/runtime |
@@ -193,8 +193,8 @@ After the change the fixture run is `VERDICT pass: 28 tests in 3 files`: the 33 
 
 Acceptance run on the row's branch with the fixture copy, before the change: `VERDICT fail: 71 of 470 tests failed in 5 files` (work-gate 48, awaiting-evidence 1, cross-repo-pr-owner 8, cross-repo-red-refusal 8, cross-repo-red-disarms 6). Three causes were fixed in the tests or the fixture, and the rest moved:
 
-- **Test data, not the fixture.** The tests' pull-request literals lacked `isCrossRepository`, which `decide` reads as "outside" unless it is `false` (`src/review/review-trust.ts:111`). Production `readPrs` always supplies it, so the literals now do too. The tests pin `decide`'s identities to a test-owned list (#1311), as `work-gate-cross-repo-pr-owner.test.ts` does with `DECLARED`.
-- **Fixture declaration.** `.agent-org/project.json` declares `lab` (`a11ign/lab`) under `code`. `legSourceOf` (`src/pulls/cross-repo-red.ts:98`) reads it, and every cross-repo-red test needed it. This is the only fixture file the row changes.
+- **Test data, not the fixture.** The tests' pull-request literals lacked `isCrossRepository`, which `decide` reads as "outside" unless it is `false` (`src/review/review-trust.ts:111`). Production `readPrs` always supplies it, so the literals now do too. The tests pin `decide`'s identities to a test-owned list (#1311), as `work-gate-cross-repository-pr-owner.test.ts` does with `DECLARED`.
+- **Fixture declaration.** `.agent-org/project.json` declares `lab` (`a11ign/lab`) under `code`. `legSourceOf` (`src/pulls/cross-repository-red.ts:98`) reads it, and every cross-repo-red test needed it. This is the only fixture file the row changes.
 - **Moved, byte for byte.** Twenty-eight top-level subtests read a fact the fixture tree cannot supply. They are in `src/packaging/work-gate-a11ign-readers.test.ts`, which runs in the default suite against a11ign's checkout. Nothing is skipped or weakened. (Since HEY-74 the default suite serves the fixture, so they run only as "Running the project-tree tests on purpose" below says.) Each subtest's reader is named below.
 
 The fixture run after the change is `VERDICT pass: 442 tests in 5 files`: the 470 less the 28 that moved. `work-gate-a11ign-readers.test.ts` is declared in `DECLARED_HISTORY_POPULATION` (`work-gate.test.ts`), because it imports the same `host-units.ts` edge as the other entries there.
@@ -379,7 +379,7 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/packaging/row-file-refuses-duplicate-title.test.ts` | `packages/` Region | tests-project | Guarded (1603) |
 | `src/packaging/row-claim-session-eligibility.test.ts` | `packages/` Region at 155, 467 (guarded), and `SPLIT_REGION_FILE` at 659 | tests-project (3), pure (rest) | 659 group not guarded; open |
 | `src/packaging/cross-repository-red-refusal.test.ts` | `homeProjectDeclaration().code` | declaration | Not skipped; unverified |
-| `src/packaging/cross-repo-red-disarms.test.ts` | the default in `cross-repo-red.ts:132` | declaration | Not skipped; unverified |
+| `src/packaging/cross-repository-red-disarms.test.ts` | the default in `cross-repository-red.ts:132` | declaration | Not skipped; unverified |
 | `src/work-gate-one-wave.test.ts` | `homeProjectDeclaration()` | declaration | Not skipped; unverified |
 | `src/work-gate-other-scopes-concurrent.test.ts` | `homeProjectDeclaration()` | declaration | Not skipped; unverified |
 | `src/readings/dora-direct-to-latest-has-no-channels.test.ts` | `homeProjectDeclaration().dora` | declaration | Not skipped; unverified |
@@ -404,7 +404,7 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/packaging/acceptance-prose.test.ts` | literals, injected `commandExists` | pure | None needed |
 | `src/packaging/release-tag-on-merge.test.ts` | the tool's own checkout | pure | None needed |
 | `src/packaging/wake-order-shape.test.ts` | tool source | pure | None needed |
-| `src/tmp-fixtures-are-removed.test.ts` | the tool's own tests | pure | None needed |
+| `src/temporary-fixtures-are-removed.test.ts` | the tool's own tests | pure | None needed |
 | `src/packaging/queue-stalled.test.ts` | the tool's own script; git in the tool repo | pure | None needed |
 | `src/packaging/pr-stall-reason.test.ts` | import-time `project.json` read in `work-gate.ts` | pure | None needed |
 | `src/packaging/verdict-valid-while-patch-unchanged.test.ts` | the tool's own source | pure | None needed |

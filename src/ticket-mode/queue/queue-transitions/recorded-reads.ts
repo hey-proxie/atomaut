@@ -193,7 +193,7 @@ export function recordBlockers(queue: Queue, blockers: ReadonlyMap<string, reado
 }
 
 /**
- * Record the repository each queued run's project names (`project-repo.ts`), by key. A key the map leaves out keeps what it had, so a source that
+ * Record the repository each queued run's project names (`project-repository.ts`), by key. A key the map leaves out keeps what it had, so a source that
  * could not say does not clear a repository it named before.
  * @param queue the board's queue
  * @param repos the repository each run's project names, by ticket, or null when it names none

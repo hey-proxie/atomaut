@@ -91,7 +91,7 @@ export type Entry = Readonly<{
   /** The repository its batch's planner said its work lands in, or null when it named none. Unset for a ticket planned alone. */
   plannedRepo?: string | null;
   /**
-   * The repository its project names (`project-repo.ts`), or null when its project names none: the default for {@link plannedRepo}. Read by the pool
+   * The repository its project names (`project-repository.ts`), or null when its project names none: the default for {@link plannedRepo}. Read by the pool
    * while the run is queued, from the project's summary as the tracker holds it, so a summary fixed after the run was queued still reaches it.
    */
   projectRepo?: string | null;

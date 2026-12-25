@@ -8,7 +8,7 @@
  * - `transfer`: the clone's origin names a repository GitHub has since moved (`transfer-check.ts`). It clears when the origin names the new repository, or by a person once it does.
  * - `access`: the code host says this board cannot push to the repository (HEY-392, `push-access.ts`), so a run is not started to find out. It clears when the host says it can, or when a push works.
  *
- * A hold is keyed by CLONE KEY, the name every start and plan path already uses (`project-repo.ts`, the host file's `clones`), and lives on the queue like `allowance`, so a restart does not forget it. A run already running is not stopped.
+ * A hold is keyed by CLONE KEY, the name every start and plan path already uses (`project-repository.ts`, the host file's `clones`), and lives on the queue like `allowance`, so a restart does not forget it. A run already running is not stopped.
  */
 import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";

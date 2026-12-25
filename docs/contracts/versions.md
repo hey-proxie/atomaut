@@ -61,14 +61,14 @@ What each version of a contract in `src/plugins/contracts/` added or changed, ne
 `src/plugins/contracts/code-host-rows.ts`
 
 - **1.8** (step 5): the callers that arm, guard and queue a merge moved (`arm-pr`, `auto-arm-sweep`, `merge-guard`, `merge-queue`, `pr-armed-state`), and what they asked of GitHub is a named operation now. `run` is OPTIONAL on them and on the arming operations of 1.7 they use: a caller that has not moved hands its own, and one that has hands none, so the code host runs `gh` itself (`ownRun` is the plugin's, for the callers still to move).
-- **1.12** (step 9): the last callers moved, in seven sections of their own files (`code-host-rows-pullwork.ts`, `-audit`, `-closing`, `-classes`, `-queue`, `-readouts`, `-plumbing`), which `CodeHostRows` extends.
+- **1.12** (step 9): the last callers moved, in seven sections of their own files (`code-host-rows-pullwork.types.ts`, `-audit`, `-closing`, `-classes`, `-queue`, `-readouts`, `-plumbing`), which `CodeHostRows` extends.
 - **1.11** (step 8): the board's reads and posts, the health and retro readings, the DORA reader, the trace's reads and the chairman's watch and answers moved (see the sections at the end of the group). A caller that RUNS `gh` itself and keeps its own policy (a bound, a buffer, a directory, a refusal of some argument lists) asks the code host for a runner with that policy (`runnerWith`, `asyncRunnerWith`): the process is the code host's.
 - **1.10** (step 7): wake, the claim and the filing of rows moved (see the three sections at the end of the group), and what they asked of GitHub is a named operation now, on the `run` each caller hands it where it has one.
 - **1.9** (step 6): the work gate moved (`src/work-gate/`), and what it asked of GitHub is a named operation now, on the `run` the gate hands each: the gate's EXECUTOR (the tick's memo, its budget, the bound on a call, the repository a call is aimed at) stays core's, and the process it starts is the plugin's (`gateRun`, `runTogether`).
 
 ## The reviewer contract
 
-`src/plugins/contracts/reviewer.ts`
+`src/plugins/contracts/reviewer.types.ts`
 
 - **2.7** (HEY-407): `ReviewerPort.seatLabelOf(pr)`, OPTIONAL: the label a reviewer of the pull request is started under, or null. The board asks it for the seat of a reviewer it has already retired, to read that review's tokens. With a reviewer of 2.6 the board finds the seat only in what it remembers.
 - **2.6** (HEY-337): `StartHow.claimWaits`, OPTIONAL: called once, before the port first waits to read back the claim it wrote. A reviewer of 2.5 never calls it, and the start's answer comes when the start is over, as before.
@@ -93,7 +93,7 @@ What each version of a contract in `src/plugins/contracts/` added or changed, ne
 
 ## The exposure contract
 
-`src/plugins/contracts/exposure.ts`
+`src/plugins/contracts/exposure.types.ts`
 
 - **1.2** (A11-279): adds `ServeOptions.local`: the loopback port the caller's entry proxies to, so `unserve` removes an entry only when it is the caller's. It is the one minor that NARROWS: an `unserve` that names no `local` may now be refused. Core is the only caller and names it everywhere. A test whose plugin reached the real `tailscale` removed the agents host's live serves because they proxied to the default ports; a second instance, or a test, with another local port now leaves them alone.
 - **1.1** (A11-162): ONLY ADDS. It adds what the callers that were Tailscale's own need from a plugin and cannot ask a plugin's name for: the ports the plugin serves the board's page and terminal on (`ports`), why this machine cannot serve now (`readiness`), why a port cannot be taken (`claim`), the addresses served now (`served`), a path and the internet for `serve`, `unserve` and `portState` (the event receiver's Funnel path), and a sentence for a refusal (`ServeResult.refusal`).

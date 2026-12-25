@@ -10,7 +10,7 @@ import type { TrunkSource } from "../trunk/trunk-red.types.ts";
 /**
  * THE LEG'S NAME RULE, the same one `trunk-red.ts` keeps as a private constant (`CROSS_REPO_LEG`): `cross-repo`, `checks (cross-repo)` or
  * `ci / cross-repo`, and not `cross-repo-copies`. It is not exported there and that file is not this row's Region, so the copy is held
- * to the original by a parity test that drives `readTrunkRed` with the same names (`cross-repo-red-refusal.test.ts`).
+ * to the original by a parity test that drives `readTrunkRed` with the same names (`cross-repository-red-refusal.test.ts`).
  */
 export const CROSS_REPO_LEG = /(^|[\s(/])cross-repo\)?$/;
 

@@ -10,7 +10,7 @@ This replaces the storage part of ADR 0013. The log is still `Queue.runLog` in m
 
 - **A file per ticket.** Rejected: it needs revisioned names, a commit point and a cleanup of its own to do what a transaction does.
 - **An append-only log.** Rejected: a finished run still changes, so the log would need compaction.
-- **`node:sqlite` or a package.** Node has SQLite built in, and the board's Node (24.24.0, SQLite 3.54.1) loads it with no flag and no warning. Its documentation marks it "Stability: 1.2 - Release candidate" since v24.15.0, so its API may still change in a small way: `queue-store/database.ts` and the trace store's index (`src/trace/store/index-db.ts`, ADR 0033) use it. A package would add a native build to every install.
+- **`node:sqlite` or a package.** Node has SQLite built in, and the board's Node (24.24.0, SQLite 3.54.1) loads it with no flag and no warning. Its documentation marks it "Stability: 1.2 - Release candidate" since v24.15.0, so its API may still change in a small way: `queue-store/database.ts` and the trace store's index (`src/trace/store/index-database.ts`, ADR 0033) use it. A package would add a native build to every install.
 - **`synchronous = FULL`.** Rejected: it forces each commit to the disk, on the board thread and on a disk that is already the bottleneck. With `NORMAL` in WAL mode a commit survives the end of the process, as the renamed file did. A loss of power leaves the database whole, but can lose the last commits.
 
 ## Consequences

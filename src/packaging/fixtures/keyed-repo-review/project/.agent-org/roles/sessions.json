@@ -1,5 +1,5 @@
 {
-  "_what": "(#3233) A RECORDED, MINIMAL roster for keyed-repo-review.test.ts: the three decision-holders and the spare family `worker-<n>` from 4, in the shape a11ign's `.agent-org/roles/sessions.json` has. A fixture, never a11ign's live file.",
+  "_what": "(#3233) A RECORDED, MINIMAL roster for keyed-repository-review.test.ts: the three decision-holders and the spare family `worker-<n>` from 4, in the shape a11ign's `.agent-org/roles/sessions.json` has. A fixture, never a11ign's live file.",
   "live": [
     {
       "name": "ceo",

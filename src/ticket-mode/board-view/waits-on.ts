@@ -8,7 +8,7 @@ import { openPulls, pullsOf, type ViewBlocker, type ViewEntry } from "./view-typ
 import type { Board } from "./waits-on.types.ts";
 
 /**
- * The repository a run is planned for: the planner's, when its batch named one, else its project's (`project-repo.ts`). A planner's `null` falls back
+ * The repository a run is planned for: the planner's, when its batch named one, else its project's (`project-repository.ts`). A planner's `null` falls back
  * to the project's, so a planner that names none does not suppress the default. PURE.
  *
  * @param entry the run, whose planned and project repositories are read
