@@ -1,7 +1,10 @@
 /**
  * How the wake events of the store get their outcome and run id: the prompt:session sends, the lines of the served-by-run files, and the gh call ledgers.
  */
-import { type TraceEvent, appendToStore, countedHours, hourOf, openStore, sendsOfLogs, subjectOf, subjectsOf as subjectsOfKey, wakeOutcomes } from "./store.ts";
+import { type TraceEvent, type TraceIndex, hourOf, hoursNotShort, OUTCOME_QUIET_MS, sendsOfLogs, subjectOf, subjectsOf as subjectsOfKey, wakeOutcomes } from "./store.ts";
+import { askedEvidence, callEntries, keepAsked, storedCallsPerHour, waitingWakeIds, wakeEntries } from "./store/index-queries.ts";
+import type { IndexView } from "./store/trace-index.ts";
+import { wakeWindow } from "./store/wake-outcomes.ts";
 import { attempt } from "../lib/attempt.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { parseLedger as parseGhLedger } from "../gh-ledger/parse-ledger.ts";
@@ -10,49 +13,48 @@ import { MS_PER_HOUR } from "./trace-time.ts";
 
 export type OutcomesReport = { settled: number; wrote: number; noOp: number; escalated: number; unknown: number; countedHours: number; pending: number; failed: string[]; };
 
-/**
- * A batch of outcomes is written when the oldest wake that can be settled is this old. A supersede rewrites the whole store (`rewriteStore`, 400+ MB), so settling each wake as its window
- * closes would rewrite it on nearly every five-minute run; once per batch, and every wake that can be settled goes in it.
- */
+/** How many wakes are ruled on in one write transaction, so a run that has many of them never holds another writer off for long. */
+const WAKES_PER_TRANSACTION = 100;
+
+/** A batch of outcomes is written when the oldest wake that can be settled is this old, and every wake that can be settled goes in it. */
 export const SETTLE_AFTER_MS = 3 * MS_PER_HOUR;
 
 /**
- * Put `outcome` and `runId` on the wake events the store has settled (agent-org#487), as ONE write per batch (`appendToStore` supersedes each wake it changes, and a supersede rewrites the
- * store: see {@link SETTLE_AFTER_MS}). A source that cannot be read leaves every wake as it was: a wake is never told from the sources that did read. An unreadable `gh` ledger is the
+ * Put `outcome` and `runId` on the wake events the store has settled (agent-org#487), as ONE write per batch (see {@link SETTLE_AFTER_MS}). A source that cannot be read leaves every wake as it was: a wake is never told from the sources that did read. An unreadable `gh` ledger is the
  * `ghCalls` report's failure and is not counted twice; an unreadable `prompt:session` log is this report's. A host with no ledger file at all writes nothing.
  * A wake a run served has no transcript, so its own record is the event, and its outcome is told, not inferred. Outcomes are written before the sources below are asked, because a host with no gh ledger still has served wakes.
- * A light run holds no gh_call event, which a wake's outcome is read from, so only the hourly full run settles them.
+ * Only the hourly run settles them: ruling sooner could call `no-op` a wake whose last turn is still held back, and that ruling is final. A wake is read again only when what it was ruled on changed.
  * A host with no ledger has nothing to tell from, so its wakes stay absent and print as null.
  * A span with no end cannot be whole in the ledger, and its scan would never end.
  * A seat's wake is marked servedBy "seat" where its outcome is written; one settled before that carries no servedBy, which says nothing, and is counted as neither.
  * @param settling the store, the sources of outcomes, and the time
- * @param settling.store the open store
+ * @param settling.index the store's index
  * @param settling.ghLedgers the gh call ledger files
  * @param settling.promptLogs the prompt:session log files
  * @param settling.servedLogs the served-by-run files
  * @param settling.now the time of the run
  * @param settling.light whether this is a light run
  */
-export function settleWakeOutcomes({ store, ghLedgers, promptLogs, servedLogs = [], now, light = false }: { store: ReturnType<typeof openStore>; ghLedgers: string[]; promptLogs: string[]; servedLogs?: string[]; now: number; light?: boolean; }): OutcomesReport {
-  const serving = settleServedWakes(store, servedLogs);
+export function settleWakeOutcomes({ index, ghLedgers, promptLogs, servedLogs = [], now, light = false }: { index: TraceIndex; ghLedgers: string[]; promptLogs: string[]; servedLogs?: string[]; now: number; light?: boolean; }): OutcomesReport {
+  const serving = settleServedWakes(index, servedLogs);
   const report = { ...emptyReport(), failed: serving.failed, settled: serving.events.length, wrote: serving.events.length };
   if (light || !ghLedgers.some((file) => existsSync(file))) return report;
   const prompted = attempt(() => sendsOfLogs(promptLogs.filter((file) => existsSync(file)).map((file) => readFileSync(file, "utf8"))));
   if (!prompted.ok) return { ...report, failed: [`wake outcomes not derived, a prompt:session log cannot be read: ${(prompted.error as Error).message}`] };
-  const hours = attempt(() => countedHours({ ledgerCalls: ledgerCallsPerHour(ghLedgers), events: store.events }));
+  const hours = attempt(() => hoursNotShort(ledgerCallsPerHour(ghLedgers), storedCallsPerHour(index)));
   if (!hours.ok) return report;
-  return settleCorrected({ store, now, report, sends: prompted.value, counted: hours.value });
+  return settleCorrected({ index, now, report, sends: prompted.value, counted: hours.value });
 }
 
 /**
  * Appends the wake events the served-by-run files held, and returns them with what was failed.
- * @param store the store the events go into
+ * @param index the store the events go into
  * @param servedLogs the served-by-run files
  * @returns the events appended and the failures
  */
-function settleServedWakes(store: ReturnType<typeof openStore>, servedLogs: string[]) {
-  const serving = servedWakeEvents({ files: servedLogs, held: store.at });
-  appendToStore(store, serving.events);
+function settleServedWakes(index: TraceIndex, servedLogs: string[]) {
+  const serving = servedWakeEvents({ files: servedLogs, held: index });
+  index.upsert(serving.events);
   return serving;
 }
 
@@ -63,19 +65,59 @@ function emptyReport(): OutcomesReport {
 /**
  * Appends the corrected wakes of a store and tallies them, unless none is old enough to settle.
  * @param settling the store, the clock, the report so far, the prompt sends and the counted hours
- * @param settling.store the store the outcomes go into
+ * @param settling.index the store the outcomes go into
  * @param settling.now the clock
  * @param settling.report the report so far
  * @param settling.sends the sends the prompt logs hold
  * @param settling.counted the hours the ledger counts
  * @returns the finished report
  */
-function settleCorrected({ store, now, report, sends, counted }: { store: ReturnType<typeof openStore>; now: number; report: OutcomesReport; sends: ReturnType<typeof sendsOfLogs>; counted: ReturnType<typeof countedHours>; }): OutcomesReport {
-  const corrected = wakeOutcomes({ events: store.events, sends, readable: readableOf(counted), now });
+function settleCorrected({ index, now, report, sends, counted }: { index: TraceIndex; now: number; report: OutcomesReport; sends: ReturnType<typeof sendsOfLogs>; counted: Set<string>; }): OutcomesReport {
+  const corrected = correctedWakes(index, { sends, readable: readableOf(counted), now });
   const withHours = { ...report, countedHours: counted.size, pending: corrected.length };
   if (corrected.length === 0 || Math.min(...corrected.map((wake) => wake.at)) > now - SETTLE_AFTER_MS) return withHours;
-  appendToStore(store, corrected.map((wake) => ({ ...wake, servedBy: "seat" } as TraceEvent)));
+  index.upsert(corrected.map((wake) => ({ ...wake, servedBy: "seat" } as TraceEvent)));
   return tallyOutcomes(withHours, corrected);
+}
+
+/** What a wake is ruled on, past the events of the store. */
+type Ruling = { sends: ReturnType<typeof sendsOfLogs>; readable: (from: number, to: number) => boolean; now: number; };
+
+function correctedWakes(index: TraceIndex, ruling: Ruling): TraceEvent[] {
+  const ids = waitingWakeIds(index);
+  const corrected: TraceEvent[] = [];
+  for (let first = 0; first < ids.length; first += WAKES_PER_TRANSACTION) {
+    corrected.push(...index.locked((view) => ids.slice(first, first + WAKES_PER_TRANSACTION).flatMap((id) => correctionOf(view, id, ruling))));
+  }
+  return corrected;
+}
+
+/**
+ * The corrected copy of the wake `id`, if `wakeOutcomes` has one by this `ruling`. Its events are read through `view` only when the index shows that something it is ruled on has changed since it was last
+ * read for nothing.
+ */
+function correctionOf(view: IndexView, id: string, ruling: Ruling): TraceEvent[] {
+  const found = evidenceOf(view, id, ruling);
+  if (found === null || askedEvidence(view, id) === found.evidence) return [];
+  const corrected = wakeOutcomes({ events: found.entries.map(view.read), ...ruling }).filter((copy) => copy.id === id);
+  if (corrected.length === 0) keepAsked(view, id, found.evidence);
+  return corrected;
+}
+
+/**
+ * What the wake `id` is ruled on, as the index of `view` holds it: the lines to read, and a text that changes when the ruling could: the wake, its turns, the session's next order, the calls and sends of its
+ * window (`sends`), whether that window's hours are counted (`readable`), or whether its quiet time is over at `now`. Null for a wake with no turn, which is not ruled on.
+ */
+function evidenceOf(view: IndexView, id: string, { sends, readable, now }: Ruling) {
+  const entries = wakeEntries(view, id);
+  if (entries === null || entries.turns.length === 0) return null;
+  const { wake, next, turns } = entries;
+  const lastTurnAt = Math.max(...turns.map((turn) => turn.at));
+  const span = wakeWindow({ wakeAt: wake.at, lastTurnAt, nextAt: next?.at });
+  const calls = callEntries(view, turns.map((turn) => turn.owner), span);
+  const evidence = JSON.stringify([wake.offset, turns.map((turn) => turn.offset), next?.id ?? null, calls.length, Math.max(0, ...calls.map((call) => call.offset)),
+    sends.filter((send) => send.at >= span.from && send.at <= span.to), readable(span.from, span.to), next === undefined && now - lastTurnAt < OUTCOME_QUIET_MS]);
+  return { evidence, entries: [wake, ...(next ? [next] : []), ...turns, ...calls] };
 }
 
 /**
@@ -83,7 +125,7 @@ function settleCorrected({ store, now, report, sends, counted }: { store: Return
  * @param counted the counted hours
  * @returns the predicate over the span's start and end
  */
-function readableOf(counted: ReturnType<typeof countedHours>) {
+function readableOf(counted: Set<string>) {
   return (from: number, to: number) => {
     if (!Number.isFinite(from) || !Number.isFinite(to)) return false;
     for (let hour = Math.floor(from / MS_PER_HOUR) * MS_PER_HOUR; hour <= to; hour += MS_PER_HOUR) if (!counted.has(hourOf(hour))) return false;
@@ -107,18 +149,21 @@ function tallyOutcomes(report: OutcomesReport, corrected: TraceEvent[]): Outcome
 /**
  * The wake events of the wakes a run served (agent-org#904): one per line of the `served-by-run` files `serve-by-run.ts` appends to, `servedBy: "run"` with the run's id and the
  * outcome the run told (`wrote`). The id is `wake:<session>:<at>`, as a seat's is, so a line read twice is the same event and the store holds it once; one the store already
- * holds (`held`, its id index) is not built again. A line that is not a record is listed in `failed` by file and skipped, and a file that cannot be read is listed and the rest are read.
+ * holds (`held`) is not built again. A line that is not a record is listed in `failed` by file and skipped, and a file that cannot be read is listed and the rest are read.
  * @param served the served-by-run files and the ids the store already holds
  * @param served.files the served-by-run files
  * @param served.held the ids the store holds
  */
-export function servedWakeEvents({ files, held }: { files: string[]; held: ReadonlyMap<string, number>; }): { events: TraceEvent[]; failed: string[]; } {
+export function servedWakeEvents({ files, held }: { files: string[]; held: HeldIds; }): { events: TraceEvent[]; failed: string[]; } {
   const tally: ServedTally = { held, seen: new Set(), events: [], failed: [] };
   for (const file of files) if (existsSync(file)) readServedFile(file, tally);
   return { events: tally.events, failed: tally.failed };
 }
 
-type ServedTally = { held: ReadonlyMap<string, number>; seen: Set<string>; events: TraceEvent[]; failed: string[]; };
+/** Whether the store holds an id. */
+type HeldIds = { has: (id: string) => boolean; };
+
+type ServedTally = { held: HeldIds; seen: Set<string>; events: TraceEvent[]; failed: string[]; };
 
 function readServedFile(file: string, tally: ServedTally) {
   const text = attempt(() => readFileSync(file, "utf8"));

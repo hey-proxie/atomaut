@@ -1,5 +1,5 @@
 /**
- * Reads the store file: its lines as events (the last copy of each id), as the ids a light run needs, or as the ids that appear on more than one line.
+ * Reads the store file: its lines as events (the last copy of each id), with the `gh_call` lines as ids only, or as the ids that appear on more than one line.
  */
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import type { TraceEvent } from "./event-types.ts";
@@ -11,19 +11,10 @@ export const NEWLINE_BYTE = 0x0a;
 const GH_CALL_AFTER_ID = Buffer.from(',"kind":"gh_call"');
 
 /**
- * `openStore` for the light run: `unparsed` holds the ids it did not parse, which `appendToStore` treats as held and never supersedes.
- * @param path the store's file
- */
-export function openStoreLight(path: string): { path: string; events: TraceEvent[]; at: Map<string, number>; unparsed: Set<string>; } {
-  const { events, unparsed } = readStoreLight(path);
-  return { path, events, at: new Map(events.map((event, position) => [event.id, position])), unparsed };
-}
-
-/**
- * The store as the clock's LIGHT ingest run needs it (A11-514): every event except the `gh_call` lines, which are parsed for their ids only. `gh_call` lines are 88% of the store (3.7 M of 4.2 M
- * lines on 2026-12-05), and a run that does not re-key them needs to know only that their ids are held: parsing them was most of the run's CPU and nearly all of its garbage. A line is a
+ * The store for a reader of turns and wakes (`check-time`, A11-514): every event except the `gh_call` lines, which are parsed for their ids only. `gh_call` lines are 88% of the store (3.7 M of 4.2 M
+ * lines on 2026-12-05), and such a reader needs none of them: parsing them was most of the run's CPU and nearly all of its garbage. A line is a
  * `gh_call` only when its bytes say so right after the id (`{"id":"…","kind":"gh_call"`, the order `JSON.stringify` writes); any other line is parsed, so a writer with another key order costs
- * time, never an event. Reading runs and the hourly re-keying run use `readStore`.
+ * time, never an event.
  * @param path the store's file
  * @param chunkBytes how many bytes are read at a time
  */
@@ -57,7 +48,7 @@ function ghCallIdOf(line: Buffer): string | null {
 function eachLineOfFile(path: string, take: (line: Buffer, terminated: boolean) => void, chunkBytes: number): void {
   const fd = openSync(path, "r");
   try {
-    eachLine(fd, take, chunkBytes);
+    eachLine(fd, take, { chunkBytes });
   } finally {
     closeSync(fd);
   }
@@ -68,12 +59,18 @@ function eachLineOfFile(path: string, take: (line: Buffer, terminated: boolean) 
  * (0x0a never occurs inside a multi-byte UTF-8 sequence), so a line is decoded whole and the file's size is no limit. `line` is a view of the chunk: copy it to keep it.
  * @param fd the file descriptor of the file whose lines to read
  * @param take called for each line, with a view of it and whether a newline ended it
- * @param chunkBytes a parameter so a test can make a line span chunks
+ * @param reading where to start, and how much to read at a time
+ * @param reading.chunkBytes a parameter so a test can make a line span chunks
+ * @param reading.from the byte to start at, or null to read from where the descriptor stands
  */
-export function eachLine(fd: number, take: (line: Buffer, terminated: boolean) => void, chunkBytes: number = STORE_READ_CHUNK): void {
+export function eachLine(fd: number, take: (line: Buffer, terminated: boolean) => void, { chunkBytes = STORE_READ_CHUNK, from = null }: { chunkBytes?: number; from?: number | null; } = {}): void {
   const chunk = Buffer.allocUnsafe(chunkBytes);
   let carry: Buffer = Buffer.alloc(0);
-  for (let read = readSync(fd, chunk, 0, chunkBytes, null); read > 0; read = readSync(fd, chunk, 0, chunkBytes, null)) carry = takeEndedLines(chunk.subarray(0, read), carry, take);
+  let position = from;
+  for (let read = readSync(fd, chunk, 0, chunkBytes, position); read > 0; read = readSync(fd, chunk, 0, chunkBytes, position)) {
+    carry = takeEndedLines(chunk.subarray(0, read), carry, take);
+    if (position !== null) position += read;
+  }
   take(carry, false);
 }
 
@@ -124,7 +121,7 @@ function countIdLines(path: string, { copies, chunkBytes }: { copies: Map<string
  * way, or whose id holds an escape, is parsed as JSON, so the answer never depends on the key order of the writer that wrote it.
  * @param line one stored line, as bytes
  */
-function idOfLine(line: Buffer): string {
+export function idOfLine(line: Buffer): string {
   if (line.subarray(0, ID_PREFIX.length).equals(ID_PREFIX)) {
     const close = line.indexOf(QUOTE_BYTE, ID_PREFIX.length);
     if (close !== -1 && !line.subarray(ID_PREFIX.length, close).includes(BACKSLASH_BYTE)) return line.toString("utf8", ID_PREFIX.length, close);
